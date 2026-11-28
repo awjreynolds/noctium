@@ -486,7 +486,7 @@
       "layer": "language",
       "surface": "Tuple and unit []",
       "noctiumStatus": "subset",
-      "notes": "Readable literal indexing selects a checked heterogeneous tuple field. The payment example proves a private Bool tuple field and keeps it out of the result. Readable statement and circuit input patterns support nested positional bindings, ignored positions and exact arity checks. The selected native fixtures match pinned Compact for one callback in the statement pattern and two returned values in the input pattern. Readable tuple construction supports direct elements and tuple, vector, fixed Bytes and Unit spreads. The paired Compact 0.36.1 case preserves nested tuple values, UInt8 byte order and the zero-width witness callback. Constant slices select checked field types and run the source witness once even when the slice is empty. The pinned Compact case and native relation agree on both tuple slices. Broader constructor and unit-return equivalence remains open. Matching tuple shapes with UInt8 and UInt16 leaves compare through checked widening, as in the pinned Compact reference. A nested tuple preserves the logical Jubjub scalar and Secp256k1 point through Native field encoding and typed Rust reconstruction. The matched mixed-sequence conditional returns a heterogeneous UInt8/UInt16 tuple for both the vector and tuple witness arms and preserves the first field's bound. A readable typed witness receives Unit and Native arguments in declaration order. The Compact 0.36.1 and native cases return the same value. Unit contributes zero native fields and a Bool in its position rejects.",
+      "notes": "Readable literal indexing selects a checked heterogeneous tuple field. The payment example proves a private Bool tuple field and keeps it out of the result. Readable statement and circuit input patterns support nested positional bindings, ignored positions and exact arity checks. The selected native fixtures match pinned Compact for one callback in the statement pattern and two returned values in the input pattern. Readable tuple construction supports direct elements and tuple, vector, fixed Bytes and Unit spreads. The paired Compact 0.36.1 case preserves nested tuple values, UInt8 byte order and the zero-width witness callback. Constant slices select checked field types and run the source witness once even when the slice is empty. The pinned Compact case and native relation agree on both tuple slices. Broader constructor and unit-return equivalence remains open. Matching tuple shapes with UInt8 and UInt16 leaves compare through checked widening, as in the pinned Compact reference. A nested tuple preserves the logical Jubjub scalar and Secp256k1 point through Native field encoding and typed Rust reconstruction. The matched mixed-sequence conditional returns a heterogeneous UInt8/UInt16 tuple for both the vector and tuple witness arms and preserves the first field's bound. A readable typed witness receives Unit and Native arguments in declaration order. The Compact 0.36.1 and native cases return the same value. Unit contributes zero native fields and a Bool in its position rejects. Ordinary circuits accept flat typed tuples of Native, Bool and UInt values and project them by checked index. The matched UInt8/Bool pair preserves scalar wire order and source visibility. Standalone and committed call metadata preserve the group. The native checker matches both projections and rejects an out-of-range leaf, a changed argument commitment and a changed typed return.",
       "source": [
         "reference"
       ],
@@ -495,6 +495,9 @@
         "ZK"
       ],
       "observedEvidence": [
+        "tests/OrdinaryTupleInputs.lean",
+        "tests/compact/ordinary-tuple-inputs.mjs",
+        "runtime/tests/ordinary_tuple_inputs.rs",
         "tests/ReadableUnitBindings.lean",
         "tests/compact/readable-unit-bindings.mjs",
         "runtime/tests/readable_unit_bindings.rs",
@@ -1397,7 +1400,7 @@
       "layer": "language",
       "surface": "Assertions",
       "noctiumStatus": "subset",
-      "notes": "Readable assertUnit(condition[, message]) is a Unit-valued expression and works in let initializers inside guarded branches. Native execution and Compact 0.36.1 agree that a false assertion in an inactive branch succeeds, while the same selected false assertion rejects; successful Unit aliases add no private inputs or returned fields. Optional static messages reach the local portable witness caller and distinguish selected assertion sites. The native relation keeps its unchanged assertion constraints and rejects a false relation independently. Broader expression-placement coverage remains open.",
+      "notes": "Readable assertUnit(condition[, message]) is a Unit-valued expression and works in let initializers inside guarded branches. Native execution and Compact 0.36.1 agree that a false assertion in an inactive branch succeeds, while the same selected false assertion rejects; successful Unit aliases add no private inputs or returned fields. Optional static messages reach the local portable witness caller and distinguish selected assertion sites. The native relation keeps its unchanged assertion constraints and rejects a false relation independently. The pinned Compact and Noctium cases also agree for both arms of a Unit-valued conditional and for an assertion passed to a Unit helper. The portable session preserves the selected failure message. The native checker rejects a changed active input, and the helper contributes no private or call argument fields. Nested aggregate expression placements remain open.",
       "source": [
         "reference",
         "release0360"
@@ -4039,8 +4042,8 @@
       "id": "C-ADT-MERKLETREE-CHECKROOT",
       "layer": "language-ledger",
       "surface": "MerkleTree.checkRoot",
-      "noctiumStatus": "subset",
-      "notes": "Ordinary root-only checks compare a Field against the current Merkle root. The guarded read returns false when skipped. Depth-two native results match Compact for empty, populated and same-call append cases. The nested ledger ADT row covers the depth-two typed path fixtures.",
+      "noctiumStatus": "equivalent",
+      "notes": "Ordinary root-only checks compare a Field against the current Merkle root. At depth two, Compact 0.36.1 and Noctium agree on current and stale roots and inactive guards for empty and populated trees, and on a root written by an earlier effect in the same call. The native checker rejects a changed Boolean result. Funded standalone evidence on Ledger 9.1.0.1 with ZKIR 3.2.1 covers the active current-root call on an empty tree. It returned true and preserved the exact contract state bytes. Depths 3 through 32 share the ordinary read lowering and remain outside the matched replay. Nested ledger layouts and derived path functions have separate rows.",
       "source": [
         "adt"
       ],
@@ -4050,12 +4053,16 @@
         "LEDGER"
       ],
       "observedEvidence": [
+        "SEM",
+        "ZK",
+        "LEDGER",
         "tests/MerkleTree.lean",
         "runtime/tests/ordinary_merkle.rs",
         "tests/compact/ordinary-merkle.mjs",
-        "docs/development/ordinary-merkle-root-check-localnet-receipt.json"
+        "docs/development/ordinary-merkle-root-check-localnet-receipt.json",
+        "docs/development/standalone-ordinary-merkle-root-localnet-receipt.json"
       ],
-      "equivalence": "unverified"
+      "equivalence": "verified"
     },
     {
       "id": "C-ADT-MERKLETREE-INSERT",
