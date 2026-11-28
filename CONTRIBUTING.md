@@ -25,9 +25,9 @@ If I supplied no issue, follow the shared ready queue and take the first
 eligible Compact parity issue. If none is eligible, take the first eligible
 issue from the full queue. Claim it under my GitHub account before editing.
 Report an empty queue, an ownership conflict or a failed claim before editing.
-Check current main, the issue's acceptance criteria and active PRs for overlap.
-Use one orchestrator and up to six bounded subagents. Implement the slice in
-its own worktree. Track unfinished work on the issue and branch. Once the
+Check current main, native blockers, acceptance criteria and active PRs.
+Follow the parallel-work guidance below. Implement the slice in its own
+worktree. Track unfinished work on the issue and branch. Once the
 required local checks pass and the change is ready for review, have the
 orchestrator open or update one linked PR with the exact revision and
 reproduction steps. Follow CI and review through fixes, merge when authorized,
@@ -76,7 +76,9 @@ PONYTAIL_DEFAULT_MODE=full claude --model sonnet --effort high
 
 ## Work in parallel
 
-Use one orchestrator per active ticket. In Codex, use Sol High to claim the issue, set scope, assign bounded work, integrate, verify and hand off. Use up to six subagents at a time when work is independent. Give each worker the issue, acceptance check, base revision, worktree and owned files or symbols. Use explorers and reviewers for read-only work and give implementation workers disjoint writes. Route GitHub updates and integration through the orchestrator. If a tool lacks subagents, the orchestrator performs the same steps in sequence.
+Use one orchestrator per active ticket. In Codex, use Sol High to claim the issue, set scope, integrate, verify and hand off. Delegate independent work or a targeted review when the slice benefits. Use a lower-effort role for mechanical lookups and reserve higher effort for cross-boundary implementation and proof review. Give each worker the issue, acceptance check, base revision, worktree and owned files or symbols. Use explorers and reviewers for read-only work and give implementation workers disjoint writes. Route GitHub updates and integration through the orchestrator. If a tool lacks subagents, the orchestrator performs the same steps in sequence.
+
+The backlog steward checks prerequisites and acceptance before labeling issues. The contributor owns one active implementation branch per issue. The integration steward sequences changes to shared code and evidence and prioritizes shared regressions. A small team may rotate these duties.
 
 Before editing or resuming, follow the [issue claim and worktree workflow](docs/agents/issue-tracker.md#review-and-claim-implementation-issues). GitHub records the human owner. Record the branch, latest checked revision and reproduction command on the issue for handoff. Follow the [pull request workflow](docs/agents/issue-tracker.md#pull-requests) once the change is ready for review.
 
@@ -84,7 +86,7 @@ Before editing or resuming, follow the [issue claim and worktree workflow](docs/
 
 Noctium keeps contract authoring, typed IR, reference semantics and native lowering in Lean. It emits Midnight ZKIR constraints and Impact ledger plans. Rust owns native witness, proof and transaction execution and the shared runtime used by SDKs. The release goal is for an author to prove properties of the actual Lean contract and give an auditor evidence linking those properties to the exact operation on Midnight, with the remaining assumptions stated.
 
-1. Follow the [shared ready queue](docs/agents/issue-tracker.md#review-and-claim-implementation-issues), with Compact parity first. Use the issue's parent and the [public issue map](https://github.com/awjreynolds/noctium/issues/1) to understand where the work fits. An open prerequisite keeps a reviewed issue out of the queue until it closes.
+1. Follow the [shared ready queue](docs/agents/issue-tracker.md#review-and-claim-implementation-issues), with Compact parity first. Use the issue's parent and the [public issue map](https://github.com/awjreynolds/noctium/issues/1) to understand where the work fits. An open prerequisite makes a reviewed issue ineligible.
 2. For the medium and long term, read the [one-year assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) and [native capability goal](docs/compatibility/GOAL.md). The roadmap progresses from proof reports and a coverage baseline to reusable Lean checks, integrated contract pilots and independent release review.
 3. Before implementation, read the relevant design and follow its references to code and checks. Use the issue and the current source for details that have changed since the design was written.
 
@@ -99,6 +101,8 @@ If a behavior or boundary is unspecified, capture the decision and proposed acce
 
 ## Development checks
 
+For build, CI and backlog maintenance, use the [engineering baseline](docs/research/engineering-readiness.md).
+
 Follow the [POC workflow](AGENTS.md) for shared build directories, temporary-output cleanup and focused validation.
 
 Install [elan](https://github.com/leanprover/elan#installation), Git and Python 3. The repository pins Lean 4.35.0. From the repository root:
@@ -107,6 +111,14 @@ Install [elan](https://github.com/leanprover/elan#installation), Git and Python 
 python3 scripts/check-branding.py
 lake build noctium Noctium.Compiler
 lake env lean tests/StructuredCells.lean
+```
+
+Run a source check shared with CI after building the compiler:
+
+```sh
+bash scripts/check-source.sh bounded-witness
+bash scripts/check-source.sh readable-disclosure
+bash scripts/check-source.sh source-target-compatibility
 ```
 
 Choose the source example or focused test affected by your change. Cover essential invalid inputs and failure behavior. Broad proof audits, native proving and localnet qualification use the separate workflows in the [documentation index](docs/README.md).
@@ -119,6 +131,17 @@ cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
 ```
 
 The [native client guide](docs/development/native-client.md#retained-qualification) adds the optional `localnet` feature, exclusive 3.2.1 profile and real-chain prerequisites. Do not interpret an ordinary test pass as a new proof or ledger qualification.
+
+## Look up capability evidence
+
+Use an exact feature or entity ID from your issue or the relevant implementation guide.
+
+```sh
+python3 scripts/query-capability.py compact C-ADT-COUNTER-INCREMENT
+python3 scripts/query-capability.py zkir ZKIR-OP-ENCODE
+```
+
+Add `--full` for the row's acceptance details and evidence paths. The ZKIR view includes the later source snapshot alongside the historical audit row. Registration records a source route. Qualification still depends on the evidence for the exact profile and scope.
 
 ## Focused local fixture generation
 

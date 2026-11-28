@@ -89,13 +89,9 @@ jobs:
           path: ${{ runner.temp }}/noctium-compiler-snapshot
           key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
       - name: Check bounded witness recording and replay
-        run: |
-          lake build Noctium.Witness.Semantics
-          lake env lean tests/WitnessSemantics.lean
+        run: bash scripts/check-source.sh bounded-witness
       - name: Check readable private state source and disclosure
-        run: |
-          bash tests/private-authoring-cli.sh
-          bash tests/disclosure-cli.sh
+        run: bash scripts/check-source.sh readable-disclosure
       - name: Check the private claim source-proof report
         run: |
           python3 tests/check-public-audit-assertions.py
@@ -104,9 +100,7 @@ jobs:
       - name: Check module identity and re-export disclosure
         run: bash tests/modules/check.sh
       - name: Check source target compatibility
-        run: |
-          bash tests/source-target-requirement.sh
-          bash tests/source-api-requirement.sh
+        run: bash scripts/check-source.sh source-target-compatibility
       - name: Check source contract examples
         run: |
           lake env lean examples/PrivateClaim.lean

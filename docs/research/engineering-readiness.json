@@ -1,0 +1,435 @@
+{
+  "revision": "272c1ebd4bb5bfd93f63189b220217b6398e6de7",
+  "tree": "6ef26342827db545a2287aa278fa1da03426e59f",
+  "snapshotDate": "2026-11-28",
+  "repository": {
+    "trackedBlobs": 2453,
+    "trackedBlobBytes": 35656355,
+    "runtimeFixtureBlobs": 387,
+    "runtimeFixtureBytes": 13739591,
+    "compactFeatureRows": 221,
+    "compactMatrixBytes": 439123,
+    "zkirEntityRows": 62,
+    "zkirRequirements": 22,
+    "zkirLedgerObligations": 8,
+    "zkirMatrixBytes": 284930,
+    "remoteHeads": 820,
+    "localWorktreesBeforeAudit": 446,
+    "registrationsFlaggedPrunable": 25,
+    "method": "git ls-tree -rl REV for paths and raw bytes. git ls-remote --heads origin for live remote refs. git worktree list --porcelain for local registrations. Ref counts do not measure active contributors."
+  },
+  "structure": {
+    "leanModules": 406,
+    "distinctInternalImportEdges": 1217,
+    "verificationModules": 345,
+    "potentialReverseImporters": {
+      "Noctium.IR": 381,
+      "Noctium.Semantics": 364,
+      "Noctium.Backend.Impact": 320,
+      "Noctium.Backend.Zkir": 240
+    },
+    "lineCounts": {
+      "Noctium/IR.lean": 3751,
+      "Noctium/Frontend/Core.lean": 8292,
+      "runtime/src/lib.rs": 14930
+    },
+    "method": "Parse direct imports from Git blobs for Noctium.lean and Noctium/**/*.lean. Count unique internal edges and breadth-first reverse closure excluding the queried node. This bounds dependency reach rather than measuring rebuilds."
+  },
+  "recentFirstParentHistory": {
+    "commits": 100,
+    "oldestAbbreviatedRevision": "eaa6b28a",
+    "subjectsEndingInPrNumber": 100,
+    "medianChangedPaths": 7,
+    "p90ChangedPaths": 14,
+    "maxChangedPaths": 34,
+    "touchingVerification": 50,
+    "touchingCompactMatrix": 38,
+    "touchingRuntimeSource": 15,
+    "touchingIR": 12,
+    "touchingRuntimeLib": 8,
+    "touchingBothIRAndRuntimeLib": 8,
+    "touchingPrivateClaimFixtureModelPin": 4,
+    "subjectsMatchingRepairTerms": 7,
+    "method": "git log --first-parent -100 REV. Compare each tree against its first parent. Count subjects matching fix|restore|repair|revert|regression as an unvalidated rework signal. PR counts and Git identities are not person-hours or contributor throughput.",
+    "burstDays": {
+      "2026-11-25": 46,
+      "2026-11-26": 28,
+      "2026-11-27": 23,
+      "2026-11-28": 3
+    }
+  },
+  "mainPushCi": {
+    "workflow": "ci.yml",
+    "sampleSize": 30,
+    "conclusions": {
+      "success": 21,
+      "cancelled": 9,
+      "failure": 0
+    },
+    "successfulWallSeconds": [
+      1708,
+      1429,
+      1335,
+      3334,
+      2281,
+      3011,
+      2791,
+      2427,
+      2758,
+      1815,
+      2224,
+      1788,
+      2130,
+      1460,
+      1553,
+      2027,
+      1491,
+      1300,
+      1861,
+      1792,
+      1219
+    ],
+    "runIds": [
+      46152907955,
+      46137358723,
+      46133233584,
+      46080780259,
+      45955661617,
+      45954438175,
+      45953694831,
+      45953452956,
+      45949755823,
+      45947161803,
+      45945589118,
+      45944890028,
+      45943562250,
+      45942384079,
+      45941512265,
+      45940414032,
+      45938618862,
+      45938255731,
+      45936893187,
+      45935179158,
+      45934848141,
+      45928046721,
+      45926854545,
+      45924615675,
+      45921823075,
+      45917733187,
+      45913770054,
+      45907776351,
+      45900698116,
+      45896081920
+    ],
+    "firstTenJobSeconds": [
+      1705,
+      2411,
+      1425,
+      1332,
+      1731,
+      1893,
+      0,
+      0,
+      1807,
+      1316
+    ],
+    "firstTenCreationToFirstJobSeconds": [
+      2,
+      2,
+      3,
+      3,
+      1602,
+      387,
+      null,
+      null,
+      1204,
+      1474
+    ],
+    "baselineStepSeconds": {
+      "Build the POC compiler": 161,
+      "Check source contract examples": 601,
+      "Check guarded effects and native collection pages": 537,
+      "Check the private claim source-proof report": 118,
+      "Check source proof registration": 156
+    },
+    "method": "Public REST actions/workflows/ci.yml/runs?branch=main&event=push&per_page=30 and actions/runs/{id}/jobs for the latest ten. Wall is updated_at minus created_at on successful runs. Runner time is the sum of recorded job intervals, including started cancellations. Queue proxy is first job start minus workflow creation. Latest attempt only. Workflow run_started_at equals created_at here and misses real waiting.",
+    "successfulMedianWallSeconds": 1815,
+    "firstTenTotalJobSeconds": 13620,
+    "startedCancellationJobSecondsInFirstTen": 2411,
+    "firstTenJobMedianDelaySeconds": 195.0,
+    "mainProtected": false,
+    "effectiveBranchRuleTypes": []
+  },
+  "historicalTimings": {
+    "lean": {
+      "revision": "927da217",
+      "coldSeconds": 255.71,
+      "newWorktreeArtifactRestoreSeconds": 0.49,
+      "cliOnlyRebuildSeconds": 2.4,
+      "source": "CONTRIBUTING.md#reuse-lean-builds-across-worktrees"
+    },
+    "scalarState": {
+      "revision": "675ac782",
+      "independentAuditSeconds": 549.623,
+      "exportBytes": 90414390,
+      "source": "docs/research/generic-state-preservation.md#independent-qualification"
+    },
+    "privateClaim": {
+      "reportGenerationSeconds": 77.656,
+      "dataOnlyReplaySeconds": 30.314,
+      "source": "docs/development/private-claim-source-replay-measurement.md"
+    }
+  },
+  "backlog": {
+    "openIssues": 33,
+    "openPullRequests": [
+      423
+    ],
+    "unassignedReadyCandidates": [
+      1379,
+      1380
+    ],
+    "eligibleAfterNativeDependencyCheck": [],
+    "prerequisites": {
+      "1378": [
+        1387
+      ],
+      "1379": [
+        1378
+      ],
+      "1380": [
+        1379
+      ],
+      "462": [
+        1417
+      ]
+    },
+    "closedPrerequisites": [
+      1387,
+      1417
+    ],
+    "method": "Public REST issues?state=open (exclude PR entries), pulls?state=open and issue dependency endpoints. Compare with GitHub search candidate view.",
+    "triage": {
+      "assignedPredecessor": [
+        1378
+      ],
+      "blockedImplementation": [
+        1379,
+        1380
+      ],
+      "proofRepairCandidate": [
+        1465
+      ],
+      "repairWithActiveScopeOverlap": [
+        1414
+      ],
+      "assignedOptimizationProof": [
+        691
+      ],
+      "reviewParentAgainstAcceptance": [
+        462,
+        1365,
+        74
+      ],
+      "researchAndExternalDependency": [
+        791,
+        797
+      ],
+      "qualificationAndRelease": [
+        23,
+        27,
+        101,
+        102,
+        104
+      ],
+      "productAndAssuranceParents": [
+        1,
+        21,
+        24,
+        25,
+        35,
+        87,
+        88,
+        93,
+        94,
+        95,
+        96,
+        97,
+        98,
+        99,
+        100,
+        103,
+        105
+      ]
+    },
+    "assignedContributors": {
+      "awjreynolds": [
+        1378,
+        791,
+        691,
+        462,
+        97
+      ]
+    }
+  },
+  "localAgentTelemetry": {
+    "window": "2026-11-16 through 2026-11-28",
+    "commandRecords": 178917,
+    "commandRecordsWithOutputs": 165166,
+    "recordedOutputBytes": 1034171165,
+    "responsesOver20000Bytes": 11550,
+    "bytesInResponsesOver20000Bytes": 403441269,
+    "compactions": 1379,
+    "threadsWithCompactions": 435,
+    "method": "Aggregate local project-cwd session records excluding codex-auto-review. Output byte counts include repeats and tooling envelopes as recorded. They do not establish bytes consumed by a model, attribution to a hook, or billable token counts.",
+    "auditSample": {
+      "threads": 8,
+      "scope": "Latest token_count totals at one interim checkpoint from orchestration, initial and restarted investigators, and red team. Counts exclude implementation and later steps.",
+      "recordedInputTokens": 11551099,
+      "recordedCachedInputTokens": 10884992,
+      "recordedOutputTokens": 61089,
+      "method": "Allowlist numeric total_token_usage fields in selected local rollouts. Read latest cumulative event per thread, with no observed counter decreases. Cached input is included in input. These service counters do not measure cost, unique context, billing, or savings from a proposed change."
+    }
+  },
+  "pullRequestCi": {
+    "sampleSize": 12,
+    "conclusions": {
+      "success": 11,
+      "cancelled": 1,
+      "failure": 0
+    },
+    "successfulRunsAndWallSeconds": [
+      [
+        46147458693,
+        3879
+      ],
+      [
+        46135064132,
+        1632
+      ],
+      [
+        46130797539,
+        1846
+      ],
+      [
+        45959759325,
+        1367
+      ],
+      [
+        45959628368,
+        1805
+      ],
+      [
+        45957327735,
+        1958
+      ],
+      [
+        45952115275,
+        1933
+      ],
+      [
+        45950495465,
+        2180
+      ],
+      [
+        45950310649,
+        1853
+      ],
+      [
+        45950188580,
+        1819
+      ],
+      [
+        45947209151,
+        1534
+      ]
+    ],
+    "successfulMedianWallSeconds": 1846,
+    "cancelledRunId": 45956673170,
+    "method": "Public REST actions/workflows/ci.yml/runs?event=pull_request&per_page=12. Successful wall time is updated_at minus created_at."
+  },
+  "localValidation": {
+    "environment": {
+      "architecture": "arm64",
+      "os": "macOS",
+      "lean": "4.35.0"
+    },
+    "build": {
+      "command": "LAKE_ARTIFACT_CACHE=false /usr/bin/time -p lake build noctium Noctium:shared",
+      "cold": {
+        "wallSeconds": 312.97,
+        "userSeconds": 621.54,
+        "systemSeconds": 43.11
+      },
+      "warm": {
+        "wallSeconds": 0.4,
+        "userSeconds": 0.14,
+        "systemSeconds": 0.17
+      },
+      "incremental": {
+        "wallSeconds": 2.27,
+        "userSeconds": 1.63,
+        "systemSeconds": 1.02
+      },
+      "method": "One trial per condition. Cold in the isolated worktree with no .lake/build and artifact restore disabled. Warm repeats the same command. Incremental changes only the CLI version, confirms the version, restores source and rebuilds."
+    },
+    "sourceCheckPilot": {
+      "unmodifiedWorkflowCommandsFirstPassSeconds": 73.47,
+      "unmodifiedWorkflowCommandsWarmSeconds": 64.34,
+      "sharedScriptWarmSeconds": 64.24,
+      "topLevelCommandsBefore": 6,
+      "topLevelCommandsAfter": 6,
+      "observedOutputLinesMatchingAfterScratchNormalization": 18,
+      "dispatcherStubChecksPassed": 18,
+      "method": "Run the original three CI run blocks in Bash with errexit and the shared command for each group on the same compiler. First pass also builds Witness.Semantics. Run both warm variants with the same build outputs. No repeat sample or CI performance gain inferred."
+    },
+    "capabilityQuery": {
+      "checkedAllRowsInBothModes": 283,
+      "focusedCliTestsPassed": 8,
+      "compactRegisterTestsPassed": 7,
+      "summaryOutput": [
+        {
+          "id": "C-ADT-COUNTER-INCREMENT",
+          "sourceBytes": 439123,
+          "summaryBytes": 633,
+          "medianCliMs": 26.35
+        },
+        {
+          "id": "ZKIR-OP-ADD",
+          "sourceBytes": 284930,
+          "summaryBytes": 890,
+          "medianCliMs": 24.34
+        },
+        {
+          "id": "ZKIR-OP-ENCODE",
+          "sourceBytes": 284930,
+          "summaryBytes": 964,
+          "medianCliMs": 24.45
+        }
+      ],
+      "method": "UTF-8 matrix and stdout bytes including newline. Per-ID median elapsed time over 20 captured invocations, Python interpreter startup included. The local process parses the full matrix."
+    },
+    "lintPassed": [
+      "bash -n scripts/check-source.sh",
+      "shellcheck scripts/check-source.sh",
+      "actionlint",
+      "python3 scripts/check-branding.py",
+      "git diff --check"
+    ],
+    "baselineFailure": {
+      "command": "python3 tests/test_foundation_opcode_matrix.py",
+      "tests": 7,
+      "failures": 3,
+      "errors": 1,
+      "reason": "native_feature_matrix_pin_mismatch",
+      "expectedMatrixSha256": "445b30297dc6d4181b9c49d57c03cb24e448b8dcb861351a10fac3649a6c3d9e",
+      "baselineMatrixSha256": "d67e669d20807d1f7b1ab6a1f1c2a77caf00ee17ef902d258ec2dd59f4aa1667"
+    },
+    "measurementGaps": [
+      "Fresh Rust dependency compile and full native CI run",
+      "Standalone localnet startup, keygen, proving and SDK packaging times on the baseline",
+      "Maintained proof replay times outside the sampled CI steps",
+      "Matched ticket inference cost and human rework"
+    ]
+  }
+}
