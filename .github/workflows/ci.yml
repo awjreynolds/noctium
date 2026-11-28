@@ -30,6 +30,12 @@ jobs:
           persist-credentials: false
       - name: Check project branding
         run: python3 scripts/check-branding.py
+      - name: Check retained opcode and workload evidence
+        run: |
+          revision="$(python3 -c 'import runpy; print(runpy.run_path("scripts/proofs/check-foundation-opcode-matrix.py")["MATRIX_REVISION"])')"
+          git fetch --no-tags --depth=1 origin "$revision"
+          python3 -B tests/test_foundation_opcode_matrix.py
+          python3 -B tests/test_native_workload_evidence.py
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
