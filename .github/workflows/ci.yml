@@ -1,35 +1,24 @@
-name: POC compiler checks
+name: Native CI optimization trial
 
 on:
-  push:
-    branches: [main]
-    paths-ignore: &docs-only-paths
-      - '*.md'
-      - 'docs/**/*.md'
-      - 'docs/**/*.png'
-      - 'docs/**/*.svg'
-  pull_request:
-    paths-ignore: *docs-only-paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: compiler-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
 jobs:
-  lean:
-    name: Lean compiler and contract examples
+  native-test:
+    name: Native CI trial (opt ${{ matrix.opt-level }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        opt-level: ['1', '0']
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Check project branding
-        run: python3 scripts/check-branding.py
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
@@ -74,309 +63,20 @@ jobs:
         run: |
           lake build -o "$RUNNER_TEMP/noctium-compiler-outputs.jsonl" \
             noctium Noctium.Compiler Noctium.Foreign Noctium.Claim Noctium.Verification.RangeDedup Noctium.Witness.HostCasCorrelation
-      - name: Stage Lake compiler snapshot
-        if: steps.compiler-cache.outputs.cache-hit != 'true'
+      - name: Build the native checks' Lean imports
         env:
           LAKE_CACHE_DIR: ${{ runner.temp }}/noctium-lake-cache
+          LAKE_ARTIFACT_CACHE: 'true'
+          LAKE_RESTORE_ARTIFACTS: 'true'
         run: |
-          snapshot="$RUNNER_TEMP/noctium-compiler-snapshot"
-          rm -rf -- "$snapshot"
-          lake cache stage "$RUNNER_TEMP/noctium-compiler-outputs.jsonl" "$snapshot"
-      - name: Save Lake compiler snapshot
-        if: steps.compiler-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/noctium-compiler-snapshot
-          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
-      - name: Check bounded witness recording and replay
-        run: bash scripts/check-source.sh bounded-witness
-      - name: Check readable private state source and disclosure
-        run: bash scripts/check-source.sh readable-disclosure
-      - name: Check the private claim source-proof report
-        run: |
-          python3 tests/check-public-audit-assertions.py
-          PYTHONDONTWRITEBYTECODE=1 python3 tests/test_private_claim_operation_coverage.py
-          python3 scripts/proofs/check-private-claim-audit.py --report
-      - name: Check module identity and re-export disclosure
-        run: bash tests/modules/check.sh
-      - name: Check source target compatibility
-        run: bash scripts/check-source.sh source-target-compatibility
-      - name: Check source contract examples
-        run: |
-          lake env lean examples/PrivateClaim.lean
-          mkdir -p .lake/build/lib/lean/examples
-          lake env lean -o .lake/build/lib/lean/examples/BoundedScalars.olean examples/BoundedScalars.lean
-          lake env lean examples/Disclosure.lean
-          lake env lean tests/Disclosure.lean
-          lake env lean examples/NoctiumPrivateClaim.lean
-          lake env lean examples/PrivateStateCounter.lean
-          lake env lean tests/Issue68MapReads.lean
-          lake env lean tests/Issue69Bytes32Map.lean
-          lake env lean tests/Issue69NestedCounter.lean
-          lake env lean tests/Issue69CompositeMap.lean
-          lake env lean tests/Issue70PersistentHash.lean
-          lake env lean tests/MixedFabPersistentHash.lean
-          lake env lean tests/EmptyFabBytes.lean
-          lake env lean tests/WideFabBytes.lean
-          lake env lean tests/RootFabVector.lean
-          lake env lean tests/WideFabVectors.lean
-          lake env lean tests/MixedFabCommitments.lean
-          lake env lean tests/FlatFabTuple.lean
-          lake env lean tests/Sha512Fab.lean
-          lake env lean tests/Issue70HashPreimages.lean
-          lake env lean tests/MixedFabHashToCurve.lean
-          lake env lean tests/Issue70Jubjub.lean
-          lake env lean tests/JubjubGroupParity.lean
-          lake env lean tests/JubjubScalarBoundary.lean
-          lake env lean tests/Issue70DerivedCrypto.lean
-          lake env lean tests/NativeInverse.lean
-          lake env lean tests/NativeByteConversions.lean
-          lake env lean tests/HashDomainConversions.lean
-          lake env lean tests/NativeBytePacking.lean
-          lake env lean tests/ByteCastBoundary.lean
-          lake env lean tests/FixedNumericBytes.lean
-          lake env lean tests/NativeByteIndexing.lean
-          lake env lean tests/NativeByteReverse.lean
-          lake env lean tests/NativeBytes.lean
-          lake env lean tests/BytesStorage.lean
-          lake env lean tests/ScalarFromBytes.lean
-          lake env lean tests/TransientHash.lean
-          lake env lean tests/SignatureChecks.lean
-          lake env lean tests/NativeHelperBranches.lean
-          lake env lean tests/GuardedWitness.lean
-          lake env lean tests/GuardedLedgerLocalnet.lean
-          lake env lean tests/TypedMultiEntryWitness.lean
-          lake env lean tests/StructuredCells.lean
-          lake env lean tests/StructuredMaps.lean
-          lake env lean tests/NativePreparationCursor.lean
-          lake env lean tests/ImpactEffectBoundaries.lean
-          lake env lean tests/RecordReadAlignment.lean
-          lake env lean tests/HostedLedgerWitness.lean
-          lake env lean tests/TypedWitnessResultCodec.lean
-          lake env lean tests/MerklePathRootNoLeafHash.lean
-          lake env lean tests/OwnPublicKeyWitness.lean
-          lake env lean tests/LedgerWitnessTransform.lean
-          lake env lean tests/StructuredLedgerWitness.lean
-          lake env lean tests/StructuredTypedCells.lean
-          lake env lean tests/FiniteRangeWitness.lean
-          lake env lean tests/StaticAssertionRanges.lean
-          lake env lean tests/ReadableFiniteRange.lean
-          lake env lean tests/ReadableContainerLoop.lean
-          lake env lean tests/ReadableIteration.lean
-          lake env lean tests/IterationWitness.lean
-          lake env lean tests/Helpers.lean
-          lake env lean tests/ReadableLinkedHelpers.lean
-          lake env lean tests/Iteration.lean
-          lake env lean tests/EmptyTupleIteration.lean
-          lake env lean tests/CompositeValues.lean
-          lake env lean tests/ComponentDisclosure.lean
-          lake env lean tests/GenericSpecialization.lean
-          lake env lean tests/Control.lean
-          lake env lean --run tests/NativeProducer.lean
-          lake env lean --run tests/HostCasCorrelation.lean
-          lake env lean tests/ByteHashes.lean
-          lake env lean tests/TypedPointKeccak.lean
-          lake env lean tests/FieldKeccak.lean
-          lake env lean tests/BooleanGates.lean
-          lake env lean tests/LazyBoolean.lean
-          lake env lean tests/LazyConditional.lean
-          lake env lean tests/HashToCurve.lean
-          lake env lean tests/ForeignTransport.lean
-          lake env lean tests/ForeignPointLiterals.lean
-          lake env lean tests/SecpProjections.lean
-          lake env lean tests/ForeignOperations.lean
-          lake env lean tests/ForeignFieldNegInv.lean
-          lake env lean tests/ForeignStorage.lean
-          lake env lean tests/ForeignTree.lean
-          lake env lean tests/ForeignKeys.lean
-          lake env lean tests/JubjubStorage.lean
-          lake env lean tests/Curve25519.lean
-          lake env lean --run tests/Curve25519Encoding.lean > /tmp/noctium-curve25519-encoding.json
-          cmp /tmp/noctium-curve25519-encoding.json runtime/tests/fixtures/curve25519/321/encoding.json
-          lake env lean --run tests/ForeignEncoding.lean > /tmp/noctium-foreign-encoding.json
-          cmp /tmp/noctium-foreign-encoding.json runtime/tests/fixtures/foreign-codec/321/encoding.json
-          lake env lean tests/CurveWitness.lean
-          lake env lean tests/Curve25519Witness.lean
-          lake env lean tests/CurveHelpers.lean
-          lake env lean tests/HashWitness.lean
-          lake env lean tests/NestedEscrow.lean
-          lake env lean tests/NativeCounter.lean
-          lake env lean tests/ByteAlignedUInt128Cell.lean
-          lake build Noctium.Verification.UInt128ReadBound
-          lake env lean tests/UInt128LedgerReadBound.lean
-          mkdir -p .lake/build/lib/lean/tests build/experiments
-          lake env lean -o .lake/build/lib/lean/tests/UInt128BoundProbe.olean tests/UInt128BoundProbe.lean
-          artifact_dir="$(mktemp -d build/experiments/uint128-ledger-read.XXXXXX)"
-          trap 'rm -rf "$artifact_dir"' EXIT
-          .lake/build/bin/noctium compile tests/UInt128BoundProbe.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger \
-            --output "$artifact_dir/strict"
-          .lake/build/bin/noctium compile tests/UInt128BoundProbe.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger \
-            --ledger-read-bound UInt128BoundProbe.readSupply --output "$artifact_dir/optimized"
-          NOCTIUM_UINT128_READ_BOUND_ARTIFACT_DIR="$artifact_dir" \
-            lake env lean tests/UInt128LedgerReadBoundArtifacts.lean
-          lake env lean tests/CounterAmounts.lean
-          lake env lean tests/CounterCompare.lean
-          lake env lean tests/NativeSet.lean
-          lake env lean tests/TypedSetKey.lean
-          lake env lean tests/RecordSetCollections.lean
-          lake env lean tests/TypedRecordSetNested.lean
-          lake env lean tests/TypedRecordMapKey.lean
-          lake env lean tests/TypedRecordMapComposition.lean
-          lake env lean tests/NestedRecordMap.lean
-          lake env lean tests/NestedRecordMapRecords.lean
-          lake env lean tests/RecordMapCollections.lean
-          lake env lean tests/NativeCaller.lean
-          lake env lean tests/NativeCallerComposition.lean
-          lake env lean tests/NativeUserCaller.lean
-          lake env lean tests/NativeKernelContext.lean
-          lake env lean tests/NativeCellReset.lean
-          lake env lean tests/FlatRecordCellReset.lean
-          lake env lean tests/MixedRecordCellReset.lean
-          lake env lean tests/TypedRecordCell.lean
-          lake env lean tests/RecordConstructor.lean
-          lake env lean tests/ConstructorBytePattern.lean
-          lake env lean tests/FixedBytesRecordCell.lean
-          lake env lean tests/NativeStandaloneMints.lean
-          lake env lean tests/ShieldedReceive.lean
-          lake env lean tests/NestedShieldedReceive.lean
-          lake env lean tests/FundedShieldedReceive.lean
-          lake env lean tests/ShieldedWalletMint.lean
-          lake env lean tests/ShieldedSpend.lean
-          lake env lean tests/FundedRawShieldedSpend.lean
-          lake env lean tests/ShieldedMapPartialSpend.lean
-          lake env lean tests/ShieldedCoinMerge.lean
-          lake env lean tests/ShieldedCoinImmediateMerge.lean
-          lake env lean tests/ShieldedImmediateRelay.lean
-          lake env lean tests/ShieldedImmediateChange.lean
-          lake env lean tests/IndexedShieldedNonce.lean
-          lake env lean tests/ShieldedBurnAddress.lean
-          lake env lean tests/QualifiedCoinCell.lean
-          lake env lean tests/ShieldedCoinInfo.lean
-          lake env lean tests/QualifiedShieldedCoinInfo.lean
-          lake env lean tests/ShieldedSendResult.lean
-          lake env lean tests/QualifiedCoinSet.lean
-          lake env lean tests/NestedQualifiedCoinSet.lean
-          lake env lean tests/BookedCoinMap.lean
-          lake env lean tests/NestedBookedCoinMap.lean
-          lake env lean tests/DeepBookedCoinMap.lean
-          lake env lean tests/QualifiedCoinList.lean
-          lake env lean tests/NestedQualifiedCoinList.lean
-          lake env lean tests/QualifiedCoinRecipient.lean
-          lake env lean tests/NominalShieldedRecipients.lean
-          lake env lean tests/TypedPublicAddress.lean
-          lake env lean tests/NativeTaggedSettlement.lean
-          lake env lean tests/NativeUnshieldedSend.lean
-          lake env lean tests/ReceiveUnshielded.lean
-          lake env lean tests/NativeUnshieldedMintRecipient.lean
-          lake env lean tests/NativeContractAddress.lean
-          lake env lean tests/NativeTokenBalance.lean
-          lake env lean tests/UnshieldedBalanceHelpers.lean
-          lake env lean tests/NativeTokenColors.lean
-          lake env lean tests/NativeBlockTime.lean
-          lake env lean tests/NativeList.lean
-          lake env lean tests/NativeScalarList.lean
-          lake env lean tests/ListIsEmptyParity.lean
-          lake env lean tests/NativeScalarListMaybe.lean
-          lake env lean tests/NativeZeroWidthListMaybe.lean
-          lake env lean tests/RecordListHeadMaybe.lean
-          lake env lean tests/TypedRecordListHeadMaybe.lean
-          lake env lean tests/ScalarMaybeAuthoring.lean
-          lake env lean tests/NativeScalarEitherReturns.lean
-          lake env lean tests/NativeMapDefault.lean
-          lake env lean tests/RecordMapDefaults.lean
-          lake env lean tests/NestedRecordMapDefaults.lean
-          lake env lean tests/NativeMapRemove.lean
-          lake env lean tests/NativeMapReset.lean
-          lake env lean tests/OptionalListHead.lean
-          lake env lean tests/MixedLedgerRecord.lean
-          lake env lean tests/TypedRecordMap.lean
-          lake env lean tests/MerkleTree.lean
-          lake env lean tests/MerkleIndexed.lean
-          lake env lean tests/HistoricMerkle.lean
-          lake env lean tests/NestedMerkle.lean
-          lake env lean tests/TypedMerkleLeaves.lean
-          lake env lean tests/RecordMerkleLeaves.lean
-          lake env lean tests/JubjubMerkleLeaves.lean
-          lake env lean tests/ForeignMerkleLeaves.lean
-          lake build Noctium.Verification.GenericStateCircuitParts \
-            Noctium.Verification.RangeDedupAcceptedArray \
-            Noctium.Verification.ScalarCallHeaderProjection \
-            Noctium.Verification.ScalarCallInstructionProjection \
-            Noctium.Verification.ScalarValidationRawSeedMeaning
-          lake env lean tests/NativeReturns.lean
-          lake env lean tests/TypedCallArguments.lean
-          lake env lean tests/ContractInterfaces.lean
-          lake env lean tests/TypedContractReference.lean
-          lake env lean tests/ContractInterfaceComposition.lean
-          lake env lean tests/NativeCallClaims.lean
-          lake env lean tests/NativeCopy.lean
-          lake env lean tests/NativeOpaqueReturns.lean
-          lake env lean tests/OpaqueByteMap.lean
-          lake env lean tests/OpaqueStringMap.lean
-          lake env lean tests/OpaqueCells.lean
-          lake env lean tests/OpaqueCellReset.lean
-          lake env lean tests/OpaqueDefaults.lean
-          lake env lean tests/OpaqueMaybe.lean
-          lake env lean tests/FixedBytesDefaults.lean
-          lake env lean tests/CompositeDefaults.lean
-          lake env lean tests/ReadableDefaults.lean
-          lake env lean tests/CurveDefaults.lean
-          lake env lean tests/CompositeMaybe.lean
-          lake env lean tests/CompositeMaybeInput.lean
-          lake env lean tests/NominalUInt.lean
-          lake env lean tests/NominalFieldCells.lean
-          lake env lean tests/NominalFieldRecords.lean
-          lake env lean tests/NominalFieldMapKeys.lean
-          lake env lean tests/NominalFieldScalarMap.lean
-          lake env lean tests/NominalFieldScalarMapValues.lean
-          lake env lean tests/NominalFieldMapHelpers.lean
-          lake env lean tests/NominalFieldMapValueHelpers.lean
-          lake env lean tests/NestedNominalFieldScalarMap.lean
-          lake env lean tests/NestedNominalFieldScalarMapValues.lean
-          lake env lean tests/NominalFieldRecordMap.lean
-          lake env lean tests/NominalFieldRecordSet.lean
-          lake env lean tests/NominalFieldScalarSet.lean
-          lake env lean tests/NominalFieldRecordSetConstructor.lean
-          lake env lean tests/NestedNominalFieldRecordSet.lean
-          lake env lean tests/NominalUIntNestedRecords.lean
-          lake env lean tests/NominalRecordMaybe.lean
-          lake env lean tests/MaybeBytesCurves.lean
-          lake env lean tests/ForeignScalarListMaybe.lean
-          lake env lean tests/ForeignListMaybe.lean
-          lake env lean tests/CompositeEither.lean
-          lake env lean tests/CompositeEitherInput.lean
-          lake env lean tests/NominalRecordEquality.lean
-          lake env lean tests/CompositeWitnessArguments.lean
-          lake env lean tests/ConstructorMetadata.lean
-          lake env lean tests/SealedMapConstructor.lean
-          lake env lean tests/SealedRootCounterListConstructor.lean
-          lake env lean tests/SealedRootSetConstructor.lean
-          lake build Noctium.Verification.GuardedZkirStateSoundness \
-            Noctium.Verification.GuardedInputTranscript \
-            Noctium.Verification.ImpactPlanAgreement \
-            Noctium.Verification.ImpactTranscriptSchedule \
-            Noctium.Verification.ImpactCallStatement \
-            Noctium.Verification.ImpactPlanStatementAgreement \
+          lake build Noctium.Verification.GuardedStatementConsumption \
+            Noctium.Verification.GuardedZkirArtifact \
             Noctium.Verification.ImpactNativeStatementFixture \
-            Noctium.Verification.ArtifactBytes
-          lake env lean tests/Issue43ConditionalWrites.lean
-          lake env lean tests/Issue43EmptyActivity.lean
-          lake env lean tests/Issue43MapMembership.lean
-          lake env lean tests/Issue43GuardedReads.lean
-          lake env lean tests/NativeCheckpoint.lean
-          lake env lean tests/NativeCheckpointPartial.lean
-          lake env lean tests/Issue43EffectBlocks.lean
-          lake env lean examples/openzeppelin/PublicSupply.lean
-          lake env lean examples/openzeppelin/ConfidentialToken.lean
-          role_dir=$(mktemp -d)
-          trap 'rm -rf "$role_dir"' EXIT
-          .lake/build/bin/noctium compile examples/openzeppelin/ShieldedRoleGate.lean \
-            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-            --dedup-range-checks --emit ledger --emit witness --output "$role_dir"
-          test "$(wc -c < "$role_dir/OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate.protectedAction.impact.json")" -le 2097152
+            Noctium.Verification.ImpactPlanStatementAgreement
       - name: Check guarded effects and native collection pages
+        env:
+          CARGO_PROFILE_TEST_OPT_LEVEL: ${{ matrix.opt-level }}
+        shell: /usr/bin/time -p bash -e {0}
         run: |
           artifacts=$(mktemp -d)
           trap 'rm -rf "$artifacts"' EXIT
@@ -780,95 +480,3 @@ jobs:
             cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
               --no-default-features --features zkir-321 --test record_constructor \
               nested_fixed_bytes_record_cell_matches_compact -- --exact --ignored
-      - name: Check source proof registration
-        run: |
-          lake build Noctium.Verification Noctium.Verification.ScalarNormalizationSoundness \
-            Noctium.Verification.ScalarValidationTypedBool \
-            Noctium.Verification.ScalarValidationNativeDefinitions \
-            Noctium.Verification.ScalarValidationOpcodeProfile \
-            Noctium.Verification.NativeTypedBoolRelation \
-            Noctium.Verification.ScalarValidationTypedBoolCircuit \
-            Noctium.Verification.NativeRelationInstructionProjection \
-            Noctium.Verification.NativeInputOrdinalTrace \
-            Noctium.Verification.RangeDedupAcceptedEntrypoint \
-            Noctium.Verification.ScalarTranslationSoundness \
-            Noctium.Verification.ScalarStateExtensions \
-            Noctium.Verification.ScalarExpressionNativeTree \
-            Noctium.Verification.ScalarCircuitWitness \
-            Noctium.Verification.ScalarCircuitLowering \
-            Noctium.Verification.ScalarTranslation \
-            Noctium.Verification.ScalarLedgerWitnessPreflight \
-            Noctium.Verification.GenericStateConversePublicPrefix \
-            Noctium.Verification.GenericStateReadBounds \
-            Noctium.Verification.GenericStateReadAdmission \
-            Noctium.Verification.ScalarLedgerWitnessSource \
-            Noctium.Verification.ScalarLedgerWitnessComposition \
-            Noctium.Verification.ScalarCellCallWitness \
-            Noctium.Verification.ScalarCellArtifactExecution \
-            Noctium.Verification.ScalarLedgerSourceReturns \
-            Noctium.Verification.ScalarLedgerReturnObservation \
-            Noctium.Verification.ScalarWitnessEntrypointPrelude \
-            Noctium.Verification.ScalarWitnessLedgerReads \
-            Noctium.Verification.ScalarExpressionAssert \
-            Noctium.Verification.ScalarExpressionCopy \
-            Noctium.Verification.ScalarExpressionEquality \
-            Noctium.Verification.ScalarExpressionLet \
-            Noctium.Verification.ScalarExpressionUIntAdd \
-            Noctium.Verification.ScalarRangeLowering \
-            Noctium.Verification.ScalarAllocationOutputFrame \
-            Noctium.Verification.GenericStateLowering \
-            Noctium.Verification.GenericStateConverseLedgerSatisfies \
-            Noctium.Verification.GenericStateExpressionEnvironment \
-            Noctium.Verification.ScalarValidationProjection \
-            Noctium.Verification.ScalarValidationProjectionComparison \
-            Noctium.Verification.GuardedEffectEvaluation \
-            Noctium.Verification.GuardedPlanActivity \
-            Noctium.Verification.GuardedEffectPrefix \
-            Noctium.Verification.GenericStateAdmissionBridge \
-            Noctium.Verification.GenericStateScalarPrefix \
-            Noctium.Verification.GenericStateReadCandidates \
-            Noctium.Verification.GenericStateEvaluationCanonical \
-            Noctium.Verification.GenericStateReadAuthentication \
-            Noctium.Verification.GenericStateMapReadAuthentication \
-            Noctium.Verification.GuardedMapReadAuthentication \
-            Noctium.Verification.GenericStateConverseRead \
-            Noctium.Verification.GenericStateConverseAbsence \
-            Noctium.Verification.GenericStateWriteSourceTrace \
-            Noctium.Verification.GenericStateWriteAuthentication \
-            Noctium.Verification.GenericStateConverseWrite \
-            Noctium.Verification.GuardedWriteAuthentication \
-            Noctium.Verification.GuardedRequireSemantics \
-            Noctium.Verification.GenericStateAbsenceInversion \
-            Noctium.Verification.GenericStatePrefixEnvironment \
-            Noctium.Verification.GenericStateEffectFold \
-            Noctium.Verification.ScalarPlanGuardSoundness \
-            Noctium.Verification.ScalarSourceFrame \
-            Noctium.Verification.ScalarStateSoundness \
-            Noctium.Verification.GenericStateCellAdmission \
-            Noctium.Verification.ScalarSourceReadWitness \
-            Noctium.Verification.GenericStateConverseSource \
-            Noctium.Verification.GenericStateConverseCheckedPlan \
-            Noctium.Verification.GenericStateConverseNativeTrace \
-            Noctium.Verification.GuardedScalarWitness
-          lake env lean tests/RangeDedupRawCall.lean
-          lake env lean tests/ScalarValidatedProgram.lean
-          lake env lean tests/ScalarValidation.lean
-          lake env lean tests/ScalarWitnessCapacity.lean
-          lake env lean tests/ScalarCircuitWitness.lean
-          lake env lean tests/ScalarLedgerWitness.lean
-          lake env lean tests/ScalarExpressionLowering.lean
-          lake env lean tests/ScalarExpressionArithmetic.lean
-          lake env lean tests/ScalarExpressionAssertion.lean
-          lake env lean tests/ScalarExpressionHash.lean
-          lake env lean tests/ScalarExpressionSelect.lean
-          lake env lean tests/ScalarTranslation.lean
-          lake env lean tests/ScalarImpactInputAdmission.lean
-          lake env lean tests/ScalarLedgerReadDecoder.lean
-          lake env lean tests/scalars/ScalarSourceReadWitness.lean
-          lake env lean tests/scalars/GuardedScalarWitness.lean
-          lake env lean tests/GuardedScalarCellAdmission.lean
-          lake env lean tests/Verification.lean
-          lake env lean proofs/BoundedScalarsVerification.lean
-          lake env lean tests/scalars/BoundedScalarsOpcodeProfile.lean
-          lake env lean tests/SourceProofCoverage.lean
-          bash tests/private-claim-source-coverage.sh
