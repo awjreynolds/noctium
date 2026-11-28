@@ -4,8 +4,9 @@
 This offline check reads a retained Foundation report and two generated artifact
 directories. It verifies each selected raw ZKIR digest and the pinned target,
 then joins each observed instruction to one row in the pinned opcode matrix.
-Matrix workload stages and evidence IDs describe prior workloads only. They do
-not establish stage execution for either Foundation pilot artifact.
+The pinned matrix comes from local Git history. Its workload stages and evidence
+IDs describe prior workloads only. They do not establish stage execution for
+either Foundation pilot artifact.
 """
 from __future__ import annotations
 
@@ -15,12 +16,14 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 PROFILE_PATH = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
 MATRIX_PATH = ROOT / "docs/compatibility/zkir-feature-matrix.json"
+MATRIX_REVISION = "e8acb036757c87a840386f9aa934cf9df9546dff"
 HISTORY_PATH = ROOT / "tests/zkir321/qualification-evidence.json"
 PROFILE_SHA256 = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
 MATRIX_SHA256 = "445b30297dc6d4181b9c49d57c03cb24e448b8dcb861351a10fac3649a6c3d9e"
@@ -85,6 +88,20 @@ def load_pinned(path: Path, expected_sha256: str, subject: str) -> tuple[bytes, 
     contents = path.read_bytes()
     require(digest(contents) == expected_sha256, f"{subject}_pin_mismatch")
     return contents, strict_json_object(contents, subject)
+
+
+def load_historical_matrix() -> tuple[bytes, dict[str, Any]]:
+    path = MATRIX_PATH.relative_to(ROOT).as_posix()
+    result = subprocess.run(
+        ["git", "--no-replace-objects", "--no-lazy-fetch", "show", f"{MATRIX_REVISION}:{path}"],
+        cwd=ROOT, capture_output=True, check=False,
+    )
+    require(result.returncode == 0,
+            f"native_feature_matrix_history_unavailable: {MATRIX_REVISION}:{path}. "
+            f"Run `git fetch origin {MATRIX_REVISION}` and retry.")
+    contents = result.stdout
+    require(digest(contents) == MATRIX_SHA256, "native_feature_matrix_pin_mismatch")
+    return contents, strict_json_object(contents, "native_feature_matrix")
 
 
 def target_identity(profile: dict[str, Any]) -> dict[str, Any]:
@@ -152,7 +169,7 @@ def matrix_opcode_rows(matrix: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def pinned_matrix(profile: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
-    matrix_bytes, matrix = load_pinned(MATRIX_PATH, MATRIX_SHA256, "native_feature_matrix")
+    matrix_bytes, matrix = load_historical_matrix()
     history_bytes, _history = load_pinned(HISTORY_PATH, HISTORY_SHA256, "native_feature_history")
     validate_matrix_target(matrix, profile)
     return matrix_opcode_rows(matrix), {

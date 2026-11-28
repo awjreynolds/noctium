@@ -4,9 +4,11 @@ import hashlib
 import json
 from copy import deepcopy
 import runpy
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,8 +96,22 @@ class FoundationOpcodeMatrixTests(unittest.TestCase):
         matrix_row = claim["opcodeHistogram"][0]
         self.assertEqual(matrix_row["matrixRowId"], "ZKIR-OP-ASSERT")
         self.assertEqual(matrix_row["stageEvidenceScope"], "historical matrix workload observations only")
+        self.assertEqual(result["evidenceSources"]["matrixContentSha256"], JOIN["MATRIX_SHA256"])
         self.assertIn("do not claim keygen, checker, proof, or ledger execution", result["interpretation"])
         self.assertEqual(json.dumps(result, sort_keys=True), json.dumps(self.join(), sort_keys=True))
+
+    def test_wrong_historical_matrix_bytes_are_rejected_before_parsing(self):
+        result = subprocess.CompletedProcess(args=[], returncode=0, stdout=b"{", stderr=b"")
+        with patch.object(subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(ValueError, "^native_feature_matrix_pin_mismatch$"):
+                self.join()
+
+    def test_missing_matrix_history_reports_the_exact_fetch(self):
+        result = subprocess.CompletedProcess(args=[], returncode=128, stdout=b"", stderr=b"")
+        with patch.object(subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(ValueError, "native_feature_matrix_history_unavailable: .*"
+                                        "git fetch origin e8acb036757c87a840386f9aa934cf9df9546dff"):
+                self.join()
 
     def test_crossed_artifact_directories_are_rejected(self):
         crossed = {
@@ -133,7 +149,7 @@ class FoundationOpcodeMatrixTests(unittest.TestCase):
             self.join()
 
     def test_duplicate_opcode_mapping_is_rejected(self):
-        matrix = json.loads(JOIN["MATRIX_PATH"].read_bytes())
+        _, matrix = JOIN["load_historical_matrix"]()
         impact = next(row for row in matrix["entries"] if row.get("id") == "ZKIR-OP-IMPACT")
         impact["jsonOpcode"] = "add"
         with self.assertRaisesRegex(ValueError, "duplicate_matrix_json_opcode: add"):
