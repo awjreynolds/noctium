@@ -382,6 +382,48 @@ jobs:
             --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --dedup-range-checks --emit ledger --emit witness --output "$role_dir"
           test "$(wc -c < "$role_dir/OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate.protectedAction.impact.json")" -le 2097152
+      - name: Identify the hosted image for the Cargo cache
+        id: native-cache-image
+        if: runner.environment == 'github-hosted'
+        continue-on-error: true
+        run: |
+          version=${ImageVersion:-}
+          if [[ ${ImageOS:-} == ubuntu24 && "$version" =~ ^[0-9]{8}(\.[0-9]+)+$ ]]; then
+            printf 'image=ubuntu24-%s\n' "$version" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Look up the exact Cargo dependency cache
+        id: native-cache-lookup
+        if: steps.native-cache-image.outputs.image != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &native-cache-paths |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+            ~/.cargo/registry/index
+            ~/.cargo/git/db
+            ~/.cargo/git/checkouts
+            runtime/target
+          key: noctium-cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-cache-image.outputs.image }}-rust1.100.0-dev-no-default-features-zkir-321-${{ hashFiles('runtime/Cargo.lock', 'runtime/**/Cargo.toml', 'runtime/rust-toolchain.toml', '.cargo/config', '.cargo/config.toml', 'runtime/**/.cargo/config', 'runtime/**/.cargo/config.toml', 'profiles/midnight-ledger-9-zkir-3.2.1*.json', '!runtime/target/**') }}
+          lookup-only: true
+      - name: Restore the Cargo dependency cache
+        id: native-cache-restore
+        # GitHub may return a prefix match even when restore-keys is omitted.
+        if: steps.native-cache-lookup.outputs.cache-hit == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *native-cache-paths
+          key: ${{ steps.native-cache-lookup.outputs.cache-primary-key }}
+      - name: Discard an incomplete Cargo dependency restore
+        if: steps.native-cache-lookup.outputs.cache-hit == 'true' && steps.native-cache-restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          rm -rf -- runtime/target \
+            "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/src" "$HOME/.cargo/registry/index" \
+            "$HOME/.cargo/git/db" "$HOME/.cargo/git/checkouts"
       - name: Check guarded effects and native collection pages
         run: |
           artifacts=$(mktemp -d)
@@ -878,3 +920,28 @@ jobs:
           lake env lean tests/scalars/BoundedScalarsOpcodeProfile.lean
           lake env lean tests/SourceProofCoverage.lean
           bash tests/private-claim-source-coverage.sh
+      - name: Prepare the Cargo dependency cache
+        id: native-cache-prepare
+        if: >-
+          success() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          steps.native-cache-lookup.outcome == 'success' &&
+          steps.native-cache-lookup.outputs.cache-primary-key != '' &&
+          steps.native-cache-lookup.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          cargo +1.100.0 clean --manifest-path runtime/Cargo.toml --package noctium-runtime
+          size="$(du -smc runtime/target "$HOME/.cargo/git" "$HOME/.cargo/registry" | tail -1 | cut -f1)"
+          printf 'Cargo dependency cache size before compression is %s MiB (limit 2500 MiB)\n' "$size"
+          if [ "$size" -le 2500 ]; then
+            printf 'ready=true\n' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save the Cargo dependency cache
+        if: steps.native-cache-prepare.outputs.ready == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *native-cache-paths
+          key: ${{ steps.native-cache-lookup.outputs.cache-primary-key }}

@@ -431,5 +431,62 @@
       "Maintained proof replay times outside the sampled CI steps",
       "Matched ticket inference cost and human rework"
     ]
+  },
+  "firstDeliveryCycle": {
+    "readinessPr": 1513,
+    "readinessMainRevision": "b5b565d9b02b4703bc37849155031f4670183890",
+    "evidenceRepairPrs": [
+      1515,
+      1517
+    ],
+    "combinedFocusedTestsPassed": 38,
+    "earlyEvidenceCheck": {
+      "testsPassed": 21,
+      "shallowReviewedRevisionFetchSeconds": 0.91
+    },
+    "rustProfileTrial": {
+      "runId": 46195912348,
+      "optimized": {
+        "nativeWallSeconds": 501.95,
+        "testsPassed": 129
+      },
+      "unoptimized": {
+        "nativeWallSecondsUntilAbort": 253.06,
+        "testsPassedBeforeAbort": 33,
+        "failure": "typed_witness_hash_to_curve_matches_compact stack overflow"
+      },
+      "decision": "preserve the existing profile"
+    },
+    "nativeCacheTrial": {
+      "revision": "080cd44e025ed729c6403fb070a388ca14c7c0b2",
+      "runId": 46196842299,
+      "cold": {
+        "nativeWallSeconds": 493.59,
+        "nativeCpuSeconds": 1352.59,
+        "saveSeconds": 6,
+        "jobSeconds": 682
+      },
+      "warm": {
+        "nativeWallSeconds": 394.5,
+        "nativeCpuSeconds": 911.09,
+        "restoreSeconds": 4,
+        "jobSeconds": 585
+      },
+      "compressedCacheBytes": 347067259,
+      "matchingTestCases": {
+        "passed": 129,
+        "ignored": 7,
+        "filtered": 174
+      },
+      "pairSavingSecondsIncludingCacheSaveAndRestore": 89.09,
+      "method": "Single paired run with separate hosted Ubuntu runners, exact native command sequence and optimized profile. Compare test names, results and target lists. Native CPU is user plus system time from time -p. Cache overhead is workflow step duration."
+    },
+    "scalarReplay": {
+      "issue": 1465,
+      "target": "Noctium.Verification.GenericStateNativeReadNames",
+      "sharedCacheWallSecondsUntilFailure": 28.2,
+      "firstFailure": "GenericStateReadNames.lean:167 missing GenericStateAdmission.lower_source_validated",
+      "explicitImportExperiment": "GenericStateAdmission failed on projections of fallible plans and expanded effect variants. The experiment source was restored."
+    }
   }
 }
