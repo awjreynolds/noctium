@@ -43,15 +43,12 @@ COPY_FIXTURE_DIR = compatibility_reference(ROOT / "runtime/tests/fixtures/native
 COPY_TEST = compatibility_reference(ROOT / "runtime/tests/native_copy.rs")
 COPY_CARGO_TOML = compatibility_reference(ROOT / "runtime/Cargo.toml")
 COPY_CARGO_LOCK = compatibility_reference(ROOT / "runtime/Cargo.lock")
-EXPECTED_REGISTRY_IDS = {
-    "E-NOCTIUM321-COPY",
-    "E-NATIVE321-CLAIM",
-    "E-RAW321-BOOL",
-    "E-RAW321-JUBJUB",
-    "E-LOCAL-SOURCE",
-    "E-UPSTREAM-TEST-DEFINITIONS",
-}
+HELPER_EVENT_ID = "E-NATIVE321-HELPER-EVENTS"
+HELPER_EVENT_OBLIGATION = "ZKIR-LEDGER-EVENTS"
+HELPER_EVENT_RECEIPT = compatibility_reference(ROOT / "tests/standard-helper-event-localnet-evidence.json")
+HELPER_EVENT_RECEIPT_SHA256 = "0442451270af5d8fa3f3cc94ad9b386781d698a1d1823818bb6e6e3e99010faf"
 EVIDENCE_STAGES = {
+    HELPER_EVENT_ID: {"keygen": True, "checker": True, "proof": True, "ledger": True},
     "E-NOCTIUM321-COPY": {"keygen": False, "checker": True, "proof": False, "ledger": False},
     "E-NATIVE321-CLAIM": {"keygen": True, "checker": True, "proof": True, "ledger": True},
     "E-RAW321-BOOL": {"keygen": True, "checker": True, "proof": False, "ledger": False},
@@ -124,7 +121,7 @@ def validate_citations(matrix: dict[str, Any], root: Path) -> dict[str, list[str
     instruction_rows(matrix)
     registry = matrix.get("evidenceRegister")
     require(isinstance(registry, dict), "evidence_registry_missing")
-    require(set(registry) == EXPECTED_REGISTRY_IDS, "evidence_registry_id_set_mismatch")
+    require(registry.keys() == EVIDENCE_STAGES.keys(), "evidence_registry_id_set_mismatch")
     source_ids = matrix.get("sources")
     require(isinstance(source_ids, dict), "matrix_sources_missing")
     uses: dict[str, list[str]] = {evidence_id: [] for evidence_id in registry}
@@ -184,6 +181,7 @@ def validate_citations(matrix: dict[str, Any], root: Path) -> dict[str, list[str
         expected_flags = {stage: False for stage in STAGES}
         for evidence_id in evidence_ids:
             require(evidence_id in registry, f"orphan_matrix_evidence_link: {row_id}:{evidence_id}")
+            require(evidence_id != HELPER_EVENT_ID, f"helper_event_source_entity_link: {row_id}")
             uses[evidence_id].append(row_id)
             for stage in STAGES:
                 expected_flags[stage] |= EVIDENCE_STAGES[evidence_id][stage]
@@ -197,11 +195,48 @@ def validate_citations(matrix: dict[str, Any], root: Path) -> dict[str, list[str
         require(evidence.get(complete_key) is False,
                 f"unsupported_complete_qualification: {row_id}")
 
+    validate_helper_event_evidence(matrix, root)
+    uses[HELPER_EVENT_ID].append(HELPER_EVENT_OBLIGATION)
     for evidence_id, rows in uses.items():
         if not rows:
             require(evidence_id == "E-UPSTREAM-TEST-DEFINITIONS",
                     f"orphan_evidence_record: {evidence_id}")
     return uses
+
+
+def validate_helper_event_evidence(matrix: dict[str, Any], root: Path) -> None:
+    record = matrix["evidenceRegister"][HELPER_EVENT_ID]
+    require(record.get("kind") == "executed-workload"
+            and record.get("scope") == (
+                "The accepted active and inactive calls to a single checked ShieldedSpend helper "
+                "on the pinned local development ledger.")
+            and record.get("negativeEvidence") == "The native checker rejects a substituted public event tape.",
+            "helper_event_scope_mismatch")
+    require(set(record.get("refs", [])) == {"../development/standard-events.md", HELPER_EVENT_RECEIPT},
+            "helper_event_citation_mismatch")
+    contents = evidence_file(root, HELPER_EVENT_RECEIPT, HELPER_EVENT_RECEIPT_SHA256, "helper_event_receipt")
+    receipt = strict_object(contents, "helper_event_receipt")
+    heights = record.get("ledgerHeights")
+    require(record.get("zkirPin") == receipt["nativeToolchain"]["revision"]
+            and isinstance(heights, list) and all(type(height) is int for height in heights)
+            and heights == [receipt["receipts"][name]["height"] for name in ("deployment", "active", "inactive")],
+            "helper_event_receipt_scope_mismatch")
+
+    obligations = matrix.get("nativeLedgerObligations")
+    require(isinstance(obligations, list), "matrix_ledger_obligations_missing")
+    event_obligations = []
+    for obligation in obligations:
+        require(isinstance(obligation, dict), "matrix_ledger_obligation_malformed")
+        obligation_id = obligation.get("id")
+        evidence_ids = obligation.get("evidenceIds")
+        require(isinstance(evidence_ids, list), f"matrix_ledger_evidence_ids_malformed: {obligation_id}")
+        if obligation_id == HELPER_EVENT_OBLIGATION:
+            event_obligations.append(obligation)
+        else:
+            require(HELPER_EVENT_ID not in evidence_ids, f"helper_event_unexpected_ledger_link: {obligation_id}")
+    require(len(event_obligations) == 1 and event_obligations[0]["evidenceIds"] == [HELPER_EVENT_ID],
+            "helper_event_ledger_link_mismatch")
+    require(event_obligations[0].get("status") == "unverified", "helper_event_ledger_qualification_promoted")
 
 
 def validate_copy_evidence(matrix: dict[str, Any], root: Path, profile: dict[str, Any]) -> dict[str, Any]:
