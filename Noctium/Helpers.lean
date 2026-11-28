@@ -3798,11 +3798,15 @@ mutual
       else
         pure {lowered with constraints := reversedConstraints.reverse ++ lowered.constraints}
     else if let (condition :: rest, suffix) := flatWitnessAssertionPrefix program body then do
+      let entryBindings := (← get).localBindings
       let mut reversedConstraints : List (Expr .bool) := []
       for (term, iteration) in (condition :: rest).zipIdx do
         if iteration > 0 then spendLower declaration.span
         let condition ← lowerTerm program declaration.id.scope env declaration.span term
         let conditionExpr ← liftD (boolExpr declaration.span condition)
+        -- The condition retains its own argument cast. Later guards and effects
+        -- must not close over the generated argument binding from this iteration.
+        modify fun state => {state with localBindings := entryBindings}
         if (← get).ledgerMode then
           appendLedgerConstraints declaration.span condition.constraints
           appendLedgerEffect declaration.span (.require conditionExpr)
