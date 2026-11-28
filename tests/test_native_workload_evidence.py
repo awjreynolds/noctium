@@ -5,10 +5,12 @@ import json
 from pathlib import Path
 import runpy
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = runpy.run_path(str(ROOT / "scripts/proofs/check-native-workload-evidence.py"))
+HELPER_EVENT_ID = "E-NATIVE321-HELPER-EVENTS"
 
 
 def inputs():
@@ -59,6 +61,57 @@ class NativeWorkloadEvidenceTests(unittest.TestCase):
         matrix["evidenceRegister"]["E-NOCTIUM321-COPY"]["refs"].append("../../missing-copy-evidence.txt")
         with self.assertRaisesRegex(ValueError, "evidence_citation_unresolved"):
             CHECK["validate_citations"](matrix, ROOT)
+
+    def test_helper_event_scope_and_citations_are_checked(self):
+        for field, value, error in (
+            ("scope", "All native events are qualified.", "helper_event_scope_mismatch"),
+            ("negativeEvidence", "All malformed native events are rejected.", "helper_event_scope_mismatch"),
+            ("refs", ["../development/standard-events.md"], "helper_event_citation_mismatch"),
+            ("zkirPin", "0" * 40, "helper_event_receipt_scope_mismatch"),
+            ("ledgerHeights", [64918, 64921], "helper_event_receipt_scope_mismatch"),
+            ("ledger", False, "evidence_stage_mismatch"),
+        ):
+            with self.subTest(field=field):
+                matrix, _, _ = inputs()
+                matrix["evidenceRegister"][HELPER_EVENT_ID][field] = value
+                with self.assertRaisesRegex(ValueError, error):
+                    CHECK["validate_citations"](matrix, ROOT)
+
+    def test_changed_helper_event_receipt_is_rejected(self):
+        matrix, _, _ = inputs()
+        path = ROOT / "tests/standard-helper-event-localnet-evidence.json"
+        changed = path.read_bytes() + b" "
+        with patch.object(Path, "read_bytes", autospec=True, return_value=changed) as read_bytes:
+            with self.assertRaisesRegex(ValueError, "helper_event_receipt_digest_mismatch"):
+                CHECK["validate_citations"](matrix, ROOT)
+            read_bytes.assert_called_once_with(path)
+
+    def test_helper_event_evidence_is_limited_to_unverified_event_obligation(self):
+        matrix, _, _ = inputs()
+        uses = CHECK["validate_citations"](matrix, ROOT)
+        self.assertEqual(uses[HELPER_EVENT_ID], ["ZKIR-LEDGER-EVENTS"])
+
+        for row_id in ("ZKIR-OP-COPY", "ZKIR-TYPE-NATIVE"):
+            with self.subTest(row_id=row_id):
+                matrix, _, _ = inputs()
+                row = next(entry for entry in matrix["entries"] if entry["id"] == row_id)
+                row["evidence"]["ids"].append(HELPER_EVENT_ID)
+                for stage in CHECK["STAGES"]:
+                    row["evidence"][stage + "WorkloadObserved"] = True
+                with self.assertRaisesRegex(ValueError, f"helper_event_source_entity_link: {row_id}"):
+                    CHECK["validate_citations"](matrix, ROOT)
+
+        for obligation_id, field, value, error in (
+            ("ZKIR-LEDGER-EVENTS", "status", "verified", "helper_event_ledger_qualification_promoted"),
+            ("ZKIR-LEDGER-EVENTS", "evidenceIds", [], "helper_event_ledger_link_mismatch"),
+            ("ZKIR-LEDGER-ASSETS", "evidenceIds", [HELPER_EVENT_ID], "helper_event_unexpected_ledger_link"),
+        ):
+            with self.subTest(obligation_id=obligation_id, field=field):
+                matrix, _, _ = inputs()
+                row = next(entry for entry in matrix["nativeLedgerObligations"] if entry["id"] == obligation_id)
+                row[field] = value
+                with self.assertRaisesRegex(ValueError, error):
+                    CHECK["validate_citations"](matrix, ROOT)
 
     def test_copy_observation_count_and_scope_are_checked(self):
         matrix, _, profile = inputs()
