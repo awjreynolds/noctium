@@ -16,7 +16,23 @@ opening linked PRs and follow-ups. Merge only within my separate authorization.
 Verify the closures or queue exhaustion. Report any blocking decision or access.
 ```
 
-Keep one active issue at a time. After each verified closure, take the next eligible issue within the goal's limit. Read the GitHub checkpoint after a restart or a move to another machine. Start a fresh goal for the next run.
+Keep one active issue at a time. After each verified closure, take the next eligible issue within the goal's limit. Confirming there are no eligible issues ends the Goal. Read the GitHub checkpoint after a restart or a move to another machine.
+
+## Check for work every hour
+
+For an ongoing run, ask Codex to schedule this check every hour in the same token mule chat. The scheduled task wakes the chat for the next check. Keep the desktop app running and the host powered on for checks using the local checkout. [Scheduled tasks in an existing chat](https://learn.chatgpt.com/docs/automations#schedule-a-task-inside-a-chat)
+
+```text
+Every hour, check Noctium for work using docs/agents/delivery-orchestrator.md.
+Skip the check if this chat is already working. If I have an active issue,
+read its checkpoint and resume when the next action is available. If I have
+no active issue, verify the ready queue and claim one eligible issue.
+If no issue qualifies, end the check quietly.
+
+I authorize claims, issue and PR updates, pushing my issue branch, and
+opening linked PRs and follow-ups. Merge only within my separate authorization.
+Report a new claim, meaningful progress or a new blocker.
+```
 
 ## Token mule prompt
 
