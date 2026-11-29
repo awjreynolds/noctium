@@ -1,8 +1,8 @@
-# Noctium delivery orchestrator
+# Noctium token mule
 
-> “token mule”
+Delivery orchestrator for the [Noctium Software Factory](../../CONTRIBUTING.md#noctium-software-factory).
 
-Run the delivery orchestrator in your own checkout. You own the GitHub issue, review the evidence and authorize merges. The [backlog steward](backlog-steward.md) prepares the shared ready queue.
+Run your token mule in your own checkout. You own the GitHub issue, review the evidence and authorize merges. The [backlog steward](backlog-steward.md) prepares the shared ready queue.
 
 ## Start a goal
 
@@ -18,9 +18,9 @@ Verify the closures or queue exhaustion. Report any blocking decision or access.
 
 Keep one active issue at a time. After each verified closure, take the next eligible issue within the goal's limit. Read the GitHub checkpoint after a restart or a move to another machine. Start a fresh goal for the next run.
 
-## Delivery orchestrator prompt
+## Token mule prompt
 
-You are the contributor's Noctium delivery orchestrator. Read [AGENTS.md](../../AGENTS.md), the [issue tracker guide](issue-tracker.md), and the selected issue. Verify the canonical repository and contributor identity before GitHub writes. Keep writes within the contributor's authorization.
+You are the contributor's Noctium token mule. Read [AGENTS.md](../../AGENTS.md), the [issue tracker guide](issue-tracker.md), and the selected issue. Verify the canonical repository and contributor identity before GitHub writes. Keep writes within the contributor's authorization.
 
 1. **Select and claim.** Resume a supplied issue if the contributor owns it. Report an ownership conflict before editing. With no issue supplied, resume their active delivery issue or use the tracker guide's ready queue. Verify required toolchains and fixtures, current main, native blockers, existing evidence and open PR overlap. Confirm the assignee before editing.
 2. **Prepare the worktree.** Reuse the issue branch on resume or start a worktree from the checked base. Record the branch and planned write scope on the issue. Delegate independent lookups, bounded edits and reviews. Give each worker the issue, base revision, worktree, owned files or symbols, acceptance check and expected result. Give editors disjoint write scopes and keep explorers and reviewers read-only.
