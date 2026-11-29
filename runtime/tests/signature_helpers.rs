@@ -18,6 +18,8 @@ use transient_crypto::hash::transient_hash;
 const PLAN: &str =
     include_str!("fixtures/signature-helpers/321/SignatureChecks.verify.impact.json");
 const CIRCUIT: &[u8] = include_bytes!("fixtures/signature-helpers/321/SignatureChecks.verify.zkir");
+const P256_S: &str = "8bf77819ca05a6b2786c76262bf7371cef97b218e96f175a3ccdda2acc058903";
+const P256_ORDER: &str = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551";
 
 fn bytes(value: &[u8]) -> Json {
     json!({"kind":"bytes","values":value})
@@ -147,7 +149,7 @@ fn inputs() -> BTreeMap<String, Json> {
             "pS".into(),
             foreign(
                 "Secp256r1Scalar",
-                scalar_le("8bf77819ca05a6b2786c76262bf7371cef97b218e96f175a3ccdda2acc058903"),
+                scalar_le(P256_S),
             ),
         ),
         (
@@ -353,13 +355,10 @@ fn readable_ecdsa_callbacks_match_vectors_and_handle_invalid_scalars() -> anyhow
         let key = supplied[key_name].clone();
         let valid_signature = signature_record(
             signature_type,
-            [(
-                "r",
-                supplied[r_name].clone(),
-            ), (
-                "s",
-                supplied[s_name].clone(),
-            )],
+            [
+                ("r", supplied[r_name].clone()),
+                ("s", supplied[s_name].clone()),
+            ],
         );
         let run = |digest: Json,
                    signature: Json,
@@ -402,15 +401,31 @@ fn readable_ecdsa_callbacks_match_vectors_and_handle_invalid_scalars() -> anyhow
             Ok(())
         };
 
-        let (mut session, status, binding) = run(base_digest.clone(), valid_signature.clone(), 'b')?;
-        assert_eq!(status["status"], "completed", "{stem} valid vector");
-        check_result(&mut session, &binding, true)?;
+        let mut changed_digest = base_digest.clone();
+        let first_byte = changed_digest["values"][0].as_u64().unwrap();
+        changed_digest["values"][0] = json!(first_byte ^ 1);
+        let mut signatures = vec![("known vector", valid_signature, 'b', 'c')];
+        if s_name == "pS" {
+            let alternate_signature = signature_record(
+                signature_type,
+                [
+                    ("r", supplied[r_name].clone()),
+                    ("s", foreign(scalar_type, alternate_scalar(P256_S, P256_ORDER))),
+                ],
+            );
+            signatures.push(("alternate S", alternate_signature, 'f', 'a'));
+        }
+        for (case, signature, valid_attempt, changed_attempt) in signatures {
+            let (mut session, status, binding) =
+                run(base_digest.clone(), signature.clone(), valid_attempt)?;
+            assert_eq!(status["status"], "completed", "{stem} {case} valid digest");
+            check_result(&mut session, &binding, true)?;
 
-        let mut changed_digest = base_digest;
-        changed_digest["values"][0] = json!(5);
-        let (mut session, status, binding) = run(changed_digest, valid_signature.clone(), 'c')?;
-        assert_eq!(status["status"], "completed", "{stem} changed digest");
-        check_result(&mut session, &binding, false)?;
+            let (mut session, status, binding) =
+                run(changed_digest.clone(), signature, changed_attempt)?;
+            assert_eq!(status["status"], "completed", "{stem} {case} changed digest");
+            check_result(&mut session, &binding, false)?;
+        }
 
         let zero_r = signature_record(
             signature_type,
@@ -710,10 +725,7 @@ fn signature_helpers_match_known_vectors_and_reject_invalid_preconditions() {
         "pS".into(),
         foreign(
             "Secp256r1Scalar",
-            alternate_scalar(
-                "8bf77819ca05a6b2786c76262bf7371cef97b218e96f175a3ccdda2acc058903",
-                "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
-            ),
+            alternate_scalar(P256_S, P256_ORDER),
         ),
     );
     let high_low_s = prepare(&plan, &high_low_s, &initial, params, address).unwrap();

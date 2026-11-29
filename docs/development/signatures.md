@@ -47,6 +47,13 @@ each curve. Releasing the verification result requires explicit disclosure
 when the signature comes from a private witness.
 [Readable source](../../tests/ReadableECDSA.lean) · [Compact comparison](../../tests/compact/readable-ecdsa.mjs) · [Native check](../../runtime/tests/signature_helpers.rs)
 
+For the one pinned P-256 vector, the original high S and canonical low S
+both verify against the same digest. Changing its first byte from `0x44` to
+`0x45` yields false for both signatures in Compact 0.36.1 with Runtime 0.21.0
+and in the hosted Rust witness session checked against fresh ZKIR 3.2.1.
+Zero S raises the Compact inversion error and fails the hosted session before
+private completion. These results cover this vector and the readable route.
+
 Readable circuits also share the ordinary Jubjub Schnorr and Ed25519
 equations. The fixture destructures each checked provider record once and
 checks a valid signature and a changed message. The Rust witness session,
