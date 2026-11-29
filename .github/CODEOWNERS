@@ -1,0 +1,12 @@
+# Factory instructions, agent configuration and GitHub automation.
+/.github/ @awjreynolds
+/CONTRIBUTING.md @awjreynolds
+/docs/agents/ @awjreynolds
+AGENTS.md @awjreynolds
+AGENTS.override.md @awjreynolds
+CLAUDE.md @awjreynolds
+CLAUDE.local.md @awjreynolds
+.mcp.json @awjreynolds
+.agents/ @awjreynolds
+.claude/ @awjreynolds
+.codex/ @awjreynolds

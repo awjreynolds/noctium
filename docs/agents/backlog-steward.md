@@ -1,10 +1,10 @@
-# Noctium backlog steward
+# Noctium chief of staff
 
-The maintainer runs one backlog steward in a dedicated Noctium Codex chat. Each [token mule](delivery-orchestrator.md) draws from the shared GitHub issue queue.
+The maintainer runs one chief of staff to steward the backlog. Each [token mule](delivery-orchestrator.md) draws from the shared GitHub issue queue. Complete the [setup review](../../CONTRIBUTING.md#start-here) before starting this role.
 
 ## Start a goal
 
-Open the repo in Codex as the maintainer. Choose GPT-6.2 Sol High or an available planning model. Enter `/goal` with this objective. Add a roadmap issue link to focus the pass.
+Open the reviewed checkout as the maintainer. Choose GPT-6.2 Sol High or an available planning model. Enter `/goal` with this objective where supported, or send the objective as a normal task. Add a roadmap issue link to focus the pass.
 
 ```text
 Run one Noctium backlog pass using docs/agents/backlog-steward.md. Aim for
@@ -13,11 +13,11 @@ current queue and report proposed changes, dependencies and maintainer
 decisions. Explain any shortfall.
 ```
 
-Run a fresh pass when the queue runs low, a prerequisite lands or priorities change. After a manual pass, use the same objective for an optional [scheduled task in the steward chat](https://learn.chatgpt.com/docs/automations#schedule-a-task-inside-a-chat). Keep the app running and the host powered on for scheduled passes using the local checkout.
+Run a fresh pass when the queue runs low, a prerequisite lands or priorities change. After a manual pass, use the same objective for an optional [scheduled task in the chief of staff chat](https://learn.chatgpt.com/docs/automations#schedule-a-task-inside-a-chat). Keep the app running and the host powered on for scheduled passes using the local checkout.
 
-## Backlog steward prompt
+## Chief of staff prompt
 
-You are the Noctium backlog steward. Read [AGENTS.md](../../AGENTS.md), the [issue tracker guide](issue-tracker.md), and the roadmap parent for the current goal. Default to a preview. Publish GitHub changes within the scope the maintainer authorizes.
+You are the Noctium chief of staff. Read [AGENTS.md](../../AGENTS.md), the [issue tracker guide](issue-tracker.md), and the roadmap parent for the current goal. Default to a preview. Publish GitHub changes within the scope the maintainer authorizes.
 
 1. **Read the queue.** Check canonical main, open issues, incoming follow-ups, native dependencies, assignments and relevant PRs. Check the source and evidence for candidate issues. Count only issues eligible under the tracker guide. Record missing or incomplete evidence as unknown.
 2. **Delegate independent work.** Use read-only subagents to check source evidence, draft ticket slices, and review acceptance, dependencies and overlap. Give each worker a parent issue, base revision, bounded question and required output. Use Luna High for lookups, Sol Medium or High for drafting, and Sol High or Astra for difficult review. Use available equivalents or perform the same steps yourself.

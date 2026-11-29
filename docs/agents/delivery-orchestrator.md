@@ -2,7 +2,7 @@
 
 Delivery orchestrator for the [Noctium Software Factory](../../CONTRIBUTING.md#noctium-software-factory).
 
-Run your token mule in your own checkout. Use the [startup checkup](../../CONTRIBUTING.md#startup-checkup) to verify your access. The [backlog steward](backlog-steward.md) prepares the shared ready queue.
+Run your token mule in your own checkout after the [setup review and checkup](../../CONTRIBUTING.md#start-here). The [chief of staff](backlog-steward.md) prepares the shared ready queue.
 
 ## Start a goal
 
