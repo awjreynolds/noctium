@@ -85,6 +85,18 @@ try {
     assert.match(error.message, /helper argument denied/);
     return true;
   });
+
+  const nestedUnitTuple = (first, second) =>
+    contract.circuits.checkNestedUnitTuple(context('checkNestedUnitTuple'), first, second);
+  assert.equal((await nestedUnitTuple(true, true)).result, 7n);
+  for (const [first, second, message] of [
+    [false, true, /outer tuple denied/],
+    [true, false, /inner tuple denied/],
+    [false, false, /outer tuple denied/],
+  ]) {
+    await assert.rejects(async () => nestedUnitTuple(first, second), message);
+  }
+
   console.log(JSON.stringify({ success: success.result, failure: failureMessage }));
 } finally {
   rmSync(generated, { recursive: true, force: true });

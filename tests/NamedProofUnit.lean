@@ -54,6 +54,18 @@ noctium_witness_circuit unitHelperArgument with unitIdentityHelperProgram where
   output value : Native := disclose(result)
 end
 
+noctium_witness_circuit nestedUnitTuple where
+  public first : Bool
+  public second : Bool
+  let payload : Native := 7
+  let checked := tuple(
+    assertUnit(first, "outer tuple denied"),
+    tuple(assertUnit(second, "inner tuple denied"), payload)
+  )
+  let result : Native := elementAt(elementAt(checked, 1), 1)
+  output value : Native := disclose(result)
+end
+
 noctium_contract NamedProofUnit where
   entry checkGate uses namedProofUnit where
   end
@@ -64,6 +76,9 @@ noctium_contract NamedProofUnit where
     return result : Native := value
   end
   entry checkUnitHelperArgument uses unitHelperArgument where
+    return result : Native := value
+  end
+  entry checkNestedUnitTuple uses nestedUnitTuple where
     return result : Native := value
   end
 end
