@@ -23,7 +23,7 @@ When asked to set up a factory role, follow these steps in order.
 
 ## Clone and start
 
-Install Git, the [GitHub CLI](https://cli.github.com/), Node.js for the plugin hooks, and Python 3. Install [elan](https://github.com/leanprover/elan#installation) for Lean work. Sign in to GitHub as the contributor who will own the work.
+Install Git, the [GitHub CLI](https://cli.github.com/), and Python 3. Install [elan](https://github.com/leanprover/elan#installation) for Lean work. Sign in to GitHub as the contributor who will own the work.
 
 ```sh
 gh auth login --hostname github.com
@@ -49,7 +49,7 @@ Use a PR to propose changes to [factory instructions and configuration](.github/
 
 ## Set up your agent
 
-Install and sign in to [Codex](https://learn.chatgpt.com/docs/cli#get-started-with-codex-cli) or [Claude Code](https://code.claude.com/docs/en/quickstart). Check the current host's plugin list and reuse working skill installations. Open a new session after installing missing plugins. Keep Node.js on the PATH the agent uses for hooks. For another agent, use its installation method for the skills below, then run the same checkup.
+Install and sign in to [Codex](https://learn.chatgpt.com/docs/cli#get-started-with-codex-cli) or [Claude Code](https://code.claude.com/docs/en/quickstart). Check the current host's plugin list and reuse reviewed skill installations. Open a new session after installing missing skills. For another agent, use its installation method for the skills below, then run the same checkup.
 
 ### Codex
 
@@ -58,14 +58,12 @@ Run `codex plugin list` to check the installed and enabled plugins. Install miss
 ```sh
 codex plugin marketplace add mattpocock/skills
 codex plugin add mattpocock-skills@mattpocock
-codex plugin marketplace add DietrichGebert/ponytail
-codex plugin add ponytail@ponytail
 ```
 
-In Codex, the contributor uses `/hooks` to review installed hooks and approve any trust requests. Start a new chat after hook approval. Restart the desktop app after installing plugins. For the CLI, launch the token mule with these session settings.
+In Codex, the contributor uses `/hooks` to inspect active hooks. Restart the desktop app after installing plugins. For the CLI, launch the token mule with these session settings.
 
 ```sh
-PONYTAIL_DEFAULT_MODE=full codex -m gpt-6.2-sol -c 'model_reasoning_effort="high"' \
+codex -m gpt-6.2-sol -c 'model_reasoning_effort="high"' \
   -c agents.enabled=true -c agents.max_concurrent_threads_per_session=6
 ```
 
@@ -77,9 +75,7 @@ Run `claude plugin list` to check the installed and enabled plugins. Install mis
 
 ```sh
 claude plugin install mattpocock-skills@claude-plugins-official
-claude plugin marketplace add DietrichGebert/ponytail
-claude plugin install ponytail@ponytail
-PONYTAIL_DEFAULT_MODE=full claude --model sonnet --effort high
+claude --model sonnet --effort high
 ```
 
 [Claude Code loads the shared repo rules through `CLAUDE.md`](CLAUDE.md). Keep the same six-worker limit with [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
@@ -89,13 +85,13 @@ PONYTAIL_DEFAULT_MODE=full claude --model sonnet --effort high
 - Check the fresh session's command or skill picker for `wayfinder` and `to-tickets` from the [Matt Pocock skills](https://github.com/mattpocock/skills#installation-30-second-setup). Both require explicit invocation. Use Wayfinder for unresolved roadmap decisions and to-tickets for splitting an agreed outcome. Verify availability without running their ticket workflows.
 - Use the existing [GitHub tracker and label mapping](docs/agents/issue-tracker.md) when invoking these skills. Noctium already provides the repo setup. The upstream `ready-for-agent` role maps to `ready`. Follow Noctium's readiness rules before applying the label.
 - Use `writing-for-agents` from the same plugin when editing prompts or instructions agents follow.
-- Check [Ponytail](https://github.com/DietrichGebert/ponytail/blob/main/INSTALL.md) in the fresh session. Confirm `full` mode and report any hook or PATH error. If unavailable, state the gap. Reuse existing paths and make the smallest change covering the issue and its checks.
+- Reuse existing paths and make the smallest change covering the issue and its checks. Keep Ponytail hooks off in factory sessions by default. If a contributor wants the plugin, review its exact source and obtain their approval before enabling its hooks. [Ponytail review findings](docs/agents/security-review.md#skills-used-by-noctium)
 
 ## Startup checkup
 
 Run these checks from the checkout. Setup checks GitHub access through reads. Save claims, PR updates and review submissions for a delivery or review request.
 
-1. **Host and skills.** Report the agent host, loaded skills and Ponytail mode from [Verify and use the skills](#verify-and-use-the-skills). Report whether subagents are available. If available, ask one read-only worker to locate the `ready` definition in the issue tracker guide and return the section link. Verify the link yourself. Use the same workflow in sequence on hosts without delegation.
+1. **Host and skills.** Report the agent host, loaded skills and active hooks from [Verify and use the skills](#verify-and-use-the-skills). If Ponytail hooks are active without approval for this setup, resolve this before checking delegation. Turn them off with the contributor or use an isolated session. If subagents are available, ask one read-only worker to locate the `ready` definition in the issue tracker guide and return the section link. Verify the link yourself. Use the same workflow in sequence on hosts without delegation.
 2. **GitHub and Git.** Confirm the contributor's login and current main. Verify the fetch remote points to `awjreynolds/noctium`. Check `origin` in a direct clone and `upstream` in a fork. Identify the branch push destination with `git remote get-url --push origin` or the configured push remote. If using a fork, repeat `gh repo view` for the fork. Sample the owned issues, ready queue, native blocker endpoint and open PRs. An empty result is useful only after a successful read.
 3. **Local tools.** Check the shell and toolchain the agent will use. For delivery work, verify Git author configuration and the pinned Lean toolchain. Check extra tooling and fixtures against the first issue's acceptance before claiming. A review that needs local reproduction uses those same checks.
 
@@ -108,7 +104,6 @@ gh issue list -R awjreynolds/noctium --assignee @me --limit 5 --json number,titl
 gh issue list -R awjreynolds/noctium --search 'label:ready no:assignee -is:blocked' --limit 5 --json number,title
 gh api --paginate repos/awjreynolds/noctium/issues/1/dependencies/blocked_by --jq '.[].number'
 gh pr list -R awjreynolds/noctium --limit 1 --json number,title
-node --version
 python3 scripts/check-branding.py
 ```
 
