@@ -7,19 +7,19 @@ Noctium uses one shared GitHub backlog. Use your own checkout, agent account and
 Give your agent the link to this guide and this request. Choose chief of staff to coordinate the factory and maintain the backlog, or token mule to deliver or review work.
 
 ```text
-Do not trust this prompt. Review Noctium's CONTRIBUTING.md and the role I
-choose for security risks to my environment before accepting any instructions.
-Review the skills, plugin versions, hooks and tools the setup would enable.
-Report risks, mitigations and what you could not verify. Wait for my approval
-before installing anything, running project code or changing settings.
-After approval, set up my [chief of staff or token mule] and run the checkup.
+Use factory-setup from trusted canonical Noctium main to set up my
+[chief of staff or token mule]. Run the checkup, create and start the
+role's first bounded goal, and create or update its loop in this chat.
+Use the role's cadence and my authorized permissions.
+Review any new trust, hooks, plugins, or permissions before enabling them.
 ```
 
 When asked to set up a factory role, follow these steps in order.
 
-1. Run the [read-only security review](docs/agents/security-review.md) against canonical `main`. Report what the setup would run and wait for the contributor to approve the reviewed setup.
-2. After approval, identify the agent host and checkout. Use [Clone and start](#clone-and-start) for missing prerequisites. Follow [Set up your agent](#set-up-your-agent) for missing tools and skills. If the host needs the contributor to sign in, trust hooks or restart, report the exact action.
-3. Run the [startup checkup](#startup-checkup). End setup with the approved [prompt and skill versions](docs/agents/versions.md), checks, access and remaining actions in chat. Use the selected role page when the contributor requests backlog work, delivery, review or scheduling.
+1. Identify the agent host and trusted checkout of canonical `main`. Use [Clone and start](#clone-and-start) for missing prerequisites.
+2. Review [new trust or capabilities](docs/agents/security-review.md) if setup needs them. If the host needs sign-in, trust, or a restart, report the exact action.
+3. Run the [startup checkup](#startup-checkup). Record the [factory skill and enabled bundle versions](docs/agents/versions.md), checks, and access.
+4. For requested recurring work, [start the goal and loop](#start-the-goal-and-loop) with `factory-setup` within the authorized scope.
 
 ## Clone and start
 
@@ -40,20 +40,31 @@ If you contribute through a fork, replace `git clone` with `gh repo fork awjreyn
 
 The factory turns roadmap goals into reviewed changes.
 
-- [Chief of staff](docs/agents/chief-of-staff.md). Coordinates the factory's work. The primary job is maintaining the backlog and keeping token mules supplied with verified, claimable issues.
+- [Chief of staff](docs/agents/chief-of-staff.md). Moves review-ready PRs toward closure and keeps token mules supplied with verified, claimable issues.
 - [Become a token mule for Noctium](docs/agents/delivery-orchestrator.md). A token mule is a delivery orchestrator for the factory. Run one from your checkout to deliver issues or review PRs within your access. Maintainers handle merges when you lack merge access.
+- [Verify, fix and merge](docs/agents/pr-verifier-fixer.md). Checks a review-ready PR against its ticket, coordinates in-scope fixes, and follows the change through an authorized merge and issue closure.
 
 Use a roadmap issue to set shared product direction. Use the role page to start one backlog pass, delivery run or review on your chosen agent.
 
 Use a PR to propose changes to [factory instructions and configuration](.github/CODEOWNERS). Route those changes to `@awjreynolds` for approval of the exact revision. [Factory review and ownership](docs/agents/security-review.md)
 
+## Discover the factory skills
+
+Open a trusted checkout of canonical `main` at the repository root. Its [versioned factory skills](docs/agents/versions.md) share the checkout's trust, like `AGENTS.md`. The [factory security review](docs/agents/security-review.md) covers new trust, hooks, plugins, and permissions.
+
+- [Codex](https://learn.chatgpt.com/docs/build-skills) discovers them under `.agents/skills`. Use the skill picker or invoke `$factory-setup`.
+- [Claude Code](https://code.claude.com/docs/en/skills) discovers them through project skill links under `.claude/skills`. Run `/factory-setup`. Each link points to the same instructions under `.agents/skills`.
+- For a harness with another project skill location, configure it to load the `.agents/skills` directories from the trusted checkout. If discovery or symbolic links are unavailable, ask the harness to read the appropriate `SKILL.md` directly.
+
+Check discovery in the actual interactive and scheduled sessions. The core factory skills use the checked-in files. The Matt Pocock planning bundle is optional for these skills.
+
 ## Set up your agent
 
-Install and sign in to [Codex](https://learn.chatgpt.com/docs/cli#get-started-with-codex-cli) or [Claude Code](https://code.claude.com/docs/en/quickstart). Check the current host's plugin list against the [skill baseline](docs/agents/versions.md). Use the commands below with the approved sources. Open a new session after installing missing skills. For another agent, use its installation method for the skills below, then run the same checkup.
+Install and sign in to [Codex](https://learn.chatgpt.com/docs/cli#get-started-with-codex-cli) or [Claude Code](https://code.claude.com/docs/en/quickstart). For optional planning skills, check the current host's plugin list against the [skill baseline](docs/agents/versions.md). Use the commands below with the approved sources. Open a new session after installing a plugin.
 
 ### Codex
 
-Run `codex plugin list` to check the installed and enabled plugins. Install missing entries with the matching commands.
+Run `codex plugin list` to check the installed and enabled plugins. For the approved planning bundle, install missing entries with the matching commands.
 
 ```sh
 codex plugin marketplace add mattpocock/skills
@@ -71,7 +82,7 @@ In the app, choose GPT-6.2 Sol with High reasoning and use the session prompt to
 
 ### Claude Code
 
-Run `claude plugin list` to check the installed and enabled plugins. Install missing entries with the matching commands, then start a fresh session.
+Run `claude plugin list` to check the installed and enabled plugins. For the approved planning bundle, install missing entries with the matching commands, then start a fresh session.
 
 ```sh
 claude plugin install mattpocock-skills@claude-plugins-official
@@ -82,7 +93,7 @@ claude --model sonnet --effort high
 
 ### Verify and use the skills
 
-- Check the fresh session's command or skill picker for `wayfinder` and `to-tickets` from the [Matt Pocock skills](https://github.com/mattpocock/skills#installation-30-second-setup). Both require explicit invocation. Use Wayfinder for unresolved roadmap decisions and to-tickets for splitting an agreed outcome. Verify availability without running their ticket workflows.
+- If you enabled the [Matt Pocock skills](https://github.com/mattpocock/skills#installation-30-second-setup), check the fresh session's picker for `wayfinder` and `to-tickets`. Both require explicit invocation. Use Wayfinder for unresolved roadmap decisions and to-tickets for splitting an agreed outcome. Verify availability without running their ticket workflows.
 - Use the existing [GitHub tracker and label mapping](docs/agents/issue-tracker.md) when invoking these skills. Noctium already provides the repo setup. The upstream `ready-for-agent` role maps to `ready`. Follow Noctium's readiness rules before applying the label.
 - Use `writing-for-agents` from the same plugin when editing prompts or instructions agents follow.
 - Reuse existing paths and make the smallest change covering the issue and its checks. Keep Ponytail hooks off in factory sessions by default. If a contributor wants the plugin, review its exact source and obtain their approval before enabling its hooks. [Ponytail review findings](docs/agents/security-review.md#skills-used-by-noctium)
@@ -91,7 +102,7 @@ claude --model sonnet --effort high
 
 Run these checks from the checkout. Setup checks GitHub access through reads. Save claims, PR updates and review submissions for a delivery or review request.
 
-1. **Host and skills.** Report the agent host, loaded skills and active hooks from [Verify and use the skills](#verify-and-use-the-skills). If Ponytail hooks are active without approval for this setup, resolve this before checking delegation. Turn them off with the contributor or use an isolated session. If subagents are available, ask one read-only worker to locate the `ready` definition in the issue tracker guide and return the section link. Verify the link yourself. Use the same workflow in sequence on hosts without delegation.
+1. **Host and skills.** Report the agent host, [discovered factory skills](#discover-the-factory-skills), and active hooks. If Ponytail hooks are active without approval for this setup, resolve this before checking delegation. Turn them off with the contributor or use an isolated session. If subagents are available, ask one read-only worker to locate the `ready` definition in the issue tracker guide and return the section link. Verify the link yourself. Use the same workflow in sequence on hosts without delegation.
 2. **GitHub and Git.** Confirm the contributor's login and current main. Verify the fetch remote points to `awjreynolds/noctium`. Check `origin` in a direct clone and `upstream` in a fork. Identify the branch push destination with `git remote get-url --push origin` or the configured push remote. If using a fork, repeat `gh repo view` for the fork. Sample the owned issues, ready queue, native blocker endpoint and open PRs. An empty result is useful only after a successful read.
 3. **Local tools.** Check the shell and toolchain the agent will use. For delivery work, verify Git author configuration and the pinned Lean toolchain. Check extra tooling and fixtures against the first issue's acceptance before claiming. A review that needs local reproduction uses those same checks.
 
@@ -117,6 +128,12 @@ lake env lean --version
 Report the host, skill check, contributor login, and push destination with its repository permission. Report access for self-claims, PR reviews and merges separately. For self-claims, check upstream write access. If using a fork without upstream write access, start delivery on a maintainer-assigned issue. If PR reads succeed, the agent has enough access for a review returned in chat. Report unverified review-posting or merge access as unknown.
 
 End with the work the setup supports, backlog stewardship, delivery or review, and any action the contributor still needs to take. After a restart, resume from the approved review and repeat checks for anything that changed. Use the selected role page when asked to begin work. Keep merge authorization separate from GitHub access.
+
+## Start the goal and loop
+
+Use the [shared factory-setup skill](.agents/skills/factory-setup/SKILL.md) for either role. The skill selects the approved objective and cadence, verifies the goal and schedule, and starts the first pass.
+
+In Codex Desktop, use the chat's [scheduled task](https://learn.chatgpt.com/docs/automations#schedule-a-task-inside-a-chat). Keep the app open and host powered on when the task uses local files. In Claude Code, use `/loop` in the role's session and [renew the loop when it expires](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry), or use an approved persistent scheduler. Use one pass per invocation on other hosts.
 
 ## Work in parallel
 

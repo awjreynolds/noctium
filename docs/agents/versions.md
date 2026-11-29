@@ -1,11 +1,15 @@
 # Factory versions
 
-| Prompt | Version |
+| Factory skill | Version |
 | --- | --- |
-| [Chief of staff](chief-of-staff.md) | `0.1.0` |
-| [Token mule](delivery-orchestrator.md) | `0.1.0` |
+| [factory-setup](../../.agents/skills/factory-setup/SKILL.md) | `0.1.0` |
+| [chief-of-staff](../../.agents/skills/chief-of-staff/SKILL.md) | `0.2.0` |
+| [chief-of-staff-loop](../../.agents/skills/chief-of-staff-loop/SKILL.md) | `0.1.0` |
+| [token-mule](../../.agents/skills/token-mule/SKILL.md) | `0.2.0` |
+| [token-mule-loop](../../.agents/skills/token-mule-loop/SKILL.md) | `0.1.0` |
+| [verify-fix-merge](../../.agents/skills/verify-fix-merge/SKILL.md) | `0.1.0` |
 
-These prompts were built against the skill versions below. Contributors may use newer versions after [reviewing them](security-review.md#review-updates).
+The optional bundles have the baselines below. Contributors may use newer versions after [reviewing them](security-review.md#review-updates).
 
 | Skill bundle | Baseline version | Source revision | Factory default |
 | --- | --- | --- | --- |

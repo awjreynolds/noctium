@@ -42,8 +42,11 @@ dispatch. Keep the exact pending check and its expected result alongside
 completed results. Put local process handles and scratch paths in an ignored
 handoff note under the main checkout's `.lake/` directory. Link the note when
 delegating locally. For a contributor handoff, leave the branch, head revision,
-checks and remaining work on the issue. Include the PR link if one already
-exists. Change the assignee after the next contributor accepts the handoff.
+checks and next action on the issue. Include the PR link and who owns the next
+action. Update the checkpoint when the head, blocker, or next action changes.
+Check an existing checkpoint and open PR before starting another session under
+the same GitHub identity. Change the assignee after the next contributor accepts
+the handoff.
 
 On recovery and before requesting PR review, fetch canonical `main` again and
 check the issue, current diff and any live process. Incorporate relevant upstream
