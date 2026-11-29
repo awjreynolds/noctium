@@ -12,22 +12,30 @@ noctium_circuit rangeDedupRawCall where
   output second : UIntRange 200 := disclose(cast(UIntRange 200, amount))
 end
 
+noctium_circuit rangeDedupTypedRawCall where
+  private enabled : Bool
+  private amount : UInt 8
+  output flag : Bool := disclose(enabled)
+  output first : UIntRange 200 := disclose(cast(UIntRange 200, amount))
+  output second : UIntRange 200 := disclose(cast(UIntRange 200, amount))
+end
+
 noctium_contract RangeDedupRawCall where
   entry convert uses rangeDedupRawCall arguments [amount] where
     return firstResult : UIntRange 200 := first
     return secondResult : UIntRange 200 := second
   end
+  entry convertTyped uses rangeDedupTypedRawCall arguments [enabled, amount] where
+    return flagResult : Bool := flag
+    return firstResult : UIntRange 200 := first
+    return secondResult : UIntRange 200 := second
+  end
 end
 
-private def convertEntry : Entrypoint :=
-  match RangeDedupRawCall.entrypoints.find? (·.name == "convert") with
-  | some found => found
-  | none => {name := "missing", circuit := {name := "missing"}}
-
-private def decodeCallArtifact (rewrites : Zkir.Rewrites) :
+private def decodeCallArtifact (ep : Entrypoint) (rewrites : Zkir.Rewrites) :
     Except String
       (Json × ScalarCall × List Json × List Noctium.Verification.NativeRelation.Instruction) := do
-  let artifact ← (Zkir.lowerEntrypoint RangeDedupRawCall.state convertEntry rewrites)
+  let artifact ← (Zkir.lowerEntrypoint RangeDedupRawCall.state ep rewrites)
     |>.mapError (·.message)
   let call ← decodeScalarCall artifact
   let rows ← arrayField artifact "instructions"
@@ -42,28 +50,32 @@ where
   ensure (condition : _root_.Bool) (message : String) : Except String Unit :=
     if condition then .ok () else .error message
 
-private def rawCallRewriteChecks : Except String _root_.Bool := do
+private def rawCallRewriteChecks (entryName : String) (expectedArguments : List String)
+    (expectedOutputs : Nat) :
+    Except String _root_.Bool := do
+  let some ep := RangeDedupRawCall.entrypoints.find? (·.name == entryName)
+    | throw s!"missing entrypoint {entryName}"
   let (_, rangeCall, rangeRows, rangeInstructions) ←
-    decodeCallArtifact .rangeAndAssertions
+    decodeCallArtifact ep .rangeAndAssertions
   let (_, comparisonCall, comparisonRows, comparisonInstructions) ←
-    decodeCallArtifact .includingComparisons
-  let expectedArguments := ["%input_amount"]
-  let isCopy := fun row =>
-    match stringField row "op" with
-    | .ok opcode => opcode == "copy"
-    | .error _ => _root_.Bool.false
-  let comparisonCopyCount := comparisonRows.countP isCopy
-  let rangeCopyCount := rangeRows.countP isCopy
+    decodeCallArtifact ep .includingComparisons
+  let opcodeCount (opcode : String) (rows : List Json) :=
+    rows.countP fun row => (stringField row "op").toOption == some opcode
   ensure (rangeCall.arguments == expectedArguments)
     "range-only call header lost its declared raw caller argument"
   ensure (comparisonCall.arguments == expectedArguments)
     "comparison rewrite changed the declared raw caller argument"
-  ensure (rangeCall.arguments == comparisonCall.arguments)
-    "rewrite modes emitted different ordered caller arguments"
-  ensure (decide (comparisonCopyCount > rangeCopyCount))
-    "comparison rewrite did not replace a repeated range check with Copy"
+  ensure (rangeCall.body.outputArity == expectedOutputs &&
+      comparisonCall.body.outputArity == expectedOutputs)
+    "rewrite modes did not preserve the expected call result arity"
+  ensure (opcodeCount "less_than" rangeRows == 2 && opcodeCount "copy" rangeRows == 0)
+    "range-only call did not retain the expected repeated checks"
+  ensure (opcodeCount "less_than" comparisonRows == 1 && opcodeCount "copy" comparisonRows == 1)
+    "comparison rewrite did not replace exactly one repeated range check with Copy"
   ensure (rangeInstructions != comparisonInstructions)
     "comparison rewrite left the accepted call body unchanged"
   pure _root_.Bool.true
 
-#guard rawCallRewriteChecks.toOption == some _root_.Bool.true
+#guard (rawCallRewriteChecks "convert" ["%input_amount"] 2).toOption == some _root_.Bool.true
+#guard (rawCallRewriteChecks "convertTyped" ["%input_enabled", "%input_amount"] 3).toOption ==
+  some _root_.Bool.true
