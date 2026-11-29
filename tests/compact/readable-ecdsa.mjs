@@ -36,6 +36,7 @@ const vectors = [
     digest: '44acf6b7e36c1342c2c5897204fe09504e1e2efb1a900377dbc4e7a6a133ec56',
     r: 'f3ac8061b514795b8843e3d6629527ed2afd6b1f6a555a7acabb5e6f79c8c2ac',
     s: '8bf77819ca05a6b2786c76262bf7371cef97b218e96f175a3ccdda2acc058903',
+    order: 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n,
     keyX: '1ccbe91c075fc7f4f033bfa248db8fccd3565de94bbfb12f3c59ff46c271bf83',
     keyY: 'ce4014c68811f9a21a1fdb2c0e6113e06db7ca93b7404e78dc7ccd5ca89a4ca9',
   },
@@ -59,12 +60,18 @@ try {
       y: BigInt(`0x${vector.keyY}`),
       identity: false,
     };
-    assert.equal(pureCircuits.verify(digest, signature, key), true, `${vector.stem} known vector`);
-
     const changedDigest = digest.slice();
     changedDigest[0] ^= 1;
+    assert.equal(pureCircuits.verify(digest, signature, key), true, `${vector.stem} known vector`);
     assert.equal(pureCircuits.verify(changedDigest, signature, key), false,
       `${vector.stem} changed digest`);
+    if (vector.order !== undefined) {
+      const alternate = {...signature, s: vector.order - signature.s};
+      assert.equal(pureCircuits.verify(digest, alternate, key), true,
+        `${vector.stem} alternate S`);
+      assert.equal(pureCircuits.verify(changedDigest, alternate, key), false,
+        `${vector.stem} alternate S with changed digest`);
+    }
 
     const zeroR = {...signature, r: 0n};
     assert.equal(pureCircuits.verify(digest, zeroR, key), false, `${vector.stem} zero r`);
