@@ -2,8 +2,9 @@
 
 | Prompt | Version |
 | --- | --- |
-| [Chief of staff](chief-of-staff.md) | `0.1.0` |
+| [Chief of staff](chief-of-staff.md) | `0.2.0` |
 | [Token mule](delivery-orchestrator.md) | `0.1.0` |
+| [PR verifier/fixer](pr-verifier-fixer.md) | `0.1.0` |
 
 These prompts were built against the skill versions below. Contributors may use newer versions after [reviewing them](security-review.md#review-updates).
 

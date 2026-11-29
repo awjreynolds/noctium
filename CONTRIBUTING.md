@@ -40,8 +40,9 @@ If you contribute through a fork, replace `git clone` with `gh repo fork awjreyn
 
 The factory turns roadmap goals into reviewed changes.
 
-- [Chief of staff](docs/agents/chief-of-staff.md). Coordinates the factory's work. The primary job is maintaining the backlog and keeping token mules supplied with verified, claimable issues.
+- [Chief of staff](docs/agents/chief-of-staff.md). Moves review-ready PRs toward closure and keeps token mules supplied with verified, claimable issues.
 - [Become a token mule for Noctium](docs/agents/delivery-orchestrator.md). A token mule is a delivery orchestrator for the factory. Run one from your checkout to deliver issues or review PRs within your access. Maintainers handle merges when you lack merge access.
+- [PR verifier/fixer](docs/agents/pr-verifier-fixer.md). Checks a review-ready PR against its ticket, coordinates in-scope fixes, and follows the change through an authorized merge and issue closure.
 
 Use a roadmap issue to set shared product direction. Use the role page to start one backlog pass, delivery run or review on your chosen agent.
 
