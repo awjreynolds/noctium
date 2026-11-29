@@ -30,3 +30,9 @@ export circuit checkUnitHelperArgument(allowed: Boolean): Field {
   const checked = identityUnit(assert(allowed, "helper argument denied"));
   return 11 as Field;
 }
+
+export circuit checkNestedUnitTuple(first: Boolean, second: Boolean): Field {
+  const checked = [assert(first, "outer tuple denied"),
+                   [assert(second, "inner tuple denied"), 7 as Field]];
+  return checked[1][1];
+}

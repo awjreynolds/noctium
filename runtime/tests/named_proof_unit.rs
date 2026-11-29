@@ -1,23 +1,27 @@
 #![cfg(feature = "zkir-321")]
 
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{check, control::Session, create_state, host, prepare, zkir::IrSource, Plan};
+use noctium_runtime::{
+    Plan, check,
+    control::{InvocationTarget, Session},
+    create_state, host, prepare,
+    zkir::IrSource,
+};
 use serde_json::{json, Value as Json};
+use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::{Path, PathBuf}};
 use transient_crypto::curve::Fr;
 
-fn run_portable_fixture(
+fn portable_fixture(
     directory: &Path,
     stem: &str,
     inputs: BTreeMap<String, Json>,
-) -> anyhow::Result<Json> {
+) -> anyhow::Result<Session> {
     let path = directory.join(format!("{stem}.witness.control.json"));
-    let mut plan: Json = serde_json::from_slice(&fs::read(path)?)?;
-    let object = plan.as_object_mut().expect("control plan object");
-    object.insert("schemaVersion".into(), json!(1));
-    object.remove("types");
-    object.remove("mode");
-    object.remove("binding");
+    let plan: Json = serde_json::from_slice(&fs::read(path)?)?;
+    let binding = plan["binding"].as_str().expect("embedded witness binding");
+    let digest = hex::encode(Sha256::digest(binding.as_bytes()));
+    let (_, entrypoint) = stem.rsplit_once('.').expect("qualified entrypoint");
     let context = host::Context {
         protocol_version: 1,
         namespace: "noctium".into(),
@@ -42,7 +46,24 @@ fn run_portable_fixture(
         commit_capability: "commit".into(),
         limits: host::Limits::default(),
     };
-    Session::from_json(plan, inputs, context)?.advance()
+    Session::from_json_with_invocation_target(
+        plan,
+        inputs,
+        context,
+        Some(&digest),
+        Some(InvocationTarget {
+            contract_address: "a".repeat(64),
+            entrypoint: entrypoint.into(),
+        }),
+    )
+}
+
+fn run_portable_fixture(
+    directory: &Path,
+    stem: &str,
+    inputs: BTreeMap<String, Json>,
+) -> anyhow::Result<Json> {
+    portable_fixture(directory, stem, inputs)?.advance()
 }
 
 #[test]
@@ -240,5 +261,62 @@ fn unit_helper_argument_assertion_rejects_false_and_binds_the_input() -> anyhow:
     assert!(!relation_rejection.preimage.public_transcript_inputs.is_empty());
     relation_rejection.preimage.public_transcript_inputs[0] = Fr::from(0u64);
     assert!(check(&relation_rejection, &circuit).is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires fresh NamedProofUnit artifacts in NOCTIUM_NAMED_PROOF_UNIT_DIR"]
+fn nested_unit_tuple_assertions_preserve_left_to_right_order() -> anyhow::Result<()> {
+    let directory = PathBuf::from(
+        std::env::var_os("NOCTIUM_NAMED_PROOF_UNIT_DIR").expect("NOCTIUM_NAMED_PROOF_UNIT_DIR"),
+    );
+    let stem = "NamedProofUnit.checkNestedUnitTuple";
+    let plan: Plan =
+        serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
+    let circuit_path = directory.join(format!("{stem}.zkir"));
+    let circuit = IrSource::load(fs::File::open(&circuit_path)?)?;
+    let inputs = |first, second| {
+        BTreeMap::from([
+            ("first".into(), json!(first)),
+            ("second".into(), json!(second)),
+        ])
+    };
+
+    let mut invocation = portable_fixture(&directory, stem, inputs(true, true))?;
+    let completed = invocation.advance()?;
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["result"], json!("7"));
+    for (first, second, message) in [
+        (false, true, "outer tuple denied"),
+        (true, false, "inner tuple denied"),
+        (false, false, "outer tuple denied"),
+    ] {
+        let failed = run_portable_fixture(&directory, stem, inputs(first, second))?;
+        assert_eq!(failed["status"], "failed");
+        assert_eq!(failed["error"]["message"], message);
+    }
+
+    let relation: Json = serde_json::from_slice(&fs::read(circuit_path)?)?;
+    let completion = invocation.private_completion(&relation)?;
+    let native_inputs = serde_json::from_value(completion["inputs"].clone())?;
+    let state = create_state(&plan, &BTreeMap::new())?;
+    let mut accepted = prepare(
+        &plan,
+        &native_inputs,
+        &state,
+        &ledger::structure::INITIAL_PARAMETERS,
+        ContractAddress::default(),
+    )?;
+    assert_eq!(check(&accepted, &circuit)?, accepted.activity_schedule);
+    assert_eq!(
+        accepted.returns_json(),
+        BTreeMap::from([("result".into(), json!("7"))])
+    );
+
+    // The first Impact push has four framing fields before the value of `first`.
+    let first = &mut accepted.preimage.public_transcript_inputs[4];
+    assert_eq!(*first, Fr::from(1u64));
+    *first = Fr::from(0u64);
+    assert!(check(&accepted, &circuit).is_err());
     Ok(())
 }
