@@ -21,7 +21,7 @@ If you contribute through a fork, replace `git clone` with `gh repo fork awjreyn
 
 The factory turns roadmap goals into reviewed changes.
 
-- [Become a token mule for Noctium](docs/agents/delivery-orchestrator.md). Run the delivery orchestrator to claim or resume an issue, delegate work, run checks and follow the PR through review. You own the issue and authorize merges.
+- [Become a token mule for Noctium](docs/agents/delivery-orchestrator.md). A token mule is a delivery orchestrator for the factory. Run one from your checkout to claim issues, delegate work and carry PRs through review. You own the issue and authorize merges.
 - [Backlog steward](docs/agents/backlog-steward.md). The maintainer runs this agent to turn roadmap gaps and contributor follow-ups into verified work for both contributors.
 
 Use a roadmap issue to set shared product direction. Use a bounded Codex Goal for one backlog pass or delivery run. The goal points the agent to its role page in the checkout. [Codex Goals](https://learn.chatgpt.com/docs/long-running-work#start-a-goal)

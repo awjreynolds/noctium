@@ -1,6 +1,6 @@
 # Noctium backlog steward
 
-The maintainer runs one backlog steward in a dedicated Noctium Codex chat. Both [delivery orchestrators](delivery-orchestrator.md) draw from the same GitHub issue queue.
+The maintainer runs one backlog steward in a dedicated Noctium Codex chat. Each [token mule](delivery-orchestrator.md) draws from the shared GitHub issue queue.
 
 ## Start a goal
 
