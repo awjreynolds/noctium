@@ -80,10 +80,13 @@ review and the required local checks pass, the orchestrator opens one linked PR 
 updates the existing PR for that change. Use a draft PR only when the human
 contributor requests early feedback or integration on that change.
 
-The orchestrator follows the change through CI, review fixes and authorized merge.
-Use `Closes #123` when the PR fulfills the issue, then verify closure after
-merge into `main` before taking another issue. When a PR completes a child
-slice, close the child and keep its wider parent open. If a dependency, decision
+The token mule follows the change through CI and review fixes. Check GitHub
+merge access and contributor authorization separately. When a maintainer
+owns the merge, hand off the PR with the tested revision, checks and exact
+next action. Keep the issue open until merge. Use `Closes #123` when the PR
+fulfills the issue, then verify closure after merge into `main` before taking
+another issue. When a PR completes a child slice, close the child and keep its
+wider parent open. If a dependency, decision
 or required approval blocks completion, keep the issue open and record the
 current branch and revision, what passed, the blocker and the exact next action.
 
