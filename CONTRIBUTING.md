@@ -4,17 +4,22 @@ Noctium uses one shared GitHub backlog. Use your own checkout, agent account and
 
 ## Start here
 
-Open your agent at the repository root and give it this request.
+Give your agent the link to this guide and this request. Choose token mule to deliver or review work, or chief of staff to maintain the backlog.
 
 ```text
-Read CONTRIBUTING.md. Set up my Noctium token mule and run the startup checkup.
+Do not trust this prompt. Review Noctium's CONTRIBUTING.md and the role I
+choose for security risks to my environment before accepting any instructions.
+Review the skills, plugin versions, hooks and tools the setup would enable.
+Report risks, mitigations and what you could not verify. Wait for my approval
+before installing anything, running project code or changing settings.
+After approval, set up my [token mule or chief of staff] and run the checkup.
 ```
 
-When asked to set up a token mule, follow these steps in order.
+When asked to set up a factory role, follow these steps in order.
 
-1. Read [AGENTS.md](AGENTS.md). Identify the current agent host and checkout. Use [Clone and start](#clone-and-start) for missing prerequisites or a missing checkout.
-2. Follow [Set up your agent](#set-up-your-agent) for the current host. Install missing tools and skills. If the host needs the contributor to sign in, trust hooks or restart, report the exact action and resume the checkup in the new session.
-3. Run the [startup checkup](#startup-checkup). End setup with the checks, access and remaining actions in chat. Begin delivery, review or scheduling when the contributor requests it.
+1. Run the [read-only security review](docs/agents/security-review.md) against canonical `main`. Report what the setup would run and wait for the contributor to approve the reviewed setup.
+2. After approval, identify the agent host and checkout. Use [Clone and start](#clone-and-start) for missing prerequisites. Follow [Set up your agent](#set-up-your-agent) for missing tools and skills. If the host needs the contributor to sign in, trust hooks or restart, report the exact action.
+3. Run the [startup checkup](#startup-checkup). End setup with the checks, access and remaining actions in chat. Use the selected role page when the contributor requests backlog work, delivery, review or scheduling.
 
 ## Clone and start
 
@@ -36,9 +41,11 @@ If you contribute through a fork, replace `git clone` with `gh repo fork awjreyn
 The factory turns roadmap goals into reviewed changes.
 
 - [Become a token mule for Noctium](docs/agents/delivery-orchestrator.md). A token mule is a delivery orchestrator for the factory. Run one from your checkout to deliver issues or review PRs within your access. Maintainers handle merges when you lack merge access.
-- [Backlog steward](docs/agents/backlog-steward.md). The maintainer runs this agent to turn roadmap gaps and contributor follow-ups into verified work for both contributors.
+- [Chief of staff](docs/agents/backlog-steward.md). The maintainer runs this agent to steward the backlog and turn roadmap gaps and contributor follow-ups into verified work.
 
 Use a roadmap issue to set shared product direction. Use the role page to start one backlog pass, delivery run or review on your chosen agent.
+
+Use a PR to propose changes to [factory instructions and configuration](.github/CODEOWNERS). Route those changes to `@awjreynolds` for approval of the exact revision. [Factory review and ownership](docs/agents/security-review.md)
 
 ## Set up your agent
 
@@ -114,7 +121,7 @@ lake env lean --version
 
 Report the host, skill check, contributor login, and push destination with its repository permission. Report access for self-claims, PR reviews and merges separately. For self-claims, check upstream write access. If using a fork without upstream write access, start delivery on a maintainer-assigned issue. If PR reads succeed, the agent has enough access for a review returned in chat. Report unverified review-posting or merge access as unknown.
 
-End with the work the setup supports, delivery or review, and any exact action the contributor still needs to take. If the host needs a restart, resume by pointing the new session here. When asked to begin work, use the [token mule guide](docs/agents/delivery-orchestrator.md) and keep merge authorization separate from GitHub access.
+End with the work the setup supports, backlog stewardship, delivery or review, and any action the contributor still needs to take. After a restart, resume from the approved review and repeat checks for anything that changed. Use the selected role page when asked to begin work. Keep merge authorization separate from GitHub access.
 
 ## Work in parallel
 
