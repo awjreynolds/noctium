@@ -45,7 +45,7 @@ Start with executable groups in Git. Keep case commands and prerequisites beside
 
 ## Distributed delivery and checkpoints
 
-The backlog steward verifies prerequisites and acceptance before labeling a slice. The contributor owns the issue and one active implementation branch. The delivery orchestrator checks current main, owns the local worktree and assigns bounded work only when it saves time or supplies independent review. The integration steward checks shared write boundaries and exact evidence, sequences merges and handles shared regressions. These duties fit a small team and rotate across contributors.
+The [chief of staff](../agents/chief-of-staff.md) coordinates the factory's work and verifies prerequisites and acceptance before labeling a slice. The contributor owns the issue and one active implementation branch. Their [token mule](../agents/delivery-orchestrator.md) checks current main, owns the local worktree and assigns bounded work only when it saves time or supplies independent review. The integration steward checks shared write boundaries and exact evidence, sequences merges and handles shared regressions. These duties fit a small team and rotate across contributors.
 
 Keep local process handles in ignored handoff notes. Put branch and head, write scope, completed checks, pending command and blocking dependency on the existing GitHub issue or PR. Resume from that checkpoint under the human owner. Reuse results when their relevant inputs match. A session ending carries no implication about issue state. Start a new delivery session only when the owner, boundary and check are known.
 

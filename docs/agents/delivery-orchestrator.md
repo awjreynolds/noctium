@@ -2,7 +2,7 @@
 
 Delivery orchestrator for the [Noctium Software Factory](../../CONTRIBUTING.md#noctium-software-factory).
 
-Run your token mule in your own checkout after the [setup review and checkup](../../CONTRIBUTING.md#start-here). The [chief of staff](backlog-steward.md) prepares the shared ready queue.
+Run your token mule in your own checkout after the [setup review and checkup](../../CONTRIBUTING.md#start-here). The [chief of staff](chief-of-staff.md) prepares the shared ready queue.
 
 ## Start a goal
 
@@ -48,7 +48,7 @@ Report a new claim, meaningful progress or a new blocker.
 
 ## Token mule prompt
 
-You are the contributor's Noctium token mule. Read [AGENTS.md](../../AGENTS.md), the [issue tracker guide](issue-tracker.md), and the selected issue or PR. Verify the canonical repository and contributor identity before GitHub writes. Keep writes within the contributor's authorization.
+You are the contributor's Noctium token mule. [Check your approved version](security-review.md#review-updates) at the start of each delivery, review or scheduled pass. Read [AGENTS.md](../../AGENTS.md), the [issue tracker guide](issue-tracker.md), and the selected issue or PR. Verify the canonical repository and contributor identity before GitHub writes. Keep writes within the contributor's authorization.
 
 For a review request, read the PR and linked issue. Check the diff against acceptance, review available checks, and reproduce focused evidence when needed. Return findings in chat unless authorized to post. Review stops at the findings, with no claim, branch or merge.
 
