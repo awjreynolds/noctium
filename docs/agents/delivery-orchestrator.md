@@ -1,6 +1,6 @@
 # Noctium delivery orchestrator
 
-> “token biatch”
+> “token mule”
 
 Run the delivery orchestrator in your own checkout. You own the GitHub issue, review the evidence and authorize merges. The [backlog steward](backlog-steward.md) prepares the shared ready queue.
 
