@@ -2,12 +2,26 @@
 
 Noctium uses one shared GitHub backlog. Use your own checkout, agent account and GitHub identity. GitHub Issues and PRs carry ownership, scope and evidence across machines and sessions.
 
+## Start here
+
+Open your agent at the repository root and give it this request.
+
+```text
+Read CONTRIBUTING.md. Set up my Noctium token mule and run the startup checkup.
+```
+
+When asked to set up a token mule, follow these steps in order.
+
+1. Read [AGENTS.md](AGENTS.md). Identify the current agent host and checkout. Use [Clone and start](#clone-and-start) for missing prerequisites or a missing checkout.
+2. Follow [Set up your agent](#set-up-your-agent) for the current host. Install missing tools and skills. If the host needs the contributor to sign in, trust hooks or restart, report the exact action and resume the checkup in the new session.
+3. Run the [startup checkup](#startup-checkup). End setup with the checks, access and remaining actions in chat. Begin delivery, review or scheduling when the contributor requests it.
+
 ## Clone and start
 
-Install Git, the [GitHub CLI](https://cli.github.com/), and Node.js for the Ponytail hooks. Sign in as the human contributor who will own the work.
+Install Git, the [GitHub CLI](https://cli.github.com/), Node.js for the plugin hooks, and Python 3. Install [elan](https://github.com/leanprover/elan#installation) for Lean work. Sign in to GitHub as the contributor who will own the work.
 
 ```sh
-gh auth login
+gh auth login --hostname github.com
 gh auth status
 git clone https://github.com/awjreynolds/noctium.git
 cd noctium
@@ -21,16 +35,18 @@ If you contribute through a fork, replace `git clone` with `gh repo fork awjreyn
 
 The factory turns roadmap goals into reviewed changes.
 
-- [Become a token mule for Noctium](docs/agents/delivery-orchestrator.md). A token mule is a delivery orchestrator for the factory. Run one from your checkout to claim issues, delegate work and carry PRs through review. You own the issue and authorize merges.
+- [Become a token mule for Noctium](docs/agents/delivery-orchestrator.md). A token mule is a delivery orchestrator for the factory. Run one from your checkout to deliver issues or review PRs within your access. Maintainers handle merges when you lack merge access.
 - [Backlog steward](docs/agents/backlog-steward.md). The maintainer runs this agent to turn roadmap gaps and contributor follow-ups into verified work for both contributors.
 
-Use a roadmap issue to set shared product direction. Use a bounded Codex Goal for one backlog pass or delivery run. The goal points the agent to its role page in the checkout. [Codex Goals](https://learn.chatgpt.com/docs/long-running-work#start-a-goal)
+Use a roadmap issue to set shared product direction. Use the role page to start one backlog pass, delivery run or review on your chosen agent.
 
 ## Set up your agent
 
-Install and sign in to [Codex](https://learn.chatgpt.com/docs/cli#get-started-with-codex-cli) or [Claude Code](https://code.claude.com/docs/en/quickstart). Install the [Matt Pocock skills](https://github.com/mattpocock/skills#installation-30-second-setup) and [Ponytail](https://github.com/DietrichGebert/ponytail/blob/main/INSTALL.md) once for your chosen host. Restart the agent or open a new session after installing.
+Install and sign in to [Codex](https://learn.chatgpt.com/docs/cli#get-started-with-codex-cli) or [Claude Code](https://code.claude.com/docs/en/quickstart). Check the current host's plugin list and reuse working skill installations. Open a new session after installing missing plugins. Keep Node.js on the PATH the agent uses for hooks. For another agent, use its installation method for the skills below, then run the same checkup.
 
 ### Codex
+
+Run `codex plugin list` to check the installed and enabled plugins. Install missing entries with the matching commands.
 
 ```sh
 codex plugin marketplace add mattpocock/skills
@@ -39,7 +55,7 @@ codex plugin marketplace add DietrichGebert/ponytail
 codex plugin add ponytail@ponytail
 ```
 
-In Codex, use `/hooks` to review and trust Ponytail's lifecycle hooks, then start a new thread. For the CLI, launch the Noctium orchestrator with these session settings.
+In Codex, the contributor uses `/hooks` to review installed hooks and approve any trust requests. Start a new chat after hook approval. Restart the desktop app after installing plugins. For the CLI, launch the token mule with these session settings.
 
 ```sh
 PONYTAIL_DEFAULT_MODE=full codex -m gpt-6.2-sol -c 'model_reasoning_effort="high"' \
@@ -50,6 +66,8 @@ In the app, choose GPT-6.2 Sol with High reasoning and use the session prompt to
 
 ### Claude Code
 
+Run `claude plugin list` to check the installed and enabled plugins. Install missing entries with the matching commands, then start a fresh session.
+
 ```sh
 claude plugin install mattpocock-skills@claude-plugins-official
 claude plugin marketplace add DietrichGebert/ponytail
@@ -57,13 +75,46 @@ claude plugin install ponytail@ponytail
 PONYTAIL_DEFAULT_MODE=full claude --model sonnet --effort high
 ```
 
-[Claude Code loads the shared repo rules through `CLAUDE.md`](CLAUDE.md). Use the role page as the session prompt and keep the same six-worker limit with [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
+[Claude Code loads the shared repo rules through `CLAUDE.md`](CLAUDE.md). Keep the same six-worker limit with [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
 
-### Skills for a ticket
+### Verify and use the skills
 
-- Use `wayfinder` when the route to a roadmap goal still needs decisions. Use `to-tickets` once the outcome is clear enough to split into independently verifiable implementation issues.
-- Noctium already has a [GitHub tracker and label mapping](docs/agents/issue-tracker.md). Give those settings to the skills. Skip `setup-matt-pocock-skills` for an ordinary clone. The mapping uses `ready` for the upstream `ready-for-agent` role.
-- Use Ponytail at `full` for implementation. Reuse existing paths and make the smallest change covering the issue and its checks. Follow these same rules if the plugin is unavailable.
+- Check the fresh session's command or skill picker for `wayfinder` and `to-tickets` from the [Matt Pocock skills](https://github.com/mattpocock/skills#installation-30-second-setup). Both require explicit invocation. Use Wayfinder for unresolved roadmap decisions and to-tickets for splitting an agreed outcome. Verify availability without running their ticket workflows.
+- Use the existing [GitHub tracker and label mapping](docs/agents/issue-tracker.md) when invoking these skills. Noctium already provides the repo setup. The upstream `ready-for-agent` role maps to `ready`. Follow Noctium's readiness rules before applying the label.
+- Use `writing-for-agents` from the same plugin when editing prompts or instructions agents follow.
+- Check [Ponytail](https://github.com/DietrichGebert/ponytail/blob/main/INSTALL.md) in the fresh session. Confirm `full` mode and report any hook or PATH error. If unavailable, state the gap. Reuse existing paths and make the smallest change covering the issue and its checks.
+
+## Startup checkup
+
+Run these checks from the checkout. Setup checks GitHub access through reads. Save claims, PR updates and review submissions for a delivery or review request.
+
+1. **Host and skills.** Report the agent host, loaded skills and Ponytail mode from [Verify and use the skills](#verify-and-use-the-skills). Report whether subagents are available. If available, ask one read-only worker to locate the `ready` definition in the issue tracker guide and return the section link. Verify the link yourself. Use the same workflow in sequence on hosts without delegation.
+2. **GitHub and Git.** Confirm the contributor's login and current main. Verify the fetch remote points to `awjreynolds/noctium`. Check `origin` in a direct clone and `upstream` in a fork. Identify the branch push destination with `git remote get-url --push origin` or the configured push remote. If using a fork, repeat `gh repo view` for the fork. Sample the owned issues, ready queue, native blocker endpoint and open PRs. An empty result is useful only after a successful read.
+3. **Local tools.** Check the shell and toolchain the agent will use. For delivery work, verify Git author configuration and the pinned Lean toolchain. Check extra tooling and fixtures against the first issue's acceptance before claiming. A review that needs local reproduction uses those same checks.
+
+```sh
+git rev-parse --show-toplevel
+gh api --hostname github.com user --jq .login
+gh repo view awjreynolds/noctium --json nameWithOwner,viewerPermission
+gh api repos/awjreynolds/noctium/git/ref/heads/main --jq .object.sha
+gh issue list -R awjreynolds/noctium --assignee @me --limit 5 --json number,title
+gh issue list -R awjreynolds/noctium --search 'label:ready no:assignee -is:blocked' --limit 5 --json number,title
+gh api --paginate repos/awjreynolds/noctium/issues/1/dependencies/blocked_by --jq '.[].number'
+gh pr list -R awjreynolds/noctium --limit 1 --json number,title
+node --version
+python3 scripts/check-branding.py
+```
+
+For delivery or a review needing local reproduction, also run these checks.
+
+```sh
+git var GIT_AUTHOR_IDENT >/dev/null
+lake env lean --version
+```
+
+Report the host, skill check, contributor login, and push destination with its repository permission. Report access for self-claims, PR reviews and merges separately. For self-claims, check upstream write access. If using a fork without upstream write access, start delivery on a maintainer-assigned issue. If PR reads succeed, the agent has enough access for a review returned in chat. Report unverified review-posting or merge access as unknown.
+
+End with the work the setup supports, delivery or review, and any exact action the contributor still needs to take. If the host needs a restart, resume by pointing the new session here. When asked to begin work, use the [token mule guide](docs/agents/delivery-orchestrator.md) and keep merge authorization separate from GitHub access.
 
 ## Work in parallel
 
