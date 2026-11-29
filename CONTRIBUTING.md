@@ -1,6 +1,6 @@
 # Contributing to Noctium
 
-Noctium expects AI agents to implement and verify changes. The human contributor owns the GitHub issue, makes product and design decisions, and reviews the evidence. Use Codex or Claude Code from your checkout.
+Noctium uses one shared GitHub backlog. Use your own checkout, agent account and GitHub identity. GitHub Issues and PRs carry ownership, scope and evidence across machines and sessions.
 
 ## Clone and start
 
@@ -17,23 +17,14 @@ For HTTPS pushes, run `gh auth setup-git --hostname github.com` to use your GitH
 
 If you contribute through a fork, replace `git clone` with `gh repo fork awjreynolds/noctium --clone`. Your fork is `origin` and Noctium is `upstream`. Ask a maintainer to assign your issue if you lack permission to claim it. [Set up your agent](#set-up-your-agent), then open it from the repository root.
 
-Give your agent this prompt. Add an issue URL to resume work already assigned to you.
+## Noctium Software Factory
 
-```text
-Read CONTRIBUTING.md and AGENTS.md. Resume the issue I supplied if I own it.
-If I supplied no issue, follow the shared ready queue and take the first
-eligible Compact parity issue. If none is eligible, take the first eligible
-issue from the full queue. Claim it under my GitHub account before editing.
-Report an empty queue, an ownership conflict or a failed claim before editing.
-Check current main, native blockers, acceptance criteria and active PRs.
-Follow the parallel-work guidance below. Implement the slice in its own
-worktree. Track unfinished work on the issue and branch. Once the
-required local checks pass and the change is ready for review, have the
-orchestrator open or update one linked PR with the exact revision and
-reproduction steps. Follow CI and review through fixes, merge when authorized,
-and verify the issue closed before taking another. If blocked, record what
-blocks completion and the exact next action on the issue.
-```
+The factory turns roadmap goals into reviewed changes.
+
+- [Delivery orchestrator](docs/agents/delivery-orchestrator.md). Start here to contribute. Your agent claims or resumes your issue, delegates work, runs checks and follows the PR through review. You own the issue and authorize merges.
+- [Backlog steward](docs/agents/backlog-steward.md). The maintainer runs this agent to turn roadmap gaps and contributor follow-ups into verified work for both contributors.
+
+Use a roadmap issue to set shared product direction. Use a bounded Codex Goal for one backlog pass or delivery run. The goal points the agent to its role page in the checkout. [Codex Goals](https://learn.chatgpt.com/docs/long-running-work#start-a-goal)
 
 ## Set up your agent
 
@@ -66,7 +57,7 @@ claude plugin install ponytail@ponytail
 PONYTAIL_DEFAULT_MODE=full claude --model sonnet --effort high
 ```
 
-[Claude Code loads the shared repo rules through `CLAUDE.md`](CLAUDE.md). Use the same session prompt and six-worker limit with [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
+[Claude Code loads the shared repo rules through `CLAUDE.md`](CLAUDE.md). Use the role page as the session prompt and keep the same six-worker limit with [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
 
 ### Skills for a ticket
 
@@ -76,11 +67,7 @@ PONYTAIL_DEFAULT_MODE=full claude --model sonnet --effort high
 
 ## Work in parallel
 
-Use one orchestrator per active ticket. In Codex, use Sol High to claim the issue, set scope, integrate, verify and hand off. Delegate independent work or a targeted review when the slice benefits. Use a lower-effort role for mechanical lookups and reserve higher effort for cross-boundary implementation and proof review. Give each worker the issue, acceptance check, base revision, worktree and owned files or symbols. Use explorers and reviewers for read-only work and give implementation workers disjoint writes. Route GitHub updates and integration through the orchestrator. If a tool lacks subagents, the orchestrator performs the same steps in sequence.
-
-The backlog steward checks prerequisites and acceptance before labeling issues. The contributor owns one active implementation branch per issue. The integration steward sequences changes to shared code and evidence and prioritizes shared regressions. A small team may rotate these duties.
-
-Before editing or resuming, follow the [issue claim and worktree workflow](docs/agents/issue-tracker.md#review-and-claim-implementation-issues). GitHub records the human owner. Record the branch, latest checked revision and reproduction command on the issue for handoff. Follow the [pull request workflow](docs/agents/issue-tracker.md#pull-requests) once the change is ready for review.
+Work on one active issue per contributor. Keep one implementation branch per issue. The integration steward sequences changes to shared code and evidence and prioritizes shared regressions. A small team may rotate this duty. Follow the [GitHub issue workflow](docs/agents/issue-tracker.md) for claims, worktree handoffs and PRs.
 
 ## Technical direction
 
