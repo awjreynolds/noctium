@@ -2,7 +2,7 @@
 
 Delivery orchestrator for the [Noctium Software Factory](../../CONTRIBUTING.md#noctium-software-factory).
 
-Use [token-mule](../../.agents/skills/token-mule/SKILL.md) from your own checkout after the [setup review and checkup](../../CONTRIBUTING.md#start-here). The [chief of staff](chief-of-staff.md) prepares the shared ready queue.
+Use [token-mule](../../.agents/skills/token-mule/SKILL.md) from your own trusted checkout after the [startup checkup](../../CONTRIBUTING.md#startup-checkup). The [chief of staff](chief-of-staff.md) prepares the shared ready queue.
 
 ## Goal and loop
 

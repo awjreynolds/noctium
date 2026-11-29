@@ -7,23 +7,19 @@ Noctium uses one shared GitHub backlog. Use your own checkout, agent account and
 Give your agent the link to this guide and this request. Choose chief of staff to coordinate the factory and maintain the backlog, or token mule to deliver or review work.
 
 ```text
-Review Noctium's CONTRIBUTING.md, factory-setup skill, and the role I choose
-for security risks before running their instructions. Use canonical main.
-Review the skills, plugin versions, hooks and tools the setup would enable.
-Report risks, mitigations and what you could not verify. Wait for my approval
-before installing anything, running project code or changing settings.
-After approval, set up my [chief of staff or token mule] and run the checkup.
-Create and start the role's first bounded goal. Create or update the
-recurring loop in this chat at the role's cadence. Use the permissions
-approved in the setup review for both the first pass and scheduled work.
+Use factory-setup from trusted canonical Noctium main to set up my
+[chief of staff or token mule]. Run the checkup, create and start the
+role's first bounded goal, and create or update its loop in this chat.
+Use the role's cadence and my authorized permissions.
+Review any new trust, hooks, plugins, or permissions before enabling them.
 ```
 
 When asked to set up a factory role, follow these steps in order.
 
-1. Run the [read-only security review](docs/agents/security-review.md) against canonical `main`. Report what the setup would run and wait for the contributor to approve the reviewed setup.
-2. After approval, identify the agent host and checkout. Use [Clone and start](#clone-and-start) for missing prerequisites. Follow [Set up your agent](#set-up-your-agent) for missing tools and skills. If the host needs the contributor to sign in, trust hooks or restart, report the exact action.
-3. Run the [startup checkup](#startup-checkup). Record the approved [factory skill and bundle versions](docs/agents/versions.md), checks and access.
-4. For recurring work, [start the goal and loop](#start-the-goal-and-loop) with `factory-setup` after approval.
+1. Identify the agent host and trusted checkout of canonical `main`. Use [Clone and start](#clone-and-start) for missing prerequisites.
+2. Review [new trust or capabilities](docs/agents/security-review.md) if setup needs them. If the host needs sign-in, trust, or a restart, report the exact action.
+3. Run the [startup checkup](#startup-checkup). Record the [factory skill and enabled bundle versions](docs/agents/versions.md), checks, and access.
+4. For requested recurring work, [start the goal and loop](#start-the-goal-and-loop) with `factory-setup` within the authorized scope.
 
 ## Clone and start
 
@@ -54,11 +50,11 @@ Use a PR to propose changes to [factory instructions and configuration](.github/
 
 ## Discover the factory skills
 
-Before approving setup, inspect the instructions as source at the pinned canonical revision. After approval, open the reviewed checkout at the repository root. The [versioned factory skills](docs/agents/versions.md) ship with the checkout.
+Open a trusted checkout of canonical `main` at the repository root. Its [versioned factory skills](docs/agents/versions.md) share the checkout's trust, like `AGENTS.md`. The [factory security review](docs/agents/security-review.md) covers new trust, hooks, plugins, and permissions.
 
 - [Codex](https://learn.chatgpt.com/docs/build-skills) discovers them under `.agents/skills`. Use the skill picker or invoke `$factory-setup`.
 - [Claude Code](https://code.claude.com/docs/en/skills) discovers them through project skill links under `.claude/skills`. Run `/factory-setup`. Each link points to the same instructions under `.agents/skills`.
-- For a harness with another project skill location, configure it to load the reviewed `.agents/skills` directories. If discovery or symbolic links are unavailable, ask the harness to read the appropriate `SKILL.md` directly from the checkout.
+- For a harness with another project skill location, configure it to load the `.agents/skills` directories from the trusted checkout. If discovery or symbolic links are unavailable, ask the harness to read the appropriate `SKILL.md` directly.
 
 Check discovery in the actual interactive and scheduled sessions. The core factory skills use the checked-in files. The Matt Pocock planning bundle is optional for these skills.
 

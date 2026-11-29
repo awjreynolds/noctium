@@ -5,7 +5,7 @@ description: Deliver an assigned or eligible Noctium issue through its checks an
 
 # Noctium token mule
 
-Use the [approved factory revision](../../../docs/agents/security-review.md#review-updates), the [issue tracker guide](../../../docs/agents/issue-tracker.md), and the selected issue or PR. Verify the canonical repository and contributor identity before GitHub writes. Use the permissions approved for the requested work.
+Use [trusted canonical main](../../../docs/agents/security-review.md#review-updates), the [issue tracker guide](../../../docs/agents/issue-tracker.md), and the selected issue or PR. Verify the canonical repository and contributor identity before GitHub writes. Use the permissions approved for the requested work.
 
 Use [factory-setup](../factory-setup/SKILL.md) when the contributor requests recurring delivery. For a review-only request, use [verify-fix-merge](../verify-fix-merge/SKILL.md) in read-only scope and return findings in chat. For a read-only queue pass, report the owned issue's next action or available work and end the pass.
 
