@@ -316,6 +316,62 @@ impl WitnessContractTarget {
         )
     }
 
+    /// Bootstrap an unlocked development contract with one authenticated prior verifier.
+    /// The complete bundle set supplies the intended replacement and all sibling verifiers.
+    pub fn from_staged_verifier_replacement_config(
+        bundles: ContractBundleSet,
+        prior_bundle: &VerifiedBundle,
+        state_config: &[u8],
+        bootstrap_key: base_crypto::schnorr::VerifyingKey,
+        deployment_ttl: u64,
+        rng: &mut (impl Rng + CryptoRng),
+    ) -> Result<Self> {
+        let prior = Material::retained(prior_bundle)?;
+        let old_plan: Json = serde_json::from_slice(
+            prior_bundle
+                .file(Role::Plan)
+                .map_err(|_| Error::InvalidArtifacts)?,
+        )
+        .map_err(|_| Error::InvalidArtifacts)?;
+        let next = bundles
+            .operation(&prior.entrypoint)
+            .ok_or(Error::BindingMismatch)?;
+        let next_plan: Json =
+            serde_json::from_slice(next.file(Role::Plan).map_err(|_| Error::InvalidArtifacts)?)
+                .map_err(|_| Error::InvalidArtifacts)?;
+        if old_plan["contractName"] != bundles.contract_name()
+            || old_plan["entrypoint"] != prior.entrypoint
+            || old_plan["state"] != next_plan["state"]
+            || prior_bundle
+                .file(Role::LedgerParameters)
+                .map_err(|_| Error::InvalidArtifacts)?
+                != next
+                    .file(Role::LedgerParameters)
+                    .map_err(|_| Error::InvalidArtifacts)?
+        {
+            return Err(Error::BindingMismatch);
+        }
+
+        let mut target = Self::from_state_config(bundles, state_config, deployment_ttl, rng)?;
+        let inner = Arc::get_mut(&mut target.inner).ok_or(Error::BindingMismatch)?;
+        inner.deployment = inner
+            .deployment
+            .with_initial_verifier(
+                EntryPointBuf(prior.entrypoint.into_bytes()),
+                ContractOperation::new(Some(prior.verifier), None),
+                ContractMaintenanceAuthority {
+                    committee: vec![ContractMaintenanceVerifyingKey::Schnorr(bootstrap_key)],
+                    threshold: 1,
+                    counter: 0,
+                },
+                deployment_ttl,
+                rng,
+            )
+            .map_err(|_| Error::BindingMismatch)?;
+        inner.deployment_identity = deployment_identity(inner.deployment.intent())?;
+        Ok(target)
+    }
+
     fn from_state_config_inner(
         bundles: ContractBundleSet,
         state_config: &[u8],
@@ -829,6 +885,140 @@ impl WitnessContractTarget {
                 deployment: false,
             },
         ))
+    }
+
+    pub(crate) fn prepare_verifier_key_replacement(
+        &self,
+        current: &CurrentStateContext,
+        operation: &str,
+        signer: &base_crypto::schnorr::SigningKey,
+        ttl: u64,
+        rng: &mut (impl Rng + CryptoRng),
+    ) -> Result<(NativeIntent, ContractStateBinding)> {
+        use ledger::structure::{
+            ContractOperationVersion, ContractOperationVersionedVerifierKey, MaintenanceUpdate,
+            SingleUpdate,
+        };
+
+        let initial = self
+            .inner
+            .deployment
+            .ready_state()
+            .map_err(|_| Error::InvalidIntent)?;
+        let authority = &current.state.maintenance_authority;
+        if ttl == 0
+            || current.contract_set_identity != self.identity()
+            || current.deployment_identity != self.inner.deployment_identity
+            || current.state_schema_sha256 != self.inner.state_schema_sha256
+            || current.address != self.contract_address()
+            || current.state != initial
+            || authority.threshold != 1
+            || authority.committee
+                != vec![ContractMaintenanceVerifyingKey::Schnorr(
+                    signer.verifying_key(),
+                )]
+            || encode(&current.state)? != current.state_bytes
+        {
+            return Err(Error::BindingMismatch);
+        }
+
+        let entry = EntryPointBuf(operation.as_bytes().to_vec());
+        let old = current
+            .state
+            .operations
+            .get(&entry)
+            .ok_or(Error::BindingMismatch)?;
+        let next = self
+            .inner
+            .ready_state
+            .operations
+            .get(&entry)
+            .ok_or(Error::BindingMismatch)?;
+        let verifier = next.v3.clone().ok_or(Error::BindingMismatch)?;
+        if old.v3.is_none() || old.v3 == next.v3 {
+            return Err(Error::BindingMismatch);
+        }
+        let mut expected = current.state.clone();
+        expected.operations = expected.operations.insert(entry.clone(), (*next).clone());
+        if expected.operations != self.inner.ready_state.operations {
+            return Err(Error::BindingMismatch);
+        }
+        expected.maintenance_authority.counter = authority
+            .counter
+            .checked_add(1)
+            .ok_or(Error::BindingMismatch)?;
+
+        let update = MaintenanceUpdate::<Db>::new(
+            parse_contract_address(self.contract_address())?,
+            vec![
+                SingleUpdate::VerifierKeyRemove(entry.clone(), ContractOperationVersion::V4),
+                SingleUpdate::VerifierKeyInsert(
+                    entry,
+                    ContractOperationVersionedVerifierKey::V4(verifier),
+                ),
+            ],
+            authority.counter,
+        );
+        let signature = Signature::Schnorr(signer.sign(rng, &update.data_to_sign()));
+        let intent = NativeIntent::empty(rng, base_crypto::time::Timestamp::from_secs(ttl))
+            .add_maintenance_update(update.add_signature(0, signature));
+        Ok((
+            intent,
+            ContractStateBinding {
+                contract_set_identity: self.identity().to_owned(),
+                deployment_identity: self.inner.deployment_identity.clone(),
+                state_schema_sha256: self.inner.state_schema_sha256.clone(),
+                address: self.contract_address().to_owned(),
+                operation: "__noctium_maintenance".into(),
+                context_identity: current.identity.clone(),
+                current_state_sha256: Some(hex::encode(Sha256::digest(&current.state_bytes))),
+                current_state: Some(current.state_bytes.clone()),
+                expected_state: encode(&expected)?,
+                deployment: false,
+            },
+        ))
+    }
+
+    #[cfg(all(test, feature = "zkir-321", feature = "localnet"))]
+    pub(crate) fn prepare_unlocked_verifier_fixture_call(
+        &self,
+        current: &CurrentStateContext,
+        bundle: &VerifiedBundle,
+        inputs: BTreeMap<String, Json>,
+        ttl: u64,
+        rng: &mut (impl Rng + CryptoRng),
+    ) -> Result<PreparedProof> {
+        let material = Material::retained(bundle)?;
+        let plan = serde_json::from_slice(
+            bundle
+                .file(Role::Plan)
+                .map_err(|_| Error::InvalidArtifacts)?,
+        )
+        .map_err(|_| Error::InvalidArtifacts)?;
+        let config = SecretConfig(crate::Config {
+            inputs,
+            state: BTreeMap::new(),
+            negative_cases: Vec::new(),
+        });
+        let (call, _) = crate::assembly::prepare_call_for_ready_state(
+            &plan,
+            &self.inner.bundles.contract_name(),
+            &material.entrypoint,
+            &config.0,
+            &material.parameters,
+            ContractOperation::new(Some(material.verifier.clone()), None),
+            &material.circuit,
+            ttl,
+            &self.inner.deployment,
+            &current.state,
+            &current.state,
+            &Map::new(),
+            None,
+            None,
+            rng,
+        )
+        .map_err(|_| Error::InvalidPrivateInput)?;
+        PreparedProof::freeze(material, call)
     }
 
     fn maintenance_context_matches(&self, current: &CurrentStateContext) -> bool {
