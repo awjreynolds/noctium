@@ -79,6 +79,41 @@ TypeScript 5.9.3 checked the generated declarations. Chrome 157.0.8103.79 produc
 
 The size-optimized module measured 13,212,519 bytes raw and 2,158,023 bytes gzip-compressed. The same proof-enabled development build measured 36,549,903 bytes raw and 4,014,271 bytes gzipped. [TypeScript browser test](../../sdk/web/tests/witness-smoke.ts) · [Browser qualification ticket](https://github.com/awjreynolds/noctium/issues/90)
 
+### Replay a nested Either argument
+
+Use the same `CompositeEitherInput.echoNested` program and public test
+cases as the [Compact and Rust comparison](typed-witnesses.md#either-arguments-with-a-nested-maybe).
+The browser generator compiles the program to a typed host-control plan
+for the existing `WitnessSession` API.
+
+```sh
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/web-nested-either.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+lake build noctium Noctium:shared
+bash sdk/web/package.sh "$scratch/web"
+lake env lean -o "$scratch/CompositeEitherInput.olean" tests/CompositeEitherInput.lean
+lake env env LEAN_PATH="$scratch:$PWD/.lake/build/lib/lean" lean --run \
+  sdk/web/tests/NestedEitherControl.lean > "$scratch/web/nested-either-control.json"
+cp tests/compact/composite-either-nested-maybe-cases.json "$scratch/web/nested-either-cases.json"
+cp sdk/web/tests/{browser-localnet.ts,witness-smoke.ts,witness-smoke.html} "$scratch/web/"
+tsc --strict --target ES2022 --module ES2022 --moduleResolution bundler \
+  --lib ES2022,ESNext.Disposable,WebWorker "$scratch/web/witness-smoke.ts"
+python3 -m http.server --bind 127.0.0.1 --directory "$scratch/web" 8080
+```
+
+Open `http://127.0.0.1:8080/witness-smoke.html?nestedEither=1`. The
+worker echoes the left arm and both Maybe tags on the right. The typed
+echo retains the inactive payloads 255 and 17 and the present zero. The
+session constructor rejects the string tag and the UInt8 payload of 256
+with Control ABI status 1 before any operation result. The page reports
+three accepted cases and two rejections at session startup. This test
+covers the typed host boundary in the browser.
+
+The recorded run used Lean 4.35.0, Rust 1.100.0 with
+`wasm32-unknown-unknown`, LLVM 22.1.5, wasm-bindgen CLI 0.2.130,
+TypeScript 5.9.3 and headless Chrome 158.0.8127.88.
+
 
 ## Submit and recover a browser-proved call
 

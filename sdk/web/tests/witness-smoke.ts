@@ -58,6 +58,57 @@ async function asset(path: string) {
     return new Uint8Array(await response.arrayBuffer())
 }
 
+type NestedEitherCase = {
+    is_left: boolean
+    left: boolean
+    right: { is_some: boolean | string, value: number }
+}
+
+async function nestedEither() {
+    const [planBytes, caseBytes] = await Promise.all([
+        asset("./nested-either-control.json"), asset("./nested-either-cases.json"),
+    ])
+    const plan = parse<Json>(planBytes)
+    const cases = parse<{ accepted: NestedEitherCase[], rejected: NestedEitherCase[] }>(caseBytes)
+    check(cases.accepted.length === 3 && cases.rejected.length === 2, "Wrong nested Either case count")
+    const typed = (row: NestedEitherCase) => ({
+        kind: "struct", id: "CompositeEitherInput.BoolOrMaybeUInt8", fields: [
+            { name: "is_left", value: { kind: "bool", value: row.is_left } },
+            { name: "left", value: { kind: "bool", value: row.left } },
+            { name: "right", value: { kind: "struct", id: "CompositeEitherInput.MaybeUInt8", fields: [
+                { name: "is_some", value: { kind: "bool", value: row.right.is_some } },
+                { name: "value", value: { kind: "uint", maximum: "255", value: String(row.right.value) } },
+            ] } },
+        ],
+    })
+    const begin = (value: ReturnType<typeof typed>) => encode({
+        abiVersion: 1, plan, inputs: { value },
+        hostContext: {
+            protocolVersion: 1, namespace: "noctium", baseRevision: "fixture-r0", attemptId: "b".repeat(64),
+            capabilities: [{ id: "commit", namespace: "noctium", keyPrefix: "noctium/",
+                operations: ["private_state.compare_exchange.v1"] }],
+            operations: [], providers: [], commitCapability: "commit",
+            limits: { requests: 64, writes: 64, privateBytes: 65536 },
+        },
+    })
+    // Keep the typed field order and ignore the order of JSON object keys.
+    const payload = (value: unknown) => JSON.stringify(value, ["kind", "id", "fields", "name", "value", "maximum"])
+    for (const row of cases.accepted) {
+        const value = typed(row)
+        const witness = new WitnessSession(begin(value))
+        try {
+            const step = parse<Step>(witness.advance())
+            check(step.status === "completed" && payload(step.result) === payload(value), "Wrong nested Either echo")
+        } finally {
+            witness.free()
+        }
+    }
+    for (const row of cases.rejected) {
+        rejects(1, () => new WitnessSession(begin(typed(row))).free())
+    }
+    return { passed: true, nestedEither: { accepted: cases.accepted.length, rejected: cases.rejected.length, rejectedAt: "begin" } }
+}
+
 async function prove(begin: Uint8Array, attemptId: string, localnetRun: string | null) {
     const [manifest, target, srs] = await Promise.all([
         asset("./bundle/manifest.json"), asset("./target.json"), asset("./srs"),
@@ -118,6 +169,7 @@ async function prove(begin: Uint8Array, attemptId: string, localnetRun: string |
 async function run() {
     await init()
     const query = new URLSearchParams(location.search)
+    if (query.has("nestedEither")) return nestedEither()
     const localnetRun = query.has("localnet") ? query.get("runId") : null
     check(!query.has("localnet") || localnetRun, "Missing browser localnet run ID")
     if (localnetRun && query.has("resume")) return resumeLocalnet(localnetRun)
