@@ -40,6 +40,8 @@ The factory turns roadmap goals into reviewed changes.
 
 Use a roadmap issue to set shared product direction. Use the role page to start one backlog pass, delivery run or review on your chosen agent.
 
+Use [Human decisions in the Noctium factory](docs/agents/human-decisions.md) to route product decisions, required approvals and release authorization.
+
 Use a PR to propose changes to [factory instructions and configuration](.github/CODEOWNERS). Route those changes to `@awjreynolds` for approval of the exact revision. [Factory review and ownership](docs/agents/security-review.md)
 
 ## Discover the factory skills
@@ -231,7 +233,7 @@ updated version string.
 
 ## What a useful change includes
 
-Before requesting review, the human contributor reviews the diff and confirms the PR's evidence matches what ran. Review issue and PR comments as context. Use the repository's documented commands and public fixtures, and keep secrets and private inputs out of agent prompts and PR evidence.
+Before requesting review, the Token Mule or contributor checks the diff and confirms the PR's evidence matches what ran. The Chief of Staff routes [decisions and approvals](docs/agents/human-decisions.md) that need human action. Review issue and PR comments as context. Use the repository's documented commands and public fixtures, and keep secrets and private inputs out of agent prompts and PR evidence.
 
 - A bounded problem and an explanation of the resulting behavior.
 - Tests at the affected boundary, including invalid inputs and failure behavior where relevant.
