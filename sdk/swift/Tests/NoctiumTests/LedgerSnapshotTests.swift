@@ -6,6 +6,72 @@ import XCTest
 final class LedgerSnapshotTests: XCTestCase {
     private let trustedManifestSHA256 = "3de4ada1aede5fe80791c4374f0ca223f29ff68c1b1377a26e611e427cbbf69f"
 
+    func testTypedRecordSetPagesAgainstCompact() throws {
+        let root = try XCTUnwrap(Bundle.module.resourceURL?.appendingPathComponent("Fixtures/RecordSet"))
+        let plan = try resource("plan.impact.json", in: root)
+        let planDigest = "f45e249323b93d109ae17751351b7b0fda9144296eb50fcc42868de50186a683"
+        XCTAssertEqual(sha256(plan), planDigest)
+
+        func snapshot(_ name: String, sha256 digest: String) throws -> Data {
+            let bytes = try resource(name + ".state", in: root)
+            XCTAssertEqual(sha256(bytes), digest)
+            return bytes
+        }
+        func loadPage(_ snapshot: Data, offset: Int, limit: Int) throws -> RecordSetPage {
+            let data = try LedgerSnapshot.collectionPage(
+                request: request(planSHA256: planDigest, stateSHA256: sha256(snapshot),
+                                 offset: offset, limit: limit, name: "memoSet"),
+                plan: plan,
+                snapshot: snapshot
+            )
+            let page = try JSONDecoder().decode(RecordSetPage.self, from: data)
+            XCTAssertEqual(page.abiVersion, 1)
+            XCTAssertEqual(page.kind, "set")
+            return page
+        }
+
+        let empty = try snapshot("empty", sha256: "32b1f32bb88d3ccec220f59514a6c005774500d164d408124344d83ff3344121")
+        let emptyPage = try loadPage(empty, offset: 0, limit: 2)
+        XCTAssertEqual(emptyPage.entries, [])
+        XCTAssertNil(emptyPage.nextOffset)
+
+        // The Compact runner normalizes its unspecified iteration order by Bool, then UInt16.
+        let false513 = RecordSetPage.Entry(active: false, amount: "513")
+        let true513 = RecordSetPage.Entry(active: true, amount: "513")
+        let true514 = RecordSetPage.Entry(active: true, amount: "514")
+        let populated = try snapshot("populated", sha256: "3b6d63714e6e870537461285913b10015d83c83748cb058486362e2d860360f9")
+        let first = try loadPage(populated, offset: 0, limit: 2)
+        XCTAssertEqual(first.entries, [false513, true513])
+        let nextOffset = try XCTUnwrap(first.nextOffset)
+        XCTAssertEqual(nextOffset, 2)
+        let next = try loadPage(populated, offset: nextOffset, limit: 2)
+        XCTAssertEqual(next.entries, [true514])
+        XCTAssertNil(next.nextOffset)
+
+        let removed = try snapshot("removed", sha256: "7b98adbec9d607a70f093a71c0e3133ae1e08925355d102a08e0546d3540f637")
+        let afterRemoval = try loadPage(removed, offset: 0, limit: 2)
+        XCTAssertEqual(afterRemoval.entries, [true513, true514])
+        XCTAssertNil(afterRemoval.nextOffset)
+
+        let truncated = Data(populated.prefix(8))
+        XCTAssertEqual(truncated.count, 8)
+        XCTAssertThrowsError(try loadPage(truncated, offset: 0, limit: 2)) {
+            XCTAssertEqual($0 as? WitnessSession.Failure, .nativeStatus(1))
+        }
+    }
+
+    private struct RecordSetPage: Decodable {
+        struct Entry: Decodable, Equatable {
+            let active: Bool
+            let amount: String
+        }
+
+        let abiVersion: Int
+        let kind: String
+        let entries: [Entry]
+        let nextOffset: Int?
+    }
+
     func testCompactCollectionPagesAndDigestRejection() throws {
         let root = try XCTUnwrap(Bundle.module.resourceURL?.appendingPathComponent("Fixtures", isDirectory: true))
         let manifestBytes = try resource("manifest.json", in: root)
