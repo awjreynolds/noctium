@@ -5,6 +5,7 @@
   "profile": "midnight-ledger-9-zkir-3.2.1",
   "source": {
     "baseRevision": "f98cc06368d29302d96392290c7b9f4f97e32820",
+    "testedRevision": "b4fd2d4cbe41c27d069a7f75c4b6b2d240340d03",
     "filesSha256": {
       "runtime/src/assembly.rs": "8d35d0879349021ba5bde53ad1bad808b1b52f038538f91b85da404183a67c3d",
       "runtime/src/localnet.rs": "467e0e6d924b6b8ec37c95d9e75bb39aa20bbc245a3617d8183092e39e266226",

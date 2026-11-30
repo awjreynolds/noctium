@@ -1304,7 +1304,6 @@ impl ContractStateBinding {
         self.current_state.as_deref()
     }
 
-    #[cfg(feature = "localnet")]
     pub(crate) fn expected_state(&self) -> &[u8] {
         &self.expected_state
     }
