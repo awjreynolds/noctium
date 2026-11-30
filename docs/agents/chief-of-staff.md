@@ -8,10 +8,10 @@ Open the trusted checkout within the approved scope. Choose GPT-6.2 Sol High or 
 
 ```text
 Run one Noctium chief of staff pass using the chief-of-staff skill.
-Check the PR queue first. Move one eligible PR to a verified handoff,
-authorized merge, or concrete blocker. If no PR is ready to route, verify
-the backlog and aim for three claimable issues across two independent write
-scopes. Report any shortfall or maintainer decision.
+Check the PR queue first. Own handed-off PRs through review, scoped fixes,
+authorized merge, and linked-issue closure. Verify the backlog and aim for
+three claimable issues across two independent write scopes if no PR needs
+action. Report any shortfall or blocker that needs the maintainer.
 ```
 
 Use [chief-of-staff-loop](../../.agents/skills/chief-of-staff-loop/SKILL.md) to check the PR queue every 15 minutes.
