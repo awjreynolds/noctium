@@ -26,7 +26,7 @@ Verify the next eligible issue and report what you would claim, or report
 the verified supply shortfall. Keep an unchanged result quiet.
 ```
 
-The [Chief of Staff loop](../../.agents/skills/chief-of-staff-loop/SKILL.md) observes the same GitHub ready queue and replenishes a shortfall. A read-only Mule does not publish a GitHub work request.
+The [Chief of Staff loop](../../.agents/skills/chief-of-staff-loop/SKILL.md) observes the same GitHub ready queue and prepares a refill within its approved scope. A read-only Mule does not publish a GitHub work request.
 
 ## Review a PR
 
