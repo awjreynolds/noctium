@@ -83,15 +83,16 @@ review and the required local checks pass, the orchestrator opens one linked PR 
 updates the existing PR for that change. Use a draft PR only when the human
 contributor requests early feedback or integration on that change.
 
-The token mule follows the change through CI and review fixes. Check GitHub
-merge access and contributor authorization separately. When a maintainer
-owns the merge, hand off the PR with the tested revision, checks and exact
-next action. Keep the issue open until merge. Use `Closes #123` when the PR
-fulfills the issue, then verify closure after merge into `main` before taking
-another issue. When a PR completes a child slice, close the child and keep its
-wider parent open. If a dependency, decision
-or required approval blocks completion, keep the issue open and record the
-current branch and revision, what passed, the blocker and the exact next action.
+The token mule hands off the review-ready PR with the tested head, acceptance
+evidence, CI state, and next action. Keep the assignment and worktree checkpoint
+while taking the next independent issue. The Chief of Staff owns review
+comments, CI failures, and fixes after handoff. It coordinates any fixes with
+the affected contributor to avoid overlapping edits and verifies each new head.
+Use `Closes #123` when the PR fulfills the issue. The Chief of Staff checks
+[merge authority](security-review.md#merge-authorization), merges after verification,
+and confirms the issue closed. Keep the wider parent open. If a dependency,
+decision, or required approval blocks the PR, record the branch, head, checks,
+blocker, and next action.
 
 Keep parallel implementation in separate worktrees. Sequence merges that touch
 the same compiler path or change the same evidence. Reuse the recorded check

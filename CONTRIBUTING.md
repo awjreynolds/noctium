@@ -41,7 +41,7 @@ If you contribute through a fork, replace `git clone` with `gh repo fork awjreyn
 The factory turns roadmap goals into reviewed changes.
 
 - [Chief of staff](docs/agents/chief-of-staff.md). Moves review-ready PRs toward closure and keeps token mules supplied with verified, claimable issues.
-- [Become a token mule for Noctium](docs/agents/delivery-orchestrator.md). A token mule is a delivery orchestrator for the factory. Run one from your checkout to deliver issues or review PRs within your access. Maintainers handle merges when you lack merge access.
+- [Become a token mule for Noctium](docs/agents/delivery-orchestrator.md). Run a token mule from your checkout to deliver issues or review PRs within your access. Hand review-ready PRs to the Chief of Staff and proceed to independent work.
 - [Verify, fix and merge](docs/agents/pr-verifier-fixer.md). Checks a review-ready PR against its ticket, coordinates in-scope fixes, and follows the change through an authorized merge and issue closure.
 
 Use a roadmap issue to set shared product direction. Use the role page to start one backlog pass, delivery run or review on your chosen agent.
@@ -137,7 +137,7 @@ In Codex Desktop, use the chat's [scheduled task](https://learn.chatgpt.com/docs
 
 ## Work in parallel
 
-Work on one active issue per contributor. Keep one implementation branch per issue. The integration steward sequences changes to shared code and evidence and prioritizes shared regressions. A small team may rotate this duty. Follow the [GitHub issue workflow](docs/agents/issue-tracker.md) for claims, worktree handoffs and PRs.
+Work on one active implementation issue per contributor. Keep one branch per issue and keep review-ready PRs assigned through closure. After handoff, take independent work within your delivery limit. The Chief of Staff sequences changes to shared code and evidence and prioritizes shared regressions. Follow the [GitHub issue workflow](docs/agents/issue-tracker.md) for claims, worktree handoffs and PRs.
 
 ## Technical direction
 

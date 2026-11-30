@@ -14,6 +14,14 @@ Record the factory skill versions and canonical `main` commit in use, enabled ex
 
 At the start of each manual or scheduled pass, resolve canonical `main` without switching the worktree. Use its checked-in factory skills within the existing permissions and update the record when versions change. Apply the capability review above when an update introduces new trust, hooks, external code, or permissions. Preserve the active issue and worktree.
 
+## Merge authorization
+
+Record the maintainer's explicit grant in the session or approved schedule. A grant identifies the repository, target branch, executor, GitHub identity, and scope. Verify the GitHub identity independently. The maintainer may grant a single merge or standing authority for a defined set of PRs. Standing authority covers each exact head after it passes Verify Fix Merge and clears GitHub's required checks and reviews.
+
+Keep decisions reserved for the maintainer outside standing authority. These include factory instruction and permission changes that require owner review, and significant architecture, security, or assurance decisions still awaiting approval. Use branch protection and any merge queue for every merge. Owner bypass remains a maintainer action.
+
+Enable scheduled merges only after the maintainer approves the schedule's write scope and the host verifies a non-admin GitHub identity with the necessary merge permission. Record those details in the approved schedule. A schedule without both stays read-only for merges.
+
 ## Skills used by Noctium
 
 Use these findings as starting points for reviewing the versions on your host.

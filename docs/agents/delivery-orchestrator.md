@@ -10,13 +10,12 @@ Follow [Start the goal and loop](../../CONTRIBUTING.md#start-the-goal-and-loop) 
 
 ```text
 Deliver up to two eligible Noctium issues, one at a time, using the token-mule
-skill. Start with my active issue if I have one. Use the write permissions I
-approved for this setup. Merge only within my separate authorization.
-Verify closures or queue exhaustion. If a maintainer owns the merge, finish
-at a verified PR handoff. Report any blocking decision or access.
+skill. Start with actionable owned work or a routed fix. Use the write
+permissions I approved for this setup. Hand off each review-ready PR, then
+pick the next independent issue. Report any blocking decision or access.
 ```
 
-Take the next eligible issue after a verified closure, within the goal's limit. Complete the goal at the delivery limit, a verified maintainer handoff, or verified queue exhaustion. Use [token-mule-loop](../../.agents/skills/token-mule-loop/SKILL.md) to check for work every hour.
+Count the first review-ready handoff for each issue toward the delivery limit. Complete the goal at the limit or when the eligible queue is exhausted. Use [token-mule-loop](../../.agents/skills/token-mule-loop/SKILL.md) to check for work every hour.
 
 For read-only operation, use a bounded goal to check one assigned issue or the ready queue and report the next delivery action.
 
