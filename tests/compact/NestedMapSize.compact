@@ -1,0 +1,24 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger flags: Map<Bytes<32>, Map<Field, Boolean>>;
+
+export circuit initializeOwner(owner: Bytes<32>): [] {
+  flags.insertDefault(disclose(owner));
+}
+
+export circuit put(owner: Bytes<32>, key: Field, value: Boolean): [] {
+  flags.lookup(disclose(owner)).insert(disclose(key), disclose(value));
+}
+
+export circuit dropKey(owner: Bytes<32>, key: Field): [] {
+  flags.lookup(disclose(owner)).remove(disclose(key));
+}
+
+export circuit count(owner: Bytes<32>, active: Boolean): Uint<64> {
+  if (disclose(active)) {
+    return flags.lookup(disclose(owner)).size();
+  } else {
+    return 0;
+  }
+}
