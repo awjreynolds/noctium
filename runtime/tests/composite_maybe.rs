@@ -312,3 +312,114 @@ fn nested_maybe_uint_preserves_tags_defaults_and_result_binding() -> Result<()> 
     );
     Ok(())
 }
+
+#[test]
+#[ignore = "requires fresh NestedMaybeBytes4 artifacts and the pinned Compact oracle"]
+fn nested_maybe_bytes4_matches_compact_and_binds_the_result() -> Result<()> {
+    let directory = PathBuf::from(
+        std::env::var_os("NOCTIUM_NESTED_MAYBE_BYTES4_DIR")
+            .expect("NOCTIUM_NESTED_MAYBE_BYTES4_DIR"),
+    );
+    let oracle_path = std::env::var_os("NOCTIUM_NESTED_MAYBE_BYTES4_COMPACT")
+        .expect("NOCTIUM_NESTED_MAYBE_BYTES4_COMPACT");
+    let oracle: Json = serde_json::from_slice(&fs::read(oracle_path)?)?;
+    let plan: Plan = serde_json::from_slice(&fs::read(
+        directory.join("NestedMaybeBytes4.inspect.impact.json"),
+    )?)?;
+    let circuit = IrSource::load(fs::File::open(
+        directory.join("NestedMaybeBytes4.inspect.zkir"),
+    )?)?;
+    let [view] = plan.return_views.as_slice() else {
+        panic!("expected one grouped nested Maybe output");
+    };
+    assert_eq!(view.name, "result");
+    assert_eq!(view.fields.len(), 6);
+    let outer_id = view.schema["layout"]["id"]
+        .as_str()
+        .expect("outer Maybe type");
+    let inner_layout = &view.schema["layout"]["fields"][1]["layout"];
+    let inner_id = inner_layout["id"].as_str().expect("inner Maybe type");
+    assert_ne!(outer_id, inner_id);
+    assert_eq!(
+        inner_layout["fields"][1]["layout"],
+        json!({"kind":"bytes", "length":4})
+    );
+    let value = [1u8, 145, 37, 255];
+    assert!(
+        oracle["compactVersion"]
+            .as_str()
+            .is_some_and(|version| version.starts_with("0.36.1 (7fa3a117c"))
+    );
+    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["value"], json!(value));
+    let cases = oracle["observations"]
+        .as_array()
+        .expect("Compact observations");
+    let fixtures = [
+        (false, true, false, false, [0; 4]),
+        (true, false, true, false, [0; 4]),
+        (true, true, true, true, value),
+    ];
+    assert_eq!(cases.len(), fixtures.len());
+    let state = create_state(&plan, &BTreeMap::new())?;
+    let inputs = |outer, inner| {
+        BTreeMap::from([
+            ("outer".into(), json!(outer)),
+            ("inner".into(), json!(inner)),
+            ("value".into(), json!({"kind":"bytes", "values":value})),
+        ])
+    };
+    let run = |plan: &Plan, outer, inner| {
+        prepare(
+            plan,
+            &inputs(outer, inner),
+            &state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+    };
+    let expected = |outer, inner, bytes: [u8; 4]| {
+        maybe(
+            outer_id,
+            outer,
+            maybe(inner_id, inner, json!({"kind":"bytes", "values":bytes})),
+        )
+    };
+    for ((outer, inner, outer_tag, inner_tag, bytes), row) in fixtures.into_iter().zip(cases) {
+        assert_eq!(
+            *row,
+            json!({"outer":outer, "inner":inner, "outerTag":outer_tag,
+                "innerTag":inner_tag, "bytes":bytes})
+        );
+        let execution = run(&plan, outer, inner)?;
+        check(&execution, &circuit)?;
+        assert_eq!(
+            execution.returns_json()["result"],
+            expected(outer_tag, inner_tag, bytes)
+        );
+    }
+
+    for (field, inner, replacement, changed_bytes) in
+        [(1, false, "1", [0; 4]), (5, true, "254", [1, 145, 37, 254])]
+    {
+        let mut changed = plan.clone();
+        let output = changed
+            .returns
+            .iter_mut()
+            .find(|output| output.name == view.fields[field])
+            .expect("bound nested Maybe result leaf");
+        output.expression = Expr::Constant {
+            value: replacement.into(),
+        };
+        let execution = run(&changed, true, inner)?;
+        assert_eq!(
+            execution.returns_json()["result"],
+            expected(true, true, changed_bytes)
+        );
+        assert!(
+            check(&execution, &circuit).is_err(),
+            "accepted changed return leaf {field}"
+        );
+    }
+    Ok(())
+}
