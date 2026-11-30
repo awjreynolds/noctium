@@ -210,6 +210,43 @@ NOCTIUM_NESTED_MAYBE_UINT_COMPACT="$scratch/compact.json" \
   nested_maybe_uint_preserves_tags_defaults_and_result_binding -- --ignored --exact
 ```
 
+### Nested Maybe with a Bytes4 payload
+
+The Bytes4 fixture keeps the same nested structure. For input bytes
+`[1, 145, 37, 255]`, outer None returns two false tags and four zero bytes.
+Some(None) returns true then false and four zero bytes. Some(Some(Bytes4))
+returns two true tags and the exact input bytes.
+
+The native checker reads two tags and four byte fields. It rejects a
+substituted inner tag on Some(None) and a change from 255 to 254 in the
+present payload. The comparison uses Lean 4.35.0, Compact 0.36.1
+(`7fa3a117c`), Runtime 0.21.0 and the Rust 1.100.0 checker with
+Ledger 9.1.0.1 and ZKIR 3.2.1.
+[Lean fixture](../../tests/NestedMaybeBytes4.lean) ·
+[Compact runner](../../tests/compact/nested-maybe-bytes4.mjs) ·
+[Native check](../../runtime/tests/composite_maybe.rs)
+
+```sh
+set -eu
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/nested-maybe-bytes4.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+lake build noctium Noctium:shared
+"$COMPACTC_0361" --skip-zk tests/compact/NestedMaybeBytes4.compact "$scratch/compact"
+mkdir -p "$scratch/node_modules/@midnight-ntwrk"
+ln -s "$COMPACT_RUNTIME_0210" "$scratch/node_modules/@midnight-ntwrk/compact-runtime"
+cp tests/compact/nested-maybe-bytes4.mjs "$scratch/"
+node "$scratch/nested-maybe-bytes4.mjs" "$("$COMPACTC_0361" --version)" > "$scratch/compact.json"
+.lake/build/bin/noctium compile tests/NestedMaybeBytes4.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --output "$scratch/native"
+NOCTIUM_NESTED_MAYBE_BYTES4_DIR="$scratch/native" \
+NOCTIUM_NESTED_MAYBE_BYTES4_COMPACT="$scratch/compact.json" \
+  cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --test composite_maybe \
+  nested_maybe_bytes4_matches_compact_and_binds_the_result -- --ignored --exact
+```
+
 ## Pass a qualified shielded coin
 
 Use `Noctium.Midnight.QualifiedShieldedCoinInfo.codec` with a `Payload`

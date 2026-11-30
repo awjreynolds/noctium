@@ -1,0 +1,11 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit inspect(outer: Boolean, inner: Boolean, value: Bytes<4>): Maybe<Maybe<Bytes<4>>> {
+  const innerMaybe: Maybe<Bytes<4>> = inner
+    ? some<Bytes<4>>(value)
+    : none<Bytes<4>>();
+  return outer
+    ? some<Maybe<Bytes<4>>>(innerMaybe)
+    : none<Maybe<Bytes<4>>>();
+}

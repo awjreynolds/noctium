@@ -4636,6 +4636,7 @@
       "observedEvidence": [
         "tests/NestedMaybeUInt.lean",
         "tests/compact/nested-maybe-uint.mjs",
+        "docs/development/typed-witnesses.md#nested-maybe-with-a-bytes4-payload",
         "docs/development/typed-witnesses.md",
         "tests/NominalUIntMaybe.lean",
         "tests/compact/nominal-uint-maybe.mjs",
@@ -5506,6 +5507,7 @@
       "observedEvidence": [
         "tests/NestedMaybeUInt.lean",
         "tests/compact/nested-maybe-uint.mjs",
+        "docs/development/typed-witnesses.md#nested-maybe-with-a-bytes4-payload",
         "docs/development/typed-witnesses.md",
         "tests/NominalUIntMaybe.lean",
         "tests/compact/nominal-uint-maybe.mjs",
@@ -5554,6 +5556,7 @@
       "observedEvidence": [
         "tests/NestedMaybeUInt.lean",
         "tests/compact/nested-maybe-uint.mjs",
+        "docs/development/typed-witnesses.md#nested-maybe-with-a-bytes4-payload",
         "docs/development/typed-witnesses.md",
         "tests/NominalUIntMaybe.lean",
         "tests/compact/nominal-uint-maybe.mjs",
