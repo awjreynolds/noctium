@@ -2040,7 +2040,26 @@
       ],
       "observedEvidence": [
         "Noctium/IR.lean",
-        "Noctium/Frontend.lean"
+        "Noctium/Frontend.lean",
+        "tests/compact/bounded-uint-arithmetic.mjs",
+        "docs/development/native-unsigned-scalars.md"
+      ],
+      "conformanceContexts": ["function-argument"],
+      "conformanceCases": [
+        {
+          "id": "DIAGNOSTIC-BOUNDED-HELPER-ARGUMENT",
+          "context": "function-argument",
+          "scope": "Source diagnostic and artifact publication for one narrowed Uint helper argument",
+          "input": "255 + 255 at a helper argument with exclusive bounds 511 and 510",
+          "expected": "Return 510 at bound 511. Reject bound 510 with a source-located incompatible helper argument diagnostic and no published executable output.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM"],
+          "evidenceByKind": {
+            "SEM": ["tests/BoundedUintHelper.lean", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/bounded-uint-arithmetic.mjs", "docs/development/native-unsigned-scalars.md#bounded-addition-at-a-helper-argument"]
+          },
+          "result": "Compact reports the call and helper declaration. Noctium reports the enclosing source command because the synthetic helper IR has a default span. A neighboring command line fails the location match. Both compilers reject before publishing the requested executable output."
+        }
       ],
       "equivalence": "unverified"
     },
