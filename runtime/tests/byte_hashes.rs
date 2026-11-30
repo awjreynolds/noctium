@@ -3,11 +3,12 @@
 use noctium_runtime::zkir::IrSource;
 use noctium_runtime::{Expr, Plan, check, create_state, field_value, prepare};
 use onchain_runtime::state::StateValue;
-use serde_json::json;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha512};
 use sha3::Keccak256;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::{fs, path::PathBuf};
 use transient_crypto::{
     curve::Fr,
     proofs::{KeyLocation, ProofPreimage, Zkir},
@@ -168,4 +169,93 @@ fn source_hashes_bind_full_preimages_and_typed_digest_results() {
         hex::encode(Keccak256::digest([])),
         "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
     );
+}
+
+#[test]
+#[ignore = "requires fresh ByteHashesFixedWidths artifacts and the pinned Compact oracle"]
+fn fixed_width_hashes_match_complete_compact_digests() -> anyhow::Result<()> {
+    let directory = PathBuf::from(std::env::var("NOCTIUM_FIXED_BYTE_HASHES_DIR")?);
+    let oracle: Value = serde_json::from_slice(&fs::read(std::env::var(
+        "NOCTIUM_FIXED_BYTE_HASHES_COMPACT",
+    )?)?)?;
+    assert!(
+        oracle["compactVersion"]
+            .as_str()
+            .is_some_and(|pin| pin.starts_with("0.36.1 (7fa3a117c"))
+    );
+    assert_eq!(oracle["runtime"], "0.21.0");
+    let rows = oracle["results"].as_array().expect("Compact results");
+    let entries = [
+        ("hashEmpty", 0),
+        ("hash31", 31),
+        ("hash32", 32),
+        ("hash33", 33),
+        ("hash33", 33),
+    ];
+    assert_eq!(rows.len(), entries.len());
+    let params = &ledger::structure::INITIAL_PARAMETERS;
+    let address = coin_structure::contract::ContractAddress::default();
+    let bytes = |values: &[u8]| json!({"kind":"bytes","values":values});
+    let input = |payload: &[u8]| BTreeMap::from([("payload".into(), bytes(payload))]);
+    let mut original_33 = None;
+    for (index, ((entry, width), row)) in entries.into_iter().zip(rows).enumerate() {
+        let mut payload: Vec<u8> = (0..width).collect();
+        if index == 4 {
+            payload[32] ^= 128;
+        }
+        assert_eq!(row["entry"], entry);
+        assert_eq!(row["input"], json!(payload));
+        let stem = format!("ByteHashesFixedWidths.{entry}");
+        let plan: Plan =
+            serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
+        let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let state = create_state(&plan, &BTreeMap::new())?;
+        let inputs = if payload.is_empty() {
+            BTreeMap::new()
+        } else {
+            input(&payload)
+        };
+        let execution = prepare(&plan, &inputs, &state, params, address)?;
+        check(&execution, &circuit)?;
+        let sha = hex::decode(row["sha"].as_str().expect("Compact SHA-512 digest"))?;
+        let keccak = hex::decode(row["keccak"].as_str().expect("Compact Keccak-256 digest"))?;
+        assert_eq!(sha.as_slice(), Sha512::digest(&payload).as_slice());
+        assert_eq!(keccak.as_slice(), Keccak256::digest(&payload).as_slice());
+        assert_eq!(
+            execution.returns_json(),
+            BTreeMap::from([
+                ("sha".into(), bytes(&sha)),
+                ("keccak".into(), bytes(&keccak)),
+            ])
+        );
+        assert_eq!(execution.after.state, state);
+        if index == 3 {
+            original_33 = Some((sha, keccak));
+        } else if index == 4 {
+            let (original_sha, original_keccak) =
+                original_33.take().expect("original 33-byte digests");
+            assert_ne!(sha, original_sha);
+            assert_ne!(keccak, original_keccak);
+            assert_eq!(oracle["wrongWidthRejected"], true);
+            assert!(prepare(&plan, &input(&payload[..32]), &state, params, address).is_err());
+
+            let mut changed = plan.clone();
+            let output = changed
+                .returns
+                .iter_mut()
+                .find(|output| output.name == "keccak")
+                .unwrap();
+            output.expression = Expr::BytesLiteral {
+                length: 32,
+                values: original_keccak,
+            };
+            let altered = prepare(&changed, &inputs, &state, params, address)?;
+            assert_ne!(
+                altered.returns_json()["keccak"],
+                execution.returns_json()["keccak"]
+            );
+            assert!(check(&altered, &circuit).is_err());
+        }
+    }
+    Ok(())
 }

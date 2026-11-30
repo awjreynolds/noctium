@@ -74,6 +74,43 @@ noctium_contract ByteHashes where
   end
 end
 
+noctium_circuit emptyByteHashInput where
+end
+
+noctium_circuit byteHashInput31 where
+  public payload : Bytes 31
+end
+
+noctium_circuit byteHashInput32 where
+  public payload : Bytes 32
+end
+
+noctium_circuit byteHashInput33 where
+  public payload : Bytes 33
+end
+
+noctium_contract ByteHashesFixedWidths where
+  entry hashEmpty uses emptyByteHashInput where
+    return sha : Bytes 64 := sha512(bytes(0, ""))
+    return keccak : Bytes32 := keccak256(bytes(0, ""))
+  end
+
+  entry hash31 uses byteHashInput31 where
+    return sha : Bytes 64 := sha512(payload)
+    return keccak : Bytes32 := keccak256(payload)
+  end
+
+  entry hash32 uses byteHashInput32 where
+    return sha : Bytes 64 := sha512(payload)
+    return keccak : Bytes32 := keccak256(payload)
+  end
+
+  entry hash33 uses byteHashInput33 where
+    return sha : Bytes 64 := sha512(payload)
+    return keccak : Bytes32 := keccak256(payload)
+  end
+end
+
 private def byteHashesEvalContext : EvalContext := {
   modulus := Field.modulus
   poseidon2 := fun _ _ _ => pure 0

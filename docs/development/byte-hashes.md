@@ -72,3 +72,41 @@ a provider supplies a nested record containing Bytes2, Bool, UInt16 and Native
 fields. The Rust witness session and ZKIR 3.2.1 checker match the digest of its
 canonical preimage. The source guard rejects a public return without `disclose`.
 [Lean fixture](../../tests/HelperPersistentFab.lean) · [Native check](../../runtime/tests/witness_control.rs)
+
+## Compare complete fixed-byte digests
+
+`ByteHashesFixedWidths` compares the full SHA-512 and Keccak-256
+digests for empty bytes and for sequential inputs of 31, 32 and 33
+bytes. Compact describes its four pure entrypoints as `Bytes<0>`,
+`Bytes<31>`, `Bytes<32>` or `Bytes<33>` to
+`[Bytes<64>, Bytes<32>]`. The native empty case hashes a zero-byte
+literal. Both digests change when the last byte of the 33-byte input
+changes from 32 to 160. Both tools reject a 32-byte argument to the
+33-byte entrypoint. The native checker rejects a Keccak result from the
+original input substituted into the changed-input call.
+
+Use Lean 4.35.0, Compact 0.36.1 (`7fa3a117c`), Runtime 0.21.0 and Rust
+1.100.0 with Ledger 9.1.0.1 and ZKIR 3.2.1. The Compact runner records
+the layouts and full digest hex. The native test checks the same
+digests against the Rust hash implementations and freshly emitted
+relations.
+
+```sh
+set -eu
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/fixed-byte-hashes.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+lake build noctium Noctium:shared
+"$COMPACTC_0361" --skip-zk tests/compact/ByteHashesFixedWidths.compact "$scratch/compact"
+mkdir -p "$scratch/node_modules/@midnight-ntwrk"
+ln -s "$COMPACT_RUNTIME_0210" "$scratch/node_modules/@midnight-ntwrk/compact-runtime"
+cp tests/compact/byte-hashes-fixed-widths.mjs "$scratch/"
+node "$scratch/byte-hashes-fixed-widths.mjs" "$("$COMPACTC_0361" --version)" > "$scratch/compact.json"
+.lake/build/bin/noctium compile tests/ByteHashes.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --output "$scratch/native"
+NOCTIUM_FIXED_BYTE_HASHES_DIR="$scratch/native" \
+NOCTIUM_FIXED_BYTE_HASHES_COMPACT="$scratch/compact.json" \
+  cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --test byte_hashes -- --include-ignored
+```
