@@ -3595,6 +3595,7 @@
         "LEDGER"
       ],
       "observedEvidence": [
+        "docs/development/composite-types.md#count-a-nested-scalar-map",
         "tests/VectorMapKeys.lean",
         "tests/compact/vector-map-keys.mjs",
         "runtime/tests/vector_map_keys.rs",

@@ -101,6 +101,41 @@ Inserting a historic tree default starts with empty root history. Explicit
 disabled. Private keys and guards require explicit disclosure.
 [Source example](../../tests/NativeMapDefault.lean)
 
+## Count a nested scalar Map
+
+`when active size flags[owner] as sizeResult` queries a single
+`Map<Field, Bool>` under a Bytes32 owner. The paired fixture initializes
+two owners. For the selected owner, inserting two keys, overwriting key
+2 and removing key 3 yields counts 2, 2 and 1. The overwrite keeps the
+new false value. The sibling keeps count 1 and key 2 with value true.
+
+An inactive query returns zero for a missing owner. An active query for
+the same owner rejects. The native checker rejects a substituted count
+of 9 for the accepted one-key bucket. The replay uses Lean 4.35.0,
+Compact 0.36.1 (`7fa3a117c`), Runtime 0.21.0 and Rust 1.100.0 with
+Ledger 9.1.0.1 and ZKIR 3.2.1.
+
+```sh
+set -eu
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/nested-map-size.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+lake build noctium Noctium:shared
+"$COMPACTC_0361" --skip-zk tests/compact/NestedMapSize.compact "$scratch/compact"
+mkdir -p "$scratch/node_modules/@midnight-ntwrk"
+ln -s "$COMPACT_RUNTIME_0210" "$scratch/node_modules/@midnight-ntwrk/compact-runtime"
+cp tests/compact/nested-map-size.mjs "$scratch/"
+node "$scratch/nested-map-size.mjs" "$("$COMPACTC_0361" --version)" > "$scratch/compact.json"
+.lake/build/bin/noctium compile tests/NestedMapSize.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --output "$scratch/native"
+NOCTIUM_NESTED_MAP_SIZE_DIR="$scratch/native" \
+NOCTIUM_NESTED_MAP_SIZE_COMPACT="$scratch/compact.json" \
+  cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --test structured_maps \
+  nested_map_size_matches_compact_and_preserves_sibling -- --ignored --exact
+```
+
 ## Typed Merkle leaves
 
 `merkleTree claims : 2 of Bool` declares a depth-two tree of Boolean leaves.

@@ -1,7 +1,7 @@
 #![cfg(feature = "zkir-321")]
 
 use base_crypto::fab::AlignedValue;
-use noctium_runtime::{Db, Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Expr, Plan, check, create_state, field_decimal, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
@@ -64,6 +64,146 @@ fn load_entrypoint(directory: &std::path::Path, stem: &str) -> anyhow::Result<(P
         )?)?,
         IrSource::load(std::fs::File::open(directory.join(format!("{stem}.zkir")))?)?,
     ))
+}
+
+fn nested_bool_entries(state: &ChargedState<Db>, owner: u8) -> Vec<(String, bool)> {
+    let StateValue::Array(slots) = state.get_ref() else {
+        panic!("expected state array");
+    };
+    let StateValue::Map(flags) = slots.get(0).unwrap() else {
+        panic!("expected outer Map");
+    };
+    let owner_key: AlignedValue = [owner; 32].into();
+    let bucket = flags.get(&owner_key).expect("owner bucket");
+    let StateValue::Map(bucket) = &*bucket else {
+        panic!("expected inner Map");
+    };
+    let mut entries = Vec::new();
+    for entry in bucket.iter() {
+        let (key, value) = &*entry;
+        let StateValue::Cell(value) = &**value else {
+            panic!("expected Bool cell");
+        };
+        let mut fields = Vec::new();
+        key.value_only_field_repr(&mut fields);
+        value.value_only_field_repr(&mut fields);
+        let [key, value] = fields.as_slice() else {
+            panic!("expected Field key and Bool value");
+        };
+        let value = match field_decimal(*value).as_str() {
+            "0" => false,
+            "1" => true,
+            _ => panic!("invalid Bool value"),
+        };
+        entries.push((field_decimal(*key), value));
+    }
+    entries.sort();
+    entries
+}
+
+#[test]
+#[ignore = "requires fresh NestedMapSize artifacts and the pinned Compact oracle"]
+fn nested_map_size_matches_compact_and_preserves_sibling() -> anyhow::Result<()> {
+    let directory = std::path::PathBuf::from(std::env::var("NOCTIUM_NESTED_MAP_SIZE_DIR")?);
+    let oracle: Json = serde_json::from_slice(&std::fs::read(std::env::var(
+        "NOCTIUM_NESTED_MAP_SIZE_COMPACT",
+    )?)?)?;
+    assert!(
+        oracle["compactVersion"]
+            .as_str()
+            .is_some_and(|pin| pin.starts_with("0.36.1 (7fa3a117c"))
+    );
+    assert_eq!(oracle["runtime"], "0.21.0");
+    let fixture = |name| load_entrypoint(&directory, &format!("NestedMapSize.{name}"));
+    let initialize = fixture("initializeOwner")?;
+    let put = fixture("put")?;
+    let drop_key = fixture("dropKey")?;
+    let count = fixture("count")?;
+    let params = &ledger::structure::INITIAL_PARAMETERS;
+    let address = coin_structure::contract::ContractAddress::default();
+    let run = |(plan, circuit): &(Plan, IrSource), inputs, state: &ChargedState<Db>| {
+        let execution = prepare(plan, &inputs, state, params, address)?;
+        check(&execution, circuit)?;
+        Ok::<_, anyhow::Error>(execution)
+    };
+    let owner = |byte: u8| {
+        BTreeMap::from([(
+            "owner".into(),
+            json!({"kind":"bytes", "values":vec![byte; 32]}),
+        )])
+    };
+    let selected = 1;
+    let sibling = 2;
+    let missing = 3;
+    let mut state = create_state(
+        &initialize.0,
+        &BTreeMap::from([("flags".into(), json!([]))]),
+    )?;
+    for byte in [selected, sibling] {
+        state = run(&initialize, owner(byte), &state)?.after.state;
+    }
+    let insert = |byte, key: &str, value, state: &ChargedState<Db>| {
+        let mut input = owner(byte);
+        input.extend([("key".into(), json!(key)), ("value".into(), json!(value))]);
+        Ok::<_, anyhow::Error>(run(&put, input, state)?.after.state)
+    };
+    state = insert(sibling, "2", true, &state)?;
+    state = insert(selected, "2", true, &state)?;
+    state = insert(selected, "3", false, &state)?;
+    let overwrite = insert(selected, "2", false, &state)?;
+    let mut removal = owner(selected);
+    removal.insert("key".into(), json!("3"));
+    let removed = run(&drop_key, removal, &overwrite)?.after.state;
+
+    let query = |byte, active| {
+        let mut input = owner(byte);
+        input.insert("active".into(), json!(active));
+        input
+    };
+    let observations = oracle["observations"]
+        .as_array()
+        .expect("Compact observations");
+    assert_eq!(observations.len(), 3);
+    for ((stage, snapshot, size), expected) in [
+        ("insert", &state, "2"),
+        ("overwrite", &overwrite, "2"),
+        ("remove", &removed, "1"),
+    ]
+    .into_iter()
+    .zip(observations)
+    {
+        let result = run(&count, query(selected, true), snapshot)?;
+        let sibling_result = run(&count, query(sibling, true), snapshot)?;
+        assert_eq!(result.returns_json()["innerSize"], size);
+        assert_eq!(sibling_result.returns_json()["innerSize"], "1");
+        assert_eq!(&result.after.state, snapshot);
+        assert_eq!(&sibling_result.after.state, snapshot);
+        assert_eq!(
+            *expected,
+            json!({"stage":stage, "size":result.returns_json()["innerSize"],
+                "entries":nested_bool_entries(snapshot, selected),
+                "siblingSize":sibling_result.returns_json()["innerSize"],
+                "siblingEntries":nested_bool_entries(snapshot, sibling)})
+        );
+    }
+    let inactive = run(&count, query(missing, false), &removed)?;
+    assert_eq!(inactive.returns_json()["innerSize"], "0");
+    assert_eq!(oracle["inactive"], "0");
+    assert_eq!(inactive.after.state, removed);
+    assert!(prepare(&count.0, &query(missing, true), &removed, params, address).is_err());
+    assert_eq!(oracle["missingRejected"], true);
+
+    let mut changed = count.0.clone();
+    let output = &mut changed.returns[0];
+    assert_eq!(output.name, "innerSize");
+    output.expression = Expr::Cast {
+        ty: output.ty.clone(),
+        value: Box::new(Expr::Constant { value: "9".into() }),
+    };
+    let altered = prepare(&changed, &query(selected, true), &removed, params, address)?;
+    assert_eq!(altered.returns_json()["innerSize"], "9");
+    assert!(check(&altered, &count.1).is_err());
+    Ok(())
 }
 
 #[test]
