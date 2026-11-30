@@ -64,6 +64,11 @@ noctium_contract NativeHistoricMerkle where
     return fullStatus : Bool := full
   end
 
+  entry checkRootOnly uses historicDigest where
+    checkRoot claims against disclose(expectedRoot) as known
+    return knownRoot : Bool := known
+  end
+
   entry appendAndCheck uses appendAndCheckHistoric where
     insertHash claims := disclose(leafHash)
     checkRoot claims against disclose(expectedRoot) as known

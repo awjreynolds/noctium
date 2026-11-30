@@ -233,8 +233,11 @@ operation in Compact. [Midnight ledger data types](https://docs.midnight.network
 The [Lean fixture](../../tests/HistoricMerkle.lean) and
 [Compact oracle](../../tests/compact/historic-merkle.mjs) cover the two
 resets, membership across writes, sparse insertion, and replacement at
-capacity. The native checker validates the generated relation and rejects a
-changed membership result.
+capacity. For a standalone read, Noctium's `checkRootOnly` matches Compact's
+`checkDigest`. Both return true for the current root and a retained root,
+then false for the retained root after `resetHistory` removes it. Each
+standalone call preserves the serialized state bytes. The native checker
+accepts each result and rejects each flipped Boolean in the public transcript.
 
 ```sh
 lake build noctium Noctium:shared
@@ -247,6 +250,15 @@ trap 'rm -rf -- "$scratch"' EXIT
 NOCTIUM_NATIVE_TEST_ARTIFACTS="$scratch/contract" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
     --no-default-features --features zkir-321 --test merkle_history -- --ignored
+```
+
+Run the Compact oracle in the same scratch directory with Compact 0.36.1
+and `@midnight-ntwrk/compact-runtime` 0.21.0 available to Node.
+
+```sh
+compactc --skip-zk tests/compact/HistoricMerkle.compact "$scratch/compact"
+cp tests/compact/historic-merkle.mjs "$scratch/"
+node "$scratch/historic-merkle.mjs"
 ```
 
 On Ledger 9 localnet, deployment finalized at height 4. The combined
