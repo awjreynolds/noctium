@@ -52,11 +52,11 @@ set -eu
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/bounded-helper.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
+lake build noctium Noctium:shared
 lake env lean tests/BoundedUintHelper.lean
 node tests/compact/bounded-uint-arithmetic.mjs \
-  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210"
-lake env lean --run NoctiumMain.lean compile tests/BoundedUintHelper.lean \
+  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" "$PWD/.lake/build/bin/noctium"
+.lake/build/bin/noctium compile tests/BoundedUintHelper.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --output "$scratch/native"
 NOCTIUM_BOUNDED_HELPER_DIR="$scratch/native" \
@@ -64,6 +64,35 @@ NOCTIUM_BOUNDED_HELPER_DIR="$scratch/native" \
   --no-default-features --features zkir-321 --test unsigned \
   bounded_uint_addition_crosses_the_checked_helper_boundary -- --ignored --exact
 ```
+
+The runner classifies both rejections as an incompatible helper argument.
+Compact exits 255 and reports the call at line 42, character 10, and the
+helper declaration at line 33, character 1.
+
+```text
+Exception: narrowed-helper-parameter.compact line 42 char 10:
+  no compatible function named acceptBoundedSum is in scope at this call
+    one function is incompatible with the supplied argument types
+      supplied argument types:
+        (Uint<0..511>)
+      declared argument types for function at line 33 char 1:
+        (Uint<0..510>)
+```
+
+Noctium exits 1 and locates the generated fixture's
+`noctium_helper_circuit` command at line 58, column 0. The inner `:1:1:`
+comes from the synthetic helper IR's default span. The argument expression
+has no source location in this fixture. Moving the command to line 59
+produces the same error and fails the original location match.
+
+```text
+$scratch/NarrowedHelperArgument.lean:58:0: error: :1:1: no compatible helper overload 'acceptBoundedSum'
+```
+
+The runner prints the raw diagnostics with their actual paths. Compact
+leaves no executable JavaScript for the rejected source. Noctium reports
+emission from its temporary staging step, then discards the staged files
+and leaves the requested output path absent.
 
 ## Repeated-call state guard
 

@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 
-const [compactc, runtimePath] = process.argv.slice(2);
+const [compactc, runtimePath, noctium] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
-  'usage: node tests/compact/bounded-uint-arithmetic.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+  'usage: node tests/compact/bounded-uint-arithmetic.mjs <compactc-0.36.1> <compact-runtime-0.21.0> [noctium]');
 const runtimeDirectory = resolve(runtimePath);
 const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
 assert.match(version, /^0\.36\.1 \(7fa3a117c/);
@@ -51,14 +51,16 @@ try {
   assert.notEqual(narrowedHelperSourceText, sourceText,
     'helper parameter narrowing must leave the declared return type unchanged');
   const narrowedHelperSource = join(scratch, 'narrowed-helper-parameter.compact');
+  const narrowedHelperOutput = join(scratch, 'narrowed-helper-parameter');
   writeFileSync(narrowedHelperSource, narrowedHelperSourceText);
   const narrowedHelperCompile = spawnSync(compactc, ['--skip-zk', narrowedHelperSource,
-    join(scratch, 'narrowed-helper-parameter')], { encoding: 'utf8' });
+    narrowedHelperOutput], { encoding: 'utf8' });
   const narrowedHelperDiagnostic = narrowedHelperCompile.stderr + narrowedHelperCompile.stdout;
-  assert.notEqual(narrowedHelperCompile.status, 0,
+  assert.ok(narrowedHelperCompile.status > 0,
     'Uint<0..510> helper parameter must reject the Uint<0..511> addition argument');
+  assert.equal(existsSync(join(narrowedHelperOutput, 'contract/index.js')), false);
   assert.match(narrowedHelperDiagnostic,
-    /no compatible function named acceptBoundedSum is in scope at this call[\s\S]*supplied argument types:\s*\(Uint<0\.\.511>\)[\s\S]*declared argument types for function[\s\S]*\(Uint<0\.\.510>\)/);
+    /^Exception: narrowed-helper-parameter\.compact line 42 char 10:\s+no compatible function named acceptBoundedSum is in scope at this call[\s\S]*supplied argument types:\s*\(Uint<0\.\.511>\)[\s\S]*declared argument types for function at line 33 char 1:\s*\(Uint<0\.\.510>\)/);
 
   for (const [fixture, diagnostic] of [
     ['BoundedUintDeclaredZeroTooNarrow.compact', /actual return type Uint<0\.\.511>.*declared return type Uint<8>/s],
@@ -102,6 +104,36 @@ try {
   assert.equal((await contract.circuits.addSmall(context('addSmall'), 255n, 255n)).result, 510n);
   assert.equal((await contract.circuits.addViaHelper(context('addViaHelper'), 255n, 255n)).result, 510n);
   console.log(`Compact ${version} matched Uint bounds, helper argument rejection, and runtime addition cases`);
+
+  if (noctium) {
+    const fixture = readFileSync(join(root, 'tests/BoundedUintHelper.lean'), 'utf8');
+    const guard = '#guard_msgs (substring := true) in\n';
+    assert.equal(fixture.split(guard).length, 2, 'expected one guarded rejection');
+    const leanSource = join(scratch, 'NarrowedHelperArgument.lean');
+    const leanOutput = join(scratch, 'native-narrowed-helper');
+    const compileNarrowedLean = (guardReplacement) => {
+      writeFileSync(leanSource, fixture.replace(guard, guardReplacement));
+      const compile = spawnSync(noctium, ['compile', leanSource,
+        '--target', 'profiles/midnight-ledger-9-zkir-3.2.1-target.json',
+        '--emit', 'ledger', '--output', leanOutput], { cwd: root, encoding: 'utf8' });
+      assert.ifError(compile.error);
+      assert.ok(compile.status > 0, compile.stderr || compile.stdout);
+      assert.equal(existsSync(leanOutput), false);
+      return compile.stdout + compile.stderr;
+    };
+    const errorAt = (line) => `${leanSource}:${line}:0: error: :1:1: no compatible helper overload 'acceptBoundedSum'`;
+    const diagnostic = compileNarrowedLean('\n');
+    assert.equal(diagnostic.split('\n')[0], errorAt(58));
+
+    // The same error at a neighboring line is outside the qualified location.
+    const shifted = compileNarrowedLean('\n\n');
+    const shiftedError = shifted.split('\n')[0];
+    assert.notEqual(shiftedError, errorAt(58));
+    assert.equal(shiftedError, errorAt(59));
+
+    process.stdout.write(narrowedHelperDiagnostic);
+    process.stdout.write(diagnostic);
+  }
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
