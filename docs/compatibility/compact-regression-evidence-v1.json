@@ -1,0 +1,854 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "f98cc06368d29302d96392290c7b9f4f97e32820",
+  "groups": [
+    {
+      "rows": [
+        "C-LANG-BOOL"
+      ],
+      "scope": "Boolean literals, default, operators, casts, guarded narrowing and checked commitments",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/boolean-negation.mjs",
+            "marker": "matched Boolean operators, conversions and short-circuit cases"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/boolean_parity.rs",
+            "marker": "boolean_relations_generate_and_bind_native_proofs"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-LANG-ENUM"
+      ],
+      "scope": "Named and module-qualified enums, ordinal conversions, checked bounds and commitments",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/named-enum-members.mjs",
+            "marker": "assert.equal(crossModuleCast, 2)"
+          },
+          {
+            "path": "tests/compact/checked-enum-casts.mjs",
+            "marker": "assert.throws(() => pureCircuits.fromUint(3n)"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/named_enum_members.rs",
+            "marker": "module_enum_comparison_generates_and_binds_native_proof"
+          },
+          {
+            "path": "runtime/tests/checked_enum_casts.rs",
+            "marker": "checked_enum_casts_generates_and_binds_native_proof"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-LANG-MAPFOLD"
+      ],
+      "scope": "Fixed sequences, map and fold order, empty callbacks, provider calls and forged witness rejection",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/readable-iteration.mjs",
+            "marker": "zero-length map must not invoke its callback witness"
+          },
+          {
+            "path": "runtime/tests/readable_iteration.rs",
+            "marker": "two_provider_map_pairs_elements_by_index_and_matches_native_relation"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/readable_iteration.rs",
+            "marker": "readable_iteration_generates_and_binds_native_proof"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-LANG-PURITY"
+      ],
+      "scope": "Declared purity, transitive effects in inactive branches, and checked pure argument results",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/pure-helpers.mjs",
+            "marker": "rejected each inactive transitive effect"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/pure_helpers.rs",
+            "marker": "declared_pure_helper_preserves_its_assertion_and_checked_cast"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-LANG-PRAGMA"
+      ],
+      "scope": "Pinned source version requirements, imported requirements and published CLI rejection",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/language-version.sh",
+            "marker": "reject incompatible_import"
+          },
+          {
+            "path": "tests/source-api-requirement.sh",
+            "marker": "LEAN_PATH"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-ADT-KERNEL-BLOCKTIMEGREATERTHAN",
+        "C-ADT-KERNEL-BLOCKTIMELESSTHAN"
+      ],
+      "scope": "Strict block time after and before. Explicit equality context in the checker. Finalized inactive and extreme cutoff calls",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/block-time.mjs",
+            "marker": "assert.deepEqual(result, expected)"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/native_block_time.rs",
+            "marker": "strict_and_inclusive_block_time_reads_bind_the_native_result"
+          }
+        ],
+        "LEDGER": [
+          {
+            "path": "docs/development/native-block-time-localnet-receipt.json",
+            "marker": "\"equalityAtRealChainTimeTested\": false"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-ADT-KERNEL-SELF"
+      ],
+      "scope": "Exact current contract address and inactive skip. Finalized active state and inactive preservation",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/contract-address.mjs",
+            "marker": "matched both address reads and both guarded skips"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/native_contract_address.rs",
+            "marker": "own_address_comes_from_context_binds_proof_and_writes_guarded_state"
+          }
+        ],
+        "LEDGER": [
+          {
+            "path": "docs/development/native-contract-address-localnet-receipt.json",
+            "marker": "\"activeStateBindsTargetAddress\": true"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-ADT-COUNTER-DECREMENT",
+        "C-ADT-COUNTER-INCREMENT"
+      ],
+      "scope": "Counter UInt16 decrement and increment on standalone and nested paths, including invalid path rejection",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/counter-amounts.mjs",
+            "marker": "passed the Counter amount comparison cases"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/counter_amounts.rs",
+            "marker": "counter_amounts_bind_dynamic_u16_updates_on_standalone_and_nested_paths"
+          }
+        ],
+        "LEDGER": [
+          {
+            "path": "docs/development/native-counter-amounts-localnet-receipt.json",
+            "marker": "\"exactPredictedStateAccepted\": true"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-ADT-COUNTER-LESSTHAN"
+      ],
+      "scope": "Strict Counter comparison with equality, nested guards and finalized predicted state",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/counter-compare.mjs",
+            "marker": "await assert.rejects(() => run('inspectNested'"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/counter_compare.rs",
+            "marker": "counter_comparison_checks_bounds_nested_guards_and_read_after_write"
+          }
+        ],
+        "LEDGER": [
+          {
+            "path": "docs/development/native-counter-compare-localnet-receipt.json",
+            "marker": "\"nestedReadStateUnchanged\": true"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-ADT-COUNTER-READ",
+        "C-ADT-COUNTER-RESETTODEFAULT"
+      ],
+      "scope": "Exact Counter reads and reset, absent-leaf initialization and sibling preservation",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/native-counter.mjs",
+            "marker": "reads, reset, absent-leaf insertion, and missing-parent rejection"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/native_counter.rs",
+            "marker": "native_counter_codec_updates_reads_guards_and_checked_arithmetic"
+          }
+        ],
+        "LEDGER": [
+          {
+            "path": "docs/development/native-counter-read-reset-localnet-receipt.json",
+            "marker": "\"readsUnchanged\": true"
+          },
+          {
+            "path": "docs/development/native-counter-read-reset-localnet-receipt.json",
+            "marker": "\"resetPreservedSibling\": true"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-ADT-SET-ISEMPTY",
+        "C-ADT-SET-RESETTODEFAULT",
+        "C-ADT-SET-SIZE"
+      ],
+      "scope": "Ordinary root and nested Bytes32 Set emptiness, reset and distinct member counts",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/native-set.mjs",
+            "marker": "matched the six Set transitions and guarded inspections"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/native_set.rs",
+            "marker": "native_sets_initialize_mutate_reset_and_preserve_siblings"
+          },
+          {
+            "path": "runtime/tests/native_set.rs",
+            "marker": "typed_record_set_reports_size_and_resets"
+          }
+        ],
+        "LEDGER": [
+          {
+            "path": "docs/development/native-set-funded-operations-receipt.json",
+            "marker": "\"rootAndNestedSetsMatchedExactAfterState\": true"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-ADT-MAP-REMOVE"
+      ],
+      "scope": "Nested Map leaf and parent removal, repeats, inactive operations and sibling preservation",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/native-map-remove.mjs",
+            "marker": "child and parent removal, repeat no-op"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/native_map_remove.rs",
+            "marker": "map_remove_preserves_siblings_and_matches_native_missing_key_behavior"
+          }
+        ],
+        "LEDGER": [
+          {
+            "path": "docs/development/nested-map-remove-localnet-receipt.json",
+            "marker": "\"subtreeRemovedAndOtherOwnerPreserved\": true"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-ADT-MAP-RESETTODEFAULT"
+      ],
+      "scope": "Root and nested Map reset, constructor state, empty inner buckets and preserved siblings",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/native-map-reset.mjs",
+            "marker": "matched root and nested Map reset"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/structured_maps.rs",
+            "marker": "record_key_maps_report_size_and_reset_to_constructor_state"
+          }
+        ],
+        "LEDGER": [
+          {
+            "path": "docs/development/native-map-reset-localnet-receipt.json",
+            "marker": "\"exactEmptyStateAccepted\": true"
+          },
+          {
+            "path": "docs/development/nested-map-reset-localnet-receipt.json",
+            "marker": "\"selectedInnerMapResetAndSiblingPreserved\": true"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-ADT-MERKLETREE-CHECKROOT"
+      ],
+      "scope": "Ordinary Merkle current and stale root checks, guarded skip and finalized standalone current root",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/ordinary-merkle.mjs",
+            "marker": "await invoke('checkCurrent', false"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/ordinary_merkle.rs",
+            "marker": "let mut matching_empty = read_root"
+          }
+        ],
+        "LEDGER": [
+          {
+            "path": "docs/development/standalone-ordinary-merkle-root-localnet-receipt.json",
+            "marker": "\"stateUnchanged\": true"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-ADT-MERKLETREE-FINDPATHFORLEAF",
+        "C-ADT-MERKLETREE-FIRSTFREE",
+        "C-ADT-MERKLETREE-PATHFORLEAF",
+        "C-ADT-MERKLETREE-ROOT",
+        "C-ADT-HISTORICMERKLETREE-FINDPATHFORLEAF",
+        "C-ADT-HISTORICMERKLETREE-FIRSTFREE",
+        "C-ADT-HISTORICMERKLETREE-HISTORY",
+        "C-ADT-HISTORICMERKLETREE-PATHFORLEAF",
+        "C-ADT-HISTORICMERKLETREE-ROOT"
+      ],
+      "scope": "Rust and C++ read ordinary and historic tagged trees. Root, cursor, stored and candidate paths, and historic pages",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/nested-merkle.mjs",
+            "marker": "afterIndexed.ordinary.firstFree"
+          },
+          {
+            "path": "tests/compact/nested-merkle.mjs",
+            "marker": "afterClear.archives.history"
+          },
+          {
+            "path": "tests/compact/merkle-structured-path.mjs",
+            "marker": "assert.notEqual(candidateRoot, snapshotRoot)"
+          }
+        ],
+        "HOST": [
+          {
+            "path": "runtime/tests/merkle_reads.rs",
+            "marker": "merkle_reads_match_compact_vectors_and_nested_native_snapshots"
+          },
+          {
+            "path": "runtime/tests/collection_cpp_smoke.cpp",
+            "marker": "noctium_ledger_collection_page"
+          },
+          {
+            "path": "docs/development/native-client-abi.md",
+            "marker": "NOCTIUM_COLLECTION_CPP=\"$scratch/merkle-cpp\""
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-MERKLETREEDIGEST",
+        "C-STDLIB-MERKLETREEPATHENTRY",
+        "C-STDLIB-MERKLETREEPATHROOTNOLEAFHASH"
+      ],
+      "scope": "Typed Merkle digest and direction fields, prehashed root folding and authenticated return",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/merkle-path-root-no-leaf-hash.mjs",
+            "marker": "assert.deepEqual(depthThreeDigest, { field: expectedDepthThreeRoot })"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/merkle_path_types.rs",
+            "marker": "merkle_path_entry_generates_and_binds_native_proof"
+          }
+        ],
+        "ABI": [
+          {
+            "path": "runtime/tests/merkle_path_types.rs",
+            "marker": "nested_merkle_path_preserves_entry_order_and_checks_provider_shape"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-SHIELDEDSPEND"
+      ],
+      "scope": "Guarded ShieldedSpend helper with exact nullifier alignment and finalized active and inactive events",
+      "evidence": {
+        "ABI": [
+          {
+            "path": "tests/compact/standard-helper-events.mjs",
+            "marker": "invoke('logHelperSpend', true, invalidNullifier"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/standard_events.rs",
+            "marker": "standard_event_from_checked_helper_preserves_activity_and_order"
+          }
+        ],
+        "LEDGER": [
+          {
+            "path": "tests/standard-helper-event-localnet-evidence.json",
+            "marker": "\"receipts\""
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-SHIELDEDRECEIVE",
+        "C-STDLIB-SHIELDEDMINT",
+        "C-STDLIB-SHIELDEDBURN",
+        "C-STDLIB-UNSHIELDEDSPEND",
+        "C-STDLIB-UNSHIELDEDRECEIVE",
+        "C-STDLIB-UNSHIELDEDBURN"
+      ],
+      "scope": "Versioned event fields, optional flags and address branches across all four finalized inputs",
+      "evidence": {
+        "ABI": [
+          {
+            "path": "tests/compact/standard-event-flag-branches.mjs",
+            "marker": "assert.equal(eventType, eventTypes[order])"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/standard_event_flag_branches.rs",
+            "marker": "standard_event_optional_and_address_flags_match_pinned_compact"
+          }
+        ],
+        "LEDGER": [
+          {
+            "path": "tests/standard-event-flag-branches-localnet-evidence.json",
+            "marker": "\"stateUnchanged\""
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-UNSHIELDEDMINT",
+        "C-STDLIB-MISC"
+      ],
+      "scope": "UnshieldedMint and Misc wire layouts, amount and memo bounds, and exact finalized catalog log bytes",
+      "evidence": {
+        "ABI": [
+          {
+            "path": "tests/compact/standard-event-catalog.mjs",
+            "marker": "rejected invalid memo width and amount"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/standard_events.rs",
+            "marker": "standard_event_catalog_matches_pinned_reference_payloads"
+          }
+        ],
+        "LEDGER": [
+          {
+            "path": "tests/standard-event-catalog-localnet-evidence.json",
+            "marker": "\"exactFinalizedEventBytesChecked\": true"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-PAUSED",
+        "C-STDLIB-UNPAUSED"
+      ],
+      "scope": "Payload-free Paused and Unpaused logs, guarded ordering and finalized helper receipts",
+      "evidence": {
+        "ABI": [
+          {
+            "path": "tests/compact/standard-helper-events.mjs",
+            "marker": "assert.equal(value[0].length, receipt.payloadLength)"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/standard_events.rs",
+            "marker": "guarded_pause_events_bind_empty_ordered_logs"
+          }
+        ],
+        "LEDGER": [
+          {
+            "path": "tests/standard-helper-event-localnet-evidence.json",
+            "marker": "\"receipts\""
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-DEGRADETOTRANSIENT",
+        "C-STDLIB-UPGRADEFROMTRANSIENT"
+      ],
+      "scope": "Digest low-byte conversion, canonical fields and committed results",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/hash-domain-conversions.mjs",
+            "marker": "assert.throws(() => pureCircuits.degrade(malformedDigest))"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/hash_domain_conversions.rs",
+            "marker": "hash_conversion_proof_binds_disclosed_results"
+          }
+        ],
+        "ABI": [
+          {
+            "path": "runtime/tests/hash_domain_conversions.rs",
+            "marker": "hash_domain_conversions_match_compact_boundaries"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-JUBJUBPOINTX",
+        "C-STDLIB-JUBJUBPOINTY"
+      ],
+      "scope": "Typed Jubjub generator and identity coordinates, off-curve rejection and committed result",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/jubjub-group-parity.mjs",
+            "marker": "assert.deepEqual(generatorProjection,"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/jubjub_group_parity.rs",
+            "marker": "jubjub_projection_generates_and_binds_native_proof"
+          }
+        ],
+        "ABI": [
+          {
+            "path": "runtime/tests/jubjub_group_parity.rs",
+            "marker": "jubjub_group_point_projection_accepts_generator_and_identity"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-SECP256K1POINTX",
+        "C-STDLIB-SECP256K1POINTY",
+        "C-STDLIB-SECP256R1POINTX",
+        "C-STDLIB-SECP256R1POINTY"
+      ],
+      "scope": "Secp256k1 and Secp256r1 generator coordinates, exact Base types and identity rejection",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/secp-projections.mjs",
+            "marker": "assert.deepEqual(values, [kPoint, kScalar, kPoint.x, kPoint.y"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/secp_projections.rs",
+            "marker": "secp_projections_generate_and_bind_native_proof"
+          }
+        ],
+        "ABI": [
+          {
+            "path": "runtime/tests/secp_projections.rs",
+            "marker": "native_secp_points_scalars_and_affine_coordinates_match_compact"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-CURVE25519POINTX",
+        "C-STDLIB-CURVE25519POINTY"
+      ],
+      "scope": "Curve25519 generator and identity coordinates, typed Base result and changed commitment rejection",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/curve25519-projection-parity.mjs",
+            "marker": "assert.deepEqual(generatorProjection, [generator.x, generator.y])"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/curve25519_projection.rs",
+            "marker": "curve25519_point_projection_generates_and_binds_a_native_proof"
+          }
+        ],
+        "ABI": [
+          {
+            "path": "runtime/tests/curve25519_projection.rs",
+            "marker": "curve25519_point_projection_matches_compact_coordinates"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-ECADD",
+        "C-STDLIB-ECNEG",
+        "C-STDLIB-ECMUL",
+        "C-STDLIB-ECMULGENERATOR"
+      ],
+      "scope": "Pinned group overloads, typed points, canonical scalar limits and proof commitment",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/curve-group-parity.mjs",
+            "marker": "matched ${cases.length} curve group vectors"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/curve_group_parity.rs",
+            "marker": "native_curve_group_proofs_bind_compact_matched_results"
+          }
+        ],
+        "ABI": [
+          {
+            "path": "runtime/tests/curve_group_parity.rs",
+            "marker": "native_curve_group_overloads_match_pinned_compact"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-NEG",
+        "C-STDLIB-INV"
+      ],
+      "scope": "Six foreign Base and Scalar fields, canonical modular arithmetic and active inverse-zero rejection",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/foreign-field-neg-inv.mjs",
+            "marker": "inverse of zero must reject"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/foreign_field_neg_inv.rs",
+            "marker": "verifier_key.verify(&verifier_parameters, &proof"
+          }
+        ],
+        "ABI": [
+          {
+            "path": "runtime/tests/foreign_field_neg_inv.rs",
+            "marker": "typed_foreign_field_negation_and_inverse_match_pinned_native_relations"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-NATIVETOKEN",
+        "C-STDLIB-TOKENTYPE"
+      ],
+      "scope": "All-zero native token and explicit domain and address token colors with typed byte bounds",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/native-token-colors.mjs",
+            "marker": "assert.deepEqual(pureCircuits.nativeTokenValue(), new Uint8Array(32))"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/native_token_colors.rs",
+            "marker": "token_color_proof_binds_the_exact_public_arguments"
+          }
+        ],
+        "ABI": [
+          {
+            "path": "runtime/tests/native_token_colors.rs",
+            "marker": "explicit_token_color_arguments_and_results_match_compact"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-EVOLVENONCE"
+      ],
+      "scope": "Indexed nonce low bytes, UInt128 bounds, exact byte width and native commitment",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/indexed-shielded-nonce.mjs",
+            "marker": "assert.deepEqual(evolvedWithDifferentHighByte, evolved)"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/indexed_shielded_nonce.rs",
+            "marker": "indexed_shielded_nonce_generates_and_binds_native_proof"
+          }
+        ],
+        "ABI": [
+          {
+            "path": "runtime/tests/indexed_shielded_nonce.rs",
+            "marker": "indexed_shielded_nonce_matches_compact_and_discards_the_high_byte"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-SHIELDEDBURNADDRESS"
+      ],
+      "scope": "Shielded burn recipient tags, both byte arms, packed native result and proof commitment",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/indexed-shielded-nonce.mjs",
+            "marker": "assert.deepEqual(pureCircuits.burnRecipient()"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/shielded_burn_address.rs",
+            "marker": "verifier_key.verify(&verifier_parameters, &proof"
+          }
+        ],
+        "ABI": [
+          {
+            "path": "runtime/tests/shielded_burn_address.rs",
+            "marker": "burn_returns_both_typed_address_arms_without_ledger_effects"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-UNSHIELDEDBALANCE",
+        "C-STDLIB-UNSHIELDEDBALANCELT",
+        "C-STDLIB-UNSHIELDEDBALANCEGTE",
+        "C-STDLIB-UNSHIELDEDBALANCEGT",
+        "C-STDLIB-UNSHIELDEDBALANCELTE"
+      ],
+      "scope": "Tagged unshielded balance and four comparisons, active width limits and committed results",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/token-balance.mjs",
+            "marker": "wide balance/limit rejection"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/native_token_balance.rs",
+            "marker": "unshielded_balance_helpers_generate_and_bind_native_proof"
+          }
+        ],
+        "ABI": [
+          {
+            "path": "runtime/tests/native_token_balance.rs",
+            "marker": "unshielded_balance_helpers_match_compact"
+          }
+        ]
+      }
+    },
+    {
+      "rows": [
+        "C-STDLIB-BLOCKTIMELT",
+        "C-STDLIB-BLOCKTIMEGTE",
+        "C-STDLIB-BLOCKTIMEGT",
+        "C-STDLIB-BLOCKTIMELTE"
+      ],
+      "scope": "Four standard-library block time helpers, exact UInt64 arguments and explicit clock context",
+      "evidence": {
+        "SEM": [
+          {
+            "path": "tests/compact/block-time.mjs",
+            "marker": "assert.deepEqual(result, expected)"
+          }
+        ],
+        "ZK": [
+          {
+            "path": "runtime/tests/native_block_time.rs",
+            "marker": "strict_and_inclusive_block_time_reads_bind_the_native_result"
+          }
+        ],
+        "ABI": [
+          {
+            "path": "runtime/tests/native_block_time.rs",
+            "marker": "strict_and_inclusive_block_time_reads_bind_the_native_result"
+          }
+        ]
+      }
+    }
+  ]
+}
