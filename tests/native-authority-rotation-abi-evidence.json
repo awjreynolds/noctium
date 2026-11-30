@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "checkedOn": "2026-11-30",
+  "scope": "The production Rust authority-rotation constructor and pinned Ledger 9 WASM produce identical signed bytes for the public A-to-B staged-contract rotation at counter 1. The retained isolated localnet evidence records the accepted native state hash, exact finalized rotation and lock receipts, sixteen unchanged operations, and old-A SDK rejection.",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "sourceBaseRevision": "6cde142bf6fabe69c5f7921464ce251b24404f0e",
+  "sourceFilesSha256": {
+    "runtime/src/proof.rs": "2d8ae3975fe156441caf6bf36eabd8a0e19f297309ade136a5be9f9641998adf",
+    "scripts/zkir/check-authority-rotation.mjs": "dd71c255d3ad4071b05283df2204774520670446fb9575b550f7793f519f971d",
+    "tests/native-authority-rotation-localnet-evidence.json": "7e47d430df972df25eb3509960bee3d695cee080ba34942c4a4649298a951ae9"
+  },
+  "ledgerRustRevision": "a2b30128ca4b660b73a068e29b56b48ede8c9a74",
+  "ledgerWasmVersion": "1.0.2",
+  "checks": {
+    "rust": "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib proof::tests::authority_rotation_abi_fixture -- --exact --nocapture, 1 passed",
+    "wasm": "node scripts/zkir/check-authority-rotation.mjs RUST_TEST_LOG tests/native-authority-rotation-localnet-evidence.json, passed",
+    "signedUpdateSha256": "bdfbf406d0b88f09ac8d4a40f30509dbe4a38588b417b13c9604b4e5cf856e3c",
+    "signedUpdateBytes": 139,
+    "operationTag": "ReplaceAuthority",
+    "signerAuthority": "63c24955ff1e53b5f0de3f61507581494b8a843370f228efdee6a887f2c4cf42",
+    "nextAuthority": "27a2897a1d182ecb48ddc12278d9816be55ca5a39ed852f271cfaae1fff40406",
+    "counterBefore": 1,
+    "counterAfter": 2,
+    "negativeBoundaries": [
+      "The retired A signature fails verification under B after rotation.",
+      "Changing the signed counter to 2 invalidates the A signature before submission.",
+      "Changing the signed contract identity invalidates the A signature before submission.",
+      "The retained isolated fixture rejected a stale-A SDK attempt before submission and kept its state token."
+    ]
+  },
+  "nativeAcceptedState": {
+    "contractAddress": "181c38c2de305c3b00e899c2bd417448bb245dffe130f6b734f34687087f336d",
+    "operationCount": 16,
+    "operationMapUnchangedAfterRotation": true,
+    "rotationContractStateSha256": "3cc52ba9ac44fd024704d13139c62bb8c1a2921faa5f7309bf3697d416a1ce08",
+    "lockContractStateSha256": "c56d910aaeff961fcc31ec147dda1e46421597d970cc9991c5f9038604a7fc19"
+  },
+  "exactFinalizedReceipts": {
+    "rotation": {
+      "transactionId": "9936f3a9792c655a4408de0cede330398fd2f56b6d936b1ce71001a6cb9986aa",
+      "blockHash": "6a75f4e6e169c6e4276cd2a480920e59785cb0e28c0963c69474fe87f0b5697d",
+      "height": 51
+    },
+    "lock": {
+      "transactionId": "7019ad918aedc8f52cb9ce92ca439cdeb14023acd0f97d6c718e8dbbc80d2126",
+      "blockHash": "6e6d1dac07e3d02f97bf0df4009150f29f4c3ed076ea408ed22fc796b1cc9e52",
+      "height": 54
+    }
+  },
+  "limit": "The archived localnet report lacks raw accepted state and signed-update bytes. The Rust/WASM byte comparison reproduces the public address, keys and counter, while the accepted state and finalized receipts come from the retained isolated run. A byte-for-byte historical transaction replay is unavailable."
+}
