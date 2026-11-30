@@ -1972,6 +1972,7 @@
         "scripts/zkir/native-contract.mjs",
         "docs/development/typed-witnesses.md",
         "docs/development/typed-witness-qualification.md",
+        "runtime/tests/witness_public_cpp_smoke.cpp",
         "docs/development/swift-witness-sdk.md",
         "docs/development/android-witness-sdk.md",
         "docs/development/android-localnet-receipt.json",
