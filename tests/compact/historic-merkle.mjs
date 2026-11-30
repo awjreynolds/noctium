@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  createCircuitContext, createConstructorContext, dummyContractAddress,
+  ContractState, createCircuitContext, createConstructorContext, dummyContractAddress,
 } from '@midnight-ntwrk/compact-runtime';
 import { Contract, ledger } from './compact/contract/index.js';
 
@@ -16,6 +16,18 @@ const nextState = ({ context }) => context.callContext.currentQueryContext.state
 const view = () => ledger(state).claims;
 const currentRoot = () => view().root().field;
 const contains = async (field) => (await invoke('checkDigest', {field})).result;
+const stateBytes = (data) => {
+  const snapshot = new ContractState();
+  snapshot.data = data;
+  return snapshot.serialize();
+};
+const checkStandalone = async (field, expected) => {
+  const before = stateBytes(state);
+  const call = await invoke('checkDigest', {field});
+  assert.equal(call.result, expected);
+  assert.deepEqual(stateBytes(nextState(call)), before);
+  return {root: field, knownRoot: call.result};
+};
 const history = () => [...view().history()].map(({field}) => field);
 const sortedHistory = () => history().sort((left, right) => left < right ? -1 : left > right ? 1 : 0);
 assert.equal(currentRoot(), 0n);
@@ -70,13 +82,15 @@ for (const [operation, args, cursor] of cases) {
 await assert.rejects(async () => invoke('writeHashIndex', 4n, new Uint8Array(32)));
 const tip = currentRoot();
 const historyBeforeClear = sortedHistory().map(String);
+const current = await checkStandalone(tip, true);
+const retained = await checkStandalone(nextRoot, true);
 state = nextState(await invoke('clearHistory'));
 assert.equal(currentRoot(), tip);
 assert.equal(view().firstFree(), 4n);
 assert.deepEqual(history(), [tip]);
 assert.equal(await contains(tip), true);
 assert.equal(await contains(0n), false);
-assert.equal(await contains(expected[1]), false);
+const forgotten = await checkStandalone(nextRoot, false);
 const historyAfterClear = sortedHistory().map(String);
 state = nextState(await invoke('resetTree'));
 assert.equal(currentRoot(), 0n);
@@ -87,6 +101,7 @@ assert.equal(await contains(tip), false);
 const historyAfterReset = sortedHistory().map(String);
 
 console.log(JSON.stringify({
-  steps, sparseTip, history: {beforeClear: historyBeforeClear,
+  steps, sparseTip, standalone: {current, retained, forgotten},
+  history: {beforeClear: historyBeforeClear,
     afterClear: historyAfterClear, afterReset: historyAfterReset},
 }, (_, value) => typeof value === 'bigint' ? value.toString() : value));

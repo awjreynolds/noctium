@@ -5,8 +5,9 @@ use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
     Db, Execution, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
 };
-use onchain_runtime::state::{ChargedState, StateValue};
+use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value, json};
+use serialize::tagged_serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -78,6 +79,14 @@ fn snapshot(state: &ChargedState<Db>) -> (String, String, BTreeSet<String>) {
     )
 }
 
+fn state_bytes(state: &ChargedState<Db>) -> Vec<u8> {
+    let mut contract = ContractState::<Db>::default();
+    contract.data = state.clone();
+    let mut bytes = Vec::new();
+    tagged_serialize(&contract, &mut bytes).unwrap();
+    bytes
+}
+
 const FIRST_ROOT: &str =
     "17029979906787068148615464077443109129720490673751283300379954364685288014954";
 
@@ -89,6 +98,7 @@ fn historic_merkle_writes_and_resets_match_pinned_compact() {
     let index_hash = fixture("writeHashIndex");
     let index_field = fixture("writeFieldIndex");
     let checker = fixture("checkDigest");
+    let standalone = fixture("checkRootOnly");
     let append_and_check = fixture("appendAndCheck");
     let clear_history = fixture("clearHistory");
     let guarded_clear = fixture("guardedClearHistory");
@@ -188,6 +198,29 @@ fn historic_merkle_writes_and_resets_match_pinned_compact() {
         snapshot(&cleared),
         (tip.clone(), cursor, BTreeSet::from([tip.clone()]))
     );
+    for (root, before, expected) in [
+        (tip.as_str(), &state, true),
+        (FIRST_ROOT, &state, true),
+        (FIRST_ROOT, &cleared, false),
+    ] {
+        let bytes_before = state_bytes(before);
+        let mut call = run(
+            &standalone,
+            BTreeMap::from([("expectedRoot".into(), json!(root))]),
+            before,
+        );
+        assert_eq!(
+            call.returns_json(),
+            BTreeMap::from([("knownRoot".into(), json!(expected))])
+        );
+        assert_eq!(state_bytes(&call.after.state), bytes_before);
+        assert_eq!(
+            call.preimage.public_transcript_outputs,
+            [Fr::from(u64::from(expected))]
+        );
+        call.preimage.public_transcript_outputs[0] = Fr::from(u64::from(!expected));
+        assert!(check(&call, &standalone.1).is_err());
+    }
     for digest in history {
         assert_eq!(
             check_digest(&digest, &cleared).returns_json()["knownRoot"],
