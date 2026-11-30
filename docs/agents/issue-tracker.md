@@ -4,6 +4,8 @@ The canonical issue tracker is GitHub Issues in `awjreynolds/noctium`.
 
 The public map is [issue #1](https://github.com/awjreynolds/noctium/issues/1). Attach new work to its relevant roadmap issue or work package as a native GitHub sub-issue. Use issue dependencies for prerequisites. The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) holds release gates and work packages.
 
+[Mule work requests](work-requests.md) use one labelled GitHub issue per contributor when verified eligible supply is exhausted. An access blocker does not create a work request.
+
 ## Wayfinding operations
 
 - The map is a GitHub issue labelled `wayfinder:map`.

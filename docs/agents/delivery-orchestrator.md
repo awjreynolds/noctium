@@ -15,7 +15,7 @@ permissions I approved for this setup. Hand off each review-ready PR, then
 pick the next independent issue. Report any blocking decision or access.
 ```
 
-Count the first review-ready handoff for each issue toward the delivery limit. Complete the goal at the limit or when the eligible queue is exhausted. Use [token-mule-loop](../../.agents/skills/token-mule-loop/SKILL.md) to check for work every hour.
+Count the first review-ready handoff for each issue toward the delivery limit. When the eligible queue is exhausted, publish or update one [GitHub work request](work-requests.md) before completing the goal. Use [token-mule-loop](../../.agents/skills/token-mule-loop/SKILL.md) to check for work every hour.
 
 For read-only operation, use a bounded goal to check one assigned issue or the ready queue and report the next delivery action.
 
