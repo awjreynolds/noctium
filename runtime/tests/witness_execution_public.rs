@@ -1,6 +1,7 @@
-//! Public Rust ownership path. The ignored end-to-end test uses the same functional bundle and
-//! SRS as the native client qualification, while compiling against public crate APIs only.
+//! Public Rust ownership and C++ ABI comparison for the scalar witness.
+//! The ignored tests use the functional bundle and SRS from native client qualification.
 use futures::executor::block_on;
+use ledger::structure::{ContractAction, ProofVersioned};
 use noctium_runtime::{
     artifacts::{self, Role, VerifiedBundle},
     control::TypedResponse,
@@ -11,12 +12,17 @@ use noctium_runtime::{
 };
 use rand::rngs::OsRng;
 use serde_json::{Value as Json, json};
+use serialize::{tagged_deserialize, tagged_serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     future,
+    io::Write,
+    path::Path,
+    process::{Command, Stdio},
     sync::atomic::{AtomicUsize, Ordering},
 };
+use transient_crypto::proofs::{ParamsVerifier, VerifierKey};
 
 #[allow(dead_code)]
 #[path = "fixtures/private-authoring/321/bindings/rust/NoctiumExamples.PrivateStateCounter.advance.rs"]
@@ -33,7 +39,8 @@ fn generated_rust_binding_encodes_inputs_and_correlates_provider_replies() {
         "capability": "NoctiumExamples.nextValue",
         "schema": "UIntRange<256>"
     });
-    let reply = generated_counter::reply_NoctiumExamples_dnextValue(&request, "attempt", 7).unwrap();
+    let reply =
+        generated_counter::reply_NoctiumExamples_dnextValue(&request, "attempt", 7).unwrap();
     assert_eq!(reply.request_id, "42");
     assert_eq!(reply.value, Some(json!("7")));
     request["schema"] = json!("Bool");
@@ -183,15 +190,21 @@ fn inputs(expected: &str) -> BTreeMap<String, Json> {
     ])
 }
 
-fn complete_source(execution: &mut WitnessExecution, attempt_id: &str) -> bool {
+fn complete_source(
+    execution: &mut WitnessExecution,
+    attempt_id: &str,
+) -> Option<(Json, Vec<String>)> {
+    let mut callbacks = Vec::new();
     for _ in 0..64 {
         let status = execution.advance().unwrap();
         match status["status"].as_str().unwrap() {
-            "completed" => return true,
-            "failed" => return false,
+            "completed" => return Some((status["result"].clone(), callbacks)),
+            "failed" => return None,
             "need_host" => {
                 let request = &status["request"];
-                let value = match request["name"].as_str().unwrap() {
+                let name = request["name"].as_str().unwrap();
+                callbacks.push(name.to_owned());
+                let value = match name {
                     "cache" => json!("1"),
                     "lookup" => json!("14"),
                     other => panic!("unexpected provider {other}"),
@@ -325,7 +338,7 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
         TTL,
     )
     .unwrap();
-    assert!(!complete_source(&mut wrong, &"b".repeat(64)));
+    assert!(complete_source(&mut wrong, &"b".repeat(64)).is_none());
     assert!(matches!(
         wrong.prepare_proof(&bundle, TTL, &mut rng),
         Err(Error::InvalidSource)
@@ -360,7 +373,7 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
             .unwrap();
     assert_eq!(execution.contract_address(), address);
     assert_eq!(execution.entrypoint(), "claim");
-    assert!(complete_source(&mut execution, &attempt));
+    assert!(complete_source(&mut execution, &attempt).is_some());
 
     // Failed preflight keeps the completed source invocation available for a corrected retry.
     assert!(matches!(
@@ -416,7 +429,7 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
         TTL,
     )
     .unwrap();
-    assert!(complete_source(&mut cancel_execution, &"d".repeat(64)));
+    assert!(complete_source(&mut cancel_execution, &"d".repeat(64)).is_some());
     let mut cancel_proof = cancel_execution
         .prepare_proof(&bundle, TTL, &mut rng)
         .unwrap();
@@ -447,7 +460,7 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
         TTL,
     )
     .unwrap();
-    assert!(complete_source(&mut drop_execution, &"e".repeat(64)));
+    assert!(complete_source(&mut drop_execution, &"e".repeat(64)).is_some());
     let mut dropped_proof = drop_execution
         .prepare_proof(&bundle, TTL, &mut rng)
         .unwrap();
@@ -465,4 +478,168 @@ fn public_rust_api_owns_source_inputs_runtime_proof_and_client_handoff() {
         block_on(dropped_proof.prove(&service, &parameters, 1_048_576, future::pending(),)),
         Err(Error::State)
     ));
+}
+
+#[test]
+#[ignore = "requires the packaged C++ smoke, authenticated scalar bundle and pinned K7 SRS"]
+fn packaged_cpp_and_rust_verify_the_same_scalar_witness_statement() {
+    let (bundle, parameters) = fixture();
+    let control_plan: Json =
+        serde_json::from_slice(bundle.file(Role::WitnessControl).unwrap()).unwrap();
+    let bundle_root = required_env("NOCTIUM_WITNESS_PUBLIC_BUNDLE");
+    let parameter_path = required_env("NOCTIUM_WITNESS_PUBLIC_PARAMETERS");
+    let target_descriptor = json!({
+        "abiVersion": 1,
+        "bundleDirectory": bundle_root,
+        "trustedManifestSha256": required_env("NOCTIUM_WITNESS_PUBLIC_MANIFEST_SHA256"),
+        "proofParametersSha256": parameters.sha256(),
+        "k": parameters.k(),
+        "ttl": TTL,
+        "profile": profile::NAME,
+    });
+    let mut proof_descriptor = target_descriptor.clone();
+    let proof_fields = proof_descriptor.as_object_mut().unwrap();
+    proof_fields.remove("bundleDirectory");
+    proof_fields.insert("proofServiceCapability".into(), json!("host.prover"));
+    proof_fields.insert("maxResponseBytes".into(), json!(1_048_576));
+
+    let cpp_attempt = "b".repeat(64);
+    let (cpp_inputs, cpp_context) = source_inputs_and_context(&control_plan, "14", &cpp_attempt);
+    let mut child = Command::new(required_env("NOCTIUM_WITNESS_PUBLIC_CPP"))
+        .arg(Path::new(&bundle_root).join("witness/entrypoint.control.json"))
+        .arg(&parameter_path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    writeln!(input, "{target_descriptor}").unwrap();
+    writeln!(input, "{proof_descriptor}").unwrap();
+    writeln!(
+        input,
+        "{}",
+        json!({"abiVersion":1,"inputs":cpp_inputs,"hostContext":cpp_context})
+    )
+    .unwrap();
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "packaged C++ smoke failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let cpp: Json = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(cpp["crossedCallbackRejected"], true);
+    let cpp_proof = &cpp["proof"];
+    assert_eq!(cpp_proof["abiVersion"], 1);
+    assert_eq!(cpp_proof["status"], "proved");
+    assert_eq!(cpp_proof["profile"], profile::NAME);
+    assert_eq!(cpp_proof["intentEncoding"], "public-pedersen-commitment");
+    assert_eq!(cpp_proof["funded"], false);
+    assert_eq!(cpp_proof["submitted"], false);
+    let cpp_bytes = hex::decode(cpp_proof["publicIntentHex"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        cpp_proof["publicIntentSha256"],
+        hex::encode(Sha256::digest(&cpp_bytes))
+    );
+
+    let state = br#"{"state":{"total":"0"}}"#;
+    let mut rng = OsRng;
+    let rust_target =
+        WitnessTarget::from_state_config(&bundle, state, &parameters, TTL, &mut rng).unwrap();
+    let attempt = "a".repeat(64);
+    let (rust_inputs, rust_context) = source_inputs_and_context(&control_plan, "14", &attempt);
+    let mut rust = WitnessExecution::from_target(
+        &bundle,
+        rust_target,
+        rust_inputs,
+        rust_context,
+        &parameters,
+        TTL,
+    )
+    .unwrap();
+    assert_eq!(rust.entrypoint(), "claim");
+    let (result, callbacks) = complete_source(&mut rust, &attempt).unwrap();
+    assert_eq!(result, json!("14"));
+    assert_eq!(cpp["result"], result);
+    assert_eq!(cpp["callbacks"], json!(callbacks));
+    let mut prepared = rust.prepare_proof(&bundle, TTL, &mut rng).unwrap();
+    let proved = block_on(prepared.prove(
+        &proof::LocalProver::new(OsRng),
+        &parameters,
+        1_048_576,
+        future::pending(),
+    ))
+    .unwrap();
+    let rust_bytes = proved.public_serialized().unwrap();
+
+    let parameter_bytes = std::fs::read(&parameter_path).unwrap();
+    assert_eq!(
+        hex::encode(Sha256::digest(&parameter_bytes)),
+        parameters.sha256()
+    );
+    let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice()).unwrap();
+    let vk_bytes = bundle.file(Role::VerifierKey).unwrap();
+    let verifier: VerifierKey = tagged_deserialize(vk_bytes).unwrap();
+    verifier.init().unwrap();
+
+    let cpp_intent: proof::PublicProvedNativeIntent =
+        tagged_deserialize(cpp_bytes.as_slice()).unwrap();
+    let rust_intent: proof::PublicProvedNativeIntent =
+        tagged_deserialize(rust_bytes.as_slice()).unwrap();
+    let verify = |intent: &proof::PublicProvedNativeIntent, bytes: &[u8]| {
+        let mut canonical = Vec::new();
+        tagged_serialize(intent, &mut canonical).unwrap();
+        assert_eq!(canonical, bytes);
+        assert_eq!(intent.actions.len(), 1);
+        let ContractAction::Call(call) = intent.actions.iter_deref().next().unwrap() else {
+            panic!("expected one public CALL");
+        };
+        let ProofVersioned::V3(proof) = &call.proof else {
+            panic!("expected a native V3 proof");
+        };
+        let statement = call.public_inputs(intent.binding_commitment).unwrap();
+        verifier
+            .verify(&verifier_parameters, proof, statement.iter().copied())
+            .unwrap();
+        (call.clone(), statement)
+    };
+    let (cpp_call, cpp_statement) = verify(&cpp_intent, &cpp_bytes);
+    let (rust_call, rust_statement) = verify(&rust_intent, &rust_bytes);
+    assert_eq!(cpp_call.entry_point, rust_call.entry_point);
+    assert_eq!(
+        cpp_call.guaranteed_transcript,
+        rust_call.guaranteed_transcript
+    );
+    assert_eq!(cpp_call.fallible_transcript, rust_call.fallible_transcript);
+    assert!(rust_statement.len() > 2);
+    // Each independently randomized call has its own binding and communication commitments.
+    // The remaining fields encode the selected public transcript programs in ledger order.
+    assert_ne!(&cpp_statement[..2], &rust_statement[..2]);
+    assert_eq!(&cpp_statement[2..], &rust_statement[2..]);
+
+    let ProofVersioned::V3(cpp_native_proof) = &cpp_call.proof else {
+        unreachable!();
+    };
+    assert!(
+        verifier
+            .verify(
+                &verifier_parameters,
+                cpp_native_proof,
+                rust_statement.iter().copied()
+            )
+            .is_err()
+    );
+    println!(
+        "{}",
+        json!({
+            "result": result,
+            "callbacks": callbacks,
+            "publicStatementFields": rust_statement.len(),
+            "matchingTranscriptFields": rust_statement.len() - 2,
+            "crossedCallbackRejected": true,
+            "crossedStatementRejected": true,
+        })
+    );
 }

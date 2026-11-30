@@ -49,6 +49,37 @@ NOCTIUM_TYPED_WITNESS_JOURNAL=PATH_TO_OWNER_ONLY_JOURNAL \
   rust_typed_witness_k7_finalizes_and_commits -- --ignored --exact --nocapture
 ```
 
+## Rust and C++ offline K7 statement
+
+The 2026-11-30 comparison ran `TypedWitness.ScalarWitness.claim` through both public hosts on macOS 26.7.3 ARM64. Rust 1.100.0 (`0ef1bc386`) built the runtime. Apple Clang 21.0.0 (`clang-2100.4.1.1`) built the C++17 smoke against the packaged C headers. The smoke loaded the staged dylib with SHA-256 `f90837de9fa03c5d632196fd88cefcbd56f7289b0f604d02eef9d2ec269277e3`.
+
+Both hosts returned the decimal string `"14"` after `cache, cache, lookup, cache, lookup`. The C ABI rejected a reply from a different attempt and preserved the pending request. The test decoded both public intents, matched the entrypoint and transcripts, and verified both complete 22-field statements with one verifier and one SRS. The 20 transcript fields matched across runs. The separately randomized binding input and communication commitment occupy the first two fields. The verifier rejected the C++ proof against the Rust statement.
+
+| Input | SHA-256 |
+| --- | --- |
+| Authenticated bundle manifest | `9884b9e33407a5a7e5e3317ce6ad8fefb2813801bf5f956f2e58539ed4e22c33` |
+| ZKIR 3.2.1 scalar circuit | `2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7` |
+| Witness control plan | `d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6` |
+| Verifier key | `68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482` |
+| Public K7 SRS | `e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d` |
+
+Assemble the scalar bundle as above. Stage the `zkir-321` runtime library and its public headers under `sdk/lib` and `sdk/include` in the experiment directory. On macOS, set the staged dylib's install name to `@rpath/libnoctium_runtime.dylib` and link the smoke with `-Wl,-rpath,@loader_path/sdk/lib`.
+
+```sh
+c++ -std=c++17 -Wall -Wextra -Werror -I "$experiment/sdk/include" \
+  runtime/tests/witness_public_cpp_smoke.cpp -L "$experiment/sdk/lib" \
+  -lnoctium_runtime -Wl,-rpath,@loader_path/sdk/lib -o "$experiment/witness_public_cpp_smoke"
+
+NOCTIUM_WITNESS_PUBLIC_CPP="$experiment/witness_public_cpp_smoke" \
+NOCTIUM_WITNESS_PUBLIC_BUNDLE=PATH_TO_BUNDLE \
+NOCTIUM_WITNESS_PUBLIC_MANIFEST_SHA256=TRUSTED_MANIFEST_DIGEST \
+NOCTIUM_WITNESS_PUBLIC_PARAMETERS=PATH_TO_K7_SRS \
+NOCTIUM_WITNESS_PUBLIC_PARAMETERS_SHA256=TRUSTED_K7_SRS_DIGEST \
+  cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --test witness_execution_public \
+  packaged_cpp_and_rust_verify_the_same_scalar_witness_statement -- --ignored --exact --nocapture
+```
+
 ## Rust block-time witness on localnet
 
 After the typed provider completes, `Node::prepare_contract_witness_proof` fetches the verified finalized snapshot. It checks the chain identity and exact contract state against the invocation's checkpoint before using the snapshot's clock. A rejected preparation preserves the completed invocation for retry.
