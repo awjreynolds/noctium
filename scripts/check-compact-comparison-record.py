@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the retained Compact List-head comparison record offline."""
+"""Verify retained Compact comparison records offline."""
 from __future__ import annotations
 
 import argparse
@@ -9,26 +9,57 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Any
+from typing import Any, NamedTuple
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_RECORD = ROOT / "tests/compact/list-head-comparison-v1/record.json"
-
-INPUT_PATHS = (
+COMMON_INPUTS = (
     "docs/compatibility/compact-feature-matrix.json",
     "profiles/foundation-source-v1.json",
     "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
     "lean-toolchain",
-    "tests/NativeScalarListMaybe.lean",
-    "tests/compact/ListHeadMaybe.compact",
-    "tests/compact/list-head-maybe.mjs",
-)
-OUTPUT_PATHS = (
-    "tests/compact/list-head-comparison-v1/compact.json",
-    "tests/compact/list-head-comparison-v1/NativeScalarListMaybe.head.zkir",
 )
 
+
+class Comparison(NamedTuple):
+    label: str
+    directory: str
+    cases: tuple[str, ...]
+    scope: str
+    inputs: tuple[str, ...]
+    outputs: tuple[str, ...]
+
+
+LIST_FEATURE = "C-ADT-LIST-HEAD"
+MAP_FEATURE = "C-ADT-MAP-ISEMPTY"
+MAP_FIXTURES = (
+    "docs/development/native-client-abi.md",
+    "runtime/tests/collection_reads.rs",
+    "tests/compact/MapIsEmptyParity.compact",
+    "tests/compact/map-is-empty-parity.mjs",
+)
+COMPARISONS = {
+    LIST_FEATURE: Comparison(
+        "List.head",
+        "tests/compact/list-head-comparison-v1",
+        ("LIST-HEAD-UINT8-EMPTY", "LIST-HEAD-UINT8-POPULATED"),
+        "root-uint8-list-head-source-compact-runtime-and-native-relation-emission",
+        COMMON_INPUTS + (
+            "tests/NativeScalarListMaybe.lean",
+            "tests/compact/ListHeadMaybe.compact",
+            "tests/compact/list-head-maybe.mjs",
+        ),
+        ("compact.json", "NativeScalarListMaybe.head.zkir"),
+    ),
+    MAP_FEATURE: Comparison(
+        "Map.isEmpty",
+        "tests/compact/map-is-empty-comparison-v1",
+        ("MAP-ISEMPTY-EMPTY", "MAP-ISEMPTY-INSERT", "MAP-ISEMPTY-OVERWRITE", "MAP-ISEMPTY-REMOVE"),
+        "root-field-bool-map-emptiness-compact-runtime-and-native-host-replay",
+        COMMON_INPUTS + MAP_FIXTURES + ("runtime/rust-toolchain.toml", "runtime/Cargo.toml", "runtime/Cargo.lock"),
+        ("compact.json", "native.json"),
+    ),
+}
 EXPECTED_COMPACT = {
     "compiler": "0.36.1",
     "sourceCommit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
@@ -36,8 +67,13 @@ EXPECTED_COMPACT = {
     "compilerArchiveSha256": "96ee68a59d9e8b093f05c97479a4cf08c79760015dcc26ecc797ec0160ca27f9",
     "compilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
 }
-EXPECTED_CASES = ["LIST-HEAD-UINT8-EMPTY", "LIST-HEAD-UINT8-POPULATED"]
-EXPECTED_SCOPE = "root-uint8-list-head-source-compact-runtime-and-native-relation-emission"
+MAP_TEST = "host_map_is_empty_matches_compact_after_updates"
+MAP_OBSERVATIONS = [
+    {"stage": "empty", "size": "0", "isEmpty": True},
+    {"stage": "insert", "size": "1", "isEmpty": False},
+    {"stage": "overwrite", "size": "1", "isEmpty": False},
+    {"stage": "remove", "size": "0", "isEmpty": True},
+]
 SHA1 = re.compile(r"[0-9a-f]{40}\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -98,7 +134,7 @@ def validate_commit(commit: Any) -> str:
     return commit
 
 
-def verify_record_shape(record: dict[str, Any]) -> str:
+def verify_record_shape(record: dict[str, Any]) -> tuple[str, str]:
     expected_keys = {
         "schemaVersion", "noctiumCommit", "feature", "cases", "scope",
         "compact", "inputs", "outputs",
@@ -107,12 +143,15 @@ def verify_record_shape(record: dict[str, Any]) -> str:
     require(type(record.get("schemaVersion")) is int and record["schemaVersion"] == 1,
             "schemaVersion mismatch")
     commit = validate_commit(record.get("noctiumCommit"))
-    require(record.get("feature") == "C-ADT-LIST-HEAD", "feature mismatch")
-    require(record.get("cases") == EXPECTED_CASES, "case IDs mismatch")
-    require(record.get("scope") == EXPECTED_SCOPE, "scope mismatch")
+    feature = record.get("feature")
+    require(isinstance(feature, str) and feature in COMPARISONS, "feature mismatch")
+    comparison = COMPARISONS[feature]
+    require(record.get("cases") == list(comparison.cases), "case IDs mismatch")
+    require(record.get("scope") == comparison.scope, "scope mismatch")
     require(record.get("compact") == EXPECTED_COMPACT, "Compact release pin mismatch")
 
-    for label, expected_paths in (("inputs", INPUT_PATHS), ("outputs", OUTPUT_PATHS)):
+    output_paths = tuple(f"{comparison.directory}/{name}" for name in comparison.outputs)
+    for label, expected_paths in (("inputs", comparison.inputs), ("outputs", output_paths)):
         values = record.get(label)
         require(isinstance(values, dict), f"{label} must be an object")
         require(set(values) == set(expected_paths), f"{label} paths mismatch")
@@ -120,12 +159,13 @@ def verify_record_shape(record: dict[str, Any]) -> str:
             digest = values[path]
             require(isinstance(digest, str) and SHA256.fullmatch(digest) is not None,
                     f"invalid {label} digest: {path}")
-    return commit
+    return commit, feature
 
 
-def verify_historical_inputs(record: dict[str, Any], commit: str) -> dict[str, bytes]:
+def verify_historical_inputs(record: dict[str, Any], commit: str,
+                             comparison: Comparison) -> dict[str, bytes]:
     historical: dict[str, bytes] = {}
-    for path in INPUT_PATHS:
+    for path in comparison.inputs:
         data = historical_bytes(commit, path)
         historical[path] = data
         actual = hashlib.sha256(data).hexdigest()
@@ -134,7 +174,8 @@ def verify_historical_inputs(record: dict[str, Any], commit: str) -> dict[str, b
     return historical
 
 
-def verify_pinned_sources(historical: dict[str, bytes]) -> None:
+def verify_pinned_sources(historical: dict[str, bytes], feature_id: str,
+                          comparison: Comparison) -> None:
     matrix = json_object(
         historical["docs/compatibility/compact-feature-matrix.json"],
         "historical Compact feature matrix",
@@ -152,20 +193,27 @@ def verify_pinned_sources(historical: dict[str, bytes]) -> None:
     features = matrix.get("features")
     require(isinstance(features, list), "historical Compact feature list missing")
     feature = next((item for item in features
-                    if isinstance(item, dict) and item.get("id") == "C-ADT-LIST-HEAD"), None)
-    require(isinstance(feature, dict), "historical List.head feature missing")
-    cases = feature.get("conformanceCases")
-    require(isinstance(cases, list), "historical List.head cases missing")
-    for case_id in EXPECTED_CASES:
-        case = next((item for item in cases
-                     if isinstance(item, dict) and item.get("id") == case_id), None)
-        require(isinstance(case, dict), f"historical conformance case missing: {case_id}")
-        oracle = case.get("oracle")
-        require(isinstance(oracle, dict)
-                and oracle.get("outcome") == "executed"
-                and oracle.get("compiler") == EXPECTED_COMPACT["compiler"]
-                and oracle.get("runtime") == EXPECTED_COMPACT["runtime"],
-                f"historical conformance pin mismatch: {case_id}")
+                    if isinstance(item, dict) and item.get("id") == feature_id), None)
+    require(isinstance(feature, dict), f"historical {comparison.label} feature missing")
+    if feature_id == LIST_FEATURE:
+        cases = feature.get("conformanceCases")
+        require(isinstance(cases, list), "historical List.head cases missing")
+        for case_id in comparison.cases:
+            case = next((item for item in cases
+                         if isinstance(item, dict) and item.get("id") == case_id), None)
+            require(isinstance(case, dict), f"historical conformance case missing: {case_id}")
+            oracle = case.get("oracle")
+            require(isinstance(oracle, dict)
+                    and oracle.get("outcome") == "executed"
+                    and oracle.get("compiler") == EXPECTED_COMPACT["compiler"]
+                    and oracle.get("runtime") == EXPECTED_COMPACT["runtime"],
+                    f"historical conformance pin mismatch: {case_id}")
+    else:
+        evidence = feature.get("observedEvidence")
+        require(isinstance(evidence, list) and all(path in evidence for path in MAP_FIXTURES),
+                "historical Map.isEmpty evidence mismatch")
+        rust_toolchain = historical["runtime/rust-toolchain.toml"].splitlines()
+        require(b'channel = "1.100.0"' in rust_toolchain, "historical Rust pin mismatch")
 
     foundation = json_object(
         historical["profiles/foundation-source-v1.json"],
@@ -197,19 +245,28 @@ def verify_pinned_sources(historical: dict[str, bytes]) -> None:
             "historical native target profile mismatch")
 
 
-def verify_retained_outputs(record: dict[str, Any]) -> None:
+def verify_retained_outputs(record: dict[str, Any], feature_id: str,
+                            comparison: Comparison) -> None:
     output_data: dict[str, bytes] = {}
-    for path in OUTPUT_PATHS:
+    for name in comparison.outputs:
+        path = f"{comparison.directory}/{name}"
         artifact = ROOT / path
         require(artifact.resolve().is_relative_to(ROOT) and artifact.is_file(),
                 f"missing retained output: {path}")
         data = artifact.read_bytes()
-        output_data[path] = data
+        output_data[name] = data
         actual = hashlib.sha256(data).hexdigest()
         require(record["outputs"][path] == actual, f"output digest mismatch: {path}")
 
-    compact_path = OUTPUT_PATHS[0]
-    compact_result = json_object(output_data[compact_path], compact_path)
+    compact_result = json_object(output_data["compact.json"], f"{comparison.label} Compact output")
+    if feature_id == MAP_FEATURE:
+        compact_path = f"{comparison.directory}/compact.json"
+        verify_map_outputs(compact_result, output_data["native.json"], record["outputs"][compact_path])
+    else:
+        verify_list_output(compact_result)
+
+
+def verify_list_output(compact_result: dict[str, Any]) -> None:
     empty = compact_result.get("empty")
     populated = compact_result.get("oneElement")
     require(isinstance(empty, dict)
@@ -226,23 +283,53 @@ def verify_retained_outputs(record: dict[str, Any]) -> None:
             "Compact populated List.head result mismatch")
 
 
+def verify_map_outputs(compact: dict[str, Any], native_bytes: bytes, compact_digest: str) -> None:
+    require(compact == {
+        "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+        "runtime": EXPECTED_COMPACT["runtime"],
+        "observations": MAP_OBSERVATIONS,
+    } and all(type(row["isEmpty"]) is bool for row in compact["observations"]),
+        "Compact Map.isEmpty observations mismatch")
+    native = json_object(native_bytes, "Map.isEmpty native replay")
+    require(native == {
+        "rust": "1.100.0",
+        "rustcCommit": "0ef1bc386059596dada8fb65b50425aab2ea637a",
+        "host": "aarch64-apple-darwin",
+        "ledger": "9.1.0.1",
+        "zkir": "3.2.1",
+        "test": MAP_TEST,
+        "harnessResult": f"test {MAP_TEST} ... ok",
+        "compactOutputSha256": compact_digest,
+    }, "native Map.isEmpty replay mismatch")
+
+
+def verify_record(path: Path) -> str:
+    record = read_json_file(path, "comparison record")
+    commit, feature = verify_record_shape(record)
+    comparison = COMPARISONS[feature]
+    historical = verify_historical_inputs(record, commit, comparison)
+    verify_pinned_sources(historical, feature, comparison)
+    verify_retained_outputs(record, feature, comparison)
+    return comparison.label
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--record", type=Path, default=DEFAULT_RECORD,
-                        help="record JSON path (default: tests/compact/list-head-comparison-v1/record.json)")
+    parser.add_argument("--record", type=Path,
+                        help="verify one record JSON path (default: verify both checked-in records)")
     args = parser.parse_args()
 
     try:
-        record = read_json_file(args.record, "comparison record")
-        commit = verify_record_shape(record)
-        historical = verify_historical_inputs(record, commit)
-        verify_pinned_sources(historical)
-        verify_retained_outputs(record)
+        paths = [args.record] if args.record else [
+            ROOT / comparison.directory / "record.json" for comparison in COMPARISONS.values()
+        ]
+        verified = [verify_record(path) for path in paths]
     except (OSError, VerificationError) as error:
         print(str(error), file=sys.stderr)
         return 1
 
-    print("Compact List.head comparison record verified")
+    for label in verified:
+        print(f"Compact {label} comparison record verified")
     return 0
 
 
