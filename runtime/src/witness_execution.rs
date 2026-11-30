@@ -755,6 +755,25 @@ impl WitnessContractTarget {
         self.start_maintenance_client(current_state, intent, binding, descriptor_json, setup_json)
     }
 
+    /// Replace one prior verifier with the authenticated verifier selected at staged deployment.
+    /// The signed update removes and inserts the V4 key together, leaving the authority active.
+    pub fn start_verifier_key_replacement_client(
+        &self,
+        current_state: &mut Option<CurrentStateContext>,
+        operation: &str,
+        signer: &base_crypto::schnorr::SigningKey,
+        ttl: u64,
+        descriptor_json: &[u8],
+        setup_json: &[u8],
+        rng: &mut (impl Rng + CryptoRng),
+    ) -> Result<WitnessClient> {
+        let current = current_state.as_ref().ok_or(Error::State)?;
+        let (intent, binding) = self
+            .prepare_verifier_key_replacement(current, operation, signer, ttl, rng)
+            .map_err(Error::Proof)?;
+        self.start_maintenance_client(current_state, intent, binding, descriptor_json, setup_json)
+    }
+
     fn start_maintenance_client(
         &self,
         current_state: &mut Option<CurrentStateContext>,

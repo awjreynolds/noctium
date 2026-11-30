@@ -455,16 +455,43 @@ impl PreparedOperationMapDeployment {
                 .operations
                 .remove(&EntryPointBuf(name.as_bytes().to_vec()));
         }
-        initial.maintenance_authority = authority;
+        Ok(self.with_bootstrap_state(initial, authority, ttl, rng))
+    }
 
+    pub(crate) fn with_initial_verifier(
+        &self,
+        entry: EntryPointBuf,
+        old: ContractOperation,
+        authority: ContractMaintenanceAuthority,
+        ttl: u64,
+        rng: &mut (impl Rng + CryptoRng),
+    ) -> Result<Self> {
+        let mut initial = self.ready_state()?;
+        let planned = initial.operations.get(&entry);
+        ensure!(
+            planned.is_some() && planned.as_deref() != Some(&old),
+            "prior verifier must differ from the planned verifier"
+        );
+        initial.operations = initial.operations.insert(entry, old);
+        Ok(self.with_bootstrap_state(initial, authority, ttl, rng))
+    }
+
+    fn with_bootstrap_state(
+        &self,
+        mut initial: ContractState<Db>,
+        authority: ContractMaintenanceAuthority,
+        ttl: u64,
+        rng: &mut (impl Rng + CryptoRng),
+    ) -> Self {
+        initial.maintenance_authority = authority;
         let deployment = ContractDeploy::new(rng, initial);
         let address = hex::encode(deployment.address().0.0);
         let intent = NativeIntent::empty(rng, Timestamp::from_secs(ttl)).add_deploy(deployment);
-        Ok(Self {
+        Self {
             intent,
             address,
             contract: self.contract.clone(),
-        })
+        }
     }
 
     pub(crate) fn with_retained_deployment(

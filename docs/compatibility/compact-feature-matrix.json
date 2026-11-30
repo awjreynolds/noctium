@@ -2069,7 +2069,7 @@
       "layer": "ledger-sdk",
       "surface": "Authority replacement and verifier-key/IR maintenance",
       "noctiumStatus": "subset",
-      "notes": "Native staged deployment supports one authenticated Schnorr authority rotation after the complete verifier map is installed, followed by the existing empty-committee lock. General verifier-key removal, IR maintenance and Compact API equivalence remain unverified.",
+      "notes": "Native staged deployment supports one authenticated Schnorr authority rotation after the complete verifier map is installed, followed by the existing empty-committee lock. A separate unlocked development fixture supports one atomic V4 verifier removal and replacement under a single-key authority. General verifier-key and IR maintenance, repeated replacements, and Compact API equivalence remain unverified.",
       "source": [
         "ledger",
         "release0360"
@@ -2082,7 +2082,10 @@
         "runtime/src/proof.rs",
         "runtime/src/witness_execution.rs",
         "runtime/examples/confidential_token_localnet.rs",
-        "tests/native-authority-rotation-localnet-evidence.json"
+        "tests/native-authority-rotation-localnet-evidence.json",
+        "runtime/src/localnet/verifier_key_maintenance_test.rs",
+        "scripts/zkir/check-verifier-key-maintenance.mjs",
+        "tests/native-verifier-key-replacement-localnet-evidence.json"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
@@ -2093,6 +2096,16 @@
           "runtime/src/witness_execution.rs",
           "runtime/examples/confidential_token_localnet.rs",
           "tests/native-authority-rotation-localnet-evidence.json"
+        ],
+        "fullEquivalence": "unverified"
+      },
+      "verifierKeyReplacementUpdate": {
+        "checkedOn": "2026-11-30",
+        "scope": "One isolated unlocked contract replaced only updateValue's V4 verifier under a signed maintenance update at counter 0. The selected verifier changed, readValue's verifier and the authority committee stayed unchanged, and a call under the new key finalized. The old proof and a stale counter failed at the ledger boundary. The pinned Ledger 9 WASM constructor reproduced the Rust signed-update bytes and decoded the finalized states.",
+        "evidence": [
+          "runtime/src/localnet/verifier_key_maintenance_test.rs",
+          "scripts/zkir/check-verifier-key-maintenance.mjs",
+          "tests/native-verifier-key-replacement-localnet-evidence.json"
         ],
         "fullEquivalence": "unverified"
       }

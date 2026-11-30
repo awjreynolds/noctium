@@ -592,6 +592,15 @@ fn prove_proofless_action(
         .map(|(_, i)| i)
         .map_err(|_| client::Error::InvalidTransaction)
 }
+
+fn check_maintenance_successor(
+    expected: Option<&[u8]>,
+    simulated: &[u8],
+) -> Result<(), client::Error> {
+    let expected = expected.ok_or(client::Error::State)?;
+    require(expected == simulated, client::Error::Identity)
+}
+
 async fn step(
     mut state: State,
     command: Command,
@@ -614,6 +623,15 @@ async fn step(
                     &adapter,
                 )
                 .await?;
+                if bound.event() == client::ContractEvent::Maintain {
+                    check_maintenance_successor(
+                        state
+                            .state_binding
+                            .as_ref()
+                            .map(ContractStateBinding::expected_state),
+                        bound.expected_state(),
+                    )?;
+                }
                 let ctx = recovery_host_context(&state.context)?;
                 state.attempt = Some(SubmissionAttempt::new(
                     bound,
@@ -1222,6 +1240,20 @@ mod tests {
     use base_crypto::{hash::HashOutput, time::Timestamp};
     use rand::{Rng, SeedableRng, rngs::StdRng};
     use storage::arena::Sp;
+
+    #[test]
+    fn maintenance_preparation_requires_the_frozen_successor() {
+        let expected = [1, 2, 3];
+        assert!(check_maintenance_successor(Some(&expected), &expected).is_ok());
+        assert!(matches!(
+            check_maintenance_successor(Some(&expected), &[1, 2, 4]),
+            Err(client::Error::Identity)
+        ));
+        assert!(matches!(
+            check_maintenance_successor(None, &expected),
+            Err(client::Error::State)
+        ));
+    }
 
     #[test]
     fn deployment_conversion_is_ready_inside_an_executor() {

@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "checkedOn": "2026-11-30",
+  "scope": "One unlocked synthetic development contract. A signed maintenance update removes and inserts only updateValue's V4 verifier at counter 0. A call under the new verifier finalizes. This is native Ledger 9 evidence for C-SDK-MAINTENANCE, not general verifier or Compact API equivalence.",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "source": {
+    "baseRevision": "f98cc06368d29302d96392290c7b9f4f97e32820",
+    "testedRevision": "b4fd2d4cbe41c27d069a7f75c4b6b2d240340d03",
+    "filesSha256": {
+      "runtime/src/assembly.rs": "8d35d0879349021ba5bde53ad1bad808b1b52f038538f91b85da404183a67c3d",
+      "runtime/src/localnet.rs": "467e0e6d924b6b8ec37c95d9e75bb39aa20bbc245a3617d8183092e39e266226",
+      "runtime/src/localnet/verifier_key_maintenance_test.rs": "a018ab7b83acca7d9c4448df5f455cc6f57b849bc614bcc024d21bfe0bf89813",
+      "runtime/src/proof.rs": "abb3af5295040ac0f232871a459a3198b07665e8a6f31f054407733e8d6d06ee",
+      "runtime/src/witness_execution.rs": "4ba32ddee6deb5513748c1b9dd6e751419f89a0cecfc49a8bfacba481cb97edf",
+      "scripts/zkir/check-verifier-key-maintenance.mjs": "2cf16c8143ea151f74aceb11ea592b839db9f6730cf0c68c09aca6fc85d30426",
+      "tests/verifier-maintenance/prior/VerifierMaintenance.lean": "31190543b9d6d7756493352a1e6d72d58c1f785f65d325373b32b41288399594",
+      "tests/verifier-maintenance/replacement/VerifierMaintenance.lean": "192ba7ee4f45b2eb162f07a9d04bb13a07b41899704037dab008a36af5be02b4"
+    },
+    "rustToolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "leanToolchain": "Lean 4.35.0",
+    "nodeVersion": "v24.14.1",
+    "ledgerRustRevision": "a2b30128ca4b660b73a068e29b56b48ede8c9a74",
+    "ledgerWasmVersion": "1.0.2",
+    "ledgerWasmLockSha256": "7853ba146e5690b9200f84fdccb2bb439be6a2c9a337562f6e7d857254af6aed"
+  },
+  "artifacts": {
+    "bundleManifestPins": {
+      "prior": "26351d2840a5a94b34a918b9a099570b9bd0f26e09a345e6e2f6c07b18d02e3c",
+      "replacement": "ce262e18b4c9e8c8d886a186fb0b8935543ad6e15c08076d2301e6e0c10d285e",
+      "sibling": "0cf43b272666cce65f04fa7d60cebd36aaefc711dd3bead5ea5d702ee8dd2b9b"
+    },
+    "ledgerParametersSha256": "8ec2ee858fed3dd0757dd46d99416f0516b53f21ee6efd7d5c9134e3386ce52e"
+  },
+  "network": {
+    "networkId": "undeployed",
+    "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+    "specVersion": 2001100,
+    "transactionVersion": 4,
+    "endpoint": "http://127.0.0.1:19944",
+    "canonicalBlockHashesVerified": true
+  },
+  "checks": {
+    "leanSources": "lake env lean tests/verifier-maintenance/{prior,replacement}/VerifierMaintenance.lean, both passed",
+    "fundedTest": "cargo test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321,localnet --lib localnet::tests::verifier_key_maintenance::finalizes_atomic_replacement_and_rejects_removed_key -- --ignored --exact --nocapture, 1 passed",
+    "ledgerWasm": "node scripts/zkir/check-verifier-key-maintenance.mjs LOCALNET_LOG PRIOR_VK REPLACEMENT_VK SIBLING_VK, passed",
+    "negativeCases": [
+      "foreign signer retained current-state token",
+      "unchanged sibling rejected",
+      "old proof failed InvalidProof after replacement",
+      "stale maintenance attempt failed ReplayCounterMismatch at contract segment during ledger state application",
+      "ordinary call route rejected unlocked state",
+      "WASM signed bytes changed for reversed updates and incremented counter"
+    ]
+  },
+  "result": {
+    "ledgerPackageVersion": "1.0.2",
+    "contractAddress": "77b7625e1801b2cdac1c7d0c1aa5e1807dc27f51408c2138540ff5d5d5d64e2b",
+    "entrypoint": "updateValue",
+    "sibling": "readValue",
+    "priorVerifierSha256": "8a2e42da66f62f55e4b7ff05edf81445bd541e2158c6420a51f8a8510058618d",
+    "replacementVerifierSha256": "bb02375ba9eb3854aaef6b7b0235a51c377138ebee39df28e8770e484ac21e88",
+    "siblingVerifierSha256": "a376621c6915f53ad3276a5231976c1bda7d192f1b8f4f03e96c1eba5e578f15",
+    "signedUpdateSha256": "842315b60767fe6cc26a64115f09edd09eb13a42b7cea55cb83067f43d46a037",
+    "signedUpdateMatchesLedgerWasm": true,
+    "updateOrderAndCounterBound": true,
+    "oldProofRejected": true,
+    "staleCounterRejected": true,
+    "receipts": {
+      "deployment": {
+        "transactionId": "6e6822c4b8226f7c45afe8f3da068e18928e814b2fb4588a481c0886ae3c9a9c",
+        "blockHash": "9c2cdcaaa1eb55dc929fbe614afec9888c9f25c5c918d69b8f15cae0b150e8e7",
+        "finalizedHash": "9c2cdcaaa1eb55dc929fbe614afec9888c9f25c5c918d69b8f15cae0b150e8e7",
+        "finalizedHeight": 35597,
+        "contractStateSha256": "2f452f1fb676e8d5ff786d9e32ec6b97d5ed45aa6c0301f0f922a0caf612d6f8"
+      },
+      "replacement": {
+        "transactionId": "fd054ceaa7470ffbffe178c55bca482ebfe7055784c36b3958f454578e41cecf",
+        "blockHash": "2644248c030f2fe9553a74e7db4a6f8a37ab202520cf78f6d9f357335bd20a06",
+        "finalizedHash": "2644248c030f2fe9553a74e7db4a6f8a37ab202520cf78f6d9f357335bd20a06",
+        "finalizedHeight": 35600,
+        "contractStateSha256": "8e42488f2f44be273858345ae1864a17ee17032ebf557e1290a53efccf799e39"
+      },
+      "call": {
+        "transactionId": "7d905df1e5ccd03e11cb653651fd5cc3ed4df0c4b4072203d4726681b1f845a2",
+        "blockHash": "d0c3cc67738f520e2f48cb7c67c4c07cc800f3072ad35bc95d31bf9a60b00d78",
+        "finalizedHash": "d0c3cc67738f520e2f48cb7c67c4c07cc800f3072ad35bc95d31bf9a60b00d78",
+        "finalizedHeight": 35603,
+        "contractStateSha256": "3edeca3382fb3bf4d9364f6a0d6e25a0ab093cb89350cfbbd8d104287f0763c3"
+      }
+    }
+  },
+  "limits": "Single V4 entrypoint replacement, one signer, one isolated development chain. No repeated replacement, IR maintenance, production deployment, or full Compact equivalence claim."
+}
