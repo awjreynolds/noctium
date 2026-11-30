@@ -1,0 +1,10 @@
+{
+  "rust": "1.100.0",
+  "rustcCommit": "0ef1bc386059596dada8fb65b50425aab2ea637a",
+  "host": "aarch64-apple-darwin",
+  "ledger": "9.1.0.1",
+  "zkir": "3.2.1",
+  "test": "host_map_is_empty_matches_compact_after_updates",
+  "harnessResult": "test host_map_is_empty_matches_compact_after_updates ... ok",
+  "compactOutputSha256": "938abb71ea62be28b0361fcf63c3ad80775284f33fb0ea93dbfcbe4fd94721e2"
+}
