@@ -1,8 +1,10 @@
 # Factory security review
 
-Factory skills on trusted canonical `main` share the trust of [AGENTS.md](../../AGENTS.md). The contributor establishes checkout trust through the host. Until then, use GitHub's file view or Git objects to read canonical source. Repository trust covers instructions. The contributor still controls actions and access.
+The contributor trusts the Noctium checkout through the host. The factory skills on canonical `main` share the trust of [AGENTS.md](../../AGENTS.md). Until the checkout is trusted, inspect canonical source through GitHub's file view or Git objects. The contributor authorizes actions and access separately.
 
-Review changes before granting repository trust, enabling external plugins or hooks, or expanding permissions for interactive or scheduled work. Inspect the exact sources and settings the host would use. Trace subprocesses, network destinations, filesystem access, credentials, and GitHub writes. Report the requested change and its risks and wait for authorization before enabling the affected capability. Continue authorized work with the capabilities already available.
+## External capabilities
+
+Review a new checkout before granting trust. Review external plugins, hooks, and permission changes before enabling them for interactive or scheduled work. Inspect the exact sources and host settings. Trace subprocesses, network destinations, filesystem access, credentials, and GitHub writes. Wait for authorization before enabling the affected capability. Continue within the existing permissions.
 
 Pin external sources where the host supports immutable revisions. Verify installed hook sources. A marketplace and its plugin source can resolve separate revisions.
 
@@ -12,7 +14,7 @@ The [version table](versions.md) lists the factory skills and optional bundles. 
 
 Record the factory skill versions and canonical `main` commit in use, enabled external bundles and hooks, and authorized permissions. Keep the record in the chat or a private handoff note for the next session.
 
-At the start of each manual or scheduled pass, resolve canonical `main` without switching the worktree. Use its checked-in factory skills within the existing permissions and update the record when versions change. Apply the capability review above when an update introduces new trust, hooks, external code, or permissions. Preserve the active issue and worktree.
+Review proposed skill changes in their PR. The owner's approval covers use of the merged instructions by every runner with a trusted checkout. At the start of each manual or scheduled pass, resolve canonical `main` and use its checked-in instructions within the existing permissions. Record the revision and versions when they change. Preserve the active worktree. If a task needs a new external capability or more access, follow [External capabilities](#external-capabilities) before enabling it.
 
 ## Merge authorization
 

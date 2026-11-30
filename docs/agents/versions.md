@@ -9,7 +9,7 @@
 | [token-mule-loop](../../.agents/skills/token-mule-loop/SKILL.md) | `0.2.0` |
 | [verify-fix-merge](../../.agents/skills/verify-fix-merge/SKILL.md) | `0.2.0` |
 
-The optional bundles have the baselines below. Contributors may use newer versions after [reviewing them](security-review.md#review-updates).
+The optional bundles have the baselines below. [Review new external bundle versions](security-review.md#external-capabilities) before enabling them.
 
 | Skill bundle | Baseline version | Source revision | Factory default |
 | --- | --- | --- | --- |

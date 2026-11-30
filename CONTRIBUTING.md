@@ -11,15 +11,9 @@ Use factory-setup from trusted canonical Noctium main to set up my
 [chief of staff or token mule]. Run the checkup, create and start the
 role's first bounded goal, and create or update its loop in this chat.
 Use the role's cadence and my authorized permissions.
-Review any new trust, hooks, plugins, or permissions before enabling them.
 ```
 
-When asked to set up a factory role, follow these steps in order.
-
-1. Identify the agent host and trusted checkout of canonical `main`. Use [Clone and start](#clone-and-start) for missing prerequisites.
-2. Review [new trust or capabilities](docs/agents/security-review.md) if setup needs them. If the host needs sign-in, trust, or a restart, report the exact action.
-3. Run the [startup checkup](#startup-checkup). Record the [factory skill and enabled bundle versions](docs/agents/versions.md), checks, and access.
-4. For requested recurring work, [start the goal and loop](#start-the-goal-and-loop) with `factory-setup` within the authorized scope.
+For a new host, follow [Clone and start](#clone-and-start) and [Discover the factory skills](#discover-the-factory-skills). The shared setup skill runs the [startup checkup](#startup-checkup) and starts the [goal and loop](#start-the-goal-and-loop).
 
 ## Clone and start
 
@@ -40,7 +34,7 @@ If you contribute through a fork, replace `git clone` with `gh repo fork awjreyn
 
 The factory turns roadmap goals into reviewed changes.
 
-- [Chief of staff](docs/agents/chief-of-staff.md). Moves review-ready PRs toward closure and keeps token mules supplied with verified, claimable issues.
+- [Chief of staff](docs/agents/chief-of-staff.md). Owns handed-off PRs through review, fixes, authorized merge, and issue closure. Keeps the ready queue supplied with verified, claimable work.
 - [Become a token mule for Noctium](docs/agents/delivery-orchestrator.md). Run a token mule from your checkout to deliver issues or review PRs within your access. Hand review-ready PRs to the Chief of Staff and proceed to independent work.
 - [Verify, fix and merge](docs/agents/pr-verifier-fixer.md). Checks a review-ready PR against its ticket, coordinates in-scope fixes, and follows the change through an authorized merge and issue closure.
 
@@ -50,13 +44,13 @@ Use a PR to propose changes to [factory instructions and configuration](.github/
 
 ## Discover the factory skills
 
-Open a trusted checkout of canonical `main` at the repository root. Its [versioned factory skills](docs/agents/versions.md) share the checkout's trust, like `AGENTS.md`. The [factory security review](docs/agents/security-review.md) covers new trust, hooks, plugins, and permissions.
+Open the trusted Noctium checkout at the repository root. The [factory skills](docs/agents/versions.md) on canonical `main` share the trust of `AGENTS.md`. Use owner-approved updates as soon as they land on `main`, within your existing permissions. [Factory trust and permissions](docs/agents/security-review.md#review-updates)
 
 - [Codex](https://learn.chatgpt.com/docs/build-skills) discovers them under `.agents/skills`. Use the skill picker or invoke `$factory-setup`.
 - [Claude Code](https://code.claude.com/docs/en/skills) discovers them through project skill links under `.claude/skills`. Run `/factory-setup`. Each link points to the same instructions under `.agents/skills`.
 - For a harness with another project skill location, configure it to load the `.agents/skills` directories from the trusted checkout. If discovery or symbolic links are unavailable, ask the harness to read the appropriate `SKILL.md` directly.
 
-Check discovery in the actual interactive and scheduled sessions. The core factory skills use the checked-in files. The Matt Pocock planning bundle is optional for these skills.
+Check skill discovery when setting up an interactive host or a scheduled runner.
 
 ## Set up your agent
 
@@ -91,7 +85,7 @@ claude --model sonnet --effort high
 
 [Claude Code loads the shared repo rules through `CLAUDE.md`](CLAUDE.md). Keep the same six-worker limit with [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
 
-### Verify and use the skills
+### Use optional skills
 
 - If you enabled the [Matt Pocock skills](https://github.com/mattpocock/skills#installation-30-second-setup), check the fresh session's picker for `wayfinder` and `to-tickets`. Both require explicit invocation. Use Wayfinder for unresolved roadmap decisions and to-tickets for splitting an agreed outcome. Verify availability without running their ticket workflows.
 - Use the existing [GitHub tracker and label mapping](docs/agents/issue-tracker.md) when invoking these skills. Noctium already provides the repo setup. The upstream `ready-for-agent` role maps to `ready`. Follow Noctium's readiness rules before applying the label.
@@ -127,7 +121,7 @@ lake env lean --version
 
 Report the host, skill check, contributor login, and push destination with its repository permission. Report access for self-claims, PR reviews and merges separately. For self-claims, check upstream write access. If using a fork without upstream write access, start delivery on a maintainer-assigned issue. If PR reads succeed, the agent has enough access for a review returned in chat. Report unverified review-posting or merge access as unknown.
 
-End with the work the setup supports, backlog stewardship, delivery or review, and any action the contributor still needs to take. After a restart, resume from the approved review and repeat checks for anything that changed. Use the selected role page when asked to begin work. Keep merge authorization separate from GitHub access.
+End with what the setup supports and any action the contributor needs to take. After a restart, resume the active work and repeat the startup checks affected by a host, account, or toolchain change. Use the selected role page when asked to begin work. Keep merge authorization separate from GitHub access.
 
 ## Start the goal and loop
 
