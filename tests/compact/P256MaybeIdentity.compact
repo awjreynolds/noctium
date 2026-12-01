@@ -1,0 +1,16 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit inspect(point: Secp256r1Point): [
+  Maybe<Secp256r1Point>,
+  Maybe<Secp256r1Point>,
+  Maybe<Secp256r1Point>,
+  Secp256r1Point
+] {
+  return [
+    some<Secp256r1Point>(point),
+    some<Secp256r1Point>(default<Secp256r1Point>),
+    none<Secp256r1Point>(),
+    default<Secp256r1Point>
+  ];
+}
