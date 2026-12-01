@@ -7368,7 +7368,7 @@
       "layer": "standard-library",
       "surface": "jubjubSchnorrVerify",
       "noctiumStatus": "subset",
-      "notes": "Jubjub Schnorr preserves the R, public-key and message field order, with the existing 1020-field limit. Ordinary and readable circuits use the same checked Lean equation. One typed provider reply supplies the signature. The pinned Compact 0.36.1 and fresh native ZKIR 3.2.1 checks agree on the retained nonce-5 vector and a valid identity-announcement vector: original message true, changed message false. Both reject an identity public key; the native checker rejects a flipped public Boolean.",
+      "notes": "Jubjub Schnorr preserves the R, public-key and message field order, with the existing 1020-field limit. Ordinary and readable circuits use the same checked Lean equation. One typed provider reply supplies the signature. The pinned Compact 0.36.1 and fresh native ZKIR 3.2.1 checks agree on the retained nonce-5 vector and a valid identity-announcement vector: original message true, changed message false. Both reject an identity public key. At 1020 ordered message fields the two toolchains return true and a last-field mutation returns false. Noctium rejects 1021 fields at source elaboration; pinned Compact admits the 1021-field source with --skip-zk. The native checker rejects an altered return communication commitment.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7391,7 +7391,13 @@
         "tests/compact/JubjubSchnorrIdentity.compact",
         "tests/compact/jubjub-schnorr-identity.mjs",
         "runtime/tests/jubjub_schnorr_identity.rs",
-        "docs/development/signatures.md"
+        "docs/development/signatures.md",
+        "tests/JubjubSchnorr1020.lean",
+        "tests/compact/JubjubSchnorr1020.compact",
+        "tests/compact/jubjub-schnorr-1020.mjs",
+        "tests/fixtures/jubjub-schnorr-1020-reference.json",
+        "runtime/tests/jubjub_schnorr_1020.rs",
+        "docs/development/jubjub-schnorr-1020-receipt.json"
       ],
       "equivalence": "unverified"
     },
