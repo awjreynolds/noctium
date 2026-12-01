@@ -248,7 +248,7 @@
       "layer": "language",
       "surface": "Uint<n> and Uint<0..n>",
       "noctiumStatus": "subset",
-      "notes": "Pinned compiler uses inclusive maxima internally. For ordinary Uint<0..m> and Uint<0..n>, addition returns exclusive bound m+n-1 and multiplication returns (m-1)*(n-1)+1. Subtraction retains the left maximum and asserts a nonnegative result. Focused Compact 0.36.1 and Noctium source comparisons cover arithmetic, inferred bounds, typed and literal zero, the 248-bit limit, and subtraction underflow. The transparent Compact alias is compared with the underlying Noctium type. Focused nominal alias comparisons cover arithmetic, casts and selected ledger reads and writes. Broader source contexts and complete native proof coverage remain open. The matched helper argument accepts exclusive bound 511 for a sum of two Uint8 operands, rejects bound 510, and returns 510 on both generated paths. The native result retains inclusive maximum 510.",
+      "notes": "Pinned compiler uses inclusive maxima internally. For ordinary Uint<0..m> and Uint<0..n>, addition returns exclusive bound m+n-1 and multiplication returns (m-1)*(n-1)+1. Subtraction retains the left maximum and asserts a nonnegative result. Focused Compact 0.36.1 and Noctium source comparisons cover arithmetic, inferred bounds, typed and literal zero, the 248-bit limit, and subtraction underflow. The transparent Compact alias is compared with the underlying Noctium type. Focused nominal alias comparisons cover arithmetic, casts and selected ledger reads and writes. Broader source contexts and complete native proof coverage remain open. The matched helper argument accepts exclusive bound 511 for a sum of two Uint8 operands, rejects bound 510, and returns 510 on both generated paths. The native result retains inclusive maximum 510. The paired Cell slice carries 255 + 255 through a checked return and ledger readback at inclusive maximum 510. Compact and Noctium both reject narrowing the Cell to maximum 509. The fresh native relation rejects changing the public write binding to 509.",
       "source": [
         "reference",
         "uintNormalization",
@@ -262,7 +262,7 @@
         "SEM",
         "ZK"
       ],
-      "observedEvidence": ["tests/BoundedUintHelper.lean", "runtime/tests/unsigned.rs", "docs/development/native-unsigned-scalars.md", "tests/BoundedScalars.lean", "tests/scalars/constraint-cases.json", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/BoundedUintDeclaredZeroTooNarrow.compact", "tests/compact/BoundedUintMaxAddBitRejected.compact", "tests/compact/bounded-uint-arithmetic.mjs", "tests/NominalUInt.lean", "tests/compact/nominal-uint.mjs", "tests/NominalRecordMaybe.lean", "tests/NominalUIntNestedRecords.lean", "runtime/tests/nominal_record_maybe.rs"],
+      "observedEvidence": ["tests/BoundedUintCell.lean", "tests/compact/BoundedUintCell.compact", "tests/compact/bounded-uint-cell.mjs", "runtime/tests/bounded_uint_cell.rs", "tests/BoundedUintHelper.lean", "runtime/tests/unsigned.rs", "docs/development/native-unsigned-scalars.md", "tests/BoundedScalars.lean", "tests/scalars/constraint-cases.json", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/BoundedUintDeclaredZeroTooNarrow.compact", "tests/compact/BoundedUintMaxAddBitRejected.compact", "tests/compact/bounded-uint-arithmetic.mjs", "tests/NominalUInt.lean", "tests/compact/nominal-uint.mjs", "tests/NominalRecordMaybe.lean", "tests/NominalUIntNestedRecords.lean", "runtime/tests/nominal_record_maybe.rs"],
       "equivalence": "unverified",
       "sourceDerivedRules": {
         "evidenceStatus": "partially-executed",
@@ -740,7 +740,7 @@
       "layer": "language",
       "surface": "Subtyping and least upper bounds",
       "noctiumStatus": "subset",
-      "notes": "Compare normalized inclusive Uint maxima. Source/prose result-bound discrepancy changes return, binding, ledger-write and argument acceptance. See C-LANG-UINT conformance cases. Compact value semantics need a Lean surface design rather than copied syntax. The paired bounded-addition helper argument confirms acceptance at the exact inclusive maximum 510 and source rejection at maximum 509. The accepted native result is 510.",
+      "notes": "Compare normalized inclusive Uint maxima. Source/prose result-bound discrepancy changes return, binding, ledger-write and argument acceptance. See C-LANG-UINT conformance cases. Compact value semantics need a Lean surface design rather than copied syntax. The paired bounded-addition helper argument confirms acceptance at the exact inclusive maximum 510 and source rejection at maximum 509. The accepted native result is 510. The same maximum boundary holds at the Cell assignment. Pinned Compact and Noctium return and retain 510 at the exact bound. Both reject maximum 509 during compilation without an artifact.",
       "source": [
         "reference",
         "typeInference",
@@ -751,6 +751,10 @@
         "ZK"
       ],
       "observedEvidence": [
+        "tests/BoundedUintCell.lean",
+        "tests/compact/BoundedUintCell.compact",
+        "tests/compact/bounded-uint-cell.mjs",
+        "runtime/tests/bounded_uint_cell.rs",
         "tests/BoundedUintHelper.lean",
         "tests/compact/bounded-uint-arithmetic.mjs",
         "runtime/tests/unsigned.rs",
