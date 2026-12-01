@@ -38,13 +38,14 @@ Run from the repository root with the toolchain paths below:
 
 ```sh
 set -eu
-COMPACTC_0361=/Users/awjre/Work/nightlean/build/experiments/1647-immediate-merge/compact-bin/compactc
-COMPACT_RUNTIME_0210=/Users/awjre/Work/nightlean/build/token-mule/build/experiments/ready-compact-runtime/node_modules/@midnight-ntwrk/compact-runtime
-RUST_BIN=/Users/awjre/Work/nightlean/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin
-export LAKE_CACHE_DIR=/Users/awjre/Work/nightlean/.lake/artifact-cache
+MAIN_CHECKOUT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+COMPACTC_0361="$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc"
+COMPACT_RUNTIME_0210="$MAIN_CHECKOUT/build/token-mule/build/experiments/ready-compact-runtime/node_modules/@midnight-ntwrk/compact-runtime"
+RUST_BIN="$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin"
+export LAKE_CACHE_DIR="$MAIN_CHECKOUT/.lake/artifact-cache"
 export LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true
-export CARGO_HOME=/Users/awjre/Work/nightlean/build/toolchains/cargo
-export CARGO_TARGET_DIR=/Users/awjre/Work/nightlean/runtime/target
+export CARGO_HOME="$MAIN_CHECKOUT/build/toolchains/cargo"
+export CARGO_TARGET_DIR="$MAIN_CHECKOUT/runtime/target"
 export PATH="$RUST_BIN:$PATH"
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/hash-padding-boundaries.XXXXXX")
