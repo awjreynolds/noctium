@@ -2049,7 +2049,7 @@
       "layer": "artifact",
       "surface": "ZKIR and proof/key artifacts",
       "noctiumStatus": "subset",
-      "notes": "Native key generation and local ledger execution exist for private claim, bounded scalars and one checkpoint operation. The selected 3.2.1 profile carries exact native revision and rejects mixed profiles. The checkpoint comparison binds rebuilt source, IR, plan and verifier key to one accepted Ledger 9 call and rejects a different operation key, profile and public statement. Default remains 3.2.0. Full instruction/type and artifact equivalence remain unverified.",
+      "notes": "Native key generation and local ledger execution exist for private claim, bounded scalars and one checkpoint operation. The selected 3.2.1 profile carries exact native revision and rejects mixed profiles. The checkpoint comparison binds rebuilt source, IR, plan and verifier key to one accepted Ledger 9 call and rejects a different operation key, profile and public statement. A fresh NativeCaller.lookup bundle at revision 54e68efd binds source, IR, plan and installed verifier to a finalized call at block 59748. A changed circuit payload fails authentication. Default remains 3.2.0. Full instruction/type and artifact equivalence remain unverified.",
       "source": [
         "reference",
         "release",
@@ -2065,7 +2065,10 @@
         "scripts/zkir/bootstrap-native.mjs",
         "docs/development/checkpoint-artifact-comparison.md",
         "tests/compact/checkpoint-artifact.mjs",
-        "tests/fixtures/checkpoint-artifact/finalized-receipt.json"
+        "tests/fixtures/checkpoint-artifact/finalized-receipt.json",
+        "docs/development/caller-artifact-comparison.md",
+        "tests/compact/caller-artifact.mjs",
+        "tests/fixtures/caller-artifact/finalized-receipt.json"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
@@ -2078,7 +2081,10 @@
           "tests/private-claim-lowering-evidence.json",
           "docs/development/private-claim-lowering-proofs.md",
           "docs/development/checkpoint-artifact-comparison.md",
-          "tests/fixtures/checkpoint-artifact/finalized-receipt.json"
+          "tests/fixtures/checkpoint-artifact/finalized-receipt.json",
+          "docs/development/caller-artifact-comparison.md",
+          "tests/compact/caller-artifact.mjs",
+          "tests/fixtures/caller-artifact/finalized-receipt.json"
         ],
         "fullEquivalence": "unverified"
       }
@@ -2189,17 +2195,23 @@
         "tests/compact/checkpoint-partial.mjs",
         "docs/development/oz-total-supply-comparison.json",
         "docs/development/oz-sweep-comparison.json",
-        "docs/development/oz-transfer-comparison.json"
+        "docs/development/oz-transfer-comparison.json",
+        "docs/development/caller-artifact-comparison.md",
+        "tests/compact/caller-artifact.mjs",
+        "tests/fixtures/caller-artifact/finalized-receipt.json"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
         "checkedOn": "2026-12-01",
-        "scope": "Actual private claim native state/transcript preservation is kernel checked against an independent VM with explicit encoding/hash/implementation and resource agreement assumptions. Fresh decoded plan/call tree certificates reject ten mutants. The checkpoint replay matches source, ZKIR and Impact hashes; regenerates the installed partial-call verifier; checks the native statement; and reconstructs the exact Ledger 9 prefix and distinct full prediction from the retained pre-state. A changed suffix write or communication commitment fails checking. Compact 0.36.1 source execution independently accepts the completed suffix and rejects the expired one. Ledger 9, not Compact source execution, establishes the retained TxPartialSuccess segment settlement. General ADTs, composition and full byte/build correspondence remain unverified.",
+        "scope": "Actual private claim native state/transcript preservation is kernel checked against an independent VM with explicit encoding/hash/implementation and resource agreement assumptions. Fresh decoded plan/call tree certificates reject ten mutants. The checkpoint replay matches source, ZKIR and Impact hashes; regenerates the installed partial-call verifier; checks the native statement; and reconstructs the exact Ledger 9 prefix and distinct full prediction from the retained pre-state. A changed suffix write or communication commitment fails checking. Compact 0.36.1 source execution independently accepts the completed suffix and rejects the expired one. Ledger 9, not Compact source execution, establishes the retained TxPartialSuccess segment settlement. A guarded top-level caller replay finalized its true-to-false Cell transition at block 59748 and rejected an altered communication commitment before finality. General ADTs, composition and full byte/build correspondence remain unverified.",
         "evidence": [
           "docs/development/private-claim-native-state-proofs.md",
           "tests/private-claim-state-evidence.json",
           "docs/development/checkpoint-transcript-comparison.md",
-          "runtime/tests/checkpoint_receipt_replay.rs"
+          "runtime/tests/checkpoint_receipt_replay.rs",
+          "docs/development/caller-artifact-comparison.md",
+          "tests/compact/caller-artifact.mjs",
+          "tests/fixtures/caller-artifact/finalized-receipt.json"
         ],
         "fullEquivalence": "unverified"
       }
@@ -2508,7 +2520,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.caller",
       "noctiumStatus": "subset",
-      "notes": "Typed optional caller from the ledger context, with absent, contract and user cases and both guard outcomes. The funded Rust SDK ordinary call covers a top-level absent caller. A composed call at localnet height 50468 binds the typed caller returns into the parent's finalized address Cell and rejects a mismatched return before submission. An explicit Rust SDK route derived a top-level user caller from a signed guaranteed NIGHT input at localnet height 51112, stored the observed address, and returned the same principal to the same owner. Ordinary funding rejected the caller offer. The focused guarded Kernel check compares the Compact contract and absent caller outputs against matching native context values, then rejects a different immediate parent or altered return in checked composition. The test also rejected the wrong signing key, an altered return and the spent input. Other offer shapes and funding adapters still need qualification.",
+      "notes": "Typed optional caller from the ledger context, with absent, contract and user cases and both guard outcomes. The funded Rust SDK ordinary call covers a top-level absent caller. A composed call at localnet height 50468 binds the typed caller returns into the parent's finalized address Cell and rejects a mismatched return before submission. An explicit Rust SDK route derived a top-level user caller from a signed guaranteed NIGHT input at localnet height 51112, stored the observed address, and returned the same principal to the same owner. Ordinary funding rejected the caller offer. The focused guarded Kernel check compares the Compact contract and absent caller outputs against matching native context values, then rejects a different immediate parent or altered return in checked composition. The test also rejected the wrong signing key, an altered return and the spent input. A fresh selected-profile artifact replay finalized the guarded top-level absent-caller call at block 59748 and rejected changed caller context, circuit bytes and communication commitment. Other offer shapes and funding adapters still need qualification.",
       "source": [
         "adt"
       ],
@@ -2530,7 +2542,10 @@
         "runtime/src/localnet.rs",
         "docs/development/native-user-caller-localnet-receipt.json",
         "tests/GuardedKernelCallerComposition.lean",
-        "runtime/tests/native_guarded_kernel_caller_composition.rs"
+        "runtime/tests/native_guarded_kernel_caller_composition.rs",
+        "docs/development/caller-artifact-comparison.md",
+        "tests/compact/caller-artifact.mjs",
+        "tests/fixtures/caller-artifact/finalized-receipt.json"
       ],
       "equivalence": "unverified"
     },

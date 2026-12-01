@@ -1,0 +1,35 @@
+{
+  "alteredPinRejected": true,
+  "call": {
+    "blockHash": "c1eb422dba3c179a45f67f8ad8b342a3a8c15f80a2f4110ffebea001fd3775d3",
+    "height": 59748,
+    "stateSha256": "74ee5b656be5ca221e4a393f61537748b3c9073ae2c75cf58b93558cc80d4328",
+    "transactionId": "1c87bc671614579f62c38777ff5082915a85aabd89706fa1748cc86964ead90d"
+  },
+  "caller": "absent",
+  "changedStatementRejected": true,
+  "checkerAccepted": true,
+  "circuitSha256": "bd764e1445894c73e5e4e06aba068f2a37acbf9863c42d783bb8a5d56449c78e",
+  "compilerRevision": "54e68efd20c2e989fb9b34142e15f035e12e178e",
+  "deployedVerifierMatchesBundle": true,
+  "deployment": {
+    "blockHash": "3f0ef32ea058f013d5b69eca2f7eaddc186f202abfa37c88e855ef66af7b6366",
+    "height": 59745,
+    "stateSha256": "9a046d66fa9b9ae6b643a5e46d91d8e30f422a35d546116b5de3498a13396050",
+    "transactionId": "0ccf5d345cdccc1e9df15dad4aad869382478f69c2e013d608bb27a2d48823b5"
+  },
+  "entrypoint": "lookup",
+  "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "k": 9,
+  "manifestSha256": "c014db1269183c38ce451fcb48ed607dbee57b1847b827f0408249f1dc579959",
+  "planSha256": "749013d2de6e4dda8e46a7e305d7e88f88b138d31da22e268a487a3344784667",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+  "recordedAfterCall": false,
+  "recordedBeforeCall": true,
+  "sourceSha256": "4640d24ab905c49899954ca63e2495dd462dad590b233c8e14dd359c3cd77cdf",
+  "verifierKeySha256": "014cff0160a43ee149e1808febe744d95780545e9e665a8896d33be22423e0dc",
+  "wrongCallerRejected": true,
+  "compactSourceSha256": "527c22272bc46b027cddd6a20a0a7c8a2089c6d26525ad56dec9dbad70c1705d",
+  "compactCircuitSha256": "b573cf338e7cbd54906ed9aa4791e87f8fac851aba956b05f0ba13721927459b"
+}

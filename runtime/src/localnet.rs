@@ -1898,6 +1898,11 @@ mod tests {
     }
 
     #[cfg(feature = "zkir-321")]
+    mod caller_artifact {
+        include!("localnet/caller_artifact_test.rs");
+    }
+
+    #[cfg(feature = "zkir-321")]
     mod shielded_mint_totals {
         include!("localnet/shielded_mint_totals_test.rs");
     }
