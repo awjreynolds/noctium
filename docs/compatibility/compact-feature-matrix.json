@@ -2322,7 +2322,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.caller",
       "noctiumStatus": "subset",
-      "notes": "Typed optional caller from the ledger context, with absent, contract and user cases and both guard outcomes. The funded Rust SDK ordinary call covers a top-level absent caller. A composed call at localnet height 50468 binds the typed caller returns into the parent's finalized address Cell and rejects a mismatched return before submission. An explicit Rust SDK route derived a top-level user caller from a signed guaranteed NIGHT input at localnet height 51112, stored the observed address, and returned the same principal to the same owner. Ordinary funding rejected the caller offer. The test also rejected the wrong signing key, an altered return and the spent input. Other offer shapes and funding adapters still need qualification.",
+      "notes": "Typed optional caller from the ledger context, with absent, contract and user cases and both guard outcomes. The funded Rust SDK ordinary call covers a top-level absent caller. A composed call at localnet height 50468 binds the typed caller returns into the parent's finalized address Cell and rejects a mismatched return before submission. An explicit Rust SDK route derived a top-level user caller from a signed guaranteed NIGHT input at localnet height 51112, stored the observed address, and returned the same principal to the same owner. Ordinary funding rejected the caller offer. The focused guarded Kernel check compares the Compact contract and absent caller outputs against matching native context values, then rejects a different immediate parent or altered return in checked composition. The test also rejected the wrong signing key, an altered return and the spent input. Other offer shapes and funding adapters still need qualification.",
       "source": [
         "adt"
       ],
@@ -2342,7 +2342,9 @@
         "docs/development/native-typed-caller-localnet-receipt.json",
         "tests/NativeUserCaller.lean",
         "runtime/src/localnet.rs",
-        "docs/development/native-user-caller-localnet-receipt.json"
+        "docs/development/native-user-caller-localnet-receipt.json",
+        "tests/GuardedKernelCallerComposition.lean",
+        "runtime/tests/native_guarded_kernel_caller_composition.rs"
       ],
       "equivalence": "unverified"
     },
@@ -5191,7 +5193,7 @@
       "layer": "language-ledger",
       "surface": "kernel",
       "noctiumStatus": "subset",
-      "notes": "The combined Lean entrypoint uses existing native kernel reads for contract identity, optional caller and tagged starting balance. The paired tests cover supplied user, contract and absent callers, both asset namespaces and an inactive guard. Caller derivation from funding and the remaining kernel methods have their own evidence scope.",
+      "notes": "The combined Lean entrypoint uses existing native kernel reads for contract identity, optional caller and tagged starting balance. The paired tests cover supplied user, contract and absent callers, both asset namespaces and an inactive guard. A focused checked composition compares the exact Compact self, contract caller and unshielded balance values under both guard outcomes, and rejects a wrong parent or altered return. Caller derivation from funding and the remaining kernel methods have their own evidence scope.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -5207,7 +5209,9 @@
       "observedEvidence": [
         "tests/NativeKernelContext.lean",
         "runtime/tests/native_kernel_context.rs",
-        "tests/compact/kernel-context.mjs"
+        "tests/compact/kernel-context.mjs",
+        "tests/GuardedKernelCallerComposition.lean",
+        "runtime/tests/native_guarded_kernel_caller_composition.rs"
       ],
       "equivalence": "unverified"
     },
