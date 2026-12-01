@@ -1,0 +1,21 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger members: Set<Bytes<0>>;
+
+export circuit readMember(memberValue: Bytes<0>): [Boolean, Uint<64>] {
+  const value = disclose(memberValue);
+  return [members.member(value), members.size()];
+}
+
+export circuit addMember(memberValue: Bytes<0>): [Boolean, Uint<64>] {
+  const value = disclose(memberValue);
+  members.insert(value);
+  return [members.member(value), members.size()];
+}
+
+export circuit deleteMember(memberValue: Bytes<0>): [Boolean, Uint<64>] {
+  const value = disclose(memberValue);
+  members.remove(value);
+  return [members.member(value), members.size()];
+}
