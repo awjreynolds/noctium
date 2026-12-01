@@ -1,0 +1,13 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit receiveTwo(
+  first: ShieldedCoinInfo,
+  second: ShieldedCoinInfo,
+  activeSecond: Boolean
+): [] {
+  receiveShielded(disclose(first));
+  if (disclose(activeSecond)) {
+    receiveShielded(disclose(second));
+  }
+}

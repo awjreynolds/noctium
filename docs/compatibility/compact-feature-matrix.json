@@ -7096,7 +7096,7 @@
       "layer": "standard-library",
       "surface": "receiveShielded",
       "noctiumStatus": "related-subset",
-      "notes": "The unguarded native receive finalizes on Ledger 9.1.0.1 for a same-call mint or one equal-value wallet-owned input. The wallet test rejects unequal value and replay. Fresh Ledger 9 and ZKIR 3.2.1 artifacts receive directly into the coin Map under one Bytes32 parent. The native check verifies the exact booked index, preserves sibling coins and owners, and rejects an absent parent, duplicate nonce, or missing or wrong booking. Funded evidence covers the root receive. Additional settlement shapes remain open.",
+      "notes": "The unguarded native receive finalizes on Ledger 9.1.0.1 for a same-call mint or one equal-value wallet-owned input. The wallet test rejects unequal value and replay. Fresh Ledger 9 and ZKIR 3.2.1 artifacts receive directly into the coin Map under one Bytes32 parent. The native check verifies the exact booked index, preserves sibling coins and owners, and rejects an absent parent, duplicate nonce, or missing or wrong booking. Pinned Compact 0.36.1 records two same-color, distinct-nonce receives in call order with exact commitments and a unit result. A repeated second call stages a second output but deduplicates its receive claim; an inactive second call stages only the first. Native two-coin Map booking checks indices, exact claims, unchanged original state and a K14 proof. Duplicate nonce, changed amount and absent nonce reject native preparation; a changed public proof statement rejects verification. Funded evidence covers the root receive. Native repeated and inactive variants are not claimed by this fixture. Additional settlement shapes remain open.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7116,7 +7116,11 @@
         "runtime/tests/nested_shielded_receive.rs",
         "tests/ShieldedReceive.lean",
         "runtime/tests/shielded_receive.rs",
-        "docs/development/compact-shielded-coin-map.md"
+        "docs/development/compact-shielded-coin-map.md",
+        "tests/compact/DualShieldedReceive.compact",
+        "tests/compact/dual-shielded-receive.mjs",
+        "tests/DualShieldedReceive.lean",
+        "runtime/tests/dual_shielded_receive.rs"
       ],
       "equivalence": "unverified"
     },
