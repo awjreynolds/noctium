@@ -316,7 +316,7 @@ def describeEffect : Effect → LedgerEffectDescriptor
        .payload "amountA" sink amountA, .selector "nonceB" sink nonceB,
        .selector "colorB" sink colorB, .payload "amountB" sink amountB,
        .selector "contractAddress" sink selfAddress] []
-  | .sendShieldedFromMap _ nonce color inputAmount sendAmount recipient selfAddress =>
+  | .sendShieldedFromMap _ nonce color inputAmount sendAmount recipient selfAddress _ =>
     let sink := "public partial shielded coin send"
     .publicEffect "sendShieldedFromMap" .asset .publicActivity sink
       [.selector "nonce" sink nonce, .selector "color" sink color,

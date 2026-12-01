@@ -58,7 +58,7 @@ private def isDisclosedPathReference (key : PathKey) (name : String) : _root_.Bo
 
 private def sendsRecordedCoin (effect : Effect) : _root_.Bool :=
   match effect with
-  | .sendShieldedFromMap state nonce color inputAmount sendAmount recipient address =>
+  | .sendShieldedFromMap state nonce color inputAmount sendAmount recipient address _root_.Bool.false =>
       state == "pot" &&
       isReference nonce "noctium_send_coin_0_nonce" &&
       isReference color "noctium_send_coin_0_color" &&

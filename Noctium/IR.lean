@@ -1394,7 +1394,7 @@ inductive Effect where
   reuses receiveShieldedToMap to qualify and insert the change coin. -/
   | sendShieldedFromMap (state : String) (nonce color : Expr (.bytes 32))
       (inputAmount sendAmount : Expr (.uint (2 ^ 128 - 1)))
-      (recipient selfAddress : Expr (.bytes 32))
+      (recipient selfAddress : Expr (.bytes 32)) (recipientIsContract : Bool)
   /-- Receive an exact shielded coin transiently at this contract and forward
   its full value to another contract. The backend derives receive, nullifier
   and contract-recipient spend commitments. This operation does not store a
@@ -3035,7 +3035,7 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     amountB.validate caps env
     selfAddress.validate caps env
     pure []
-  | .sendShieldedFromMap state nonce color inputAmount sendAmount recipient selfAddress => do
+  | .sendShieldedFromMap state nonce color inputAmount sendAmount recipient selfAddress _ => do
     if !caps.stateMaps then throw "target lacks state maps"
     let some declaration := decls.find? (·.name == state)
       | throw s!"unknown shielded coin map '{state}'"
