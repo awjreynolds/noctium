@@ -15,6 +15,24 @@ Noctium already expresses this boundary with
 and point coordinates. Typed `JubjubScalar` inputs still require a canonical
 subgroup scalar. The input check in `runtime/tests/jubjub.rs` rejects `q + 7`.
 
+The paired group fixture also compares explicit Field conversion at `0`,
+`q - 1`, `q` and `q + 1`. The reduced scalar is respectively `0`, `q - 1`,
+`0` and `1`. Pinned Compact 0.36.1 and fresh native Ledger 9.1.0.1 /
+ZKIR 3.2.1 relations match the exact generator result and the constructor and
+projection coordinates for `2G`, `-2G` and identity. The `groupParity`
+entrypoint admits three private Native parameters in `pointX`, `pointY`,
+`rawScalar` order and returns 15 Native values. The native constructor and
+projection checks use their typed point parameter and return schemas.
+
+The invalid-coordinate difference remains. The pinned Compact pure
+`constructJubjubPoint` returns `(0, 0)` and `(0, p - 1)` unchanged, where
+`p = 52435875175126190479447740508185965837690552500527637822603658699938581184513`.
+The first point is off curve and the second has low order. Native preparation
+rejects both under subgroup validation. Retest this boundary when the pinned
+Compact runtime changes point admission or an approved Noctium admission
+policy changes. Keep constructor equivalence unverified until the outcomes
+agree.
+
 Run the artifact build and paired checks with the same pinned toolchain.
 
 ```sh

@@ -3,6 +3,7 @@
 use noctium_runtime::{
     Plan, check, create_state, field_decimal, prepare, proof::TrustedParameters, zkir::IrSource,
 };
+use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
@@ -45,6 +46,87 @@ fn point_coordinates(point: EmbeddedGroupAffine) -> (String, String) {
         field_decimal(point.x().expect("point x-coordinate")),
         field_decimal(point.y().expect("point y-coordinate")),
     )
+}
+
+#[derive(Deserialize)]
+struct BoundaryReference {
+    #[serde(rename = "boundaryCases")]
+    cases: Vec<BoundaryCase>,
+}
+
+#[derive(Deserialize)]
+struct BoundaryCase {
+    name: String,
+    inputs: BTreeMap<String, Json>,
+    outputs: BTreeMap<String, Json>,
+}
+
+#[test]
+#[ignore = "requires fresh JubjubGroupParity artifacts and Compact boundary output in NOCTIUM_JUBJUB_GROUP_PARITY_DIR"]
+fn non_generator_jubjub_roundtrips_and_scalar_boundaries_match_compact() -> anyhow::Result<()> {
+    let directory = artifact_directory();
+    let reference: BoundaryReference = serde_json::from_slice(&fs::read(
+        directory.join("compact-boundary.json"),
+    )?)?;
+    let (group_plan, group_relation) = fixture(&directory, "groupParity")?;
+    assert_eq!(
+        group_plan
+            .circuit
+            .inputs
+            .iter()
+            .map(|input| (input.name.as_str(), input.ty.as_str(), input.visibility.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("pointX", "Native", "private"),
+            ("pointY", "Native", "private"),
+            ("rawScalar", "Native", "private"),
+        ]
+    );
+    assert_eq!(group_plan.returns.len(), 15);
+    assert!(group_plan.returns.iter().all(|output| output.ty == "Native"));
+    let (construct_plan, construct_relation) = fixture(&directory, "construct")?;
+    let (project_plan, project_relation) = fixture(&directory, "project")?;
+    let parameters = &ledger::structure::INITIAL_PARAMETERS;
+    let address = coin_structure::contract::ContractAddress::default();
+    let group_state = create_state(&group_plan, &BTreeMap::new())?;
+    let construct_state = create_state(&construct_plan, &BTreeMap::new())?;
+    let project_state = create_state(&project_plan, &BTreeMap::new())?;
+
+    assert_eq!(reference.cases.len(), 4);
+    for case in reference.cases {
+        let x = &case.inputs["pointX"];
+        let y = &case.inputs["pointY"];
+        let point = json!({"kind":"jubjubPoint", "x":x, "y":y});
+        let constructed = prepare(
+            &construct_plan,
+            &BTreeMap::from([("x".into(), x.clone()), ("y".into(), y.clone())]),
+            &construct_state,
+            parameters,
+            address,
+        )?;
+        check(&constructed, &construct_relation)?;
+        assert_eq!(constructed.returns_json()["result"], point, "{}", case.name);
+        let projected = prepare(
+            &project_plan,
+            &BTreeMap::from([("point".into(), point)]),
+            &project_state,
+            parameters,
+            address,
+        )?;
+        check(&projected, &project_relation)?;
+        assert_eq!(projected.returns_json()["resultX"], *x, "{}", case.name);
+        assert_eq!(projected.returns_json()["resultY"], *y, "{}", case.name);
+        let group = prepare(
+            &group_plan,
+            &case.inputs,
+            &group_state,
+            parameters,
+            address,
+        )?;
+        check(&group, &group_relation)?;
+        assert_eq!(group.returns_json(), case.outputs, "{}", case.name);
+    }
+    Ok(())
 }
 
 #[test]
