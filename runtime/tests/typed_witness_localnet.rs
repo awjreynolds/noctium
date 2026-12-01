@@ -573,6 +573,26 @@ async fn run() -> Result<Json> {
             .is_some_and(|value| value["value"] == "14"),
         "private commit missing"
     );
+    let reopened = DirectoryJournal::new(
+        Path::new(&required_env("NOCTIUM_TYPED_WITNESS_JOURNAL")?),
+        Duration::from_secs(2),
+    )
+    .map_err(|_| anyhow!("typed-witness journal did not reopen"))?;
+    let private_revision = reopened
+        .revision(&namespace)
+        .map_err(|_| anyhow!("typed-witness private revision unavailable"))?;
+    ensure!(
+        private_revision == "r2",
+        "expected one call private commit after deployment"
+    );
+    ensure!(
+        reopened
+            .private_value(&namespace, KEY)
+            .map_err(|_| anyhow!("reopened private value unavailable"))?
+            .as_ref()
+            .is_some_and(|value| value["value"] == "14"),
+        "private value missing after journal reopen"
+    );
     let _ = final_state;
 
     Ok(json!({
@@ -586,6 +606,8 @@ async fn run() -> Result<Json> {
         "providerCalls": callbacks,
         "sourceResult": "14",
         "privateValue": "14",
+        "privateCommits": 1,
+        "privateRevision": private_revision,
         "deployment": deployment_receipt,
         "receipt": receipt,
         "exactState": {"bytes": finalized.bytes.len(), "sha256": state_sha256},
