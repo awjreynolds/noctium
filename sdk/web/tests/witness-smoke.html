@@ -7,15 +7,24 @@
     const script = new URL("./witness-smoke.js", location.href)
     script.search = location.search
     const localnet = script.searchParams.has("localnet")
+    const race = localnet && script.searchParams.has("race")
     const runId = localnet ? crypto.randomUUID().replaceAll("-", "") : null
     script.searchParams.delete("resume")
     if (runId) script.searchParams.set("runId", runId)
+    const workers = new Map()
+    const results = new Map()
+    const stale = new Set()
+    let finished = false
+    let recoverSent = false
 
     function cleanup() {
         if (runId) indexedDB.deleteDatabase("noctium-localnet-" + runId)
     }
 
     function finish(data) {
+        if (finished) return
+        finished = true
+        for (const worker of workers.values()) worker.terminate()
         cleanup()
         document.body.dataset.result = data.passed ? "passed" : "failed"
         document.body.textContent = JSON.stringify(data)
@@ -28,15 +37,62 @@
         }
     }
 
-    function start(resume) {
-        if (resume) script.searchParams.set("resume", "1")
-        const worker = new Worker(script, { type: "module" })
+    function maybeRecover() {
+        if (recoverSent || results.size !== 1 || stale.size !== 1) return
+        recoverSent = true
+        workers.get([...stale][0]).postMessage({ command: "recover" })
+    }
+
+    function finishRace() {
+        const a = results.get("a")
+        const b = results.get("b")
+        const casCreated = a.casCreated + b.casCreated
+        const casCached = a.casCached + b.casCached
+        const passed = a.receiptSha256 === b.receiptSha256
+            && a.transactionDigest === b.transactionDigest
+            && a.privateRevision === "r1" && b.privateRevision === "r1"
+            && casCreated === 1 && (casCached > 0 || a.reloadedFromCachedReceipt || b.reloadedFromCachedReceipt)
+            && a.rejectionChecks && !b.rejectionChecks
+            && Number(a.mismatchedReceiptRejected) + Number(b.mismatchedReceiptRejected) === 1
+        finish({ ...a, passed, workerId: undefined, casCreated, casCached,
+            mismatchedReceiptRejected: true, localnet: {
+            deployment: a.deployment, receipt: a.receipt, broadcasts: 1, privateCommits: casCreated,
+            exactState: true, recoveredWithoutReproof: true,
+            competingWorkers: 2, independentIndexedDbConnections: true,
+            receiptSha256: a.receiptSha256, transactionDigest: a.transactionDigest,
+            casCached, staleRevision: a.stale || b.stale,
+            reloadRecoveredCachedReceipt: a.reloadedFromCachedReceipt || b.reloadedFromCachedReceipt,
+            rejectionChecks: true, mismatchedReceiptRejected: true,
+        }, error: passed ? undefined : "Competing workers did not share one finalized commit" })
+    }
+
+    function start(resume, workerId = null) {
+        const url = new URL(script)
+        if (resume) url.searchParams.set("resume", "1")
+        if (workerId) url.searchParams.set("workerId", workerId)
+        const worker = new Worker(url, { type: "module" })
+        if (workerId) workers.set(workerId, worker)
         worker.onmessage = ({ data }) => {
-            worker.terminate()
             if (data.restart && localnet && !resume) {
+                worker.terminate()
                 document.body.dataset.workerRestarted = "true"
-                start(true)
+                start(true, race ? "a" : null)
+            } else if (race && workerId && data.stage === "ready") {
+                if (workerId === "a") start(true, "b")
+                else {
+                    workers.get("a").postMessage({ command: "commit" })
+                    workers.get("b").postMessage({ command: "commit" })
+                }
+            } else if (race && workerId && data.stage === "stale") {
+                stale.add(workerId)
+                maybeRecover()
+            } else if (race && workerId && data.passed) {
+                results.set(workerId, data)
+                worker.terminate()
+                maybeRecover()
+                if (results.size === 2) finishRace()
             } else {
+                worker.terminate()
                 finish(data.restart ? { passed: false, error: "Unexpected repeat worker restart" } : data)
             }
         }

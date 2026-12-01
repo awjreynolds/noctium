@@ -25,7 +25,7 @@ def stop(process):
         process.wait(timeout=5)
 
 
-def qualify(web, provider_path, endpoint, parameters, chrome):
+def qualify(web, provider_path, endpoint, parameters, chrome, race):
     results = queue.Queue(maxsize=1)
     lock = threading.Lock()
     provider = subprocess.Popen(
@@ -78,7 +78,8 @@ def qualify(web, provider_path, endpoint, parameters, chrome):
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
-                url = f"http://127.0.0.1:{server.server_port}/witness-smoke.html?localnet=1&report=1"
+                mode = "&race=1" if race else ""
+                url = f"http://127.0.0.1:{server.server_port}/witness-smoke.html?localnet=1&report=1{mode}"
                 with tempfile.TemporaryDirectory(prefix="noctium-chrome-") as profile:
                     browser = subprocess.Popen(
                         [chrome, "--headless", "--no-first-run", "--disable-background-networking",
@@ -106,10 +107,12 @@ def main():
     parser.add_argument("--endpoint", required=True)
     parser.add_argument("--parameters", required=True, type=Path)
     parser.add_argument("--chrome", required=True, type=Path)
+    parser.add_argument("--race", action="store_true", help="recover and commit through two browser workers")
     args = parser.parse_args()
-    result = qualify(args.web, args.provider.resolve(), args.endpoint, args.parameters.resolve(), args.chrome.resolve())
+    result = qualify(args.web, args.provider.resolve(), args.endpoint, args.parameters.resolve(), args.chrome.resolve(), args.race)
     print(json.dumps(result, indent=2))
-    if not result.get("passed") or not result.get("workerRestarted"):
+    if (not result.get("passed") or not result.get("workerRestarted")
+            or args.race and result.get("localnet", {}).get("competingWorkers") != 2):
         raise SystemExit(1)
 
 

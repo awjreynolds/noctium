@@ -1,5 +1,5 @@
 import init, { AuthenticatedWitness, WitnessSession } from "./noctium_witness.js"
-import { resumeLocalnet, submitLocalnet } from "./browser-localnet.js"
+import { raceLocalnet, resumeLocalnet, submitLocalnet } from "./browser-localnet.js"
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
 type Request = { requestId: string, operation: string, capability: string, schema: string, name: string }
@@ -181,6 +181,8 @@ async function run() {
     if (query.has("nestedEither")) return nestedEither()
     const localnetRun = query.has("localnet") ? query.get("runId") : null
     check(!query.has("localnet") || localnetRun, "Missing browser localnet run ID")
+    if (localnetRun && query.has("race") && query.has("resume"))
+        return raceLocalnet(localnetRun, query.get("workerId") ?? "")
     if (localnetRun && query.has("resume")) return resumeLocalnet(localnetRun)
     const fixture = await fetch("./plan.json")
     check(fixture.ok, "Missing compiled fixture")
