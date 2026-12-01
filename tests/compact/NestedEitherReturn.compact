@@ -1,0 +1,9 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit choose(isLeft: Boolean, isSome: Boolean, value: Uint<8>, memo: Bytes<4>): Either<Maybe<Uint<8>>, Bytes<4>> {
+  return isLeft
+    ? left<Maybe<Uint<8>>, Bytes<4>>(
+        isSome ? some<Uint<8>>(value) : none<Uint<8>>())
+    : right<Maybe<Uint<8>>, Bytes<4>>(memo);
+}

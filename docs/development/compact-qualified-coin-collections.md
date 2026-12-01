@@ -205,6 +205,27 @@ reduced six-parent Compact probe reached its 180-second timeout with no
 artifacts or compiler diagnostic. The six-parent runtime comparison remains
 open. [Compact probe result](https://github.com/awjreynolds/noctium/issues/716)
 
+The retained five-parent case initializes two Bytes32 owner paths, books one
+coin in each call, and inserts then overwrites an independent key at index `0`.
+Pinned Compact 0.36.1 / Runtime 0.21.0 and fresh Noctium ZKIR 3.2.1 / Impact
+checks agree on the selected qualified coin and unchanged sibling. Missing
+paths, missing bookings, and wrong contract-recipient bookings reject. The
+Compact source SHA-256 is
+`a4590c4871e9a3e3b0cb97ec3174a0a0f99810bf2a664d9eb44ea97551f2443c`;
+the generated Compact `store.zkir` SHA-256 is
+`830794c7c4f322182722c2ef7b3ba23b78df38020777ea5a887360df48d559c6`.
+The Lean source SHA-256 is
+`e06c0e3620aa3efeef4e14084a7868d62886e7302ebc8f69fccf06c31e5279b9`;
+the emitted `store.impact.json` and `store.zkir` SHA-256 values are
+`a848a83035ccb8ddc5cb7b67d09eab422d21e991022da81e1bdf7f1c3a04d9a3`
+and `3265abb444f01d603973ec2646ae4ab39f544303ca884fff49496e00dbf82bb0`.
+The bounded runner removes its generated output after the check. The six-parent
+Compact runtime comparison still stops at the pinned 180-second timeout.
+[Five-parent Compact fixture](../../tests/compact/FiveParentBookedCoinMap.compact) ·
+[Runner](../../tests/compact/five-parent-booked-coin-map.mjs) ·
+[Lean fixture](../../tests/FiveParentBookedCoinMap.lean) ·
+[Native checker](../../runtime/tests/five_parent_booked_coin_map.rs)
+
 The query-context checks cover overwrite and missing owners. The funded
 fixture below exercises independent-key insertion and overwrite on Ledger 9.
 

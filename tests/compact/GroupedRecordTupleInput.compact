@@ -1,0 +1,11 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+struct Packet {
+  enabled: Boolean;
+  values: Vector<2, Uint<8>>;
+}
+
+export circuit compare(pair: [Packet, Uint<8>]): [Packet, [Packet, Uint<8>]] {
+  return [default<Packet>, pair];
+}

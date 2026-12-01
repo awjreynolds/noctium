@@ -1,0 +1,33 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export struct FixedBytesRecord {
+  payload: Bytes<40>;
+  marker: Field;
+}
+
+export struct NestedRecord {
+  nested: FixedBytesRecord;
+  count: Uint<64>;
+}
+
+export sealed ledger record: NestedRecord;
+export ledger neighbor: Field;
+
+constructor(payload: Bytes<40>, marker: Field, count: Uint<64>) {
+  record = disclose(NestedRecord {
+    nested: FixedBytesRecord {
+      payload: disclose(payload),
+      marker: disclose(marker),
+    },
+    count: disclose(count),
+  });
+}
+
+export circuit inspect(): [Bytes<40>, Field, Uint<64>] {
+  return [record.nested.payload, record.nested.marker, record.count];
+}
+
+export circuit touch(): [] {
+  neighbor = 37 as Field;
+}

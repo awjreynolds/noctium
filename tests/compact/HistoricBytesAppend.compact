@@ -1,0 +1,20 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger claims: HistoricMerkleTree<2, Bytes<4>>;
+
+export circuit appendTyped(leaf: Bytes<4>): [] {
+  claims.insert(disclose(leaf));
+}
+
+export circuit appendHash(hash: Bytes<32>): [] {
+  claims.insertHash(disclose(hash));
+}
+
+export circuit fullness(): Boolean {
+  return claims.isFull();
+}
+
+export circuit inspect(digest: MerkleTreeDigest): Boolean {
+  return claims.checkRoot(disclose(digest));
+}

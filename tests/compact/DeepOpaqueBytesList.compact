@@ -1,0 +1,29 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger payloads: Map<Bytes<32>, Map<Bytes<32>, List<Opaque<"Uint8Array">>>>;
+
+export circuit clear(owner: Bytes<32>, group: Bytes<32>): [] {
+  const ownerKey = disclose(owner);
+  const groupKey = disclose(group);
+  if (!payloads.member(ownerKey)) {
+    payloads.insertDefault(ownerKey);
+  }
+  if (!payloads.lookup(ownerKey).member(groupKey)) {
+    payloads.lookup(ownerKey).insertDefault(groupKey);
+  } else {
+    payloads.lookup(ownerKey).lookup(groupKey).resetToDefault();
+  }
+}
+
+export circuit push(owner: Bytes<32>, group: Bytes<32>, bytes: Opaque<"Uint8Array">): [] {
+  payloads.lookup(disclose(owner)).lookup(disclose(group)).pushFront(disclose(bytes));
+}
+
+export circuit inspect(owner: Bytes<32>, group: Bytes<32>): Maybe<Opaque<"Uint8Array">> {
+  return payloads.lookup(disclose(owner)).lookup(disclose(group)).head();
+}
+
+export circuit pop(owner: Bytes<32>, group: Bytes<32>): [] {
+  payloads.lookup(disclose(owner)).lookup(disclose(group)).popFront();
+}

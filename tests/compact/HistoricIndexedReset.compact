@@ -1,0 +1,35 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger archives: Map<Bytes<32>, HistoricMerkleTree<2, Boolean>>;
+
+export circuit setup(owner: Bytes<32>): [] {
+  const key = disclose(owner);
+  archives.insertDefault(key);
+  archives.lookup(key).resetToDefault();
+}
+
+export circuit seedSibling(owner: Bytes<32>): [] {
+  archives.lookup(disclose(owner)).insert(true);
+}
+
+export circuit sparseHash(owner: Bytes<32>, position: Uint<64>, hash: Bytes<32>): [] {
+  archives.lookup(disclose(owner)).insertHashIndex(disclose(hash), disclose(position));
+}
+
+export circuit overwrite(owner: Bytes<32>, position: Uint<64>, leaf: Boolean): [] {
+  archives.lookup(disclose(owner)).insertIndex(disclose(leaf), disclose(position));
+}
+
+export circuit defaultIndex(owner: Bytes<32>, position: Uint<64>): [] {
+  archives.lookup(disclose(owner)).insertIndexDefault(disclose(position));
+}
+
+export circuit fullReset(owner: Bytes<32>): [] {
+  archives.lookup(disclose(owner)).resetToDefault();
+}
+
+export circuit inspect(owner: Bytes<32>, digest: MerkleTreeDigest): [Boolean, Boolean] {
+  return [archives.lookup(disclose(owner)).checkRoot(disclose(digest)),
+    archives.lookup(disclose(owner)).isFull()];
+}

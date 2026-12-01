@@ -1,0 +1,38 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+struct Inner {
+  amount: Field;
+  fromLeft: Boolean;
+}
+
+struct Outer {
+  nested: Inner;
+  marker: Uint<8>;
+}
+
+witness markLeft(): Field;
+witness markRight(): Field;
+
+circuit left(firstAllowed: Boolean): Outer {
+  const checked = assert(firstAllowed, "left record denied");
+  const amount = markLeft();
+  return Outer {
+    nested: Inner { amount: amount, fromLeft: true },
+    marker: 1 as Uint<8>,
+  };
+}
+
+circuit right(secondAllowed: Boolean): Outer {
+  const checked = assert(secondAllowed, "right record denied");
+  const amount = markRight();
+  return Outer {
+    nested: Inner { amount: amount, fromLeft: false },
+    marker: 2 as Uint<8>,
+  };
+}
+
+export circuit compare(choice: Boolean, firstAllowed: Boolean, secondAllowed: Boolean): Field {
+  const selected = choice ? left(firstAllowed) : right(secondAllowed);
+  return disclose(selected.nested.amount);
+}

@@ -1,0 +1,29 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger coins: Map<Bytes<32>, Map<Bytes<32>, Map<Bytes<32>, Map<Bytes<32>, Map<Bytes<32>, Map<Bytes<32>, QualifiedShieldedCoinInfo>>>>>>;
+
+export circuit setup(owner: Bytes<32>, group: Bytes<32>): [] {
+  const o = disclose(owner);
+  const g = disclose(group);
+  if (!coins.member(o)) { coins.insertDefault(o); }
+  if (!coins.lookup(o).member(g)) { coins.lookup(o).insertDefault(g); }
+  if (!coins.lookup(o).lookup(g).member(g)) { coins.lookup(o).lookup(g).insertDefault(g); }
+  if (!coins.lookup(o).lookup(g).lookup(g).member(g)) {
+    coins.lookup(o).lookup(g).lookup(g).insertDefault(g);
+  }
+  if (!coins.lookup(o).lookup(g).lookup(g).lookup(g).member(g)) {
+    coins.lookup(o).lookup(g).lookup(g).lookup(g).insertDefault(g);
+  }
+}
+
+export circuit store(owner: Bytes<32>, group: Bytes<32>, key: Bytes<32>,
+                     coin: ShieldedCoinInfo, book: Boolean,
+                     recipient: Bytes<32>): [] {
+  if (disclose(book)) { receiveShielded(disclose(coin)); }
+  coins.lookup(disclose(owner)).lookup(disclose(group)).lookup(disclose(group))
+    .lookup(disclose(group)).lookup(disclose(group)).insertCoin(
+      disclose(key), disclose(coin),
+      right<ZswapCoinPublicKey, ContractAddress>(
+        ContractAddress{bytes: disclose(recipient)}));
+}

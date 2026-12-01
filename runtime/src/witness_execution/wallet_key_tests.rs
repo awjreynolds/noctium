@@ -147,6 +147,8 @@ fn wallet_execution(
 #[test]
 #[ignore = "requires fresh 3.2.1 artifacts via NOCTIUM_WALLET_KEY_ARTIFACTS"]
 fn named_wallet_key_witness_returns_nominal_bytes_and_rejects_wrong_shapes() {
+    use transient_crypto::curve::Fr;
+
     let artifacts = std::path::PathBuf::from(
         std::env::var_os("NOCTIUM_WALLET_KEY_ARTIFACTS")
             .expect("set NOCTIUM_WALLET_KEY_ARTIFACTS to the emitted artifacts directory"),
@@ -158,46 +160,67 @@ fn named_wallet_key_witness_returns_nominal_bytes_and_rejects_wrong_shapes() {
     let circuit_bytes = read("zkir");
     let binding = read("witness.json");
     let control = read("witness.control.json");
-    let attempt_id = "b".repeat(64);
-    let key = std::array::from_fn(|index| index as u8 + 1);
     let zero = [0; 32];
     let plan: Plan = serde_json::from_str(&impact).unwrap();
     let initial = state(&plan, &zero);
-    let expected = state(&plan, &key);
-    let (mut execution, plan, circuit) = wallet_execution(
-        &impact,
-        &circuit_bytes,
-        &control,
-        &binding,
-        host_context(&attempt_id),
-    );
-
-    let request = execution.advance().unwrap();
-    assert_eq!(request["status"], "need_host");
-    assert_eq!(request["request"]["name"], PROVIDER_NAME);
-    assert_eq!(request["request"]["operation"], OPERATION);
-    assert_eq!(request["request"]["capability"], CAPABILITY);
-    assert_eq!(request["request"]["schema"], RESULT_SCHEMA);
-    assert_eq!(execution.private_request().unwrap()["arguments"], json!({}));
-
-    let malformed = public_key_value("Noctium.Midnight.ZswapCoinPublicKey", &key[..31]);
-    assert!(execution
-        .resume_typed(reply(&request, &attempt_id, malformed))
-        .is_err());
-    let wrong_identity = public_key_value("Noctium.Midnight.OtherPublicKey", &key);
-    assert!(execution
-        .resume_typed(reply(&request, &attempt_id, wrong_identity))
-        .is_err());
-
-    let wallet_key = public_key_value("Noctium.Midnight.ZswapCoinPublicKey", &key);
-    execution
-        .resume_typed(reply(&request, &attempt_id, wallet_key))
-        .expect("the exact nominal Bytes32 provider result is accepted");
-    assert_eq!(execution.advance().unwrap()["status"], "completed");
-
-    let session = execution.session.as_mut().unwrap();
     let relation: Json = serde_json::from_slice(&circuit_bytes).unwrap();
-    let inputs = complete_native_inputs(session, &relation);
-    let native = advance_native(&plan, &circuit, &initial, &inputs);
-    assert_eq!(native.after.state, expected);
+    let keys: [[u8; 32]; 2] = [
+        std::array::from_fn(|index| index as u8 + 1),
+        std::array::from_fn(|index| 255 - index as u8),
+    ];
+    assert_ne!(keys[0][0], keys[1][0]);
+    assert_ne!(keys[0][31], keys[1][31]);
+    let mut first_private = Vec::new();
+    for (index, key) in keys.iter().enumerate() {
+        let attempt_id = if index == 0 { "b" } else { "c" }.repeat(64);
+        let expected = state(&plan, key);
+        let (mut execution, plan, circuit) = wallet_execution(
+            &impact,
+            &circuit_bytes,
+            &control,
+            &binding,
+            host_context(&attempt_id),
+        );
+        let request = execution.advance().unwrap();
+        assert_eq!(request["status"], "need_host");
+        assert_eq!(request["request"]["name"], PROVIDER_NAME);
+        assert_eq!(request["request"]["operation"], OPERATION);
+        assert_eq!(request["request"]["capability"], CAPABILITY);
+        assert_eq!(request["request"]["schema"], RESULT_SCHEMA);
+        assert_eq!(execution.private_request().unwrap()["arguments"], json!({}));
+
+        assert!(execution
+            .resume_typed(reply(&request, &attempt_id, Json::Null))
+            .is_err());
+        let malformed = public_key_value("Noctium.Midnight.ZswapCoinPublicKey", &key[..31]);
+        assert!(execution
+            .resume_typed(reply(&request, &attempt_id, malformed))
+            .is_err());
+        let wrong_identity = public_key_value("Noctium.Midnight.OtherPublicKey", key);
+        assert!(execution
+            .resume_typed(reply(&request, &attempt_id, wrong_identity))
+            .is_err());
+
+        let wallet_key = public_key_value("Noctium.Midnight.ZswapCoinPublicKey", key);
+        execution
+            .resume_typed(reply(&request, &attempt_id, wallet_key))
+            .expect("the exact nominal Bytes32 provider result is accepted");
+        assert_eq!(execution.advance().unwrap()["status"], "completed");
+
+        let session = execution.session.as_mut().unwrap();
+        let inputs = complete_native_inputs(session, &relation);
+        let mut native = advance_native(&plan, &circuit, &initial, &inputs);
+        assert_eq!(native.after.state, expected);
+        assert_eq!(native.preimage.private_transcript.len(), key.len());
+        for (field, byte) in native.preimage.private_transcript.iter().zip(key) {
+            assert_eq!(*field, Fr::from(*byte as u64));
+        }
+        if index == 0 {
+            first_private = native.preimage.private_transcript.clone();
+        } else {
+            assert_ne!(native.preimage.private_transcript, first_private);
+            native.preimage.private_transcript = first_private.clone();
+            assert!(crate::check(&native, &circuit).is_err());
+        }
+    }
 }
