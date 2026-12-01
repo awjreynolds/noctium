@@ -2208,7 +2208,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.balance",
       "noctiumStatus": "subset",
-      "notes": "Tagged UInt128 starting-balance read for either token namespace. A missing token reads zero.",
+      "notes": "Tagged UInt128 starting-balance read for either token namespace. A missing token reads zero. A prepared exact read of 17 rejects at the native query boundary after a separate mint changes the unshielded balance to 18. A fresh exact read of 18 finalized on Ledger 9.1.0.1. The seeded Compact and native checks distinguished both namespaces using identical color bytes.",
       "source": [
         "adt"
       ],
@@ -2221,7 +2221,11 @@
         "tests/NativeTokenBalance.lean",
         "tests/compact/token-balance.mjs",
         "runtime/tests/native_token_balance.rs",
-        "docs/development/native-token-balance-localnet-receipt.json"
+        "docs/development/native-token-balance-localnet-receipt.json",
+        "tests/NativeTokenBalanceTransition.lean",
+        "runtime/tests/native_token_balance_transition.rs",
+        "runtime/src/localnet/balance_transition_test.rs",
+        "docs/development/native-token-balance-transition-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },
@@ -2230,7 +2234,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.balanceGreaterThan",
       "noctiumStatus": "subset",
-      "notes": "Tagged strict greater-than predicate. Active comparisons follow the pinned VM's UInt64 operand boundary.",
+      "notes": "Tagged strict greater-than predicate. Active comparisons follow the pinned VM's UInt64 operand boundary. A prepared shielded balance above 20 stays valid after 23 changes to 24, then rejects when the value becomes 20 at the native query boundary.",
       "source": [
         "adt"
       ],
@@ -2243,7 +2247,11 @@
         "tests/NativeTokenBalance.lean",
         "tests/compact/token-balance.mjs",
         "runtime/tests/native_token_balance.rs",
-        "docs/development/native-token-balance-localnet-receipt.json"
+        "docs/development/native-token-balance-localnet-receipt.json",
+        "tests/NativeTokenBalanceTransition.lean",
+        "runtime/tests/native_token_balance_transition.rs",
+        "runtime/src/localnet/balance_transition_test.rs",
+        "docs/development/native-token-balance-transition-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },
@@ -2252,7 +2260,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.balanceLessThan",
       "noctiumStatus": "subset",
-      "notes": "Tagged strict less-than predicate. Active comparisons follow the pinned VM's UInt64 operand boundary.",
+      "notes": "Tagged strict less-than predicate. Active comparisons follow the pinned VM's UInt64 operand boundary. A prepared 17 below 20 predicate stays valid after a separate mint changes the balance to 18. A prepared 17 below 18 predicate rejects when the balance reaches 18. Rejection checks left the ledger state untouched.",
       "source": [
         "adt"
       ],
@@ -2265,7 +2273,11 @@
         "tests/NativeTokenBalance.lean",
         "tests/compact/token-balance.mjs",
         "runtime/tests/native_token_balance.rs",
-        "docs/development/native-token-balance-localnet-receipt.json"
+        "docs/development/native-token-balance-localnet-receipt.json",
+        "tests/NativeTokenBalanceTransition.lean",
+        "runtime/tests/native_token_balance_transition.rs",
+        "runtime/src/localnet/balance_transition_test.rs",
+        "docs/development/native-token-balance-transition-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },
