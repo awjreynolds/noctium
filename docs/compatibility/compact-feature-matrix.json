@@ -4419,7 +4419,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.checkRoot",
       "noctiumStatus": "subset",
-      "notes": "Root-level membership sees roots retained by earlier writes, including writes in the same call. Private expected roots require disclosure.",
+      "notes": "Root-level membership sees roots retained by earlier writes, including writes in the same call. Private expected roots require disclosure. A guarded standalone read of a selected nested Field tree matches retained older and current roots, then rejects the older root after history clear. Disabled and absent-path controls leave state bytes unchanged, and the native checker rejects a substituted read result.",
       "source": [
         "adt"
       ],
@@ -4432,7 +4432,11 @@
         "tests/HistoricMerkle.lean",
         "runtime/tests/merkle_history.rs",
         "tests/compact/historic-merkle.mjs",
-        "docs/development/historic-merkle-localnet-receipt.json"
+        "docs/development/historic-merkle-localnet-receipt.json",
+        "tests/GuardedNestedHistory.lean",
+        "tests/compact/GuardedNestedHistory.compact",
+        "tests/compact/guarded-nested-history.mjs",
+        "runtime/tests/guarded_nested_history.rs"
       ],
       "equivalence": "unverified"
     },
@@ -4595,7 +4599,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.resetHistory",
       "noctiumStatus": "subset",
-      "notes": "Root-level resetHistory keeps the current root and append cursor. The guarded read observes the reset when active.",
+      "notes": "Root-level resetHistory keeps the current root and append cursor. The guarded read observes the reset when active. A guarded clear of one nested Field tree removes older roots while retaining its current root and cursor, and leaves sibling history unchanged. Disabled clear on present and absent paths preserves exact state bytes; active clear on an absent path rejects.",
       "source": [
         "adt"
       ],
@@ -4607,7 +4611,11 @@
       "observedEvidence": [
         "tests/HistoricMerkle.lean",
         "runtime/tests/merkle_history.rs",
-        "tests/compact/historic-merkle.mjs"
+        "tests/compact/historic-merkle.mjs",
+        "tests/GuardedNestedHistory.lean",
+        "tests/compact/GuardedNestedHistory.compact",
+        "tests/compact/guarded-nested-history.mjs",
+        "runtime/tests/guarded_nested_history.rs"
       ],
       "equivalence": "unverified"
     },
