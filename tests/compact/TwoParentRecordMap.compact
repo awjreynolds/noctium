@@ -1,0 +1,53 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export struct MemoKey {
+  active: Boolean;
+  amount: Uint<16>;
+}
+
+export struct Receipt {
+  accepted: Boolean;
+  code: Uint<16>;
+}
+
+export ledger memos: Map<Bytes<32>, Map<Bytes<32>, Map<MemoKey, Receipt>>>;
+
+export circuit setup(owner: Bytes<32>, group: Bytes<32>): [] {
+  const o = disclose(owner);
+  const g = disclose(group);
+  if (!memos.member(o)) { memos.insertDefault(o); }
+  memos.lookup(o).insertDefault(g);
+}
+
+export circuit defaultMemo(owner: Bytes<32>, group: Bytes<32>,
+                           active: Boolean, amount: Uint<16>,
+                           enabled: Boolean): [Boolean, Boolean] {
+  const key = MemoKey{active: disclose(active), amount: disclose(amount)};
+  const before = memos.lookup(disclose(owner)).lookup(disclose(group)).member(key);
+  if (disclose(enabled)) {
+    memos.lookup(disclose(owner)).lookup(disclose(group)).insertDefault(key);
+  }
+  return [before, memos.lookup(disclose(owner)).lookup(disclose(group)).member(key)];
+}
+
+export circuit upsert(owner: Bytes<32>, group: Bytes<32>,
+                     active: Boolean, amount: Uint<16>,
+                     accepted: Boolean, code: Uint<16>,
+                     enabled: Boolean): [Boolean, Boolean] {
+  const key = MemoKey{active: disclose(active), amount: disclose(amount)};
+  const before = memos.lookup(disclose(owner)).lookup(disclose(group)).member(key);
+  if (disclose(enabled)) {
+    memos.lookup(disclose(owner)).lookup(disclose(group)).insert(key,
+      Receipt{accepted: disclose(accepted), code: disclose(code)});
+  }
+  return [before, memos.lookup(disclose(owner)).lookup(disclose(group)).member(key)];
+}
+
+export circuit inspect(owner: Bytes<32>, group: Bytes<32>,
+                       active: Boolean, amount: Uint<16>): [Boolean, Boolean, Uint<16>] {
+  const key = MemoKey{active: disclose(active), amount: disclose(amount)};
+  const value = memos.lookup(disclose(owner)).lookup(disclose(group)).lookup(key);
+  return [memos.lookup(disclose(owner)).lookup(disclose(group)).member(key),
+    value.accepted, value.code];
+}

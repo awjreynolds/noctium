@@ -1,0 +1,22 @@
+pragma language_version >= 0.28;
+import CompactStandardLibrary;
+
+witness observe(left: Field, right: Field): Field;
+
+circuit observeAs<T>(left: Field, right: Field): T {
+  return observe(left, right) as T;
+}
+
+export circuit compare(small: Uint<8>, wide: Uint<16>): [Uint<8>, Uint<16>] {
+  const first = (() => {
+    const observed = observeAs<Uint<8>>(small as Field, wide as Field);
+    assert(observed == small, "first observation must match small");
+    return disclose(observed);
+  })();
+  const second = (() => {
+    const observed = observeAs<Uint<16>>(wide as Field, small as Field);
+    assert(observed == wide, "second observation must match wide");
+    return disclose(observed);
+  })();
+  return [first, second];
+}

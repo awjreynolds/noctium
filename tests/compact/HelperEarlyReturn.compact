@@ -1,0 +1,13 @@
+pragma language_version 0.28;
+
+circuit choose(early: Boolean, amount: Field): Field {
+  if (early) {
+    return 17 as Field;
+  }
+  assert(amount == (7 as Field), "continuation requires seven");
+  return amount;
+}
+
+export pure circuit evaluate(early: Boolean, amount: Field): Field {
+  return choose(early, amount);
+}

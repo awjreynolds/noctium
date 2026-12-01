@@ -1,0 +1,13 @@
+pragma language_version 0.28;
+
+circuit first(value: Field): Field {
+  return second(value);
+}
+
+circuit second(value: Field): Field {
+  return value + 1;
+}
+
+export pure circuit run(value: Field): Field {
+  return first(value);
+}

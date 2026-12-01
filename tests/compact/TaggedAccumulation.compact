@@ -1,0 +1,24 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit inputsOnly(color: Bytes<32>, amount: Uint<128>, second: Uint<128>, other: Uint<128>,
+                          isUnshielded: Boolean, addSecond: Boolean, addOther: Boolean): [] {
+  const selected = isUnshielded
+    ? left<Bytes<32>, Bytes<32>>(color) : right<Bytes<32>, Bytes<32>>(color);
+  const opposite = isUnshielded
+    ? right<Bytes<32>, Bytes<32>>(color) : left<Bytes<32>, Bytes<32>>(color);
+  kernel.incUnshieldedInputs(disclose(selected), disclose(amount));
+  if (disclose(addSecond)) kernel.incUnshieldedInputs(disclose(selected), disclose(second));
+  if (disclose(addOther)) kernel.incUnshieldedInputs(disclose(opposite), disclose(other));
+}
+
+export circuit outputsOnly(color: Bytes<32>, amount: Uint<128>, second: Uint<128>, other: Uint<128>,
+                           isUnshielded: Boolean, addSecond: Boolean, addOther: Boolean): [] {
+  const selected = isUnshielded
+    ? left<Bytes<32>, Bytes<32>>(color) : right<Bytes<32>, Bytes<32>>(color);
+  const opposite = isUnshielded
+    ? right<Bytes<32>, Bytes<32>>(color) : left<Bytes<32>, Bytes<32>>(color);
+  kernel.incUnshieldedOutputs(disclose(selected), disclose(amount));
+  if (disclose(addSecond)) kernel.incUnshieldedOutputs(disclose(selected), disclose(second));
+  if (disclose(addOther)) kernel.incUnshieldedOutputs(disclose(opposite), disclose(other));
+}

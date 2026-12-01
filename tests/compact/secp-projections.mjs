@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
+const boundary = process.argv[4] === '--boundary';
 assert.ok(compactc && runtimePath,
   'usage: node tests/compact/secp-projections.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
 assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }), /^0\.36\.1 \(7fa3a117c/);
@@ -33,10 +34,12 @@ try {
   await mkdir(dirname(runtimeLink), { recursive: true });
   await symlink(runtimeDirectory, runtimeLink, 'dir');
   const { pureCircuits } = await import(pathToFileURL(join(generated, 'contract/index.js')));
-  const kPoint = runtime.secp256k1MulGenerator(1n);
-  const rPoint = runtime.secp256r1MulGenerator(1n);
-  const kScalar = 5n;
-  const rScalar = 7n;
+  const kOrder = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+  const rOrder = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+  const kPoint = runtime.secp256k1MulGenerator(boundary ? 2n : 1n);
+  const rPoint = runtime.secp256r1MulGenerator(boundary ? rOrder - 2n : 1n);
+  const kScalar = boundary ? kOrder - 1n : 5n;
+  const rScalar = boundary ? rOrder - 1n : 7n;
   const kIdentity = runtime.secp256k1MulGenerator(0n);
   const rIdentity = runtime.secp256r1MulGenerator(0n);
   assert.throws(
@@ -59,6 +62,18 @@ try {
   }
   const values = pureCircuits.inspect(kPoint, kScalar, rPoint, rScalar);
   assert.deepEqual(values, [kPoint, kScalar, kPoint.x, kPoint.y, rPoint, rScalar, rPoint.x, rPoint.y]);
+  if (boundary) {
+    assert.equal(kPoint.identity, false);
+    assert.equal(rPoint.identity, false);
+    const rPositive = runtime.secp256r1MulGenerator(2n);
+    assert.equal(rPoint.x, rPositive.x);
+    assert.notEqual(rPoint.y, rPositive.y);
+    assert.notEqual(rPoint.y & 1n, rPositive.y & 1n);
+    assert.throws(() => pureCircuits.inspect(kPoint, kOrder, rPoint, rScalar),
+      /expected value of type Secp256k1Scalar/);
+    assert.throws(() => pureCircuits.inspect(kPoint, kScalar, rPoint, rOrder),
+      /expected value of type Secp256r1Scalar/);
+  }
 
   const inputs = {};
   const outputs = {};

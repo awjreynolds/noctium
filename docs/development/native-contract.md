@@ -169,6 +169,14 @@ The [Lean example](../../tests/NativeSet.lean) and
 members under a Native/Field parent key.
 [Midnight Set reference](https://docs.midnight.network/compact/reference/ledger-adt#setvalue_type)
 
+For a Bool/UInt16 record member under a Bytes32 owner, the paired
+[Lean fixture](../../tests/GuardedNestedRecordSetMember.lean),
+[Compact oracle](../../tests/compact/guarded-nested-record-set-member.mjs), and
+[native checker](../../runtime/tests/guarded_nested_record_set_member.rs)
+compare present and absent records across two owners. An inactive query of a
+missing owner returns false without changing state. The active query rejects
+the missing path, and the native relation rejects a flipped public result.
+
 The native VM and ZKIR checker replayed the Compact transitions with fresh
 Lean artifacts. The read-only `isEmpty` case produced the same public
 transcript for two different nonempty cardinalities. The Rust SDK
@@ -469,6 +477,19 @@ The [localnet receipt](native-token-balance-localnet-receipt.json) records a
 finalized ordinary call for an absent unshielded token. The call wrote zero
 over the previous recorded value of 17. Shielded and nonzero cases use
 simulated starting balances with the pinned native checker.
+
+The [balance-transition fixture](../../tests/NativeTokenBalanceTransition.lean)
+prepares an exact read and two strict less-than comparisons at an unshielded
+balance of 17. A separate composed mint and receive call changes the balance to
+18. The native query accepts the prepared below-20 comparison because its
+result stays true. It rejects the stale exact read and the below-18 comparison
+whose result flips. The rejection checks leave the recipient state untouched.
+A fresh exact read of 18 finalizes on the development ledger. The
+[Compact comparator](../../tests/compact/token-balance.mjs),
+[native checker](../../runtime/tests/native_token_balance_transition.rs), and
+[funded receipt](native-token-balance-transition-localnet-receipt.json) record
+the matching values and transaction identifiers.
+
 ## Compare the block time
 
 `blockTimeBefore(deadline) as before` and `blockTimeAfter(deadline) as after`
@@ -536,6 +557,19 @@ the source records receipt effects. The finalized state contains 17
 unshielded-tag units and 23 shielded-tag units of the same color. The native
 assembler predicted both balances. The finalized bytes matched the SDK's
 ledger replay byte for byte.
+
+The [accumulation fixture](../../tests/NativeTaggedAccumulation.lean) runs
+input-only and output-only entries. Each adds 17 and 5 under one token tag,
+then 3 under the opposite tag with identical color bytes. It checks that the
+other effect side stays empty. The
+[Compact comparator](../../tests/compact/tagged-accumulation.mjs) and
+[native K9 proof test](../../runtime/tests/native_tagged_accumulation.rs) cover
+zero, inactive second addition, one UInt128 value, and an active addition
+past the UInt64 sum limit. The funded settlement adds output values 3 and 4
+for the unshielded tag, and 2 and 5 for the shielded tag. The balanced offer
+finalizes. A wrong 31-unit input proves but fails transaction funding before
+submission, with the contract state unchanged.
+[Finalized receipt](native-tagged-accumulation-localnet-receipt.json)
 
 To send unshielded tokens, record the output and the recipient's spend claim.
 Use `readSelf` to get the ledger-provided contract address. Credit the input

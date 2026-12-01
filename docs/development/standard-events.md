@@ -69,6 +69,31 @@ The same full-width payload digests passed with each layout. [Public byte inputs
 
 The funded isolated localnet accepted the catalog deployment and proved call. The checked helper also finalized on Ledger 9.1.0.1. Replay of the exact accepted transaction checked the ordered version 1 logs and their payload bytes. The active call at height 64918 emitted `Paused`, `ShieldedSpend` with the 32-byte nullifier, and `Unpaused`. The inactive call at height 64921 emitted `Paused` and `Unpaused`. The pinned Compact and fresh Noctium checks reject 31- and 33-byte nullifiers. Fresh `logHelperSpend` output matches the archived ZKIR and Impact plan hashes. [Finalized helper receipts](../../tests/standard-helper-event-localnet-evidence.json)
 
+The offline consumer replay reads those retained finalized identities, a raw log delivery fixture derived from the funded test's `1..32` nullifier, and freshly compiled `logHelperSpend` artifacts. It checks the source, Impact plan and ZKIR digests against the receipt, then checks each delivered transaction ID, block hash, height, event tag, order, width and full payload digest. Its five mutation checks reject a substituted nullifier byte, wrong transaction ID, wrong block hash, wrong height and reordered logs. The original funded test established the finalized log bytes. This replay checks a consumer of that pinned receipt; external indexer delivery still needs its own qualification.
+
+```sh
+LEAN_PATH="$PWD/.lake/build/lib/lean" .lake/build/bin/noctium compile \
+  examples/StandardEvents.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --output build/experiments/standard-helper-replay
+python3 scripts/check-standard-helper-event-delivery.py \
+  --artifacts build/experiments/standard-helper-replay
+node tests/compact/standard-helper-events.mjs "$COMPACTC" "$COMPACT_RUNTIME"
+```
+
+[Delivery fixture](../../tests/standard-helper-event-delivery.json) · [Replay check](../../scripts/check-standard-helper-event-delivery.py) · [Compact helper oracle](../../tests/compact/standard-helper-events.mjs)
+
+The pinned v4.4.101 development indexer also delivered a fresh `logHelperSpend` deployment and both calls on the current loopback chain. Deployment finalized at height 58611. The active call finalized at height 58614 with `Paused`, `ShieldedSpend` and `Unpaused`; the inactive call finalized at height 58617 with `Paused` and `Unpaused`. The consumer filters by the exact contract address, transaction hash and block height, then checks the returned block hash against node RPC. It compares each raw record, ordered type, version and nullifier with the fresh native receipt and the pinned Compact helper reference. Wrong address, transaction and block filters return no events. Changed typed and raw nullifier bytes, and a mismatched receipt block, fail the consumer check. This qualifies indexer delivery for the guarded helper on the pinned development stack.
+
+Run the consumer while the retained development chain is available:
+
+```sh
+node scripts/localnet/check-standard-helper-events-indexer.mjs \
+  tests/standard-helper-event-indexer-evidence.json
+```
+
+The [indexer evidence](../../tests/standard-helper-event-indexer-evidence.json) retains the five raw records, exact receipt identifiers, Compact and compiler source hashes, bundle manifest digests, and the pinned indexer image. The funded test `localnet::tests::standard_event_helper_finalizes_logs` produced the fresh receipt from three verified `StandardEvents.Token` bundles. The helper circuit and Impact plan hashes remained equal to the earlier archived receipt. If the development chain is reset, regenerate the bundles, rerun the funded test, and capture a new indexer fixture from its finalized receipts.
+
 | Localnet action | Block | Transaction ID |
 | --- | ---: | --- |
 | Deploy | 30934 | `8fb8b254d3a39fac4d5b09a07a980d9015a872ecc8a05d8faf17f15d2ab1c729` |
