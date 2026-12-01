@@ -1,0 +1,41 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger pot: Map<Bytes<32>, QualifiedShieldedCoinInfo>;
+
+export circuit seed(coin: ShieldedCoinInfo): [] {
+  receiveShielded(disclose(coin));
+  pot.insertCoin(
+    disclose(coin.nonce),
+    disclose(coin),
+    right<ZswapCoinPublicKey, ContractAddress>(kernel.self())
+  );
+}
+
+export circuit sendSelf(nonce: Bytes<32>, amount: Uint<128>): ShieldedSendResult {
+  return sendShielded(
+    pot.lookup(disclose(nonce)),
+    right<ZswapCoinPublicKey, ContractAddress>(kernel.self()),
+    disclose(amount)
+  );
+}
+
+export circuit sendOther(
+  nonce: Bytes<32>, recipient: ContractAddress, amount: Uint<128>
+): ShieldedSendResult {
+  return sendShielded(
+    pot.lookup(disclose(nonce)),
+    right<ZswapCoinPublicKey, ContractAddress>(disclose(recipient)),
+    disclose(amount)
+  );
+}
+
+export circuit sendWallet(
+  nonce: Bytes<32>, recipient: ZswapCoinPublicKey, amount: Uint<128>
+): ShieldedSendResult {
+  return sendShielded(
+    pot.lookup(disclose(nonce)),
+    left<ZswapCoinPublicKey, ContractAddress>(disclose(recipient)),
+    disclose(amount)
+  );
+}

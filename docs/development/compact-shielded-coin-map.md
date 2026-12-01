@@ -208,6 +208,60 @@ NOCTIUM_PARTIAL_SPEND_SPEND_MANIFEST_SHA256=YOUR_SPEND_MANIFEST_SHA256 \
   funded_shielded_map_partial_spend_localnet -- --ignored --nocapture
 ```
 
+## Shielded send return value
+
+The [return-value fixture](../../tests/compact/ShieldedSendResult.compact) starts
+with one qualified five-unit coin and returns the entire
+`ShieldedSendResult` for self, another contract and a wallet. The pinned
+Compact 0.36.1 / Runtime 0.21.0 runner records all nine accepted
+recipient/amount pairs in a [consumed oracle](../../tests/fixtures/shielded-send-result/compact-0.36.1.json).
+Amounts zero and two return present change of five and three units. A
+full five-unit send returns `is_some: false` with a zero coin payload.
+All three six-unit requests fail on subtraction before producing a claim
+or output. Self sends claim both the sent coin and any change as receives.
+Other-contract and wallet sends claim only the change as a receive.
+
+The native coin types reproduce the exact sent and change nonces, nullifier,
+recipient-specific commitments and receive claims for all nine cases.
+The existing [Noctium return codec](../../tests/ShieldedSendResult.lean) then
+round-trips each oracle result as a 161-byte `change`-then-`sent` frame.
+Its selected ZKIR 3.2.1 relation checks all nine values and verifies
+fresh native proofs for the three distinct self return values at amounts
+zero, two and five. A malformed Maybe tag fails the typed input boundary.
+The original two-unit proof fails against a return commitment with an
+altered sent or change value. The native `sendShieldedFromMap` operation
+still supports a positive partial send to a wallet with positive contract
+change. Its funded two-plus-three result is recorded above. The return
+codec proof checks the returned value, and does not prove a self-directed
+send effect. Self and other-contract source send parity stays unverified.
+
+The Compact source SHA-256 is
+`a70a2f1ca2206cfb77163d9c99c6b14774b4abc2bd320a2a1eca426c65d14d9e`.
+The retained oracle SHA-256 is
+`839acc6b69eef69b88188aa9662e9097ad5579234194e8f3b53c9548df3aed24`.
+The compiled Noctium source is based on `tests/ShieldedSendResult.lean`
+SHA-256 `054572e6edef0b06f29864fb57619795ad4c8a9c8c60233f21c195225e5083cc`.
+At canonical main `6cde142bf6fabe69c5f7921464ce251b24404f0e`, the selected
+Impact plan and ZKIR relation SHA-256 values are
+`0a8fd982c8cce011e2b4c02a19d8dd4a86d414b204b3f60c953c937950998cd2`
+and `df7c34633291503a935213e3fb80cd181f4845c4140aa61a428b92612e364466`.
+The official k12 SRS SHA-256 is
+`ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8`.
+
+```sh
+node tests/compact/shielded-send-result.mjs \
+  /path/to/compactc-0.36.1 /path/to/compact-runtime-0.21.0
+LEAN_PATH="$PWD/.lake/build/lib/lean" .lake/build/bin/noctium compile \
+  tests/ShieldedSendResult.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --output build/experiments/shielded-send-result/native
+NOCTIUM_SHIELDED_SEND_RESULT_DIR="$PWD/build/experiments/shielded-send-result/native" \
+NOCTIUM_SHIELDED_SEND_RESULT_K12_SRS=/path/to/verified/bls_midnight_2p12 \
+  cargo test --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --test shielded_send_result \
+  -- --include-ignored
+```
+
 ## Partial immediate send with contract change
 
 The [Compact 0.36.1 fixture](../../tests/compact/ImmediateShieldedChange.compact) receives five units, uses `sendImmediateShielded` to send two to a user, and returns three as change. The [Noctium fixture](../../tests/ShieldedImmediateChange.lean) stages the five-unit transient in its Map within the same call. The checked send consumes the transient, removes its key, and books the three-unit change under its derived nonce.

@@ -7129,7 +7129,7 @@
       "layer": "standard-library",
       "surface": "sendShielded",
       "noctiumStatus": "related-subset",
-      "notes": "The pinned Compact comparator and Noctium exercise full-value and 5-to-2-plus-3 sends from one qualified Map coin. Noctium finalizes both on Ledger 9.1.0.1 with ZKIR 3.2.1, including contract change qualification.",
+      "notes": "The pinned Compact comparator and Noctium exercise full-value and 5-to-2-plus-3 sends from one qualified Map coin. Noctium finalizes both on Ledger 9.1.0.1 with ZKIR 3.2.1, including contract change qualification. A dedicated Compact return-value fixture records the entire ShieldedSendResult for self, another contract and a wallet at amounts 0, 2 and 5, plus the subtraction failure at 6. Native coin calculations match nine exact sent/change descriptors, recipient-specific commitments, nullifier and receive claims. The selected Noctium ShieldedSendResult return codec checks all nine 161-byte frames and verifies fresh k12 proofs for the three distinct self return values; a malformed Maybe tag and altered sent or change return binding reject. This proof covers the return ABI, not execution of a self-directed send. The existing source send path admits only positive partial wallet sends with positive contract change, so self and other-contract source send parity remains unverified.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7145,7 +7145,12 @@
       "observedEvidence": [
         "docs/development/shielded-partial-spend-localnet-receipt.json",
         "docs/development/shielded-spend-localnet-receipt.json",
-        "docs/development/compact-shielded-coin-map.md"
+        "docs/development/compact-shielded-coin-map.md",
+        "tests/compact/ShieldedSendResult.compact",
+        "tests/compact/shielded-send-result.mjs",
+        "tests/fixtures/shielded-send-result/compact-0.36.1.json",
+        "tests/ShieldedSendResult.lean",
+        "runtime/tests/shielded_send_result.rs"
       ],
       "equivalence": "unverified"
     },
