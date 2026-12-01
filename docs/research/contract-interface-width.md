@@ -10,11 +10,12 @@ Noctium's [`noctium_implements` check](../../Noctium/Frontend/Core.lean#L7760-L7
 
 The tracked [Compact fixture](../../tests/compact/ContractInterfaceWidth.compact), [Lean fixture](../../tests/ContractInterfaceWidth.lean), [runner](../../tests/compact/contract-interface-width.mjs) and [comparison evidence](../../tests/contract-interface-width-evidence.json) retain the aligned `update(UInt8): UInt8` case, generated mutations, exact per-case commands and diagnostics. The pinned `compactc` reports `0.36.1 (7fa3a117c 2026-11-11)`. Run the following from the #1795 worktree after restoring the shared Lake build:
 
+Replace the two placeholders with local paths to the pinned compiler and runtime. The evidence file records the paths used for this run.
+
 ```sh
 lake env lean tests/ContractInterfaceWidth.lean
 node tests/compact/contract-interface-width.mjs \
-  /private/tmp/noctium-parity-oracle.INix6U/compactc \
-  /Users/awjre/Work/nightlean/build/experiments/1638/compact/node_modules/@midnight-ntwrk/compact-runtime
+  COMPACTC_0_36_1 COMPACT_RUNTIME_0_21_0
 ```
 
 The accepted source declares `contract NarrowWidth { circuit update(amount: Uint<8>): Uint<8>; }`, then `contract implements NarrowWidth`, `export circuit update` with the matching signature, and an extra `export pure circuit extra`. The compiler exited 0. In `contract-info.json`, `contracts` lists `NarrowWidth` with only `update(Uint maxval 255): Uint maxval 255`. The exported circuit list contains `update`, `extra` and `forward`. The `forward` target argument retains the `NarrowWidth` name and its one method. Noctium's emitted manifest lists `update` and `extra` on `WidthImplementation` and `forward` on `NarrowWidthBridge`. The extra circuit did not erase or rename `update`.
