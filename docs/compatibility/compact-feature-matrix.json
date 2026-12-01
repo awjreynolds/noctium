@@ -4545,7 +4545,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.insert",
       "noctiumStatus": "subset",
-      "notes": "Typed scalars and flat named records lower through the mdn:lh leaf digest. Pinned Field, Bool and mixed record cases compare the root, cursor and retained history. A root historic tree also accepts the declared fieldless enum. Compact 0.36.1 and the native checker agree on both ordinal insertions, the full retained root history, and false membership for an unrelated root. An invalid ordinal rejects.",
+      "notes": "Typed scalars and flat named records lower through the mdn:lh leaf digest. Pinned Field, Bool and mixed record cases compare the root, cursor and retained history. A root historic tree also accepts the declared fieldless enum. Compact 0.36.1 and the native checker agree on both ordinal insertions, the full retained root history, and false membership for an unrelated root. A focused depth-two Bytes4 tree pins its four-byte mdn:lh preimage, then matches the typed append root and retained history before three prehashed appends fill capacity. An invalid ordinal and a full-capacity append reject.",
       "source": [
         "adt"
       ],
@@ -4568,7 +4568,11 @@
         "runtime/tests/record_merkle_leaves.rs",
         "tests/EnumHistoricMerkleLeaf.lean",
         "tests/compact/EnumHistoricMerkleLeaf.compact",
-        "tests/compact/enum-historic-merkle-leaf.mjs"
+        "tests/compact/enum-historic-merkle-leaf.mjs",
+        "tests/HistoricBytesAppend.lean",
+        "tests/compact/HistoricBytesAppend.compact",
+        "tests/compact/historic-bytes-append.mjs",
+        "runtime/tests/historic_bytes_append.rs"
       ],
       "equivalence": "unverified"
     },
@@ -4577,7 +4581,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.insertHash",
       "noctiumStatus": "subset",
-      "notes": "Root-level Bytes32 digest appends retain both previous roots and the updated root.",
+      "notes": "Root-level Bytes32 digest appends retain both previous roots and the updated root. A focused depth-two Bytes4 tree now matches three selected prehashed appends after a typed leaf, with exact roots, cursor and retained history through capacity. A fifth append rejects in Compact and native checking.",
       "source": [
         "adt"
       ],
@@ -4590,7 +4594,11 @@
         "tests/HistoricMerkle.lean",
         "runtime/tests/merkle_history.rs",
         "tests/compact/historic-merkle.mjs",
-        "docs/development/historic-merkle-localnet-receipt.json"
+        "docs/development/historic-merkle-localnet-receipt.json",
+        "tests/HistoricBytesAppend.lean",
+        "tests/compact/HistoricBytesAppend.compact",
+        "tests/compact/historic-bytes-append.mjs",
+        "runtime/tests/historic_bytes_append.rs"
       ],
       "equivalence": "unverified"
     },
@@ -4690,7 +4698,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.isFull",
       "noctiumStatus": "subset",
-      "notes": "Root-level fullness follows the append cursor, including after sparse writes and replacement at capacity.",
+      "notes": "Root-level fullness follows the append cursor, including after sparse writes and replacement at capacity. A standalone fullness read on a depth-two Bytes4 historic tree now matches Compact at empty, intermediate and full cursors. Changing the native fullness output fails checking.",
       "source": [
         "adt"
       ],
@@ -4702,7 +4710,11 @@
       "observedEvidence": [
         "tests/HistoricMerkle.lean",
         "runtime/tests/merkle_history.rs",
-        "tests/compact/historic-merkle.mjs"
+        "tests/compact/historic-merkle.mjs",
+        "tests/HistoricBytesAppend.lean",
+        "tests/compact/HistoricBytesAppend.compact",
+        "tests/compact/historic-bytes-append.mjs",
+        "runtime/tests/historic_bytes_append.rs"
       ],
       "equivalence": "unverified"
     },
