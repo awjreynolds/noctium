@@ -34,19 +34,15 @@ Fresh native artifact SHA-256 values:
 
 ## Replay
 
-Run from the repository root with the toolchain paths below:
+Run from the repository root. Set `COMPACTC_0361` to the absolute path to
+Compact 0.36.1 and `COMPACT_RUNTIME_0210` to the absolute path to the Compact
+Runtime 0.21.0 package directory. The commands use your existing Lake and
+Cargo cache settings.
 
 ```sh
 set -eu
-MAIN_CHECKOUT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
-COMPACTC_0361="$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc"
-COMPACT_RUNTIME_0210="$MAIN_CHECKOUT/build/token-mule/build/experiments/ready-compact-runtime/node_modules/@midnight-ntwrk/compact-runtime"
-RUST_BIN="$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin"
-export LAKE_CACHE_DIR="$MAIN_CHECKOUT/.lake/artifact-cache"
-export LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true
-export CARGO_HOME="$MAIN_CHECKOUT/build/toolchains/cargo"
-export CARGO_TARGET_DIR="$MAIN_CHECKOUT/runtime/target"
-export PATH="$RUST_BIN:$PATH"
+: "${COMPACTC_0361:?Set COMPACTC_0361 to the pinned Compact executable}"
+: "${COMPACT_RUNTIME_0210:?Set COMPACT_RUNTIME_0210 to the pinned Compact Runtime package directory}"
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/hash-padding-boundaries.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
@@ -61,6 +57,6 @@ node "$scratch/hash-padding-boundaries.mjs" "$("$COMPACTC_0361" --version)" > "$
   --emit ledger --output "$scratch/native"
 NOCTIUM_HASH_PADDING_DIR="$scratch/native" \
 NOCTIUM_HASH_PADDING_COMPACT="$scratch/compact.json" \
-  cargo test --locked --manifest-path runtime/Cargo.toml \
+  cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
   --no-default-features --features zkir-321 --test hash_padding_boundaries -- --include-ignored
 ```
