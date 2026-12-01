@@ -1783,6 +1783,72 @@ fn composite_record_map_and_list_pages_decode_checked_values() {
 }
 
 #[test]
+fn swift_record_list_fixture_replays_exact_native_pages() {
+    let _guard = PAGE_TESTS.lock().unwrap();
+    const ROOT: &str = "../sdk/swift/Tests/NoctiumTests/Fixtures/RecordList";
+    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(ROOT);
+    let plan = std::fs::read(directory.join("plan.impact.json")).unwrap();
+    assert_eq!(
+        artifacts::digest(&plan),
+        "53d36ae57a9ffc9042851a0e6bd5f0d6b1831aa05c09ef6bd83c9fa4156bd962"
+    );
+    let record = |values: [u64; 4]| {
+        json!({
+            "kind":"struct",
+            "id":"Issue69CompositeMap.Ciphertext4",
+            "fields":[
+                {"name":"c1x","value":{"kind":"native","value":values[0].to_string()}},
+                {"name":"c1y","value":{"kind":"native","value":values[1].to_string()}},
+                {"name":"c2x","value":{"kind":"native","value":values[2].to_string()}},
+                {"name":"c2y","value":{"kind":"native","value":values[3].to_string()}},
+            ]
+        })
+    };
+    let snapshot = |name: &str, digest: &str| {
+        let state = std::fs::read(directory.join(format!("{name}.state"))).unwrap();
+        assert_eq!(artifacts::digest(&state), digest);
+        Snapshot {
+            plan: plan.clone(),
+            state,
+        }
+    };
+    let empty = snapshot(
+        "empty",
+        "8391437b1fb777a562bf859c7914404a92f8d841997bff4a69280520e4ed3546",
+    );
+    assert_eq!(
+        empty.page("recordList", 0, 1),
+        json!({"abiVersion":1,"kind":"list","entries":[],"nextOffset":null})
+    );
+    let populated = snapshot(
+        "populated",
+        "715e67cf28149cf15375cda1004be7d9c066c87217a7f7d4d3afdeb4f2951c5a",
+    );
+    for (offset, values, next) in [
+        (0, [5, 6, 7, 8], json!(1)),
+        (1, [9, 10, 11, 12], json!(2)),
+        (2, [13, 14, 15, 16], Value::Null),
+    ] {
+        assert_eq!(
+            populated.page("recordList", offset, 1),
+            json!({"abiVersion":1,"kind":"list","entries":[record(values)],"nextOffset":next})
+        );
+    }
+    let malformed = snapshot(
+        "malformed",
+        "2eff675168569c71fda6b39377e99dd9a6af55a8a0687c16e838c29d02fc6a06",
+    );
+    assert_eq!(
+        malformed.status("recordList", 0, 1, &artifacts::digest(&malformed.state)),
+        INVALID_ARGUMENT
+    );
+    assert_eq!(
+        populated.status("recordList", 0, 1, &tamper_digest(&artifacts::digest(&populated.state))),
+        INVALID_ARGUMENT
+    );
+}
+
+#[test]
 #[ignore = "requires fresh RecordMapKeys outputs in NOCTIUM_RECORD_MAP_KEY_PAGE_DIR"]
 fn record_key_map_pages_sort_and_validate_typed_keys() -> anyhow::Result<()> {
     let _guard = PAGE_TESTS.lock().unwrap();
@@ -1907,7 +1973,7 @@ fn record_key_map_pages_with_fixed_bytes_match_compact() -> anyhow::Result<()> {
     let plan_bytes = std::fs::read(directory.join(format!("{stem}.impact.json")))?;
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
     let circuit = IrSource::load(std::fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
-    let compact: Value = serde_json::from_slice(&std::fs::read(compact_path)?)?;
+    let compact: Value = serde_json::from_slice(&std::fs::read(&compact_path)?)?;
     assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
     assert_eq!(compact["runtime"], "0.21.0");
 
@@ -1954,6 +2020,7 @@ fn record_key_map_pages_with_fixed_bytes_match_compact() -> anyhow::Result<()> {
 
     let forward = snapshot(false)?;
     let reverse = snapshot(true)?;
+    assert_eq!(forward.state, reverse.state);
     let compact_entries = compact["recordMapPageEntries"]
         .as_array()
         .ok_or_else(|| anyhow::anyhow!("Compact output is missing recordMapPageEntries"))?;
@@ -2012,6 +2079,18 @@ fn record_key_map_pages_with_fixed_bytes_match_compact() -> anyhow::Result<()> {
         malformed.status("memos", 0, 1, &artifacts::digest(&malformed.state)),
         INVALID_ARGUMENT
     );
+    if let Ok(directory) = std::env::var("NOCTIUM_SWIFT_FIXED_RECORD_MAP_FIXTURE_DIR") {
+        let directory = std::path::PathBuf::from(directory);
+        std::fs::create_dir_all(&directory)?;
+        for (name, bytes) in [
+            ("plan.impact.json", &forward.plan),
+            ("populated.state", &forward.state),
+            ("malformed.state", &malformed.state),
+        ] {
+            std::fs::write(directory.join(name), bytes)?;
+        }
+        std::fs::copy(&compact_path, directory.join("compact.json"))?;
+    }
     Ok(())
 }
 

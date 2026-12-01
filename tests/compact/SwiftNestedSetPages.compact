@@ -1,0 +1,19 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger nestedMembers: Map<Bytes<32>, Set<Bytes<32>>>;
+
+export circuit init(owner: Bytes<32>): [] {
+  const path = disclose(owner);
+  if (!nestedMembers.member(path)) { nestedMembers.insertDefault(path); }
+}
+
+export circuit add(owner: Bytes<32>, tag: Bytes<32>): [] {
+  const path = disclose(owner);
+  if (!nestedMembers.member(path)) { nestedMembers.insertDefault(path); }
+  nestedMembers.lookup(path).insert(disclose(tag));
+}
+
+export circuit remove(owner: Bytes<32>, tag: Bytes<32>): [] {
+  nestedMembers.lookup(disclose(owner)).remove(disclose(tag));
+}

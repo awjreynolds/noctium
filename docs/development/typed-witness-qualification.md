@@ -80,6 +80,30 @@ NOCTIUM_WITNESS_PUBLIC_PARAMETERS_SHA256=TRUSTED_K7_SRS_DIGEST \
   packaged_cpp_and_rust_verify_the_same_scalar_witness_statement -- --ignored --exact --nocapture
 ```
 
+## Rust and packaged Swift offline K7 statement
+
+The Rust and macOS ARM64 Swift comparison uses the same authenticated scalar
+bundle, K7 SRS and [public input corpus](../../tests/fixtures/k7-rust-swift-corpus.json).
+Assemble the bundle above, build `sdk/swift/package.sh` for
+`aarch64-apple-darwin`, and stage `target.json` with its absolute
+`bundleDirectory`, manifest and SRS digests, `k: 7`, profile, and TTL
+`2000000000`. Put the matching SRS at `srs` beside the descriptor. Run the
+Swift `testAuthenticatedWitnessProvesLocally` with
+`NOCTIUM_SWIFT_PROOF_FIXTURE` and `NOCTIUM_SWIFT_CROSS_HOST_CORPUS` set. Save
+its `NOCTIUM_SWIFT_STATEMENT` JSON line as a local report. Pass the same
+bundle, SRS, corpus and report to the ignored Rust test
+`packaged_swift_and_rust_verify_one_scalar_witness_statement` through its
+`NOCTIUM_WITNESS_PUBLIC_*` and `NOCTIUM_SWIFT_RUST_*` variables.
+
+Both hosts observed `cache, cache, lookup, cache, lookup` and returned the
+canonical string `"14"`. Their independently randomized proofs verified with
+the same native verifier. All 20 logical transcript fields matched in the
+22-field statement; the two commitments differed. The Swift test rejected
+altered control and bundle pins, incomplete witness preparation, malformed
+and crossed replies, and stale replay. The Rust test rejected a crossed reply,
+a mismatched bundle and proof verification against the other statement.
+[Exact hashes and results](rust-swift-k7-statement-receipt.json)
+
 ## Rust block-time witness on localnet
 
 After the typed provider completes, `Node::prepare_contract_witness_proof` fetches the verified finalized snapshot. It checks the chain identity and exact contract state against the invocation's checkpoint before using the snapshot's clock. A rejected preparation preserves the completed invocation for retry.

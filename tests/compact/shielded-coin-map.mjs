@@ -194,12 +194,63 @@ try {
     'c37e0e4fcb94a95c0ecb7e49b0c797f80e52c12cb0cd39c1ed2924749b1e3f08',
     afterSpend.effects.claimedNullifiers[0],
   ]);
+  const { context: reversed } = await mergeFrom(mergeInputState, second.nonce, coin.nonce);
+  const reversedQuery = reversed.callContext.currentQueryContext;
+  const reversedOffer = reversed.callContext.currentZswapLocalState;
+  assert.deepEqual(reversedOffer.inputs, [{ ...second, mt_index: 1n }, { ...coin, mt_index: 0n }]);
+  assert.equal(reversedOffer.outputs.length, 1);
+  const reversedOutput = reversedOffer.outputs[0];
+  assert.equal(Buffer.from(reversedOutput.coinInfo.nonce).toString('hex'),
+    '550d1bdb94818433b2e1e14bca4dbe3bd42c688e2c512f4e1427ccb0dc0f1400');
+  assert.deepEqual(reversedOutput.coinInfo.color, second.color);
+  assert.equal(reversedOutput.coinInfo.value, 12n);
+  assert.equal(reversedOutput.recipient.is_left, false);
+  assert.deepEqual(reversedOutput.recipient.right.bytes, new Uint8Array(32));
+  assert.deepEqual([...reversedQuery.effects.claimedNullifiers].sort(), nullifiers);
+  assert.deepEqual(reversedQuery.effects.claimedShieldedSpends, [
+    'cf80d4f2c81a38b97287b13d788a54d3b66893be95d3336192073a2045e0728b',
+  ]);
+  assert.deepEqual(reversedQuery.effects.claimedShieldedReceives,
+    reversedQuery.effects.claimedShieldedSpends);
+  assert.deepEqual([...ledger(reversedQuery.state).pot], [[reversedOutput.coinInfo.nonce, {
+    ...reversedOutput.coinInfo, mt_index: 2n,
+  }]]);
+  const max64 = (1n << 64n) - 1n;
+  const boundaryState = await seedSecond({ ...second, value: max64 - 5n });
+  const { context: boundaryMerged } = await mergeFrom(boundaryState);
+  const boundaryQuery = boundaryMerged.callContext.currentQueryContext;
+  const boundaryOffer = boundaryMerged.callContext.currentZswapLocalState;
+  assert.deepEqual(boundaryOffer.inputs, [
+    { ...coin, mt_index: 0n },
+    { ...second, value: max64 - 5n, mt_index: 1n },
+  ]);
+  assert.equal(boundaryOffer.outputs.length, 1);
+  assert.equal(Buffer.from(boundaryOffer.outputs[0].coinInfo.nonce).toString('hex'),
+    '92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500');
+  assert.deepEqual(boundaryOffer.outputs[0].coinInfo.color, coin.color);
+  assert.equal(boundaryOffer.outputs[0].coinInfo.value, max64);
+  assert.deepEqual([...boundaryQuery.effects.claimedNullifiers].sort(), [
+    '2b2a34da4209560e7a9cb0aa4ac4c4893785b52fe270a04f0dab571a2cd51697',
+    afterSpend.effects.claimedNullifiers[0],
+  ]);
+  assert.deepEqual(boundaryQuery.effects.claimedShieldedSpends, [
+    'c1331959f8b41e4acad7ecb3b7ef1dd2563699a37fcd1a2c19ca84f2379e49c0',
+  ]);
+  assert.deepEqual(boundaryQuery.effects.claimedShieldedReceives,
+    boundaryQuery.effects.claimedShieldedSpends);
+  assert.deepEqual([...ledger(boundaryQuery.state).pot], [[boundaryOffer.outputs[0].coinInfo.nonce, {
+    ...boundaryOffer.outputs[0].coinInfo, mt_index: 2n,
+  }]]);
+  // The pinned JS booking codec rejects a UInt128 boundary value before mergeCoin runs.
+  await assert.rejects(async () => mergeFrom(await seedSecond({
+    ...second, value: (1n << 128n) - 6n,
+  })), /expected UnsignedInteger\[<=18446744073709551615\]/);
   await assert.rejects(mergeFrom(mergeInputState, coin.nonce, coin.nonce), /merge inputs must be distinct/);
   await assert.rejects(mergeFrom(mergeQuery.state), /merge input missing/);
   await assert.rejects(mergeFrom(await seedSecond({ ...second, color: new Uint8Array(32).fill(8) })),
     /Can only merge coins of the same color/);
-  // The pinned JS booking codec limits the output amount to UInt64 even though the source field is UInt128.
-  await assert.rejects(mergeFrom(await seedSecond({ ...second, value: (1n << 64n) - 1n })),
+  // The first sum above UInt64 fails output booking, although the source field is UInt128.
+  await assert.rejects(mergeFrom(await seedSecond({ ...second, value: max64 - 4n })),
     /expected UnsignedInteger\[<=18446744073709551615\]/);
   console.log(JSON.stringify({
     fixture: 'merge-finalized',

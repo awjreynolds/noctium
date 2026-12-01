@@ -113,7 +113,9 @@ async function prove(begin: Uint8Array, attemptId: string, localnetRun: string |
     const [manifest, target, srs] = await Promise.all([
         asset("./bundle/manifest.json"), asset("./target.json"), asset("./srs"),
     ])
-    const options = parse<{ k: number, trustedManifestSha256: string }>(target)
+    const options = parse<{
+        k: number, profile: string, trustedManifestSha256: string, proofParametersSha256: string,
+    }>(target)
     check(options.k === 7, "Wrong fixture size")
     const inventory = parse<{ entries: { path: string, role: string, sha256: string, size: number }[] }>(manifest)
     const { entries } = inventory
@@ -131,6 +133,7 @@ async function prove(begin: Uint8Array, attemptId: string, localnetRun: string |
     const bindingIndex = entries.findIndex(({ role }) => role === "witnessBinding")
     check(bindingIndex >= 0, "Missing binding")
     const binding = parse<{ target: { entrypoint: string } }>(payloads[bindingIndex])
+    const entrypoint = binding.target.entrypoint
     binding.target.entrypoint = "someOtherCall"
     const crossed = encode(binding)
     const entry = entries[bindingIndex]
@@ -153,7 +156,13 @@ async function prove(begin: Uint8Array, attemptId: string, localnetRun: string |
                 const proofMs = Math.round(performance.now() - start)
                 const publicIntentBytes = proved.publicIntent().byteLength
                 check(publicIntentBytes > 0, "Missing proved public intent")
-                const stats = { k: 7, proofMs, publicIntentBytes }
+                const stats = {
+                    k: 7, proofMs, publicIntentBytes,
+                    entrypoint,
+                    profile: options.profile,
+                    manifestSha256: options.trustedManifestSha256,
+                    parametersSha256: options.proofParametersSha256,
+                }
                 return localnetRun ? await submitLocalnet(proved, localnetRun, attemptId, stats) : stats
             } finally {
                 proved.free()

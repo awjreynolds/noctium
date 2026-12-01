@@ -643,3 +643,144 @@ fn packaged_cpp_and_rust_verify_the_same_scalar_witness_statement() {
         })
     );
 }
+
+#[test]
+#[ignore = "requires the packaged Swift K7 report, authenticated bundle and SRS"]
+fn packaged_swift_and_rust_verify_one_scalar_witness_statement() {
+    let (bundle, parameters) = fixture();
+    let corpus: Json =
+        serde_json::from_slice(&std::fs::read(required_env("NOCTIUM_SWIFT_RUST_CORPUS")).unwrap())
+            .unwrap();
+    let swift: Json =
+        serde_json::from_slice(&std::fs::read(required_env("NOCTIUM_SWIFT_RUST_REPORT")).unwrap())
+            .unwrap();
+    assert_eq!(corpus["abiVersion"], 1);
+    assert_eq!(corpus["inputs"], json!({"expected":"14","seed":"7"}));
+    let inputs: BTreeMap<String, Json> = serde_json::from_value(corpus["inputs"].clone()).unwrap();
+    let context: Context = serde_json::from_value(corpus["hostContext"].clone()).unwrap();
+    let attempt = context.attempt_id.clone();
+    let state = br#"{"state":{"total":"0"}}"#;
+    let mut rng = OsRng;
+    let target =
+        WitnessTarget::from_state_config(&bundle, state, &parameters, TTL, &mut rng).unwrap();
+    let mut rust =
+        WitnessExecution::from_target(&bundle, target, inputs, context, &parameters, TTL).unwrap();
+
+    let pending = rust.advance().unwrap();
+    let request = &pending["request"];
+    let crossed: TypedResponse = serde_json::from_value(json!({
+        "protocolVersion":2,
+        "requestId":request["requestId"],
+        "attemptId":"c".repeat(64),
+        "outcome":"value",
+        "operation":request["operation"],
+        "capability":request["capability"],
+        "schema":request["schema"],
+        "value":"1",
+    }))
+    .unwrap();
+    assert!(rust.resume_typed(crossed).is_err());
+    assert_eq!(rust.advance().unwrap().as_json(), pending.as_json());
+    assert!(
+        artifacts::verify(
+            required_env("NOCTIUM_WITNESS_PUBLIC_BUNDLE").as_ref(),
+            Some(&"0".repeat(64)),
+        )
+        .is_err()
+    );
+
+    let (result, callbacks) = complete_source(&mut rust, &attempt).unwrap();
+    assert_eq!(result, swift["result"]);
+    assert_eq!(json!(callbacks), swift["callbacks"]);
+    let mut prepared = rust.prepare_proof(&bundle, TTL, &mut rng).unwrap();
+    let proved = block_on(prepared.prove(
+        &proof::LocalProver::new(OsRng),
+        &parameters,
+        1_048_576,
+        future::pending(),
+    ))
+    .unwrap();
+    let rust_bytes = proved.public_serialized().unwrap();
+    let swift_intent = &swift["intent"];
+    assert_eq!(swift_intent["status"], "proved");
+    assert_eq!(swift_intent["profile"], profile::NAME);
+    assert_eq!(swift_intent["funded"], false);
+    assert_eq!(swift_intent["submitted"], false);
+    let swift_bytes = hex::decode(swift_intent["publicIntentHex"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        swift_intent["publicIntentSha256"],
+        hex::encode(Sha256::digest(&swift_bytes)),
+    );
+    assert_ne!(rust_bytes, swift_bytes);
+
+    let parameter_bytes = std::fs::read(required_env("NOCTIUM_WITNESS_PUBLIC_PARAMETERS")).unwrap();
+    let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice()).unwrap();
+    let verifier: VerifierKey =
+        tagged_deserialize(bundle.file(Role::VerifierKey).unwrap()).unwrap();
+    verifier.init().unwrap();
+    let verify = |bytes: &[u8]| {
+        let intent: proof::PublicProvedNativeIntent = tagged_deserialize(bytes).unwrap();
+        let mut canonical = Vec::new();
+        tagged_serialize(&intent, &mut canonical).unwrap();
+        assert_eq!(canonical, bytes);
+        assert_eq!(intent.actions.len(), 1);
+        let ContractAction::Call(call) = intent.actions.iter_deref().next().unwrap() else {
+            panic!("expected one public CALL");
+        };
+        let ProofVersioned::V3(native_proof) = &call.proof else {
+            panic!("expected a native V3 proof");
+        };
+        let statement = call.public_inputs(intent.binding_commitment).unwrap();
+        verifier
+            .verify(
+                &verifier_parameters,
+                native_proof,
+                statement.iter().copied(),
+            )
+            .unwrap();
+        (call.clone(), statement)
+    };
+    let (swift_call, swift_statement) = verify(&swift_bytes);
+    let (rust_call, rust_statement) = verify(&rust_bytes);
+    assert_eq!(swift_call.entry_point, rust_call.entry_point);
+    assert_eq!(
+        swift_call.guaranteed_transcript,
+        rust_call.guaranteed_transcript
+    );
+    assert_eq!(
+        swift_call.fallible_transcript,
+        rust_call.fallible_transcript
+    );
+    assert_eq!(swift_statement.len(), rust_statement.len());
+    assert!(swift_statement.len() > 2);
+    assert_ne!(&swift_statement[..2], &rust_statement[..2]);
+    assert_eq!(&swift_statement[2..], &rust_statement[2..]);
+    let ProofVersioned::V3(swift_proof) = &swift_call.proof else {
+        unreachable!();
+    };
+    assert!(
+        verifier
+            .verify(
+                &verifier_parameters,
+                swift_proof,
+                rust_statement.iter().copied(),
+            )
+            .is_err()
+    );
+    println!(
+        "{}",
+        json!({
+            "result":result,
+            "callbacks":callbacks,
+            "bundleManifestSha256":required_env("NOCTIUM_WITNESS_PUBLIC_MANIFEST_SHA256"),
+            "proofParametersSha256":parameters.sha256(),
+            "swiftIntentSha256":hex::encode(Sha256::digest(&swift_bytes)),
+            "rustIntentSha256":hex::encode(Sha256::digest(&rust_bytes)),
+            "publicStatementFields":rust_statement.len(),
+            "matchingTranscriptFields":rust_statement.len() - 2,
+            "crossedReplyRejected":true,
+            "mismatchedBundleRejected":true,
+            "crossedStatementRejected":true,
+        })
+    );
+}

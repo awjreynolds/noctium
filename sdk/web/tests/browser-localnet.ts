@@ -31,7 +31,10 @@ type Status = {
     transactionId?: string, privateCommitted?: boolean, privateAcknowledged?: boolean,
     receipt?: Receipt,
 }
-type ProofStats = { k: number, proofMs: number, publicIntentBytes: number }
+type ProofStats = {
+    k: number, proofMs: number, publicIntentBytes: number,
+    entrypoint: string, profile: string, manifestSha256: string, parametersSha256: string,
+}
 type Checkpoint = {
     recoveryContext: Uint8Array, transactionDigest: string, expectedState: string,
     transactionId: string, deployment: Receipt, proof: ProofStats,
@@ -220,7 +223,8 @@ async function drive(client: BrowserClient, journal: Journal, options: DriveOpti
 }
 
 function phase(status: Status, expected: string) {
-    check(status.status === "step_done" && status.phase === expected, "Expected client phase " + expected)
+    check(status.status === "step_done" && status.phase === expected,
+        "Expected client phase " + expected + ": " + JSON.stringify(status))
 }
 
 async function descriptor() {
