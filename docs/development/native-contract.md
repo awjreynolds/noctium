@@ -579,6 +579,17 @@ a user address whose bytes match the sender. [Lean fixture](../../tests/NativeUn
 [Compact fixture](../../tests/compact/UnshieldedSend.compact)
 [Native checker](../../runtime/tests/native_unshielded_send.rs)
 
+The [recipient-collision fixture](../../tests/TaggedRecipientCollision.lean)
+sends one color to the current contract, two other contracts, and a user whose
+address bytes equal the current contract's. The contract and user claims remain
+separate. The pinned [Compact comparison](../../tests/compact/tagged-recipient-collision.mjs)
+and [native checker](../../runtime/tests/native_tagged_recipient_collision.rs)
+compare four exact claims, a skipped transfer, and a changed public recipient
+tag. A funded three-call transaction pairs the two other-contract claims with
+their receive calls and checks the exact three-unit user output on the ledger.
+The [localnet receipt](tagged-recipient-collision-localnet-receipt.json) records
+the finalized balances and artifact hashes.
+
 ## Root record-key Maps on the development ledger
 
 `RecordMapCollections.update` uses flat Bool and UInt16 record keys in a

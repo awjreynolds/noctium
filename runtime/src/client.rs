@@ -676,6 +676,8 @@ enum ContractFunding {
     Shielded(Vec<u8>),
     UnshieldedCaller,
     UnshieldedMint,
+    #[cfg(all(test, feature = "localnet"))]
+    SyntheticUnshielded,
 }
 
 impl BoundTransaction {
@@ -722,6 +724,20 @@ impl BoundTransaction {
             signatures: Default::default(),
         }));
         Self::prepare_inner(&contract, policy, chain, funding, signer, ContractFunding::UnshieldedMint)
+            .await
+    }
+
+    /// Test-only path for a synthetic offer bound to several composed calls.
+    #[cfg(all(test, feature = "localnet"))]
+    pub(crate) async fn prepare_test_unshielded_offer(
+        contract: &ProvedNativeIntent,
+        policy: NetworkPolicy,
+        chain: &impl ChainAdapter,
+        funding: &impl FundingAdapter,
+        signer: &impl SigningAdapter,
+    ) -> Result<Self> {
+        require(contract.guaranteed_unshielded_offer.is_some(), Error::InvalidTransaction)?;
+        Self::prepare_inner(contract, policy, chain, funding, signer, ContractFunding::SyntheticUnshielded)
             .await
     }
 
@@ -1066,6 +1082,10 @@ impl BoundTransaction {
             ContractFunding::UnshieldedMint => {
                 crate::unshielded_mint::validate_user_output_offer(contract)
                     .map_err(|_| Error::InvalidTransaction)?;
+                funding.fund(contract, &snapshot, &policy).await
+            }
+            #[cfg(all(test, feature = "localnet"))]
+            ContractFunding::SyntheticUnshielded => {
                 funding.fund(contract, &snapshot, &policy).await
             }
             _ => {

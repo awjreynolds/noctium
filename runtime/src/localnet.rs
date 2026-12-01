@@ -1908,6 +1908,11 @@ mod tests {
     }
 
     #[cfg(feature = "zkir-321")]
+    mod tagged_recipient_collision {
+        include!("localnet/tagged_recipient_collision_test.rs");
+    }
+
+    #[cfg(feature = "zkir-321")]
     mod unshielded_mint_other_contract {
         include!("localnet/unshielded_mint_other_contract_test.rs");
     }
