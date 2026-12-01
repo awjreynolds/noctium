@@ -239,6 +239,38 @@ impl DustFunding {
         .await
     }
 
+    /// Fund the local recipient-collision test's single synthetic user output.
+    #[cfg(all(test, feature = "localnet"))]
+    pub(crate) async fn fund_test_unshielded_offer(
+        &self,
+        contract: &ProvedNativeIntent,
+        network_id: &str,
+        parameters: &LedgerParameters,
+        material: &DustMaterial,
+        srs: &TrustedParameters,
+        now: Timestamp,
+        policy: FeePolicy,
+        rng: StdRng,
+    ) -> Result<FundedTransaction> {
+        let offer = contract.guaranteed_unshielded_offer.as_deref().ok_or(Error::Intent)?;
+        if !offer.inputs.is_empty() || !offer.signatures.is_empty() || offer.outputs.len() != 1 {
+            return Err(Error::Intent);
+        }
+        self.fund_base_inner(
+            contract,
+            one_intent(network_id, CONTRACT_SEGMENT, contract.clone()),
+            network_id,
+            parameters,
+            material,
+            srs,
+            now,
+            policy,
+            true,
+            rng,
+        )
+        .await
+    }
+
     #[cfg(feature = "localnet")]
     pub(crate) async fn fund_shielded_receive(
         &self,

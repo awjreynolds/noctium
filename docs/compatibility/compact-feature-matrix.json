@@ -2402,7 +2402,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.claimUnshieldedCoinSpend",
       "noctiumStatus": "subset",
-      "notes": "Guarded native spend authorization by tagged token and contract or user recipient. Both recipient variants use independent keys.",
+      "notes": "Guarded native spend authorization keeps contract and user recipients with identical address bytes in separate keys. A four-claim native operation matches pinned Compact, rejects a swapped public recipient tag, and settles two other-contract receives plus a same-byte user output on Ledger 9.1.0.1.",
       "source": [
         "adt"
       ],
@@ -2415,7 +2415,11 @@
         "tests/NativeTaggedSettlement.lean",
         "tests/compact/tagged-settlement.mjs",
         "runtime/tests/native_tagged_settlement.rs",
-        "docs/development/native-tagged-settlement-localnet-receipt.json"
+        "docs/development/native-tagged-settlement-localnet-receipt.json",
+        "tests/TaggedRecipientCollision.lean",
+        "tests/compact/tagged-recipient-collision.mjs",
+        "runtime/tests/native_tagged_recipient_collision.rs",
+        "docs/development/tagged-recipient-collision-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },
@@ -7393,7 +7397,7 @@
       "layer": "standard-library",
       "surface": "sendUnshielded",
       "noctiumStatus": "subset",
-      "notes": "Lean composes a standard unshielded send from the native output, spend claim, contract identity and guarded input effects. The pinned Compact comparator and native checker agree on seven-unit sends to the current contract, another contract and a user with the current contract's raw address bytes. Only the first credits the input. Full equivalence remains open.",
+      "notes": "Lean composes unshielded sends from native output, spend claim, contract identity and guarded input effects. Pinned Compact and native checks agree on a composed 7-unit self send, 5-unit other-contract send, 3-unit user send sharing the self address bytes, and 2-unit second-contract send. The funded ledger transaction binds the exact 3-unit user output and both other-contract credits. Full equivalence remains open.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7411,7 +7415,11 @@
         "tests/compact/UnshieldedSend.compact",
         "tests/compact/unshielded-send.mjs",
         "runtime/tests/native_unshielded_send.rs",
-        "docs/development/native-contract.md"
+        "docs/development/native-contract.md",
+        "tests/TaggedRecipientCollision.lean",
+        "tests/compact/tagged-recipient-collision.mjs",
+        "runtime/tests/native_tagged_recipient_collision.rs",
+        "docs/development/tagged-recipient-collision-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },

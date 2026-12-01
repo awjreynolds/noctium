@@ -1,0 +1,22 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit distribute(domain: Bytes<32>, ownBytes: Bytes<32>, otherA: Bytes<32>, otherB: Bytes<32>, skipped: Boolean, sameBytesIsContract: Boolean): [] {
+  const own = kernel.self();
+  assert(own.bytes == disclose(ownBytes), "self bytes differ");
+  const color = mintUnshieldedToken(disclose(domain), 10, left<ContractAddress, UserAddress>(own));
+  sendUnshielded(disclose(color), 7, left<ContractAddress, UserAddress>(own));
+  sendUnshielded(disclose(color), 5, left<ContractAddress, UserAddress>(ContractAddress{bytes: disclose(otherA)}));
+  const sameBytesTarget = disclose(sameBytesIsContract)
+    ? left<ContractAddress, UserAddress>(own)
+    : right<ContractAddress, UserAddress>(UserAddress{bytes: own.bytes});
+  sendUnshielded(disclose(color), 3, sameBytesTarget);
+  sendUnshielded(disclose(color), 2, left<ContractAddress, UserAddress>(ContractAddress{bytes: disclose(otherB)}));
+  if (disclose(skipped)) {
+    sendUnshielded(disclose(color), 11, right<ContractAddress, UserAddress>(UserAddress{bytes: disclose(otherB)}));
+  }
+}
+
+export circuit accept(color: Bytes<32>, amount: Uint<128>): [] {
+  receiveUnshielded(disclose(color), disclose(amount));
+}
