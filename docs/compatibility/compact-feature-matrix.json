@@ -2338,7 +2338,7 @@
       "layer": "tooling",
       "surface": "Static and dynamic diagnostics",
       "noctiumStatus": "subset",
-      "notes": "Source spans, type/capability errors exist. The pinned import-visibility case accepts a selected public type and rejects an inaccessible private type before publishing executable artifacts. Compact reports a missing module export at its import, while Noctium reports a module-view exposure error and later dependent errors. Both move the first reported span when the failing declaration moves one line. The zero-width numeric cast cases reject in both directions at the cast with source spans and no executable output, while width-one and ordinary Bytes0 controls compile. Further stable error categories and negative corpus remain open; identical wording is not required.",
+      "notes": "Source spans, type/capability errors exist. The pinned import-visibility case accepts a selected public type and rejects an inaccessible private type before publishing executable artifacts. Compact reports a missing module export at its import, while Noctium reports a module-view exposure error and later dependent errors. Both move the first reported span when the failing declaration moves one line. The zero-width numeric cast cases reject in both directions at the cast with source spans and no executable output, while width-one and ordinary Bytes0 controls compile. The fixed-byte index case accepts index 2 and rejects index 3 at static bounds, with the first span moving one line for each compiler and no rejected output. Further stable error categories and negative corpus remain open; identical wording is not required.",
       "source": [
         "reference"
       ],
@@ -2361,9 +2361,13 @@
         "tests/ZeroWidthFieldToByte.lean",
         "tests/compact/ZeroWidthByteToField.compact",
         "tests/compact/ZeroWidthFieldToByte.compact",
-        "tests/zero-width-cast-evidence.json"
+        "tests/zero-width-cast-evidence.json",
+        "tests/FixedByteIndexDiagnostic.lean",
+        "tests/compact/FixedByteIndexDiagnostic.compact",
+        "tests/compact/fixed-byte-index-diagnostic.mjs",
+        "tests/compact/FixedByteIndexDiagnostic.expected.json"
       ],
-      "conformanceContexts": ["function-argument", "mutual-helper-recursion", "import-visibility", "zero-width-numeric-cast"],
+      "conformanceContexts": ["function-argument", "mutual-helper-recursion", "import-visibility", "zero-width-numeric-cast", "fixed-byte-index"],
       "conformanceCases": [
         {
           "id": "DIAGNOSTIC-BOUNDED-HELPER-ARGUMENT",
@@ -2407,6 +2411,21 @@
             "ABI": ["tests/compact/imported-type-visibility-diagnostic.mjs", "tests/compact/ImportedTypeVisibilityDiagnostic.expected.json"]
           },
           "result": "Compact 0.36.1 reports 'no export named Secret in module Source' at line 9 char 11. Noctium reports 'module view public does not expose Secret as a type' at line 30 char 0, followed by dependent type and entrypoint errors. A one-line move shifts the first spans to lines 10 and 31. The runner preserves both raw streams and exit codes; neither rejected run publishes a contract JS or native ZKIR artifact."
+        },
+        {
+          "id": "DIAGNOSTIC-FIXED-BYTE-INDEX",
+          "context": "fixed-byte-index",
+          "scope": "Constant indexing into one fixed Bytes<3> value",
+          "input": "[0x11, 0x2a, 0x63] at index 2, then index 3 and the same invalid expression shifted one source line",
+          "expected": "Both compilers accept index 2, produce 99 in their execution checks, and emit a typed UInt 8 result ABI. Index 3 fails at static bounds before executable output. Each shifted source moves the first bounds span one line.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/FixedByteIndexDiagnostic.lean", "tests/compact/FixedByteIndexDiagnostic.compact", "tests/compact/fixed-byte-index-diagnostic.mjs", "tests/compact/FixedByteIndexDiagnostic.expected.json"],
+            "ABI": ["tests/compact/fixed-byte-index-diagnostic.mjs", "tests/compact/FixedByteIndexDiagnostic.expected.json"]
+          },
+          "result": "Compact executes its emitted contract and returns 99n with a Uint<8> result ABI. Noctium's accepted source evaluates to 99 under a compilation guard, and its emitted Impact plan records Bytes<3> input and UIntRange<256> output. Compact reports out-of-bounds at line 5 char 10, shifting to line 6 char 10. Noctium reports the byteAt bounds error at line 8 column 45, shifting to line 9 column 45, followed by dependent registration errors. Rejected runs publish no output directory."
         },
         {
           "id": "DIAGNOSTIC-ZERO-WIDTH-NUMERIC-CAST",
