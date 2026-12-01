@@ -154,6 +154,25 @@ request. The native snapshot parser rejects the malformed input with
 status `1`. [Compact insertion and removal trace](../../tests/compact/native-collection-pages.mjs) ·
 [Pinned fixture rows](../../tests/fixtures/native-collection-pages/manifest.json)
 
+### Read a fixed-byte record-key Map
+
+The packaged macOS ARM64 test reads a root `Map` keyed by a record with
+`tag: Bytes1` and `id: Bytes33`. Its two keys share their first 32 ID bytes
+and differ in the last byte. The native fixture inserts them in both orders,
+checks that the tagged states converge, and matches the sorted Compact 0.36.1
+iterator. Swift follows a one-entry continuation and reads exact values `101`
+and `303`, then checks the empty end page. A stored 32-byte ID with a valid
+snapshot digest and a mismatched digest both fail with native status `1`.
+
+The test pins the Impact plan, tagged states, Compact output, and request
+fields in [FixedRecordMapPageTests.swift](../../sdk/swift/Tests/NoctiumTests/FixedRecordMapPageTests.swift).
+The consumed public bytes live in [Fixtures/FixedRecordMap](../../sdk/swift/Tests/NoctiumTests/Fixtures/FixedRecordMap).
+Regenerate them from `RootFixedByteRecordMap.insertPair` with the ignored
+`record_key_map_pages_with_fixed_bytes_match_compact` native test and
+`NOCTIUM_SWIFT_FIXED_RECORD_MAP_FIXTURE_DIR` set to that fixture directory.
+Run `swift test --package-path <packaged-sdk> --filter FixedRecordMapPageTests`
+after `sdk/swift/package.sh` builds the macOS ARM64 package.
+
 ## Qualification
 
 ```sh

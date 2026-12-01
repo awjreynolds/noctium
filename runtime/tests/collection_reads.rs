@@ -1907,7 +1907,7 @@ fn record_key_map_pages_with_fixed_bytes_match_compact() -> anyhow::Result<()> {
     let plan_bytes = std::fs::read(directory.join(format!("{stem}.impact.json")))?;
     let plan: Plan = serde_json::from_slice(&plan_bytes)?;
     let circuit = IrSource::load(std::fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
-    let compact: Value = serde_json::from_slice(&std::fs::read(compact_path)?)?;
+    let compact: Value = serde_json::from_slice(&std::fs::read(&compact_path)?)?;
     assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
     assert_eq!(compact["runtime"], "0.21.0");
 
@@ -1954,6 +1954,7 @@ fn record_key_map_pages_with_fixed_bytes_match_compact() -> anyhow::Result<()> {
 
     let forward = snapshot(false)?;
     let reverse = snapshot(true)?;
+    assert_eq!(forward.state, reverse.state);
     let compact_entries = compact["recordMapPageEntries"]
         .as_array()
         .ok_or_else(|| anyhow::anyhow!("Compact output is missing recordMapPageEntries"))?;
@@ -2012,6 +2013,18 @@ fn record_key_map_pages_with_fixed_bytes_match_compact() -> anyhow::Result<()> {
         malformed.status("memos", 0, 1, &artifacts::digest(&malformed.state)),
         INVALID_ARGUMENT
     );
+    if let Ok(directory) = std::env::var("NOCTIUM_SWIFT_FIXED_RECORD_MAP_FIXTURE_DIR") {
+        let directory = std::path::PathBuf::from(directory);
+        std::fs::create_dir_all(&directory)?;
+        for (name, bytes) in [
+            ("plan.impact.json", &forward.plan),
+            ("populated.state", &forward.state),
+            ("malformed.state", &malformed.state),
+        ] {
+            std::fs::write(directory.join(name), bytes)?;
+        }
+        std::fs::copy(&compact_path, directory.join("compact.json"))?;
+    }
     Ok(())
 }
 
