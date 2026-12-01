@@ -1,0 +1,48 @@
+{
+  "version": { "major": 3, "minor": 1 },
+  "do_communications_commitment": true,
+  "inputs": [
+    { "name": "%enabled.0", "type": "Scalar<BLS12-381>" }
+  ],
+  "outputs": [
+    "Scalar<BLS12-381>",
+    "Scalar<BLS12-381>",
+    "Scalar<BLS12-381>",
+    "Scalar<BLS12-381>",
+    "Scalar<BLS12-381>",
+    "Scalar<BLS12-381>"
+  ],
+  "instructions": [
+    { "op": "constrain_to_boolean", "val": "%enabled.0" },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%caller.1", "guard": "%enabled.0" },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%caller.2", "guard": "%enabled.0" },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%caller.3", "guard": "%enabled.0" },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%caller.4", "guard": "%enabled.0" },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%caller.5", "guard": "%enabled.0" },
+    { "op": "public_input", "type": "Scalar<BLS12-381>", "output": "%caller.6", "guard": "%enabled.0" },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x32"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x60", "0x01", "0x01", "0x06"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x30"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x03"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x10", "0x01", "0x01", "0x01", "0x01"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x02"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x12", "0x04"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x10", "0x01", "0x01", "0x01", "0x01"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x40"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x16", "0x50"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x13", "0x02"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x0b"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x10", "0x01", "0x04", "0x01", "0x01", "0x20", "0x20", "0x00", "0x00", "0x00", "0x00", "0x00", "0x00"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x0d", "0x04", "0x01", "0x01", "0x20", "0x20", "%caller.1", "%caller.2", "%caller.3", "%caller.4", "%caller.5", "%caller.6"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x10", "0x01", "0x01", "0x01", "0x00"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x11", "0x01", "0x01", "0x01", "%caller.1"] },
+    { "op": "impact", "guard": "%enabled.0", "inputs": ["0x91"] },
+    { "op": "cond_select", "output": "%t.7", "bit": "%enabled.0", "a": "%caller.1", "b": "0x00" },
+    { "op": "cond_select", "output": "%t.8", "bit": "%enabled.0", "a": "%caller.2", "b": "0x00" },
+    { "op": "cond_select", "output": "%t.9", "bit": "%enabled.0", "a": "%caller.3", "b": "0x00" },
+    { "op": "cond_select", "output": "%t.10", "bit": "%enabled.0", "a": "%caller.4", "b": "0x00" },
+    { "op": "cond_select", "output": "%t.11", "bit": "%enabled.0", "a": "%caller.5", "b": "0x00" },
+    { "op": "cond_select", "output": "%t.12", "bit": "%enabled.0", "a": "%caller.6", "b": "0x00" },
+    { "op": "output", "vals": ["%t.7", "%t.8", "%t.9", "%t.10", "%t.11", "%t.12"] }
+  ]
+}

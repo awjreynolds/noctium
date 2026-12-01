@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "compilerRevision": "54e68efd20c2e989fb9b34142e15f035e12e178e",
+  "files": [
+    {
+      "role": "source",
+      "name": "tests/NativeCaller.lean",
+      "input": "tests/NativeCaller.lean"
+    },
+    {
+      "role": "circuit",
+      "name": "NativeCaller.lookup.zkir",
+      "input": "build/experiments/1791-caller-artifact/native/NativeCaller.lookup.zkir"
+    },
+    {
+      "role": "plan",
+      "name": "NativeCaller.lookup.impact.json",
+      "input": "build/experiments/1791-caller-artifact/native/NativeCaller.lookup.impact.json"
+    },
+    {
+      "role": "metadata",
+      "name": "noctium.json",
+      "input": "build/experiments/1791-caller-artifact/native/noctium.json"
+    },
+    {
+      "role": "abi",
+      "name": "noctium_runtime.h",
+      "input": "runtime/include/noctium_runtime.h"
+    },
+    {
+      "role": "profile",
+      "name": "target.json",
+      "input": "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+    },
+    {
+      "role": "ledgerParameters",
+      "name": "ledger.params",
+      "input": "tests/deployment57-public/ledger.params"
+    },
+    {
+      "role": "proverKey",
+      "name": "entrypoint.prover",
+      "input": "build/experiments/1791-caller-artifact/keys/entrypoint.prover"
+    },
+    {
+      "role": "verifierKey",
+      "name": "entrypoint.verifier",
+      "input": "build/experiments/1791-caller-artifact/keys/entrypoint.verifier"
+    },
+    {
+      "role": "toolchain",
+      "name": "native-zkir.json",
+      "input": "tests/fixtures/caller-artifact/native-zkir.json"
+    }
+  ]
+}
