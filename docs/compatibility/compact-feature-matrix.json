@@ -1812,7 +1812,29 @@
         "docs/development/named-interface-composition-receipt.json",
         "docs/development/named-interface-stateful-composition-receipt.json",
         "tests/compact/nominal-interface.py",
-        "runtime/tests/nominal_contract_interface.rs"
+        "runtime/tests/nominal_contract_interface.rs",
+        "tests/ContractInterfaceWidth.lean",
+        "tests/compact/ContractInterfaceWidth.compact",
+        "tests/compact/contract-interface-width.mjs",
+        "tests/contract-interface-width-evidence.json",
+        "docs/research/contract-interface-width.md"
+      ],
+      "conformanceContexts": ["interface-width"],
+      "conformanceCases": [
+        {
+          "id": "CONTRACT-INTERFACE-NAMED-WIDTH",
+          "context": "interface-width",
+          "scope": "One proof-bearing Uint8 update plus an extra pure circuit against a narrower named contract interface",
+          "input": "Implement NarrowWidth with update and extra, then compare a distinct WideWidth typed reference",
+          "expected": "Accept the extra implementation entry. Reject changed signature, arity, purity and cross-nominal reference conversion under the pinned executable rule.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM"],
+          "evidenceByKind": {
+            "SEM": ["tests/ContractInterfaceWidth.lean", "tests/compact/ContractInterfaceWidth.compact", "tests/compact/contract-interface-width.mjs", "tests/contract-interface-width-evidence.json", "docs/research/contract-interface-width.md"]
+          },
+          "result": "Both compilers accept the wider concrete implementation and retain update plus extra in emitted metadata. Both reject a differently named WideWidth reference as NarrowWidth. Compact rejects changed update argument, result, arity and proof eligibility; Noctium rejects changed result and arity. Pinned reference prose describes broader subtyping, but the pinned compiler enforces nominal reference identity."
+        }
       ],
       "equivalence": "unverified"
     },
@@ -1843,7 +1865,26 @@
         "docs/development/native-caller-receipt.json",
         "docs/development/independent-composition-receipt.json",
         "docs/development/composition-transport-receipt.json",
-        "docs/development/composition-cpp-localnet-receipt.json"
+        "docs/development/composition-cpp-localnet-receipt.json",
+        "tests/compact/contract-interface-width.mjs",
+        "tests/contract-interface-width-evidence.json"
+      ],
+      "conformanceContexts": ["interface-width"],
+      "conformanceCases": [
+        {
+          "id": "CONTRACT-CALL-NAMED-WIDTH",
+          "context": "interface-width",
+          "scope": "Compile-time typed call through a narrow contract reference",
+          "input": "forward(target: NarrowWidth, amount: Uint8), then pass a WideWidth reference to forward",
+          "expected": "Accept the narrow typed call and reject the cross-name argument before native execution.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM"],
+          "evidenceByKind": {
+            "SEM": ["tests/ContractInterfaceWidth.lean", "tests/compact/ContractInterfaceWidth.compact", "tests/compact/contract-interface-width.mjs", "tests/contract-interface-width-evidence.json"]
+          },
+          "result": "Compact compiles a disclosed NarrowWidth target.update call and rejects WideWidth at forward's argument. Noctium compiles the narrow bridge and rejects WideWidth-to-NarrowWidth binding. This case does not claim native call or ledger execution."
+        }
       ],
       "equivalence": "unverified",
       "implementationUpdate": {

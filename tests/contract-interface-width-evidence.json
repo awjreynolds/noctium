@@ -1,0 +1,100 @@
+{
+  "compactVersion": "0.36.1 (7fa3a117c 2026-11-11)",
+  "runtimeVersion": "0.21.0",
+  "leanVersion": "4.35.0",
+  "target": "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+  "compactControl": {
+    "command": "/private/tmp/noctium-parity-oracle.INix6U/compactc --skip-zk tests/compact/ContractInterfaceWidth.compact build/experiments/contract-interface-width/compact-control",
+    "sourceSha256": "babbb1e359c75e9975727377e7f17dba628987f01620c3b3601d3e8349af8b6c",
+    "contractInfoSha256": "8acc007017cbb89760b57cb604d767b36d4cf29ece5146a0158e03ba4abe11ff",
+    "declaredInterface": "NarrowWidth",
+    "declaredMethods": [
+      "update"
+    ],
+    "circuits": [
+      "update",
+      "extra",
+      "forward"
+    ],
+    "pureExtraResult": 7,
+    "acceptedCall": "forward(target: NarrowWidth, amount: Uint<8>) calls target.update"
+  },
+  "noctiumControl": {
+    "command": "lake exe noctium compile tests/ContractInterfaceWidth.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/contract-interface-width/noctium-control",
+    "sourceSha256": "313a0332846412ac7af1cea29653595fed29ba765994cdbd4b65a69b7cc982cf",
+    "manifestSha256": "037732c8c5f9d21ec1c474271c1a07e478694b198e044f09ed703a5b49be32f9",
+    "implementedEntries": [
+      "update",
+      "extra"
+    ],
+    "narrowBridgeEntry": "forward"
+  },
+  "compactDiagnostics": [
+    {
+      "case": "signature",
+      "command": "/private/tmp/noctium-parity-oracle.INix6U/compactc --skip-zk build/experiments/contract-interface-width/signature.compact build/experiments/contract-interface-width/signature-out",
+      "status": 255,
+      "diagnostic": "Exception: signature.compact line 4 char 1:\n  contract implements failure:\n  this contract exports a circuit named update, but\n  the type of its first argument is Uint<16> rather than Uint<8>",
+      "sourceSha256": "1db412130a98a08d42ebbb3a66a5009ef5400015badc17db48ee1e7e17297ac3"
+    },
+    {
+      "case": "result",
+      "command": "/private/tmp/noctium-parity-oracle.INix6U/compactc --skip-zk build/experiments/contract-interface-width/result.compact build/experiments/contract-interface-width/result-out",
+      "status": 255,
+      "diagnostic": "Exception: result.compact line 4 char 1:\n  contract implements failure:\n  this contract exports a circuit named update, but\n  its return type is Uint<16> rather than Uint<8>",
+      "sourceSha256": "cb1d4c0739d8af24f711f36a57b7493a50e26c8d28ddb022f903641f3b1d7386"
+    },
+    {
+      "case": "arity",
+      "command": "/private/tmp/noctium-parity-oracle.INix6U/compactc --skip-zk build/experiments/contract-interface-width/arity.compact build/experiments/contract-interface-width/arity-out",
+      "status": 255,
+      "diagnostic": "Exception: arity.compact line 4 char 1:\n  contract implements failure:\n  this contract exports a circuit named update, but\n  it takes 0 arguments rather than 1",
+      "sourceSha256": "0b91f51cda916c3044bf17bd5ca6f03707a3c3525c6a79264bd96d235fb47d62"
+    },
+    {
+      "case": "purity",
+      "command": "/private/tmp/noctium-parity-oracle.INix6U/compactc --skip-zk build/experiments/contract-interface-width/purity.compact build/experiments/contract-interface-width/purity-out",
+      "status": 255,
+      "diagnostic": "Exception: purity.compact line 4 char 1:\n  contract implements failure:\n  this contract exports a circuit named update, but\n  it is declared pure, and a circuit declared in a contract type must have a proof",
+      "sourceSha256": "6d7d33870c9f0ec54ac4fed7e24c06ce2954553bfb71e08c87b9f2e0466a4d0c"
+    },
+    {
+      "case": "cross-nominal-assignment",
+      "command": "/private/tmp/noctium-parity-oracle.INix6U/compactc --skip-zk build/experiments/contract-interface-width/cross-nominal-assignment.compact build/experiments/contract-interface-width/cross-nominal-assignment-out",
+      "status": 255,
+      "diagnostic": "Exception: cross-nominal-assignment.compact line 28 char 9:\n  mismatch between actual type contract WideWidth<update(Uint<8>): Uint<8>, extra(): Uint<8>> and\n  declared type contract NarrowWidth<update(Uint<8>): Uint<8>> of const binding",
+      "sourceSha256": "270d4d98390cba6516a7b8e2ecc9a153ed84110b2110d02e82d28f13b6144e51"
+    },
+    {
+      "case": "cross-nominal-call",
+      "command": "/private/tmp/noctium-parity-oracle.INix6U/compactc --skip-zk build/experiments/contract-interface-width/cross-nominal-call.compact build/experiments/contract-interface-width/cross-nominal-call-out",
+      "status": 255,
+      "diagnostic": "Exception: cross-nominal-call.compact line 28 char 10:\n  no compatible function named forward is in scope at this call\n    one function is incompatible with the supplied argument types\n      supplied argument types:\n        (contract WideWidth<update(Uint<8>): Uint<8>, extra(): Uint<8>>, Uint<8>)\n      declared argument types for function at line 23 char 1:\n        (contract NarrowWidth<update(Uint<8>): Uint<8>>, Uint<8>)",
+      "sourceSha256": "be9aab292954c604c85c4c783ee819c7b8108f718f51fdd8808313d4a3622500"
+    }
+  ],
+  "noctiumDiagnostics": [
+    {
+      "case": "cross-nominal-conversion",
+      "command": "lake env lean build/experiments/contract-interface-width/cross-nominal-conversion.lean",
+      "status": 1,
+      "diagnostic": "build/experiments/contract-interface-width/cross-nominal-conversion.lean:51:48: error: contract reference must match the declared interface",
+      "sourceSha256": "b5be1fc3c61054e2d1b4b9f6c6e8b59634fbc002c202dd5a6b03b236092e910e"
+    },
+    {
+      "case": "changed-result",
+      "command": "lake env lean build/experiments/contract-interface-width/changed-result.lean",
+      "status": 1,
+      "diagnostic": "build/experiments/contract-interface-width/changed-result.lean:60:19: error: entry 'update' does not match interface 'WrongWidthResult'",
+      "sourceSha256": "2342f0c1c87b0ce7aac020bdbad5fc3963cc1c6d3e437cab0a6b07b97b1fa649"
+    },
+    {
+      "case": "changed-arity",
+      "command": "lake env lean build/experiments/contract-interface-width/changed-arity.lean",
+      "status": 1,
+      "diagnostic": "build/experiments/contract-interface-width/changed-arity.lean:68:19: error: entry 'update' does not match interface 'WrongWidthArity'",
+      "sourceSha256": "d4ac739ed1165d5ba665207f2ba17d3840752a9e85a4a682e89345a123ddce75"
+    }
+  ],
+  "conclusion": "Both pinned compilers admit extra implementation entries and reject conversion between differently named wider and narrower typed references. The pinned reference describes width subtyping, while the pinned compiler enforces nominal identity for values."
+}
