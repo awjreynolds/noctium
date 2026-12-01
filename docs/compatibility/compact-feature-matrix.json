@@ -2263,7 +2263,7 @@
       "layer": "ledger-sdk",
       "surface": "Authority replacement and verifier-key/IR maintenance",
       "noctiumStatus": "subset",
-      "notes": "Native staged deployment supports one authenticated Schnorr authority rotation after complete verifier installation, followed by the existing empty-committee lock. Rust and pinned Ledger 9 WASM agree on one-key ReplaceAuthority signed bytes. A fresh two-entrypoint funded fixture matches the finalized state and receipt, preserves both verifier keys, and rejects the retired signer. Separate unlocked development fixtures support one atomic V4 verifier removal and replacement, plus one signed IR insertion and removal, under a single-key authority. General verifier-key and IR maintenance, repeated replacements, and Compact API equivalence remain unverified.",
+      "notes": "Native staged deployment supports authenticated Schnorr authority rotation after complete verifier installation, followed by the existing empty-committee lock. Rust and pinned Ledger 9 WASM agree on one-key ReplaceAuthority signed bytes. A fresh two-entrypoint funded fixture finalized A-to-B and B-to-C rotations, advanced the counter exactly twice, preserved both verifier keys, contract data and balance, and rejected retired signers and a stale counter. Separate unlocked development fixtures support one atomic V4 verifier removal and replacement, plus one signed IR insertion and removal, under a single-key authority. General verifier-key and IR maintenance, broader authority policies, and Compact API equivalence remain unverified.",
       "source": [
         "ledger",
         "release0360"
@@ -2280,6 +2280,9 @@
         "scripts/zkir/check-authority-rotation.mjs",
         "tests/native-authority-rotation-abi-evidence.json",
         "tests/native-authority-rotation-state-fixture.json",
+        "scripts/zkir/check-second-authority-rotation.mjs",
+        "tests/native-second-authority-rotation-state-fixture.json",
+        "docs/development/second-authority-rotation.md",
         "runtime/src/localnet/verifier_key_maintenance_test.rs",
         "scripts/zkir/check-verifier-key-maintenance.mjs",
         "tests/native-verifier-key-replacement-localnet-evidence.json",
@@ -2309,6 +2312,18 @@
           "tests/native-authority-rotation-abi-evidence.json",
           "tests/native-authority-rotation-localnet-evidence.json"
         ],
+        "fullEquivalence": "unverified"
+      },
+      "secondAuthorityRotationUpdate": {
+        "checkedOn": "2026-12-01",
+        "scope": "One isolated funded two-entrypoint contract finalized A-to-B and B-to-C signed ReplaceAuthority updates after both verifier keys were installed. Pinned Ledger 9 WASM matched both 139-byte signed values and decoded counters 1, 2 and 3, the final C committee, unchanged verifier operations, data and balance. Retired A and B fail SDK preparation, the B signature fails ledger admission after C, and a C-signed stale counter fails local ledger application without contract mutation.",
+        "evidence": [
+          "runtime/src/localnet/verifier_key_maintenance_test.rs",
+          "scripts/zkir/check-second-authority-rotation.mjs",
+          "tests/native-second-authority-rotation-state-fixture.json",
+          "docs/development/second-authority-rotation.md"
+        ],
+        "limits": "One synthetic development contract and a single-key Schnorr committee. No public-network deployment or general authority-policy qualification.",
         "fullEquivalence": "unverified"
       },
       "verifierKeyReplacementUpdate": {
