@@ -2365,7 +2365,8 @@
         "tests/FixedByteIndexDiagnostic.lean",
         "tests/compact/FixedByteIndexDiagnostic.compact",
         "tests/compact/fixed-byte-index-diagnostic.mjs",
-        "tests/compact/FixedByteIndexDiagnostic.expected.json"
+        "tests/compact/FixedByteIndexDiagnostic.expected.json",
+        "runtime/tests/fixed_byte_index_diagnostic.rs"
       ],
       "conformanceContexts": ["function-argument", "mutual-helper-recursion", "import-visibility", "zero-width-numeric-cast", "fixed-byte-index"],
       "conformanceCases": [
@@ -2422,10 +2423,10 @@
           "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
           "requiredEvidence": ["SEM", "ABI"],
           "evidenceByKind": {
-            "SEM": ["tests/FixedByteIndexDiagnostic.lean", "tests/compact/FixedByteIndexDiagnostic.compact", "tests/compact/fixed-byte-index-diagnostic.mjs", "tests/compact/FixedByteIndexDiagnostic.expected.json"],
-            "ABI": ["tests/compact/fixed-byte-index-diagnostic.mjs", "tests/compact/FixedByteIndexDiagnostic.expected.json"]
+            "SEM": ["tests/FixedByteIndexDiagnostic.lean", "tests/compact/FixedByteIndexDiagnostic.compact", "tests/compact/fixed-byte-index-diagnostic.mjs", "tests/compact/FixedByteIndexDiagnostic.expected.json", "runtime/tests/fixed_byte_index_diagnostic.rs"],
+            "ABI": ["tests/compact/fixed-byte-index-diagnostic.mjs", "tests/compact/FixedByteIndexDiagnostic.expected.json", "runtime/tests/fixed_byte_index_diagnostic.rs"]
           },
-          "result": "Compact executes its emitted contract and returns 99n with a Uint<8> result ABI. Noctium's accepted source evaluates to 99 under a compilation guard, and its emitted Impact plan records Bytes<3> input and UIntRange<256> output. Compact reports out-of-bounds at line 5 char 10, shifting to line 6 char 10. Noctium reports the byteAt bounds error at line 8 column 45, shifting to line 9 column 45, followed by dependent registration errors. Rejected runs publish no output directory."
+          "result": "Compact executes its emitted contract and returns 99n with a Uint<8> result ABI. Noctium's fresh emitted Impact/ZKIR relation executes through the Rust runtime, returns public result 99 and records Bytes<3> input with UIntRange<256> output. Compact reports out-of-bounds at line 5 char 10, shifting to line 6 char 10. Noctium reports the byteAt bounds error at line 8 column 45, shifting to line 9 column 45, followed by dependent registration errors. Rejected runs publish no output directory."
         },
         {
           "id": "DIAGNOSTIC-ZERO-WIDTH-NUMERIC-CAST",

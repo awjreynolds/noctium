@@ -90,6 +90,27 @@ try {
   assert.deepEqual(nativePlan.returns.map(output => output.type), ['UIntRange<256>']);
   assert.ok(existsSync(join(leanPositive.output, 'FixedByteIndexDiagnostic.selected.zkir')));
 
+  const cargoArgs = ['test', '--locked', '--offline', '--manifest-path',
+    join(root, 'runtime/Cargo.toml'), '--no-default-features', '--features', 'zkir-321',
+    '--test', 'fixed_byte_index_diagnostic', '--no-run', '--message-format=json'];
+  const nativeBuild = spawnSync('cargo', cargoArgs, { cwd: root, encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024 });
+  assert.ifError(nativeBuild.error);
+  assert.equal(nativeBuild.status, 0, nativeBuild.stderr || nativeBuild.stdout);
+  const executables = nativeBuild.stdout.split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line))
+    .filter(message => message.reason === 'compiler-artifact'
+      && message.target?.name === 'fixed_byte_index_diagnostic' && message.executable)
+    .map(message => message.executable);
+  assert.equal(executables.length, 1, nativeBuild.stdout);
+  const nativeTest = spawnSync(executables[0],
+    ['emitted_fixed_byte_index_returns_99', '--exact', '--ignored', '--nocapture'], {
+      cwd: root, encoding: 'utf8',
+      env: { ...process.env, NOCTIUM_FIXED_BYTE_INDEX_DIR: leanPositive.output },
+    });
+  assert.ifError(nativeTest.error);
+  assert.equal(nativeTest.status, 0, nativeTest.stdout + nativeTest.stderr);
+  assert.match(nativeTest.stdout, /test emitted_fixed_byte_index_returns_99 \.\.\. ok/);
+
   const runtimeLink = join(compactPositive.output, 'node_modules/@midnight-ntwrk/compact-runtime');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
@@ -133,7 +154,8 @@ try {
         resultType: selected['result-type'], result: compactResult.toString() },
       noctium: { command: leanPositive.command, inputType: nativeCircuit.inputs[0].type,
         outputType: nativeCircuit.outputs[0].type, result: 99,
-        execution: 'Lean circuit evaluation guard in accepted source passed during CLI compilation' },
+        execution: 'Fresh emitted Impact/ZKIR relation prepared and checked by Rust runtime; public return result is 99',
+        nativeCommand: 'cargo test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test fixed_byte_index_diagnostic --no-run --message-format=json; run emitted test executable with --exact --ignored --nocapture' },
     },
     rejected: { original, shifted },
   };

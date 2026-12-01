@@ -25,7 +25,8 @@
       "inputType": "Bytes<3>",
       "outputType": "UIntRange<256>",
       "result": 99,
-      "execution": "Lean circuit evaluation guard in accepted source passed during CLI compilation"
+      "execution": "Fresh emitted Impact/ZKIR relation prepared and checked by Rust runtime; public return result is 99",
+      "nativeCommand": "cargo test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test fixed_byte_index_diagnostic --no-run --message-format=json; run emitted test executable with --exact --ignored --nocapture"
     }
   },
   "rejected": {
