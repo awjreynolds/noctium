@@ -1,0 +1,29 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger archives: Map<Bytes<32>, Map<Field, HistoricMerkleTree<2, Field>>>;
+
+export circuit setup(owner: Bytes<32>, bucket: Field): [] {
+  const o = disclose(owner);
+  const b = disclose(bucket);
+  if (!archives.member(o)) { archives.insertDefault(o); }
+  archives.lookup(o).lookup(b).resetToDefault();
+}
+
+export circuit append(owner: Bytes<32>, bucket: Field, leaf: Field): [] {
+  archives.lookup(disclose(owner)).lookup(disclose(bucket)).insert(disclose(leaf));
+}
+
+export circuit guardedClear(owner: Bytes<32>, bucket: Field, enabled: Boolean): [] {
+  if (disclose(enabled)) {
+    archives.lookup(disclose(owner)).lookup(disclose(bucket)).resetHistory();
+  }
+}
+
+export circuit inspect(owner: Bytes<32>, bucket: Field, digest: MerkleTreeDigest,
+    enabled: Boolean): Boolean {
+  if (disclose(enabled)) {
+    return archives.lookup(disclose(owner)).lookup(disclose(bucket)).checkRoot(disclose(digest));
+  }
+  return false;
+}
