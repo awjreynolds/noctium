@@ -4841,7 +4841,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.checkRoot",
       "noctiumStatus": "subset",
-      "notes": "Root-level membership sees roots retained by earlier writes, including writes in the same call. Private expected roots require disclosure. A guarded standalone read of a selected nested Field tree matches retained older and current roots, then rejects the older root after history clear. Disabled and absent-path controls leave state bytes unchanged, and the native checker rejects a substituted read result.",
+      "notes": "Root-level membership sees roots retained by earlier writes, including writes in the same call. Private expected roots require disclosure. After two finalized root-level appends and a funded history-only clear, bound read-only calls return true for the current root and false for the prior root without changing state. Flipped results fail the native relation and substituted receipts fail finality binding. A guarded standalone read of a selected nested Field tree matches retained older and current roots, then rejects the older root after history clear. Disabled and absent-path controls leave state bytes unchanged.",
       "source": [
         "adt"
       ],
@@ -4858,7 +4858,9 @@
         "tests/GuardedNestedHistory.lean",
         "tests/compact/GuardedNestedHistory.compact",
         "tests/compact/guarded-nested-history.mjs",
-        "runtime/tests/guarded_nested_history.rs"
+        "runtime/tests/guarded_nested_history.rs",
+        "runtime/src/localnet/historic_merkle_clear_test.rs",
+        "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },
@@ -5045,7 +5047,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.resetHistory",
       "noctiumStatus": "subset",
-      "notes": "Root-level resetHistory keeps the current root and append cursor. The guarded read observes the reset when active. A guarded clear of one nested Field tree removes older roots while retaining its current root and cursor, and leaves sibling history unchanged. Disabled clear on present and absent paths preserves exact state bytes; active clear on an absent path rejects.",
+      "notes": "Root-level resetHistory keeps the current root and append cursor. After two finalized appends, a funded root-level history-only clear retains only the current root and cursor two, matching the pinned Compact replay. A guarded clear of one nested Field tree removes older roots while retaining its current root and cursor, and leaves sibling history unchanged. Disabled clear on present and absent paths preserves exact state bytes; active clear on an absent path rejects.",
       "source": [
         "adt"
       ],
@@ -5061,7 +5063,9 @@
         "tests/GuardedNestedHistory.lean",
         "tests/compact/GuardedNestedHistory.compact",
         "tests/compact/guarded-nested-history.mjs",
-        "runtime/tests/guarded_nested_history.rs"
+        "runtime/tests/guarded_nested_history.rs",
+        "runtime/src/localnet/historic_merkle_clear_test.rs",
+        "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },

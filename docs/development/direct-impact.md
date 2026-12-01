@@ -297,6 +297,22 @@ append and past-root membership call finalized at height 7. Both
 receipts matched the predicted state bytes. The combined relation used
 k=8 and 245 rows. [Localnet receipt](historic-merkle-localnet-receipt.json)
 
+The two-append history-only clear has a separate funded replay. The pinned
+Compact oracle now checks the same two-write state before its wider
+four-write sequence: `appendHash([1; 32])`, `appendField(256)`, then
+`clearHistory`. The clear retains the second root and cursor 2 and removes
+the initial and first roots. On the isolated Ledger 9.1.0.1 development
+node, the native clear finalized at height 60770. Two later read-only calls
+returned true for the current root and false for the first root. Both left
+the exact finalized state bytes unchanged. The native relation rejected
+flipped public results, and the finality binding rejected receipts swapped
+between the calls. The focused test is
+`localnet::tests::historic_merkle_clear::root_historic_merkle_clear_finalizes_and_binds_reads`.
+The [scoped receipt](historic-merkle-clear-localnet-receipt.json) retains the
+source, artifact, parameter, block, and transaction identities. This case
+covers a root depth-two tree after two appends; nested history and full reset
+have their own cases.
+
 ## Store Merkle trees inside a map
 
 A typed map path selects an ordinary or historic tree. Create the parent maps
