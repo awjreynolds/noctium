@@ -2037,7 +2037,7 @@
       "layer": "language-ledger",
       "surface": "Standard event emission",
       "noctiumStatus": "subset",
-      "notes": "All eleven standard event layouts compile in ledger entrypoint bodies with named, typed fields and payload and guard disclosure checks. The catalog matches Compact 0.36.1 payloads and finalized on the selected Ledger 9.1.0.1 profile. The guarded helper finalized on Ledger 9.1.0.1. Replay of the exact accepted transactions reproduced the ordered tags and payloads for both guard outcomes. The native checker rejected a substituted helper event tape. A consumer-side offline replay binds the retained active three-log and inactive two-log deliveries to exact transaction and block identities, ordered tags, full payload digests, and the pinned source, plan and circuit hashes. It rejects substituted bytes, wrong finalization identities and reordered logs. External indexer delivery remains open.",
+      "notes": "All eleven standard event layouts compile in ledger entrypoint bodies with named, typed fields and payload and guard disclosure checks. The catalog matches Compact 0.36.1 payloads and finalized on the selected Ledger 9.1.0.1 profile. The guarded helper finalized on Ledger 9.1.0.1. Replay of the exact accepted transactions reproduced the ordered tags and payloads for both guard outcomes. The native checker rejected a substituted helper event tape. A consumer-side offline replay binds the retained active three-log and inactive two-log deliveries to exact transaction and block identities, ordered tags, full payload digests, and the pinned source, plan and circuit hashes. It rejects substituted bytes, wrong finalization identities and reordered logs. On a fresh development chain, the pinned v4.4.101 indexer returned the finalized helper's three active and two inactive logs for exact emitter, transaction and block filters. The consumer checked raw records, ordered types, schema version and the 32-byte nullifier against the native receipt and Compact reference, and rejected wrong identity and altered payloads. This HOST result covers the guarded helper only, not every event layout.",
       "source": [
         "reference",
         "events"
@@ -2045,7 +2045,8 @@
       "requiredEvidence": [
         "SEM",
         "ZK",
-        "LEDGER"
+        "LEDGER",
+        "HOST"
       ],
       "observedEvidence": [
         "examples/StandardEvents.lean",
@@ -2054,6 +2055,8 @@
         "tests/standard-helper-event-delivery.json",
         "scripts/check-standard-helper-event-delivery.py",
         "tests/compact/standard-helper-events.mjs",
+        "tests/standard-helper-event-indexer-evidence.json",
+        "scripts/localnet/check-standard-helper-events-indexer.mjs",
         "docs/development/standard-events.md"
       ],
       "equivalence": "unverified"
