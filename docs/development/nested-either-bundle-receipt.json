@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "issue": 1761,
+  "qualification": "Selected echoNested typed interface and authenticated witness roles",
+  "compilerRevision": "3f4083678db3497c0597bdc737a501c050c8ff3c",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCommit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "lean": "2be9d3a5dcadd1f480d1b8d0a4134715fa73488e03354adc49b4b1eb5b4cbd93",
+    "compact": "ca8fe62a83174b3dff43bb394f2429152a3697a0175aa4ade3babc52a09a83d8",
+    "compactOracle": "74a849a32ce75851e0571cf6db0d775e4ce8fc6be0e04b0629f2db49d2653a0e",
+    "profile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "artifactSha256": {
+    "metadata": "8f2a997ab5c89bbf436a601f4e752bb10020fb91b747d409c6fcc61ca1d92329",
+    "plan": "dacce6942d1503507fa095845ee3b5a878468ee726a053f8c8cbbdc22ad4ac76",
+    "circuit": "e914af1bd6f7270ea5f402bf20fd11ea429b461d9e5be85f2777ee3352705f7f",
+    "binding": "c499ef35bab24ec30a08b0adf743615d1494a5816d3a94b09b8838076c7e55f7",
+    "control": "171729e6bac88a30be74ce0c3cd284930875ceabfbac7aa0535d588bbd440652"
+  },
+  "manifestSha256": "ac7cd6fe9f153e9c944db1a4c4de79c60d0687249eb988c9b66c53623b797591",
+  "observations": {
+    "entrypoint": "CompositeEitherInput.echoNested",
+    "argument": "value",
+    "orderedLeafRolesAndTypes": [
+      ["is_left", "Bool"],
+      ["left", "Bool"],
+      ["right.is_some", "Bool"],
+      ["right.value", "UIntRange<256>"]
+    ],
+    "swappedBoolRolesRejected": ["is_left", "left"],
+    "siblingWitnessBinding": {
+      "sha256": "d74bbfe3c05b280bcce012a51bfe72df24aa4d69b5436d11c1c47d4794c0e2b2",
+      "bytes": 9239,
+      "manifestPayloadBytes": 5135,
+      "rejection": "limit_exceeded"
+    },
+    "siblingWitnessControl": {
+      "sha256": "e720e59b354f24729d336518fcf82efe8ff1bb25890330204f5135e523dc198b",
+      "bytes": 12675,
+      "manifestPayloadBytes": 7760,
+      "rejection": "limit_exceeded"
+    },
+    "verifiedWitnessSession": "completed",
+    "bundleKeysAndProvenance": "synthetic test inputs"
+  },
+  "checks": [
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/CompositeEitherInput.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/CompositeEitherInput.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "node tests/compact/nested-either-bundle.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" | diff -u tests/fixtures/nested-either-bundle-reference.json -",
+    "node tests/compact/composite-either-input.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "NOCTIUM_COMPOSITE_EITHER_INPUT_DIR=\"$scratch/native\" cargo +1.100.0 test --offline --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test composite_either_input -- --ignored",
+    "cargo +1.100.0 test --offline --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test artifacts",
+    "NOCTIUM_COMPOSITE_EITHER_INPUT_DIR=\"$scratch/native\" cargo +1.100.0 test --offline --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test artifacts nested_either_interface_matches_authenticated_bundle -- --ignored --exact --nocapture"
+  ]
+}

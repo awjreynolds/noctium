@@ -1,0 +1,49 @@
+{
+  "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+  "compilerCommit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+  "runtime": "0.21.0",
+  "entrypoint": "echoNested",
+  "argument": {
+    "name": "value",
+    "leaves": [
+      [
+        "is_left",
+        "Bool"
+      ],
+      [
+        "left",
+        "Bool"
+      ],
+      [
+        "right.is_some",
+        "Bool"
+      ],
+      [
+        "right.value",
+        "UIntRange<256>"
+      ]
+    ]
+  },
+  "result": {
+    "leaves": [
+      [
+        "is_left",
+        "Bool"
+      ],
+      [
+        "left",
+        "Bool"
+      ],
+      [
+        "right.is_some",
+        "Bool"
+      ],
+      [
+        "right.value",
+        "UIntRange<256>"
+      ]
+    ]
+  },
+  "sourceSha256": "ca8fe62a83174b3dff43bb394f2429152a3697a0175aa4ade3babc52a09a83d8",
+  "contractInfoSha256": "65367803bd01557ee60abf071003ab7a9cce9ac2a590e4804d6425066283327b"
+}
