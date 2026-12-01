@@ -1462,8 +1462,16 @@ fn two_exported_interfaces_bind_source_profile_and_selected_payloads() {
         );
         assert_eq!(verified.file(Role::Metadata).unwrap(), METADATA);
         assert_eq!(
+            verified.file(Role::Circuit).unwrap(),
+            fs::read(fixture.path(&circuit_file)).unwrap()
+        );
+        assert_eq!(
             verified.file(Role::Plan).unwrap(),
             fs::read(fixture.path(&plan_file)).unwrap()
+        );
+        assert_eq!(
+            verified.file(Role::Profile).unwrap(),
+            fs::read(fixture.path("target.json")).unwrap()
         );
         bundles.push(verified);
 

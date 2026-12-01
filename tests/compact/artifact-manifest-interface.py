@@ -52,8 +52,8 @@ def main():
             "ArtifactManifestInterface.readFlag.impact.json",
             "ArtifactManifestInterface.readFlag.zkir",
         ]:
-            if read_json(native_output / file) != read_json(FIXTURE / file):
-                raise SystemExit(f"Noctium output differs from pinned fixture: {file}")
+            if (native_output / file).read_bytes() != (FIXTURE / file).read_bytes():
+                raise SystemExit(f"Noctium output bytes differ from pinned fixture: {file}")
     print("Compact 0.36.1 and Noctium emitted the pinned two-entrypoint interfaces and payloads")
 
 
