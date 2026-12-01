@@ -1,0 +1,9 @@
+pragma language_version >= 0.28;
+import CompactStandardLibrary;
+
+witness selectBytes(amount: Uint<8>, secret: Bytes<4>): Bytes<4>;
+
+export circuit selectedByte(amount: Uint<8>, secret: Bytes<4>): Uint<8> {
+  const returned = selectBytes(disclose(amount), secret);
+  return disclose(returned[2]);
+}
