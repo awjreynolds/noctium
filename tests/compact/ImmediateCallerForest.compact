@@ -1,0 +1,9 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit inspect(enabled: Boolean): [Boolean, Boolean, Bytes<32>] {
+  const caller = disclose(enabled) ? kernel.caller() : none<PublicAddress>();
+  const isContract = caller.is_some && caller.value.is_left;
+  const contractAddress = isContract ? caller.value.left.bytes : default<Bytes<32>>;
+  return [caller.is_some, isContract, contractAddress];
+}

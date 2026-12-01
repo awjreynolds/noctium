@@ -551,3 +551,39 @@ cargo test --manifest-path runtime/Cargo.toml --locked \
   --no-default-features --features zkir-321,localnet --test native_composition \
   composed_call_finalizes_with_a_ledger_authenticated_parent -- --ignored --nocapture
 ```
+
+## Two-level immediate caller forest
+
+`tests/ImmediateCallerForest.lean` emits three selected-profile entrypoints in
+the order A (`ForestRoot.start`), B (`ForestMiddle.forward`), C
+(`ForestLeaf.inspect`). The paired Compact fixture supplies A as B's caller
+and B as C's caller. Active guards return those contract addresses; inactive
+guards return an absent caller. The native checker binds B's observed A and
+C's observed B to both public returns and their `seen` Cell writes. It uses
+different communication randomness for the A to B and B to C edges, then
+assembles all three checked calls. A wrong result at either edge fails claim
+matching. Swapping the two child commitments fails claim matching. Giving C
+grandparent A as its caller fails the call-forest context check even when the
+claimed return is adjusted to match A.
+
+The retained [source, context, tree and artifact identities](../../tests/immediate-caller-forest-evidence.json)
+record the exact addresses, guards, call order and Impact/ZKIR hashes. Replay
+the focused checks with pinned Compact compiler and runtime paths:
+
+```sh
+lake exe noctium compile tests/ImmediateCallerForest.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger \
+  --output build/experiments/1792-immediate-caller-forest/native
+node tests/compact/immediate-caller-forest.mjs \
+  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" \
+  build/experiments/1792-immediate-caller-forest/native
+NOCTIUM_IMMEDIATE_CALLER_FOREST_DIR="$PWD/build/experiments/1792-immediate-caller-forest/native" \
+  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+  --no-default-features --features zkir-321 \
+  --test native_immediate_caller_forest \
+  two_level_caller_forest_binds_immediate_parents_results_and_effects \
+  -- --ignored --exact
+```
+
+This is direct checker and assembly evidence. It does not add a three-call
+proof or a funded ledger receipt.

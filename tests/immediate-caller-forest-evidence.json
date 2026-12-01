@@ -1,0 +1,130 @@
+{
+  "compactVersion": "0.36.1 (7fa3a117c 2026-11-11)",
+  "runtimeVersion": "0.21.0",
+  "compactCommand": "\"$COMPACTC_0361\" --skip-zk tests/compact/ImmediateCallerForest.compact <generated-output>",
+  "nativeCommand": "lake exe noctium compile tests/ImmediateCallerForest.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1792-immediate-caller-forest/native",
+  "compactSourceSha256": "1859d0f75edae27659e6d1884e146d6241e9514b334b32934c7e4b24c1c8bdc1",
+  "noctiumSourceSha256": "633b39213ad395c409380c2dd9a49f6b6f1cc4780fbe7a81dd39badd6ee7b54a",
+  "cases": [
+    {
+      "name": "B sees A",
+      "self": "1616161616161616161616161616161616161616161616161616161616161616",
+      "caller": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+      "enabled": true,
+      "result": {
+        "present": true,
+        "isContract": true,
+        "contract": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+      }
+    },
+    {
+      "name": "C sees B",
+      "self": "2121212121212121212121212121212121212121212121212121212121212121",
+      "caller": "1616161616161616161616161616161616161616161616161616161616161616",
+      "enabled": true,
+      "result": {
+        "present": true,
+        "isContract": true,
+        "contract": "1616161616161616161616161616161616161616161616161616161616161616"
+      }
+    },
+    {
+      "name": "B guard inactive",
+      "self": "1616161616161616161616161616161616161616161616161616161616161616",
+      "caller": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+      "enabled": false,
+      "result": {
+        "present": false,
+        "isContract": false,
+        "contract": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "C guard inactive",
+      "self": "2121212121212121212121212121212121212121212121212121212121212121",
+      "caller": "1616161616161616161616161616161616161616161616161616161616161616",
+      "enabled": false,
+      "result": {
+        "present": false,
+        "isContract": false,
+        "contract": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "name": "top-level no caller",
+      "self": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+      "caller": null,
+      "enabled": true,
+      "result": {
+        "present": false,
+        "isContract": false,
+        "contract": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    }
+  ],
+  "treeOrder": [
+    "ForestRoot.start",
+    "ForestMiddle.forward",
+    "ForestLeaf.inspect"
+  ],
+  "contexts": {
+    "root": null,
+    "middle": "A",
+    "leaf": "B",
+    "addresses": {
+      "A": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+      "B": "1616161616161616161616161616161616161616161616161616161616161616",
+      "C": "2121212121212121212121212121212121212121212121212121212121212121"
+    }
+  },
+  "communicationRandomness": {
+    "root": "73",
+    "AB": "101",
+    "BC": "202"
+  },
+  "nativeExpected": {
+    "middle": {
+      "result": {
+        "observed": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+        "observedContract": true
+      },
+      "seenBefore": "2121212121212121212121212121212121212121212121212121212121212121",
+      "seenAfter": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+    },
+    "leaf": {
+      "result": {
+        "observed": "1616161616161616161616161616161616161616161616161616161616161616",
+        "observedContract": true
+      },
+      "seenBefore": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+      "seenAfter": "1616161616161616161616161616161616161616161616161616161616161616"
+    },
+    "swappedCommitmentsError": "contract claim has no matching later call in this intent",
+    "grandparentError": "supplied caller context does not match the contract call forest"
+  },
+  "nativeArtifacts": [
+    {
+      "entrypoint": "ForestRoot.start",
+      "impactSha256": "2511fef57961674e76724174d7773c421727b568427b6e5c512556bb082481db",
+      "zkirSha256": "fec7eacae9c6bbc7373637c61cc0b010eb30ab5128967e027692264842683b90"
+    },
+    {
+      "entrypoint": "ForestMiddle.forward",
+      "impactSha256": "a71f0ed7b3aa8dd0a139ae82dcd0a41f032061db43ef81be7e18395c5e124d1b",
+      "zkirSha256": "2f955e142d654d3d5f7c8b88f832d9398e85e3dc9feedb7e9d06ce0b90b4e623"
+    },
+    {
+      "entrypoint": "ForestLeaf.inspect",
+      "impactSha256": "e45dc538eae36cbe0943d85a4f5a353b3e3137870620936f4be35c9e7f46c59b",
+      "zkirSha256": "6b92a11270d579f89215750741dd67092e4bd2403c71a48c3dbd7215745bf13a"
+    }
+  ],
+  "nativeChecks": [
+    "accepted A -> B -> C",
+    "different AB and BC commitments",
+    "wrong B return rejected",
+    "wrong C return rejected",
+    "swapped child commitments rejected",
+    "grandparent A as C caller rejected"
+  ]
+}
