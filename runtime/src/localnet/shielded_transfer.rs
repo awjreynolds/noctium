@@ -883,6 +883,70 @@ mod tests {
     mod immediate_change_tests;
 
     #[test]
+    fn staged_output_recipient_arms_match_pinned_compact_commitments() {
+        let mut rng = StdRng::from_seed([0x42; 32]);
+        let keys = SecretKeys::from_rng_seed(&mut rng);
+        let recipient_key = keys.coin_public_key();
+        let recipient_bytes = recipient_key.0.0;
+        assert_eq!(
+            hex::encode(recipient_bytes),
+            "e9f0723125a26b093e3acf6349d60d1e4571eb42aab1d1dd47e2aabfe93435cc"
+        );
+        let address = ContractAddress(HashOutput(recipient_bytes));
+        let coin = CoinInfo {
+            nonce: Nonce(HashOutput([2; 32])),
+            type_: ShieldedTokenType(HashOutput([
+                0xd7, 0x38, 0xbf, 0x22, 0x92, 0x68, 0x53, 0xc0, 0xb8, 0xfd, 0x6b, 0xa1, 0x8b,
+                0xa4, 0x22, 0x5c, 0x55, 0xbe, 0xc0, 0x3c, 0xc1, 0x54, 0x21, 0x2d, 0x85, 0xb8,
+                0x3e, 0x4d, 0xf2, 0xb1, 0x8c, 0xde,
+            ])),
+            value: 5,
+        };
+        let wallet_recipient = CoinRecipient::User(recipient_key);
+        let contract_recipient = CoinRecipient::Contract(address);
+        let wallet = Output::<_, Db>::new(
+            &mut rng,
+            &coin,
+            Some(GUARANTEED_SEGMENT),
+            &recipient_key,
+            Some(keys.enc_public_key()),
+        )
+        .unwrap();
+        let contract_output = stage_contract_owned_output(address, &coin, &mut rng).unwrap();
+        assert_eq!(wallet.coin_com, coin.commitment(&wallet_recipient));
+        assert_eq!(
+            contract_output.commitment,
+            coin.commitment(&contract_recipient)
+        );
+        assert_eq!(
+            hex::encode(wallet.coin_com.0.0),
+            "b9b64f29318245783de2a4540c1df9067a73d3b5d52cb5d88e4b2173ee4962f6"
+        );
+        assert_eq!(
+            hex::encode(contract_output.commitment.0.0),
+            "be2bc4a70598d04f83480f2935c8968344b46977f685ebb19b3b4aa391f26c15"
+        );
+        assert_ne!(wallet.coin_com, contract_output.commitment);
+        assert_eq!(wallet.contract_address.as_deref(), None);
+        assert_eq!(
+            contract_output.output.contract_address.as_deref(),
+            Some(&address)
+        );
+        assert!(contract_output.output.ciphertext.is_none());
+        let ciphertext = wallet.ciphertext.as_deref().expect("wallet ciphertext");
+        assert_eq!(keys.try_decrypt(ciphertext), Some(coin));
+        let changed = CoinInfo { value: 6, ..coin };
+        assert_ne!(
+            coin.commitment(&wallet_recipient),
+            changed.commitment(&wallet_recipient)
+        );
+        assert_ne!(
+            coin.commitment(&contract_recipient),
+            changed.commitment(&contract_recipient)
+        );
+    }
+
+    #[test]
     fn staged_contract_coin_witnesses_match_live_native_booking() {
         let mut rng = StdRng::from_seed([0x5a; 32]);
         let address = ContractAddress(HashOutput([0x21; 32]));
