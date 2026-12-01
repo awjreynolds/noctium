@@ -563,14 +563,19 @@ impl WitnessContractTarget {
             ContractEvent::Maintain => {
                 if operation != "__noctium_maintenance"
                     || !supported_maintenance_authority(&state.maintenance_authority)
+                    || !ir_maintenance::recoverable_operations(
+                        &self.inner.ready_state,
+                        &state,
+                        |name| {
+                            self.inner
+                                .bundles
+                                .operation(name)
+                                .and_then(|bundle| bundle.file(Role::Circuit).ok())
+                                .map(|bytes| bytes.to_vec())
+                        },
+                    )
                 {
                     return Err(Error::BindingMismatch);
-                }
-                for pair in state.operations.iter() {
-                    let (name, value) = &*pair;
-                    if self.inner.ready_state.operations.get(&**name).as_deref() != Some(&**value) {
-                        return Err(Error::BindingMismatch);
-                    }
                 }
             }
             ContractEvent::Call => {

@@ -9,6 +9,42 @@ pub(crate) enum IrMaintenanceAction {
     Remove,
 }
 
+/// An inserted IR is recoverable only when it is the authenticated circuit for
+/// one existing operation. The verifier map and every sibling stay unchanged.
+pub(crate) fn recoverable_operations(
+    ready: &ContractState<Db>,
+    expected: &ContractState<Db>,
+    authenticated_circuit: impl Fn(&str) -> Option<Vec<u8>>,
+) -> bool {
+    let mut insertions = 0;
+    for pair in expected.operations.iter() {
+        let (name, value) = &*pair;
+        let Some(prior) = ready.operations.get(&**name) else {
+            return false;
+        };
+        if &*prior == &**value {
+            continue;
+        }
+        let Ok(operation) = std::str::from_utf8(&**name) else {
+            return false;
+        };
+        let Some(circuit) = authenticated_circuit(operation) else {
+            return false;
+        };
+        let mut without_ir = (**value).clone();
+        let inserted_ir = without_ir.ir.take();
+        if insertions > 0
+            || prior.ir.is_some()
+            || without_ir != *prior
+            || inserted_ir.as_deref() != Some(&IrBuf::from(circuit))
+        {
+            return false;
+        }
+        insertions += 1;
+    }
+    insertions == 0 || expected.operations.size() == ready.operations.size()
+}
+
 impl WitnessContractTarget {
     pub(crate) fn prepare_ir_insert(
         &self,
@@ -167,6 +203,7 @@ pub(crate) fn build_ir_update(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{client, funding, host};
     use ledger::{
         semantics::{TransactionContext, TransactionResult},
         structure::{ContractDeploy, LedgerState, ProofPreimageMarker, Transaction},
@@ -277,6 +314,35 @@ mod tests {
         );
         assert_eq!(inserted.data, ready.data);
         assert_eq!(inserted.balance, ready.balance);
+        let authorized = |name: &str| (name == "knownOperation").then(|| ir.to_vec());
+        assert!(recoverable_operations(&ready, &inserted, authorized));
+        assert!(recoverable_operations(&ready, &ready, authorized));
+        let mut installation = ready.clone();
+        installation.operations = installation.operations.remove(&sibling);
+        assert!(recoverable_operations(&ready, &installation, authorized));
+        let mut incomplete_insert = inserted.clone();
+        incomplete_insert.operations = incomplete_insert.operations.remove(&sibling);
+        assert!(!recoverable_operations(
+            &ready,
+            &incomplete_insert,
+            authorized
+        ));
+        let mut changed_ir = inserted.clone();
+        let mut operation = (*changed_ir.operations.get(&entry).unwrap()).clone();
+        operation.ir = Some(Sp::new(vec![1, 2, 3].into()));
+        changed_ir.operations = changed_ir.operations.insert(entry.clone(), operation);
+        assert!(!recoverable_operations(&ready, &changed_ir, authorized));
+        let mut changed_sibling = inserted.clone();
+        let mut operation = (*changed_sibling.operations.get(&sibling).unwrap()).clone();
+        operation.ir = Some(Sp::new(vec![4, 5, 6].into()));
+        changed_sibling.operations = changed_sibling
+            .operations
+            .insert(sibling.clone(), operation);
+        assert!(!recoverable_operations(
+            &ready,
+            &changed_sibling,
+            authorized
+        ));
         assert!(
             build_ir_update(
                 &ready,
@@ -419,5 +485,116 @@ mod tests {
                 }
             })
         );
+    }
+
+    #[test]
+    #[ignore = "requires an authenticated K7 claim bundle for maintenance recovery"]
+    fn ir_insert_recovery_binding_accepts_only_authenticated_state() {
+        let directory = std::env::var("NOCTIUM_IR_RECOVERY_BUNDLE").unwrap();
+        let manifest = std::env::var("NOCTIUM_IR_RECOVERY_MANIFEST_SHA256").unwrap();
+        let bundle =
+            crate::artifacts::verify(std::path::Path::new(&directory), Some(&manifest)).unwrap();
+        let bundles = ContractBundleSet::new(vec![bundle]).unwrap();
+        let mut rng = StdRng::seed_from_u64(1659);
+        let signer = base_crypto::schnorr::SigningKey::sample(&mut rng);
+        let target = WitnessContractTarget::from_state_config(
+            bundles,
+            br#"{"state":{"total":"0"}}"#,
+            2_000_000_000,
+            &mut rng,
+        )
+        .unwrap();
+        let ready = target.inner.ready_state.clone();
+        let mut current = ready.clone();
+        current.maintenance_authority = ContractMaintenanceAuthority {
+            committee: vec![ContractMaintenanceVerifyingKey::Schnorr(
+                signer.verifying_key(),
+            )],
+            threshold: 1,
+            counter: 0,
+        };
+        let ir = target
+            .inner
+            .bundles
+            .operation("claim")
+            .unwrap()
+            .file(Role::Circuit)
+            .unwrap();
+        let (intent, expected) = build_ir_update(
+            &ready,
+            &current,
+            target.contract_address(),
+            "claim",
+            ir,
+            &signer,
+            IrMaintenanceAction::Insert,
+            2_000_000_000,
+            &mut rng,
+        )
+        .unwrap();
+        let proved = crate::native_client::prove_maintenance(
+            &intent,
+            &ledger::structure::INITIAL_PARAMETERS,
+        )
+        .unwrap();
+        let sealed = funding::one_intent("undeployed", funding::CONTRACT_SEGMENT, proved)
+            .seal(StdRng::seed_from_u64(1660));
+        let transaction = encode(&sealed).unwrap();
+        let policy = NetworkPolicy {
+            network_id: "undeployed".into(),
+            genesis: "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d".into(),
+            spec_version: 2_001_100,
+            transaction_version: 4,
+            profile: crate::profile::NAME.into(),
+            max_dust: 10u128.pow(22),
+        };
+        let attempt = |state: &ContractState<Db>| {
+            let bound = client::PublicTransactionReference::from_bytes(
+                policy.clone(),
+                &transaction,
+                20,
+                &encode(state).unwrap(),
+            )
+            .unwrap()
+            .bound_view();
+            let context = serde_json::from_value(serde_json::json!({
+                "protocolVersion": 1,
+                "namespace": "test",
+                "baseRevision": "r0",
+                "attemptId": "a".repeat(64),
+                "capabilities": [{"id":"store","namespace":"test","keyPrefix":"cache/","operations":[host::STAGE,host::CAS]}],
+                "operations": [],
+                "providers": [],
+                "commitCapability": "store"
+            }))
+            .unwrap();
+            let mut runtime = host::Runtime::new(
+                context,
+                &BTreeMap::new(),
+                target.contract_address().into(),
+                "__noctium_maintenance".into(),
+            )
+            .unwrap();
+            runtime.execution_finished(true).unwrap();
+            client::SubmissionAttempt::new(bound, &"a".repeat(64), &mut runtime).unwrap()
+        };
+        assert!(target.recovery_binding(&attempt(&expected)).is_ok());
+        let mut changed_ir = expected.clone();
+        let entry = EntryPointBuf(b"claim".to_vec());
+        let mut operation = (*changed_ir.operations.get(&entry).unwrap()).clone();
+        operation.ir = Some(Sp::new(vec![1, 2, 3].into()));
+        changed_ir.operations = changed_ir.operations.insert(entry.clone(), operation);
+        assert!(matches!(
+            target.recovery_binding(&attempt(&changed_ir)),
+            Err(Error::BindingMismatch)
+        ));
+        let mut changed_verifier = expected;
+        let mut operation = (*changed_verifier.operations.get(&entry).unwrap()).clone();
+        operation.v3 = Some(rng.r#gen());
+        changed_verifier.operations = changed_verifier.operations.insert(entry, operation);
+        assert!(matches!(
+            target.recovery_binding(&attempt(&changed_verifier)),
+            Err(Error::BindingMismatch)
+        ));
     }
 }
