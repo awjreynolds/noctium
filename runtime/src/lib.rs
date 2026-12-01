@@ -14998,7 +14998,7 @@ mod shielded_merge_tests {
         boundary_context.call_context.com_indices = boundary_context
             .call_context
             .com_indices
-            .insert(boundary_staged, 11);
+            .insert(boundary_staged.clone(), 11);
         let boundary_execution =
             prepare_with_context(&plan, &boundary_inputs, boundary_context, parameters).unwrap();
         assert_eq!(boundary_result.value, boundary_amount);
@@ -15022,6 +15022,23 @@ mod shielded_merge_tests {
         assert!(boundary_execution.after.effects.claimed_nullifiers.member(&boundary_nullifier_a));
         assert!(boundary_execution.after.effects.claimed_nullifiers.member(&boundary_nullifier_b));
         assert!(boundary_execution.after.effects.claimed_shielded_spends.member(&boundary_output));
+        let boundary_receives = &boundary_execution.after.effects.claimed_shielded_receives;
+        assert_eq!(boundary_receives.size(), 2);
+        assert!(boundary_receives.iter().any(|claim| **claim == boundary_staged));
+        assert!(boundary_receives.iter().any(|claim| **claim == boundary_output));
+        let StateValue::Array(boundary_slots) = boundary_execution.after.state.get_ref() else {
+            panic!("expected boundary merge state array")
+        };
+        let StateValue::Map(boundary_coins) = boundary_slots.get(0).unwrap() else {
+            panic!("expected boundary shielded coin Map")
+        };
+        assert_eq!(boundary_coins.size(), 1);
+        assert_eq!(
+            boundary_coins.get(&AlignedValue::from(boundary_result.nonce)).as_deref(),
+            Some(&StateValue::Cell(Sp::new(AlignedValue::from(
+                boundary_result.qualify(10)
+            ))))
+        );
         super::check(&boundary_execution, &circuit).unwrap();
 
         let srs_path = std::env::var("NOCTIUM_IMMEDIATE_MERGE_K15_SRS").unwrap();
