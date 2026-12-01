@@ -5004,7 +5004,7 @@
       "layer": "standard-library",
       "surface": "ContractAddress",
       "noctiumStatus": "subset",
-      "notes": "The shared Bytes32 record codec carries ContractAddress through readable output bindings, self-address reads and typed circuit arguments. The shielded relay checks the nominal recipient and emits the existing Bytes32 plan slot. The paired PublicAddress fixture returns the distinct ContractAddress arm with exact input bytes.",
+      "notes": "The shared Bytes32 record codec carries ContractAddress through readable output bindings, self-address reads and typed circuit arguments. The shielded relay checks the nominal recipient and emits the existing Bytes32 plan slot. The paired PublicAddress fixture returns the distinct ContractAddress arm with exact input bytes. A typed provider returns a named PublicAddress for both tags with the distinct ContractAddress bytes and nonzero inactive UserAddress bytes intact. The callback rejects a wrong nominal ContractAddress arm and a 31-byte field before completion; the native relation binds the disclosed return.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -5022,7 +5022,10 @@
         "tests/compact/ShieldedCoinMap.compact",
         "tests/compact/shielded-coin-map.mjs",
         "Noctium/Midnight/PublicAddress.lean",
-        "tests/PublicAddressValue.lean"
+        "tests/PublicAddressValue.lean",
+        "tests/PublicAddressProvider.lean",
+        "tests/compact/public-address-value.mjs",
+        "runtime/tests/public_address_provider.rs"
       ],
       "equivalence": "unverified"
     },
@@ -5136,34 +5139,7 @@
       "layer": "standard-library",
       "surface": "UserAddress",
       "noctiumStatus": "subset",
-      "notes": "The shared UserAddress Bytes32 record codec supplies a nominal binding to the unshielded spend effect and supports typed circuit arguments. Lean rejects a shielded key or contract address in the user branch. The paired PublicAddress fixture returns the distinct UserAddress arm with exact input bytes.",
-      "source": [
-        "stdlib",
-        "stdlibSource",
-        "v3Source",
-        "natives",
-        "v3Natives"
-      ],
-      "requiredEvidence": [
-        "SEM",
-        "ZK",
-        "ABI"
-      ],
-      "observedEvidence": [
-        "tests/TypedPublicAddress.lean",
-        "tests/NativeUnshieldedSend.lean",
-        "tests/compact/unshielded-send.mjs",
-        "Noctium/Midnight/PublicAddress.lean",
-        "tests/PublicAddressValue.lean"
-      ],
-      "equivalence": "unverified"
-    },
-    {
-      "id": "C-STDLIB-PUBLICADDRESS",
-      "layer": "standard-library",
-      "surface": "PublicAddress",
-      "noctiumStatus": "subset",
-      "notes": "Typed user and contract constructors bind a fixed recipient tag before lowering. The two authored effects emit the same operations as the existing native-checked raw tag cases. The shared checked Either codec preserves both supplied arms and the tag through a typed circuit input and logical return. New branch construction zeros the inactive arm. The focused cases match Compact 0.36.1 and emit Ledger 9 ZKIR 3.2.1 relations. Broader ledger effect qualification remains open.",
+      "notes": "The shared UserAddress Bytes32 record codec supplies a nominal binding to the unshielded spend effect and supports typed circuit arguments. Lean rejects a shielded key or contract address in the user branch. The paired PublicAddress fixture returns the distinct UserAddress arm with exact input bytes. A typed provider preserves the UserAddress bytes for both tags, including a nonzero inactive arm. It rejects a wrong nominal ContractAddress arm and a 31-byte field before completion; the native relation binds the disclosed return.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -5182,7 +5158,39 @@
         "tests/compact/unshielded-send.mjs",
         "Noctium/Midnight/PublicAddress.lean",
         "tests/PublicAddressValue.lean",
-        "tests/compact/public-address-value.mjs"
+        "tests/PublicAddressProvider.lean",
+        "tests/compact/public-address-value.mjs",
+        "runtime/tests/public_address_provider.rs"
+      ],
+      "equivalence": "unverified"
+    },
+    {
+      "id": "C-STDLIB-PUBLICADDRESS",
+      "layer": "standard-library",
+      "surface": "PublicAddress",
+      "noctiumStatus": "subset",
+      "notes": "Typed user and contract constructors bind a fixed recipient tag before lowering. The two authored effects emit the same operations as the existing native-checked raw tag cases. The shared checked Either codec preserves both supplied arms and the tag through a typed circuit input and logical return. New branch construction zeros the inactive arm. The focused cases match Compact 0.36.1 and emit Ledger 9 ZKIR 3.2.1 relations. A typed provider callback preserves both nonzero supplied arms for both tags, rejects a wrong nominal arm or 31-byte field before completion, and discloses the logical return. A changed private tag with the original return fails the fresh native checker. Broader ledger effect qualification remains open.",
+      "source": [
+        "stdlib",
+        "stdlibSource",
+        "v3Source",
+        "natives",
+        "v3Natives"
+      ],
+      "requiredEvidence": [
+        "SEM",
+        "ZK",
+        "ABI"
+      ],
+      "observedEvidence": [
+        "tests/TypedPublicAddress.lean",
+        "tests/NativeUnshieldedSend.lean",
+        "tests/compact/unshielded-send.mjs",
+        "Noctium/Midnight/PublicAddress.lean",
+        "tests/PublicAddressValue.lean",
+        "tests/compact/public-address-value.mjs",
+        "tests/PublicAddressProvider.lean",
+        "runtime/tests/public_address_provider.rs"
       ],
       "equivalence": "unverified"
     },
