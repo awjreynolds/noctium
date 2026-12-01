@@ -46,7 +46,7 @@ gh repo view awjreynolds/noctium --json nameWithOwner,viewerPermission
 
 Check the assignment operation against the active credential and approved scope. Label access and repository role alone leave assignment access unverified. Use the first authorized claim and its readback to confirm an uncertain write. Leave issues untouched in read-only scope. Report denied or unavailable self-assignment and the eligible ticket.
 
-The Chief of Staff may assign a specific ticket by agreement with the contributor. Verify the contributor’s GitHub login and eligibility, refresh readiness and ownership, add only the agreed assignee and confirm they are the sole owner. A contributor who cannot self-assign resumes agreed assigned work within the available delivery route.
+With assignment permission, the Chief of Staff may assign a specific ticket by agreement with the contributor. Verify the contributor’s GitHub login and eligibility, refresh readiness and ownership, add only the agreed assignee, and confirm they are the sole owner. If a competing assignee appears, remove only the assignment this pass added after confirming its event in the issue history. Report a denied write or unclear ownership and pause delivery. A contributor who cannot self-assign resumes agreed assigned work within the available delivery route.
 
 ## Parallel worktree handoff
 
