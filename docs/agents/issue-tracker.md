@@ -50,9 +50,9 @@ With assignment permission, the Chief of Staff may assign a specific ticket by a
 
 ### Request an assignment
 
-If you have an approved delivery route and comment access, post one issue comment starting with `Mule assignment request` and ask to be assigned. Recheck readiness, native blockers, ownership and pending requests before posting. The request identifies its author through GitHub. Wait for confirmed assignment before editing.
+If you have an approved delivery route and comment access, post one issue comment starting with `Mule assignment request` and ask to be assigned. Keep one pending request per contributor. Renew an expired or declined request only by agreement with the Chief of Staff. Recheck readiness, native blockers, ownership and pending requests before posting. The request identifies its author through GitHub. Wait for confirmed assignment before editing.
 
-Skip an unassigned issue with a verified request from a recognized factory contributor posted within the last hour. The Chief of Staff checks new requests in each pass, confirms the oldest eligible requester and their delivery route, then applies the agreed assignment process. Use the existing `ready` and `compact-parity` labels according to their readiness rules. An expired or declined request releases the issue. Use current GitHub state and ignore a request made by an unverified author. A read-only pass reports actionable requests without assigning or commenting.
+Skip an unassigned issue with a verified request from a recognized factory contributor posted within the last hour. The Chief of Staff checks new requests in each pass, confirms the oldest eligible requester and their delivery route, then applies the agreed assignment process. Use the existing `ready` and `compact-parity` labels according to their readiness rules. Release a request after an hour or after the Chief of Staff records a decline in the issue thread. Use current GitHub state and ignore a request made by an unverified author. A read-only pass reports actionable requests without assigning or commenting.
 
 ## Parallel worktree handoff
 
