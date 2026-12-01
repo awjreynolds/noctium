@@ -51,7 +51,7 @@
         const passed = a.receiptSha256 === b.receiptSha256
             && a.transactionDigest === b.transactionDigest
             && a.privateRevision === "r1" && b.privateRevision === "r1"
-            && casCreated === 1 && (casCached > 0 || a.reloadedFromCachedReceipt || b.reloadedFromCachedReceipt)
+            && casCreated === 1 && (a.reloadedFromCachedReceipt || b.reloadedFromCachedReceipt)
             && a.rejectionChecks && !b.rejectionChecks
             && Number(a.mismatchedReceiptRejected) + Number(b.mismatchedReceiptRejected) === 1
         finish({ ...a, passed, workerId: undefined, casCreated, casCached,

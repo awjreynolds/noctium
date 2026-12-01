@@ -6,9 +6,9 @@
   "entrypoint": "claim",
   "profile": "midnight-ledger-9-zkir-3.2.1",
   "sourceSha256": {
-    "browser-localnet.ts": "20e65ce42f5a852af46b4859747103105b4505c58b2bcf006b1321d871e6df46",
+    "browser-localnet.ts": "c13d2abd779ccb931e6116f81b02f58785fc8795f7b7163833d58149d05ffa97",
     "witness-smoke.ts": "f20197208f0bbcfc565d51477d93de241583e04a8382dcc9965428fd23dcb9b9",
-    "witness-smoke.html": "180dc63d168a69373d2cf3217301104bf0ee59dfd9b52135a0cd7bd9c3c2a46d",
+    "witness-smoke.html": "c4bbd073a0662b17117474558c02cae6927993bda20c01eec50a4d76ac9b7545",
     "run-localnet.py": "277cbafc7e6b3f29bb6a4e438f7a7a75433d5a3b8da594725e8bb6dc21db21a5"
   },
   "artifacts": {
@@ -21,7 +21,7 @@
   },
   "proof": {
     "k": 7,
-    "proofMs": 369,
+    "proofMs": 360,
     "publicIntentBytes": 4126
   },
   "result": {
@@ -35,38 +35,39 @@
     "staleRevisionProbeRejected": true,
     "unknownReceiptProbeRejected": true,
     "mismatchedReceiptEffectsRejected": true,
-    "sameSealedTransactionSha256": "6ae3a8ff16386bf021a05710a7baeb316487830bbf0271b4a31b70fc881f85d5",
-    "sameFinalizedReceiptSha256": "92ed719e397f94b5459d59965881bd009764825fa2d82dde451b23f6df0f8e5a",
+    "sameSealedTransactionSha256": "948639c64c8b181e5c4ef8ef6b0a00871415ade232f12c37880e3a2b923b0355",
+    "sameFinalizedReceiptSha256": "54428e2ae0eb26722405cb763c26da36d28955664bbcd86d72c73e316c628a15",
     "finalStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
-    "privateValue": "14"
+    "privateValue": "14",
+    "loserReloadRecoveredCachedReceipt": true
   },
   "deployment": {
-    "blockHash": "b0b47814c5aa45545af45063c8a38b5f2a560e1cade79e3fc55668b6391d699f",
-    "contractAddress": "9159d1ac7bc6f9bf20547b085fead20808b6aaf2aeb75f6c1fe03e2b307cf7c3",
+    "blockHash": "21d81d73f4146852f1be3dbf05523d3abf4606dfd13071a43989604b671eef68",
+    "contractAddress": "c4e4b2c73115ca7bfb57826f8c5fef67c5685a07723f85893a840f5253d93652",
     "contractStateBytes": 1482,
     "contractStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
     "event": "Deploy",
-    "extrinsicHash": "8895faab5795a155f3613457976cbc28f5f5a2e0f75751e5de071a9732f14e38",
+    "extrinsicHash": "330c6e21f6ae70d89913fa05109e2ecf41da904f259c8054d74a0fc7494c63cc",
     "extrinsicIndex": 4,
-    "finalizedHash": "b0b47814c5aa45545af45063c8a38b5f2a560e1cade79e3fc55668b6391d699f",
-    "finalizedHeight": "59973",
-    "height": "59973",
-    "intentId": "aa75fe05dc590c49645f715406273fef1ffe117e14623bc4105f8bbe0fd8f08a",
-    "transactionId": "abbeef4cfef2ca1694b5a5329f65f69d4906115b88398ba14cbf852938fb3eb6"
+    "finalizedHash": "21d81d73f4146852f1be3dbf05523d3abf4606dfd13071a43989604b671eef68",
+    "finalizedHeight": "60072",
+    "height": "60072",
+    "intentId": "9be7c375d313c377355e69852d9920154db0ff1331d61e29c4337ce03e21eb9d",
+    "transactionId": "36420247c4475d648853230fcce09883392dee4e2e2fd33fb51607f6adb4c93a"
   },
   "receipt": {
-    "blockHash": "3dd15017f7765fd2b9584dd7b66f32b1309d3b55e0a148264a13191f15823700",
-    "contractAddress": "9159d1ac7bc6f9bf20547b085fead20808b6aaf2aeb75f6c1fe03e2b307cf7c3",
+    "blockHash": "4b1c010e6d1469ed34740ee1e99d1584e641090909b2dc081bd5d2dd6b865365",
+    "contractAddress": "c4e4b2c73115ca7bfb57826f8c5fef67c5685a07723f85893a840f5253d93652",
     "contractStateBytes": 1482,
     "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
     "event": "Call",
-    "extrinsicHash": "85dcec879ab560d52da1b4dfc32660d9e674d7cc76713c6d2cf038928ae2a252",
+    "extrinsicHash": "42dd1ec83d9339aef3536f320bde88160d77feda5f6ef18c36ff78eff7c5aa7e",
     "extrinsicIndex": 4,
-    "finalizedHash": "3dd15017f7765fd2b9584dd7b66f32b1309d3b55e0a148264a13191f15823700",
-    "finalizedHeight": "59976",
-    "height": "59976",
-    "intentId": "df87655c62359d4211d341baa66c99cbfbc34cc46115c166e4a1896887fc5bcc",
-    "transactionId": "38f7d1f90a985b8abe1d0c442f471640fa14bb4325b72a555b65e837d2c4331c"
+    "finalizedHash": "4b1c010e6d1469ed34740ee1e99d1584e641090909b2dc081bd5d2dd6b865365",
+    "finalizedHeight": "60075",
+    "height": "60075",
+    "intentId": "4c4478a3906d47e6e75914a45e2d69966167ea60e85524059692a2f4fd18f534",
+    "transactionId": "60d03bbcab4cdc1c874cfb0c3bdd4366b341422edb0bddf3b05e4a4c71cee756"
   },
   "singleWorkerControl": {
     "passed": true,

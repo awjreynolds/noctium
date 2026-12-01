@@ -301,13 +301,15 @@ async function descriptor() {
     return new Uint8Array(await response.arrayBuffer())
 }
 
-async function finalized(client: BrowserClient, journal: Journal, options: DriveOptions) {
+async function finalized(client: BrowserClient, journal: Journal, options: DriveOptions,
+    allowCommitted = false) {
     const deadline = Date.now() + 90_000
     while (Date.now() < deadline) {
         const status = await drive(client, journal, options, "observe")
         check(status.status === "step_done", "Finality verification failed")
         if (status.receipt) {
-            phase(status, "AwaitingCas")
+            check(status.phase === "AwaitingCas" || allowCommitted && status.phase === "Committed",
+                "Unexpected finalized client phase: " + JSON.stringify(status))
             return status.receipt
         }
         await new Promise(resolve => setTimeout(resolve, 300))
@@ -513,7 +515,7 @@ export async function raceLocalnet(runId: string, workerId: string) {
                 call = recover()
                 const loadedAfterRace = await drive(call, journal, observe)
                 phase(loadedAfterRace, "Committed")
-                const recoveredReceipt = await finalized(call, journal, observe)
+                const recoveredReceipt = await finalized(call, journal, observe, true)
                 check(hex(encode(recoveredReceipt)) === hex(encode(receipt)),
                     "Reload changed the finalized receipt bytes")
                 const committed = await drive(call, journal, observe, "commit")
@@ -530,6 +532,19 @@ export async function raceLocalnet(runId: string, workerId: string) {
                 && sameIdentity(cas.identity, parse<RecordData>(attempt.bytes).identity),
             "Competing workers changed private state more than once")
             if (journal.casCounts.created === 1) await journal.rejectMismatchedReceipt(loaded.attemptId)
+            if (journal.casCounts.cached > 0) {
+                const reloaded = await drive(call, journal, observe, "reload")
+                phase(reloaded, "Committed")
+                const recoveredReceipt = await finalized(call, journal, observe, true)
+                check(hex(encode(recoveredReceipt)) === hex(encode(receipt)),
+                    "Cached worker reload changed the finalized receipt bytes")
+                const committed = await drive(call, journal, observe, "commit")
+                phase(committed, "Committed")
+                check(committed.privateCommitted && committed.privateAcknowledged
+                    && (await journal.read<PrivateState>("state/noctium"))?.revision === 1n,
+                "Cached worker reload changed the private revision")
+                reloadedFromCachedReceipt = true
+            }
             check(!requests.includes("chain.submit.v1"), "Competing worker repeated the original broadcast")
             return { passed: true, workerId, deployment: checkpoint.deployment,
                 receipt, receiptSha256: await sha256(encode(receipt)),

@@ -201,10 +201,12 @@ python3 sdk/web/tests/run-localnet.py --web build/noctium-web \
   --chrome "$CHROME" --race
 ```
 
-Chrome 158.0.8127.88 finalized deployment at height 59973 and the call at
-59976 on the isolated Ledger 9.1.0.1 node. Both workers matched receipt SHA-256
-`92ed719e397f94b5459d59965881bd009764825fa2d82dde451b23f6df0f8e5a`.
-The journal recorded one new CAS receipt and one cached CAS response. Its
-private state stayed at revision `r1` with `cache/last = 14`. The original
+Chrome 158.0.8127.88 finalized deployment at height 60072 and the call at
+60075 on the isolated Ledger 9.1.0.1 node. Both workers matched receipt SHA-256
+`54428e2ae0eb26722405cb763c26da36d28955664bbcd86d72c73e316c628a15`.
+The journal recorded one new CAS receipt and one cached CAS response. The worker
+with the cached response reloaded the committed attempt, matched the same
+finalized receipt, and acknowledged the cached private-state receipt again.
+Private state stayed at revision `r1` with `cache/last = 14`. The original
 single-worker mode also passed on the same browser package. [Two-worker
 receipt and artifact pins](web-indexeddb-race-receipt.json)
