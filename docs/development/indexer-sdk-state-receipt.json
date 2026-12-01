@@ -1,0 +1,32 @@
+{
+  "passed": true,
+  "sdkSourceCommit": "2ea224d64e61310e2b24db74fc369948fe1161bf",
+  "entrypoint": "TypedWitness.ScalarWitness.claim",
+  "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
+  "proofParametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+  "sdkConfirmedPrediction": true,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "nodeImage": "midnightntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a",
+  "indexerImage": "midnightntwrk/indexer-standalone@sha256:119f35db548ba1c390845f215bb1e928e73038bef7c315825aee0461bd54499d",
+  "contractAddress": "4ef05811b0e0fdd9bb08e65d4d1fdf6fcb66b4d5a831329fc23bcb88385ddaae",
+  "transactionId": "d5596ba26ce3bd1a1acb1bf028b1319eba7d6d087ecf91855223149c862e17f2",
+  "receiptHash": "6ba6825b7e9ddd74d7c558d516b07786a3c5d7a492e25f94fbe89576f3510bc9",
+  "receiptHeight": 49022,
+  "finalizedHead": "47f8a9504f646f11fc02e62353b719fbda46b86ceaecf29f841ab036813585b4",
+  "finalizedHeight": 49118,
+  "stateBytes": 1482,
+  "stateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+  "previousBlockHash": "9cb46779ff77a4e93203ed5104cd8cfadafe1657f82a03747bea225ce8240f6e",
+  "previousStateAt": {
+    "hash": "f6a2b7022be0beb046b0d33b53871fc8094f3c08c0f48555df47ca6f3f62553f",
+    "height": 49019
+  },
+  "previousStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
+  "unrelatedAddressAbsent": true,
+  "rejected": [
+    "unfinalized",
+    "previous-state-observation",
+    "mismatched-block"
+  ]
+}
