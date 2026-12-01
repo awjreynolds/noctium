@@ -222,6 +222,16 @@ checks five trailing zero bytes and rejects a 39-byte input. The native check
 also rejects a changed packed write input.
 [Lean fixture](../../tests/NestedFixedBytesRecordCell.lean) · [Compact replay](../../tests/compact/nested-fixed-bytes-record-cell.mjs) · [Native replay](../../runtime/tests/record_constructor.rs)
 
+The same writable nested Cell finalized a deployment, write, read-only inspect,
+and reset on the isolated Ledger 9 development node. The typed 40-byte payload
+kept its five trailing zeros and the sibling marker and counter matched the
+checked native state after each call. Inspect preserved the exact written state
+bytes. Reset restored the deployment state bytes. The test rejected a 39-byte
+payload and a changed packed public input before submission. This fixture uses
+synthetic host inputs, the public contract preparation and call client path, and
+one dedicated contract. It does not exercise a witness-control sidecar or private
+state providers. [Funded test](../../runtime/tests/nested_fixed_bytes_cell_localnet.rs) · [Receipt](nested-fixed-bytes40-cell-localnet-receipt.json)
+
 ## Initialize an opaque string
 
 OpaqueString is deployment/host data, outside circuit `Ty`. Its cell contains one
