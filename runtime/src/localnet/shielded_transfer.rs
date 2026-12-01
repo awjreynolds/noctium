@@ -662,7 +662,15 @@ impl DevelopmentFunding<'_> {
     ) -> Result<(BoundTransaction, ContractStateBinding)> {
         let policy = self.node.policy.clone();
         check(policy.genesis == DEVELOPMENT_GENESIS, Error::Policy)?;
-        check(inputs.len() == 3, Error::State)?;
+        check(
+            inputs.len()
+                == if target.operation() == "spendRawPartial" {
+                    6
+                } else {
+                    3
+                },
+            Error::State,
+        )?;
         let nonce = Nonce(read_bytes32(&inputs, "nonce")?);
         let send_amount = read_uint128(&inputs, "sendAmount")?;
         let recipient = PublicKey(read_bytes32(&inputs, "recipient")?);
@@ -1101,6 +1109,25 @@ mod tests {
         inputs
     }
 
+    fn raw_partial_spend_inputs(
+        nonce: Nonce,
+        send_amount: u128,
+        recipient: PublicKey,
+        input_nullifier: HashOutput,
+        user_commitment: HashOutput,
+        change_commitment: HashOutput,
+    ) -> BTreeMap<String, Value> {
+        let mut inputs = partial_spend_inputs(nonce, send_amount, recipient);
+        for (name, digest) in [
+            ("inputNullifier", input_nullifier),
+            ("userCommitment", user_commitment),
+            ("changeCommitment", change_commitment),
+        ] {
+            inputs.insert(name.into(), json!({"kind":"bytes", "values":digest.0}));
+        }
+        inputs
+    }
+
     fn map_contains(state: &ContractState<Db>, nonce: Nonce) -> Result<bool> {
         let StateValue::Array(slots) = state.data.get_ref() else {
             anyhow::bail!("expected state array");
@@ -1129,14 +1156,18 @@ mod tests {
         funded_shielded_map_localnet(false, true)
     }
 
+    #[test]
+    #[ignore = "requires generated raw partial spend and tip bundles and isolated development node"]
+    fn funded_shielded_map_raw_partial_spend_localnet() -> Result<()> {
+        funded_shielded_map_localnet(true, true)
+    }
+
     fn funded_shielded_map_localnet(split: bool, raw_spend: bool) -> Result<()> {
-        ensure!(
-            !split || !raw_spend,
-            "raw shielded spend harness currently covers whole spends only"
-        );
         futures::executor::block_on(async {
             let setting = |name: String| env::var(&name).with_context(|| format!("missing {name}"));
-            let prefix = if raw_spend {
+            let prefix = if raw_spend && split {
+                "NOCTIUM_RAW_PARTIAL_SPEND_"
+            } else if raw_spend {
                 "NOCTIUM_RAW_SPEND_"
             } else if split {
                 "NOCTIUM_PARTIAL_SPEND_"
@@ -1153,6 +1184,15 @@ mod tests {
                 artifacts::verify(Path::new(&spend_bundle_path), Some(&spend_manifest))?;
             let tip_circuit = IrSource::load(tip_bundle.file(Role::Circuit)?)?;
             let spend_circuit = IrSource::load(spend_bundle.file(Role::Circuit)?)?;
+            let mut bundles = vec![tip_bundle, spend_bundle];
+            if split && raw_spend {
+                let probe_path = setting(setting_name("PROBE_BUNDLE"))?;
+                let probe_manifest = setting(setting_name("PROBE_MANIFEST_SHA256"))?;
+                bundles.push(artifacts::verify(
+                    Path::new(&probe_path),
+                    Some(&probe_manifest),
+                )?);
+            }
             let cache = ProofCache::new(
                 setting(setting_name("PARAMETER_CACHE"))?.into(),
                 "https://srs.midnight.network/".parse()?,
@@ -1171,7 +1211,7 @@ mod tests {
                 policy.clone(),
                 Duration::from_secs(15),
                 64 * 1024 * 1024,
-                10_000,
+                100_000,
             )?;
             let mut seed = [0; 32];
             seed[31] = 1;
@@ -1182,14 +1222,20 @@ mod tests {
             let spend_parameters = cache.parameters(spend_circuit.k()).await?;
             let ttl = node.sync()?.block.tblock.to_secs() + 1800;
             let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(vec![tip_bundle, spend_bundle])?,
+                ContractBundleSet::new(bundles)?,
                 br#"{"state":{"pot":[]}}"#,
                 ttl,
                 &mut OsRng,
             )?;
             let tip = target.operation("tip", &tip_parameters, ttl)?;
             let spend = target.operation(
-                if raw_spend { "spendRaw" } else { "spend" },
+                if raw_spend && split {
+                    "spendRawPartial"
+                } else if raw_spend {
+                    "spendRaw"
+                } else {
+                    "spend"
+                },
                 &spend_parameters,
                 ttl,
             )?;
@@ -1347,6 +1393,22 @@ mod tests {
             );
             let raw_output_commitment =
                 raw_output_coin.commitment(&CoinRecipient::User(recipient_coin_key));
+            let raw_partial_user_commitment = Info::from(&qualified_coin)
+                .evolve_from(b"midnight:kernel:nonce_evolve", 2, qualified_coin.type_)
+                .commitment(&CoinRecipient::User(recipient_coin_key));
+            let raw_partial_change_commitment = Info::from(&qualified_coin)
+                .evolve_from(b"midnight:kernel:nonce_evolve/2", 3, qualified_coin.type_)
+                .commitment(&CoinRecipient::Contract(address));
+            let raw_partial_inputs = |nonce, amount, user_commitment, change_commitment| {
+                raw_partial_spend_inputs(
+                    nonce,
+                    amount,
+                    recipient_coin_key,
+                    raw_input_nullifier.0,
+                    user_commitment,
+                    change_commitment,
+                )
+            };
             let spend_inputs_for_nonce = |nonce| {
                 if raw_spend {
                     raw_spend_inputs(
@@ -1359,9 +1421,15 @@ mod tests {
                     spend_inputs(nonce, recipient_coin_key)
                 }
             };
-            let expected_output_index = node.sync()?.state.zswap.first_free;
             let mismatch_signer = make_signer();
-            let mismatch_inputs = if split {
+            let mismatch_inputs = if split && raw_spend {
+                raw_partial_inputs(
+                    Nonce(HashOutput([0x55; 32])),
+                    2,
+                    raw_partial_user_commitment.0,
+                    raw_partial_change_commitment.0,
+                )
+            } else if split {
                 partial_spend_inputs(Nonce(HashOutput([0x55; 32])), 2, recipient_coin_key)
             } else {
                 spend_inputs_for_nonce(Nonce(HashOutput([0x55; 32])))
@@ -1400,7 +1468,38 @@ mod tests {
                     == tip_receipt.contract_state,
                 "mismatched nonce changed the contract Map"
             );
-            if raw_spend {
+            if raw_spend && split {
+                for (name, changed_user) in [("user", true), ("change", false)] {
+                    let mut user = raw_partial_user_commitment.0;
+                    let mut change = raw_partial_change_commitment.0;
+                    if changed_user {
+                        user.0[0] ^= 1;
+                    } else {
+                        change.0[0] ^= 1;
+                    }
+                    let rejected = make_funding()
+                        .bind_shielded_map_split(
+                            &spend,
+                            &current,
+                            raw_partial_inputs(coin.nonce, 2, user, change),
+                            recipient_encryption_key,
+                            &spend_parameters,
+                            &cache,
+                            &make_signer(),
+                            StdRng::from_entropy(),
+                        )
+                        .await;
+                    ensure!(
+                        matches!(rejected, Err(Error::State)),
+                        "one-byte raw {name} commitment mismatch was not rejected before submit"
+                    );
+                }
+                ensure!(
+                    node.finalized_contract_state(target.contract_address())?.bytes
+                        == tip_receipt.contract_state,
+                    "rejected raw partial commitment changed the contract Map"
+                );
+            } else if raw_spend {
                 let mut mismatched_output_commitment = raw_output_commitment.0;
                 mismatched_output_commitment.0[0] ^= 1;
                 ensure!(
@@ -1442,7 +1541,16 @@ mod tests {
                         .bind_shielded_map_split(
                             &spend,
                             &current,
-                            partial_spend_inputs(coin.nonce, 5, recipient_coin_key),
+                            if raw_spend {
+                                raw_partial_inputs(
+                                    coin.nonce,
+                                    5,
+                                    raw_partial_user_commitment.0,
+                                    raw_partial_change_commitment.0,
+                                )
+                            } else {
+                                partial_spend_inputs(coin.nonce, 5, recipient_coin_key)
+                            },
                             recipient_encryption_key,
                             &spend_parameters,
                             &cache,
@@ -1460,13 +1568,23 @@ mod tests {
                     "invalid split amount changed the contract Map"
                 );
             }
+            let expected_output_index = node.sync()?.state.zswap.first_free;
             let spend_signer = make_signer();
             let (spend_bound, spend_binding) = if split {
                 let (bound, binding) = make_funding()
                     .bind_shielded_map_split_with_binding(
                         &spend,
                         &current,
-                        partial_spend_inputs(coin.nonce, 2, recipient_coin_key),
+                        if raw_spend {
+                            raw_partial_inputs(
+                                coin.nonce,
+                                2,
+                                raw_partial_user_commitment.0,
+                                raw_partial_change_commitment.0,
+                            )
+                        } else {
+                            partial_spend_inputs(coin.nonce, 2, recipient_coin_key)
+                        },
                         recipient_encryption_key,
                         &spend_parameters,
                         &cache,
@@ -1533,7 +1651,12 @@ mod tests {
                     change_coin.value == qualified_coin.value - send_amount
                         && change_coin.type_ == qualified_coin.type_
                         && Some(change_coin.mt_index) == expected_output_index.checked_add(1),
-                    "change coin value, type, or output index mismatch"
+                    "change coin value, type, or output index mismatch: value={} expected={} index={} expected_index={} type_match={}",
+                    change_coin.value,
+                    qualified_coin.value - send_amount,
+                    change_coin.mt_index,
+                    expected_output_index + 1,
+                    change_coin.type_ == qualified_coin.type_,
                 );
                 let (change_leaf, change_owner) = spent_snapshot
                     .state
@@ -1573,7 +1696,13 @@ mod tests {
             ensure!(
                 !raw_spend
                     || (input_nullifier == raw_input_nullifier
-                        && output_commitment == raw_output_commitment),
+                        && output_commitment
+                            == if split {
+                                raw_partial_user_commitment
+                            } else {
+                                raw_output_commitment
+                            }
+                        && (!split || change_commitment == Some(raw_partial_change_commitment))),
                 "raw claim digests differ from the finalized offer"
             );
             let (output_leaf, output_owner) = spent_snapshot
@@ -1635,7 +1764,14 @@ mod tests {
             }
 
             let replay_signer = make_signer();
-            let replay_inputs = if split {
+            let replay_inputs = if split && raw_spend {
+                raw_partial_inputs(
+                    coin.nonce,
+                    2,
+                    raw_partial_user_commitment.0,
+                    raw_partial_change_commitment.0,
+                )
+            } else if split {
                 partial_spend_inputs(coin.nonce, 2, recipient_coin_key)
             } else {
                 spend_inputs_for_nonce(coin.nonce)
@@ -1678,7 +1814,10 @@ mod tests {
             if split {
                 rejected.insert(1, "fullValueAmount");
             }
-            if raw_spend {
+            if raw_spend && split {
+                rejected.insert(1, "rawUserDigestMismatch");
+                rejected.insert(2, "rawChangeDigestMismatch");
+            } else if raw_spend {
                 rejected.insert(1, "rawOutputDigestMismatch");
             }
             println!(
@@ -1697,8 +1836,9 @@ mod tests {
                     "changeCommitment": change_commitment.as_ref().map(|value| hex::encode(value.0.0)),
                     "changeIndex": split.then(|| expected_output_index.checked_add(1)).flatten(),
                     "changeValue": split.then(|| qualified_coin.value - send_amount),
-                    "spendEntrypoint": if raw_spend { "spendRaw" } else { "spend" },
-                    "rawOutputDigestMismatchRejectedBeforeSubmit": raw_spend,
+                    "spendEntrypoint": if raw_spend && split { "spendRawPartial" } else if raw_spend { "spendRaw" } else { "spend" },
+                    "rawOutputDigestMismatchRejectedBeforeSubmit": raw_spend && !split,
+                    "rawPartialDigestMismatchRejectedBeforeSubmit": raw_spend && split,
                     "decryptedOutput": true,
                     "rejected": rejected,
                     "contractStateSha256": artifacts::digest(&spend_receipt.contract_state)
