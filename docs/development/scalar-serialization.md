@@ -41,3 +41,49 @@ NOCTIUM_SERIALIZATION_ARTIFACTS="$PWD/build/experiments/scalar-serialization" \
   cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features \
   --features zkir-321 --test scalar_serialization -- --ignored
 ```
+
+## P-256 Base and Scalar at the scalar modulus
+
+The P-256 scalar modulus `q` is
+`115792089210356248762697446949407573529996955224135760342422259061068512044369`.
+The Base modulus is larger. From the same little-endian 32-byte frames `q`
+and `q + 1`, circuit `deserialize` retains each value as Base and reduces
+Scalar to zero and one. `serialize` returns all 32 Base bytes. Scalar emits
+33 bytes, with a zero byte at the end in both cases. The pinned Compact
+0.36.1 / Runtime 0.21.0 replay and native Ledger 9.1.0.1 / ZKIR 3.2.1
+relation match independent modular arithmetic for every byte.
+
+Circuit decoding reduces the input modulo its selected field. Direct typed
+host admission has a different rule: it accepts `q` and `q + 1` as Base,
+and rejects both as Scalar because neither is canonical in the Scalar
+field. The circuit host rejects a 31-byte frame for its declared Bytes32
+argument. Both source compilers reject a Scalar serialization width of 31.
+The native relation rejects a changed bound Base output.
+[Scoped receipt](p256-wire-roles-receipt.json)
+
+```sh
+set -eu
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/p256-wire-roles.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+node tests/compact/p256-wire-roles.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" > "$scratch/compact.json"
+lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
+lake env lean --run NoctiumMain.lean compile tests/P256WireRoles.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --output "$scratch/native"
+NOCTIUM_P256_WIRE_ROLES_DIR="$scratch/native" \
+NOCTIUM_P256_WIRE_ROLES_COMPACT="$scratch/compact.json" \
+  cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+    --no-default-features --features zkir-321 --test p256_wire_roles \
+    p256_wire_roles_reduce_at_scalar_modulus_and_bind_outputs -- --ignored --exact
+sed -e 's/serialize(scalar, 33)/serialize(scalar, 31)/' \
+  -e 's/Bytes 33/Bytes 31/g' \
+  -e '/^private def p256WireRolesEntry/,$d' \
+  tests/P256WireRoles.lean > "$scratch/ShortScalar.lean"
+if lake env lean --run NoctiumMain.lean compile "$scratch/ShortScalar.lean" \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --output "$scratch/rejected" > "$scratch/short.log" 2>&1; then
+  exit 1
+fi
+rg -q 'serialize requires a byte length from 32 through 1024' "$scratch/short.log"
+```
