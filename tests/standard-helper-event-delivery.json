@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "sourceReceiptSha256": "0442451270af5d8fa3f3cc94ad9b386781d698a1d1823818bb6e6e3e99010faf",
+  "contractAddress": "eca33a4eafa04b27db9dc2dd1dbf72468044e57b2d0830af210c831f86d4a9e9",
+  "entrypoint": "logHelperSpend",
+  "calls": {
+    "active": {
+      "height": 64918,
+      "blockHash": "7214b15b048835acdd4ea25fb93bc8b34ae0fc93f34daf99a2c27a9d65983349",
+      "transactionId": "86fe0e6ef85f373139be899a8b3516a7173601c5b82bce00a5260a218b8807ab",
+      "events": [
+        {"version": 1, "tag": 8, "payloadHex": ""},
+        {"version": 1, "tag": 0, "payloadHex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"},
+        {"version": 1, "tag": 9, "payloadHex": ""}
+      ]
+    },
+    "inactive": {
+      "height": 64921,
+      "blockHash": "d6f77101d87b9263e8ddc9dba6627b6fb954cbc112a379004b7e4e1f936c0a1b",
+      "transactionId": "c9a35c261353aef961e93f6a6889f12118a4bd7b313577cab96fb10f7d544dbf",
+      "events": [
+        {"version": 1, "tag": 8, "payloadHex": ""},
+        {"version": 1, "tag": 9, "payloadHex": ""}
+      ]
+    }
+  }
+}

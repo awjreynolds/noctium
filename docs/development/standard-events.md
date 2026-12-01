@@ -69,6 +69,20 @@ The same full-width payload digests passed with each layout. [Public byte inputs
 
 The funded isolated localnet accepted the catalog deployment and proved call. The checked helper also finalized on Ledger 9.1.0.1. Replay of the exact accepted transaction checked the ordered version 1 logs and their payload bytes. The active call at height 64918 emitted `Paused`, `ShieldedSpend` with the 32-byte nullifier, and `Unpaused`. The inactive call at height 64921 emitted `Paused` and `Unpaused`. The pinned Compact and fresh Noctium checks reject 31- and 33-byte nullifiers. Fresh `logHelperSpend` output matches the archived ZKIR and Impact plan hashes. [Finalized helper receipts](../../tests/standard-helper-event-localnet-evidence.json)
 
+The offline consumer replay reads those retained finalized identities, a raw log delivery fixture derived from the funded test's `1..32` nullifier, and freshly compiled `logHelperSpend` artifacts. It checks the source, Impact plan and ZKIR digests against the receipt, then checks each delivered transaction ID, block hash, height, event tag, order, width and full payload digest. Its five mutation checks reject a substituted nullifier byte, wrong transaction ID, wrong block hash, wrong height and reordered logs. The original funded test established the finalized log bytes. This replay checks a consumer of that pinned receipt; external indexer delivery still needs its own qualification.
+
+```sh
+LEAN_PATH="$PWD/.lake/build/lib/lean" .lake/build/bin/noctium compile \
+  examples/StandardEvents.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --output build/experiments/standard-helper-replay
+python3 scripts/check-standard-helper-event-delivery.py \
+  --artifacts build/experiments/standard-helper-replay
+node tests/compact/standard-helper-events.mjs "$COMPACTC" "$COMPACT_RUNTIME"
+```
+
+[Delivery fixture](../../tests/standard-helper-event-delivery.json) · [Replay check](../../scripts/check-standard-helper-event-delivery.py) · [Compact helper oracle](../../tests/compact/standard-helper-events.mjs)
+
 | Localnet action | Block | Transaction ID |
 | --- | ---: | --- |
 | Deploy | 30934 | `8fb8b254d3a39fac4d5b09a07a980d9015a872ecc8a05d8faf17f15d2ab1c729` |
