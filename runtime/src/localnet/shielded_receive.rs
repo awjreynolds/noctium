@@ -602,7 +602,7 @@ mod tests {
         thread,
         time::{Duration, Instant},
     };
-    use storage::arena::Sp;
+    use storage::{arena::Sp, storage::Map};
     use transient_crypto::{
         merkle_tree::MerkleTreeCollapsedUpdate,
         proofs::{Proof, Zkir},
@@ -2429,11 +2429,36 @@ mod tests {
     #[test]
     #[ignore = "requires one generated wallet-mint bundle and an isolated development node"]
     fn funded_shielded_wallet_mint_localnet() -> Result<()> {
+        run_funded_shielded_wallet_mint_localnet(false)
+    }
+
+    #[test]
+    #[ignore = "requires a funded wallet-booked roots bundle and an isolated development node"]
+    fn funded_wallet_booked_coin_roots_localnet() -> Result<()> {
+        run_funded_shielded_wallet_mint_localnet(true)
+    }
+
+    fn run_funded_shielded_wallet_mint_localnet(book_all_roots: bool) -> Result<()> {
         futures::executor::block_on(async {
             let setting = |name| env::var(name).with_context(|| format!("missing {name}"));
+            let (bundle_env, manifest_env, parameters_env, node_env) = if book_all_roots {
+                (
+                    "NOCTIUM_WALLET_BOOKED_ROOTS_BUNDLE",
+                    "NOCTIUM_WALLET_BOOKED_ROOTS_MANIFEST_SHA256",
+                    "NOCTIUM_WALLET_BOOKED_ROOTS_PARAMETER_CACHE",
+                    "NOCTIUM_WALLET_BOOKED_ROOTS_NODE",
+                )
+            } else {
+                (
+                    "NOCTIUM_WALLET_MINT_BUNDLE",
+                    "NOCTIUM_WALLET_MINT_MANIFEST_SHA256",
+                    "NOCTIUM_WALLET_MINT_PARAMETER_CACHE",
+                    "NOCTIUM_WALLET_MINT_NODE",
+                )
+            };
             let bundle = artifacts::verify(
-                Path::new(&setting("NOCTIUM_WALLET_MINT_BUNDLE")?),
-                Some(&setting("NOCTIUM_WALLET_MINT_MANIFEST_SHA256")?),
+                Path::new(&setting(bundle_env)?),
+                Some(&setting(manifest_env)?),
             )?;
             let bundle_manifest_sha256 = bundle
                 .authenticated_manifest_sha256()
@@ -2441,7 +2466,7 @@ mod tests {
                 .to_owned();
             let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
             let cache = ProofCache::new(
-                setting("NOCTIUM_WALLET_MINT_PARAMETER_CACHE")?.into(),
+                setting(parameters_env)?.into(),
                 "https://srs.midnight.network/".parse()?,
             )?;
             let policy = NetworkPolicy {
@@ -2453,11 +2478,11 @@ mod tests {
                 max_dust: 10u128.pow(22),
             };
             let node = Node::connect(
-                &setting("NOCTIUM_WALLET_MINT_NODE")?,
+                &setting(node_env)?,
                 policy.clone(),
                 Duration::from_secs(15),
                 64 * 1024 * 1024,
-                10_000,
+                100_000,
             )?;
             let mut seed = [0; 32];
             seed[31] = 1;
@@ -2467,14 +2492,21 @@ mod tests {
             let parameters = cache.parameters(circuit.k()).await?;
             let ttl = node.sync()?.block.tblock.to_secs() + 1800;
             let zero_bytes = json!({"kind": "bytes", "values": vec![0; 32]});
-            let state_config = serde_json::to_vec(&json!({"state": {
-                "minted": {
-                    "nonce": zero_bytes.clone(),
-                    "color": zero_bytes,
-                    "value": "0",
-                    "mtIndex": "0"
-                }
-            }}))?;
+            let initial_coin = json!({
+                "nonce": zero_bytes.clone(),
+                "color": zero_bytes,
+                "value": "0",
+                "mtIndex": "0"
+            });
+            let state_config = if book_all_roots {
+                serde_json::to_vec(&json!({"state": {
+                    "coinSlot": initial_coin,
+                    "coinSet": [],
+                    "coinList": []
+                }}))?
+            } else {
+                serde_json::to_vec(&json!({"state": {"minted": initial_coin}}))?
+            };
             let target = WitnessContractTarget::from_state_config(
                 ContractBundleSet::new(vec![bundle])?,
                 &state_config,
@@ -2576,6 +2608,34 @@ mod tests {
                 ])
             };
 
+            if book_all_roots {
+                ensure!(
+                    PreparedProof::from_contract_witness_inputs_with_com_indices(
+                        &operation,
+                        &current,
+                        inputs(),
+                        Map::new(),
+                        &mut StdRng::from_entropy(),
+                    )
+                    .is_err(),
+                    "wallet-root storage accepted a missing booking"
+                );
+                let wrong_tag = coin.commitment(&Recipient::Contract(ContractAddress(HashOutput(
+                    recipient.0.0,
+                ))));
+                ensure!(
+                    PreparedProof::from_contract_witness_inputs_with_com_indices(
+                        &operation,
+                        &current,
+                        inputs(),
+                        Map::new().insert(wrong_tag, expected_index),
+                        &mut StdRng::from_entropy(),
+                    )
+                    .is_err(),
+                    "wallet-root storage accepted a contract tag with the same bytes"
+                );
+            }
+
             let current_state_before = node
                 .finalized_contract_state(target.contract_address())?
                 .bytes;
@@ -2675,6 +2735,33 @@ mod tests {
                 &**stored == &qualified,
                 "finalized Cell differs from the wallet output index"
             );
+            if book_all_roots {
+                let Some(StateValue::Map(coin_set)) = slots.get(1) else {
+                    anyhow::bail!("expected wallet coin Set")
+                };
+                ensure!(
+                    matches!(coin_set.get(&qualified), Some(marker) if matches!(*marker, StateValue::Null)),
+                    "finalized Set differs from the wallet output"
+                );
+                let Some(StateValue::Array(coin_list)) = slots.get(2) else {
+                    anyhow::bail!("expected wallet coin List")
+                };
+                let Some(StateValue::Cell(head)) = coin_list.get(0) else {
+                    anyhow::bail!("expected wallet coin List head")
+                };
+                let Some(StateValue::Array(tail)) = coin_list.get(1) else {
+                    anyhow::bail!("expected wallet coin List tail")
+                };
+                ensure!(
+                    **head == qualified
+                        && tail.len() == 3
+                        && matches!(tail.get(0), Some(StateValue::Null))
+                        && matches!(tail.get(1), Some(StateValue::Null))
+                        && matches!(tail.get(2), Some(StateValue::Cell(length)) if **length == AlignedValue::from(0u64))
+                        && matches!(coin_list.get(2), Some(StateValue::Cell(length)) if **length == AlignedValue::from(1u64)),
+                    "finalized List differs from one wallet output"
+                );
+            }
 
             wallet_state = wallet_state
                 .apply(&wallet_keys, &offer)
@@ -2723,13 +2810,21 @@ mod tests {
                 "replayed wallet mint changed contract state"
             );
 
-            println!(
-                "{}",
-                json!({
-                    "entrypoint": "mintToWallet",
+            let mut evidence = json!({
+                    "entrypoint": if book_all_roots {
+                        "FundedWalletBookedCoinRoots.mintToWallet"
+                    } else {
+                        "mintToWallet"
+                    },
                     "deploymentHeight": deployed.height,
+                    "deploymentBlockHash": deployed.block_hash,
+                    "deploymentTransaction": deployed.transaction_id,
                     "callHeight": receipt.height,
+                    "callBlockHash": receipt.block_hash,
+                    "callFinalizedHeight": receipt.finalized_height,
+                    "callFinalizedHash": receipt.finalized_hash,
                     "callTransaction": receipt.transaction_id,
+                    "finalizedStateSha256": artifacts::digest(&receipt.contract_state),
                     "contractAddress": receipt.contract_address,
                     "domain": hex::encode(domain.0),
                     "nonce": hex::encode(coin.nonce.0.0),
@@ -2746,8 +2841,17 @@ mod tests {
                     "k": circuit.k(),
                     "bundleManifestSha256": bundle_manifest_sha256,
                     "rejected": ["changedRecipient", "replay"]
-                })
-            );
+                });
+            if book_all_roots {
+                evidence["setMatchesFinalizedOutput"] = json!(true);
+                evidence["listMatchesFinalizedOutput"] = json!(true);
+                evidence["missingBookingRejectedBeforeSubmit"] = json!(true);
+                evidence["oppositeRecipientTagRejectedBeforeSubmit"] = json!(true);
+                evidence["rejected"] = json!([
+                    "missingBooking", "oppositeRecipientTag", "changedRecipient", "replay"
+                ]);
+            }
+            println!("{evidence}");
             Ok(())
         })
     }
