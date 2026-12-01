@@ -1,0 +1,169 @@
+{
+  "reference": {
+    "compiler": "0.36.1",
+    "sourceRevision": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+    "runtime": "0.21.0"
+  },
+  "inputTypes": {
+    "domain": "Bytes<32>",
+    "amount": "Uint<64>",
+    "isContract": "Boolean",
+    "recipient": "Bytes<32>",
+    "enabled": "Boolean"
+  },
+  "context": {
+    "ownContractAddress": "0909090909090909090909090909090909090909090909090909090909090909",
+    "domain": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "isContract": true,
+    "recipient": "0909090909090909090909090909090909090909090909090909090909090909"
+  },
+  "cases": [
+    {
+      "label": "active-seven",
+      "inputs": {
+        "amount": "7",
+        "enabled": true
+      },
+      "color": "d1255d23adb5b18d3f558f31fefb9d06c18e38f771d0506c246f59983d6d9da7",
+      "effects": {
+        "unshieldedMints": [
+          [
+            "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+            "7"
+          ]
+        ],
+        "unshieldedInputs": [
+          [
+            {
+              "tag": "unshielded",
+              "raw": "d1255d23adb5b18d3f558f31fefb9d06c18e38f771d0506c246f59983d6d9da7"
+            },
+            "7"
+          ]
+        ],
+        "unshieldedOutputs": [],
+        "claimedUnshieldedSpends": [
+          [
+            [
+              {
+                "tag": "unshielded",
+                "raw": "d1255d23adb5b18d3f558f31fefb9d06c18e38f771d0506c246f59983d6d9da7"
+              },
+              {
+                "tag": "contract",
+                "address": "0909090909090909090909090909090909090909090909090909090909090909"
+              }
+            ],
+            "7"
+          ]
+        ]
+      }
+    },
+    {
+      "label": "active-zero",
+      "inputs": {
+        "amount": "0",
+        "enabled": true
+      },
+      "color": "d1255d23adb5b18d3f558f31fefb9d06c18e38f771d0506c246f59983d6d9da7",
+      "effects": {
+        "unshieldedMints": [
+          [
+            "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+            "0"
+          ]
+        ],
+        "unshieldedInputs": [
+          [
+            {
+              "tag": "unshielded",
+              "raw": "d1255d23adb5b18d3f558f31fefb9d06c18e38f771d0506c246f59983d6d9da7"
+            },
+            "0"
+          ]
+        ],
+        "unshieldedOutputs": [],
+        "claimedUnshieldedSpends": [
+          [
+            [
+              {
+                "tag": "unshielded",
+                "raw": "d1255d23adb5b18d3f558f31fefb9d06c18e38f771d0506c246f59983d6d9da7"
+              },
+              {
+                "tag": "contract",
+                "address": "0909090909090909090909090909090909090909090909090909090909090909"
+              }
+            ],
+            "0"
+          ]
+        ]
+      }
+    },
+    {
+      "label": "active-max",
+      "inputs": {
+        "amount": "18446744073709551615",
+        "enabled": true
+      },
+      "color": "d1255d23adb5b18d3f558f31fefb9d06c18e38f771d0506c246f59983d6d9da7",
+      "effects": {
+        "unshieldedMints": [
+          [
+            "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+            "18446744073709551615"
+          ]
+        ],
+        "unshieldedInputs": [
+          [
+            {
+              "tag": "unshielded",
+              "raw": "d1255d23adb5b18d3f558f31fefb9d06c18e38f771d0506c246f59983d6d9da7"
+            },
+            "18446744073709551615"
+          ]
+        ],
+        "unshieldedOutputs": [],
+        "claimedUnshieldedSpends": [
+          [
+            [
+              {
+                "tag": "unshielded",
+                "raw": "d1255d23adb5b18d3f558f31fefb9d06c18e38f771d0506c246f59983d6d9da7"
+              },
+              {
+                "tag": "contract",
+                "address": "0909090909090909090909090909090909090909090909090909090909090909"
+              }
+            ],
+            "18446744073709551615"
+          ]
+        ]
+      }
+    },
+    {
+      "label": "inactive-max",
+      "inputs": {
+        "amount": "18446744073709551615",
+        "enabled": false
+      },
+      "color": "0000000000000000000000000000000000000000000000000000000000000000",
+      "effects": {
+        "unshieldedMints": [],
+        "unshieldedInputs": [],
+        "unshieldedOutputs": [],
+        "claimedUnshieldedSpends": []
+      }
+    }
+  ],
+  "admissionRejections": [
+    {
+      "amount": "18446744073709551616",
+      "enabled": true
+    },
+    {
+      "amount": "18446744073709551616",
+      "enabled": false
+    }
+  ]
+}
