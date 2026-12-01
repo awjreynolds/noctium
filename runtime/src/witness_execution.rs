@@ -774,6 +774,44 @@ impl WitnessContractTarget {
         self.start_maintenance_client(current_state, intent, binding, descriptor_json, setup_json)
     }
 
+    /// Insert the authenticated circuit bytes for one known operation into an unlocked
+    /// development contract. The current token stays with the caller on startup failure.
+    pub fn start_ir_insert_client(
+        &self,
+        current_state: &mut Option<CurrentStateContext>,
+        operation: &str,
+        signer: &base_crypto::schnorr::SigningKey,
+        ttl: u64,
+        descriptor_json: &[u8],
+        setup_json: &[u8],
+        rng: &mut (impl Rng + CryptoRng),
+    ) -> Result<WitnessClient> {
+        let current = current_state.as_ref().ok_or(Error::State)?;
+        let (intent, binding) = self
+            .prepare_ir_insert(current, operation, signer, ttl, rng)
+            .map_err(Error::Proof)?;
+        self.start_maintenance_client(current_state, intent, binding, descriptor_json, setup_json)
+    }
+
+    /// Remove that same circuit metadata while retaining the operation's verifier key.
+    /// The current token stays with the caller on startup failure.
+    pub fn start_ir_remove_client(
+        &self,
+        current_state: &mut Option<CurrentStateContext>,
+        operation: &str,
+        signer: &base_crypto::schnorr::SigningKey,
+        ttl: u64,
+        descriptor_json: &[u8],
+        setup_json: &[u8],
+        rng: &mut (impl Rng + CryptoRng),
+    ) -> Result<WitnessClient> {
+        let current = current_state.as_ref().ok_or(Error::State)?;
+        let (intent, binding) = self
+            .prepare_ir_remove(current, operation, signer, ttl, rng)
+            .map_err(Error::Proof)?;
+        self.start_maintenance_client(current_state, intent, binding, descriptor_json, setup_json)
+    }
+
     fn start_maintenance_client(
         &self,
         current_state: &mut Option<CurrentStateContext>,

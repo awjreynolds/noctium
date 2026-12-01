@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "checkedOn": "2026-12-01",
+  "scope": "One unlocked development contract with two operations. The known operation receives and then removes pinned valid IR under a single Schnorr maintenance authority. The sibling operation and both verifier keys stay unchanged.",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "source": {
+    "baseRevision": "6cde142bf6fabe69c5f7921464ce251b24404f0e",
+    "rustToolchain": "1.100.0",
+    "ledgerWasmPackage": "@midnight-ntwrk/ledger-v9@1.0.2"
+  },
+  "checks": {
+    "rustUnit": "proof::ir_maintenance::tests::insert_and_remove_one_authenticated_ir, 1 passed",
+    "fundedTest": "localnet::tests::ir_maintenance::finalizes_ir_insert_and_remove, 1 passed",
+    "ledgerWasm": "check-ir-maintenance.mjs compared Rust and Ledger WASM signed bytes and decoded state for the unit and funded runs, passed",
+    "rejections": [
+      "wrong signer and unknown operation failed before intent construction",
+      "premature removal and repeated insertion failed before intent construction",
+      "fresh intent replaying the old signed update failed ReplayCounterMismatch during ledger state application"
+    ]
+  },
+  "result": {
+    "operation": "knownOperation",
+    "sibling": "sibling",
+    "counterSequence": [0, 1, 2],
+    "irSha256": "f0a86633c404f306ce66f04f165c636cf8af2928d31dd856fc93293ec288b299",
+    "unitSignedUpdateSha256": {
+      "insert": "d5b09ee586056db1fadf85bbf947857376ca08585144f80f62eff334dc988f79",
+      "remove": "88078428b789bf39a73fd7b820ec30e02c41daab546a1a86f344ec03491792a0"
+    },
+    "signedBytesMatchLedgerWasm": true,
+    "siblingAndVerifierMapUnchanged": true,
+    "staleCounterRejected": true,
+    "receipts": {
+      "deployment": {
+        "transactionId": "4014c6ea1720c0817138d046005202cebd53daef4ac5ee1da003877f8e36b874",
+        "finalizedHash": "093505b93f2d1daa409b9f0ba07e4d087a8161b28e5b2242e1070c4b65477cc4",
+        "finalizedHeight": 48737,
+        "contractStateSha256": "b4696636123e141cd66efb8d6bd04d9238636ad2b7a05ea69dc558a9ac43306b"
+      },
+      "insertion": {
+        "transactionId": "a0b4859bdf21f7dbd3ee9f98d12887e0979b10ab9b7a69c366bc2aa443f23640",
+        "finalizedHash": "0c90cf3639c5e0988789248494c67f90a13ccfe013012ed9159bbf5c000a9de7",
+        "finalizedHeight": 48740,
+        "contractStateSha256": "6acde53b86fd927a2cc24ae658c8fa2bb7d1291e99acb0d425c6ff8ba317f6ba"
+      },
+      "removal": {
+        "transactionId": "791d249ec6ec75e69f2b9becee23be42f838b76d52088703070db8e0dab7d86b",
+        "finalizedHash": "cc8dfdb5965692af21244f55c04aaf7bfb4f633ffbbf7a5eb23455c8a24485f6",
+        "finalizedHeight": 48743,
+        "contractStateSha256": "37aa593a89d4b85d2fb8367e737478d7d11e4244bba358df0a8e049ecf232a7b"
+      }
+    }
+  },
+  "limits": "One known operation, one signer, one isolated development chain. This does not claim general IR maintenance or full Compact SDK equivalence."
+}

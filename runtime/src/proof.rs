@@ -40,6 +40,9 @@ use transient_crypto::{
 pub type ProvedNativeIntent = Intent<Signature, ProofMarker, PedersenRandomness, Db>;
 pub type PublicProvedNativeIntent = Intent<Signature, ProofMarker, Pedersen, Db>;
 mod composition;
+mod ir_maintenance;
+#[cfg(all(test, feature = "localnet"))]
+pub(crate) use ir_maintenance::{IrMaintenanceAction, build_ir_update};
 pub use composition::{
     CompositionDraft, CompositionMaterial, IndependentComposition, PreparedComposition,
 };
@@ -560,14 +563,19 @@ impl WitnessContractTarget {
             ContractEvent::Maintain => {
                 if operation != "__noctium_maintenance"
                     || !supported_maintenance_authority(&state.maintenance_authority)
+                    || !ir_maintenance::recoverable_operations(
+                        &self.inner.ready_state,
+                        &state,
+                        |name| {
+                            self.inner
+                                .bundles
+                                .operation(name)
+                                .and_then(|bundle| bundle.file(Role::Circuit).ok())
+                                .map(|bytes| bytes.to_vec())
+                        },
+                    )
                 {
                     return Err(Error::BindingMismatch);
-                }
-                for pair in state.operations.iter() {
-                    let (name, value) = &*pair;
-                    if self.inner.ready_state.operations.get(&**name).as_deref() != Some(&**value) {
-                        return Err(Error::BindingMismatch);
-                    }
                 }
             }
             ContractEvent::Call => {

@@ -1888,6 +1888,11 @@ mod tests {
     }
 
     #[cfg(feature = "zkir-321")]
+    mod ir_maintenance {
+        include!("localnet/ir_maintenance_test.rs");
+    }
+
+    #[cfg(feature = "zkir-321")]
     mod checkpoint_artifact {
         include!("localnet/checkpoint_artifact_test.rs");
     }
