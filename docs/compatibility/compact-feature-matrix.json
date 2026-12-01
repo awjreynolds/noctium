@@ -5031,7 +5031,7 @@
       "layer": "standard-library",
       "surface": "ShieldedCoinInfo",
       "noctiumStatus": "subset",
-      "notes": "A reusable Lean codec names the unqualified nonce, color and UInt128 amount in the pinned order. The fixture checks zero and maximum values, rejects overflow and malformed fields, and emits the checked 80-byte path from a private named input. Settlement and other ABI paths remain unverified.",
+      "notes": "A reusable Lean codec names the unqualified nonce, color and UInt128 amount in the pinned order. The fixture checks zero and maximum values, rejects overflow and malformed fields, and emits the checked 80-byte path from a private named input. A paired public echo matches the pinned Compact zero and maximum UInt128 corpus through a fresh native relation. Its logical return has exactly nonce, color and value, with no Merkle index. The source ABI rejects a qualified coin in this slot, a 31-byte nonce and an out-of-range amount. Ledger settlement remains separate.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -5047,7 +5047,9 @@
       "observedEvidence": [
         "Noctium/Midnight/ShieldedCoinInfo.lean",
         "tests/ShieldedCoinInfo.lean",
-        "tests/compact/shielded-coin-info.mjs"
+        "tests/compact/shielded-coin-info.mjs",
+        "tests/UnqualifiedShieldedCoinInfoEcho.lean",
+        "runtime/tests/shielded_coin_info_pair_abi.rs"
       ],
       "equivalence": "unverified"
     },
@@ -5056,7 +5058,7 @@
       "layer": "standard-library",
       "surface": "QualifiedShieldedCoinInfo",
       "noctiumStatus": "subset",
-      "notes": "The reusable named codec preserves nonce, color, UInt128 value and UInt64 mt_index through public input admission, the native relation and the logical return. Zero, maximum values and both overflow rejections match the pinned Compact comparator. Existing funded receive evidence covers a ledger-assigned index. The source echo checks representation and bounds.",
+      "notes": "The reusable named codec preserves nonce, color, UInt128 value and UInt64 mt_index through public input admission, the native relation and the logical return. Zero, maximum values and both overflow rejections match the pinned Compact comparator. Existing funded receive evidence covers a ledger-assigned index. The source echo checks representation and bounds. A paired native ABI check runs the same public zero and maximum amount vectors through both codec shapes, preserves the nonzero maximum Merkle index in the qualified return, and rejects a 31-byte color, amount overflow and index overflow. This codec evidence is separate from ledger settlement.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -5077,7 +5079,9 @@
         "Noctium/Midnight/QualifiedShieldedCoinInfo.lean",
         "tests/QualifiedShieldedCoinInfo.lean",
         "tests/compact/shielded-coin-info.mjs",
-        "runtime/tests/qualified_shielded_coin_info_abi.rs"
+        "runtime/tests/qualified_shielded_coin_info_abi.rs",
+        "tests/UnqualifiedShieldedCoinInfoEcho.lean",
+        "runtime/tests/shielded_coin_info_pair_abi.rs"
       ],
       "equivalence": "unverified"
     },
