@@ -2589,7 +2589,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.mintUnshielded",
       "noctiumStatus": "subset",
-      "notes": "Guarded native unshielded mint by Bytes32 domain, with UInt64 amounts and accumulation. The two-contract case derives the issuer color, records a spend claim tagged with the second contract, and matches a receiver input in the same guaranteed intent. The issuer balance stays zero and the recipient receives seven units in the finalized transaction. A mismatched destination fails the ledger spend-claim check.",
+      "notes": "Guarded native unshielded mint by Bytes32 domain, with UInt64 amounts and accumulation. The two-contract case derives the issuer color, records a spend claim tagged with the second contract, and matches a receiver input in the same guaranteed intent. The issuer balance stays zero and the recipient receives seven units in the finalized transaction. A mismatched destination fails the ledger spend-claim check. The pinned issuer-mint fixture checks that active zero retains a zero-valued domain entry, active UInt64 maximum retains the full amount, and inactive maximum leaves the mint map empty.",
       "source": [
         "adt"
       ],
@@ -2607,7 +2607,12 @@
         "tests/compact/UnshieldedMintRecipient.compact",
         "runtime/tests/native_unshielded_mint_recipient.rs",
         "runtime/src/localnet/unshielded_mint_other_contract_test.rs",
-        "docs/development/native-unshielded-other-contract-mint-localnet-receipt.json"
+        "docs/development/native-unshielded-other-contract-mint-localnet-receipt.json",
+        "tests/NativeUnshieldedMintAmounts.lean",
+        "tests/compact/UnshieldedMintAmounts.compact",
+        "tests/compact/unshielded-mint-amounts.mjs",
+        "tests/compact/unshielded-mint-amounts.expected.json",
+        "runtime/tests/native_unshielded_mint_amounts.rs"
       ],
       "equivalence": "unverified"
     },
@@ -7372,7 +7377,7 @@
       "layer": "standard-library",
       "surface": "mintUnshieldedToken",
       "noctiumStatus": "subset",
-      "notes": "The mintUnshieldedTo source form composes the native UInt64 mint, token color and tagged spend. Compact 0.36.1 and the native checker match self-contract, other-contract, same-bytes user and inactive calls. The inactive call returns zero bytes and leaves all settlement effects empty. Changed domain changes color, and a changed recipient tag fails native relation checking. Same-byte self and user mints finalized separately. A composed issuer mint and second-contract receive finalized in one signed transaction with a seven-unit recipient balance and zero issuer balance. A mismatched destination fails the ledger spend-claim check. Broader offer shapes remain open.",
+      "notes": "The mintUnshieldedTo source form composes the native UInt64 mint, token color and tagged spend. Compact 0.36.1 and the native checker match self-contract, other-contract, same-bytes user and inactive calls. The inactive call returns zero bytes and leaves all settlement effects empty. Changed domain changes color, and a changed recipient tag fails native relation checking. Same-byte self and user mints finalized separately. A composed issuer mint and second-contract receive finalized in one signed transaction with a seven-unit recipient balance and zero issuer balance. A mismatched destination fails the ledger spend-claim check. Broader offer shapes remain open. The issuer amount fixture compares the exact color, ordered effect entries and contract recipient tag at active zero, active UInt64 maximum and inactive maximum, with a seven-unit control. The checks cover oversized amount admission and native rejection of a substituted bound color.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7393,7 +7398,12 @@
         "docs/development/native-contract.md#mint-an-unshielded-token-to-a-tagged-recipient",
         "docs/development/native-unshielded-recipient-mint-localnet-receipt.json",
         "runtime/src/localnet/unshielded_mint_other_contract_test.rs",
-        "docs/development/native-unshielded-other-contract-mint-localnet-receipt.json"
+        "docs/development/native-unshielded-other-contract-mint-localnet-receipt.json",
+        "tests/NativeUnshieldedMintAmounts.lean",
+        "tests/compact/UnshieldedMintAmounts.compact",
+        "tests/compact/unshielded-mint-amounts.mjs",
+        "tests/compact/unshielded-mint-amounts.expected.json",
+        "runtime/tests/native_unshielded_mint_amounts.rs"
       ],
       "equivalence": "unverified"
     },

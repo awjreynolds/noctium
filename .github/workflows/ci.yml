@@ -276,6 +276,7 @@ jobs:
           lake env lean tests/NativeUnshieldedSend.lean
           lake env lean tests/ReceiveUnshielded.lean
           lake env lean tests/NativeUnshieldedMintRecipient.lean
+          lake env lean tests/NativeUnshieldedMintAmounts.lean
           lake env lean tests/NativeContractAddress.lean
           lake env lean tests/NativeTokenBalance.lean
           lake env lean tests/UnshieldedBalanceHelpers.lean
@@ -588,6 +589,9 @@ jobs:
           .lake/build/bin/noctium compile tests/UnshieldedBalanceHelpers.lean \
             --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/unshielded-balance-helpers"
+          .lake/build/bin/noctium compile tests/NativeUnshieldedMintAmounts.lean \
+            --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+            --emit ledger --emit witness --output "$artifacts/unshielded-mint-amounts"
           .lake/build/bin/noctium compile tests/IndexedShieldedNonce.lean \
             --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
             --emit ledger --output "$artifacts/indexed-shielded-nonce"
@@ -740,6 +744,7 @@ jobs:
             NOCTIUM_OPAQUE_MODULE_CELLS_DIR="$artifacts/opaque-module-cells" \
             NOCTIUM_BALANCE_DIR="$artifacts/native-token-balance" \
             NOCTIUM_BALANCE_HELPERS_DIR="$artifacts/unshielded-balance-helpers" \
+            NOCTIUM_UNSHIELDED_MINT_AMOUNTS_DIR="$artifacts/unshielded-mint-amounts" \
             NOCTIUM_INDEXED_SHIELDED_NONCE_DIR="$artifacts/indexed-shielded-nonce" \
             NOCTIUM_JUBJUB_GROUP_PARITY_DIR="$artifacts/jubjub-group-parity" \
             NOCTIUM_GENERIC_FOREIGN_CURVE_MODULE_DIR="$artifacts/generic-foreign-curve-module" \
@@ -783,6 +788,7 @@ jobs:
               --test readable_nominal_uint --test generic_foreign_curve_module \
               --test curve25519_projection --test opaque_module_cells \
               --test opaque_generic_circuit --test native_token_balance --test indexed_shielded_nonce \
+              --test native_unshielded_mint_amounts \
               --test jubjub_group_parity -- --ignored \
                 --skip curve25519_point_projection_generates_and_binds_a_native_proof \
                 --skip unshielded_balance_helpers_generate_and_bind_native_proof \
