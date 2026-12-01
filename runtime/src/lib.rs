@@ -12232,8 +12232,15 @@ mod shared_binding_tests {
 #[cfg(test)]
 mod shielded_spend_tests {
     use super::*;
+    use crate::proof::TrustedParameters;
     use coin_structure::coin::{Commitment, Nullifier};
+    use futures::executor::block_on;
+    use rand::rngs::OsRng;
     use serde_json::json;
+    use transient_crypto::{
+        curve::Fr,
+        proofs::{ParamsVerifier, Zkir},
+    };
 
     const NONCE: [u8; 32] = [2; 32];
     const COLOR: [u8; 32] = [1; 32];
@@ -14494,6 +14501,195 @@ mod shielded_spend_tests {
             parameters,
         )
         .is_err());
+    }
+
+    #[test]
+    #[ignore = "requires emitted immediate change and relay artifacts and the pinned k15 SRS"]
+    fn immediate_send_native_statements_bind_change_and_public_recipient() {
+        let change_directory = std::path::PathBuf::from(
+            std::env::var("NOCTIUM_IMMEDIATE_CHANGE_ARTIFACT").unwrap(),
+        );
+        let change_plan: Plan = serde_json::from_slice(
+            &std::fs::read(change_directory.join(
+                "ShieldedImmediateChange.splitImmediateShielded.impact.json",
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        assert!(change_plan.circuit.outputs.is_empty());
+        let change_circuit = IrSource::load(
+            &std::fs::read(change_directory.join(
+                "ShieldedImmediateChange.splitImmediateShielded.zkir",
+            ))
+            .unwrap()[..],
+        )
+        .unwrap();
+        let coin = ShieldedCoinInfo {
+            nonce: Nonce(HashOutput(NONCE)),
+            type_: ShieldedTokenType(HashOutput(COLOR)),
+            value: 5,
+        };
+        let input_commitment = coin.commitment(&Recipient::Contract(
+            ContractAddress(HashOutput(ADDRESS)),
+        ));
+        let (nullifier, sent, sent_commitment, change, change_commitment) =
+            expected_split_effects();
+        assert_eq!(
+            hex::encode(sent.nonce.0.0),
+            "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500"
+        );
+        assert_eq!(
+            hex::encode(change.nonce.0.0),
+            "0283a70d7732a940d63ebf3957495f2549236d165e604aa67a59d7eb746f4b00"
+        );
+        let change_inputs = BTreeMap::from([
+            ("domain".into(), bytes_json(&[0x40; 32])),
+            ("nonce".into(), bytes_json(&NONCE)),
+            ("color".into(), bytes_json(&COLOR)),
+            ("sendAmount".into(), json!("2")),
+            ("recipient".into(), bytes_json(&RECIPIENT)),
+        ]);
+        let mut change_context = QueryContext::new(
+            ChargedState::new(StateValue::Array(
+                vec![StateValue::Map(HashMap::default())].into(),
+            )),
+            ContractAddress(HashOutput(ADDRESS)),
+        );
+        change_context.call_context.com_indices = change_context
+            .call_context
+            .com_indices
+            .insert(input_commitment.clone(), 0)
+            .insert(sent_commitment.clone(), 1)
+            .insert(change_commitment.clone(), 2);
+        let parameters = &ledger::structure::INITIAL_PARAMETERS;
+        let change_execution = prepare_with_context(
+            &change_plan,
+            &change_inputs,
+            change_context.clone(),
+            parameters,
+        )
+        .unwrap();
+        let change_effects = &change_execution.after.effects;
+        assert!(change_effects.claimed_nullifiers.member(&nullifier));
+        assert!(change_effects.claimed_shielded_spends.member(&sent_commitment));
+        assert!(change_effects.claimed_shielded_spends.member(&change_commitment));
+        assert!(change_effects.claimed_shielded_receives.iter().any(|claim| **claim == input_commitment));
+        assert!(change_effects.claimed_shielded_receives.iter().any(|claim| **claim == change_commitment));
+        assert_eq!(sent.value, 2);
+        assert_eq!(change.value, 3);
+        super::check(&change_execution, &change_circuit).unwrap();
+
+        let mut wrong_change_context = change_context;
+        wrong_change_context.call_context.com_indices = Default::default();
+        wrong_change_context.call_context.com_indices = wrong_change_context
+            .call_context
+            .com_indices
+            .insert(input_commitment.clone(), 0)
+            .insert(sent_commitment.clone(), 1)
+            .insert(Commitment(HashOutput([0x55; 32])), 2);
+        assert!(prepare_with_context(
+            &change_plan,
+            &change_inputs,
+            wrong_change_context,
+            parameters,
+        )
+        .is_err());
+
+        let relay_directory = std::path::PathBuf::from(
+            std::env::var("NOCTIUM_IMMEDIATE_RELAY_ARTIFACT").unwrap(),
+        );
+        let relay_plan: Plan = serde_json::from_slice(
+            &std::fs::read(relay_directory.join("ShieldedImmediateRelay.forward.impact.json"))
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(relay_plan.circuit.outputs.is_empty());
+        let relay_circuit = IrSource::load(
+            &std::fs::read(relay_directory.join("ShieldedImmediateRelay.forward.zkir"))
+                .unwrap()[..],
+        )
+        .unwrap();
+        let (relay_input, relay_nullifier, relay_output) = expected_relay_effects();
+        let relay_inputs = BTreeMap::from([
+            ("domain".into(), bytes_json(&[0x40; 32])),
+            ("recipient".into(), bytes_json(&RELAY_TARGET)),
+            ("nonce".into(), bytes_json(&NONCE)),
+            ("color".into(), bytes_json(&COLOR)),
+            ("opening".into(), json!("17")),
+        ]);
+        let mut relay_context = QueryContext::new(
+            ChargedState::new(StateValue::Array(Vec::new().into())),
+            ContractAddress(HashOutput(ADDRESS)),
+        );
+        relay_context.call_context.com_indices = relay_context
+            .call_context
+            .com_indices
+            .insert(relay_input.clone(), 0)
+            .insert(relay_output.clone(), 1);
+        let relay_execution = prepare_with_context(
+            &relay_plan,
+            &relay_inputs,
+            relay_context.clone(),
+            parameters,
+        )
+        .unwrap();
+        assert!(relay_execution.after.effects.claimed_nullifiers.member(&relay_nullifier));
+        assert!(relay_execution.after.effects.claimed_shielded_spends.member(&relay_output));
+        assert!(relay_execution.after.effects.claimed_shielded_receives.iter().any(|claim| **claim == relay_input));
+        super::check(&relay_execution, &relay_circuit).unwrap();
+        let mut wrong_recipient = relay_inputs.clone();
+        wrong_recipient.insert("recipient".into(), bytes_json(&[0x05; 32]));
+        assert!(prepare_with_context(&relay_plan, &wrong_recipient, relay_context, parameters).is_err());
+
+        let srs = std::fs::read(std::env::var("NOCTIUM_IMMEDIATE_SEND_K15_SRS").unwrap()).unwrap();
+        let trusted = TrustedParameters::from_bytes(
+            &srs,
+            15,
+            "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
+        )
+        .unwrap();
+        assert!(change_circuit.k() <= 15);
+        let verifier_parameters = ParamsVerifier::read(srs.as_slice()).unwrap();
+        let (prover_key, verifier_key) = block_on(change_circuit.keygen(&trusted)).unwrap();
+        let (proof, statement, activity) = block_on(change_circuit.prove(
+            OsRng,
+            &trusted,
+            prover_key,
+            &change_execution.preimage,
+        ))
+        .unwrap();
+        assert_eq!(activity, change_execution.activity_schedule);
+        verifier_key
+            .verify(&verifier_parameters, &proof, statement.iter().copied())
+            .unwrap();
+        let (binding, _) = change_execution.preimage.communications_commitment.as_ref().unwrap();
+        assert_eq!(statement.get(1), Some(binding));
+        let mut altered = statement;
+        altered[1] = *binding + Fr::from(1u64);
+        assert!(verifier_key
+            .verify(&verifier_parameters, &proof, altered.into_iter())
+            .is_err());
+
+        assert!(relay_circuit.k() <= 15);
+        let (relay_prover_key, relay_verifier_key) = block_on(relay_circuit.keygen(&trusted)).unwrap();
+        let (relay_proof, relay_statement, relay_activity) = block_on(relay_circuit.prove(
+            OsRng,
+            &trusted,
+            relay_prover_key,
+            &relay_execution.preimage,
+        ))
+        .unwrap();
+        assert_eq!(relay_activity, relay_execution.activity_schedule);
+        relay_verifier_key
+            .verify(&verifier_parameters, &relay_proof, relay_statement.iter().copied())
+            .unwrap();
+        let (relay_binding, _) = relay_execution.preimage.communications_commitment.as_ref().unwrap();
+        assert_eq!(relay_statement.get(1), Some(relay_binding));
+        let mut altered_relay = relay_statement;
+        altered_relay[1] = *relay_binding + Fr::from(1u64);
+        assert!(relay_verifier_key
+            .verify(&verifier_parameters, &relay_proof, altered_relay.into_iter())
+            .is_err());
     }
 
     #[test]
