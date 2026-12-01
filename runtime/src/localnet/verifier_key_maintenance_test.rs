@@ -665,7 +665,7 @@ fn finalizes_authority_rotation_with_verifier_map() -> anyhow::Result<()> {
                     stale_snapshot.block.tblock
                 )
                 .is_err(),
-            "retired B signature passed current C authority"
+            "old B transaction passed current C state admission"
         );
         stale_update.signatures = vec![ledger::structure::SignaturesValue(
             0,
@@ -744,7 +744,7 @@ fn finalizes_authority_rotation_with_verifier_map() -> anyhow::Result<()> {
                     "secondRotation": second_receipt,
                     "retiredSignerRejectedBeforeSubmission": true,
                     "bothRetiredSignersRejectedBeforeSubmission": true,
-                    "retiredBSignatureRejectedByLedger": true,
+                    "retiredBTransactionRejectedAtAdmission": true,
                     "secondStaleCounterRejectedWithoutMutation": true
                 }
             })

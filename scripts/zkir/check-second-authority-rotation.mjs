@@ -22,7 +22,7 @@ assert.equal(fixture.entrypoint, 'updateValue');
 assert.equal(fixture.sibling, 'readValue');
 assert.equal(fixture.retiredSignerRejectedBeforeSubmission, true);
 assert.equal(fixture.bothRetiredSignersRejectedBeforeSubmission, true);
-assert.equal(fixture.retiredBSignatureRejectedByLedger, true);
+assert.equal(fixture.retiredBTransactionRejectedAtAdmission, true);
 assert.equal(fixture.secondStaleCounterRejectedWithoutMutation, true);
 
 const keys = [29, 30, 31].map((value) =>
