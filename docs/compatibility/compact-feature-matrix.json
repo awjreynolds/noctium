@@ -6243,7 +6243,7 @@
       "layer": "standard-library",
       "surface": "Secp256k1Point",
       "noctiumStatus": "subset",
-      "notes": "The typed Lean Secp256k1 generator input and return match the pinned Compact point and its compressed native host value. The fixture also rejects a point carrying the other curve tag in the Secp256k1 slot.",
+      "notes": "Generator and 2G typed inputs and returns match pinned Compact and native compressed bytes, including the y-parity prefix. The native ABI rejects an r1 point in the k1 slot and a noncanonical coordinate. This is direct checker evidence, with no generic point-policy claim.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6270,7 +6270,7 @@
       "layer": "standard-library",
       "surface": "Secp256k1Base",
       "noctiumStatus": "subset",
-      "notes": "Typed Secp256k1 Base values returned by Lean affine projections match both pinned Compact generator coordinates in canonical little-endian host bytes.",
+      "notes": "Lean affine projections match pinned Compact generator and 2G coordinates in canonical 32-byte little-endian Base outputs. The 2G compressed x and y-parity match the returned coordinates.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6297,7 +6297,7 @@
       "layer": "standard-library",
       "surface": "Secp256k1Scalar",
       "noctiumStatus": "subset",
-      "notes": "A representative canonical Secp256k1 Scalar passes through Lean source, the native relation and the Rust return codec with the pinned Compact value and field role.",
+      "notes": "A representative scalar and order-minus-one pass through the typed native relation and return codec with pinned Compact values and canonical little-endian bytes. Both runtimes reject the order itself at typed admission; this is distinct from explicit field reduction.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6380,7 +6380,7 @@
       "layer": "standard-library",
       "surface": "Secp256r1Point",
       "noctiumStatus": "subset",
-      "notes": "The typed Lean Secp256r1 generator input and return match the pinned Compact point and its compressed native host value. The fixture also rejects a point carrying the other curve tag in the Secp256k1 slot.",
+      "notes": "Generator and negative 2G typed inputs and returns match pinned Compact and native compressed bytes, including the y-parity prefix. The native ABI rejects a noncanonical coordinate. This is direct checker evidence, with no generic point-policy claim.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6407,7 +6407,7 @@
       "layer": "standard-library",
       "surface": "Secp256r1Base",
       "noctiumStatus": "subset",
-      "notes": "Typed Secp256r1 Base values returned by Lean affine projections match both pinned Compact generator coordinates in canonical little-endian host bytes.",
+      "notes": "Lean affine projections match pinned Compact generator and negative 2G coordinates in canonical 32-byte little-endian Base outputs. The Compact 2G and negative 2G share x and have opposite y parity.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6434,7 +6434,7 @@
       "layer": "standard-library",
       "surface": "Secp256r1Scalar",
       "noctiumStatus": "subset",
-      "notes": "A representative canonical Secp256r1 Scalar passes through Lean source, the native relation and the Rust return codec with the pinned Compact value and field role.",
+      "notes": "A representative scalar and order-minus-one pass through the typed native relation and return codec with pinned Compact values and canonical little-endian bytes. Both runtimes reject the order itself at typed admission; this is distinct from explicit field reduction.",
       "source": [
         "stdlib",
         "stdlibSource",
