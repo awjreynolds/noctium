@@ -1,0 +1,39 @@
+{
+  "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+  "runtime": "0.21.0",
+  "snapshots": [
+    {
+      "step": "bump",
+      "readCounters": [
+        "3",
+        "1"
+      ],
+      "ledgerGetters": [
+        "3",
+        "1"
+      ]
+    },
+    {
+      "step": "reduce",
+      "readCounters": [
+        "1",
+        "0"
+      ],
+      "ledgerGetters": [
+        "1",
+        "0"
+      ]
+    },
+    {
+      "step": "resetCounters",
+      "readCounters": [
+        "0",
+        "0"
+      ],
+      "ledgerGetters": [
+        "0",
+        "0"
+      ]
+    }
+  ]
+}

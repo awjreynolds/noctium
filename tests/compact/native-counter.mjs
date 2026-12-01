@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
@@ -76,6 +76,32 @@ try {
   assert.deepEqual(readBack, [0n, 0n], 'read returns reset standalone and nested counters');
   const [resetTotalRead] = await invoke('readTotal', state);
   assert.equal(resetTotalRead, 0n);
+
+  const snapshots = [];
+  let snapshotState = initial;
+  for (const [name, expected] of [
+    ['bump', ['3', '1']],
+    ['reduce', ['1', '0']],
+    ['resetCounters', ['0', '0']],
+  ]) {
+    const [, next] = await invoke(name, snapshotState, owner, spender);
+    snapshotState = next;
+    const [read] = await invoke('readCounters', snapshotState, owner, spender);
+    const actual = [
+      ledger(snapshotState).total.toString(),
+      ledger(snapshotState).epochs.lookup(owner).lookup(spender).read().toString(),
+    ];
+    assert.deepEqual(read.map(String), expected, `${name} fresh readCounters`);
+    assert.deepEqual(actual, expected, `${name} generated ledger getters`);
+    snapshots.push({ step: name, readCounters: expected, ledgerGetters: actual });
+  }
+  if (process.env.NOCTIUM_COUNTER_SNAPSHOT_ORACLE) {
+    writeFileSync(process.env.NOCTIUM_COUNTER_SNAPSHOT_ORACLE, `${JSON.stringify({
+      compact: compilerVersion,
+      runtime: runtimePackage.version,
+      snapshots,
+    }, null, 2)}\n`);
+  }
 
   const [, parentOnly] = await invoke('ensureOwner', state, absentOwner);
   assert.equal(ledger(parentOnly).epochs.member(absentOwner), true);

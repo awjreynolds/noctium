@@ -66,6 +66,27 @@ rejected during preparation and retained the admitted state token.
 Generated host ledger getters have separate qualification.
 [Funded receipt](native-counter-read-reset-localnet-receipt.json)
 
+The focused `counter_snapshot_ffi` replay reads tagged state emitted by the
+native `bump`, `reduce` and `resetCounters` source calls. It checks each call
+with ZKIR 3.2.1, then compares the `total` and selected `epochs` Counter
+getters with fresh Compact `NativeCounter.readCounters` and generated ledger
+getters. The pinned decimal pairs are 3/1, 1/0 and 0/0. A changed trusted
+state digest, missing owner, missing leaf or wrong key type returns no result
+token. [Native replay](../../runtime/tests/counter_snapshot_ffi.rs) ·
+[Compact snapshot oracle](../../runtime/tests/fixtures/native-counter-snapshot/compact-0.36.1.json)
+
+Regenerate the source with the pinned 3.2.1 profile and pass the fresh output
+to the focused native test:
+
+```sh
+lake env lean --run NoctiumMain.lean compile tests/NativeCounter.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --output build/experiments/1839-native-counter
+NOCTIUM_COUNTER_SNAPSHOT_SOURCE_DIR=build/experiments/1839-native-counter \
+  cargo test --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --test counter_snapshot_ffi
+```
+
 Compile the fixture with `--emit ledger` and the ZKIR 3.2.1 target. Assemble
 one authenticated bundle per exported operation under a single directory.
 Pass the manifest digests as a JSON object keyed by operation name.
