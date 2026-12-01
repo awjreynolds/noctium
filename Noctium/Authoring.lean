@@ -2519,7 +2519,11 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     match left.type, right.type with
     | .composite leftType, .composite rightType => do
       let compactEnumMatch ← compactFieldlessEnumCompatible stx leftType rightType
-      unless (leftType.leastUpperBound? rightType).isSome || compactEnumMatch do
+      let mixedSequence := match leftType, rightType with
+        | .vector .., .tuple .. | .tuple .., .vector .. =>
+          conditionalCommonType left.type right.type
+        | _, _ => none
+      unless (leftType.leastUpperBound? rightType).isSome || compactEnumMatch || mixedSequence.isSome do
         let message := match leftType, rightType with
           | .enumeration _, .enumeration _ => "eq enum operands must have the same nominal type"
           | .structure _, .structure _ => "eq record operands must have the same nominal type"
@@ -2530,8 +2534,15 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
         let leftTag : Helpers.Term := .project left.term .enumTag
         let rightTag : Helpers.Term := .project right.term .enumTag
         pure (mergeLowered (.scalar .bool) (.eq leftTag rightTag) [left, right])
-      else
-        pure (mergeLowered (.scalar .bool) (.eq left.term right.term) [left, right])
+      else match mixedSequence with
+        | some (.composite target, _root_.Bool.true) => do
+          unless left.nominalUIntFields == right.nominalUIntFields do
+            throwErrorAt stx "eq aggregate operands must have compatible checked types"
+          let left ← coerceConditionalAggregate callPrefix env stx left target
+          let right ← coerceConditionalAggregate callPrefix env stx right target
+          pure (mergeLowered (.scalar .bool) (.eq left.term right.term) [left, right])
+        | _ =>
+          pure (mergeLowered (.scalar .bool) (.eq left.term right.term) [left, right])
     | .composite _, _ | _, .composite _ =>
       throwErrorAt stx "eq aggregate operands must have compatible checked types"
     | _, _ => do
