@@ -6044,7 +6044,7 @@
       "layer": "standard-library",
       "surface": "transientHash",
       "noctiumStatus": "subset",
-      "notes": "The native field vector route and typed transientHashValue use native transient_hash. Ordinary and readable circuits match pinned Compact for selected Native, Bool and UInt8 inputs, including equal scalar encodings across types. Native rejects UInt8 overflow. Ordinary circuits use ordered typed leaves for checked records, tuples and fixed vectors. Readable circuits accept a single checked composite value. The native and Compact fixtures agree on mixed leaf encodings and empty preimages. The readable fixture accepts a single private aggregate in the host session and rejects a digest published without release. One mixed nested Jubjub and Secp256k1 payload matches the exact Compact 0.36.1 Field output through the native checker. Readable transientHashValue on the same private payload matches that Field in both the Rust witness session and the native relation. A bounded UIntRange 7 record matches pinned Compact at counts 5 and 6, rejects count 7, and its readable transientHashValue matches at count 5 while rejecting 7.",
+      "notes": "The native field vector route and typed transientHashValue use native transient_hash. Ordinary and readable circuits match pinned Compact for selected Native, Bool and UInt8 inputs, including equal scalar encodings across types. Native rejects UInt8 overflow. Ordinary circuits use ordered typed leaves for checked records, tuples and fixed vectors. Readable circuits accept a single checked composite value. The native and Compact fixtures agree on mixed leaf encodings and empty preimages. The readable fixture accepts a single private aggregate in the host session and rejects a digest published without release. One mixed nested Jubjub and Secp256k1 payload matches the exact Compact 0.36.1 Field output through the native checker. Readable transientHashValue on the same private payload matches that Field in both the Rust witness session and the native relation. A bounded UIntRange 7 record matches pinned Compact at counts 5 and 6, rejects count 7, and its readable transientHashValue matches at count 5 while rejecting 7. Pinned Compact and fresh ZKIR 3.2.1 agree on the transient hash of a root vector of two UInt16 lanes in both orders. Changing either commitment opening leaves this hash fixed.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6058,6 +6058,10 @@
         "ABI"
       ],
       "observedEvidence": [
+        "tests/RootFabVectorHashCommit.lean",
+        "tests/compact/RootFabVectorHashCommit.compact",
+        "tests/compact/root-fab-vector-hash-commit.mjs",
+        "runtime/tests/root_fab_vector_hash_commit.rs",
         "docs/development/transient-hash.md",
         "tests/ScalarTransientHash.lean",
         "tests/compact/scalar-transient-hash.mjs",
@@ -6084,7 +6088,7 @@
       "layer": "standard-library",
       "surface": "transientCommit",
       "noctiumStatus": "subset",
-      "notes": "Lean transientCommitFab prepends a Native opening to the canonical FAB value fields. The 3.2.1 checker matches Compact 0.36.1 for a checked flat record under independent changes to payload and opening, and for one nested Jubjub and Secp256k1 payload. Flat positional tuples match the same native preimage and output when their leaf types and order match. General overload qualification remains open. A bounded UIntRange 7 record matches pinned Compact commitment outputs at counts 5 and 6 under two opening pairs, and rejects count 7. A single Native scalar payload matches Compact Field for payload 41 and Native opening 19. The compiler rejects implicit disclosure of a private payload. A checked zero-length root vector matches pinned Compact for Field openings 19 and 20. Changing only the persistent opening leaves the transient result unchanged, and the native relation checks the result.",
+      "notes": "Lean transientCommitFab prepends a Native opening to the canonical FAB value fields. The 3.2.1 checker matches Compact 0.36.1 for a checked flat record under independent changes to payload and opening, and for one nested Jubjub and Secp256k1 payload. Flat positional tuples match the same native preimage and output when their leaf types and order match. General overload qualification remains open. A bounded UIntRange 7 record matches pinned Compact commitment outputs at counts 5 and 6 under two opening pairs, and rejects count 7. A single Native scalar payload matches Compact Field for payload 41 and Native opening 19. The compiler rejects implicit disclosure of a private payload. A checked zero-length root vector matches pinned Compact for Field openings 19 and 20. Changing only the persistent opening leaves the transient result unchanged, and the native relation checks the result. The root two-lane UInt16 vector matches pinned Compact in both orders. Changing only the Native opening changes only the transient commitment, and the fresh native relation rejects a changed return.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6098,6 +6102,10 @@
         "ABI"
       ],
       "observedEvidence": [
+        "tests/RootFabVectorHashCommit.lean",
+        "tests/compact/RootFabVectorHashCommit.compact",
+        "tests/compact/root-fab-vector-hash-commit.mjs",
+        "runtime/tests/root_fab_vector_hash_commit.rs",
         "tests/FlatFabTuple.lean",
         "runtime/tests/flat_fab_tuple.rs",
         "tests/compact/flat-fab-tuple.mjs",
@@ -6118,7 +6126,7 @@
       "layer": "standard-library",
       "surface": "persistentHash",
       "noctiumStatus": "subset",
-      "notes": "Checked mixed records, flat tuples and a nested Jubjub and Secp256k1 payload match pinned Compact digests through the native relation. The runtime rejects a mismatched byte field wrapper. Named Lean helpers hash checked FAB records supplied by private providers and require disclosure for a public digest. Empty and 33-byte record fields match pinned Compact digests. The 63-byte cases exercise three native chunks and reject an out-of-range high byte. Typed UInt16 root vectors of length two and zero also match pinned Compact and reject mismatched arity. General overload qualification remains open. The native runtime matches pinned Compact digests for 33- and 64-lane UInt16 vectors. A bounded UIntRange 7 record matches pinned Compact at counts 5 and 6 and rejects count 7.",
+      "notes": "Checked mixed records, flat tuples and a nested Jubjub and Secp256k1 payload match pinned Compact digests through the native relation. The runtime rejects a mismatched byte field wrapper. Named Lean helpers hash checked FAB records supplied by private providers and require disclosure for a public digest. Empty and 33-byte record fields match pinned Compact digests. The 63-byte cases exercise three native chunks and reject an out-of-range high byte. Typed UInt16 root vectors of length two and zero also match pinned Compact and reject mismatched arity. General overload qualification remains open. The native runtime matches pinned Compact digests for 33- and 64-lane UInt16 vectors. A bounded UIntRange 7 record matches pinned Compact at counts 5 and 6 and rejects count 7. The four-operation root UInt16 vector fixture preserves the existing forward persistent hash and matches pinned Compact on the reverse lane order. The fresh 3.2.1 relation rejects a changed digest.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6132,6 +6140,10 @@
         "ABI"
       ],
       "observedEvidence": [
+        "tests/RootFabVectorHashCommit.lean",
+        "tests/compact/RootFabVectorHashCommit.compact",
+        "tests/compact/root-fab-vector-hash-commit.mjs",
+        "runtime/tests/root_fab_vector_hash_commit.rs",
         "tests/WideFabVectors.lean",
         "tests/FlatFabTuple.lean",
         "runtime/tests/flat_fab_tuple.rs",
@@ -6158,7 +6170,7 @@
       "layer": "standard-library",
       "surface": "persistentCommit",
       "noctiumStatus": "subset",
-      "notes": "Lean persistentCommitFab prepends a Bytes32 opening to the canonical FAB bytes. The 3.2.1 checker matches Compact 0.36.1 for a checked flat record under independent changes to payload and opening, and for one nested Jubjub and Secp256k1 payload. Flat positional tuples match the same native preimage and output when their leaf types and order match. General overload qualification remains open. A bounded UIntRange 7 record matches pinned Compact commitment outputs at counts 5 and 6 under two opening pairs, and rejects count 7. A single Native scalar payload matches Compact Field for payload 41 and a Bytes32 opening filled with 9. A 31-byte opening rejects. A checked zero-length root vector matches pinned Compact for two Bytes32 openings. Changing only the transient opening leaves the persistent result unchanged. The native relation checks the result and a 31-byte persistent opening rejects.",
+      "notes": "Lean persistentCommitFab prepends a Bytes32 opening to the canonical FAB bytes. The 3.2.1 checker matches Compact 0.36.1 for a checked flat record under independent changes to payload and opening, and for one nested Jubjub and Secp256k1 payload. Flat positional tuples match the same native preimage and output when their leaf types and order match. General overload qualification remains open. A bounded UIntRange 7 record matches pinned Compact commitment outputs at counts 5 and 6 under two opening pairs, and rejects count 7. A single Native scalar payload matches Compact Field for payload 41 and a Bytes32 opening filled with 9. A 31-byte opening rejects. A checked zero-length root vector matches pinned Compact for two Bytes32 openings. Changing only the transient opening leaves the persistent result unchanged. The native relation checks the result and a 31-byte persistent opening rejects. The root two-lane UInt16 vector matches pinned Compact in both orders. Changing only the Bytes32 opening changes only the persistent commitment. A short opening and a changed return both reject.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6172,6 +6184,10 @@
         "ABI"
       ],
       "observedEvidence": [
+        "tests/RootFabVectorHashCommit.lean",
+        "tests/compact/RootFabVectorHashCommit.compact",
+        "tests/compact/root-fab-vector-hash-commit.mjs",
+        "runtime/tests/root_fab_vector_hash_commit.rs",
         "tests/FlatFabTuple.lean",
         "runtime/tests/flat_fab_tuple.rs",
         "tests/compact/flat-fab-tuple.mjs",
