@@ -8150,7 +8150,7 @@
       "layer": "standard-library",
       "surface": "serialize",
       "noctiumStatus": "subset",
-      "notes": "Direct scalar and fixed-byte source encoding uses explicit length and zero right padding. Focused Bool, UInt, Bytes, Native, Secp256k1Scalar, and nominal Field and Uint<7> cases match Compact 0.36.1. The ordinary and readable source forms use the same scalar wire format. The nested payment frame matches the pinned reference, and the readable source emits identical ZKIR to the earlier helper form. Readable fieldless enums encode their checked ordinal with the requested right padding. A paired Curve25519 Base/Scalar circuit re-encodes the same 32-byte q, q+1 and p inputs after role-specific decoding. Pinned Compact and native output bytes match independent reduction modulo each field; q remains q as Base and becomes zero as Scalar. The native checker rejects an altered bound output. This evidence is scoped to the two Curve25519 field roles. Full conformance remains open.",
+      "notes": "Direct scalar and fixed-byte source encoding uses explicit length and zero right padding. Focused Bool, UInt, Bytes, Native, Secp256k1Scalar, and nominal Field and Uint<7> cases match Compact 0.36.1. The ordinary and readable source forms use the same scalar wire format. The nested payment frame matches the pinned reference, and the readable source emits identical ZKIR to the earlier helper form. Readable fieldless enums encode their checked ordinal with the requested right padding. A paired Curve25519 Base/Scalar circuit re-encodes the same 32-byte q, q+1 and p inputs after role-specific decoding. Pinned Compact and native output bytes match independent reduction modulo each field; q remains q as Base and becomes zero as Scalar. The native checker rejects an altered bound output. This evidence is scoped to the two Curve25519 field roles. A vector of two Bool/UInt16 records encodes in record and field order as [1, 2, 1, 0, 1, 2, 0] with one zero trailing pad byte; native encoding matches Compact 0.36.1. Full conformance remains open.",
       "source": [
         "stdlib",
         "serialization",
@@ -8177,7 +8177,10 @@
         "tests/ReadableNominalScalarSerialization.lean",
         "tests/compact/nominal-scalar-serialization.mjs",
         "tests/DirectFieldlessEnumCodec.lean",
-        "tests/compact/direct-fieldless-enum-codec.mjs"
+        "tests/compact/direct-fieldless-enum-codec.mjs",
+        "tests/FramedRecordVectorCodec.lean",
+        "tests/compact/framed-record-vector-codec.mjs",
+        "runtime/tests/framed_record_vector_codec.rs"
       ],
       "equivalence": "unverified"
     },
@@ -8186,7 +8189,7 @@
       "layer": "standard-library",
       "surface": "deserialize",
       "noctiumStatus": "subset",
-      "notes": "Direct scalar and fixed-byte source decoding uses type-sized prefixes. Native, Bool and UInt bounds are checked. Foreign scalar decoding reduces by the target modulus. Ordinary and readable scalar decoding retain the requested nominal Field or UInt identity. Readable named codecs decode records, tuples, vectors, bytes and fieldless enums using a fixed frame. The authenticated host and native checker agree on the nested payment case and reject malformed UInt, Bool and enum values. Readable fieldless enum decoding checks the ordinal and preserves the declared enum identity. A paired Curve25519 circuit reduces q, q+1 and p modulo the selected Base or Scalar modulus from the same 32-byte input. Direct typed host admission separately rejects encodings at or above that role modulus; both circuit hosts reject a 31-byte argument at the declared Bytes32 boundary. This evidence is scoped to the two Curve25519 field roles. Full conformance remains open.",
+      "notes": "Direct scalar and fixed-byte source decoding uses type-sized prefixes. Native, Bool and UInt bounds are checked. Foreign scalar decoding reduces by the target modulus. Ordinary and readable scalar decoding retain the requested nominal Field or UInt identity. Readable named codecs decode records, tuples, vectors, bytes and fieldless enums using a fixed frame. The authenticated host and native checker agree on the nested payment case and reject malformed UInt, Bool and enum values. Readable fieldless enum decoding checks the ordinal and preserves the declared enum identity. A paired Curve25519 circuit reduces q, q+1 and p modulo the selected Base or Scalar modulus from the same 32-byte input. Direct typed host admission separately rejects encodings at or above that role modulus; both circuit hosts reject a 31-byte argument at the declared Bytes32 boundary. This evidence is scoped to the two Curve25519 field roles. The two-record Bool/UInt16 frame decodes to (true, 258), (false, 513) in order. Compact and Noctium accept a nonzero trailing pad byte, reject wrong frame width and malformed Bool, and reject an out-of-bound UInt16 at typed input admission. The native checker rejects changed return data and binding. Full conformance remains open.",
       "source": [
         "stdlib",
         "serialization",
@@ -8213,7 +8216,10 @@
         "tests/ReadableNominalScalarSerialization.lean",
         "tests/compact/nominal-scalar-serialization.mjs",
         "tests/DirectFieldlessEnumCodec.lean",
-        "tests/compact/direct-fieldless-enum-codec.mjs"
+        "tests/compact/direct-fieldless-enum-codec.mjs",
+        "tests/FramedRecordVectorCodec.lean",
+        "tests/compact/framed-record-vector-codec.mjs",
+        "runtime/tests/framed_record_vector_codec.rs"
       ],
       "equivalence": "unverified"
     }
