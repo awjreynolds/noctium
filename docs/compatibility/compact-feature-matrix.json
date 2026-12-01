@@ -2051,7 +2051,7 @@
       "layer": "tooling",
       "surface": "Static and dynamic diagnostics",
       "noctiumStatus": "subset",
-      "notes": "Source spans, type/capability errors exist. Need stable error categories and negative corpus, not identical Compact wording.",
+      "notes": "Source spans, type/capability errors exist. The pinned import-visibility case accepts a selected public type and rejects an inaccessible private type before publishing executable artifacts. Compact reports a missing module export at its import, while Noctium reports a module-view exposure error and later dependent errors. Both move the first reported span when the failing declaration moves one line. Further stable error categories and negative corpus remain open; identical wording is not required.",
       "source": [
         "reference"
       ],
@@ -2063,9 +2063,13 @@
         "Noctium/IR.lean",
         "Noctium/Frontend.lean",
         "tests/compact/bounded-uint-arithmetic.mjs",
-        "docs/development/native-unsigned-scalars.md"
+        "docs/development/native-unsigned-scalars.md",
+        "tests/modules/ImportedTypeVisibilityDiagnostic.lean",
+        "tests/compact/ImportedTypeVisibilityDiagnostic.compact",
+        "tests/compact/imported-type-visibility-diagnostic.mjs",
+        "tests/compact/ImportedTypeVisibilityDiagnostic.expected.json"
       ],
-      "conformanceContexts": ["function-argument"],
+      "conformanceContexts": ["function-argument", "import-visibility"],
       "conformanceCases": [
         {
           "id": "DIAGNOSTIC-BOUNDED-HELPER-ARGUMENT",
@@ -2080,6 +2084,21 @@
             "SEM": ["tests/BoundedUintHelper.lean", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/bounded-uint-arithmetic.mjs", "docs/development/native-unsigned-scalars.md#bounded-addition-at-a-helper-argument"]
           },
           "result": "Compact reports the call and helper declaration. Noctium reports the enclosing source command because the synthetic helper IR has a default span. A neighboring command line fails the location match. Both compilers reject before publishing the requested executable output."
+        },
+        {
+          "id": "DIAGNOSTIC-IMPORTED-PRIVATE-TYPE",
+          "context": "import-visibility",
+          "scope": "Compiler diagnostic and artifact publication for a private type referenced through a selected public module view",
+          "input": "Replace the selected public Count import with private Secret, then move the failing declaration one line",
+          "expected": "Both published compiler commands accept Count, reject Secret with a source-located import-visibility error, and emit no executable output. The line-shifted rejection must fail the original span matcher.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/modules/ImportedTypeVisibilityDiagnostic.lean", "tests/compact/ImportedTypeVisibilityDiagnostic.compact", "tests/compact/imported-type-visibility-diagnostic.mjs", "tests/compact/ImportedTypeVisibilityDiagnostic.expected.json"],
+            "ABI": ["tests/compact/imported-type-visibility-diagnostic.mjs", "tests/compact/ImportedTypeVisibilityDiagnostic.expected.json"]
+          },
+          "result": "Compact 0.36.1 reports 'no export named Secret in module Source' at line 9 char 11. Noctium reports 'module view public does not expose Secret as a type' at line 30 char 0, followed by dependent type and entrypoint errors. A one-line move shifts the first spans to lines 10 and 31. The runner preserves both raw streams and exit codes; neither rejected run publishes a contract JS or native ZKIR artifact."
         }
       ],
       "equivalence": "unverified"
