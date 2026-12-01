@@ -24,11 +24,36 @@ use super::shielded_transfer::{
     StagedContractOutput,
 };
 
+#[derive(Clone)]
 struct BookedMergeInput {
     coin: QualifiedInfo,
     commitment: Commitment,
     nullifier: Nullifier,
     root: transient_crypto::merkle_tree::MerkleTreeDigest,
+}
+
+impl BookedMergeInput {
+    fn matches_current(&self, zswap: &zswap::ledger::State<Db>, address: ContractAddress) -> bool {
+        let info = Info::from(&self.coin);
+        let commitment = info.commitment(&Recipient::Contract(address));
+        let nullifier = info.nullifier(&SenderEvidence::Contract(address));
+        let capacity = 1u64.checked_shl(u32::from(zswap.coin_coms.height()));
+        let leaf = capacity
+            .filter(|capacity| self.coin.mt_index < *capacity)
+            .and_then(|_| zswap.coin_coms.index(self.coin.mt_index));
+        let Some((leaf_hash, owner)) = leaf else {
+            return false;
+        };
+        commitment == self.commitment
+            && nullifier == self.nullifier
+            && !zswap.nullifiers.contains_key(&nullifier)
+            && zswap.coin_coms_set.contains_key(&commitment)
+            && zswap.past_roots.contains(&self.root)
+            && zswap.coin_coms.root() == Some(self.root)
+            && leaf_hash == commitment.0
+            && owner.as_deref() == Some(&address)
+            && self.coin.mt_index < zswap.first_free
+    }
 }
 
 enum SecondMergeInput {
@@ -71,7 +96,6 @@ impl BookedMerge {
             .ok_or(HostFailure)?;
         let current_state = tagged_state_bytes(&contract).map_err(|_| HostFailure)?;
         let zswap = &snapshot.state.zswap;
-        let current_root = zswap.coin_coms.root().ok_or(HostFailure)?;
         let output = self.offer.outputs.get(0).ok_or(HostFailure)?;
         if current_state != self.current_state
             || self.offer.outputs.len() != 1
@@ -121,26 +145,7 @@ impl BookedMerge {
             }) {
                 return Err(HostFailure);
             }
-            let info = Info::from(&expected.coin);
-            let commitment = info.commitment(&Recipient::Contract(self.address));
-            let nullifier = info.nullifier(&SenderEvidence::Contract(self.address));
-            let capacity = 1u64.checked_shl(u32::from(zswap.coin_coms.height()));
-            let leaf = capacity
-                .filter(|capacity| expected.coin.mt_index < *capacity)
-                .and_then(|_| zswap.coin_coms.index(expected.coin.mt_index));
-            let Some((leaf_hash, owner)) = leaf else {
-                return Err(HostFailure);
-            };
-            if commitment != expected.commitment
-                || nullifier != expected.nullifier
-                || zswap.nullifiers.contains_key(&nullifier)
-                || !zswap.coin_coms_set.contains_key(&commitment)
-                || !zswap.past_roots.contains(&expected.root)
-                || expected.root != current_root
-                || leaf_hash != commitment.0
-                || owner.as_deref() != Some(&self.address)
-                || expected.coin.mt_index >= zswap.first_free
-            {
+            if !expected.matches_current(zswap, self.address) {
                 return Err(HostFailure);
             }
             let current_coin = map_coin_by_nonce(&contract, expected.coin.nonce)
@@ -402,8 +407,41 @@ mod tests {
         let zswap = zswap.post_block_update(Timestamp::from_secs(1), LedgerDuration::from_secs(3600));
         let a = a.qualify(*indices.get(&seed.commitment).unwrap());
         let input = stage_contract_owned_input(&zswap, address, &a, &mut rng).unwrap();
+        let indexed = BookedMergeInput {
+            coin: a.clone(),
+            commitment: input.commitment,
+            nullifier: input.nullifier,
+            root: input.merkle_tree_root,
+        };
+        assert_eq!(indexed.coin.mt_index, 0);
+        assert_eq!(indexed.coin.nonce, a.nonce);
+        assert_eq!(indexed.coin.type_, a.type_);
+        assert_eq!(indexed.coin.value, a.value);
+        assert!(indexed.matches_current(&zswap, address));
+        let wrong_owner = ContractAddress(HashOutput([0x22; 32]));
+        assert!(!indexed.matches_current(&zswap, wrong_owner));
+        assert!(stage_contract_owned_input(&zswap, wrong_owner, &a, &mut rng).is_err());
+        let extra = Info::new(&mut rng, 1, type_);
+        let extra_output = stage_contract_owned_output(address, &extra, &mut rng).unwrap();
+        let extra_offer = Offer::new(vec![], vec![extra_output.output], vec![]).unwrap();
+        let (new_zswap, _) = zswap.try_apply(&extra_offer, None).unwrap();
+        let new_zswap = new_zswap.post_block_update(
+            Timestamp::from_secs(2), LedgerDuration::from_secs(3600),
+        );
+        assert_ne!(indexed.root, new_zswap.coin_coms.root().unwrap());
+        assert!(new_zswap.past_roots.contains(&indexed.root));
+        assert!(!indexed.matches_current(&new_zswap, address));
+        let fresh_input = stage_contract_owned_input(&new_zswap, address, &a, &mut rng).unwrap();
+        let mut wrong_index = indexed.clone();
+        wrong_index.root = fresh_input.merkle_tree_root;
+        wrong_index.coin.mt_index = 1;
+        assert!(new_zswap.coin_coms.index(1).is_some());
+        assert!(!wrong_index.matches_current(&new_zswap, address));
         let output = stage_contract_owned_output(address, &c, &mut rng).unwrap();
         let transient = stage_contract_owned_transient(address, &b, &mut rng).unwrap();
+        assert_eq!(transient.coin_com, b.commitment(&Recipient::Contract(address)));
+        assert_eq!(transient.nullifier, b.nullifier(&SenderEvidence::Contract(address)));
+        assert_eq!(transient.contract_address.as_deref(), Some(&address));
         let effects = Effects {
             claimed_nullifiers: [input.nullifier, transient.nullifier].into_iter().collect(),
             claimed_shielded_receives: [output.commitment, transient.coin_com].into_iter().collect(),

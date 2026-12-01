@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -36,6 +37,14 @@ try {
   const walletKey = '00'.repeat(32);
   const contractAddress = dummyContractAddress();
   const contractAddressBytes = new Uint8Array(32);
+  const contractCommitment = ({ nonce, color, value }) => {
+    const amount = Buffer.alloc(16);
+    amount.writeBigUInt64LE(value);
+    return createHash('sha256').update(Buffer.concat([
+      Buffer.from('midnight:zswap-cc[v1]'), Buffer.from(nonce), Buffer.from(color),
+      amount, Buffer.from([0]), Buffer.from(contractAddressBytes),
+    ])).digest('hex');
+  };
   const { currentContractState } = await contract.initialState(createConstructorContext(null, walletKey));
   const contextFor = (state, circuitId) => createCircuitContext({
     circuitId,
@@ -53,6 +62,8 @@ try {
   assert.deepEqual(seededZswap.inputs, []);
   assert.equal(seededZswap.outputs.length, 1);
   assert.deepEqual(seededZswap.outputs[0].coinInfo, finalized);
+  assert.equal(seededZswap.outputs[0].recipient.is_left, false);
+  assert.deepEqual(seededZswap.outputs[0].recipient.right.bytes, contractAddressBytes);
   assert.deepEqual([...ledger(seedQuery.state).coins], [[color, { ...finalized, mt_index: 0n }]]);
 
   const incoming = { color, nonce: new Uint8Array(32).fill(0x43), value: 7n };
@@ -85,6 +96,8 @@ try {
     'dfb10c0f02bdda38262b6290bb6f612705f798c12143f36a73d17febdf2d1df2',
     '22c1d942576b35bea2e506169770fcc5932e05173d69470c57a70d4d4e125ef5',
   ].sort());
+  assert.deepEqual(sorted(query.effects.claimedShieldedReceives),
+    sorted([contractCommitment(incoming), contractCommitment(mergedCall.result)]));
   assert.deepEqual(sorted(query.effects.claimedNullifiers), [
     '246570a69371f21f83a2da9aaf9f214198a29703c0721fb85de05888cc70b241',
     'ca83e7a3bd8c3a1d70258463efb2c83a44849adee2114324ccecdddc154d38ae',
