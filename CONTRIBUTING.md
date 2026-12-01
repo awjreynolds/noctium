@@ -121,7 +121,7 @@ git var GIT_AUTHOR_IDENT >/dev/null
 lake env lean --version
 ```
 
-Report the host, skill check, contributor login, and push destination with its repository permission. Report access for self-claims, PR reviews and merges separately. For self-claims, check upstream write access. If using a fork without upstream write access, start delivery on a maintainer-assigned issue. If PR reads succeed, the agent has enough access for a review returned in chat. Report unverified review-posting or merge access as unknown.
+Report the host, skill check, contributor login, and push destination with its repository permission. Report access for self-claims, PR reviews and merges separately. For self-claims, [check upstream self-assignment with the active credential](docs/agents/issue-tracker.md#check-self-assignment-access). If it cannot assign, start delivery on an issue assigned by agreement with the Chief of Staff. If PR reads succeed, the agent has enough access for a review returned in chat. Report unverified review-posting or merge access as unknown.
 
 End with what the setup supports and any action the contributor needs to take. After a restart, resume the active work and repeat the startup checks affected by a host, account, or toolchain change. Use the selected role page when asked to begin work. Keep merge authorization separate from GitHub access.
 
@@ -133,7 +133,7 @@ In Codex Desktop, use the chat's [scheduled task](https://learn.chatgpt.com/docs
 
 ## Work in parallel
 
-Work on one active implementation issue per contributor. Keep one branch per issue and keep review-ready PRs assigned through closure. After handoff, take independent work within your delivery limit. The Chief of Staff sequences changes to shared code and evidence and prioritizes shared regressions. Follow the [GitHub issue workflow](docs/agents/issue-tracker.md) for claims, worktree handoffs and PRs.
+Run one coordinating Mule pass per GitHub login. Use available host worker slots for independent issues, with one branch and worktree per issue. Keep review-ready PRs assigned through closure. After handoff, take independent work within your delivery limit. The Chief of Staff sequences changes to shared code and evidence and prioritizes shared regressions. Follow the [GitHub issue workflow](docs/agents/issue-tracker.md) for claims, worktree handoffs and PRs.
 
 ## Technical direction
 

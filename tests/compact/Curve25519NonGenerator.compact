@@ -1,0 +1,9 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit project(
+  point: Curve25519Point,
+  scalar: Curve25519Scalar
+): [Curve25519Base, Curve25519Base, Curve25519Scalar] {
+  return [curve25519PointX(point), curve25519PointY(point), scalar];
+}

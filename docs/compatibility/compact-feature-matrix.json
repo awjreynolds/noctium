@@ -1104,7 +1104,28 @@
         "tests/ReadableRecordConstruction.lean",
         "tests/compact/readable-record-construction.mjs",
         "runtime/tests/readable_record_construction.rs",
+        "tests/MutualHelperRecursion.lean",
+        "tests/compact/MutualHelperRecursion.compact",
+        "tests/compact/mutual-helper-recursion.mjs",
+        "tests/mutual-helper-recursion-diagnostics.json",
         "docs/development/named-helpers.md"
+      ],
+      "conformanceContexts": ["mutual-helper-recursion"],
+      "conformanceCases": [
+        {
+          "id": "FUNCTION-REACHABLE-MUTUAL-RECURSION",
+          "context": "mutual-helper-recursion",
+          "scope": "One acyclic forward helper call and one reachable two-helper cycle",
+          "input": "Call first(2), then change second to call first and shift second's declaration by one line",
+          "expected": "Return 3 in the acyclic case. Reject both cyclic sources before executable output.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM"],
+          "evidenceByKind": {
+            "SEM": ["tests/MutualHelperRecursion.lean", "tests/compact/MutualHelperRecursion.compact", "tests/compact/mutual-helper-recursion.mjs", "tests/mutual-helper-recursion-diagnostics.json"]
+          },
+          "result": "Both compilers returned 3 for the acyclic control and rejected the reachable cycle before publishing an executable artifact. Compact names both declaration lines. Noctium reports the enclosing export site with a default helper span."
+        }
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
@@ -2063,9 +2084,11 @@
         "Noctium/IR.lean",
         "Noctium/Frontend.lean",
         "tests/compact/bounded-uint-arithmetic.mjs",
+        "tests/compact/mutual-helper-recursion.mjs",
+        "tests/mutual-helper-recursion-diagnostics.json",
         "docs/development/native-unsigned-scalars.md"
       ],
-      "conformanceContexts": ["function-argument"],
+      "conformanceContexts": ["function-argument", "mutual-helper-recursion"],
       "conformanceCases": [
         {
           "id": "DIAGNOSTIC-BOUNDED-HELPER-ARGUMENT",
@@ -2080,6 +2103,20 @@
             "SEM": ["tests/BoundedUintHelper.lean", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/bounded-uint-arithmetic.mjs", "docs/development/native-unsigned-scalars.md#bounded-addition-at-a-helper-argument"]
           },
           "result": "Compact reports the call and helper declaration. Noctium reports the enclosing source command because the synthetic helper IR has a default span. A neighboring command line fails the location match. Both compilers reject before publishing the requested executable output."
+        },
+        {
+          "id": "DIAGNOSTIC-REACHABLE-MUTUAL-RECURSION",
+          "context": "mutual-helper-recursion",
+          "scope": "Reachable two-helper cycle with the second declaration moved one line",
+          "input": "first calls second, then second calls first; repeat after inserting one line before second",
+          "expected": "A recursion diagnostic on each source and no executable artifact. Report actual location granularity.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM"],
+          "evidenceByKind": {
+            "SEM": ["tests/MutualHelperRecursion.lean", "tests/compact/MutualHelperRecursion.compact", "tests/compact/mutual-helper-recursion.mjs", "tests/mutual-helper-recursion-diagnostics.json"]
+          },
+          "result": "Compact reports first at line 3 and second at line 7 or 8. Noctium reports the export macro at line 17 or 18, plus a default :1:1 helper span. Its failed registration causes two follow-on diagnostics. No executable artifact was published."
         }
       ],
       "equivalence": "unverified"
@@ -2208,7 +2245,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.balance",
       "noctiumStatus": "subset",
-      "notes": "Tagged UInt128 starting-balance read for either token namespace. A missing token reads zero.",
+      "notes": "Tagged UInt128 starting-balance read for either token namespace. A missing token reads zero. A prepared exact read of 17 rejects at the native query boundary after a separate mint changes the unshielded balance to 18. A fresh exact read of 18 finalized on Ledger 9.1.0.1. The seeded Compact and native checks distinguished both namespaces using identical color bytes.",
       "source": [
         "adt"
       ],
@@ -2221,7 +2258,11 @@
         "tests/NativeTokenBalance.lean",
         "tests/compact/token-balance.mjs",
         "runtime/tests/native_token_balance.rs",
-        "docs/development/native-token-balance-localnet-receipt.json"
+        "docs/development/native-token-balance-localnet-receipt.json",
+        "tests/NativeTokenBalanceTransition.lean",
+        "runtime/tests/native_token_balance_transition.rs",
+        "runtime/src/localnet/balance_transition_test.rs",
+        "docs/development/native-token-balance-transition-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },
@@ -2230,7 +2271,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.balanceGreaterThan",
       "noctiumStatus": "subset",
-      "notes": "Tagged strict greater-than predicate. Active comparisons follow the pinned VM's UInt64 operand boundary.",
+      "notes": "Tagged strict greater-than predicate. Active comparisons follow the pinned VM's UInt64 operand boundary. A prepared shielded balance above 20 stays valid after 23 changes to 24, then rejects when the value becomes 20 at the native query boundary.",
       "source": [
         "adt"
       ],
@@ -2243,7 +2284,11 @@
         "tests/NativeTokenBalance.lean",
         "tests/compact/token-balance.mjs",
         "runtime/tests/native_token_balance.rs",
-        "docs/development/native-token-balance-localnet-receipt.json"
+        "docs/development/native-token-balance-localnet-receipt.json",
+        "tests/NativeTokenBalanceTransition.lean",
+        "runtime/tests/native_token_balance_transition.rs",
+        "runtime/src/localnet/balance_transition_test.rs",
+        "docs/development/native-token-balance-transition-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },
@@ -2252,7 +2297,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.balanceLessThan",
       "noctiumStatus": "subset",
-      "notes": "Tagged strict less-than predicate. Active comparisons follow the pinned VM's UInt64 operand boundary.",
+      "notes": "Tagged strict less-than predicate. Active comparisons follow the pinned VM's UInt64 operand boundary. A prepared 17 below 20 predicate stays valid after a separate mint changes the balance to 18. A prepared 17 below 18 predicate rejects when the balance reaches 18. Rejection checks left the ledger state untouched.",
       "source": [
         "adt"
       ],
@@ -2265,7 +2310,11 @@
         "tests/NativeTokenBalance.lean",
         "tests/compact/token-balance.mjs",
         "runtime/tests/native_token_balance.rs",
-        "docs/development/native-token-balance-localnet-receipt.json"
+        "docs/development/native-token-balance-localnet-receipt.json",
+        "tests/NativeTokenBalanceTransition.lean",
+        "runtime/tests/native_token_balance_transition.rs",
+        "runtime/src/localnet/balance_transition_test.rs",
+        "docs/development/native-token-balance-transition-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },
@@ -2424,7 +2473,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.claimZswapCoinReceive",
       "noctiumStatus": "related-subset",
-      "notes": "Finalized native mint-funded receive, wallet-funded receive and partial-spend change each claim one guaranteed contract-owned output. Standalone Noctium receive entrypoints and checked native helpers emit raw Bytes32 digests. The guarded helper matches the pinned Compact reference and native checker for active and inactive inputs. A wallet-funded standalone helper finalized on Ledger 9.1.0.1 with the exact indexed output and spent wallet nullifier and unchanged contract state. A changed digest was rejected before submission. Direct duplicates are deduplicated. Other offer shapes remain open.",
+      "notes": "Finalized native mint-funded receive, wallet-funded receive and partial-spend change each claim one guaranteed contract-owned output. Standalone Noctium receive entrypoints and checked native helpers emit raw Bytes32 digests. The guarded helper matches the pinned Compact reference and native checker for active and inactive inputs. A wallet-funded standalone helper finalized on Ledger 9.1.0.1 with the exact indexed output and spent wallet nullifier and unchanged contract state. A changed digest was rejected before submission. Direct duplicates are deduplicated. A guarded partial-spend helper matches Compact 0.36.1 and native effects for distinct, duplicate and inactive claims. A funded raw partial spend finalized with the exact receive claim for its three-unit contract change and a separate two-unit wallet output. The binder rejected changed user and change digests before submission. Chain rejection was not observed. Other offer shapes remain open.",
       "source": [
         "adt"
       ],
@@ -2438,6 +2487,11 @@
         "tests/compact/RawShieldedClaims.compact",
         "tests/compact/raw-shielded-claims.mjs",
         "runtime/tests/raw_shielded_claims.rs",
+        "tests/FundedRawShieldedPartialSpend.lean",
+        "tests/compact/RawPartialClaims.compact",
+        "tests/compact/raw-partial-claims.mjs",
+        "runtime/tests/native_raw_partial_claims.rs",
+        "docs/development/funded-raw-shielded-partial-spend-localnet-receipt.json",
         "docs/development/funded-raw-shielded-receive-localnet-receipt.json",
         "docs/development/wallet-shielded-receive-localnet-receipt.json",
         "docs/development/shielded-partial-spend-localnet-receipt.json",
@@ -2450,7 +2504,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.claimZswapCoinSpend",
       "noctiumStatus": "related-subset",
-      "notes": "Whole and partial root Map spends finalize on Ledger 9.1.0.1 with ZKIR 3.2.1. The partial case claims one user output and one contract-owned change output for one qualified input. A standalone Noctium spend entrypoint emits the exact raw Bytes32 digest and matches the pinned Compact native effect. The guarded helper emits no spend claim when inactive. Pinned Compact and the Noctium native checker retain two distinct spend digests and deduplicate a repeated claim when active. A funded whole-coin Map spend finalized through standalone spend and nullifier claims. The native binder rejected a one-byte output digest change before submission. The accepted recipient decrypted five units at index 29. Other funded offer shapes remain open.",
+      "notes": "Whole and partial root Map spends finalize on Ledger 9.1.0.1 with ZKIR 3.2.1. The partial case claims one user output and one contract-owned change output for one qualified input. A standalone Noctium spend entrypoint emits the exact raw Bytes32 digest and matches the pinned Compact native effect. The guarded helper emits no spend claim when inactive. Pinned Compact and the Noctium native checker retain two distinct spend digests and deduplicate a repeated claim when active. A funded whole-coin Map spend finalized through standalone spend and nullifier claims. The native binder rejected a one-byte output digest change before submission. The accepted recipient decrypted five units at index 29. A guarded raw partial-spend helper matches Compact 0.36.1 and native effects for distinct, duplicate and inactive claims. A funded raw partial spend consumed one qualified input, claimed the two-unit user output and three-unit contract change as spends, and claimed the change as a receive. Duplicate user claims were deduplicated. The binder rejected changed user and change digests before submission. Chain rejection was not observed. Other offer shapes remain open.",
       "source": [
         "adt"
       ],
@@ -2465,6 +2519,11 @@
         "tests/compact/raw-shielded-claims.mjs",
         "runtime/tests/raw_shielded_claims.rs",
         "tests/FundedRawShieldedSpend.lean",
+        "tests/FundedRawShieldedPartialSpend.lean",
+        "tests/compact/RawPartialClaims.compact",
+        "tests/compact/raw-partial-claims.mjs",
+        "runtime/tests/native_raw_partial_claims.rs",
+        "docs/development/funded-raw-shielded-partial-spend-localnet-receipt.json",
         "docs/development/funded-raw-shielded-spend-localnet-receipt.json",
         "docs/development/shielded-partial-spend-localnet-receipt.json",
         "docs/development/shielded-spend-localnet-receipt.json",
@@ -2477,7 +2536,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.claimZswapNullifier",
       "noctiumStatus": "related-subset",
-      "notes": "The whole-coin Map spend claims the input nullifier derived for the contract-owned coin and finalizes on Ledger 9.1.0.1 with ZKIR 3.2.1. The native harness rejects replay. A standalone Noctium nullifier entrypoint emits the exact raw Bytes32 digest and matches the pinned Compact native effect. The guarded helper emits no nullifier claim when inactive. Pinned Compact and the Noctium native checker retain two distinct nullifier digests and deduplicate a repeated claim when active. A standalone nullifier combined with a standalone spend claim finalized a funded whole-coin Map spend. The ledger consumed the exact contract-owned input nullifier. The Map entry was removed and replay rejected before submission. Other funded offer shapes remain open.",
+      "notes": "The whole-coin Map spend claims the input nullifier derived for the contract-owned coin and finalizes on Ledger 9.1.0.1 with ZKIR 3.2.1. The native harness rejects replay. A standalone Noctium nullifier entrypoint emits the exact raw Bytes32 digest and matches the pinned Compact native effect. The guarded helper emits no nullifier claim when inactive. Pinned Compact and the Noctium native checker retain two distinct nullifier digests and deduplicate a repeated claim when active. A standalone nullifier combined with a standalone spend claim finalized a funded whole-coin Map spend. The ledger consumed the exact contract-owned input nullifier. The Map entry was removed and replay rejected before submission. A two-input raw merge finalized with both distinct nullifiers spent, an unrelated 11-unit coin retained, and the 12-unit merged output booked. Compact 0.36.1 and the native checker match repeated, distinct and inactive raw nullifier sets. The native checker rejects a substituted statement. The binder rejected a changed nullifier and a replay before submission. The finalized receipt was recovered. Other funded offer shapes remain open.",
       "source": [
         "adt"
       ],
@@ -2493,6 +2552,11 @@
         "runtime/tests/raw_shielded_claims.rs",
         "tests/FundedRawShieldedSpend.lean",
         "docs/development/funded-raw-shielded-spend-localnet-receipt.json",
+        "tests/FundedRawShieldedMerge.lean",
+        "tests/compact/RawMergeNullifiers.compact",
+        "tests/compact/raw-merge-nullifiers.mjs",
+        "runtime/tests/native_raw_merge_nullifiers.rs",
+        "docs/development/funded-raw-shielded-merge-localnet-receipt.json",
         "docs/development/shielded-spend-localnet-receipt.json",
         "docs/development/compact-shielded-coin-map.md"
       ],
@@ -4894,7 +4958,7 @@
       "layer": "standard-library",
       "surface": "Ed25519Signature",
       "noctiumStatus": "subset",
-      "notes": "The Lean signature record carries a Curve25519 Point and Scalar. Its verifier call emits the same native relation as passing the typed components individually. The named Payload codec round-trips the checked record through the SDK witness plan and native return view. The focused case rejects a wrong signature identity, wrong curve field and changed return commitment.",
+      "notes": "The Lean signature record carries a Curve25519 Point and Scalar. Its verifier call emits the same native relation as passing the typed components individually. The named Payload codec round-trips the checked record through the SDK witness plan and native return view. The RFC 8032 one-byte case supplies the exact compressed R and canonical S through one named provider, rejects a noncanonical S at typed admission, and binds the native return. Earlier checks reject a wrong signature identity and wrong curve field.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -4912,7 +4976,11 @@
         "tests/SignatureChecks.lean",
         "tests/SignaturePayloads.lean",
         "tests/compact/SignaturePayloads.compact",
-        "runtime/tests/signature_helpers.rs"
+        "runtime/tests/signature_helpers.rs",
+        "tests/Ed25519OneByte.lean",
+        "tests/compact/Ed25519OneByte.compact",
+        "tests/compact/ed25519-one-byte.mjs",
+        "runtime/tests/ed25519_one_byte.rs"
       ],
       "equivalence": "unverified"
     },
@@ -4979,7 +5047,7 @@
       "layer": "standard-library",
       "surface": "MerkleTreePath",
       "noctiumStatus": "subset",
-      "notes": "Lean uses a shared fixed-depth Bytes32 path schema in the native-checked depth-two no-leaf root fixture and the depth-20 shielded role case. The depth-two fixture matches the pinned Compact root and rejects malformed witness shapes. Other leaf types and broader host coverage remain open.",
+      "notes": "Lean uses the shared fixed-depth schema in the Bytes32 no-leaf root and depth-20 shielded role fixtures. A typed depth-two Bytes4 path preserves both sibling and direction pairs in witness order and matches pinned Compact with either direction pattern. The host rejects a short leaf or short path. Broader leaf layouts and host coverage remain open.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -4996,8 +5064,10 @@
         "Noctium/Types/MerklePath.lean",
         "Noctium/Helpers/MerklePath.lean",
         "tests/MerklePathRootNoLeafHash.lean",
+        "tests/FixedByteMerklePath.lean",
         "runtime/tests/merkle_path_types.rs",
         "tests/compact/merkle-path-root-no-leaf-hash.mjs",
+        "tests/compact/fixed-byte-merkle-path.mjs",
         "tests/TypedWitnessResultCodec.lean",
         "docs/development/shielded-role-gate.md"
       ],
@@ -6424,7 +6494,7 @@
       "layer": "standard-library",
       "surface": "Curve25519Point",
       "noctiumStatus": "subset",
-      "notes": "Native Edwards subgroup points support checked coordinates, canonical compressed bytes, group operations, typed ledger storage and typed witness callbacks.",
+      "notes": "Native Edwards subgroup points support checked coordinates, canonical compressed bytes, group operations, typed ledger storage and typed witness callbacks. A fresh selected-profile relation returns the non-generator 2G coordinates and exact compressed bytes matching the pinned Compact 0.36.1 oracle. The native ABI rejects a noncanonical compressed point and altered public output. Compact supplies affine host coordinates, so raw compressed-byte admission is a distinct host boundary.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6443,7 +6513,11 @@
         "docs/development/curve25519.md",
         "runtime/tests/curve25519_codec.rs",
         "tests/Curve25519Witness.lean",
-        "runtime/tests/curve25519_witness.rs"
+        "runtime/tests/curve25519_witness.rs",
+        "tests/Curve25519NonGenerator.lean",
+        "tests/compact/Curve25519NonGenerator.compact",
+        "tests/compact/curve25519-non-generator.mjs",
+        "runtime/tests/curve25519_non_generator.rs"
       ],
       "equivalence": "unverified"
     },
@@ -6452,7 +6526,7 @@
       "layer": "standard-library",
       "surface": "Curve25519Base",
       "noctiumStatus": "subset",
-      "notes": "Native Curve25519 Base supports typed inputs and results, field operations, bytes and scalar ledger storage.",
+      "notes": "Native Curve25519 Base supports typed inputs and results, field operations, bytes and scalar ledger storage. The two typed Base outputs for non-generator 2G match the pinned Compact x and y values and all four canonical host atoms in the fresh native check.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6469,7 +6543,11 @@
         "tests/Curve25519.lean",
         "runtime/tests/curve25519.rs",
         "docs/development/curve25519.md",
-        "runtime/tests/curve25519_codec.rs"
+        "runtime/tests/curve25519_codec.rs",
+        "tests/Curve25519NonGenerator.lean",
+        "tests/compact/Curve25519NonGenerator.compact",
+        "tests/compact/curve25519-non-generator.mjs",
+        "runtime/tests/curve25519_non_generator.rs"
       ],
       "equivalence": "unverified"
     },
@@ -6478,7 +6556,7 @@
       "layer": "standard-library",
       "surface": "Curve25519Scalar",
       "noctiumStatus": "subset",
-      "notes": "Native Curve25519 Scalar supports its own field encoding, arithmetic, point multiplication, typed ledger storage and typed witness callbacks.",
+      "notes": "Native Curve25519 Scalar supports its own field encoding, arithmetic, point multiplication, typed ledger storage and typed witness callbacks. The canonical 2^200+1 scalar round-trips through a typed return with the same two host atoms as pinned Compact. The native ABI rejects a 31-byte scalar input.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6497,7 +6575,11 @@
         "docs/development/curve25519.md",
         "runtime/tests/curve25519_codec.rs",
         "tests/Curve25519Witness.lean",
-        "runtime/tests/curve25519_witness.rs"
+        "runtime/tests/curve25519_witness.rs",
+        "tests/Curve25519NonGenerator.lean",
+        "tests/compact/Curve25519NonGenerator.compact",
+        "tests/compact/curve25519-non-generator.mjs",
+        "runtime/tests/curve25519_non_generator.rs"
       ],
       "equivalence": "unverified"
     },
@@ -6886,7 +6968,7 @@
       "layer": "standard-library",
       "surface": "ed25519Verify",
       "noctiumStatus": "subset",
-      "notes": "Ed25519 hashes the compressed announcement and public key before the message, with the existing 960-byte limit. Ordinary and readable circuits use the same checked Lean equation. One typed provider reply supplies the signature. The pinned Compact and native ZKIR 3.2.1 cases agree on the selected valid signature and changed message.",
+      "notes": "Ed25519 hashes the compressed announcement and public key before the message, with the existing 960-byte limit. Ordinary and readable circuits use the same checked Lean equation. The pinned Compact 0.36.1 and native ZKIR 3.2.1 checks agree on RFC 8032 test 2: message 0x72 verifies and one-bit change 0x73 fails with the same named provider. The empty-message vector remains a control. Typed admission rejects noncanonical S, and the native checker rejects an altered public return.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6905,6 +6987,10 @@
         "tests/ReadableSignatures.lean",
         "runtime/tests/signature_helpers.rs",
         "tests/compact/readable-signatures.mjs",
+        "tests/Ed25519OneByte.lean",
+        "tests/compact/Ed25519OneByte.compact",
+        "tests/compact/ed25519-one-byte.mjs",
+        "runtime/tests/ed25519_one_byte.rs",
         "docs/development/signatures.md"
       ],
       "equivalence": "unverified"
@@ -6914,7 +7000,7 @@
       "layer": "standard-library",
       "surface": "merkleTreePathRoot",
       "noctiumStatus": "subset",
-      "notes": "The reusable typed helper hashes the mdn:lh domain and a checked FAB leaf before folding the path at its declared depth. The native ZKIR 3.2.1 depth-two case matches the pinned Compact mixed-record leaf root, returns the canonical MerkleTreeDigest layout, and rejects a wrong leaf type. The leaf and directions stay private until explicit root disclosure. The existing depth-20 shielded role example also matches its pinned Compact workload. Leaf layouts outside the checked FAB schema and broader host qualification remain open.",
+      "notes": "The typed helper hashes the mdn:lh domain and a checked FAB leaf before folding the path at its declared depth. Native ZKIR 3.2.1 matches pinned Compact for the depth-two mixed-record leaf and for a fixed Bytes4 leaf with distinct siblings and both direction patterns. The Bytes4 relation returns the canonical MerkleTreeDigest and rejects a commitment to a changed root. The source requires explicit root disclosure. The existing depth-20 shielded role example also matches its pinned Compact workload. Leaf layouts outside the checked FAB schema and broader host qualification remain open.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6931,7 +7017,9 @@
         "docs/development/shielded-role-gate.md",
         "Noctium/Helpers/MerklePath.lean",
         "tests/TypedMerklePathRoot.lean",
+        "tests/FixedByteMerklePath.lean",
         "tests/compact/merkle-structured-path.mjs",
+        "tests/compact/fixed-byte-merkle-path.mjs",
         "runtime/tests/merkle_path_types.rs"
       ],
       "equivalence": "unverified"
