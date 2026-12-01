@@ -1,0 +1,82 @@
+{
+  "issue": 1789,
+  "qualification": "Two independent IndexedDB browser workers recover one finalized authenticated K7 call on the isolated Ledger 9.1.0.1 development node",
+  "browser": "Google Chrome 158.0.8127.88",
+  "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "entrypoint": "claim",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "sourceSha256": {
+    "browser-localnet.ts": "c13d2abd779ccb931e6116f81b02f58785fc8795f7b7163833d58149d05ffa97",
+    "witness-smoke.ts": "f20197208f0bbcfc565d51477d93de241583e04a8382dcc9965428fd23dcb9b9",
+    "witness-smoke.html": "c4bbd073a0662b17117474558c02cae6927993bda20c01eec50a4d76ac9b7545",
+    "run-localnet.py": "277cbafc7e6b3f29bb6a4e438f7a7a75433d5a3b8da594725e8bb6dc21db21a5"
+  },
+  "artifacts": {
+    "browserWasmSha256": "4d0072a2fd3dbb68a5b8efc0cf3de34d95c5f3a9c9efb712bf2a796ecf034093",
+    "bundleManifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
+    "proofParametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    "clientDescriptorSha256": "a32ed6eddda9926fcfde806d11f5e80b0f374c323c87a39fa81be2205659d6bd",
+    "trustedTargetSha256": "0170453edfca7965edee2284407e278205f9b02dcd228cdb9c3c4b7bf00d1a22",
+    "providerSha256": "75beb412ea660f9ce7213ee30cbf4b4f3f296c6b623ac5bc3debc9bef1f4a3a0"
+  },
+  "proof": {
+    "k": 7,
+    "proofMs": 360,
+    "publicIntentBytes": 4126
+  },
+  "result": {
+    "workerRestarted": true,
+    "competingWorkers": 2,
+    "independentIndexedDbConnections": true,
+    "originalBroadcasts": 1,
+    "newCasReceipts": 1,
+    "cachedCasResponses": 1,
+    "privateRevision": "r1",
+    "staleRevisionProbeRejected": true,
+    "unknownReceiptProbeRejected": true,
+    "mismatchedReceiptEffectsRejected": true,
+    "sameSealedTransactionSha256": "948639c64c8b181e5c4ef8ef6b0a00871415ade232f12c37880e3a2b923b0355",
+    "sameFinalizedReceiptSha256": "54428e2ae0eb26722405cb763c26da36d28955664bbcd86d72c73e316c628a15",
+    "finalStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+    "privateValue": "14",
+    "loserReloadRecoveredCachedReceipt": true
+  },
+  "deployment": {
+    "blockHash": "21d81d73f4146852f1be3dbf05523d3abf4606dfd13071a43989604b671eef68",
+    "contractAddress": "c4e4b2c73115ca7bfb57826f8c5fef67c5685a07723f85893a840f5253d93652",
+    "contractStateBytes": 1482,
+    "contractStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
+    "event": "Deploy",
+    "extrinsicHash": "330c6e21f6ae70d89913fa05109e2ecf41da904f259c8054d74a0fc7494c63cc",
+    "extrinsicIndex": 4,
+    "finalizedHash": "21d81d73f4146852f1be3dbf05523d3abf4606dfd13071a43989604b671eef68",
+    "finalizedHeight": "60072",
+    "height": "60072",
+    "intentId": "9be7c375d313c377355e69852d9920154db0ff1331d61e29c4337ce03e21eb9d",
+    "transactionId": "36420247c4475d648853230fcce09883392dee4e2e2fd33fb51607f6adb4c93a"
+  },
+  "receipt": {
+    "blockHash": "4b1c010e6d1469ed34740ee1e99d1584e641090909b2dc081bd5d2dd6b865365",
+    "contractAddress": "c4e4b2c73115ca7bfb57826f8c5fef67c5685a07723f85893a840f5253d93652",
+    "contractStateBytes": 1482,
+    "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
+    "event": "Call",
+    "extrinsicHash": "42dd1ec83d9339aef3536f320bde88160d77feda5f6ef18c36ff78eff7c5aa7e",
+    "extrinsicIndex": 4,
+    "finalizedHash": "4b1c010e6d1469ed34740ee1e99d1584e641090909b2dc081bd5d2dd6b865365",
+    "finalizedHeight": "60075",
+    "height": "60075",
+    "intentId": "4c4478a3906d47e6e75914a45e2d69966167ea60e85524059692a2f4fd18f534",
+    "transactionId": "60d03bbcab4cdc1c874cfb0c3bdd4366b341422edb0bddf3b05e4a4c71cee756"
+  },
+  "singleWorkerControl": {
+    "passed": true,
+    "workerRestarted": true,
+    "originalBroadcasts": 1,
+    "privateCommits": 1,
+    "exactState": true,
+    "receiptTransactionId": "45691c3d7da8f3ff9fd269e0a27713644028ba3086ee53a3e0a3c0f1f0511fb1",
+    "receiptHeight": "59992"
+  },
+  "limits": "One synthetic development wallet, one authenticated K7 bundle and two browser workers. This does not qualify unrelated browser storage engines or production deployment."
+}

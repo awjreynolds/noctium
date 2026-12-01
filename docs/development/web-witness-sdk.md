@@ -179,3 +179,34 @@ at the restart checkpoint. The replacement worker loaded the submitted attempt,
 matched the finalized state byte for byte and committed the synthetic private
 value `cache/last = 14` once. A declined signing request left the call unsubmitted
 and private state unchanged. [Localnet receipt](web-localnet-receipt.json)
+
+### Recover through two browser workers
+
+Use the same prepared `build/noctium-web/` bundle and local development node.
+Refresh `target.json`'s expiry before a new run while retaining its trusted
+manifest and proof parameter hashes.
+The `--race` mode opens two workers with separate IndexedDB connections after
+the original worker submits one authenticated K7 call. Worker A reaches a
+finalized receipt before worker B starts. The page then releases both commit
+commands together. Each worker checks the original sealed transaction digest,
+predicted state and finalized receipt bytes. The IndexedDB journal records one
+new private-state CAS receipt. The other worker reads the cached receipt or
+reloads after a stale revision. The test also rejects a stale journal write and
+forged receipt effects without changing private state.
+
+```sh
+python3 sdk/web/tests/run-localnet.py --web build/noctium-web \
+  --provider runtime/target/debug/examples/browser_localnet_provider \
+  --endpoint "$NOCTIUM_LOCALNET_RPC" --parameters "$NOCTIUM_PARAMETERS" \
+  --chrome "$CHROME" --race
+```
+
+Chrome 158.0.8127.88 finalized deployment at height 60072 and the call at
+60075 on the isolated Ledger 9.1.0.1 node. Both workers matched receipt SHA-256
+`54428e2ae0eb26722405cb763c26da36d28955664bbcd86d72c73e316c628a15`.
+The journal recorded one new CAS receipt and one cached CAS response. The worker
+with the cached response reloaded the committed attempt, matched the same
+finalized receipt, and acknowledged the cached private-state receipt again.
+Private state stayed at revision `r1` with `cache/last = 14`. The original
+single-worker mode also passed on the same browser package. [Two-worker
+receipt and artifact pins](web-indexeddb-race-receipt.json)

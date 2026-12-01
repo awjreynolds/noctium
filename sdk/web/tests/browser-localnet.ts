@@ -28,7 +28,7 @@ type Receipt = {
 }
 type Status = {
     status: string, phase?: string, busy: boolean, durableAcknowledged?: boolean,
-    transactionId?: string, privateCommitted?: boolean, privateAcknowledged?: boolean,
+    attemptId?: string, transactionId?: string, privateCommitted?: boolean, privateAcknowledged?: boolean,
     receipt?: Receipt,
 }
 type ProofStats = {
@@ -63,6 +63,8 @@ function result<T>(request: IDBRequest<T>) {
 
 class Journal {
     private constructor(private db: IDBDatabase) {}
+
+    readonly casCounts = { created: 0, cached: 0 }
 
     static async open(runId: string) {
         check(/^[0-9a-f]{32}$/.test(runId), "Missing browser localnet run identity")
@@ -113,7 +115,9 @@ class Journal {
         const id = "attempt/" + record.identity.attemptId
         const casId = "cas/" + record.identity.attemptId
         const digest = await sha256(bytes.slice())
-        return this.access("readwrite", async store => {
+        let created = false
+        let cached = false
+        const reply = await this.access("readwrite", async store => {
             const previous = await result(store.get(id)) as Attempt | undefined
             const cas = await result(store.get(casId)) as Cas | undefined
             if (request.operation === "journal.persist.v1") {
@@ -148,6 +152,7 @@ class Journal {
             check(request.operation === "private_state.compare_exchange.v1", "Unknown journal operation")
             if (cas) {
                 check(sameIdentity(cas.identity, record.identity), "Crossed private-state receipt")
+                cached = true
                 return { kind: "cas", ...cas }
             }
             check(previous?.digest === digest && record.phase === "Accepted", "CAS before durable acceptance")
@@ -162,8 +167,71 @@ class Journal {
             }
             const receipt = { identity: record.identity, revision: `r${committed ? revision + 1n : revision}`, committed }
             await result(store.add(receipt, casId))
+            created = true
             return { kind: "cas", ...receipt }
         })
+        if (created) this.casCounts.created++
+        if (cached) this.casCounts.cached++
+        return reply
+    }
+
+    async rejectBeforeMutation(attemptId: string) {
+        const key = "attempt/" + attemptId
+        const original = await this.read<Attempt>(key)
+        check(original?.phase === "Accepted" && original.revision > 1n,
+            "Missing durable acceptance for rejection checks")
+        const record = parse<RecordData>(original.bytes)
+        const request = (revision: bigint): Request => ({
+            operation: "journal.persist.v1", requestId: "probe", hasPrivateArguments: true,
+            expectedRevision: revision.toString(), immutableDigest: original.body,
+        })
+        const rejects = async (bytes: Uint8Array, revision: bigint, message: string) => {
+            try {
+                await this.reply(request(revision), bytes)
+            } catch (error) {
+                check(String(error).includes(message), "Wrong journal rejection: " + String(error))
+                return
+            }
+            throw new Error("Expected journal rejection: " + message)
+        }
+        await rejects(encode({ ...record, staleProbe: true }), original.revision - 1n,
+            "Stale journal revision")
+        await rejects(encode({ ...record, phase: "Committed", cas: {
+            identity: record.identity, revision: "r999", committed: true,
+        } }), original.revision, "Unknown private-state receipt")
+        const after = await this.read<Attempt>(key)
+        check(after?.revision === original.revision && after.digest === original.digest
+            && hex(after.bytes) === hex(original.bytes) && !await this.read("state/noctium")
+            && !await this.read("cas/" + attemptId),
+        "Rejected journal request changed durable or private state")
+    }
+
+    async rejectMismatchedReceipt(attemptId: string) {
+        const key = "attempt/" + attemptId
+        const original = await this.read<Attempt>(key)
+        const cas = await this.read<Cas>("cas/" + attemptId)
+        const state = await this.read<PrivateState>("state/noctium")
+        check(original?.phase === "Committed" && cas?.committed && state?.revision === 1n,
+            "Missing committed receipt for effect mismatch")
+        const record = parse<RecordData>(original.bytes)
+        check(record.cas && sameIdentity(record.cas.identity, cas.identity),
+            "Committed record lost its private-state receipt")
+        const forged = encode({ ...record, cas: { ...record.cas, committed: false } })
+        try {
+            await this.reply({ operation: "journal.persist.v1", requestId: "probe",
+                hasPrivateArguments: true, immutableDigest: original.body,
+                expectedRevision: original.revision.toString() }, forged)
+            throw new Error("Mismatched receipt effects were accepted")
+        } catch (error) {
+            check(String(error).includes("Unknown private-state receipt"),
+                "Wrong receipt-effect rejection: " + String(error))
+        }
+        const after = await this.read<Attempt>(key)
+        const stateAfter = await this.read<PrivateState>("state/noctium")
+        check(after?.revision === original.revision && after.digest === original.digest
+            && hex(after.bytes) === hex(original.bytes) && stateAfter?.revision === state.revision
+            && stateAfter.values["cache/last"]?.value === state.values["cache/last"]?.value,
+        "Mismatched receipt changed durable or private state")
     }
 }
 
@@ -233,13 +301,15 @@ async function descriptor() {
     return new Uint8Array(await response.arrayBuffer())
 }
 
-async function finalized(client: BrowserClient, journal: Journal, options: DriveOptions) {
+async function finalized(client: BrowserClient, journal: Journal, options: DriveOptions,
+    allowCommitted = false) {
     const deadline = Date.now() + 90_000
     while (Date.now() < deadline) {
         const status = await drive(client, journal, options, "observe")
         check(status.status === "step_done", "Finality verification failed")
         if (status.receipt) {
-            phase(status, "AwaitingCas")
+            check(status.phase === "AwaitingCas" || allowCommitted && status.phase === "Committed",
+                "Unexpected finalized client phase: " + JSON.stringify(status))
             return status.receipt
         }
         await new Promise(resolve => setTimeout(resolve, 300))
@@ -367,6 +437,125 @@ export async function resumeLocalnet(runId: string) {
                     recoveredWithoutReproof: true, pendingBeforeRestart: true, broadcasts: 1, privateCommits: 1, exactState: true } }
         } finally {
             call.free()
+        }
+    } finally {
+        journal.close()
+    }
+}
+
+function gate(workerId: string, stage: "ready" | "stale", command: "commit" | "recover") {
+    self.postMessage({ stage, workerId })
+    return new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(() => {
+            self.removeEventListener("message", receive)
+            reject(new Error("Timed out waiting for browser race gate: " + command))
+        }, 60_000)
+        function receive(event: MessageEvent) {
+            if (event.data?.command !== command) return
+            clearTimeout(timeout)
+            self.removeEventListener("message", receive)
+            resolve()
+        }
+        self.addEventListener("message", receive)
+    })
+}
+
+export async function raceLocalnet(runId: string, workerId: string) {
+    check(workerId === "a" || workerId === "b", "Missing browser race worker identity")
+    const nativeDescriptor = await descriptor()
+    const journal = await Journal.open(runId)
+    try {
+        const checkpoint = await journal.read<Checkpoint>("checkpoint")
+        check(checkpoint, "Missing durable browser checkpoint")
+        const requests: string[] = []
+        const observe = {
+            approve: false, requests,
+            transaction: async (operation: string, binding: Transaction) => {
+                check(operation === "chain.observe.v1"
+                    && await sha256(encoder.encode(binding.transaction)) === checkpoint.transactionDigest
+                    && binding.expectedState === checkpoint.expectedState,
+                "Recovered sealed transaction bytes changed")
+            },
+        }
+        const recoveryContext = checkpoint.recoveryContext.slice()
+        const recover = () => BrowserClient.recover(nativeDescriptor, recoveryContext)
+        checkpoint.recoveryContext.fill(0)
+        let call: BrowserClient | null = null
+        let receipt: Receipt
+        let stale = false
+        let reloadedFromCachedReceipt = false
+        try {
+            call = recover()
+            const loaded = await drive(call, journal, observe)
+            check(loaded.status === "step_done" && loaded.attemptId
+                && loaded.transactionId === checkpoint.transactionId
+                && requests[0] === "journal.load.v1", "Competing worker did not load the same attempt")
+            receipt = await finalized(call, journal, observe)
+            check(receipt.transactionId === checkpoint.transactionId && receipt.event === "Call"
+                && receipt.contractAddress === checkpoint.deployment.contractAddress
+                && hex(call.receiptState()) === checkpoint.expectedState,
+            "Competing worker accepted a different final state")
+            if (workerId === "a") await journal.rejectBeforeMutation(loaded.attemptId)
+            check(!await journal.read("state/noctium"), "Private state changed before commit gate")
+            await gate(workerId, "ready", "commit")
+            try {
+                const committed = await drive(call, journal, observe, "commit")
+                phase(committed, "Committed")
+                check(committed.privateCommitted && committed.privateAcknowledged,
+                    "Competing worker did not acknowledge private state")
+            } catch (error) {
+                const reason = String(error)
+                check(reason.includes("Stale journal revision")
+                    || reason.includes("Changed immutable journal or illegal phase"),
+                    "Unexpected competing commit failure: " + String(error))
+                stale = true
+                call.free()
+                call = null
+                await gate(workerId, "stale", "recover")
+                call = recover()
+                const loadedAfterRace = await drive(call, journal, observe)
+                phase(loadedAfterRace, "Committed")
+                const recoveredReceipt = await finalized(call, journal, observe, true)
+                check(hex(encode(recoveredReceipt)) === hex(encode(receipt)),
+                    "Reload changed the finalized receipt bytes")
+                const committed = await drive(call, journal, observe, "commit")
+                phase(committed, "Committed")
+                check(committed.privateCommitted && committed.privateAcknowledged,
+                    "Cached private-state receipt did not recover")
+                reloadedFromCachedReceipt = true
+            }
+            const state = await journal.read<PrivateState>("state/noctium")
+            const cas = await journal.read<Cas>("cas/" + loaded.attemptId)
+            const attempt = await journal.read<Attempt>("attempt/" + loaded.attemptId)
+            check(state?.revision === 1n && state.values["cache/last"]?.value === "14"
+                && cas?.committed && cas.revision === "r1" && attempt
+                && sameIdentity(cas.identity, parse<RecordData>(attempt.bytes).identity),
+            "Competing workers changed private state more than once")
+            if (journal.casCounts.created === 1) await journal.rejectMismatchedReceipt(loaded.attemptId)
+            if (journal.casCounts.cached > 0) {
+                const reloaded = await drive(call, journal, observe, "reload")
+                phase(reloaded, "Committed")
+                const recoveredReceipt = await finalized(call, journal, observe, true)
+                check(hex(encode(recoveredReceipt)) === hex(encode(receipt)),
+                    "Cached worker reload changed the finalized receipt bytes")
+                const committed = await drive(call, journal, observe, "commit")
+                phase(committed, "Committed")
+                check(committed.privateCommitted && committed.privateAcknowledged
+                    && (await journal.read<PrivateState>("state/noctium"))?.revision === 1n,
+                "Cached worker reload changed the private revision")
+                reloadedFromCachedReceipt = true
+            }
+            check(!requests.includes("chain.submit.v1"), "Competing worker repeated the original broadcast")
+            return { passed: true, workerId, deployment: checkpoint.deployment,
+                receipt, receiptSha256: await sha256(encode(receipt)),
+                transactionDigest: checkpoint.transactionDigest, privateRevision: "r1",
+                casCreated: journal.casCounts.created, casCached: journal.casCounts.cached,
+                stale, reloadedFromCachedReceipt, rejectionChecks: workerId === "a",
+                mismatchedReceiptRejected: journal.casCounts.created === 1,
+                ...checkpoint.proof }
+        } finally {
+            call?.free()
+            recoveryContext.fill(0)
         }
     } finally {
         journal.close()
