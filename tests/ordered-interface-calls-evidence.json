@@ -1,0 +1,74 @@
+{
+  "artifactSha256": {
+    "calleeCircuit": "9595e8cfc60fcbf3e7468e3588d282d88ac4dcf4ca192d94c43d232b1196d9e7",
+    "calleePlan": "45c0ed8d2a3bdb1b86ed7249073592a222670230507c7dc383ecd8297d8cb7ac",
+    "callerCircuit": "508a4a6122284e2b0308e564d872843a60a61dc431475e1dfd233aca0a37edbd",
+    "callerPlan": "d5fd7b3aaa809353d08591f4e85d99bdae5eb5614572427a99fb5104839a6af2",
+    "compactRunner": "95db7c2b46883a5f5153ed5ef0643347d2831e6ff83a8ecc4ffa061415b15d2d",
+    "compactSource": "726899223ccd21ce6037a5f00bf52174fd520a565d8d6c679e413eeb783c9799",
+    "leanSource": "ce50384c5de7526c700488a9351ab1da35c279135de7bd613fed810db5491551",
+    "metadata": "fc3dc5ef5a2e8ce5f9334b41e64572a735f9f579e9c098f1d65371125ba7d76f"
+  },
+  "compilerBaseRevision": "982ea2bc1bd015d4ed043019aa7e9b3a5f6f005f",
+  "nativeCheck": {
+    "activeCheckedCalls": 3,
+    "activeClaims": 2,
+    "inactiveCheckedCalls": 2,
+    "inactiveClaims": 1,
+    "rejectedBeforeSigning": [
+      "swappedTarget",
+      "wrongSelector",
+      "changedExpectedResult"
+    ]
+  },
+  "oracle": {
+    "active": {
+      "claims": [
+        {
+          "selector": "e67c4e91d2f43b43f451b31282f8086f80122fa749b85434461f1778737a8c2c",
+          "sequence": "0",
+          "target": "1111111111111111111111111111111111111111111111111111111111111111"
+        },
+        {
+          "selector": "e67c4e91d2f43b43f451b31282f8086f80122fa749b85434461f1778737a8c2c",
+          "sequence": "1",
+          "target": "2222222222222222222222222222222222222222222222222222222222222222"
+        }
+      ],
+      "result": [
+        [
+          "7",
+          true
+        ],
+        [
+          "9",
+          false
+        ]
+      ]
+    },
+    "activeCommitmentsDistinct": true,
+    "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "inactive": {
+      "claims": [
+        {
+          "selector": "e67c4e91d2f43b43f451b31282f8086f80122fa749b85434461f1778737a8c2c",
+          "sequence": "0",
+          "target": "1111111111111111111111111111111111111111111111111111111111111111"
+        }
+      ],
+      "result": [
+        [
+          "7",
+          true
+        ],
+        [
+          "0",
+          false
+        ]
+      ]
+    },
+    "interface": "AmountService.readPair([Uint8, Boolean]) -> [Uint8, Boolean]",
+    "runtime": "0.21.0"
+  },
+  "profile": "midnight-ledger-9-zkir-3.2.1"
+}
