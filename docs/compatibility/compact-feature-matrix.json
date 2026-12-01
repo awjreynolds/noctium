@@ -5179,7 +5179,7 @@
       "layer": "standard-library",
       "surface": "ZswapCoinPublicKey",
       "noctiumStatus": "subset",
-      "notes": "The canonical Bytes32 codec carries ZswapCoinPublicKey through readable output bindings. The shielded wallet send checks the nominal recipient and emits the existing Bytes32 plan slot. Broader nominal argument and return types remain open.",
+      "notes": "The canonical Bytes32 codec carries ZswapCoinPublicKey through readable output bindings. The shielded wallet send checks the nominal recipient and emits the existing Bytes32 plan slot. Two caller-supplied synthetic keys with distinct edge bytes pass the nominal provider result into separate fresh native relation checks and register the exact key. Missing, wrong-width and wrong-nominal results reject; crossing the first private key into the second public state transcript fails the checker. Broader nominal argument and return types remain open. Wallet ownership and signing remain outside this evidence.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -5195,7 +5195,10 @@
       "observedEvidence": [
         "tests/NominalShieldedRecipients.lean",
         "tests/compact/ShieldedCoinMap.compact",
-        "tests/compact/shielded-coin-map.mjs"
+        "tests/compact/shielded-coin-map.mjs",
+        "tests/OwnPublicKeyWitness.lean",
+        "tests/compact/own-public-key.mjs",
+        "runtime/src/witness_execution/wallet_key_tests.rs"
       ],
       "equivalence": "unverified"
     },
@@ -7380,7 +7383,7 @@
       "layer": "standard-library",
       "surface": "ownPublicKey",
       "noctiumStatus": "subset",
-      "notes": "A typed named Lean witness reads the caller-supplied wallet key through the in-process provider ABI. The native session checks the nominal ZswapCoinPublicKey record and Bytes32 width. It matches the pinned Compact synthetic key and the source rejects publication without disclosure. The key is context data. Ownership and signing have separate checks.",
+      "notes": "A typed named Lean witness reads two independently supplied synthetic keys through the in-process provider ABI. Each matches pinned Compact and a fresh native relation, then registers its exact Bytes32 value. Missing, wrong-width and wrong-nominal provider replies reject. Substituting the first private key into the second public state transcript fails the checker. Source rejects publication without disclosure. Ownership and signing remain separate checks.",
       "source": [
         "stdlib",
         "stdlibSource",
