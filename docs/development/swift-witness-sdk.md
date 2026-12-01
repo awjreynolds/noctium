@@ -28,6 +28,48 @@ let step = try session.advance()
 
 On `need_host`, call `privateRequest()`, run the registered provider, then pass the correlated reply to `resume(_:typed:)`. Use `typed: true` for the v2 reply format. Call `advance()` again until completion or rejection. `cancel()` invalidates the pending request. Keep step data, provider arguments, replies and staged values inside the trusted application. The Rust ABI frees each temporary result token before Swift returns its own copy. Your application owns any copies or logs it creates.
 
+### Replay a nested Either argument
+
+The packaged `NestedEitherWitnessTests` replays `CompositeEitherInput.echoNested`
+with the [retained Compact corpus](../../tests/compact/composite-either-nested-maybe-cases.json).
+It reads the freshly emitted `witness.control.json` and Impact plan from the
+same directory as the [Rust control](../../runtime/tests/composite_either_input.rs).
+A fresh host-control plan from the same Lean program has identical inputs,
+types, functions, and entry identity. Swift runs this host plan through
+`WitnessSession`. The native control needs an authenticated target, bundle,
+and proof parameters through `NativeWitness`; this replay does not prove.
+The accepted echo keeps the ordered `is_left`, `left`, `right.is_some`, and
+`right.value` roles with Bool, Bool, Bool, and UInt8 values. This includes the
+inactive right payload `255`, absent Maybe payload `17`, and present zero.
+Session admission rejects a string nested Bool and UInt8 `256`, including
+`256` in an inactive right arm.
+
+```sh
+set -eu
+mkdir -p build/experiments/1764-swift-nested-either
+scratch="$PWD/build/experiments/1764-swift-nested-either"
+lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
+node tests/compact/composite-either-input.mjs \
+  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210"
+lake env lean --run NoctiumMain.lean compile tests/CompositeEitherInput.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --output "$scratch/native"
+lake env lean -o "$scratch/CompositeEitherInput.olean" tests/CompositeEitherInput.lean
+lake env env LEAN_PATH="$scratch:$PWD/.lake/build/lib/lean" lean --run \
+  sdk/web/tests/NestedEitherControl.lean \
+  > "$scratch/native/CompositeEitherInput.echoNested.host.control.json"
+NOCTIUM_COMPOSITE_EITHER_INPUT_DIR="$scratch/native" \
+  cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --test composite_either_input -- --ignored
+bash sdk/swift/package.sh "$scratch/package" aarch64-apple-darwin
+NOCTIUM_COMPOSITE_EITHER_INPUT_DIR="$scratch/native" \
+  swift test --package-path "$scratch/package" --filter NestedEitherWitnessTests
+```
+
+Use a fresh `scratch` directory for each replay. The package retains the
+public case JSON as a test resource. These checks use Ledger 9.1.0.1 /
+ZKIR 3.2.1, Compact 0.36.1 / Runtime 0.21.0, and Rust 1.100.0.
+
 ## Prove a native witness locally
 
 Select an authenticated entrypoint bundle and the matching public proof parameters. Pass the native target descriptor, initial state as `{"state":{...}}`, raw parameters and exact retained `witness.control.json` bytes. The begin envelope supplies inputs and host capabilities. The exact plan goes in the separate `plan` argument. Use the same provider loop on the bound session. [Native descriptor formats](../../runtime/include/noctium_native.h) · [Build an entrypoint bundle](portable-artifacts.md#build-and-use)
