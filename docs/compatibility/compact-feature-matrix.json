@@ -2030,6 +2030,19 @@
           "docs/development/native-call-claims.md"
         ],
         "fullEquivalence": "unverified"
+      },
+      "twoLevelCallerUpdate": {
+        "checkedOn": "2026-12-01",
+        "scope": "A direct-checker A to B to C call forest binds distinct communication commitments to two ordered claims. B returns and stores A; C returns and stores B. Wrong middle or leaf returns, swapped child commitments and grandparent context at C reject before an intent is accepted.",
+        "evidence": [
+          "tests/ImmediateCallerForest.lean",
+          "tests/compact/ImmediateCallerForest.compact",
+          "tests/compact/immediate-caller-forest.mjs",
+          "runtime/tests/native_immediate_caller_forest.rs",
+          "tests/immediate-caller-forest-evidence.json"
+        ],
+        "limits": "Pinned Compact supplied-context oracle and fresh selected-profile native checker only. No proof, funding or finality claim for the three-call forest.",
+        "fullEquivalence": "unverified"
       }
     },
     {
@@ -2581,7 +2594,30 @@
         "runtime/src/localnet.rs",
         "docs/development/native-user-caller-localnet-receipt.json",
         "tests/GuardedKernelCallerComposition.lean",
-        "runtime/tests/native_guarded_kernel_caller_composition.rs"
+        "runtime/tests/native_guarded_kernel_caller_composition.rs",
+        "tests/ImmediateCallerForest.lean",
+        "tests/compact/ImmediateCallerForest.compact",
+        "tests/compact/immediate-caller-forest.mjs",
+        "runtime/tests/native_immediate_caller_forest.rs",
+        "tests/immediate-caller-forest-evidence.json"
+      ],
+      "conformanceContexts": ["two-level-caller-forest"],
+      "conformanceCases": [
+        {
+          "id": "KERNEL-CALLER-TWO-LEVEL-FOREST",
+          "context": "two-level-caller-forest",
+          "scope": "Immediate caller identity at both child levels of one ordered A to B to C checked-call forest",
+          "input": "Distinct A, B and C addresses; active and inactive supplied callers at B and C; two child commitment openings",
+          "expected": "B observes A and C observes B. Guard-inactive reads are absent. Grandparent A as C caller and swapped child commitments reject.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/ImmediateCallerForest.lean", "tests/compact/ImmediateCallerForest.compact", "tests/compact/immediate-caller-forest.mjs", "tests/immediate-caller-forest-evidence.json"],
+            "ZK": ["runtime/tests/native_immediate_caller_forest.rs", "tests/immediate-caller-forest-evidence.json"]
+          },
+          "result": "The pinned oracle returned A at B and B at C with active guards, and absent callers with inactive guards. Fresh native relations bound both returns and state writes, assembled three checked calls in order, and rejected wrong returns, swapped commitments and grandparent context. Direct checker only; no proof or ledger finality."
+        }
       ],
       "equivalence": "unverified"
     },
