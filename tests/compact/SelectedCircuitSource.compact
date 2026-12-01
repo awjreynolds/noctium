@@ -1,0 +1,6 @@
+pragma language_version >= 0.28;
+
+module SelectedCircuitSource {
+  export pure circuit selected(value: Field): Field { return value + 3; }
+  pure circuit hidden(value: Field): Field { return value + 99; }
+}
