@@ -1,0 +1,10 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit readAmount(request: Uint<8>): Uint<8> {
+  return disclose(request);
+}
+
+export circuit readFlag(flag: Boolean): Boolean {
+  return disclose(flag);
+}

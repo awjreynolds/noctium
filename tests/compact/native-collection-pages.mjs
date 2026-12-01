@@ -162,6 +162,16 @@ const records = ledger(recordState);
 assert.deepEqual([...records.records], [[owner, mapped]]);
 assert.deepEqual(records.records.lookup(owner), mapped);
 assert.deepEqual([...records.recordList], [listed]);
+const listedRecords = [
+  listed,
+  { c1x: 9n, c1y: 10n, c2x: 11n, c2y: 12n },
+  { c1x: 13n, c1y: 14n, c2x: 15n, c2y: 16n },
+];
+let threeRecordState = currentContractState.data;
+for (const value of [...listedRecords].reverse()) {
+  threeRecordState = await call(threeRecordState, 'seedRecords', owner, mapped, value);
+}
+assert.deepEqual([...ledger(threeRecordState).recordList], listedRecords);
 
 assert.deepEqual([...ledger(currentContractState.data).recordMembers], []);
 let recordMemberState = currentContractState.data;

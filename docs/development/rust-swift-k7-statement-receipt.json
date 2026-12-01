@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "issue": 1658,
+  "source": "tests/WitnessSource.lean:TypedWitness.ScalarWitness.claim",
+  "compilerRevision": "6cde142bf6fabe69c5f7921464ce251b24404f0e",
+  "hostScope": [
+    "Rust 1.100.0 aarch64-apple-darwin",
+    "Swift 6.4.2 macOS ARM64 packaged XCFramework"
+  ],
+  "xcode": "27.2 (27B52)",
+  "swiftPackageStaticLibrarySha256": "0dd1ede9f2175d9f2e8e993147979ba7759a049ea43d3ad5bda96053cf7cf4ab",
+  "corpusSha256": "8785e2106e7a952af9accd5094ac3617f7b433edb15850676504f4f20d220da0",
+  "bundleManifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
+  "circuitSha256": "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7",
+  "witnessControlSha256": "d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6",
+  "verifierKeySha256": "68158626b25f84549786a1b5f75d993b1a9ae02853e8a1dd4bc3fd08befc8482",
+  "proofParametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+  "result": {
+    "bundleManifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
+    "callbacks": [
+      "cache",
+      "cache",
+      "lookup",
+      "cache",
+      "lookup"
+    ],
+    "crossedReplyRejected": true,
+    "crossedStatementRejected": true,
+    "matchingTranscriptFields": 20,
+    "mismatchedBundleRejected": true,
+    "proofParametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+    "publicStatementFields": 22,
+    "result": "14",
+    "rustIntentSha256": "51ced905f1fa9c0fa5f4173825209b2ce91c0291f2aa27a093a1b6c481b98543",
+    "swiftIntentSha256": "c36c18655e5f8cee7fcc5758973efef2c6fbc36d7f14e71d4e73c43a73f7ca18"
+  },
+  "swiftRejected": [
+    "altered witness control",
+    "mismatched bundle pin",
+    "incomplete witness",
+    "malformed typed reply",
+    "crossed request",
+    "stale reply"
+  ],
+  "limits": "One scalar source entrypoint, one K7 bundle, and one public input corpus on macOS ARM64. Independent proof randomness changes the first two statement commitments. This does not establish full ABI equivalence or other hosts."
+}

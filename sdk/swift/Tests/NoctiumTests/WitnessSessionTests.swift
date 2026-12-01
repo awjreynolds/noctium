@@ -30,12 +30,22 @@ final class WitnessSessionTests: XCTestCase {
             throw XCTSkip("Set NOCTIUM_SWIFT_PROOF_FIXTURE to the native proof fixture directory")
         }
         let root = URL(fileURLWithPath: directory, isDirectory: true)
-        let proof = try prepareFixture(root: root, attemptID: String(repeating: "d", count: 64))
+        let corpus = ProcessInfo.processInfo.environment["NOCTIUM_SWIFT_CROSS_HOST_CORPUS"]
+        var callbacks: [String] = []
+        var result = ""
+        let proof = try prepareFixture(
+            root: root, attemptID: String(repeating: "d", count: 64), corpusPath: corpus,
+            traceSink: { callbacks = $0; result = $1 }
+        )
         let intent = try decode(proof.proveLocally())
         XCTAssertEqual(intent["status"] as? String, "proved")
         XCTAssertEqual(intent["funded"] as? Bool, false)
         XCTAssertEqual(intent["submitted"] as? Bool, false)
         XCTAssertFalse(try XCTUnwrap(intent["publicIntentHex"] as? String).isEmpty)
+        if corpus != nil {
+            let report = try encode(["callbacks": callbacks, "result": result, "intent": intent])
+            print("NOCTIUM_SWIFT_STATEMENT \(String(decoding: report, as: UTF8.self))")
+        }
     }
 
 #if NOCTIUM_LOCALNET
@@ -222,7 +232,8 @@ final class WitnessSessionTests: XCTestCase {
 
     private func prepareFixture(
         root: URL, attemptID: String, namespace: String = "noctium",
-        revision: String = "fixture-r0", ttl: UInt64? = nil
+        revision: String = "fixture-r0", ttl: UInt64? = nil, corpusPath: String? = nil,
+        traceSink: (([String], String) -> Void)? = nil
     ) throws -> NativeProof {
         var descriptor = try decode(Data(contentsOf: root.appendingPathComponent("target.json")))
         if let ttl { descriptor["ttl"] = ttl }
@@ -231,7 +242,14 @@ final class WitnessSessionTests: XCTestCase {
         let control = URL(fileURLWithPath: bundle).appendingPathComponent("witness/entrypoint.control.json")
         let plan = try Data(contentsOf: control)
         let parameters = try Data(contentsOf: root.appendingPathComponent("srs"))
-        let begin = try encode(beginFields(attemptID: attemptID, namespace: namespace, revision: revision))
+        let begin: Data
+        if let corpus = corpusPath {
+            begin = try Data(contentsOf: URL(fileURLWithPath: corpus))
+            let context = try XCTUnwrap(decode(begin)["hostContext"] as? [String: Any])
+            XCTAssertEqual(context["attemptId"] as? String, attemptID)
+        } else {
+            begin = try encode(beginFields(attemptID: attemptID, namespace: namespace, revision: revision))
+        }
         let state = Data(#"{"state":{"total":"0"}}"#.utf8)
         var options = descriptor
         options.removeValue(forKey: "bundleDirectory")
@@ -243,6 +261,12 @@ final class WitnessSessionTests: XCTestCase {
             targetDescriptor: targetDescriptor, initialState: state, parameters: parameters,
             plan: plan + Data([10]), begin: begin
         ))
+        var wrongBundle = descriptor
+        wrongBundle["trustedManifestSha256"] = String(repeating: "0", count: 64)
+        XCTAssertThrowsError(try NativeWitness(
+            targetDescriptor: encode(wrongBundle), initialState: state, parameters: parameters,
+            plan: plan, begin: begin
+        ))
         let target = try NativeWitness(
             targetDescriptor: targetDescriptor, initialState: state, parameters: parameters,
             plan: plan, begin: begin
@@ -251,7 +275,8 @@ final class WitnessSessionTests: XCTestCase {
         XCTAssertThrowsError(try target.prepareProof(descriptor: proofDescriptor)) {
             XCTAssertEqual($0 as? WitnessSession.Failure, .nativeStatus(3))
         }
-        try complete(target.session, attemptID: attemptID)
+        let trace = try complete(target.session, attemptID: attemptID)
+        traceSink?(trace.callbacks, trace.result)
         let proof = try target.prepareProof(descriptor: proofDescriptor)
         XCTAssertThrowsError(try target.session.advance())
         XCTAssertThrowsError(try target.prepareProof(descriptor: proofDescriptor))
@@ -284,14 +309,17 @@ final class WitnessSessionTests: XCTestCase {
         return ["abiVersion": 1, "inputs": ["expected": "14", "seed": "7"], "hostContext": context]
     }
 
-    private func complete(_ session: WitnessSession, attemptID: String) throws {
+    @discardableResult
+    private func complete(_ session: WitnessSession, attemptID: String) throws -> (callbacks: [String], result: String) {
         var previousReply: Data?
+        var callbacks: [String] = []
         for (index, name) in ["cache", "cache", "lookup", "cache", "lookup"].enumerated() {
             let pending = try session.advance()
             let step = try decode(pending)
             XCTAssertEqual(step["status"] as? String, "need_host")
             let request = try XCTUnwrap(step["request"] as? [String: Any])
             XCTAssertEqual(request["name"] as? String, name)
+            callbacks.append(try XCTUnwrap(request["name"] as? String))
             XCTAssertNil(request["invocationWrites"])
             let privateRequestBytes = try session.privateRequest()
             let privateRequest = try decode(privateRequestBytes)
@@ -347,6 +375,7 @@ final class WitnessSessionTests: XCTestCase {
         let finished = try decode(session.advance())
         XCTAssertEqual(finished["status"] as? String, "completed")
         XCTAssertEqual(finished["result"] as? String, "14")
+        return (callbacks, try XCTUnwrap(finished["result"] as? String))
     }
 
     private func decode(_ bytes: Data) throws -> [String: Any] {
