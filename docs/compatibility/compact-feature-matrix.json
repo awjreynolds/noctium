@@ -4900,7 +4900,7 @@
       "layer": "standard-library",
       "surface": "Ed25519Signature",
       "noctiumStatus": "subset",
-      "notes": "The Lean signature record carries a Curve25519 Point and Scalar. Its verifier call emits the same native relation as passing the typed components individually. The named Payload codec round-trips the checked record through the SDK witness plan and native return view. The focused case rejects a wrong signature identity, wrong curve field and changed return commitment.",
+      "notes": "The Lean signature record carries a Curve25519 Point and Scalar. Its verifier call emits the same native relation as passing the typed components individually. The named Payload codec round-trips the checked record through the SDK witness plan and native return view. The RFC 8032 one-byte case supplies the exact compressed R and canonical S through one named provider, rejects a noncanonical S at typed admission, and binds the native return. Earlier checks reject a wrong signature identity and wrong curve field.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -4918,7 +4918,11 @@
         "tests/SignatureChecks.lean",
         "tests/SignaturePayloads.lean",
         "tests/compact/SignaturePayloads.compact",
-        "runtime/tests/signature_helpers.rs"
+        "runtime/tests/signature_helpers.rs",
+        "tests/Ed25519OneByte.lean",
+        "tests/compact/Ed25519OneByte.compact",
+        "tests/compact/ed25519-one-byte.mjs",
+        "runtime/tests/ed25519_one_byte.rs"
       ],
       "equivalence": "unverified"
     },
@@ -6888,7 +6892,7 @@
       "layer": "standard-library",
       "surface": "ed25519Verify",
       "noctiumStatus": "subset",
-      "notes": "Ed25519 hashes the compressed announcement and public key before the message, with the existing 960-byte limit. Ordinary and readable circuits use the same checked Lean equation. One typed provider reply supplies the signature. The pinned Compact and native ZKIR 3.2.1 cases agree on the selected valid signature and changed message.",
+      "notes": "Ed25519 hashes the compressed announcement and public key before the message, with the existing 960-byte limit. Ordinary and readable circuits use the same checked Lean equation. The pinned Compact 0.36.1 and native ZKIR 3.2.1 checks agree on RFC 8032 test 2: message 0x72 verifies and one-bit change 0x73 fails with the same named provider. The empty-message vector remains a control. Typed admission rejects noncanonical S, and the native checker rejects an altered public return.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6907,6 +6911,10 @@
         "tests/ReadableSignatures.lean",
         "runtime/tests/signature_helpers.rs",
         "tests/compact/readable-signatures.mjs",
+        "tests/Ed25519OneByte.lean",
+        "tests/compact/Ed25519OneByte.compact",
+        "tests/compact/ed25519-one-byte.mjs",
+        "runtime/tests/ed25519_one_byte.rs",
         "docs/development/signatures.md"
       ],
       "equivalence": "unverified"
