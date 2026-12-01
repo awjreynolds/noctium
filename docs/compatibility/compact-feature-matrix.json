@@ -1424,7 +1424,7 @@
       "layer": "private-runtime",
       "surface": "Private inputs and public outputs",
       "noctiumStatus": "subset",
-      "notes": "Current explicit input visibility supports a fixed claim. No full exported-argument disclosure policy.",
+      "notes": "Current explicit input visibility supports a fixed claim. In the WitnessVisibility case, the host callback receives the public UInt8 amount before the private Bytes4 argument. The native relation has one public scalar input, four private caller bytes and four private provider bytes. Compact's caller ABI carries both arguments, and its tested public transcript is empty while the returned result contains only the selected byte. No full exported-argument disclosure policy.",
       "source": [
         "reference",
         "disclosure"
@@ -1436,7 +1436,10 @@
       ],
       "observedEvidence": [
         "Noctium/Frontend.lean",
-        "docs/development/native-localnet.md"
+        "docs/development/native-localnet.md",
+        "tests/WitnessVisibility.lean",
+        "tests/compact/witness-visibility.mjs",
+        "runtime/tests/witness_visibility.rs"
       ],
       "equivalence": "unverified",
       "guardedWitnessUpdate": {
@@ -1460,7 +1463,7 @@
       "layer": "private-runtime",
       "surface": "Witness declarations and callbacks",
       "noctiumStatus": "subset",
-      "notes": "Typed source calls use the native resumable Rust/C++ runtime. The nested scalar guarded ledger fixture finalized with skipped callbacks and private-state commit after finality through the Rust SDK. Readable witness declarations accept checked Payload parameters. A record and scalar argument reach the Rust session and pinned Compact callbacks in the same order. A private Secp256k1Point provider feeds Keccak in the emitted witness plan. A wrong-curve reply leaves the request pending, and the native checker binds the same digest as the Compact reference. An OpaqueString result follows the same provider path. The paired Compact and native fixture checks the disclosed public Cell value, wrong-type and noncanonical replies, and altered binding rejection. A flat Unit callback with a direct Native index alias replays 1,200 calls in order on Compact 0.36.1 and the Noctium 3.2.1 native session. The native fixture checks request-budget exhaustion and stops at the first failing provider. A finite loop replays 32 UInt8 callback arguments in order with distinct Native results. The host rejects an invalid result at index 19 and the selected ZKIR checker rejects an altered private transcript.",
+      "notes": "Typed source calls use the native resumable Rust/C++ runtime. The nested scalar guarded ledger fixture finalized with skipped callbacks and private-state commit after finality through the Rust SDK. Readable witness declarations accept checked Payload parameters. A record and scalar argument reach the Rust session and pinned Compact callbacks in the same order. A private Secp256k1Point provider feeds Keccak in the emitted witness plan. A wrong-curve reply leaves the request pending, and the native checker binds the same digest as the Compact reference. An OpaqueString result follows the same provider path. The paired Compact and native fixture checks the disclosed public Cell value, wrong-type and noncanonical replies, and altered binding rejection. A flat Unit callback with a direct Native index alias replays 1,200 calls in order on Compact 0.36.1 and the Noctium 3.2.1 native session. The native fixture checks request-budget exhaustion and stops at the first failing provider. A finite loop replays 32 UInt8 callback arguments in order with distinct Native results. The host rejects an invalid result at index 19 and the selected ZKIR checker rejects an altered private transcript. The WitnessVisibility pair checks UInt8 then Bytes4 callback order, rejects a short typed reply without consuming the request, and binds the released third provider byte in the native checker.",
       "source": [
         "reference"
       ],
@@ -1490,7 +1493,10 @@
         "runtime/tests/witness_control.rs",
         "tests/FlatWitnessRange.lean",
         "tests/compact/flat-witness-range.mjs",
-        "runtime/tests/flat_witness_range.rs"
+        "runtime/tests/flat_witness_range.rs",
+        "tests/WitnessVisibility.lean",
+        "tests/compact/witness-visibility.mjs",
+        "runtime/tests/witness_visibility.rs"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
@@ -1598,7 +1604,7 @@
       "layer": "language",
       "surface": "Explicit and indirect disclosure analysis",
       "noctiumStatus": "subset",
-      "notes": "Track private values through data/control flow, outputs, ledger writes, events, cross-calls and declassifying commitments. The nested curve fixture rejects returning an undisclosed private payload. A focused probe accepts release of a selected Jubjub field and rejects implicit release of a Secp256k1 point projection.",
+      "notes": "Track private values through data/control flow, outputs, ledger writes, events, cross-calls and declassifying commitments. The nested curve fixture rejects returning an undisclosed private payload. A focused probe accepts release of a selected Jubjub field and rejects implicit release of a Secp256k1 point projection. The WitnessVisibility pair releases only byte 2 of a private provider Bytes4 result. Compact and Noctium reject the same undisclosed provider result projection. Noctium also rejects an undisclosed private input projection, and the native relation rejects a changed selected byte.",
       "source": [
         "disclosure",
         "release0360"
@@ -1609,7 +1615,10 @@
       ],
       "observedEvidence": [
         "tests/CurveAggregateContract.lean",
-        "runtime/tests/curve_aggregate.rs"
+        "runtime/tests/curve_aggregate.rs",
+        "tests/WitnessVisibility.lean",
+        "tests/compact/witness-visibility.mjs",
+        "runtime/tests/witness_visibility.rs"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
