@@ -3064,7 +3064,7 @@
       "layer": "language-ledger",
       "surface": "Set.member",
       "noctiumStatus": "subset",
-      "notes": "Circuit membership for root and map-nested Bytes32 Sets agrees with Compact and finalized on Ledger 9.1.0.1 across insertion and removal. Native query-context tests distinguish the Bool and UInt16 fields of root and nested record keys. The native checker also covers Curve25519Point members. The C ABI checks membership by typed key in pinned snapshots, with tested scalar, flat record and qualified coin cases. Broader composite member shapes need separate evidence. The paired root Set case distinguishes vectors by the second field and by field order. Pinned Compact and finalized localnet agree on membership of two record keys with a Bytes1 tag and a Bytes33 identifier under the same Bytes32 Map bucket, absence of a third key, and membership and count in the sibling bucket. The paired root Set fixture finds both keys before removal, rejects a wrong-width argument, and finds only the retained key afterward. The funded root record call preserved the Compact-matched membership lifecycle and exact post-state. For the paired fixed-byte case, Compact checks nested Bytes1 membership under a Bytes0 Map key, absence before insertion, a distinct sibling and rejection of wrong parent/member widths. Native replay checks positive membership after the initial nested insertion.",
+      "notes": "Circuit membership for root and map-nested Bytes32 Sets agrees with Compact and finalized on Ledger 9.1.0.1 across insertion and removal. Native query-context tests distinguish the Bool and UInt16 fields of root and nested record keys. The native checker also covers Curve25519Point members. The C ABI checks membership by typed key in pinned snapshots, with tested scalar, flat record and qualified coin cases. Broader composite member shapes need separate evidence. The paired root Set case distinguishes vectors by the second field and by field order. Pinned Compact and finalized localnet agree on membership of two record keys with a Bytes1 tag and a Bytes33 identifier under the same Bytes32 Map bucket, absence of a third key, and membership and count in the sibling bucket. The paired root Set fixture finds both keys before removal, rejects a wrong-width argument, and finds only the retained key afterward. The funded root record call preserved the Compact-matched membership lifecycle and exact post-state. For the paired fixed-byte case, Compact checks nested Bytes1 membership under a Bytes0 Map key, absence before insertion, a distinct sibling and rejection of wrong parent/member widths. Native replay checks positive membership after the initial nested insertion. A paired Bool/UInt16 record Set query under Bytes32 owners now checks present and absent records across two owners with unchanged state. A disabled missing-owner query returns false, the enabled query rejects, and the native relation rejects a flipped public result.",
       "source": [
         "adt"
       ],
@@ -3074,6 +3074,9 @@
         "LEDGER"
       ],
       "observedEvidence": [
+        "tests/GuardedNestedRecordSetMember.lean",
+        "tests/compact/guarded-nested-record-set-member.mjs",
+        "runtime/tests/guarded_nested_record_set_member.rs",
         "tests/FixedByteCollectionKeys.lean",
         "tests/compact/fixed-byte-collection-keys.mjs",
         "runtime/tests/fixed_byte_collection_keys.rs",

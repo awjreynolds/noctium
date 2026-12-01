@@ -169,6 +169,14 @@ The [Lean example](../../tests/NativeSet.lean) and
 members under a Native/Field parent key.
 [Midnight Set reference](https://docs.midnight.network/compact/reference/ledger-adt#setvalue_type)
 
+For a Bool/UInt16 record member under a Bytes32 owner, the paired
+[Lean fixture](../../tests/GuardedNestedRecordSetMember.lean),
+[Compact oracle](../../tests/compact/guarded-nested-record-set-member.mjs), and
+[native checker](../../runtime/tests/guarded_nested_record_set_member.rs)
+compare present and absent records across two owners. An inactive query of a
+missing owner returns false without changing state. The active query rejects
+the missing path, and the native relation rejects a flipped public result.
+
 The native VM and ZKIR checker replayed the Compact transitions with fresh
 Lean artifacts. The read-only `isEmpty` case produced the same public
 transcript for two different nonempty cardinalities. The Rust SDK
