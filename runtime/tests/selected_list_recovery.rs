@@ -108,7 +108,9 @@ fn assert_list(state: &ChargedState<Db>, plan: &Plan, owner: u8, expected: &[Vec
     let StateValue::Array(parts) = node else {
         panic!("expected empty List array")
     };
+    assert_eq!(parts.len(), 3, "empty List has the native three-slot shape");
     assert!(matches!(parts.get(0), Some(StateValue::Null)));
+    assert!(matches!(parts.get(1), Some(StateValue::Null)));
     assert_eq!(
         parts.get(2).unwrap(),
         &StateValue::Cell(storage::arena::Sp::new(AlignedValue::from(0u64)))

@@ -89,7 +89,7 @@ missing owner both reject. The [Compact oracle](../../tests/compact/selected-lis
 uses pinned Compact 0.36.1 and Runtime 0.21.0. The
 [native comparator](../../runtime/tests/selected_list_recovery.rs) checks the
 fresh Ledger 9 / ZKIR 3.2.1 relation and rejects altered bound count and
-optional-head length reads.
+optional-head presence reads.
 
 ```sh
 mkdir -p build/experiments/selected-list-recovery/native
