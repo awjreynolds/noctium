@@ -33,6 +33,16 @@ Compact runtime changes point admission or an approved Noctium admission
 policy changes. Keep constructor equivalence unverified until the outcomes
 agree.
 
+CI compares fresh native artifacts with the four pinned Compact boundary
+cases in [the reference fixture](../../runtime/tests/fixtures/jubjub-group-parity/compact-0.36.1.json).
+Generate the fixture JSON with the pinned compiler and runtime.
+
+```sh
+node tests/compact/jubjub-group-parity.mjs \
+  /path/to/compactc-0.36.1 /path/to/compact-runtime-0.21.0 \
+  | jq -e '{compact, runtime, boundaryCases}'
+```
+
 Run the artifact build and paired checks with the same pinned toolchain.
 
 ```sh

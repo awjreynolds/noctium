@@ -50,6 +50,8 @@ fn point_coordinates(point: EmbeddedGroupAffine) -> (String, String) {
 
 #[derive(Deserialize)]
 struct BoundaryReference {
+    compact: String,
+    runtime: String,
     #[serde(rename = "boundaryCases")]
     cases: Vec<BoundaryCase>,
 }
@@ -62,12 +64,14 @@ struct BoundaryCase {
 }
 
 #[test]
-#[ignore = "requires fresh JubjubGroupParity artifacts and Compact boundary output in NOCTIUM_JUBJUB_GROUP_PARITY_DIR"]
+#[ignore = "requires fresh JubjubGroupParity artifacts in NOCTIUM_JUBJUB_GROUP_PARITY_DIR"]
 fn non_generator_jubjub_roundtrips_and_scalar_boundaries_match_compact() -> anyhow::Result<()> {
     let directory = artifact_directory();
-    let reference: BoundaryReference = serde_json::from_slice(&fs::read(
-        directory.join("compact-boundary.json"),
-    )?)?;
+    let reference: BoundaryReference = serde_json::from_str(include_str!(
+        "fixtures/jubjub-group-parity/compact-0.36.1.json"
+    ))?;
+    assert_eq!(reference.compact, "0.36.1 (7fa3a117c 2026-11-11)");
+    assert_eq!(reference.runtime, "0.21.0");
     let (group_plan, group_relation) = fixture(&directory, "groupParity")?;
     assert_eq!(
         group_plan
