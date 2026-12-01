@@ -1903,6 +1903,11 @@ mod tests {
     }
 
     #[cfg(feature = "zkir-321")]
+    mod unshielded_mint_other_contract {
+        include!("localnet/unshielded_mint_other_contract_test.rs");
+    }
+
+    #[cfg(feature = "zkir-321")]
     #[test]
     #[ignore = "requires the read-only loopback chain retaining the archived Swift PrivateClaim blocks"]
     fn archived_swift_private_claim_receipt_is_verified_before_replay() -> anyhow::Result<()> {

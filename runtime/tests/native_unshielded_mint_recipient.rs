@@ -27,6 +27,12 @@ fn recipient_mint_returns_color_and_credits_only_contract_self() -> anyhow::Resu
     let circuit = IrSource::load(fs::File::open(
         directory.join("NativeUnshieldedMintRecipient.mint.zkir"),
     )?)?;
+    let receive_plan: Plan = serde_json::from_reader(fs::File::open(
+        directory.join("NativeUnshieldedMintRecipient.acceptMint.impact.json"),
+    )?)?;
+    let receive_circuit = IrSource::load(fs::File::open(
+        directory.join("NativeUnshieldedMintRecipient.acceptMint.zkir"),
+    )?)?;
 
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let domain = HashOutput(std::array::from_fn(|index| (index + 1) as u8));
@@ -39,6 +45,7 @@ fn recipient_mint_returns_color_and_credits_only_contract_self() -> anyhow::Resu
         0x9d, 0xa7,
     ]);
     let token = TokenType::Unshielded(UnshieldedTokenType(expected_color));
+    let other = ContractAddress(HashOutput([23; 32]));
     let inputs = |is_contract: bool, recipient: &[u8; 32], enabled: bool| {
         BTreeMap::from([
             ("domain".into(), bytes(&domain.0)),
@@ -118,6 +125,39 @@ fn recipient_mint_returns_color_and_credits_only_contract_self() -> anyhow::Resu
     assert_eq!(inactive_effects.unshielded_inputs.size(), 0);
     assert_eq!(inactive_effects.unshielded_outputs.size(), 0);
     assert_eq!(inactive_effects.claimed_unshielded_spends.size(), 0);
+
+    let changed_domain = HashOutput(std::array::from_fn(|index| (index + 2) as u8));
+    let mut changed_inputs = inputs(true, &other.0.0, true);
+    changed_inputs.insert("domain".into(), bytes(&changed_domain.0));
+    let changed = prepare_with_context(&plan, &changed_inputs, context.clone(), params)?;
+    assert_eq!(check(&changed, &circuit)?, changed.activity_schedule);
+    assert_ne!(changed.returns_json()["color"], bytes(&expected_color.0));
+    assert_eq!(
+        changed.after.effects.unshielded_mints.get(&changed_domain).map(|value| *value),
+        Some(amount)
+    );
+
+    for enabled in [true, false] {
+        let receiving = prepare_with_context(
+            &receive_plan,
+            &BTreeMap::from([
+                ("color".into(), bytes(&expected_color.0)),
+                ("amount".into(), json!(amount.to_string())),
+                ("enabled".into(), json!(enabled)),
+            ]),
+            QueryContext::new(create_state(&receive_plan, &BTreeMap::new())?, other),
+            params,
+        )?;
+        assert_eq!(check(&receiving, &receive_circuit)?, receiving.activity_schedule);
+        assert_eq!(
+            receiving.after.effects.unshielded_inputs.get(&token).map(|value| *value),
+            enabled.then_some(u128::from(amount))
+        );
+        assert_eq!(
+            receiving.after.effects.unshielded_inputs.size(),
+            usize::from(enabled)
+        );
+    }
 
     let mut forged = prepare_with_context(
         &plan,
