@@ -7124,7 +7124,7 @@
       "layer": "standard-library",
       "surface": "mergeCoin",
       "noctiumStatus": "subset",
-      "notes": "Two finalized contract-owned Map coins merge into one coin of the same color. The Compact vector matches the native claims and output. Ledger 9.1.0.1 accepted the native funded case.",
+      "notes": "Two finalized contract-owned Map coins merge into one coin of the same color. The pinned Compact runner and native checker match the two input orders at 5 + 7, with the first input selecting the evolved nonce, and match the largest accepted UInt64 sum, both nullifiers and output commitment. Unequal colors fail. The Compact JS booking codec rejects a UInt128 boundary input before merge, and native Ledger 9 state validation rejects that output amount. Native arithmetic rejects the first UInt128 overflow. A native proof verifies the accepted fixture and rejects a changed statement. Ledger 9.1.0.1 accepted the native funded 5 + 7 case.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7141,6 +7141,7 @@
         "tests/compact/ShieldedCoinMap.compact",
         "tests/compact/shielded-coin-map.mjs",
         "tests/ShieldedCoinMerge.lean",
+        "runtime/src/lib.rs",
         "runtime/src/localnet/shielded_merge.rs",
         "docs/development/shielded-map-merge-localnet-receipt.json"
       ],

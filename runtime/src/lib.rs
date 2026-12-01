@@ -14542,8 +14542,15 @@ mod shielded_spend_tests {
 #[cfg(test)]
 mod shielded_merge_tests {
     use super::*;
+    use crate::proof::TrustedParameters;
     use coin_structure::coin::{Commitment, Nullifier};
+    use futures::executor::block_on;
+    use rand::rngs::OsRng;
     use serde_json::json;
+    use transient_crypto::{
+        curve::Fr,
+        proofs::{ParamsVerifier, Zkir},
+    };
     use crate::zkir::IrSource;
 
     const NONCE_A: [u8; 32] = [2; 32];
@@ -14849,6 +14856,176 @@ mod shielded_merge_tests {
             assert_eq!(checked_schedule, compiled_execution.activity_schedule);
             super::check(&compiled_execution, &circuit).unwrap();
         }
+    }
+
+    #[test]
+    #[ignore = "requires compiler-emitted merge artifacts and the pinned k15 SRS"]
+    fn finalized_merge_order_and_bounds_match_compact() {
+        let directory = std::env::var("NOCTIUM_CHECK_SHIELDED_MERGE_ARTIFACT").unwrap();
+        let directory = std::path::Path::new(&directory);
+        let plan: Plan = serde_json::from_slice(
+            &std::fs::read(directory.join("ShieldedCoinMerge.merge.impact.json")).unwrap(),
+        )
+        .unwrap();
+        let circuit = IrSource::load(
+            &std::fs::read(directory.join("ShieldedCoinMerge.merge.zkir")).unwrap()[..],
+        )
+        .unwrap();
+        let schema = &plan.state[0].kind["tree"]["map"][1]["composite"];
+        let parameters = &ledger::structure::INITIAL_PARAMETERS;
+        let mut first_execution = None;
+        for (
+            nonce_a,
+            amount_a,
+            nonce_b,
+            amount_b,
+            expected_nonce,
+            expected_output,
+            expected_nullifier_a,
+            expected_nullifier_b,
+        ) in [
+            (NONCE_A, 5, NONCE_B, 7,
+                "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500",
+                "54e30984c10454b1dd9077e45a0fadf79074373d4de8d5e58cca795864b6c9e5",
+                "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24",
+                "c37e0e4fcb94a95c0ecb7e49b0c797f80e52c12cb0cd39c1ed2924749b1e3f08"),
+            (NONCE_B, 7, NONCE_A, 5,
+                "550d1bdb94818433b2e1e14bca4dbe3bd42c688e2c512f4e1427ccb0dc0f1400",
+                "cf80d4f2c81a38b97287b13d788a54d3b66893be95d3336192073a2045e0728b",
+                "c37e0e4fcb94a95c0ecb7e49b0c797f80e52c12cb0cd39c1ed2924749b1e3f08",
+                "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24"),
+            (NONCE_A, 5, NONCE_B, u128::from(u64::MAX) - 5,
+                "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500",
+                "c1331959f8b41e4acad7ecb3b7ef1dd2563699a37fcd1a2c19ca84f2379e49c0",
+                "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24",
+                "2b2a34da4209560e7a9cb0aa4ac4c4893785b52fe270a04f0dab571a2cd51697"),
+        ] {
+            let (a, b, result, nullifier_a, nullifier_b, output) =
+                merge_coins(nonce_a, COLOR, amount_a, nonce_b, COLOR, amount_b);
+            assert_eq!(hex::encode(result.nonce.0.0), expected_nonce);
+            assert_eq!(hex::encode(output.0.0), expected_output);
+            assert_eq!(hex::encode(nullifier_a.0.0), expected_nullifier_a);
+            assert_eq!(hex::encode(nullifier_b.0.0), expected_nullifier_b);
+            assert_eq!(result.type_.0.0, COLOR);
+            assert_eq!(result.value, amount_a + amount_b);
+            let inputs = BTreeMap::from([
+                ("nonceA".into(), bytes_json(&nonce_a)),
+                ("nonceB".into(), bytes_json(&nonce_b)),
+            ]);
+            let execution = prepare_with_context(
+                &plan,
+                &inputs,
+                merge_context(schema, &a, Some(&b), output.clone(), 11),
+                parameters,
+            )
+            .unwrap();
+            let effects = &execution.after.effects;
+            assert_eq!(effects.claimed_nullifiers.size(), 2);
+            assert!(effects.claimed_nullifiers.member(&nullifier_a));
+            assert!(effects.claimed_nullifiers.member(&nullifier_b));
+            assert_eq!(effects.claimed_shielded_spends.size(), 1);
+            assert!(effects.claimed_shielded_spends.member(&output));
+            assert_eq!(effects.claimed_shielded_receives.size(), 1);
+            assert!(effects.claimed_shielded_receives.iter().any(|claim| **claim == output));
+            let StateValue::Array(slots) = execution.after.state.get_ref() else {
+                panic!("expected finalized merge state array")
+            };
+            let StateValue::Map(coins) = slots.get(0).unwrap() else {
+                panic!("expected finalized coin Map")
+            };
+            assert_eq!(coins.size(), 1);
+            assert_eq!(
+                coins.get(&AlignedValue::from(result.nonce)).as_deref(),
+                Some(&StateValue::Cell(Sp::new(AlignedValue::from(result.qualify(11)))))
+            );
+            super::check(&execution, &circuit).unwrap();
+            if first_execution.is_none() {
+                first_execution = Some(execution);
+            }
+        }
+
+        let (a, b, max_result, _, _, max_output) =
+            merge_coins(NONCE_A, COLOR, 5, NONCE_B, COLOR, u128::MAX - 5);
+        assert_eq!(max_result.value, u128::MAX);
+        let inputs = BTreeMap::from([
+            ("nonceA".into(), bytes_json(&NONCE_A)),
+            ("nonceB".into(), bytes_json(&NONCE_B)),
+        ]);
+        let max_error = prepare_with_context(
+            &plan,
+            &inputs,
+            merge_context(schema, &a, Some(&b), max_output.clone(), 11),
+            parameters,
+        )
+        .err()
+        .expect("UInt128 boundary sum exceeds native ledger coin amount");
+        assert!(
+            format!("{max_error:#}").contains("native state transcript rejected"),
+            "{max_error:#}"
+        );
+        let overflow_b = ShieldedCoinInfo { value: u128::MAX - 4, ..b };
+        let overflow_error = prepare_with_context(
+            &plan,
+            &inputs,
+            merge_context(schema, &a, Some(&overflow_b), max_output.clone(), 11),
+            parameters,
+        )
+        .err()
+        .expect("first UInt128 overflow must fail");
+        assert!(format!("{overflow_error:#}").contains("shielded merge amount overflows UInt128"));
+
+        let (_, wrong_color_b, _, _, _, _) =
+            merge_coins(NONCE_A, COLOR, 5, NONCE_B, OTHER_COLOR, 7);
+        let wrong_color_error = prepare_with_context(
+            &plan,
+            &inputs,
+            merge_context(schema, &a, Some(&wrong_color_b), max_output, 11),
+            parameters,
+        )
+        .err()
+        .expect("unequal colors must fail");
+        assert!(format!("{wrong_color_error:#}").contains("shielded merge inputs must have the same color"));
+
+        let (_, ordinary_b, _, _, _, _) =
+            merge_coins(NONCE_A, COLOR, 5, NONCE_B, COLOR, 7);
+        let wrong_commitment = Commitment(HashOutput([0x55; 32]));
+        let wrong_output_error = prepare_with_context(
+            &plan,
+            &inputs,
+            merge_context(schema, &a, Some(&ordinary_b), wrong_commitment, 11),
+            parameters,
+        )
+        .err()
+        .expect("mismatched return commitment must fail");
+        assert!(
+            format!("{wrong_output_error:#}").contains("shielded receive commitment is absent from context"),
+            "{wrong_output_error:#}"
+        );
+
+        let accepted = first_execution.unwrap();
+        let srs = std::fs::read(std::env::var("NOCTIUM_MERGE_K15_SRS").unwrap()).unwrap();
+        let trusted = TrustedParameters::from_bytes(
+            &srs,
+            15,
+            "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
+        )
+        .unwrap();
+        assert!(circuit.k() <= 15);
+        let verifier_parameters = ParamsVerifier::read(srs.as_slice()).unwrap();
+        let (prover_key, verifier_key) = block_on(circuit.keygen(&trusted)).unwrap();
+        let (proof, statement, activity) =
+            block_on(circuit.prove(OsRng, &trusted, prover_key, &accepted.preimage)).unwrap();
+        assert_eq!(activity, accepted.activity_schedule);
+        verifier_key
+            .verify(&verifier_parameters, &proof, statement.iter().copied())
+            .unwrap();
+        let (original_binding, _) = accepted.preimage.communications_commitment.as_ref().unwrap();
+        assert_eq!(statement.get(1), Some(original_binding));
+        let mut wrong_statement = statement;
+        wrong_statement[1] = *original_binding + Fr::from(1u64);
+        assert!(verifier_key
+            .verify(&verifier_parameters, &proof, wrong_statement.into_iter())
+            .is_err());
     }
 
     #[test]
