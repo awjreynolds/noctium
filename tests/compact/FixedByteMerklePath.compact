@@ -1,0 +1,6 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit root(proofPath: MerkleTreePath<2, Bytes<4>>): MerkleTreeDigest {
+  return disclose(merkleTreePathRoot<2, Bytes<4>>(proofPath));
+}
