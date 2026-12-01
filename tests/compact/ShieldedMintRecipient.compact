@@ -1,0 +1,10 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit mint(domain: Bytes<32>, nonce: Bytes<32>, value: Uint<64>,
+                    isContract: Boolean, recipient: Bytes<32>): ShieldedCoinInfo {
+  const target = isContract
+    ? right<ZswapCoinPublicKey, ContractAddress>(ContractAddress{bytes: recipient})
+    : left<ZswapCoinPublicKey, ContractAddress>(ZswapCoinPublicKey{bytes: recipient});
+  return mintShieldedToken(disclose(domain), disclose(value), disclose(nonce), disclose(target));
+}
