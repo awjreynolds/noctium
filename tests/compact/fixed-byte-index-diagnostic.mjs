@@ -15,8 +15,9 @@ const runtimeVersion = JSON.parse(readFileSync(join(runtimeDirectory, 'package.j
 assert.equal(runtimeVersion, '0.21.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const leanVersion = execFileSync('lake', ['env', 'lean', '--version'], { cwd: root, encoding: 'utf8' }).trim();
-assert.match(leanVersion, /version 4\.35\.0/);
+const leanVersionOutput = execFileSync('lake', ['env', 'lean', '--version'], { cwd: root, encoding: 'utf8' }).trim();
+assert.match(leanVersionOutput, /version 4\.35\.0/);
+const leanVersion = '4.35.0';
 const compactSource = readFileSync(join(root, 'tests/compact/FixedByteIndexDiagnostic.compact'), 'utf8');
 const leanSource = readFileSync(join(root, 'tests/FixedByteIndexDiagnostic.lean'), 'utf8');
 const profile = join(root, 'profiles/midnight-ledger-9-zkir-3.2.1-target.json');
