@@ -39,4 +39,3 @@ noctium_contract Codec where
     return result : LocalCount := echoed
   end
 end
-

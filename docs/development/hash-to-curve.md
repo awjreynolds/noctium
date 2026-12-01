@@ -34,3 +34,14 @@ containing Bytes32, Bool, UInt16, a fieldless enum and Native. The native
 session rejects a malformed provider result. Changing the counter in the
 private transcript also invalidates the original point.
 [Lean source](../../tests/MixedFabHashToCurve.lean) · [Compact replay](../../tests/compact/mixed-fab-hash-to-curve.mjs) · [Native replay](../../runtime/tests/witness_control.rs)
+
+The direct `hashToCurveFab` overload also accepts a named record with
+`UInt16`, `Bytes<0>`, and `Bool` in that order. The zero-width byte field
+occupies a layout position but contributes no hash payload leaf. Compact
+0.36.1 and the native checker return matching Jubjub coordinates for
+`(257, [], true)` and `(258, [], false)`. Both reject a one-byte value for
+`Bytes<0>`. The native checker rejects a changed point commitment and a
+changed private transcript. The result derives from private inputs, so the
+Lean source discloses it explicitly at the public output.
+
+[Lean source](../../tests/ZeroByteFabHashToCurve.lean) · [Compact replay](../../tests/compact/zero-byte-fab-hash-to-curve.mjs) · [Native replay](../../runtime/tests/zero_byte_fab_hash_to_curve.rs)
