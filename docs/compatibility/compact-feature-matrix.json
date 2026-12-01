@@ -789,7 +789,7 @@
       "layer": "language",
       "surface": "Type conversions",
       "noctiumStatus": "subset",
-      "notes": "Ordinary and readable scalar casts reject fixed Bytes at the source boundary. Explicit byte decoding and checked byte projection expose numeric values. The numeric toBytes operation encodes Native and UInt into fixed-width little-endian bytes, checks overflow at short widths, and pads wider values with zeros. The paired fixtures cover widths 1, 31, 32, 33 and 64. Explicit toBytes and fromBytesChecked operations cover checked fixed-width little-endian numeric conversions. The pinned Compact probe and Noctium native fixture agree on the Native modulus, UInt16 overflow and nonzero high-byte failures. Readable witness circuits support checked conversions between fieldless enums and Native or UInt. The paired fixture covers the default, invalid ordinal and narrowing for a three-member enum. A typed helper explicitly casts UInt8 to Field before adding a named Field argument and returning a named Field result. Compact and the native checker agree at UInt8 0 and 255, and both reject 256. A paired Bytes64-to-Curve25519Scalar cast returns the exact 32-byte little-endian reduction for zero, all-ff and a byte at index 32. The Compact and native typed boundaries reject 63 bytes, and native verification rejects an altered bound result.",
+      "notes": "Ordinary and readable scalar casts reject fixed Bytes at the source boundary. Explicit byte decoding and checked byte projection expose numeric values. The numeric toBytes operation encodes Native and UInt into fixed-width little-endian bytes, checks overflow at short widths, and pads wider values with zeros. The paired fixtures cover widths 1, 31, 32, 33 and 64. Explicit toBytes and fromBytesChecked operations cover checked fixed-width little-endian numeric conversions. The pinned Compact probe and Noctium native fixture agree on the Native modulus, UInt16 overflow and nonzero high-byte failures. Readable witness circuits support checked conversions between fieldless enums and Native or UInt. The paired fixture covers the default, invalid ordinal and narrowing for a three-member enum. A typed helper explicitly casts UInt8 to Field before adding a named Field argument and returning a named Field result. Compact and the native checker agree at UInt8 0 and 255, and both reject 256. A paired Bytes64-to-Curve25519Scalar cast returns the exact 32-byte little-endian reduction for zero, all-ff and a byte at index 32. The Compact and native typed boundaries reject 63 bytes, and native verification rejects an altered bound result. A separate pinned width-one round trip returns byte 255 on both sources. Both reject Bytes0-to-field and field-to-Bytes0 conversions during source compilation, while ordinary Bytes0 values remain accepted.",
       "source": [
         "reference"
       ],
@@ -814,7 +814,11 @@
         "tests/Curve25519Reduce64.lean",
         "tests/compact/Curve25519Reduce64.compact",
         "tests/compact/curve25519-reduce-64.mjs",
-        "runtime/tests/curve25519_reduce_64.rs"
+        "runtime/tests/curve25519_reduce_64.rs",
+        "tests/ZeroWidthCastControl.lean",
+        "tests/compact/ZeroWidthCastControl.compact",
+        "tests/compact/zero-width-casts.mjs",
+        "tests/zero-width-cast-evidence.json"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
@@ -2279,7 +2283,7 @@
       "layer": "tooling",
       "surface": "Static and dynamic diagnostics",
       "noctiumStatus": "subset",
-      "notes": "Source spans, type/capability errors exist. The pinned import-visibility case accepts a selected public type and rejects an inaccessible private type before publishing executable artifacts. Compact reports a missing module export at its import, while Noctium reports a module-view exposure error and later dependent errors. Both move the first reported span when the failing declaration moves one line. Further stable error categories and negative corpus remain open; identical wording is not required.",
+      "notes": "Source spans, type/capability errors exist. The pinned import-visibility case accepts a selected public type and rejects an inaccessible private type before publishing executable artifacts. Compact reports a missing module export at its import, while Noctium reports a module-view exposure error and later dependent errors. Both move the first reported span when the failing declaration moves one line. The zero-width numeric cast cases reject in both directions at the cast with source spans and no executable output, while width-one and ordinary Bytes0 controls compile. Further stable error categories and negative corpus remain open; identical wording is not required.",
       "source": [
         "reference"
       ],
@@ -2297,9 +2301,14 @@
         "tests/modules/ImportedTypeVisibilityDiagnostic.lean",
         "tests/compact/ImportedTypeVisibilityDiagnostic.compact",
         "tests/compact/imported-type-visibility-diagnostic.mjs",
-        "tests/compact/ImportedTypeVisibilityDiagnostic.expected.json"
+        "tests/compact/ImportedTypeVisibilityDiagnostic.expected.json",
+        "tests/ZeroWidthByteToField.lean",
+        "tests/ZeroWidthFieldToByte.lean",
+        "tests/compact/ZeroWidthByteToField.compact",
+        "tests/compact/ZeroWidthFieldToByte.compact",
+        "tests/zero-width-cast-evidence.json"
       ],
-      "conformanceContexts": ["function-argument", "mutual-helper-recursion", "import-visibility"],
+      "conformanceContexts": ["function-argument", "mutual-helper-recursion", "import-visibility", "zero-width-numeric-cast"],
       "conformanceCases": [
         {
           "id": "DIAGNOSTIC-BOUNDED-HELPER-ARGUMENT",
@@ -2343,6 +2352,21 @@
             "ABI": ["tests/compact/imported-type-visibility-diagnostic.mjs", "tests/compact/ImportedTypeVisibilityDiagnostic.expected.json"]
           },
           "result": "Compact 0.36.1 reports 'no export named Secret in module Source' at line 9 char 11. Noctium reports 'module view public does not expose Secret as a type' at line 30 char 0, followed by dependent type and entrypoint errors. A one-line move shifts the first spans to lines 10 and 31. The runner preserves both raw streams and exit codes; neither rejected run publishes a contract JS or native ZKIR artifact."
+        },
+        {
+          "id": "DIAGNOSTIC-ZERO-WIDTH-NUMERIC-CAST",
+          "context": "zero-width-numeric-cast",
+          "scope": "Source rejection of Bytes0-to-field and field-to-Bytes0 numeric conversions",
+          "input": "Compile each invalid direction in a fresh output directory; compile a Bytes1 value-255 round trip and an ordinary Bytes0 pass-through as controls",
+          "expected": "Both invalid conversions reject at source compilation with a span on the cast and no executable output. Both controls accept, and the width-one round trip returns byte 255.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/ZeroWidthCastControl.lean", "tests/ZeroWidthByteToField.lean", "tests/ZeroWidthFieldToByte.lean", "tests/compact/ZeroWidthCastControl.compact", "tests/compact/ZeroWidthByteToField.compact", "tests/compact/ZeroWidthFieldToByte.compact", "tests/compact/zero-width-casts.mjs", "tests/zero-width-cast-evidence.json"],
+            "ABI": ["tests/compact/zero-width-casts.mjs", "tests/zero-width-cast-evidence.json"]
+          },
+          "result": "Compact 0.36.1 reports both invalid casts at line 5 char 10. Noctium reports the empty byte decode at line 7:25 and the zero-width byte projection at line 7:26. All four fail before publishing an output directory. The accepted Compact and Noctium controls return [255] and an empty byte array."
         }
       ],
       "equivalence": "unverified"

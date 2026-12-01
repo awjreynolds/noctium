@@ -1,0 +1,10 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit roundTrip(value: Bytes<1>): Bytes<1> {
+  return (value as Field) as Bytes<1>;
+}
+
+export circuit ordinaryZero(value: Bytes<0>): Bytes<0> {
+  return value;
+}
