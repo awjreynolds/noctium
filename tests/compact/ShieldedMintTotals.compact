@@ -1,0 +1,14 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit accumulate(domain: Bytes<32>, otherDomain: Bytes<32>,
+                          first: Uint<64>, second: Uint<64>, other: Uint<64>,
+                          enableFirst: Boolean, enableOther: Boolean): [] {
+  if (disclose(enableFirst)) {
+    kernel.mintShielded(disclose(domain), disclose(first));
+  }
+  kernel.mintShielded(disclose(domain), disclose(second));
+  if (disclose(enableOther)) {
+    kernel.mintShielded(disclose(otherDomain), disclose(other));
+  }
+}

@@ -2547,7 +2547,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.mintShielded",
       "noctiumStatus": "subset",
-      "notes": "Guarded native shielded mint by Bytes32 domain, with UInt64 amounts and accumulation. Transfer and settlement require separate ledger effects.",
+      "notes": "Pinned Compact 0.36.1 and native Ledger 9 agree on two same-domain shielded mints totaling 19, a separate three-unit domain, a disabled first mint totaling two, and the UInt64 maximum with zero second mint. Both reject a one-unit overflow above UInt64 maximum. The native K9 proof binds the control's exact domain totals; changing the public domain or total rejects proof reuse. A funded synthetic contract finalized a same-domain control and a two-domain call with the predicted separate mint effects, no recipient offer, and unchanged contract state. Transfer and recipient settlement remain separate ledger effects.",
       "source": [
         "adt"
       ],
@@ -2560,7 +2560,12 @@
         "tests/NativeStandaloneMints.lean",
         "tests/compact/standalone-mints.mjs",
         "runtime/tests/native_standalone_mints.rs",
-        "docs/development/native-standalone-mints-localnet-receipt.json"
+        "docs/development/native-standalone-mints-localnet-receipt.json",
+        "tests/ShieldedMintTotals.lean",
+        "tests/compact/shielded-mint-totals.mjs",
+        "runtime/tests/native_shielded_mint_totals.rs",
+        "runtime/src/localnet/shielded_mint_totals_test.rs",
+        "docs/development/shielded-mint-totals-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },

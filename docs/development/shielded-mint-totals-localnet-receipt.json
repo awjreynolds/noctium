@@ -1,0 +1,48 @@
+{
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "nodeImage": "midnightntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a",
+  "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "specVersion": 2001100,
+  "transactionVersion": 4,
+  "entrypoint": "ShieldedMintTotals.accumulate",
+  "compilerRevision": "6cde142bf6fabe69c5f7921464ce251b24404f0e",
+  "bundleManifestSha256": "2b06a9cf285dd7cc7817feb1ae61dace342a8d2c16ca673e8b9454c01b3a00b7",
+  "artifactSha256": {
+    "source": "4f72e721ad68fbeb73d30b23296bd8903ba4fd00132b1930e32630b2a876a9cb",
+    "plan": "7d91c2722be6ab4d5020860e8376c44ec551cce82afd7fd5cd4f78481542e2a8",
+    "circuit": "fc93b399a108316af85751572a472d371b9f2c63e7f4b092c504170738f6107b",
+    "proverKey": "aae1cb08752f6dac88b8415fda036174d33989ece356af6a263756563957062e",
+    "verifierKey": "28643e12ca66361bb7cc14a2f5f699a7e9849391445ff321d5b6e2dec3a15af5",
+    "officialK9Srs": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
+    "nativeZkirBinary": "0acb4a68adea80f679fd3f2b10626d73a1f4b8267934656fea21f8ac80871fa8"
+  },
+  "circuit": {"k": 9, "rows": 368},
+  "contractAddress": "dadf410843026b18fe27a6d1501fc39d8a965c7afcb621688eeaec6cb8e2b16c",
+  "domains": {
+    "first": "0303030303030303030303030303030303030303030303030303030303030303",
+    "second": "0404040404040404040404040404040404040404040404040404040404040404"
+  },
+  "deployment": {
+    "height": 51937,
+    "finalizedHash": "660ee8c815cf49432358d5a170cba543207565d0c649c61f6546e7847ec83cfc"
+  },
+  "control": {
+    "height": 51940,
+    "finalizedHash": "0e1a472fb872eb5adbb33453cd3bc44edcc2b5ae141925784c92b4cbcf6d763e",
+    "transactionId": "7b97ea4a26c7278b991b92af423d8aee2ee290d9b0623b2aff69f9574dd072aa",
+    "enableOther": false,
+    "domainTotal": "19",
+    "otherDomainTotal": null
+  },
+  "twoDomain": {
+    "height": 51943,
+    "finalizedHash": "5efb9ee741097895580c0824236d6b44eafb1404212902e9d8ce67a0bb96b649",
+    "transactionId": "44f06b4fb2e44abe4aae182ef828479de5e1134e4f722ae5fdc954c117249480",
+    "enableOther": true,
+    "domainTotal": "19",
+    "otherDomainTotal": "3"
+  },
+  "settlementOutputs": 0,
+  "signedMintEffectsMatchedProvedTranscript": true,
+  "finalizedContractStateUnchanged": true
+}
