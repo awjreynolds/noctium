@@ -402,7 +402,7 @@
       "layer": "language",
       "surface": "Bytes<n>",
       "noctiumStatus": "subset",
-      "notes": "The packed public byte ABI admits fixed byte types through 4096 within the expanded-leaf budget. The pinned Compact and Noctium native fixtures round-trip public widths 1025, 1055 and 4096 including both tail bytes, and reject an input one byte shorter than the declared width. The native relation constrains the leading physical field to 16, 8 and 32 bits respectively. Fixed vectors, private inputs and bounded byte operations retain separate limits. Lean supports literals with right padding, typed operations and bounded FAB chunks. Readable packBytes constructs ordinary Bytes from checked octets and sequence spreads. The paired Compact 0.36.1 and native cases match the reversed payload and witness order, including the zero-width callback. The ordinary public 256-byte input produced a proved, finalized catalog call on the pinned localnet. Full conversion and overload equivalence remains open. A matched Bytes33 Map replay distinguishes keys sharing 32 bytes and preserves the full 33-byte keys through an overwrite and native pagination. The nested root Cell Bytes40 case agrees with Compact 0.36.1 on constructor defaults, replacement, readback and reset. It preserves trailing zero bytes and companion scalar values. Both reject a 39-byte payload, and native replay rejects an altered packed write input. Pinned Compact and the fresh ZKIR 3.2.1 relation agree on disclosing indices 30, 31 and 32 of a private Bytes33 input. A Bytes32 input and an undisclosed projection reject at the typed and source boundaries, respectively. Native checking rejects a changed public return for each selected byte while the private byte fields stay fixed.",
+      "notes": "The packed public byte ABI admits fixed byte types through 4096 within the expanded-leaf budget. The pinned Compact and Noctium native fixtures round-trip public widths 1025, 1055 and 4096 including both tail bytes, and reject an input one byte shorter than the declared width. The native relation constrains the leading physical field to 16, 8 and 32 bits respectively. Fixed vectors, private inputs and bounded byte operations retain separate limits. Lean supports literals with right padding, typed operations and bounded FAB chunks. Readable packBytes constructs ordinary Bytes from checked octets and sequence spreads. The paired Compact 0.36.1 and native cases match the reversed payload and witness order, including the zero-width callback. The ordinary public 256-byte input produced a proved, finalized catalog call on the pinned localnet. Full conversion and overload equivalence remains open. A matched Bytes33 Map replay distinguishes keys sharing 32 bytes and preserves the full 33-byte keys through an overwrite and native pagination. The nested root Cell Bytes40 case agrees with Compact 0.36.1 on constructor defaults, replacement, readback and reset. It preserves trailing zero bytes and companion scalar values. Both reject a 39-byte payload, and native replay rejects an altered packed write input. Pinned Compact and the fresh ZKIR 3.2.1 relation agree on disclosing indices 30, 31 and 32 of a private Bytes33 input. A Bytes32 input and an undisclosed projection reject at the typed and source boundaries, respectively. Native checking rejects a changed public return for each selected byte while the private byte fields stay fixed. A separate Bytes3-to-octets case preserves 0, 128 and 255 as Vector<3,Uint8> and [Field,Uint16,Uint8], then packs the three octets back to identical bytes. The selected native checker binds the typed result and rejects an altered numeric return.",
       "source": [
         "reference"
       ],
@@ -415,6 +415,13 @@
         "tests/compact/PrivateBytes33Projection.compact",
         "tests/compact/private-bytes33-projection.mjs",
         "runtime/tests/private_bytes33_projection.rs",
+        "tests/TypedOctetCast.lean",
+        "tests/TypedOctetCastInvalid.lean",
+        "tests/compact/TypedOctetCast.compact",
+        "tests/compact/TypedOctetCastInvalid.compact",
+        "tests/compact/typed-octet-cast.mjs",
+        "runtime/tests/typed_octet_cast.rs",
+        "tests/typed-octet-cast-evidence.json",
         "tests/FixedByteCollectionKeys.lean",
         "tests/compact/fixed-byte-collection-keys.mjs",
         "runtime/tests/collection_reads.rs",
@@ -789,7 +796,7 @@
       "layer": "language",
       "surface": "Type conversions",
       "noctiumStatus": "subset",
-      "notes": "Ordinary and readable scalar casts reject fixed Bytes at the source boundary. Explicit byte decoding and checked byte projection expose numeric values. The numeric toBytes operation encodes Native and UInt into fixed-width little-endian bytes, checks overflow at short widths, and pads wider values with zeros. The paired fixtures cover widths 1, 31, 32, 33 and 64. Explicit toBytes and fromBytesChecked operations cover checked fixed-width little-endian numeric conversions. The pinned Compact probe and Noctium native fixture agree on the Native modulus, UInt16 overflow and nonzero high-byte failures. Readable witness circuits support checked conversions between fieldless enums and Native or UInt. The paired fixture covers the default, invalid ordinal and narrowing for a three-member enum. A typed helper explicitly casts UInt8 to Field before adding a named Field argument and returning a named Field result. Compact and the native checker agree at UInt8 0 and 255, and both reject 256. A paired Bytes64-to-Curve25519Scalar cast returns the exact 32-byte little-endian reduction for zero, all-ff and a byte at index 32. The Compact and native typed boundaries reject 63 bytes, and native verification rejects an altered bound result.",
+      "notes": "Ordinary and readable scalar casts reject fixed Bytes at the source boundary. Explicit byte decoding and checked byte projection expose numeric values. The numeric toBytes operation encodes Native and UInt into fixed-width little-endian bytes, checks overflow at short widths, and pads wider values with zeros. The paired fixtures cover widths 1, 31, 32, 33 and 64. Explicit toBytes and fromBytesChecked operations cover checked fixed-width little-endian numeric conversions. The pinned Compact probe and Noctium native fixture agree on the Native modulus, UInt16 overflow and nonzero high-byte failures. Readable witness circuits support checked conversions between fieldless enums and Native or UInt. The paired fixture covers the default, invalid ordinal and narrowing for a three-member enum. A typed helper explicitly casts UInt8 to Field before adding a named Field argument and returning a named Field result. Compact and the native checker agree at UInt8 0 and 255, and both reject 256. A paired Bytes64-to-Curve25519Scalar cast returns the exact 32-byte little-endian reduction for zero, all-ff and a byte at index 32. The Compact and native typed boundaries reject 63 bytes, and native verification rejects an altered bound result. The pinned Bytes3 cast to Vector<3,Uint8> and [Field,Uint16,Uint8] preserves ordered values 0, 128 and 255; casting the vector back returns the original bytes. Noctium uses checked byte projection and packBytes with the same typed results. Compact rejects a Bytes3 cast to Vector<3,Uint4>, while Noctium rejects a UInt16 packBytes element. These are separate source rules.",
       "source": [
         "reference"
       ],
@@ -814,7 +821,14 @@
         "tests/Curve25519Reduce64.lean",
         "tests/compact/Curve25519Reduce64.compact",
         "tests/compact/curve25519-reduce-64.mjs",
-        "runtime/tests/curve25519_reduce_64.rs"
+        "runtime/tests/curve25519_reduce_64.rs",
+        "tests/TypedOctetCast.lean",
+        "tests/TypedOctetCastInvalid.lean",
+        "tests/compact/TypedOctetCast.compact",
+        "tests/compact/TypedOctetCastInvalid.compact",
+        "tests/compact/typed-octet-cast.mjs",
+        "runtime/tests/typed_octet_cast.rs",
+        "tests/typed-octet-cast-evidence.json"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {

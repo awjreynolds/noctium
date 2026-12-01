@@ -1,0 +1,105 @@
+{
+  "issue": 1773,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "lean": "Lean (version 4.35.0, arm64-apple-darwin24.6.0, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+  "compact": {
+    "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "runtime": "0.21.0",
+    "sources": {
+      "TypedOctetCast": "248cc05b78a26f2c9c1a837a802502165032f157d606e067e5008d23309d12bc",
+      "TypedOctetCastInvalid": "107627e2467521db49db840ed1fba747ab0a31c6e7aa944709f494b0c5756387"
+    },
+    "input": [
+      0,
+      128,
+      255
+    ],
+    "vector": [
+      "0",
+      "128",
+      "255"
+    ],
+    "tuple": [
+      "0",
+      "128",
+      "255"
+    ],
+    "roundTrip": [
+      0,
+      128,
+      255
+    ],
+    "rejection": {
+      "diagnostic": "Exception: TypedOctetCastInvalid.compact line 5 char 10:\n  cannot cast from type Bytes<3> to type Vector<3, Uint<4>>",
+      "outputDirectoryAbsent": true
+    }
+  },
+  "noctium": {
+    "sourceSha256": {
+      "TypedOctetCast.lean": "225e5243c81c5a9ee5de987843c04652d8733512ad07842aac3239acded0f3c3",
+      "TypedOctetCastInvalid.lean": "4ba8bbb9d6cad7377b4116d320ffd5599e73bb3839b24f31adca784374ed35b3"
+    },
+    "control": {
+      "input": [
+        0,
+        128,
+        255
+      ],
+      "vector": {
+        "type": "Vector<3,UInt8>",
+        "values": [
+          "0",
+          "128",
+          "255"
+        ]
+      },
+      "tuple": {
+        "types": [
+          "Native",
+          "UInt16",
+          "UInt8"
+        ],
+        "values": [
+          "0",
+          "128",
+          "255"
+        ]
+      },
+      "roundTrip": [
+        0,
+        128,
+        255
+      ],
+      "sourceCheck": "lake env lean tests/TypedOctetCast.lean",
+      "selectedProfileCompile": "lake exe noctium compile tests/TypedOctetCast.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
+      "emittedNativeEntrypoints": 1,
+      "artifactSha256": {
+        "TypedOctetCast.inspect.impact.json": "a89145bf41a36a2b4d3d62e4e41b48faa7d533cc0059e4ef6460a4e2b9f5cb5f",
+        "TypedOctetCast.inspect.zkir": "7892c145fb7806fa789ea04d558bf3975cade45ed01a34a2a4e6cb2cd031dc99",
+        "TypedOctetCast.inspect.witness.json": "f4b584509aa59fc9a2aa6500102d9567121f53e840a8ae15f5de2808cefc2c48",
+        "TypedOctetCast.inspect.witness.control.json": "c453050565f6ca8c664e01a13b2cb2a33328fc0d56ed52fbd9ef1eb246d1a63c"
+      },
+      "nativeChecker": "runtime/tests/typed_octet_cast.rs::typed_octet_projection_and_packing_match_compact",
+      "alteredBoundResultRejected": true
+    },
+    "rejection": {
+      "sourceRule": "packBytes accepts unsigned elements within UInt8",
+      "inputType": "UInt16",
+      "stage": "source elaboration before lowering",
+      "span": "tests/TypedOctetCastInvalid.lean:7:47",
+      "diagnostic": "packBytes element requires an unsigned type within UInt8",
+      "outputDirectoryAbsent": true
+    }
+  },
+  "controls": {
+    "compact": "tests/compact/readable-record-construction.mjs passed on Compact 0.36.1",
+    "lean": "lake env lean tests/ReadableRecordConstruction.lean passed",
+    "rust": "runtime/tests/readable_record_construction.rs::readable_record_construction_preserves_provider_order_and_field_order passed on fresh selected-profile artifacts"
+  },
+  "commands": [
+    "node tests/compact/typed-octet-cast.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "lake exe noctium compile tests/TypedOctetCastInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
+    "cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test typed_octet_cast --no-run",
+    "NOCTIUM_TYPED_OCTET_DIR=<fresh-directory> <reported-test-executable> --ignored --exact typed_octet_projection_and_packing_match_compact"
+  ]
+}
