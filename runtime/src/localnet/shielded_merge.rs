@@ -206,9 +206,10 @@ impl DevelopmentFunding<'_> {
     ) -> Result<BoundTransaction> {
         let policy = self.node.policy.clone();
         check(policy.genesis == DEVELOPMENT_GENESIS, Error::Policy)?;
+        let raw_nullifiers = target.operation() == "mergeRaw";
         check(
             inputs.len()
-                == if mint_amount.is_some() || target.operation() == "mergeRaw" {
+                == if mint_amount.is_some() || raw_nullifiers {
                     4
                 } else {
                     2
@@ -266,6 +267,10 @@ impl DevelopmentFunding<'_> {
         let (offer, second) = if let Some(coin) = finalized {
             let staged = stage_contract_owned_input(zswap, address, &coin, &mut rng)?;
             check(input_nullifier_a != staged.nullifier, Error::State)?;
+            if raw_nullifiers {
+                // The merge lowering adds both claims and masks duplicates in the final set.
+                check_raw_merge_nullifiers(&inputs, input_nullifier_a, staged.nullifier)?;
+            }
             let offer = Offer::new(vec![input_a, staged.input], vec![output], vec![])
                 .ok_or(Error::State)?;
             let second = BookedMergeInput {
@@ -517,6 +522,25 @@ mod tests {
             inputs.insert(name.into(), bytes_input(&nullifier.0.0));
         }
         inputs
+    }
+
+    #[test]
+    fn raw_merge_nullifiers_match_staged_input_order() {
+        let a = Nullifier(HashOutput([0x41; 32]));
+        let b = Nullifier(HashOutput([0x42; 32]));
+        let inputs = |first: Nullifier, second: Nullifier| {
+            BTreeMap::from([
+                ("nullifierA".into(), bytes_input(&first.0.0)),
+                ("nullifierB".into(), bytes_input(&second.0.0)),
+            ])
+        };
+        assert!(check_raw_merge_nullifiers(&inputs(a, b), a, b).is_ok());
+        for (first, second) in [(a, a), (b, b), (b, a)] {
+            assert!(matches!(
+                check_raw_merge_nullifiers(&inputs(first, second), a, b),
+                Err(Error::State)
+            ));
+        }
     }
 
     fn parameters_from_env(setting: &impl Fn(&str) -> Result<String>, name: &str) -> Result<ProofCache> {
@@ -1031,6 +1055,18 @@ mod tests {
             Ok(())
         })
     }
+}
+
+fn check_raw_merge_nullifiers(
+    inputs: &BTreeMap<String, Value>,
+    nullifier_a: Nullifier,
+    nullifier_b: Nullifier,
+) -> Result<()> {
+    check(
+        read_bytes32(inputs, "nullifierA")? == nullifier_a.0
+            && read_bytes32(inputs, "nullifierB")? == nullifier_b.0,
+        Error::State,
+    )
 }
 
 fn read_bytes32(inputs: &BTreeMap<String, Value>, name: &str) -> Result<HashOutput> {
