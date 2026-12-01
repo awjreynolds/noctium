@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "compact": {
+    "version": "0.36.1",
+    "sourceRevision": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+    "runtimeVersion": "0.21.0",
+    "source": "tests/compact/UnshieldedSendZero.compact",
+    "sourceSha256": "698acddbe8f647d8b1063fc03b62534c0dd412f2f6bb4647578da9212687ce32"
+  },
+  "native": {
+    "source": "tests/NativeUnshieldedSendZero.lean",
+    "sourceSha256": "f93d879de80465cb4a046f33cd9095d7b1b04b76234c9a79022f5606d697c69e",
+    "circuitSha256": "8cba91727e98b88c8737d3fa6b900d58edeb19f71efcb72098590f9c67f05f8c",
+    "impactPlanSha256": "9773b335a4faa43bfc786d9f196a44af0201605f50c8b8a7a0216ca2f2812151"
+  },
+  "context": {
+    "contractAddress": "0909090909090909090909090909090909090909090909090909090909090909",
+    "color": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "recipient": "0909090909090909090909090909090909090909090909090909090909090909",
+    "wallet": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "initialState": {
+    "tag": "array",
+    "content": []
+  },
+  "cases": [
+    {
+      "name": "active-zero",
+      "active": true,
+      "amount": "0",
+      "effects": {
+        "unshieldedInputs": [
+          [
+            {
+              "tag": "unshielded",
+              "raw": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+            },
+            "0"
+          ]
+        ],
+        "unshieldedOutputs": [
+          [
+            {
+              "tag": "unshielded",
+              "raw": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+            },
+            "0"
+          ]
+        ],
+        "claimedUnshieldedSpends": [
+          [
+            [
+              {
+                "tag": "unshielded",
+                "raw": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+              },
+              {
+                "tag": "contract",
+                "address": "0909090909090909090909090909090909090909090909090909090909090909"
+              }
+            ],
+            "0"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "inactive-zero",
+      "active": false,
+      "amount": "0",
+      "effects": {
+        "unshieldedInputs": [],
+        "unshieldedOutputs": [],
+        "claimedUnshieldedSpends": []
+      }
+    },
+    {
+      "name": "active-seven",
+      "active": true,
+      "amount": "7",
+      "effects": {
+        "unshieldedInputs": [
+          [
+            {
+              "tag": "unshielded",
+              "raw": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+            },
+            "7"
+          ]
+        ],
+        "unshieldedOutputs": [
+          [
+            {
+              "tag": "unshielded",
+              "raw": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+            },
+            "7"
+          ]
+        ],
+        "claimedUnshieldedSpends": [
+          [
+            [
+              {
+                "tag": "unshielded",
+                "raw": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+              },
+              {
+                "tag": "contract",
+                "address": "0909090909090909090909090909090909090909090909090909090909090909"
+              }
+            ],
+            "7"
+          ]
+        ]
+      }
+    }
+  ]
+}
