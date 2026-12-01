@@ -1,0 +1,50 @@
+{
+  "issue": 1779,
+  "baseRevision": "7355ee2d1ea4ada0ed8a085979c1861f92ef37f6",
+  "scope": "One leading positional Compact field with out-of-order named remainder, compared with an equivalent typed Noctium record initializer",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "6c756ee3b5e51ac414d3c0482817a45dcfa0537d63ba785f6e0957a444ec3c33",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "nativeProfile": "midnight-ledger-9-zkir-3.2.1",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/compact/PartiallyPositionalRecord.compact": "6b489763879eef29efab39b4f765b90564bd5b1b64a70a246e625293220079d6",
+    "tests/compact/PartiallyPositionalRecordDuplicate.compact": "5097d1370e7646ff6ff507834927700259c8653f7ef95853030a536f42420b4b",
+    "tests/PartiallyPositionalRecord.lean": "a577a09deebfa0166cafbc70f86669a80e9010b45651e661a6526a5fb02b3381"
+  },
+  "compactObservation": {
+    "callbackOrder": [["a", "8"], ["b", "9"], ["c", "10"]],
+    "declaredResult": {"a": "13", "b": true, "c": "17"},
+    "duplicateDiagnostic": "PartiallyPositionalRecordDuplicate.compact line 11 char 24: value of field a is already specified positionally at line 11 char 20",
+    "runnerOutputSha256": "4e715a5331f9c1ed601c3067bd2310b18a720e95fa009997ce790ad938ed4f11"
+  },
+  "noctiumObservation": {
+    "callbackOrder": ["observeA", "observeB", "observeC"],
+    "declaredResult": {"a": "13", "b": true, "c": "17"},
+    "duplicateDiagnostic": "duplicate record field 'a'",
+    "changedBoundC": "18 rejected by the original native relation"
+  },
+  "freshArtifactSha256": {
+    "PartiallyPositionalRecord.inspect.impact.json": "19b0a587f5ef914e559e62465f10c2cf946e7e27929b88efb4d5686747ba8e79",
+    "PartiallyPositionalRecord.inspect.zkir": "9d82ce04ef102e9e880281d8a9c81956b799eaa83345f3664da98dbe60b56e5a",
+    "PartiallyPositionalRecord.inspect.witness.json": "ffa999e41b37cee94f9fa340796616571974aae8a48aa601dd21402d1f466d9d",
+    "PartiallyPositionalRecord.inspect.witness.control.json": "8ef56adf2b4a2ea9a1c1ddb7fd804c92897464f5f72d3bdeec43d88254b07219",
+    "noctium.json": "157a18ae61414ba85ee962c16acdf578c0ac69935c663c567bb58d4341d877df"
+  },
+  "commands": [
+    "node tests/compact/partially-positional-record.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "lake env lean tests/PartiallyPositionalRecord.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/PartiallyPositionalRecord.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1779-artifacts",
+    "NOCTIUM_POSITIONAL_RECORD_DIR=$PWD/build/experiments/1779-artifacts cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test partially_positional_record -- --ignored",
+    "node tests/compact/readable-record-construction.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "lake env lean tests/ReadableRecordConstruction.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/ReadableRecordConstruction.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1779-control-artifacts",
+    "NOCTIUM_RECORD_CONSTRUCTION_DIR=$PWD/build/experiments/1779-control-artifacts cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test readable_record_construction readable_record_construction_preserves_provider_order_and_field_order -- --ignored"
+  ]
+}

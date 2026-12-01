@@ -1,0 +1,12 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+struct Reading {
+  a: Uint<8>;
+  b: Boolean;
+  c: Field;
+}
+
+export pure circuit duplicate(): Reading {
+  return Reading { 13, a: 14, c: 17 as Field, b: true };
+}

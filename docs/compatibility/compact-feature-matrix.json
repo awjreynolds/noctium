@@ -557,7 +557,7 @@
       "layer": "language",
       "surface": "Struct",
       "noctiumStatus": "subset",
-      "notes": "Readable circuits accept nominal record payloads, construct them in declaration order and preserve private origins through projections. A leading same-type spread evaluates once, followed by named overrides in declaration order. The pinned Compact 0.36.1 and native cases agree on the returned record and provider order, including an entirely overridden spread. Equality compares the canonical leaves of matching checked aggregate types. The nested Compact and native fixtures check equal records and nine changes across scalars, nested records, tuples, vectors, fixed bytes and enum fields. Different nominal types and implicit publication of a private comparison are rejected. Broader generic struct equivalence remains open. The nested curve Payload retains its nominal schema and ordered Native return fields through the finalized Ledger 9.1.0.1 call recorded in PR #531.",
+      "notes": "Readable circuits accept nominal record payloads, construct them in declaration order and preserve private origins through projections. A leading same-type spread evaluates once, followed by named overrides in declaration order. The pinned Compact 0.36.1 and native cases agree on the returned record and provider order, including an entirely overridden spread. A pinned Compact initializer with positional a and named c then b invokes callbacks in declared a,b,c order and returns 13,true,17. The equivalent Noctium typed record initializer accepts out-of-order named fields and binds the same result and callback order. Compact rejects a repeated positional a by name; Noctium rejects a duplicate named a. The native relation rejects a changed c output. Equality compares the canonical leaves of matching checked aggregate types. The nested Compact and native fixtures check equal records and nine changes across scalars, nested records, tuples, vectors, fixed bytes and enum fields. Different nominal types and implicit publication of a private comparison are rejected. Broader generic struct equivalence remains open. The nested curve Payload retains its nominal schema and ordered Native return fields through the finalized Ledger 9.1.0.1 call recorded in PR #531.",
       "source": [
         "reference"
       ],
@@ -576,6 +576,12 @@
         "tests/ReadableRecordConstruction.lean",
         "tests/compact/readable-record-construction.mjs",
         "runtime/tests/readable_record_construction.rs",
+        "tests/PartiallyPositionalRecord.lean",
+        "tests/compact/PartiallyPositionalRecord.compact",
+        "tests/compact/PartiallyPositionalRecordDuplicate.compact",
+        "tests/compact/partially-positional-record.mjs",
+        "runtime/tests/partially_positional_record.rs",
+        "docs/development/partially-positional-record-receipt.json",
         "tests/NestedAggregateEquality.lean",
         "tests/compact/nested-aggregate-equality.mjs",
         "runtime/tests/nested_aggregate_equality.rs",

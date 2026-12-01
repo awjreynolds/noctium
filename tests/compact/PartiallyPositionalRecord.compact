@@ -1,0 +1,20 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+struct Reading {
+  a: Uint<8>;
+  b: Boolean;
+  c: Field;
+}
+
+witness observeA(marker: Field): Uint<8>;
+witness observeB(marker: Field): Boolean;
+witness observeC(marker: Field): Field;
+
+export circuit inspect(seed: Field): Reading {
+  return disclose(Reading {
+    observeA(seed + 1),
+    c: observeC(seed + 3),
+    b: observeB(seed + 2),
+  });
+}
