@@ -162,6 +162,37 @@ NOCTIUM_STANDALONE_MERKLE_ROOT_PARAMETER_CACHE=/private/tmp/noctium-proof-params
   -- --ignored --exact --nocapture
 ```
 
+### Finalize reset after an append
+
+Compile the existing `tests/MerkleTree.lean` source with `--emit ledger` and
+the selected 3.2.1 target. Generate keys for all five exported operations
+with the pinned native ZKIR tool, read public ledger parameters with
+`node scripts/localnet/ledger-parameters.mjs`, and assemble the five public
+bundles using the recipe above. Set `NOCTIUM_ROOT_MERKLE_RESET_BUNDLES` to their
+parent directory. The receipt retains each trusted manifest digest and the
+source, plan, circuit, parameter and tool identities.
+
+```sh
+NOCTIUM_ROOT_MERKLE_RESET_NODE=http://127.0.0.1:19944 \
+NOCTIUM_ROOT_MERKLE_RESET_BUNDLES="$scratch/bundles" \
+NOCTIUM_ROOT_MERKLE_RESET_MANIFESTS="$(cat "$scratch/pins.json")" \
+NOCTIUM_ROOT_MERKLE_RESET_PARAMETER_CACHE=/private/tmp/noctium-proof-params \
+  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+  --no-default-features --features zkir-321,localnet --lib \
+  localnet::tests::ordinary_merkle_reset::populated_root_merkle_reset_finalizes_exact_empty_state \
+  -- --ignored --exact --nocapture
+```
+
+The pinned Compact oracle gives root `0` for the empty tree and
+`17029979906787068148615464077443109129720490673751283300379954364685288014954`
+after one Bytes32 leaf. On the isolated Ledger 9.1.0.1 node, deployment,
+append and reset finalized at heights 60285, 60288 and 60291 on the same
+contract. Reset returned fullness false and restored cursor `0`, root `0`
+and all 7,144 deployed state bytes exactly. The native checker rejected an
+altered bound result. A reset proof made from the old empty-state token
+failed with `noctium_client_InvalidTransaction` after the append, leaving
+the populated contract unchanged. [Funded reset receipt](ordinary-merkle-reset-localnet-receipt.json)
+
 ## Write an ordinary Merkle tree at an index
 
 A root Merkle tree accepts both a prehashed Bytes32 leaf and a Field leaf at a
