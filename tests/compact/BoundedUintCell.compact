@@ -1,0 +1,14 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger total: Uint<0..511>;
+
+export circuit storeSum(left: Uint<8>, right: Uint<8>): Uint<0..511> {
+  const sum = left + right;
+  total = disclose(sum);
+  return disclose(sum);
+}
+
+export circuit readSum(): Uint<0..511> {
+  return total;
+}
