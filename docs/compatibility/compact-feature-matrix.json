@@ -948,7 +948,7 @@
       "layer": "language",
       "surface": "if, short-circuit logic, return, sequencing",
       "noctiumStatus": "subset",
-      "notes": "Ordinary typed and readable witness circuits support lazy andThen, orElse and ite. The ZKIR 3.2.1 cases skip inactive UInt narrowing and enforce its bound on the active path. Readable if statements scope bindings to each arm, guard provider requests and assertions, and keep the following witness at one unconditional call site. Compact 0.36.1 and the native checker agree on both selected paths and stopping before the continuation when an active assertion fails. Full control-flow conformance remains open. The matched nested-record branch asserts before its witness effect. Each selected false assertion stops without a provider call and reports its own message; the opposite false assertion is skipped.",
+      "notes": "Ordinary typed and readable witness circuits support lazy andThen, orElse and ite. The ZKIR 3.2.1 cases skip inactive UInt narrowing and enforce its bound on the active path. Readable if statements scope bindings to each arm, guard provider requests and assertions, and keep the following witness at one unconditional call site. Compact 0.36.1 and the native checker agree on both selected paths and stopping before the continuation when an active assertion fails. Full control-flow conformance remains open. The matched nested-record branch asserts before its witness effect. Each selected false assertion stops without a provider call and reports its own message; the opposite false assertion is skipped. The paired typed-helper case returns 17 for early=true/amount=8 before the failing continuation, returns 7 for early=false/amount=7, and rejects early=false/amount=8. The native relation rejects an altered return binding.",
       "source": [
         "reference"
       ],
@@ -970,7 +970,14 @@
         "tests/SelectedRecordAssertion.lean",
         "tests/compact/SelectedRecordAssertion.compact",
         "tests/compact/selected-record-assertion.mjs",
-        "runtime/tests/selected_record_assertion.rs"
+        "runtime/tests/selected_record_assertion.rs",
+        "tests/HelperEarlyReturn.lean",
+        "tests/compact/HelperEarlyReturn.compact",
+        "tests/compact/helper-early-return.mjs",
+        "runtime/tests/helper_early_return.rs",
+        "runtime/tests/fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.zkir",
+        "runtime/tests/fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.impact.json",
+        "docs/compatibility/helper-early-return.md"
       ],
       "equivalence": "unverified",
       "nativeBranchUpdate": {
@@ -1130,7 +1137,7 @@
       "layer": "language",
       "surface": "Named circuits and circuit calls",
       "noctiumStatus": "subset",
-      "notes": "Parameters, arity, results, helper calls and recursive-call rejection. Readable witness circuits link independently declared Lean helper programs and invoke checked named helpers with scalar or aggregate arguments. Linking remaps overlapping declaration and nested-scope IDs deterministically, keeps source helper names and witness order, and rejects ambiguous overloads. The paired Compact and native fixture calls one aggregate helper from two entries, preserves argument witness order and rejects a wrong arity during elaboration. The native relation for three linked libraries returns 207 and 702 for swapped operands. The scoped generic helper fixture calls the same helper from two lexical blocks of one entry. Compact and native replay preserve callback argument order and both returned values, and reject a missing helper argument.",
+      "notes": "Parameters, arity, results, helper calls and recursive-call rejection. Readable witness circuits link independently declared Lean helper programs and invoke checked named helpers with scalar or aggregate arguments. Linking remaps overlapping declaration and nested-scope IDs deterministically, keeps source helper names and witness order, and rejects ambiguous overloads. The paired Compact and native fixture calls one aggregate helper from two entries, preserves argument witness order and rejects a wrong arity during elaboration. The native relation for three linked libraries returns 207 and 702 for swapped operands. The scoped generic helper fixture calls the same helper from two lexical blocks of one entry. Compact and native replay preserve callback argument order and both returned values, and reject a missing helper argument. A paired typed helper early-return case observes 17 or 7 on the selected paths and rejects a failing continuation; the native return binding rejects alteration.",
       "source": [
         "reference"
       ],
@@ -1152,7 +1159,14 @@
         "tests/compact/MutualHelperRecursion.compact",
         "tests/compact/mutual-helper-recursion.mjs",
         "tests/mutual-helper-recursion-diagnostics.json",
-        "docs/development/named-helpers.md"
+        "docs/development/named-helpers.md",
+        "tests/HelperEarlyReturn.lean",
+        "tests/compact/HelperEarlyReturn.compact",
+        "tests/compact/helper-early-return.mjs",
+        "runtime/tests/helper_early_return.rs",
+        "runtime/tests/fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.zkir",
+        "runtime/tests/fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.impact.json",
+        "docs/compatibility/helper-early-return.md"
       ],
       "conformanceContexts": ["mutual-helper-recursion"],
       "conformanceCases": [
