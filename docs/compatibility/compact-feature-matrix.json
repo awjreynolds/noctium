@@ -6420,7 +6420,7 @@
       "layer": "standard-library",
       "surface": "Curve25519Point",
       "noctiumStatus": "subset",
-      "notes": "Native Edwards subgroup points support checked coordinates, canonical compressed bytes, group operations, typed ledger storage and typed witness callbacks.",
+      "notes": "Native Edwards subgroup points support checked coordinates, canonical compressed bytes, group operations, typed ledger storage and typed witness callbacks. A fresh selected-profile relation returns the non-generator 2G coordinates and exact compressed bytes matching the pinned Compact 0.36.1 oracle. The native ABI rejects a noncanonical compressed point and altered public output. Compact supplies affine host coordinates, so raw compressed-byte admission is a distinct host boundary.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6439,7 +6439,11 @@
         "docs/development/curve25519.md",
         "runtime/tests/curve25519_codec.rs",
         "tests/Curve25519Witness.lean",
-        "runtime/tests/curve25519_witness.rs"
+        "runtime/tests/curve25519_witness.rs",
+        "tests/Curve25519NonGenerator.lean",
+        "tests/compact/Curve25519NonGenerator.compact",
+        "tests/compact/curve25519-non-generator.mjs",
+        "runtime/tests/curve25519_non_generator.rs"
       ],
       "equivalence": "unverified"
     },
@@ -6448,7 +6452,7 @@
       "layer": "standard-library",
       "surface": "Curve25519Base",
       "noctiumStatus": "subset",
-      "notes": "Native Curve25519 Base supports typed inputs and results, field operations, bytes and scalar ledger storage.",
+      "notes": "Native Curve25519 Base supports typed inputs and results, field operations, bytes and scalar ledger storage. The two typed Base outputs for non-generator 2G match the pinned Compact x and y values and all four canonical host atoms in the fresh native check.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6465,7 +6469,11 @@
         "tests/Curve25519.lean",
         "runtime/tests/curve25519.rs",
         "docs/development/curve25519.md",
-        "runtime/tests/curve25519_codec.rs"
+        "runtime/tests/curve25519_codec.rs",
+        "tests/Curve25519NonGenerator.lean",
+        "tests/compact/Curve25519NonGenerator.compact",
+        "tests/compact/curve25519-non-generator.mjs",
+        "runtime/tests/curve25519_non_generator.rs"
       ],
       "equivalence": "unverified"
     },
@@ -6474,7 +6482,7 @@
       "layer": "standard-library",
       "surface": "Curve25519Scalar",
       "noctiumStatus": "subset",
-      "notes": "Native Curve25519 Scalar supports its own field encoding, arithmetic, point multiplication, typed ledger storage and typed witness callbacks.",
+      "notes": "Native Curve25519 Scalar supports its own field encoding, arithmetic, point multiplication, typed ledger storage and typed witness callbacks. The canonical 2^200+1 scalar round-trips through a typed return with the same two host atoms as pinned Compact. The native ABI rejects a 31-byte scalar input.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6493,7 +6501,11 @@
         "docs/development/curve25519.md",
         "runtime/tests/curve25519_codec.rs",
         "tests/Curve25519Witness.lean",
-        "runtime/tests/curve25519_witness.rs"
+        "runtime/tests/curve25519_witness.rs",
+        "tests/Curve25519NonGenerator.lean",
+        "tests/compact/Curve25519NonGenerator.compact",
+        "tests/compact/curve25519-non-generator.mjs",
+        "runtime/tests/curve25519_non_generator.rs"
       ],
       "equivalence": "unverified"
     },
