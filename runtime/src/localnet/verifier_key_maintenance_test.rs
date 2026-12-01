@@ -403,7 +403,7 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
 }
 
 #[test]
-#[ignore = "finalizes a fresh two-operation authority rotation on the funded loopback node"]
+#[ignore = "finalizes two signed authority rotations on the funded loopback node"]
 fn finalizes_authority_rotation_with_verifier_map() -> anyhow::Result<()> {
     block_on(async {
         let endpoint = env::var("NOCTIUM_AUTHORITY_STATE_NODE")?;
@@ -557,18 +557,6 @@ fn finalizes_authority_rotation_with_verifier_map() -> anyhow::Result<()> {
             target
                 .prepare_authority_rotation(
                     &rotated_token,
-                    &successor,
-                    third.verifying_key(),
-                    ttl,
-                    &mut rng,
-                )
-                .is_ok(),
-            "current authority could not prepare a further rotation"
-        );
-        ensure!(
-            target
-                .prepare_authority_rotation(
-                    &rotated_token,
                     &signer,
                     third.verifying_key(),
                     ttl,
@@ -576,6 +564,168 @@ fn finalizes_authority_rotation_with_verifier_map() -> anyhow::Result<()> {
                 )
                 .is_err(),
             "retired signer was accepted"
+        );
+        let (second, second_binding) = target.prepare_authority_rotation(
+            &rotated_token,
+            &successor,
+            third.verifying_key(),
+            ttl,
+            &mut rng,
+        )?;
+        let Some(ContractAction::Maintain(second_update)) = second.actions.iter_deref().next()
+        else {
+            anyhow::bail!("missing second rotation update")
+        };
+        let mut stale_update = second_update.clone();
+        let second_signed_bytes = hex::encode(second_update.data_to_sign());
+        let second_signed_by = second_update
+            .signatures
+            .iter_deref()
+            .next()
+            .context("missing second authority signature")?;
+        ensure!(second_signed_by.0 == 0, "wrong second signing key index");
+        let Signature::Schnorr(second_signature) = &second_signed_by.1 else {
+            anyhow::bail!("expected a second Schnorr signature");
+        };
+        ensure!(
+            successor
+                .verifying_key()
+                .verify(&second_update.data_to_sign(), second_signature),
+            "bad second rotation signature"
+        );
+        let mut second_signature_bytes = Vec::new();
+        second_signature.serialize(&mut second_signature_bytes)?;
+        let second = crate::native_client::prove_maintenance(
+            &second,
+            &funded.node.sync()?.state.parameters,
+        )?;
+        let (second_bound, second_receipt) = funded.finalize(&second).await?;
+        let final_state: ContractState<Db> = native_decode(&second_receipt.contract_state)?;
+        ensure!(
+            second_receipt.event == ContractEvent::Maintain,
+            "second rotation did not finalize"
+        );
+        ensure!(
+            final_state.operations == installed.operations,
+            "second rotation changed verifier map"
+        );
+        ensure!(
+            final_state.data == installed.data && final_state.balance == installed.balance,
+            "second rotation changed contract data or balance"
+        );
+        ensure!(
+            final_state.maintenance_authority.counter == 3,
+            "wrong second rotated counter"
+        );
+        ensure!(
+            final_state.maintenance_authority.committee
+                == vec![
+                    onchain_runtime::state::ContractMaintenanceVerifyingKey::Schnorr(
+                        third.verifying_key()
+                    )
+                ],
+            "wrong final authority"
+        );
+        let final_token = second_binding.admit_committed_state(
+            &second_receipt.contract_state,
+            second_bound.expected_state(),
+            &second_receipt.finalized_hash,
+            false,
+        )?;
+        let fourth = base_crypto::schnorr::SigningKey::from_bytes(&[32; 32])
+            .map_err(|_| anyhow::anyhow!("invalid public signer D"))?;
+        for retired in [&signer, &successor] {
+            ensure!(
+                target
+                    .prepare_authority_rotation(
+                        &final_token,
+                        retired,
+                        fourth.verifying_key(),
+                        ttl,
+                        &mut rng,
+                    )
+                    .is_err(),
+                "retired signer prepared a third rotation"
+            );
+        }
+
+        let stale_snapshot = funded.node.sync()?;
+        let retired_transaction = one_intent(
+            &stale_snapshot.chain.network_id,
+            CONTRACT_SEGMENT,
+            second.clone(),
+        );
+        let mut strictness = WellFormedStrictness::default();
+        strictness.enforce_balancing = false;
+        ensure!(
+            retired_transaction
+                .well_formed(
+                    &stale_snapshot.state,
+                    strictness,
+                    stale_snapshot.block.tblock
+                )
+                .is_err(),
+            "old B transaction passed current C state admission"
+        );
+        stale_update.signatures = vec![ledger::structure::SignaturesValue(
+            0,
+            Signature::Schnorr(third.sign(&mut rng, &stale_update.data_to_sign())),
+        )]
+        .into();
+        let stale_draft = crate::assembly::NativeIntent::empty(
+            &mut rng,
+            base_crypto::time::Timestamp::from_secs(ttl),
+        )
+        .add_maintenance_update(stale_update);
+        let stale = crate::native_client::prove_maintenance(
+            &stale_draft,
+            &stale_snapshot.state.parameters,
+        )?;
+        let stale_transaction =
+            one_intent(&stale_snapshot.chain.network_id, CONTRACT_SEGMENT, stale);
+        let stale_verified = stale_transaction.well_formed(
+            &stale_snapshot.state,
+            strictness,
+            stale_snapshot.block.tblock,
+        )?;
+        let context = TransactionContext {
+            ref_state: stale_snapshot.state.clone(),
+            block_context: stale_snapshot.block.clone(),
+            whitelist: None,
+        };
+        let (stale_after, stale_result) = stale_snapshot.state.apply(&stale_verified, &context);
+        ensure!(
+            matches!(
+                &stale_result,
+                TransactionResult::PartialSuccess(segments, events)
+                    if events.is_empty()
+                        && matches!(
+                            segments.get(&CONTRACT_SEGMENT),
+                            Some(Err(TransactionInvalid::ReplayCounterMismatch(_)))
+                        )
+            ),
+            "wrong second stale counter result: {stale_result:?}"
+        );
+        let address = coin_structure::contract::ContractAddress(HashOutput(
+            hex::decode(target.contract_address())?
+                .try_into()
+                .map_err(|_| anyhow::anyhow!("wrong contract address size"))?,
+        ));
+        let stale_contract = stale_after
+            .contract
+            .get(&address)
+            .context("missing stale contract")?;
+        let current_contract = stale_snapshot
+            .state
+            .contract
+            .get(&address)
+            .context("missing current contract")?;
+        ensure!(
+            stale_contract.operations == current_contract.operations
+                && stale_contract.maintenance_authority == current_contract.maintenance_authority
+                && stale_contract.data == current_contract.data
+                && stale_contract.balance == current_contract.balance,
+            "stale counter mutated the contract"
         );
         println!(
             "{}",
@@ -589,7 +739,13 @@ fn finalizes_authority_rotation_with_verifier_map() -> anyhow::Result<()> {
                     "deployment": deployment,
                     "installed": installed_receipt,
                     "rotation": rotation_receipt,
-                    "retiredSignerRejectedBeforeSubmission": true
+                    "secondDataToSignHex": second_signed_bytes,
+                    "secondSignatureHex": hex::encode(second_signature_bytes),
+                    "secondRotation": second_receipt,
+                    "retiredSignerRejectedBeforeSubmission": true,
+                    "bothRetiredSignersRejectedBeforeSubmission": true,
+                    "retiredBTransactionRejectedAtAdmission": true,
+                    "secondStaleCounterRejectedWithoutMutation": true
                 }
             })
         );
