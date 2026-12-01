@@ -83,6 +83,17 @@ node tests/compact/standard-helper-events.mjs "$COMPACTC" "$COMPACT_RUNTIME"
 
 [Delivery fixture](../../tests/standard-helper-event-delivery.json) · [Replay check](../../scripts/check-standard-helper-event-delivery.py) · [Compact helper oracle](../../tests/compact/standard-helper-events.mjs)
 
+The pinned v4.4.101 development indexer also delivered a fresh `logHelperSpend` deployment and both calls on the current loopback chain. Deployment finalized at height 58611. The active call finalized at height 58614 with `Paused`, `ShieldedSpend` and `Unpaused`; the inactive call finalized at height 58617 with `Paused` and `Unpaused`. The consumer filters by the exact contract address, transaction hash and block height, then checks the returned block hash against node RPC. It compares each raw record, ordered type, version and nullifier with the fresh native receipt and the pinned Compact helper reference. Wrong address, transaction and block filters return no events. Changed typed and raw nullifier bytes, and a mismatched receipt block, fail the consumer check. This qualifies indexer delivery for the guarded helper on the pinned development stack.
+
+Run the consumer while the retained development chain is available:
+
+```sh
+node scripts/localnet/check-standard-helper-events-indexer.mjs \
+  tests/standard-helper-event-indexer-evidence.json
+```
+
+The [indexer evidence](../../tests/standard-helper-event-indexer-evidence.json) retains the five raw records, exact receipt identifiers, Compact and compiler source hashes, bundle manifest digests, and the pinned indexer image. The funded test `localnet::tests::standard_event_helper_finalizes_logs` produced the fresh receipt from three verified `StandardEvents.Token` bundles. The helper circuit and Impact plan hashes remained equal to the earlier archived receipt. If the development chain is reset, regenerate the bundles, rerun the funded test, and capture a new indexer fixture from its finalized receipts.
+
 | Localnet action | Block | Transaction ID |
 | --- | ---: | --- |
 | Deploy | 30934 | `8fb8b254d3a39fac4d5b09a07a980d9015a872ecc8a05d8faf17f15d2ab1c729` |

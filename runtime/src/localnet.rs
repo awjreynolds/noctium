@@ -1888,6 +1888,11 @@ mod tests {
     }
 
     #[cfg(feature = "zkir-321")]
+    mod caller_artifact {
+        include!("localnet/caller_artifact_test.rs");
+    }
+
+    #[cfg(feature = "zkir-321")]
     mod ir_maintenance {
         include!("localnet/ir_maintenance_test.rs");
     }
@@ -1898,13 +1903,18 @@ mod tests {
     }
 
     #[cfg(feature = "zkir-321")]
-    mod caller_artifact {
-        include!("localnet/caller_artifact_test.rs");
+    mod explicit_contract_collections {
+        include!("localnet/explicit_contract_collections_test.rs");
     }
 
     #[cfg(feature = "zkir-321")]
     mod shielded_mint_totals {
         include!("localnet/shielded_mint_totals_test.rs");
+    }
+
+    #[cfg(feature = "zkir-321")]
+    mod tagged_recipient_collision {
+        include!("localnet/tagged_recipient_collision_test.rs");
     }
 
     #[cfg(feature = "zkir-321")]
@@ -1915,6 +1925,11 @@ mod tests {
     #[cfg(feature = "zkir-321")]
     mod balance_transition {
         include!("localnet/balance_transition_test.rs");
+    }
+
+    #[cfg(feature = "zkir-321")]
+    mod tagged_accumulation {
+        include!("localnet/tagged_accumulation_test.rs");
     }
 
     #[cfg(feature = "zkir-321")]

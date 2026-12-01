@@ -1,8 +1,9 @@
 #![cfg(feature = "zkir-321")]
 
+use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
-use onchain_runtime::state::ChargedState;
+use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, env, fs::File, path::Path};
 
@@ -42,6 +43,60 @@ fn run(
     Ok(execution)
 }
 
+fn nested_inputs(parent: &[u8], member: &[u8]) -> BTreeMap<String, Json> {
+    BTreeMap::from([
+        ("emptyKey".into(), json!({"kind":"bytes","values":parent})),
+        ("shortKey".into(), json!({"kind":"bytes","values":member})),
+    ])
+}
+
+fn nested_snapshot(state: &ChargedState<Db>, plan: &Plan) -> Json {
+    let slot = plan
+        .state
+        .iter()
+        .position(|declaration| declaration.name == "nestedGroups")
+        .expect("nestedGroups declaration");
+    let StateValue::Array(slots) = state.get_ref() else {
+        panic!("expected root state array");
+    };
+    let StateValue::Map(groups) = slots.get(slot).expect("nestedGroups slot") else {
+        panic!("expected owner Map");
+    };
+    let parent_count = groups.size();
+    if parent_count == 0 {
+        return json!({"parentCount":0,"keys":[],"member167":false,"member168":false});
+    }
+    assert_eq!(
+        parent_count, 1,
+        "the Bytes0 Map has one possible parent key"
+    );
+    let parent: AlignedValue = [0u8; 0].into();
+    let selected = groups.get(&parent).expect("Bytes0 parent exists");
+    let StateValue::Map(members) = &*selected else {
+        panic!("expected nested Set-backed Map");
+    };
+    let keys: Vec<Vec<u8>> = (u8::MIN..=u8::MAX)
+        .filter_map(|byte| {
+            let key: AlignedValue = [byte].into();
+            members.get(&key).map(|value| {
+                assert!(matches!(&*value, StateValue::Null));
+                vec![byte]
+            })
+        })
+        .collect();
+    assert_eq!(
+        members.size(),
+        keys.len(),
+        "normalized scan must cover every Bytes1 key"
+    );
+    json!({
+        "parentCount":parent_count,
+        "member167":keys.contains(&vec![167]),
+        "member168":keys.contains(&vec![168]),
+        "keys":keys,
+    })
+}
+
 #[test]
 #[ignore = "requires Noctium artifacts generated from tests/FixedByteCollectionKeys.lean"]
 fn fixed_byte_collection_keys_roundtrip() -> anyhow::Result<()> {
@@ -66,6 +121,82 @@ fn fixed_byte_collection_keys_roundtrip() -> anyhow::Result<()> {
     let mut invalid = direct_inputs;
     invalid.insert("longKey".into(), json!({"kind":"bytes","values":[1]}));
     assert!(run(&direct, &direct_state, &invalid).is_err());
+
+    let compact: Json =
+        serde_json::from_reader(File::open(env::var("NOCTIUM_FIXED_BYTE_KEYS_COMPACT")?)?)?;
+    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
+    assert_eq!(compact["runtime"], "0.21.0");
+    let steps = compact["nestedSet"]["steps"]
+        .as_array()
+        .expect("pinned Compact lifecycle steps");
+    assert_eq!(steps.len(), 6);
+    let insert_nested = artifacts(directory, "FixedByteCollectionKeys", "insertNested")?;
+    let remove_nested = artifacts(directory, "FixedByteCollectionKeys", "removeNested")?;
+    let mut state = empty_state(&insert_nested.0)?;
+    assert_eq!(
+        nested_snapshot(&state, &insert_nested.0),
+        steps[0]["snapshot"]
+    );
+    assert_eq!(steps[0]["name"], "initial");
+    for (index, name, byte, operation) in [
+        (1, "firstInsert", 167, &insert_nested),
+        (2, "duplicateInsert", 167, &insert_nested),
+        (3, "siblingInsert", 168, &insert_nested),
+        (4, "selectedRemoval", 167, &remove_nested),
+        (5, "absentRemoval", 167, &remove_nested),
+    ] {
+        assert_eq!(steps[index]["name"], name);
+        let before = state.clone();
+        let execution = run(operation, &state, &nested_inputs(&[], &[byte]))?;
+        let returns = execution.returns_json();
+        let result = if index <= 3 {
+            json!([
+                returns["wasInitialized"],
+                returns["wasPresent"],
+                returns["isPresent"]
+            ])
+        } else {
+            json!([returns["wasPresent"], returns["isPresent"]])
+        };
+        assert_eq!(result, steps[index]["result"], "{name} result");
+        state = execution.after.state;
+        assert_eq!(
+            nested_snapshot(&state, &insert_nested.0),
+            steps[index]["snapshot"],
+            "{name} exact keys"
+        );
+        if name == "duplicateInsert" || name == "absentRemoval" {
+            assert_eq!(state, before, "{name} must preserve state");
+        }
+    }
+    assert_eq!(
+        compact["nestedSet"]["rejectedLengths"],
+        json!({"parent":1,"member":2})
+    );
+    for operation in [&insert_nested, &remove_nested] {
+        let before = state.clone();
+        for invalid in [nested_inputs(&[0], &[167]), nested_inputs(&[], &[167, 168])] {
+            assert!(
+                prepare(
+                    &operation.0,
+                    &invalid,
+                    &state,
+                    &ledger::structure::INITIAL_PARAMETERS,
+                    ContractAddress::default(),
+                )
+                .is_err(),
+                "wrong-width key must fail during preparation"
+            );
+        }
+        assert_eq!(
+            state, before,
+            "wrong-width inputs must reject before effects"
+        );
+        assert_eq!(
+            nested_snapshot(&state, &insert_nested.0),
+            steps[5]["snapshot"]
+        );
+    }
 
     for (suffix, key, value) in [
         ("Zero", &[][..], "9"),

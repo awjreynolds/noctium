@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "compilerRevision": "544c534a73b761abffea5146b01fa17f9afba47f",
+  "nativeToolRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+  "nativeToolSha256": "79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc",
+  "sourceSha256": "67b33326e01381353ea67c12f74233e4d10ec32f9b5c5a15bb1a09e8b91c98a2",
+  "compactCompiler": "0.36.1 (7fa3a117c)",
+  "compactRuntime": "0.21.0",
+  "distribute": {
+    "bundleManifestSha256": "cd00317d8165b53fc7d75cb5d118a0dcfbb26fe78f328b590503c247dc6ce41f",
+    "planSha256": "9a789c2491ca54831245d6b10386b6116843105a31a81454e7e5996b825754af",
+    "circuitSha256": "cd4778600310c20d6aa8df0cb61495031ae7c3b176e49073b085a35b8788b396",
+    "parameterSha256": "d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803",
+    "k": 13,
+    "rows": 4946
+  },
+  "accept": {
+    "bundleManifestSha256": "b54a5b8f842670de3c112ba86ccb02c146e5718bd0f6a2fa648b47c873fbd7df",
+    "planSha256": "030d7e741bf5d417074c3314e7474b603a25a8365ecedc618d488fe864fb7ae8",
+    "circuitSha256": "377c9a35a9f6d32e84a6f98d6dc2bfde8c563d542a3d1f6767d7e106605df785",
+    "parameterSha256": "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
+    "k": 8,
+    "rows": 183
+  },
+  "issuer": {
+    "address": "8d49ca13bc0e6c624ae1f52faa2987b038d8c742b4008aa9106ecb8f15737529",
+    "deploymentHeight": 58062,
+    "finalBalance": "0"
+  },
+  "otherA": {
+    "address": "a56ab477d8ed3a3589ee18294b0607c35dfda4847ee8ea7f47b31767bbc6220a",
+    "deploymentHeight": 58065,
+    "finalBalance": "5"
+  },
+  "otherB": {
+    "address": "cba0a1494d90e41f9d2ac21c86875904d12da5f4c0c7f6757df48cf9ecd33265",
+    "deploymentHeight": 58068,
+    "finalBalance": "2"
+  },
+  "transaction": {
+    "domain": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "color": "299eb814e2b71885bd3381ff50220ac3c4b037212f12433900110b3cb03bc2f1",
+    "mintedToIssuer": "10",
+    "selfContractClaim": "17",
+    "sameBytesUserClaim": "3",
+    "otherAClaim": "5",
+    "otherBClaim": "2",
+    "composedCalls": 3,
+    "height": 58071,
+    "finalizedHash": "0ae2cfaefa7f27254e6a4908e4b0b3fe6a8c19afac7199f5af0a959b52d9e7c7",
+    "transactionId": "c38fd7998baee4927d6885f477b5a10e68741cf5e5241eea704154d83bdacd52"
+  },
+  "userOutputConfirmed": true,
+  "swappedPublicRecipientTagRejected": true,
+  "skippedTransferAbsent": true
+}

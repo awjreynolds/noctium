@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "scope": "One synthetic funded Ledger 9 transaction, issuer mint and explicit other-contract Cell, Set and List writes paired with recipient receive claim",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "ledger": "9.1.0.1",
+  "zkir": "3.2.1",
+  "compactCompiler": "0.36.1 (7fa3a117c)",
+  "compactRuntime": "0.21.0",
+  "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "specVersion": 2001100,
+  "compilerRevision": "03dab98b9cc70abc4cdd37f55cbc3754fa59ba58",
+  "compilerRevisionScope": "Compiler code at this revision. New Lean and Rust fixtures are identified by SHA256.",
+  "artifacts": {
+    "source": {
+      "path": "tests/FundedExplicitContractCollections.lean",
+      "sha256": "228cbb8e65152e0d4a3efc0a2c60c097cfa6ca8ffa969816299cc7371c46e0b9"
+    },
+    "book": {
+      "manifestSha256": "559b4c19a817facab322d83adab052ab37e463c484d5421839664e587d3420e9",
+      "circuitSha256": "e8bcf29ed89a58c6f861993675917187ef78dbd26f2f09a2dbdd65d6e140185e",
+      "planSha256": "8ec0d89554be240a4d9babce683bc55976da8e52199e34867c9e105c7b800647",
+      "proverKeySha256": "04bd08fa0959abf53a721b4668f742ab380631d782085c8ffc296765c6f55525",
+      "verifierKeySha256": "3012c411b00675dcad8c2216de5429b1be9b5baea314694049ff3df833fc7c8a",
+      "k": 13,
+      "rows": 6864
+    },
+    "accept": {
+      "manifestSha256": "41289abac9d1d25d86bc06cbc2bf2f1e1860e69b64a31784304fae462ebeb58c",
+      "circuitSha256": "96fdcdfa265b1ad139ae389c0b8ed71bb294ca9a740ebd6f1a93d6693b491017",
+      "planSha256": "4f12b6d1e8d66cba23eb51c7d212af5e9d0bd394cfd48c1e11aa6201554f8e5f",
+      "proverKeySha256": "010e0cf81683cf86f27d5fbafbfa535ee782179704d991f4065c818250b70f0d",
+      "verifierKeySha256": "21f4bb8288e014e459a08d56751f850c57f388bb13ee63794e9c504266d5e97a",
+      "k": 13,
+      "rows": 6539
+    },
+    "ledgerParametersSha256": "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679",
+    "k13SrsSha256": "d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803",
+    "nativeZkirCliSha256": "79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc"
+  },
+  "test": {
+    "name": "localnet::tests::explicit_contract_collections::funded_other_contract_booking_matches_cell_set_and_list",
+    "sourcePath": "runtime/src/localnet/explicit_contract_collections_test.rs",
+    "sourceSha256": "564d16cf1326af37b3b3ba9d6b6434fa0701c92b33a475e5392b6fabcc7de857",
+    "binarySha256": "6b07c55dcd24bec907d2517f9e22c827e11bae0cb3d12a4360c1aefe239706e0",
+    "result": "passed",
+    "durationSeconds": 99.65
+  },
+  "contracts": {
+    "issuer": "83c4e69dac5644c21437187c534757179411ff4724eee5a84952623c78661743",
+    "recipient": "0204818ca04cf21e4d4302a89de8bfd2baea77fe5dfd6187b2304d732def8611",
+    "issuerDeployment": {
+      "finalizedHash": "c785c7de6a3b52620a2d91713c788397491f0f5c8c332d73fc1ea94e0d7ac003",
+      "height": 56706,
+      "transactionId": "bfc1186d1e2f668238a0c525bc100584971235452b4712e50a79ce51ec39c8ce"
+    },
+    "recipientDeployment": {
+      "finalizedHash": "42b9286ae785b0245868340d40f7c1ffe0820ca2e8efcb3d2699a347b0f46ae7",
+      "height": 56703,
+      "transactionId": "fada6c8dc3c90794f6c73a010a1d8e5645c5f5411e92e060ded3dd1a593ed6c9"
+    }
+  },
+  "call": {
+    "finalizedHash": "2eadfe0aeb5f20b8345e15889f58724f398a58b75f8f3cae67102558f888e934",
+    "finalizedHeight": 56709,
+    "height": 56709,
+    "issuerStateSha256": "61c8de436c503adba1602116f11a9b2ae741f34f1f39943555e86175cd9e6c50",
+    "recipientStateSha256": "3166ee0dba7ecc13469b84d1bcdcf4f626eee21af6a83a39199675f7212fcafa",
+    "transactionId": "62e3d1cac1dd30fc0bb5c3d9df86d396d7ce47e04bb659757dc1d1e7ad10d643"
+  },
+  "coin": {
+    "commitment": "a0992dc753ae70b1a126937348f09f23c54858cf5d45343a1366d3313e731c83",
+    "mtIndex": 45,
+    "recipient": "0204818ca04cf21e4d4302a89de8bfd2baea77fe5dfd6187b2304d732def8611",
+    "value": "5"
+  },
+  "checks": {
+    "issuerCellSetListExactRecord": true,
+    "recipientClaimedOutputInSameSegment": true,
+    "finalizedIssuerAndRecipientStatesMatchReceipt": true,
+    "finalizedZswapOutputMatchesCommitmentAndRecipient": true,
+    "absentBookingRejectedBeforeSubmission": true,
+    "wrongRecipientRejectedBeforeSubmission": true,
+    "rejectedBookingsPreservedIssuerState": true,
+    "nativeSetIdempotenceAndListOrder": true,
+    "pinnedCompactOracle": "passed"
+  },
+  "privateStateOmitted": true
+}
