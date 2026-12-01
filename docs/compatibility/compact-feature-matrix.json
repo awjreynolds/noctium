@@ -2115,7 +2115,7 @@
       "layer": "ledger-sdk",
       "surface": "Wallet, funding, proof, deployment and indexer integration",
       "noctiumStatus": "subset",
-      "notes": "Isolated localnet deployment/funding exists for claim. SDK replacement is outside language parity, portable adapters still need qualification.",
+      "notes": "An isolated K7 browser SDK call has matching node and indexer state bytes at its finalized receipt block. The prior block resolves to the deployment state, and an unrelated address has no state. SDK replacement is outside language parity, portable adapters still need qualification.",
       "source": [
         "matrix",
         "ledger"
@@ -2125,7 +2125,10 @@
         "HOST"
       ],
       "observedEvidence": [
-        "docs/development/native-localnet.md"
+        "docs/development/native-localnet.md",
+        "tests/indexer-sdk-state-fixture.json",
+        "docs/development/indexer-sdk-state-receipt.json",
+        "scripts/localnet/check-indexer-sdk-state.mjs"
       ],
       "equivalence": "unverified"
     },
