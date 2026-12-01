@@ -192,3 +192,120 @@ fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> 
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "requires fresh ShieldedMintRecipient artifacts and official K14 parameters"]
+fn staged_output_commitments_have_distinct_proved_recipient_arms() -> anyhow::Result<()> {
+    let directory = PathBuf::from(
+        std::env::var_os("NOCTIUM_SHIELDED_MINT_RECIPIENT_DIR")
+            .expect("NOCTIUM_SHIELDED_MINT_RECIPIENT_DIR"),
+    );
+    let plan: Plan = serde_json::from_reader(fs::File::open(
+        directory.join("ShieldedMintRecipient.mint.impact.json"),
+    )?)?;
+    let circuit = IrSource::load(fs::File::open(
+        directory.join("ShieldedMintRecipient.mint.zkir"),
+    )?)?;
+    assert_eq!(circuit.k(), 14);
+    let recipient_bytes: [u8; 32] =
+        hex::decode("e9f0723125a26b093e3acf6349d60d1e4571eb42aab1d1dd47e2aabfe93435cc")?
+            .try_into()
+            .expect("32-byte recipient");
+    let domain = HashOutput([3; 32]);
+    let nonce = Nonce(HashOutput([2; 32]));
+    let own = ContractAddress(HashOutput([9; 32]));
+    let coin = Info {
+        nonce,
+        type_: own.custom_shielded_token_type(domain),
+        value: 5,
+    };
+    let context = QueryContext::new(create_state(&plan, &BTreeMap::new())?, own);
+    let inputs = |value: u64, is_contract: bool| {
+        BTreeMap::from([
+            ("domain".into(), bytes(&domain.0)),
+            ("nonce".into(), bytes(&nonce.0.0)),
+            ("value".into(), json!(value.to_string())),
+            ("isContract".into(), json!(is_contract)),
+            ("recipient".into(), bytes(&recipient_bytes)),
+        ])
+    };
+    let params = &ledger::structure::INITIAL_PARAMETERS;
+    let wallet = prepare_with_context(&plan, &inputs(5, false), context.clone(), params)?;
+    let contract = prepare_with_context(&plan, &inputs(5, true), context.clone(), params)?;
+    let recipient = ContractAddress(HashOutput(recipient_bytes));
+    for (execution, commitment, expected) in [
+        (
+            &wallet,
+            coin.commitment(&Recipient::User(PublicKey(HashOutput(recipient_bytes)))),
+            "b9b64f29318245783de2a4540c1df9067a73d3b5d52cb5d88e4b2173ee4962f6",
+        ),
+        (
+            &contract,
+            coin.commitment(&Recipient::Contract(recipient)),
+            "be2bc4a70598d04f83480f2935c8968344b46977f685ebb19b3b4aa391f26c15",
+        ),
+    ] {
+        assert_eq!(hex::encode(commitment.0.0), expected);
+        assert_eq!(check(execution, &circuit)?, execution.activity_schedule);
+        assert_eq!(execution.after.effects.claimed_shielded_spends.size(), 1);
+        assert!(
+            execution
+                .after
+                .effects
+                .claimed_shielded_spends
+                .member(&commitment)
+        );
+    }
+    let parameter_bytes = fs::read(
+        std::env::var_os("NOCTIUM_SHIELDED_MINT_RECIPIENT_SRS")
+            .expect("NOCTIUM_SHIELDED_MINT_RECIPIENT_SRS"),
+    )?;
+    let parameters =
+        TrustedParameters::from_bytes(&parameter_bytes, 14, OFFICIAL_K14_SRS_SHA256)?;
+    let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
+    let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
+    let (proof, wallet_statement, activity) = block_on(circuit.prove(
+        OsRng,
+        &parameters,
+        prover_key,
+        &wallet.preimage,
+    ))?;
+    assert_eq!(activity, wallet.activity_schedule);
+    verifier_key.verify(
+        &verifier_parameters,
+        &proof,
+        wallet_statement.iter().copied(),
+    )?;
+    let (contract_prover_key, contract_verifier_key) = block_on(circuit.keygen(&parameters))?;
+    let (contract_proof, contract_statement, contract_activity) = block_on(circuit.prove(
+        OsRng,
+        &parameters,
+        contract_prover_key,
+        &contract.preimage,
+    ))?;
+    assert_eq!(contract_activity, contract.activity_schedule);
+    contract_verifier_key.verify(
+        &verifier_parameters,
+        &contract_proof,
+        contract_statement.iter().copied(),
+    )?;
+    assert_ne!(wallet_statement, contract_statement);
+    assert!(
+        verifier_key
+            .verify(
+                &verifier_parameters,
+                &proof,
+                contract_statement.iter().copied(),
+            )
+            .is_err()
+    );
+    for replacement in [
+        contract,
+        prepare_with_context(&plan, &inputs(6, false), context, params)?,
+    ] {
+        let mut forged = wallet.preimage.clone();
+        forged.public_transcript_inputs = replacement.preimage.public_transcript_inputs.clone();
+        assert!(forged.check(&circuit).is_err());
+    }
+    Ok(())
+}

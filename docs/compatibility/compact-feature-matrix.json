@@ -7299,8 +7299,8 @@
       "id": "C-STDLIB-CREATEZSWAPOUTPUT",
       "layer": "standard-library",
       "surface": "createZswapOutput",
-      "noctiumStatus": "related-subset",
-      "notes": "Native shielded send stages guaranteed contract outputs. The test checks the exact commitment, contract recipient and absence of wallet ciphertext. Evidence covers the contract-owned host staging route.",
+      "noctiumStatus": "subset",
+      "notes": "Pinned Compact runtime 0.21.0 stages a wallet and contract descriptor for one identical nonce, color, five-unit amount and recipient payload. It records both independently calculated commitments at index zero. Native Ledger 9 output construction matches both commitments: the wallet output carries ciphertext decryptable to the exact coin, and the contract output carries no wallet ciphertext. The emitted K14 mint relation proves the exact staged commitment for both recipient tags. Reusing the wallet proof with the contract statement fails verification; swapping the tag or changing the amount in its preimage fails circuit checking. Compact's createZswapOutput records a public descriptor and index before offer construction, so this comparison does not claim ciphertext equivalence at that Compact boundary or general multi-output settlement.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7314,6 +7314,9 @@
         "ABI"
       ],
       "observedEvidence": [
+        "tests/compact/zswap-output-staging.mjs",
+        "tests/ShieldedMintRecipient.lean",
+        "runtime/tests/native_shielded_mint_recipient.rs",
         "runtime/src/localnet/shielded_transfer.rs"
       ],
       "equivalence": "unverified"
