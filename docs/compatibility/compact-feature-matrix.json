@@ -1785,7 +1785,7 @@
       "layer": "language-ledger",
       "surface": "Nested ledger ADTs",
       "noctiumStatus": "subset",
-      "notes": "Depth-two ordinary and historic Merkle values under Bytes32 and Field map keys match Compact for setup, writes, reads and resets. Independent owner and bucket paths retain their exact state. Other nested value and path combinations require separate evidence. The paired two-parent Bytes32 OpaqueString List fixture initializes the owner Map and group Lists, compares push and pop, and preserves the sibling group with its exact string.",
+      "notes": "Depth-two ordinary and historic Merkle values under Bytes32 and Field map keys match Compact for setup, writes, reads and resets. Independent owner and bucket paths retain their exact state. Other nested value and path combinations require separate evidence. The paired two-parent Bytes32 OpaqueString List fixture initializes the owner Map and group Lists, compares push and pop, and preserves the sibling group with its exact string. A paired Bytes32 owner Map with Bool/UInt16 record keys matches enabled and inactive emptiness and size reads. The Compact and native replays each preserve exact state bytes and reject active reads through a missing owner.",
       "source": [
         "reference",
         "adt"
@@ -1795,6 +1795,10 @@
         "LEDGER"
       ],
       "observedEvidence": [
+        "tests/NestedRecordMapReadGuards.lean",
+        "tests/compact/NestedRecordMapReadGuards.compact",
+        "tests/compact/nested-record-map-read-guards.mjs",
+        "runtime/tests/nested_record_map_read_guards.rs",
         "tests/NestedOpaqueLists.lean",
         "tests/compact/nested-opaque-lists.mjs",
         "runtime/tests/nested_opaque_lists.rs",
@@ -3449,7 +3453,7 @@
       "layer": "language-ledger",
       "surface": "Map.isEmpty",
       "noctiumStatus": "subset",
-      "notes": "Binds native Boolean emptiness for a direct or nested Map path. The matched Set fixture also checks the empty and populated outer Native-keyed Map. Inactive queries bind false without accessing the path. Root record-key Maps with scalar or record values also match the pinned Compact observation and finalized empty, populated, and reset states on the funded development ledger. The root Field/Bool host replay derives emptiness from the canonical UInt64 size and matches Compact through empty, insertion, overwrite and last removal. It verifies the false value remains stored after overwrite and rejects a truncated tagged snapshot. Wider host paths remain unqualified.",
+      "notes": "Binds native Boolean emptiness for a direct or nested Map path. The matched Set fixture also checks the empty and populated outer Native-keyed Map. Inactive queries bind false without accessing the path. Root record-key Maps with scalar or record values also match the pinned Compact observation and finalized empty, populated, and reset states on the funded development ledger. The root Field/Bool host replay derives emptiness from the canonical UInt64 size and matches Compact through empty, insertion, overwrite and last removal. It verifies the false value remains stored after overwrite and rejects a truncated tagged snapshot. Wider host paths remain unqualified. The paired nested Bool/UInt16 record-key Map returns true for an enabled empty owner, false for a populated owner, and false for inactive reads including a missing owner. An active missing owner rejects and the checked reads preserve state.",
       "source": [
         "adt"
       ],
@@ -3459,6 +3463,10 @@
         "LEDGER"
       ],
       "observedEvidence": [
+        "tests/NestedRecordMapReadGuards.lean",
+        "tests/compact/NestedRecordMapReadGuards.compact",
+        "tests/compact/nested-record-map-read-guards.mjs",
+        "runtime/tests/nested_record_map_read_guards.rs",
         "tests/compact/MapIsEmptyParity.compact",
         "tests/compact/map-is-empty-parity.mjs",
         "runtime/tests/collection_reads.rs",
@@ -3746,7 +3754,7 @@
       "layer": "language-ledger",
       "surface": "Map.size",
       "noctiumStatus": "subset",
-      "notes": "The source size statement and native Map or Set size operation bind UInt64. Inactive queries bind zero. The existing checker fixture exercises the shared operation on Sets. Root record-key Maps with scalar or record values match the pinned Compact size observations. Development ledger calls finalized growth from zero to two, inactive preservation, and reset. The native C ABI reads the size of root and Map-nested Maps from pinned snapshots. The paired root Map case counts two Native vector keys after overwrite and one after removal.",
+      "notes": "The source size statement and native Map or Set size operation bind UInt64. Inactive queries bind zero. The existing checker fixture exercises the shared operation on Sets. Root record-key Maps with scalar or record values match the pinned Compact size observations. Development ledger calls finalized growth from zero to two, inactive preservation, and reset. The native C ABI reads the size of root and Map-nested Maps from pinned snapshots. The paired root Map case counts two Native vector keys after overwrite and one after removal. The paired nested Bool/UInt16 record-key Map returns 0 or 2 for enabled reads and 0 for inactive reads. Both profiles reject an active missing owner, and the native relation rejects a substituted bound count.",
       "source": [
         "adt"
       ],
@@ -3756,6 +3764,10 @@
         "LEDGER"
       ],
       "observedEvidence": [
+        "tests/NestedRecordMapReadGuards.lean",
+        "tests/compact/NestedRecordMapReadGuards.compact",
+        "tests/compact/nested-record-map-read-guards.mjs",
+        "runtime/tests/nested_record_map_read_guards.rs",
         "docs/development/composite-types.md#count-a-nested-scalar-map",
         "tests/VectorMapKeys.lean",
         "tests/compact/vector-map-keys.mjs",
