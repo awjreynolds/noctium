@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "checkedOn": "2026-12-01",
+  "scope": "Two fresh finalized logHelperSpend calls on the pinned loopback development chain, read through indexer v4.4.101.",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "network": {
+    "networkId": "undeployed",
+    "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+    "specVersion": 2001100,
+    "transactionVersion": 4
+  },
+  "nodeEndpoint": "http://127.0.0.1:19944",
+  "indexerEndpoint": "http://127.0.0.1:18088/api/v4/graphql",
+  "indexerImage": "midnightntwrk/indexer-standalone@sha256:119f35db548ba1c390845f215bb1e928e73038bef7c315825aee0461bd54499d",
+  "compiler": {
+    "revision": "db539ac23302259e8d74ecaf978a5d549d9cf1f2",
+    "source": "examples/StandardEvents.lean",
+    "sourceSha256": "1c49d8de7bffb1d439c0996f666ba4bcaafa56c60674655cf640f2b5c2705447"
+  },
+  "compact": {
+    "version": "0.36.1",
+    "sourceRevision": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+    "source": "tests/compact/StandardHelperEvents.compact",
+    "sourceSha256": "027efc34a08f95203fa08e6cd6e0165d5ca27052216851f96e896908b85510b7",
+    "runnerSha256": "5d336d85aefb12d9fb4385caf5784905b37524c684bc528fc59f434642c511ce",
+    "reference": "tests/standard-helper-event-localnet-evidence.json"
+  },
+  "artifacts": {
+    "circuitSha256": "882d353ba864bbb2e71542f16c200b170db682492c2c63303de8fbe8822ab3b1",
+    "impactPlanSha256": "758fe1b56a51c6735bf583c40d86070354dcdc706c48f4a16d5bcf89be9413f9",
+    "bundleManifestSha256ByOperation": {
+      "logSpend": "971a2b49372e83de4377cb989a85fe5b4b58dbcb32159681053e84e00d8ec1b3",
+      "logCatalog": "e0ff7b106f91161997d0a98bb7634d4f0bc9a72cc2521794f1a10d7dd9af02ed",
+      "logHelperSpend": "41d734ea8341949454f3b6b586ed1f744683fc82daedcc8a6e9028aa930beb0a"
+    },
+    "nativeToolchainSha256": "79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc"
+  },
+  "receipts": {
+    "contractAddress": "dc41f57ea329a0fd30141fbbd81b0692728510300a4dacc65faa79e28963ddbe",
+    "deployment": {
+      "height": 58611,
+      "transactionId": "c3d24eff25613df6685ccc8f6a84c4b9f20edc866c9385b9b8ffd29efc6e2a72"
+    },
+    "active": {
+      "height": 58614,
+      "blockHash": "0ea2d60c888980c58ee42ffa08114b8b3ce820172abc79c1b71add0f80808069",
+      "transactionId": "48327122a9d5683f61afc1f152221355370571d564b7d1a1abc0d630bdbc7185",
+      "events": [
+        {
+          "payloadLength": 0,
+          "payloadSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tag": 8,
+          "version": 1
+        },
+        {
+          "payloadLength": 32,
+          "payloadSha256": "ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9",
+          "tag": 0,
+          "version": 1
+        },
+        {
+          "payloadLength": 0,
+          "payloadSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tag": 9,
+          "version": 1
+        }
+      ]
+    },
+    "inactive": {
+      "height": 58617,
+      "blockHash": "119e1e460f37c8bdb92656390bcde4946ca8daf4e50456a8204e02d8e2a7f657",
+      "transactionId": "c207b3ce8d271c23f233fad1d86a88355200d5deb2c57f5f12263ab95ba1252c",
+      "events": [
+        {
+          "payloadLength": 0,
+          "payloadSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tag": 8,
+          "version": 1
+        },
+        {
+          "payloadLength": 0,
+          "payloadSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tag": 9,
+          "version": 1
+        }
+      ]
+    }
+  },
+  "expectedNullifier": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "indexerEvents": {
+    "active": [
+      {
+        "__typename": "PausedEvent",
+        "id": 245,
+        "raw": "6d69646e696768743a6576656e745b7631345d3a080008400004005d0148327122a9d5683f61afc1f152221355370571d564b7d1a1abc0d630bdbc71850000010003dc41f57ea329a0fd30141fbbd81b0692728510300a4dacc65faa79e28963ddbe386c6f6748656c7065725370656e64040801",
+        "version": 1,
+        "protocolVersion": 2001100,
+        "contractAddress": "dc41f57ea329a0fd30141fbbd81b0692728510300a4dacc65faa79e28963ddbe",
+        "transaction": {
+          "hash": "48327122a9d5683f61afc1f152221355370571d564b7d1a1abc0d630bdbc7185",
+          "block": {
+            "hash": "0ea2d60c888980c58ee42ffa08114b8b3ce820172abc79c1b71add0f80808069",
+            "height": 58614
+          }
+        }
+      },
+      {
+        "__typename": "ShieldedSpendEvent",
+        "id": 246,
+        "raw": "6d69646e696768743a6576656e745b7631345d3a08009060010102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20200104005d0148327122a9d5683f61afc1f152221355370571d564b7d1a1abc0d630bdbc71850000010003dc41f57ea329a0fd30141fbbd81b0692728510300a4dacc65faa79e28963ddbe386c6f6748656c7065725370656e64040001",
+        "version": 1,
+        "protocolVersion": 2001100,
+        "contractAddress": "dc41f57ea329a0fd30141fbbd81b0692728510300a4dacc65faa79e28963ddbe",
+        "nullifier": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+        "transaction": {
+          "hash": "48327122a9d5683f61afc1f152221355370571d564b7d1a1abc0d630bdbc7185",
+          "block": {
+            "hash": "0ea2d60c888980c58ee42ffa08114b8b3ce820172abc79c1b71add0f80808069",
+            "height": 58614
+          }
+        }
+      },
+      {
+        "__typename": "UnpausedEvent",
+        "id": 247,
+        "raw": "6d69646e696768743a6576656e745b7631345d3a080008400004005d0148327122a9d5683f61afc1f152221355370571d564b7d1a1abc0d630bdbc71850000010003dc41f57ea329a0fd30141fbbd81b0692728510300a4dacc65faa79e28963ddbe386c6f6748656c7065725370656e64040901",
+        "version": 1,
+        "protocolVersion": 2001100,
+        "contractAddress": "dc41f57ea329a0fd30141fbbd81b0692728510300a4dacc65faa79e28963ddbe",
+        "transaction": {
+          "hash": "48327122a9d5683f61afc1f152221355370571d564b7d1a1abc0d630bdbc7185",
+          "block": {
+            "hash": "0ea2d60c888980c58ee42ffa08114b8b3ce820172abc79c1b71add0f80808069",
+            "height": 58614
+          }
+        }
+      }
+    ],
+    "inactive": [
+      {
+        "__typename": "PausedEvent",
+        "id": 249,
+        "raw": "6d69646e696768743a6576656e745b7631345d3a080008400004005d01c207b3ce8d271c23f233fad1d86a88355200d5deb2c57f5f12263ab95ba1252c0000010003dc41f57ea329a0fd30141fbbd81b0692728510300a4dacc65faa79e28963ddbe386c6f6748656c7065725370656e64040801",
+        "version": 1,
+        "protocolVersion": 2001100,
+        "contractAddress": "dc41f57ea329a0fd30141fbbd81b0692728510300a4dacc65faa79e28963ddbe",
+        "transaction": {
+          "hash": "c207b3ce8d271c23f233fad1d86a88355200d5deb2c57f5f12263ab95ba1252c",
+          "block": {
+            "hash": "119e1e460f37c8bdb92656390bcde4946ca8daf4e50456a8204e02d8e2a7f657",
+            "height": 58617
+          }
+        }
+      },
+      {
+        "__typename": "UnpausedEvent",
+        "id": 250,
+        "raw": "6d69646e696768743a6576656e745b7631345d3a080008400004005d01c207b3ce8d271c23f233fad1d86a88355200d5deb2c57f5f12263ab95ba1252c0000010003dc41f57ea329a0fd30141fbbd81b0692728510300a4dacc65faa79e28963ddbe386c6f6748656c7065725370656e64040901",
+        "version": 1,
+        "protocolVersion": 2001100,
+        "contractAddress": "dc41f57ea329a0fd30141fbbd81b0692728510300a4dacc65faa79e28963ddbe",
+        "transaction": {
+          "hash": "c207b3ce8d271c23f233fad1d86a88355200d5deb2c57f5f12263ab95ba1252c",
+          "block": {
+            "hash": "119e1e460f37c8bdb92656390bcde4946ca8daf4e50456a8204e02d8e2a7f657",
+            "height": 58617
+          }
+        }
+      }
+    ]
+  },
+  "checks": {
+    "fundedTest": "localnet::tests::standard_event_helper_finalizes_logs",
+    "nativeFinalizedEventBytesChecked": true,
+    "indexerConsumer": "node scripts/localnet/check-standard-helper-events-indexer.mjs tests/standard-helper-event-indexer-evidence.json"
+  }
+}
