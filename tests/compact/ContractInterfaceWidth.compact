@@ -1,0 +1,25 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+contract NarrowWidth {
+  circuit update(amount: Uint<8>): Uint<8>;
+}
+
+contract WideWidth {
+  circuit update(amount: Uint<8>): Uint<8>;
+  circuit extra(): Uint<8>;
+}
+
+contract implements NarrowWidth;
+
+export circuit update(amount: Uint<8>): Uint<8> {
+  return amount;
+}
+
+export pure circuit extra(): Uint<8> {
+  return 7 as Uint<8>;
+}
+
+export circuit forward(target: NarrowWidth, amount: Uint<8>): Uint<8> {
+  return disclose(target).update(disclose(amount));
+}

@@ -1,9 +1,10 @@
 #![cfg(feature = "zkir-321")]
 
+use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Plan, check,
+    Execution, Plan, canonical_field, check,
     control::{InvocationTarget, Session, TypedResponse},
-    create_state,
+    create_state, field_value,
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
     proof::TrustedParameters,
@@ -181,6 +182,16 @@ fn check_path_root(
     control: &Json,
     payload: Json,
 ) -> anyhow::Result<Json> {
+    let (execution, _) = check_path_execution(directory, stem, control, payload)?;
+    Ok(execution.returns_json()["root"].clone())
+}
+
+fn check_path_execution(
+    directory: &Path,
+    stem: &str,
+    control: &Json,
+    payload: Json,
+) -> anyhow::Result<(Execution, IrSource)> {
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
@@ -203,7 +214,7 @@ fn check_path_root(
         coin_structure::contract::ContractAddress::default(),
     )?;
     assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
-    Ok(execution.returns_json()["root"].clone())
+    Ok((execution, relation))
 }
 
 #[test]
@@ -379,5 +390,74 @@ fn typed_merkle_path_hashes_the_canonical_leaf_and_matches_compact() -> anyhow::
     let mut wrong_leaf = payload;
     wrong_leaf["fields"][0]["value"]["id"] = json!("WrongLeaf");
     reject_provider_payload(&control, wrong_leaf);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires fresh FixedByteMerklePath outputs in NOCTIUM_FIXED_BYTE_MERKLE_PATH_DIR"]
+fn fixed_byte_merkle_path_matches_compact_in_both_directions() -> anyhow::Result<()> {
+    let directory = PathBuf::from(env::var("NOCTIUM_FIXED_BYTE_MERKLE_PATH_DIR")?);
+    let stem = "FixedByteMerklePath.root";
+    let control: Json = serde_json::from_reader(fs::File::open(
+        directory.join(format!("{stem}.witness.control.json")),
+    )?)?;
+    let leaf = [1u8, 128, 0, 255];
+    let payload = |first_goes_left: bool| {
+        json!({"kind":"struct", "id":"FixedByteMerklePath.Path", "fields":[
+            {"name":"leaf","value":{"kind":"bytes","values":leaf}},
+            {"name":"path","value":{"kind":"vector","items":[
+                path_entry("17", json!(first_goes_left)),
+                path_entry("29", json!(!first_goes_left))
+            ]}}
+        ]})
+    };
+    for (first_goes_left, root) in [
+        (
+            true,
+            "43460874762405577373840353518779454156723919775191638695719126197511748711014",
+        ),
+        (
+            false,
+            "5418827883819618659171818453698598583619545996716587883723013221124914701007",
+        ),
+    ] {
+        let (mut execution, relation) =
+            check_path_execution(&directory, stem, &control, payload(first_goes_left))?;
+        assert_eq!(execution.returns_json()["root"], digest(root));
+        let ordered_fields: Vec<_> = leaf
+            .into_iter()
+            .map(u64::from)
+            .chain([
+                17,
+                u64::from(first_goes_left),
+                29,
+                u64::from(!first_goes_left),
+            ])
+            .map(Fr::from)
+            .collect();
+        assert_eq!(execution.preimage.private_transcript, ordered_fields);
+        assert!(execution.preimage.inputs.is_empty());
+        let (commitment, randomness) = execution.preimage.communications_commitment.unwrap();
+        let commit_root = |root| {
+            onchain_runtime::communication_commitment(
+                AlignedValue::concat(std::iter::empty::<&AlignedValue>()),
+                field_value(root),
+                randomness,
+            )
+        };
+        let root = canonical_field(root)?;
+        assert_eq!(commitment, commit_root(root));
+        execution.preimage.communications_commitment =
+            Some((commit_root(root + Fr::from(1u64)), randomness));
+        assert!(execution.preimage.check(&relation).is_err());
+    }
+
+    let mut short_leaf = payload(true);
+    short_leaf["fields"][0]["value"]["values"] = json!([1, 128, 0]);
+    reject_provider_payload(&control, short_leaf);
+
+    let mut short_path = payload(true);
+    short_path["fields"][1]["value"]["items"] = json!([path_entry("17", json!(true))]);
+    reject_provider_payload(&control, short_path);
     Ok(())
 }

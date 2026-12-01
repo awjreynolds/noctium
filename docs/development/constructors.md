@@ -201,6 +201,16 @@ rejects an entrypoint write to the sealed record. The native checker also
 rejects an Impact plan that writes the sealed slot.
 [Lean fixture](../../tests/SealedRecordCell.lean) · [Compact comparison](../../tests/compact/sealed-record-cell.mjs) · [Native replay](../../runtime/tests/record_constructor.rs)
 
+The nested Bytes40 case initializes a sealed record Cell with 35 nonzero
+bytes followed by five zero bytes, a Native marker, and a UInt64 maximum.
+Compact 0.36.1 and the native checker read back the exact fields. The
+neighboring `touch` entrypoint writes 37 to an ordinary Cell while the sealed
+record's serialized bytes stay identical. Lean and Compact reject a direct
+write to the record, and the native runtime rejects a forged write plan. A
+funded Ledger 9.1.0.1 deployment and call finalized at heights 55627 and
+55630, preserving the sealed slot digest `381bfaa97dd0e3b73738dcc16e344e8d053bcbf10ee88d8ba4dde44eb82a6c8c`.
+[Lean fixture](../../tests/SealedNestedBytes40Cell.lean) · [Compact comparison](../../tests/compact/sealed-nested-bytes40-cell.mjs) · [Native replay](../../runtime/tests/sealed_nested_bytes40.rs) · [Funded test](../../runtime/tests/sealed_nested_bytes40_localnet.rs) · [Finalized receipt](sealed-nested-bytes40-localnet-receipt.json)
+
 ## Initialize a nested record Cell
 
 A root record Cell accepts a named struct one level deep with Native, Bool,
@@ -221,6 +231,16 @@ readback after a write and reset preserve the declared width. The paired case
 checks five trailing zero bytes and rejects a 39-byte input. The native check
 also rejects a changed packed write input.
 [Lean fixture](../../tests/NestedFixedBytesRecordCell.lean) · [Compact replay](../../tests/compact/nested-fixed-bytes-record-cell.mjs) · [Native replay](../../runtime/tests/record_constructor.rs)
+
+The same writable nested Cell finalized a deployment, write, read-only inspect,
+and reset on the isolated Ledger 9 development node. The typed 40-byte payload
+kept its five trailing zeros and the sibling marker and counter matched the
+checked native state after each call. Inspect preserved the exact written state
+bytes. Reset restored the deployment state bytes. The test rejected a 39-byte
+payload and a changed packed public input before submission. This fixture uses
+synthetic host inputs, the public contract preparation and call client path, and
+one dedicated contract. It does not exercise a witness-control sidecar or private
+state providers. [Funded test](../../runtime/tests/nested_fixed_bytes_cell_localnet.rs) · [Receipt](nested-fixed-bytes40-cell-localnet-receipt.json)
 
 ## Initialize an opaque string
 

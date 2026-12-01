@@ -1,0 +1,9 @@
+pragma language_version >= 0.28;
+
+module View {
+  import {selected as chosen} from SelectedCircuitSource;
+  export {chosen};
+}
+
+import View;
+export pure circuit run(value: Field): Field { return chosen(value); }

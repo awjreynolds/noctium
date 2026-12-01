@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const [compactc, runtimePath] = process.argv.slice(2);
+assert.ok(compactc && runtimePath,
+  'usage: node tests/compact/nested-merkle-append-capacity.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+
+const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
+assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/);
+const runtimeDirectory = resolve(runtimePath);
+const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
+assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
+assert.equal(runtimePackage.version, '0.21.0');
+
+const sources = dirname(fileURLToPath(import.meta.url));
+const experiments = resolve(sources, '../../build/experiments');
+mkdirSync(experiments, { recursive: true });
+const scratch = mkdtempSync(join(experiments, 'nested-merkle-append-capacity.'));
+
+try {
+  const generated = join(scratch, 'compact');
+  const source = join(sources, 'NestedMerkleAppendCapacity.compact');
+  execFileSync(compactc, ['--skip-zk', source, generated]);
+
+  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  mkdirSync(dirname(runtimeLink), { recursive: true });
+  symlinkSync(runtimeDirectory, runtimeLink, 'dir');
+
+  const {
+    CompactTypeBytes, CompactTypeField, ContractState, createCircuitContext,
+    createConstructorContext, dummyContractAddress, leafHash,
+  } = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
+  const { Contract, ledger } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
+  const contract = new Contract({});
+  const wallet = '00'.repeat(32);
+  const { currentContractState } = await contract.initialState(createConstructorContext(null, wallet));
+  const owner = new Uint8Array(32).fill(7);
+  const selected = [owner, 1n];
+  const neighbor = [owner, 2n];
+  const missingOwner = [new Uint8Array(32).fill(8), 1n];
+  const missingBucket = [owner, 3n];
+  const leaves = [1n, 256n, 257n, 65535n];
+  const neighborLeaf = 42n;
+  const bytes32 = new CompactTypeBytes(32);
+  const prehash = leaf => bytes32.fromValue(leafHash({
+    alignment: CompactTypeField.alignment(),
+    value: CompactTypeField.toValue(leaf),
+  }).value);
+  const invoke = async (state, entry, path, ...args) => contract.circuits[entry](createCircuitContext({
+    circuitId: entry, contractAddress: dummyContractAddress(), coinPublicKeyOrZswapState: wallet,
+    contractState: state, privateState: null,
+  }), ...path, ...args);
+  const nextState = ({ context }) => context.callContext.currentQueryContext.state;
+  const apply = async (...args) => nextState(await invoke(...args));
+  const stateBytes = data => {
+    const snapshot = new ContractState();
+    snapshot.data = data;
+    return snapshot.serialize();
+  };
+  const snapshot = async (state, path) => {
+    const tree = ledger(state).trees.lookup(path[0]).lookup(path[1]);
+    const point = await invoke(state, 'fullStatus', path);
+    assert.deepEqual(stateBytes(nextState(point)), stateBytes(state));
+    return { cursor: tree.firstFree().toString(), root: tree.root().field.toString(), full: point.result };
+  };
+
+  let state = await apply(currentContractState.data, 'setup', selected);
+  state = await apply(state, 'setup', neighbor);
+  state = await apply(state, 'appendField', neighbor, neighborLeaf);
+  const neighborBefore = await snapshot(state, neighbor);
+  assert.equal(neighborBefore.cursor, '1');
+  assert.equal(neighborBefore.full, false);
+  const snapshots = [await snapshot(state, selected)];
+  assert.deepEqual(snapshots[0], { cursor: '0', root: '0', full: false });
+
+  for (const missing of [missingOwner, missingBucket]) {
+    await assert.rejects(() => invoke(state, 'appendField', missing, leaves[0]));
+    await assert.rejects(() => invoke(state, 'appendHash', missing, prehash(leaves[0])));
+    await assert.rejects(() => invoke(state, 'fullStatus', missing));
+  }
+
+  const typed = await apply(state, 'appendField', selected, leaves[0]);
+  const prehashed = await apply(state, 'appendHash', selected, prehash(leaves[0]));
+  assert.deepEqual(stateBytes(typed), stateBytes(prehashed), 'canonical prehash matches the typed append');
+  state = typed;
+  snapshots.push(await snapshot(state, selected));
+  for (const leaf of leaves.slice(1)) {
+    state = await apply(state, 'appendHash', selected, prehash(leaf));
+    snapshots.push(await snapshot(state, selected));
+    assert.deepEqual(await snapshot(state, neighbor), neighborBefore);
+  }
+  assert.deepEqual(snapshots.map(({ cursor, full }) => [cursor, full]),
+    [['0', false], ['1', false], ['2', false], ['3', false], ['4', true]]);
+  assert.equal(new Set(snapshots.map(({ root }) => root)).size, 5);
+  await assert.rejects(() => invoke(state, 'appendField', selected, 65536n), /exceeded structure bounds/);
+  await assert.rejects(() => invoke(state, 'appendHash', selected, prehash(65536n)), /exceeded structure bounds/);
+  assert.deepEqual(await snapshot(state, selected), snapshots[4]);
+  assert.deepEqual(await snapshot(state, neighbor), neighborBefore);
+
+  console.log(JSON.stringify({
+    compact: compilerVersion,
+    runtime: runtimePackage.version,
+    leaves: leaves.map(String),
+    leafHashes: leaves.map(leaf => Buffer.from(prehash(leaf)).toString('hex')),
+    snapshots,
+    neighbor: { leaf: String(neighborLeaf), ...neighborBefore },
+    typedAndPrehashedStatesEqual: true,
+    missingOwnerRejected: true,
+    missingBucketRejected: true,
+    capacityRejected: true,
+  }));
+} finally {
+  rmSync(scratch, { recursive: true, force: true });
+}
