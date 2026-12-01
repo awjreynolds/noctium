@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "issue": 1783,
+  "qualification": "Some(generator), Some(identity) and None for one P-256 Maybe return on pinned Compact and native profiles",
+  "compilerRevision": "7355ee2d1ea4ada0ed8a085979c1861f92ef37f6",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "rust": "1.100.0"
+  },
+  "sourceSha256": {
+    "lean": "642039abd4282591a153f28889f1b740da1380ef7f5b8bdda18093e6b0777e9b",
+    "compact": "039230d5bacbdb28605119a92a32e47bcd656539aa340d2320596ddf5b8c7c2d",
+    "compactOracle": "1ee9ef68a005f29a028b7ea4a119b21bf744cbc019a99da08d8d2acaa5171f5a",
+    "pinnedControl": "307929182ea8f7d209ee1828f36344d74d36ffbfc00da85514594313ec0e0bb0",
+    "nativeTest": "f073127535a533ea3c78e6588ef45ac510d22076dc202c26e1606aae55f3950f"
+  },
+  "compilerModulesSha256": {
+    "Cli": "5f9129968ad4ab95bf1d634a6e581b8cee31c7f7446fed5e516cac68f2de208d",
+    "Compiler": "89573da5e12ff731738b90b8cdeffcf3f54aeaba71ae9c84b98643fe93a70c4a",
+    "Frontend": "b092e49355fd0ea3f92807fb0ce1dc5737d5054ce4783f5b15d9c1879b6cc13d"
+  },
+  "compactOracleOutputSha256": "e5fe927e774ee7135dd1416753d38ba24e63965a7b7b230b0ccbd586e4c9e6ed",
+  "artifactSha256": {
+    "plan": "19ee5f1188f6b57b8d029467dba5691f49f98afc63909ded6c02aaffd2e0173d",
+    "circuit": "7b9b84f569a55f29dc9d854d9484d379fd0728fadbd0e1f786a16197df82b47c",
+    "witnessControl": "ea8a8407da052daaea22ce82ea007e10c5bcea48d42c5feb09059bec0bc04be2",
+    "metadata": "6ad80013c1826a45421050c3b0947181ddd2af1fe6975cdb15c14d59f440b04a"
+  },
+  "generator": {
+    "compressed": "036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+    "x": "48439561293906451759052585252797914202762949526041747995844080717082404635286",
+    "y": "36134250956749795798585127919587881956611106672985015071877198253568414405109"
+  },
+  "identity": {
+    "x": "0",
+    "y": "0",
+    "identity": true
+  },
+  "someGenerator": {
+    "is_some": true,
+    "value": {
+      "x": "48439561293906451759052585252797914202762949526041747995844080717082404635286",
+      "y": "36134250956749795798585127919587881956611106672985015071877198253568414405109",
+      "identity": false
+    }
+  },
+  "someIdentity": {
+    "is_some": true,
+    "value": {
+      "x": "0",
+      "y": "0",
+      "identity": true
+    }
+  },
+  "noneIdentity": {
+    "is_some": false,
+    "value": {
+      "x": "0",
+      "y": "0",
+      "identity": true
+    }
+  },
+  "nativeIdentityEncoding": {
+    "kind": "foreign",
+    "type": "Secp256r1Point",
+    "bytes": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "otherCurveRejected": true,
+  "invalidPointRejected": true,
+  "alteredTagRejected": true,
+  "alteredResultRejected": true,
+  "limits": "One standalone P-256 Maybe return fixture. Nested Maybe inputs and P-256 signatures have separate tickets."
+}

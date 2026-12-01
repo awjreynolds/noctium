@@ -262,6 +262,35 @@ NOCTIUM_NESTED_MAYBE_BYTES4_COMPACT="$scratch/compact.json" \
   nested_maybe_bytes4_matches_compact_and_binds_the_result -- --ignored --exact
 ```
 
+## P-256 Maybe identity tags
+
+`Some(generator)`, `Some(identity)`, and `None` share one
+`Maybe<Secp256r1Point>` layout. The last two carry the same canonical
+identity point, `x = 0`, `y = 0`, `identity = true`. Their tags differ:
+Some(identity) is true and None is false. The pinned Compact 0.36.1 / Runtime
+0.21.0 oracle and the Ledger 9.1.0.1 / ZKIR 3.2.1 native relation agree on
+the generator encoding and all three returns. The native host rejects a
+Secp256k1 point or invalid P-256 encoding at admission. The checker rejects
+an altered tag or generator payload lane.
+[Scoped receipt](p256-maybe-identity-receipt.json)
+
+```sh
+set -eu
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/p256-maybe.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+node tests/compact/maybe-bytes-curves.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210"
+node tests/compact/p256-maybe-identity.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" > "$scratch/oracle.json"
+lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
+lake env lean --run NoctiumMain.lean compile tests/P256MaybeIdentity.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --output "$scratch/native"
+NOCTIUM_P256_MAYBE_DIR="$scratch/native" NOCTIUM_P256_MAYBE_ORACLE="$scratch/oracle.json" \
+  cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+    --no-default-features --features zkir-321 --test p256_maybe_identity \
+    some_identity_and_none_keep_distinct_bound_tags -- --ignored --exact
+```
+
 ## Pass a qualified shielded coin
 
 Use `Noctium.Midnight.QualifiedShieldedCoinInfo.codec` with a `Payload`
