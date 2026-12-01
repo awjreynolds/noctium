@@ -4656,7 +4656,7 @@
       "layer": "language-ledger",
       "surface": "MerkleTree.checkRoot",
       "noctiumStatus": "equivalent",
-      "notes": "Ordinary root-only checks compare a Field against the current Merkle root. At depth two, Compact 0.36.1 and Noctium agree on current and stale roots and inactive guards for empty and populated trees, and on a root written by an earlier effect in the same call. The native checker rejects a changed Boolean result. Funded standalone evidence on Ledger 9.1.0.1 with ZKIR 3.2.1 covers the active current-root call on an empty tree. It returned true and preserved the exact contract state bytes. Depths 3 through 32 share the ordinary read lowering and remain outside the matched replay. Nested ledger layouts and derived path functions have separate rows.",
+      "notes": "Ordinary root-only checks compare a Field against the current Merkle root. At depth two, Compact 0.36.1 and Noctium agree on current and stale roots and inactive guards for empty and populated trees, and on a root written by an earlier effect in the same call. The native checker rejects a changed Boolean result. Funded standalone evidence on Ledger 9.1.0.1 with ZKIR 3.2.1 covers the active current-root call on an empty tree. It returned true and preserved the exact contract state bytes. A paired depth-32 sparse capacity case agrees on current and stale root checks, preserves state and rejects a substituted native result. Depths 3 through 31 remain outside matched replay. Nested ledger layouts and derived path functions have separate rows.",
       "source": [
         "adt"
       ],
@@ -4673,7 +4673,12 @@
         "runtime/tests/ordinary_merkle.rs",
         "tests/compact/ordinary-merkle.mjs",
         "docs/development/ordinary-merkle-root-check-localnet-receipt.json",
-        "docs/development/standalone-ordinary-merkle-root-localnet-receipt.json"
+        "docs/development/standalone-ordinary-merkle-root-localnet-receipt.json",
+        "tests/MerkleCapacity32.lean",
+        "tests/compact/MerkleCapacity32.compact",
+        "tests/compact/merkle-capacity-32.mjs",
+        "runtime/tests/merkle_capacity_32.rs",
+        "docs/development/direct-impact.md"
       ],
       "equivalence": "verified"
     },
@@ -4746,7 +4751,7 @@
       "layer": "language-ledger",
       "surface": "MerkleTree.insertHashIndex",
       "noctiumStatus": "subset",
-      "notes": "Ordinary root writes accept a prehashed Bytes32 leaf and a disclosed UInt64 index. Depth-two native roots and cursors match Compact for sparse writes and replacement. A selected tree below a Bytes32 owner now matches sparse index 3, exact root and cursor 4 while the adjacent tree stays fixed. The active operation rejects an out-of-range index.",
+      "notes": "Ordinary root writes accept a prehashed Bytes32 leaf and a disclosed UInt64 index. Depth-two native roots and cursors match Compact for sparse writes and replacement. A selected tree below a Bytes32 owner matches sparse index 3, exact root and cursor 4 while the adjacent tree stays fixed. At depth 32, a single nonzero prehash at index 2^32-1 matches the pinned Compact root and cursor 2^32 without materializing intervening leaves. Both reject index 2^32 before changing state. The depth-32 comparison has SEM and native ZK evidence; funded ledger execution remains open.",
       "source": [
         "adt"
       ],
@@ -4762,7 +4767,12 @@
         "tests/OrdinaryIndexedReset.lean",
         "tests/compact/OrdinaryIndexedReset.compact",
         "tests/compact/ordinary-indexed-reset.mjs",
-        "runtime/tests/ordinary_indexed_reset.rs"
+        "runtime/tests/ordinary_indexed_reset.rs",
+        "tests/MerkleCapacity32.lean",
+        "tests/compact/MerkleCapacity32.compact",
+        "tests/compact/merkle-capacity-32.mjs",
+        "runtime/tests/merkle_capacity_32.rs",
+        "docs/development/direct-impact.md"
       ],
       "equivalence": "unverified"
     },
@@ -4847,7 +4857,7 @@
       "layer": "language-ledger",
       "surface": "MerkleTree.isFull",
       "noctiumStatus": "subset",
-      "notes": "Root fullness reads match the pinned Compact fixture before and after append. A standalone fullness read of the depth-two ordinary tree under a Bytes32 owner and a Field bucket returns false at cursors zero through three and true at four in both systems. The native relation rejects a changed full flag.",
+      "notes": "Root fullness reads match the pinned Compact fixture before and after append. A standalone fullness read of the depth-two ordinary tree under a Bytes32 owner and a Field bucket returns false at cursors zero through three and true at four in both systems. The native relation rejects a changed full flag. At depth 32, pinned Compact and native replay agree on false at cursor zero and true after one sparse write advances the cursor to 2^32. Funded depth-32 ledger execution remains open.",
       "source": [
         "adt"
       ],
@@ -4864,7 +4874,12 @@
         "tests/MerkleTree.lean",
         "runtime/tests/ordinary_merkle.rs",
         "tests/compact/ordinary-merkle.mjs",
-        "docs/development/ordinary-merkle-localnet-receipt.json"
+        "docs/development/ordinary-merkle-localnet-receipt.json",
+        "tests/MerkleCapacity32.lean",
+        "tests/compact/MerkleCapacity32.compact",
+        "tests/compact/merkle-capacity-32.mjs",
+        "runtime/tests/merkle_capacity_32.rs",
+        "docs/development/direct-impact.md"
       ],
       "equivalence": "unverified"
     },

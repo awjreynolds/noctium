@@ -242,6 +242,54 @@ at height 8 on Ledger 9 localnet. It matched the predicted state bytes for both
 receipts. The indexed Field relation used k=13 and 2176 rows.
 [Localnet receipt](indexed-ordinary-merkle-localnet-receipt.json)
 
+### Sparse write at depth 32
+
+`tests/MerkleCapacity32.lean` and `tests/compact/MerkleCapacity32.compact`
+declare one root `MerkleTree<32, Field>`. The paired runners insert a nonzero
+prehash of 32 bytes of `07` at index `4294967295` without constructing the
+intervening leaves. They check the resulting root, cursor `4294967296`,
+fullness, current and stale root comparisons, and rejection of index
+`4294967296` before a state change. The source index stays UInt64 in both
+fixtures. The native test changes a root-check transcript result and requires
+the checker to reject it.
+
+The pinned Compact 0.36.1 / Runtime 0.21.0 oracle gives root
+`19077718745605806572905452015122295515188945295115612528740143227908455995381`.
+Its SHA-256 over `state.toString()` is
+`e85e03a9af71af26ba99e1c845eabdb0ccfff3305041219c569f6bf288717443`
+before insertion and
+`3b6fcef2c1986b50aad5d0103a7516aaafad2536aee9d9f4e9f67c3463a67871`
+after insertion. The native test hashes tagged contract state bytes
+separately. Its empty-state SHA-256 is
+`380cafa47ee97b698b938da646b308ec4a66ed820e09f8c22e6f7450393206c5`,
+and its full-state SHA-256 is
+`b4b475f3dfbf623cc23b5440195beda64fa798323c7eb8438634fe69e55a0c4b`.
+The Compact source compiler, selected Noctium emission and native VM checker
+admitted this sparse depth-32 case without a pinned capacity limit.
+
+Run the IndexedMerkle baseline above, then compile and replay the fresh
+depth-32 fixture with the selected Ledger 9.1.0.1 / ZKIR 3.2.1 profile:
+
+```sh
+lake build noctium Noctium:shared
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/merkle-capacity-32.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+.lake/build/bin/noctium compile tests/MerkleCapacity32.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --output "$scratch/native"
+NOCTIUM_MERKLE_CAPACITY_32_ARTIFACTS="$scratch/native" \
+  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+    --no-default-features --features zkir-321 --test merkle_capacity_32 \
+    sparse_last_index_matches_compact_and_rejects_capacity_index -- --ignored --exact
+
+"$COMPACTC_0361" --skip-zk tests/compact/MerkleCapacity32.compact "$scratch/compact"
+mkdir -p "$scratch/node_modules/@midnight-ntwrk"
+ln -s "$COMPACT_RUNTIME_0210" "$scratch/node_modules/@midnight-ntwrk/compact-runtime"
+cp tests/compact/merkle-capacity-32.mjs "$scratch/merkle-capacity-32.mjs"
+node "$scratch/merkle-capacity-32.mjs"
+```
+
 ## Retain and clear Merkle root history
 
 Declare `historicMerkleTree claims : 2` in a contract to retain historical
