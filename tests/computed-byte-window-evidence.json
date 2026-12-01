@@ -1,0 +1,74 @@
+{
+  "issue": 1776,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "lean": "Lean (version 4.35.0, arm64-apple-darwin24.6.0, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+  "compact": {
+    "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "runtime": "0.21.0",
+    "sources": {
+      "ComputedByteWindow": "f3c169714dbd6c0cc92c963c05ac5902ea1677e37dcf57aff63e29b19ca46dac",
+      "ComputedByteWindowInvalid": "b7a51b1af97b4c2f9d863a1f7b437768b7aa3091fdd23e4561f922fef17bb3b1"
+    },
+    "accepted": {
+      "first": [
+        128,
+        255
+      ],
+      "longer": [
+        12,
+        128,
+        255
+      ]
+    },
+    "rejected": {
+      "computedStart": 4,
+      "length": 2,
+      "diagnostic": "Exception: ComputedByteWindowInvalid.compact line 5 char 10:\n  invalid slice index 4 and length 2 for a Bytes value of length 5",
+      "outputDirectoryAbsent": true
+    }
+  },
+  "noctium": {
+    "sourceSha256": {
+      "ComputedByteWindow.lean": "fa0a0161f88af666185142dd39de0a65310c83c0bd15eb994481e25359519523",
+      "ComputedByteWindowInvalid.lean": "e2a348833a6c581c74a2915ec4e758c660e6b9a4c56286cd0732621fd0de6bed"
+    },
+    "control": {
+      "first": [
+        128,
+        255
+      ],
+      "longer": [
+        12,
+        128,
+        255
+      ],
+      "sourceCheck": "lake env lean tests/ComputedByteWindow.lean",
+      "selectedProfileCompile": "lake exe noctium compile tests/ComputedByteWindow.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output <fresh-directory>",
+      "emittedNativeEntrypoints": 2,
+      "artifactSha256": {
+        "ComputedByteWindow.first.impact.json": "5836f3e7e4ad15bf7a56afd100b47433b10be7995fa93a92794d32e7dd9cf14b",
+        "ComputedByteWindow.first.zkir": "498191f0e778d4dcd00561b70e68914b68d2a1ed78d000a83341b4dbffc1a6e6",
+        "ComputedByteWindow.longer.impact.json": "17c34f74bb69e966586fab30d5935731d69b1c74026f56d2e9b7d78f3e4e9d3d",
+        "ComputedByteWindow.longer.zkir": "1708ffdaacbb8805aa60bba2e26ee3e6b512a80920db5928fc8e28b822ae6da2"
+      },
+      "nativeChecker": "runtime/tests/computed_byte_window.rs::computed_byte_windows_match_compact_and_bind_results",
+      "alteredReturnRejected": true
+    },
+    "rejection": {
+      "specialization": "window<3,2>",
+      "computedStart": 4,
+      "length": 2,
+      "stage": "source elaboration before lowering",
+      "span": "tests/ComputedByteWindowInvalid.lean:19:0",
+      "diagnostic": "byte slice bounds must satisfy 0 \u2264 start \u2264 end \u2264 5",
+      "outputDirectoryAbsent": true
+    }
+  },
+  "commands": [
+    "node tests/compact/computed-byte-window.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "lake env lean tests/ComputedByteWindow.lean",
+    "lake exe noctium compile tests/ComputedByteWindowInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output <fresh-directory>",
+    "cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test computed_byte_window --no-run",
+    "NOCTIUM_COMPUTED_BYTE_WINDOW_DIR=<fresh-directory> <reported-test-executable> --ignored --exact computed_byte_windows_match_compact_and_bind_results"
+  ]
+}

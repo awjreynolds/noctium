@@ -1,0 +1,14 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+circuit window<#START, #LENGTH>(payload: Bytes<5>): Bytes<LENGTH> {
+  return slice<LENGTH>(payload, START + 1);
+}
+
+export circuit first(payload: Bytes<5>): Bytes<2> {
+  return window<1, 2>(payload);
+}
+
+export circuit longer(payload: Bytes<5>): Bytes<3> {
+  return window<0, 3>(payload);
+}
