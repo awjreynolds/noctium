@@ -3,10 +3,10 @@
 | Factory skill | Version |
 | --- | --- |
 | [factory-setup](../../.agents/skills/factory-setup/SKILL.md) | `0.2.0` |
-| [chief-of-staff](../../.agents/skills/chief-of-staff/SKILL.md) | `0.5.0` |
-| [chief-of-staff-loop](../../.agents/skills/chief-of-staff-loop/SKILL.md) | `0.3.0` |
-| [token-mule](../../.agents/skills/token-mule/SKILL.md) | `0.4.0` |
-| [token-mule-loop](../../.agents/skills/token-mule-loop/SKILL.md) | `0.3.0` |
+| [chief-of-staff](../../.agents/skills/chief-of-staff/SKILL.md) | `0.6.0` |
+| [chief-of-staff-loop](../../.agents/skills/chief-of-staff-loop/SKILL.md) | `0.4.0` |
+| [token-mule](../../.agents/skills/token-mule/SKILL.md) | `0.5.0` |
+| [token-mule-loop](../../.agents/skills/token-mule-loop/SKILL.md) | `0.4.0` |
 | [verify-fix-merge](../../.agents/skills/verify-fix-merge/SKILL.md) | `0.3.0` |
 
 The optional bundles have the baselines below. [Review new external bundle versions](security-review.md#external-capabilities) before enabling them.
