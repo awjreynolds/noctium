@@ -2208,7 +2208,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.balance",
       "noctiumStatus": "subset",
-      "notes": "Tagged UInt128 starting-balance read for either token namespace. A missing token reads zero. A prepared exact read of 17 rejects at the native query boundary after a separate mint changes the unshielded balance to 18. A fresh exact read of 18 finalized on Ledger 9.1.0.1, with the shielded namespace for the same color isolated.",
+      "notes": "Tagged UInt128 starting-balance read for either token namespace. A missing token reads zero. A prepared exact read of 17 rejects at the native query boundary after a separate mint changes the unshielded balance to 18. A fresh exact read of 18 finalized on Ledger 9.1.0.1. The seeded Compact and native checks distinguished both namespaces using identical color bytes.",
       "source": [
         "adt"
       ],
