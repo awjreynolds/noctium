@@ -103,6 +103,17 @@ checks all six emitted relation cases at index `41` and rejects a missing
 booking, a different address, or the same bytes under the other recipient tag.
 The native check uses a query context with prebooked outputs.
 
+A separate funded wallet mint finalized on isolated Ledger 9.1.0.1 at block
+60,466. The same output commitment and assigned index 47 appear in the root
+Cell, Set and one-element List. The output has the wallet recipient tag and
+no contract owner. The wallet state recovers the same qualified coin. A
+missing booking and a contract tag with identical recipient bytes both
+reject before submission. The pinned Compact wallet comparator passes the
+same three storage roles. The retained receipt pins the source, plan,
+relation, keys, parameters and finalized block and state identities.
+[Funded wallet receipt](wallet-booked-coin-roots-localnet-receipt.json) ·
+[Funded source](../../tests/FundedWalletBookedCoinRoots.lean)
+
 The nested Set fixtures initialize two Bytes32 owners and insert the same
 three coin values in owner order A, B, A. Compact and Noctium retain 5 and 7
 under A and 11 under B. Each retains the index assigned by its query context.
