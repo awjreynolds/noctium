@@ -7241,7 +7241,7 @@
       "layer": "standard-library",
       "surface": "createZswapInput",
       "noctiumStatus": "related-subset",
-      "notes": "Native shielded send stages a contract-owned input against the live ledger snapshot. The test checks the root, indexed commitment, owner and unused nullifier. Evidence covers host staging for finalized contract coins.",
+      "notes": "Pinned Compact 0.36.1 records a finalized five-unit coin and a same-operation seven-unit coin as input descriptors with nonce, color, value and mt_index zero. Both are booked to the executing contract; the incoming and merged commitment claims match independent hashes. Native host staging uses the live indexed coin, owner and root, then represents the same-operation coin as a transient in one guaranteed offer. Its transient commitment and nullifier match the native circuit claims. Focused checks reject a changed index, wrong owner and stale root at the host booking boundary. The native immediate-merge K15 proof verifies and rejects a changed public statement. This is route-specific staging evidence, not general createZswapInput ABI equivalence.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7255,7 +7255,11 @@
         "ABI"
       ],
       "observedEvidence": [
-        "runtime/src/localnet/shielded_transfer.rs"
+        "runtime/src/localnet/shielded_transfer.rs",
+        "runtime/src/localnet/shielded_merge.rs",
+        "tests/compact/merge-coin-immediate.mjs",
+        "tests/ShieldedCoinImmediateMerge.lean",
+        "runtime/src/lib.rs"
       ],
       "equivalence": "unverified"
     },
