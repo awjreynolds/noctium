@@ -15,7 +15,7 @@
     "compact": "4313b157af332c4e7c499c267164ab9e17f4a036ecb177408af95cc18d5dd8d7",
     "compactRunner": "3d75c41b1d6c8b09a416ce33f77b2eb7a28906811fda3a4c3b184a00724d6ba8",
     "compactOracle": "7bbe673ed43844a070e71cdb75ccb60ca1e7f422cdc4987b3a757f1d361ebdec",
-    "nativeTest": "8a1b1403998f11ff03e3e605331f0c19c0a2538f41a2f2e6da1d9c9895904e1e",
+    "nativeTest": "ea7c147dcba32ba2027aaf05d0aa3093c6ca14253ada1abced01c9b4feab28ac",
     "pinnedReadableControl": "0e0ec325a6fa8a5b4217dc3423d7e5ef64f112a265c8359b7b1ace16e81752fb",
     "noctium1021Generated": "96974df5f720276ba6d22adb5427140e19ed15fda4af1745b0726c147810f05d"
   },
@@ -52,7 +52,7 @@
     "changedLast": false,
     "noctium1021": "source elaboration rejects at jubjubSchnorrVerify: challenge input exceeds 1024 Native fields",
     "compact1021": "--skip-zk source compilation accepted",
-    "changedReturnBinding": "native check rejects changed communication commitment"
+    "changedReturnBinding": "native relation rejects a commitment to false for the valid signature, with unchanged call inputs and randomness"
   },
   "checks": [
     "lake env lean tests/JubjubSchnorr1020.lean",

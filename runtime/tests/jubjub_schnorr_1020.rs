@@ -1,8 +1,9 @@
 #![cfg(feature = "zkir-321")]
 
 use anyhow::Result;
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Plan};
-use serde_json::{json, Value};
+use base_crypto::fab::AlignedValue;
+use noctium_runtime::{Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::{
@@ -36,10 +37,12 @@ fn jubjub_schnorr_1020_matches_compact_and_binds_result() -> Result<()> {
     let oracle: Value = serde_json::from_str(include_str!(
         "../../tests/fixtures/jubjub-schnorr-1020-reference.json"
     ))?;
-    assert!(oracle["compact"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
+    assert!(
+        oracle["compact"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.36.1 (7fa3a117c")
+    );
     assert_eq!(oracle["runtime"], "0.21.0");
     assert_eq!(oracle["valid"], true);
     assert_eq!(oracle["changedValid"], false);
@@ -91,7 +94,7 @@ fn jubjub_schnorr_1020_matches_compact_and_binds_result() -> Result<()> {
     assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
     let initial = create_state(&plan, &BTreeMap::new())?;
     for changed in [false, true] {
-        let mut execution = prepare(
+        let execution = prepare(
             &plan,
             &inputs(&oracle, changed),
             &initial,
@@ -101,12 +104,32 @@ fn jubjub_schnorr_1020_matches_compact_and_binds_result() -> Result<()> {
         assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
         assert_eq!(execution.returns_json()["signatureValid"], !changed);
         if !changed {
-            let (commitment, randomness) = execution.preimage.communications_commitment.unwrap();
-            execution.preimage.communications_commitment =
-                Some((commitment + Fr::from(1u64), randomness));
+            let mut forged_preimage = execution.preimage.clone();
+            let (commitment, randomness) = forged_preimage.communications_commitment.unwrap();
+            let arguments = forged_preimage
+                .inputs
+                .iter()
+                .copied()
+                .map(field_value)
+                .collect::<Vec<_>>();
+            let arguments = AlignedValue::concat(&arguments);
+            let true_result = field_value(Fr::from(1u64));
+            assert_eq!(
+                commitment,
+                onchain_runtime::communication_commitment(
+                    arguments.clone(),
+                    true_result,
+                    randomness,
+                )
+            );
+            let false_result = field_value(Fr::from(0u64));
+            forged_preimage.communications_commitment = Some((
+                onchain_runtime::communication_commitment(arguments, false_result, randomness),
+                randomness,
+            ));
             assert!(
-                check(&execution, &circuit).is_err(),
-                "altered return binding accepted"
+                forged_preimage.check(&circuit).is_err(),
+                "native relation accepted a commitment to the opposite result"
             );
         }
     }
