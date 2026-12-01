@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const [compactc, runtimeArgument] = process.argv.slice(2);
+assert.ok(compactc && runtimeArgument,
+  'usage: node tests/compact/fixed-byte-merkle-path.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+const runtimeDirectory = resolve(runtimeArgument);
+const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
+assert.equal(compilerVersion, '0.36.1 (7fa3a117c 2026-11-11)');
+const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
+assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
+assert.equal(runtimePackage.version, '0.21.0');
+
+const fixtureDirectory = dirname(fileURLToPath(import.meta.url));
+const experiments = resolve(fixtureDirectory, '../../build/experiments');
+mkdirSync(experiments, { recursive: true });
+const scratch = mkdtempSync(join(experiments, 'compact-fixed-byte-merkle-path-'));
+
+try {
+  const generated = join(scratch, 'compact');
+  execFileSync(compactc, ['--skip-zk', join(fixtureDirectory, 'FixedByteMerklePath.compact'), generated]);
+  const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
+  mkdirSync(dirname(runtimeLink), { recursive: true });
+  symlinkSync(runtimeDirectory, runtimeLink, 'dir');
+
+  const { pureCircuits } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
+  const leaf = [1, 128, 0, 255];
+  const ordered = [
+    { sibling: { field: 17n }, goes_left: true },
+    { sibling: { field: 29n }, goes_left: false },
+  ];
+  const reversed = ordered.map(entry => ({ ...entry, goes_left: !entry.goes_left }));
+  const observe = path => ({
+    path: path.map(({ sibling, goes_left }) => ({ sibling: sibling.field.toString(), goes_left })),
+    root: pureCircuits.root({ leaf: Uint8Array.from(leaf), path }).field.toString(),
+  });
+  const cases = [observe(ordered), observe(reversed)];
+  assert.deepEqual(cases.map(({ root }) => root), [
+    '43460874762405577373840353518779454156723919775191638695719126197511748711014',
+    '5418827883819618659171818453698598583619545996716587883723013221124914701007',
+  ]);
+  console.log(JSON.stringify({ leaf, cases }, null, 2));
+} finally {
+  rmSync(scratch, { recursive: true, force: true });
+}
