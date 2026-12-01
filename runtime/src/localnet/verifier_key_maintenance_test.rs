@@ -401,3 +401,198 @@ fn finalizes_atomic_replacement_and_rejects_removed_key() -> anyhow::Result<()> 
         Ok(())
     })
 }
+
+#[test]
+#[ignore = "finalizes a fresh two-operation authority rotation on the funded loopback node"]
+fn finalizes_authority_rotation_with_verifier_map() -> anyhow::Result<()> {
+    block_on(async {
+        let endpoint = env::var("NOCTIUM_AUTHORITY_STATE_NODE")?;
+        ensure!(
+            endpoint == "http://127.0.0.1:19944",
+            "expected the funded loopback node"
+        );
+        let root = env::var("NOCTIUM_AUTHORITY_STATE_BUNDLES")?;
+        let pins: BTreeMap<String, String> =
+            serde_json::from_str(&env::var("NOCTIUM_AUTHORITY_STATE_PINS")?)?;
+        let load = |name: &str| {
+            artifacts::verify(
+                &Path::new(&root).join(name),
+                Some(
+                    pins.get(name)
+                        .with_context(|| format!("missing {name} pin"))?,
+                ),
+            )
+            .map_err(anyhow::Error::from)
+        };
+        let update_bundle = load("replacement")?;
+        let sibling_bundle = load("sibling")?;
+        let cache = ProofCache::new(
+            env::var("NOCTIUM_AUTHORITY_STATE_PARAMETER_CACHE")?.into(),
+            "https://srs.midnight.network/".parse()?,
+        )?;
+        let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
+        let start = funded.node.sync()?;
+        let ttl = start.block.tblock.to_secs() + 1800;
+        let mut rng = StdRng::from_entropy();
+        let signer = base_crypto::schnorr::SigningKey::from_bytes(&[29; 32])
+            .map_err(|_| anyhow::anyhow!("invalid public signer A"))?;
+        let successor = base_crypto::schnorr::SigningKey::from_bytes(&[30; 32])
+            .map_err(|_| anyhow::anyhow!("invalid public signer B"))?;
+        let target = WitnessContractTarget::from_staged_state_config(
+            ContractBundleSet::new(vec![update_bundle, sibling_bundle])?,
+            br#"{"state":{"saved":"0"}}"#,
+            &[UPDATE.to_owned()],
+            signer.verifying_key(),
+            ttl,
+            &mut rng,
+        )?;
+        let (initial, deployment) = funded.deploy(&target, UPDATE).await?;
+        let deployed: ContractState<Db> = native_decode(&deployment.contract_state)?;
+        ensure!(
+            deployed.operations.size() == 1,
+            "wrong initial verifier map"
+        );
+        ensure!(
+            deployed.maintenance_authority.counter == 0,
+            "wrong initial counter"
+        );
+
+        let (install, install_binding) = target.prepare_installation(
+            &initial,
+            &[SIBLING.to_owned()],
+            &signer,
+            false,
+            ttl,
+            &mut rng,
+        )?;
+        let install = crate::native_client::prove_maintenance(
+            &install,
+            &funded.node.sync()?.state.parameters,
+        )?;
+        let (installed_bound, installed_receipt) = funded.finalize(&install).await?;
+        let installed: ContractState<Db> = native_decode(&installed_receipt.contract_state)?;
+        ensure!(
+            installed.operations.size() == 2,
+            "incomplete installed verifier map"
+        );
+        ensure!(
+            installed.maintenance_authority.counter == 1,
+            "wrong installed counter"
+        );
+        let installed_token = install_binding.admit_committed_state(
+            &installed_receipt.contract_state,
+            installed_bound.expected_state(),
+            &installed_receipt.finalized_hash,
+            false,
+        )?;
+
+        let (rotation, rotation_binding) = target.prepare_authority_rotation(
+            &installed_token,
+            &signer,
+            successor.verifying_key(),
+            ttl,
+            &mut rng,
+        )?;
+        let Some(ContractAction::Maintain(update)) = rotation.actions.iter_deref().next() else {
+            anyhow::bail!("missing rotation update")
+        };
+        let signed_bytes = hex::encode(update.data_to_sign());
+        let signed_by = update
+            .signatures
+            .iter_deref()
+            .next()
+            .context("missing authority signature")?;
+        ensure!(signed_by.0 == 0, "wrong signing key index");
+        let Signature::Schnorr(signature) = &signed_by.1 else {
+            anyhow::bail!("expected a Schnorr signature");
+        };
+        ensure!(
+            signer
+                .verifying_key()
+                .verify(&update.data_to_sign(), signature),
+            "bad rotation signature"
+        );
+        let mut signature_bytes = Vec::new();
+        signature.serialize(&mut signature_bytes)?;
+        let rotation = crate::native_client::prove_maintenance(
+            &rotation,
+            &funded.node.sync()?.state.parameters,
+        )?;
+        let (rotation_bound, rotation_receipt) = funded.finalize(&rotation).await?;
+        let rotated: ContractState<Db> = native_decode(&rotation_receipt.contract_state)?;
+        ensure!(
+            rotation_receipt.event == ContractEvent::Maintain,
+            "rotation did not finalize"
+        );
+        ensure!(
+            rotated.operations == installed.operations,
+            "rotation changed verifier map"
+        );
+        ensure!(
+            rotated.data == installed.data && rotated.balance == installed.balance,
+            "rotation changed contract data or balance"
+        );
+        ensure!(
+            rotated.maintenance_authority.counter == 2,
+            "wrong rotated counter"
+        );
+        ensure!(
+            rotated.maintenance_authority.committee
+                == vec![
+                    onchain_runtime::state::ContractMaintenanceVerifyingKey::Schnorr(
+                        successor.verifying_key()
+                    )
+                ],
+            "wrong successor authority"
+        );
+        let rotated_token = rotation_binding.admit_committed_state(
+            &rotation_receipt.contract_state,
+            rotation_bound.expected_state(),
+            &rotation_receipt.finalized_hash,
+            false,
+        )?;
+        let third = base_crypto::schnorr::SigningKey::from_bytes(&[31; 32])
+            .map_err(|_| anyhow::anyhow!("invalid public signer C"))?;
+        ensure!(
+            target
+                .prepare_authority_rotation(
+                    &rotated_token,
+                    &successor,
+                    third.verifying_key(),
+                    ttl,
+                    &mut rng,
+                )
+                .is_ok(),
+            "current authority could not prepare a further rotation"
+        );
+        ensure!(
+            target
+                .prepare_authority_rotation(
+                    &rotated_token,
+                    &signer,
+                    third.verifying_key(),
+                    ttl,
+                    &mut rng,
+                )
+                .is_err(),
+            "retired signer was accepted"
+        );
+        println!(
+            "{}",
+            json!({
+                "authorityStateFixture": {
+                    "pins": pins,
+                    "entrypoint": UPDATE,
+                    "sibling": SIBLING,
+                    "dataToSignHex": signed_bytes,
+                    "signatureHex": hex::encode(signature_bytes),
+                    "deployment": deployment,
+                    "installed": installed_receipt,
+                    "rotation": rotation_receipt,
+                    "retiredSignerRejectedBeforeSubmission": true
+                }
+            })
+        );
+        Ok(())
+    })
+}

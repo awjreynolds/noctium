@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "checkedOn": "2026-12-01",
+  "scope": "The production Rust rotation constructor and pinned Ledger 9 WASM agree on signed ReplaceAuthority bytes. A fresh two-entrypoint funded fixture retains the exact finalized receipt and raw public states. WASM decodes both verifier keys before and after A-to-B rotation, checks counter 1 to 2, and matches the receipt state hash. The archived sixteen-entrypoint staged run remains separate historical evidence.",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "sourceBaseRevision": "6cde142bf6fabe69c5f7921464ce251b24404f0e",
+  "sourceFilesSha256": {
+    "runtime/src/proof.rs": "2d8ae3975fe156441caf6bf36eabd8a0e19f297309ade136a5be9f9641998adf",
+    "scripts/zkir/check-authority-rotation.mjs": "5fa011f659f781d814334842251370e057c03dce500aa13dd41db98d5012f5a1",
+    "tests/native-authority-rotation-localnet-evidence.json": "7e47d430df972df25eb3509960bee3d695cee080ba34942c4a4649298a951ae9",
+    "runtime/src/localnet/verifier_key_maintenance_test.rs": "98bc8589d3e670b7994ad49e20f8fef7bde32fbb582035bc13c5b67bc371a44c",
+    "tests/native-authority-rotation-state-fixture.json": "7fea9c5a0678dda5bf09a883631d756d7395e7f61da8f55be990145c5d958646"
+  },
+  "ledgerRustRevision": "a2b30128ca4b660b73a068e29b56b48ede8c9a74",
+  "ledgerWasmVersion": "1.0.2",
+  "checks": {
+    "rust": "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib proof::tests::authority_rotation_abi_fixture -- --exact --nocapture, 1 passed",
+    "wasm": "node scripts/zkir/check-authority-rotation.mjs RUST_TEST_LOG tests/native-authority-rotation-localnet-evidence.json tests/native-authority-rotation-state-fixture.json, passed",
+    "signedUpdateSha256": "bdfbf406d0b88f09ac8d4a40f30509dbe4a38588b417b13c9604b4e5cf856e3c",
+    "signedUpdateBytes": 139,
+    "operationTag": "ReplaceAuthority",
+    "signerAuthority": "63c24955ff1e53b5f0de3f61507581494b8a843370f228efdee6a887f2c4cf42",
+    "nextAuthority": "27a2897a1d182ecb48ddc12278d9816be55ca5a39ed852f271cfaae1fff40406",
+    "counterBefore": 1,
+    "counterAfter": 2,
+    "negativeBoundaries": [
+      "The retired A signature fails verification under B after rotation.",
+      "Changing the signed counter to 2 invalidates the A signature before submission.",
+      "Changing the signed contract identity invalidates the A signature before submission.",
+      "The retained isolated fixture rejected a stale-A SDK attempt before submission and kept its state token."
+    ],
+    "fundedRust": "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321,localnet --lib localnet::tests::verifier_key_maintenance::finalizes_authority_rotation_with_verifier_map -- --ignored --exact --nocapture, 1 passed on isolated loopback node",
+    "fundedSignedUpdateSha256": "654b38f7aad4bcdeb83cbde5f7289868c2b5a679e37c4f2b3ab885a6012b47f1",
+    "fundedRotationStateSha256": "42526b842f80c1f09900fcf9cc16345ad7137c657d8afd646a4715914969720d"
+  },
+  "nativeAcceptedState": {
+    "contractAddress": "181c38c2de305c3b00e899c2bd417448bb245dffe130f6b734f34687087f336d",
+    "operationCount": 16,
+    "operationMapUnchangedAfterRotation": true,
+    "rotationContractStateSha256": "3cc52ba9ac44fd024704d13139c62bb8c1a2921faa5f7309bf3697d416a1ce08",
+    "lockContractStateSha256": "c56d910aaeff961fcc31ec147dda1e46421597d970cc9991c5f9038604a7fc19"
+  },
+  "exactFinalizedReceipts": {
+    "rotation": {
+      "transactionId": "9936f3a9792c655a4408de0cede330398fd2f56b6d936b1ce71001a6cb9986aa",
+      "blockHash": "6a75f4e6e169c6e4276cd2a480920e59785cb0e28c0963c69474fe87f0b5697d",
+      "height": 51
+    },
+    "lock": {
+      "transactionId": "7019ad918aedc8f52cb9ce92ca439cdeb14023acd0f97d6c718e8dbbc80d2126",
+      "blockHash": "6e6d1dac07e3d02f97bf0df4009150f29f4c3ed076ea408ed22fc796b1cc9e52",
+      "height": 54
+    }
+  },
+  "limit": "The archived sixteen-entrypoint run lacks raw states and historical signed bytes, so it cannot be replayed byte for byte. The fresh two-entrypoint funded fixture closes the signed update, resulting verifier map and exact finalized receipt check for one synthetic development contract. General maintenance and full Compact SDK equivalence remain unverified.",
+  "fundedTwoEntrypoint": {
+    "bundleManifestPins": {
+      "replacement": "c025a235e11891977a51e71e7005e99360affe936c6d9bef32d54ca4fbcee5e4",
+      "sibling": "03612c8dae507f1673bed24d896b524718f7614ed1b5d0007aa169b9ee118310"
+    },
+    "contractAddress": "075d2f269abcffd00d0cf20ffa0305ac07c2b7fd6da36553b5868e0e4863354b",
+    "entrypoints": [
+      "readValue",
+      "updateValue"
+    ],
+    "signerA": "63c24955ff1e53b5f0de3f61507581494b8a843370f228efdee6a887f2c4cf42",
+    "signerB": "27a2897a1d182ecb48ddc12278d9816be55ca5a39ed852f271cfaae1fff40406",
+    "counterBefore": 1,
+    "counterAfter": 2,
+    "signedUpdateSha256": "654b38f7aad4bcdeb83cbde5f7289868c2b5a679e37c4f2b3ab885a6012b47f1",
+    "verifierKeysUnchanged": true,
+    "retiredSignerRejectedBeforeSubmission": true,
+    "staleCounterAndWrongContractInvalidateSignature": true,
+    "receipts": {
+      "deployment": {
+        "transactionId": "01c97b3892b0cd6cc53c01fc47300fd35e8057052e144b7496449263b0042520",
+        "blockHash": "c60c7dc4927052021567be8c485c9c9de5d2a32866972da6e71f055e66358668",
+        "finalizedHeight": 49518,
+        "contractStateBytes": 1521,
+        "contractStateSha256": "32aa9987acfab0df87c60e0913be99485146a46673e263ccc9167681669fcaab"
+      },
+      "installed": {
+        "transactionId": "71c82168dcd477d0b87176ee011e720b44f2bf40c3d0a2732f98ee59c3fff35b",
+        "blockHash": "af33f43d086ce28a1f00e18a838c034d200d2b11df7e270e122c88f4a3f36035",
+        "finalizedHeight": 49521,
+        "contractStateBytes": 2934,
+        "contractStateSha256": "38c152282f0f1bd757d8c7c05a65b75362eb7baecc2e1fc06db165e360bc998f"
+      },
+      "rotation": {
+        "transactionId": "ec3fdb2f33d2487b7bd21e0e8502fb894cf3c99292f25eae9fb0539a1b90bf57",
+        "blockHash": "ed580c7251bb3019dc831f14cdd7a7a454d66c055ad2611cc3c9e4d870470252",
+        "finalizedHeight": 49524,
+        "contractStateBytes": 2934,
+        "contractStateSha256": "42526b842f80c1f09900fcf9cc16345ad7137c657d8afd646a4715914969720d"
+      }
+    }
+  }
+}
