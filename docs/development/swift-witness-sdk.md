@@ -70,6 +70,33 @@ Use a fresh `scratch` directory for each replay. The package retains the
 public case JSON as a test resource. These checks use Ledger 9.1.0.1 /
 ZKIR 3.2.1, Compact 0.36.1 / Runtime 0.21.0, and Rust 1.100.0.
 
+The following SHA-256 receipt identifies the public inputs and fresh outputs
+from implementation head `d7bcd6c52b6d267a954a3cf748405dd6b69efb51`.
+The commands above produced the outputs. The `witness.json` file is the native
+binding; the host control uses the same source program and differs only in
+`mode` and `binding`. The filtered Swift test checks this correspondence.
+
+| File | SHA-256 |
+| --- | --- |
+| `profiles/midnight-ledger-9-zkir-3.2.1-target.json` | `02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093` |
+| `tests/compact/composite-either-nested-maybe-cases.json` | `580e52646f2534e2255739893c9789e9cbd1c7b40a33b0fd55912df244df8e12` |
+| `tests/CompositeEitherInput.lean` | `2be9d3a5dcadd1f480d1b8d0a4134715fa73488e03354adc49b4b1eb5b4cbd93` |
+| `sdk/web/tests/NestedEitherControl.lean` | `163e818fae5d7e4bf5754b208d74c53b48f7a93073674594d39e97b762b94730` |
+| `$scratch/native/CompositeEitherInput.echoNested.impact.json` | `dacce6942d1503507fa095845ee3b5a878468ee726a053f8c8cbbdc22ad4ac76` |
+| `$scratch/native/CompositeEitherInput.echoNested.witness.json` | `c499ef35bab24ec30a08b0adf743615d1494a5816d3a94b09b8838076c7e55f7` |
+| `$scratch/native/CompositeEitherInput.echoNested.witness.control.json` | `171729e6bac88a30be74ce0c3cd284930875ceabfbac7aa0535d588bbd440652` |
+| `$scratch/native/CompositeEitherInput.echoNested.host.control.json` | `4a8b36f1a717c399d1aeb4a1b8bc8a64ba611fc1890ca3a15dfea5ecce63bc0b` |
+| `sdk/swift/Package.swift` | `cee0b719b6af9a0c86afe007ef3db54cf02c5b8e2cd31af55f721bd493c3693b` |
+| `runtime/Cargo.lock` | `dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244` |
+| `$scratch/package/Package.swift` | `cee0b719b6af9a0c86afe007ef3db54cf02c5b8e2cd31af55f721bd493c3693b` |
+| `$scratch/package/Tests/NoctiumTests/Fixtures/composite-either-nested-maybe-cases.json` | `580e52646f2534e2255739893c9789e9cbd1c7b40a33b0fd55912df244df8e12` |
+| `$scratch/package/CNoctium.xcframework/Info.plist` | `d8730c981fd07c2cc0b9543ab495f901c4043f1066e636f170301eb36f563407` |
+| `$scratch/package/CNoctium.xcframework/macos-arm64/libnoctium_runtime.a` | `997b6598f6aa61105a621f1e2b062abb49fd9d5fd0b4ea9fdd55627a65270996` |
+
+Run `shasum -a 256` on each listed file after the commands above to check
+the identities. The package archive is the `aarch64-apple-darwin` library
+built from pinned Rust 1.100.0 and `runtime/Cargo.lock`.
+
 ## Prove a native witness locally
 
 Select an authenticated entrypoint bundle and the matching public proof parameters. Pass the native target descriptor, initial state as `{"state":{...}}`, raw parameters and exact retained `witness.control.json` bytes. The begin envelope supplies inputs and host capabilities. The exact plan goes in the separate `plan` argument. Use the same provider loop on the bound session. [Native descriptor formats](../../runtime/include/noctium_native.h) · [Build an entrypoint bundle](portable-artifacts.md#build-and-use)
