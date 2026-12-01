@@ -302,6 +302,27 @@ NOCTIUM_MERGE_MANIFEST_SHA256=YOUR_MERGE_MANIFEST_SHA256 \
   funded_shielded_map_merge_localnet -- --ignored --nocapture
 ```
 
+### Two-input merge with raw nullifier claims
+
+`FundedRawShieldedMerge.mergeRaw` claims both input nullifiers by their raw
+Bytes32 digests before merging the two finalized coins. The duplicate first
+claim occupies one set entry. The guarded probe matches Compact 0.36.1 for
+distinct, repeated and inactive claims. The native checker also rejects a
+statement with one substituted nullifier.
+
+The isolated funded run minted inputs worth 5 and 7 and an unrelated coin
+worth 11. The merge finalized at block 52,658 with both input nullifiers spent,
+the 12-unit output at index 40 and the unrelated coin unchanged at index 39.
+The binder rejected a changed raw nullifier before submission. The finalized
+receipt was recovered, and a repeated bind rejected before submission.
+[Receipt](funded-raw-shielded-merge-localnet-receipt.json)
+
+Compile `tests/FundedRawShieldedMerge.lean` for ZKIR 3.2.1 and assemble its
+`mint`, `mergeRaw` and `probeRaw` bundles. Use the merge settings above with the
+`NOCTIUM_RAW_MERGE_` prefix. Add `PROBE_BUNDLE` and
+`PROBE_MANIFEST_SHA256`. Run `funded_shielded_map_raw_nullifier_merge_localnet`
+as the test name.
+
 ## Merge a coin minted in the same operation
 
 `mergeShieldedImmediateFromMap(pot, nonceA, nonceB, colorB, amountB)` consumes a finalized Map coin and a new transient coin of the same color. The output uses the first coin's evolved nonce and a checked UInt128 sum. The development binder checks the exact guaranteed offer, both nullifiers, both receive commitments, the durable output spend and the proved mint domain and amount.

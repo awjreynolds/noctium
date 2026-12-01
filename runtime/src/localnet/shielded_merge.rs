@@ -206,7 +206,15 @@ impl DevelopmentFunding<'_> {
     ) -> Result<BoundTransaction> {
         let policy = self.node.policy.clone();
         check(policy.genesis == DEVELOPMENT_GENESIS, Error::Policy)?;
-        check(inputs.len() == if mint_amount.is_some() { 4 } else { 2 }, Error::State)?;
+        check(
+            inputs.len()
+                == if mint_amount.is_some() || target.operation() == "mergeRaw" {
+                    4
+                } else {
+                    2
+                },
+            Error::State,
+        )?;
         let nonce_a = Nonce(read_bytes32(&inputs, "nonceA")?);
         let nonce_b = Nonce(read_bytes32(&inputs, "nonceB")?);
         check(nonce_a != nonce_b, Error::State)?;
@@ -498,6 +506,19 @@ mod tests {
         ])
     }
 
+    fn raw_merge_inputs(
+        coin_a: &Info,
+        coin_b: &Info,
+        address: ContractAddress,
+    ) -> BTreeMap<String, Json> {
+        let mut inputs = merge_inputs(coin_a, coin_b);
+        for (name, coin) in [("nullifierA", coin_a), ("nullifierB", coin_b)] {
+            let nullifier = coin.nullifier(&SenderEvidence::Contract(address));
+            inputs.insert(name.into(), bytes_input(&nullifier.0.0));
+        }
+        inputs
+    }
+
     fn parameters_from_env(setting: &impl Fn(&str) -> Result<String>, name: &str) -> Result<ProofCache> {
         ProofCache::new(
             setting(name)?.into(),
@@ -509,29 +530,52 @@ mod tests {
     #[test]
     #[ignore = "requires generated mint/merge bundles and the isolated funded development node"]
     fn funded_shielded_map_merge_localnet() -> Result<()> {
-        funded_merge(false)
+        funded_merge(false, false)
     }
 
     #[test]
     #[ignore = "requires same-operation mint/merge bundles and the isolated funded development node"]
     fn funded_shielded_map_immediate_merge_localnet() -> Result<()> {
-        funded_merge(true)
+        funded_merge(true, false)
     }
 
-    fn funded_merge(immediate: bool) -> Result<()> {
+    #[test]
+    #[ignore = "requires raw-nullifier mint/merge/probe bundles and isolated development node"]
+    fn funded_shielded_map_raw_nullifier_merge_localnet() -> Result<()> {
+        funded_merge(false, true)
+    }
+
+    fn funded_merge(immediate: bool, raw_nullifiers: bool) -> Result<()> {
+        ensure!(
+            !immediate || !raw_nullifiers,
+            "raw merge uses two finalized inputs"
+        );
         futures::executor::block_on(async {
             let setting = |name: &str| env::var(name).with_context(|| format!("missing {name}"));
+            let prefix = if raw_nullifiers {
+                "NOCTIUM_RAW_MERGE_"
+            } else {
+                "NOCTIUM_MERGE_"
+            };
+            let setting_name = |suffix: &str| format!("{prefix}{suffix}");
             let mint_bundle = artifacts::verify(
-                Path::new(&setting("NOCTIUM_MERGE_MINT_BUNDLE")?),
-                Some(&setting("NOCTIUM_MERGE_MINT_MANIFEST_SHA256")?),
+                Path::new(&setting(&setting_name("MINT_BUNDLE"))?),
+                Some(&setting(&setting_name("MINT_MANIFEST_SHA256"))?),
             )?;
             let merge_bundle = artifacts::verify(
-                Path::new(&setting("NOCTIUM_MERGE_BUNDLE")?),
-                Some(&setting("NOCTIUM_MERGE_MANIFEST_SHA256")?),
+                Path::new(&setting(&setting_name("BUNDLE"))?),
+                Some(&setting(&setting_name("MANIFEST_SHA256"))?),
             )?;
             let mint_circuit = IrSource::load(mint_bundle.file(Role::Circuit)?)?;
             let merge_circuit = IrSource::load(merge_bundle.file(Role::Circuit)?)?;
-            let cache = parameters_from_env(&setting, "NOCTIUM_MERGE_PARAMETER_CACHE")?;
+            let mut bundles = vec![mint_bundle, merge_bundle];
+            if raw_nullifiers {
+                bundles.push(artifacts::verify(
+                    Path::new(&setting(&setting_name("PROBE_BUNDLE"))?),
+                    Some(&setting(&setting_name("PROBE_MANIFEST_SHA256"))?),
+                )?);
+            }
+            let cache = parameters_from_env(&setting, &setting_name("PARAMETER_CACHE"))?;
             let policy = NetworkPolicy {
                 network_id: "undeployed".into(),
                 genesis: DEVELOPMENT_GENESIS.into(),
@@ -541,7 +585,7 @@ mod tests {
                 max_dust: 10u128.pow(22),
             };
             let node = Node::connect(
-                &setting("NOCTIUM_MERGE_NODE")?,
+                &setting(&setting_name("NODE"))?,
                 policy.clone(),
                 Duration::from_secs(15),
                 64 * 1024 * 1024,
@@ -556,13 +600,17 @@ mod tests {
             let merge_parameters = cache.parameters(merge_circuit.k()).await?;
             let ttl = node.sync()?.block.tblock.to_secs() + 1800;
             let target = WitnessContractTarget::from_state_config(
-                ContractBundleSet::new(vec![mint_bundle, merge_bundle])?,
+                ContractBundleSet::new(bundles)?,
                 br#"{"state":{"pot":[]}}"#,
                 ttl,
                 &mut OsRng,
             )?;
             let mint = target.operation("mint", &mint_parameters, ttl)?;
-            let merge = target.operation("merge", &merge_parameters, ttl)?;
+            let merge = target.operation(
+                if raw_nullifiers { "mergeRaw" } else { "merge" },
+                &merge_parameters,
+                ttl,
+            )?;
             let make_funding = || {
                 DevelopmentFunding::new(
                     &node,
@@ -632,7 +680,17 @@ mod tests {
                 7,
                 address.custom_shielded_token_type(domain),
             );
-            ensure!(coin_a.nonce != coin_b.nonce, "mint fixture nonces collided");
+            let coin_c = Info::new(
+                &mut coin_rng,
+                11,
+                address.custom_shielded_token_type(domain),
+            );
+            ensure!(
+                coin_a.nonce != coin_b.nonce
+                    && coin_a.nonce != coin_c.nonce
+                    && coin_b.nonce != coin_c.nonce,
+                "mint fixture nonces collided"
+            );
 
             let index_a = node.sync()?.state.zswap.first_free;
             let (deposit_a, binding_a) = make_funding()
@@ -702,21 +760,91 @@ mod tests {
                 );
                 (Some(receipt_b.height), state_b)
             };
+            let (mint_c_height, unrelated_coin, state_before_merge) = if raw_nullifiers {
+                let index_c = node.sync()?.state.zswap.first_free;
+                let (deposit_c, binding_c) = make_funding()
+                    .bind_minted_shielded_receive_with_binding(
+                        &mint,
+                        &current,
+                        mint_inputs(&coin_c, domain),
+                        &coin_c,
+                        &mint_parameters,
+                        &cache,
+                        &make_signer(),
+                        StdRng::from_entropy(),
+                    )
+                    .await
+                    .context("bind unrelated Map coin mint")?;
+                let receipt_c = finalize(&node, &deposit_c)
+                    .await
+                    .context("finalize unrelated Map coin mint")?;
+                current = binding_c
+                    .admit_committed_state(
+                        &receipt_c.contract_state,
+                        deposit_c.expected_state(),
+                        &receipt_c.finalized_hash,
+                        false,
+                    )
+                    .context("admit unrelated Map coin state")?;
+                let state_c: ContractState<Db> =
+                    super::super::native_decode(&receipt_c.contract_state)?;
+                let qualified_c = map_coin_by_nonce(&state_c, coin_c.nonce)?;
+                ensure!(
+                    qualified_c.value == coin_c.value && qualified_c.mt_index == index_c,
+                    "unrelated Map coin differs from its finalized booking"
+                );
+                (Some(receipt_c.height), Some(qualified_c), state_c)
+            } else {
+                (None, None, state_before_merge)
+            };
             let StateValue::Array(slots) = state_before_merge.data.get_ref() else {
                 anyhow::bail!("expected contract state array after input mints")
             };
             let Some(StateValue::Map(coins)) = slots.get(0) else {
                 anyhow::bail!("expected root shielded coin Map")
             };
-            ensure!(coins.size() == if immediate { 1 } else { 2 }, "unexpected booked merge inputs");
+            ensure!(
+                coins.size()
+                    == if immediate {
+                        1
+                    } else if raw_nullifiers {
+                        3
+                    } else {
+                        2
+                    },
+                "unexpected booked merge inputs"
+            );
 
-            let merge_index = node.sync()?.state.zswap.first_free;
             let merged = coin_a.evolve_from(
                 b"midnight:kernel:nonce_evolve",
                 coin_a.value.checked_add(coin_b.value).context("merge amount overflow")?,
                 coin_a.type_,
             );
             let output_commitment = merged.commitment(&Recipient::Contract(address));
+            let raw_inputs = raw_merge_inputs(&coin_a, &coin_b, address);
+            if raw_nullifiers {
+                let mut changed = raw_inputs.clone();
+                let mut changed_nullifier =
+                    coin_b.nullifier(&SenderEvidence::Contract(address)).0.0;
+                changed_nullifier[0] ^= 1;
+                changed.insert("nullifierB".into(), bytes_input(&changed_nullifier));
+                let rejected = make_funding()
+                    .bind_shielded_map_merge(
+                        &merge,
+                        &current,
+                        changed,
+                        &merge_parameters,
+                        &cache,
+                        &make_signer(),
+                        StdRng::from_entropy(),
+                    )
+                    .await;
+                ensure!(
+                    matches!(rejected, Err(Error::State)),
+                    "changed raw nullifier bound a two-input offer before submission"
+                );
+            }
+            let merge_index = node.sync()?.state.zswap.first_free;
             let merge_bound = if immediate {
                 let mut inputs = merge_inputs(&coin_a, &coin_b);
                 inputs.insert("domain".into(), bytes_input(&domain.0));
@@ -738,7 +866,11 @@ mod tests {
                     .bind_shielded_map_merge(
                         &merge,
                         &current,
-                        merge_inputs(&coin_a, &coin_b),
+                        if raw_nullifiers {
+                            raw_inputs.clone()
+                        } else {
+                            merge_inputs(&coin_a, &coin_b)
+                        },
                         &merge_parameters,
                         &cache,
                         &make_signer(),
@@ -774,12 +906,30 @@ mod tests {
                 anyhow::bail!("expected finalized root shielded coin Map")
             };
             ensure!(
-                final_coins.size() == 1
+                final_coins.size() == (if raw_nullifiers { 2 } else { 1 })
                     && !final_coins.contains_key(&AlignedValue::from(coin_a.nonce))
                     && !final_coins.contains_key(&AlignedValue::from(coin_b.nonce)),
                 "merge did not replace both Map inputs with one output"
             );
             let finalized = node.sync()?;
+            if let Some(unrelated) = unrelated_coin.as_ref() {
+                let retained = map_coin_by_nonce(&final_state, coin_c.nonce)?;
+                let unrelated_commitment = coin_c.commitment(&Recipient::Contract(address));
+                let unrelated_nullifier = coin_c.nullifier(&SenderEvidence::Contract(address));
+                let (leaf, owner) = finalized
+                    .state
+                    .zswap
+                    .coin_coms
+                    .index(unrelated.mt_index)
+                    .context("unrelated finalized coin leaf missing")?;
+                ensure!(
+                    &retained == unrelated
+                        && leaf == unrelated_commitment.0
+                        && owner.as_deref() == Some(&address)
+                        && !finalized.state.zswap.nullifiers.contains_key(&unrelated_nullifier),
+                    "unrelated Map coin or Zswap entry changed during merge"
+                );
+            }
             let (leaf, owner) = finalized
                 .state
                 .zswap
@@ -814,24 +964,66 @@ mod tests {
                     "transient commitment and owner differ from the booked coin"
                 );
             }
+            if raw_nullifiers {
+                let recovered = node
+                    .finalized_receipt(&merge_bound)?
+                    .context("raw merge receipt was not recoverable")?;
+                ensure!(
+                    recovered.transaction_id == merge_receipt.transaction_id
+                        && recovered.contract_state == merge_receipt.contract_state,
+                    "recovered raw merge receipt differs from finalized transaction"
+                );
+                let replay = make_funding()
+                    .bind_shielded_map_merge(
+                        &merge,
+                        &current,
+                        raw_inputs,
+                        &merge_parameters,
+                        &cache,
+                        &make_signer(),
+                        StdRng::from_entropy(),
+                    )
+                    .await;
+                ensure!(
+                    matches!(replay, Err(Error::State)),
+                    "replayed raw merge bound a new offer"
+                );
+                ensure!(
+                    node.finalized_contract_state(target.contract_address())?.bytes
+                        == merge_receipt.contract_state,
+                    "replayed raw merge changed finalized contract state"
+                );
+            }
             println!(
                 "{}",
                 json!({
                     "deploymentHeight": deployed.height,
                     "mintAHeight": receipt_a.height,
                     "mintBHeight": mint_b_height,
+                    "mintCHeight": mint_c_height,
                     "sameOperation": immediate,
+                    "rawNullifierClaims": raw_nullifiers,
                     "mergeHeight": merge_receipt.height,
                     "mergeTransaction": merge_receipt.transaction_id,
                     "contractAddress": target.contract_address(),
                     "inputValues": [coin_a.value, coin_b.value],
+                    "inputNullifiers": [
+                        hex::encode(coin_a.nullifier(&SenderEvidence::Contract(address)).0.0),
+                        hex::encode(coin_b.nullifier(&SenderEvidence::Contract(address)).0.0),
+                    ],
                     "outputValue": qualified_output.value,
                     "outputIndex": qualified_output.mt_index,
                     "outputCommitment": hex::encode(output_commitment.0.0),
                     "inputNullifiersSpent": true,
+                    "unrelatedCoinRetained": unrelated_coin.is_some(),
+                    "unrelatedCoinValue": unrelated_coin.as_ref().map(|coin| coin.value),
+                    "unrelatedCoinIndex": unrelated_coin.as_ref().map(|coin| coin.mt_index),
+                    "rawNullifierMismatchRejectedBeforeSubmit": raw_nullifiers,
+                    "rawReplayRejectedBeforeSubmit": raw_nullifiers,
+                    "recoveredReceipt": raw_nullifiers,
                     "mapReplacedTwoInputsWithOneOutput": true,
-                    "mintManifestSha256": setting("NOCTIUM_MERGE_MINT_MANIFEST_SHA256")?,
-                    "mergeManifestSha256": setting("NOCTIUM_MERGE_MANIFEST_SHA256")?,
+                    "mintManifestSha256": setting(&setting_name("MINT_MANIFEST_SHA256"))?,
+                    "mergeManifestSha256": setting(&setting_name("MANIFEST_SHA256"))?,
                     "mintCircuitK": mint_circuit.k(),
                     "mergeCircuitK": merge_circuit.k(),
                 })
