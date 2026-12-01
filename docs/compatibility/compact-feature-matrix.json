@@ -4349,7 +4349,7 @@
       "layer": "language-ledger",
       "surface": "List.length",
       "noctiumStatus": "subset",
-      "notes": "Reads UInt64 length from scalar and checked named-record Lists, including nested paths. The matched fixture checks lengths after prepend, pop and reset. A guarded inactive read binds zero. The native C ABI returns the checked node count of root and Map-nested Lists from pinned snapshots. The paired one-parent Map/List fixture checks lengths 3 then 2 for A, and length 1 for untouched bucket B, against Compact 0.36.1.",
+      "notes": "Reads UInt64 length from scalar and checked named-record Lists, including nested paths. The matched fixture checks lengths after prepend, pop and reset. A guarded inactive read binds zero. The native C ABI returns the checked node count of root and Map-nested Lists from pinned snapshots. The paired one-parent Map/List fixture checks lengths 3 then 2 for A, and length 1 for untouched bucket B, against Compact 0.36.1. The paired selected Bytes128 List fixture reads zero after an empty pop and reset in one call, reads one from an unchanged sibling, then reads one after a later push. The native relation rejects a changed bound count or optional-head presence read.",
       "source": [
         "adt"
       ],
@@ -4375,7 +4375,11 @@
         "tests/compact/MapOfList.compact",
         "tests/compact/map-of-list.mjs",
         "runtime/tests/fixtures/native-map-list/321/NativeMapList.inspect.zkir",
-        "runtime/tests/fixtures/native-map-list/321/NativeMapList.inspect.impact.json"
+        "runtime/tests/fixtures/native-map-list/321/NativeMapList.inspect.impact.json",
+        "tests/SelectedListRecovery.lean",
+        "tests/compact/SelectedListRecovery.compact",
+        "tests/compact/selected-list-recovery.mjs",
+        "runtime/tests/selected_list_recovery.rs"
       ],
       "equivalence": "unverified"
     },
@@ -4384,7 +4388,7 @@
       "layer": "language-ledger",
       "surface": "List.popFront",
       "noctiumStatus": "subset",
-      "notes": "Removes a nonempty head from a standalone or nested scalar or named-record List. The matched Native and Bytes128 case checks the next value and length. Pinned Compact 0.36.1 and Runtime 0.21.0 accept an active pop from an initialized empty root or nested List and store native Null, after which head rejects. The pinned Ledger 9 List_pop_front fragment independently writes Null to the selected slot or Map entry when executed directly in QueryContext. Sibling state is preserved and an absent Map key fails. Noctium source evaluation and the emitted ZKIR 3.2.1 native case also write Null for an active empty pop and reject typed reads of the resulting value. Both skip a guarded-off pop through an absent parent and reject an active lookup of an absent parent. The paired one-parent Map/List fixture pops A from [22,11,5] to [11,5] and confirms B remains [99] in both Compact and the native checker. The paired root List case pops two nested records in reverse insertion order and observes an absent head after both removals. The paired root opaque List fixture checks LIFO removal and an active empty pop that stores Null, after which a head read rejects. Compact and native execution agree on the next optional OpaqueString head after popping a Bytes32 Map entry's List. The other owner's state stays intact. The paired two-parent Bytes32 Map case removes [0,255] and then an empty byte array in LIFO order. Compact and the fresh native relation agree on the typed heads at both steps and preserve the sibling group.",
+      "notes": "Removes a nonempty head from a standalone or nested scalar or named-record List. The matched Native and Bytes128 case checks the next value and length. Pinned Compact 0.36.1 and Runtime 0.21.0 accept an active pop from an initialized empty root or nested List and store native Null, after which head rejects. The pinned Ledger 9 List_pop_front fragment independently writes Null to the selected slot or Map entry when executed directly in QueryContext. Sibling state is preserved and an absent Map key fails. Noctium source evaluation and the emitted ZKIR 3.2.1 native case also write Null for an active empty pop and reject typed reads of the resulting value. Both skip a guarded-off pop through an absent parent and reject an active lookup of an absent parent. The paired one-parent Map/List fixture pops A from [22,11,5] to [11,5] and confirms B remains [99] in both Compact and the native checker. The paired root List case pops two nested records in reverse insertion order and observes an absent head after both removals. The paired root opaque List fixture checks LIFO removal and an active empty pop that stores Null, after which a head read rejects. Compact and native execution agree on the next optional OpaqueString head after popping a Bytes32 Map entry's List. The other owner's state stays intact. The paired two-parent Bytes32 Map case removes [0,255] and then an empty byte array in LIFO order. Compact and the fresh native relation agree on the typed heads at both steps and preserve the sibling group. The paired selected Bytes128 List fixture confirms that an active empty pop writes Null before a reset in the same call. A separate Null-result read rejects.",
       "source": [
         "adt"
       ],
@@ -4422,7 +4426,11 @@
         "tests/compact/MapOfList.compact",
         "tests/compact/map-of-list.mjs",
         "runtime/tests/fixtures/native-map-list/321/NativeMapList.pop.zkir",
-        "runtime/tests/fixtures/native-map-list/321/NativeMapList.pop.impact.json"
+        "runtime/tests/fixtures/native-map-list/321/NativeMapList.pop.impact.json",
+        "tests/SelectedListRecovery.lean",
+        "tests/compact/SelectedListRecovery.compact",
+        "tests/compact/selected-list-recovery.mjs",
+        "runtime/tests/selected_list_recovery.rs"
       ],
       "equivalence": "unverified"
     },
@@ -4529,7 +4537,7 @@
       "layer": "language-ledger",
       "surface": "List.resetToDefault",
       "noctiumStatus": "subset",
-      "notes": "Reset writes the empty native List sentinel and initializes an absent List leaf under an existing parent. The matched scalar case checks standalone and nested resets and their typed defaults. The Native-record fixture preserves sibling paths.",
+      "notes": "Reset writes the empty native List sentinel and initializes an absent List leaf under an existing parent. The matched scalar case checks standalone and nested resets and their typed defaults. The Native-record fixture preserves sibling paths. The paired selected Bytes128 List fixture resets the Null result of an empty pop in one active call. The selected node is the initialized empty representation, and the nonempty sibling is unchanged.",
       "source": [
         "adt"
       ],
@@ -4546,7 +4554,11 @@
         "runtime/tests/optional_list_head.rs",
         "tests/NativeScalarList.lean",
         "runtime/tests/native_scalar_list.rs",
-        "tests/compact/native-scalar-list.mjs"
+        "tests/compact/native-scalar-list.mjs",
+        "tests/SelectedListRecovery.lean",
+        "tests/compact/SelectedListRecovery.compact",
+        "tests/compact/selected-list-recovery.mjs",
+        "runtime/tests/selected_list_recovery.rs"
       ],
       "equivalence": "unverified"
     },
