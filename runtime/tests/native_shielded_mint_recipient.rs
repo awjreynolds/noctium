@@ -36,6 +36,24 @@ fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> 
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join("ShieldedMintRecipient.mint.impact.json"),
     )?)?;
+    assert_eq!(
+        plan.returns
+            .iter()
+            .map(|output| {
+                (
+                    output.name.as_str(),
+                    output.ty.as_str(),
+                    output.visibility.as_str(),
+                )
+            })
+            .collect::<Vec<_>>(),
+        [
+            ("coinNonce", "Bytes<32>", "public"),
+            ("coinColor", "Bytes<32>", "public"),
+            ("coinValue", "UIntRange<340282366920938463463374607431768211456>", "public"),
+        ],
+        "native ABI returns three public fields, with a UInt128 coin value",
+    );
     let circuit = IrSource::load(fs::File::open(
         directory.join("ShieldedMintRecipient.mint.zkir"),
     )?)?;

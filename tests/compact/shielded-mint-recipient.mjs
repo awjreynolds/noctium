@@ -22,7 +22,14 @@ try {
   const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
   await mkdir(dirname(runtimeLink), { recursive: true });
   await symlink(runtimeDirectory, runtimeLink, 'dir');
-  const { Contract } = await import(pathToFileURL(join(generated, 'contract/index.js')));
+  const { Contract, circuitSignatures } = await import(pathToFileURL(join(generated, 'contract/index.js')));
+  assert.deepEqual(circuitSignatures.mint.resultType, {
+    tag: 'Struct', name: 'ShieldedCoinInfo', elements: [
+      { name: 'nonce', type: { tag: 'Bytes', length: 32 } },
+      { name: 'color', type: { tag: 'Bytes', length: 32 } },
+      { name: 'value', type: { tag: 'Uint', maxval: '340282366920938463463374607431768211455' } },
+    ],
+  }, 'Compact returns one ShieldedCoinInfo record with a Uint<128> value');
   const contract = new Contract({});
   const wallet = '00'.repeat(32);
   const own = '09'.repeat(32);

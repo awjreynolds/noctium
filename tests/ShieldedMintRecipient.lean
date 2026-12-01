@@ -29,6 +29,6 @@ noctium_contract ShieldedMintRecipient where
         cast(Native, 0), cast(Native, 1))), 0, 1), recipient))))))))
     return coinNonce : Bytes32 := disclose(nonce)
     return coinColor : Bytes32 := disclose(tokenType(domain, own))
-    return coinValue : UInt 64 := value
+    return coinValue : UInt 128 := cast(UInt 128, value)
   end
 end
