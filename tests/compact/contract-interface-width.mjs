@@ -128,7 +128,7 @@ try {
     compactDiagnostics, noctiumDiagnostics,
     conclusion: 'Both pinned compilers admit extra implementation entries and reject conversion between differently named wider and narrower typed references. The pinned reference describes width subtyping, while the pinned compiler enforces nominal identity for values.',
   }, null, 2)}\n`);
-  console.log('Pinned width controls and seven focused rejection cases passed');
+  console.log('Pinned width controls and nine focused rejection cases passed');
 } finally {
   rmSync(join(root, scratch), { recursive: true, force: true });
 }
