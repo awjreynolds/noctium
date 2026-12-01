@@ -2069,7 +2069,7 @@
       "layer": "ledger-sdk",
       "surface": "Authority replacement and verifier-key/IR maintenance",
       "noctiumStatus": "subset",
-      "notes": "Native staged deployment supports one authenticated Schnorr authority rotation after the complete verifier map is installed, followed by the existing empty-committee lock. Separate unlocked development fixtures support one atomic V4 verifier removal and replacement, plus one signed IR insertion and removal, under a single-key authority. General verifier-key and IR maintenance, repeated replacements, and Compact API equivalence remain unverified.",
+      "notes": "Native staged deployment supports one authenticated Schnorr authority rotation after complete verifier installation, followed by the existing empty-committee lock. Rust and pinned Ledger 9 WASM agree on one-key ReplaceAuthority signed bytes. A fresh two-entrypoint funded fixture matches the finalized state and receipt, preserves both verifier keys, and rejects the retired signer. Separate unlocked development fixtures support one atomic V4 verifier removal and replacement, plus one signed IR insertion and removal, under a single-key authority. General verifier-key and IR maintenance, repeated replacements, and Compact API equivalence remain unverified.",
       "source": [
         "ledger",
         "release0360"
@@ -2083,6 +2083,9 @@
         "runtime/src/witness_execution.rs",
         "runtime/examples/confidential_token_localnet.rs",
         "tests/native-authority-rotation-localnet-evidence.json",
+        "scripts/zkir/check-authority-rotation.mjs",
+        "tests/native-authority-rotation-abi-evidence.json",
+        "tests/native-authority-rotation-state-fixture.json",
         "runtime/src/localnet/verifier_key_maintenance_test.rs",
         "scripts/zkir/check-verifier-key-maintenance.mjs",
         "tests/native-verifier-key-replacement-localnet-evidence.json",
@@ -2099,6 +2102,17 @@
           "runtime/src/proof.rs",
           "runtime/src/witness_execution.rs",
           "runtime/examples/confidential_token_localnet.rs",
+          "tests/native-authority-rotation-localnet-evidence.json"
+        ],
+        "fullEquivalence": "unverified"
+      },
+      "authorityRotationAbiUpdate": {
+        "checkedOn": "2026-11-30",
+        "scope": "The production Rust one-key authority-rotation constructor produces the same 139 signed bytes as pinned Ledger 9 WASM for the public staged A-to-B address and counter. WASM decodes ReplaceAuthority, A and B Schnorr keys, and counters 1 to 2. Signature checks reject retired A under B and bind the counter and contract identity. The retained isolated receipt records the accepted state hash, unchanged sixteen-entry operation map, finalized A-to-B rotation, stale-A SDK rejection and B lock. Raw historical state and signed transaction bytes are absent, so exact transaction replay was not repeated.",
+        "evidence": [
+          "runtime/src/proof.rs",
+          "scripts/zkir/check-authority-rotation.mjs",
+          "tests/native-authority-rotation-abi-evidence.json",
           "tests/native-authority-rotation-localnet-evidence.json"
         ],
         "fullEquivalence": "unverified"

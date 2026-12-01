@@ -838,8 +838,6 @@ impl WitnessContractTarget {
         ttl: u64,
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<(NativeIntent, ContractStateBinding)> {
-        use ledger::structure::{MaintenanceUpdate, SingleUpdate};
-
         if ttl == 0
             || !self.maintenance_context_matches(current)
             || current.state.maintenance_authority.threshold != 1
@@ -868,14 +866,13 @@ impl WitnessContractTarget {
                 .try_into()
                 .map_err(|_| Error::BindingMismatch)?,
         ));
-        let mut update = MaintenanceUpdate::<Db> {
+        let update = signed_authority_rotation(
             address,
-            updates: vec![SingleUpdate::ReplaceAuthority(next_authority)].into(),
-            counter: current.state.maintenance_authority.counter,
-            signatures: vec![].into(),
-        };
-        let signature = Signature::Schnorr(signer.sign(rng, &update.data_to_sign()));
-        update.signatures = vec![ledger::structure::SignaturesValue(0, signature)].into();
+            current.state.maintenance_authority.counter,
+            next_authority,
+            signer,
+            rng,
+        );
         let intent = NativeIntent::empty(rng, base_crypto::time::Timestamp::from_secs(ttl))
             .add_maintenance_update(update);
         Ok((
@@ -1037,6 +1034,26 @@ impl WitnessContractTarget {
             && current.state.operations == self.inner.ready_state.operations
             && supported_maintenance_authority(&current.state.maintenance_authority)
     }
+}
+
+fn signed_authority_rotation(
+    address: coin_structure::contract::ContractAddress,
+    counter: u32,
+    next_authority: ContractMaintenanceAuthority,
+    signer: &base_crypto::schnorr::SigningKey,
+    rng: &mut (impl Rng + CryptoRng),
+) -> ledger::structure::MaintenanceUpdate<Db> {
+    use ledger::structure::{MaintenanceUpdate, SingleUpdate};
+
+    let mut update = MaintenanceUpdate::<Db> {
+        address,
+        updates: vec![SingleUpdate::ReplaceAuthority(next_authority)].into(),
+        counter,
+        signatures: vec![].into(),
+    };
+    let signature = Signature::Schnorr(signer.sign(rng, &update.data_to_sign()));
+    update.signatures = vec![ledger::structure::SignaturesValue(0, signature)].into();
+    update
 }
 
 impl ContractOperationTarget {
@@ -2938,7 +2955,74 @@ impl<S: ProofService> CheckedProvider<'_, S> {
 mod tests {
     use super::*;
     use futures::{executor::block_on, future::pending};
-    use rand::rngs::OsRng;
+    use rand::{SeedableRng, rngs::OsRng};
+
+    #[test]
+    fn authority_rotation_abi_fixture() {
+        let signer = base_crypto::schnorr::SigningKey::from_bytes(&[29; 32]).unwrap();
+        let replacement = base_crypto::schnorr::SigningKey::from_bytes(&[30; 32]).unwrap();
+        let address_hex = "181c38c2de305c3b00e899c2bd417448bb245dffe130f6b734f34687087f336d";
+        let address = coin_structure::contract::ContractAddress(base_crypto::hash::HashOutput(
+            hex::decode(address_hex).unwrap().try_into().unwrap(),
+        ));
+        let next_authority = ContractMaintenanceAuthority {
+            committee: vec![ContractMaintenanceVerifyingKey::Schnorr(
+                replacement.verifying_key(),
+            )],
+            threshold: 1,
+            counter: 2,
+        };
+        let update = signed_authority_rotation(
+            address,
+            1,
+            next_authority.clone(),
+            &signer,
+            &mut rand::rngs::StdRng::seed_from_u64(1660),
+        );
+        assert_eq!(update.counter, 1);
+        assert_eq!(update.updates.len(), 1);
+        assert!(matches!(
+            update.updates.iter_deref().next(),
+            Some(ledger::structure::SingleUpdate::ReplaceAuthority(authority))
+                if authority == &next_authority
+        ));
+        let signed = update.data_to_sign();
+        let signed_by = update.signatures.iter_deref().next().unwrap();
+        assert_eq!(signed_by.0, 0);
+        let Signature::Schnorr(signature) = &signed_by.1 else {
+            panic!("expected Schnorr signature");
+        };
+        assert!(signer.verifying_key().verify(&signed, signature));
+        assert!(!replacement.verifying_key().verify(&signed, signature));
+        let mut signature_bytes = Vec::new();
+        signature.serialize(&mut signature_bytes).unwrap();
+        let mut signer_key_bytes = Vec::new();
+        signer
+            .verifying_key()
+            .serialize(&mut signer_key_bytes)
+            .unwrap();
+        let mut next_key_bytes = Vec::new();
+        replacement
+            .verifying_key()
+            .serialize(&mut next_key_bytes)
+            .unwrap();
+        println!(
+            "{}",
+            serde_json::json!({
+                "authorityRotationAbiFixture": {
+                    "address": address_hex,
+                    "counter": update.counter,
+                    "nextCounter": next_authority.counter,
+                    "threshold": next_authority.threshold,
+                    "tag": "ReplaceAuthority",
+                    "signerKeyHex": hex::encode(signer_key_bytes),
+                    "nextKeyHex": hex::encode(next_key_bytes),
+                    "dataToSignHex": hex::encode(signed),
+                    "signatureHex": hex::encode(signature_bytes),
+                }
+            })
+        );
+    }
 
     #[test]
     #[cfg(feature = "zkir-321")]
