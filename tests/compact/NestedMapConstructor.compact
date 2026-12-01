@@ -1,0 +1,20 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger values: Map<Bytes<32>, Map<Field, Field>>;
+
+constructor(owner: Bytes<32>, sibling: Bytes<32>, key: Field, value: Field) {
+  values.insertDefault(disclose(owner));
+  values.insertDefault(disclose(sibling));
+  values.lookup(disclose(owner)).insert(disclose(key), disclose(value));
+}
+
+export circuit inspect(owner: Bytes<32>, key: Field): [Boolean, Field] {
+  const selected = disclose(owner);
+  const child = disclose(key);
+  return [values.lookup(selected).member(child), values.lookup(selected).lookup(child)];
+}
+
+export circuit member(owner: Bytes<32>, key: Field): Boolean {
+  return values.lookup(disclose(owner)).member(disclose(key));
+}

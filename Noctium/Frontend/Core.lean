@@ -474,6 +474,8 @@ scoped syntax "initialize" ident ":=" nlexpr : nlconstructorinit
 scoped syntax "initialize" ident ":=" str : nlconstructorinit
 scoped syntax "initializeCounter" ident "from" ident : nlconstructorinit
 scoped syntax "insert" ident "[" nlexpr "]" ":=" nlexpr : nlconstructorinit
+scoped syntax "insert" ident "[" nlexpr "]" ":=" "emptyMap" : nlconstructorinit
+scoped syntax "insert" ident "[" nlexpr "]" "[" nlexpr "]" ":=" nlexpr : nlconstructorinit
 scoped syntax "when" nlexpr "insert" ident "[" nlexpr "]" ":=" nlexpr : nlconstructorinit
 scoped syntax "when" nlexpr "insert" ident "[" nlexpr "]" : nlconstructorinit
 scoped syntax "initializeMember" ident "from" ident "[" nlexpr "]" : nlconstructorinit
@@ -6530,6 +6532,38 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
           (← `(Noctium.ConstructorSetInsert.mk $(stringTerm destination) $key $guard))
       | some _ => throwErrorAt stateName "constructor insert requires a root Set"
       | none => throwErrorAt stateName s!"constructor inserts into unknown Set '{destination}'"
+    | `(nlconstructorinit| insert $stateName:ident[$owner:nlexpr] := emptyMap) => do
+      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+          setInsertTerms.size >= 64 then
+        throwErrorAt initializer "constructor collection action limit exceeded"
+      let destination := stateName.getId.toString
+      let some (.tree (.map (.bytes 32) (.map .native (.scalar .native)))) := schema.lookup destination
+        | throwErrorAt stateName "constructor emptyMap requires a Bytes32 owner and Field scalar Map"
+      let ownerExpression ← checkedSourceValue scalarBindings nominalUIntBindings contractRefs owner
+        {type := .bytes 32}
+      let ownerKey ← `(Noctium.PathKey.mk (Noctium.Ty.bytes 32) $ownerExpression)
+      orderedActionTerms := orderedActionTerms.push
+        (← `(Noctium.ConstructorAction.initializeNestedMap $(stringTerm destination) $ownerKey))
+      hasOrderedActions := _root_.Bool.true
+    | `(nlconstructorinit| insert $stateName:ident[$owner:nlexpr][$key:nlexpr] := $value:nlexpr) => do
+      if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
+          setInsertTerms.size >= 64 then
+        throwErrorAt initializer "constructor collection action limit exceeded"
+      let destination := stateName.getId.toString
+      let some (.tree (.map (.bytes 32) (.map .native (.scalar .native)))) := schema.lookup destination
+        | throwErrorAt stateName "constructor nested insert requires a Bytes32 owner and Field scalar Map"
+      let ownerExpression ← checkedSourceValue scalarBindings nominalUIntBindings contractRefs owner
+        {type := .bytes 32}
+      let keyExpression ← checkedSourceValue scalarBindings nominalUIntBindings contractRefs key
+        {type := .native}
+      let valueExpression ← checkedSourceValue scalarBindings nominalUIntBindings contractRefs value
+        {type := .native}
+      let ownerKey ← `(Noctium.PathKey.mk (Noctium.Ty.bytes 32) $ownerExpression)
+      let childKey ← `(Noctium.PathKey.mk Noctium.Ty.native $keyExpression)
+      orderedActionTerms := orderedActionTerms.push
+        (← `(Noctium.ConstructorAction.insertNestedScalarMap $(stringTerm destination)
+          $ownerKey $childKey Noctium.Ty.native $valueExpression))
+      hasOrderedActions := _root_.Bool.true
     | `(nlconstructorinit| insert $stateName:ident[$key:nlexpr] := $value:nlexpr) => do
       if orderedActionTerms.size + counterIncrementTerms.size + listPushTerms.size +
           setInsertTerms.size >= 64 then
