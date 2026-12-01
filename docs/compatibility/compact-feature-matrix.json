@@ -1891,7 +1891,7 @@
       "layer": "artifact",
       "surface": "ZKIR and proof/key artifacts",
       "noctiumStatus": "subset",
-      "notes": "Native key generation and local ledger execution exist for private claim and bounded scalars. Selected 3.2.1 compiler/runtime profiles now carry exact native revision and reject mixed profiles. Default remains 3.2.0. Full instruction/type and artifact equivalence remain unverified.",
+      "notes": "Native key generation and local ledger execution exist for private claim, bounded scalars and one checkpoint operation. The selected 3.2.1 profile carries exact native revision and rejects mixed profiles. The checkpoint comparison binds rebuilt source, IR, plan and verifier key to one accepted Ledger 9 call and rejects a different operation key, profile and public statement. Default remains 3.2.0. Full instruction/type and artifact equivalence remain unverified.",
       "source": [
         "reference",
         "release",
@@ -1904,18 +1904,23 @@
       ],
       "observedEvidence": [
         "docs/development/native-localnet.md",
-        "scripts/zkir/bootstrap-native.mjs"
+        "scripts/zkir/bootstrap-native.mjs",
+        "docs/development/checkpoint-artifact-comparison.md",
+        "tests/compact/checkpoint-artifact.mjs",
+        "tests/fixtures/checkpoint-artifact/finalized-receipt.json"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
-        "checkedOn": "2026-11-16",
-        "scope": "Isolated compiler/runtime commit 41482a1 produced authenticated retained 3.2.1 bundles and accepted claim deployment/call at blocks 2876/2879 and scalar deployment/call at 2902/2930. Producer checks cover the current Native representation subset. Standalone claim scalar relation soundness/completeness and an emitted JSON-tree certificate are kernel checked. Raw byte parsing, general state preservation, key/build/deployment proof correspondence and full native feature qualification remain separate.",
+        "checkedOn": "2026-12-01",
+        "scope": "Isolated compiler/runtime commit 41482a1 produced authenticated retained 3.2.1 bundles and accepted claim deployment/call at blocks 2876/2879 and scalar deployment/call at 2902/2930. The selected NativeCheckpoint.apply comparison at compiler revision 6cde142 binds source, IR, plan and installed verifier key to a finalized call at block 49804. Compact 0.36.1 emits 3.1 IR for the corresponding checkpoint operation. The two public binding layouts differ and are compared by role rather than binary identity. The focused funded check rejects a swapped operation key, profile and public communication commitment. Producer checks cover the current Native representation subset. Standalone claim scalar relation soundness/completeness and an emitted JSON-tree certificate are kernel checked. Raw byte parsing, general state preservation and full native feature qualification remain separate.",
         "evidence": [
           "tests/zkir321/integrated-profile-evidence.json",
           "docs/development/zkir-3.2.1-integrated.md",
           "tests/native-producer-evidence.json",
           "tests/private-claim-lowering-evidence.json",
-          "docs/development/private-claim-lowering-proofs.md"
+          "docs/development/private-claim-lowering-proofs.md",
+          "docs/development/checkpoint-artifact-comparison.md",
+          "tests/fixtures/checkpoint-artifact/finalized-receipt.json"
         ],
         "fullEquivalence": "unverified"
       }
