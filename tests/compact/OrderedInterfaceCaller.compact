@@ -1,0 +1,23 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+contract AmountService {
+  circuit readPair(payload: [Uint<8>, Boolean]): [Uint<8>, Boolean];
+}
+
+export circuit forward(
+  firstTarget: AmountService,
+  secondTarget: AmountService,
+  secondEnabled: Boolean,
+  firstAmount: Uint<8>,
+  firstAccepted: Boolean,
+  secondAmount: Uint<8>,
+  secondAccepted: Boolean,
+): [[Uint<8>, Boolean], [Uint<8>, Boolean]] {
+  const first = disclose(firstTarget).readPair(disclose([firstAmount, firstAccepted]));
+  if (disclose(secondEnabled)) {
+    const second = disclose(secondTarget).readPair(disclose([secondAmount, secondAccepted]));
+    return [first, second];
+  }
+  return [first, [0 as Uint<8>, false]];
+}

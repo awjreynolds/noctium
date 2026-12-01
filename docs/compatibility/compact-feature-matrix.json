@@ -1918,7 +1918,7 @@
       "layer": "language-ledger",
       "surface": "Contract types and implements",
       "noctiumStatus": "subset",
-      "notes": "Named non-generic interfaces check provable entrypoint names, ordered scalar types and grouped ABI layouts. The prior funded named-interface call updated both contracts and rejected a changed expected return before proving. Compact 0.36.1 returned the same grouped values in memory. Typed references preserve the interface through circuit parameters, scalar Cells and root scalar Lists, and through named record fields in root Cells and Lists. The paired reference forwards update(7) through all four storage routes. Noctium's native assembly checks the stored address and method selector. Pinned Compact accepts and returns a contract reference in its echo method. Noctium preserves the interface identity in method parameters, results and typed call commitments. Source checks reject raw address substitutions and wrong interfaces with the same native ABI. Native assembly accepts the matched echo call and rejects a changed address argument or expected result. Compact and Noctium route update(7) through a record stored in a Bytes32-keyed Map and through a record in a Map-backed List. The compiler rejects a wrong-interface field assignment. Native assembly checks the stored target and selector and rejects an absent key. Both paired layouts also route update(7) through two ordinary Bytes32 Map keys. Native assembly checks the initialized parent and bucket and rejects an absent key at either level. Record-key Maps accept typed references in the key, in the record value and as a scalar Map value. Pinned Compact and native assembly resolve the value reference when it differs from the key reference. A funded call through a root record-key Map finalized with the caller state unchanged and the callee total set to seven. Typed references also check nominal UInt method arguments and expected results before constructing a call commitment. Pinned Compact rejects the corresponding wrong-alias method arguments and results. Native assembly binds the matched UInt8 call and rejects a changed expected result.",
+      "notes": "Named non-generic interfaces check provable entrypoint names, ordered scalar types and grouped ABI layouts. The prior funded named-interface call updated both contracts and rejected a changed expected return before proving. Compact 0.36.1 returned the same grouped values in memory. Typed references preserve the interface through circuit parameters, scalar Cells and root scalar Lists, and through named record fields in root Cells and Lists. The paired reference forwards update(7) through all four storage routes. Noctium's native assembly checks the stored address and method selector. Pinned Compact accepts and returns a contract reference in its echo method. Noctium preserves the interface identity in method parameters, results and typed call commitments. Source checks reject raw address substitutions and wrong interfaces with the same native ABI. Native assembly accepts the matched echo call and rejects a changed address argument or expected result. Compact and Noctium route update(7) through a record stored in a Bytes32-keyed Map and through a record in a Map-backed List. The compiler rejects a wrong-interface field assignment. Native assembly checks the stored target and selector and rejects an absent key. Both paired layouts also route update(7) through two ordinary Bytes32 Map keys. Native assembly checks the initialized parent and bucket and rejects an absent key at either level. Record-key Maps accept typed references in the key, in the record value and as a scalar Map value. Pinned Compact and native assembly resolve the value reference when it differs from the key reference. A funded call through a root record-key Map finalized with the caller state unchanged and the callee total set to seven. Typed references also check nominal UInt method arguments and expected results before constructing a call commitment. Pinned Compact rejects the corresponding wrong-alias method arguments and results. Native assembly binds the matched UInt8 call and rejects a changed expected result. The two-target grouped Pair case checks one named readPair([UInt8, Bool]) method on distinct typed addresses. Pinned Compact and the native checked relation retain argument and result roles and order; the inactive route has no second claim.",
       "source": [
         "reference",
         "release0360"
@@ -1945,7 +1945,12 @@
         "tests/compact/ContractInterfaceWidth.compact",
         "tests/compact/contract-interface-width.mjs",
         "tests/contract-interface-width-evidence.json",
-        "docs/research/contract-interface-width.md"
+        "docs/research/contract-interface-width.md",
+        "tests/OrderedInterfaceCalls.lean",
+        "tests/compact/OrderedInterfaceCaller.compact",
+        "tests/compact/ordered-interface-calls.mjs",
+        "runtime/tests/ordered_interface_calls.rs",
+        "tests/ordered-interface-calls-evidence.json"
       ],
       "conformanceContexts": ["interface-width"],
       "conformanceCases": [
@@ -1971,7 +1976,7 @@
       "layer": "language-ledger",
       "surface": "Cross-contract execution",
       "noctiumStatus": "subset",
-      "notes": "Bind address, entry-point hash, arguments/results and communication commitment. Enforce conformance, key agreement, no re-entry, witness restrictions. A guarded native helper claim compiles into the existing call effect and assembles a scalar caller/callee pair. Wrong address, selector or return rejects. The pinned Compact helper call compiles and rejects an undisclosed target.",
+      "notes": "Bind address, entry-point hash, arguments/results and communication commitment. Enforce conformance, key agreement, no re-entry, witness restrictions. A guarded native helper claim compiles into the existing call effect and assembles a scalar caller/callee pair. Wrong address, selector or return rejects. The pinned Compact helper call compiles and rejects an undisclosed target. A two-target grouped Pair case assembles the caller and two callee calls in order. Native checked intent rejects a changed second target, method selector or expected result before signing. With the second guard inactive it assembles the caller and first callee only.",
       "source": [
         "reference",
         "release0360"
@@ -1995,7 +2000,12 @@
         "docs/development/composition-transport-receipt.json",
         "docs/development/composition-cpp-localnet-receipt.json",
         "tests/compact/contract-interface-width.mjs",
-        "tests/contract-interface-width-evidence.json"
+        "tests/contract-interface-width-evidence.json",
+        "tests/OrderedInterfaceCalls.lean",
+        "tests/compact/OrderedInterfaceCaller.compact",
+        "tests/compact/ordered-interface-calls.mjs",
+        "runtime/tests/ordered_interface_calls.rs",
+        "tests/ordered-interface-calls-evidence.json"
       ],
       "conformanceContexts": ["interface-width"],
       "conformanceCases": [
@@ -2669,7 +2679,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.claimContractCall",
       "noctiumStatus": "related-subset",
-      "notes": "Direct call-claim tests cover public target, entrypoint hash and control, require explicit commitment disclosure, and reject private target/hash/control or an undisclosed commitment. Named-interface composition covers one stateful route and aggregate call accepted on localnet. Native checked intent assembly accepts the matched ConfidentialToken mint commitment and rejects a changed recipient or amount. Other claim shapes and full Compact equivalence remain unverified. Native helper declarations check claim operands, guard disclosure and transitive purity. The inactive helper branch emits no active claim.",
+      "notes": "Direct call-claim tests cover public target, entrypoint hash and control, require explicit commitment disclosure, and reject private target/hash/control or an undisclosed commitment. Named-interface composition covers one stateful route and aggregate call accepted on localnet. Native checked intent assembly accepts the matched ConfidentialToken mint commitment and rejects a changed recipient or amount. Other claim shapes and full Compact equivalence remain unverified. Native helper declarations check claim operands, guard disclosure and transitive purity. The inactive helper branch emits no active claim. Pinned Compact emits two ordered active claims to distinct typed targets and one claim when the second guard is false. The fresh native relation checks the same count, order and targets; checked intent rejects a changed target, selector or expected result before signing.",
       "source": [
         "adt"
       ],
@@ -2687,7 +2697,12 @@
         "examples/openzeppelin/ConfidentialTokenComposition.lean",
         "runtime/tests/confidential_token.rs",
         "docs/development/native-call-claims.md",
-        "docs/development/named-interface-stateful-composition-receipt.json"
+        "docs/development/named-interface-stateful-composition-receipt.json",
+        "tests/OrderedInterfaceCalls.lean",
+        "tests/compact/OrderedInterfaceCaller.compact",
+        "tests/compact/ordered-interface-calls.mjs",
+        "runtime/tests/ordered_interface_calls.rs",
+        "tests/ordered-interface-calls-evidence.json"
       ],
       "equivalence": "unverified"
     },
