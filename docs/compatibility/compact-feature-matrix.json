@@ -4809,7 +4809,7 @@
       "layer": "standard-library",
       "surface": "JubjubSchnorrSignature",
       "noctiumStatus": "subset",
-      "notes": "The Lean signature record carries JubjubPoint announcement and Native response. Its verifier call emits the same native relation as passing the typed components individually. The named Payload codec round-trips the checked record through the SDK witness plan and native return view. The focused case rejects a wrong signature identity, wrong curve field and changed return commitment.",
+      "notes": "The Lean signature record carries JubjubPoint announcement and Native response. Its verifier call emits the same native relation as passing the typed components individually. The named Payload codec round-trips the checked record through the SDK witness plan and native return view. A dedicated Compact and native check matches exact normalized announcement, response, key and message fields for nonce 5 and a valid identity announcement. Typed admission rejects a wrong nominal signature record; earlier checks reject wrong curve fields and changed return commitments.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -4827,7 +4827,11 @@
         "tests/SignatureChecks.lean",
         "tests/SignaturePayloads.lean",
         "tests/compact/SignaturePayloads.compact",
-        "runtime/tests/signature_helpers.rs"
+        "runtime/tests/signature_helpers.rs",
+        "tests/JubjubSchnorrIdentity.lean",
+        "tests/compact/JubjubSchnorrIdentity.compact",
+        "tests/compact/jubjub-schnorr-identity.mjs",
+        "runtime/tests/jubjub_schnorr_identity.rs"
       ],
       "equivalence": "unverified"
     },
@@ -6765,7 +6769,7 @@
       "layer": "standard-library",
       "surface": "jubjubSchnorrVerify",
       "noctiumStatus": "subset",
-      "notes": "Jubjub Schnorr preserves the R, public-key and message field order, with the existing 1020-field limit. Ordinary and readable circuits use the same checked Lean equation. One typed provider reply supplies the signature. The pinned Compact and native ZKIR 3.2.1 cases agree on the selected valid signature and changed message.",
+      "notes": "Jubjub Schnorr preserves the R, public-key and message field order, with the existing 1020-field limit. Ordinary and readable circuits use the same checked Lean equation. One typed provider reply supplies the signature. The pinned Compact 0.36.1 and fresh native ZKIR 3.2.1 checks agree on the retained nonce-5 vector and a valid identity-announcement vector: original message true, changed message false. Both reject an identity public key; the native checker rejects a flipped public Boolean.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6784,6 +6788,10 @@
         "tests/ReadableSignatures.lean",
         "runtime/tests/signature_helpers.rs",
         "tests/compact/readable-signatures.mjs",
+        "tests/JubjubSchnorrIdentity.lean",
+        "tests/compact/JubjubSchnorrIdentity.compact",
+        "tests/compact/jubjub-schnorr-identity.mjs",
+        "runtime/tests/jubjub_schnorr_identity.rs",
         "docs/development/signatures.md"
       ],
       "equivalence": "unverified"

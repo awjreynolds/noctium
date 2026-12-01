@@ -60,6 +60,15 @@ checks a valid signature and a changed message. The Rust witness session,
 native ZKIR 3.2.1 checker and pinned Compact reference agree on those cases.
 [Readable source](../../tests/ReadableSignatures.lean) · [Compact comparison](../../tests/compact/readable-signatures.mjs) · [Native check](../../runtime/tests/signature_helpers.rs)
 
+A dedicated Schnorr comparison fixes the signing key at 3, the message at
+`[11, 22]`, and the nonce at 5 or 0. Nonce 0 gives an identity announcement
+with a valid response. The pinned Compact oracle and fresh native relation
+agree on the exact key, announcement and response fields. Both return true
+for the original message and false for `[12, 22]`. An identity public key
+rejects separately. The named provider rejects a wrong nominal record, and
+the native checker rejects a flipped public Boolean.
+[Source](../../tests/JubjubSchnorrIdentity.lean) · [Compact reference](../../tests/compact/JubjubSchnorrIdentity.compact) · [Comparator](../../tests/compact/jubjub-schnorr-identity.mjs) · [Native check](../../runtime/tests/jubjub_schnorr_identity.rs)
+
 ## Protocol and failure rules
 
 ECDSA interprets the supplied 32-byte digest as a big-endian integer and reduces it into the curve's scalar field. The equation checks the x-coordinate of `[digest/s]G + [r/s]key`, reduced modulo the scalar order, against r. Both high-s and low-s signatures are accepted. A low-s rule needs an additional application policy. The helper does not hash a message or establish a relationship between the digest and another contract value.
