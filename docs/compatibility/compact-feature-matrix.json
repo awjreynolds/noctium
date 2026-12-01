@@ -789,7 +789,7 @@
       "layer": "language",
       "surface": "Type conversions",
       "noctiumStatus": "subset",
-      "notes": "Ordinary and readable scalar casts reject fixed Bytes at the source boundary. Explicit byte decoding and checked byte projection expose numeric values. The numeric toBytes operation encodes Native and UInt into fixed-width little-endian bytes, checks overflow at short widths, and pads wider values with zeros. The paired fixtures cover widths 1, 31, 32, 33 and 64. Explicit toBytes and fromBytesChecked operations cover checked fixed-width little-endian numeric conversions. The pinned Compact probe and Noctium native fixture agree on the Native modulus, UInt16 overflow and nonzero high-byte failures. Readable witness circuits support checked conversions between fieldless enums and Native or UInt. The paired fixture covers the default, invalid ordinal and narrowing for a three-member enum. A typed helper explicitly casts UInt8 to Field before adding a named Field argument and returning a named Field result. Compact and the native checker agree at UInt8 0 and 255, and both reject 256.",
+      "notes": "Ordinary and readable scalar casts reject fixed Bytes at the source boundary. Explicit byte decoding and checked byte projection expose numeric values. The numeric toBytes operation encodes Native and UInt into fixed-width little-endian bytes, checks overflow at short widths, and pads wider values with zeros. The paired fixtures cover widths 1, 31, 32, 33 and 64. Explicit toBytes and fromBytesChecked operations cover checked fixed-width little-endian numeric conversions. The pinned Compact probe and Noctium native fixture agree on the Native modulus, UInt16 overflow and nonzero high-byte failures. Readable witness circuits support checked conversions between fieldless enums and Native or UInt. The paired fixture covers the default, invalid ordinal and narrowing for a three-member enum. A typed helper explicitly casts UInt8 to Field before adding a named Field argument and returning a named Field result. Compact and the native checker agree at UInt8 0 and 255, and both reject 256. A paired Bytes64-to-Curve25519Scalar cast returns the exact 32-byte little-endian reduction for zero, all-ff and a byte at index 32. The Compact and native typed boundaries reject 63 bytes, and native verification rejects an altered bound result.",
       "source": [
         "reference"
       ],
@@ -810,7 +810,11 @@
         "runtime/tests/checked_fixed_bytes_decode.rs",
         "tests/CheckedEnumCasts.lean",
         "tests/compact/checked-enum-casts.mjs",
-        "runtime/tests/checked_enum_casts.rs"
+        "runtime/tests/checked_enum_casts.rs",
+        "tests/Curve25519Reduce64.lean",
+        "tests/compact/Curve25519Reduce64.compact",
+        "tests/compact/curve25519-reduce-64.mjs",
+        "runtime/tests/curve25519_reduce_64.rs"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
@@ -7077,7 +7081,7 @@
       "layer": "standard-library",
       "surface": "Curve25519Scalar",
       "noctiumStatus": "subset",
-      "notes": "Native Curve25519 Scalar supports its own field encoding, arithmetic, point multiplication, typed ledger storage and typed witness callbacks. The canonical 2^200+1 scalar round-trips through a typed return with the same two host atoms as pinned Compact. The native ABI rejects a 31-byte scalar input.",
+      "notes": "Native Curve25519 Scalar supports its own field encoding, arithmetic, point multiplication, typed ledger storage and typed witness callbacks. The canonical 2^200+1 scalar round-trips through a typed return with the same two host atoms as pinned Compact. The native ABI rejects a 31-byte scalar input. A paired full Bytes64 conversion reduces zero, all-ff and one byte above the first 32 bytes modulo the scalar order. Compact and Noctium agree on each canonical 32-byte little-endian result. The all-ff result is 000f9c44e31106a447938568a71b0ed065bef517d273ecce3d9a307c1b419903. Both typed input boundaries reject 63 bytes, and the native relation rejects a changed result commitment.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7100,7 +7104,11 @@
         "tests/Curve25519NonGenerator.lean",
         "tests/compact/Curve25519NonGenerator.compact",
         "tests/compact/curve25519-non-generator.mjs",
-        "runtime/tests/curve25519_non_generator.rs"
+        "runtime/tests/curve25519_non_generator.rs",
+        "tests/Curve25519Reduce64.lean",
+        "tests/compact/Curve25519Reduce64.compact",
+        "tests/compact/curve25519-reduce-64.mjs",
+        "runtime/tests/curve25519_reduce_64.rs"
       ],
       "equivalence": "unverified"
     },

@@ -1,0 +1,129 @@
+#![cfg(feature = "zkir-321")]
+
+use anyhow::Result;
+use noctium_runtime::{Expr, Plan, artifacts, check, create_state, prepare, zkir::IrSource};
+use num_bigint::BigUint;
+use serde_json::{Value as Json, json};
+use std::collections::BTreeMap;
+
+const PLAN: &[u8] =
+    include_bytes!("fixtures/curve25519-reduce-64/321/Curve25519Reduce64.reduce.impact.json");
+const CIRCUIT: &[u8] =
+    include_bytes!("fixtures/curve25519-reduce-64/321/Curve25519Reduce64.reduce.zkir");
+const ORACLE: &str = include_str!("fixtures/curve25519-reduce-64/compact-0.36.1.json");
+const LEAN_SOURCE: &[u8] = include_bytes!("../../tests/Curve25519Reduce64.lean");
+const COMPACT_SOURCE: &[u8] = include_bytes!("../../tests/compact/Curve25519Reduce64.compact");
+
+fn bytes(value: &[u8]) -> Json {
+    json!({"kind":"bytes","values":value})
+}
+
+#[test]
+fn full_bytes64_reduces_to_curve25519_scalar_and_binds_native_result() -> Result<()> {
+    let oracle: Json = serde_json::from_str(ORACLE)?;
+    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
+    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["sourceSha256"], artifacts::digest(COMPACT_SOURCE));
+    assert_eq!(
+        artifacts::digest(LEAN_SOURCE),
+        "6f4524635f72d9720f0c83812f635caa8780da12b03f6ce7a252c17e6787e5b9"
+    );
+    assert_eq!(
+        artifacts::digest(PLAN),
+        "c25279232c2edc3687834f4412f7637a3993c7562828dcec6e51f25d278c09b0"
+    );
+    assert_eq!(
+        artifacts::digest(CIRCUIT),
+        "4cc26d522b2989663e7a43393aae3dba86a4e2a8a24a925a4789e442fd7b920e"
+    );
+
+    let plan_json: Json = serde_json::from_slice(PLAN)?;
+    assert_eq!(plan_json["target"], "midnight-ledger-9-zkir-3.2.1");
+    assert_eq!(plan_json["targetProfile"]["ledger"], "9.1.0.1");
+    assert_eq!(plan_json["targetProfile"]["zkir"], "3.2.1");
+    let plan: Plan = serde_json::from_slice(PLAN)?;
+    let circuit = IrSource::load(CIRCUIT)?;
+    let initial = create_state(&plan, &BTreeMap::new())?;
+    let modulus = BigUint::parse_bytes(
+        oracle["scalarModulusDecimal"].as_str().unwrap().as_bytes(),
+        10,
+    )
+    .unwrap();
+
+    for (name, input) in [
+        ("zero", vec![0; 64]),
+        ("allFf", vec![255; 64]),
+        ("highByte", {
+            let mut input = vec![0; 64];
+            input[32] = 1;
+            input
+        }),
+    ] {
+        let row = &oracle["cases"][name];
+        assert_eq!(row["inputHex"], hex::encode(&input));
+        let expected = hex::decode(row["resultHex"].as_str().unwrap())?;
+        assert_eq!(expected.len(), 32);
+        let mut reduced = (BigUint::from_bytes_le(&input) % &modulus).to_bytes_le();
+        reduced.resize(32, 0);
+        assert_eq!(
+            expected, reduced,
+            "{name} oracle differs from scalar modulus reduction"
+        );
+
+        let arguments = BTreeMap::from([("raw".into(), bytes(&input))]);
+        let execution = prepare(
+            &plan,
+            &arguments,
+            &initial,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )?;
+        assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
+        assert_eq!(
+            execution.returns_json(),
+            BTreeMap::from([("reduced".into(), bytes(&expected)),])
+        );
+
+        let mut changed_plan = plan.clone();
+        let mut changed_bytes = expected.clone();
+        changed_bytes[0] ^= 1;
+        changed_plan.returns[0].expression = Expr::BytesLiteral {
+            length: 32,
+            values: changed_bytes,
+        };
+        let altered = prepare(
+            &changed_plan,
+            &arguments,
+            &initial,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )?;
+        assert_ne!(altered.returns_json(), execution.returns_json());
+        assert_ne!(
+            altered.preimage.communications_commitment,
+            execution.preimage.communications_commitment
+        );
+        assert!(
+            check(&altered, &circuit).is_err(),
+            "{name} altered bound result accepted"
+        );
+    }
+
+    assert_eq!(
+        oracle["cases"]["allFf"]["resultHex"],
+        "000f9c44e31106a447938568a71b0ed065bef517d273ecce3d9a307c1b419903"
+    );
+    assert_eq!(oracle["shortInputRejected"], true);
+    let short = BTreeMap::from([("raw".into(), bytes(&[0; 63]))]);
+    assert!(
+        prepare(
+            &plan,
+            &short,
+            &initial,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )
+        .is_err()
+    );
+    Ok(())
+}
