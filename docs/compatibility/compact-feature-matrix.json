@@ -4583,7 +4583,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.insertHashIndex",
       "noctiumStatus": "subset",
-      "notes": "Root-level prehashed indexed writes preserve the highest append cursor, record the new root and reject out-of-range indices.",
+      "notes": "Root-level prehashed indexed writes preserve the highest append cursor, record the new root and reject out-of-range indices. A nested Bool historic tree now matches Compact on sparse index 3, exact root, cursor 4 and retained history; active index 4 rejects without changing serialized state.",
       "source": [
         "adt"
       ],
@@ -4595,7 +4595,11 @@
       "observedEvidence": [
         "tests/HistoricMerkle.lean",
         "runtime/tests/merkle_history.rs",
-        "tests/compact/historic-merkle.mjs"
+        "tests/compact/historic-merkle.mjs",
+        "tests/HistoricIndexedReset.lean",
+        "tests/compact/HistoricIndexedReset.compact",
+        "tests/compact/historic-indexed-reset.mjs",
+        "runtime/tests/historic_indexed_reset.rs"
       ],
       "equivalence": "unverified"
     },
@@ -4604,7 +4608,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.insertIndex",
       "noctiumStatus": "subset",
-      "notes": "Typed scalar and flat record writes support sparse indices and replacement at capacity. Pinned Bool and mixed record cases compare roots, cursor and retained history.",
+      "notes": "Typed scalar and flat record writes support sparse indices and replacement at capacity. Pinned Bool and mixed record cases compare roots, cursor and retained history. A nested Bool historic tree now compares typed overwrite of an occupied index after a sparse prehashed write, retaining both roots and cursor 4.",
       "source": [
         "adt"
       ],
@@ -4624,7 +4628,11 @@
         "tests/RecordMerkleLeaves.lean",
         "tests/compact/RecordMerkleLeaves.compact",
         "tests/compact/record-merkle-leaves.mjs",
-        "runtime/tests/record_merkle_leaves.rs"
+        "runtime/tests/record_merkle_leaves.rs",
+        "tests/HistoricIndexedReset.lean",
+        "tests/compact/HistoricIndexedReset.compact",
+        "tests/compact/historic-indexed-reset.mjs",
+        "runtime/tests/historic_indexed_reset.rs"
       ],
       "equivalence": "unverified"
     },
@@ -4633,7 +4641,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.insertIndexDefault",
       "noctiumStatus": "subset",
-      "notes": "Indexed writes hash the declared scalar or record default and retain the resulting root. Pinned Field, Bool and mixed record cases compare replacement after sparse writes.",
+      "notes": "Indexed writes hash the declared scalar or record default and retain the resulting root. Pinned Field, Bool and mixed record cases compare replacement after sparse writes. A nested Bool historic tree now compares indexed default at occupied index 3, exact root, cursor 4 and all prior root memberships.",
       "source": [
         "adt"
       ],
@@ -4653,7 +4661,11 @@
         "tests/RecordMerkleLeaves.lean",
         "tests/compact/RecordMerkleLeaves.compact",
         "tests/compact/record-merkle-leaves.mjs",
-        "runtime/tests/record_merkle_leaves.rs"
+        "runtime/tests/record_merkle_leaves.rs",
+        "tests/HistoricIndexedReset.lean",
+        "tests/compact/HistoricIndexedReset.compact",
+        "tests/compact/historic-indexed-reset.mjs",
+        "runtime/tests/historic_indexed_reset.rs"
       ],
       "equivalence": "unverified"
     },
@@ -4704,7 +4716,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.resetToDefault",
       "noctiumStatus": "subset",
-      "notes": "Root-level full reset restores an empty tree, cursor zero and the initial root in history.",
+      "notes": "Root-level full reset restores an empty tree, cursor zero and the initial root in history. A selected nested Bool tree now matches Compact on full reset after sparse prehash, typed overwrite and default, while the sibling's history and serialized state remain intact.",
       "source": [
         "adt"
       ],
@@ -4716,7 +4728,11 @@
       "observedEvidence": [
         "tests/HistoricMerkle.lean",
         "runtime/tests/merkle_history.rs",
-        "tests/compact/historic-merkle.mjs"
+        "tests/compact/historic-merkle.mjs",
+        "tests/HistoricIndexedReset.lean",
+        "tests/compact/HistoricIndexedReset.compact",
+        "tests/compact/historic-indexed-reset.mjs",
+        "runtime/tests/historic_indexed_reset.rs"
       ],
       "equivalence": "unverified"
     },
