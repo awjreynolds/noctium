@@ -50,6 +50,7 @@ assert.deepEqual(history(), [0n]);
 state = initial;
 const expected = [0n];
 const steps = [];
+let twoAppendClear;
 const cases = [
   ['appendHash', [new Uint8Array(32).fill(1)], 1n],
   ['appendField', [256n], 2n],
@@ -77,6 +78,17 @@ for (const [operation, args, cursor] of cases) {
   assert.deepEqual(new Set(history()), new Set(expected));
   for (const digest of expected) assert.equal(await contains(digest), true);
   steps.push({operation, cursor, root});
+  if (operation === 'appendField') {
+    const afterTwoAppends = state;
+    state = nextState(await invoke('clearHistory'));
+    assert.equal(currentRoot(), root);
+    assert.equal(view().firstFree(), 2n);
+    assert.deepEqual(history(), [root]);
+    const current = await checkStandalone(root, true);
+    const forgotten = await checkStandalone(nextRoot, false);
+    twoAppendClear = {root, cursor: view().firstFree(), history: sortedHistory(), current, forgotten};
+    state = afterTwoAppends;
+  }
 }
 
 await assert.rejects(async () => invoke('writeHashIndex', 4n, new Uint8Array(32)));
@@ -101,7 +113,7 @@ assert.equal(await contains(tip), false);
 const historyAfterReset = sortedHistory().map(String);
 
 console.log(JSON.stringify({
-  steps, sparseTip, standalone: {current, retained, forgotten},
+  steps, twoAppendClear, sparseTip, standalone: {current, retained, forgotten},
   history: {beforeClear: historyBeforeClear,
     afterClear: historyAfterClear, afterReset: historyAfterReset},
 }, (_, value) => typeof value === 'bigint' ? value.toString() : value));

@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "issue": 1786,
+  "qualification": "Funded depth-two root Historic Merkle history-only clear after two finalized appends on Ledger 9.1.0.1",
+  "compilerRevision": "6300297c7aa1c0b258865241f5cca127a64e9908",
+  "sourceSha256": {
+    "lean": "24c0fb5ededb16dbb88191fbc63d77d43cd5e3b20f85b36bfb02d4c6d9dbc13c",
+    "compact": "9676097790545fb2531e767b78e7c9a4a388deb9b2e8a0e9b0edcd5bd67799d9",
+    "compactOracle": "efb458acf6e1aad7ddd30e5dc2e54178e54e784805251bcd6177cf06e20940f3",
+    "nativeTest": "bcaedfc101086712005e3b12f818749b11acc9b63032b237cd14d610dd6e7214"
+  },
+  "compactOracleOutputSha256": "31c5ab579754a29e5293108d74d289e386513d74fb9e413dd5e889e1d75027a2",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "nativeZkirRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+    "nativeZkirBinarySha256": "79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc",
+    "ledgerParametersSha256": "27eb882109310560df1a1bed6109a85999ae27cf7453c234163a178abad850d5"
+  },
+  "alteredReadResultsRejected": true,
+  "clearHistory": {
+    "blockHash": "1cc1db7a91e319c6e29f746c68b4180523a8dca81212e7d6dda7d30905a67bb7",
+    "contractAddress": "229a8f5c1c5a39c5aee3e40779863512c1d73c9d93ef9f4f66ed2c246cce7ef2",
+    "finalizedHash": "1cc1db7a91e319c6e29f746c68b4180523a8dca81212e7d6dda7d30905a67bb7",
+    "finalizedHeight": 60770,
+    "height": 60770,
+    "stateBytes": 16278,
+    "stateSha256": "213469c34d89409bcaa5545ce69c162dffb0256be3c21ba9dd3790dc7d77a65f",
+    "transactionId": "1df690f82cdd158bd4dbdbba36c37edb9e551127a5b7565946838ae564b64424"
+  },
+  "compactRoots": {
+    "current": "6931440650487741251506177490939322727222034237805487103764299892108796170176",
+    "first": "17029979906787068148615464077443109129720490673751283300379954364685288014954",
+    "initial": "0"
+  },
+  "compactTwoAppendClear": {
+    "current": {
+      "knownRoot": true,
+      "root": "6931440650487741251506177490939322727222034237805487103764299892108796170176"
+    },
+    "cursor": "2",
+    "forgotten": {
+      "knownRoot": false,
+      "root": "17029979906787068148615464077443109129720490673751283300379954364685288014954"
+    },
+    "history": [
+      "6931440650487741251506177490939322727222034237805487103764299892108796170176"
+    ],
+    "root": "6931440650487741251506177490939322727222034237805487103764299892108796170176"
+  },
+  "contractAddress": "229a8f5c1c5a39c5aee3e40779863512c1d73c9d93ef9f4f66ed2c246cce7ef2",
+  "currentRootCheck": {
+    "blockHash": "98edf0aaabb5439d302e7199a2d22fc63576e5e55e322b06e9211227561f6a80",
+    "contractAddress": "229a8f5c1c5a39c5aee3e40779863512c1d73c9d93ef9f4f66ed2c246cce7ef2",
+    "finalizedHash": "98edf0aaabb5439d302e7199a2d22fc63576e5e55e322b06e9211227561f6a80",
+    "finalizedHeight": 60773,
+    "height": 60773,
+    "stateBytes": 16278,
+    "stateSha256": "213469c34d89409bcaa5545ce69c162dffb0256be3c21ba9dd3790dc7d77a65f",
+    "transactionId": "a3d3f749584a6eb0b0884a38477177281067cfa4f6695a7355a172ab558dd7bd"
+  },
+  "currentRootRead": true,
+  "cursorAfterClear": "2",
+  "deployment": {
+    "blockHash": "5c8c3bcfc24b94f8d5916f8041b7e45dd538ff11e5d1684ea323c9b7b1fc9e6a",
+    "contractAddress": "229a8f5c1c5a39c5aee3e40779863512c1d73c9d93ef9f4f66ed2c246cce7ef2",
+    "finalizedHash": "5c8c3bcfc24b94f8d5916f8041b7e45dd538ff11e5d1684ea323c9b7b1fc9e6a",
+    "finalizedHeight": 60761,
+    "height": 60761,
+    "stateBytes": 15882,
+    "stateSha256": "f1dbd5dd9c367a8d5201f4c14b99096c24e5ec9502241facf8e7cd6004e68957",
+    "transactionId": "288f0576ae0a4b194dcc301784f86387fc3d8005223345b633d1747b5ae986b4"
+  },
+  "firstAppend": {
+    "blockHash": "96d12b43d1ed27d03717f0223f0d71db7e61e00e15b3721bfdc85cfe08e53b3b",
+    "contractAddress": "229a8f5c1c5a39c5aee3e40779863512c1d73c9d93ef9f4f66ed2c246cce7ef2",
+    "finalizedHash": "96d12b43d1ed27d03717f0223f0d71db7e61e00e15b3721bfdc85cfe08e53b3b",
+    "finalizedHeight": 60764,
+    "height": 60764,
+    "stateBytes": 16419,
+    "stateSha256": "bcc8566e16e782f44818389eaf61a46188ac4f08dd18ae3e7ff7e4c21a932d52",
+    "transactionId": "ae66ab86649193bda9a8cc8e613a48d20c74df8c0d6791b792983e5783f0217d"
+  },
+  "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "historyAfterClear": [
+    "6931440650487741251506177490939322727222034237805487103764299892108796170176"
+  ],
+  "operationManifestSha256": {
+    "appendAndCheck": "ba47d92279495c1cf65578abcbfcc947d335468a659db65e86a50c941fc9df5c",
+    "appendField": "aa935fe219fd86a29ce5341bcef83272f8480f736dde48dd5e4a1036f1907658",
+    "appendHash": "1e51b0a25a6fa164be421f85fe410d8ab65eb63da3bbc298e87cd873716aaaee",
+    "checkDigest": "347ab20d22da6493ce8492af2e56ace8271f550a6cb4273da6ffaedce9c196f4",
+    "checkRootOnly": "5cc6a956ea4c62570ac42cba5611e1335bbbbd3829f40215ee3edaa1e3a506ef",
+    "clearHistory": "3161cd5ac5fa1ed535e14789399f302a8c04917e007ad7aaec30b54c1b485b66",
+    "guardedClearHistory": "ec1f3e94397060c4d16ba13472961805193262d5502f0c164213135c29b544cf",
+    "resetTree": "5b0ba8002b271ae1934c9d028be8a2e06f53d5e2fa0ef3120f93a0b05f9e5aa6",
+    "writeFieldIndex": "a0b1d4ce0bffbefbe65d933692618b515cb1cb2c3749e09ef3236a08b17d913e",
+    "writeHashIndex": "3aa0d12146963fa632e39f56125b37d89d0466dc38f3604bfa81463099b438a6"
+  },
+  "priorRootCheck": {
+    "blockHash": "772bd9316dba1f985439f42fa26bc0262f091ec77e17f9800895d7b7ed39ffbb",
+    "contractAddress": "229a8f5c1c5a39c5aee3e40779863512c1d73c9d93ef9f4f66ed2c246cce7ef2",
+    "finalizedHash": "772bd9316dba1f985439f42fa26bc0262f091ec77e17f9800895d7b7ed39ffbb",
+    "finalizedHeight": 60776,
+    "height": 60776,
+    "stateBytes": 16278,
+    "stateSha256": "213469c34d89409bcaa5545ce69c162dffb0256be3c21ba9dd3790dc7d77a65f",
+    "transactionId": "703d82900c6f78503d740d2427ddb89db5b49c4f4a38e84af8e1a64c48721e62"
+  },
+  "priorRootRead": false,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "secondAppend": {
+    "blockHash": "c0993c19d8c2d339e5dc5f51df7ba5d9acd4f2feb3b61782f0797113a5847298",
+    "contractAddress": "229a8f5c1c5a39c5aee3e40779863512c1d73c9d93ef9f4f66ed2c246cce7ef2",
+    "finalizedHash": "c0993c19d8c2d339e5dc5f51df7ba5d9acd4f2feb3b61782f0797113a5847298",
+    "finalizedHeight": 60767,
+    "height": 60767,
+    "stateBytes": 16665,
+    "stateSha256": "9ca2222a04bc5225e0fc4cb53a4d41a714b769740f6518f9c956c0be1480ee4b",
+    "transactionId": "4e74bb8d0a9adbf15c93683b363af9ced37497fb5342c81e7dfd904ec8b850c0"
+  },
+  "selectedArtifacts": {
+    "appendField": {
+      "circuitSha256": "fd0bf8e82d42b2285163f86ec5f1e03d07d42f22140b3af17c5ad22a5e5d830c",
+      "k": 13,
+      "parametersSha256": "d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803",
+      "planSha256": "243bcd31579f5a9ed7d7386c2df8b425b1667fb3758570d91b7a6f30a8c4efe6"
+    },
+    "appendHash": {
+      "circuitSha256": "a751a0a8f05d415dcc3d7ee8c99a9e93c0becdcfb98cc99274fc25998ed82e6c",
+      "k": 8,
+      "parametersSha256": "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
+      "planSha256": "b0048f1bb082d3f59b14ff107fd890b5fa285212c5b2b2d30630a6570c83f1c8"
+    },
+    "checkRootOnly": {
+      "circuitSha256": "0261c58505793a15ba80905bb9cdc60b8fb392f5707b0bb0501389932bf2d21d",
+      "k": 6,
+      "parametersSha256": "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df",
+      "planSha256": "8a64eb822ad36c69e3d94a6cba0b18b845003b5a86b2d405e8fe481b1e9b9b18"
+    },
+    "clearHistory": {
+      "circuitSha256": "5f0c74d6a8b8148974fde49e0d2d6e4011612b5c4313c1916d408691fe406a2a",
+      "k": 6,
+      "parametersSha256": "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df",
+      "planSha256": "8b2626c45114518d4438a29582093ec64c68055f0e2058ae569d0194913e5e03"
+    }
+  },
+  "substitutedReadReceiptsRejected": true,
+  "limits": "One root depth-two Historic Merkle tree, two appends and one history-only clear on the isolated development ledger. Nested history and full reset are separate cases.",
+  "compilerModulesSha256": {
+    "Cli": "5f9129968ad4ab95bf1d634a6e581b8cee31c7f7446fed5e516cac68f2de208d",
+    "Compiler": "89573da5e12ff731738b90b8cdeffcf3f54aeaba71ae9c84b98643fe93a70c4a",
+    "Frontend": "b092e49355fd0ea3f92807fb0ce1dc5737d5054ce4783f5b15d9c1879b6cc13d"
+  }
+}
