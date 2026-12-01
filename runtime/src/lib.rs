@@ -14542,8 +14542,15 @@ mod shielded_spend_tests {
 #[cfg(test)]
 mod shielded_merge_tests {
     use super::*;
+    use crate::proof::TrustedParameters;
     use coin_structure::coin::{Commitment, Nullifier};
+    use futures::executor::block_on;
+    use rand::rngs::OsRng;
     use serde_json::json;
+    use transient_crypto::{
+        curve::Fr,
+        proofs::{ParamsVerifier, Zkir},
+    };
     use crate::zkir::IrSource;
 
     const NONCE_A: [u8; 32] = [2; 32];
@@ -14902,7 +14909,7 @@ mod shielded_merge_tests {
         let mut wrong = context.clone();
         wrong.call_context.com_indices = wrong.call_context.com_indices.insert(wrong_owner, 11);
         assert!(prepare_with_context(&plan, &inputs, wrong, parameters).is_err());
-        context.call_context.com_indices = context.call_context.com_indices.insert(staged, 11);
+        context.call_context.com_indices = context.call_context.com_indices.insert(staged.clone(), 11);
 
         let execution = prepare_with_context(&plan, &inputs, context, parameters).unwrap();
         let effects = &execution.after.effects;
@@ -14926,5 +14933,137 @@ mod shielded_merge_tests {
             Some(&StateValue::Cell(Sp::new(AlignedValue::from(result.qualify(10)))))
         );
         super::check(&execution, &circuit).unwrap();
+        let changed_a = ShieldedCoinInfo { value: 6, ..a.clone() };
+        let mut changed_context = merge_context(schema, &changed_a, None, output, 10);
+        changed_context.call_context.com_indices = changed_context
+            .call_context
+            .com_indices
+            .insert(staged, 11);
+        let changed_error = prepare_with_context(&plan, &inputs, changed_context, parameters)
+            .err()
+            .expect("changed descriptor must fail native preparation");
+        assert!(
+            format!("{changed_error:#}").contains("staged merge output is absent from context"),
+            "{changed_error:#}"
+        );
+
+        let boundary_amount = u128::from(u64::MAX);
+        let (
+            boundary_a,
+            boundary_b,
+            boundary_result,
+            boundary_nullifier_a,
+            boundary_nullifier_b,
+            boundary_output,
+        ) = merge_coins(
+            [0x42; 32],
+            [0x41; 32],
+            boundary_amount - 7,
+            [0x43; 32],
+            [0x41; 32],
+            7,
+        );
+        let boundary_staged =
+            boundary_b.commitment(&Recipient::Contract(ContractAddress(HashOutput(ADDRESS))));
+        let boundary_inputs = BTreeMap::from([
+            ("domain".into(), bytes_json(&[0x40; 32])),
+            ("nonceA".into(), bytes_json(&boundary_a.nonce.0.0)),
+            ("nonceB".into(), bytes_json(&boundary_b.nonce.0.0)),
+            ("colorB".into(), bytes_json(&boundary_b.type_.0.0)),
+        ]);
+        let boundary_context = merge_context(schema, &boundary_a, None, boundary_output.clone(), 10);
+        let missing_staging = prepare_with_context(
+            &plan,
+            &boundary_inputs,
+            boundary_context.clone(),
+            parameters,
+        )
+        .err()
+        .expect("unstaged boundary input must fail");
+        assert!(
+            format!("{missing_staging:#}").contains("staged merge coin is absent from context"),
+            "{missing_staging:#}"
+        );
+        let mut wrong_color = boundary_inputs.clone();
+        wrong_color.insert("colorB".into(), bytes_json(&[0x44; 32]));
+        let wrong_color_error =
+            prepare_with_context(&plan, &wrong_color, boundary_context.clone(), parameters)
+                .err()
+                .expect("wrong boundary color must fail");
+        assert!(
+            format!("{wrong_color_error:#}").contains("shielded merge inputs must have the same color"),
+            "{wrong_color_error:#}"
+        );
+        let mut boundary_context = boundary_context;
+        boundary_context.call_context.com_indices = boundary_context
+            .call_context
+            .com_indices
+            .insert(boundary_staged.clone(), 11);
+        let boundary_execution =
+            prepare_with_context(&plan, &boundary_inputs, boundary_context, parameters).unwrap();
+        assert_eq!(boundary_result.value, boundary_amount);
+        assert_eq!(boundary_result.type_.0.0, [0x41; 32]);
+        assert_eq!(
+            hex::encode(boundary_result.nonce.0.0),
+            "008886c2deacb2bc58c16043752c6107ac13841d68ab515cf6d7ca9283255500"
+        );
+        assert_eq!(
+            hex::encode(boundary_nullifier_a.0.0),
+            "74bf1ad47fc2ed2e48d4ea53877d0940ed036ee2443ba9f0d741351bd7621222"
+        );
+        assert_eq!(
+            hex::encode(boundary_nullifier_b.0.0),
+            "246570a69371f21f83a2da9aaf9f214198a29703c0721fb85de05888cc70b241"
+        );
+        assert_eq!(
+            hex::encode(boundary_output.0.0),
+            "62ea8b15ce52188ac08ede9e9b084d8c1a10f1caf73bf50e96b1c443a8148d8b"
+        );
+        assert!(boundary_execution.after.effects.claimed_nullifiers.member(&boundary_nullifier_a));
+        assert!(boundary_execution.after.effects.claimed_nullifiers.member(&boundary_nullifier_b));
+        assert!(boundary_execution.after.effects.claimed_shielded_spends.member(&boundary_output));
+        let boundary_receives = &boundary_execution.after.effects.claimed_shielded_receives;
+        assert_eq!(boundary_receives.size(), 2);
+        assert!(boundary_receives.iter().any(|claim| **claim == boundary_staged));
+        assert!(boundary_receives.iter().any(|claim| **claim == boundary_output));
+        let StateValue::Array(boundary_slots) = boundary_execution.after.state.get_ref() else {
+            panic!("expected boundary merge state array")
+        };
+        let StateValue::Map(boundary_coins) = boundary_slots.get(0).unwrap() else {
+            panic!("expected boundary shielded coin Map")
+        };
+        assert_eq!(boundary_coins.size(), 1);
+        assert_eq!(
+            boundary_coins.get(&AlignedValue::from(boundary_result.nonce)).as_deref(),
+            Some(&StateValue::Cell(Sp::new(AlignedValue::from(
+                boundary_result.qualify(10)
+            ))))
+        );
+        super::check(&boundary_execution, &circuit).unwrap();
+
+        let srs_path = std::env::var("NOCTIUM_IMMEDIATE_MERGE_K15_SRS").unwrap();
+        let srs = std::fs::read(srs_path).unwrap();
+        let trusted = TrustedParameters::from_bytes(
+            &srs,
+            15,
+            "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
+        )
+        .unwrap();
+        assert_eq!(circuit.k(), 15);
+        let verifier_parameters = ParamsVerifier::read(srs.as_slice()).unwrap();
+        let (prover_key, verifier_key) = block_on(circuit.keygen(&trusted)).unwrap();
+        let (proof, statement, activity) =
+            block_on(circuit.prove(OsRng, &trusted, prover_key, &execution.preimage)).unwrap();
+        assert_eq!(activity, execution.activity_schedule);
+        verifier_key
+            .verify(&verifier_parameters, &proof, statement.iter().copied())
+            .unwrap();
+        let (original_binding, _) = execution.preimage.communications_commitment.as_ref().unwrap();
+        assert_eq!(statement.get(1), Some(original_binding));
+        let mut changed_statement = statement;
+        changed_statement[1] = *original_binding + Fr::from(1u64);
+        assert!(verifier_key
+            .verify(&verifier_parameters, &proof, changed_statement.into_iter())
+            .is_err());
     }
 }
