@@ -15,6 +15,11 @@ noctium_circuit fixedByteCollectionInputs where
   private value : Native
 end
 
+noctium_circuit fixedByteNestedSetInputs where
+  private emptyKey : Bytes 0
+  private shortKey : Bytes 1
+end
+
 noctium_contract FixedByteCollectionKeys where
   map zeroValues : Bytes 0 => Native
   map oneValues : Bytes 1 => Native
@@ -36,6 +41,26 @@ noctium_contract FixedByteCollectionKeys where
     return oneResult : Native := oneValue
     return wideResult : Native := wideValue
     return nestedResult : Bool := nestedPresent
+  end
+
+
+  entry insertNested uses fixedByteNestedSetInputs where
+    member nestedGroups[disclose(emptyKey)] as initialized
+    when eq(initialized, false) insertDefault nestedGroups[disclose(emptyKey)]
+    member nestedGroups[disclose(emptyKey)][disclose(shortKey)] as before
+    insert nestedGroups[disclose(emptyKey)][disclose(shortKey)]
+    member nestedGroups[disclose(emptyKey)][disclose(shortKey)] as after
+    return wasInitialized : Bool := initialized
+    return wasPresent : Bool := before
+    return isPresent : Bool := after
+  end
+
+  entry removeNested uses fixedByteNestedSetInputs where
+    member nestedGroups[disclose(emptyKey)][disclose(shortKey)] as before
+    remove nestedGroups[disclose(emptyKey)][disclose(shortKey)]
+    member nestedGroups[disclose(emptyKey)][disclose(shortKey)] as after
+    return wasPresent : Bool := before
+    return isPresent : Bool := after
   end
 end
 
@@ -70,6 +95,56 @@ private def fixedByteCollectionLongKey : Value :=
     after.trees.lookup "nestedGroups" == some
       (.map [(.bytes 0 [], .map [(.bytes 1 [167], .null)])])
   | .error _ => Bool.false
+
+private def fixedByteNestedEntry (name : String) : Entrypoint :=
+  (FixedByteCollectionKeys.entrypoints.find? (·.name == name)).getD
+    {name := "missing", circuit := {name := "missing"}}
+
+private def fixedByteNestedRun (name : String) (keyByte : Nat) (state : LedgerState) :=
+  (fixedByteNestedEntry name).run fixedByteCollectionContext
+    [("emptyKey", .bytes 0 []), ("shortKey", .bytes 1 [keyByte])] state
+
+private def fixedByteNestedExpected (members : List Nat) : LedgerValue :=
+  .map [(.bytes 0 [], .map (members.map fun keyByte => (.bytes 1 [keyByte], .null)))]
+
+private def fixedByteNestedOutputsMatch (outputs : List (String × Value))
+    (expected : List (String × Value)) : _root_.Bool :=
+  expected.all fun (name, value) => outputs.lookup name == some value
+
+private def fixedByteNestedScenario : Except String _root_.Bool := do
+  let initial : LedgerState :=
+    {maps := [("zeroValues", []), ("oneValues", []), ("wideValues", [])],
+      trees := [("nestedGroups", .map [])]}
+  let (first, state) ← fixedByteNestedRun "insertNested" 167 initial
+  unless fixedByteNestedOutputsMatch first [
+      ("wasInitialized", .bool _root_.Bool.false), ("wasPresent", .bool _root_.Bool.false),
+      ("isPresent", .bool _root_.Bool.true)] &&
+      state.trees.lookup "nestedGroups" == some (fixedByteNestedExpected [167]) do
+    throw "first nested Set insertion disagreed with Compact"
+  let (duplicate, afterDuplicate) ← fixedByteNestedRun "insertNested" 167 state
+  unless fixedByteNestedOutputsMatch duplicate [
+      ("wasInitialized", .bool _root_.Bool.true), ("wasPresent", .bool _root_.Bool.true),
+      ("isPresent", .bool _root_.Bool.true)] && afterDuplicate == state do
+    throw "duplicate nested Set insertion changed state"
+  let (sibling, state) ← fixedByteNestedRun "insertNested" 168 afterDuplicate
+  unless fixedByteNestedOutputsMatch sibling [
+      ("wasInitialized", .bool _root_.Bool.true), ("wasPresent", .bool _root_.Bool.false),
+      ("isPresent", .bool _root_.Bool.true)] &&
+      state.trees.lookup "nestedGroups" == some (fixedByteNestedExpected [168, 167]) do
+    throw "distinct nested Set insertion changed selected keys"
+  let (removed, state) ← fixedByteNestedRun "removeNested" 167 state
+  unless fixedByteNestedOutputsMatch removed [
+      ("wasPresent", .bool _root_.Bool.true), ("isPresent", .bool _root_.Bool.false)] &&
+      state.trees.lookup "nestedGroups" == some (fixedByteNestedExpected [168]) do
+    throw "selected nested Set removal changed the retained key"
+  let (absentOutputs, afterAbsent) ← fixedByteNestedRun "removeNested" 167 state
+  unless fixedByteNestedOutputsMatch absentOutputs [
+      ("wasPresent", .bool _root_.Bool.false),
+      ("isPresent", .bool _root_.Bool.false)] && afterAbsent == state do
+    throw "repeated absent nested Set removal changed state"
+  return _root_.Bool.true
+
+#guard fixedByteNestedScenario.toOption == some _root_.Bool.true
 
 def fixedByteGenericPutProgram : Program := {
   declarations := [{
