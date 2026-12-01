@@ -4773,7 +4773,7 @@
       "layer": "standard-library",
       "surface": "Either",
       "noctiumStatus": "subset",
-      "notes": "Lean returnEither emits a typed Native, Bool or bounded UInt sum return in is_left, left, right order. A matched Compact and native UInt8/UInt16 fixture checks both tags and zero inactive operands. Readable witness either accepts checked composite arms and returns the same ordered fields. The pinned Compact and native session fixtures match both tags for a UInt8/Bool/Bytes4 record and a two-Boolean vector, including exact defaults for the inactive arm. The source fixture rejects implicit disclosure of a private payload. Readable Either input codecs preserve the supplied tag and both payloads. The paired Compact and Rust fixtures return both exact payloads and write the tag to a Bool cell for each branch. The paired opaque Either fixture selects an OpaqueString left arm and an OpaqueBytes right arm, preserves exact payloads and typed empty defaults, and rejects altered active returns and implicit private tag or payload disclosure. Broader nested sum and source-position coverage remains open. A paired Either<Bool, Maybe<UInt8>> argument preserves all four supplied fields, including the inactive arm and a nonzero payload under a false Maybe tag. The typed echo retains the nested layout and matches the Bool ledger update.",
+      "notes": "Lean returnEither emits a typed Native, Bool or bounded UInt sum return in is_left, left, right order. A matched Compact and native UInt8/UInt16 fixture checks both tags and zero inactive operands. Readable witness either accepts checked composite arms and returns the same ordered fields. The pinned Compact and native session fixtures match both tags for a UInt8/Bool/Bytes4 record and a two-Boolean vector, including exact defaults for the inactive arm. The source fixture rejects implicit disclosure of a private payload. Readable Either input codecs preserve the supplied tag and both payloads. The paired Compact and Rust fixtures return both exact payloads and write the tag to a Bool cell for each branch. The paired opaque Either fixture selects an OpaqueString left arm and an OpaqueBytes right arm, preserves exact payloads and typed empty defaults, and rejects altered active returns and implicit private tag or payload disclosure. A paired Either<Bool, Maybe<UInt8>> argument preserves all four supplied fields, including the inactive arm and a nonzero payload under a false Maybe tag. The typed echo retains the nested layout and matches the Bool ledger update. A separate Either<Maybe<UInt8>, Bytes4> return now matches Compact for left None, left Some(255), and right [1,2,3,4], including tag order and exact inactive zero defaults. The native checker rejects changed outer and inner tags and right payload. Broader nested sum and source-position coverage remains open.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -4800,7 +4800,10 @@
         "runtime/tests/composite_either_input.rs",
         "tests/OpaqueEither.lean",
         "tests/compact/opaque-either.mjs",
-        "runtime/tests/opaque_either.rs"
+        "runtime/tests/opaque_either.rs",
+        "tests/NestedEitherReturn.lean",
+        "tests/compact/nested-either-return.mjs",
+        "runtime/tests/nested_either_return.rs"
       ],
       "equivalence": "unverified"
     },
@@ -5686,7 +5689,7 @@
       "layer": "standard-library",
       "surface": "left",
       "noctiumStatus": "subset",
-      "notes": "The left branch of a scalar returnEither preserves its typed left payload and emits typed zero for the inactive right side. The UInt8/UInt16 case matches Compact left in the public native return. The typed readable left constructor now accepts the active payload alone and initializes the other arm. The pinned record and vector case preserves the Either return identity and matches Compact 0.36.1. The readable composite Either fixture also qualifies the true-tag branch for a record and Boolean vector.",
+      "notes": "The left branch of a scalar returnEither preserves its typed left payload and emits typed zero for the inactive right side. The UInt8/UInt16 case matches Compact left in the public native return. The typed readable left constructor now accepts the active payload alone and initializes the other arm. The pinned record and vector case preserves the Either return identity and matches Compact 0.36.1. The readable composite Either fixture also qualifies the true-tag branch for a record and Boolean vector. The nested Maybe<UInt8> left return matches None as (false, 0) and Some(255) as (true, 255), each with four zero right bytes. A malformed UInt8 host input rejects.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -5707,7 +5710,10 @@
         "tests/compact/scalar-either-returns.mjs",
         "tests/CompositeEither.lean",
         "tests/compact/composite-either.mjs",
-        "runtime/tests/composite_either.rs"
+        "runtime/tests/composite_either.rs",
+        "tests/NestedEitherReturn.lean",
+        "tests/compact/nested-either-return.mjs",
+        "runtime/tests/nested_either_return.rs"
       ],
       "equivalence": "unverified"
     },
@@ -5716,7 +5722,7 @@
       "layer": "standard-library",
       "surface": "right",
       "noctiumStatus": "subset",
-      "notes": "The right branch of a scalar returnEither preserves its typed right payload and emits typed zero for the inactive left side. The UInt8/UInt16 case matches Compact right in the public native return. The typed readable right constructor now accepts the active payload alone and initializes the other arm. The pinned record and vector case preserves the Either return identity and matches Compact 0.36.1. The readable composite Either fixture also qualifies the false-tag branch for a record and Boolean vector.",
+      "notes": "The right branch of a scalar returnEither preserves its typed right payload and emits typed zero for the inactive left side. The UInt8/UInt16 case matches Compact right in the public native return. The typed readable right constructor now accepts the active payload alone and initializes the other arm. The pinned record and vector case preserves the Either return identity and matches Compact 0.36.1. The readable composite Either fixture also qualifies the false-tag branch for a record and Boolean vector. The nested result returns [1,2,3,4] on the right while the inactive Maybe left arm is exactly (false, 0); the native checker rejects a changed byte.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -5737,7 +5743,10 @@
         "tests/compact/scalar-either-returns.mjs",
         "tests/CompositeEither.lean",
         "tests/compact/composite-either.mjs",
-        "runtime/tests/composite_either.rs"
+        "runtime/tests/composite_either.rs",
+        "tests/NestedEitherReturn.lean",
+        "tests/compact/nested-either-return.mjs",
+        "runtime/tests/nested_either_return.rs"
       ],
       "equivalence": "unverified"
     },
