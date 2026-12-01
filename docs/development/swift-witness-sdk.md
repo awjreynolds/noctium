@@ -215,6 +215,13 @@ tagged state files. Package `aarch64-apple-darwin` with `sdk/swift/package.sh`,
 then run `swift test --package-path <packaged-sdk> --filter GenericRecordMapPageTests`.
 The pinned plan, state, and Compact bytes live in
 [Fixtures/GenericRecordMap](../../sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap).
+The selected target profile SHA-256 is
+`02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093`.
+The packaged `CNoctium.xcframework/macos-arm64/libnoctium_runtime.a` SHA-256
+from this check is
+`997b6598f6aa61105a621f1e2b062abb49fd9d5fd0b4ea9fdd55627a65270996`.
+The Swift test pins the plan, populated state, malformed state, and Compact
+oracle SHA-256 values alongside the page expectations.
 
 ## Qualification
 
