@@ -1,0 +1,326 @@
+{
+  "fixture": "FixedByteCollectionKeys",
+  "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+  "runtime": "0.21.0",
+  "maps": [
+    {
+      "keyType": "Bytes<0>",
+      "key": [],
+      "valueType": "Uint<8>",
+      "insertReturn": "9",
+      "readBack": "9"
+    },
+    {
+      "keyType": "Bytes<1>",
+      "key": [
+        167
+      ],
+      "valueType": "Uint<8>",
+      "insertReturn": "17",
+      "readBack": "17"
+    },
+    {
+      "keyType": "Bytes<33>",
+      "key": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33
+      ],
+      "valueType": "Field",
+      "insertReturn": "42",
+      "readBack": "42"
+    }
+  ],
+  "set": {
+    "keyType": "Bytes<1>",
+    "key": [
+      167
+    ],
+    "insertThenMember": true,
+    "readBack": true
+  },
+  "nestedSet": {
+    "keyType": "Map<Bytes<0>, Set<Bytes<1>>>",
+    "firstInsert": [
+      false,
+      false,
+      true
+    ],
+    "duplicateInsert": [
+      true,
+      true,
+      true
+    ],
+    "siblingInsert": [
+      true,
+      false,
+      true
+    ],
+    "selectedRemoval": [
+      true,
+      false
+    ],
+    "absentRemoval": [
+      false,
+      false
+    ],
+    "steps": [
+      {
+        "name": "initial",
+        "result": null,
+        "snapshot": {
+          "parentCount": 0,
+          "keys": [],
+          "member167": false,
+          "member168": false
+        }
+      },
+      {
+        "name": "firstInsert",
+        "result": [
+          false,
+          false,
+          true
+        ],
+        "snapshot": {
+          "parentCount": 1,
+          "keys": [
+            [
+              167
+            ]
+          ],
+          "member167": true,
+          "member168": false
+        }
+      },
+      {
+        "name": "duplicateInsert",
+        "result": [
+          true,
+          true,
+          true
+        ],
+        "snapshot": {
+          "parentCount": 1,
+          "keys": [
+            [
+              167
+            ]
+          ],
+          "member167": true,
+          "member168": false
+        }
+      },
+      {
+        "name": "siblingInsert",
+        "result": [
+          true,
+          false,
+          true
+        ],
+        "snapshot": {
+          "parentCount": 1,
+          "keys": [
+            [
+              167
+            ],
+            [
+              168
+            ]
+          ],
+          "member167": true,
+          "member168": true
+        }
+      },
+      {
+        "name": "selectedRemoval",
+        "result": [
+          true,
+          false
+        ],
+        "snapshot": {
+          "parentCount": 1,
+          "keys": [
+            [
+              168
+            ]
+          ],
+          "member167": false,
+          "member168": true
+        }
+      },
+      {
+        "name": "absentRemoval",
+        "result": [
+          false,
+          false
+        ],
+        "snapshot": {
+          "parentCount": 1,
+          "keys": [
+            [
+              168
+            ]
+          ],
+          "member167": false,
+          "member168": true
+        }
+      }
+    ],
+    "rejectedLengths": {
+      "parent": 1,
+      "member": 2
+    }
+  },
+  "bytes33PageEntries": [
+    {
+      "key": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        1
+      ],
+      "value": "11"
+    },
+    {
+      "key": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        128
+      ],
+      "value": "80"
+    },
+    {
+      "key": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        255
+      ],
+      "value": "255"
+    }
+  ],
+  "rejectedLengths": {
+    "bytes0": 1,
+    "bytes1": 2,
+    "bytes33": 32
+  }
+}

@@ -223,6 +223,51 @@ from this check is
 The Swift test pins the plan, populated state, malformed state, and Compact
 oracle SHA-256 values alongside the page expectations.
 
+### Read the overwritten Bytes33 Map through packaged Swift
+
+The source-emitted `FixedByteGenericCollectionKeys.putWide` plan creates a
+root `Map<Bytes<33>, Native>`. The pinned Compact 0.36.1 iterator returns
+three keys with the same 32-byte prefix, ending in `01`, `80`, and `ff`.
+Their decimal values are `11`, `80`, and `255`. The `01` value follows an
+overwrite from `10`. The dedicated native fixture writer checks the
+source-generated inserts and C ABI pages against that oracle, then retains
+the tagged state. The packaged Swift test checks the same entries at limit
+two, follows offset two, checks the empty offset-three page, and rejects a
+wrong trusted state digest.
+
+The retained files are in
+[Fixtures/Bytes33Map](../../sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map).
+The plan, populated snapshot, and Compact oracle SHA-256 values are
+`a0f0247ad9bf67aae1dccff8b4ab0d88cc63cf826c5fdfb941ee465c2893ebb7`,
+`51da23c8f0b3b56539cc4287c96f32ec795c23861b29deb525e0bf42c3336d3b`,
+and `c8f0ad8c6796a518cfcf33b21c74f8e84cf6ea7728e06bfefde8f03c196cbe57`.
+The `putWide` ZKIR SHA-256 is
+`566873a9891f0069f91f565c462cbbba9735f7c79a053fda4b5101d2bfbfded7`.
+The selected Ledger 9.1.0.1 / ZKIR 3.2.1 target profile SHA-256 is
+`02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093`.
+The packaged `aarch64-apple-darwin` static library SHA-256 is
+`997b6598f6aa61105a621f1e2b062abb49fd9d5fd0b4ea9fdd55627a65270996`.
+
+```sh
+set -eu
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/bytes33-map-swift.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+node tests/compact/fixed-byte-collection-keys.mjs "$COMPACTC_0361" \
+  "$COMPACT_RUNTIME_0210" > sdk/swift/Tests/NoctiumTests/Fixtures/Bytes33Map/compact.json
+lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
+lake env lean --run NoctiumMain.lean compile tests/FixedByteCollectionKeys.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --output "$scratch/native"
+NOCTIUM_FIXED_BYTE_KEYS_DIR="$scratch/native" \
+NOCTIUM_SWIFT_BYTES33_MAP_FIXTURE_DIR=1 \
+  cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --test swift_bytes33_map_fixture \
+  swift_bytes33_map_fixture_matches_compact_and_rejects_bad_digest -- --ignored --exact
+bash sdk/swift/package.sh "$scratch/package" aarch64-apple-darwin
+swift test --package-path "$scratch/package" --filter Bytes33MapPageTests
+```
+
 ## Qualification
 
 ```sh
