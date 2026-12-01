@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "compilerRevision": "6cde142bf6fabe69c5f7921464ce251b24404f0e",
+  "files": [
+    {"role":"source","name":"tests/NativeCheckpoint.lean","input":"tests/NativeCheckpoint.lean"},
+    {"role":"circuit","name":"NativeCheckpoint.apply.zkir","input":"build/experiments/checkpoint-artifact/compiled/NativeCheckpoint.apply.zkir"},
+    {"role":"plan","name":"NativeCheckpoint.apply.impact.json","input":"build/experiments/checkpoint-artifact/compiled/NativeCheckpoint.apply.impact.json"},
+    {"role":"metadata","name":"noctium.json","input":"build/experiments/checkpoint-artifact/compiled/noctium.json"},
+    {"role":"abi","name":"noctium_runtime.h","input":"runtime/include/noctium_runtime.h"},
+    {"role":"profile","name":"target.json","input":"profiles/midnight-ledger-9-zkir-3.2.1-target.json"},
+    {"role":"ledgerParameters","name":"ledger.params","input":"tests/deployment57-public/ledger.params"},
+    {"role":"proverKey","name":"entrypoint.prover","input":"build/experiments/checkpoint-artifact/keys/entrypoint.prover"},
+    {"role":"verifierKey","name":"entrypoint.verifier","input":"build/experiments/checkpoint-artifact/keys/entrypoint.verifier"},
+    {"role":"toolchain","name":"native-zkir.json","input":"tests/fixtures/checkpoint-artifact/native-zkir.json"}
+  ]
+}

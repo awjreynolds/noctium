@@ -1,0 +1,71 @@
+{
+  "abiVersion": 1,
+  "inputs": {
+    "expected": "14",
+    "seed": "7"
+  },
+  "hostContext": {
+    "protocolVersion": 1,
+    "namespace": "noctium",
+    "baseRevision": "fixture-r0",
+    "attemptId": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "capabilities": [
+      {
+        "id": "private",
+        "namespace": "noctium",
+        "keyPrefix": "cache/",
+        "operations": [
+          "private_state.read.v1",
+          "private_state.stage.v1",
+          "private_state.compare_exchange.v1"
+        ]
+      },
+      {
+        "id": "lookup",
+        "namespace": "noctium",
+        "keyPrefix": "lookup/",
+        "operations": [
+          "noctium.lookup.v1"
+        ]
+      }
+    ],
+    "operations": [
+      {
+        "operation": "private_state.read.v1",
+        "argumentSchema": {
+          "key": "Key"
+        },
+        "resultSchema": "UIntRange<256>"
+      },
+      {
+        "operation": "noctium.lookup.v1",
+        "argumentSchema": {
+          "seed": "UIntRange<256>"
+        },
+        "resultSchema": "UIntRange<256>"
+      }
+    ],
+    "providers": [
+      {
+        "input": "cache",
+        "operation": "private_state.read.v1",
+        "capability": "private",
+        "arguments": {
+          "key": "cache/last"
+        }
+      },
+      {
+        "input": "lookup",
+        "operation": "noctium.lookup.v1",
+        "capability": "lookup",
+        "arguments": {}
+      }
+    ],
+    "commitCapability": "private",
+    "limits": {
+      "requests": 64,
+      "writes": 64,
+      "privateBytes": 65536
+    }
+  }
+}
