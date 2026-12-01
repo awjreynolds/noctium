@@ -11,6 +11,7 @@
   },
   "nodeEndpoint": "http://127.0.0.1:19944",
   "indexerEndpoint": "http://127.0.0.1:18088/api/v4/graphql",
+  "nodeImage": "midnightntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a",
   "indexerImage": "midnightntwrk/indexer-standalone@sha256:119f35db548ba1c390845f215bb1e928e73038bef7c315825aee0461bd54499d",
   "compiler": {
     "revision": "db539ac23302259e8d74ecaf978a5d549d9cf1f2",

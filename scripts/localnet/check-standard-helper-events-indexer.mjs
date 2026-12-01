@@ -125,10 +125,15 @@ assert.match(fixture.receipts.contractAddress, digest)
 assert.match(fixture.expectedNullifier, /^(?:[0-9a-f]{2}){32}$/)
 localUrl(fixture.nodeEndpoint)
 localUrl(fixture.indexerEndpoint)
-const runningImage = execFileSync('docker', [
-  'inspect', '--format', '{{.Config.Image}}', 'noctium-dev-indexer',
-], { encoding: 'utf8' }).trim()
-assert.equal(runningImage, fixture.indexerImage, 'indexer image differs from pin')
+for (const [container, image] of [
+  ['noctium-dev-node', fixture.nodeImage],
+  ['noctium-dev-indexer', fixture.indexerImage],
+]) {
+  const runningImage = execFileSync('docker', [
+    'inspect', '--format', '{{.Config.Image}}', container,
+  ], { encoding: 'utf8' }).trim()
+  assert.equal(runningImage, image, `${container} image differs from pin`)
+}
 
 const genesis = String(await rpc('chain_getBlockHash', [0])).replace(/^0x/, '')
 assert.equal(genesis, fixture.network.genesis)
