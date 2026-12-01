@@ -398,7 +398,7 @@
       "layer": "language",
       "surface": "Bytes<n>",
       "noctiumStatus": "subset",
-      "notes": "The packed public byte ABI admits fixed byte types through 4096 within the expanded-leaf budget. The pinned Compact and Noctium native fixtures round-trip public widths 1025, 1055 and 4096 including both tail bytes, and reject an input one byte shorter than the declared width. The native relation constrains the leading physical field to 16, 8 and 32 bits respectively. Fixed vectors, private inputs and bounded byte operations retain separate limits. Lean supports literals with right padding, typed operations and bounded FAB chunks. Readable packBytes constructs ordinary Bytes from checked octets and sequence spreads. The paired Compact 0.36.1 and native cases match the reversed payload and witness order, including the zero-width callback. The ordinary public 256-byte input produced a proved, finalized catalog call on the pinned localnet. Full conversion and overload equivalence remains open. A matched Bytes33 Map replay distinguishes keys sharing 32 bytes and preserves the full 33-byte keys through an overwrite and native pagination. The nested root Cell Bytes40 case agrees with Compact 0.36.1 on constructor defaults, replacement, readback and reset. It preserves trailing zero bytes and companion scalar values. Both reject a 39-byte payload, and native replay rejects an altered packed write input.",
+      "notes": "The packed public byte ABI admits fixed byte types through 4096 within the expanded-leaf budget. The pinned Compact and Noctium native fixtures round-trip public widths 1025, 1055 and 4096 including both tail bytes, and reject an input one byte shorter than the declared width. The native relation constrains the leading physical field to 16, 8 and 32 bits respectively. Fixed vectors, private inputs and bounded byte operations retain separate limits. Lean supports literals with right padding, typed operations and bounded FAB chunks. Readable packBytes constructs ordinary Bytes from checked octets and sequence spreads. The paired Compact 0.36.1 and native cases match the reversed payload and witness order, including the zero-width callback. The ordinary public 256-byte input produced a proved, finalized catalog call on the pinned localnet. Full conversion and overload equivalence remains open. A matched Bytes33 Map replay distinguishes keys sharing 32 bytes and preserves the full 33-byte keys through an overwrite and native pagination. The nested root Cell Bytes40 case agrees with Compact 0.36.1 on constructor defaults, replacement, readback and reset. It preserves trailing zero bytes and companion scalar values. Both reject a 39-byte payload, and native replay rejects an altered packed write input. Pinned Compact and the fresh ZKIR 3.2.1 relation agree on disclosing indices 30, 31 and 32 of a private Bytes33 input. A Bytes32 input and an undisclosed projection reject at the typed and source boundaries, respectively. Native checking rejects a changed public return for each selected byte while the private byte fields stay fixed.",
       "source": [
         "reference"
       ],
@@ -407,6 +407,10 @@
         "ZK"
       ],
       "observedEvidence": [
+        "tests/PrivateBytes33Projection.lean",
+        "tests/compact/PrivateBytes33Projection.compact",
+        "tests/compact/private-bytes33-projection.mjs",
+        "runtime/tests/private_bytes33_projection.rs",
         "tests/FixedByteCollectionKeys.lean",
         "tests/compact/fixed-byte-collection-keys.mjs",
         "runtime/tests/collection_reads.rs",
