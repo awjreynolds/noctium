@@ -1,0 +1,128 @@
+#![cfg(feature = "zkir-321")]
+
+use base_crypto::hash::HashOutput;
+use coin_structure::{
+    coin::{Info, Nonce, PublicKey},
+    contract::ContractAddress,
+    transfer::Recipient,
+};
+use noctium_runtime::{Expr, Plan, check, create_state, prepare_with_context, zkir::IrSource};
+use onchain_runtime::context::QueryContext;
+use serde_json::{Value as Json, json};
+use std::{collections::BTreeMap, fs, path::PathBuf};
+
+fn bytes(value: &[u8]) -> Json {
+    json!({"kind": "bytes", "values": value})
+}
+
+#[test]
+#[ignore = "requires fresh ShieldedMintRecipient artifacts in NOCTIUM_SHIELDED_MINT_RECIPIENT_DIR"]
+fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> {
+    let directory = PathBuf::from(
+        std::env::var_os("NOCTIUM_SHIELDED_MINT_RECIPIENT_DIR")
+            .expect("NOCTIUM_SHIELDED_MINT_RECIPIENT_DIR"),
+    );
+    let plan: Plan = serde_json::from_reader(fs::File::open(
+        directory.join("ShieldedMintRecipient.mint.impact.json"),
+    )?)?;
+    let circuit = IrSource::load(fs::File::open(
+        directory.join("ShieldedMintRecipient.mint.zkir"),
+    )?)?;
+    let params = &ledger::structure::INITIAL_PARAMETERS;
+    let domain = HashOutput([3; 32]);
+    let nonce = Nonce(HashOutput([2; 32]));
+    let own = ContractAddress(HashOutput([9; 32]));
+    let context = QueryContext::new(create_state(&plan, &BTreeMap::new())?, own);
+    let color = own.custom_shielded_token_type(domain);
+    assert_eq!(
+        color.0.0,
+        [
+            0xd7, 0x38, 0xbf, 0x22, 0x92, 0x68, 0x53, 0xc0, 0xb8, 0xfd, 0x6b, 0xa1, 0x8b,
+            0xa4, 0x22, 0x5c, 0x55, 0xbe, 0xc0, 0x3c, 0xc1, 0x54, 0x21, 0x2d, 0x85, 0xb8,
+            0x3e, 0x4d, 0xf2, 0xb1, 0x8c, 0xde,
+        ],
+        "pinned Compact mint color"
+    );
+    let inputs = |value: u64, is_contract: bool, recipient: &[u8; 32]| {
+        BTreeMap::from([
+            ("domain".into(), bytes(&domain.0)),
+            ("nonce".into(), bytes(&nonce.0.0)),
+            ("value".into(), json!(value.to_string())),
+            ("isContract".into(), json!(is_contract)),
+            ("recipient".into(), bytes(recipient)),
+        ])
+    };
+
+    for value in [0, 5, u64::MAX] {
+        for (is_contract, recipient_bytes, self_receive) in [
+            (true, [9; 32], true),
+            (true, [5; 32], false),
+            (false, [9; 32], false),
+        ] {
+            let recipient = if is_contract {
+                Recipient::Contract(ContractAddress(HashOutput(recipient_bytes)))
+            } else {
+                Recipient::User(PublicKey(HashOutput(recipient_bytes)))
+            };
+            let coin = Info {
+                nonce,
+                type_: color,
+                value: u128::from(value),
+            };
+            let commitment = coin.commitment(&recipient);
+            let execution = prepare_with_context(
+                &plan,
+                &inputs(value, is_contract, &recipient_bytes),
+                context.clone(),
+                params,
+            )?;
+            assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
+            assert_eq!(
+                execution.returns_json(),
+                BTreeMap::from([
+                    ("coinNonce".into(), bytes(&nonce.0.0)),
+                    ("coinColor".into(), bytes(&color.0.0)),
+                    ("coinValue".into(), json!(value.to_string())),
+                ])
+            );
+            let effects = &execution.after.effects;
+            assert_eq!(effects.shielded_mints.size(), 1);
+            assert_eq!(
+                effects.shielded_mints.get(&domain).map(|value| *value),
+                Some(value)
+            );
+            assert_eq!(effects.claimed_shielded_spends.size(), 1);
+            assert!(effects.claimed_shielded_spends.member(&commitment));
+            assert_eq!(
+                effects.claimed_shielded_receives.size(),
+                usize::from(self_receive)
+            );
+            assert_eq!(
+                effects.claimed_shielded_receives.member(&commitment),
+                self_receive
+            );
+        }
+    }
+
+    let original = prepare_with_context(&plan, &inputs(5, true, &[9; 32]), context.clone(), params)?;
+    let mut wrong_return = plan.clone();
+    wrong_return.returns[1].expression = Expr::Reference {
+        name: "recipient".into(),
+    };
+    let forged_return = prepare_with_context(
+        &wrong_return,
+        &inputs(5, true, &[9; 32]),
+        context.clone(),
+        params,
+    )?;
+    assert!(check(&forged_return, &circuit).is_err());
+    let changed_value =
+        prepare_with_context(&plan, &inputs(6, true, &[9; 32]), context.clone(), params)?;
+    let changed_arm = prepare_with_context(&plan, &inputs(5, false, &[9; 32]), context, params)?;
+    for replacement in [changed_value, changed_arm] {
+        let mut forged = original.preimage.clone();
+        forged.public_transcript_inputs = replacement.preimage.public_transcript_inputs.clone();
+        assert!(forged.check(&circuit).is_err());
+    }
+    Ok(())
+}

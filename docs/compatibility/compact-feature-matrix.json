@@ -6970,7 +6970,7 @@
       "layer": "standard-library",
       "surface": "mintShieldedToken",
       "noctiumStatus": "subset",
-      "notes": "Lean composes the native mint and recipient-specific Cell booking. Pinned Compact confirms the reference wallet recipient and Cell booking behavior. A funded Ledger 9 run checks the finalized commitment and index, wallet recovery and the stored qualified coin. Changed recipient and replay attempts leave state unchanged. Contract recipients and multi-output settlement need separate qualification.",
+      "notes": "Lean composes the native mint with a recipient-specific spend commitment and a receive claim only for the executing contract. Pinned Compact 0.36.1 and native ZKIR 3.2.1 match the returned nonce, color, UInt64 value, spend commitment and self-only receive across self, another contract and wallet recipients at zero, five and UInt64 maximum. The native checker rejects an altered return binding and recipient arm. A funded Ledger 9 wallet run checks the finalized commitment and index, wallet recovery and the stored qualified coin. Multi-output settlement needs separate qualification.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6985,6 +6985,9 @@
       ],
       "observedEvidence": [
         "tests/ShieldedWalletMint.lean",
+        "tests/ShieldedMintRecipient.lean",
+        "tests/compact/shielded-mint-recipient.mjs",
+        "runtime/tests/native_shielded_mint_recipient.rs",
         "tests/compact/explicit-booked-coin-recipients.mjs",
         "runtime/tests/shielded_wallet_mint.rs",
         "runtime/src/localnet/shielded_receive.rs",
