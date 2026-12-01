@@ -6410,7 +6410,7 @@
       "layer": "standard-library",
       "surface": "JubjubPoint",
       "noctiumStatus": "subset",
-      "notes": "Typed JubjubPoint construction, projection, group addition, negation, point multiplication and generator multiplication are matched for the exercised Jubjub path. The fixture uses the generator and identity with scalar one. Other curve families and broader scalar/point vectors remain unqualified.",
+      "notes": "Typed JubjubPoint construction, projection, group addition, negation, point multiplication and generator multiplication match the exercised Jubjub path. Generator and identity with scalar one remain controls. The pinned Compact and fresh native relations also match 2G, its inverse and identity with zero, q-1, q and q+1 scalar inputs. Constructor and projection round-trip exact coordinates under the checked public parameter ABI. Other curve families and broader scalar/point vectors remain unqualified.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6436,7 +6436,7 @@
       "layer": "standard-library",
       "surface": "JubjubScalar",
       "noctiumStatus": "subset",
-      "notes": "Lean JubjubScalar inputs and storage enforce canonical subgroup scalars. Explicit conversion from Native reduces by the subgroup order. A matched Compact Field cast and native 3.2.1 generator multiplication produce the same coordinates for 7 and subgroup order plus 7. Broader Field-alias behavior remains unqualified.",
+      "notes": "Lean JubjubScalar inputs and storage enforce canonical subgroup scalars. Explicit conversion from Native reduces by the subgroup order. A matched Compact Field cast and native 3.2.1 generator multiplication produce the same coordinates for 7 and subgroup order plus 7. The focused group case also matches zero, q-1, q and q+1 through explicit Field conversion, including reduced scalar and generator coordinates. Broader Field-alias behavior remains unqualified.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6454,7 +6454,10 @@
         "tests/compact/jubjub-scalar-boundary.mjs",
         "runtime/tests/jubjub_scalar_boundary.rs",
         "runtime/tests/jubjub.rs",
-        "docs/development/jubjub-storage.md"
+        "docs/development/jubjub-storage.md",
+        "tests/compact/jubjub-group-parity.mjs",
+        "runtime/tests/jubjub_group_parity.rs",
+        "docs/development/jubjub-scalar-boundary.md"
       ],
       "equivalence": "unverified"
     },
@@ -6463,7 +6466,7 @@
       "layer": "standard-library",
       "surface": "constructJubjubPoint",
       "noctiumStatus": "subset",
-      "notes": "The typed Noctium constructor and pinned Compact 0.36.1 pure runtime agree on the generator and identity. Noctium rejects off-curve and low-order coordinates during preparation. The pinned Compact pure runtime returns both coordinate pairs unchanged. The native K6 relation proves the generator case and rejects an altered return commitment. The invalid-input difference keeps equivalence unverified.",
+      "notes": "The typed Noctium constructor and pinned Compact 0.36.1 pure runtime agree on the generator, 2G, its inverse and identity. Fresh native constructor and projection relations round-trip exact coordinates. Noctium rejects off-curve (0,0) and low-order (0,p-1) coordinates during preparation, while the pinned Compact pure runtime returns both pairs unchanged. The native K6 relation proves the generator case and rejects an altered return commitment. The invalid-input difference keeps equivalence unverified; retest on a pinned Compact runtime change or an explicit admission-policy decision.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6480,7 +6483,8 @@
         "tests/JubjubGroupParity.lean",
         "tests/compact/JubjubGroupParity.compact",
         "tests/compact/jubjub-group-parity.mjs",
-        "runtime/tests/jubjub_group_parity.rs"
+        "runtime/tests/jubjub_group_parity.rs",
+        "docs/development/jubjub-scalar-boundary.md"
       ],
       "equivalence": "unverified"
     },

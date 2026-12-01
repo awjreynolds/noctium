@@ -76,6 +76,31 @@ try {
     scalarResult: scalar,
   };
   assert.deepEqual(result, expected);
+  const order = 6554484396890773809930967563523245729705921265872317281365359162392183254199n;
+  const nonGenerator = runtime.ecMulGenerator(2n);
+  const inverse = runtime.ecNeg(nonGenerator);
+  const boundaryCases = [
+    ['non-generator-zero', nonGenerator, 0n],
+    ['inverse-last-canonical', inverse, order - 1n],
+    ['identity-first-reduced', identity, order],
+    ['non-generator-after-order', nonGenerator, order + 1n],
+  ].map(([name, selected, raw]) => {
+    assert.deepEqual(pureCircuits.construct(selected.x, selected.y), selected, name);
+    assert.deepEqual(pureCircuits.project(selected), [selected.x, selected.y], name);
+    const reduced = raw % order;
+    const output = pureCircuits.groupParity(selected.x, selected.y, raw);
+    assert.equal(output.scalarResult, reduced, name);
+    return {
+      name,
+      inputs: { pointX: selected.x.toString(), pointY: selected.y.toString(), rawScalar: raw.toString() },
+      outputs: Object.fromEntries(Object.entries(output).map(([key, value]) => [
+        key === 'scalarResult' ? 'resultScalar' : `result${key[0].toUpperCase()}${key.slice(1)}`,
+        value.toString(),
+      ])),
+    };
+  });
+  assert.notEqual(nonGenerator.x, inverse.x);
+  assert.equal(nonGenerator.y, inverse.y);
   console.log(JSON.stringify({
     fixture: 'JubjubGroupParity.groupParity',
     compact: compilerVersion,
@@ -87,6 +112,7 @@ try {
     construction,
     input: { pointX: point.x.toString(), pointY: point.y.toString(), rawScalar: scalar.toString() },
     outputs: Object.fromEntries(Object.entries(result).map(([name, value]) => [name, value.toString()])),
+    boundaryCases,
   }));
 } finally {
   rmSync(scratch, { recursive: true, force: true });
