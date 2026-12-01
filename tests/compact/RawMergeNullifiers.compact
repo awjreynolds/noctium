@@ -1,0 +1,14 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit probeRaw(
+  nullifierA: Bytes<32>,
+  nullifierB: Bytes<32>,
+  enabled: Boolean,
+): [] {
+  if (disclose(enabled)) {
+    kernel.claimZswapNullifier(disclose(nullifierA));
+    kernel.claimZswapNullifier(disclose(nullifierA));
+    kernel.claimZswapNullifier(disclose(nullifierB));
+  }
+}

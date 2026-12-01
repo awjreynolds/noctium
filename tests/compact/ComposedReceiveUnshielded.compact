@@ -1,0 +1,12 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit pairedReceive(
+  firstColor: Bytes<32>, secondColor: Bytes<32>,
+  firstAmount: Uint<128>, secondAmount: Uint<128>, secondEnabled: Boolean,
+): [] {
+  receiveUnshielded(disclose(firstColor), disclose(firstAmount));
+  if (disclose(secondEnabled)) {
+    receiveUnshielded(disclose(secondColor), disclose(secondAmount));
+  }
+}

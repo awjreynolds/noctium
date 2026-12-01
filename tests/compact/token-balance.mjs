@@ -79,12 +79,28 @@ try {
       enabled && amount > limit,
     ]);
   }
-  for (const [amount, limit] of [[max128, 0n], [23n, max128]]) {
+  for (const [amount, limit] of [
+    [max64 + 1n, 20n], [23n, max64 + 1n],
+    [max128, 0n], [23n, max128],
+  ]) {
     await assert.rejects(
       () => inspect(17n, amount, false, limit, true, false),
       /decode for built-in type u64/,
     );
   }
+
+  const prepared = await inspect(17n, 23n, true, 20n, true, false);
+  const sameTruth = await inspect(18n, 23n, true, 20n, true, false);
+  const flipped = await inspect(20n, 23n, true, 20n, true, false);
+  const changedExact = await inspect(18n, 23n, true, 20n, true, true);
+  assert.deepEqual(prepared.result, [0n, true, false]);
+  assert.deepEqual(sameTruth.result, prepared.result);
+  assert.deepEqual(flipped.result, [0n, false, false]);
+  assert.deepEqual(changedExact.result, [18n, true, false]);
+  assert.deepEqual((await inspect(18n, 23n, false, 20n, true, true)).result,
+    [23n, false, true]);
+  assert.deepEqual((await inspect(18n, 23n, true, max128, false, false)).result,
+    [0n, false, false]);
 
   const helperCases = [
     [17n, 20n, true, [17n, true, false, false, true]],
@@ -105,7 +121,7 @@ try {
   await assert.rejects(async () => contract.circuits.unshielded(
     contextWithBalance('unshielded', 8n, 11n), color, max128, true,
   ), /decode for built-in type u64/);
-  console.log('Compact 0.36.1 matched six seeded unshielded helper comparisons, absent and inactive behavior, active u64 maximum, and wide balance/limit rejection');
+  console.log('Compact 0.36.1 matched seeded balance transitions, namespace isolation, six unshielded helper comparisons, absent and inactive behavior, active u64 maximum, and wide balance/limit rejection');
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

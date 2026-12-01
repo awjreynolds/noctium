@@ -1,0 +1,51 @@
+{
+  "source": "tests/SealedNestedBytes40Cell.lean",
+  "sourceCompilerRevision": "03dab98b9cc70abc4cdd37f55cbc3754fa59ba58",
+  "sourceSha256": "bf9841432f8d6a4d6ccec962521dba189b834c8b7cdeb46da8c50c66559b4f3d",
+  "compactSourceSha256": "5f61d939a8df9b31f72aa619a4667615a787131c62c8f5e84242c3df8486155e",
+  "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+  "compactRuntime": "0.21.0",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "ledgerVersion": "9.1.0.1",
+  "ledgerRevision": "a2b30128ca4b660b73a068e29b56b48ede8c9a74",
+  "zkirRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+  "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "entrypoint": "touch",
+  "constructorArguments": {
+    "payloadHex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122230000000000",
+    "marker": "81985529216486895",
+    "count": "18446744073709551615"
+  },
+  "planSha256": "a06b0e5301ed6d3118c960b0f0cb0362ee8b27ab3b21f50afd3322167f3431d2",
+  "circuitSha256": "e696ddbdedd70b54a72929f6d5ff5ad1926a73392befe0fc3e6ee4a6e286289d",
+  "proverKeySha256": "d723a50ab99a890973166669c1fcefaa0bbd5c83e578b49b10c6f8e1d45c02b2",
+  "verifierKeySha256": "de56d6d7084777c3cf57a9aad149cc8125121f8121b13af5378c51886e2237a7",
+  "bundleManifestSha256": "fc49dd77f3b837f4dbd62e819c0a356fe73a09eb9e32336862e495343040217d",
+  "ledgerParametersSha256": "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679",
+  "degree": 6,
+  "parametersSha256": "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df",
+  "constructorStateMatchedDeployment": true,
+  "sealedSlotSha256": "381bfaa97dd0e3b73738dcc16e344e8d053bcbf10ee88d8ba4dde44eb82a6c8c",
+  "sealedSlotUnchanged": true,
+  "neighbor": "37",
+  "wrongWidthRejectedBeforeSubmission": true,
+  "directSealedWriteRejectedByLean": true,
+  "directSealedWriteRejectedByCompact": true,
+  "forgedNativePlanRejected": true,
+  "deployment": {
+    "event": "Deploy",
+    "height": 55627,
+    "blockHash": "8f66bb25de5b67b503f30530387f22115d6f541ab467cb53b3dfe290722aefc3",
+    "transactionId": "926fd37d0f6a1319986d93e56d86ab3e333b149a7915fc887014a1b7521109c6",
+    "contractAddress": "090524188c82f0422b428462e87f2dcc9f87746d9e55531bb1311a7d4c213ae8",
+    "stateSha256": "2f7633fdf2c578e9c040d810ca8428d8fa6bf055b298c1d3d3e6ba91139f2777"
+  },
+  "call": {
+    "event": "Call",
+    "height": 55630,
+    "blockHash": "418770bd322c7b682fed8c2c33bdd8d1e8b10834c0c3279090f3d12c50fc63fb",
+    "transactionId": "13cba0fb61c30cd241ff42e8e86127beff3f5fecd9b92c9fa0f49c5ef84f1ba4",
+    "contractAddress": "090524188c82f0422b428462e87f2dcc9f87746d9e55531bb1311a7d4c213ae8",
+    "stateSha256": "27bcc0869f4fe8c85da20edc1d88146e260321343115acc6d1e1d941192fd926"
+  }
+}

@@ -47,6 +47,17 @@ each curve. Releasing the verification result requires explicit disclosure
 when the signature comes from a private witness.
 [Readable source](../../tests/ReadableECDSA.lean) · [Compact comparison](../../tests/compact/readable-ecdsa.mjs) · [Native check](../../runtime/tests/signature_helpers.rs)
 
+A paired named ECDSA corpus carries the same public k1 and r1 vectors through
+an ordered `r`, `s` payload echo and readable typed verification. For each
+curve, the recorded S and its canonical alternate both return true on the
+original digest. Changing the first digest byte returns false, zero R returns
+false, and zero S fails at inversion in Compact 0.36.1 and the fresh native
+relation. The provider rejects swapped nominal identity and wrong-curve
+scalar fields. The native checker binds each returned Bool to its
+communication commitment. The Compact pure circuit receives structural
+`r`, `s` objects, so nominal identity admission belongs to the typed host.
+[Paired source](../../tests/NamedECDSACorpus.lean) · [Compact reference](../../tests/compact/NamedECDSACorpus.compact) · [Comparator](../../tests/compact/named-ecdsa-corpus.mjs) · [Native check](../../runtime/tests/named_ecdsa_corpus.rs)
+
 For the one pinned P-256 vector, the original high S and canonical low S
 both verify against the same digest. Changing its first byte from `0x44` to
 `0x45` yields false for both signatures in Compact 0.36.1 with Runtime 0.21.0
@@ -91,6 +102,15 @@ native checker rejects identity and malformed SEC1 input. A native proof for
 the readable route verifies the disclosed return and rejects an altered return
 commitment.
 [Lean source](../../tests/ReadableEthereumAddress.lean) · [Compact reference](../../tests/compact/readable-ethereum-address.mjs) · [Rust integration](../../runtime/tests/witness_control.rs)
+
+A separate 122G case has a leading zero in its affine y coordinate. The
+pinned Compact oracle keeps both coordinates at 32 big-endian bytes before
+Keccak-256 and returns address `872917cec8992487651ee633dba73bd3a9dca309`.
+Dropping the zero changes the address. Fresh ordinary and readable relations
+match the oracle on Ledger 9 / ZKIR 3.2.1. The native check rejects a
+noncanonical x coordinate and an invalid SEC1 prefix, keeps identity
+rejection as a control and rejects altered transcript data.
+[Ordinary source](../../tests/EthereumAddressZeroPrefix.lean) · [Native check](../../runtime/tests/ethereum_address_zero_prefix.rs)
 
 The [pinned standard library](https://github.com/LFDT-Minokawa/compact/blob/7fa3a117c5e7efe9d2c51da04263e5f0b3509144/compiler/standard-library.compact#L354) and [ZKIR v3 helpers](https://github.com/LFDT-Minokawa/compact/blob/7fa3a117c5e7efe9d2c51da04263e5f0b3509144/compiler/zkir-v3-library.compact) serve as semantic references. The MIT implementation does not copy their Apache-2.0 source. Ed25519's published vector and encoding rules come from [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032.html#section-7.1).
 

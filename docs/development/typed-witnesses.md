@@ -48,6 +48,21 @@ receipt and reads it back within the same invocation. The native checker rejects
 an altered receipt or inconsistent scalar and point.
 [Mixed-cell example](../../tests/PrivateStateMixed.lean)
 
+The Compact reference and the mixed-cell native check match the tentative
+record read within one invocation. The isolated Ledger 9 fixture adds the host
+boundary: a persisted `amount = 19` seed, a completed source invocation that
+is cancelled before submission, a changed native transcript rejected before
+submission, and one funded accepted call. The host keeps all six proposed
+private writes out of durable state until the exact call finalizes, then
+commits them with one compare-and-swap. Replaying the same CAS record returns
+the same receipt and revision. A failing source invocation after the accepted
+call also leaves both private and ledger state intact. The initial record is a
+synthetic provider response; the pre-call durable seed covers the scalar
+`amount` cell. The Compact check covers the tentative read, while the native
+fixture covers finality and host persistence.
+[Funded host fixture](../../runtime/tests/private_record_stage_localnet.rs) ·
+[Exact receipt](private-record-stage-localnet-receipt.json)
+
 Declarations describe access requests. The host still grants storage permissions.
 Generated keys use `noctium/<qualified-schema>/<field>`. Grant a schema with
 the slash-terminated prefix `noctium/<qualified-schema>/`, or selected exact keys.

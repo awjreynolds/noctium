@@ -1,0 +1,15 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit digest(
+  payload: Vector<2, Uint<16>>,
+  persistentOpening: Bytes<32>,
+  transientOpening: Field,
+): [Bytes<32>, Bytes<32>, Field, Field] {
+  return [
+    persistentHash<Vector<2, Uint<16>>>(payload),
+    persistentCommit<Vector<2, Uint<16>>>(payload, persistentOpening),
+    transientHash<Vector<2, Uint<16>>>(payload),
+    transientCommit<Vector<2, Uint<16>>>(payload, transientOpening),
+  ];
+}
