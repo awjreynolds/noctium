@@ -402,7 +402,7 @@
       "layer": "language",
       "surface": "Bytes<n>",
       "noctiumStatus": "subset",
-      "notes": "The packed public byte ABI admits fixed byte types through 4096 within the expanded-leaf budget. The pinned Compact and Noctium native fixtures round-trip public widths 1025, 1055 and 4096 including both tail bytes, and reject an input one byte shorter than the declared width. The native relation constrains the leading physical field to 16, 8 and 32 bits respectively. Fixed vectors, private inputs and bounded byte operations retain separate limits. Lean supports literals with right padding, typed operations and bounded FAB chunks. Readable packBytes constructs ordinary Bytes from checked octets and sequence spreads. The paired Compact 0.36.1 and native cases match the reversed payload and witness order, including the zero-width callback. The ordinary public 256-byte input produced a proved, finalized catalog call on the pinned localnet. Full conversion and overload equivalence remains open. A matched Bytes33 Map replay distinguishes keys sharing 32 bytes and preserves the full 33-byte keys through an overwrite and native pagination. The nested root Cell Bytes40 case agrees with Compact 0.36.1 on constructor defaults, replacement, readback and reset. It preserves trailing zero bytes and companion scalar values. Both reject a 39-byte payload, and native replay rejects an altered packed write input. Pinned Compact and the fresh ZKIR 3.2.1 relation agree on disclosing indices 30, 31 and 32 of a private Bytes33 input. A Bytes32 input and an undisclosed projection reject at the typed and source boundaries, respectively. Native checking rejects a changed public return for each selected byte while the private byte fields stay fixed. A separate Bytes3-to-octets case preserves 0, 128 and 255 as Vector<3,Uint8> and [Field,Uint16,Uint8], then packs the three octets back to identical bytes. The selected native checker binds the typed result and rejects an altered numeric return.",
+      "notes": "The packed public byte ABI admits fixed byte types through 4096 within the expanded-leaf budget. The pinned Compact and Noctium native fixtures round-trip public widths 1025, 1055 and 4096 including both tail bytes, and reject an input one byte shorter than the declared width. The native relation constrains the leading physical field to 16, 8 and 32 bits respectively. Fixed vectors, private inputs and bounded byte operations retain separate limits. Lean supports literals with right padding, typed operations and bounded FAB chunks. Readable packBytes constructs ordinary Bytes from checked octets and sequence spreads. The paired Compact 0.36.1 and native cases match the reversed payload and witness order, including the zero-width callback. The ordinary public 256-byte input produced a proved, finalized catalog call on the pinned localnet. Full conversion and overload equivalence remains open. A matched Bytes33 Map replay distinguishes keys sharing 32 bytes and preserves the full 33-byte keys through an overwrite and native pagination. The nested root Cell Bytes40 case agrees with Compact 0.36.1 on constructor defaults, replacement, readback and reset. It preserves trailing zero bytes and companion scalar values. Both reject a 39-byte payload, and native replay rejects an altered packed write input. Pinned Compact and the fresh ZKIR 3.2.1 relation agree on disclosing indices 30, 31 and 32 of a private Bytes33 input. A Bytes32 input and an undisclosed projection reject at the typed and source boundaries, respectively. Native checking rejects a changed public return for each selected byte while the private byte fields stay fixed. The paired computed byte-window fixture returns [128,255] from start 2 length 2 and [12,128,255] from start 1 length 3. The selected native checker binds both results and rejects one changed byte. A separate Bytes3-to-octets case preserves 0, 128 and 255 as Vector<3,Uint8> and [Field,Uint16,Uint8], then packs the three octets back to identical bytes. The selected native checker binds the typed result and rejects an altered numeric return.",
       "source": [
         "reference"
       ],
@@ -415,6 +415,13 @@
         "tests/compact/PrivateBytes33Projection.compact",
         "tests/compact/private-bytes33-projection.mjs",
         "runtime/tests/private_bytes33_projection.rs",
+        "tests/ComputedByteWindow.lean",
+        "tests/ComputedByteWindowInvalid.lean",
+        "tests/compact/ComputedByteWindow.compact",
+        "tests/compact/ComputedByteWindowInvalid.compact",
+        "tests/compact/computed-byte-window.mjs",
+        "runtime/tests/computed_byte_window.rs",
+        "tests/computed-byte-window-evidence.json",
         "tests/TypedOctetCast.lean",
         "tests/TypedOctetCastInvalid.lean",
         "tests/compact/TypedOctetCast.compact",
@@ -796,7 +803,7 @@
       "layer": "language",
       "surface": "Type conversions",
       "noctiumStatus": "subset",
-      "notes": "Ordinary and readable scalar casts reject fixed Bytes at the source boundary. Explicit byte decoding and checked byte projection expose numeric values. The numeric toBytes operation encodes Native and UInt into fixed-width little-endian bytes, checks overflow at short widths, and pads wider values with zeros. The paired fixtures cover widths 1, 31, 32, 33 and 64. Explicit toBytes and fromBytesChecked operations cover checked fixed-width little-endian numeric conversions. The pinned Compact probe and Noctium native fixture agree on the Native modulus, UInt16 overflow and nonzero high-byte failures. Readable witness circuits support checked conversions between fieldless enums and Native or UInt. The paired fixture covers the default, invalid ordinal and narrowing for a three-member enum. A typed helper explicitly casts UInt8 to Field before adding a named Field argument and returning a named Field result. Compact and the native checker agree at UInt8 0 and 255, and both reject 256. A paired Bytes64-to-Curve25519Scalar cast returns the exact 32-byte little-endian reduction for zero, all-ff and a byte at index 32. The Compact and native typed boundaries reject 63 bytes, and native verification rejects an altered bound result. The pinned Bytes3 cast to Vector<3,Uint8> and [Field,Uint16,Uint8] preserves ordered values 0, 128 and 255; casting the vector back returns the original bytes. Noctium uses checked byte projection and packBytes with the same typed results. Compact rejects a Bytes3 cast to Vector<3,Uint4>, while Noctium rejects a UInt16 packBytes element. These are separate source rules.",
+      "notes": "Ordinary and readable scalar casts reject fixed Bytes at the source boundary. Explicit byte decoding and checked byte projection expose numeric values. The numeric toBytes operation encodes Native and UInt into fixed-width little-endian bytes, checks overflow at short widths, and pads wider values with zeros. The paired fixtures cover widths 1, 31, 32, 33 and 64. Explicit toBytes and fromBytesChecked operations cover checked fixed-width little-endian numeric conversions. The pinned Compact probe and Noctium native fixture agree on the Native modulus, UInt16 overflow and nonzero high-byte failures. Readable witness circuits support checked conversions between fieldless enums and Native or UInt. The paired fixture covers the default, invalid ordinal and narrowing for a three-member enum. A typed helper explicitly casts UInt8 to Field before adding a named Field argument and returning a named Field result. Compact and the native checker agree at UInt8 0 and 255, and both reject 256. A paired Bytes64-to-Curve25519Scalar cast returns the exact 32-byte little-endian reduction for zero, all-ff and a byte at index 32. The Compact and native typed boundaries reject 63 bytes, and native verification rejects an altered bound result. A separate pinned width-one round trip returns byte 255 on both sources. Both reject Bytes0-to-field and field-to-Bytes0 conversions during source compilation, while ordinary Bytes0 values remain accepted. The pinned Bytes3 cast to Vector<3,Uint8> and [Field,Uint16,Uint8] preserves ordered values 0, 128 and 255; casting the vector back returns the original bytes. Noctium uses checked byte projection and packBytes with the same typed results. Compact rejects a Bytes3 cast to Vector<3,Uint4>, while Noctium rejects a UInt16 packBytes element. These are separate source rules.",
       "source": [
         "reference"
       ],
@@ -822,6 +829,10 @@
         "tests/compact/Curve25519Reduce64.compact",
         "tests/compact/curve25519-reduce-64.mjs",
         "runtime/tests/curve25519_reduce_64.rs",
+        "tests/ZeroWidthCastControl.lean",
+        "tests/compact/ZeroWidthCastControl.compact",
+        "tests/compact/zero-width-casts.mjs",
+        "tests/zero-width-cast-evidence.json",
         "tests/TypedOctetCast.lean",
         "tests/TypedOctetCastInvalid.lean",
         "tests/compact/TypedOctetCast.compact",
@@ -1312,7 +1323,7 @@
       "layer": "language",
       "surface": "Type and natural-number generic parameters",
       "noctiumStatus": "subset",
-      "notes": "Specialization and invalid or recursive instantiation cases. Typed witness registration specializes a selected generic export and records the concrete signature. The paired Compact and native case specializes one provider-calling helper at UInt8 and UInt16, preserving argument order and distinct call sites. The scoped case checks those concrete signatures and exported input bounds and independently rejects a change to either provider value in the 3.2.1 native relation. A selected Lean module specializes an identity circuit at JubjubScalar and JubjubPoint. The pinned Compact module and emitted native relations preserve the scalar and point values. A generic module circuit specializes with distinct OpaqueString and OpaqueBytes signatures. The Compact and native echo fixtures preserve both raw scalar values through typed returns. A generic module also accepts a checked record specialization, preserves its reachable layout, and stores and returns one typed ledger Cell. Compact 0.36.1 and native replay agree on initialization, disabled and enabled writes, and returned records. A generic Cell update now accepts one checked record input of the specialized type. A different nominal type with an identical leaf layout rejects. One generic Cell getter infers Field, Bool, or UInt16 return types from its three import specializations. The same getter surface preserves the checked record ReturnView. One generic Cell setter checks the specialized scalar input type or exact record layout. Field, Bool and UInt16 setter aliases match Compact and native replay with independent Cell state. One generic module Map specializes to Native or Bytes32 keys and a checked record value. A named key argument infers its grouped call inputs, and lookup returns the typed record. A generic module Map also specializes a checked nominal record key with a scalar value. The compiler derives the grouped key arguments from the resolved layout and rejects a same-shaped key with another nominal identity. Generic module Maps also accept a checked nominal record for both K and V. The compiler validates both grouped argument layouts and rejects same-shaped arguments of another nominal type. A generic module Cell specializes at JubjubScalar while retaining the curve scalar type. Pinned Compact and native Rust execution both read constructor value 5 and then return and persist update value 17. The same generic declaration specializes at JubjubPoint. Compact and the native checker agree on the identity-to-generator update and both returned coordinates. Generic Maps with Field and Bytes32 keys specialize at JubjubScalar and JubjubPoint values. Pinned Compact and the native checker agree on inserts, overwrites, sibling values and missing-key rejection. The paired fixed-byte key case specializes a Map module at widths 0, 1 and 33, preserving the empty layout and crossing the 31-byte native chunk boundary. Pinned Compact 0.36.1 and the selected native module specialize one Cell at all nine secp256k1, secp256r1 and Curve25519 base, scalar and point types. The 18 relations check typed initialization, read and replacement and reject wrong-family inputs. Pinned Compact 0.36.1 and the native module specialize root Maps at Secp256k1Point/Secp256r1Base and Curve25519Scalar/Curve25519Point with the original key and value types.",
+      "notes": "Specialization and invalid or recursive instantiation cases. Typed witness registration specializes a selected generic export and records the concrete signature. The paired Compact and native case specializes one provider-calling helper at UInt8 and UInt16, preserving argument order and distinct call sites. The scoped case checks those concrete signatures and exported input bounds and independently rejects a change to either provider value in the 3.2.1 native relation. A selected Lean module specializes an identity circuit at JubjubScalar and JubjubPoint. The pinned Compact module and emitted native relations preserve the scalar and point values. A generic module circuit specializes with distinct OpaqueString and OpaqueBytes signatures. The Compact and native echo fixtures preserve both raw scalar values through typed returns. A generic module also accepts a checked record specialization, preserves its reachable layout, and stores and returns one typed ledger Cell. Compact 0.36.1 and native replay agree on initialization, disabled and enabled writes, and returned records. A generic Cell update now accepts one checked record input of the specialized type. A different nominal type with an identical leaf layout rejects. One generic Cell getter infers Field, Bool, or UInt16 return types from its three import specializations. The same getter surface preserves the checked record ReturnView. One generic Cell setter checks the specialized scalar input type or exact record layout. Field, Bool and UInt16 setter aliases match Compact and native replay with independent Cell state. One generic module Map specializes to Native or Bytes32 keys and a checked record value. A named key argument infers its grouped call inputs, and lookup returns the typed record. A generic module Map also specializes a checked nominal record key with a scalar value. The compiler derives the grouped key arguments from the resolved layout and rejects a same-shaped key with another nominal identity. Generic module Maps also accept a checked nominal record for both K and V. The compiler validates both grouped argument layouts and rejects same-shaped arguments of another nominal type. A generic module Cell specializes at JubjubScalar while retaining the curve scalar type. Pinned Compact and native Rust execution both read constructor value 5 and then return and persist update value 17. The same generic declaration specializes at JubjubPoint. Compact and the native checker agree on the identity-to-generator update and both returned coordinates. Generic Maps with Field and Bytes32 keys specialize at JubjubScalar and JubjubPoint values. Pinned Compact and the native checker agree on inserts, overwrites, sibling values and missing-key rejection. The paired fixed-byte key case specializes a Map module at widths 0, 1 and 33, preserving the empty layout and crossing the 31-byte native chunk boundary. Pinned Compact 0.36.1 and the selected native module specialize one Cell at all nine secp256k1, secp256r1 and Curve25519 base, scalar and point types. The 18 relations check typed initialization, read and replacement and reject wrong-family inputs. Pinned Compact 0.36.1 and the native module specialize root Maps at Secp256k1Point/Secp256r1Base and Curve25519Scalar/Curve25519Point with the original key and value types. A Compact natural-parameter byte-window helper and a Noctium authoring-time macro compute the slice start as the first argument plus one. Compact and Noctium agree on two valid lengths and reject start 4 length 2 before executable output. Noctium reports the generated slice bound at the specialization site.",
       "source": [
         "reference"
       ],
@@ -1357,7 +1368,14 @@
         "tests/ReadableRecordConstruction.lean",
         "tests/compact/readable-record-construction.mjs",
         "runtime/tests/readable_record_construction.rs",
-        "docs/development/generics.md"
+        "docs/development/generics.md",
+        "tests/ComputedByteWindow.lean",
+        "tests/ComputedByteWindowInvalid.lean",
+        "tests/compact/ComputedByteWindow.compact",
+        "tests/compact/ComputedByteWindowInvalid.compact",
+        "tests/compact/computed-byte-window.mjs",
+        "runtime/tests/computed_byte_window.rs",
+        "tests/computed-byte-window-evidence.json"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
@@ -2293,7 +2311,7 @@
       "layer": "tooling",
       "surface": "Static and dynamic diagnostics",
       "noctiumStatus": "subset",
-      "notes": "Source spans, type/capability errors exist. The pinned import-visibility case accepts a selected public type and rejects an inaccessible private type before publishing executable artifacts. Compact reports a missing module export at its import, while Noctium reports a module-view exposure error and later dependent errors. Both move the first reported span when the failing declaration moves one line. Further stable error categories and negative corpus remain open; identical wording is not required.",
+      "notes": "Source spans, type/capability errors exist. The pinned import-visibility case accepts a selected public type and rejects an inaccessible private type before publishing executable artifacts. Compact reports a missing module export at its import, while Noctium reports a module-view exposure error and later dependent errors. Both move the first reported span when the failing declaration moves one line. The zero-width numeric cast cases reject in both directions at the cast with source spans and no executable output, while width-one and ordinary Bytes0 controls compile. Further stable error categories and negative corpus remain open; identical wording is not required.",
       "source": [
         "reference"
       ],
@@ -2311,9 +2329,14 @@
         "tests/modules/ImportedTypeVisibilityDiagnostic.lean",
         "tests/compact/ImportedTypeVisibilityDiagnostic.compact",
         "tests/compact/imported-type-visibility-diagnostic.mjs",
-        "tests/compact/ImportedTypeVisibilityDiagnostic.expected.json"
+        "tests/compact/ImportedTypeVisibilityDiagnostic.expected.json",
+        "tests/ZeroWidthByteToField.lean",
+        "tests/ZeroWidthFieldToByte.lean",
+        "tests/compact/ZeroWidthByteToField.compact",
+        "tests/compact/ZeroWidthFieldToByte.compact",
+        "tests/zero-width-cast-evidence.json"
       ],
-      "conformanceContexts": ["function-argument", "mutual-helper-recursion", "import-visibility"],
+      "conformanceContexts": ["function-argument", "mutual-helper-recursion", "import-visibility", "zero-width-numeric-cast"],
       "conformanceCases": [
         {
           "id": "DIAGNOSTIC-BOUNDED-HELPER-ARGUMENT",
@@ -2357,6 +2380,21 @@
             "ABI": ["tests/compact/imported-type-visibility-diagnostic.mjs", "tests/compact/ImportedTypeVisibilityDiagnostic.expected.json"]
           },
           "result": "Compact 0.36.1 reports 'no export named Secret in module Source' at line 9 char 11. Noctium reports 'module view public does not expose Secret as a type' at line 30 char 0, followed by dependent type and entrypoint errors. A one-line move shifts the first spans to lines 10 and 31. The runner preserves both raw streams and exit codes; neither rejected run publishes a contract JS or native ZKIR artifact."
+        },
+        {
+          "id": "DIAGNOSTIC-ZERO-WIDTH-NUMERIC-CAST",
+          "context": "zero-width-numeric-cast",
+          "scope": "Source rejection of Bytes0-to-field and field-to-Bytes0 numeric conversions",
+          "input": "Compile each invalid direction in a fresh output directory; compile a Bytes1 value-255 round trip and an ordinary Bytes0 pass-through as controls",
+          "expected": "Both invalid conversions reject at source compilation with a span on the cast and no executable output. Both controls accept, and the width-one round trip returns byte 255.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/ZeroWidthCastControl.lean", "tests/ZeroWidthByteToField.lean", "tests/ZeroWidthFieldToByte.lean", "tests/compact/ZeroWidthCastControl.compact", "tests/compact/ZeroWidthByteToField.compact", "tests/compact/ZeroWidthFieldToByte.compact", "tests/compact/zero-width-casts.mjs", "tests/zero-width-cast-evidence.json"],
+            "ABI": ["tests/compact/zero-width-casts.mjs", "tests/zero-width-cast-evidence.json"]
+          },
+          "result": "Compact 0.36.1 reports both invalid casts at line 5 char 10. Noctium reports the empty byte decode at line 7:25 and the zero-width byte projection at line 7:26. All four fail before publishing an output directory. The accepted Compact and Noctium controls return [255] and an empty byte array."
         }
       ],
       "equivalence": "unverified"

@@ -1,0 +1,75 @@
+{
+  "issue": 1775,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "lean": "4.35.0 (eb6cafb7290e8bd5f2937522d8d804f58f02bafc)",
+  "compact": {
+    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+    "runtime": "0.21.0",
+    "sources": {
+      "ZeroWidthCastControl": "0d80741e4718cadfa55ce8b6bfd53d78cf3927a5676018dc3183d8e9b1f2b16c",
+      "ZeroWidthByteToField": "9c6deef260e985e36f072d5950a7bffa6acd5797dc723b1ad52f42e1fdd9078c",
+      "ZeroWidthFieldToByte": "8efa963f9f06a830a9ff559d620c39bf96ae05f6ffa758f42e8c69f1b1f11ff3"
+    },
+    "control": {
+      "widthOne": [
+        255
+      ],
+      "ordinaryZero": []
+    },
+    "rejections": {
+      "byteToField": {
+        "stage": "type checking before output generation",
+        "span": "ZeroWidthByteToField.compact line 5 char 10",
+        "diagnostic": "Exception: ZeroWidthByteToField.compact line 5 char 10:\n  cannot cast from type Bytes<0> to type Field",
+        "outputDirectoryAbsent": true
+      },
+      "fieldToByte": {
+        "stage": "type checking before output generation",
+        "span": "ZeroWidthFieldToByte.compact line 5 char 10",
+        "diagnostic": "Exception: ZeroWidthFieldToByte.compact line 5 char 10:\n  cannot cast from type Field to type Bytes<0>",
+        "outputDirectoryAbsent": true
+      }
+    },
+    "rejectedOutputDirectoriesAbsent": true,
+    "command": "node tests/compact/zero-width-casts.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "compilerFlag": "--skip-zk"
+  },
+  "noctium": {
+    "sourceSha256": {
+      "ZeroWidthCastControl": "c008356064ec1666b6b5932562f16690f158e805cd0dc4f99face8f71b146c88",
+      "ZeroWidthByteToField": "cb7090852ad2a46468c130084801bd0c24d650721cd502b17b1f881706408ba7",
+      "ZeroWidthFieldToByte": "217c8b6bca74e8714c7fd8a7344724565ad3653b8d7f54959983ea89cbc4d591"
+    },
+    "control": {
+      "roundTripBytes": [
+        255
+      ],
+      "ordinaryZeroBytes": [],
+      "sourceCheck": "lake env lean tests/ZeroWidthCastControl.lean",
+      "selectedProfileCompile": "lake exe noctium compile tests/ZeroWidthCastControl.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output <fresh-directory>",
+      "emittedNativeEntrypoints": 2,
+      "artifactSha256": {
+        "ZeroWidthCastControl.roundTrip.impact.json": "b77165e54a4c7420924e28ceb3ed9a7958aad8770c3a2149f321bb0d8c0e5649",
+        "ZeroWidthCastControl.roundTrip.zkir": "bd1859956df195bb06455ef3bddc0aba7b257fbeb0157a03f998d4e29b8b21c9",
+        "ZeroWidthCastControl.ordinaryZero.impact.json": "9b86f692e1d63512d035bbea6143bf8251e2c2180d8d2f8587c37131c0ec8909",
+        "ZeroWidthCastControl.ordinaryZero.zkir": "8a986440e8419ddbed01ddaf9f78584d69e293bb5f9307fe891f897a546dcf70"
+      }
+    },
+    "rejections": {
+      "byteToField": {
+        "command": "lake exe noctium compile tests/ZeroWidthByteToField.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output <fresh-directory>",
+        "stage": "source elaboration before lowering",
+        "span": "tests/ZeroWidthByteToField.lean:7:25",
+        "diagnostic": "fromBytesChecked requires at least one byte",
+        "outputDirectoryAbsent": true
+      },
+      "fieldToByte": {
+        "command": "lake exe noctium compile tests/ZeroWidthFieldToByte.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output <fresh-directory>",
+        "stage": "source elaboration before lowering",
+        "span": "tests/ZeroWidthFieldToByte.lean:7:26",
+        "diagnostic": "toBytes requires a byte width from 1 through 1024",
+        "outputDirectoryAbsent": true
+      }
+    }
+  }
+}
