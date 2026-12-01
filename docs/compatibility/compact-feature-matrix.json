@@ -7150,7 +7150,7 @@
       "layer": "standard-library",
       "surface": "sendImmediateShielded",
       "noctiumStatus": "related-subset",
-      "notes": "A pinned Compact runner checks a full-value receive-and-relay with a destination call commitment. The native host finalizes one five-unit Relay transient and equal-value Destination output on Ledger 9.1.0.1, and rejects a wrong recipient and color. The pinned partial-send fixture spends a five-unit transient in the same call, sends two units to a user, and returns three units of change. The matching funded Noctium case finalized one call with the user output and booked change, and rejected an overspend on the host route. Other amounts and call shapes remain open.",
+      "notes": "The pinned Compact runner compares the same five-unit transient in full and two-unit sends to self and another contract. It checks the returned sent descriptor and optional three-unit change separately from booked inputs, outputs, automatic self receive, exact claims and overspend rollback. Noctium's emitted partial-send path sends to a user and books change; its emitted full relay path sends to another contract. Neither native entry returns a ShieldedSendResult. Native checks bind the change and public relay recipient, verify both proofs and reject altered statements. Funded Ledger 9.1.0.1 receipts retain their original partial-user and full-relay routes. Direct native partial send to a contract and automatic self receive are unverified, so this row remains a related subset.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7167,6 +7167,7 @@
         "tests/compact/ImmediateShieldedChange.compact",
         "tests/compact/immediate-shielded-change.mjs",
         "tests/ShieldedImmediateChange.lean",
+        "runtime/src/lib.rs",
         "runtime/src/localnet/shielded_transfer/tests/immediate_change_tests.rs",
         "docs/development/shielded-immediate-change-localnet-receipt.json",
         "tests/compact/ShieldedCoinMap.compact",

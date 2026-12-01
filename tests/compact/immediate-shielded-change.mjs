@@ -130,6 +130,73 @@ try {
   assert.deepEqual(rejectedContext.callContext.currentQueryContext.effects.claimedShieldedSpends, []);
   assert.deepEqual(rejectedContext.callContext.currentQueryContext.effects.claimedShieldedReceives, []);
 
+  const otherContract = { bytes: new Uint8Array(32).fill(4) };
+  const inputCommitment = '84a93c4d7971bb71252e9b01a8cc75f4daffdcac90c25c3d3ea484a1b6eae3a0';
+  const selfChangeCommitment = 'ac1f3bb1ec93068af7810556a541cd2fbd3eb3e8e1c4336a7e5a72ee403405c2';
+  for (const { route, amount, sentCommitment, changeCommitment } of [
+    { route: 'self', amount: 5n,
+      sentCommitment: 'cb68b8c8c3c4340c09916189bcfcf757e0bdc7b1a44ec543a58a6d79b3849644',
+      changeCommitment: null },
+    { route: 'self', amount: 2n,
+      sentCommitment: 'cd9a92f5bb7d6c69619e2d095edea78f43219b202675cc6cc679b4f293c4876c',
+      changeCommitment: selfChangeCommitment },
+    { route: 'contract', amount: 5n,
+      sentCommitment: '142498ccc64b0b945dbabf4804b879f555b3e1eefe9251b9d6e4abaad1ca5a0b',
+      changeCommitment: null },
+    { route: 'contract', amount: 2n,
+      sentCommitment: '2556b0b6a0e47c07e7464c0fd6f03b9945bcba322509f7441ec7a3422507880c',
+      changeCommitment: selfChangeCommitment },
+  ]) {
+    const call = route === 'self'
+      ? await contract.circuits.sendImmediateToSelf(contextFor('sendImmediateToSelf'), input, amount)
+      : await contract.circuits.sendImmediateToContract(
+        contextFor('sendImmediateToContract'), input, otherContract, amount,
+      );
+    const sent = call.result.sent;
+    assert.deepEqual({ nonce: toHex(sent.nonce), color: toHex(sent.color), value: sent.value },
+      { nonce: sentNonce, color, value: amount });
+    assert.equal(call.result.change.is_some, amount === 2n);
+    if (amount === 2n) {
+      const change = call.result.change.value;
+      assert.deepEqual({ nonce: toHex(change.nonce), color: toHex(change.color), value: change.value },
+        { nonce: changeNonce, color, value: 3n });
+    }
+
+    const branchOffer = call.context.callContext.currentZswapLocalState;
+    const branchEffects = call.context.callContext.currentQueryContext.effects;
+    assert.equal(branchOffer.currentIndex, amount === 2n ? 3n : 2n);
+    assert.deepEqual(branchOffer.inputs, [{ ...input, mt_index: 0n }]);
+    const destination = route === 'self' ? self : repeatedByte(4);
+    assert.deepEqual(branchOffer.outputs.map(({ coinInfo, recipient: owner }) => ({
+      nonce: toHex(coinInfo.nonce), color: toHex(coinInfo.color), value: coinInfo.value,
+      owner: owner.is_left ? `user:${toHex(owner.left.bytes)}` : `contract:${toHex(owner.right.bytes)}`,
+    })), [
+      { nonce: repeatedByte(2), color, value: 5n, owner: `contract:${self}` },
+      { nonce: sentNonce, color, value: amount, owner: `contract:${destination}` },
+      ...(amount === 2n ? [{ nonce: changeNonce, color, value: 3n, owner: `contract:${self}` }] : []),
+    ]);
+    assert.deepEqual(branchEffects.claimedNullifiers, [
+      'd119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24',
+    ]);
+    assert.deepEqual([...branchEffects.claimedShieldedSpends].sort(),
+      [sentCommitment, ...(changeCommitment ? [changeCommitment] : [])].sort());
+    assert.deepEqual([...branchEffects.claimedShieldedReceives].sort(),
+      [inputCommitment,
+        ...(route === 'self' ? [sentCommitment] : []),
+        ...(changeCommitment ? [changeCommitment] : [])].sort());
+    assert.deepEqual(branchEffects.claimedContractCalls, []);
+
+    const failed = contextFor(route === 'self' ? 'sendImmediateToSelf' : 'sendImmediateToContract');
+    const overspend = route === 'self'
+      ? contract.circuits.sendImmediateToSelf(failed, input, 6n)
+      : contract.circuits.sendImmediateToContract(failed, input, otherContract, 6n);
+    await assert.rejects(overspend, /result of subtraction would be negative/);
+    assert.equal(failed.callContext.currentZswapLocalState.currentIndex, 0n);
+    assert.deepEqual(failed.callContext.currentZswapLocalState.inputs, []);
+    assert.deepEqual(failed.callContext.currentZswapLocalState.outputs, []);
+    assert.deepEqual(failed.callContext.currentQueryContext.effects.claimedShieldedReceives, []);
+  }
+
   console.log('Immediate shielded split: exact 5 -> 2 + 3 values, offer metadata and claims; overspend rejected');
 } finally {
   rmSync(scratch, { recursive: true, force: true });

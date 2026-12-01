@@ -13,3 +13,28 @@ export circuit splitImmediateShielded(
     disclose(amount)
   );
 }
+
+export circuit sendImmediateToSelf(
+  coin: ShieldedCoinInfo,
+  amount: Uint<128>
+): ShieldedSendResult {
+  receiveShielded(disclose(coin));
+  return sendImmediateShielded(
+    disclose(coin),
+    right<ZswapCoinPublicKey, ContractAddress>(kernel.self()),
+    disclose(amount)
+  );
+}
+
+export circuit sendImmediateToContract(
+  coin: ShieldedCoinInfo,
+  recipient: ContractAddress,
+  amount: Uint<128>
+): ShieldedSendResult {
+  receiveShielded(disclose(coin));
+  return sendImmediateShielded(
+    disclose(coin),
+    right<ZswapCoinPublicKey, ContractAddress>(disclose(recipient)),
+    disclose(amount)
+  );
+}
