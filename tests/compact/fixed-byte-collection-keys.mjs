@@ -71,20 +71,57 @@ try {
   const [setRead] = await run('containsOneByteSet', stateSet, key1);
   assert.equal(setRead, true);
 
+  const sibling = Uint8Array.of(168);
+  const nestedSnapshot = state => {
+    const groups = ledger(state).nestedGroups;
+    const parentCount = Number(groups.size());
+    if (parentCount === 0) {
+      return { parentCount, keys: [], member167: false, member168: false };
+    }
+    const members = groups.lookup(key0);
+    return {
+      parentCount,
+      keys: [...members].map(key => Array.from(key)).sort((left, right) => left[0] - right[0]),
+      member167: members.member(key1),
+      member168: members.member(sibling),
+    };
+  };
+  const nestedSteps = [{ name: 'initial', result: null, snapshot: nestedSnapshot(stateSet) }];
+
   const [nestedFirst, stateNestedFirst] = await run('insertNestedOneByteSet', stateSet, key0, key1);
   assert.deepEqual(nestedFirst, [false, false, true]);
+  nestedSteps.push({ name: 'firstInsert', result: nestedFirst, snapshot: nestedSnapshot(stateNestedFirst) });
   const [nestedDuplicate, stateNestedDuplicate] = await run(
     'insertNestedOneByteSet', stateNestedFirst, key0, key1);
   assert.deepEqual(nestedDuplicate, [true, true, true]);
+  nestedSteps.push({ name: 'duplicateInsert', result: nestedDuplicate,
+    snapshot: nestedSnapshot(stateNestedDuplicate) });
   const [nestedSibling, stateNestedSibling] = await run(
-    'insertNestedOneByteSet', stateNestedDuplicate, key0, Uint8Array.of(168));
+    'insertNestedOneByteSet', stateNestedDuplicate, key0, sibling);
   assert.deepEqual(nestedSibling, [true, false, true]);
+  nestedSteps.push({ name: 'siblingInsert', result: nestedSibling,
+    snapshot: nestedSnapshot(stateNestedSibling) });
+  const [nestedRemoved, stateNestedRemoved] = await run(
+    'removeNestedOneByteSet', stateNestedSibling, key0, key1);
+  assert.deepEqual(nestedRemoved, [true, false]);
+  nestedSteps.push({ name: 'selectedRemoval', result: nestedRemoved,
+    snapshot: nestedSnapshot(stateNestedRemoved) });
+  const [nestedAbsent, stateNestedAbsent] = await run(
+    'removeNestedOneByteSet', stateNestedRemoved, key0, key1);
+  assert.deepEqual(nestedAbsent, [false, false]);
+  nestedSteps.push({ name: 'absentRemoval', result: nestedAbsent,
+    snapshot: nestedSnapshot(stateNestedAbsent) });
+  assert.deepEqual(nestedSteps.map(step => step.snapshot.keys),
+    [[], [[167]], [[167]], [[167], [168]], [[168]], [[168]]]);
 
   await assert.rejects(run('insertBytes0', stateSet, Uint8Array.of(1), 1n));
   await assert.rejects(run('insertBytes1', stateSet, Uint8Array.of(167, 1), 1n));
   await assert.rejects(run('insertBytes33', stateSet, key33.subarray(1), 1n));
-  await assert.rejects(run('insertNestedOneByteSet', stateNestedSibling, Uint8Array.of(0), key1));
-  await assert.rejects(run('insertNestedOneByteSet', stateNestedSibling, key0, Uint8Array.of(167, 168)));
+  for (const circuit of ['insertNestedOneByteSet', 'removeNestedOneByteSet']) {
+    await assert.rejects(run(circuit, stateNestedAbsent, Uint8Array.of(0), key1));
+    await assert.rejects(run(circuit, stateNestedAbsent, key0, Uint8Array.of(167, 168)));
+    assert.deepEqual(nestedSnapshot(stateNestedAbsent), nestedSteps.at(-1).snapshot);
+  }
 
   const pageInitial = await contract.initialState(runtime.createConstructorContext(null, wallet));
   let pageState = pageInitial.currentContractState.data;
@@ -122,6 +159,9 @@ try {
       firstInsert: nestedFirst,
       duplicateInsert: nestedDuplicate,
       siblingInsert: nestedSibling,
+      selectedRemoval: nestedRemoved,
+      absentRemoval: nestedAbsent,
+      steps: nestedSteps,
       rejectedLengths: { parent: 1, member: 2 },
     },
     bytes33PageEntries,

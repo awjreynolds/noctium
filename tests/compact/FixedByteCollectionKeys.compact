@@ -76,3 +76,12 @@ export circuit insertNestedOneByteSet(parent: Bytes<0>, key: Bytes<1>): [Boolean
   const after = nestedGroups.lookup(parentKey).member(memberKey);
   return [initialized, before, after];
 }
+
+export circuit removeNestedOneByteSet(parent: Bytes<0>, key: Bytes<1>): [Boolean, Boolean] {
+  const parentKey = disclose(parent);
+  const memberKey = disclose(key);
+  const before = nestedGroups.lookup(parentKey).member(memberKey);
+  nestedGroups.lookup(parentKey).remove(memberKey);
+  const after = nestedGroups.lookup(parentKey).member(memberKey);
+  return [before, after];
+}
