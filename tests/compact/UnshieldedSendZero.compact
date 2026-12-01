@@ -1,0 +1,9 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit transfer(active: Boolean, color: Bytes<32>, amount: Uint<128>, recipient: Bytes<32>): [] {
+  if (disclose(active)) {
+    const target = left<ContractAddress, UserAddress>(ContractAddress{bytes: recipient});
+    sendUnshielded(disclose(color), disclose(amount), disclose(target));
+  }
+}

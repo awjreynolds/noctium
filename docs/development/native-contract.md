@@ -590,6 +590,30 @@ their receive calls and checks the exact three-unit user output on the ledger.
 The [localnet receipt](tagged-recipient-collision-localnet-receipt.json) records
 the finalized balances and artifact hashes.
 
+The [zero self-send fixture](../../tests/NativeUnshieldedSendZero.lean) checks
+three calls through one entrypoint. An active zero send retains the unshielded
+token and self-contract recipient keys with value zero in the input, output and
+spend maps. An inactive zero send leaves all three maps empty. The active
+seven-unit call confirms the original positive behavior. Contract state stays
+equal to its empty initial state in all three cases. The pinned
+[Compact comparator](../../tests/compact/unshielded-send-zero.mjs) and
+[native checker](../../runtime/tests/native_unshielded_send_zero.rs) read the
+same [exact tagged entries](../../tests/unshielded-send-zero-compact.json).
+Compact rejects a 31-byte recipient. Native preparation rejects a string Bool
+and a 31-byte recipient, and native checking rejects a changed bound guard.
+The fixture retains the source, Impact plan and ZKIR SHA-256 identities.
+
+```sh
+node tests/compact/unshielded-send-zero.mjs "$COMPACTC" "$COMPACT_RUNTIME"
+lake exe noctium compile tests/NativeUnshieldedSendZero.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --output build/experiments/unshielded-send-zero
+NOCTIUM_UNSHIELDED_SEND_ZERO_DIR="$PWD/build/experiments/unshielded-send-zero" \
+  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+  --no-default-features --features zkir-321 --test native_unshielded_send_zero \
+  active_zero_and_inactive_self_send_match_compact -- --ignored --exact
+```
+
 ## Root record-key Maps on the development ledger
 
 `RecordMapCollections.update` uses flat Bool and UInt16 record keys in a
