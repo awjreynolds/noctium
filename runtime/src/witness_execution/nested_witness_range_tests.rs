@@ -150,8 +150,41 @@ fn nested_witness_range_orders_selected_pairs_and_checks_result() {
             .unwrap()
         );
         if entry == "selected" {
-            assert!(!native.preimage.private_transcript.is_empty());
-            native.preimage.private_transcript[0] = Fr::from(99u64);
+            let binding_json: Json = serde_json::from_slice(&binding).unwrap();
+            let first_visit = binding_json["calls"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|call| call["name"] == "visit")
+                .expect("binding lists the first visit");
+            assert_eq!(first_visit["resultType"], "Native");
+            let result_fields = first_visit["inputs"].as_array().unwrap();
+            assert_eq!(result_fields.len(), 1);
+            let result_name = result_fields[0].as_str().unwrap();
+            assert_eq!(native_inputs[result_name], "1");
+
+            let private_inputs: Vec<_> = plan
+                .circuit
+                .inputs
+                .iter()
+                .filter(|input| {
+                    input.visibility == "private" && !plan.call_inputs.contains(&input.name)
+                })
+                .collect();
+            assert!(private_inputs.iter().all(|input| input.ty == "Native"));
+            assert_eq!(
+                private_inputs.len(),
+                native.preimage.private_transcript.len()
+            );
+            let visit_slot = private_inputs
+                .iter()
+                .position(|input| input.name == result_name)
+                .expect("visit result is a private transcript input");
+            assert_eq!(
+                native.preimage.private_transcript[visit_slot],
+                Fr::from(1u64)
+            );
+            native.preimage.private_transcript[visit_slot] = Fr::from(99u64);
             assert!(crate::check(&native, &relation).is_err());
 
             let bad_attempt = "d".repeat(64);
