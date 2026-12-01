@@ -1,0 +1,12 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export struct ZeroByteCurvePayload {
+  count: Uint<16>;
+  empty: Bytes<0>;
+  flag: Boolean;
+}
+
+export circuit hash(payload: ZeroByteCurvePayload): [JubjubPoint] {
+  return [hashToCurve<ZeroByteCurvePayload>(payload)];
+}
