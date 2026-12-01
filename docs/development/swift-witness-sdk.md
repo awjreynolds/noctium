@@ -193,6 +193,29 @@ oracle with `tests/compact/swift-nested-fixed-byte-record-map.mjs`, then run
 files. Package `aarch64-apple-darwin` with `sdk/swift/package.sh` and run
 `swift test --package-path <packaged-sdk> --filter NestedFixedByteRecordMapPageTests`.
 
+### Read a source-emitted Field-to-Receipt Map
+
+The `GenericRecordMap` source emits a root Field-to-Receipt Map. The pinned
+Compact 0.36.1 corpus inserts keys `11` and `12` with Receipt values
+`101/true` and `303/true`. The dedicated native generator checks both
+source-emitted inserts and writes a tagged snapshot. The packaged Swift test
+reads one entry per page through `LedgerSnapshot.collectionPage`, follows
+offset `1`, and confirms an empty page at offset `2`. It rejects a selected
+record missing `active` despite a recomputed state digest, then rejects a
+wrong trusted digest before returning a page.
+
+Run `tests/compact/generic-record-map.mjs` for the full pinned corpus and
+`tests/compact/swift-generic-record-map.mjs` for the retained page oracle.
+Compile `tests/modules/GenericRecordMap.lean` with the selected 3.2.1 target
+and `--emit ledger`. Run the ignored
+`swift_generic_record_map_fixture_matches_compact_and_rejects_bad_pages`
+native test with `NOCTIUM_GENERIC_RECORD_MAP_DIR` pointing at the fresh output.
+Set `NOCTIUM_SWIFT_GENERIC_RECORD_MAP_FIXTURE_DIR=1` to refresh the committed
+tagged state files. Package `aarch64-apple-darwin` with `sdk/swift/package.sh`,
+then run `swift test --package-path <packaged-sdk> --filter GenericRecordMapPageTests`.
+The pinned plan, state, and Compact bytes live in
+[Fixtures/GenericRecordMap](../../sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap).
+
 ## Qualification
 
 ```sh
