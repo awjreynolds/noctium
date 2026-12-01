@@ -4836,7 +4836,7 @@
       "layer": "standard-library",
       "surface": "Secp256k1EcdsaSignature",
       "noctiumStatus": "subset",
-      "notes": "The Lean signature record carries two Secp256k1 Scalar fields. Its verifier call emits the same native relation as passing the typed components individually. The named Payload codec round-trips the checked record through the SDK witness plan and native return view. The focused case rejects a wrong signature identity, wrong curve field and changed return commitment.",
+      "notes": "The Lean signature record carries ordered Secp256k1 Scalar r and s fields. A paired named-payload echo round-trips the recorded signature and alternate canonical S through fresh ZKIR. The pinned Compact echo matches both. Typed admission rejects a swapped nominal signature identity and a wrong-curve scalar; a changed communication commitment fails native check.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -4854,7 +4854,11 @@
         "tests/SignatureChecks.lean",
         "tests/SignaturePayloads.lean",
         "tests/compact/SignaturePayloads.compact",
-        "runtime/tests/signature_helpers.rs"
+        "runtime/tests/signature_helpers.rs",
+        "tests/NamedECDSACorpus.lean",
+        "tests/compact/NamedECDSACorpus.compact",
+        "tests/compact/named-ecdsa-corpus.mjs",
+        "runtime/tests/named_ecdsa_corpus.rs"
       ],
       "equivalence": "unverified"
     },
@@ -4863,7 +4867,7 @@
       "layer": "standard-library",
       "surface": "Secp256r1EcdsaSignature",
       "noctiumStatus": "subset",
-      "notes": "The Lean signature record carries two Secp256r1 Scalar fields. Its verifier call emits the same native relation as passing the typed components individually. The named Payload codec round-trips the checked record through the SDK witness plan and native return view. The focused case rejects a wrong signature identity, wrong curve field and changed return commitment.",
+      "notes": "The Lean signature record carries ordered Secp256r1 Scalar r and s fields. A paired named-payload echo round-trips the recorded signature and alternate canonical S through fresh ZKIR. The pinned Compact echo matches both. Typed admission rejects a swapped nominal signature identity and a wrong-curve scalar; a changed communication commitment fails native check.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -4881,7 +4885,11 @@
         "tests/SignatureChecks.lean",
         "tests/SignaturePayloads.lean",
         "tests/compact/SignaturePayloads.compact",
-        "runtime/tests/signature_helpers.rs"
+        "runtime/tests/signature_helpers.rs",
+        "tests/NamedECDSACorpus.lean",
+        "tests/compact/NamedECDSACorpus.compact",
+        "tests/compact/named-ecdsa-corpus.mjs",
+        "runtime/tests/named_ecdsa_corpus.rs"
       ],
       "equivalence": "unverified"
     },
@@ -6793,7 +6801,7 @@
       "layer": "standard-library",
       "surface": "secp256k1EcdsaVerify",
       "noctiumStatus": "subset",
-      "notes": "Ordinary and readable circuits share the checked Lean secp256k1 ECDSA equation. Native ZKIR 3.2.1 and the pinned Compact reference agree on the selected valid signature, changed digest and false result for zero r. Both abort for the selected zero-s vector.",
+      "notes": "Ordinary and readable circuits share the checked Lean secp256k1 ECDSA equation. A paired public corpus matches pinned Compact 0.36.1 and fresh native ZKIR 3.2.1 for the recorded valid signature and alternate canonical S. Each verifies true, changed digest and zero r return false, and zero s fails at inversion. The named provider rejects wrong curve or nominal identity, and the returned Bool is bound by the communication commitment.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6812,6 +6820,10 @@
         "tests/ReadableECDSA.lean",
         "runtime/tests/signature_helpers.rs",
         "tests/compact/readable-ecdsa.mjs",
+        "tests/NamedECDSACorpus.lean",
+        "tests/compact/NamedECDSACorpus.compact",
+        "tests/compact/named-ecdsa-corpus.mjs",
+        "runtime/tests/named_ecdsa_corpus.rs",
         "docs/development/signatures.md"
       ],
       "equivalence": "unverified"
@@ -6850,7 +6862,7 @@
       "layer": "standard-library",
       "surface": "secp256r1EcdsaVerify",
       "noctiumStatus": "subset",
-      "notes": "Ordinary and readable circuits share the checked Lean P-256 ECDSA equation. Native ZKIR 3.2.1 and the pinned Compact reference agree on the selected valid signature, changed digest and false result for zero r. Both abort for the selected zero-s vector.",
+      "notes": "Ordinary and readable circuits share the checked Lean P-256 ECDSA equation. A paired public corpus matches pinned Compact 0.36.1 and fresh native ZKIR 3.2.1 for the recorded valid signature and alternate canonical S. Each verifies true, changed digest and zero r return false, and zero s fails at inversion. The named provider rejects wrong curve or nominal identity, and the returned Bool is bound by the communication commitment.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6869,6 +6881,10 @@
         "tests/ReadableECDSA.lean",
         "runtime/tests/signature_helpers.rs",
         "tests/compact/readable-ecdsa.mjs",
+        "tests/NamedECDSACorpus.lean",
+        "tests/compact/NamedECDSACorpus.compact",
+        "tests/compact/named-ecdsa-corpus.mjs",
+        "runtime/tests/named_ecdsa_corpus.rs",
         "docs/development/signatures.md"
       ],
       "equivalence": "unverified"

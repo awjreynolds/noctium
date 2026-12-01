@@ -47,6 +47,17 @@ each curve. Releasing the verification result requires explicit disclosure
 when the signature comes from a private witness.
 [Readable source](../../tests/ReadableECDSA.lean) · [Compact comparison](../../tests/compact/readable-ecdsa.mjs) · [Native check](../../runtime/tests/signature_helpers.rs)
 
+A paired named ECDSA corpus carries the same public k1 and r1 vectors through
+an ordered `r`, `s` payload echo and readable typed verification. For each
+curve, the recorded S and its canonical alternate both return true on the
+original digest. Changing the first digest byte returns false, zero R returns
+false, and zero S fails at inversion in Compact 0.36.1 and the fresh native
+relation. The provider rejects swapped nominal identity and wrong-curve
+scalar fields. The native checker binds each returned Bool to its
+communication commitment. The Compact pure circuit receives structural
+`r`, `s` objects, so nominal identity admission belongs to the typed host.
+[Paired source](../../tests/NamedECDSACorpus.lean) · [Compact reference](../../tests/compact/NamedECDSACorpus.compact) · [Comparator](../../tests/compact/named-ecdsa-corpus.mjs) · [Native check](../../runtime/tests/named_ecdsa_corpus.rs)
+
 For the one pinned P-256 vector, the original high S and canonical low S
 both verify against the same digest. Changing its first byte from `0x44` to
 `0x45` yields false for both signatures in Compact 0.36.1 with Runtime 0.21.0
