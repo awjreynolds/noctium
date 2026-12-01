@@ -2487,7 +2487,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.claimZswapNullifier",
       "noctiumStatus": "related-subset",
-      "notes": "The whole-coin Map spend claims the input nullifier derived for the contract-owned coin and finalizes on Ledger 9.1.0.1 with ZKIR 3.2.1. The native harness rejects replay. A standalone Noctium nullifier entrypoint emits the exact raw Bytes32 digest and matches the pinned Compact native effect. The guarded helper emits no nullifier claim when inactive. Pinned Compact and the Noctium native checker retain two distinct nullifier digests and deduplicate a repeated claim when active. A standalone nullifier combined with a standalone spend claim finalized a funded whole-coin Map spend. The ledger consumed the exact contract-owned input nullifier. The Map entry was removed and replay rejected before submission. Other funded offer shapes remain open.",
+      "notes": "The whole-coin Map spend claims the input nullifier derived for the contract-owned coin and finalizes on Ledger 9.1.0.1 with ZKIR 3.2.1. The native harness rejects replay. A standalone Noctium nullifier entrypoint emits the exact raw Bytes32 digest and matches the pinned Compact native effect. The guarded helper emits no nullifier claim when inactive. Pinned Compact and the Noctium native checker retain two distinct nullifier digests and deduplicate a repeated claim when active. A standalone nullifier combined with a standalone spend claim finalized a funded whole-coin Map spend. The ledger consumed the exact contract-owned input nullifier. The Map entry was removed and replay rejected before submission. A two-input raw merge finalized with both distinct nullifiers spent, an unrelated 11-unit coin retained, and the 12-unit merged output booked. Compact 0.36.1 and the native checker match repeated, distinct and inactive raw nullifier sets. The native checker rejects a substituted statement. The binder rejected a changed nullifier and a replay before submission. The finalized receipt was recovered. Other funded offer shapes remain open.",
       "source": [
         "adt"
       ],
@@ -2503,6 +2503,11 @@
         "runtime/tests/raw_shielded_claims.rs",
         "tests/FundedRawShieldedSpend.lean",
         "docs/development/funded-raw-shielded-spend-localnet-receipt.json",
+        "tests/FundedRawShieldedMerge.lean",
+        "tests/compact/RawMergeNullifiers.compact",
+        "tests/compact/raw-merge-nullifiers.mjs",
+        "runtime/tests/native_raw_merge_nullifiers.rs",
+        "docs/development/funded-raw-shielded-merge-localnet-receipt.json",
         "docs/development/shielded-spend-localnet-receipt.json",
         "docs/development/compact-shielded-coin-map.md"
       ],
