@@ -92,6 +92,15 @@ the readable route verifies the disclosed return and rejects an altered return
 commitment.
 [Lean source](../../tests/ReadableEthereumAddress.lean) · [Compact reference](../../tests/compact/readable-ethereum-address.mjs) · [Rust integration](../../runtime/tests/witness_control.rs)
 
+A separate 122G case has a leading zero in its affine y coordinate. The
+pinned Compact oracle keeps both coordinates at 32 big-endian bytes before
+Keccak-256 and returns address `872917cec8992487651ee633dba73bd3a9dca309`.
+Dropping the zero changes the address. Fresh ordinary and readable relations
+match the oracle on Ledger 9 / ZKIR 3.2.1. The native check rejects a
+noncanonical x coordinate and an invalid SEC1 prefix, keeps identity
+rejection as a control and rejects altered transcript data.
+[Ordinary source](../../tests/EthereumAddressZeroPrefix.lean) · [Native check](../../runtime/tests/ethereum_address_zero_prefix.rs)
+
 The [pinned standard library](https://github.com/LFDT-Minokawa/compact/blob/7fa3a117c5e7efe9d2c51da04263e5f0b3509144/compiler/standard-library.compact#L354) and [ZKIR v3 helpers](https://github.com/LFDT-Minokawa/compact/blob/7fa3a117c5e7efe9d2c51da04263e5f0b3509144/compiler/zkir-v3-library.compact) serve as semantic references. The MIT implementation does not copy their Apache-2.0 source. Ed25519's published vector and encoding rules come from [RFC 8032](https://www.rfc-editor.org/rfc/rfc8032.html#section-7.1).
 
 ## Focused evidence

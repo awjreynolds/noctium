@@ -6922,7 +6922,7 @@
       "layer": "standard-library",
       "surface": "secp256k1EthereumAddress",
       "noctiumStatus": "subset",
-      "notes": "The ordinary SignatureChecks route and readable witness route derive an Ethereum address from the big-endian affine coordinates of a typed Secp256k1Point. Pinned Compact 0.36.1 and runtime 0.21.0 results match exact Bytes20 outputs for the generator, 2G and -2G, with independently checked x || y preimages. The selected-profile native checker accepts all three canonical compressed point inputs, rejects identity and malformed SEC1 input, and the readable native proof verifies its public return while rejecting an altered return commitment. A private witness result requires disclosure. This qualifies the listed vectors and routes, not full compiler preservation or security.",
+      "notes": "The ordinary SignatureChecks route and readable witness route derive an Ethereum address from the big-endian affine coordinates of a typed Secp256k1Point. Pinned Compact 0.36.1 and runtime 0.21.0 results match exact Bytes20 outputs for the generator, 2G and -2G, with independently checked x || y preimages. An additional 122G vector has a leading-zero y byte. The 64-byte fixed-width preimage and Bytes20 result match the fresh ordinary and readable native checks; dropping the zero changes the reference address. Native admission rejects malformed SEC1 input, identity remains a control, and an altered public output fails check. The earlier readable proof rejects an altered return commitment. A private witness result requires disclosure. This qualifies the listed vectors and routes, not full compiler preservation or security.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6942,6 +6942,8 @@
         "tests/ReadableEthereumAddress.lean",
         "tests/compact/readable-ethereum-address.mjs",
         "runtime/tests/witness_control.rs",
+        "tests/EthereumAddressZeroPrefix.lean",
+        "runtime/tests/ethereum_address_zero_prefix.rs",
         "docs/development/signatures.md"
       ],
       "equivalence": "unverified"

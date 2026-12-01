@@ -48,7 +48,7 @@ try {
     ['double-generator', compactRuntime.secp256k1MulGenerator(2n)],
     ['negative-double-generator', compactRuntime.secp256k1MulGenerator(order - 2n)],
   ];
-  const cases = vectors.map(([id, point]) => {
+  const compareCase = ([id, point]) => {
     assert.equal(point.identity, false, `${id} must be nonidentity`);
     const expected = referenceAddress(point);
     const compactBytes = Array.from(pureCircuits.derive(point));
@@ -60,12 +60,22 @@ try {
       preimage: expected.preimage,
       expected: { kind: 'bytes', values: compactBytes },
     };
-  });
+  };
+  const cases = vectors.map(compareCase);
   const fieldPrime = 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2fn;
   assert.notDeepEqual(cases[0].point.bytes, cases[1].point.bytes, '2G must differ from the generator');
   assert.equal(vectors[1][1].x, vectors[2][1].x, '2G and -2G must share x');
   assert.equal(vectors[1][1].y + vectors[2][1].y, fieldPrime, 'the final pair must be negatives');
   assert.notDeepEqual(cases[1].expected.values, cases[2].expected.values, '2G and -2G addresses must differ');
+  const leadingZero = compareCase(['leading-zero-y-122g', compactRuntime.secp256k1MulGenerator(122n)]);
+  assert.equal(leadingZero.preimage.length, 64, 'fixed-width x || y preimage');
+  assert.equal(leadingZero.preimage[32], 0, 'the 32-byte y coordinate begins with zero');
+  assert.equal(leadingZero.point.bytes.length, 33, 'canonical compressed SEC1 point');
+  assert.notDeepEqual(
+    Array.from(keccak_256(Uint8Array.from(leadingZero.preimage.filter((_, index) => index !== 32))).slice(12)),
+    leadingZero.expected.values,
+    'dropping the leading zero changes the address',
+  );
 
   const identity = compactRuntime.secp256k1MulGenerator(0n);
   assert.equal(identity.identity, true);
@@ -75,11 +85,12 @@ try {
     runtime: JSON.parse(readFileSync(join(runtime, 'package.json'), 'utf8')).version,
     algorithm: 'Keccak-256(big-endian x || big-endian y), bytes 12 through 31',
     cases,
+    leadingZeroCase: leadingZero,
     identityRejected: true,
   };
   mkdirSync(dirname(resolve(resultsPath)), { recursive: true });
   writeFileSync(resolve(resultsPath), `${JSON.stringify(result, null, 2)}\n`);
-  console.log(`Compact ${version}: matched ${cases.length} exact Bytes20 vectors, identity rejected`);
+  console.log(`Compact ${version}: matched ${cases.length + 1} exact Bytes20 vectors, identity rejected`);
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
