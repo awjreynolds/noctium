@@ -1,0 +1,93 @@
+{
+  "issue": 1772,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "lean": "Lean (version 4.35.0, arm64-apple-darwin24.6.0, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+  "compact": {
+    "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "runtime": "0.21.0",
+    "sources": {
+      "TypedHelperOverloads": "ed1026c31cf5caa70839b30fb98a56b9852680deb17837ed589342a0da06c743",
+      "TypedHelperOverloadsInvalid": "5a5b43a80ef1dc681bf6aff765d818d439a0f06ce05069c0fd527a46ddc76bb9"
+    },
+    "cases": [
+      {
+        "flag": true,
+        "count": 7,
+        "result": [
+          "41",
+          "87"
+        ]
+      },
+      {
+        "flag": false,
+        "count": 7,
+        "result": [
+          "42",
+          "87"
+        ]
+      }
+    ],
+    "rejection": {
+      "diagnostic": "Exception: TypedHelperOverloadsInvalid.compact line 13 char 10:\n  call site ambiguity (multiple compatible functions) in call to selected\n    supplied argument types:\n      (Uint<0..7>)\n    compatible functions:\n      line 4 char 1\n      line 8 char 1",
+      "outputDirectoryAbsent": true
+    }
+  },
+  "noctium": {
+    "sourceSha256": {
+      "TypedHelperOverloads.lean": "1d2acde610b29c51332846dd67a191dd6944c7c030f6a7a2148ec21516e9aebb",
+      "TypedHelperOverloadsInvalid.lean": "b1f0d1cc1c1ed6cbc4646720a1ccfd065fee15d43f423b1ee64e9b1c62c60368"
+    },
+    "control": {
+      "inputs": [
+        {
+          "flag": true,
+          "count": 7,
+          "result": [
+            "41",
+            "87"
+          ]
+        },
+        {
+          "flag": false,
+          "count": 7,
+          "result": [
+            "42",
+            "87"
+          ]
+        }
+      ],
+      "sourceCheck": "lake env lean tests/TypedHelperOverloads.lean",
+      "selectedProfileCompile": "lake exe noctium compile tests/TypedHelperOverloads.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
+      "emittedNativeEntrypoints": 1,
+      "artifactSha256": {
+        "TypedHelperOverloads.compare.impact.json": "fcf76a7291ecbb4d2cfe3c6952134ff5341173877e2f75078b3d40bf3da7159b",
+        "TypedHelperOverloads.compare.zkir": "0301ddce92dd71dea1102e349b134fae383b118c64d1a4bb58b9d41f6cd8c9aa",
+        "TypedHelperOverloads.compare.witness.json": "0d207b272faf0962694ffea0e3cd6740999b2351d787deeb788e3cf80f414d13",
+        "TypedHelperOverloads.compare.witness.control.json": "2c690f69601fe4496543d45de93c3741c91c612a03c813aab046b9cb7fd7aadc"
+      },
+      "nativeChecker": "runtime/tests/typed_helper_overloads.rs::selected_boolean_and_uint8_helpers_bind_native_results",
+      "mutatedPublicResultRejected": true
+    },
+    "rejection": {
+      "suppliedType": "UIntRange<8>",
+      "compatibleTypes": [
+        "UIntRange<256>",
+        "UIntRange<65536>"
+      ],
+      "stage": "source elaboration before lowering",
+      "span": "tests/TypedHelperOverloadsInvalid.lean:16:44",
+      "diagnostic": "ambiguous helper overload 'selected'",
+      "outputDirectoryAbsent": true
+    }
+  },
+  "controls": {
+    "lean": "lake env lean tests/Helpers.lean passed",
+    "compact": "tests/compact/pure-helpers.mjs passed on Compact 0.36.1"
+  },
+  "commands": [
+    "node tests/compact/typed-helper-overloads.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "lake exe noctium compile tests/TypedHelperOverloadsInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
+    "cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test typed_helper_overloads --no-run",
+    "NOCTIUM_TYPED_HELPER_OVERLOADS_DIR=<fresh-directory> <reported-test-executable> --ignored --exact selected_boolean_and_uint8_helpers_bind_native_results"
+  ]
+}

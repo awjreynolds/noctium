@@ -1,0 +1,14 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+circuit selected(value: Boolean): Field {
+  return value ? (41 as Field) : (42 as Field);
+}
+
+circuit selected(value: Uint<8>): Field {
+  return (value as Field) + 80;
+}
+
+export circuit compare(flag: Boolean, count: Uint<8>): [Field, Field] {
+  return [selected(flag), selected(count)];
+}

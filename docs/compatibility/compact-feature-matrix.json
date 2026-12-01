@@ -1147,7 +1147,7 @@
       "layer": "language",
       "surface": "Named circuits and circuit calls",
       "noctiumStatus": "subset",
-      "notes": "Parameters, arity, results, helper calls and recursive-call rejection. Readable witness circuits link independently declared Lean helper programs and invoke checked named helpers with scalar or aggregate arguments. Linking remaps overlapping declaration and nested-scope IDs deterministically, keeps source helper names and witness order, and rejects ambiguous overloads. The paired Compact and native fixture calls one aggregate helper from two entries, preserves argument witness order and rejects a wrong arity during elaboration. The native relation for three linked libraries returns 207 and 702 for swapped operands. The scoped generic helper fixture calls the same helper from two lexical blocks of one entry. Compact and native replay preserve callback argument order and both returned values, and reject a missing helper argument. A paired typed helper early-return case observes 17 or 7 on the selected paths and rejects a failing continuation; the native return binding rejects alteration.",
+      "notes": "Parameters, arity, results, helper calls and recursive-call rejection. Readable witness circuits link independently declared Lean helper programs and invoke checked named helpers with scalar or aggregate arguments. Linking remaps overlapping declaration and nested-scope IDs deterministically, keeps source helper names and witness order, and rejects ambiguous overloads. The paired Compact and native fixture calls one aggregate helper from two entries, preserves argument witness order and rejects a wrong arity during elaboration. The native relation for three linked libraries returns 207 and 702 for swapped operands. The scoped generic helper fixture calls the same helper from two lexical blocks of one entry. Compact and native replay preserve callback argument order and both returned values, and reject a missing helper argument. A paired typed helper early-return case observes 17 or 7 on the selected paths and rejects a failing continuation; the native return binding rejects alteration. A paired Boolean and Uint8 overload call returns [41,87] for true/7 and [42,87] for false/7. The selected native relation binds both outputs and rejects a changed public result. Distinct Uint8 and Uint16 candidates reject a shared narrower argument as ambiguous at the call site in both compilers.",
       "source": [
         "reference"
       ],
@@ -1176,9 +1176,16 @@
         "runtime/tests/helper_early_return.rs",
         "runtime/tests/fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.zkir",
         "runtime/tests/fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.impact.json",
-        "docs/compatibility/helper-early-return.md"
+        "docs/compatibility/helper-early-return.md",
+        "tests/TypedHelperOverloads.lean",
+        "tests/TypedHelperOverloadsInvalid.lean",
+        "tests/compact/TypedHelperOverloads.compact",
+        "tests/compact/TypedHelperOverloadsInvalid.compact",
+        "tests/compact/typed-helper-overloads.mjs",
+        "runtime/tests/typed_helper_overloads.rs",
+        "tests/typed-helper-overloads-evidence.json"
       ],
-      "conformanceContexts": ["mutual-helper-recursion"],
+      "conformanceContexts": ["mutual-helper-recursion", "typed-helper-overload"],
       "conformanceCases": [
         {
           "id": "FUNCTION-REACHABLE-MUTUAL-RECURSION",
@@ -1193,6 +1200,21 @@
             "SEM": ["tests/MutualHelperRecursion.lean", "tests/compact/MutualHelperRecursion.compact", "tests/compact/mutual-helper-recursion.mjs", "tests/mutual-helper-recursion-diagnostics.json"]
           },
           "result": "Both compilers returned 3 for the acyclic control and rejected the reachable cycle before publishing an executable artifact. Compact names both declaration lines. Noctium reports the enclosing export site with a default helper span."
+        },
+        {
+          "id": "FUNCTION-TYPED-HELPER-OVERLOAD",
+          "context": "typed-helper-overload",
+          "scope": "One Boolean and Uint8 overload pair, plus an ambiguous Uint8/Uint16 pair",
+          "input": "Call the selected helpers with true/7 and false/7; call both numeric candidates with a value in UIntRange<8>",
+          "expected": "Return [41,87] and [42,87], bind both native outputs, reject an altered public result, and reject the ambiguous numeric call before executable output.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/TypedHelperOverloads.lean", "tests/TypedHelperOverloadsInvalid.lean", "tests/compact/TypedHelperOverloads.compact", "tests/compact/TypedHelperOverloadsInvalid.compact", "tests/compact/typed-helper-overloads.mjs", "tests/typed-helper-overloads-evidence.json"],
+            "ZK": ["runtime/tests/typed_helper_overloads.rs", "tests/typed-helper-overloads-evidence.json"]
+          },
+          "result": "Compact and Noctium return the two exact ordered pairs. Compact reports call-site ambiguity at line 13 char 10. Noctium reports ambiguous helper overload at line 16:44. Neither rejected compile creates executable output. The native checker accepts both results and rejects a changed first public output."
         }
       ],
       "equivalence": "unverified",

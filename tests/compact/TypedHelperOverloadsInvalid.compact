@@ -1,0 +1,14 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+circuit selected(value: Uint<8>): Field {
+  return value as Field;
+}
+
+circuit selected(value: Uint<16>): Field {
+  return value as Field;
+}
+
+export circuit ambiguous(value: Uint<0..7>): Field {
+  return selected(value);
+}
