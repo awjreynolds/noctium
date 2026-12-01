@@ -6,17 +6,28 @@ use coin_structure::{
     contract::ContractAddress,
     transfer::Recipient,
 };
-use noctium_runtime::{Expr, Plan, check, create_state, prepare_with_context, zkir::IrSource};
+use futures::executor::block_on;
+use noctium_runtime::{
+    Expr, Plan, check, create_state, prepare_with_context, proof::TrustedParameters, zkir::IrSource,
+};
 use onchain_runtime::context::QueryContext;
+use rand::rngs::OsRng;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
+use transient_crypto::{
+    curve::Fr,
+    proofs::{ParamsVerifier, Zkir},
+};
+
+const OFFICIAL_K14_SRS_SHA256: &str =
+    "fc253016885ec830e97808c9ec920bb5cab5c21af590380a6cb5eb0538e2b244";
 
 fn bytes(value: &[u8]) -> Json {
     json!({"kind": "bytes", "values": value})
 }
 
 #[test]
-#[ignore = "requires fresh ShieldedMintRecipient artifacts in NOCTIUM_SHIELDED_MINT_RECIPIENT_DIR"]
+#[ignore = "requires fresh ShieldedMintRecipient artifacts and official K14 parameters"]
 fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> {
     let directory = PathBuf::from(
         std::env::var_os("NOCTIUM_SHIELDED_MINT_RECIPIENT_DIR")
@@ -28,6 +39,7 @@ fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> 
     let circuit = IrSource::load(fs::File::open(
         directory.join("ShieldedMintRecipient.mint.zkir"),
     )?)?;
+    assert_eq!(circuit.k(), 14);
     let params = &ledger::structure::INITIAL_PARAMETERS;
     let domain = HashOutput([3; 32]);
     let nonce = Nonce(HashOutput([2; 32]));
@@ -105,6 +117,25 @@ fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> 
     }
 
     let original = prepare_with_context(&plan, &inputs(5, true, &[9; 32]), context.clone(), params)?;
+    let parameter_path = std::env::var_os("NOCTIUM_SHIELDED_MINT_RECIPIENT_SRS")
+        .expect("NOCTIUM_SHIELDED_MINT_RECIPIENT_SRS");
+    let parameter_bytes = fs::read(parameter_path)?;
+    let parameters =
+        TrustedParameters::from_bytes(&parameter_bytes, 14, OFFICIAL_K14_SRS_SHA256)?;
+    let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
+    let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
+    let (proof, statement, activity) =
+        block_on(circuit.prove(OsRng, &parameters, prover_key, &original.preimage))?;
+    assert_eq!(activity, original.activity_schedule);
+    verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
+    let (return_binding, _) = original.preimage.communications_commitment.unwrap();
+    assert_eq!(statement.get(1), Some(&return_binding));
+    let mut altered_statement = statement.clone();
+    altered_statement[1] = return_binding + Fr::from(1u64);
+    assert!(verifier_key
+        .verify(&verifier_parameters, &proof, altered_statement.iter().copied())
+        .is_err());
+
     let mut wrong_return = plan.clone();
     wrong_return.returns[1].expression = Expr::Reference {
         name: "recipient".into(),
@@ -119,6 +150,23 @@ fn shielded_mint_binds_return_and_recipient_commitments() -> anyhow::Result<()> 
     let changed_value =
         prepare_with_context(&plan, &inputs(6, true, &[9; 32]), context.clone(), params)?;
     let changed_arm = prepare_with_context(&plan, &inputs(5, false, &[9; 32]), context, params)?;
+    let (other_prover_key, other_verifier_key) = block_on(circuit.keygen(&parameters))?;
+    let (wallet_proof, wallet_statement, wallet_activity) = block_on(circuit.prove(
+        OsRng,
+        &parameters,
+        other_prover_key,
+        &changed_arm.preimage,
+    ))?;
+    assert_eq!(wallet_activity, changed_arm.activity_schedule);
+    other_verifier_key.verify(
+        &verifier_parameters,
+        &wallet_proof,
+        wallet_statement.iter().copied(),
+    )?;
+    assert_ne!(statement, wallet_statement);
+    assert!(verifier_key
+        .verify(&verifier_parameters, &proof, wallet_statement.iter().copied())
+        .is_err());
     for replacement in [changed_value, changed_arm] {
         let mut forged = original.preimage.clone();
         forged.public_transcript_inputs = replacement.preimage.public_transcript_inputs.clone();

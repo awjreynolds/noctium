@@ -6970,7 +6970,7 @@
       "layer": "standard-library",
       "surface": "mintShieldedToken",
       "noctiumStatus": "subset",
-      "notes": "Lean composes the native mint with a recipient-specific spend commitment and a receive claim only for the executing contract. Pinned Compact 0.36.1 and native ZKIR 3.2.1 match the returned nonce, color, UInt64 value, spend commitment and self-only receive across self, another contract and wallet recipients at zero, five and UInt64 maximum. The native checker rejects an altered return binding and recipient arm. A funded Ledger 9 wallet run checks the finalized commitment and index, wallet recovery and the stored qualified coin. Multi-output settlement needs separate qualification.",
+      "notes": "Lean composes the native mint with a recipient-specific spend commitment and a receive claim only for the executing contract. Pinned Compact 0.36.1 and native ZKIR 3.2.1 match the returned nonce, color, UInt64 value, spend commitment and self-only receive across self, another contract and wallet recipients at zero, five and UInt64 maximum. Official K14 proofs verify for self and wallet. Changing the return binding or recipient arm rejects verification. A funded Ledger 9 wallet run checks the finalized commitment and index, wallet recovery and the stored qualified coin. Multi-output settlement needs separate qualification.",
       "source": [
         "stdlib",
         "stdlibSource",
