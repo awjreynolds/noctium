@@ -67,6 +67,76 @@ fn native_secp_points_scalars_and_affine_coordinates_match_compact() -> anyhow::
 }
 
 #[test]
+#[ignore = "requires fresh Lean and Compact outputs in NOCTIUM_SECP_PROJECTIONS_DIR"]
+fn non_generator_secp_projection_and_scalar_boundaries_match_compact() -> anyhow::Result<()> {
+    let directory = PathBuf::from(env::var("NOCTIUM_SECP_PROJECTIONS_DIR")?);
+    let reference: Reference =
+        serde_json::from_reader(File::open(directory.join("compact-boundary.json"))?)?;
+    let (plan, circuit) = artifacts(&directory)?;
+    let initial = create_state(&plan, &BTreeMap::new())?;
+    let parameters = &ledger::structure::INITIAL_PARAMETERS;
+    let address = coin_structure::contract::ContractAddress::default();
+    let execution = prepare(&plan, &reference.inputs, &initial, parameters, address)?;
+    check(&execution, &circuit)?;
+    assert_eq!(execution.returns_json(), reference.outputs);
+
+    for (prefix, family, order_hex) in [
+        (
+            "k",
+            "Secp256k1",
+            "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+        ),
+        (
+            "r",
+            "Secp256r1",
+            "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+        ),
+    ] {
+        let point = reference.inputs[&format!("{prefix}Point")]["bytes"]
+            .as_array()
+            .expect("compressed point bytes");
+        let x = reference.outputs[&format!("{prefix}X")]["bytes"]
+            .as_array()
+            .expect("little-endian x bytes");
+        let y = reference.outputs[&format!("{prefix}Y")]["bytes"]
+            .as_array()
+            .expect("little-endian y bytes");
+        let scalar = reference.inputs[&format!("{prefix}Scalar")]["bytes"]
+            .as_array()
+            .expect("little-endian scalar bytes");
+        assert_eq!(
+            (point.len(), x.len(), y.len(), scalar.len()),
+            (33, 32, 32, 32)
+        );
+        assert_eq!(point[1..], x.iter().rev().cloned().collect::<Vec<_>>());
+        assert_eq!(point[0].as_u64(), Some(2 + y[0].as_u64().unwrap() % 2));
+        let mut order = hex::decode(order_hex)?;
+        order.reverse();
+        let mut invalid = reference.inputs.clone();
+        invalid.insert(
+            format!("{prefix}Scalar"),
+            json!({"kind":"foreign", "type":format!("{family}Scalar"), "bytes":order}),
+        );
+        assert!(prepare(&plan, &invalid, &initial, parameters, address).is_err());
+        let mut invalid_point = reference.inputs.clone();
+        let mut noncanonical_point = vec![2u8];
+        noncanonical_point.extend([255u8; 32]);
+        invalid_point.insert(
+            format!("{prefix}Point"),
+            json!({"kind":"foreign", "type":format!("{family}Point"), "bytes":noncanonical_point}),
+        );
+        assert!(prepare(&plan, &invalid_point, &initial, parameters, address).is_err());
+    }
+    let mut wrong_curve = reference.inputs.clone();
+    wrong_curve.insert("kPoint".into(), wrong_curve["rPoint"].clone());
+    assert!(prepare(&plan, &wrong_curve, &initial, parameters, address).is_err());
+    let mut wrong_curve = reference.inputs;
+    wrong_curve.insert("rPoint".into(), wrong_curve["kPoint"].clone());
+    assert!(prepare(&plan, &wrong_curve, &initial, parameters, address).is_err());
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires fresh Lean and Compact outputs in NOCTIUM_SECP_PROJECTIONS_DIR and the official k12 SRS in NOCTIUM_SECP_PROJECTIONS_PROOF_PARAMETERS"]
 fn secp_projections_generate_and_bind_native_proof() -> anyhow::Result<()> {
     use futures::executor::block_on;

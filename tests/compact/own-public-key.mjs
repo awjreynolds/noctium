@@ -24,19 +24,28 @@ try {
   await symlink(runtimeDirectory, runtimeLink, 'dir');
   const { Contract } = await import(pathToFileURL(join(generated, 'contract/index.js')));
   const contract = new Contract({});
-  const syntheticKey = Uint8Array.from({ length: 32 }, (_, index) => index + 1);
-  const wallet = Buffer.from(syntheticKey).toString('hex');
-  const { currentContractState } = await contract.initialState(runtime.createConstructorContext(null, wallet));
-  const context = runtime.createCircuitContext({
-    circuitId: 'exposeOwnPublicKey',
-    contractAddress: runtime.dummyContractAddress(),
-    coinPublicKeyOrZswapState: wallet,
-    contractState: currentContractState.data,
-    privateState: null,
-  });
-  const { result } = await contract.circuits.exposeOwnPublicKey(context);
-  assert.deepEqual(result, syntheticKey);
-  console.log(JSON.stringify({ fixture: 'own-public-key', output: Buffer.from(result).toString('hex') }));
+  const keys = [
+    Uint8Array.from({ length: 32 }, (_, index) => index + 1),
+    Uint8Array.from({ length: 32 }, (_, index) => 255 - index),
+  ];
+  assert.notEqual(keys[0][0], keys[1][0]);
+  assert.notEqual(keys[0][31], keys[1][31]);
+  const cases = [];
+  for (const syntheticKey of keys) {
+    const wallet = Buffer.from(syntheticKey).toString('hex');
+    const { currentContractState } = await contract.initialState(runtime.createConstructorContext(null, wallet));
+    const context = runtime.createCircuitContext({
+      circuitId: 'exposeOwnPublicKey',
+      contractAddress: runtime.dummyContractAddress(),
+      coinPublicKeyOrZswapState: wallet,
+      contractState: currentContractState.data,
+      privateState: null,
+    });
+    const { result } = await contract.circuits.exposeOwnPublicKey(context);
+    assert.deepEqual(result, syntheticKey);
+    cases.push({ supplied: wallet, disclosed: Buffer.from(result).toString('hex') });
+  }
+  console.log(JSON.stringify({ fixture: 'own-public-key', cases }));
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

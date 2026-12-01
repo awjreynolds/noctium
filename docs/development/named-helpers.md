@@ -75,6 +75,24 @@ excluded from recursion and purity analysis. Bodies retain checks after an
 explicit return. This is a deliberate diagnostic difference from pruning all
 unused syntax before type checking.
 
+The focused mutual-recursion comparison is in
+[`tests/mutual-helper-recursion-diagnostics.json`](../../tests/mutual-helper-recursion-diagnostics.json).
+It records the pinned compiler commands, source and emitted artifact hashes,
+the acyclic result 3, and the raw diagnostics before and after moving the
+second declaration one line. Compact reports both helper declaration lines.
+Noctium reports the enclosing `noctium_helper_circuit` source line and the
+default `:1:1` helper span. Both reject the reachable cycle before emitting a
+relation or JavaScript contract. Noctium also reports the failed entrypoint
+registration and absence of a circuit after the recursion error. The test
+does not claim equivalent diagnostic location granularity.
+
+Replay with the pinned Compact 0.36.1 compiler and runtime 0.21.0 paths:
+
+```sh
+lake build noctium Noctium:shared
+node tests/compact/mutual-helper-recursion.mjs COMPACTC_0_36_1 COMPACT_RUNTIME_0_21_0
+```
+
 Parameters and results have declared types. Statements support typed local
 bindings, discarded expressions, assertions and returns. Falling through, or
 returning without a value, produces unit. A scalar result therefore requires a
