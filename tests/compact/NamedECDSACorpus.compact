@@ -1,0 +1,22 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit echoK1(signature: Secp256k1EcdsaSignature): Secp256k1EcdsaSignature {
+  return signature;
+}
+
+export pure circuit echoR1(signature: Secp256r1EcdsaSignature): Secp256r1EcdsaSignature {
+  return signature;
+}
+
+export pure circuit verifyK1(
+  digest: Bytes<32>, signature: Secp256k1EcdsaSignature, key: Secp256k1Point
+): Boolean {
+  return secp256k1EcdsaVerify(digest, signature, key);
+}
+
+export pure circuit verifyR1(
+  digest: Bytes<32>, signature: Secp256r1EcdsaSignature, key: Secp256r1Point
+): Boolean {
+  return secp256r1EcdsaVerify(digest, signature, key);
+}

@@ -1,0 +1,15 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger firstMark: Field;
+export ledger middleMark: Field;
+export ledger lastMark: Field;
+
+export circuit apply(firstEnabled: Boolean, secondEnabled: Boolean): Field {
+  firstMark = 1 as Field;
+  if (disclose(firstEnabled)) { kernel.checkpoint(); }
+  middleMark = 2 as Field;
+  if (disclose(secondEnabled)) { kernel.checkpoint(); }
+  lastMark = 3 as Field;
+  return lastMark;
+}

@@ -1,0 +1,9 @@
+pragma language_version >= 0.28;
+import CompactStandardLibrary;
+
+witness readPayload(): Bytes<33>;
+
+export circuit project(): [Uint<8>, Uint<8>, Uint<8>] {
+  const payload = readPayload();
+  return [disclose(payload[30]), disclose(payload[31]), disclose(payload[32])];
+}
