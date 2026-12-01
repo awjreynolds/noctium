@@ -355,11 +355,16 @@
         },
         {
           "id": "UINT-SUB-UNDERFLOW",
-          "input": "Parameters x,y: Uint<8>, expression x-y",
-          "expected": "Result Uint<8>. 0-1 fails, 255-0 succeeds.",
+          "input": "Parameters x,y: Uint<8>, expression x-y, including a discarded result and a Boolean guarded entry",
+          "expected": "Result Uint<8>. 0-1 fails, 255-0 succeeds. Discarded 3-5 fails when active, including in the guarded entry; inactive guard succeeds.",
           "status": "executed-pinned-compact-and-noctium",
-          "evidence": ["tests/BoundedScalars.lean", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/bounded-uint-arithmetic.mjs"],
-          "result": "Pinned Compact and the Noctium evaluator returned 255 for 255-0 and 254 for 255-1. Both rejected 0-1."
+          "evidenceByKind": {
+            "SEM": ["tests/BoundedScalars.lean", "tests/UnusedUintSubtraction.lean", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/bounded-uint-arithmetic.mjs", "tests/compact/UnusedUintSubtraction.compact", "tests/compact/unused-uint-subtraction.mjs"],
+            "ZK": ["runtime/tests/unused_uint_subtraction.rs", "docs/development/unused-uint-subtraction.md"]
+          },
+          "requiredEvidence": ["SEM", "ZK"],
+          "scope": "Pure Uint8 subtraction with a discarded value, fixed Uint8 return, and a Boolean guarded variant",
+          "result": "Pinned Compact and the Noctium evaluator accept equal operands and 255-0 with a fixed return of 7, reject discarded 3-5, and accept guarded 3-5 only with the guard inactive. Fresh selected-profile native relations match these cases, bind the public guard, and reject a changed result. The earlier returned-subtraction control accepts 255-0 and 255-1, and rejects 0-1."
         },
         {
           "id": "UINT-STRUCTURAL-ALIAS",

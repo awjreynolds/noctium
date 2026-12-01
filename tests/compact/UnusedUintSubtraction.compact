@@ -1,0 +1,13 @@
+pragma language_version 0.28;
+
+export pure circuit discard(left: Uint<8>, right: Uint<8>): Uint<8> {
+  const ignored: Uint<8> = left - right;
+  return 7 as Uint<8>;
+}
+
+export pure circuit guarded(left: Uint<8>, right: Uint<8>, enabled: Boolean): Uint<8> {
+  if (enabled) {
+    const ignored: Uint<8> = left - right;
+  }
+  return 7 as Uint<8>;
+}
