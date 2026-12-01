@@ -2409,7 +2409,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.checkpoint",
       "noctiumStatus": "subset",
-      "notes": "Guarded checkpoint emits a native marker between ledger writes. The scalar fixture matches Compact on marker presence and proves the ordered transcript. The native Rust SDK checks an actual finalized Ledger 9 prefix-only result for one timed call and keeps the private write staged through recovery.",
+      "notes": "Guarded checkpoint emits a native marker between ledger writes. The scalar fixture matches Compact on marker presence and proves the ordered transcript. A focused two-marker fixture matches Compact and fresh native checking on all four guard pairs, three ordered writes, active marker positions, final state and return. Altering either active marker fails the native relation. This is direct checker evidence. The native Rust SDK checks an actual finalized Ledger 9 prefix-only result for one timed call and keeps the private write staged through recovery.",
       "source": [
         "adt"
       ],
@@ -2424,7 +2424,11 @@
         "tests/compact/checkpoint.mjs",
         "docs/development/native-checkpoint-localnet-receipt.json",
         "runtime/tests/native_checkpoint_partial.rs",
-        "docs/development/native-checkpoint-partial-localnet-receipt.json"
+        "docs/development/native-checkpoint-partial-localnet-receipt.json",
+        "tests/GuardedTwoCheckpoints.lean",
+        "tests/compact/GuardedTwoCheckpoints.compact",
+        "tests/compact/guarded-two-checkpoints.mjs",
+        "runtime/tests/native_guarded_two_checkpoints.rs"
       ],
       "equivalence": "unverified"
     },
