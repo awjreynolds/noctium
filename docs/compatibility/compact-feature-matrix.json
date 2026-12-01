@@ -4750,7 +4750,7 @@
       "layer": "language-ledger",
       "surface": "MerkleTree.resetToDefault",
       "noctiumStatus": "subset",
-      "notes": "Root-only reset restores the exact initial native state. The depth-two fixture also compares the empty root and cursor with Compact. A selected nested Field tree now resets after sparse prehash, overwrite and default, restoring the canonical empty root and cursor while the adjacent tree and serialized baseline stay intact.",
+      "notes": "Root-only reset restores the exact initial native state. The depth-two fixture compares the empty root and cursor with Compact. A funded append followed by reset finalized on the same Ledger 9 contract, restored the exact deployed state, and rejected an altered result and stale empty-state call. A selected nested Field tree resets after sparse prehash, overwrite and default, restoring the canonical empty root and cursor while the adjacent tree and serialized baseline stay intact.",
       "source": [
         "adt"
       ],
@@ -4766,7 +4766,9 @@
         "tests/OrdinaryIndexedReset.lean",
         "tests/compact/OrdinaryIndexedReset.compact",
         "tests/compact/ordinary-indexed-reset.mjs",
-        "runtime/tests/ordinary_indexed_reset.rs"
+        "runtime/tests/ordinary_indexed_reset.rs",
+        "runtime/src/localnet/ordinary_merkle_reset_test.rs",
+        "docs/development/ordinary-merkle-reset-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },
