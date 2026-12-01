@@ -4177,7 +4177,7 @@
       "layer": "language-ledger",
       "surface": "MerkleTree.insert",
       "noctiumStatus": "subset",
-      "notes": "Native, Bool, bounded UInt, fixed Bytes, and checked named records lower through the mdn:lh digest. Pinned Compact cases compare roots and cursors for Bool, mixed flat and nested records, and JubjubPoint. Under ZKIR 3.2.1, all nine standalone foreign Base, Scalar and Point append cases match the pinned Compact leaf digests and roots.",
+      "notes": "Native, Bool, bounded UInt, fixed Bytes, and checked named records lower through the mdn:lh digest. Pinned Compact cases compare roots and cursors for Bool, mixed flat and nested records, and JubjubPoint. Under ZKIR 3.2.1, all nine standalone foreign Base, Scalar and Point append cases match the pinned Compact leaf digests and roots. A depth-two ordinary tree beneath a Bytes32 owner and a Field bucket produces equal state for a typed Field append and the corresponding canonical prehash. Fresh native and pinned Compact agree on both routes and reject active appends through a missing path or at capacity.",
       "source": [
         "adt"
       ],
@@ -4187,6 +4187,10 @@
         "LEDGER"
       ],
       "observedEvidence": [
+        "tests/NestedMerkleAppendCapacity.lean",
+        "tests/compact/NestedMerkleAppendCapacity.compact",
+        "tests/compact/nested-merkle-append-capacity.mjs",
+        "runtime/tests/nested_merkle_append_capacity.rs",
         "tests/TypedMerkleLeaves.lean",
         "tests/compact/TypedMerkleLeaves.compact",
         "tests/compact/typed-merkle-leaves.mjs",
@@ -4211,7 +4215,7 @@
       "layer": "language-ledger",
       "surface": "MerkleTree.insertHash",
       "noctiumStatus": "subset",
-      "notes": "Root-only Bytes32 digest append. Depth-two roots and cursors match the pinned Compact fixture. The nested ledger ADT row covers prehashed append at a typed path.",
+      "notes": "Root Bytes32 digest appends at depth two match the pinned Compact fixture. The paired two-parent ordinary tree case checks the canonical Field prehash, matching roots and cursors through capacity, and rejection of missing paths and over-capacity appends. The adjacent populated tree stays intact.",
       "source": [
         "adt"
       ],
@@ -4221,6 +4225,10 @@
         "LEDGER"
       ],
       "observedEvidence": [
+        "tests/NestedMerkleAppendCapacity.lean",
+        "tests/compact/NestedMerkleAppendCapacity.compact",
+        "tests/compact/nested-merkle-append-capacity.mjs",
+        "runtime/tests/nested_merkle_append_capacity.rs",
         "tests/MerkleTree.lean",
         "runtime/tests/ordinary_merkle.rs",
         "tests/compact/ordinary-merkle.mjs",
@@ -4322,7 +4330,7 @@
       "layer": "language-ledger",
       "surface": "MerkleTree.isFull",
       "noctiumStatus": "subset",
-      "notes": "Root-only fullness reads match the pinned Compact fixture before and after append. The native checker rejects an altered capacity result.",
+      "notes": "Root fullness reads match the pinned Compact fixture before and after append. A standalone fullness read of the depth-two ordinary tree under a Bytes32 owner and a Field bucket returns false at cursors zero through three and true at four in both systems. The native relation rejects a changed full flag.",
       "source": [
         "adt"
       ],
@@ -4332,6 +4340,10 @@
         "LEDGER"
       ],
       "observedEvidence": [
+        "tests/NestedMerkleAppendCapacity.lean",
+        "tests/compact/NestedMerkleAppendCapacity.compact",
+        "tests/compact/nested-merkle-append-capacity.mjs",
+        "runtime/tests/nested_merkle_append_capacity.rs",
         "tests/MerkleTree.lean",
         "runtime/tests/ordinary_merkle.rs",
         "tests/compact/ordinary-merkle.mjs",

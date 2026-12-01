@@ -1,0 +1,22 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger trees: Map<Bytes<32>, Map<Field, MerkleTree<2, Field>>>;
+
+export circuit setup(owner: Bytes<32>, bucket: Field): [] {
+  const address = disclose(owner);
+  if (!trees.member(address)) { trees.insertDefault(address); }
+  trees.lookup(address).lookup(disclose(bucket)).resetToDefault();
+}
+
+export circuit appendField(owner: Bytes<32>, bucket: Field, leaf: Field): [] {
+  trees.lookup(disclose(owner)).lookup(disclose(bucket)).insert(disclose(leaf));
+}
+
+export circuit appendHash(owner: Bytes<32>, bucket: Field, hash: Bytes<32>): [] {
+  trees.lookup(disclose(owner)).lookup(disclose(bucket)).insertHash(disclose(hash));
+}
+
+export circuit fullStatus(owner: Bytes<32>, bucket: Field): Boolean {
+  return trees.lookup(disclose(owner)).lookup(disclose(bucket)).isFull();
+}
