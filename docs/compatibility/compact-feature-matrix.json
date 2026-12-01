@@ -4311,7 +4311,7 @@
       "layer": "language-ledger",
       "surface": "MerkleTree.insertHashIndex",
       "noctiumStatus": "subset",
-      "notes": "Ordinary root writes accept a prehashed Bytes32 leaf and a disclosed UInt64 index. Depth-two native roots and cursors match Compact for sparse writes and replacement. The active operation rejects an out-of-range index.",
+      "notes": "Ordinary root writes accept a prehashed Bytes32 leaf and a disclosed UInt64 index. Depth-two native roots and cursors match Compact for sparse writes and replacement. A selected tree below a Bytes32 owner now matches sparse index 3, exact root and cursor 4 while the adjacent tree stays fixed. The active operation rejects an out-of-range index.",
       "source": [
         "adt"
       ],
@@ -4323,7 +4323,11 @@
       "observedEvidence": [
         "tests/MerkleIndexed.lean",
         "runtime/tests/ordinary_merkle.rs",
-        "tests/compact/indexed-merkle.mjs"
+        "tests/compact/indexed-merkle.mjs",
+        "tests/OrdinaryIndexedReset.lean",
+        "tests/compact/OrdinaryIndexedReset.compact",
+        "tests/compact/ordinary-indexed-reset.mjs",
+        "runtime/tests/ordinary_indexed_reset.rs"
       ],
       "equivalence": "unverified"
     },
@@ -4332,7 +4336,7 @@
       "layer": "language-ledger",
       "surface": "MerkleTree.insertIndex",
       "noctiumStatus": "subset",
-      "notes": "Typed scalar and record writes bind the declared leaf encoding and a UInt64 index. The pinned Field, Bool and record cases cover sparse insertion and active out-of-range rejection. The nested record case also covers occupied-index replacement on ordinary and historic trees. Pinned JubjubPoint identity writes match the native digest and root.",
+      "notes": "Typed scalar and record writes bind the declared leaf encoding and a UInt64 index. The pinned Field, Bool and record cases cover sparse insertion and active out-of-range rejection. The nested record case also covers occupied-index replacement on ordinary and historic trees. A selected Field tree below a Bytes32 owner now matches occupied-index overwrite after a sparse prehash, exact root and cursor 4. Pinned JubjubPoint identity writes match the native digest and root.",
       "source": [
         "adt"
       ],
@@ -4359,7 +4363,11 @@
         "tests/compact/nested-record-merkle-leaves.mjs",
         "tests/JubjubMerkleLeaves.lean",
         "runtime/tests/jubjub_merkle_leaves.rs",
-        "runtime/tests/fixtures/merkle-curve-leaves/compact-0.36.1.json"
+        "runtime/tests/fixtures/merkle-curve-leaves/compact-0.36.1.json",
+        "tests/OrdinaryIndexedReset.lean",
+        "tests/compact/OrdinaryIndexedReset.compact",
+        "tests/compact/ordinary-indexed-reset.mjs",
+        "runtime/tests/ordinary_indexed_reset.rs"
       ],
       "equivalence": "unverified"
     },
@@ -4368,7 +4376,7 @@
       "layer": "language-ledger",
       "surface": "MerkleTree.insertIndexDefault",
       "noctiumStatus": "subset",
-      "notes": "Indexed writes hash the declared scalar or record default. The pinned Bool, flat record and nested record cases replace index zero while preserving the cursor at capacity. Pinned JubjubPoint identity writes also match the native digest and root.",
+      "notes": "Indexed writes hash the declared scalar or record default. The pinned Bool, flat record and nested record cases replace index zero while preserving the cursor at capacity. A selected nested Field tree now compares default at occupied index 3, exact root and cursor 4. Pinned JubjubPoint identity writes also match the native digest and root.",
       "source": [
         "adt"
       ],
@@ -4391,7 +4399,11 @@
         "tests/compact/nested-record-merkle-leaves.mjs",
         "tests/JubjubMerkleLeaves.lean",
         "runtime/tests/jubjub_merkle_leaves.rs",
-        "runtime/tests/fixtures/merkle-curve-leaves/compact-0.36.1.json"
+        "runtime/tests/fixtures/merkle-curve-leaves/compact-0.36.1.json",
+        "tests/OrdinaryIndexedReset.lean",
+        "tests/compact/OrdinaryIndexedReset.compact",
+        "tests/compact/ordinary-indexed-reset.mjs",
+        "runtime/tests/ordinary_indexed_reset.rs"
       ],
       "equivalence": "unverified"
     },
@@ -4422,7 +4434,7 @@
       "layer": "language-ledger",
       "surface": "MerkleTree.resetToDefault",
       "noctiumStatus": "subset",
-      "notes": "Root-only reset restores the exact initial native state. The depth-two fixture also compares the empty root and cursor with Compact.",
+      "notes": "Root-only reset restores the exact initial native state. The depth-two fixture also compares the empty root and cursor with Compact. A selected nested Field tree now resets after sparse prehash, overwrite and default, restoring the canonical empty root and cursor while the adjacent tree and serialized baseline stay intact.",
       "source": [
         "adt"
       ],
@@ -4434,7 +4446,11 @@
       "observedEvidence": [
         "tests/MerkleTree.lean",
         "runtime/tests/ordinary_merkle.rs",
-        "tests/compact/ordinary-merkle.mjs"
+        "tests/compact/ordinary-merkle.mjs",
+        "tests/OrdinaryIndexedReset.lean",
+        "tests/compact/OrdinaryIndexedReset.compact",
+        "tests/compact/ordinary-indexed-reset.mjs",
+        "runtime/tests/ordinary_indexed_reset.rs"
       ],
       "equivalence": "unverified"
     },
