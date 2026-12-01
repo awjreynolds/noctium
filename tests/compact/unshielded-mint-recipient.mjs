@@ -41,6 +41,7 @@ try {
   );
 
   let derivedColor;
+  let otherClaim;
   for (const [enabled, isContract, recipientByte, credited] of [
     [true, true, 9, true], [true, true, 23, false], [true, false, 9, false],
     [false, true, 9, false],
@@ -73,11 +74,33 @@ try {
     assert.deepEqual([...effects.unshieldedInputs], credited ? [[token, amount]] : []);
     assert.deepEqual([...effects.unshieldedOutputs], []);
     assert.deepEqual([...effects.claimedUnshieldedSpends], [[[token, target], amount]]);
+    if (isContract && recipientByte === 23) otherClaim = { token, target };
+  }
+  assert.ok(otherClaim);
+  const changedDomain = Uint8Array.from(domain);
+  changedDomain[31] ^= 1;
+  const changed = await contract.circuits.mint(runtime.createCircuitContext({
+    circuitId: 'mint', contractAddress: own, coinPublicKeyOrZswapState: wallet,
+    contractState: currentContractState.data, privateState: null,
+  }), changedDomain, amount, true, new Uint8Array(32).fill(23), true);
+  assert.notEqual(Buffer.from(changed.result).toString('hex'), derivedColor);
+  assert.deepEqual([...changed.context.callContext.currentQueryContext.effects.unshieldedMints],
+    [[Buffer.from(changedDomain).toString('hex'), amount]]);
+  for (const enabled of [true, false]) {
+    const received = await contract.circuits.acceptMint(runtime.createCircuitContext({
+      circuitId: 'acceptMint', contractAddress: '17'.repeat(32), coinPublicKeyOrZswapState: wallet,
+      contractState: currentContractState.data, privateState: null,
+    }), Buffer.from(derivedColor, 'hex'), amount, enabled);
+    const effects = received.context.callContext.currentQueryContext.effects;
+    assert.deepEqual([...effects.unshieldedInputs], enabled ? [[otherClaim.token, amount]] : []);
+    assert.deepEqual([...effects.unshieldedMints], []);
+    assert.deepEqual([...effects.claimedUnshieldedSpends], []);
   }
   console.log(JSON.stringify({
     fixture: 'unshielded-mint-recipient', derivedColor,
     cases: ['contract-self', 'contract-other', 'user-same-bytes', 'inactive'],
     exactMintSpend: true, selfOnlyCredit: true, outputs: 0,
+    otherContractReceive: true, changedDomainChangesColor: true,
   }));
 } finally {
   rmSync(scratch, { recursive: true, force: true });

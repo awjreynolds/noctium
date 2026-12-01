@@ -10,3 +10,9 @@ export circuit mint(domain: Bytes<32>, amount: Uint<64>, isContract: Boolean,
                             : right<ContractAddress, UserAddress>(UserAddress{bytes: recipient});
   return mintUnshieldedToken(disclose(domain), disclose(amount), disclose(target));
 }
+
+export circuit acceptMint(color: Bytes<32>, amount: Uint<128>, enabled: Boolean): [] {
+  if (disclose(enabled)) {
+    receiveUnshielded(disclose(color), disclose(amount));
+  }
+}

@@ -2574,7 +2574,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.mintUnshielded",
       "noctiumStatus": "subset",
-      "notes": "Guarded native unshielded mint by Bytes32 domain, with UInt64 amounts and accumulation. Recipient mint settlement is covered compositionally by deriving the contract color, recording a tagged spend claim, and adding a self-credit input only when a contract recipient matches the executing contract.",
+      "notes": "Guarded native unshielded mint by Bytes32 domain, with UInt64 amounts and accumulation. The two-contract case derives the issuer color, records a spend claim tagged with the second contract, and matches a receiver input in the same guaranteed intent. The issuer balance stays zero and the recipient receives seven units in the finalized transaction. A mismatched destination fails the ledger spend-claim check.",
       "source": [
         "adt"
       ],
@@ -2590,7 +2590,9 @@
         "docs/development/native-standalone-mints-localnet-receipt.json",
         "tests/NativeUnshieldedMintRecipient.lean",
         "tests/compact/UnshieldedMintRecipient.compact",
-        "runtime/tests/native_unshielded_mint_recipient.rs"
+        "runtime/tests/native_unshielded_mint_recipient.rs",
+        "runtime/src/localnet/unshielded_mint_other_contract_test.rs",
+        "docs/development/native-unshielded-other-contract-mint-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },
@@ -7331,7 +7333,7 @@
       "layer": "standard-library",
       "surface": "mintUnshieldedToken",
       "noctiumStatus": "subset",
-      "notes": "The mintUnshieldedTo source form composes the native UInt64 mint, token color and tagged spend. Compact 0.36.1 and the native checker match self-contract, other-contract, same-bytes user and inactive calls. The inactive call returns zero bytes and leaves all settlement effects empty. The native checker rejects a changed recipient tag. One guaranteed custom-token mint finalized through the native Rust client for each of the two recipient tags using the same address bytes. The self call credits the contract. The user call leaves its balance unchanged and creates the exact 7-token user output in verified ledger replay. Other-contract settlement and broader offer shapes remain open.",
+      "notes": "The mintUnshieldedTo source form composes the native UInt64 mint, token color and tagged spend. Compact 0.36.1 and the native checker match self-contract, other-contract, same-bytes user and inactive calls. The inactive call returns zero bytes and leaves all settlement effects empty. Changed domain changes color, and a changed recipient tag fails native relation checking. Same-byte self and user mints finalized separately. A composed issuer mint and second-contract receive finalized in one signed transaction with a seven-unit recipient balance and zero issuer balance. A mismatched destination fails the ledger spend-claim check. Broader offer shapes remain open.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7350,7 +7352,9 @@
         "tests/compact/unshielded-mint-recipient.mjs",
         "runtime/tests/native_unshielded_mint_recipient.rs",
         "docs/development/native-contract.md#mint-an-unshielded-token-to-a-tagged-recipient",
-        "docs/development/native-unshielded-recipient-mint-localnet-receipt.json"
+        "docs/development/native-unshielded-recipient-mint-localnet-receipt.json",
+        "runtime/src/localnet/unshielded_mint_other_contract_test.rs",
+        "docs/development/native-unshielded-other-contract-mint-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },

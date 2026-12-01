@@ -10,10 +10,19 @@ noctium_circuit unshieldedMintRecipientInputs where
   public enabled : Bool
 end
 
+noctium_circuit unshieldedMintReceiveInputs where
+  public color : Bytes32
+  public amount : UInt 128
+  public enabled : Bool
+end
+
 noctium_contract NativeUnshieldedMintRecipient where
   entry mint uses unshieldedMintRecipientInputs where
     when enabled mintUnshieldedTo(domain, amount, isContract, recipient) as mintedColor
     return color : Bytes32 := disclose(mintedColor)
+  end
+  entry acceptMint uses unshieldedMintReceiveInputs where
+    when enabled receiveUnshielded(color, amount)
   end
 end
 

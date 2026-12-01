@@ -386,6 +386,15 @@ balance at 7, and created a separate 7-token output. The test found that exact
 output in a replayed ledger state whose root matched the finalized node.
 [Finalized receipt](native-unshielded-recipient-mint-localnet-receipt.json)
 
+For a second contract recipient, the host composes `mint` on the issuer and
+`acceptMint` on the recipient in one guaranteed intent. The issuer records the
+domain mint and a claim tagged with the recipient's contract address. The
+recipient records an input for the same color and amount. The ledger matches
+these effects before settlement. A claim to a different contract address fails
+the ledger spend-claim check. The
+[two-contract receipt](native-unshielded-other-contract-mint-localnet-receipt.json)
+records both finalized balances and the signed transaction identifier.
+
 ## Read the current contract address
 
 `readSelf as own` binds the executing contract's `Bytes32` address.
