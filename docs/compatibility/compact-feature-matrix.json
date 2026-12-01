@@ -464,12 +464,16 @@
         "tests/compact/readable-record-construction.mjs",
         "runtime/tests/readable_record_construction.rs",
         "docs/development/aggregate-serialization.md",
-        "runtime/tests/aggregate_serialization.rs"
+        "runtime/tests/aggregate_serialization.rs",
+        "tests/GroupedRecordTupleInput.lean",
+        "tests/compact/GroupedRecordTupleInput.compact",
+        "tests/compact/grouped-record-tuple-input.mjs",
+        "runtime/tests/grouped_record_tuple_input.rs"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
-        "checkedOn": "2026-11-16",
-        "scope": "Internal checked Lean values preserve nominal/logical types, canonical traversal and scalar/tag/padding bounds. Rust/C++ codec round trips and a nested typed native proof fixture are qualified. Public source aggregate effects remain gated on component disclosure analysis. Full language equivalence stays unverified.",
+        "checkedOn": "2026-12-01",
+        "scope": "Internal checked Lean values preserve nominal/logical types, canonical traversal and scalar/tag/padding bounds. Rust/C++ codec round trips and a nested typed native proof fixture are qualified. Public source aggregate effects remain gated on component disclosure analysis. Full language equivalence stays unverified. The pinned Compact and native checks agree on one tuple containing a Bool/Vector<2, UInt8> record and a trailing UInt8, for all-zero defaults and an enabled [0,255] replacement. The host rejects short tuple and vector inputs; changing one flattened native return fails relation checking. Ordinary noctium_circuit syntax admits scalar tuples but requires a readable Payload codec for this nested record grouping.",
         "evidence": [
           "Noctium/Types/Composite.lean",
           "tests/CompositeTypes.lean",
@@ -515,12 +519,16 @@
         "tests/compact/readable-bind-patterns.mjs",
         "runtime/tests/readable_bind_patterns.rs",
         "tests/CurveAggregateContract.lean",
-        "runtime/tests/curve_aggregate.rs"
+        "runtime/tests/curve_aggregate.rs",
+        "tests/GroupedRecordTupleInput.lean",
+        "tests/compact/GroupedRecordTupleInput.compact",
+        "tests/compact/grouped-record-tuple-input.mjs",
+        "runtime/tests/grouped_record_tuple_input.rs"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
-        "checkedOn": "2026-11-18",
-        "scope": "Checked Lean source construction supports tuple/vector, nominal record/enum and Unit values with canonical bounds and tag/padding rules. Structural tuple/vector widening and component disclosure checks preserve field origins. Helper entrypoints now commit composite results as physical Native outputs with canonical returnViews, reconstructed as typed SDK JSON. The selected native receipt contains record/vector/enum/bytes/Unit fields and an explicitly released private field. The readable payment entrypoint now commits and reconstructs a named record with these nested layouts. Wider combinations, full equivalence and preservation remain unverified.",
+        "checkedOn": "2026-12-01",
+        "scope": "Checked Lean source construction supports tuple/vector, nominal record/enum and Unit values with canonical bounds and tag/padding rules. Structural tuple/vector widening and component disclosure checks preserve field origins. Helper entrypoints now commit composite results as physical Native outputs with canonical returnViews, reconstructed as typed SDK JSON. The selected native receipt contains record/vector/enum/bytes/Unit fields and an explicitly released private field. The readable payment entrypoint now commits and reconstructs a named record with these nested layouts. Wider combinations, full equivalence and preservation remain unverified. The pinned Compact and native checks agree on one tuple containing a Bool/Vector<2, UInt8> record and a trailing UInt8, for all-zero defaults and an enabled [0,255] replacement. The host rejects short tuple and vector inputs; changing one flattened native return fails relation checking. Ordinary noctium_circuit syntax admits scalar tuples but requires a readable Payload codec for this nested record grouping.",
         "evidence": [
           "Noctium/Types/Composite.lean",
           "tests/CompositeTypes.lean",
@@ -564,12 +572,16 @@
         "tests/compact/nested-aggregate-equality.mjs",
         "runtime/tests/nested_aggregate_equality.rs",
         "tests/CurveAggregateContract.lean",
-        "runtime/tests/curve_aggregate.rs"
+        "runtime/tests/curve_aggregate.rs",
+        "tests/GroupedRecordTupleInput.lean",
+        "tests/compact/GroupedRecordTupleInput.compact",
+        "tests/compact/grouped-record-tuple-input.mjs",
+        "runtime/tests/grouped_record_tuple_input.rs"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
-        "checkedOn": "2026-11-18",
-        "scope": "Checked Lean source construction supports tuple/vector, nominal record/enum and Unit values with canonical bounds and tag/padding rules. Structural tuple/vector widening and component disclosure checks preserve field origins. Helper entrypoints now commit composite results as physical Native outputs with canonical returnViews, reconstructed as typed SDK JSON. The selected native receipt contains record/vector/enum/bytes/Unit fields and an explicitly released private field. The readable payment entrypoint now commits and reconstructs a named record with these nested layouts. Wider combinations, full equivalence and preservation remain unverified.",
+        "checkedOn": "2026-12-01",
+        "scope": "Checked Lean source construction supports tuple/vector, nominal record/enum and Unit values with canonical bounds and tag/padding rules. Structural tuple/vector widening and component disclosure checks preserve field origins. Helper entrypoints now commit composite results as physical Native outputs with canonical returnViews, reconstructed as typed SDK JSON. The selected native receipt contains record/vector/enum/bytes/Unit fields and an explicitly released private field. The readable payment entrypoint now commits and reconstructs a named record with these nested layouts. Wider combinations, full equivalence and preservation remain unverified. The pinned Compact and native checks agree on one tuple containing a Bool/Vector<2, UInt8> record and a trailing UInt8, for all-zero defaults and an enabled [0,255] replacement. The host rejects short tuple and vector inputs; changing one flattened native return fails relation checking. Ordinary noctium_circuit syntax admits scalar tuples but requires a readable Payload codec for this nested record grouping.",
         "evidence": [
           "Noctium/Types/Composite.lean",
           "tests/CompositeTypes.lean",
@@ -818,12 +830,16 @@
         "tests/compact/curve-defaults.mjs",
         "runtime/tests/curve_defaults.rs",
         "tests/CurveAggregateContract.lean",
-        "runtime/tests/curve_aggregate.rs"
+        "runtime/tests/curve_aggregate.rs",
+        "tests/GroupedRecordTupleInput.lean",
+        "tests/compact/GroupedRecordTupleInput.compact",
+        "tests/compact/grouped-record-tuple-input.mjs",
+        "runtime/tests/grouped_record_tuple_input.rs"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
-        "checkedOn": "2026-11-22",
-        "scope": "Native, Bool and UInt scalar defaults are implemented. Explicit OpaqueBytes and OpaqueString defaults return the canonical typed empties. Explicit fixed Bytes defaults use the checked width and emit zero-filled values. Compact 0.36.1 and the native checker agree on the opaque defaults and all-zero Bytes0, Bytes4 and Bytes32 returns. Each native relation rejects a changed return commitment. Readable witness circuits support default(Payload codec) over the selected checked layout. The pinned Compact and native fixtures agree on a mixed record, a two-record vector, an absent Maybe with a zeroed record payload, and a scalar Either with defaulted fields. Other codec layouts and generic sum source forms need qualification.",
+        "checkedOn": "2026-12-01",
+        "scope": "Native, Bool and UInt scalar defaults are implemented. Explicit OpaqueBytes and OpaqueString defaults return the canonical typed empties. Explicit fixed Bytes defaults use the checked width and emit zero-filled values. Compact 0.36.1 and the native checker agree on the opaque defaults and all-zero Bytes0, Bytes4 and Bytes32 returns. Each native relation rejects a changed return commitment. Readable witness circuits support default(Payload codec) over the selected checked layout. The pinned Compact and native fixtures agree on a mixed record, a two-record vector, an absent Maybe with a zeroed record payload, and a scalar Either with defaulted fields. Other codec layouts and generic sum source forms need qualification. The pinned Compact and native checks agree on one tuple containing a Bool/Vector<2, UInt8> record and a trailing UInt8, for all-zero defaults and an enabled [0,255] replacement. The host rejects short tuple and vector inputs; changing one flattened native return fails relation checking. Ordinary noctium_circuit syntax admits scalar tuples but requires a readable Payload codec for this nested record grouping.",
         "evidence": [
           "tests/BoundedScalars.lean",
           "tests/scalars/constraint-cases.json"
