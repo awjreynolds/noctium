@@ -7,13 +7,13 @@ final class NestedEitherWitnessTests: XCTestCase {
     private let roles = ["value.is_left", "value.left", "value.right.is_some", "value.right.value"]
 
     func testNestedEitherMatchesRustControl() throws {
-        let directory = try XCTUnwrap(
-            ProcessInfo.processInfo.environment["NOCTIUM_COMPOSITE_EITHER_INPUT_DIR"],
-            "Set NOCTIUM_COMPOSITE_EITHER_INPUT_DIR to fresh selected-profile ledger and witness output"
-        )
+        guard let directory = ProcessInfo.processInfo.environment["NOCTIUM_COMPOSITE_EITHER_INPUT_DIR"] else {
+            throw XCTSkip("Set NOCTIUM_COMPOSITE_EITHER_INPUT_DIR to fresh selected-profile ledger and witness output")
+        }
         let root = URL(fileURLWithPath: directory, isDirectory: true)
         let name = "CompositeEitherInput.echoNested"
-        let control = try object(Data(contentsOf: root.appendingPathComponent("\(name).witness.control.json")))
+        let controlBytes = try Data(contentsOf: root.appendingPathComponent("\(name).witness.control.json"))
+        let control = try object(controlBytes)
         let hostControl = try object(Data(contentsOf: root.appendingPathComponent("\(name).host.control.json")))
         let impact = try object(Data(contentsOf: root.appendingPathComponent("\(name).impact.json")))
         XCTAssertEqual(control["mode"] as? String, "native")
@@ -41,12 +41,22 @@ final class NestedEitherWitnessTests: XCTestCase {
         XCTAssertEqual(target["targetProfile"] as? String, "midnight-ledger-9-zkir-3.2.1")
         XCTAssertNotNil(binding["nativeRelation"])
 
+        let descriptor = try Data(contentsOf: root.appendingPathComponent("target.json"))
+        let parameters = try Data(contentsOf: root.appendingPathComponent("srs"))
+        let initialState = Data(#"{"state":{"seen":false}}"#.utf8)
+        func invocation(_ value: [String: Any]) throws -> NativeWitness {
+            try NativeWitness(
+                targetDescriptor: descriptor, initialState: initialState, parameters: parameters,
+                plan: controlBytes, begin: begin(value: value)
+            )
+        }
+
         let casesURL = try XCTUnwrap(Bundle.module.url(
             forResource: "composite-either-nested-maybe-cases", withExtension: "json", subdirectory: "Fixtures"
         ))
         let cases = try object(Data(contentsOf: casesURL))
         let accepted = try XCTUnwrap(cases["accepted"] as? [[String: Any]])
-        let rejected = try XCTUnwrap(cases["rejected"] as? [[String: Any]])
+        var rejected = try XCTUnwrap(cases["rejected"] as? [[String: Any]])
         XCTAssertEqual(accepted.count, 3)
         XCTAssertEqual(rejected.count, 2)
         let expected: [(Bool, Bool, Bool, String)] = [
@@ -56,27 +66,24 @@ final class NestedEitherWitnessTests: XCTestCase {
         ]
         for (row, values) in zip(accepted, expected) {
             let supplied = try typed(row)
-            let session = try WitnessSession(begin: begin(control: hostControl, value: supplied))
-            let step = try object(session.advance())
+            let bound = try invocation(supplied)
+            XCTAssertEqual(try object(bound.targetInfo)["entrypoint"] as? String, "echoNested")
+            let step = try object(bound.session.advance())
             XCTAssertEqual(step["status"] as? String, "completed")
             try assertTyped(step["result"], matches: values)
             try assertTyped(supplied, matches: values)
         }
 
-        for row in rejected {
-            try assertRejected(control: hostControl, value: typed(row))
-        }
         var inactive = accepted[0]
         var inactiveRight = try XCTUnwrap(inactive["right"] as? [String: Any])
         inactiveRight["value"] = 256
         inactive["right"] = inactiveRight
-        try assertRejected(control: hostControl, value: typed(inactive))
-    }
-
-    private func assertRejected(control: [String: Any], value: [String: Any]) throws {
-        let envelope = try begin(control: control, value: value)
-        XCTAssertThrowsError(try WitnessSession(begin: envelope)) {
-            XCTAssertEqual($0 as? WitnessSession.Failure, .nativeStatus(1))
+        rejected.append(inactive)
+        for row in rejected {
+            let supplied = try typed(row)
+            XCTAssertThrowsError(try invocation(supplied)) {
+                XCTAssertEqual($0 as? WitnessSession.Failure, .nativeStatus(1))
+            }
         }
     }
 
@@ -127,10 +134,9 @@ final class NestedEitherWitnessTests: XCTestCase {
         XCTAssertEqual(value.boolValue, expected)
     }
 
-    private func begin(control: [String: Any], value: [String: Any]) throws -> Data {
+    private func begin(value: [String: Any]) throws -> Data {
         try JSONSerialization.data(withJSONObject: [
             "abiVersion": 1,
-            "plan": control,
             "inputs": ["value": value],
             "hostContext": [
                 "protocolVersion": 1, "namespace": "noctium", "baseRevision": "fixture-r0",
