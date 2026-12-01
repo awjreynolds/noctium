@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
@@ -28,10 +28,14 @@ export circuit unequal(): Field {
   return disclose(fold((acc, left, right) => acc + (left as Field) + (right as Field),
     foldSeed(), foldLeft(), [3 as Uint<8>]));
 }\n`);
-  const unequal = spawnSync(compactc, ['--skip-zk', unequalSource, join(scratch, 'unequal')],
+  const unequalOutput = join(scratch, 'unequal');
+  const unequal = spawnSync(compactc, ['--skip-zk', unequalSource, unequalOutput],
     { cwd: root, encoding: 'utf8' });
-  assert.notEqual(unequal.status, 0, 'unequal sequence lengths must fail at source compilation');
-  assert.match(`${unequal.stderr}\n${unequal.stdout}`, /length|size/);
+  assert.ifError(unequal.error);
+  assert.ok(unequal.status > 0, 'unequal sequence lengths must fail at source compilation');
+  assert.match(`${unequal.stderr}${unequal.stdout}`.trim(),
+    /^Exception: unequal\.compact line 17 char 19:\r?\n  mismatch in fold-argument vector lengths$/);
+  assert.equal(existsSync(unequalOutput), false, 'unequal fold must not emit output');
 
   const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
   mkdirSync(dirname(runtimeLink), { recursive: true });
