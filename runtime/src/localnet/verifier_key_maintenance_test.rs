@@ -551,12 +551,26 @@ fn finalizes_authority_rotation_with_verifier_map() -> anyhow::Result<()> {
             &rotation_receipt.finalized_hash,
             false,
         )?;
+        let third = base_crypto::schnorr::SigningKey::from_bytes(&[31; 32])
+            .map_err(|_| anyhow::anyhow!("invalid public signer C"))?;
+        ensure!(
+            target
+                .prepare_authority_rotation(
+                    &rotated_token,
+                    &successor,
+                    third.verifying_key(),
+                    ttl,
+                    &mut rng,
+                )
+                .is_ok(),
+            "current authority could not prepare a further rotation"
+        );
         ensure!(
             target
                 .prepare_authority_rotation(
                     &rotated_token,
                     &signer,
-                    signer.verifying_key(),
+                    third.verifying_key(),
                     ttl,
                     &mut rng,
                 )
