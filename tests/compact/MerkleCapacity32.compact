@@ -1,0 +1,17 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger claims: MerkleTree<32, Field>;
+
+export circuit writeHashIndex(index: Uint<64>, hash: Bytes<32>): Boolean {
+  claims.insertHashIndex(disclose(hash), disclose(index));
+  return claims.isFull();
+}
+
+export circuit fullStatus(): Boolean {
+  return claims.isFull();
+}
+
+export circuit checkCurrent(expectedRoot: MerkleTreeDigest): Boolean {
+  return claims.checkRoot(disclose(expectedRoot));
+}
