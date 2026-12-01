@@ -60,6 +60,14 @@ checks a valid signature and a changed message. The Rust witness session,
 native ZKIR 3.2.1 checker and pinned Compact reference agree on those cases.
 [Readable source](../../tests/ReadableSignatures.lean) · [Compact comparison](../../tests/compact/readable-signatures.mjs) · [Native check](../../runtime/tests/signature_helpers.rs)
 
+The dedicated RFC 8032 test 2 compares the one-byte message `0x72`, exact
+compressed R and canonical S with Compact 0.36.1. A one-bit message change to
+`0x73` returns false with the same named provider. The existing empty-message
+test 1 remains a Compact control. The selected-profile native check verifies
+both returns, rejects a noncanonical S at typed admission and rejects an
+altered public return.
+[One-byte source](../../tests/Ed25519OneByte.lean) · [Compact reference](../../tests/compact/Ed25519OneByte.compact) · [Comparator](../../tests/compact/ed25519-one-byte.mjs) · [Native check](../../runtime/tests/ed25519_one_byte.rs)
+
 ## Protocol and failure rules
 
 ECDSA interprets the supplied 32-byte digest as a big-endian integer and reduces it into the curve's scalar field. The equation checks the x-coordinate of `[digest/s]G + [r/s]key`, reduced modulo the scalar order, against r. Both high-s and low-s signatures are accepted. A low-s rule needs an additional application policy. The helper does not hash a message or establish a relationship between the digest and another contract value.
