@@ -142,6 +142,29 @@ Known private filenames, including `runtime-config.json`, witness JSON, preimage
 
 The [artifact regression](../../runtime/tests/artifacts.rs) rebuilds two bundles from the retained Noctium payloads and the current Lean source. It checks each selected plan and circuit association, the source digest, the linked profile and the authenticated manifest, then joins the two verified operations. Removing a required plan rejects as `missing_role`, selecting the sibling plan rejects as `plan_mismatch`, and using the default profile rejects as `profile_mismatch`. Each rejection happens before an output bundle is created. The test uses synthetic public keys and build provenance, so deployed-key correspondence stays outside this check.
 
+## Fixed-byte constructor bundle
+
+The pinned Compact compiler exposes `ConstructorBytePattern.initialState` with
+one `Uint8Array` source argument and an `inspect` circuit returning two ordered
+`Uint<8>` values. With `[1, 128, 255]`, the initialized cells and `inspect`
+result are 1 and 255. A two-byte argument rejects at the Compact constructor.
+The selected Noctium profile keeps one `Bytes<3>` parameter, initializes the
+same two `UIntRange<256>` cells from positions 0 and 2, and returns the same
+ordered values through the fresh native relation. Its typed constructor also
+rejects two bytes.
+
+The [focused artifact test](../../runtime/tests/artifacts.rs) assembles an
+`inspect` bundle from the fresh source, profile, plan, circuit and compiler
+metadata with public synthetic test keys. It checks each retained payload
+against the selected source and compiler output. Changing the first
+constructor initializer's state in the same-operation plan rejects during
+assembly as `plan_mismatch` because the compiler metadata pins the original
+plan bytes. Changing the packaged plan rejects verification as
+`digest_mismatch` against the authenticated manifest. The [comparison runner](../../tests/compact/constructor-byte-bundle.mjs)
+and [receipt](constructor-byte-bundle-receipt.json) retain the exact commands,
+input and artifact hashes. The synthetic keys make this a metadata and
+integrity check, not a deployed-key claim.
+
 ## Rust consumer boundary
 
 `artifacts::verify(root, trusted_digest)` returns `VerifiedBundle`. `manifest()` exposes immutable metadata. `file(Role::Plan)` and the other role getters return retained verified bytes. Source getters require an explicit logical source name. Consumers should execute these retained bytes instead of reopening mutable filesystem paths after verification.

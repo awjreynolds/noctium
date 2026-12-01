@@ -1,0 +1,23 @@
+{
+  "fixture": "ConstructorBytePattern.inspect",
+  "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+  "runtime": "0.21.0",
+  "constructorType": "Uint8Array",
+  "constructorBytes": [
+    1,
+    128,
+    255
+  ],
+  "orderedState": {
+    "first": "1",
+    "last": "255"
+  },
+  "inspect": [
+    "1",
+    "255"
+  ],
+  "wrongWidthRejected": true,
+  "compactSourceSha256": "891316158fc68a0d921296fd302112c6a2f2484729a762c4a288e5d9cf62c78e",
+  "compactContractInfoSha256": "7f904c408b44a6e0a2046479ca5965d73e1da974d2187478bf2c9acb6aa841dd",
+  "compactDeclarationSha256": "caf7e4be2d0ae37865dfd8b71f3457341e19cc201c46b37939ca6d4c00061eef"
+}

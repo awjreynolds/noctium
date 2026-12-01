@@ -1,7 +1,7 @@
 use noctium_runtime::artifacts::{
     self, ContractBundleSet, Manifest, Recipe, Role, Selection, VerifiedBundle,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -115,17 +115,15 @@ impl Fixture {
         let mut metadata: Value =
             serde_json::from_slice(&fs::read(self.path("noctium.json")).unwrap()).unwrap();
         metadata["contracts"][0]["state"] = state.clone();
-        metadata["contracts"][0]["entrypoints"] = json!(
-            operations
-                .iter()
-                .map(|operation| json!({
-                    "name": operation,
-                    "circuit": "relation",
-                    "nativeCircuitFile": format!("Contract.{operation}.zkir"),
-                    "nativePlanFile": format!("Contract.{operation}.impact.json")
-                }))
-                .collect::<Vec<_>>()
-        );
+        metadata["contracts"][0]["entrypoints"] = json!(operations
+            .iter()
+            .map(|operation| json!({
+                "name": operation,
+                "circuit": "relation",
+                "nativeCircuitFile": format!("Contract.{operation}.zkir"),
+                "nativePlanFile": format!("Contract.{operation}.impact.json")
+            }))
+            .collect::<Vec<_>>());
         fs::write(self.path("noctium.json"), metadata.to_string()).unwrap();
         for operation in operations {
             let circuit_name = format!("Contract.{operation}.zkir");
@@ -559,11 +557,9 @@ fn assembly_is_canonical_order_independent_and_retains_verified_bytes() {
         fs::read(fixture.path("second/manifest.json")).unwrap()
     );
     let bytes = artifacts::manifest_bytes(&first).unwrap();
-    assert!(
-        !String::from_utf8(bytes.clone())
-            .unwrap()
-            .contains("/private/")
-    );
+    assert!(!String::from_utf8(bytes.clone())
+        .unwrap()
+        .contains("/private/"));
     let bundle =
         artifacts::verify(&fixture.path("first"), Some(&artifacts::digest(&bytes))).unwrap();
     assert!(
@@ -604,9 +600,11 @@ fn memory_bundle_checks_manifest_before_reading_payloads() {
     ] {
         assert_eq!(
             failure(artifacts::verify_memory_with_limit(
-                &bytes, &expected, limit, actual_count, |_, _| {
-                    panic!("untrusted payload read")
-                },
+                &bytes,
+                &expected,
+                limit,
+                actual_count,
+                |_, _| { panic!("untrusted payload read") },
             )),
             code
         );
@@ -1529,4 +1527,194 @@ fn two_exported_interfaces_bind_source_profile_and_selected_payloads() {
     assert_eq!(set.len(), 2);
     assert!(set.operation("readAmount").is_some());
     assert!(set.operation("readFlag").is_some());
+}
+
+#[cfg(feature = "zkir-321")]
+#[test]
+#[ignore = "requires fresh ConstructorBytePattern.inspect artifacts in NOCTIUM_CONSTRUCTOR_BYTE_BUNDLE_DIR"]
+fn byte_constructor_metadata_binds_inspect_bundle() {
+    use noctium_runtime::{check, construct_state, prepare, zkir::IrSource, Plan};
+    use std::collections::BTreeMap;
+
+    let directory = PathBuf::from(
+        std::env::var_os("NOCTIUM_CONSTRUCTOR_BYTE_BUNDLE_DIR")
+            .expect("NOCTIUM_CONSTRUCTOR_BYTE_BUNDLE_DIR"),
+    );
+    let native = directory.join("native");
+    let oracle: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/constructor-byte-bundle-reference.json"
+    ))
+    .unwrap();
+    let receipt: Value = serde_json::from_str(include_str!(
+        "../../docs/development/constructor-byte-bundle-receipt.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        receipt["compilerRevision"],
+        "74079c192e33274492350901a30595dbd1f90ff8"
+    );
+    assert_eq!(
+        receipt["manifestSha256"],
+        "e91a9497997218e28edd600eede880142a914c16d1bffb6f9ee155c6af5efc11"
+    );
+    assert_eq!(oracle["constructorType"], "Uint8Array");
+    assert_eq!(oracle["constructorBytes"], json!([1, 128, 255]));
+    assert_eq!(oracle["orderedState"], json!({"first":"1", "last":"255"}));
+    assert_eq!(oracle["inspect"], json!(["1", "255"]));
+    assert_eq!(oracle["wrongWidthRejected"], true);
+
+    let source = include_bytes!("../../tests/ConstructorBytePattern.lean");
+    let metadata_bytes = fs::read(native.join("noctium.json")).unwrap();
+    let stem = "ConstructorBytePattern.inspect";
+    let plan_name = format!("{stem}.impact.json");
+    let circuit_name = format!("{stem}.zkir");
+    let plan_bytes = fs::read(native.join(&plan_name)).unwrap();
+    let circuit_bytes = fs::read(native.join(&circuit_name)).unwrap();
+    assert_eq!(receipt["sourceSha256"]["lean"], artifacts::digest(source));
+    assert_eq!(
+        receipt["artifactSha256"]["metadata"],
+        artifacts::digest(&metadata_bytes)
+    );
+    assert_eq!(
+        receipt["artifactSha256"]["plan"],
+        artifacts::digest(&plan_bytes)
+    );
+    assert_eq!(
+        receipt["artifactSha256"]["circuit"],
+        artifacts::digest(&circuit_bytes)
+    );
+    let metadata: Value = serde_json::from_slice(&metadata_bytes).unwrap();
+    let plan_json: Value = serde_json::from_slice(&plan_bytes).unwrap();
+    let constructor = &plan_json["constructor"];
+    assert_eq!(metadata["contracts"][0]["constructor"], *constructor);
+    assert_eq!(
+        constructor["parameters"],
+        json!([{"name":"source", "type":"Bytes<3>"}])
+    );
+    let initializers = constructor["initializers"].as_array().unwrap();
+    assert_eq!(initializers.len(), 2);
+    for (position, name, index) in [(0, "first", 0), (1, "last", 2)] {
+        assert_eq!(initializers[position]["state"], name);
+        assert_eq!(initializers[position]["type"], "UIntRange<256>");
+        assert_eq!(
+            initializers[position]["value"]["expression"]["tag"],
+            "byteAt"
+        );
+        assert_eq!(
+            initializers[position]["value"]["expression"]["index"],
+            index
+        );
+    }
+    let entry = &metadata["contracts"][0]["entrypoints"][0];
+    assert_eq!(entry["name"], "inspect");
+    assert_eq!(entry["nativePlanFile"], plan_name);
+    assert_eq!(entry["nativeCircuitFile"], circuit_name);
+    assert_eq!(entry["nativePlanSha256"], artifacts::digest(&plan_bytes));
+    assert_eq!(entry["returns"].as_array().unwrap().len(), 2);
+    assert_eq!(entry["returns"][0]["type"], "UIntRange<256>");
+    assert_eq!(entry["returns"][1]["type"], "UIntRange<256>");
+
+    let plan: Plan = serde_json::from_slice(&plan_bytes).unwrap();
+    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+    let arguments = BTreeMap::from([(
+        "source".into(),
+        json!({"kind":"bytes", "values":[1,128,255]}),
+    )]);
+    let initial = construct_state(&plan, &arguments).unwrap();
+    let execution = prepare(
+        &plan,
+        &BTreeMap::new(),
+        &initial,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        check(&execution, &circuit).unwrap(),
+        execution.activity_schedule
+    );
+    assert_eq!(execution.after.state, initial);
+    assert_eq!(execution.returns_json()["firstResult"], "1");
+    assert_eq!(execution.returns_json()["lastResult"], "255");
+    let mut wrong_width = arguments.clone();
+    wrong_width.insert("source".into(), json!({"kind":"bytes", "values":[1,128]}));
+    assert!(construct_state(&plan, &wrong_width).is_err());
+
+    let fixture = Fixture::new();
+    let profile_bytes = include_bytes!("../../profiles/midnight-ledger-9-zkir-3.2.1-target.json");
+    assert_eq!(
+        receipt["sourceSha256"]["profile"],
+        artifacts::digest(profile_bytes)
+    );
+    let expected_profile: Value = serde_json::from_slice(profile_bytes).unwrap();
+    let generated_profile: Value =
+        serde_json::from_slice(&fs::read(fixture.path("target.json")).unwrap()).unwrap();
+    assert_eq!(generated_profile, expected_profile);
+    fs::write(fixture.path("Contract.lean"), source).unwrap();
+    fs::write(fixture.path("noctium.json"), &metadata_bytes).unwrap();
+    fs::write(fixture.path(&plan_name), &plan_bytes).unwrap();
+    fs::write(fixture.path(&circuit_name), &circuit_bytes).unwrap();
+    let recipe = || {
+        let mut recipe =
+            fixture.operation_recipe("inspect", "74079c192e33274492350901a30595dbd1f90ff8");
+        for selection in &mut recipe.files {
+            match selection.role {
+                Role::Source => selection.name = "tests/ConstructorBytePattern.lean".into(),
+                Role::Circuit => {
+                    selection.name = circuit_name.clone();
+                    selection.input = fixture.path(&circuit_name);
+                }
+                Role::Plan => {
+                    selection.name = plan_name.clone();
+                    selection.input = fixture.path(&plan_name);
+                }
+                _ => {}
+            }
+        }
+        recipe
+    };
+    let manifest = artifacts::assemble(recipe(), &fixture.path("byte-bundle")).unwrap();
+    assert_eq!(manifest.profile, noctium_runtime::profile::NAME);
+    let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
+    assert_eq!(pin, receipt["manifestSha256"]);
+    let verified = artifacts::verify(&fixture.path("byte-bundle"), Some(&pin)).unwrap();
+    println!("ConstructorBytePattern.inspect manifest SHA-256: {pin}");
+    assert_eq!(
+        verified
+            .source("tests/ConstructorBytePattern.lean")
+            .unwrap(),
+        source
+    );
+    assert_eq!(verified.file(Role::Metadata).unwrap(), metadata_bytes);
+    assert_eq!(verified.file(Role::Plan).unwrap(), plan_bytes);
+    assert_eq!(verified.file(Role::Circuit).unwrap(), circuit_bytes);
+    assert_eq!(
+        verified.file(Role::Profile).unwrap(),
+        fs::read(fixture.path("target.json")).unwrap()
+    );
+
+    let original = String::from_utf8(plan_bytes).unwrap();
+    let changed = original.replacen("\"state\":\"first\"", "\"state\":\"last\"", 1);
+    assert_ne!(changed, original);
+    let changed_json: Value = serde_json::from_str(&changed).unwrap();
+    assert_eq!(
+        changed_json["constructor"]["initializers"][0]["state"],
+        "last"
+    );
+    fs::write(fixture.path(&plan_name), &changed).unwrap();
+    let rejected = fixture.path("changed-constructor");
+    assert_eq!(
+        failure(artifacts::assemble(recipe(), &rejected)),
+        "plan_mismatch"
+    );
+    assert!(!rejected.exists());
+    fs::write(
+        fixture.path("byte-bundle/plan/entrypoint.impact.json"),
+        changed,
+    )
+    .unwrap();
+    assert_eq!(
+        failure(artifacts::verify(&fixture.path("byte-bundle"), Some(&pin))),
+        "digest_mismatch"
+    );
 }
