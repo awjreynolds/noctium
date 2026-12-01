@@ -3,11 +3,10 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue};
-use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, Plan, check, create_state, prepare, zkir::IrSource};
 use num_bigint::BigUint;
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs, path::PathBuf};
-use transient_crypto::curve::Fr;
 
 fn little_endian(value: &BigUint) -> Vec<u8> {
     let mut bytes = value.to_bytes_le();
@@ -79,7 +78,7 @@ fn curve25519_wire_roles_reduce_at_each_modulus_and_bind_outputs() -> Result<()>
             ForeignValue::from_bytes(scalar_type, &input).is_ok(),
             scalar_host_accepts
         );
-        let mut execution = prepare(
+        let execution = prepare(
             &plan,
             &byte_input(&input),
             &state,
@@ -97,13 +96,26 @@ fn curve25519_wire_roles_reduce_at_each_modulus_and_bind_outputs() -> Result<()>
         );
         assert_eq!(execution.after.state, state);
         if name == "scalarModulusPlusOne" {
-            let (commitment, randomness) = execution
-                .preimage
-                .communications_commitment
-                .expect("bound call input and output");
-            execution.preimage.communications_commitment =
-                Some((commitment + Fr::from(1u64), randomness));
-            assert!(check(&execution, &circuit).is_err());
+            let mut changed = plan.clone();
+            let output = &mut changed.returns[0];
+            assert_eq!(output.name, "baseBytes");
+            output.expression = Expr::BytesLiteral {
+                length: 32,
+                values: vec![0; 32],
+            };
+            let altered = prepare(
+                &changed,
+                &byte_input(&input),
+                &state,
+                &ledger::structure::INITIAL_PARAMETERS,
+                ContractAddress::default(),
+            )?;
+            assert_ne!(altered.returns_json()["baseBytes"], byte_result(&expected_base));
+            assert_ne!(
+                altered.preimage.communications_commitment,
+                execution.preimage.communications_commitment
+            );
+            assert!(check(&altered, &circuit).is_err());
         }
     }
     let short = little_endian(&scalar_modulus);
