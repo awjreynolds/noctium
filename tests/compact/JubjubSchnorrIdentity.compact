@@ -1,0 +1,10 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit verify(
+  messages: Vector<2, Field>,
+  signature: JubjubSchnorrSignature,
+  key: JubjubPoint
+): Boolean {
+  return jubjubSchnorrVerify<2>(messages, signature, key);
+}
