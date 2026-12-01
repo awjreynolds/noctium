@@ -7390,7 +7390,7 @@
       "layer": "standard-library",
       "surface": "receiveUnshielded",
       "noctiumStatus": "subset",
-      "notes": "Lean receiveUnshielded fixes the unshielded tag on the existing input accumulation effect. The helper and primitive emit the same checked operations and ZKIR. Pinned Compact and the native query context agree on active and inactive calls. The underlying primitive has separate finalized settlement evidence.",
+      "notes": "Lean receiveUnshielded fixes the unshielded tag on the existing input accumulation effect. The helper and primitive emit the same checked operations and ZKIR. Pinned Compact and the native query context agree on active and inactive calls. The underlying primitive has separate finalized settlement evidence. A composed two-call entrypoint matches the pinned Compact and native public ABI: same-color amounts 2 and 3 accumulate into one five-unit input, different colors remain separate, and disabling the second call leaves two units. Compact and the native context reject a first amount of 2^64 at the ledger u64 accumulation boundary; the UInt128 input boundary rejects 2^128. Changing the second public amount makes the native relation fail.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7406,7 +7406,11 @@
       "observedEvidence": [
         "tests/ReceiveUnshielded.lean",
         "tests/compact/receive-unshielded.mjs",
-        "runtime/tests/receive_unshielded_helper.rs"
+        "runtime/tests/receive_unshielded_helper.rs",
+        "tests/ComposedReceiveUnshielded.lean",
+        "tests/compact/ComposedReceiveUnshielded.compact",
+        "tests/compact/composed-receive-unshielded.mjs",
+        "runtime/tests/composed_receive_unshielded.rs"
       ],
       "equivalence": "unverified"
     },
