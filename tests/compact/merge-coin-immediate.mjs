@@ -94,6 +94,49 @@ try {
   ]);
   assert.deepEqual([...ledger(query.state).coins], [[color, { ...mergedCall.result, mt_index: 1n }]]);
 
+  const wrongColor = { ...incoming, color: new Uint8Array(32).fill(0x44) };
+  await assert.rejects(
+    contract.circuits.mergeEarlier(contextFor(seedQuery.state, 'mergeEarlier'), color, wrongColor),
+    /incoming coin color mismatch/,
+  );
+  const boundaryValue = (1n << 64n) - 1n;
+  const boundaryFinalized = { ...finalized, value: boundaryValue - 7n };
+  const boundarySeeded = await contract.circuits.seed(
+    contextFor(currentContractState.data, 'seed'), boundaryFinalized,
+  );
+  const boundaryState = boundarySeeded.context.callContext.currentQueryContext.state;
+  const boundaryCall = await contract.circuits.mergeEarlier(
+    contextFor(boundaryState, 'mergeEarlier'), color, incoming,
+  );
+  const boundaryQuery = boundaryCall.context.callContext.currentQueryContext;
+  const boundaryZswap = boundaryCall.context.callContext.currentZswapLocalState;
+  assert.deepEqual(boundaryCall.result.color, color);
+  assert.equal(boundaryCall.result.value, boundaryValue);
+  assert.equal(Buffer.from(boundaryCall.result.nonce).toString('hex'),
+    '008886c2deacb2bc58c16043752c6107ac13841d68ab515cf6d7ca9283255500');
+  assert.deepEqual(boundaryZswap.inputs[0], { ...boundaryFinalized, mt_index: 0n });
+  assert.deepEqual(boundaryZswap.inputs[1], { ...incoming, mt_index: 0n });
+  assert.deepEqual(boundaryZswap.outputs[1].coinInfo, boundaryCall.result);
+  assert.deepEqual(sorted(boundaryQuery.effects.claimedNullifiers), [
+    '246570a69371f21f83a2da9aaf9f214198a29703c0721fb85de05888cc70b241',
+    '74bf1ad47fc2ed2e48d4ea53877d0940ed036ee2443ba9f0d741351bd7621222',
+  ]);
+  assert.deepEqual(boundaryQuery.effects.claimedShieldedSpends, [
+    '62ea8b15ce52188ac08ede9e9b084d8c1a10f1caf73bf50e96b1c443a8148d8b',
+  ]);
+  assert.deepEqual([...ledger(boundaryQuery.state).coins], [
+    [color, { ...boundaryCall.result, mt_index: 1n }],
+  ]);
+  console.log(JSON.stringify({
+    boundary: {
+      value: boundaryCall.result.value.toString(),
+      color: Buffer.from(boundaryCall.result.color).toString('hex'),
+      nonce: Buffer.from(boundaryCall.result.nonce).toString('hex'),
+      nullifiers: sorted(boundaryQuery.effects.claimedNullifiers),
+      output: sorted(boundaryQuery.effects.claimedShieldedSpends),
+    },
+  }));
+
   console.log(JSON.stringify({
     fixture: 'merge-coin-immediate',
     returned: {
