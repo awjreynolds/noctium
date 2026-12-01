@@ -1908,6 +1908,11 @@ mod tests {
     }
 
     #[cfg(feature = "zkir-321")]
+    mod balance_transition {
+        include!("localnet/balance_transition_test.rs");
+    }
+
+    #[cfg(feature = "zkir-321")]
     mod tagged_accumulation {
         include!("localnet/tagged_accumulation_test.rs");
     }

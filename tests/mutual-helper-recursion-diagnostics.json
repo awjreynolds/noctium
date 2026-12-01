@@ -1,0 +1,42 @@
+{
+  "compactVersion": "0.36.1 (7fa3a117c 2026-11-11)",
+  "runtimeVersion": "0.21.0",
+  "target": "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+  "acyclic": {
+    "input": "2",
+    "output": "3",
+    "compactSourceSha256": "720941a04f79f1994d8d9c68bfe2b02ffd15cb401b7ef32b56a4f837e4b989c5",
+    "noctiumSourceSha256": "8e31b41f5ab680ccb71ca524763350629cf291b3b048ee668a3a199317d87612",
+    "impactSha256": "de6823c7d20a7a39627dce681cfe29f60c9034197b82df9e5f6022c161c66812",
+    "zkirSha256": "8bf3cf0ee637f78c3f1d272ea9b32cb996b859121909e370b640432919996bdd",
+    "compactCommand": "/private/tmp/noctium-parity-oracle.INix6U/compactc --skip-zk tests/compact/MutualHelperRecursion.compact build/experiments/mutual-helper-recursion/compact-control",
+    "noctiumCommand": "lake exe noctium compile tests/MutualHelperRecursion.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/mutual-helper-recursion/native-control"
+  },
+  "diagnostics": [
+    {
+      "case": "original",
+      "compactCommand": "/private/tmp/noctium-parity-oracle.INix6U/compactc --skip-zk build/experiments/mutual-helper-recursion/original.compact build/experiments/mutual-helper-recursion/original-compact-out",
+      "compactStatus": 255,
+      "compactDiagnostic": "Exception: original.compact line 3 char 1:\n  recursion involving first and second at line 7 char 1",
+      "compactSourceSha256": "2570b53bb6ea57d5dcf75781273cbdc2174f21abc238c20c2edaa122428f2174",
+      "noctiumCommand": "lake exe noctium compile build/experiments/mutual-helper-recursion/original.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/mutual-helper-recursion/original-native-out",
+      "noctiumStatus": 1,
+      "noctiumDiagnostic": "build/experiments/mutual-helper-recursion/original.lean:17:0: error: :1:1: reachable recursive helper call cycle\nbuild/experiments/mutual-helper-recursion/original.lean:20:17: error: entrypoint requires a registered Noctium circuit\nbuild/experiments/mutual-helper-recursion/original.lean:26:0: error: source contains no Noctium circuit declarations",
+      "noctiumSourceSha256": "a4d59d5734a0ee6cbc914d3a086525f5ffae9f8901a3fee46fef41392e0a4e2b",
+      "executableOutputAbsent": true
+    },
+    {
+      "case": "shifted",
+      "compactCommand": "/private/tmp/noctium-parity-oracle.INix6U/compactc --skip-zk build/experiments/mutual-helper-recursion/shifted.compact build/experiments/mutual-helper-recursion/shifted-compact-out",
+      "compactStatus": 255,
+      "compactDiagnostic": "Exception: shifted.compact line 3 char 1:\n  recursion involving first and second at line 8 char 1",
+      "compactSourceSha256": "79a8e9d91a003d9b4535e3db1a7632877290a4ecd0888ac36b98e066cc5b77be",
+      "noctiumCommand": "lake exe noctium compile build/experiments/mutual-helper-recursion/shifted.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/mutual-helper-recursion/shifted-native-out",
+      "noctiumStatus": 1,
+      "noctiumDiagnostic": "build/experiments/mutual-helper-recursion/shifted.lean:18:0: error: :1:1: reachable recursive helper call cycle\nbuild/experiments/mutual-helper-recursion/shifted.lean:21:17: error: entrypoint requires a registered Noctium circuit\nbuild/experiments/mutual-helper-recursion/shifted.lean:27:0: error: source contains no Noctium circuit declarations",
+      "noctiumSourceSha256": "2200ae27c6943a472b6ea2450d240f0ea121e9c80a2bd01432bf4e5550b44155",
+      "executableOutputAbsent": true
+    }
+  ],
+  "locationObservation": "Compact reports both helper declaration lines. Noctium reports the export macro line and the default helper span :1:1."
+}

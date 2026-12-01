@@ -1,0 +1,8 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit roundTrip(input: Bytes<32>): [Bytes<32>, Bytes<32>] {
+  const base = deserialize<Curve25519Base, 32>(input);
+  const scalar = deserialize<Curve25519Scalar, 32>(input);
+  return [serialize<Curve25519Base, 32>(base), serialize<Curve25519Scalar, 32>(scalar)];
+}

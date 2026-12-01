@@ -1,0 +1,24 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export struct Memo {
+  active: Boolean;
+  amount: Uint<16>;
+}
+
+export ledger buckets: Map<Bytes<32>, Set<Memo>>;
+
+export circuit seed(owner: Bytes<32>, active: Boolean, amount: Uint<16>): [] {
+  const selected = disclose(owner);
+  const key = Memo { active: disclose(active), amount: disclose(amount) };
+  if (!buckets.member(selected)) { buckets.insertDefault(selected); }
+  buckets.lookup(selected).insert(key);
+}
+
+export circuit inspect(owner: Bytes<32>, active: Boolean, amount: Uint<16>, enabled: Boolean): Boolean {
+  if (disclose(enabled)) {
+    const key = Memo { active: disclose(active), amount: disclose(amount) };
+    return buckets.lookup(disclose(owner)).member(key);
+  }
+  return false;
+}

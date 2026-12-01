@@ -1,0 +1,18 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit verifyOneByte(
+  message: Bytes<1>,
+  signature: Ed25519Signature,
+  key: Curve25519Point
+): Boolean {
+  return ed25519Verify<1>(message, signature, key);
+}
+
+export pure circuit verifyEmpty(
+  message: Bytes<0>,
+  signature: Ed25519Signature,
+  key: Curve25519Point
+): Boolean {
+  return ed25519Verify<0>(message, signature, key);
+}
