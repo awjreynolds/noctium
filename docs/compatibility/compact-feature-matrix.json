@@ -2014,7 +2014,7 @@
       "layer": "artifact-ledger",
       "surface": "State/transcript/communication binding",
       "noctiumStatus": "subset",
-      "notes": "The native private-claim and guarded-checkpoint fixtures finalized with exact state matches. The in-process confidential-token transfer replay matches Compact's tested caller return and logical state changes, including state preservation on overspend. The declared circuit inputs and ledger binding differ. Checkpoint prefix-only receipts and broader transcript variations still require separate evidence.",
+      "notes": "The native private-claim and guarded-checkpoint fixtures finalized with exact state matches. The paired checkpoint comparison checks a completed suffix against Compact 0.36.1 source execution and replays a Ledger 9 TxPartialSuccess prefix from its original pre-state and installed verifier. The in-process confidential-token transfer replay matches Compact's tested caller return and logical state changes, including state preservation on overspend. The declared circuit inputs and ledger binding differ. Broader transcript variations remain unverified.",
       "source": [
         "ledger"
       ],
@@ -2025,17 +2025,23 @@
       "observedEvidence": [
         "docs/development/native-localnet.md",
         "docs/development/native-checkpoint-localnet-receipt.json",
+        "docs/development/native-checkpoint-partial-localnet-receipt.json",
+        "docs/development/checkpoint-transcript-comparison.md",
+        "runtime/tests/checkpoint_receipt_replay.rs",
+        "tests/compact/checkpoint-partial.mjs",
         "docs/development/oz-total-supply-comparison.json",
         "docs/development/oz-sweep-comparison.json",
         "docs/development/oz-transfer-comparison.json"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
-        "checkedOn": "2026-11-16",
-        "scope": "Actual private claim native state/transcript preservation is kernel checked against an independent VM with explicit encoding/hash/implementation and resource agreement assumptions. Fresh decoded plan/call tree certificates reject ten mutants. General ADTs, composition, byte/build and deployed-key correspondence remain unverified.",
+        "checkedOn": "2026-12-01",
+        "scope": "Actual private claim native state/transcript preservation is kernel checked against an independent VM with explicit encoding/hash/implementation and resource agreement assumptions. Fresh decoded plan/call tree certificates reject ten mutants. The checkpoint replay matches source, ZKIR and Impact hashes; regenerates the installed partial-call verifier; checks the native statement; and reconstructs the exact Ledger 9 prefix and distinct full prediction from the retained pre-state. A changed suffix write or communication commitment fails checking. Compact 0.36.1 source execution independently accepts the completed suffix and rejects the expired one. Ledger 9, not Compact source execution, establishes the retained TxPartialSuccess segment settlement. General ADTs, composition and full byte/build correspondence remain unverified.",
         "evidence": [
           "docs/development/private-claim-native-state-proofs.md",
-          "tests/private-claim-state-evidence.json"
+          "tests/private-claim-state-evidence.json",
+          "docs/development/checkpoint-transcript-comparison.md",
+          "runtime/tests/checkpoint_receipt_replay.rs"
         ],
         "fullEquivalence": "unverified"
       }
