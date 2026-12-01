@@ -1,0 +1,18 @@
+pragma language_version >= 0.28;
+
+module Source {
+  export new type Count = Uint<8>;
+  new type Secret = Uint<16>;
+}
+
+module Selected {
+  import {Count as LocalCount} from Source;
+  export {LocalCount};
+}
+
+import Selected;
+export {LocalCount};
+
+export pure circuit echo(count: LocalCount): LocalCount {
+  return count;
+}

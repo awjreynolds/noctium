@@ -1,0 +1,26 @@
+{
+  "original": {
+    "compact": {
+      "exitCode": 255,
+      "stdout": "",
+      "stderr": "Exception: ImportedTypeVisibilityRejected.compact line 9 char 11:\n  no export named Secret in module Source\n"
+    },
+    "noctium": {
+      "exitCode": 1,
+      "stdout": "ImportedTypeVisibilityRejected.lean:30:0: error: :1:1: module view 'public' does not expose 'Secret' as a type\nImportedTypeVisibilityRejected.lean:33:17: error: unknown nominal UInt type 'LocalCount'\nImportedTypeVisibilityRejected.lean:38:18: error: entrypoint requires a registered Noctium circuit\nImportedTypeVisibilityRejected.lean:43:0: error: source contains no Noctium circuit declarations\n",
+      "stderr": ""
+    }
+  },
+  "shifted": {
+    "compact": {
+      "exitCode": 255,
+      "stdout": "",
+      "stderr": "Exception: ImportedTypeVisibilityRejected.compact line 10 char 11:\n  no export named Secret in module Source\n"
+    },
+    "noctium": {
+      "exitCode": 1,
+      "stdout": "ImportedTypeVisibilityRejected.lean:31:0: error: :1:1: module view 'public' does not expose 'Secret' as a type\nImportedTypeVisibilityRejected.lean:34:17: error: unknown nominal UInt type 'LocalCount'\nImportedTypeVisibilityRejected.lean:39:18: error: entrypoint requires a registered Noctium circuit\nImportedTypeVisibilityRejected.lean:44:0: error: source contains no Noctium circuit declarations\n",
+      "stderr": ""
+    }
+  }
+}
