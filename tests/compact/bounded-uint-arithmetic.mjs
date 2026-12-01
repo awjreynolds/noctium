@@ -76,6 +76,7 @@ try {
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
+  assert.equal(runtime.versionString, '0.21.0');
   const { Contract } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
   const contract = new Contract({});
   const wallet = '00'.repeat(32);
@@ -97,8 +98,25 @@ try {
   assert.equal((await contract.circuits.addZeroLiteral(context('addZeroLiteral'), 255n)).result, 255n);
   assert.equal((await contract.circuits.addZeroRange(context('addZeroRange'), 255n, 0n)).result, 255n);
   const uint248Max = (1n << 248n) - 1n;
-  assert.equal((await contract.circuits.multiplyMaxByBit(context('multiplyMaxByBit'), uint248Max, 1n)).result,
-    uint248Max);
+  const multiplyMaxByBit = async (bit) =>
+    (await contract.circuits.multiplyMaxByBit(context('multiplyMaxByBit'), uint248Max, bit)).result;
+  const maximumProduct = await multiplyMaxByBit(1n);
+  const zeroProduct = await multiplyMaxByBit(0n);
+  assert.equal(maximumProduct, uint248Max);
+  assert.equal(zeroProduct, 0n);
+  await assert.rejects(multiplyMaxByBit(2n),
+    /multiplyMaxByBit argument 2.*expected value of type Uint<0\.\.2> but received 2n/);
+  console.log(JSON.stringify({
+    case: 'UINT-MAX-MUL-BIT',
+    compact: version,
+    runtime: runtime.versionString,
+    value: uint248Max.toString(),
+    results: [
+      { bit: '1', result: maximumProduct.toString() },
+      { bit: '0', result: zeroProduct.toString() },
+    ],
+    rejectedBit: '2',
+  }));
   assert.equal((await contract.circuits.addMaxToZero(context('addMaxToZero'), uint248Max, 0n)).result,
     uint248Max);
   assert.equal((await contract.circuits.addSmall(context('addSmall'), 255n, 255n)).result, 510n);
