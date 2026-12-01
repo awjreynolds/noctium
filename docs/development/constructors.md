@@ -201,6 +201,16 @@ rejects an entrypoint write to the sealed record. The native checker also
 rejects an Impact plan that writes the sealed slot.
 [Lean fixture](../../tests/SealedRecordCell.lean) · [Compact comparison](../../tests/compact/sealed-record-cell.mjs) · [Native replay](../../runtime/tests/record_constructor.rs)
 
+The nested Bytes40 case initializes a sealed record Cell with 35 nonzero
+bytes followed by five zero bytes, a Native marker, and a UInt64 maximum.
+Compact 0.36.1 and the native checker read back the exact fields. The
+neighboring `touch` entrypoint writes 37 to an ordinary Cell while the sealed
+record's serialized bytes stay identical. Lean and Compact reject a direct
+write to the record, and the native runtime rejects a forged write plan. A
+funded Ledger 9.1.0.1 deployment and call finalized at heights 55627 and
+55630, preserving the sealed slot digest `381bfaa97dd0e3b73738dcc16e344e8d053bcbf10ee88d8ba4dde44eb82a6c8c`.
+[Lean fixture](../../tests/SealedNestedBytes40Cell.lean) · [Compact comparison](../../tests/compact/sealed-nested-bytes40-cell.mjs) · [Native replay](../../runtime/tests/sealed_nested_bytes40.rs) · [Funded test](../../runtime/tests/sealed_nested_bytes40_localnet.rs) · [Finalized receipt](sealed-nested-bytes40-localnet-receipt.json)
+
 ## Initialize a nested record Cell
 
 A root record Cell accepts a named struct one level deep with Native, Bool,
