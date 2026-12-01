@@ -1,0 +1,269 @@
+{
+  "fixture": "ShieldedSendResult",
+  "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+  "sourceSha256": "a70a2f1ca2206cfb77163d9c99c6b14774b4abc2bd320a2a1eca426c65d14d9e",
+  "runtime": "0.21.0",
+  "cases": [
+    {
+      "recipient": "self",
+      "amount": "0",
+      "result": {
+        "change": {
+          "is_some": true,
+          "value": {
+            "nonce": "0283a70d7732a940d63ebf3957495f2549236d165e604aa67a59d7eb746f4b00",
+            "color": "0101010101010101010101010101010101010101010101010101010101010101",
+            "value": "5"
+          }
+        },
+        "sent": {
+          "nonce": "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500",
+          "color": "0101010101010101010101010101010101010101010101010101010101010101",
+          "value": "0"
+        }
+      },
+      "claimedNullifiers": [
+        "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24"
+      ],
+      "claimedShieldedReceives": [
+        "50b723a997778227202fbf12c1d2b95b2766efbf428b006fd308cd03bc1cd378",
+        "e330a084bcb9fccbffa5ffcce5493ce7017803482377f5793383cce701e217eb"
+      ],
+      "claimedShieldedSpends": [
+        "50b723a997778227202fbf12c1d2b95b2766efbf428b006fd308cd03bc1cd378",
+        "e330a084bcb9fccbffa5ffcce5493ce7017803482377f5793383cce701e217eb"
+      ]
+    },
+    {
+      "recipient": "self",
+      "amount": "2",
+      "result": {
+        "change": {
+          "is_some": true,
+          "value": {
+            "nonce": "0283a70d7732a940d63ebf3957495f2549236d165e604aa67a59d7eb746f4b00",
+            "color": "0101010101010101010101010101010101010101010101010101010101010101",
+            "value": "3"
+          }
+        },
+        "sent": {
+          "nonce": "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500",
+          "color": "0101010101010101010101010101010101010101010101010101010101010101",
+          "value": "2"
+        }
+      },
+      "claimedNullifiers": [
+        "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24"
+      ],
+      "claimedShieldedReceives": [
+        "ac1f3bb1ec93068af7810556a541cd2fbd3eb3e8e1c4336a7e5a72ee403405c2",
+        "cd9a92f5bb7d6c69619e2d095edea78f43219b202675cc6cc679b4f293c4876c"
+      ],
+      "claimedShieldedSpends": [
+        "ac1f3bb1ec93068af7810556a541cd2fbd3eb3e8e1c4336a7e5a72ee403405c2",
+        "cd9a92f5bb7d6c69619e2d095edea78f43219b202675cc6cc679b4f293c4876c"
+      ]
+    },
+    {
+      "recipient": "self",
+      "amount": "5",
+      "result": {
+        "change": {
+          "is_some": false,
+          "value": {
+            "nonce": "0000000000000000000000000000000000000000000000000000000000000000",
+            "color": "0000000000000000000000000000000000000000000000000000000000000000",
+            "value": "0"
+          }
+        },
+        "sent": {
+          "nonce": "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500",
+          "color": "0101010101010101010101010101010101010101010101010101010101010101",
+          "value": "5"
+        }
+      },
+      "claimedNullifiers": [
+        "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24"
+      ],
+      "claimedShieldedReceives": [
+        "cb68b8c8c3c4340c09916189bcfcf757e0bdc7b1a44ec543a58a6d79b3849644"
+      ],
+      "claimedShieldedSpends": [
+        "cb68b8c8c3c4340c09916189bcfcf757e0bdc7b1a44ec543a58a6d79b3849644"
+      ]
+    },
+    {
+      "recipient": "other",
+      "amount": "0",
+      "result": {
+        "change": {
+          "is_some": true,
+          "value": {
+            "nonce": "0283a70d7732a940d63ebf3957495f2549236d165e604aa67a59d7eb746f4b00",
+            "color": "0101010101010101010101010101010101010101010101010101010101010101",
+            "value": "5"
+          }
+        },
+        "sent": {
+          "nonce": "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500",
+          "color": "0101010101010101010101010101010101010101010101010101010101010101",
+          "value": "0"
+        }
+      },
+      "claimedNullifiers": [
+        "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24"
+      ],
+      "claimedShieldedReceives": [
+        "e330a084bcb9fccbffa5ffcce5493ce7017803482377f5793383cce701e217eb"
+      ],
+      "claimedShieldedSpends": [
+        "bb43fead22dc344ebb6b32d2cbe5adb66ed93bc5e9bb57a63892be898bad2aa6",
+        "e330a084bcb9fccbffa5ffcce5493ce7017803482377f5793383cce701e217eb"
+      ]
+    },
+    {
+      "recipient": "other",
+      "amount": "2",
+      "result": {
+        "change": {
+          "is_some": true,
+          "value": {
+            "nonce": "0283a70d7732a940d63ebf3957495f2549236d165e604aa67a59d7eb746f4b00",
+            "color": "0101010101010101010101010101010101010101010101010101010101010101",
+            "value": "3"
+          }
+        },
+        "sent": {
+          "nonce": "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500",
+          "color": "0101010101010101010101010101010101010101010101010101010101010101",
+          "value": "2"
+        }
+      },
+      "claimedNullifiers": [
+        "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24"
+      ],
+      "claimedShieldedReceives": [
+        "ac1f3bb1ec93068af7810556a541cd2fbd3eb3e8e1c4336a7e5a72ee403405c2"
+      ],
+      "claimedShieldedSpends": [
+        "2556b0b6a0e47c07e7464c0fd6f03b9945bcba322509f7441ec7a3422507880c",
+        "ac1f3bb1ec93068af7810556a541cd2fbd3eb3e8e1c4336a7e5a72ee403405c2"
+      ]
+    },
+    {
+      "recipient": "other",
+      "amount": "5",
+      "result": {
+        "change": {
+          "is_some": false,
+          "value": {
+            "nonce": "0000000000000000000000000000000000000000000000000000000000000000",
+            "color": "0000000000000000000000000000000000000000000000000000000000000000",
+            "value": "0"
+          }
+        },
+        "sent": {
+          "nonce": "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500",
+          "color": "0101010101010101010101010101010101010101010101010101010101010101",
+          "value": "5"
+        }
+      },
+      "claimedNullifiers": [
+        "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24"
+      ],
+      "claimedShieldedReceives": [],
+      "claimedShieldedSpends": [
+        "142498ccc64b0b945dbabf4804b879f555b3e1eefe9251b9d6e4abaad1ca5a0b"
+      ]
+    },
+    {
+      "recipient": "wallet",
+      "amount": "0",
+      "result": {
+        "change": {
+          "is_some": true,
+          "value": {
+            "nonce": "0283a70d7732a940d63ebf3957495f2549236d165e604aa67a59d7eb746f4b00",
+            "color": "0101010101010101010101010101010101010101010101010101010101010101",
+            "value": "5"
+          }
+        },
+        "sent": {
+          "nonce": "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500",
+          "color": "0101010101010101010101010101010101010101010101010101010101010101",
+          "value": "0"
+        }
+      },
+      "claimedNullifiers": [
+        "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24"
+      ],
+      "claimedShieldedReceives": [
+        "e330a084bcb9fccbffa5ffcce5493ce7017803482377f5793383cce701e217eb"
+      ],
+      "claimedShieldedSpends": [
+        "ac42866c2d50153b0f67e35e40111ba450702ce7b91aa0f61db569432e257792",
+        "e330a084bcb9fccbffa5ffcce5493ce7017803482377f5793383cce701e217eb"
+      ]
+    },
+    {
+      "recipient": "wallet",
+      "amount": "2",
+      "result": {
+        "change": {
+          "is_some": true,
+          "value": {
+            "nonce": "0283a70d7732a940d63ebf3957495f2549236d165e604aa67a59d7eb746f4b00",
+            "color": "0101010101010101010101010101010101010101010101010101010101010101",
+            "value": "3"
+          }
+        },
+        "sent": {
+          "nonce": "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500",
+          "color": "0101010101010101010101010101010101010101010101010101010101010101",
+          "value": "2"
+        }
+      },
+      "claimedNullifiers": [
+        "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24"
+      ],
+      "claimedShieldedReceives": [
+        "ac1f3bb1ec93068af7810556a541cd2fbd3eb3e8e1c4336a7e5a72ee403405c2"
+      ],
+      "claimedShieldedSpends": [
+        "ac1f3bb1ec93068af7810556a541cd2fbd3eb3e8e1c4336a7e5a72ee403405c2",
+        "ed1aadafa7d1883bc63e45853fc4b51f21fb99c6ae68c8de9a256cbc3ac299c7"
+      ]
+    },
+    {
+      "recipient": "wallet",
+      "amount": "5",
+      "result": {
+        "change": {
+          "is_some": false,
+          "value": {
+            "nonce": "0000000000000000000000000000000000000000000000000000000000000000",
+            "color": "0000000000000000000000000000000000000000000000000000000000000000",
+            "value": "0"
+          }
+        },
+        "sent": {
+          "nonce": "92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500",
+          "color": "0101010101010101010101010101010101010101010101010101010101010101",
+          "value": "5"
+        }
+      },
+      "claimedNullifiers": [
+        "d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24"
+      ],
+      "claimedShieldedReceives": [],
+      "claimedShieldedSpends": [
+        "800f1c60e2b9e9da8e987cc2d31713904daa9920005e1490aeab9366f24eb149"
+      ]
+    }
+  ],
+  "overspendRejected": [
+    "self",
+    "other",
+    "wallet"
+  ]
+}
