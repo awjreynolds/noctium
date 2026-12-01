@@ -1359,3 +1359,166 @@ fn selected_entrypoint_association_mismatch_rejects_before_set_creation() {
         "plan_mismatch"
     );
 }
+
+#[cfg(feature = "zkir-321")]
+#[test]
+fn two_exported_interfaces_bind_source_profile_and_selected_payloads() {
+    const SOURCE: &[u8] = include_bytes!("../../tests/ArtifactManifestInterface.lean");
+    const COMPACT_INFO: &[u8] = include_bytes!(
+        "../../tests/fixtures/artifact-manifest-interface/compact-contract-info.json"
+    );
+    const METADATA: &[u8] =
+        include_bytes!("../../tests/fixtures/artifact-manifest-interface/noctium.json");
+    let fixture = Fixture::new();
+    fs::write(fixture.path("Contract.lean"), SOURCE).unwrap();
+    fs::write(fixture.path("noctium.json"), METADATA).unwrap();
+
+    let compact: Value = serde_json::from_slice(COMPACT_INFO).unwrap();
+    assert_eq!(compact["compiler-version"], "0.36.1");
+    assert_eq!(
+        compact["compiler-commit"],
+        "7fa3a117c5e7efe9d2c51da04263e5f0b3509144"
+    );
+    let metadata: Value = serde_json::from_slice(METADATA).unwrap();
+    let exports = metadata["contracts"][0]["entrypoints"].as_array().unwrap();
+    let compact_exports = compact["circuits"].as_array().unwrap();
+    assert_eq!(exports.len(), 2);
+    assert_eq!(compact_exports.len(), 2);
+
+    let cases = [
+        ("readAmount", "request", "UIntRange<256>", "Uint", 255_u64),
+        ("readFlag", "flag", "Bool", "Boolean", 0_u64),
+    ];
+    let fixture_directory =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/artifact-manifest-interface");
+    for name in ["readAmount", "readFlag"] {
+        for extension in ["zkir", "impact.json"] {
+            let file = format!("ArtifactManifestInterface.{name}.{extension}");
+            fs::copy(fixture_directory.join(&file), fixture.path(&file)).unwrap();
+        }
+    }
+    let mut bundles = Vec::new();
+    for (name, argument, native_type, compact_type, compact_maximum) in cases {
+        let circuit_file = format!("ArtifactManifestInterface.{name}.zkir");
+        let plan_file = format!("ArtifactManifestInterface.{name}.impact.json");
+
+        let entry = exports.iter().find(|entry| entry["name"] == name).unwrap();
+        let reference = compact_exports
+            .iter()
+            .find(|entry| entry["name"] == name)
+            .unwrap();
+        let plan: Value =
+            serde_json::from_slice(&fs::read(fixture.path(&plan_file)).unwrap()).unwrap();
+        assert_eq!(entry["nativeCircuitFile"], circuit_file);
+        assert_eq!(entry["nativePlanFile"], plan_file);
+        assert_eq!(plan["circuit"]["inputs"].as_array().unwrap().len(), 1);
+        assert_eq!(reference["arguments"].as_array().unwrap().len(), 1);
+        assert_eq!(plan["circuit"]["inputs"][0]["name"], argument);
+        assert_eq!(reference["arguments"][0]["name"], argument);
+        assert_eq!(plan["circuit"]["inputs"][0]["type"], native_type);
+        assert_eq!(entry["returns"].as_array().unwrap().len(), 1);
+        assert_eq!(entry["returns"][0]["type"], native_type);
+        assert_eq!(reference["arguments"][0]["type"]["type-name"], compact_type);
+        assert_eq!(reference["result-type"]["type-name"], compact_type);
+        if compact_type == "Uint" {
+            assert_eq!(reference["arguments"][0]["type"]["maxval"], compact_maximum);
+            assert_eq!(reference["result-type"]["maxval"], compact_maximum);
+        }
+
+        let recipe = || {
+            let mut recipe = fixture.operation_recipe(name, &"c".repeat(40));
+            for selection in &mut recipe.files {
+                match selection.role {
+                    Role::Source => selection.name = "tests/ArtifactManifestInterface.lean".into(),
+                    Role::Circuit => {
+                        selection.name = circuit_file.clone();
+                        selection.input = fixture.path(&circuit_file);
+                    }
+                    Role::Plan => {
+                        selection.name = plan_file.clone();
+                        selection.input = fixture.path(&plan_file);
+                    }
+                    _ => {}
+                }
+            }
+            recipe
+        };
+        let directory = fixture.path(&format!("{name}-bundle"));
+        let manifest = artifacts::assemble(recipe(), &directory).unwrap();
+        assert_eq!(manifest.profile, noctium_runtime::profile::NAME);
+        let source = manifest
+            .entries
+            .iter()
+            .find(|entry| entry.role == Role::Source)
+            .unwrap();
+        assert_eq!(source.sha256, artifacts::digest(SOURCE));
+        let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
+        let verified = artifacts::verify(&directory, Some(&pin)).unwrap();
+        assert_eq!(
+            verified
+                .source("tests/ArtifactManifestInterface.lean")
+                .unwrap(),
+            SOURCE
+        );
+        assert_eq!(verified.file(Role::Metadata).unwrap(), METADATA);
+        assert_eq!(
+            verified.file(Role::Plan).unwrap(),
+            fs::read(fixture.path(&plan_file)).unwrap()
+        );
+        bundles.push(verified);
+
+        let mut missing = recipe();
+        missing
+            .files
+            .retain(|selection| selection.role != Role::Plan);
+        let missing_output = fixture.path(&format!("{name}-missing"));
+        assert_eq!(
+            failure(artifacts::assemble(missing, &missing_output)),
+            "missing_role"
+        );
+        assert!(!missing_output.exists());
+
+        let sibling = if name == "readAmount" {
+            "readFlag"
+        } else {
+            "readAmount"
+        };
+        let mut substituted = recipe();
+        substituted
+            .files
+            .iter_mut()
+            .find(|selection| selection.role == Role::Plan)
+            .unwrap()
+            .input = fixture.path(&format!("ArtifactManifestInterface.{sibling}.impact.json"));
+        let substituted_output = fixture.path(&format!("{name}-substituted"));
+        assert_eq!(
+            failure(artifacts::assemble(substituted, &substituted_output)),
+            "plan_mismatch"
+        );
+        assert!(!substituted_output.exists());
+
+        let mut wrong_profile = recipe();
+        let wrong_profile_path = fixture.path("wrong-target.json");
+        fs::write(
+            &wrong_profile_path,
+            include_bytes!("../../profiles/midnight-ledger-9.json"),
+        )
+        .unwrap();
+        wrong_profile
+            .files
+            .iter_mut()
+            .find(|selection| selection.role == Role::Profile)
+            .unwrap()
+            .input = wrong_profile_path;
+        let wrong_profile_output = fixture.path(&format!("{name}-wrong-profile"));
+        assert_eq!(
+            failure(artifacts::assemble(wrong_profile, &wrong_profile_output)),
+            "profile_mismatch"
+        );
+        assert!(!wrong_profile_output.exists());
+    }
+    let set = ContractBundleSet::new(bundles).unwrap();
+    assert_eq!(set.len(), 2);
+    assert!(set.operation("readAmount").is_some());
+    assert!(set.operation("readFlag").is_some());
+}
