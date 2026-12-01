@@ -15,27 +15,9 @@ The public map is [issue #1](https://github.com/awjreynolds/noctium/issues/1). A
 
 1. Fetch the canonical `main` (`origin/main` for a direct clone, `upstream/main` for a fork). Read the issue, parent, blockers, recent comments and linked or overlapping open PRs. Update the scope with links to any acceptance evidence already on `main`.
 2. Give each issue one demonstrable outcome. For compiler work, pick one source behavior and carry it through the affected lowering, runtime and verification boundaries. For SDK work, pick one host and one complete flow. State the success check, the relevant rejection or recovery check, and the environment or fixture needed to run them.
-3. Keep broad work as a parent and link its implementation slices as sub-issues. Add `ready` to a reviewed slice with a bounded outcome, reproducible acceptance checks and explicit prerequisites. Link open implementation prerequisites as `Blocked by` dependencies. When an [unresolved decision](human-decisions.md) prevents starting work, link its decision issue as a blocker. The queue views find candidates. Verify open blockers with the native dependency API before claiming. Leave work waiting on a prerequisite or held by a claim label out of `ready`. Matt Pocock's `ready-for-agent` role maps to `ready`. Apply `compact-parity` to slices comparing Compact behavior or evidence.
-4. Resume a supplied issue if your contributor owns it. With no issue supplied, take the first eligible result in the [Compact parity view](https://github.com/awjreynolds/noctium/issues?q=is%3Aopen+is%3Aissue+label%3Aready+label%3Acompact-parity+no%3Aassignee+-is%3Ablocked), then use the [full ready queue](https://github.com/awjreynolds/noctium/issues?q=is%3Aopen+is%3Aissue+label%3Aready+no%3Aassignee+-is%3Ablocked). [Check claim access](#check-claim-access), then refresh the issue. A new claim requires an open issue with `ready`, no assignee, no `mule-claim:` label, no open blocker, and an available delivery route. Check linked prerequisites and open PRs. Coordinate one active delivery pass per verified GitHub login across chats and hosts. Check any owned work and existing checkpoint before starting a second session.
-5. Use the approved [assignment or label claim](#confirm-ownership) and confirm ownership before editing. Start or reuse the issue worktree from the checked base. Record the branch and planned write scope on the issue when authorized, or in the local checkpoint and linked PR for label-only access. Agree on write scope or sequence overlapping work. Keep the claim through review-ready handoff and merge.
-
-### Check claim access
-
-Check the actual GitHub account, canonical repository, and credential or connector used for the claim. For example, with GitHub CLI:
-
-```sh
-gh api --hostname github.com user --jq .login
-gh repo view awjreynolds/noctium --json nameWithOwner,viewerPermission
-```
-
-Check adding/removing an assignee and adding/removing issue labels separately. The repository role is a signal. The active credential and the contributor's approved scope determine which operations the Mule uses. With a fine-grained token or GitHub App, check the [issue-label endpoint permissions](https://docs.github.com/en/rest/issues/labels#add-labels-to-an-issue). Confirm uncertain write access on the first authorized claim, then read the issue back. A denied or ambiguous write needs a fresh read before retrying or switching paths. Read-only approval permits queue inspection. Use label-only claims when the grant covers adding and removing your claim label and withdrawing or restoring `ready`. Push access and PR publication are separate. A fork works if the contributor has an approved PR path to upstream.
-
-### Confirm ownership
-
-- **Assignment.** Use [add assignees](https://docs.github.com/en/rest/issues/assignees#add-assignees-to-an-issue). Proceed after a fresh read confirms your login is the sole assignee and there is no claim label. If a competing claim appears, remove only your assignment and choose another issue. If the assignment was denied or did not appear, use approved label access only after a fresh read confirms the issue is still eligible and unowned.
-- **Label-only.** Use the existing repository label `mule-claim:<lowercase GitHub login>`. Create it only when label creation is already authorized, or ask the maintainer to provision it. Record the issue and claim intent in the local checkpoint before writing. Use [add labels](https://docs.github.com/en/rest/issues/labels#add-labels-to-an-issue) so other labels stay in place. Refresh the issue. If a competing label or assignment is present while `ready` is still present, remove only your label and move on. Otherwise withdraw `ready` once you confirm sole ownership. Proceed only after a fresh read confirms your sole claim on the open issue, no assignee, cleared prerequisites, and no `ready`.
-- **Recover a label write.** If withdrawal is denied and `ready` is still present, remove only your claim label. If an ownership conflict appears after `ready` is gone, leave your label in place and pause edits. Refresh once. Proceed only when the sole claim and eligibility are confirmed, or give the Chief of Staff the issue and current markers to reconcile. Preserve other owners' markers throughout.
-- **Resume or return.** Find your claims by assignee or exact label. On resume, refresh the issue and finish any pending claim or return recorded in the checkpoint before editing. If your label and `ready` coexist and the intent is unclear, ask the Chief of Staff to reconcile. Keep the marker through PR handoff. To return eligible work, checkpoint the return intent, confirm sole ownership and eligibility, restore `ready`, then remove your label and verify the result. If eligibility or ownership changed, keep `ready` withdrawn and reconcile. When returning an assignment, remove only your own assignment.
+3. Keep broad work as a parent and link its implementation slices as sub-issues. Add `ready` to a reviewed slice with a bounded outcome, reproducible acceptance checks and explicit prerequisites. Link open implementation prerequisites as `Blocked by` dependencies. When an [unresolved decision](human-decisions.md) prevents starting work, link its decision issue as a blocker. The queue views find candidates. Verify open blockers with the native dependency API before claiming. Leave work waiting on a prerequisite out of `ready` until it clears. Matt Pocock's `ready-for-agent` role maps to `ready`. Apply `compact-parity` to slices comparing Compact behavior or evidence.
+4. Resume the supplied issue if your contributor owns it. With no issue supplied, take the first eligible result in the [Compact parity view](https://github.com/awjreynolds/noctium/issues?q=is%3Aopen+is%3Aissue+label%3Aready+label%3Acompact-parity+no%3Aassignee+-is%3Ablocked), then use the [full ready queue](https://github.com/awjreynolds/noctium/issues?q=is%3Aopen+is%3Aissue+label%3Aready+no%3Aassignee+-is%3Ablocked) if the first view has no eligible candidate. Recheck the issue state, labels, assignees and native blockers, then add your contributor's account as an assignee. Use the [add-assignees operation](https://docs.github.com/en/rest/issues/assignees#add-assignees-to-an-issue) to preserve concurrent assignments. Refresh to confirm the sole assignee before editing. If GitHub denies the write or the requested assignee is absent after readback, stop the claim and report the missing capability. If a competing claim appeared, remove only your own assignment and move to the next eligible result. If your account already has active work on the issue, resume it or coordinate before starting another session. Report an empty queue, an ownership conflict on a supplied issue, or a failed claim before editing.
+5. Start a branch and worktree named for the issue from the checked base, or reuse the existing branch when resuming. Record the branch and planned write scope on the issue. If two issues need the same code path or evidence, agree on the write boundary or sequence them with a dependency. Keep the assignment through review and unassign yourself if you return the work to the queue.
 
 List Compact parity first from either a direct clone or a fork. If this returns no eligible candidates, repeat the query without `label:compact-parity`.
 
@@ -53,6 +35,19 @@ gh api --paginate "repos/awjreynolds/noctium/issues/${number}/dependencies/block
 
 Claim only after this command succeeds with empty output and the other eligibility checks pass. Check linked external prerequisites in the issue.
 
+### Check self-assignment access
+
+Verify the GitHub login and role using the credential or connector that will make the assignment. With GitHub CLI:
+
+```sh
+gh api --hostname github.com user --jq .login
+gh repo view awjreynolds/noctium --json nameWithOwner,viewerPermission
+```
+
+Check the assignment operation against the active credential and approved scope. Label access and repository role alone leave assignment access unverified. Use the first authorized claim and its readback to confirm an uncertain write. Leave issues untouched in read-only scope. Report denied or unavailable self-assignment and the eligible ticket.
+
+The Chief of Staff may assign a specific ticket by agreement with the contributor. Verify the contributor’s GitHub login and eligibility, refresh readiness and ownership, add only the agreed assignee and confirm they are the sole owner. A contributor who cannot self-assign resumes agreed assigned work within the available delivery route.
+
 ## Parallel worktree handoff
 
 Record the issue, worktree path, branch, base revision and owned files before
@@ -63,8 +58,8 @@ delegating locally. For a contributor handoff, leave the branch, head revision,
 checks and next action on the issue. Include the PR link and who owns the next
 action. Update the checkpoint when the head, blocker, or next action changes.
 Check an existing checkpoint and open PR before starting another session under
-the same GitHub identity. Transfer the assignment or claim label after the next
-contributor accepts the handoff. Keep `ready` withdrawn during a label transfer.
+the same GitHub identity. Change the assignee after the next contributor accepts
+the handoff.
 
 On recovery and before requesting PR review, fetch canonical `main` again and
 check the issue, current diff and any live process. Incorporate relevant upstream
@@ -102,7 +97,7 @@ updates the existing PR for that change. Use a draft PR only when the human
 contributor requests early feedback or integration on that change.
 
 The token mule hands off the review-ready PR with the tested head, acceptance
-evidence, CI state, and next action. Keep the claim and worktree checkpoint
+evidence, CI state, and next action. Keep the assignment and worktree checkpoint
 while taking the next independent issue. The Chief of Staff owns review
 comments, CI failures, and fixes after handoff. It coordinates any fixes with
 the affected contributor to avoid overlapping edits and verifies each new head.
