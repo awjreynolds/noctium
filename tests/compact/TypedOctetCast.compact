@@ -1,0 +1,8 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit inspect(value: Bytes<3>): [Vector<3, Uint<8>>, [Field, Uint<16>, Uint<8>], Bytes<3>] {
+  const octets = value as Vector<3, Uint<8>>;
+  const numeric = value as [Field, Uint<16>, Uint<8>];
+  return [octets, numeric, octets as Bytes<3>];
+}
