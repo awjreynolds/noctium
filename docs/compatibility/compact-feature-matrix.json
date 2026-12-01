@@ -2069,7 +2069,7 @@
       "layer": "ledger-sdk",
       "surface": "Authority replacement and verifier-key/IR maintenance",
       "noctiumStatus": "subset",
-      "notes": "Native staged deployment supports one authenticated Schnorr authority rotation after the complete verifier map is installed, followed by the existing empty-committee lock. A separate unlocked development fixture supports one atomic V4 verifier removal and replacement under a single-key authority. General verifier-key and IR maintenance, repeated replacements, and Compact API equivalence remain unverified.",
+      "notes": "Native staged deployment supports one authenticated Schnorr authority rotation after the complete verifier map is installed, followed by the existing empty-committee lock. Separate unlocked development fixtures support one atomic V4 verifier removal and replacement, plus one signed IR insertion and removal, under a single-key authority. General verifier-key and IR maintenance, repeated replacements, and Compact API equivalence remain unverified.",
       "source": [
         "ledger",
         "release0360"
@@ -2085,7 +2085,11 @@
         "tests/native-authority-rotation-localnet-evidence.json",
         "runtime/src/localnet/verifier_key_maintenance_test.rs",
         "scripts/zkir/check-verifier-key-maintenance.mjs",
-        "tests/native-verifier-key-replacement-localnet-evidence.json"
+        "tests/native-verifier-key-replacement-localnet-evidence.json",
+        "runtime/src/proof/ir_maintenance.rs",
+        "runtime/src/localnet/ir_maintenance_test.rs",
+        "scripts/zkir/check-ir-maintenance.mjs",
+        "tests/native-ir-maintenance-localnet-evidence.json"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
@@ -2106,6 +2110,17 @@
           "runtime/src/localnet/verifier_key_maintenance_test.rs",
           "scripts/zkir/check-verifier-key-maintenance.mjs",
           "tests/native-verifier-key-replacement-localnet-evidence.json"
+        ],
+        "fullEquivalence": "unverified"
+      },
+      "irMaintenanceUpdate": {
+        "checkedOn": "2026-12-01",
+        "scope": "One isolated unlocked development contract inserted and removed valid IR for a known operation under signed maintenance updates at counters 0 and 1. The sibling and verifier map stayed unchanged. A fresh intent with the stale signed update failed ReplayCounterMismatch. The pinned Ledger 9 WASM constructor reproduced both Rust signed-update payloads and decoded the finalized states.",
+        "evidence": [
+          "runtime/src/proof/ir_maintenance.rs",
+          "runtime/src/localnet/ir_maintenance_test.rs",
+          "scripts/zkir/check-ir-maintenance.mjs",
+          "tests/native-ir-maintenance-localnet-evidence.json"
         ],
         "fullEquivalence": "unverified"
       }

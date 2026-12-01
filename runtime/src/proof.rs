@@ -40,6 +40,9 @@ use transient_crypto::{
 pub type ProvedNativeIntent = Intent<Signature, ProofMarker, PedersenRandomness, Db>;
 pub type PublicProvedNativeIntent = Intent<Signature, ProofMarker, Pedersen, Db>;
 mod composition;
+mod ir_maintenance;
+#[cfg(all(test, feature = "localnet"))]
+pub(crate) use ir_maintenance::{IrMaintenanceAction, build_ir_update};
 pub use composition::{
     CompositionDraft, CompositionMaterial, IndependentComposition, PreparedComposition,
 };
