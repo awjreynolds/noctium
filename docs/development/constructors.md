@@ -37,7 +37,8 @@ The ABI retains a single `source : Bytes 3` argument. Each named position has
 type `UInt 8`. A pattern requires one position per byte and a distinct name
 for each binding. The pinned Compact case uses indexing and initializes the
 same cells. [Lean fixture](../../tests/ConstructorBytePattern.lean) ·
-[Compact fixture](../../tests/compact/ConstructorBytePattern.compact)
+[Compact fixture](../../tests/compact/ConstructorBytePattern.compact) ·
+[Authenticated inspect bundle](portable-artifacts.md#fixed-byte-constructor-bundle)
 
 ## Bind a named record argument
 

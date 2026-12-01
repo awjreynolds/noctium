@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "issue": 1780,
+  "qualification": "Bytes3 constructor metadata and ordered inspect return in one selected-profile authenticated bundle",
+  "compilerRevision": "74079c192e33274492350901a30595dbd1f90ff8",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0"
+  },
+  "sourceSha256": {
+    "lean": "fbd03678813999adad953192af1030b9b0097f7d4a642cc7bee768257aa82f50",
+    "compact": "891316158fc68a0d921296fd302112c6a2f2484729a762c4a288e5d9cf62c78e",
+    "compactRunner": "285dc94c23d445a60f576df94d7e554f3c18a34ddb96090365a30089c158f0f7",
+    "compactOracle": "aa03023301bb756da9a2c9eec57ed6818619e1b78511cdfb8095365ba54df19a",
+    "profile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "nativeTest": "afcee3ca3b92892bee80de7035a2f701e21621eabb597953699547799b4a7cd5"
+  },
+  "compilerModulesSha256": {
+    "frontend": "a9cf9f8abde94c3c9dd12586e751fd7b743f1411d3248b27ea20255bec45d314",
+    "compiler": "d759db068a34857a7b79f050fdc4e7a93ad8058f2cfff574d78951ef1347dba6",
+    "target": "e43ba5165bca5fcce0a410be6dce17c548be1fe383fe13bbd0ee623fd19aba90"
+  },
+  "compactGeneratedSha256": {
+    "contractInfo": "7f904c408b44a6e0a2046479ca5965d73e1da974d2187478bf2c9acb6aa841dd",
+    "callableDeclaration": "caf7e4be2d0ae37865dfd8b71f3457341e19cc201c46b37939ca6d4c00061eef"
+  },
+  "artifactSha256": {
+    "metadata": "aeee92892a7840f08531d93632b7625e2dd948e6d79d4ed509ec230022ebf30d",
+    "plan": "8865142d33264d4e5a517d9172819b88dfeca5aafd894dc0158cbcc8948e5f07",
+    "circuit": "3a5c178fcc19097adc7f8f9911bfdbc5d09b63e852b557be7b0b719a4f858403"
+  },
+  "manifestSha256": "e91a9497997218e28edd600eede880142a914c16d1bffb6f9ee155c6af5efc11",
+  "constructor": {
+    "compactCallableType": "Uint8Array",
+    "noctiumParameter": "Bytes<3>",
+    "bytes": [
+      1,
+      128,
+      255
+    ],
+    "firstIndex": 0,
+    "lastIndex": 2
+  },
+  "result": {
+    "compactInspect": [
+      "1",
+      "255"
+    ],
+    "nativeInspect": [
+      "1",
+      "255"
+    ],
+    "wrongWidth": "both constructors reject two bytes",
+    "changedPlanField": "first initializer state changed to last; assemble rejects plan_mismatch against compiler metadata nativePlanSha256",
+    "changedPackagedPlan": "verify rejects digest_mismatch against trusted manifest SHA-256"
+  },
+  "checks": [
+    "LAKE_CACHE_DIR=$MAIN/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake build noctium Noctium:shared",
+    "$COMPACTC_0361 --skip-zk tests/compact/ConstructorBytePattern.compact build/experiments/1780-byte-constructor-bundle/compact",
+    "lake env lean --run NoctiumMain.lean compile tests/ConstructorBytePattern.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1780-byte-constructor-bundle/native",
+    "node tests/compact/constructor-byte-bundle.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 | diff -u tests/fixtures/constructor-byte-bundle-reference.json -",
+    "NOCTIUM_CONSTRUCTOR_BYTE_BUNDLE_DIR=build/experiments/1780-byte-constructor-bundle cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test artifacts byte_constructor_metadata_binds_inspect_bundle -- --ignored --exact",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}
