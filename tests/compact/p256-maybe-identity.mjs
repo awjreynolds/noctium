@@ -13,7 +13,9 @@ const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.j
 assert.equal(runtimePackage.version, '0.21.0');
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const scratch = mkdtempSync(join(projectRoot, 'build/experiments/1783-p256-maybe-identity/oracle-'));
+const experiments = join(projectRoot, 'build/experiments');
+mkdirSync(experiments, { recursive: true });
+const scratch = mkdtempSync(join(experiments, '1783-p256-maybe-identity-'));
 try {
   const generated = join(scratch, 'compact');
   const compile = spawnSync(compactc, ['--skip-zk',
