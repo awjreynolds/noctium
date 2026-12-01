@@ -7151,7 +7151,7 @@
       "layer": "standard-library",
       "surface": "mergeCoinImmediate",
       "noctiumStatus": "subset",
-      "notes": "Native Lean merges one finalized Map coin with one same-operation minted transient of the same color and a checked sum. The Compact reference and native checker agree on both nullifiers, both receive commitments and the merged nonce. A funded Ledger 9.1.0.1 call finalized the 5 + 7 merge and consumed both inputs. Broader chained, batched and other staged coin flows require separate evidence.",
+      "notes": "Native Lean merges one finalized Map coin with one same-operation minted transient of the same color and a checked sum. The Compact reference and native checker agree on the evolved nonce, color, 5 + 7 sum, UInt64 boundary sum, two nullifiers and merged output commitment. Native preparation rejects absent staging, wrong color and a changed merged descriptor. A native proof verifies and rejects a changed statement. A funded Ledger 9.1.0.1 call finalized the 5 + 7 merge and consumed both inputs. Broader chained, batched and other staged coin flows require separate evidence.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7167,6 +7167,7 @@
       "observedEvidence": [
         "tests/ShieldedCoinImmediateMerge.lean",
         "tests/compact/merge-coin-immediate.mjs",
+        "runtime/src/lib.rs",
         "runtime/src/localnet/shielded_merge.rs",
         "docs/development/shielded-map-immediate-merge-localnet-receipt.json"
       ],
