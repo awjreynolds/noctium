@@ -5086,7 +5086,7 @@
       "layer": "standard-library",
       "surface": "ZswapCoinPublicKey",
       "noctiumStatus": "subset",
-      "notes": "The canonical Bytes32 codec carries ZswapCoinPublicKey through readable output bindings. Two caller-supplied synthetic keys with distinct edge bytes pass the nominal provider result into separate fresh native relation checks and register the exact key. Missing, wrong-width and wrong-nominal results reject; crossing the first private key into the second public state transcript fails the checker. Wallet ownership and signing remain outside this evidence.",
+      "notes": "The canonical Bytes32 codec carries ZswapCoinPublicKey through readable output bindings. The shielded wallet send checks the nominal recipient and emits the existing Bytes32 plan slot. Two caller-supplied synthetic keys with distinct edge bytes pass the nominal provider result into separate fresh native relation checks and register the exact key. Missing, wrong-width and wrong-nominal results reject; crossing the first private key into the second public state transcript fails the checker. Broader nominal argument and return types remain open. Wallet ownership and signing remain outside this evidence.",
       "source": [
         "stdlib",
         "stdlibSource",
