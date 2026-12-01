@@ -1,0 +1,21 @@
+{
+  "fixture": "GenericRecordMap Swift paging",
+  "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+  "runtime": "0.21.0",
+  "entries": [
+    {
+      "key": "11",
+      "value": {
+        "amount": "101",
+        "active": true
+      }
+    },
+    {
+      "key": "12",
+      "value": {
+        "amount": "303",
+        "active": true
+      }
+    }
+  ]
+}
