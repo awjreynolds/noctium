@@ -706,6 +706,26 @@ impl DustFunding {
         .await
     }
 
+    #[cfg(all(test, feature = "localnet"))]
+    pub(crate) async fn fund_test_shielded_offer(
+        &self,
+        contract: &ProvedNativeIntent,
+        offer: ZswapOffer<Proof, Db>,
+        offer_binding_randomness: PedersenRandomness,
+        network_id: &str,
+        parameters: &LedgerParameters,
+        material: &DustMaterial,
+        srs: &TrustedParameters,
+        now: Timestamp,
+        policy: FeePolicy,
+        rng: StdRng,
+    ) -> Result<FundedTransaction> {
+        self.fund_shielded_offer(
+            contract, offer, offer_binding_randomness, network_id, parameters,
+            material, srs, now, policy, rng,
+        ).await
+    }
+
     #[cfg(feature = "localnet")]
     async fn fund_shielded_offer(
         &self,
