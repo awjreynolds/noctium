@@ -5184,7 +5184,7 @@
       "layer": "standard-library",
       "surface": "ShieldedSendResult",
       "noctiumStatus": "subset",
-      "notes": "A reusable Lean wire codec checks change before sent, with the pinned unqualified coin fields and a Bool presence tag. The constructor uses a zero coin for absent change. The source entry emits a 161-byte Noctium frame and uses structural decoding for raw payloads. The pinned shielded send reference exercises both change branches. Broader result transport and settlement remain separate.",
+      "notes": "A reusable Lean wire codec checks change before sent, with the pinned unqualified coin fields and a Bool presence tag. The constructor uses a zero coin for absent change. The source entry emits a 161-byte Noctium frame and uses structural decoding for raw payloads. The pinned shielded send reference exercises both change branches. Its retained Compact 0.36.1 oracle records nine exact sent coins and optional changes across three recipients and amounts 0, 2 and 5. The native Ledger 9/ZKIR 3.2.1 return relation checked all nine ordered 161-byte frames, with official K12 proofs for the three self returns. A malformed nested Maybe tag and altered sent or change proof bindings reject. The Compact constructor emits a zero coin for absent change, while structural source decoding accepts a supplied inactive payload; callers must use the constructor for canonical absence. Settlement and general send-result transport remain separate.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -5200,7 +5200,11 @@
       "observedEvidence": [
         "Noctium/Midnight/ShieldedSendResult.lean",
         "tests/ShieldedSendResult.lean",
-        "tests/compact/shielded-coin-map.mjs"
+        "tests/compact/shielded-coin-map.mjs",
+        "tests/compact/ShieldedSendResult.compact",
+        "tests/compact/shielded-send-result.mjs",
+        "tests/fixtures/shielded-send-result/compact-0.36.1.json",
+        "runtime/tests/shielded_send_result.rs"
       ],
       "equivalence": "unverified"
     },
