@@ -2115,7 +2115,7 @@
       "layer": "ledger-sdk",
       "surface": "Wallet, funding, proof, deployment and indexer integration",
       "noctiumStatus": "subset",
-      "notes": "Isolated localnet deployment/funding exists for claim. SDK replacement is outside language parity, portable adapters still need qualification.",
+      "notes": "Independent Rust and browser K7 typed-witness calls finalized on the development ledger with matching source result and public state, one private commit each, and browser approval decline plus idempotent worker-restart recovery. SDK replacement is outside language parity, portable adapters still need qualification.",
       "source": [
         "matrix",
         "ledger"
@@ -2125,7 +2125,9 @@
         "HOST"
       ],
       "observedEvidence": [
-        "docs/development/native-localnet.md"
+        "docs/development/native-localnet.md",
+        "docs/development/k7-host-recovery-receipt.json",
+        "scripts/zkir/check-k7-host-recovery.mjs"
       ],
       "equivalence": "unverified"
     },
