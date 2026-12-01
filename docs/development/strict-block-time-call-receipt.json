@@ -1,0 +1,122 @@
+{
+  "issue": 1770,
+  "baseRevision": "d698006a1cc5bbc6267516b89d2f939f3a7af1b8",
+  "profile": "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+  "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+  "compactRuntime": "0.21.0",
+  "context": {
+    "cutoffUnixSeconds": "10",
+    "prospectiveBlockTimesUnixSeconds": [
+      "9",
+      "10",
+      "11"
+    ],
+    "inactiveTimeUnixSeconds": "11",
+    "callerAddress": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+    "calleeAddress": "1616161616161616161616161616161616161616161616161616161616161616",
+    "callerCommunicationRandomness": "73",
+    "calleeCommunicationRandomness": "101",
+    "callOrder": [
+      "StrictTimeCaller.claim",
+      "StrictTimeCallee.observe"
+    ]
+  },
+  "observedCompactOutputs": [
+    {
+      "time": 9,
+      "enabled": true,
+      "before": true,
+      "after": false
+    },
+    {
+      "time": 10,
+      "enabled": true,
+      "before": false,
+      "after": false
+    },
+    {
+      "time": 11,
+      "enabled": true,
+      "before": false,
+      "after": true
+    },
+    {
+      "time": 11,
+      "enabled": false,
+      "before": false,
+      "after": false
+    }
+  ],
+  "sourceSha256": {
+    "tests/StrictBlockTimeCall.lean": "74dfcf7ea424591e5c316bf4f9050d268adde01618f52fe80484b51e5016b5c2",
+    "tests/compact/StrictBlockTimeCall.compact": "7bbc4d6ea03e479a5c3d01ad26cf6f766b321f135ee0101d83cfb7c7d6be5483",
+    "tests/compact/strict-block-time-call.mjs": "c76d2d180aa6441af17fc29eef5f7836d2e1ae036c6f0540493ddb2baa1d35b1"
+  },
+  "selectedArtifactsSha256": {
+    "StrictTimeCallee.observe.impact.json": "a9d487da04f7009b6a0e8389372733a0c99495af6f01217d2808cb2f6df602a9",
+    "StrictTimeCallee.observe.zkir": "1a13bc239723e6138063e6563ff174b4e8cc3b61dea17f873c9eb57878b02cf8",
+    "StrictTimeCaller.claim.impact.json": "9df5334a7d0764c049ada6785c2760994f67ef693e869125873f19f0e0d2b1a9",
+    "StrictTimeCaller.claim.zkir": "d0f234f4af246f4a85de516be1b76c067db81e2f4aa3a06c4a0c3168378d8951",
+    "noctium.json": "9dc990e9d2eb3dd1d3b2d1a5c5d7ff21d9a24d26f3402d6a5254261dcd6de28a"
+  },
+  "commands": [
+    "lake env lean tests/StrictBlockTimeCall.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/StrictBlockTimeCall.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1770-block-time-call/native",
+    "$COMPACTC_0361 --skip-zk tests/compact/StrictBlockTimeCall.compact build/experiments/1770-block-time-call/compact",
+    "NOCTIUM_COMPACT_RUNTIME_DIR=$COMPACT_RUNTIME_0210 node tests/compact/strict-block-time-call.mjs build/experiments/1770-block-time-call/compact",
+    "lake env lean tests/NativeBlockTime.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/NativeBlockTime.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1770-block-time-call/control-native",
+    "$COMPACTC_0361 --skip-zk tests/compact/BlockTime.compact build/experiments/1770-block-time-call/control-compact",
+    "NOCTIUM_COMPACT_RUNTIME_DIR=$COMPACT_RUNTIME_0210 node tests/compact/block-time.mjs build/experiments/1770-block-time-call/control-compact",
+    "NOCTIUM_STRICT_BLOCK_TIME_CALL_DIR=$PWD/build/experiments/1770-block-time-call/native cargo test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test native_strict_block_time_call strict_callee_result_binds_checked_claim_and_shared_clock -- --ignored --exact",
+    "NOCTIUM_BLOCK_TIME_DIR=$PWD/build/experiments/1770-block-time-call/control-native cargo test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test native_block_time strict_and_inclusive_block_time_reads_bind_the_native_result -- --ignored --exact"
+  ],
+  "observedNativeResults": {
+    "checkedIntentTest": "1 passed, 0 failed",
+    "existingNativeBlockTimeControl": "1 passed, 0 failed",
+    "accepted": [
+      {
+        "time": 9,
+        "enabled": true,
+        "calleeOutput": [
+          true,
+          false
+        ],
+        "checkedCallCount": 2
+      },
+      {
+        "time": 10,
+        "enabled": true,
+        "calleeOutput": [
+          false,
+          false
+        ],
+        "checkedCallCount": 2
+      },
+      {
+        "time": 11,
+        "enabled": true,
+        "calleeOutput": [
+          false,
+          true
+        ],
+        "checkedCallCount": 2
+      },
+      {
+        "time": 11,
+        "enabled": false,
+        "calleeOutput": [
+          false,
+          false
+        ],
+        "checkedCallCount": 1
+      }
+    ],
+    "rejected": [
+      "replay of time 9 callee program at time 10",
+      "time 9 callee execution supplied to time 10 checked call context",
+      "time 9 callee [true, false] supplied to caller claiming [false, false]"
+    ],
+    "scope": "in-process checked intent and call forest; no proof, funding or finality claim"
+  }
+}

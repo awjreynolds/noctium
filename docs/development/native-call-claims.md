@@ -322,7 +322,41 @@ The node accepted both calls and the callee's `total` moved from 1 to 14. The
 host's staged write stayed in the test invocation. Two builds reproduced all
 15 selected compiler files. [Aggregate argument receipt](native-aggregate-argument-receipt.json)
 
+## Reproduce a strict block-time callee claim
+
+`StrictTimeCaller.claim` names the checked `StrictTimeCallee.observe` interface.
+The callee returns `blockTimeBefore` and `blockTimeAfter` at cutoff 10. The
+caller commits to both return values with one private communication opening.
+Both calls use the same prospective block time. The focused checker assembles
+the two calls in execution order, compares below, equal and above cutoff, and
+assembles the parent alone when its claim guard is inactive. It rejects a
+changed expected return and replay of the below-cutoff callee execution with
+an at-cutoff context. This is an in-process checked intent, without a funded
+ledger transaction.
+
+```sh
+lake env lean --run NoctiumMain.lean compile tests/StrictBlockTimeCall.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger \
+  --output build/experiments/1770-block-time-call/native
+"$COMPACTC_0361" --skip-zk tests/compact/StrictBlockTimeCall.compact \
+  build/experiments/1770-block-time-call/compact
+mkdir -p build/experiments/1770-block-time-call/compact/node_modules/@midnight-ntwrk
+ln -s "$COMPACT_RUNTIME_0210" \
+  build/experiments/1770-block-time-call/compact/node_modules/@midnight-ntwrk/compact-runtime
+NOCTIUM_COMPACT_RUNTIME_DIR="$COMPACT_RUNTIME_0210" \
+  node tests/compact/strict-block-time-call.mjs \
+  build/experiments/1770-block-time-call/compact
+NOCTIUM_STRICT_BLOCK_TIME_CALL_DIR="$PWD/build/experiments/1770-block-time-call/native" \
+  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+  --no-default-features --features zkir-321 --test native_strict_block_time_call \
+  strict_callee_result_binds_checked_claim_and_shared_clock -- --ignored --exact
+```
+
+The [retained context, commands and artifact identities](strict-block-time-call-receipt.json)
+identify this replay.
+
 ## Prove a composed intent
+
 
 `proof::PreparedComposition::from_intent` freezes the assembled intent.
 Pass a host-authenticated ledger snapshot and a `CompositionMaterial` for
