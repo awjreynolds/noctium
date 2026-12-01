@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "issue": 1784,
+  "qualification": "Jubjub Schnorr 1020-field message boundary on pinned Compact and selected native profile",
+  "compilerRevision": "7355ee2d1ea4ada0ed8a085979c1861f92ef37f6",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0"
+  },
+  "sourceSha256": {
+    "lean": "8a708a1e217681ca8096cec8b2511448cf5c844c8fd040cbe9ec71f51e70c736",
+    "compact": "4313b157af332c4e7c499c267164ab9e17f4a036ecb177408af95cc18d5dd8d7",
+    "compactRunner": "3d75c41b1d6c8b09a416ce33f77b2eb7a28906811fda3a4c3b184a00724d6ba8",
+    "compactOracle": "7bbe673ed43844a070e71cdb75ccb60ca1e7f422cdc4987b3a757f1d361ebdec",
+    "nativeTest": "8a1b1403998f11ff03e3e605331f0c19c0a2538f41a2f2e6da1d9c9895904e1e",
+    "pinnedReadableControl": "0e0ec325a6fa8a5b4217dc3423d7e5ef64f112a265c8359b7b1ace16e81752fb",
+    "noctium1021Generated": "96974df5f720276ba6d22adb5427140e19ed15fda4af1745b0726c147810f05d"
+  },
+  "compilerModulesSha256": {
+    "frontend": "a9cf9f8abde94c3c9dd12586e751fd7b743f1411d3248b27ea20255bec45d314",
+    "cryptoSignatures": "3843b88e97252af6212fe1237fa7d771938203ea82ab22b6b01841fad0c6a612",
+    "compiler": "d759db068a34857a7b79f050fdc4e7a93ad8058f2cfff574d78951ef1347dba6",
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "artifactSha256": {
+    "plan": "91f956d88a97b7f49c1cd4e8ba4c97253c1ddd2bbbba56f9e0d9ffd29602e9c3",
+    "circuit": "d6faf55c078232db65648750d13307e84327150251c264e9601253f576852a30",
+    "metadata": "30bb644266d202f87802c328c4b960bc4e76dfe3315c3ab8cc56ec7097220e74"
+  },
+  "pinnedReadableControlOutputSha256": "af4218c944decc7050c3361c2ac47cb9a51b15caaa3501d280005852eacab34c",
+  "inputs": {
+    "messageRule": "messages[i] = i + 1 for i in 0..1019; exact values in compactOracle",
+    "messageJsonSha256": "6bfc57415be3f9d44a9f4eac61a744e00b694ffd6045d202b5de25d445f60f88",
+    "changedLast": "1021",
+    "signingKey": "3",
+    "nonce": "5",
+    "key": {
+      "x": "8976934280167817951893283006885971257354735267084857365287645009060806900685",
+      "y": "32390198301931076333580527807646215534390721674374179703346145430428257692101"
+    },
+    "announcement": {
+      "x": "46037580203438066765405229507649644425780970512522822336637661968249826130047",
+      "y": "26189429486186784039799689203850934078756791903368248146476421754146336352630"
+    },
+    "response": "412084515204440601310709776410883873137268120442457434762132384743432748636"
+  },
+  "results": {
+    "original": true,
+    "changedLast": false,
+    "noctium1021": "source elaboration rejects at jubjubSchnorrVerify: challenge input exceeds 1024 Native fields",
+    "compact1021": "--skip-zk source compilation accepted",
+    "changedReturnBinding": "native check rejects changed communication commitment"
+  },
+  "checks": [
+    "lake env lean tests/JubjubSchnorr1020.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/JubjubSchnorr1020.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1784-jubjub-schnorr-1020/native",
+    "node tests/compact/jubjub-schnorr-1020.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 | diff -u tests/fixtures/jubjub-schnorr-1020-reference.json -",
+    "node tests/compact/readable-signatures.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210",
+    "lake env lean build/experiments/1784-jubjub-schnorr-1020/JubjubSchnorr1021.lean (expected rejection)",
+    "NOCTIUM_SCHNORR_1020_DIR=build/experiments/1784-jubjub-schnorr-1020 cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test jubjub_schnorr_1020 -- --ignored"
+  ]
+}

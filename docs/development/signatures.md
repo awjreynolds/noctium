@@ -80,6 +80,18 @@ rejects separately. The named provider rejects a wrong nominal record, and
 the native checker rejects a flipped public Boolean.
 [Source](../../tests/JubjubSchnorrIdentity.lean) · [Compact reference](../../tests/compact/JubjubSchnorrIdentity.compact) · [Comparator](../../tests/compact/jubjub-schnorr-identity.mjs) · [Native check](../../runtime/tests/jubjub_schnorr_identity.rs)
 
+The maximum-length Schnorr comparison uses the ordered fields 1 through
+1020, signing key 3 and nonce 5. Compact 0.36.1 with Runtime 0.21.0 and a
+fresh Ledger 9 / ZKIR 3.2.1 native relation return true. Changing only field
+1020 from 1020 to 1021 returns false under the same signature. The Rust
+check derives the signature independently and rejects a changed return
+communication commitment. Noctium rejects 1021 message fields during source
+elaboration because the four point coordinates bring the challenge input to
+1025 fields. The pinned Compact compiler admits the corresponding 1021-field
+source with `--skip-zk`. This comparison records source admission separately
+from native execution at that length.
+[Source](../../tests/JubjubSchnorr1020.lean) · [Compact reference](../../tests/compact/JubjubSchnorr1020.compact) · [Comparator](../../tests/compact/jubjub-schnorr-1020.mjs) · [Native check](../../runtime/tests/jubjub_schnorr_1020.rs) · [Receipt](jubjub-schnorr-1020-receipt.json)
+
 The dedicated RFC 8032 test 2 compares the one-byte message `0x72`, exact
 compressed R and canonical S with Compact 0.36.1. A one-bit message change to
 `0x73` returns false with the same named provider. The existing empty-message
