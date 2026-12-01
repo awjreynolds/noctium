@@ -31,7 +31,8 @@ try {
 
   const runtimeUrl = pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href;
   const contractUrl = pathToFileURL(join(generated, 'contract/index.js')).href;
-  const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(runtimeUrl);
+  const { CompactTypeBytes, createCircuitContext, createConstructorContext, dummyContractAddress } =
+    await import(runtimeUrl);
   const { Contract, ledger } = await import(contractUrl);
   const contract = new Contract({});
   const walletKey = '00'.repeat(32);
@@ -40,8 +41,16 @@ try {
   );
   const value = new Uint8Array(0);
   const oneByte = new Uint8Array([7]);
+  const keyType = new CompactTypeBytes(0);
+  const emptyKey = { value: keyType.toValue(value), alignment: keyType.alignment() };
   const snapshot = (state) => {
     const set = ledger(state).members;
+    const map = state.state.asArray()[0].asMap();
+    const keys = map.keys();
+    assert.deepEqual(keys, set.isEmpty() ? [] : [emptyKey], 'raw Set keys');
+    for (const key of keys) {
+      assert.equal(map.get(key)?.type(), 'null', 'raw Set member marker');
+    }
     return {
       members: [...set].map((member) => Array.from(member)),
       size: set.size().toString(),
