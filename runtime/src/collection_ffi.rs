@@ -491,7 +491,7 @@ fn collection_schema(schema: &Json) -> Result<Option<CollectionSchema>, i32> {
             } else {
                 let record = descriptor.get("composite").ok_or(INVALID_ARGUMENT)?;
                 CollectionValueSchema::Record(
-                    crate::checked_record_schema(record).map_err(|_| INVALID_ARGUMENT)?,
+                    crate::checked_typed_record_schema(record).map_err(|_| INVALID_ARGUMENT)?,
                 )
             }
         };

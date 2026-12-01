@@ -173,6 +173,26 @@ Regenerate them from `RootFixedByteRecordMap.insertPair` with the ignored
 Run `swift test --package-path <packaged-sdk> --filter FixedRecordMapPageTests`
 after `sdk/swift/package.sh` builds the macOS ARM64 package.
 
+### Read a selected fixed-byte record Map
+
+The paired `NestedFixedByteRecordMap` fixture initializes two Bytes32 owners.
+It leaves two Bytes1/Bytes33 record keys under the first owner and one under
+the second. The Compact 0.36.1 oracle records the exact Bool/UInt16 receipt
+values for each owner. The packaged Swift test requests one record per page,
+follows offset `1`, checks both full keys and receipt values against Compact,
+then confirms the empty end page and sibling isolation. An initialized empty
+owner returns an empty page. An unknown owner, an authentically serialized
+32-byte ID under the Bytes33 declaration, and a changed trusted state digest
+each reject before returning a page.
+
+The native fixture test replays the same three checked calls and compares its
+tagged state files with the committed Swift resources. Regenerate the Compact
+oracle with `tests/compact/swift-nested-fixed-byte-record-map.mjs`, then run
+`swift_nested_fixed_byte_record_map_fixture` with
+`NOCTIUM_SWIFT_NESTED_RECORD_FIXTURE_DIR=1` to refresh the plan and state
+files. Package `aarch64-apple-darwin` with `sdk/swift/package.sh` and run
+`swift test --package-path <packaged-sdk> --filter NestedFixedByteRecordMapPageTests`.
+
 ## Qualification
 
 ```sh
