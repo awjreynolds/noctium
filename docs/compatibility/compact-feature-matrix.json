@@ -2069,7 +2069,7 @@
       "layer": "ledger-sdk",
       "surface": "Authority replacement and verifier-key/IR maintenance",
       "noctiumStatus": "subset",
-      "notes": "Native staged deployment supports one authenticated Schnorr authority rotation after the complete verifier map is installed, followed by the existing empty-committee lock. Rust and pinned Ledger 9 WASM agree on the one-key ReplaceAuthority signed bytes for that public scenario. A separate unlocked development fixture supports one atomic V4 verifier removal and replacement under a single-key authority. General verifier-key and IR maintenance, repeated replacements, and Compact API equivalence remain unverified.",
+      "notes": "Native staged deployment supports one authenticated Schnorr authority rotation after complete verifier installation, followed by the existing empty-committee lock. Rust and pinned Ledger 9 WASM agree on one-key ReplaceAuthority signed bytes. A fresh two-entrypoint funded fixture matches the finalized state and receipt, preserves both verifier keys, and rejects the retired signer. A separate unlocked fixture supports one atomic V4 verifier replacement. General verifier-key and IR maintenance, repeated replacements, and Compact API equivalence remain unverified.",
       "source": [
         "ledger",
         "release0360"
@@ -2085,6 +2085,7 @@
         "tests/native-authority-rotation-localnet-evidence.json",
         "scripts/zkir/check-authority-rotation.mjs",
         "tests/native-authority-rotation-abi-evidence.json",
+        "tests/native-authority-rotation-state-fixture.json",
         "runtime/src/localnet/verifier_key_maintenance_test.rs",
         "scripts/zkir/check-verifier-key-maintenance.mjs",
         "tests/native-verifier-key-replacement-localnet-evidence.json"

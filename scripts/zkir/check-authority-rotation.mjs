@@ -3,9 +3,9 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import * as ledger from '@midnight-ntwrk/ledger-v9';
 
-const [rustLogPath, evidencePath] = process.argv.slice(2);
-if (!rustLogPath || !evidencePath) {
-  throw Error('Usage: node check-authority-rotation.mjs RUST_TEST_LOG NATIVE_EVIDENCE');
+const [rustLogPath, evidencePath, fundedFixturePath] = process.argv.slice(2);
+if (!rustLogPath || !evidencePath || !fundedFixturePath) {
+  throw Error('Usage: node check-authority-rotation.mjs RUST_TEST_LOG NATIVE_EVIDENCE FUNDED_FIXTURE');
 }
 
 const packageInfo = JSON.parse(await readFile(new URL('./node_modules/@midnight-ntwrk/ledger-v9/package.json', import.meta.url)));
@@ -87,6 +87,77 @@ assert.equal(lockReceipt.blockHash, lockReceipt.finalizedHash);
 assert.equal(lockReceipt.finalizedHeight, '54');
 assert.equal(lockReceipt.contractStateSha256, 'c56d910aaeff961fcc31ec147dda1e46421597d970cc9991c5f9038604a7fc19');
 
+const fundedRecord = JSON.parse(await readFile(fundedFixturePath, 'utf8'));
+assert.equal(fundedRecord.schemaVersion, 1);
+assert.equal(fundedRecord.profile, native.profile);
+const funded = fundedRecord.authorityStateFixture;
+assert.ok(funded, 'Rust did not emit the funded authority state fixture');
+assert.equal(funded.entrypoint, 'updateValue');
+assert.equal(funded.sibling, 'readValue');
+assert.equal(funded.retiredSignerRejectedBeforeSubmission, true);
+assert.equal(funded.deployment.event, 'Deploy');
+assert.equal(funded.deployment.chain.genesis, native.network.genesis);
+assert.equal(funded.installed.chain.genesis, native.network.genesis);
+assert.equal(funded.rotation.chain.genesis, native.network.genesis);
+assert.ok(funded.deployment.finalizedHeight < funded.installed.finalizedHeight);
+assert.ok(funded.installed.finalizedHeight < funded.rotation.finalizedHeight);
+const receiptBytes = (receipt) => {
+  assert.equal(receipt.event, 'Maintain');
+  assert.equal(receipt.contractAddress, funded.rotation.contractAddress);
+  assert.equal(receipt.height, receipt.finalizedHeight);
+  assert.equal(receipt.blockHash, receipt.finalizedHash);
+  assert.match(receipt.transactionId, /^[0-9a-f]{64}$/);
+  assert.match(receipt.contractStateHex, /^(?:[0-9a-f]{2})+$/);
+  return Uint8Array.from(Buffer.from(receipt.contractStateHex, 'hex'));
+};
+const installedBytes = receiptBytes(funded.installed);
+const rotatedBytes = receiptBytes(funded.rotation);
+const installedState = ledger.ContractState.deserialize(installedBytes);
+const rotatedState = ledger.ContractState.deserialize(rotatedBytes);
+assert.deepEqual(Buffer.from(installedState.serialize()), Buffer.from(installedBytes));
+assert.deepEqual(Buffer.from(rotatedState.serialize()), Buffer.from(rotatedBytes));
+const installedNames = installedState.operations().sort();
+const rotatedNames = rotatedState.operations().sort();
+assert.deepEqual(installedNames, ['readValue', 'updateValue']);
+assert.deepEqual(rotatedNames, installedNames);
+for (const name of installedNames) {
+  assert.deepEqual(
+    Buffer.from(rotatedState.operation(name).verifierKey),
+    Buffer.from(installedState.operation(name).verifierKey),
+    `rotation changed ${name}'s verifier key`,
+  );
+}
+assert.deepEqual(installedState.maintenanceAuthority.committee, [signerKey]);
+assert.equal(installedState.maintenanceAuthority.threshold, 1);
+assert.equal(installedState.maintenanceAuthority.counter, 1n);
+assert.deepEqual(rotatedState.maintenanceAuthority.committee, [nextKey]);
+assert.equal(rotatedState.maintenanceAuthority.threshold, 1);
+assert.equal(rotatedState.maintenanceAuthority.counter, 2n);
+const fundedUpdate = new ledger.MaintenanceUpdate(
+  funded.rotation.contractAddress,
+  [new ledger.ReplaceAuthority(new ledger.ContractMaintenanceAuthority([nextKey], 1, 2n))],
+  1n,
+);
+const fundedSignedBytes = Buffer.from(funded.dataToSignHex, 'hex');
+assert.deepEqual(Buffer.from(fundedUpdate.dataToSign), fundedSignedBytes);
+assert.equal(fundedSignedBytes.length, 139);
+const fundedSignature = {tag: 'schnorr', value: funded.signatureHex};
+assert.equal(ledger.verifySignature(signerKey, fundedSignedBytes, fundedSignature), true);
+assert.equal(ledger.verifySignature(nextKey, fundedSignedBytes, fundedSignature), false);
+const fundedStale = new ledger.MaintenanceUpdate(
+  funded.rotation.contractAddress, fundedUpdate.updates, 2n,
+);
+assert.equal(ledger.verifySignature(signerKey, fundedStale.dataToSign, fundedSignature), false);
+const fundedWrongAddress = `${funded.rotation.contractAddress.slice(0, -2)}00`;
+assert.notEqual(fundedWrongAddress, funded.rotation.contractAddress);
+const fundedWrongContract = new ledger.MaintenanceUpdate(
+  fundedWrongAddress, fundedUpdate.updates, 1n,
+);
+assert.equal(ledger.verifySignature(signerKey, fundedWrongContract.dataToSign, fundedSignature), false);
+assert.equal(funded.rotation.contractAddress, funded.installed.contractAddress);
+assert.notDeepEqual(Buffer.from(installedBytes), Buffer.from(rotatedBytes));
+const fundedRotationStateSha256 = createHash('sha256').update(rotatedBytes).digest('hex');
+
 console.log(JSON.stringify({
   ledgerWasmVersion: packageInfo.version,
   operationTag: fixture.tag,
@@ -100,4 +171,18 @@ console.log(JSON.stringify({
   operationNames: native.contract.operationNames,
   nativeRotationReceipt: rotationReceipt,
   nativeLockReceipt: lockReceipt,
+  funded: {
+    contractAddress: funded.rotation.contractAddress,
+    installedTransactionId: funded.installed.transactionId,
+    rotationTransactionId: funded.rotation.transactionId,
+    rotationFinalizedHeight: funded.rotation.finalizedHeight,
+    rotationFinalizedHash: funded.rotation.finalizedHash,
+    rotationStateSha256: fundedRotationStateSha256,
+    signedUpdateSha256: createHash('sha256').update(fundedSignedBytes).digest('hex'),
+    operationNames: rotatedNames,
+    verifierKeysUnchanged: true,
+    authorityRotated: true,
+    retiredSignerRejectedBeforeSubmission: true,
+    staleCounterAndWrongContractInvalidateSignature: true,
+  },
 }, null, 2));
