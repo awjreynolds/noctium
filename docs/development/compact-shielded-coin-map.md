@@ -146,6 +146,28 @@ Compile `tests/FundedRawShieldedSpend.lean` with the 3.2.1 target. Assemble its
 settings as the whole-spend command with the `NOCTIUM_RAW_SPEND_` prefix.
 Run `funded_shielded_map_raw_spend_localnet` as the test name.
 
+### Partial spend with standalone Zswap claims
+
+`FundedRawShieldedPartialSpend.spendRawPartial` claims one input nullifier,
+the user output commitment twice, the contract change commitment as a spend,
+and the same change commitment as a receive. The repeated user claim occupies
+one set entry. The guarded `probeRaw` entry matches Compact 0.36.1 for
+distinct claims, duplicate claims, and an inactive call. The native checker
+also rejects a statement with one changed commitment.
+
+The funded harness checks one five-unit contract coin split into a two-unit
+encrypted user output and three-unit booked contract change. It rejects a
+one-byte change to either output digest before submission. These failures do
+not represent chain rejections. The accepted signed transaction must finalize
+with both exact commitments and the input nullifier in Zswap state.
+[Receipt](funded-raw-shielded-partial-spend-localnet-receipt.json)
+
+Compile `tests/FundedRawShieldedPartialSpend.lean` for ZKIR 3.2.1 and assemble
+`tip`, `spendRawPartial`, and `probeRaw` bundles from its output. Use the six
+whole-spend settings above with the `NOCTIUM_RAW_PARTIAL_SPEND_` prefix, plus
+`PROBE_BUNDLE` and `PROBE_MANIFEST_SHA256`. Run
+`funded_shielded_map_raw_partial_spend_localnet` as the test name.
+
 ## Immediate shielded relay to a destination contract
 
 The pinned Compact fixture receives a contract-owned coin, sends its full value with `sendImmediateShielded`, rejects change, then binds a `claimContractCall` to the destination using the child call's communication opening. The in-memory runner checks the receive, spend and nullifier claims, both contract-owned outputs, the destination call commitment, and the empty relay Map. [Compact source](../../tests/compact/ShieldedCoinMap.compact) · [Runner](../../tests/compact/shielded-coin-map.mjs)
