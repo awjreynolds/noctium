@@ -80,6 +80,31 @@ fail. This evidence covers the native VM fragment and the selected state
 paths. [Pinned fragment](https://github.com/midnightntwrk/midnight-ledger/blob/a2b30128ca4b660b73a068e29b56b48ede8c9a74/onchain-runtime/vendored/program_fragments.rs#L497) ·
 [Native VM check](../../runtime/tests/native_scalar_list.rs)
 
+The [selected Bytes128 List fixture](../../tests/SelectedListRecovery.lean)
+starts with an empty List and a nonempty sibling under separate Bytes32
+keys. One active call pops the empty List, resets its Null result, then reads
+zero length and an absent head. The sibling stays populated. A later push and
+read succeeds. Reading the Null result before reset and recovering through a
+missing owner both reject. The [Compact oracle](../../tests/compact/selected-list-recovery.mjs)
+uses pinned Compact 0.36.1 and Runtime 0.21.0. The
+[native comparator](../../runtime/tests/selected_list_recovery.rs) checks the
+fresh Ledger 9 / ZKIR 3.2.1 relation and rejects altered bound count and
+optional-head presence reads.
+
+```sh
+mkdir -p build/experiments/selected-list-recovery/native
+node tests/compact/selected-list-recovery.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" \
+  > build/experiments/selected-list-recovery/compact.json
+lake env lean tests/SelectedListRecovery.lean
+lake env lean --run NoctiumMain.lean compile tests/SelectedListRecovery.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --output build/experiments/selected-list-recovery/native
+NOCTIUM_SELECTED_LIST_RECOVERY_DIR="$PWD/build/experiments/selected-list-recovery/native" \
+NOCTIUM_SELECTED_LIST_RECOVERY_COMPACT="$PWD/build/experiments/selected-list-recovery/compact.json" \
+  cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+    --no-default-features --features zkir-321 --test selected_list_recovery -- --ignored
+```
+
 The [pinned Compact `Maybe` oracle](../../tests/compact/ListHeadMaybe.compact)
 and [runner](../../tests/compact/list-head-maybe.mjs) check `head()` on
 `List<Uint<8>>`: an empty List returns `is_some = false, value = 0`, and a

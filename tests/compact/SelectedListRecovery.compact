@@ -1,0 +1,33 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger lists: Map<Bytes<32>, List<Bytes<128>>>;
+
+export circuit seed(owner: Bytes<32>, sibling: Bytes<32>, siblingValue: Bytes<128>): [] {
+  lists.insertDefault(disclose(owner));
+  lists.insertDefault(disclose(sibling));
+  lists.lookup(disclose(sibling)).pushFront(disclose(siblingValue));
+}
+
+export circuit recover(owner: Bytes<32>, sibling: Bytes<32>):
+    [Uint<64>, Boolean, Bytes<128>, Uint<64>, Boolean, Bytes<128>] {
+  lists.lookup(disclose(owner)).popFront();
+  lists.lookup(disclose(owner)).resetToDefault();
+  const selected = lists.lookup(disclose(owner)).head();
+  const other = lists.lookup(disclose(sibling)).head();
+  return [lists.lookup(disclose(owner)).length(), selected.is_some, selected.value,
+          lists.lookup(disclose(sibling)).length(), other.is_some, other.value];
+}
+
+export circuit popOnly(owner: Bytes<32>): [] {
+  lists.lookup(disclose(owner)).popFront();
+}
+
+export circuit inspect(owner: Bytes<32>): [Uint<64>, Boolean, Bytes<128>] {
+  const head = lists.lookup(disclose(owner)).head();
+  return [lists.lookup(disclose(owner)).length(), head.is_some, head.value];
+}
+
+export circuit push(owner: Bytes<32>, value: Bytes<128>): [] {
+  lists.lookup(disclose(owner)).pushFront(disclose(value));
+}
