@@ -133,7 +133,7 @@ In Codex Desktop, use the chat's [scheduled task](https://learn.chatgpt.com/docs
 
 ## Work in parallel
 
-Work on one active implementation issue per contributor. Keep one branch per issue and keep review-ready PRs assigned through closure. After handoff, take independent work within your delivery limit. The Chief of Staff sequences changes to shared code and evidence and prioritizes shared regressions. Follow the [GitHub issue workflow](docs/agents/issue-tracker.md) for claims, worktree handoffs and PRs.
+Run one coordinating Mule pass per GitHub login. Use available host worker slots for independent issues, with one branch and worktree per issue. Keep review-ready PRs assigned through closure. After handoff, take independent work within your delivery limit. The Chief of Staff sequences changes to shared code and evidence and prioritizes shared regressions. Follow the [GitHub issue workflow](docs/agents/issue-tracker.md) for claims, worktree handoffs and PRs.
 
 ## Technical direction
 
