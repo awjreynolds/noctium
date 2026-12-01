@@ -1986,7 +1986,7 @@
       "layer": "language-ledger",
       "surface": "Cross-contract execution",
       "noctiumStatus": "subset",
-      "notes": "Bind address, entry-point hash, arguments/results and communication commitment. Enforce conformance, key agreement, no re-entry, witness restrictions. A guarded native helper claim compiles into the existing call effect and assembles a scalar caller/callee pair. Wrong address, selector or return rejects. The pinned Compact helper call compiles and rejects an undisclosed target. A two-target grouped Pair case assembles the caller and two callee calls in order. Native checked intent rejects a changed second target, method selector or expected result before signing. With the second guard inactive it assembles the caller and first callee only.",
+      "notes": "Bind address, entry-point hash, arguments/results and communication commitment. Enforce conformance, key agreement, no re-entry, witness restrictions. A guarded native helper claim compiles into the existing call effect and assembles a scalar caller/callee pair. Wrong address, selector or return rejects. The pinned Compact helper call compiles and rejects an undisclosed target. A two-target grouped Pair case assembles the caller and two callee calls in order. Native checked intent rejects a changed second target, method selector or expected result before signing. With the second guard inactive it assembles the caller and first callee only. A strict block-time pair binds the callee's before/after result into one checked parent claim and call forest, including equality, inactive guard, and a clock crossing the cutoff.",
       "source": [
         "reference",
         "release0360"
@@ -2503,7 +2503,11 @@
         "tests/NativeTokenBalanceTransition.lean",
         "runtime/tests/native_token_balance_transition.rs",
         "runtime/src/localnet/balance_transition_test.rs",
-        "docs/development/native-token-balance-transition-localnet-receipt.json"
+        "docs/development/native-token-balance-transition-localnet-receipt.json",
+        "tests/StrictBlockTimeCall.lean",
+        "tests/compact/strict-block-time-call.mjs",
+        "runtime/tests/native_strict_block_time_call.rs",
+        "docs/development/strict-block-time-call-receipt.json"
       ],
       "equivalence": "unverified"
     },
@@ -2564,7 +2568,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.blockTimeGreaterThan",
       "noctiumStatus": "equivalent",
-      "notes": "The strict Unix-second after comparison matches Compact 0.36.1. The native checker covers equality, changed-result replay, omitted context and output substitution. Ledger 9.1.0.1 finalized inactive, minimum-cutoff and maximum-cutoff calls with unchanged state. This qualifies the circuit method with explicit block context. Current-state SDK and composed calls remain separate.",
+      "notes": "The strict Unix-second after comparison matches Compact 0.36.1. The native checker covers equality, changed-result replay, omitted context and output substitution. Ledger 9.1.0.1 finalized inactive, minimum-cutoff and maximum-cutoff calls with unchanged state. A checked two-call intent also binds the callee's strict result to the parent claim at a shared prospective clock, and rejects stale execution across the cutoff. This qualifies the circuit method with explicit block context.",
       "source": [
         "adt"
       ],
@@ -2579,7 +2583,11 @@
         "runtime/tests/native_block_time.rs",
         "docs/development/native-block-time-localnet-receipt.json",
         "docs/development/native-contract.md",
-        "runtime/src/localnet.rs"
+        "runtime/src/localnet.rs",
+        "tests/StrictBlockTimeCall.lean",
+        "tests/compact/strict-block-time-call.mjs",
+        "runtime/tests/native_strict_block_time_call.rs",
+        "docs/development/strict-block-time-call-receipt.json"
       ],
       "equivalence": "verified"
     },
@@ -2588,7 +2596,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.blockTimeLessThan",
       "noctiumStatus": "equivalent",
-      "notes": "The strict Unix-second before comparison matches Compact 0.36.1. The native checker covers equality, changed-result replay, omitted context and output substitution. Ledger 9.1.0.1 finalized inactive, minimum-cutoff and maximum-cutoff calls with unchanged state. This qualifies the circuit method with explicit block context. Current-state SDK and composed calls remain separate.",
+      "notes": "The strict Unix-second before comparison matches Compact 0.36.1. The native checker covers equality, changed-result replay, omitted context and output substitution. Ledger 9.1.0.1 finalized inactive, minimum-cutoff and maximum-cutoff calls with unchanged state. A checked two-call intent also binds the callee's strict result to the parent claim at a shared prospective clock, and rejects stale execution across the cutoff. This qualifies the circuit method with explicit block context.",
       "source": [
         "adt"
       ],
@@ -2603,7 +2611,11 @@
         "runtime/tests/native_block_time.rs",
         "docs/development/native-block-time-localnet-receipt.json",
         "docs/development/native-contract.md",
-        "runtime/src/localnet.rs"
+        "runtime/src/localnet.rs",
+        "tests/StrictBlockTimeCall.lean",
+        "tests/compact/strict-block-time-call.mjs",
+        "runtime/tests/native_strict_block_time_call.rs",
+        "docs/development/strict-block-time-call-receipt.json"
       ],
       "equivalence": "verified"
     },
