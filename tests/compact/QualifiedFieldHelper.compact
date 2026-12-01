@@ -1,0 +1,24 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export new type QualifiedAmount = Field;
+export new type OtherQualifiedAmount = Field;
+type TransparentAmount = Field;
+type OtherTransparentAmount = Field;
+
+pure circuit addUnits(units: Uint<8>, amount: QualifiedAmount): QualifiedAmount {
+  const widened = units as Field;
+  return amount + (widened as QualifiedAmount);
+}
+
+pure circuit addTransparentUnits(units: Uint<8>, amount: TransparentAmount): TransparentAmount {
+  return amount + (units as Field);
+}
+
+export pure circuit compare(units: Uint<8>, amount: QualifiedAmount): QualifiedAmount {
+  return addUnits(units, amount);
+}
+
+export pure circuit compareTransparent(units: Uint<8>, amount: OtherTransparentAmount): TransparentAmount {
+  return addTransparentUnits(units, amount);
+}
