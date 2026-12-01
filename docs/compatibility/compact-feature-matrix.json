@@ -2725,7 +2725,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.incUnshieldedInputs",
       "noctiumStatus": "subset",
-      "notes": "Guarded native input accumulation by tagged token. Single UInt128 values and existing-key UInt64 addition follow the pinned VM.",
+      "notes": "Guarded native input accumulation by tagged token. Single UInt128 values and existing-key UInt64 addition follow the pinned VM. An input-only fixture accumulates 17 and 5 on one key and 3 on the opposite tag with the same color while leaving output effects empty. Pinned Compact and the native checker cover zero, inactive second addition, and active UInt64-sum overflow. An official K9 proof verifies the exact keyed totals; changed transcript and statement reject. A balanced synthetic offer finalized with input totals 24 and 30 under the two tags. A wrong 31-unit input reached proof generation but failed transaction funding before submission, leaving state untouched.",
       "source": [
         "adt"
       ],
@@ -2738,7 +2738,13 @@
         "tests/NativeTaggedSettlement.lean",
         "tests/compact/tagged-settlement.mjs",
         "runtime/tests/native_tagged_settlement.rs",
-        "docs/development/native-tagged-settlement-localnet-receipt.json"
+        "docs/development/native-tagged-settlement-localnet-receipt.json",
+        "tests/NativeTaggedAccumulation.lean",
+        "tests/compact/TaggedAccumulation.compact",
+        "tests/compact/tagged-accumulation.mjs",
+        "runtime/tests/native_tagged_accumulation.rs",
+        "runtime/src/localnet/tagged_accumulation_test.rs",
+        "docs/development/native-tagged-accumulation-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },
@@ -2747,7 +2753,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.incUnshieldedOutputs",
       "noctiumStatus": "subset",
-      "notes": "Guarded native output accumulation by tagged token. Single UInt128 values and existing-key UInt64 addition follow the pinned VM.",
+      "notes": "Guarded native output accumulation by tagged token. Single UInt128 values and existing-key UInt64 addition follow the pinned VM. An output-only fixture accumulates 17 and 5 on one key and 3 on the opposite tag with the same color while leaving input effects empty. Pinned Compact and the native checker cover zero, inactive second addition, and active UInt64-sum overflow. An official K9 proof verifies the exact keyed totals; changed transcript and statement reject. A balanced synthetic offer finalized with output totals 7 and 7 under the two tags. A wrong 31-unit input failed transaction funding before submission, leaving state untouched.",
       "source": [
         "adt"
       ],
@@ -2760,7 +2766,13 @@
         "tests/NativeTaggedSettlement.lean",
         "tests/compact/tagged-settlement.mjs",
         "runtime/tests/native_tagged_settlement.rs",
-        "docs/development/native-tagged-settlement-localnet-receipt.json"
+        "docs/development/native-tagged-settlement-localnet-receipt.json",
+        "tests/NativeTaggedAccumulation.lean",
+        "tests/compact/TaggedAccumulation.compact",
+        "tests/compact/tagged-accumulation.mjs",
+        "runtime/tests/native_tagged_accumulation.rs",
+        "runtime/src/localnet/tagged_accumulation_test.rs",
+        "docs/development/native-tagged-accumulation-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },

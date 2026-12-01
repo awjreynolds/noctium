@@ -558,6 +558,19 @@ unshielded-tag units and 23 shielded-tag units of the same color. The native
 assembler predicted both balances. The finalized bytes matched the SDK's
 ledger replay byte for byte.
 
+The [accumulation fixture](../../tests/NativeTaggedAccumulation.lean) runs
+input-only and output-only entries. Each adds 17 and 5 under one token tag,
+then 3 under the opposite tag with identical color bytes. It checks that the
+other effect side stays empty. The
+[Compact comparator](../../tests/compact/tagged-accumulation.mjs) and
+[native K9 proof test](../../runtime/tests/native_tagged_accumulation.rs) cover
+zero, inactive second addition, one UInt128 value, and an active addition
+past the UInt64 sum limit. The funded settlement adds output values 3 and 4
+for the unshielded tag, and 2 and 5 for the shielded tag. The balanced offer
+finalizes. A wrong 31-unit input proves but fails transaction funding before
+submission, with the contract state unchanged.
+[Finalized receipt](native-tagged-accumulation-localnet-receipt.json)
+
 To send unshielded tokens, record the output and the recipient's spend claim.
 Use `readSelf` to get the ledger-provided contract address. Credit the input
 when the recipient has the contract tag and matches that address. The Lean,

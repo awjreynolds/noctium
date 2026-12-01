@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "compilerRevision": "6cde142bf6fabe69c5f7921464ce251b24404f0e",
+  "nativeToolRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+  "nativeToolSha256": "0acb4a68adea80f679fd3f2b10626d73a1f4b8267934656fea21f8ac80871fa8",
+  "sourceSha256": "be88c49579baa12bf79c6133aa4119dfdae83dde91626aaaa9d5c41aa24f0f73",
+  "entrypoints": {
+    "inputsOnly": {
+      "bundleManifestSha256": "b4fc91197336fef9a985edd261b06ca2cce458369cd4efbc0f36776456de18a9",
+      "planSha256": "9ba3de042997031f72fc03d6b5cf2ecc60bd1b3c5eee5bb740596be86d9a181b",
+      "circuitSha256": "e91dbd1446915e9a17ca5dc839be690603877238d0850ca25fa8542f568cee98",
+      "verifierKeySha256": "d2aacc3dd9aaf079f826ac589f09c2cbf736ddeb92c702845fe284736d6cca97",
+      "parameterSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
+      "k": 9,
+      "rows": 376
+    },
+    "outputsOnly": {
+      "bundleManifestSha256": "111786dda2ee4e02c203c7fbd979aebf521e55e99515ab795b3fa4fd45fb876c",
+      "planSha256": "aaca3c77389c06f87c11b87bf79dbd5db4343d56d139918758377e52dbf64673",
+      "circuitSha256": "5cd12d37bcc01c8901090b0e58f697e46307a999d918d6c54e49aa748aae06a1",
+      "verifierKeySha256": "6947dffa2d92f147257f90a4822b882368331b4d99cfccffc83a1738e6907eab",
+      "parameterSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
+      "k": 9,
+      "rows": 376
+    },
+    "settle": {
+      "bundleManifestSha256": "2ef6da1a7f54959d3ae3cb3ea52f0108c8e13999c33e5187710386092ca9a058",
+      "planSha256": "220796c1a153b1a3f4017861ee27b4c3a03612736a940137e153608f5ee410be",
+      "circuitSha256": "807144808f69e2c9522b6483aee97a2c6aa40a3bab4249960fa47eb540d954e6",
+      "verifierKeySha256": "6fafa1dcac0396831f91125bae7f7d4231343f661aa2af4b757eae3b6a2bc05f",
+      "parameterSha256": "d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803",
+      "k": 13,
+      "rows": 4362
+    }
+  },
+  "compactOracle": {
+    "compiler": "0.36.1 (7fa3a117c)",
+    "runtime": "0.21.0",
+    "inputAndOutputSidesIndependent": true,
+    "sameColorOppositeTagsDistinct": true,
+    "zeroAndInactiveSecondCovered": true,
+    "firstWideExistingKeyAdditionRejected": true
+  },
+  "nativeProof": {
+    "inputAndOutputK9Verified": true,
+    "changedKeyedTranscriptRejected": true,
+    "changedStatementRejected": true
+  },
+  "contractAddress": "bfbbb07916974cd23ca3869f013b755e87c7f3227ce823201e4c0fab0931a393",
+  "domain": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "color": "d961671800a98f7a9a49e01e665b9456525d6ecf51b9be4440868acae793acb4",
+  "deployment": {
+    "finalizedHash": "d583aea412158d8fce6a2629ffadd1326dc02c545a371f9e56c347841f6a1268",
+    "height": 53165
+  },
+  "taggedTotals": {
+    "shieldedInput": "30",
+    "shieldedOutput": "7",
+    "unshieldedInput": "24",
+    "unshieldedOutput": "7"
+  },
+  "finalizedBalance": {
+    "shielded": "23",
+    "unshielded": "17"
+  },
+  "balancedOfferCall": {
+    "finalizedHash": "eef281566ef9aafe6f7d53c83652e02cf8202d0b84da61d2f5b22303ff5cd4b2",
+    "height": 53168,
+    "transactionId": "7bd7c2ab8ec024779a6ef86541af099b9898e2099d69e4667ff2b4b788535b57"
+  },
+  "wrongAmountRejectedAt": "bound-transaction-funding",
+  "wrongAmountError": "noctium_client_Funding",
+  "stateUntouchedAfterRejection": true
+}
