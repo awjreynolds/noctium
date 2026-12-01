@@ -1,0 +1,6 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit windows(payload: Bytes<33>): [Bytes<3>, Bytes<0>] {
+  return [slice<3>(payload, 30), slice<0>(payload, 33)];
+}
