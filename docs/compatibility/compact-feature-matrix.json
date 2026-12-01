@@ -1104,7 +1104,28 @@
         "tests/ReadableRecordConstruction.lean",
         "tests/compact/readable-record-construction.mjs",
         "runtime/tests/readable_record_construction.rs",
+        "tests/MutualHelperRecursion.lean",
+        "tests/compact/MutualHelperRecursion.compact",
+        "tests/compact/mutual-helper-recursion.mjs",
+        "tests/mutual-helper-recursion-diagnostics.json",
         "docs/development/named-helpers.md"
+      ],
+      "conformanceContexts": ["mutual-helper-recursion"],
+      "conformanceCases": [
+        {
+          "id": "FUNCTION-REACHABLE-MUTUAL-RECURSION",
+          "context": "mutual-helper-recursion",
+          "scope": "One acyclic forward helper call and one reachable two-helper cycle",
+          "input": "Call first(2), then change second to call first and shift second's declaration by one line",
+          "expected": "Return 3 in the acyclic case. Reject both cyclic sources before executable output.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM"],
+          "evidenceByKind": {
+            "SEM": ["tests/MutualHelperRecursion.lean", "tests/compact/MutualHelperRecursion.compact", "tests/compact/mutual-helper-recursion.mjs", "tests/mutual-helper-recursion-diagnostics.json"]
+          },
+          "result": "Both compilers returned 3 for the acyclic control and rejected the reachable cycle before publishing an executable artifact. Compact names both declaration lines. Noctium reports the enclosing export site with a default helper span."
+        }
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
@@ -2063,9 +2084,11 @@
         "Noctium/IR.lean",
         "Noctium/Frontend.lean",
         "tests/compact/bounded-uint-arithmetic.mjs",
+        "tests/compact/mutual-helper-recursion.mjs",
+        "tests/mutual-helper-recursion-diagnostics.json",
         "docs/development/native-unsigned-scalars.md"
       ],
-      "conformanceContexts": ["function-argument"],
+      "conformanceContexts": ["function-argument", "mutual-helper-recursion"],
       "conformanceCases": [
         {
           "id": "DIAGNOSTIC-BOUNDED-HELPER-ARGUMENT",
@@ -2080,6 +2103,20 @@
             "SEM": ["tests/BoundedUintHelper.lean", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/bounded-uint-arithmetic.mjs", "docs/development/native-unsigned-scalars.md#bounded-addition-at-a-helper-argument"]
           },
           "result": "Compact reports the call and helper declaration. Noctium reports the enclosing source command because the synthetic helper IR has a default span. A neighboring command line fails the location match. Both compilers reject before publishing the requested executable output."
+        },
+        {
+          "id": "DIAGNOSTIC-REACHABLE-MUTUAL-RECURSION",
+          "context": "mutual-helper-recursion",
+          "scope": "Reachable two-helper cycle with the second declaration moved one line",
+          "input": "first calls second, then second calls first; repeat after inserting one line before second",
+          "expected": "A recursion diagnostic on each source and no executable artifact. Report actual location granularity.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM"],
+          "evidenceByKind": {
+            "SEM": ["tests/MutualHelperRecursion.lean", "tests/compact/MutualHelperRecursion.compact", "tests/compact/mutual-helper-recursion.mjs", "tests/mutual-helper-recursion-diagnostics.json"]
+          },
+          "result": "Compact reports first at line 3 and second at line 7 or 8. Noctium reports the export macro at line 17 or 18, plus a default :1:1 helper span. Its failed registration causes two follow-on diagnostics. No executable artifact was published."
         }
       ],
       "equivalence": "unverified"
