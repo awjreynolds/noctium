@@ -836,7 +836,7 @@
       "layer": "language",
       "surface": "Conditional expressions and branches",
       "noctiumStatus": "subset",
-      "notes": "Eager select evaluates both arms. Structured nested branches skip inactive effects and typed callbacks. Compact 0.36.1 and Noctium match same-type Boolean ternaries, a Uint<1>/Uint<8> conditional join, skipped inactive narrowing, and selection between same-layout Payload values with only the selected witness provider called. Both reject incompatible scalar branch types. Noctium's ordinary ite joins bounded scalars; its readable if selects an aggregate payload and runs one provider while retaining its guarded assertion. One ordinary UInt join relation has a fresh K7 proof, verified against official parameters and rejected after changing the communications commitment. Other aggregate shape joins, broader conditional typing and full control-flow equivalence remain open. One scalar guarded workload has finalized on Ledger 9. The matched mixed-sequence case checks one provider per selected arm and returns the inferred UInt8/UInt16 tuple on both paths. Different arity and incomparable field bounds reject.",
+      "notes": "Eager select evaluates both arms. Structured nested branches skip inactive effects and typed callbacks. Compact 0.36.1 and Noctium match same-type Boolean ternaries, a Uint<1>/Uint<8> conditional join, skipped inactive narrowing, and selection between same-layout Payload values with only the selected witness provider called. Both reject incompatible scalar branch types. Noctium's ordinary ite joins bounded scalars; its readable if selects an aggregate payload and runs one provider while retaining its guarded assertion. One ordinary UInt join relation has a fresh K7 proof, verified against official parameters and rejected after changing the communications commitment. Other aggregate shape joins, broader conditional typing and full control-flow equivalence remain open. One scalar guarded workload has finalized on Ledger 9. The matched mixed-sequence case checks one provider per selected arm and returns the inferred UInt8/UInt16 tuple on both paths. Different arity and incomparable field bounds reject. A selected conditional now constructs distinct nested checked record values, returns 7 or 9 through the inner field, and calls only the chosen witness while the inactive assertion is false. The native relation rejects changes to the selected public condition or result.",
       "source": [
         "reference"
       ],
@@ -858,7 +858,11 @@
         "tests/compact/lazy-conditional.mjs",
         "runtime/tests/readable_lazy_conditional.rs",
         "runtime/tests/native_boolean_gates.rs",
-        "docs/development/structured-control.md"
+        "docs/development/structured-control.md",
+        "tests/SelectedRecordAssertion.lean",
+        "tests/compact/SelectedRecordAssertion.compact",
+        "tests/compact/selected-record-assertion.mjs",
+        "runtime/tests/selected_record_assertion.rs"
       ],
       "equivalence": "unverified",
       "nativeBranchUpdate": {
@@ -912,7 +916,7 @@
       "layer": "language",
       "surface": "if, short-circuit logic, return, sequencing",
       "noctiumStatus": "subset",
-      "notes": "Ordinary typed and readable witness circuits support lazy andThen, orElse and ite. The ZKIR 3.2.1 cases skip inactive UInt narrowing and enforce its bound on the active path. Readable if statements scope bindings to each arm, guard provider requests and assertions, and keep the following witness at one unconditional call site. Compact 0.36.1 and the native checker agree on both selected paths and stopping before the continuation when an active assertion fails. Full control-flow conformance remains open.",
+      "notes": "Ordinary typed and readable witness circuits support lazy andThen, orElse and ite. The ZKIR 3.2.1 cases skip inactive UInt narrowing and enforce its bound on the active path. Readable if statements scope bindings to each arm, guard provider requests and assertions, and keep the following witness at one unconditional call site. Compact 0.36.1 and the native checker agree on both selected paths and stopping before the continuation when an active assertion fails. Full control-flow conformance remains open. The matched nested-record branch asserts before its witness effect. Each selected false assertion stops without a provider call and reports its own message; the opposite false assertion is skipped.",
       "source": [
         "reference"
       ],
@@ -930,7 +934,11 @@
         "tests/compact/LazyConditional.compact",
         "tests/compact/lazy-conditional.mjs",
         "runtime/tests/native_boolean_gates.rs",
-        "docs/development/boolean-gates.md"
+        "docs/development/boolean-gates.md",
+        "tests/SelectedRecordAssertion.lean",
+        "tests/compact/SelectedRecordAssertion.compact",
+        "tests/compact/selected-record-assertion.mjs",
+        "runtime/tests/selected_record_assertion.rs"
       ],
       "equivalence": "unverified",
       "nativeBranchUpdate": {
@@ -1400,7 +1408,7 @@
       "layer": "language",
       "surface": "Assertions",
       "noctiumStatus": "subset",
-      "notes": "Readable assertUnit(condition[, message]) is a Unit-valued expression and works in let initializers inside guarded branches. Native execution and Compact 0.36.1 agree that a false assertion in an inactive branch succeeds, while the same selected false assertion rejects; successful Unit aliases add no private inputs or returned fields. Optional static messages reach the local portable witness caller and distinguish selected assertion sites. The native relation keeps its unchanged assertion constraints and rejects a false relation independently. The pinned Compact and Noctium cases also agree for both arms of a Unit-valued conditional and for an assertion passed to a Unit helper. The portable session preserves the selected failure message. The native checker rejects a changed active input, and the helper contributes no private or call argument fields. A two-level tuple with an outer and inner Unit assertion projects the same scalar in Compact and portable witness control. Both identify the failing assertion and report the outer assertion first when both predicates are false. The fresh native checker accepts the matching transcript and rejects a changed bound public input. Other nested aggregate expression placements remain open.",
+      "notes": "Readable assertUnit(condition[, message]) is a Unit-valued expression and works in let initializers inside guarded branches. Native execution and Compact 0.36.1 agree that a false assertion in an inactive branch succeeds, while the same selected false assertion rejects; successful Unit aliases add no private inputs or returned fields. Optional static messages reach the local portable witness caller and distinguish selected assertion sites. The native relation keeps its unchanged assertion constraints and rejects a false relation independently. The pinned Compact and Noctium cases also agree for both arms of a Unit-valued conditional and for an assertion passed to a Unit helper. The portable session preserves the selected failure message. The native checker rejects a changed active input, and the helper contributes no private or call argument fields. A two-level tuple with an outer and inner Unit assertion projects the same scalar in Compact and portable witness control. Both identify the failing assertion and report the outer assertion first when both predicates are false. The fresh native checker accepts the matching transcript and rejects a changed bound public input. Other nested aggregate expression placements remain open. A Unit assertion in each selected nested-record arm contributes no record or return field. Compact and Noctium agree on both arm-specific failures, and the native checker rejects a changed selected condition or scalar result.",
       "source": [
         "reference",
         "release0360"
@@ -1415,7 +1423,11 @@
         "tests/NamedProofUnit.lean",
         "tests/compact/NamedProofUnit.compact",
         "tests/compact/named-proof-unit.mjs",
-        "runtime/tests/named_proof_unit.rs"
+        "runtime/tests/named_proof_unit.rs",
+        "tests/SelectedRecordAssertion.lean",
+        "tests/compact/SelectedRecordAssertion.compact",
+        "tests/compact/selected-record-assertion.mjs",
+        "runtime/tests/selected_record_assertion.rs"
       ],
       "equivalence": "unverified"
     },
