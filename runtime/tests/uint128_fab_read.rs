@@ -128,7 +128,7 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
     let inactive = prepare(
         &plan,
         &BTreeMap::from([
-            ("amount".into(), json!("7")),
+            ("amount".into(), json!("0")),
             ("enabled".into(), json!(false)),
         ]),
         &explicit,
@@ -144,6 +144,39 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
         ])
     );
     assert_cells(&inactive.after.state, u128::MAX, Fr::from(9u64));
+
+    let overflow = prepare(
+        &plan,
+        &BTreeMap::from([
+            ("amount".into(), json!("340282366920938463463374607431768211456")),
+            ("enabled".into(), json!(true)),
+        ]),
+        &explicit,
+        &INITIAL_PARAMETERS,
+        address,
+    );
+    assert!(overflow.is_err(), "2^128 must reject before a state change");
+    assert_cells(&explicit, u128::MAX, Fr::from(9u64));
+
+    let enabled_zero = prepare(
+        &plan,
+        &BTreeMap::from([
+            ("amount".into(), json!("0")),
+            ("enabled".into(), json!(true)),
+        ]),
+        &inactive.after.state,
+        &INITIAL_PARAMETERS,
+        address,
+    )?;
+    check(&enabled_zero, &circuit)?;
+    assert_eq!(
+        enabled_zero.returns_json(),
+        BTreeMap::from([
+            ("previousAmount".into(), json!(u128::MAX.to_string())),
+            ("currentAmount".into(), json!("0")),
+        ])
+    );
+    assert_cells(&enabled_zero.after.state, 0, Fr::from(9u64));
 
     let mut forged = plan.clone();
     let push = forged

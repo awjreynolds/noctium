@@ -1,0 +1,18 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger totalSupply: Uint<128>;
+export ledger ordinary: Uint<128>;
+
+constructor() {
+  totalSupply = 0;
+}
+
+export circuit update(amount: Uint<128>, enabled: Boolean): [Uint<128>, Uint<128>] {
+  const previous = totalSupply;
+  if (disclose(enabled)) {
+    totalSupply = disclose(amount);
+    return [previous, totalSupply];
+  }
+  return [previous, 0];
+}

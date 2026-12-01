@@ -242,11 +242,17 @@ writes and transcript reads use the same alignment. Ordinary UInt128 cells
 keep their field encoding. Default builds retain all range checks.
 
 The native fixture reads and writes zero and the UInt128 maximum in both
-directions. An inactive write preserves state and its guarded read returns
-zero. Plan admission rejects a field-aligned typed push to the cell.
+directions. An inactive zero write preserves maximum state and its guarded read
+returns zero. Plan admission rejects a field-aligned typed push to the cell.
 The pinned ledger parser rejects 2^128 for the 16-byte atom.
 The VM rejects a field-aligned cell even when it carries the same number.
-[Lean fixture](../../tests/ByteAlignedUInt128Cell.lean) · [Native fixture](../../runtime/tests/uint128_fab_read.rs)
+The paired Compact 0.36.1 fixture confirms constructor zero, a maximum write,
+disabled and enabled zero writes, typed two-UInt128 returns, unchanged sibling
+state, and rejection of 2^128 before the retained maximum changes. Compact
+stores both `Uint<128>` Cells as 16-byte atoms. The native fixture explicitly
+aligns only `totalSupply` to bytes; its `ordinary` sibling uses field storage.
+This storage difference does not change the checked logical values.
+[Lean fixture](../../tests/ByteAlignedUInt128Cell.lean) · [Native fixture](../../runtime/tests/uint128_fab_read.rs) · [Compact fixture](../../tests/compact/ByteAlignedUInt128Cell.compact) · [Compact replay](../../tests/compact/byte-aligned-uint128-cell.mjs)
 
 The opt-in `--ledger-read-bound Contract.entrypoint` build accepts an
 unguarded read from a byte-aligned UInt128 cell or a fixed-byte record Map on
