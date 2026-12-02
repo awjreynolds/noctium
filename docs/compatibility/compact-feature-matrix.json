@@ -4464,7 +4464,7 @@
       "layer": "language-ledger",
       "surface": "Map.size",
       "noctiumStatus": "subset",
-      "notes": "The source size statement and native Map or Set size operation bind UInt64. Inactive queries bind zero. The existing checker fixture exercises the shared operation on Sets. Root record-key Maps with scalar or record values match the pinned Compact size observations. Development ledger calls finalized growth from zero to two, inactive preservation, and reset. The native C ABI reads the size of root and Map-nested Maps from pinned snapshots. The paired root Map case counts two Native vector keys after overwrite and one after removal. The paired nested Bool/UInt16 record-key Map returns 0 or 2 for enabled reads and 0 for inactive reads. Both profiles reject an active missing owner, and the native relation rejects a substituted bound count.",
+      "notes": "The source size statement and native Map or Set size operation bind UInt64. Inactive queries bind zero. The existing checker fixture exercises the shared operation on Sets. Root record-key Maps with scalar or record values match the pinned Compact size observations. Development ledger calls finalized growth from zero to two, inactive preservation, and reset. The native C ABI reads the size of root and Map-nested Maps from pinned snapshots. The paired root Map case counts two Native vector keys after overwrite and one after removal. The paired nested Bool/UInt16 record-key Map returns 0 or 2 for enabled reads and 0 for inactive reads. Both profiles reject an active missing owner, and the native relation rejects a substituted bound count. The selected-profile C snapshot ABI follows two Bytes32 parents to count a fixed-byte record Map. Pinned Compact and native snapshots count group A as 2, 2 and 1 through store, overwrite and remove while group B stays at 1. Root and owner counts stay at 1 and 2. Missing inner or outer parents and a changed trusted snapshot digest reject with zero result token; reads preserve selected and sibling state bytes.",
       "source": [
         "adt"
       ],
@@ -4483,6 +4483,11 @@
         "tests/compact/vector-map-keys.mjs",
         "runtime/tests/vector_map_keys.rs",
         "runtime/tests/collection_reads.rs",
+        "tests/NestedTwoParentRecordKeyValues.lean",
+        "tests/compact/NestedTwoParentRecordKeyValues.compact",
+        "tests/compact/nested-two-parent-record-key-values.mjs",
+        "runtime/tests/nested_two_parent_record_map_size_abi.rs",
+        "docs/development/nested-two-parent-record-map-size-abi-receipt.json",
         "tests/compact/native-collection-pages.mjs",
         "docs/development/native-client-abi.md",
         "docs/development/record-map-collections-localnet-receipt.json",

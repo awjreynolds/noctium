@@ -62,6 +62,15 @@ try {
     return [result, context.callContext.currentQueryContext.state];
   };
   const recordKey = id => ({ tag, id });
+  const counts = state => {
+    const profiles = ledger(state).profiles;
+    const groups = profiles.lookup(owner);
+    return {
+      root: Number(profiles.size()), owner: Number(groups.size()),
+      groupA: Number(groups.lookup(groupA).size()),
+      groupB: Number(groups.lookup(groupB).size()),
+    };
+  };
   const jsonBytes = value => ({ kind: 'bytes', values: Array.from(value) });
   const jsonProfile = profile => ({
     label: jsonBytes(profile.label),
@@ -91,6 +100,8 @@ try {
   );
   const initialOtherOwner = await lookup(state, groupB, firstId);
   assert.deepEqual(initialOtherOwner, jsonProfile(otherGroupProfile));
+  const initialCounts = counts(state);
+  assert.deepEqual(initialCounts, { root: 1, owner: 2, groupA: 2, groupB: 1 });
 
   const malformedId = firstId.slice(0, 32);
   await assert.rejects(() => invoke(
@@ -107,6 +118,8 @@ try {
   );
   const overwritten = await lookup(state, groupA, firstId);
   assert.deepEqual(overwritten, jsonProfile(replacementProfile));
+  const overwrittenCounts = counts(state);
+  assert.deepEqual(overwrittenCounts, initialCounts);
 
   [, state] = await invoke(state, 'remove', owner, groupA, tag, firstId);
   await assert.rejects(() => invoke(state, 'lookup', owner, groupA, tag, firstId));
@@ -114,6 +127,8 @@ try {
   const survivingOtherOwner = await lookup(state, groupB, firstId);
   assert.deepEqual(survivingSibling, jsonProfile(siblingProfile));
   assert.deepEqual(survivingOtherOwner, jsonProfile(otherGroupProfile));
+  const removedCounts = counts(state);
+  assert.deepEqual(removedCounts, { root: 1, owner: 2, groupA: 1, groupB: 1 });
 
   const profileLedger = ledger(state).profiles;
   const ownerGroups = profileLedger.lookup(owner);
@@ -141,6 +156,7 @@ try {
       survivingSibling,
       survivingOtherOwner,
     },
+    counts: { initial: initialCounts, overwritten: overwrittenCounts, removed: removedCounts },
     ownerBucketsAfterRemoval: Number(profileLedger.size()),
     groupBucketsAfterRemoval: Number(ownerGroups.size()),
     entriesPerParentAfterRemoval: [Number(groupAProfiles.size()), Number(groupBProfiles.size())],
