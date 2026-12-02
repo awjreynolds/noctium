@@ -1,0 +1,10 @@
+pragma language_version >= 0.28;
+
+export circuit emptyLoopReturn(value: Field): Field {
+  for (const i of 2..2) {
+    if (value == (7 as Field)) {
+      assert(i == (0 as Field), "empty body must not run");
+    }
+  }
+  return value;
+}
