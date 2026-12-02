@@ -1,0 +1,10 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit compare(value: Uint<248>, zero: Uint<0..1>): Uint<0..1> {
+  return value * zero;
+}
+
+export circuit widen(value: Uint<248>, factor: Uint<2>): Field {
+  return (value as Field) * (factor as Field);
+}
