@@ -1,0 +1,14 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit inspect(color: Bytes<32>, enabled: Boolean, expected: Uint<128>):
+    [Uint<128>, Uint<128>] {
+  const token = left<Bytes<32>, Bytes<32>>(disclose(color));
+  const starting = kernel.balance(token);
+  if (disclose(enabled)) {
+    receiveUnshielded(disclose(color), 7 as Uint<128>);
+  }
+  const afterReceive = kernel.balance(token);
+  assert(afterReceive == disclose(expected), "unexpected starting balance");
+  return [starting, afterReceive];
+}

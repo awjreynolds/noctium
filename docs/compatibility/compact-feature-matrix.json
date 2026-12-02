@@ -2946,7 +2946,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.balance",
       "noctiumStatus": "subset",
-      "notes": "Tagged UInt128 starting-balance read for either token namespace. A missing token reads zero. A prepared exact read of 17 rejects at the native query boundary after a separate mint changes the unshielded balance to 18. A fresh exact read of 18 finalized on Ledger 9.1.0.1. The seeded Compact and native checks distinguished both namespaces using identical color bytes.",
+      "notes": "Tagged UInt128 starting-balance read for either token namespace. A missing token reads zero. A prepared exact read of 17 rejects at the native query boundary after a separate mint changes the unshielded balance to 18. A fresh exact read of 18 finalized on Ledger 9.1.0.1. The seeded Compact and native checks distinguished both namespaces using identical color bytes. In a paired same-call read, optional receive and second read, both reads remain 17 with an initial 17, or zero with no starting token. Expecting 24 fails the selected relation while the original caller context remains free of input effects for retry.",
       "source": [
         "adt"
       ],
@@ -2964,6 +2964,11 @@
         "runtime/tests/native_token_balance_transition.rs",
         "runtime/src/localnet/balance_transition_test.rs",
         "docs/development/native-token-balance-transition-localnet-receipt.json",
+        "tests/BalanceReceiveSameCall.lean",
+        "tests/compact/BalanceReceiveSameCall.compact",
+        "tests/compact/balance-receive-same-call.mjs",
+        "runtime/tests/balance_receive_same_call.rs",
+        "tests/balance-receive-same-call-evidence.json",
         "tests/StrictBlockTimeCall.lean",
         "tests/compact/strict-block-time-call.mjs",
         "runtime/tests/native_strict_block_time_call.rs",
@@ -8783,7 +8788,7 @@
       "layer": "standard-library",
       "surface": "receiveUnshielded",
       "noctiumStatus": "subset",
-      "notes": "Lean receiveUnshielded fixes the unshielded tag on the existing input accumulation effect. The helper and primitive emit the same checked operations and ZKIR. Pinned Compact and the native query context agree on active and inactive calls. The underlying primitive has separate finalized settlement evidence. A composed two-call entrypoint matches the pinned Compact and native public ABI: same-color amounts 2 and 3 accumulate into one five-unit input, different colors remain separate, and disabling the second call leaves two units. Compact and the native context reject a first amount of 2^64 at the ledger u64 accumulation boundary; the UInt128 input boundary rejects 2^128. Changing the second public amount makes the native relation fail.",
+      "notes": "Lean receiveUnshielded fixes the unshielded tag on the existing input accumulation effect. The helper and primitive emit the same checked operations and ZKIR. Pinned Compact and the native query context agree on active and inactive calls. The underlying primitive has separate finalized settlement evidence. A composed two-call entrypoint matches the pinned Compact and native public ABI: same-color amounts 2 and 3 accumulate into one five-unit input, different colors remain separate, and disabling the second call leaves two units. Compact and the native context reject a first amount of 2^64 at the ledger u64 accumulation boundary; the UInt128 input boundary rejects 2^128. Changing the second public amount makes the native relation fail. A paired balance and receive call keeps both balance reads at the initial value, with one tagged seven-unit input only when active. Rejected expected output 24 leaves the original caller context free of input effects and reusable.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -8803,7 +8808,12 @@
         "tests/ComposedReceiveUnshielded.lean",
         "tests/compact/ComposedReceiveUnshielded.compact",
         "tests/compact/composed-receive-unshielded.mjs",
-        "runtime/tests/composed_receive_unshielded.rs"
+        "runtime/tests/composed_receive_unshielded.rs",
+        "tests/BalanceReceiveSameCall.lean",
+        "tests/compact/BalanceReceiveSameCall.compact",
+        "tests/compact/balance-receive-same-call.mjs",
+        "runtime/tests/balance_receive_same_call.rs",
+        "tests/balance-receive-same-call-evidence.json"
       ],
       "equivalence": "unverified"
     },
