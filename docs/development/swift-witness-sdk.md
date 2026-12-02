@@ -215,6 +215,27 @@ bash sdk/swift/package.sh "$scratch/package" aarch64-apple-darwin
 swift test --package-path "$scratch/package" --filter LedgerSnapshotTests
 ```
 
+### Read a selected Counter
+
+`LedgerSnapshot.counter` calls the native snapshot getter with a request
+containing the Counter name and typed enclosing Map keys. It validates ABI v1
+and returns the complete UInt64 value as a decimal string. The wrapper copies
+the native JSON and frees its result token. For `epochs[Bytes32(04)][Bytes32(07)]`,
+the packaged macOS test reads `1`, `0` and `0` from the checked bump, reduce and
+reset snapshots. It rejects a changed trusted state digest and the valid-width
+missing second parent `Bytes32(09)` with native status 1.
+
+```swift
+let value = try LedgerSnapshot.counter(
+    request: counterRequest, plan: impactPlan, snapshot: taggedSnapshot
+).value
+```
+
+The focused test consumes the source-emitted snapshots and the pinned Compact
+0.36.1 oracle. Run `swift test --package-path <packaged-sdk> --filter
+CounterSnapshotTests` after `sdk/swift/package.sh` builds the macOS ARM64
+package. [Commands and artifact hashes](swift-counter-snapshot-receipt.json)
+
 ### Read a Field/Bool Map
 
 Use `fieldBoolMapPage` for a request that targets a
