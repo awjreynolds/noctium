@@ -53,9 +53,10 @@
     "officialK8SrsSha256": "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933"
   },
   "commands": [
-    "node tests/compact/zero-only-uint-multiply.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
     "lake env lean tests/ZeroOnlyUintMultiply.lean",
-    "lake exe noctium compile tests/ZeroOnlyUintMultiplyInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
+    "lake exe noctium compile tests/ZeroOnlyUintMultiply.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
+    "node tests/compact/zero-only-uint-multiply.mjs <compactc-0.36.1> <compact-runtime-0.21.0> > <fresh-directory>/compact.json",
+    "lake exe noctium compile tests/ZeroOnlyUintMultiplyInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-invalid-directory>",
     "cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test zero_only_uint_multiply --no-run",
     "NOCTIUM_ZERO_ONLY_UINT_MULTIPLY_DIR=<fresh-directory> <reported-test-executable> --ignored --exact zero_only_product_retains_exact_bound_in_native_relation"
   ]
