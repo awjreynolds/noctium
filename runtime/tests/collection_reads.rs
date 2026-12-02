@@ -2231,6 +2231,7 @@ fn source_emitted_fixed_byte_record_set_pages_match_compact() -> anyhow::Result<
     assert_eq!(execution.returns_json()["siblingCount"], "1");
     let state = execution.after.state;
     let snapshot = Snapshot::from_plan_bytes(plan_bytes.clone(), state.clone());
+    let original_state = snapshot.state.clone();
 
     let selected_path = vec![bytes32_key(1)];
     let sibling_path = vec![bytes32_key(2)];
@@ -2305,6 +2306,10 @@ fn source_emitted_fixed_byte_record_set_pages_match_compact() -> anyhow::Result<
     let StateValue::Map(members) = &*selected else {
         anyhow::bail!("expected selected Set-backed map");
     };
+    assert!(matches!(
+        members.get(&late_key).as_deref(),
+        Some(StateValue::Null)
+    ));
     let malformed_members = members.clone().insert(
         late_key,
         StateValue::Cell(Sp::new(field_value(Fr::from(1u64)))),
@@ -2329,6 +2334,7 @@ fn source_emitted_fixed_byte_record_set_pages_match_compact() -> anyhow::Result<
         ),
         INVALID_ARGUMENT
     );
+    assert_eq!(snapshot.state, original_state);
     Ok(())
 }
 
