@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "issue": 1899,
+  "qualification": "Same-shape tuple equality uses whole-operand pointwise subtyping",
+  "compilerBaseRevision": "15098d9a5e7a78226bda872143c8189483d22d81",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "authoring": "35e0fa76737f18fa32f4d5198b97fa3ab5048c3e37ef6789c12f2c50e98de856",
+    "lean": "e27e6fd05e711e3dadf66498d2b935f4ac76507b348e986ac4807cffcd119e5a",
+    "compact": "4fecc48eeb4a183050858d3bc8f585887078aa8ae8957a66cb996a85690cf13e",
+    "compactRunner": "c797bab292f1742e8fabc21272efc59ddadfaa6a6ff8e9196938882e643c6b0a",
+    "nativeTest": "305f3860b2f011bebe610ff927a56733688aec711e2799379c907d33cfa6106e",
+    "profile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "artifactSha256": {
+    "narrowFirstPlan": "54b207b5b8e769d47bc56fba7bb1f6f18da7e4fe5147db9cf31bf0de1563f123",
+    "narrowFirstRelation": "60ca5a992183aba498c7bbee8d65a80224f423b672cd078e84aabf713921e4b7",
+    "wideFirstPlan": "50500432a6da7d10813931d12edea17ee2f1fc091d52e6f405c4681334df4903",
+    "wideFirstRelation": "d2d3ce3e6595c9f9f467f7305463ba48eae26aa9075cfa4c53d53e3caae3fda9"
+  },
+  "sourceRejections": [
+    "[Uint8,Uint16] == [Uint16,Uint8]",
+    "[Uint16,Uint8] == [Uint8,Uint16]"
+  ],
+  "compatibleResults": {
+    "narrowFirst": {"equalAt7And255": true, "unequalAt7And256": false},
+    "wideFirst": {"equalAt7And255": true, "unequalAt7And256": false}
+  },
+  "nativeRejection": "The original relation rejects an altered bound Boolean in both orders and at both tested values.",
+  "commandEnvironment": {
+    "shell": "Run the checks in order in one Bash shell from the repository root.",
+    "COMPACTC_0361": "Absolute path to the pinned Compact 0.36.1 executable at 7fa3a117c",
+    "COMPACT_RUNTIME_0210": "Absolute path to the pinned Compact Runtime 0.21.0 package directory",
+    "LAKE_CACHE_DIR": "Inherit the host Lake cache settings when configured",
+    "CARGO_HOME": "Inherit the host Cargo cache when configured",
+    "CARGO_TARGET_DIR": "Inherit the host Cargo target cache when configured"
+  },
+  "checks": [
+    "set -eu",
+    "# Exact replay on the observed workstation; substitute verified tool paths on another host.",
+    "MAIN_CHECKOUT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
+    "COMPACTC_0361=$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "COMPACT_RUNTIME_0210=$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
+    "RUST_BIN=$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+    "export PATH=$RUST_BIN:$PATH CARGO_HOME=$MAIN_CHECKOUT/build/toolchains/cargo CARGO_TARGET_DIR=$MAIN_CHECKOUT/runtime/target",
+    "export LAKE_CACHE_DIR=$MAIN_CHECKOUT/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1899-crossed-tuple-uint-equality.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build noctium Noctium:shared",
+    "lake env lean tests/CrossedTupleUIntEquality.lean",
+    "lake env lean tests/StructuralEqualityWidening.lean",
+    "lake env lean tests/VectorTupleEquality.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/CrossedTupleUIntEquality.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "node tests/compact/crossed-tuple-uint-equality.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "node tests/compact/vector-tuple-equality.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "NOCTIUM_CROSSED_TUPLE_UINT_DIR=\"$scratch/native\" cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test crossed_tuple_uint_equality -- --ignored --exact compatible_tuple_orders_match_native_relation",
+    "python3 scripts/check-compact-capability-register.py",
+    "python3 scripts/check-branding.py"
+  ],
+  "observedHostReplay": {
+    "scope": "Apple ARM64 replay setup. The primary checks include this setup and run with the pinned direct Cargo binary.",
+    "commandEnvironment": {
+      "MAIN_CHECKOUT": "Parent of the absolute Git common directory",
+      "COMPACTC_0361": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+      "COMPACT_RUNTIME_0210": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
+      "RUST_BIN": "$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+      "LAKE_CACHE_DIR": "$MAIN_CHECKOUT/.lake/artifact-cache",
+      "CARGO_HOME": "$MAIN_CHECKOUT/build/toolchains/cargo",
+      "CARGO_TARGET_DIR": "$MAIN_CHECKOUT/runtime/target"
+    },
+    "setup": [
+      "MAIN_CHECKOUT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
+      "COMPACTC_0361=$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+      "COMPACT_RUNTIME_0210=$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
+      "RUST_BIN=$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+      "export PATH=$RUST_BIN:$PATH CARGO_HOME=$MAIN_CHECKOUT/build/toolchains/cargo CARGO_TARGET_DIR=$MAIN_CHECKOUT/runtime/target",
+      "export LAKE_CACHE_DIR=$MAIN_CHECKOUT/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true"
+    ],
+    "nativeCheck": "NOCTIUM_CROSSED_TUPLE_UINT_DIR=\"$scratch/native\" cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test crossed_tuple_uint_equality -- --ignored --exact compatible_tuple_orders_match_native_relation"
+  }
+}
