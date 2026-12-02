@@ -27,11 +27,15 @@
     "resetSelectedPlan": "3609cd185ef34bc65ea6f021b8f4e2ef79ca12787faea3fb0c465284d42cac1f",
     "resetSelectedZkir": "5285fb975e230743335967b6922c41c4435e0488d92e8d6645d33945692d770c"
   },
+  "reproduction": "From the repository root, run the command entries in checks in order in the same shell. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to the absolute paths to the pinned compiler executable and runtime package directory.",
   "checks": {
-    "compactRunner": "node tests/compact/nested-record-set-reset.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "setup": "set -eu\nmkdir -p build/experiments\nscratch=$(mktemp -d \"$PWD/build/experiments/1860-native.XXXXXX\")",
+    "leanBuild": "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lean": "lake env lean tests/NestedRecordSetReset.lean",
-    "selectedProfileEmission": "lake env lean --run NoctiumMain.lean compile tests/NestedRecordSetReset.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1860-native",
-    "nativeChecker": "cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test nested_record_set_reset -- --ignored",
+    "selectedProfileEmission": "lake env lean --run NoctiumMain.lean compile tests/NestedRecordSetReset.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "compactRunner": "node tests/compact/nested-record-set-reset.mjs \"${COMPACTC_0361:?Set COMPACTC_0361 to the pinned Compact executable}\" \"${COMPACT_RUNTIME_0210:?Set COMPACT_RUNTIME_0210 to the pinned Compact Runtime package directory}\" > \"$scratch/native/compact.json\"",
+    "nativeChecker": "NOCTIUM_NESTED_RECORD_SET_RESET_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test nested_record_set_reset selected_record_set_reset_preserves_sibling_and_binds_count -- --ignored --exact",
+    "register": "python3 scripts/check-compact-capability-register.py",
     "disabledResetPreservesOwnersAndCounts": true,
     "activeResetClearsSelectedOnly": true,
     "selectedOwnerRemainsInitialized": true,
