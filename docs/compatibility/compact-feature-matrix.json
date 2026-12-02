@@ -3422,7 +3422,7 @@
       "layer": "language-ledger",
       "surface": "Set.insert",
       "noctiumStatus": "subset",
-      "notes": "Ordered insertion into root or map-nested Sets. Compact and funded Ledger 9.1.0.1 agree on inserting a Bytes32 member and leaving exact state unchanged after a duplicate. The native query-context test stores each flat Bool and UInt16 record as one root Set key. The native checker also covers Curve25519Point members. The pinned Compact and native tests keep a duplicate Bool/UInt16 key at one member in a Bytes32-keyed nested Set. The paired root Set case inserts Native vector keys, preserves their field order, and leaves a duplicate at one member. A nested Set beneath a Bytes32 Map accepts checked record keys with a Bytes1 tag and Bytes33 identifier. The funded 3.2.1 call kept two keys with the same prefix and different final bytes. A root Set with the same Bytes1 and Bytes33 layout stores both distinct keys in the pinned Compact and native ZKIR 3.2.1 fixtures. The checked root record insert and removal sequence finalized on Ledger 9.1.0.1. In the paired fixed-byte case, Compact checks initial insertion, duplicate idempotence, a distinct sibling and rejection of wrong parent/member widths for a Bytes1 Set under a Bytes0 Map key. Native replay compares initial, duplicate and distinct-member insertion with the pinned Compact sequence, including exact Bytes1 keys and membership after every step. Wrong-width parent and member inputs reject before effects. The paired root Bytes0 Set case stores the explicit empty member with a Null marker and keeps duplicate insertion at one member.",
+      "notes": "Ordered insertion into root or map-nested Sets. Compact and funded Ledger 9.1.0.1 agree on inserting a Bytes32 member and leaving exact state unchanged after a duplicate. The native query-context test stores each flat Bool and UInt16 record as one root Set key. The native checker also covers Curve25519Point members. The pinned Compact and native tests keep a duplicate Bool/UInt16 key at one member in a Bytes32-keyed nested Set. The paired root Set case inserts Native vector keys, preserves their field order, and leaves a duplicate at one member. A nested Set beneath a Bytes32 Map accepts checked record keys with a Bytes1 tag and Bytes33 identifier. The funded 3.2.1 call kept two keys with the same prefix and different final bytes. A root Set with the same Bytes1 and Bytes33 layout stores both distinct keys in the pinned Compact and native ZKIR 3.2.1 fixtures. The checked root record insert and removal sequence finalized on Ledger 9.1.0.1. In the paired fixed-byte case, Compact checks initial insertion, duplicate idempotence, a distinct sibling and rejection of wrong parent/member widths for a Bytes1 Set under a Bytes0 Map key. Native replay compares initial, duplicate and distinct-member insertion with the pinned Compact sequence, including exact Bytes1 keys and membership after every step. Wrong-width parent and member inputs reject before effects. The paired root Bytes0 Set case stores the explicit empty member with a Null marker and keeps duplicate insertion at one member. The guarded root Bytes0 Set case skips the explicit empty member for a false guard, inserts one Null-marked empty key for a true guard, and binds the guard and results in native ZKIR 3.2.1 replay against pinned Compact 0.36.1.",
       "source": [
         "adt"
       ],
@@ -3432,6 +3432,10 @@
         "LEDGER"
       ],
       "observedEvidence": [
+        "tests/GuardedZeroWidthSet.lean",
+        "tests/compact/GuardedZeroWidthSet.compact",
+        "tests/compact/guarded-zero-width-set.mjs",
+        "runtime/tests/guarded_zero_width_set.rs",
         "tests/ZeroWidthSet.lean",
         "tests/compact/ZeroWidthSet.compact",
         "tests/compact/zero-width-set.mjs",
