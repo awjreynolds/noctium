@@ -5295,7 +5295,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.checkRoot",
       "noctiumStatus": "subset",
-      "notes": "Root-level membership sees roots retained by earlier writes, including writes in the same call. Private expected roots require disclosure. After two finalized root-level appends and a funded history-only clear, bound read-only calls return true for the current root and false for the prior root without changing state. Flipped results fail the native relation and substituted receipts fail finality binding. A guarded standalone read of a selected nested Field tree matches retained older and current roots, then rejects the older root after history clear. Disabled and absent-path controls leave state bytes unchanged.",
+      "notes": "Root-level membership sees roots retained by earlier writes, including writes in the same call. Private expected roots require disclosure. After two finalized root-level appends and a funded history-only clear, bound read-only calls return true for the current root and false for the prior root without changing state. Flipped results fail the native relation and substituted receipts fail finality binding. A guarded standalone read of a selected nested Field tree matches retained older and current roots, then rejects the older root after history clear. Disabled and absent-path controls leave state bytes unchanged. At depth 32, a sparse write and replacement retain both pinned roots at the full cursor. Altered bound root and history membership fields fail the exact native relation.",
       "source": [
         "adt"
       ],
@@ -5314,7 +5314,12 @@
         "tests/compact/guarded-nested-history.mjs",
         "runtime/tests/guarded_nested_history.rs",
         "runtime/src/localnet/historic_merkle_clear_test.rs",
-        "docs/development/historic-merkle-clear-localnet-receipt.json"
+        "docs/development/historic-merkle-clear-localnet-receipt.json",
+        "tests/HistoricMerkleCapacity32.lean",
+        "tests/compact/HistoricMerkleCapacity32.compact",
+        "tests/compact/historic-merkle-capacity-32.mjs",
+        "runtime/tests/historic_merkle_capacity_32.rs",
+        "docs/development/historic-merkle-capacity-32-evidence.json"
       ],
       "equivalence": "unverified"
     },
@@ -5385,7 +5390,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.insertHashIndex",
       "noctiumStatus": "subset",
-      "notes": "Root-level prehashed indexed writes preserve the highest append cursor, record the new root and reject out-of-range indices. A nested Bool historic tree now matches Compact on sparse index 3, exact root, cursor 4 and retained history; active index 4 rejects without changing serialized state.",
+      "notes": "Root-level prehashed indexed writes preserve the highest append cursor, record the new root and reject out-of-range indices. A nested Bool historic tree now matches Compact on sparse index 3, exact root, cursor 4 and retained history; active index 4 rejects without changing serialized state. At depth 32, index 4294967295 sets firstFree to 4294967296. Replacing the same leaf preserves the full cursor and both pinned roots. Index 4294967296 rejects without changing state.",
       "source": [
         "adt"
       ],
@@ -5401,7 +5406,12 @@
         "tests/HistoricIndexedReset.lean",
         "tests/compact/HistoricIndexedReset.compact",
         "tests/compact/historic-indexed-reset.mjs",
-        "runtime/tests/historic_indexed_reset.rs"
+        "runtime/tests/historic_indexed_reset.rs",
+        "tests/HistoricMerkleCapacity32.lean",
+        "tests/compact/HistoricMerkleCapacity32.compact",
+        "tests/compact/historic-merkle-capacity-32.mjs",
+        "runtime/tests/historic_merkle_capacity_32.rs",
+        "docs/development/historic-merkle-capacity-32-evidence.json"
       ],
       "equivalence": "unverified"
     },
@@ -5476,7 +5486,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.isFull",
       "noctiumStatus": "subset",
-      "notes": "Root-level fullness follows the append cursor, including after sparse writes and replacement at capacity. A standalone fullness read on a depth-two Bytes4 historic tree now matches Compact at empty, intermediate and full cursors. Changing the native fullness output fails checking.",
+      "notes": "Root-level fullness follows the append cursor, including after sparse writes and replacement at capacity. A standalone fullness read on a depth-two Bytes4 historic tree now matches Compact at empty, intermediate and full cursors. Changing the native fullness output fails checking. At depth 32, isFull becomes true at index 4294967295 and stays true after replacement of that leaf.",
       "source": [
         "adt"
       ],
@@ -5492,7 +5502,12 @@
         "tests/HistoricBytesAppend.lean",
         "tests/compact/HistoricBytesAppend.compact",
         "tests/compact/historic-bytes-append.mjs",
-        "runtime/tests/historic_bytes_append.rs"
+        "runtime/tests/historic_bytes_append.rs",
+        "tests/HistoricMerkleCapacity32.lean",
+        "tests/compact/HistoricMerkleCapacity32.compact",
+        "tests/compact/historic-merkle-capacity-32.mjs",
+        "runtime/tests/historic_merkle_capacity_32.rs",
+        "docs/development/historic-merkle-capacity-32-evidence.json"
       ],
       "equivalence": "unverified"
     },
