@@ -248,7 +248,7 @@
       "layer": "language",
       "surface": "Uint<n> and Uint<0..n>",
       "noctiumStatus": "subset",
-      "notes": "Pinned compiler uses inclusive maxima internally. For ordinary Uint<0..m> and Uint<0..n>, addition returns exclusive bound m+n-1 and multiplication returns (m-1)*(n-1)+1. Subtraction retains the left maximum and asserts a nonnegative result. Focused Compact 0.36.1 and Noctium source comparisons cover arithmetic, inferred bounds, typed and literal zero, the 248-bit limit, and subtraction underflow. The transparent Compact alias is compared with the underlying Noctium type. Focused nominal alias comparisons cover arithmetic, casts and selected ledger reads and writes. Broader source contexts and complete native proof coverage remain open. The matched helper argument accepts exclusive bound 511 for a sum of two Uint8 operands, rejects bound 510, and returns 510 on both generated paths. The native result retains inclusive maximum 510. The paired Cell slice carries 255 + 255 through a checked return and ledger readback at inclusive maximum 510. Compact and Noctium both reject narrowing the Cell to maximum 509. The fresh native relation rejects changing the public write binding to 509. A separate visible Uint8-minus-Uint16 helper returns a Uint8 bounded by the left operand. Compact and Noctium return 255 for 255-0 and zero for 255-255, reject 255-256, and reject declaring the helper result maximum as 254. The fresh native checker rejects changing the bound output.",
+      "notes": "Pinned compiler uses inclusive maxima internally. For ordinary Uint<0..m> and Uint<0..n>, addition returns exclusive bound m+n-1 and multiplication returns (m-1)*(n-1)+1. Subtraction retains the left maximum and asserts a nonnegative result. Focused Compact 0.36.1 and Noctium source comparisons cover arithmetic, inferred bounds, typed and literal zero, the 248-bit limit, and subtraction underflow. The transparent Compact alias is compared with the underlying Noctium type. Focused nominal alias comparisons cover arithmetic, casts and selected ledger reads and writes. Broader source contexts and complete native proof coverage remain open. The matched helper argument accepts exclusive bound 511 for a sum of two Uint8 operands, rejects bound 510, and returns 510 on both generated paths. The native result retains inclusive maximum 510. The paired Cell slice carries 255 + 255 through a checked return and ledger readback at inclusive maximum 510. Compact and Noctium both reject narrowing the Cell to maximum 509. The fresh native relation rejects changing the public write binding to 509. A separate visible Uint8-minus-Uint16 helper returns a Uint8 bounded by the left operand. Compact and Noctium return 255 for 255-0 and zero for 255-255, reject 255-256, and reject declaring the helper result maximum as 254. The fresh native checker rejects changing the bound output. Uint248 times zero-only Uint<0..1> retains exact maximum zero at the zero and maximum inputs. The pinned compiler and Noctium reject Uint248 times Uint2 as oversized before artifacts, while explicit Field arithmetic accepts the widened product. The fresh selected native relation rejects a changed zero-only private input.",
       "source": [
         "reference",
         "uintNormalization",
@@ -262,7 +262,7 @@
         "SEM",
         "ZK"
       ],
-      "observedEvidence": ["tests/BoundedUintCell.lean", "tests/compact/BoundedUintCell.compact", "tests/compact/bounded-uint-cell.mjs", "runtime/tests/bounded_uint_cell.rs", "tests/BoundedUintHelper.lean", "runtime/tests/unsigned.rs", "docs/development/native-unsigned-scalars.md", "tests/BoundedScalars.lean", "tests/scalars/constraint-cases.json", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/BoundedUintDeclaredZeroTooNarrow.compact", "tests/compact/BoundedUintMaxAddBitRejected.compact", "tests/compact/bounded-uint-arithmetic.mjs", "tests/NominalUInt.lean", "tests/compact/nominal-uint.mjs", "tests/NominalRecordMaybe.lean", "tests/NominalUIntNestedRecords.lean", "runtime/tests/nominal_record_maybe.rs", "tests/AsymmetricUintSubtraction.lean", "tests/compact/AsymmetricUintSubtraction.compact", "tests/compact/asymmetric-uint-subtraction.mjs", "runtime/tests/asymmetric_uint_subtraction.rs"],
+      "observedEvidence": ["tests/BoundedUintCell.lean", "tests/compact/BoundedUintCell.compact", "tests/compact/bounded-uint-cell.mjs", "runtime/tests/bounded_uint_cell.rs", "tests/BoundedUintHelper.lean", "runtime/tests/unsigned.rs", "docs/development/native-unsigned-scalars.md", "tests/BoundedScalars.lean", "tests/scalars/constraint-cases.json", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/BoundedUintDeclaredZeroTooNarrow.compact", "tests/compact/BoundedUintMaxAddBitRejected.compact", "tests/compact/bounded-uint-arithmetic.mjs", "tests/NominalUInt.lean", "tests/compact/nominal-uint.mjs", "tests/NominalRecordMaybe.lean", "tests/NominalUIntNestedRecords.lean", "runtime/tests/nominal_record_maybe.rs", "tests/AsymmetricUintSubtraction.lean", "tests/compact/AsymmetricUintSubtraction.compact", "tests/compact/asymmetric-uint-subtraction.mjs", "runtime/tests/asymmetric_uint_subtraction.rs", "tests/ZeroOnlyUintMultiply.lean", "tests/ZeroOnlyUintMultiplyInvalid.lean", "tests/compact/ZeroOnlyUintMultiply.compact", "tests/compact/ZeroOnlyUintMultiplyInvalid.compact", "tests/compact/zero-only-uint-multiply.mjs", "runtime/tests/zero_only_uint_multiply.rs", "tests/zero-only-uint-multiply-evidence.json"],
       "equivalence": "unverified",
       "sourceDerivedRules": {
         "evidenceStatus": "partially-executed",
@@ -343,6 +343,21 @@
             "ZK": ["runtime/tests/maximum_uint_multiply_bit.rs", "docs/development/maximum-uint-multiply-bit-proof.md"]
           },
           "result": "Pinned Compact and Noctium return the maximum for bit one and zero for bit zero, and both reject bit two. Both native proofs verify with the official development parameters. Changing either committed result causes verification to reject the original proof."
+        },
+        {
+          "id": "UINT-MAX-MUL-ZERO-ONLY",
+          "context": "circuit-return",
+          "scope": "Uint248 multiplied by the zero-only Uint<0..1> operand, plus explicit Field widening of Uint248 times Uint2",
+          "input": "Values zero and 2^248-1 with zero-only factor zero; widened control uses maximum times three",
+          "expected": "Typed result maximum zero and exact value zero in both paths. Reject changed zero-only private input in the original native relation. Reject Uint248 times Uint2 at source before artifacts; accept explicit Field multiplication.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/ZeroOnlyUintMultiply.lean", "tests/ZeroOnlyUintMultiplyInvalid.lean", "tests/compact/ZeroOnlyUintMultiply.compact", "tests/compact/ZeroOnlyUintMultiplyInvalid.compact", "tests/compact/zero-only-uint-multiply.mjs", "tests/zero-only-uint-multiply-evidence.json"],
+            "ZK": ["runtime/tests/zero_only_uint_multiply.rs", "tests/zero-only-uint-multiply-evidence.json"]
+          },
+          "result": "Pinned Compact and selected Noctium return typed zero at both inputs with maximum zero. Both source frontends reject the oversized Uint product without artifacts and accept explicit Field widening. The fresh native relation rejects a changed zero-only private input and binds the widened Field result."
         },
         {
           "id": "UINT-MAX-ADD-ZERO",
