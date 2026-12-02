@@ -60,21 +60,27 @@
     "unexpected typed Native parent"
   ],
   "commandEnvironment": {
-    "COMPACTC_0361": "absolute path to the pinned Compact 0.36.1 executable",
-    "COMPACT_RUNTIME_0210": "absolute path to the Compact Runtime 0.21.0 package directory",
-    "CARGO_HOME": "inherit the caller's Cargo dependency cache, if configured",
-    "CARGO_TARGET_DIR": "inherit the caller's Cargo build cache, if configured",
-    "RUSTUP_HOME": "inherit the caller's rustup toolchain directory, if configured"
+    "MAIN_CHECKOUT": "Parent of the absolute Git common directory",
+    "COMPACTC_0361": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "COMPACT_RUNTIME_0210": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
+    "RUST_BIN": "$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+    "CARGO_HOME": "$MAIN_CHECKOUT/build/toolchains/cargo",
+    "CARGO_TARGET_DIR": "$MAIN_CHECKOUT/runtime/target"
   },
   "checks": [
     "set -eu",
+    "MAIN_CHECKOUT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
+    "COMPACTC_0361=$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "COMPACT_RUNTIME_0210=$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
+    "RUST_BIN=$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+    "export PATH=$RUST_BIN:$PATH CARGO_HOME=$MAIN_CHECKOUT/build/toolchains/cargo CARGO_TARGET_DIR=$MAIN_CHECKOUT/runtime/target",
     "mkdir -p build/experiments",
     "SCRATCH=$(mktemp -d \"$PWD/build/experiments/1888-merkle-cursor.XXXXXXXX\")",
     "trap 'rm -rf -- \"$SCRATCH\"' EXIT",
     "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/MerkleCapacity32.lean",
     "lake env lean --run NoctiumMain.lean compile tests/MerkleCapacity32.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$SCRATCH/native\"",
-    "NOCTIUM_MERKLE_CAPACITY_32_ARTIFACTS=\"$SCRATCH/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test merkle_capacity_32 -- --ignored",
+    "NOCTIUM_MERKLE_CAPACITY_32_ARTIFACTS=\"$SCRATCH/native\" cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test merkle_capacity_32 -- --ignored",
     "\"$COMPACTC_0361\" --skip-zk tests/compact/MerkleCapacity32.compact \"$SCRATCH/compact\"",
     "mkdir -p \"$SCRATCH/node_modules/@midnight-ntwrk\"",
     "ln -s \"$COMPACT_RUNTIME_0210\" \"$SCRATCH/node_modules/@midnight-ntwrk/compact-runtime\"",
