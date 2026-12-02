@@ -1,7 +1,7 @@
 {
   "issue": 1980,
   "profile": "midnight-ledger-9-zkir-3.2.1",
-  "workingDirectory": "build/worktrees/1980-zero-width-byte-concat relative to the canonical checkout",
+  "workingDirectory": "Run from the Noctium checkout root in one Bash shell. Supply the pinned Compact paths and set RUST_100_BIN to the Rust 1.100.0 bin directory. The commands inherit local Lake and Cargo cache settings.",
   "toolchain": {
     "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
     "compactRuntime": "0.21.0",
@@ -49,16 +49,27 @@
     "alteredNonzeroReturnRejectedByOriginalRelation": true
   },
   "commands": [
-    "test ! -e build/experiments/1980-compact.json && test ! -e build/experiments/1980-native-current && test ! -e build/experiments/1980-invalid",
-    "node tests/compact/native-bytes-concat.mjs ../../../build/experiments/1647-immediate-merge/compact-bin/compactc ../../../build/experiments/1647-immediate-merge/compact-runtime/package > build/experiments/1980-compact.json",
-    "LEAN_PATH=../../../.lake/build/lib/lean lean tests/NativeBytes.lean",
-    "LEAN_PATH=../../../.lake/build/lib/lean lean tests/NativeBytesConcatInvalid.lean",
-    "./.lake/build/bin/noctium compile tests/NativeBytes.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1980-native-current",
-    "cp build/experiments/1980-compact.json build/experiments/1980-native-current/compact.json",
-    "cmp build/experiments/1980-compact.json build/experiments/1980-native-current/compact.json",
-    "./.lake/build/bin/noctium compile tests/NativeBytesConcatInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1980-invalid",
-    "test ! -e build/experiments/1980-invalid",
-    "PATH=../../../build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH CARGO_HOME=../../../build/toolchains/cargo CARGO_TARGET_DIR=../../../runtime/target cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test native_bytes --no-run --offline",
-    "PATH=../../../build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH CARGO_HOME=../../../build/toolchains/cargo CARGO_TARGET_DIR=../../../runtime/target NOCTIUM_ZERO_WIDTH_CONCAT_DIR=$PWD/build/experiments/1980-native-current cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test native_bytes --offline -- --ignored --exact zero_width_concat_matches_compact_and_binds_nonempty_return"
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?Set COMPACTC_0361 to the absolute path to Compact 0.36.1 at 7fa3a117c}\"",
+    ": \"${COMPACT_RUNTIME_0210:?Set COMPACT_RUNTIME_0210 to the absolute path to the Compact Runtime 0.21.0 package directory}\"",
+    ": \"${RUST_100_BIN:?Set RUST_100_BIN to the absolute path to the Rust 1.100.0 bin directory}\"",
+    "export PATH=\"$RUST_100_BIN:$PATH\"",
+    "test \"$(\"$RUST_100_BIN/cargo\" --version | cut -d' ' -f2)\" = 1.100.0",
+    "test \"$(\"$RUST_100_BIN/rustc\" --version | cut -d' ' -f2)\" = 1.100.0",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1980-zero-width-byte-concat.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "node tests/compact/native-bytes-concat.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "lake env lean tests/NativeBytes.lean",
+    "if lake env lean tests/NativeBytesConcatInvalid.lean > \"$scratch/lean-rejected.log\" 2>&1; then exit 1; fi",
+    "grep -F 'tests/NativeBytesConcatInvalid.lean:17:35: error: Noctium expression type mismatch' \"$scratch/lean-rejected.log\"",
+    "lake env lean --run NoctiumMain.lean compile tests/NativeBytes.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "cp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
+    "cmp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
+    "if lake env lean --run NoctiumMain.lean compile tests/NativeBytesConcatInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/invalid\" > \"$scratch/compile-rejected.log\" 2>&1; then exit 1; fi",
+    "grep -F 'tests/NativeBytesConcatInvalid.lean:17:35: error: Noctium expression type mismatch' \"$scratch/compile-rejected.log\"",
+    "test ! -e \"$scratch/invalid\"",
+    "NOCTIUM_ZERO_WIDTH_CONCAT_DIR=\"$scratch/native\" RUSTC=\"$RUST_100_BIN/rustc\" \"$RUST_100_BIN/cargo\" test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test native_bytes -- --ignored --exact zero_width_concat_matches_compact_and_binds_nonempty_return"
   ]
 }
