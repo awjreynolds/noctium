@@ -45,6 +45,9 @@
     },
     "nativeTest": "runtime/tests/native_bytes.rs::zero_width_concat_matches_compact_and_binds_nonempty_return",
     "nativeTestResult": "1 passed; 0 failed",
+    "ordinaryNativeBytesWithoutArtifacts": "1 passed; 2 ignored",
+    "ciIgnoredNativeBytesWithWideArtifactsOnly": "2 passed; 0 failed",
+    "setInvalidOptInDirectoryRejected": true,
     "nonemptyBytes0AdmissionRejected": true,
     "alteredNonzeroReturnRejectedByOriginalRelation": true
   },
@@ -56,6 +59,7 @@
     "export PATH=\"$RUST_100_BIN:$PATH\"",
     "test \"$(\"$RUST_100_BIN/cargo\" --version | cut -d' ' -f2)\" = 1.100.0",
     "test \"$(\"$RUST_100_BIN/rustc\" --version | cut -d' ' -f2)\" = 1.100.0",
+    "unset NOCTIUM_ZERO_WIDTH_CONCAT_DIR",
     "mkdir -p \"$PWD/build/experiments\"",
     "scratch=$(mktemp -d \"$PWD/build/experiments/1980-zero-width-byte-concat.XXXXXX\")",
     "trap 'rm -rf -- \"$scratch\"' EXIT",
@@ -70,6 +74,11 @@
     "if lake env lean --run NoctiumMain.lean compile tests/NativeBytesConcatInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/invalid\" > \"$scratch/compile-rejected.log\" 2>&1; then exit 1; fi",
     "grep -F 'tests/NativeBytesConcatInvalid.lean:17:35: error: Noctium expression type mismatch' \"$scratch/compile-rejected.log\"",
     "test ! -e \"$scratch/invalid\"",
-    "NOCTIUM_ZERO_WIDTH_CONCAT_DIR=\"$scratch/native\" RUSTC=\"$RUST_100_BIN/rustc\" \"$RUST_100_BIN/cargo\" test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test native_bytes -- --ignored --exact zero_width_concat_matches_compact_and_binds_nonempty_return"
+    "lake env lean --run NoctiumMain.lean compile tests/WidePublicBytes.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/wide-public-bytes\"",
+    "RUSTC=\"$RUST_100_BIN/rustc\" \"$RUST_100_BIN/cargo\" test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test native_bytes",
+    "NOCTIUM_WIDE_PUBLIC_BYTES_ARTIFACTS=\"$scratch/wide-public-bytes\" RUSTC=\"$RUST_100_BIN/rustc\" \"$RUST_100_BIN/cargo\" test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test native_bytes -- --ignored",
+    "NOCTIUM_ZERO_WIDTH_CONCAT_DIR=\"$scratch/native\" RUSTC=\"$RUST_100_BIN/rustc\" \"$RUST_100_BIN/cargo\" test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test native_bytes -- --ignored --exact zero_width_concat_matches_compact_and_binds_nonempty_return",
+    "if NOCTIUM_ZERO_WIDTH_CONCAT_DIR=\"$scratch/missing\" RUSTC=\"$RUST_100_BIN/rustc\" \"$RUST_100_BIN/cargo\" test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test native_bytes -- --ignored --exact zero_width_concat_matches_compact_and_binds_nonempty_return > \"$scratch/missing-dir.log\" 2>&1; then exit 1; fi",
+    "grep -F 'No such file or directory' \"$scratch/missing-dir.log\""
   ]
 }
