@@ -1,0 +1,15 @@
+pragma language_version >= 0.28.0;
+
+export pure circuit vectorFirst(
+  left: Vector<2, Uint<8>>,
+  right: [Uint<8>, Uint<16>]
+): Boolean {
+  return left == right;
+}
+
+export pure circuit tupleFirst(
+  left: [Uint<8>, Uint<16>],
+  right: Vector<2, Uint<8>>
+): Boolean {
+  return left == right;
+}
