@@ -1,0 +1,89 @@
+{
+  "cases": [
+    {
+      "call": {
+        "blockHash": "38b9fefcd456727b48a101c5d0232b1df99dd9236f48a13ac90f51db66615f67",
+        "contractAddress": "3778b154d74ed7d2d768256b6d6743fedb8e55ea227ea6ebd108400f6005fc10",
+        "finalizedHash": "38b9fefcd456727b48a101c5d0232b1df99dd9236f48a13ac90f51db66615f67",
+        "height": 64643,
+        "stateSha256": "c687e91d6bb6e60e20aeb3268772db64f0a34fa2d053199ade4b9367b17f3a6d",
+        "transactionId": "ee30aabcf873c6dd638e532c444e490fcb9f341d35b2c1cfd39f62c07f10c178"
+      },
+      "changedMarkerRejectedBeforeSigning": true,
+      "changedReturnRejectedBeforeSigning": true,
+      "deployedVerifierMatchesBundle": true,
+      "deployment": {
+        "blockHash": "f162a6dfed1848d5bc68a5764d2382c2d0574174a863d3a081a1492b8c2f6eb9",
+        "contractAddress": "3778b154d74ed7d2d768256b6d6743fedb8e55ea227ea6ebd108400f6005fc10",
+        "finalizedHash": "f162a6dfed1848d5bc68a5764d2382c2d0574174a863d3a081a1492b8c2f6eb9",
+        "height": 64640,
+        "stateSha256": "d6299cb5b0565c213d9d52a9cab1aec21011df240282085567a4a3f1754a49e1",
+        "transactionId": "f591d1072793a13fd5341ecf56fd30a52dffd68edad429a603d0889c919d7798"
+      },
+      "firstEnabled": true,
+      "markerCount": 2,
+      "markerPositions": [
+        29,
+        41
+      ],
+      "name": "both-active",
+      "orderedWritesAndMarkers": [
+        false,
+        true,
+        false,
+        true,
+        false
+      ],
+      "return": "3",
+      "secondEnabled": true,
+      "strictNativeVerificationPassed": true
+    },
+    {
+      "call": {
+        "blockHash": "69b2b4140185c6d583dba6a11b9c7bf9f3469fe63a57bd44aee6f6638402c857",
+        "contractAddress": "e97ad036d5a96ae7c8c5ad94a340b8a40f41b7e33f8243631065681d5944cf03",
+        "finalizedHash": "69b2b4140185c6d583dba6a11b9c7bf9f3469fe63a57bd44aee6f6638402c857",
+        "height": 64649,
+        "stateSha256": "c687e91d6bb6e60e20aeb3268772db64f0a34fa2d053199ade4b9367b17f3a6d",
+        "transactionId": "cc68938a8cf5d8c6e27bac461963f6bc2c08fe4e60b2329c60b5807d5efea938"
+      },
+      "changedMarkerRejectedBeforeSigning": true,
+      "changedReturnRejectedBeforeSigning": true,
+      "deployedVerifierMatchesBundle": true,
+      "deployment": {
+        "blockHash": "23ad55706be10eefa5224a207b383f8cc601a668f2a57abce3387abe600b7889",
+        "contractAddress": "e97ad036d5a96ae7c8c5ad94a340b8a40f41b7e33f8243631065681d5944cf03",
+        "finalizedHash": "23ad55706be10eefa5224a207b383f8cc601a668f2a57abce3387abe600b7889",
+        "height": 64646,
+        "stateSha256": "d6299cb5b0565c213d9d52a9cab1aec21011df240282085567a4a3f1754a49e1",
+        "transactionId": "0da1b20c51dc2d8f836708751f04b89119bfe74ef96952480ef22264b9c94c86"
+      },
+      "firstEnabled": true,
+      "markerCount": 1,
+      "markerPositions": [
+        29
+      ],
+      "name": "second-disabled",
+      "orderedWritesAndMarkers": [
+        false,
+        true,
+        false,
+        false
+      ],
+      "return": "3",
+      "secondEnabled": false,
+      "strictNativeVerificationPassed": true
+    }
+  ],
+  "circuitSha256": "ac2ce4adbed995e87983d70ee026585538a6284d3e660b94f825c943192f4b7f",
+  "compilerRevision": "1402ee9226aa66e451eaf2ed05ca73f9e4a74e64",
+  "entrypoint": "GuardedTwoCheckpoints.apply",
+  "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "k": 7,
+  "manifestSha256": "434a3407fc3f9cfc635ad842de8a330109f98156e9038394587eaf3b650d9e30",
+  "planSha256": "d95ed9f29f1a2dc8ebba03e91cae9398108b19cb0c419de5b3467fe461c3035a",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "proofParametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+  "sourceSha256": "e0029ec01011616f8cf65a4b389effa1893fe965a05d7fdbe77265d07155068f",
+  "verifierKeySha256": "4b7890f6a827a598019e0982744fdf8faaf647bd6426cb5d913a3a87f048077b"
+}

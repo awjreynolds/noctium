@@ -1903,6 +1903,11 @@ mod tests {
     }
 
     #[cfg(feature = "zkir-321")]
+    mod guarded_two_checkpoints_funded {
+        include!("localnet/guarded_two_checkpoints_funded_test.rs");
+    }
+
+    #[cfg(feature = "zkir-321")]
     mod explicit_contract_collections {
         include!("localnet/explicit_contract_collections_test.rs");
     }
