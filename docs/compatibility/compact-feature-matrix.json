@@ -2471,7 +2471,7 @@
       "layer": "artifact",
       "surface": "Contract metadata, manifests and source provenance",
       "noctiumStatus": "subset",
-      "notes": "A two-entrypoint source fixture matches pinned Compact 0.36.1 exported names, argument arity and types, and result types. Fixed-byte and named composite constructor comparisons match Compact callable admission and ordered inspect results with fresh Noctium metadata, initial state and native return. The native bundle tests bind selected plans, circuits, source, profile and metadata through authenticated manifests; changing the constructor field or composite projection rejects at plan association and manifest verification. Broader exported interfaces, signed releases and proof-to-deployment correspondence remain open.",
+      "notes": "A two-entrypoint source fixture matches pinned Compact 0.36.1 exported names, argument arity and types, and result types. Fixed-byte and named composite constructor comparisons match Compact callable admission and ordered inspect results with fresh Noctium metadata, initial state and native return. The native bundle tests bind selected plans, circuits, source, profile and metadata through authenticated manifests; changing the constructor field or composite projection rejects at plan association and manifest verification. The paired Unit fixture exports Some and None as separate Bool tag sources with zero-width Unit payloads; the native return has Field 10 and tag values 1 and 0. A metadata-only tag source substitution rejects as plan_mismatch before bundle use. Broader exported interfaces, signed releases and proof-to-deployment correspondence remain open.",
       "source": [
         "reference"
       ],
@@ -2489,7 +2489,11 @@
         "docs/development/constructor-byte-bundle-receipt.json",
         "tests/compact/named-composite-constructor.mjs",
         "tests/fixtures/named-composite-constructor-bundle-reference.json",
-        "docs/development/named-constructor-bundle-receipt.json"
+        "docs/development/named-constructor-bundle-receipt.json",
+        "tests/unit-maybe-export-metadata-evidence.json",
+        "tests/ReadableUnitBindings.lean",
+        "tests/compact/ReadableUnitBindings.compact",
+        "runtime/tests/readable_unit_bindings.rs"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
@@ -2513,7 +2517,11 @@
           "tests/compact/NamedCompositeConstructor.compact",
           "tests/compact/named-composite-constructor.mjs",
           "tests/fixtures/named-composite-constructor-bundle-reference.json",
-          "docs/development/named-constructor-bundle-receipt.json"
+          "docs/development/named-constructor-bundle-receipt.json",
+          "tests/unit-maybe-export-metadata-evidence.json",
+          "tests/ReadableUnitBindings.lean",
+          "tests/compact/ReadableUnitBindings.compact",
+          "runtime/tests/readable_unit_bindings.rs"
         ],
         "fullEquivalence": "unverified"
       },
