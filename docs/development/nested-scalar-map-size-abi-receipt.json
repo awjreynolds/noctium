@@ -52,12 +52,23 @@
     "invalidStatus": 1,
     "invalidResultToken": 0
   },
+  "environment": {
+    "workingDirectory": "Repository root of the #1889 worktree",
+    "compactCompiler": "$REPO_ROOT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "compactRuntime": "$REPO_ROOT/build/token-mule/build/experiments/ready-compact-runtime/node_modules/@midnight-ntwrk/compact-runtime",
+    "rustBin": "$REPO_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+    "cargoHome": "$REPO_ROOT/build/toolchains/cargo",
+    "cargoTarget": "$REPO_ROOT/runtime/target",
+    "lakeCache": "$REPO_ROOT/.lake/artifact-cache"
+  },
   "commands": {
-    "compact": "compactc --skip-zk tests/compact/NestedMapSize.compact build/experiments/1889-map-size-abi/compact; node build/experiments/1889-map-size-abi/nested-map-size.mjs '0.36.1 (7fa3a117c 2026-11-11)' > build/experiments/1889-map-size-abi/compact.json",
+    "setup": "export REPO_ROOT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\"); export NOCTIUM_1889_DIR=$PWD/build/experiments/1889-map-size-abi-replay; export COMPACTC_0361=$REPO_ROOT/build/experiments/1647-immediate-merge/compact-bin/compactc; export COMPACT_RUNTIME_0210=$REPO_ROOT/build/token-mule/build/experiments/ready-compact-runtime/node_modules/@midnight-ntwrk/compact-runtime; export PATH=$REPO_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH; export CARGO_HOME=$REPO_ROOT/build/toolchains/cargo; export CARGO_TARGET_DIR=$REPO_ROOT/runtime/target; export LAKE_CACHE_DIR=$REPO_ROOT/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true; export NOCTIUM_NESTED_MAP_SIZE_DIR=$NOCTIUM_1889_DIR/native NOCTIUM_NESTED_MAP_SIZE_COMPACT=$NOCTIUM_1889_DIR/compact.json; mkdir -p $NOCTIUM_1889_DIR/node_modules/@midnight-ntwrk; cp tests/compact/nested-map-size.mjs $NOCTIUM_1889_DIR/nested-map-size.mjs; ln -sfn $COMPACT_RUNTIME_0210 $NOCTIUM_1889_DIR/node_modules/@midnight-ntwrk/compact-runtime",
+    "compact": "$COMPACTC_0361 --skip-zk tests/compact/NestedMapSize.compact $NOCTIUM_1889_DIR/compact; node $NOCTIUM_1889_DIR/nested-map-size.mjs \"$($COMPACTC_0361 --version)\" > $NOCTIUM_NESTED_MAP_SIZE_COMPACT",
+    "leanBuild": "lake build noctium Noctium:shared",
     "lean": "lake env lean tests/NestedMapSize.lean",
-    "emission": "lake env lean --run NoctiumMain.lean compile tests/NestedMapSize.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1889-map-size-abi/native",
-    "rustAbi": "NOCTIUM_NESTED_MAP_SIZE_DIR=$PWD/build/experiments/1889-map-size-abi/native NOCTIUM_NESTED_MAP_SIZE_COMPACT=$PWD/build/experiments/1889-map-size-abi/compact.json cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test nested_scalar_map_size_abi -- --ignored --nocapture",
-    "rustReplay": "NOCTIUM_NESTED_MAP_SIZE_DIR=$PWD/build/experiments/1889-map-size-abi/native NOCTIUM_NESTED_MAP_SIZE_COMPACT=$PWD/build/experiments/1889-map-size-abi/compact.json cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test structured_maps nested_map_size_matches_compact_and_preserves_sibling -- --ignored --exact"
+    "emission": "lake env lean --run NoctiumMain.lean compile tests/NestedMapSize.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output $NOCTIUM_NESTED_MAP_SIZE_DIR",
+    "rustAbi": "cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test nested_scalar_map_size_abi -- --ignored --nocapture",
+    "rustReplay": "cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test structured_maps nested_map_size_matches_compact_and_preserves_sibling -- --ignored --exact"
   },
   "focusedRustResults": "2 focused tests passed, 0 failed",
   "scope": "Selected-profile local C snapshot ABI. No funded submission."
