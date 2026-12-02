@@ -46,14 +46,18 @@
     "wrongChildTargetContext": "contract claim has no matching later call in this intent"
   },
   "environment": {
-    "PATH_PREFIX": "$REPO_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
-    "CARGO_HOME": "$REPO_ROOT/build/toolchains/cargo",
-    "CARGO_TARGET_DIR": "$REPO_ROOT/runtime/target"
+    "COMPACTC_0361": "absolute path to the pinned Compact compiler",
+    "COMPACT_RUNTIME_0210": "absolute path to the pinned Compact Runtime package directory",
+    "CARGO_HOME": "inherit the caller's Cargo dependency cache, if configured",
+    "CARGO_TARGET_DIR": "inherit the caller's Cargo build cache, if configured",
+    "RUSTUP_HOME": "inherit the caller's rustup toolchain directory, if configured"
   },
   "commands": {
-    "lean": "lake env lean --run NoctiumMain.lean compile tests/DistinctCallerSelf.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output $REPO_ROOT/build/experiments/1914-distinct-caller-self",
-    "compact": "node tests/compact/distinct-caller-self.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 > $REPO_ROOT/build/experiments/1914-distinct-caller-self/compact-oracle.json",
-    "native": "NOCTIUM_DISTINCT_CALLER_SELF_DIR=$REPO_ROOT/build/experiments/1914-distinct-caller-self cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test distinct_caller_self -- --ignored --nocapture"
+    "setup": "set -eu; mkdir -p build/experiments; SCRATCH=$(mktemp -d \"$PWD/build/experiments/1914-distinct-caller-self.XXXXXXXX\"); trap 'rm -rf -- \"$SCRATCH\"' EXIT",
+    "leanBuild": "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lean": "lake env lean --run NoctiumMain.lean compile tests/DistinctCallerSelf.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$SCRATCH\"",
+    "compact": "node tests/compact/distinct-caller-self.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$SCRATCH/compact-oracle.json\"",
+    "native": "NOCTIUM_DISTINCT_CALLER_SELF_DIR=\"$SCRATCH\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test distinct_caller_self -- --ignored --exact distinct_callee_self_and_immediate_caller_bind_checked_call --nocapture"
   },
   "results": {
     "compact": "one A to B claim, return [B,A]",
