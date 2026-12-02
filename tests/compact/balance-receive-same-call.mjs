@@ -65,11 +65,12 @@ try {
       inputEffects: inputs.map(([selected, amount]) => [selected.raw, amount.toString()]) });
   }
   const rejected = contextFor(17n);
-  await assert.rejects(() => contract.circuits.inspect(rejected, color, true, 24n));
+  await assert.rejects(() => contract.circuits.inspect(rejected, color, true, 24n),
+    /unexpected starting balance/);
   assert.deepEqual([...rejected.callContext.currentQueryContext.effects.unshieldedInputs], []);
   assert.deepEqual([...rejected.callContext.currentQueryContext.effects.unshieldedOutputs], []);
   assert.deepEqual([...rejected.callContext.currentQueryContext.effects.claimedUnshieldedSpends], []);
-  const retried = await contract.circuits.inspect(contextFor(17n), color, true, 17n);
+  const retried = await contract.circuits.inspect(rejected, color, true, 17n);
   assert.deepEqual(retried.result, [17n, 17n]);
   assert.deepEqual([...retried.context.callContext.currentQueryContext.effects.unshieldedInputs],
     [[token, 7n]]);
