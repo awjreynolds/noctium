@@ -1,0 +1,76 @@
+{
+  "issue": 1589,
+  "prerequisite": "#1755 closed",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "tools": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0"
+  },
+  "sourceSha256": {
+    "SelectedRecordListReset.compact": "e6fc7e8cffc9398f5d8cbbf99ae4428bbbbf3c50fa0934c82189263c994b4549",
+    "SelectedRecordListReset.lean": "10857899e2f8950e3ad268720d23096750acdea754b03e1a5aebb79dd4e27f0a"
+  },
+  "comparison": {
+    "owner": "01 repeated 32 bytes",
+    "sibling": "02 repeated 32 bytes",
+    "missing": "03 repeated 32 bytes",
+    "beforeReset": {
+      "selectedEmpty": false,
+      "selectedCount": 2,
+      "selectedHead": [65535, false, 23],
+      "siblingEmpty": false,
+      "siblingCount": 1,
+      "siblingHead": [1025, true, 31]
+    },
+    "afterReset": {
+      "selectedEmpty": true,
+      "selectedCount": 0,
+      "selectedHeadPresent": false,
+      "siblingEmpty": false,
+      "siblingCount": 1,
+      "siblingHead": [1025, true, 31]
+    },
+    "inactiveMissingResetPreservedState": true,
+    "activeMissingQueryRejected": true,
+    "changedPublicCountRejected": "selected count public output changed from 2 to 3; original native relation rejected"
+  },
+  "native": {
+    "entrypoints": 5,
+    "checker": "runtime/tests/selected_record_list_reset.rs::selected_record_list_reset_matches_compact_and_rejects_missing_owner",
+    "result": "1/1 passed",
+    "artifactSha256": {
+      "SelectedRecordListReset.seed.impact.json": "f97b3381cb21a289793d6b37618e0ee79dfa351246759a7f3c6af2e999931b53",
+      "SelectedRecordListReset.seed.zkir": "0b4a5480eded98b876996f797ce4a19dcca1c059a51519c60e9d6677d8ea428c",
+      "SelectedRecordListReset.inspect.impact.json": "23812d1c9d7c96594594417dced809262a8cecdcdd85608e18d61cf0ca76524a",
+      "SelectedRecordListReset.inspect.zkir": "ea44994fda5a5613fb072dd0a482636f4e145ce61a41196e0f286b925f675f6b",
+      "SelectedRecordListReset.resetSelected.impact.json": "88c516e0b0dae211365e4c19bfffe2dc8ebd7597b25f083a384cd34d6ecd93ac",
+      "SelectedRecordListReset.resetSelected.zkir": "e2731cf5236a9b0b939930808d7987ed230fad4b31a11d911239bb9496688c91",
+      "SelectedRecordListReset.inactiveReset.impact.json": "791993708a4733be4caf20fff70583a9360e09bb60e15696f1a600bdefed5fd6",
+      "SelectedRecordListReset.inactiveReset.zkir": "74bcc32ddec07496384da7da3bef278a6802e379f4bf201de8648a26e82363b9",
+      "SelectedRecordListReset.queryMissing.impact.json": "87c102843b5524150c96e68b4cd1c75e3f81ae00493a28a03a58d0c3c8bfed72",
+      "SelectedRecordListReset.queryMissing.zkir": "934ff8572e2038937a4200e81e6c6c43a842e8945a210bd04ca91c7345808d2e",
+      "noctium.json": "8dea9330abcf570db1b5f9beed25431280d519d9c9cbd8fe12dc24857c337c43"
+    }
+  },
+  "controls": {
+    "NestedRecordListLean": "passed",
+    "ListIsEmptyParityLean": "passed",
+    "NestedRecordListCompact": "passed",
+    "ListIsEmptyParityCompact": "passed",
+    "capabilityRegister": "221 cases validated"
+  },
+  "commands": [
+    "node tests/compact/selected-record-list-reset.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "lake env lean tests/SelectedRecordListReset.lean",
+    "lake exe noctium compile tests/SelectedRecordListReset.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
+    "CARGO_HOME=<project-cache> CARGO_TARGET_DIR=<project-runtime-target> CARGO_PROFILE_TEST_STRIP=none cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test selected_record_list_reset --no-run --offline",
+    "NOCTIUM_SELECTED_RECORD_LIST_RESET_DIR=<fresh-directory> <reported-test-executable> --ignored --exact selected_record_list_reset_matches_compact_and_rejects_missing_owner",
+    "lake env lean tests/NestedRecordList.lean",
+    "lake env lean tests/ListIsEmptyParity.lean",
+    "node tests/compact/nested-record-list.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "node tests/compact/list-isempty-parity.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}
