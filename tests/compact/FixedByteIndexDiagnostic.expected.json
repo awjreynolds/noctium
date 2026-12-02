@@ -1,0 +1,82 @@
+{
+  "versions": {
+    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+    "runtime": "0.21.0",
+    "lean": "4.35.0",
+    "target": "midnight-ledger-9-zkir-3.2.1",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "accepted": {
+    "compact": {
+      "command": "compactc --skip-zk FixedByteIndexDiagnostic.compact output",
+      "argumentType": {
+        "type-name": "Bytes",
+        "length": 3
+      },
+      "resultType": {
+        "type-name": "Uint",
+        "maxval": 255
+      },
+      "result": "99"
+    },
+    "noctium": {
+      "command": "noctium compile FixedByteIndexDiagnostic.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output output",
+      "inputType": "Bytes<3>",
+      "outputType": "UIntRange<256>",
+      "result": 99,
+      "execution": "Fresh emitted Impact/ZKIR relation prepared and checked by Rust runtime; public return result is 99",
+      "nativeCommand": "cargo test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test fixed_byte_index_diagnostic --no-run --message-format=json; run emitted test executable with --exact --ignored --nocapture"
+    }
+  },
+  "rejected": {
+    "original": {
+      "compact": {
+        "command": "compactc --skip-zk FixedByteIndexDiagnostic.compact output",
+        "exitCode": 255,
+        "category": "constant byte index outside declared Bytes width",
+        "span": {
+          "line": 5,
+          "column": 10
+        },
+        "diagnostic": "Exception: FixedByteIndexDiagnostic.compact line 5 char 10:\n  index 3 is out-of-bounds for a Bytes value of length 3",
+        "outputDirectoryAbsent": true
+      },
+      "noctium": {
+        "command": "noctium compile FixedByteIndexDiagnostic.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output output",
+        "exitCode": 1,
+        "category": "byteAt static bounds check",
+        "span": {
+          "line": 8,
+          "column": 45
+        },
+        "diagnostic": "FixedByteIndexDiagnostic.lean:8:45: error: byte index must be less than the byte string length 3\nFixedByteIndexDiagnostic.lean:12:22: error: entrypoint requires a registered Noctium circuit\nFixedByteIndexDiagnostic.lean:18:0: error: source contains no Noctium circuit declarations",
+        "outputDirectoryAbsent": true
+      }
+    },
+    "shifted": {
+      "compact": {
+        "command": "compactc --skip-zk FixedByteIndexDiagnostic.compact output",
+        "exitCode": 255,
+        "category": "constant byte index outside declared Bytes width",
+        "span": {
+          "line": 6,
+          "column": 10
+        },
+        "diagnostic": "Exception: FixedByteIndexDiagnostic.compact line 6 char 10:\n  index 3 is out-of-bounds for a Bytes value of length 3",
+        "outputDirectoryAbsent": true
+      },
+      "noctium": {
+        "command": "noctium compile FixedByteIndexDiagnostic.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output output",
+        "exitCode": 1,
+        "category": "byteAt static bounds check",
+        "span": {
+          "line": 9,
+          "column": 45
+        },
+        "diagnostic": "FixedByteIndexDiagnostic.lean:9:45: error: byte index must be less than the byte string length 3\nFixedByteIndexDiagnostic.lean:13:22: error: entrypoint requires a registered Noctium circuit\nFixedByteIndexDiagnostic.lean:19:0: error: source contains no Noctium circuit declarations",
+        "outputDirectoryAbsent": true
+      }
+    }
+  }
+}

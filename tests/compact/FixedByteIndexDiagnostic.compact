@@ -1,0 +1,6 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit selected(source: Bytes<3>): Uint<8> {
+  return source[2];
+}
