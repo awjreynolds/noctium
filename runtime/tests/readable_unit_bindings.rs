@@ -3,10 +3,12 @@
 use noctium_runtime::{
     control::{InvocationTarget, Session, TypedResponse},
     host::{self, Capability, Context, Limits, Operation, Provider},
+    Value,
 };
-use serde_json::{Value as Json, json};
+use serde_json::{json, Value as Json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
+use transient_crypto::curve::Fr;
 
 fn source_context(control: &Json, attempt_id: &str) -> Context {
     let mut operations = Vec::new();
@@ -168,6 +170,19 @@ fn readable_unit_bindings_keep_expression_lets_and_order_host_calls() -> anyhow:
     };
     let execution = prepare(&plan)?;
     noctium_runtime::check(&execution, &circuit)?;
+    assert_eq!(
+        plan.circuit.outputs.len(),
+        3,
+        "Unit payloads add zero leaves"
+    );
+    assert_eq!(
+        execution.returns(),
+        &[
+            ("value".into(), Value::Native(Fr::from(10u64))),
+            ("noctium_if_local_0".into(), Value::Native(Fr::from(1u64))),
+            ("noctium_if_local_1".into(), Value::Native(Fr::from(0u64))),
+        ]
+    );
     assert_eq!(
         execution.returns().len(),
         3,

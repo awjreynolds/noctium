@@ -1,0 +1,47 @@
+{
+  "issue": 1921,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "tools": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0"
+  },
+  "sourceSha256": {
+    "ReadableUnitBindings.compact": "3f013d085121889a7ed3186b0dbeb4d6017ead5a572719b2239a38144860db75",
+    "ReadableUnitBindings.lean": "562d371c305bd7516e44e8ac2c65aa1677d558af74c3c4f7535e639eda2b6eb9"
+  },
+  "artifactSha256": {
+    "contract-info.json": "2bb6ddcf52519d91b69014d4ccb25b17144034899998aacccf94937e26e4e9ac",
+    "noctium.json": "bea4f94235ddc5795ac7ca6b70c3283f2b3d042e5cd5aff0ba51e7ee4a7c5565",
+    "ReadableUnitBindings.update.impact.json": "75019450e999ea25a720404236b37ddf11d16bc617c4a411205e14db02a57b74",
+    "ReadableUnitBindings.update.zkir": "00ca0b7b30839ff477c05c2fd1ff4569ebe5b8629084c383072e098b9218c201",
+    "ReadableUnitBindings.update.witness.json": "2a66bce5d9b79ac3517895b8df7799e5a300fbde5c4a3190b46b47731a550712",
+    "ReadableUnitBindings.update.witness.control.json": "a10a3da30a39bd239f78b40f6df69c2f3f079024c458abeb02bc682950f8e1e9"
+  },
+  "comparison": {
+    "compactLogicalResult": ["Field", "Maybe<Unit>", "Maybe<Unit>"],
+    "noctiumLogicalViews": {
+      "presentUnit": {"tagSource": "result.presentUnit.is_some", "tag": true, "payload": "Unit", "payloadLeaves": 0},
+      "absentUnit": {"tagSource": "result.absentUnit.is_some", "tag": false, "payload": "Unit", "payloadLeaves": 0}
+    },
+    "physicalReturnLeaves": ["Field 10", "Bool 1", "Bool 0"],
+    "hostCallbackOrder": ["7", "8", "9", "10"],
+    "manifestSha256": "1cec90e710a846a5d2d263bd48626e7790d6f68dd982a84c81a36fb44cddadb7",
+    "metadataOnlyTagSourceSubstitution": "plan_mismatch before bundle use"
+  },
+  "checks": {
+    "unitMaybeExportMetadata": "1/1 passed",
+    "readableUnitBindingsNativeControl": "1/1 passed",
+    "readableUnitBindingsCompactControl": "passed"
+  },
+  "commands": [
+    "<compactc-0.36.1> --skip-zk tests/compact/ReadableUnitBindings.compact <fresh-compact-directory>",
+    "lake exe noctium compile tests/ReadableUnitBindings.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-native-directory>",
+    "CARGO_HOME=<project-cache> CARGO_TARGET_DIR=<project-runtime-target> CARGO_PROFILE_TEST_STRIP=none cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test artifacts --no-run --offline",
+    "NOCTIUM_UNIT_BINDINGS_DIR=<fresh-native-directory> NOCTIUM_UNIT_MAYBE_COMPACT_INFO=<fresh-compact-directory>/compiler/contract-info.json <reported-artifacts-test-executable> --ignored --exact unit_maybe_export_metadata_authenticates_distinct_tag_sources",
+    "NOCTIUM_UNIT_BINDINGS_DIR=<fresh-native-directory> <reported-readable-unit-bindings-test-executable> --ignored --exact readable_unit_bindings_keep_expression_lets_and_order_host_calls",
+    "node tests/compact/readable-unit-bindings.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}
