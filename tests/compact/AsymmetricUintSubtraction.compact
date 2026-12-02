@@ -1,0 +1,9 @@
+pragma language_version >= 0.28;
+
+pure circuit subtractLeftBound(left: Uint<8>, right: Uint<16>): Uint<8> {
+  return left - right;
+}
+
+export pure circuit subtractAsymmetric(left: Uint<8>, right: Uint<16>): Uint<8> {
+  return subtractLeftBound(left, right);
+}
