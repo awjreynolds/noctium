@@ -1645,6 +1645,52 @@ private def selectCandidates (span : SourceSpan) (name : String) :
   | _ :: _ :: _ => fail span s!"ambiguous helper overload '{name}'"
   | [] => pure none
 
+private def overloadTypeName : ResultType → String
+  | .unit => "Unit"
+  | .scalar .native => "Field"
+  | .scalar .bool => "Bool"
+  | .scalar (.uint maximum) => s!"Uint<{maximum + 1}>"
+  | .scalar (.bytes length) => s!"Bytes{length}"
+  | .scalar type => reprStr type
+  | .composite type => reprStr type
+
+private def overloadSignature (name : String) (declaration : Declaration) : String :=
+  s!"{name}({String.intercalate ", "
+    (declaration.parameters.map fun parameter =>
+      overloadTypeName (declaration.parameterType parameter))})"
+
+private def overloadFailure (program : Program) (name : String)
+    (arguments : List (Option ResultType)) : String := Id.run do
+  let supplied := String.intercalate ", " (arguments.map fun type =>
+    type.map overloadTypeName |>.getD "?")
+  let candidates := program.declarations.filter (·.name == name)
+  if candidates.length ≤ 1 then
+    return s!"no compatible helper overload '{name}'"
+  let declared := String.intercalate ", " (candidates.map (overloadSignature name))
+  return s!"no compatible helper overload '{name}' for ({supplied}); declared candidates: {declared}"
+
+private theorem overloadFailure_mapDeclarationBodies
+    (transform : List Statement → List Statement) (program : Program)
+    (name : String) (arguments : List (Option ResultType)) :
+    overloadFailure (mapDeclarationBodies transform program) name arguments =
+      overloadFailure program name arguments := by
+  have hfilter :
+      (program.declarations.map (mapDeclarationBody transform)).filter
+          (fun declaration => declaration.name == name) =
+        (program.declarations.filter (fun declaration => declaration.name == name)).map
+          (mapDeclarationBody transform) := by
+    induction program.declarations with
+    | nil => rfl
+    | cons declaration rest ih =>
+        simp only [List.map_cons, List.filter_cons]
+        by_cases h : declaration.name == name <;> simp [h, mapDeclarationBody, ih]
+  have hsignature : overloadSignature name ∘ mapDeclarationBody transform =
+      overloadSignature name := by
+    funext declaration
+    rfl
+  simp [overloadFailure, mapDeclarationBodies_declarations, hfilter,
+    List.map_map, hsignature]
+
 /-- Search one lexical group at a time. An ambiguous inner group never falls back. -/
 private def resolveUncheckedPartial (program : Program) (scope : Nat) (name : String)
     (arguments : List (Option ResultType))
@@ -1663,7 +1709,7 @@ where
         | .ok (some declaration) => .ok declaration
         | .ok none => match group.parent with
           | some parent => go fuel parent
-          | none => fail span s!"no compatible helper overload '{name}'"
+          | none => fail span (overloadFailure program name arguments)
 
 private def resolveUnchecked (program : Program) (scope : Nat) (name : String)
     (arguments : List ResultType) (span : SourceSpan := {}) : Except Diagnostic Declaration :=
@@ -1764,7 +1810,8 @@ private theorem resolveUncheckedPartial_go_mapDeclarationBodies
                   | some declaration => simp [hselection, candidates, mapDeclarationBody, Except.map]
                   | none =>
                       cases hparent : group.parent with
-                      | none => simp [hselection, candidates, hparent, fail, Except.map]
+                      | none => simp [hselection, candidates, hparent, fail, Except.map,
+                          overloadFailure_mapDeclarationBodies]
                       | some parent => simp [hselection, candidates, hparent, ih, fail, Except.map]
 
 private theorem resolveUnchecked_mapDeclarationBodies

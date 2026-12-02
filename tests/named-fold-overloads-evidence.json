@@ -1,0 +1,92 @@
+{
+  "issue": 1948,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/NamedFoldOverloads.lean": "291b003da219ebcfd52b74e997cf5dd20b224f8cab8c9adc8c45da9f471285a6",
+    "tests/NamedFoldOverloadsInvalid.lean": "bed40a4e571bdff5e3bc218470aab45ca96db628e9dbb2df0967ee9e72295328",
+    "tests/compact/NamedFoldOverloads.compact": "8e2047ba811bc60117bc4b6568371318701fd1f7f7052a04e466dfa5348a97cb",
+    "tests/compact/NamedFoldOverloadsInvalid.compact": "c8bf5494fc37870584cd2448e73ad5fed2d7fcb1bbb787c3bb08fd6f16acaf2e"
+  },
+  "artifactSha256": {
+    "NamedFoldOverloads.compare.impact.json": "2e52382564fe5245402c8d5522cb8f912d232c24b6fb57433267f1cf15826131",
+    "NamedFoldOverloads.compare.witness.control.json": "819bc9533838dc08c9c1b2d052383f4efdd5845a1719b3d8a1beded35fa0c785",
+    "NamedFoldOverloads.compare.witness.json": "cf760ce8cccc0d73a9bb1cb8456821055249b776a9f1639c8f7a26c03243991a",
+    "NamedFoldOverloads.compare.zkir": "2b716e768895e4b28048db1b0ae8132d525f5aa24336933b9aea818fa340f70a"
+  },
+  "cases": [
+    {
+      "input": [
+        true,
+        false
+      ],
+      "compactAndNative": [
+        false,
+        "312"
+      ]
+    },
+    {
+      "input": [
+        false,
+        true
+      ],
+      "compactAndNative": [
+        false,
+        "321"
+      ]
+    },
+    {
+      "input": [
+        true,
+        true
+      ],
+      "compactAndNative": [
+        true,
+        "311"
+      ]
+    }
+  ],
+  "rejections": {
+    "compact": "Bytes<1>, Boolean supplied; Boolean, Boolean and Field, Boolean declared; status 255; no artifacts",
+    "lean": "Bytes1, Bool supplied; Bool, Bool and Field, Bool declared; no artifacts",
+    "native": "Changed disclosed Field result 999 rejected against the original selected relation for all three inputs"
+  },
+  "controls": {
+    "lean": [
+      "tests/PairedSequenceFold.lean",
+      "tests/NamedMapOverloads.lean"
+    ],
+    "compact": [
+      "tests/compact/paired-sequence-fold.mjs",
+      "tests/compact/named-map-overloads.mjs"
+    ],
+    "result": "All four controls passed"
+  },
+  "commands": [
+    "set -euo pipefail",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1948-named-fold.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build noctium Noctium:shared",
+    "lake env lean tests/NamedFoldOverloads.lean",
+    "lake exe noctium compile tests/NamedFoldOverloads.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "node tests/compact/named-fold-overloads.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/native/compact.json\"",
+    "if lake exe noctium compile tests/NamedFoldOverloadsInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/invalid\" > \"$scratch/invalid.log\" 2>&1; then exit 1; fi",
+    "grep -F \"for (Bytes1, Bool); declared candidates: step(Bool, Bool), step(Field, Bool)\" \"$scratch/invalid.log\"",
+    "test ! -e \"$scratch/invalid\"",
+    "NOCTIUM_NAMED_FOLD_OVERLOADS_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test named_fold_overloads accumulator_types_select_named_fold_overloads -- --ignored --exact",
+    "lake env lean tests/PairedSequenceFold.lean",
+    "lake env lean tests/NamedMapOverloads.lean",
+    "node tests/compact/paired-sequence-fold.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "node tests/compact/named-map-overloads.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "python3 scripts/check-compact-capability-register.py"
+  ],
+  "reproduction": "Run from the repository root in one shell. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to the pinned compiler binary and runtime package. Use Rust 1.100.0 and the locked Cargo dependencies."
+}
