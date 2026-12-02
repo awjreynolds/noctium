@@ -1943,6 +1943,11 @@ mod tests {
     }
 
     #[cfg(feature = "zkir-321")]
+    mod two_parent_record_map_funded {
+        include!("localnet/two_parent_record_map_funded_test.rs");
+    }
+
+    #[cfg(feature = "zkir-321")]
     mod historic_merkle_clear {
         include!("localnet/historic_merkle_clear_test.rs");
     }
