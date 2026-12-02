@@ -44,6 +44,29 @@ end
 #guard (Noctium.Witness.compile tupleFirst.__program
   "noctium.witness-circuit.VectorTupleEquality.tupleFirst.v1").isOk
 
+noctium_witness vectorOperand() : Payload vectorWire
+noctium_witness tupleOperand() : Payload tupleWire
+
+noctium_witness_circuit witnessVectorFirst using vectorWire, tupleWire where
+  output same : Bool := disclose(eq(witness vectorOperand(), witness tupleOperand()))
+end
+
+noctium_witness_circuit witnessTupleFirst using tupleWire, vectorWire where
+  output same : Bool := disclose(eq(witness tupleOperand(), witness vectorOperand()))
+end
+
+#guard
+  (Noctium.Witness.compile witnessVectorFirst.__program
+    "noctium.witness-circuit.VectorTupleEquality.witnessVectorFirst.v1").toOption.map
+    (fun source => source.calls.map (·.name)) ==
+      some ["VectorTupleEquality.vectorOperand", "VectorTupleEquality.tupleOperand"]
+
+#guard
+  (Noctium.Witness.compile witnessTupleFirst.__program
+    "noctium.witness-circuit.VectorTupleEquality.witnessTupleFirst.v1").toOption.map
+    (fun source => source.calls.map (·.name)) ==
+      some ["VectorTupleEquality.tupleOperand", "VectorTupleEquality.vectorOperand"]
+
 /- error: eq aggregate operands must have compatible checked types -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsShortTuple using vectorWire, shortTupleWire where

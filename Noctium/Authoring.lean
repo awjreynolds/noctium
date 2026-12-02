@@ -1479,20 +1479,13 @@ private def checkedPayloadLayout (site : Syntax) (payload : Types.CompositeType)
   | .ok compiled => pure compiled
   | .error diagnostic => throwErrorAt site diagnostic.message
 
-private def coerceConditionalAggregate (callPrefix : String) (env : SurfaceEnv)
-    (site : Syntax) (value : Lowered) (target : Types.CompositeType) : ExprM Lowered := do
-  let .composite source := value.type
-    | throwErrorAt site "conditional sequence conversion requires an aggregate"
-  if source == target then return value
+private def coerceAggregateReference (site : Syntax) (reference : Helpers.Term)
+    (source target : Types.CompositeType) : ExprM Helpers.Term := do
+  if source == target then return reference
   let sourceLayout ← checkedPayloadLayout site source
   let targetLayout ← checkedPayloadLayout site target
   let span ← liftM (spanValue site)
-  -- A call or other effect in an arm must run once, even when its aggregate
-  -- needs several projections to build the canonical tuple.
-  let (before, references, _) ← stageIterationValues callPrefix env span [value]
-  let [reference] := references
-    | throwErrorAt site "conditional aggregate staging failed"
-  let sourceLeaves ← match Helpers.Iteration.flattenResult span value.type
+  let sourceLeaves ← match Helpers.Iteration.flattenResult span (.composite source)
       sourceLayout.checked.value reference with
     | .ok leaves => pure leaves
     | .error diagnostic => throwErrorAt site diagnostic.message
@@ -1510,7 +1503,21 @@ private def coerceConditionalAggregate (callPrefix : String) (env : SurfaceEnv)
       unless joined == targetTy do
         throwErrorAt site "conditional sequence conversion would narrow an element"
       pure (.cast targetTy term)
-  let result := mergeLowered (.composite target) (.composite target leaves) [value]
+  pure (.composite target leaves)
+
+private def coerceConditionalAggregate (callPrefix : String) (env : SurfaceEnv)
+    (site : Syntax) (value : Lowered) (target : Types.CompositeType) : ExprM Lowered := do
+  let .composite source := value.type
+    | throwErrorAt site "conditional sequence conversion requires an aggregate"
+  if source == target then return value
+  let span ← liftM (spanValue site)
+  -- A call or other effect in an arm must run once, even when its aggregate
+  -- needs several projections to build the canonical tuple.
+  let (before, references, _) ← stageIterationValues callPrefix env span [value]
+  let [reference] := references
+    | throwErrorAt site "conditional aggregate staging failed"
+  let term ← coerceAggregateReference site reference source target
+  let result := mergeLowered (.composite target) term [value]
   pure {result with before, nominalUIntFields := value.nominalUIntFields}
 
 private def fieldlessEnumMembers? (site : Syntax) (payload : Types.CompositeType) :
@@ -2538,9 +2545,15 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
         | some (.composite target, _root_.Bool.true) => do
           unless left.nominalUIntFields == right.nominalUIntFields do
             throwErrorAt stx "eq aggregate operands must have compatible checked types"
-          let left ← coerceConditionalAggregate callPrefix env stx left target
-          let right ← coerceConditionalAggregate callPrefix env stx right target
-          pure (mergeLowered (.scalar .bool) (.eq left.term right.term) [left, right])
+          let span ← liftM (spanValue stx)
+          -- Evaluate both operands in source order before projecting either one.
+          let (before, references, _) ← stageIterationValues callPrefix env span [left, right]
+          let [leftRef, rightRef] := references
+            | throwErrorAt stx "eq aggregate staging failed"
+          let leftTerm ← coerceAggregateReference stx leftRef leftType target
+          let rightTerm ← coerceAggregateReference stx rightRef rightType target
+          let result := mergeLowered (.scalar .bool) (.eq leftTerm rightTerm) [left, right]
+          pure {result with before}
         | _ =>
           pure (mergeLowered (.scalar .bool) (.eq left.term right.term) [left, right])
     | .composite _, _ | _, .composite _ =>

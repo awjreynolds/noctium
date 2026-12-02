@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -14,7 +14,9 @@ assert.equal(runtime.version, '0.21.0');
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(root, 'tests/compact/VectorTupleEquality.compact');
-const scratch = mkdtempSync(join(root, 'build/experiments/vector-tuple-equality-'));
+const experiments = join(root, 'build/experiments');
+mkdirSync(experiments, { recursive: true });
+const scratch = mkdtempSync(join(experiments, 'vector-tuple-equality-'));
 try {
   const output = join(scratch, 'compact');
   execFileSync(compactc, ['--skip-zk', source, output]);
@@ -42,11 +44,14 @@ try {
     assert.notEqual(replacement, text);
     const invalid = join(scratch, `${name}.compact`);
     writeFileSync(invalid, replacement);
-    const rejected = spawnSync(compactc, ['--skip-zk', invalid, join(scratch, name)],
+    const rejectedOutput = join(scratch, name);
+    const rejected = spawnSync(compactc, ['--skip-zk', invalid, rejectedOutput],
       { encoding: 'utf8' });
-    assert.notEqual(rejected.status, 0, `${name} should reject at source`);
+    assert.ifError(rejected.error);
+    assert.equal(rejected.status, 255, `${name} should reject at source`);
     assert.match(`${rejected.stderr}\n${rejected.stdout}`,
       /incompatible types .* for equality operator/);
+    assert.equal(existsSync(rejectedOutput), false, `${name} published output`);
   }
   console.log(JSON.stringify({ compiler, runtime: runtime.version, results }, null, 2));
 } finally {
