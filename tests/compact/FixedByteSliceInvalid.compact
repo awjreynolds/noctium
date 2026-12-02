@@ -1,0 +1,6 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit outOfBounds(payload: Bytes<33>): Bytes<3> {
+  return slice<3>(payload, 31);
+}

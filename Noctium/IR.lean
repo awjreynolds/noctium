@@ -1184,6 +1184,9 @@ def LedgerFieldExpr.ty : LedgerFieldExpr → Ty
 
 inductive ConstructorAction where
   | mapInsert (action : ConstructorOrderedMapInsert)
+  | initializeNestedMap (state : String) (owner : PathKey)
+  | insertNestedScalarMap (state : String) (owner key : PathKey)
+      (valueType : Ty) (value : Expr valueType)
   | initializeCellFromMapMember (action : ConstructorMapMemberInitializer)
   | initializeRecordCell (state : String) (fields : List LedgerFieldExpr)
   | insertRecordKeyMap (insertion : ConstructorRecordKeyMapInsert)
@@ -2279,6 +2282,35 @@ private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
         match guard.validate caps scalarEnvironment with
         | .error message => throw {span, message}
         | .ok _ => pure ()
+    | .initializeNestedMap stateName owner => do
+      let some destination := states.find? (·.name == stateName)
+        | throw {span, message := s!"constructor inserts into unknown Map '{stateName}'"}
+      unless destination.kind == .tree (.map (.bytes 32) (.map .native (.scalar .native))) do
+        throw {span := destination.span, message := "constructor nested Map schema mismatch"}
+      let .mk ownerTy ownerValue := owner
+      unless ownerTy == .bytes 32 do
+        throw {span, message := "constructor nested Map owner type mismatch"}
+      match ownerValue.validate caps scalarEnvironment with
+      | .error message => throw {span, message}
+      | .ok _ => pure ()
+    | .insertNestedScalarMap stateName owner key valueType value => do
+      let some destination := states.find? (·.name == stateName)
+        | throw {span, message := s!"constructor inserts into unknown Map '{stateName}'"}
+      unless destination.kind == .tree (.map (.bytes 32) (.map .native (.scalar .native))) do
+        throw {span := destination.span, message := "constructor nested Map schema mismatch"}
+      let .mk ownerTy ownerValue := owner
+      let .mk keyTy keyValue := key
+      unless ownerTy == .bytes 32 && keyTy == .native && valueType == .native do
+        throw {span, message := "constructor nested Map key or value type mismatch"}
+      match ownerValue.validate caps scalarEnvironment with
+      | .error message => throw {span, message}
+      | .ok _ => pure ()
+      match keyValue.validate caps scalarEnvironment with
+      | .error message => throw {span, message}
+      | .ok _ => pure ()
+      match value.validate caps scalarEnvironment with
+      | .error message => throw {span, message}
+      | .ok _ => pure ()
     | .counterIncrement increment => do
       unless Types.validFieldName increment.state do
         throw {span, message := s!"invalid constructor Counter state name '{increment.state}'"}

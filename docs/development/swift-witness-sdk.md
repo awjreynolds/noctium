@@ -28,6 +28,108 @@ let step = try session.advance()
 
 On `need_host`, call `privateRequest()`, run the registered provider, then pass the correlated reply to `resume(_:typed:)`. Use `typed: true` for the v2 reply format. Call `advance()` again until completion or rejection. `cancel()` invalidates the pending request. Keep step data, provider arguments, replies and staged values inside the trusted application. The Rust ABI frees each temporary result token before Swift returns its own copy. Your application owns any copies or logs it creates.
 
+### Replay a nested Either argument
+
+The packaged `NestedEitherWitnessTests` replays `CompositeEitherInput.echoNested`
+with the [retained Compact corpus](../../tests/compact/composite-either-nested-maybe-cases.json).
+It reads the freshly emitted `witness.control.json` and Impact plan from the
+same directory as the [Rust control](../../runtime/tests/composite_either_input.rs).
+A fresh host-control plan from the same Lean program has identical inputs,
+types, functions, and entry identity. Swift compares that plan and then runs
+the exact native control bytes through an authenticated `NativeWitness.session`.
+The replay stops after the witness session completes.
+The accepted echo keeps the ordered `is_left`, `left`, `right.is_some`, and
+`right.value` roles with Bool, Bool, Bool, and UInt8 values. This includes the
+inactive right payload `255`, absent Maybe payload `17`, and present zero.
+Session admission rejects a string nested Bool and UInt8 `256`, including
+`256` in an inactive right arm.
+
+```sh
+set -eu
+mkdir -p build/experiments/1764-swift-nested-either
+scratch="$PWD/build/experiments/1764-swift-nested-either"
+lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
+node tests/compact/composite-either-input.mjs \
+  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210"
+lake env lean --run NoctiumMain.lean compile tests/CompositeEitherInput.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --output "$scratch/native"
+lake env lean -o "$scratch/CompositeEitherInput.olean" tests/CompositeEitherInput.lean
+lake env env LEAN_PATH="$scratch:$PWD/.lake/build/lib/lean" lean --run \
+  sdk/web/tests/NestedEitherControl.lean \
+  > "$scratch/native/CompositeEitherInput.echoNested.host.control.json"
+NOCTIUM_COMPOSITE_EITHER_INPUT_DIR="$scratch/native" \
+  cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --test composite_either_input -- --ignored
+```
+
+Generate the `echoNested` keys with the pinned ZKIR 3.2.1 tool and public K8
+parameters. [Key generation](native-toolchain.md)
+
+```sh
+MIDNIGHT_PP="$PROOF_PARAMETER_CACHE" "$ZKIR_321" compile \
+  "$scratch/native/CompositeEitherInput.echoNested.zkir" \
+  "$scratch/echoNested.prover" "$scratch/echoNested.verifier"
+cp "$PROOF_PARAMETER_CACHE/bls_midnight_2p8" "$scratch/native/srs"
+```
+
+Assemble and verify an [entrypoint bundle](portable-artifacts.md#build-and-use)
+for `echoNested`. Include the fresh Impact plan, ZKIR, both witness artifacts,
+the selected profile, the keys, and the [public ledger parameters](../../tests/deployment57-public/ledger.params).
+In `$scratch/native/target.json`, set `abiVersion` to 1, `profile` to
+`midnight-ledger-9-zkir-3.2.1`, `k` to 8, and `ttl` to 2000000000. Set
+`bundleDirectory` to the absolute bundle path, `trustedManifestSha256` to
+its verified manifest digest, and `proofParametersSha256` to the digest of
+`$scratch/native/srs`.
+
+```sh
+bash sdk/swift/package.sh "$scratch/package" aarch64-apple-darwin
+NOCTIUM_COMPOSITE_EITHER_INPUT_DIR="$scratch/native" \
+  swift test --package-path "$scratch/package" --filter NestedEitherWitnessTests
+```
+
+Use a fresh `scratch` directory for each replay. The test skips when
+`NOCTIUM_COMPOSITE_EITHER_INPUT_DIR` is unset. A supplied directory must
+contain the fixture files.
+
+The authenticated run used macOS 26.7.3 (25G342) ARM64, Xcode 27.2 (27B52),
+Swift 6.4.2, Lean 4.35.0, Rust 1.100.0, Compact 0.36.1 / Runtime 0.21.0,
+and Ledger 9.1.0.1 / ZKIR 3.2.1.
+
+The original host-only Swift run at `d7bcd6c52b6d267a954a3cf748405dd6b69efb51`
+recorded the SHA-256 values below. The authenticated run reproduced all 14
+values. Use `shasum -a 256` to check these identities after a new run.
+
+| File | SHA-256 |
+| --- | --- |
+| `profiles/midnight-ledger-9-zkir-3.2.1-target.json` | `02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093` |
+| `tests/compact/composite-either-nested-maybe-cases.json` | `580e52646f2534e2255739893c9789e9cbd1c7b40a33b0fd55912df244df8e12` |
+| `tests/CompositeEitherInput.lean` | `2be9d3a5dcadd1f480d1b8d0a4134715fa73488e03354adc49b4b1eb5b4cbd93` |
+| `sdk/web/tests/NestedEitherControl.lean` | `163e818fae5d7e4bf5754b208d74c53b48f7a93073674594d39e97b762b94730` |
+| `$scratch/native/CompositeEitherInput.echoNested.impact.json` | `dacce6942d1503507fa095845ee3b5a878468ee726a053f8c8cbbdc22ad4ac76` |
+| `$scratch/native/CompositeEitherInput.echoNested.witness.json` | `c499ef35bab24ec30a08b0adf743615d1494a5816d3a94b09b8838076c7e55f7` |
+| `$scratch/native/CompositeEitherInput.echoNested.witness.control.json` | `171729e6bac88a30be74ce0c3cd284930875ceabfbac7aa0535d588bbd440652` |
+| `$scratch/native/CompositeEitherInput.echoNested.host.control.json` | `4a8b36f1a717c399d1aeb4a1b8bc8a64ba611fc1890ca3a15dfea5ecce63bc0b` |
+| `sdk/swift/Package.swift` | `cee0b719b6af9a0c86afe007ef3db54cf02c5b8e2cd31af55f721bd493c3693b` |
+| `runtime/Cargo.lock` | `dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244` |
+| `$scratch/package/Package.swift` | `cee0b719b6af9a0c86afe007ef3db54cf02c5b8e2cd31af55f721bd493c3693b` |
+| `$scratch/package/Tests/NoctiumTests/Fixtures/composite-either-nested-maybe-cases.json` | `580e52646f2534e2255739893c9789e9cbd1c7b40a33b0fd55912df244df8e12` |
+| `$scratch/package/CNoctium.xcframework/Info.plist` | `d8730c981fd07c2cc0b9543ab495f901c4043f1066e636f170301eb36f563407` |
+| `$scratch/package/CNoctium.xcframework/macos-arm64/libnoctium_runtime.a` | `997b6598f6aa61105a621f1e2b062abb49fd9d5fd0b4ea9fdd55627a65270996` |
+
+The authenticated run also recorded these SHA-256 values.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Packaged SDK file manifest | `fc83c6e3a8cb7d133c2c28ccab3568c65115fcfe86ae8d367521fb15a2389038` |
+| Packaged `NestedEitherWitnessTests.swift` | `62ba0e55add1e53cab5fc3538c0c245118410a36a0d3c586b2e9845ac85a52b8` |
+| `$scratch/native/CompositeEitherInput.echoNested.zkir` | `e914af1bd6f7270ea5f402bf20fd11ea429b461d9e5be85f2777ee3352705f7f` |
+| Authenticated bundle manifest | `20af24be0e4b065b888300a02d2ccdb7cff0a8545f8f211adf5f6ae46c6334f3` |
+| Public K8 proof parameters | `909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933` |
+
+The package file manifest lists SHA-256 and package-relative path in
+`shasum` output format. Sort by path and exclude SwiftPM build output.
+
 ## Prove a native witness locally
 
 Select an authenticated entrypoint bundle and the matching public proof parameters. Pass the native target descriptor, initial state as `{"state":{...}}`, raw parameters and exact retained `witness.control.json` bytes. The begin envelope supplies inputs and host capabilities. The exact plan goes in the separate `plan` argument. Use the same provider loop on the bound session. [Native descriptor formats](../../runtime/include/noctium_native.h) · [Build an entrypoint bundle](portable-artifacts.md#build-and-use)
