@@ -1,0 +1,13 @@
+pragma language_version >= 0.28;
+import CompactStandardLibrary;
+
+witness foldSeed(): Field;
+witness foldLeft(): Vector<2, Uint<8>>;
+witness foldRight(): Vector<2, Uint<8>>;
+
+export circuit run(): Field {
+  const result = fold((acc, left, right) =>
+    acc * (10 as Field) + (left as Field) * (2 as Field) + (right as Field),
+    foldSeed(), foldLeft(), foldRight());
+  return disclose(result);
+}
