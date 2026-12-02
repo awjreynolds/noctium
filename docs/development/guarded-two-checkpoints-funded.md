@@ -78,6 +78,13 @@ NOCTIUM_TWO_CHECKPOINTS_FUNDED_EVIDENCE="$scratch/funded-receipt.json" \
     two_guarded_checkpoints_finalize_exact_ordered_writes -- --ignored --nocapture
 ```
 
+The offline Rust replay checks the emitted plan and circuit SHA-256 values
+against the retained funded receipt. For all four guard combinations, the
+native write prefixes reach `(1, 0, 0)`, `(1, 2, 0)`, then `(1, 2, 3)`. The
+first and second active checkpoints preserve their respective prefix states.
+The funded cases also match the receipt marker positions. This part of the
+replay uses no node or signer.
+
 The test verifies each changed marker and return against the native relation
 before it proves or signs a call. It then checks the proved intent with Ledger 9
 strict verification and compares each finalized state with the checked native
