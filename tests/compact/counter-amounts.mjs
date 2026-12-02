@@ -45,4 +45,52 @@ const [, skipped] = await invoke('guarded', initial, owner, spender, 7n, false);
 assert.equal(ledger(skipped).total, 0n);
 assert.equal(ledger(skipped).epochs.member(owner), false);
 await assert.rejects(invoke('guarded', initial, owner, spender, 7n, true));
-console.log('Compact 0.36.1 passed the Counter amount comparison cases');
+
+const sibling = new Uint8Array(32).fill(9);
+const normalize = value => {
+  if (typeof value === 'bigint') return value.toString();
+  if (value instanceof Uint8Array) return Array.from(value);
+  if (Array.isArray(value)) return value.map(normalize);
+  if (value instanceof Map) return [...value.entries()].map(([key, entry]) => [normalize(key), normalize(entry)]);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, normalize(entry)]));
+  }
+  return value;
+};
+const stateFrame = state => JSON.stringify(normalize(state.state.encode()));
+const nestedState = async (selectedAmount, siblingAmount) => {
+  const [, withSibling] = await invoke('apply', initial, owner, sibling, siblingAmount);
+  const [, withSelected] = await invoke('apply', withSibling, owner, spender, selectedAmount);
+  assert.equal(ledger(withSelected).total, 10n);
+  assert.equal(ledger(withSelected).epochs.lookup(owner).lookup(spender).read(), selectedAmount);
+  assert.equal(ledger(withSelected).epochs.lookup(owner).lookup(sibling).read(), siblingAmount);
+  return withSelected;
+};
+
+const underflowState = await nestedState(0n, 10n);
+const beforeUnderflow = stateFrame(underflowState);
+let underflowError;
+await assert.rejects(invoke('reduce', underflowState, owner, spender, 1n), error => {
+  underflowError = error;
+  return true;
+});
+assert.match(underflowError.message, /arithmetic overflow/);
+assert.equal(stateFrame(underflowState), beforeUnderflow,
+  'selected nested underflow must preserve the entire prior Compact state');
+assert.equal(ledger(underflowState).total, 10n);
+assert.equal(ledger(underflowState).epochs.lookup(owner).lookup(spender).read(), 0n);
+assert.equal(ledger(underflowState).epochs.lookup(owner).lookup(sibling).read(), 10n);
+
+const selectedOne = await nestedState(1n, 9n);
+const [toZero, afterToZero] = await invoke('reduce', selectedOne, owner, spender, 1n);
+assert.deepEqual(toZero, [9n, 0n]);
+assert.equal(ledger(afterToZero).total, 9n);
+assert.equal(ledger(afterToZero).epochs.lookup(owner).lookup(spender).read(), 0n);
+assert.equal(ledger(afterToZero).epochs.lookup(owner).lookup(sibling).read(), 9n);
+console.log(JSON.stringify({
+  compiler: 'Compact 0.36.1',
+  nestedUnderflow: { before: { total: '10', selected: '0', sibling: '10' },
+    rejected: true, diagnostic: underflowError.message, completeStatePreserved: true },
+  nestedToZero: { before: { total: '10', selected: '1', sibling: '9' },
+    after: { total: '9', selected: '0', sibling: '9' }, result: ['9', '0'] },
+}));
