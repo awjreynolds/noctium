@@ -3,11 +3,22 @@
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Plan, aggregates::Schema, check, create_state, field_decimal, merkle::merkle_tree_at,
-    prepare, zkir::IrSource,
+    Db, Plan,
+    aggregates::Schema,
+    artifacts, check,
+    collection_ffi::noctium_ledger_collection_page,
+    create_state, field_decimal,
+    merkle::merkle_tree_at,
+    native_ffi::{
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
+    },
+    prepare,
+    zkir::IrSource,
 };
-use onchain_runtime::state::ChargedState;
+use onchain_runtime::state::{ChargedState, ContractState};
 use serde_json::{Value as Json, json};
+use serialize::tagged_serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     env,
@@ -92,12 +103,9 @@ const DEFAULT_ROOT: &str =
     "37209924186628564446821313957374143838394805355827780640358174939144179734266";
 const REPLACEMENT_ROOT: &str =
     "46477204749292707696335458957297918442122955491656087953126831889570121098374";
-const APPEND_DIGEST: &str =
-    "404240dbb1350b91a51bb5a2f7c9b4531a2e000eff58f9a825f3da38ee7b1d35";
-const DEFAULT_DIGEST: &str =
-    "1aab68d060c99555b0edec93ea06e3d024f852573c43a8ab719252460422df84";
-const REPLACEMENT_DIGEST: &str =
-    "34eedfe062c95fe4d84c411a48863cf19d41310390a683475d744612e4b1d835";
+const APPEND_DIGEST: &str = "404240dbb1350b91a51bb5a2f7c9b4531a2e000eff58f9a825f3da38ee7b1d35";
+const DEFAULT_DIGEST: &str = "1aab68d060c99555b0edec93ea06e3d024f852573c43a8ab719252460422df84";
+const REPLACEMENT_DIGEST: &str = "34eedfe062c95fe4d84c411a48863cf19d41310390a683475d744612e4b1d835";
 
 fn fixture(entry: &str) -> Fixture {
     fixture_from_env(
@@ -214,11 +222,18 @@ fn assert_tree(
     }
 }
 
+const RECORD_SCHEMA_JSON: &str = r#"{"schemaVersion":1,"typeFingerprint":"NoctiumCompositeTypeV1;t3;[b3;sBsU65535;]NoctiumCompositeLayoutV1;0;0;","layout":{"kind":"tuple","items":[{"kind":"bytes","length":3},{"kind":"scalar","leaf":{"kind":"bool"}},{"kind":"scalar","leaf":{"kind":"uint","maximum":"65535"}}]},"counts":{"leaves":5,"expandedNodes":7,"layoutNodes":4}}"#;
+
 fn record_schema() -> Schema {
-    Schema::from_json(
-        br#"{"schemaVersion":1,"typeFingerprint":"NoctiumCompositeTypeV1;t3;[b3;sBsU65535;]NoctiumCompositeLayoutV1;0;0;","layout":{"kind":"tuple","items":[{"kind":"bytes","length":3},{"kind":"scalar","leaf":{"kind":"bool"}},{"kind":"scalar","leaf":{"kind":"uint","maximum":"65535"}}]},"counts":{"leaves":5,"expandedNodes":7,"layoutNodes":4}}"#,
-    )
-    .unwrap()
+    Schema::from_json(RECORD_SCHEMA_JSON.as_bytes()).unwrap()
+}
+
+fn record_leaf(tag: [u8; 3], accepted: bool, count: u64) -> Json {
+    json!({"kind":"tuple","items":[
+        {"kind":"bytes", "values":tag},
+        {"kind":"bool", "value":accepted},
+        {"kind":"uint", "maximum":"65535", "value":count.to_string()}
+    ]})
 }
 
 fn assert_record_leaf(
@@ -231,19 +246,73 @@ fn assert_record_leaf(
     count: u16,
 ) -> [u8; 32] {
     let tree = merkle_tree_at(&plan.state, state, name, &[]).unwrap();
-    let leaf = serde_json::to_vec(&json!({
-        "kind":"tuple",
-        "items":[
-            {"kind":"bytes", "values":tag},
-            {"kind":"bool", "value":accepted},
-            {"kind":"uint", "maximum":"65535", "value":count.to_string()}
-        ]
-    }))
-    .unwrap();
+    let leaf = serde_json::to_vec(&record_leaf(tag, accepted, count.into())).unwrap();
     let path = tree
         .structured_path(index, &record_schema(), &leaf)
         .unwrap();
     *path.leaf_hash()
+}
+
+fn c_append_snapshot_path(
+    state: &ChargedState<Db>,
+    index: &str,
+    leaf: Json,
+    expected_status: i32,
+) -> Json {
+    let directory = PathBuf::from(env::var_os("NOCTIUM_NESTED_RECORD_MERKLE_DIR").unwrap());
+    let plan =
+        std::fs::read(directory.join("NativeNestedRecordMerkleLeaves.append.impact.json")).unwrap();
+    let mut contract = ContractState::<Db>::default();
+    contract.data = state.clone();
+    let mut snapshot = Vec::new();
+    tagged_serialize(&contract, &mut snapshot).unwrap();
+    let request = serde_json::to_vec(&json!({
+        "abiVersion":1,
+        "planSha256":artifacts::digest(&plan),
+        "stateSha256":artifacts::digest(&snapshot),
+        "name":"ordinary",
+        "keys":[],
+        "merklePath":{
+            "leaf":{"kind":"structured","schemaJson":RECORD_SCHEMA_JSON,
+                "valueJson":serde_json::to_string(&leaf).unwrap()},
+            "index":index
+        }
+    }))
+    .unwrap();
+    let mut token = 99;
+    let status = unsafe {
+        noctium_ledger_collection_page(
+            request.as_ptr(),
+            request.len(),
+            plan.as_ptr(),
+            plan.len(),
+            snapshot.as_ptr(),
+            snapshot.len(),
+            &mut token,
+        )
+    };
+    assert_eq!(
+        status, expected_status,
+        "ordinary append snapshot index {index}"
+    );
+    if status != OK {
+        assert_eq!(token, 0, "rejected read issued a result token");
+        return Json::Null;
+    }
+    let mut length = 0;
+    assert_eq!(
+        unsafe { noctium_native_result_length(token, &mut length) },
+        OK
+    );
+    let mut output = vec![0; length];
+    let mut written = 0;
+    assert_eq!(
+        unsafe { noctium_native_result_copy(token, output.as_mut_ptr(), length, &mut written) },
+        OK
+    );
+    assert_eq!(written, length);
+    assert_eq!(noctium_native_result_free(token), OK);
+    serde_json::from_slice(&output).unwrap()
 }
 
 #[test]
@@ -370,6 +439,29 @@ fn nested_record_merkle_leaves_match_compact_on_ordinary_and_historic_trees() {
             "{name} appended leaf digest"
         );
     }
+    let path = c_append_snapshot_path(&appended, "0", record_leaf([12, 0, 0], true, 258), OK);
+    assert_eq!(path["kind"], "merklePath");
+    assert_eq!(path["snapshotRoot"], APPEND_ROOT);
+    assert_eq!(path["candidateRoot"], APPEND_ROOT);
+    assert_eq!(
+        path["steps"],
+        json!([
+            {"sibling":"0","goesLeft":true},
+            {"sibling":"0","goesLeft":true}
+        ])
+    );
+    c_append_snapshot_path(
+        &appended,
+        "4",
+        record_leaf([12, 0, 0], true, 258),
+        INVALID_ARGUMENT,
+    );
+    c_append_snapshot_path(
+        &appended,
+        "0",
+        record_leaf([12, 0, 0], true, 65536),
+        INVALID_ARGUMENT,
+    );
 
     let sparse = run(&set_index, 3, true, &appended).after.state;
     assert_tree(&set_index.0, &sparse, "ordinary", SPARSE_ROOT, 4, None);
@@ -437,7 +529,13 @@ fn nested_record_merkle_leaves_match_compact_on_ordinary_and_historic_trees() {
         "archive",
         REPLACEMENT_ROOT,
         4,
-        Some(&["0", APPEND_ROOT, SPARSE_ROOT, DEFAULT_ROOT, REPLACEMENT_ROOT]),
+        Some(&[
+            "0",
+            APPEND_ROOT,
+            SPARSE_ROOT,
+            DEFAULT_ROOT,
+            REPLACEMENT_ROOT,
+        ]),
     );
     for name in ["ordinary", "archive"] {
         assert_record_leaf(&set_index.0, &replaced, name, 0, [0, 0, 0], false, 0);

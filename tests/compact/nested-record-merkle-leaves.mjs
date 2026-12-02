@@ -43,6 +43,10 @@ const checkDigest = (bytes, value) => {
 const leafDigest = checkDigest([12, 0, 0, 1, 2, 1], [Uint8Array.of(12), Uint8Array.of(1), Uint8Array.of(2, 1)]);
 const defaultDigest = checkDigest(new Uint8Array(6), [new Uint8Array(), new Uint8Array(), new Uint8Array()]);
 const replacementDigest = checkDigest([12, 0, 0, 0, 1, 2], [Uint8Array.of(12), new Uint8Array(), Uint8Array.of(1, 2)]);
+const pathSteps = (path) => path.map(({ sibling, goes_left }) => ({
+  sibling: sibling.field.toString(), goesLeft: goes_left,
+}));
+let ordinaryAppendPath;
 
 const checkTree = async (name, suffix) => {
   const tree = () => ledger(state)[name];
@@ -55,7 +59,15 @@ const checkTree = async (name, suffix) => {
 
   await invoke(`append${suffix}`, leaf);
   const append = snapshot();
-  assert.deepEqual(tree().pathForLeaf(0n, leaf)?.leaf, leaf);
+  const appendPath = tree().pathForLeaf(0n, leaf);
+  assert.deepEqual(appendPath?.leaf, leaf);
+  if (name === 'ordinary') {
+    ordinaryAppendPath = pathSteps(appendPath.path);
+    assert.deepEqual(ordinaryAppendPath, [
+      { sibling: '0', goesLeft: true },
+      { sibling: '0', goesLeft: true },
+    ]);
+  }
 
   await invoke(`write${suffix}`, 3n, leaf);
   const indexedWrite = snapshot();
@@ -85,4 +97,4 @@ const checkTree = async (name, suffix) => {
 const ordinary = await checkTree('ordinary', 'Ordinary');
 const historic = await checkTree('history', 'Historic');
 assert.deepEqual(historic, ordinary);
-console.log(JSON.stringify({ leaf: leafDigest, defaultLeaf: defaultDigest, replacementLeaf: replacementDigest, ordinary, historic }));
+console.log(JSON.stringify({ leaf: leafDigest, defaultLeaf: defaultDigest, replacementLeaf: replacementDigest, ordinary, historic, ordinaryAppendPath }));
