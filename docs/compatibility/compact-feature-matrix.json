@@ -3381,7 +3381,7 @@
       "layer": "language-ledger",
       "surface": "Counter.decrement",
       "noctiumStatus": "equivalent",
-      "notes": "Standalone and nested Bytes8 Counter decrements take a checked UInt16 amount. Compact and native cases agree on a runtime amount and rejected invalid states. One Subi immediate binds each amount. Ledger 9.1.0.1 finalized the decrease with exact state and rejected an uninitialized nested path during preparation. This row covers the circuit method.",
+      "notes": "Standalone and nested Bytes8 Counter decrements take a checked UInt16 amount. Compact and native cases agree on a runtime amount and rejected invalid states. One Subi immediate binds each amount. A selected nested leaf at zero rejects a decrement after the root subtraction would succeed, preserving root, selected leaf, sibling and complete prior state. A selected leaf at one decrements to zero and an altered selected Subi fails native relation checking. Ledger 9.1.0.1 finalized the decrease with exact state and rejected an uninitialized nested path during preparation. This row covers the circuit method.",
       "source": [
         "adt"
       ],
@@ -3400,6 +3400,24 @@
         "docs/development/native-counter.md",
         "runtime/src/localnet.rs",
         "docs/development/native-counter-amounts-localnet-receipt.json"
+      ],
+      "conformanceContexts": ["nested-underflow-after-valid-root"],
+      "conformanceCases": [
+        {
+          "id": "COUNTER-DECREMENT-NESTED-UNDERFLOW",
+          "context": "nested-underflow-after-valid-root",
+          "scope": "Selected Bytes32/Bytes32 Counter decrement by one after a valid standalone Counter decrement",
+          "input": "Root 10, selected nested leaf 0 and sibling 10, then root 10, selected leaf 1 and sibling 9",
+          "expected": "Reject the first decrement at the selected leaf and retain the full prior state. Accept the second with root 9, selected leaf 0 and sibling 9; reject a changed selected Subi against the native relation.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/CounterAmounts.lean", "tests/compact/CounterAmounts.compact", "tests/compact/counter-amounts.mjs", "runtime/tests/counter_amounts.rs"],
+            "ZK": ["tests/CounterAmounts.lean", "runtime/tests/counter_amounts.rs"]
+          },
+          "result": "Compact reports arithmetic overflow at the selected nested underflow, preserving the complete prior state. Both controls return [9,0] for the leaf-at-one case, with the root reduced from 10 to 9 and sibling held at 9. Native preparation rejects the leaf-at-zero case after a valid root decrement; the original relation rejects a changed selected Subi."
+        }
       ],
       "equivalence": "verified"
     },

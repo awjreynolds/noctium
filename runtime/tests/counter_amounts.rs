@@ -2,10 +2,13 @@
 
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, Expr, ImmediateAmount, Instruction, Plan, check, create_state, prepare, zkir::IrSource,
+    check, create_state, prepare, zkir::IrSource, Db, Expr, ImmediateAmount, Instruction, Plan,
 };
-use onchain_runtime::{ops::Op, state::{ChargedState, StateValue}};
-use serde_json::{Value as Json, json};
+use onchain_runtime::{
+    ops::Op,
+    state::{ChargedState, StateValue},
+};
+use serde_json::{json, Value as Json};
 use std::{
     collections::BTreeMap,
     env,
@@ -33,7 +36,13 @@ fn fixture(directory: &Path, entry: &str) -> (Plan, IrSource) {
     (plan, circuit)
 }
 
-fn inputs(plan: &Plan, owner: u8, spender: u8, amount: u64, enabled: bool) -> BTreeMap<String, Json> {
+fn inputs(
+    plan: &Plan,
+    owner: u8,
+    spender: u8,
+    amount: u64,
+    enabled: bool,
+) -> BTreeMap<String, Json> {
     plan.circuit
         .inputs
         .iter()
@@ -95,7 +104,10 @@ fn assert_amount_immediate(execution: &noctium_runtime::Execution, amount: u64, 
         .iter()
         .filter(|operation| matches!(operation, Op::Addi { .. } | Op::Subi { .. }))
         .count();
-    assert_eq!(counter_updates, 2, "each source update uses one native opcode");
+    assert_eq!(
+        counter_updates, 2,
+        "each source update uses one native opcode"
+    );
 }
 
 #[test]
@@ -187,8 +199,14 @@ fn counter_amounts_bind_dynamic_u16_updates_on_standalone_and_nested_paths() {
     .unwrap();
     check(&maximum, &apply_circuit).unwrap();
     assert_amount_immediate(&maximum, u16::MAX as u64, false);
-    assert_eq!(total(&maximum.after.state), AlignedValue::from(u16::MAX as u64));
-    assert_eq!(epoch(&maximum.after.state, 4, 7), AlignedValue::from(u16::MAX as u64));
+    assert_eq!(
+        total(&maximum.after.state),
+        AlignedValue::from(u16::MAX as u64)
+    );
+    assert_eq!(
+        epoch(&maximum.after.state, 4, 7),
+        AlignedValue::from(u16::MAX as u64)
+    );
 
     assert!(prepare(
         &apply,
@@ -237,4 +255,120 @@ fn counter_amounts_bind_dynamic_u16_updates_on_standalone_and_nested_paths() {
         .program
         .iter()
         .any(|operation| matches!(operation, Op::Addi { .. } | Op::Subi { .. })));
+}
+
+#[test]
+#[ignore = "requires fresh CounterAmounts ledger outputs in NOCTIUM_COUNTER_AMOUNTS_DIR"]
+fn nested_counter_underflow_after_valid_root_decrement_preserves_state() {
+    let directory = artifacts();
+    let (apply, apply_circuit) = fixture(&directory, "apply");
+    let (reduce, reduce_circuit) = fixture(&directory, "reduce");
+    let initial = create_state(
+        &apply,
+        &BTreeMap::from([("total".into(), json!("0")), ("epochs".into(), json!([]))]),
+    )
+    .unwrap();
+    let parameters = &ledger::structure::INITIAL_PARAMETERS;
+    let address = coin_structure::contract::ContractAddress::default();
+    let seed = |selected_amount: u64, sibling_amount: u64| {
+        let sibling = prepare(
+            &apply,
+            &inputs(&apply, 4, 9, sibling_amount, true),
+            &initial,
+            parameters,
+            address,
+        )
+        .unwrap();
+        check(&sibling, &apply_circuit).unwrap();
+        let selected = prepare(
+            &apply,
+            &inputs(&apply, 4, 7, selected_amount, true),
+            &sibling.after.state,
+            parameters,
+            address,
+        )
+        .unwrap();
+        check(&selected, &apply_circuit).unwrap();
+        let state = selected.after.state;
+        assert_eq!(total(&state), AlignedValue::from(10u64));
+        assert_eq!(epoch(&state, 4, 7), AlignedValue::from(selected_amount));
+        assert_eq!(epoch(&state, 4, 9), AlignedValue::from(sibling_amount));
+        state
+    };
+
+    let underflow_state = seed(0, 10);
+    let before = underflow_state.clone();
+    assert!(prepare(
+        &reduce,
+        &inputs(&reduce, 4, 7, 1, true),
+        &underflow_state,
+        parameters,
+        address,
+    )
+    .is_err());
+    assert_eq!(
+        underflow_state, before,
+        "failed call changed the prior state"
+    );
+    assert_eq!(total(&underflow_state), AlignedValue::from(10u64));
+    assert_eq!(epoch(&underflow_state, 4, 7), AlignedValue::from(0u64));
+    assert_eq!(epoch(&underflow_state, 4, 9), AlignedValue::from(10u64));
+
+    let selected_one = seed(1, 9);
+    let execution = prepare(
+        &reduce,
+        &inputs(&reduce, 4, 7, 1, true),
+        &selected_one,
+        parameters,
+        address,
+    )
+    .unwrap();
+    assert_eq!(
+        check(&execution, &reduce_circuit).unwrap(),
+        execution.activity_schedule
+    );
+    assert_amount_immediate(&execution, 1, true);
+    assert_eq!(
+        execution.returns_json(),
+        BTreeMap::from([
+            ("totalValue".into(), json!("9")),
+            ("epochValue".into(), json!("0")),
+        ])
+    );
+    assert_eq!(total(&execution.after.state), AlignedValue::from(9u64));
+    assert_eq!(
+        epoch(&execution.after.state, 4, 7),
+        AlignedValue::from(0u64)
+    );
+    assert_eq!(
+        epoch(&execution.after.state, 4, 9),
+        AlignedValue::from(9u64)
+    );
+
+    let mut altered = reduce.clone();
+    let selected_subi = altered
+        .operations
+        .iter_mut()
+        .filter_map(|operation| match operation {
+            Instruction::SubImmediate { amount } => Some(amount),
+            _ => None,
+        })
+        .nth(1)
+        .expect("second subtraction updates the selected nested Counter");
+    *selected_subi = ImmediateAmount::Expression(Expr::Uint {
+        maximum: u16::MAX.to_string(),
+        value: "0".into(),
+    });
+    let dishonest = prepare(
+        &altered,
+        &inputs(&altered, 4, 7, 1, true),
+        &selected_one,
+        parameters,
+        address,
+    )
+    .expect("altered nested subtraction still prepares");
+    assert!(
+        check(&dishonest, &reduce_circuit).is_err(),
+        "native relation accepted an altered selected Subi"
+    );
 }
