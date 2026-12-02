@@ -61,13 +61,14 @@
   "controls": {
     "lean": [
       "tests/PairedSequenceFold.lean",
-      "tests/NamedMapOverloads.lean"
+      "tests/NamedMapOverloads.lean",
+      "tests/NamedFoldOverloadDiagnostics.lean"
     ],
     "compact": [
       "tests/compact/paired-sequence-fold.mjs",
       "tests/compact/named-map-overloads.mjs"
     ],
-    "result": "All four controls passed"
+    "result": "All controls passed, including the lexical overload diagnostic checks"
   },
   "commands": [
     "set -euo pipefail",
@@ -84,9 +85,10 @@
     "NOCTIUM_NAMED_FOLD_OVERLOADS_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test named_fold_overloads accumulator_types_select_named_fold_overloads -- --ignored --exact",
     "lake env lean tests/PairedSequenceFold.lean",
     "lake env lean tests/NamedMapOverloads.lean",
+    "lake env lean tests/NamedFoldOverloadDiagnostics.lean",
     "node tests/compact/paired-sequence-fold.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
     "node tests/compact/named-map-overloads.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
     "python3 scripts/check-compact-capability-register.py"
   ],
-  "reproduction": "Run from the repository root in one shell. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to the pinned compiler binary and runtime package. Use Rust 1.100.0 and the locked Cargo dependencies."
+  "reproduction": "Run from the repository root in one Bash shell. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to the pinned compiler binary and runtime package. Use Rust 1.100.0 and the locked Cargo dependencies."
 }

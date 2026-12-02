@@ -1649,7 +1649,7 @@ private def overloadTypeName : ResultType → String
   | .unit => "Unit"
   | .scalar .native => "Field"
   | .scalar .bool => "Bool"
-  | .scalar (.uint maximum) => s!"Uint<{maximum + 1}>"
+  | .scalar (.uint maximum) => s!"UIntRange<{maximum + 1}>"
   | .scalar (.bytes length) => s!"Bytes{length}"
   | .scalar type => reprStr type
   | .composite type => reprStr type
@@ -1659,11 +1659,12 @@ private def overloadSignature (name : String) (declaration : Declaration) : Stri
     (declaration.parameters.map fun parameter =>
       overloadTypeName (declaration.parameterType parameter))})"
 
-private def overloadFailure (program : Program) (name : String)
+private def overloadFailure (program : Program) (searchedScopes : List Nat) (name : String)
     (arguments : List (Option ResultType)) : String := Id.run do
   let supplied := String.intercalate ", " (arguments.map fun type =>
     type.map overloadTypeName |>.getD "?")
-  let candidates := program.declarations.filter (·.name == name)
+  let candidates := program.declarations.filter fun declaration =>
+    searchedScopes.contains declaration.id.scope && declaration.name == name
   if candidates.length ≤ 1 then
     return s!"no compatible helper overload '{name}'"
   let declared := String.intercalate ", " (candidates.map (overloadSignature name))
@@ -1671,34 +1672,21 @@ private def overloadFailure (program : Program) (name : String)
 
 private theorem overloadFailure_mapDeclarationBodies
     (transform : List Statement → List Statement) (program : Program)
-    (name : String) (arguments : List (Option ResultType)) :
-    overloadFailure (mapDeclarationBodies transform program) name arguments =
-      overloadFailure program name arguments := by
-  have hfilter :
-      (program.declarations.map (mapDeclarationBody transform)).filter
-          (fun declaration => declaration.name == name) =
-        (program.declarations.filter (fun declaration => declaration.name == name)).map
-          (mapDeclarationBody transform) := by
-    induction program.declarations with
-    | nil => rfl
-    | cons declaration rest ih =>
-        simp only [List.map_cons, List.filter_cons]
-        by_cases h : declaration.name == name <;> simp [h, mapDeclarationBody, ih]
-  have hsignature : overloadSignature name ∘ mapDeclarationBody transform =
-      overloadSignature name := by
-    funext declaration
-    rfl
-  simp [overloadFailure, mapDeclarationBodies_declarations, hfilter,
-    List.map_map, hsignature]
+    (searchedScopes : List Nat) (name : String) (arguments : List (Option ResultType)) :
+    overloadFailure (mapDeclarationBodies transform program) searchedScopes name arguments =
+      overloadFailure program searchedScopes name arguments := by
+  simp [overloadFailure, mapDeclarationBodies_declarations, List.filter_map,
+    List.map_map, Function.comp_def, mapDeclarationBody, overloadSignature, Declaration.parameterType]
+  rfl
 
 /-- Search one lexical group at a time. An ambiguous inner group never falls back. -/
 private def resolveUncheckedPartial (program : Program) (scope : Nat) (name : String)
     (arguments : List (Option ResultType))
-    (span : SourceSpan := {}) : Except Diagnostic Declaration := go (program.scopes.length + 1) scope
+    (span : SourceSpan := {}) : Except Diagnostic Declaration := go (program.scopes.length + 1) scope []
 where
-  go : Nat → Nat → Except Diagnostic Declaration
-    | 0, _ => fail span "helper lexical scope cycle"
-    | fuel + 1, scope => do
+  go : Nat → Nat → List Nat → Except Diagnostic Declaration
+    | 0, _, _ => fail span "helper lexical scope cycle"
+    | fuel + 1, scope, searchedScopes => do
       let some group := program.scopes.find? (·.id == scope)
         | fail span "unknown helper lexical scope"
       if group.values.contains name then fail span s!"helper '{name}' is hidden by a value binding"
@@ -1708,8 +1696,8 @@ where
         | .error diagnostic => .error diagnostic
         | .ok (some declaration) => .ok declaration
         | .ok none => match group.parent with
-          | some parent => go fuel parent
-          | none => fail span (overloadFailure program name arguments)
+          | some parent => go fuel parent (scope :: searchedScopes)
+          | none => fail span (overloadFailure program (scope :: searchedScopes) name arguments)
 
 private def resolveUnchecked (program : Program) (scope : Nat) (name : String)
     (arguments : List ResultType) (span : SourceSpan := {}) : Except Diagnostic Declaration :=
@@ -1772,15 +1760,16 @@ private theorem selectCandidates_mapDeclarationBody
 private theorem resolveUncheckedPartial_go_mapDeclarationBodies
     (transform : List Statement → List Statement) (program : Program)
     (name : String) (arguments : List (Option ResultType)) (span : SourceSpan) :
-    ∀ fuel scope,
-      resolveUncheckedPartial.go (mapDeclarationBodies transform program) name arguments span fuel scope =
-        (resolveUncheckedPartial.go program name arguments span fuel scope).map
+    ∀ fuel scope searchedScopes,
+      resolveUncheckedPartial.go (mapDeclarationBodies transform program) name arguments span
+          fuel scope searchedScopes =
+        (resolveUncheckedPartial.go program name arguments span fuel scope searchedScopes).map
           (mapDeclarationBody transform) := by
   intro fuel
   induction fuel with
-  | zero => intro scope; simp [resolveUncheckedPartial.go, fail, Except.map]
+  | zero => intro scope searchedScopes; simp [resolveUncheckedPartial.go, fail, Except.map]
   | succ fuel ih =>
-      intro scope
+      intro scope searchedScopes
       unfold resolveUncheckedPartial.go
       rw [mapDeclarationBodies_scopes]
       cases hgroup : program.scopes.find? (fun x => x.id == scope) with
@@ -1822,7 +1811,7 @@ private theorem resolveUnchecked_mapDeclarationBodies
   unfold resolveUnchecked resolveUncheckedPartial
   rw [mapDeclarationBodies_scopes]
   exact resolveUncheckedPartial_go_mapDeclarationBodies transform program name
-    (arguments.map some) span _ _
+    (arguments.map some) span _ _ []
 
 private theorem sourcePreflight_result_of_admitted (limits : Limits) (program : Program)
     (admitted : syntacticPreflight limits program = .ok ()) :
