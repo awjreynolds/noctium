@@ -355,9 +355,11 @@
         },
         {
           "id": "UINT-SUB-UNDERFLOW",
+          "context": "typed-const",
           "input": "Parameters x,y: Uint<8>, expression x-y, including a discarded result and a Boolean guarded entry",
           "expected": "Result Uint<8>. 0-1 fails, 255-0 succeeds. Discarded 3-5 fails when active, including in the guarded entry; inactive guard succeeds.",
           "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
           "evidenceByKind": {
             "SEM": ["tests/BoundedScalars.lean", "tests/UnusedUintSubtraction.lean", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/bounded-uint-arithmetic.mjs", "tests/compact/UnusedUintSubtraction.compact", "tests/compact/unused-uint-subtraction.mjs"],
             "ZK": ["runtime/tests/unused_uint_subtraction.rs", "docs/development/unused-uint-subtraction.md"]
