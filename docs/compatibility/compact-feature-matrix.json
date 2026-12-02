@@ -5184,7 +5184,7 @@
       "layer": "host-ledger-view",
       "surface": "MerkleTree.firstFree",
       "noctiumStatus": "equivalent",
-      "notes": "Rust and C++ return the append cursor as canonical decimal across root and nested snapshots. Pinned Compact cases cover an empty tree and a sparse write in a two-key map.",
+      "notes": "Rust and C++ return the append cursor as canonical decimal across root and nested snapshots. Pinned Compact cases cover an empty tree and a sparse write in a two-key map. A depth-32 final leaf write retains firstFree 4294967296 in the C collection snapshot getter, with the pinned root and empty page metadata. Wrong plan or state digests and an unexpected typed parent return no result token.",
       "source": [
         "adt"
       ],
@@ -5192,7 +5192,25 @@
         "SEM",
         "HOST"
       ],
-      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.36.1.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/CurveFabMerkle.compact", "tests/compact/curve-fab-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "docs/development/native-client-abi.md#read-merkle-snapshots"],
+      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.36.1.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/CurveFabMerkle.compact", "tests/compact/curve-fab-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "docs/development/native-client-abi.md#read-merkle-snapshots", "tests/MerkleCapacity32.lean", "tests/compact/MerkleCapacity32.compact", "tests/compact/merkle-capacity-32.mjs", "runtime/tests/merkle_capacity_32.rs", "docs/development/merkle-cursor-snapshot-abi-receipt.json"],
+      "conformanceContexts": ["host-ledger-view"],
+      "conformanceCases": [
+        {
+          "id": "MERKLETREE-FIRSTFREE-DEPTH32-SNAPSHOT",
+          "context": "host-ledger-view",
+          "scope": "NativeMerkleCapacity32.claims in the Ledger 9.1.0.1 / ZKIR 3.2.1 profile",
+          "input": "Empty tree and checked state after inserting a hash at index 4294967295",
+          "expected": "Return typed Merkle metadata with roots 0 and the pinned terminal root, cursors 0 and 4294967296, empty entries and no next page. Reject wrong plan or state digest and an unexpected typed parent without a result token.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "HOST"],
+          "evidenceByKind": {
+            "SEM": ["tests/MerkleCapacity32.lean", "tests/compact/MerkleCapacity32.compact", "tests/compact/merkle-capacity-32.mjs"],
+            "HOST": ["runtime/tests/merkle_capacity_32.rs", "docs/development/merkle-cursor-snapshot-abi-receipt.json"]
+          },
+          "result": "The C getter returns root 0 and firstFree 0 initially, then root 19077718745605806572905452015122295515188945295115612528740143227908455995381 and firstFree 4294967296 after the final valid write. Offset 0 and end-of-page offset 1 return empty entries and null nextOffset. All three invalid requests return no token."
+        }
+      ],
       "equivalence": "verified"
     },
     {

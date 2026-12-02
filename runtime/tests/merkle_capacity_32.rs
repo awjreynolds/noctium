@@ -3,7 +3,15 @@
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, check, create_state, field_decimal, merkle::merkle_tree_at, prepare,
+    Db, Execution, Plan, artifacts, check,
+    collection_ffi::noctium_ledger_collection_page,
+    create_state, field_decimal,
+    merkle::merkle_tree_at,
+    native_ffi::{
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
+    },
+    prepare,
     zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
@@ -52,12 +60,53 @@ fn snapshot(plan: &Plan, state: &ChargedState<Db>) -> (String, u64) {
     (field_decimal(view.root), view.first_free)
 }
 
-fn state_digest(state: &ChargedState<Db>) -> String {
+fn state_bytes(state: &ChargedState<Db>) -> Vec<u8> {
     let mut contract = ContractState::<Db>::default();
     contract.data = state.clone();
     let mut bytes = Vec::new();
     tagged_serialize(&contract, &mut bytes).unwrap();
-    hex::encode(Sha256::digest(bytes))
+    bytes
+}
+
+fn state_digest(state: &ChargedState<Db>) -> String {
+    hex::encode(Sha256::digest(state_bytes(state)))
+}
+
+fn collection_page(plan: &[u8], state: &[u8], request: &Json, status: i32) -> Option<Json> {
+    let request = serde_json::to_vec(request).unwrap();
+    let mut token = 99;
+    assert_eq!(
+        unsafe {
+            noctium_ledger_collection_page(
+                request.as_ptr(),
+                request.len(),
+                plan.as_ptr(),
+                plan.len(),
+                state.as_ptr(),
+                state.len(),
+                &mut token,
+            )
+        },
+        status
+    );
+    if status != OK {
+        assert_eq!(token, 0, "rejected collection page must not return a token");
+        return None;
+    }
+    let mut length = 0;
+    assert_eq!(
+        unsafe { noctium_native_result_length(token, &mut length) },
+        OK
+    );
+    let mut bytes = vec![0; length];
+    let mut written = 0;
+    assert_eq!(
+        unsafe { noctium_native_result_copy(token, bytes.as_mut_ptr(), length, &mut written) },
+        OK
+    );
+    assert_eq!(written, length);
+    assert_eq!(noctium_native_result_free(token), OK);
+    Some(serde_json::from_slice(&bytes).unwrap())
 }
 
 #[test]
@@ -127,4 +176,87 @@ fn sparse_last_index_matches_compact_and_rejects_capacity_index() {
     );
     assert_eq!(state_digest(&state), full_digest);
     println!("initial state SHA-256: {initial_digest}; full state SHA-256: {full_digest}");
+}
+
+#[test]
+#[ignore = "requires fresh depth-32 Lean artifacts"]
+fn terminal_cursor_survives_typed_collection_snapshot_page() {
+    let write = fixture("writeHashIndex");
+    let directory = PathBuf::from(
+        std::env::var_os("NOCTIUM_MERKLE_CAPACITY_32_ARTIFACTS")
+            .expect("set NOCTIUM_MERKLE_CAPACITY_32_ARTIFACTS to fresh Lean output"),
+    );
+    let plan_bytes =
+        fs::read(directory.join("NativeMerkleCapacity32.writeHashIndex.impact.json")).unwrap();
+    let initial = create_state(&write.0, &BTreeMap::from([("claims".into(), json!([]))])).unwrap();
+    assert_eq!(snapshot(&write.0, &initial), ("0".into(), 0));
+    assert_eq!(
+        state_digest(&initial),
+        "380cafa47ee97b698b938da646b308ec4a66ed820e09f8c22e6f7450393206c5"
+    );
+    let written = run(
+        &write,
+        BTreeMap::from([
+            ("position".into(), json!((CAPACITY - 1).to_string())),
+            (
+                "leafHash".into(),
+                json!({"kind":"bytes","values":vec![7u8;32]}),
+            ),
+        ]),
+        &initial,
+    );
+    let full = written.after.state;
+    assert_eq!(snapshot(&write.0, &full), (COMPACT_ROOT.into(), CAPACITY));
+    assert_eq!(
+        state_digest(&full),
+        "b4b475f3dfbf623cc23b5440195beda64fa798323c7eb8438634fe69e55a0c4b"
+    );
+
+    for (state, root, first_free) in [(&initial, "0", "0"), (&full, COMPACT_ROOT, "4294967296")] {
+        let state_bytes = state_bytes(state);
+        let request = |offset| {
+            json!({
+                "abiVersion":1,
+                "planSha256":artifacts::digest(&plan_bytes),
+                "stateSha256":artifacts::digest(&state_bytes),
+                "name":"claims", "keys":[], "offset":offset, "limit":1,
+            })
+        };
+        let expected = json!({
+            "abiVersion":1, "kind":"merkleTree", "root":root,
+            "firstFree":first_free, "entries":[], "nextOffset":null,
+        });
+        assert_eq!(
+            collection_page(&plan_bytes, &state_bytes, &request(0), OK),
+            Some(expected.clone())
+        );
+        assert_eq!(
+            collection_page(&plan_bytes, &state_bytes, &request(1), OK),
+            Some(expected)
+        );
+
+        let mut wrong_plan = request(0);
+        wrong_plan["planSha256"] = json!("00".repeat(32));
+        assert_eq!(
+            collection_page(&plan_bytes, &state_bytes, &wrong_plan, INVALID_ARGUMENT),
+            None
+        );
+        let mut wrong_state = request(0);
+        wrong_state["stateSha256"] = json!("00".repeat(32));
+        assert_eq!(
+            collection_page(&plan_bytes, &state_bytes, &wrong_state, INVALID_ARGUMENT),
+            None
+        );
+        let mut unexpected_parent = request(0);
+        unexpected_parent["keys"] = json!([{"type":"Native","value":"0"}]);
+        assert_eq!(
+            collection_page(
+                &plan_bytes,
+                &state_bytes,
+                &unexpected_parent,
+                INVALID_ARGUMENT
+            ),
+            None
+        );
+    }
 }

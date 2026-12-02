@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "issue": 1888,
+  "qualification": "Depth-32 Merkle cursor sentinel through authenticated C collection snapshot ABI",
+  "compilerRevision": "15098d9a5e7a78226bda872143c8189483d22d81",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "lean": "5a5faea546d206ef792568f909ca2daac14454625a7b212dfef1cdc7ddbbbd90",
+    "compact": "5dcdc99d529cd7c663ceccbc4efd10af493a1465a6f9cd7ba0f1acb080e999c3",
+    "compactRunner": "3d3995bd153168684d6f0d62c386b3a523a4b90c122e6484eaaf4d1933ffccfc",
+    "nativeTest": "4de4601c0b0c6aa064e4e96935f9e368f86e6034b5a8f13287f16755d3b5afef",
+    "profile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "artifactSha256": {
+    "metadata": "29aadd0fe4438f7fd6bb351f8db018e42628e177fdc0d74c0a3bf425ade17d49",
+    "writeHashIndexPlan": "2f4ca9e1ce943e22ab551069ad586c2f696332e1ae629b31d68c54d6bcbf1331",
+    "writeHashIndexRelation": "18014b40c7797b08ae9f36b188052cb38fd07ca48272fade2e3e6302d5d8ba74",
+    "fullStatusPlan": "a810e8f43514709bb5566e709ae1bc5cf3ef30c56d635ccd6391c93d6fcfeabb",
+    "fullStatusRelation": "208e671bede68f1df6f1e1dda093f94b3dfb242d69c6a94f92f66b35e685b8c8",
+    "checkCurrentPlan": "8c43e20b69342f79a03a475938e77c147b8de01bdee0ac2f8b3a3c9ca726a1da",
+    "checkCurrentRelation": "6bb54322e4d74fac5a3791295c91767b55ef670785a0a4b96cbeff61d170f334"
+  },
+  "stateSha256": {
+    "initial": "380cafa47ee97b698b938da646b308ec4a66ed820e09f8c22e6f7450393206c5",
+    "full": "b4b475f3dfbf623cc23b5440195beda64fa798323c7eb8438634fe69e55a0c4b"
+  },
+  "compactStateSha256": {
+    "initial": "e85e03a9af71af26ba99e1c845eabdb0ccfff3305041219c569f6bf288717443",
+    "full": "3b6fcef2c1986b50aad5d0103a7516aaafad2536aee9d9f4e9f67c3463a67871"
+  },
+  "snapshotPages": {
+    "initial": {
+      "abiVersion": 1,
+      "kind": "merkleTree",
+      "root": "0",
+      "firstFree": "0",
+      "entries": [],
+      "nextOffset": null
+    },
+    "full": {
+      "abiVersion": 1,
+      "kind": "merkleTree",
+      "root": "19077718745605806572905452015122295515188945295115612528740143227908455995381",
+      "firstFree": "4294967296",
+      "entries": [],
+      "nextOffset": null
+    }
+  },
+  "rejections": [
+    "wrong plan SHA-256",
+    "wrong state SHA-256",
+    "unexpected typed Native parent"
+  ],
+  "commandEnvironment": {
+    "MAIN_CHECKOUT": "absolute path to canonical checkout",
+    "COMPACTC_0361": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "COMPACT_RUNTIME_0210": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
+    "CARGO_HOME": "$MAIN_CHECKOUT/build/toolchains/cargo",
+    "CARGO_TARGET_DIR": "$MAIN_CHECKOUT/runtime/target"
+  },
+  "checks": [
+    "lake env lean tests/MerkleCapacity32.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/MerkleCapacity32.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1888-merkle-cursor-snapshot-abi/native",
+    "PATH=$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH CARGO_HOME=$MAIN_CHECKOUT/build/toolchains/cargo CARGO_TARGET_DIR=$MAIN_CHECKOUT/runtime/target NOCTIUM_MERKLE_CAPACITY_32_ARTIFACTS=$PWD/build/experiments/1888-merkle-cursor-snapshot-abi/native cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test merkle_capacity_32 -- --ignored",
+    "$COMPACTC_0361 --skip-zk tests/compact/MerkleCapacity32.compact build/experiments/1888-merkle-cursor-snapshot-abi/compact",
+    "node build/experiments/1888-merkle-cursor-snapshot-abi/merkle-capacity-32.mjs",
+    "python3 scripts/check-compact-capability-register.py",
+    "python3 scripts/check-branding.py"
+  ]
+}
