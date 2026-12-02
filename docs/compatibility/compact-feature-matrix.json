@@ -248,7 +248,7 @@
       "layer": "language",
       "surface": "Uint<n> and Uint<0..n>",
       "noctiumStatus": "subset",
-      "notes": "Pinned compiler uses inclusive maxima internally. For ordinary Uint<0..m> and Uint<0..n>, addition returns exclusive bound m+n-1 and multiplication returns (m-1)*(n-1)+1. Subtraction retains the left maximum and asserts a nonnegative result. Focused Compact 0.36.1 and Noctium source comparisons cover arithmetic, inferred bounds, typed and literal zero, the 248-bit limit, and subtraction underflow. The transparent Compact alias is compared with the underlying Noctium type. Focused nominal alias comparisons cover arithmetic, casts and selected ledger reads and writes. Broader source contexts and complete native proof coverage remain open. The matched helper argument accepts exclusive bound 511 for a sum of two Uint8 operands, rejects bound 510, and returns 510 on both generated paths. The native result retains inclusive maximum 510. The paired Cell slice carries 255 + 255 through a checked return and ledger readback at inclusive maximum 510. Compact and Noctium both reject narrowing the Cell to maximum 509. The fresh native relation rejects changing the public write binding to 509.",
+      "notes": "Pinned compiler uses inclusive maxima internally. For ordinary Uint<0..m> and Uint<0..n>, addition returns exclusive bound m+n-1 and multiplication returns (m-1)*(n-1)+1. Subtraction retains the left maximum and asserts a nonnegative result. Focused Compact 0.36.1 and Noctium source comparisons cover arithmetic, inferred bounds, typed and literal zero, the 248-bit limit, and subtraction underflow. The transparent Compact alias is compared with the underlying Noctium type. Focused nominal alias comparisons cover arithmetic, casts and selected ledger reads and writes. Broader source contexts and complete native proof coverage remain open. The matched helper argument accepts exclusive bound 511 for a sum of two Uint8 operands, rejects bound 510, and returns 510 on both generated paths. The native result retains inclusive maximum 510. The paired Cell slice carries 255 + 255 through a checked return and ledger readback at inclusive maximum 510. Compact and Noctium both reject narrowing the Cell to maximum 509. The fresh native relation rejects changing the public write binding to 509. A separate visible Uint8-minus-Uint16 helper returns a Uint8 bounded by the left operand. Compact and Noctium return 255 for 255-0 and zero for 255-255, reject 255-256, and reject declaring the helper result maximum as 254. The fresh native checker rejects changing the bound output.",
       "source": [
         "reference",
         "uintNormalization",
@@ -262,7 +262,7 @@
         "SEM",
         "ZK"
       ],
-      "observedEvidence": ["tests/BoundedUintCell.lean", "tests/compact/BoundedUintCell.compact", "tests/compact/bounded-uint-cell.mjs", "runtime/tests/bounded_uint_cell.rs", "tests/BoundedUintHelper.lean", "runtime/tests/unsigned.rs", "docs/development/native-unsigned-scalars.md", "tests/BoundedScalars.lean", "tests/scalars/constraint-cases.json", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/BoundedUintDeclaredZeroTooNarrow.compact", "tests/compact/BoundedUintMaxAddBitRejected.compact", "tests/compact/bounded-uint-arithmetic.mjs", "tests/NominalUInt.lean", "tests/compact/nominal-uint.mjs", "tests/NominalRecordMaybe.lean", "tests/NominalUIntNestedRecords.lean", "runtime/tests/nominal_record_maybe.rs"],
+      "observedEvidence": ["tests/BoundedUintCell.lean", "tests/compact/BoundedUintCell.compact", "tests/compact/bounded-uint-cell.mjs", "runtime/tests/bounded_uint_cell.rs", "tests/BoundedUintHelper.lean", "runtime/tests/unsigned.rs", "docs/development/native-unsigned-scalars.md", "tests/BoundedScalars.lean", "tests/scalars/constraint-cases.json", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/BoundedUintDeclaredZeroTooNarrow.compact", "tests/compact/BoundedUintMaxAddBitRejected.compact", "tests/compact/bounded-uint-arithmetic.mjs", "tests/NominalUInt.lean", "tests/compact/nominal-uint.mjs", "tests/NominalRecordMaybe.lean", "tests/NominalUIntNestedRecords.lean", "runtime/tests/nominal_record_maybe.rs", "tests/AsymmetricUintSubtraction.lean", "tests/compact/AsymmetricUintSubtraction.compact", "tests/compact/asymmetric-uint-subtraction.mjs", "runtime/tests/asymmetric_uint_subtraction.rs"],
       "equivalence": "unverified",
       "sourceDerivedRules": {
         "evidenceStatus": "partially-executed",
@@ -376,6 +376,21 @@
           "result": "Pinned Compact and the Noctium evaluator accept equal operands and 255-0 with a fixed return of 7, reject discarded 3-5, and accept guarded 3-5 only with the guard inactive. Fresh selected-profile native relations match these cases, bind the public guard, and reject a changed result. The earlier returned-subtraction control accepts 255-0 and 255-1, and rejects 0-1."
         },
         {
+          "id": "UINT-SUB-LEFT-BOUND",
+          "context": "function-result",
+          "scope": "Visible pure helper with a Uint8 left operand and Uint16 right operand",
+          "input": "left: Uint<8>, right: Uint<16>, expression left-right",
+          "expected": "Result retains Uint8 maximum 255. 255-0=255 and 255-255=0; 255-256 rejects. A helper result maximum of 254 rejects without narrowing.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/AsymmetricUintSubtraction.lean", "tests/compact/AsymmetricUintSubtraction.compact", "tests/compact/asymmetric-uint-subtraction.mjs"],
+            "ZK": ["runtime/tests/asymmetric_uint_subtraction.rs"]
+          },
+          "result": "Pinned Compact and Noctium source evaluation agree on both exact results and underflow rejection. Both source compilers reject a maximum-254 helper result. The fresh selected-profile native relation accepts the two results, rejects 255-256 and rejects an altered bound output."
+        },
+        {
           "id": "UINT-STRUCTURAL-ALIAS",
           "input": "Two parameters of a structural Uint<8> alias",
           "expected": "Same maxima and assignment decisions as ordinary Uint<8> operands.",
@@ -396,7 +411,8 @@
         "circuit-return",
         "typed-const",
         "ledger-write",
-        "function-argument"
+        "function-argument",
+        "function-result"
       ],
       "implementationUpdate": {
         "checkedOn": "2026-11-16",
