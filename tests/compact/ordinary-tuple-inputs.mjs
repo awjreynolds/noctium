@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
@@ -23,6 +24,16 @@ try {
   const generated = join(scratch, 'compact');
   const source = join(projectRoot, 'tests/compact/OrdinaryTupleInputs.compact');
   execFileSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
+  const invalidSource = join(projectRoot, 'tests/compact/OrdinaryTupleInputsInvalid.compact');
+  const invalidGenerated = join(scratch, 'compact-rejected');
+  const rejected = spawnSync(compactc, ['--skip-zk', invalidSource, invalidGenerated], {
+    encoding: 'utf8',
+  });
+  const rejectedDiagnostic = `${rejected.stderr}${rejected.stdout}`.trim();
+  assert.equal(rejected.status, 255, rejectedDiagnostic);
+  assert.match(rejectedDiagnostic,
+    /OrdinaryTupleInputsInvalid\.compact line 5 char 20:\s+index 2 is out-of-bounds for a tuple of length 2/);
+  assert.equal(existsSync(invalidGenerated), false);
 
   const interfaceInfo = JSON.parse(readFileSync(join(generated, 'compiler/contract-info.json'), 'utf8'));
   assert.equal(interfaceInfo['compiler-commit'], '7fa3a117c5e7efe9d2c51da04263e5f0b3509144');
@@ -69,9 +80,14 @@ try {
   console.log(JSON.stringify({
     compiler: compilerVersion,
     runtime: runtime.versionString,
+    sourceSha256: Object.fromEntries([source, invalidSource].map(path => [
+      basename(path), createHash('sha256').update(readFileSync(path)).digest('hex'),
+    ])),
     circuit: 'tupleProjection',
     accepted: [173, true],
     rejected: ['Uint<8> leaf 256', 'tuple with one leaf'],
+    sourceRejection: { status: rejected.status, diagnostic: rejectedDiagnostic,
+      outputDirectoryAbsent: true },
   }));
 } finally {
   rmSync(scratch, { recursive: true, force: true });
