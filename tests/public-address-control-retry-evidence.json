@@ -1,0 +1,30 @@
+{
+  "issue": 1956,
+  "capability": "C-STDLIB-PUBLICADDRESS",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "boundary": "PublicAddressProvider.fromProvider host-only Control plan through the public C ABI",
+  "source": [
+    "tests/PublicAddressProvider.lean",
+    "tests/PublicAddressControlSource.lean",
+    "runtime/tests/public_address_control_smoke.c"
+  ],
+  "planSha256": "de389a56c8bb6288db3fb495f94b217ae374ca98bfd68ec7ecaca2f28e82466d",
+  "checks": {
+    "falseTag": "UserAddress right arm retains 32 bytes of 2; inactive ContractAddress left arm retains 32 bytes of 1",
+    "trueTag": "ContractAddress left arm retains 32 bytes of 1; inactive UserAddress right arm retains 32 bytes of 2",
+    "wrongNominal": "Replacing the left ContractAddress ID with UserAddress returns INVALID_RESPONSE and zero result token",
+    "shortLeft": "Replacing the 32-byte left payload with 31 bytes returns INVALID_RESPONSE and zero result token",
+    "retry": "Each rejection leaves the same need_host request pending; a corrected typed reply completes"
+  },
+  "result": "C smoke passed with -Wall -Wextra -Werror for both tags and both malformed replies",
+  "reproduction": [
+    "Set NOCTIUM_SHARED_ROOT to the canonical checkout when running from an isolated worktree, then export CARGO_TARGET_DIR=$NOCTIUM_SHARED_ROOT/runtime/target and LAKE_CACHE_DIR=$NOCTIUM_SHARED_ROOT/.lake/artifact-cache.",
+    "lake build Noctium.Frontend Noctium.Compiler",
+    "lake env lean -o build/experiments/1956-public-address-control-run/PublicAddressProvider.olean tests/PublicAddressProvider.lean",
+    "lake env env LEAN_PATH=\"$PWD/build/experiments/1956-public-address-control-run:$PWD/.lake/build/lib/lean\" lean --run tests/PublicAddressControlSource.lean > build/experiments/1956-public-address-control-run/control/publicAddressProviderHost.control.json",
+    "cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib",
+    "clang -std=c11 -Wall -Wextra -Werror runtime/tests/public_address_control_smoke.c -L\"$CARGO_TARGET_DIR/debug\" -lnoctium_runtime -Wl,-rpath,\"$CARGO_TARGET_DIR/debug\" -o build/experiments/1956-public-address-control-run/public-address-control-smoke",
+    "build/experiments/1956-public-address-control-run/public-address-control-smoke build/experiments/1956-public-address-control-run/control/publicAddressProviderHost.control.json",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}

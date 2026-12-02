@@ -6414,7 +6414,7 @@
       "layer": "standard-library",
       "surface": "PublicAddress",
       "noctiumStatus": "subset",
-      "notes": "Typed user and contract constructors bind a fixed recipient tag before lowering. The two authored effects emit the same operations as the existing native-checked raw tag cases. The shared checked Either codec preserves both supplied arms and the tag through a typed circuit input and logical return. New branch construction zeros the inactive arm. The focused cases match Compact 0.36.1 and emit Ledger 9 ZKIR 3.2.1 relations. A typed provider callback preserves both nonzero supplied arms for both tags, rejects a wrong nominal arm or 31-byte field before completion, and discloses the logical return. A changed private tag with the original return fails the fresh native checker. Broader ledger effect qualification remains open.",
+      "notes": "Typed user and contract constructors bind a fixed recipient tag before lowering. The two authored effects emit the same operations as the existing native-checked raw tag cases. The shared checked Either codec preserves both supplied arms and the tag through a typed circuit input and logical return. New branch construction zeros the inactive arm. The focused cases match Compact 0.36.1 and emit Ledger 9 ZKIR 3.2.1 relations. A typed provider callback preserves both nonzero supplied arms for both tags, rejects a wrong nominal arm or 31-byte field before completion, and discloses the logical return. The C Control ABI repeats both tags and both malformed replies, retains the pending request with no result token, then accepts a corrected reply. A changed private tag with the original return fails the fresh native checker. Broader ledger effect qualification remains open.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6435,7 +6435,10 @@
         "tests/PublicAddressValue.lean",
         "tests/compact/public-address-value.mjs",
         "tests/PublicAddressProvider.lean",
-        "runtime/tests/public_address_provider.rs"
+        "runtime/tests/public_address_provider.rs",
+        "tests/PublicAddressControlSource.lean",
+        "runtime/tests/public_address_control_smoke.c",
+        "tests/public-address-control-retry-evidence.json"
       ],
       "equivalence": "unverified"
     },
