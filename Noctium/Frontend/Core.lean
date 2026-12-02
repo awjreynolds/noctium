@@ -3158,6 +3158,7 @@ private def explicitEffectGuard (effect : TSyntax `nleffect) : Option (TSyntax `
   | `(nleffect| when $condition:nlexpr member $_path:nlpath as $_dest:ident) => some condition
   | `(nleffect| when $condition:nlexpr member $_state:ident [$_owner:nlexpr] [$_payload:nlleaves] as $_dest:ident) => some condition
   | `(nleffect| when $condition:nlexpr member $_state:ident [$_payload:nlleaves] as $_dest:ident) => some condition
+  | `(nleffect| when $condition:nlexpr insert $_state:ident [$_key:nlexpr]) => some condition
   | `(nleffect| when $condition:nlexpr insert $_state:ident [$_owner:nlexpr] [$_payload:nlleaves]) => some condition
   | `(nleffect| when $condition:nlexpr insert $_state:ident [$_payload:nlleaves]) => some condition
   | `(nleffect| when $condition:nlexpr remove $_state:ident [$_owner:nlexpr] [$_payload:nlleaves]) => some condition
