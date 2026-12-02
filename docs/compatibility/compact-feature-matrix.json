@@ -898,7 +898,7 @@
       "layer": "language",
       "surface": "Type conversions",
       "noctiumStatus": "subset",
-      "notes": "Ordinary and readable scalar casts reject fixed Bytes at the source boundary. Explicit byte decoding and checked byte projection expose numeric values. The numeric toBytes operation encodes Native and UInt into fixed-width little-endian bytes, checks overflow at short widths, and pads wider values with zeros. The paired fixtures cover widths 1, 31, 32, 33 and 64. Explicit toBytes and fromBytesChecked operations cover checked fixed-width little-endian numeric conversions. The pinned Compact probe and Noctium native fixture agree on the Native modulus, UInt16 overflow and nonzero high-byte failures. Readable witness circuits support checked conversions between fieldless enums and Native or UInt. The paired fixture covers the default, invalid ordinal and narrowing for a three-member enum. A typed helper explicitly casts UInt8 to Field before adding a named Field argument and returning a named Field result. Compact and the native checker agree at UInt8 0 and 255, and both reject 256. A paired Bytes64-to-Curve25519Scalar cast returns the exact 32-byte little-endian reduction for zero, all-ff and a byte at index 32. The Compact and native typed boundaries reject 63 bytes, and native verification rejects an altered bound result. A separate pinned width-one round trip returns byte 255 on both sources. Both reject Bytes0-to-field and field-to-Bytes0 conversions during source compilation, while ordinary Bytes0 values remain accepted. The pinned Bytes3 cast to Vector<3,Uint8> and [Field,Uint16,Uint8] preserves ordered values 0, 128 and 255; casting the vector back returns the original bytes. Noctium uses checked byte projection and packBytes with the same typed results. Compact rejects a Bytes3 cast to Vector<3,Uint4>, while Noctium rejects a UInt16 packBytes element. A selected Field-to-zero-only unsigned cast accepts 0 as typed zero and rejects 1 at runtime narrowing on both toolchains. Its native relation has exclusive return bound 1 and rejects a substituted public input 1. These are separate source rules.",
+      "notes": "Ordinary and readable scalar casts reject fixed Bytes at the source boundary. Explicit byte decoding and checked byte projection expose numeric values. The numeric toBytes operation encodes Native and UInt into fixed-width little-endian bytes, checks overflow at short widths, and pads wider values with zeros. The paired fixtures cover widths 1, 31, 32, 33 and 64. Explicit toBytes and fromBytesChecked operations cover checked fixed-width little-endian numeric conversions. The pinned Compact probe and Noctium native fixture agree on the Native modulus, UInt16 overflow and nonzero high-byte failures. Readable witness circuits support checked conversions between fieldless enums and Native or UInt. The paired fixture covers the default, invalid ordinal and narrowing for a three-member enum. A typed helper explicitly casts UInt8 to Field before adding a named Field argument and returning a named Field result. Compact and the native checker agree at UInt8 0 and 255, and both reject 256. A paired Bytes64-to-Curve25519Scalar cast returns the exact 32-byte little-endian reduction for zero, all-ff and a byte at index 32. The Compact and native typed boundaries reject 63 bytes, and native verification rejects an altered bound result. A separate pinned width-one round trip returns byte 255 on both sources. Both reject Bytes0-to-field and field-to-Bytes0 conversions during source compilation, while ordinary Bytes0 values remain accepted. The pinned Bytes3 cast to Vector<3,Uint8> and [Field,Uint16,Uint8] preserves ordered values 0, 128 and 255; casting the vector back returns the original bytes. Noctium uses checked byte projection and packBytes with the same typed results. Compact rejects a Bytes3 cast to Vector<3,Uint4>, while Noctium rejects a UInt16 packBytes element. A selected Field-to-zero-only unsigned cast accepts 0 as typed zero and rejects 1 at runtime narrowing on both toolchains. Its native relation has exclusive return bound 1 and rejects a substituted public input 1. A narrow UInt3/UInt4/UInt1 tuple packs to Bytes3 070f01 in both paths, with typed admission rejecting middle value 16 and the native relation rejecting an altered output byte. These are separate source rules.",
       "source": [
         "reference"
       ],
@@ -939,7 +939,31 @@
         "tests/compact/FieldZeroRangeCast.compact",
         "tests/compact/field-zero-range-cast.mjs",
         "runtime/tests/field_zero_range_cast.rs",
-        "docs/development/field-zero-range-cast.md"
+        "docs/development/field-zero-range-cast.md",
+        "tests/NarrowBytePacking.lean",
+        "tests/compact/NarrowBytePacking.compact",
+        "tests/compact/narrow-byte-packing.mjs",
+        "runtime/tests/narrow_byte_packing.rs",
+        "tests/narrow-byte-packing-evidence.json",
+        "docs/development/narrow-byte-packing-receipt.json"
+      ],
+      "conformanceContexts": ["circuit-return"],
+      "conformanceCases": [
+        {
+          "id": "CAST-NARROW-TUPLE-BYTES",
+          "context": "circuit-return",
+          "scope": "A [Uint<3>,Uint<4>,Uint<1>] input packed to Bytes3 in the Ledger 9.1.0.1 / ZKIR 3.2.1 profile",
+          "input": "The narrow tuple (7,15,1)",
+          "expected": "Preserve exact input bounds and return 070f01. Reject middle value 16 at typed admission before output and reject an altered output byte against the original relation.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/NarrowBytePacking.lean", "tests/compact/NarrowBytePacking.compact", "tests/compact/narrow-byte-packing.mjs", "tests/narrow-byte-packing-evidence.json"],
+            "ZK": ["runtime/tests/narrow_byte_packing.rs", "docs/development/narrow-byte-packing-receipt.json"]
+          },
+          "result": "The pinned Compact and Noctium paths pack (7,15,1) to 070f01 with input maxima 7, 15 and 1. Both reject middle value 16 before output, and native relation checking rejects one changed output byte."
+        }
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
