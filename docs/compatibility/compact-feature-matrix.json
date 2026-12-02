@@ -331,11 +331,18 @@
         },
         {
           "id": "UINT-MAX-MUL-BIT",
+          "context": "circuit-return",
+          "scope": "The maximum Uint248 multiplied by Uint1 in the Ledger 9.1.0.1 / ZKIR 3.2.1 profile",
           "input": "Parameters x: Uint<248>, b: Uint<1>, expression x*b",
-          "expected": "Maximum 2^248-1. Accepted as Uint<248>.",
+          "expected": "Uint248 results 2^248-1 and zero for bits one and zero respectively. Reject bit two and an altered public result commitment.",
           "status": "executed-pinned-compact-and-noctium",
-          "evidence": ["tests/BoundedScalars.lean", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/bounded-uint-arithmetic.mjs"],
-          "result": "Pinned Compact and Noctium accept the maximum Uint248 multiplied by Uint1(1) and return the maximum. Noctium rejects a noncanonical Uint1 witness."
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/BoundedScalars.lean", "tests/MaximumUintMultiplyBit.lean", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/bounded-uint-arithmetic.mjs"],
+            "ZK": ["runtime/tests/maximum_uint_multiply_bit.rs", "docs/development/maximum-uint-multiply-bit-proof.md"]
+          },
+          "result": "Pinned Compact and Noctium return the maximum for bit one and zero for bit zero, and both reject bit two. Both native proofs verify with the official development parameters. Changing either committed result causes verification to reject the original proof."
         },
         {
           "id": "UINT-MAX-ADD-ZERO",
