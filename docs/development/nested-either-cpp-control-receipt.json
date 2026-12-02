@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "issue": 1915,
+  "baseRevision": "91cb3bb2f4f9fa17758156b0e593e70fae4d25c7",
+  "host": "linked C++17 control API on macOS ARM64",
+  "toolchains": {
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "clang": "Apple clang 21.0.0 (clang-2100.4.1.1)",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "nativeProfile": "midnight-ledger-9-zkir-3.2.1"
+  },
+  "sha256": {
+    "leanSource": "3fdbec20b2cfcee3fae7808bc92fbd8d69e88e53c36089ef7711253cd5629114",
+    "controlEmitter": "fe320163e453ef4718f229367f3d0c737bc6b27780b24e15b2e00011cba58418",
+    "hostControl": "094b4fc0aea6224209fba99d706327555c8f52dc93cf5dce70fa4e460bdef20e",
+    "compactSource": "4b251fe2b0124ecac88c6248bb275283abdc73049d7840d19b84c672ed01f0d7",
+    "compactRunner": "0ff32c2556dc2563cc0f148258147f1e2cb50d8c4f0e1e592bed9f830dd82277",
+    "compactOutput": "9445c397415e48932dd143102e12a68c6957707dfdc8021417558cc8b9688da1",
+    "cppTest": "dbd54dc3d1d60fc1d45851ff4d4c222106f18282eb2d492a83dc00ed30b591c1",
+    "publicHeader": "f58d17801d98d5e22cd89d8dd62088658c8d53e8d0c14562042e2475f7a50645",
+    "linkedLibrary": "38ec0248586ae83c3d946434e2b31fbd4f4725bf5c0d732f8136449d18c07a0f"
+  },
+  "cases": [
+    {
+      "input": "left None, value 255, memo [1,2,3,4]",
+      "result": {"is_left": true, "left": {"is_some": false, "value": "0"}, "right": [0, 0, 0, 0]}
+    },
+    {
+      "input": "left Some, value 255, memo [1,2,3,4]",
+      "result": {"is_left": true, "left": {"is_some": true, "value": "255"}, "right": [0, 0, 0, 0]}
+    },
+    {
+      "input": "right Bytes4, value 255, memo [1,2,3,4]",
+      "result": {"is_left": false, "left": {"is_some": false, "value": "0"}, "right": [1, 2, 3, 4]}
+    }
+  ],
+  "rejections": [
+    "Three-byte memo rejected by noctium_control_begin with status 1 and session token 0",
+    "UInt8 value 256 on the inactive left arm rejected by noctium_control_begin with status 1 and session token 0"
+  ],
+  "ownership": "Each successful result token is copied and freed, then checked stale. Each session is freed, then checked stale.",
+  "environment": {
+    "LEAN_PATH": "$REPO_ROOT/build/experiments/1915-cpp-control:$REPO_ROOT/.lake/build/lib/lean",
+    "CARGO_HOME": "$REPO_ROOT/build/toolchains/cargo",
+    "CARGO_TARGET_DIR": "$REPO_ROOT/runtime/target",
+    "PATH_PREFIX": "$REPO_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin"
+  },
+  "commands": {
+    "leanModule": "lake env lean -o $REPO_ROOT/build/experiments/1915-cpp-control/NestedEitherReturn.olean tests/NestedEitherReturn.lean",
+    "hostControl": "lake env env LEAN_PATH=$REPO_ROOT/build/experiments/1915-cpp-control:$REPO_ROOT/.lake/build/lib/lean lean --run tests/NestedEitherCppControl.lean > $REPO_ROOT/build/experiments/1915-cpp-control/NestedEitherReturn.choose.host.control.json",
+    "runtimeLibrary": "cargo build --manifest-path runtime/Cargo.toml --locked --lib --no-default-features --features zkir-321",
+    "cppBuild": "/usr/bin/clang++ -std=c++17 -Wall -Wextra -Werror runtime/tests/nested_either_control_cpp.cpp -Iruntime/include -L$REPO_ROOT/runtime/target/debug -lnoctium_runtime -Wl,-rpath,$REPO_ROOT/runtime/target/debug -o $REPO_ROOT/build/experiments/1915-cpp-control/nested-either-cpp",
+    "cppRun": "$REPO_ROOT/build/experiments/1915-cpp-control/nested-either-cpp $REPO_ROOT/build/experiments/1915-cpp-control/NestedEitherReturn.choose.host.control.json",
+    "compact": "node tests/compact/nested-either-return.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 > $REPO_ROOT/build/experiments/1915-cpp-control/compact.json"
+  },
+  "results": {
+    "cpp": "3 exact results, 2 admission rejections, tokens freed",
+    "compact": "3 matching cases and both malformed inputs rejected"
+  },
+  "scope": "Host-only typed control and linked C++ ABI, without a funded submission"
+}

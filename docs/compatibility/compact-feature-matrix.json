@@ -2508,7 +2508,7 @@
       "layer": "artifact-runtime",
       "surface": "Portable execution and value ABI",
       "noctiumStatus": "subset",
-      "notes": "Qualified Rust, C/C++, Swift and Kotlin Android proof/client subsets run without Node. A Rust/packaged Swift K7 scalar comparison shares one authenticated bundle and input corpus, verifies both randomized proofs with one native verifier, and matches 20 logical transcript fields. Kotlin proved and finalized both the original K9 claim and the typed K7 witness, and recovered and committed private state for the typed witness on an arm64 Android emulator. TypeScript/WASM authenticates bundles and generates and verifies K7 typed-witness call proofs in Chrome. Physical-device execution, browser transactions and recovery, and full ABI equivalence remain open. A checked nested Either argument flattens the ordered discriminant, Bool arm, Maybe tag and UInt8 leaf. The host rejects a non-Bool nested tag and UInt8 overflow before native preparation, including in inactive payloads.",
+      "notes": "Qualified Rust, C/C++, Swift and Kotlin Android proof/client subsets run without Node. A Rust/packaged Swift K7 scalar comparison shares one authenticated bundle and input corpus, verifies both randomized proofs with one native verifier, and matches 20 logical transcript fields. Kotlin proved and finalized both the original K9 claim and the typed K7 witness, and recovered and committed private state for the typed witness on an arm64 Android emulator. TypeScript/WASM authenticates bundles and generates and verifies K7 typed-witness call proofs in Chrome. Physical-device execution, browser transactions and recovery, and full ABI equivalence remain open. A checked nested Either argument flattens the ordered discriminant, Bool arm, Maybe tag and UInt8 leaf. The host rejects a non-Bool nested tag and UInt8 overflow before native preparation, including in inactive payloads. A linked C++ host matches three complete nested Either returns with pinned Compact and releases each native result and session; malformed Bytes4 and UInt8 256 reject before session allocation.",
       "source": [
         "reference"
       ],
@@ -2534,6 +2534,9 @@
         "docs/development/android-localnet-receipt.json",
         "docs/development/android-private-claim-receipt.json",
         "docs/development/web-witness-sdk.md",
+        "tests/NestedEitherCppControl.lean",
+        "runtime/tests/nested_either_control_cpp.cpp",
+        "docs/development/nested-either-cpp-control-receipt.json",
         "tests/witness62-public/qualification-evidence.json",
         "docs/development/typed-multi-entry-cpp-receipts.json"
       ],
