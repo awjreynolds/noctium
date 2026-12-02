@@ -1,14 +1,26 @@
 #![cfg(feature = "zkir-321")]
 
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
-use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
-use onchain_runtime::state::{ChargedState, StateValue};
+use noctium_runtime::{
+    Db, Plan, artifacts as artifact_tools, check,
+    collection_ffi::noctium_ledger_cell_get,
+    create_state,
+    native_ffi::{
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
+    },
+    prepare,
+    zkir::IrSource,
+};
+use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value as Json, json};
+use serialize::tagged_serialize;
 use std::{
     collections::BTreeMap,
     fs::File,
     path::{Path, PathBuf},
 };
+use storage::arena::Sp;
 use transient_crypto::{curve::Fr, fab::AlignedValueExt};
 
 fn artifacts() -> PathBuf {
@@ -48,6 +60,69 @@ fn compressed(bytes: &[u8]) -> AlignedValue {
         Alignment::singleton(AlignmentAtom::Compress),
     )
     .expect("canonical opaque Compress value")
+}
+
+struct Snapshot {
+    plan: Vec<u8>,
+    state: Vec<u8>,
+}
+
+impl Snapshot {
+    fn new(plan: Vec<u8>, state: ChargedState<Db>) -> Self {
+        let mut contract = ContractState::<Db>::default();
+        contract.data = state;
+        let mut snapshot = Vec::new();
+        tagged_serialize(&contract, &mut snapshot).expect("tagged Cell snapshot");
+        Self {
+            plan,
+            state: snapshot,
+        }
+    }
+
+    fn get(&self, name: &str, state_sha256: &str) -> Result<Json, i32> {
+        let request = serde_json::to_vec(&json!({
+            "abiVersion": 1,
+            "planSha256": artifact_tools::digest(&self.plan),
+            "stateSha256": state_sha256,
+            "name": name,
+            "keys": [],
+        }))
+        .unwrap();
+        let mut token = u64::MAX;
+        let status = unsafe {
+            noctium_ledger_cell_get(
+                request.as_ptr(),
+                request.len(),
+                self.plan.as_ptr(),
+                self.plan.len(),
+                self.state.as_ptr(),
+                self.state.len(),
+                &mut token,
+            )
+        };
+        if status != OK {
+            assert_eq!(token, 0, "rejected snapshot produced a result token");
+            return Err(status);
+        }
+        let mut length = 0;
+        assert_eq!(
+            unsafe { noctium_native_result_length(token, &mut length) },
+            OK
+        );
+        let mut output = vec![0; length];
+        let mut written = 0;
+        assert_eq!(
+            unsafe { noctium_native_result_copy(token, output.as_mut_ptr(), length, &mut written) },
+            OK
+        );
+        assert_eq!(written, length);
+        assert_eq!(noctium_native_result_free(token), OK);
+        Ok(serde_json::from_slice(&output).unwrap())
+    }
+
+    fn cell_get(&self, name: &str) -> Result<Json, i32> {
+        self.get(name, &artifact_tools::digest(&self.state))
+    }
 }
 
 fn assert_cell(state: &ChargedState<Db>, plan: &Plan, name: &str, expected: &[u8]) {
@@ -96,6 +171,8 @@ fn opaque_root_cells_round_trip_and_bind_compress_values() {
     let (write_plan, write_circuit) = fixture(&artifacts, "store");
     let (text_plan, text_circuit) = fixture(&artifacts, "readText");
     let (bytes_plan, bytes_circuit) = fixture(&artifacts, "readBytes");
+    let bytes_plan_bytes = std::fs::read(artifacts.join("OpaqueCells.readBytes.impact.json"))
+        .expect("fresh source-emitted readBytes plan");
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
     let state = create_state(
@@ -108,6 +185,16 @@ fn opaque_root_cells_round_trip_and_bind_compress_values() {
     .expect("empty opaque root cells create");
     assert_cell(&state, &write_plan, "text", b"");
     assert_cell(&state, &write_plan, "bytes", b"");
+    let empty_snapshot = Snapshot::new(bytes_plan_bytes.clone(), state.clone());
+    let empty_snapshot_bytes = empty_snapshot.state.clone();
+    assert_eq!(
+        empty_snapshot.cell_get("bytes"),
+        Ok(json!({
+            "abiVersion": 1, "kind": "cell",
+            "value": {"kind": "opaqueBytes", "values": []}
+        }))
+    );
+    assert_eq!(empty_snapshot.state, empty_snapshot_bytes);
 
     let no_inputs = BTreeMap::new();
     let empty_text = prepare(&text_plan, &no_inputs, &state, parameters, address)
@@ -162,6 +249,44 @@ fn opaque_root_cells_round_trip_and_bind_compress_values() {
     let next_state = stored.after.state.clone();
     assert_cell(&next_state, &write_plan, "text", text.as_bytes());
     assert_cell(&next_state, &write_plan, "bytes", &bytes);
+    let populated_snapshot = Snapshot::new(bytes_plan_bytes.clone(), next_state.clone());
+    let populated_snapshot_bytes = populated_snapshot.state.clone();
+    assert_eq!(
+        populated_snapshot.cell_get("bytes"),
+        Ok(json!({
+            "abiVersion": 1, "kind": "cell",
+            "value": {"kind": "opaqueBytes", "values": [0, 1, 255]}
+        }))
+    );
+    assert_eq!(populated_snapshot.state, populated_snapshot_bytes);
+
+    let wrong_alignment = AlignedValue::new(
+        FabValue(vec![ValueAtom::from(bytes.as_slice())]),
+        Alignment::singleton(AlignmentAtom::Bytes {
+            length: bytes.len() as u32,
+        }),
+    )
+    .expect("valid same-byte non-Compress FAB value");
+    assert_eq!(wrong_alignment.value, compressed(&bytes).value);
+    assert_ne!(wrong_alignment.alignment, compressed(&bytes).alignment);
+    let wrong_state = ChargedState::new(StateValue::Array(
+        vec![
+            StateValue::Cell(Sp::new(compressed(text.as_bytes()))),
+            StateValue::Cell(Sp::new(wrong_alignment)),
+        ]
+        .into(),
+    ));
+    let wrong_snapshot = Snapshot::new(bytes_plan_bytes, wrong_state);
+    assert_eq!(wrong_snapshot.cell_get("bytes"), Err(INVALID_ARGUMENT));
+    let wrong_digest = "0".repeat(64);
+    assert_ne!(
+        wrong_digest,
+        artifact_tools::digest(&populated_snapshot.state)
+    );
+    assert_eq!(
+        populated_snapshot.get("bytes", &wrong_digest),
+        Err(INVALID_ARGUMENT)
+    );
 
     let text_read = prepare(&text_plan, &no_inputs, &next_state, parameters, address)
         .expect("stored OpaqueString Cell reads");
@@ -184,6 +309,15 @@ fn opaque_root_cells_round_trip_and_bind_compress_values() {
     let bytes_read = prepare(&bytes_plan, &no_inputs, &next_state, parameters, address)
         .expect("stored OpaqueBytes Cell reads");
     check(&bytes_read, &bytes_circuit).expect("bytes read relation checks");
+    assert_eq!(bytes_read.after.state, next_state);
+    assert_eq!(
+        Snapshot::new(
+            populated_snapshot.plan.clone(),
+            bytes_read.after.state.clone()
+        )
+        .state,
+        populated_snapshot_bytes
+    );
     assert_read(
         &bytes_read,
         "bytesValue",
