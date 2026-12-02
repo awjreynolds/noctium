@@ -106,11 +106,29 @@ noctium_contract OneOwnerNestedRecordTooDeep where
   }
 end
 
-/-- error: nested named records are supported only by root Lists -/
+/-- error: nested named records require a root List or one-owner Bytes32 List -/
 #guard_msgs in
 noctium_contract TwoOwnerNestedRecordList where
   tree records : Bytes32 => Bytes32 => List struct Envelope {
     memo : struct Inner { first : Native }
     tag : Native
+  }
+end
+
+/-- error: nested record Lists below one owner require a Bytes32 key -/
+#guard_msgs in
+noctium_contract NativeOwnerNestedRecordList where
+  tree records : Native => List struct Envelope {
+    memo : struct Inner { first : Native }
+    tag : Native
+  }
+end
+
+/-- error: one-owner record Lists support one nested named field -/
+#guard_msgs in
+noctium_contract TwoNestedFieldsRecordList where
+  tree records : Bytes32 => List struct Envelope {
+    first : struct First { value : Native }
+    second : struct Second { value : Native }
   }
 end

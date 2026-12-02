@@ -6046,18 +6046,20 @@ private partial def elaborateTypedLedgerFields (parentId pathPrefix : String)
     | _ => throwErrorAt field "expected a scalar or nested named ledger record field"
   pure (fieldTerms, fieldValues, nestedTerms, nestedValues, fieldTypes)
 
+private def nestedRecordFieldCount (recordFields : Array (TSyntax `nlcompositefield)) : Nat :=
+  recordFields.foldl (fun count field =>
+    match field with
+    | `(nlcompositefield| $_:ident : struct $_:ident { $_:nlcompositefield* }) => count + 1
+    | _ => count) 0
+
 private def elaborateTypedLedgerRecord (contractName : Name) (record : TSyntax `ident)
     (recordFields : Array (TSyntax `nlcompositefield)) (owner : Syntax)
     (allowNested : _root_.Bool := _root_.Bool.false)
     (allowNominalField : _root_.Bool := _root_.Bool.false) :
     CommandElabM ((Types.CompositeEnv × Types.CompositeType × TSyntax `term × TSyntax `term) ×
       List (String × CircuitSourceType)) := do
-  let containsNested := recordFields.any fun field =>
-      match field with
-      | `(nlcompositefield| $_:ident : struct $_:ident { $_:nlcompositefield* }) => _root_.Bool.true
-      | _ => _root_.Bool.false
-  if !allowNested && containsNested then
-    throwErrorAt owner "nested named records are supported only by root Lists"
+  if !allowNested && nestedRecordFieldCount recordFields > 0 then
+    throwErrorAt owner "nested named records require a root List or one-owner Bytes32 List"
   let typeId := contractName.toString ++ "." ++ record.getId.toString
   let (fieldTerms, fieldValues, nestedTerms, nestedValues, fieldTypes) ←
     elaborateTypedLedgerFields typeId "" recordFields owner allowNominalField
@@ -7423,6 +7425,12 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
           let keyTy ← readTy key
           let contractName := (← getCurrNamespace) ++ name.getId
           if listKind.getId.toString == "List" then
+            let nestedCount := nestedRecordFieldCount recordFields
+            if nestedCount > 0 then
+              unless keyTy == .bytes 32 do
+                throwErrorAt state "nested record Lists below one owner require a Bytes32 key"
+              unless nestedCount == 1 do
+                throwErrorAt state "one-owner record Lists support one nested named field"
             let ((environment, compositeType, environmentTerm, compositeTypeTerm), fieldTypes) ←
               elaborateTypedLedgerRecord contractName record recordFields state
                 _root_.Bool.true _root_.Bool.true
