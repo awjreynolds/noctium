@@ -5,7 +5,7 @@ use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Execution, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
+    Db, Execution, Expr, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
@@ -149,6 +149,31 @@ fn one_owner_nested_record_list_seed_read_reset_and_bound_checks() -> Result<()>
         run(&read, 2, &reset_result.after.state)?.returns_json(),
         sibling.returns_json()
     );
+
+    let mut forged_plan = reset.0.clone();
+    forged_plan
+        .returns
+        .iter_mut()
+        .find(|value| value.name == "priorFirst")
+        .expect("resetSelected must return priorFirst")
+        .expression = Expr::Uint {
+        maximum: "65535".into(),
+        value: "65534".into(),
+    };
+    let forged = prepare(
+        &forged_plan,
+        &inputs(&forged_plan, 1, 65_535),
+        &seeded.after.state,
+        &INITIAL_PARAMETERS,
+        ContractAddress::default(),
+    )?;
+    assert_eq!(forged.returns_json()["priorFirst"], json!("65534"));
+    let (forged_commitment, forged_randomness) = forged.preimage.communications_commitment.unwrap();
+    let (accepted_commitment, accepted_randomness) =
+        reset_result.preimage.communications_commitment.unwrap();
+    assert_eq!(forged_randomness, accepted_randomness);
+    assert_ne!(forged_commitment, accepted_commitment);
+    assert!(check(&forged, &reset.1).is_err());
 
     let mut changed = run(&reset, 1, &seeded.after.state)?;
     assert!(!changed.preimage.public_transcript_outputs.is_empty());
