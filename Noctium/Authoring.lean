@@ -2530,7 +2530,11 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
         | .vector .., .tuple .. | .tuple .., .vector .. =>
           conditionalCommonType left.type right.type
         | _, _ => none
-      unless (leftType.leastUpperBound? rightType).isSome || compactEnumMatch || mixedSequence.isSome do
+      let compatible := match leftType, rightType with
+        | .tuple _, .tuple _ =>
+          leftType.isSubtype rightType || rightType.isSubtype leftType
+        | _, _ => (leftType.leastUpperBound? rightType).isSome
+      unless compatible || compactEnumMatch || mixedSequence.isSome do
         let message := match leftType, rightType with
           | .enumeration _, .enumeration _ => "eq enum operands must have the same nominal type"
           | .structure _, .structure _ => "eq record operands must have the same nominal type"

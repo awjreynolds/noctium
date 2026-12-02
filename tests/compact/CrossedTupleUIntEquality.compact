@@ -1,0 +1,16 @@
+pragma language_version >= 0.28.0;
+import CompactStandardLibrary;
+
+export pure circuit narrowFirst(
+  left: [Uint<8>, Uint<8>],
+  right: [Uint<8>, Uint<16>]
+): Boolean {
+  return left == right;
+}
+
+export pure circuit wideFirst(
+  left: [Uint<8>, Uint<16>],
+  right: [Uint<8>, Uint<8>]
+): Boolean {
+  return left == right;
+}

@@ -589,7 +589,7 @@
       "layer": "language",
       "surface": "Tuple and unit []",
       "noctiumStatus": "subset",
-      "notes": "Readable literal indexing selects a checked heterogeneous tuple field. The payment example proves a private Bool tuple field and keeps it out of the result. Readable statement and circuit input patterns support nested positional bindings, ignored positions and exact arity checks. The selected native fixtures match pinned Compact for one callback in the statement pattern and two returned values in the input pattern. Readable tuple construction supports direct elements and tuple, vector, fixed Bytes and Unit spreads. The paired Compact 0.36.1 case preserves nested tuple values, UInt8 byte order and the zero-width witness callback. Constant slices select checked field types and run the source witness once even when the slice is empty. The pinned Compact case and native relation agree on both tuple slices. Broader constructor and unit-return equivalence remains open. Matching tuple shapes with UInt8 and UInt16 leaves compare through checked widening, as in the pinned Compact reference. A nested tuple preserves the logical Jubjub scalar and Secp256k1 point through Native field encoding and typed Rust reconstruction. The matched mixed-sequence conditional returns a heterogeneous UInt8/UInt16 tuple for both the vector and tuple witness arms and preserves the first field's bound. A readable typed witness receives Unit and Native arguments in declaration order. The Compact 0.36.1 and native cases return the same value. Unit contributes zero native fields and a Bool in its position rejects. Ordinary circuits accept flat typed tuples of Native, Bool and UInt values and project them by checked index. The matched UInt8/Bool pair preserves scalar wire order and source visibility. Standalone and committed call metadata preserve the group. The native checker matches both projections and rejects an out-of-range leaf, a changed argument commitment and a changed typed return.",
+      "notes": "Readable literal indexing selects a checked heterogeneous tuple field. The payment example proves a private Bool tuple field and keeps it out of the result. Readable statement and circuit input patterns support nested positional bindings, ignored positions and exact arity checks. The selected native fixtures match pinned Compact for one callback in the statement pattern and two returned values in the input pattern. Readable tuple construction supports direct elements and tuple, vector, fixed Bytes and Unit spreads. The paired Compact 0.36.1 case preserves nested tuple values, UInt8 byte order and the zero-width witness callback. Constant slices select checked field types and run the source witness once even when the slice is empty. The pinned Compact case and native relation agree on both tuple slices. Broader constructor and unit-return equivalence remains open. Matching tuple shapes with UInt8 and UInt16 leaves compare through checked widening when one whole tuple type subtypes the other. Crossed UInt8/UInt16 bounds reject in both orders before artifacts; compatible bounds agree on equal and unequal values in both orders, with a native relation alteration rejected. A nested tuple preserves the logical Jubjub scalar and Secp256k1 point through Native field encoding and typed Rust reconstruction. The matched mixed-sequence conditional returns a heterogeneous UInt8/UInt16 tuple for both the vector and tuple witness arms and preserves the first field's bound. A readable typed witness receives Unit and Native arguments in declaration order. The Compact 0.36.1 and native cases return the same value. Unit contributes zero native fields and a Bool in its position rejects. Ordinary circuits accept flat typed tuples of Native, Bool and UInt values and project them by checked index. The matched UInt8/Bool pair preserves scalar wire order and source visibility. Standalone and committed call metadata preserve the group. The native checker matches both projections and rejects an out-of-range leaf, a changed argument commitment and a changed typed return.",
       "source": [
         "reference"
       ],
@@ -622,7 +622,31 @@
         "tests/GroupedRecordTupleInput.lean",
         "tests/compact/GroupedRecordTupleInput.compact",
         "tests/compact/grouped-record-tuple-input.mjs",
-        "runtime/tests/grouped_record_tuple_input.rs"
+        "runtime/tests/grouped_record_tuple_input.rs",
+        "Noctium/Authoring.lean",
+        "tests/CrossedTupleUIntEquality.lean",
+        "tests/compact/CrossedTupleUIntEquality.compact",
+        "tests/compact/crossed-tuple-uint-equality.mjs",
+        "runtime/tests/crossed_tuple_uint_equality.rs",
+        "docs/development/crossed-tuple-uint-equality-receipt.json"
+      ],
+      "conformanceContexts": ["same-shape-tuple-equality"],
+      "conformanceCases": [
+        {
+          "id": "TUPLE-CROSSED-UINT-EQUALITY",
+          "context": "same-shape-tuple-equality",
+          "scope": "[Uint8,Uint16] and [Uint16,Uint8] versus compatible [Uint8,Uint8] and [Uint8,Uint16] in the Ledger 9.1.0.1 / ZKIR 3.2.1 profile",
+          "input": "Crossed tuple operands in both orders and compatible tuple operands at [7,255] and [7,256]",
+          "expected": "Reject crossed operands before artifacts. Accept compatible operands in both orders, return true then false, and reject an altered bound Boolean in the native relation.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["Noctium/Authoring.lean", "tests/CrossedTupleUIntEquality.lean", "tests/compact/CrossedTupleUIntEquality.compact", "tests/compact/crossed-tuple-uint-equality.mjs"],
+            "ZK": ["runtime/tests/crossed_tuple_uint_equality.rs", "docs/development/crossed-tuple-uint-equality-receipt.json"]
+          },
+          "result": "The pinned Compact and Lean source checkers reject both crossed orders. Both compatible orders return equal for [7,255] and unequal for [7,256]; the selected-profile native relation rejects an altered Boolean."
+        }
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
