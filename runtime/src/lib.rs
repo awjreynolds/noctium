@@ -15583,6 +15583,79 @@ mod shielded_merge_tests {
         );
         super::check(&boundary_execution, &circuit).unwrap();
 
+        let unbookable_a = ShieldedCoinInfo {
+            value: boundary_amount - 6,
+            ..boundary_a.clone()
+        };
+        let (retry_a, _, retry_result, _, _, retry_output) = merge_coins(
+            [0x44; 32],
+            [0x41; 32],
+            boundary_amount - 7,
+            [0x43; 32],
+            [0x41; 32],
+            7,
+        );
+        let rejected_context = merge_context(
+            schema,
+            &unbookable_a,
+            Some(&retry_a),
+            boundary_staged.clone(),
+            11,
+        );
+        let rejected_error = prepare_with_context(
+            &plan,
+            &boundary_inputs,
+            rejected_context.clone(),
+            parameters,
+        )
+        .err()
+        .expect("the first unbookable merged output must reject");
+        assert!(
+            format!("{rejected_error:#}").contains("staged merge output is absent from context"),
+            "{rejected_error:#}"
+        );
+        let StateValue::Array(initial_slots) = rejected_context.state.get_ref() else {
+            panic!("expected unchanged initial state array")
+        };
+        let StateValue::Map(initial_coins) = initial_slots.get(0).unwrap() else {
+            panic!("expected unchanged initial coin Map")
+        };
+        assert_eq!(initial_coins.size(), 2);
+        assert_eq!(
+            initial_coins.get(&AlignedValue::from(unbookable_a.nonce)).as_deref(),
+            Some(&StateValue::Cell(Sp::new(AlignedValue::from(unbookable_a.qualify(7)))))
+        );
+        assert_eq!(rejected_context.effects.claimed_nullifiers.size(), 0);
+        assert_eq!(rejected_context.effects.claimed_shielded_receives.size(), 0);
+        assert_eq!(rejected_context.effects.claimed_shielded_spends.size(), 0);
+
+        let mut retry_inputs = boundary_inputs.clone();
+        retry_inputs.insert("nonceA".into(), bytes_json(&retry_a.nonce.0.0));
+        let mut retry_context = rejected_context;
+        retry_context.call_context.com_indices = retry_context
+            .call_context
+            .com_indices
+            .insert(retry_output.clone(), 12);
+        let retry_execution =
+            prepare_with_context(&plan, &retry_inputs, retry_context, parameters).unwrap();
+        let StateValue::Array(retry_slots) = retry_execution.after.state.get_ref() else {
+            panic!("expected accepted retry state array")
+        };
+        let StateValue::Map(retry_coins) = retry_slots.get(0).unwrap() else {
+            panic!("expected accepted retry coin Map")
+        };
+        assert_eq!(retry_coins.size(), 2);
+        assert_eq!(
+            retry_coins.get(&AlignedValue::from(unbookable_a.nonce)).as_deref(),
+            Some(&StateValue::Cell(Sp::new(AlignedValue::from(unbookable_a.qualify(7)))))
+        );
+        assert_eq!(
+            retry_coins.get(&AlignedValue::from(retry_result.nonce)).as_deref(),
+            Some(&StateValue::Cell(Sp::new(AlignedValue::from(retry_result.qualify(12)))))
+        );
+        assert!(retry_execution.after.effects.claimed_shielded_spends.member(&retry_output));
+        super::check(&retry_execution, &circuit).unwrap();
+
         let srs_path = std::env::var("NOCTIUM_IMMEDIATE_MERGE_K15_SRS").unwrap();
         let srs = std::fs::read(srs_path).unwrap();
         let trusted = TrustedParameters::from_bytes(
