@@ -1,0 +1,58 @@
+{
+  "issue": 1980,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "Lean 4.35.0 (eb6cafb7290e8bd5f2937522d8d804f58f02bafc)",
+    "rust": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "compact": {
+    "sourceSha256": {
+      "tests/compact/NativeBytesConcat.compact": "c355f489880011ac527b5d9fce7b1c6304c60744ba2c15f9e8fe04b31ef68391",
+      "tests/compact/NativeBytesConcatInvalid.compact": "b238dbb5ff1fa0c32bff4eb0108aa0da2b4fea234ff7fe20a7999a2eeff9ea73"
+    },
+    "contractInfoSha256": "164d0c901b243c8af9fa9a52352fb42c1c75102071ff56b0ded08586a5e33672",
+    "resultTypes": ["Bytes<3>", "Bytes<3>", "Bytes<0>"],
+    "accepted": [[0, 128, 255], [0, 128, 255], []],
+    "nonemptyBytes0Rejected": true,
+    "sourceNegative": {
+      "exitCode": 255,
+      "actualTypes": ["Bytes<3>", "Bytes<3>", "Bytes<0>"],
+      "declaredTypes": ["Bytes<2>", "Bytes<3>", "Bytes<0>"],
+      "diagnostic": "Exception: NativeBytesConcatInvalid.compact line 5 char 3:\n  mismatch between actual return type [Bytes<3>, Bytes<3>, Bytes<0>] and declared return type\n  [Bytes<2>, Bytes<3>, Bytes<0>] of circuit concatenate",
+      "outputDirectoryAbsent": true
+    }
+  },
+  "noctium": {
+    "sourceSha256": {
+      "tests/NativeBytes.lean": "8ce56299bf3d28d96c227f53b2d4b502cb8a6a6951c6bccf86ea08f0732bc621",
+      "tests/NativeBytesConcatInvalid.lean": "12f1bb4b092728e4a307cae7adca092e0194ad7f2b7511c71bee51fe2a8aaab6"
+    },
+    "nativeEntryPointsEmitted": 3,
+    "selectedArtifactSha256": {
+      "NativeZeroWidthConcat.concatenate.impact.json": "525e370ce5046242e95dd47ddb6d703cc53d8eba4a24ed3fa62966544744a0bb",
+      "NativeZeroWidthConcat.concatenate.zkir": "08d38295a1406efd8bea07a1303750527f7931816fc353eb5d39a02dc97a9fb7"
+    },
+    "semanticResults": [[0, 128, 255], [0, 128, 255], []],
+    "sourceNegative": {
+      "diagnostic": "tests/NativeBytesConcatInvalid.lean:17:35: error: Noctium expression type mismatch",
+      "outputDirectoryAbsent": true
+    },
+    "nativeTest": "runtime/tests/native_bytes.rs::zero_width_concat_matches_compact_and_binds_nonempty_return",
+    "nativeTestResult": "1 passed; 0 failed",
+    "nonemptyBytes0AdmissionRejected": true,
+    "alteredNonzeroReturnRejectedByOriginalRelation": true
+  },
+  "commands": [
+    "node tests/compact/native-bytes-concat.mjs ../../../build/experiments/1647-immediate-merge/compact-bin/compactc ../../../build/experiments/1647-immediate-merge/compact-runtime/package > build/experiments/1980-compact.json",
+    "LEAN_PATH=../../../.lake/build/lib/lean lean tests/NativeBytes.lean",
+    "LEAN_PATH=../../../.lake/build/lib/lean lean tests/NativeBytesConcatInvalid.lean",
+    "./.lake/build/bin/noctium compile tests/NativeBytes.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1980-native-current",
+    "./.lake/build/bin/noctium compile tests/NativeBytesConcatInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1980-invalid",
+    "PATH=../../../build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH CARGO_HOME=../../../build/toolchains/cargo CARGO_TARGET_DIR=../../../runtime/target cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test native_bytes --no-run --offline",
+    "NOCTIUM_ZERO_WIDTH_CONCAT_DIR=build/experiments/1980-native-current ../../../runtime/target/debug/build/noctium-runtime/78f4086b31556466/out/native_bytes-78f4086b31556466 --ignored --exact zero_width_concat_matches_compact_and_binds_nonempty_return"
+  ]
+}
