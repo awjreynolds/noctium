@@ -33,6 +33,8 @@ try {
       r: '241097efbf8b63bf145c8961dbdf10c310efbb3b2676bbc0f8b08505c9e2f795',
       s: '021006b7838609339e8b415a7f9acb1b661828131aef1ecbc7955dfb01f3ca0e',
       order: 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n,
+      generatorX: '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+      generatorY: '483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8',
       keyX: '779dd197a5df977ed2cf6cb31d82d43328b790dc6b3b7d4437a427bd5847dfcd',
       keyY: 'e94b724a555b6d017bb7607c3e3281daf5b1699d6ef4124975c9237b917d426f',
       zeroSFailure: 'secp256k1 scalar field has no inverse for 0',
@@ -44,6 +46,8 @@ try {
       r: 'f3ac8061b514795b8843e3d6629527ed2afd6b1f6a555a7acabb5e6f79c8c2ac',
       s: '8bf77819ca05a6b2786c76262bf7371cef97b218e96f175a3ccdda2acc058903',
       order: 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n,
+      generatorX: '6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296',
+      generatorY: '4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5',
       keyX: '1ccbe91c075fc7f4f033bfa248db8fccd3565de94bbfb12f3c59ff46c271bf83',
       keyY: 'ce4014c68811f9a21a1fdb2c0e6113e06db7ca93b7404e78dc7ccd5ca89a4ca9',
       zeroSFailure: 'secp256r1 scalar field has no inverse for 0',
@@ -69,6 +73,22 @@ try {
     assert.throws(() => verify(digest, { ...signature, s: 0n }, key),
       (error) => error?.name === 'CompactError' && error.message === vector.zeroSFailure,
       `${vector.id} zero s`);
+    // Private key 1 and nonce 1 give r = s = generator x for digest zero.
+    const generatorX = BigInt(`0x${vector.generatorX}`);
+    const generatorY = BigInt(`0x${vector.generatorY}`);
+    const generator = { x: generatorX, y: generatorY, identity: false };
+    const reductionSignature = { r: generatorX, s: generatorX };
+    const reductionDigests = {
+      zero: '00'.repeat(32),
+      order: hex32(vector.order),
+      orderPlusOne: hex32(vector.order + 1n),
+      reversedOrder: Buffer.from(hex32(vector.order), 'hex').reverse().toString('hex'),
+    };
+    const reductionResults = { zero: true, order: true, orderPlusOne: false, reversedOrder: false };
+    for (const [name, hex] of Object.entries(reductionDigests)) {
+      assert.equal(verify(Buffer.from(hex, 'hex'), reductionSignature, generator),
+        reductionResults[name], `${vector.id} digest ${name}`);
+    }
     return {
       id: vector.id, stem: vector.stem, provider: vector.provider,
       record: vector.record, scalar: vector.scalar,
@@ -77,6 +97,11 @@ try {
       r: vector.r, s: vector.s, alternateS: hex32(alternate.s),
       valid: true, changedValid: false, zeroR: false,
       zeroSFailure: vector.zeroSFailure,
+      digestReduction: {
+        key: `${(Number(generatorY & 1n) + 2).toString(16).padStart(2, '0')}${vector.generatorX}`,
+        r: vector.generatorX, s: vector.generatorX,
+        digests: reductionDigests, results: reductionResults,
+      },
     };
   });
   writeFileSync(resultPath, JSON.stringify({ compiler, runtime: runtimePackage.version, cases }, null, 2));

@@ -8102,7 +8102,7 @@
       "layer": "standard-library",
       "surface": "secp256k1EcdsaVerify",
       "noctiumStatus": "subset",
-      "notes": "Ordinary and readable circuits share the checked Lean secp256k1 ECDSA equation. A paired public corpus matches pinned Compact 0.36.1 and fresh native ZKIR 3.2.1 for the recorded valid signature and alternate canonical S. Each verifies true, changed digest and zero r return false, and zero s fails at inversion. The named provider rejects wrong curve or nominal identity, and the returned Bool is bound by the communication commitment.",
+      "notes": "Ordinary and readable circuits share the checked Lean secp256k1 ECDSA equation. A paired public corpus matches pinned Compact 0.36.1 and fresh native ZKIR 3.2.1 for the recorded valid signature and alternate canonical S. Each verifies true, changed digest and zero r return false, and zero s fails at inversion. The named provider rejects wrong curve or nominal identity, and the returned Bool is bound by the communication commitment. With a fixed generator key and synthetic signature, zero and scalar-order digests verify, while n+1 and byte-reversed n fail. A changed accepted Bool fails the original selected relation.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -8125,6 +8125,7 @@
         "tests/compact/NamedECDSACorpus.compact",
         "tests/compact/named-ecdsa-corpus.mjs",
         "runtime/tests/named_ecdsa_corpus.rs",
+        "tests/ecdsa-digest-order-evidence.json",
         "docs/development/signatures.md"
       ],
       "equivalence": "unverified"
@@ -8165,7 +8166,7 @@
       "layer": "standard-library",
       "surface": "secp256r1EcdsaVerify",
       "noctiumStatus": "subset",
-      "notes": "Ordinary and readable circuits share the checked Lean P-256 ECDSA equation. A paired public corpus matches pinned Compact 0.36.1 and fresh native ZKIR 3.2.1 for the recorded valid signature and alternate canonical S. Each verifies true, changed digest and zero r return false, and zero s fails at inversion. The named provider rejects wrong curve or nominal identity, and the returned Bool is bound by the communication commitment.",
+      "notes": "Ordinary and readable circuits share the checked Lean P-256 ECDSA equation. A paired public corpus matches pinned Compact 0.36.1 and fresh native ZKIR 3.2.1 for the recorded valid signature and alternate canonical S. Each verifies true, changed digest and zero r return false, and zero s fails at inversion. The named provider rejects wrong curve or nominal identity, and the returned Bool is bound by the communication commitment. With a fixed generator key and synthetic signature, zero and scalar-order digests verify, while n+1 and byte-reversed n fail. A changed accepted Bool fails the original selected relation.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -8188,6 +8189,7 @@
         "tests/compact/NamedECDSACorpus.compact",
         "tests/compact/named-ecdsa-corpus.mjs",
         "runtime/tests/named_ecdsa_corpus.rs",
+        "tests/ecdsa-digest-order-evidence.json",
         "docs/development/signatures.md"
       ],
       "equivalence": "unverified"

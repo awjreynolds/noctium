@@ -1,0 +1,111 @@
+{
+  "issue": 1957,
+  "capabilities": [
+    "C-STDLIB-SECP256K1ECDSAVERIFY",
+    "C-STDLIB-SECP256R1ECDSAVERIFY"
+  ],
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0 (eb6cafb7290e8bd5f2937522d8d804f58f02bafc)",
+    "rust": "1.100.0 (0ef1bc386 2026-11-09)",
+    "midnightLedger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "syntheticFixture": "Private scalar 1 and nonce 1 give generator key and fixed r = s = generator x for a zero digest. Each four-case set changes only the 32-byte digest.",
+  "cases": [
+    {
+      "curve": "k1",
+      "typedProvider": "keySignatureK1",
+      "signatureType": "Secp256k1EcdsaSignature",
+      "scalarType": "Secp256k1Scalar",
+      "fixedKeySec1": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "fixedSignature": {
+        "r": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+        "s": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+      },
+      "digestsBigEndian": {
+        "zero": "0000000000000000000000000000000000000000000000000000000000000000",
+        "order": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+        "orderPlusOne": "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364142",
+        "reversedOrder": "414136d08c5ed2bf3ba048afe6dcaebafeffffffffffffffffffffffffffffff"
+      },
+      "results": {
+        "zero": true,
+        "order": true,
+        "orderPlusOne": false,
+        "reversedOrder": false
+      }
+    },
+    {
+      "curve": "r1",
+      "typedProvider": "keySignatureR1",
+      "signatureType": "Secp256r1EcdsaSignature",
+      "scalarType": "Secp256r1Scalar",
+      "fixedKeySec1": "036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+      "fixedSignature": {
+        "r": "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+        "s": "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296"
+      },
+      "digestsBigEndian": {
+        "zero": "0000000000000000000000000000000000000000000000000000000000000000",
+        "order": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+        "orderPlusOne": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632552",
+        "reversedOrder": "512563fcc2cab9f3849e17a7adfae6bcffffffffffffffff00000000ffffffff"
+      },
+      "results": {
+        "zero": true,
+        "order": true,
+        "orderPlusOne": false,
+        "reversedOrder": false
+      }
+    }
+  ],
+  "compactResultSha256": "8f46fd6593b56d7434d97c5ed22d4386d3a4e82e4e9c873cdeed6d4702ac824e",
+  "sourceSha256": {
+    "tests/compact/NamedECDSACorpus.compact": "04c045e9a76051627c4d1f03e83c2a621c5d15cd722cf4731adb6fbee37dc10d",
+    "tests/compact/named-ecdsa-corpus.mjs": "850eac3949a850274500e0197cdcd1213180981f128b236c9e1e9cd46e5b48fa",
+    "tests/NamedECDSACorpus.lean": "11c51aba2175b544d38c4cded86ad6143e07452dd91a62dd11fbdb90b238f0fa",
+    "tests/ReadableECDSA.lean": "773e0b56a3bd773466fa034e955d0ec35ee7ef82f6ca7551227cdf98040eaab1",
+    "runtime/tests/named_ecdsa_corpus.rs": "64ad3780eb991b565ab4e964de6937c1ca51e814d50ed4b57a9ad0de124de148"
+  },
+  "artifactSha256": {
+    "echo-paired/NamedECDSACorpus.echo.impact.json": "868cceecf03461a569a80bfb25c12ad5d6702c728d71cde8a1db44130ef89403",
+    "echo-paired/NamedECDSACorpus.echo.zkir": "9e331364a4e33264fb9288ff6f842f095bda1e07313106733eb4b70a63eb8aef",
+    "echo-paired/NamedECDSACorpus.echo.witness.control.json": "0ef1d8640112a8f2aebf1d9fcc31d8a2f7b54ab2a32db3ea31e53a5697a61308",
+    "readable/ReadableECDSA.k1.impact.json": "69e04e7a4b3b801d8259da5171b7e7b9d6c9e41d200d1da922f634cd99ec626e",
+    "readable/ReadableECDSA.k1.zkir": "807a3ad71edec157ebb3a93caa03c78dca1dbe7bbc026f37150378d903a73a8d",
+    "readable/ReadableECDSA.k1.witness.control.json": "8e104415cbea8a0683dfbdcb1108b5a18617966ce4ee35ace442d2f94a997173",
+    "readable/ReadableECDSA.r1.impact.json": "31cebcc0a027a073d4e3fae1b08595bfc7d48788b6c702975e9e5b62fb2bb966",
+    "readable/ReadableECDSA.r1.zkir": "747dd3e4b5131a33a5ee555fb26f220af83d551b365b6138de0df794ce2f9059",
+    "readable/ReadableECDSA.r1.witness.control.json": "ab4a0e24a14474644f0be976bb92e08c379379815d877b417c94201f54173e56"
+  },
+  "nativeControl": {
+    "test": "runtime/tests/named_ecdsa_corpus.rs::named_ecdsa_echo_and_readable_checks_match_compact",
+    "result": "1/1 passed on fresh selected-profile echo and readable artifacts",
+    "typedProviderMatched": true,
+    "originalAcceptedBoolAlterationRejected": true,
+    "existingEchoAndSignatureControlsPassed": true
+  },
+  "reproduction": "Run from the repository root in one Bash shell. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to the absolute pinned compiler and runtime package paths. Use Rust 1.100.0, the shared Lake cache and shared Cargo target directory.",
+  "commands": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?}\" \"${COMPACT_RUNTIME_0210:?}\"",
+    "NOCTIUM_SHARED_ROOT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
+    "export LAKE_CACHE_DIR=\"$NOCTIUM_SHARED_ROOT/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
+    "export CARGO_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/cargo\" RUSTUP_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/rustup\" CARGO_TARGET_DIR=\"$NOCTIUM_SHARED_ROOT/runtime/target\"",
+    "export PATH=\"$CARGO_HOME/bin:$PATH\"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1957-ecdsa-digest-order.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build noctium Noctium:shared",
+    "lake env lean tests/NamedECDSACorpus.lean",
+    "lake env lean tests/ReadableECDSA.lean",
+    "lake exe noctium compile tests/NamedECDSACorpus.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/echo-paired\"",
+    "lake exe noctium compile tests/ReadableECDSA.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/readable\"",
+    "node tests/compact/named-ecdsa-corpus.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" \"$scratch/compact.json\"",
+    "NOCTIUM_NAMED_ECDSA_CORPUS_DIR=\"$scratch\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test named_ecdsa_corpus named_ecdsa_echo_and_readable_checks_match_compact -- --ignored --exact",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}
