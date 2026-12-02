@@ -191,6 +191,58 @@ add one source/native example for Bytes32 and Jubjub results. Independent SHA-25
 and group arithmetic agree with the named results and their six-field commitment.
 The case covers a full-range scalar and rejects an altered digest high byte.
 
+The paired `tests/compact/MixedOpaqueReturns.compact` circuit returns a supplied
+Bytes32 digest, JubjubScalar, derived JubjubPoint and marker Field in that order.
+Its `mixed-opaque-returns.mjs` runner hashes the same 32-byte secret as Noctium,
+then checks the typed Compact result. This comparison isolates the returned ABI;
+the native checker verifies SHA-256 separately. The two pinned Compact 0.36.1
+(`7fa3a117c`) and Runtime 0.21.0 cases are:
+
+| Secret | Scalar | Digest | Point `(x, y)` |
+| --- | --- | --- | --- |
+| 32 zero bytes | `7` | `66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925` | `(47805549206756120863994733988949966563868680443409072344285414365387721651928, 10883866336127360287053583923937114185802477515052223349661086820822299756070)` |
+| 32 bytes of `09` | `6554484396890773809930967563523245729705921265872317281365359162392183254198` (Jubjub `q−1`) | `8c0cc17a04942cc4f8e0fe0b302606d3108860c126428ba2ceeb5f9ed41c2b05` | `(24099593272001199611859947497116392445306570212805395906252702526560627494940, 39385640392217313770878525135509063452020585410343666726093009378539878503883)` |
+
+Both Noctium calls supply `enabled = true`, and both results end with marker
+`7`. Fresh Ledger 9.1.0.1 / ZKIR 3.2.1 output
+from `tests/NativeOpaqueReturns.lean` at base `cd7d7500` has Impact SHA-256
+`bd2c74991d8c556360d8df14448a56dc9793f7c7c8af7f1a3a5a85f85d8b0988`
+and ZKIR SHA-256
+`181f17b961b372b287b0431dfd44fd258b371f54ba43a63fd3dffe46424ec8c7`.
+The native checker reads the Compact JSON alongside those fresh artifacts,
+matches the four typed values, checks the six ordered commitment fields and
+rejects a changed high digest byte under the original relation. FAB places the
+trailing digest octet in its separate high-byte field and packs the first 31
+octets little-endian in the next field. For the zero-secret case, the six
+decimal commitment fields are `37`,
+`73096749128902868514139628699825908059138759393165817866082543087809882214`,
+`7`, the point coordinates shown above, and `7`. For the `09`-secret case,
+they are `5`,
+`76173404870675842271105676354877139560744073489197597912958460777237384332`,
+the `q−1` scalar, the second point coordinates, and `7`. The retained fixture
+path remains a separate control.
+
+With `COMPACTC_0361` and `COMPACT_RUNTIME_0210` set to the pinned compiler and
+runtime package paths, reproduce this comparison in a fresh directory:
+
+```sh
+mkdir -p build/experiments/mixed-opaque-returns/native
+node tests/compact/mixed-opaque-returns.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" \
+  > build/experiments/mixed-opaque-returns/compact.json
+lake build Noctium.Cli Noctium.Frontend Noctium.Compiler
+lake env lean tests/NativeOpaqueReturns.lean
+lake env lean tests/FlatFabTuple.lean
+lake env lean tests/CurveDefaults.lean
+lake env lean tests/JubjubGroupParity.lean
+lake env lean --run NoctiumMain.lean compile tests/NativeOpaqueReturns.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --output build/experiments/mixed-opaque-returns/native
+NOCTIUM_NATIVE_OPAQUE_RETURNS_DIR="$PWD/build/experiments/mixed-opaque-returns/native" \
+NOCTIUM_NATIVE_OPAQUE_RETURNS_COMPACT="$PWD/build/experiments/mixed-opaque-returns/compact.json" \
+  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+    --no-default-features --features zkir-321 --test native_opaque_returns
+```
+
 `tests/NativeBytes.lean`, `tests/ForeignOperations.lean` and `tests/Curve25519.lean`
 also supply retained source/native return cases for general bytes and foreign
 families. The staged helper path in `tests/IterationWitness.lean` returns a receipt
