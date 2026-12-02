@@ -2203,7 +2203,7 @@
       "layer": "language-ledger",
       "surface": "Cross-contract execution",
       "noctiumStatus": "subset",
-      "notes": "Bind address, entry-point hash, arguments/results and communication commitment. Enforce conformance, key agreement, no re-entry, witness restrictions. A guarded native helper claim compiles into the existing call effect and assembles a scalar caller/callee pair. Wrong address, selector or return rejects. The pinned Compact helper call compiles and rejects an undisclosed target. A two-target grouped Pair case assembles the caller and two callee calls in order. Native checked intent rejects a changed second target, method selector or expected result before signing. With the second guard inactive it assembles the caller and first callee only. A strict block-time pair binds the callee's before/after result into one checked parent claim and call forest, including equality, inactive guard, and a clock crossing the cutoff.",
+      "notes": "Bind address, entry-point hash, arguments/results and communication commitment. Enforce conformance, key agreement, no re-entry, witness restrictions. A guarded native helper claim compiles into the existing call effect and assembles a scalar caller/callee pair. Wrong address, selector or return rejects. The pinned Compact helper call compiles and rejects an undisclosed target. A two-target grouped Pair case assembles the caller and two callee calls in order. Native checked intent rejects a changed second target, method selector or expected result before signing. With the second guard inactive it assembles the caller and first callee only. A strict block-time pair binds the callee's before/after result into one checked parent claim and call forest, including equality, inactive guard, and a clock crossing the cutoff. A same-address sibling case calls one stateful callee from total 10 with deltas 2 then 3. Pinned Compact observes 12 and 15. A fresh native parent+B+B intent succeeds when the host passes the first checked after-state into the second call, and rejects a stale 13 against the committed 15, a missing second call and duplicate communication commitments. The in-process assembler checks each host-supplied context but does not authenticate the state edge if the parent instead commits stale 13. Sequential ledger Popeq replay protects the actual state edge at submission; this case does not execute that step.",
       "source": [
         "reference",
         "release0360"
@@ -2232,7 +2232,13 @@
         "tests/compact/OrderedInterfaceCaller.compact",
         "tests/compact/ordered-interface-calls.mjs",
         "runtime/tests/ordered_interface_calls.rs",
-        "tests/ordered-interface-calls-evidence.json"
+        "tests/ordered-interface-calls-evidence.json",
+        "tests/OrderedSiblingCalls.lean",
+        "tests/compact/OrderedSiblingCallee.compact",
+        "tests/compact/OrderedSiblingCaller.compact",
+        "tests/compact/ordered-sibling-calls.mjs",
+        "runtime/tests/ordered_sibling_calls.rs",
+        "tests/ordered-sibling-calls-evidence.json"
       ],
       "conformanceContexts": ["interface-width"],
       "conformanceCases": [
@@ -3007,7 +3013,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.claimContractCall",
       "noctiumStatus": "related-subset",
-      "notes": "Direct call-claim tests cover public target, entrypoint hash and control, require explicit commitment disclosure, and reject private target/hash/control or an undisclosed commitment. Named-interface composition covers one stateful route and aggregate call accepted on localnet. Native checked intent assembly accepts the matched ConfidentialToken mint commitment and rejects a changed recipient or amount. Other claim shapes and full Compact equivalence remain unverified. Native helper declarations check claim operands, guard disclosure and transitive purity. The inactive helper branch emits no active claim. Pinned Compact emits two ordered active claims to distinct typed targets and one claim when the second guard is false. The fresh native relation checks the same count, order and targets; checked intent rejects a changed target, selector or expected result before signing.",
+      "notes": "Direct call-claim tests cover public target, entrypoint hash and control, require explicit commitment disclosure, and reject private target/hash/control or an undisclosed commitment. Named-interface composition covers one stateful route and aggregate call accepted on localnet. Native checked intent assembly accepts the matched ConfidentialToken mint commitment and rejects a changed recipient or amount. Other claim shapes and full Compact equivalence remain unverified. Native helper declarations check claim operands, guard disclosure and transitive purity. The inactive helper branch emits no active claim. Pinned Compact emits two ordered active claims to distinct typed targets and one claim when the second guard is false. The fresh native relation checks the same count, order and targets; checked intent rejects a changed target, selector or expected result before signing. A same-address sibling claim pair preserves ordered sequence 0 and 1 with one target and selector but distinct commitments. The matched native parent+B+B intent binds results 12 then 15 from supplied successive callee states; stale 13 against committed 15, missing second call and duplicate commitment reject. The host supplies the second initial state; this case covers checked in-process assembly without a funded ledger call.",
       "source": [
         "adt"
       ],
@@ -3030,7 +3036,13 @@
         "tests/compact/OrderedInterfaceCaller.compact",
         "tests/compact/ordered-interface-calls.mjs",
         "runtime/tests/ordered_interface_calls.rs",
-        "tests/ordered-interface-calls-evidence.json"
+        "tests/ordered-interface-calls-evidence.json",
+        "tests/OrderedSiblingCalls.lean",
+        "tests/compact/OrderedSiblingCallee.compact",
+        "tests/compact/OrderedSiblingCaller.compact",
+        "tests/compact/ordered-sibling-calls.mjs",
+        "runtime/tests/ordered_sibling_calls.rs",
+        "tests/ordered-sibling-calls-evidence.json"
       ],
       "equivalence": "unverified"
     },
