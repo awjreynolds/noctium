@@ -47,11 +47,18 @@
   "checks": [
     "lake env lean tests/Utf8ByteLiterals.lean",
     "lake env lean tests/NativeBytes.lean",
-    "node tests/compact/utf8-byte-literals.mjs /Users/awjre/Work/nightlean/build/experiments/1647-immediate-merge/compact-bin/compactc /Users/awjre/Work/nightlean/build/experiments/1647-immediate-merge/compact-runtime/package | diff -u tests/utf8-byte-literals-evidence.json -",
+    "node tests/compact/utf8-byte-literals.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" | diff -u tests/utf8-byte-literals-evidence.json -",
     "lake env lean --run NoctiumMain.lean compile tests/Utf8ByteLiterals.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1861-utf8-byte-literals/native",
     "lake env lean --run NoctiumMain.lean compile tests/Utf8ByteLiteralTooNarrow.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1861-utf8-byte-literals/reject-literal",
     "lake env lean --run NoctiumMain.lean compile tests/Utf8ByteDestinationTooNarrow.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1861-utf8-byte-literals/reject-destination",
-    "PATH=/Users/awjre/Work/nightlean/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH CARGO_HOME=/Users/awjre/Work/nightlean/build/toolchains/cargo CARGO_TARGET_DIR=/Users/awjre/Work/nightlean/runtime/target NOCTIUM_UTF8_BYTE_LITERAL_DIR=$PWD/build/experiments/1861-utf8-byte-literals/native cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test utf8_byte_literals -- --ignored",
+    "PATH=$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH CARGO_HOME=$MAIN_CHECKOUT/build/toolchains/cargo CARGO_TARGET_DIR=$MAIN_CHECKOUT/runtime/target NOCTIUM_UTF8_BYTE_LITERAL_DIR=$PWD/build/experiments/1861-utf8-byte-literals/native cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test utf8_byte_literals -- --ignored",
     "python3 scripts/check-compact-capability-register.py"
-  ]
+  ],
+  "commandEnvironment": {
+    "MAIN_CHECKOUT": "absolute path to the canonical checkout",
+    "COMPACTC_0361": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "COMPACT_RUNTIME_0210": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
+    "CARGO_HOME": "$MAIN_CHECKOUT/build/toolchains/cargo",
+    "CARGO_TARGET_DIR": "$MAIN_CHECKOUT/runtime/target"
+  }
 }
