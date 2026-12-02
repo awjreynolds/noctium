@@ -8720,7 +8720,32 @@
         "tests/compact/P256WireRoles.compact",
         "tests/compact/p256-wire-roles.mjs",
         "runtime/tests/p256_wire_roles.rs",
-        "docs/development/p256-wire-roles-receipt.json"
+        "docs/development/p256-wire-roles-receipt.json",
+        "tests/ZeroOnlyUintCodec.lean",
+        "tests/compact/ZeroOnlyUintCodec.compact",
+        "tests/compact/zero-only-uint-codec.mjs",
+        "runtime/tests/zero_only_uint_codec.rs",
+        "tests/zero-only-uint-codec-evidence.json",
+        "docs/development/zero-only-uint-codec-receipt.json"
+      ],
+      "conformanceContexts": ["circuit-return"],
+      "conformanceCases": [
+        {
+          "id": "SERIALIZE-ZERO-ONLY-UINT-WIDTH",
+          "context": "circuit-return",
+          "scope": "Uint<0..1> exact and two-byte padded serialization in Ledger 9.1.0.1 / ZKIR 3.2.1",
+          "input": "The canonical zero-only unsigned value 0, plus a two-byte decoder probe [9,7]",
+          "expected": "Encode zero to Bytes0 and decode typed zero with exclusive bound 1. Encode the two-byte wrapper as [0,0], record padded decode, reject value 1 and Bool at typed admission, and preserve the ordinary unsigned codec control.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/ZeroOnlyUintCodec.lean", "tests/compact/ZeroOnlyUintCodec.compact", "tests/compact/zero-only-uint-codec.mjs"],
+            "ZK": ["runtime/tests/zero_only_uint_codec.rs", "docs/development/zero-only-uint-codec-receipt.json"],
+            "ABI": ["tests/zero-only-uint-codec-evidence.json", "runtime/tests/zero_only_uint_codec.rs"]
+          },
+          "result": "Both pinned paths emit [] for Bytes0 and [0,0] for Bytes2, decode each as typed zero, and ignore nonzero trailing bytes in the two-byte wrapper. Both reject value 1 and Bool before native evaluation."
+        }
       ],
       "equivalence": "unverified"
     },
