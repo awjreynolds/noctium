@@ -229,6 +229,7 @@ inductive Op where
   | sendShieldedFromMap (nonce color : Expr (.bytes 32))
       (inputAmount sendAmount : Expr (.uint (2 ^ 128 - 1)))
       (recipient nullifier outputCommitment changeCommitment : Expr (.bytes 32))
+      (recipientIsContract : Bool)
   | relayShieldedImmediate (nonce color : Expr (.bytes 32))
       (amount : Expr (.uint (2 ^ 128 - 1)))
       (recipient inputCommitment nullifier outputCommitment : Expr (.bytes 32))
@@ -353,14 +354,16 @@ private def mergeShieldedOp (nonceA colorA : Expr (.bytes 32))
 
 private def sendShieldedOp (nonce color : Expr (.bytes 32))
     (inputAmount sendAmount : Expr (.uint (2 ^ 128 - 1)))
-    (recipient selfAddress : Expr (.bytes 32)) : Op :=
+    (recipient selfAddress : Expr (.bytes 32)) (recipientIsContract : Bool) : Op :=
   let nullifier := shieldedCoinDigest "midnight:zswap-cn[v1]" 0 nonce color inputAmount selfAddress
   let sentNonce := Wire.shieldedOutputNonce nonce
-  let output := shieldedCoinDigest "midnight:zswap-cc[v1]" 1 sentNonce color sendAmount recipient
+  let recipientTag := if recipientIsContract then 0 else 1
+  let output := shieldedCoinDigest "midnight:zswap-cc[v1]"
+    recipientTag sentNonce color sendAmount recipient
   let changeNonce := Wire.shieldedChangeNonce nonce
   let changeAmount : Expr (.uint (2 ^ 128 - 1)) := .usub inputAmount sendAmount
   let change := shieldedCoinDigest "midnight:zswap-cc[v1]" 0 changeNonce color changeAmount selfAddress
-  .sendShieldedFromMap nonce color inputAmount sendAmount recipient nullifier output change
+  .sendShieldedFromMap nonce color inputAmount sendAmount recipient nullifier output change recipientIsContract
 
 private def relayShieldedOp (nonce color : Expr (.bytes 32))
     (amount : Expr (.uint (2 ^ 128 - 1))) (recipient selfAddress : Expr (.bytes 32)) : Op :=
@@ -933,7 +936,7 @@ def Op.fields : Op → List Scalar
   | .mergeShieldedFromMap _ _ _ _ _ _ _ _ _ nullifierA nullifierB output staged =>
       ((staged.map (shieldedClaimFieldGroups 1)).getD [] ++ shieldedClaimFieldGroups 0 nullifierA ++ shieldedClaimFieldGroups 0 nullifierB ++
         shieldedClaimFieldGroups 2 output).flatten
-  | .sendShieldedFromMap _ _ _ _ _ nullifier output change =>
+  | .sendShieldedFromMap _ _ _ _ _ nullifier output change _ =>
       (shieldedClaimFieldGroups 0 nullifier ++ shieldedClaimFieldGroups 2 output ++
         shieldedClaimFieldGroups 2 change).flatten
   | .relayShieldedImmediate _ _ _ _ inputCommitment nullifier outputCommitment =>
@@ -1066,7 +1069,7 @@ def Op.fieldGroups : Op → List (List Scalar)
   | .mergeShieldedFromMap _ _ _ _ _ _ _ _ _ nullifierA nullifierB output staged =>
       (staged.map (shieldedClaimFieldGroups 1)).getD [] ++ shieldedClaimFieldGroups 0 nullifierA ++ shieldedClaimFieldGroups 0 nullifierB ++
         shieldedClaimFieldGroups 2 output
-  | .sendShieldedFromMap _ _ _ _ _ nullifier output change =>
+  | .sendShieldedFromMap _ _ _ _ _ nullifier output change _ =>
       shieldedClaimFieldGroups 0 nullifier ++ shieldedClaimFieldGroups 2 output ++
         shieldedClaimFieldGroups 2 change
   | .relayShieldedImmediate _ _ _ _ inputCommitment nullifier outputCommitment =>
@@ -2177,9 +2180,9 @@ def appendEffect (state : List StateDecl) (effect : Effect)
   | .mergeShieldedFromMap _ nonceA colorA amountA nonceB colorB amountB selfAddress staged =>
     pure {plan with operations := plan.operations ++ [
       mergeShieldedOp nonceA colorA amountA nonceB colorB amountB selfAddress staged]}
-  | .sendShieldedFromMap _ nonce color inputAmount sendAmount recipient selfAddress =>
+  | .sendShieldedFromMap _ nonce color inputAmount sendAmount recipient selfAddress recipientIsContract =>
     pure {plan with operations := plan.operations ++ [
-      sendShieldedOp nonce color inputAmount sendAmount recipient selfAddress]}
+      sendShieldedOp nonce color inputAmount sendAmount recipient selfAddress recipientIsContract]}
   | .relayShieldedImmediate nonce color amount recipient selfAddress =>
     pure {plan with operations := plan.operations ++ [
       relayShieldedOp nonce color amount recipient selfAddress]}
@@ -3613,9 +3616,9 @@ private def previousEffectStep (state : List StateDecl) (effect : Effect)
   | .mergeShieldedFromMap _ nonceA colorA amountA nonceB colorB amountB selfAddress staged =>
     plan := {plan with operations := plan.operations ++ [
       mergeShieldedOp nonceA colorA amountA nonceB colorB amountB selfAddress staged]}
-  | .sendShieldedFromMap _ nonce color inputAmount sendAmount recipient selfAddress =>
+  | .sendShieldedFromMap _ nonce color inputAmount sendAmount recipient selfAddress recipientIsContract =>
     plan := {plan with operations := plan.operations ++ [
-      sendShieldedOp nonce color inputAmount sendAmount recipient selfAddress]}
+      sendShieldedOp nonce color inputAmount sendAmount recipient selfAddress recipientIsContract]}
   | .relayShieldedImmediate nonce color amount recipient selfAddress =>
     plan := {plan with operations := plan.operations ++ [
       relayShieldedOp nonce color amount recipient selfAddress]}

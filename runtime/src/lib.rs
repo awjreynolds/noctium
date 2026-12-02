@@ -2027,6 +2027,8 @@ pub enum Instruction {
         #[serde(rename = "sendAmount")]
         send_amount: Expr,
         recipient: Expr,
+        #[serde(default)]
+        recipient_is_contract: bool,
         nullifier: Expr,
         #[serde(rename = "outputCommitment")]
         output_commitment: Expr,
@@ -8243,6 +8245,7 @@ fn probe_instruction(
             input_amount,
             send_amount,
             recipient,
+            recipient_is_contract: _,
             nullifier,
             output_commitment,
             change_commitment,
@@ -11360,6 +11363,7 @@ impl PreparationCursor {
                 input_amount,
                 send_amount,
                 recipient,
+                recipient_is_contract,
                 nullifier,
                 output_commitment,
                 change_commitment,
@@ -11407,9 +11411,20 @@ impl PreparationCursor {
 
                 let recipient =
                     claim_hash_output(evaluate(recipient, &env)?, "shielded send recipient")?;
+                if *recipient_is_contract {
+                    ensure!(
+                        recipient != context.address.0,
+                        "shielded send to this contract requires a self-send route"
+                    );
+                }
                 let send_coin =
                     coin.evolve_from(b"midnight:kernel:nonce_evolve", send_amount, coin.type_);
-                let send_commitment = send_coin.commitment(&Recipient::User(PublicKey(recipient)));
+                let sent_recipient = if *recipient_is_contract {
+                    Recipient::Contract(ContractAddress(recipient))
+                } else {
+                    Recipient::User(PublicKey(recipient))
+                };
+                let send_commitment = send_coin.commitment(&sent_recipient);
                 let source_commitment = claim_hash_output(
                     evaluate(output_commitment, &env)?,
                     "shielded send output commitment",
@@ -14314,6 +14329,167 @@ mod shielded_spend_tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn shielded_send_to_foreign_contract_matches_pinned_claims() {
+        let coin = ShieldedCoinInfo {
+            nonce: Nonce(HashOutput(NONCE)),
+            type_: ShieldedTokenType(HashOutput(COLOR)),
+            value: 5,
+        };
+        let nullifier = coin.nullifier(&SenderEvidence::Contract(ContractAddress(HashOutput(ADDRESS))));
+        let sent = coin.evolve_from(b"midnight:kernel:nonce_evolve", 2, coin.type_);
+        let sent_commitment = sent.commitment(&Recipient::Contract(ContractAddress(HashOutput(RELAY_TARGET))));
+        let change = coin.evolve_from(b"midnight:kernel:nonce_evolve/2", 3, coin.type_);
+        let change_commitment = change.commitment(&Recipient::Contract(ContractAddress(HashOutput(ADDRESS))));
+        let mut plan = send_plan();
+        let Instruction::SendShieldedFromMap { recipient_is_contract, .. } = &mut plan.operations[4] else {
+            unreachable!()
+        };
+        *recipient_is_contract = true;
+        let mut inputs = send_inputs(nullifier.0.0, sent_commitment.0.0, 2,
+            change.nonce.0.0, 3, change_commitment.0.0);
+        inputs.insert("recipient".into(), bytes_json(&RELAY_TARGET));
+        let context = || context_with_send_outputs(NONCE, NONCE, 5,
+            sent_commitment, 7, change_commitment, 8);
+        let parameters = &ledger::structure::INITIAL_PARAMETERS;
+        let execution = prepare_with_context(&plan, &inputs, context(), parameters).unwrap();
+        let effects = &execution.after.effects;
+        assert!(effects.claimed_nullifiers.member(&nullifier));
+        assert!(effects.claimed_shielded_spends.member(&sent_commitment));
+        assert!(effects.claimed_shielded_spends.member(&change_commitment));
+        assert_eq!(effects.claimed_shielded_receives.size(), 1);
+        assert!(effects.claimed_shielded_receives.iter().any(|claim| **claim == change_commitment));
+        assert!(!effects.claimed_shielded_receives.iter().any(|claim| **claim == sent_commitment));
+        let spent_key = aligned_bytes(&Value::Bytes(NONCE.to_vec())).unwrap();
+        assert!(read_state_value(&execution.after, 0, &[spent_key]).is_err());
+        let change_key = AlignedValue::from(change.nonce);
+        let StateValue::Array(slots) = execution.after.state.get_ref() else { panic!("expected state array") };
+        let StateValue::Map(coins) = slots.get(0).unwrap() else { panic!("expected coin Map") };
+        assert_eq!(coins.get(&change_key).as_deref(),
+            Some(&StateValue::Cell(Sp::new(AlignedValue::from(change.qualify(8))))));
+        let oracle: Json = serde_json::from_slice(&std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../tests/fixtures/shielded-send-result/compact-0.36.1.json"),
+        ).unwrap()).unwrap();
+        let expected = oracle["cases"].as_array().unwrap().iter().find(|case|
+            case["recipient"] == "other" && case["amount"] == "2").unwrap();
+        let mut spends = vec![hex::encode(sent_commitment.0.0), hex::encode(change_commitment.0.0)];
+        spends.sort();
+        assert_eq!(expected["claimedNullifiers"], json!([hex::encode(nullifier.0.0)]));
+        assert_eq!(expected["claimedShieldedSpends"], json!(spends));
+        assert_eq!(expected["claimedShieldedReceives"], json!([hex::encode(change_commitment.0.0)]));
+        for (name, value) in [
+            ("sendAmount", json!("6")),
+            ("recipient", bytes_json(&[5; 32])),
+            ("recipient", bytes_json(&ADDRESS)),
+            ("sourceCommitment", bytes_json(&[9; 32])),
+        ] {
+            let mut wrong = inputs.clone();
+            wrong.insert(name.into(), value);
+            assert!(prepare_with_context(&plan, &wrong, context(), parameters).is_err());
+        }
+    }
+
+    #[test]
+    #[ignore = "requires fresh ShieldedMapForeignSend artifacts and official k15 parameters"]
+    fn foreign_send_source_relation_verifies_bound_recipient_and_output() {
+        let directory = std::path::PathBuf::from(std::env::var("NOCTIUM_FOREIGN_SEND_ARTIFACT").unwrap());
+        let stem = "ShieldedMapForeignSend.send";
+        let plan: Plan = serde_json::from_slice(
+            &std::fs::read(directory.join(format!("{stem}.impact.json"))).unwrap(),
+        ).unwrap();
+        let relation = IrSource::load(
+            std::fs::read(directory.join(format!("{stem}.zkir"))).unwrap().as_slice(),
+        ).unwrap();
+        assert_eq!(plan.target.as_deref(), Some(profile::NAME));
+        assert_eq!(plan.circuit.inputs.len(), 34);
+        assert_eq!(plan.circuit.outputs.len(), 1);
+        assert_eq!(plan.circuit.outputs[0].name, "foreignRecipient");
+        assert!(plan.operations.iter().any(|operation| matches!(
+            operation,
+            Instruction::SendShieldedFromMap { recipient_is_contract: true, .. }
+        )));
+        let coin = ShieldedCoinInfo {
+            nonce: Nonce(HashOutput(NONCE)),
+            type_: ShieldedTokenType(HashOutput(COLOR)),
+            value: 5,
+        };
+        let nullifier = coin.nullifier(&SenderEvidence::Contract(ContractAddress(HashOutput(ADDRESS))));
+        let sent = coin.evolve_from(b"midnight:kernel:nonce_evolve", 2, coin.type_);
+        let change = coin.evolve_from(b"midnight:kernel:nonce_evolve/2", 3, coin.type_);
+        let output = |recipient: [u8; 32]| sent.commitment(
+            &Recipient::Contract(ContractAddress(HashOutput(recipient))));
+        let change_commitment = change.commitment(
+            &Recipient::Contract(ContractAddress(HashOutput(ADDRESS))));
+        let mut schema = coin_schema();
+        schema["id"] = json!("ShieldedMapForeignSend.Coin");
+        let inputs = |recipient: u8, amount: u128| {
+            let mut values = BTreeMap::from([
+                ("nonce".into(), bytes_json(&NONCE)),
+                ("sendAmount".into(), json!(amount.to_string())),
+            ]);
+            for index in 0..32 {
+                values.insert(format!("target.bytes.{index}"), json!(recipient.to_string()));
+            }
+            values
+        };
+        let context = |recipient: [u8; 32], output_index: u64| {
+            context_with_schema_send_outputs(&schema, NONCE, NONCE, 5,
+                output(recipient), output_index, change_commitment, 8)
+        };
+        let parameters = &ledger::structure::INITIAL_PARAMETERS;
+        let execution = prepare_with_context(&plan, &inputs(4, 2), context(RELAY_TARGET, 7), parameters).unwrap();
+        assert!(execution.after.effects.claimed_nullifiers.member(&nullifier));
+        assert!(execution.after.effects.claimed_shielded_spends.member(&output(RELAY_TARGET)));
+        assert!(execution.after.effects.claimed_shielded_spends.member(&change_commitment));
+        assert_eq!(execution.after.effects.claimed_shielded_receives.size(), 1);
+        assert!(execution.after.effects.claimed_shielded_receives.iter().any(|claim| **claim == change_commitment));
+        assert!(!execution.after.effects.claimed_shielded_receives.iter().any(|claim| **claim == output(RELAY_TARGET)));
+        let spent_key = aligned_bytes(&Value::Bytes(NONCE.to_vec())).unwrap();
+        assert!(read_state_value(&execution.after, 0, &[spent_key]).is_err());
+        let change_key = AlignedValue::from(change.nonce);
+        let StateValue::Array(slots) = execution.after.state.get_ref() else { panic!("expected state array") };
+        let StateValue::Map(coins) = slots.get(0).unwrap() else { panic!("expected coin Map") };
+        assert_eq!(coins.get(&change_key).as_deref(),
+            Some(&StateValue::Cell(Sp::new(AlignedValue::from(change.qualify(8))))));
+        assert_eq!(super::check(&execution, &relation).unwrap(), execution.activity_schedule);
+        let overspend = prepare_with_context(&plan, &inputs(4, 6), context(RELAY_TARGET, 7), parameters);
+        assert!(overspend.err().unwrap().to_string().contains(
+            "shielded send amount must leave positive contract change"));
+
+        let srs = std::fs::read(std::env::var("NOCTIUM_FOREIGN_SEND_K15_SRS").unwrap()).unwrap();
+        let trusted = TrustedParameters::from_bytes(&srs, 15,
+            "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de").unwrap();
+        assert!(relation.k() <= 15);
+        let verifier_parameters = ParamsVerifier::read(srs.as_slice()).unwrap();
+        let (prover_key, verifier_key) = block_on(relation.keygen(&trusted)).unwrap();
+        let (proof, statement, activity) = block_on(relation.prove(
+            OsRng, &trusted, prover_key, &execution.preimage,
+        )).unwrap();
+        assert_eq!(activity, execution.activity_schedule);
+        verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied()).unwrap();
+        let (binding, _) = execution.preimage.communications_commitment.as_ref().unwrap();
+        assert_eq!(statement.get(1), Some(binding));
+
+        let changed_recipient = prepare_with_context(&plan, &inputs(5, 2), context([5; 32], 7), parameters).unwrap();
+        let (recipient_binding, _) = changed_recipient.preimage.communications_commitment.as_ref().unwrap();
+        assert_ne!(binding, recipient_binding);
+        let mut altered = statement.clone();
+        altered[1] = *recipient_binding;
+        assert!(verifier_key.verify(&verifier_parameters, &proof, altered.iter().copied()).is_err());
+
+        let sent_three = coin.evolve_from(b"midnight:kernel:nonce_evolve", 3, coin.type_);
+        let change_two = coin.evolve_from(b"midnight:kernel:nonce_evolve/2", 2, coin.type_);
+        let changed_output_context = context_with_schema_send_outputs(&schema, NONCE, NONCE, 5,
+            sent_three.commitment(&Recipient::Contract(ContractAddress(HashOutput(RELAY_TARGET)))), 7,
+            change_two.commitment(&Recipient::Contract(ContractAddress(HashOutput(ADDRESS)))), 8);
+        let changed_output = prepare_with_context(&plan, &inputs(4, 3), changed_output_context, parameters).unwrap();
+        let (output_binding, _) = changed_output.preimage.communications_commitment.as_ref().unwrap();
+        assert_ne!(binding, output_binding);
+        altered[1] = *output_binding;
+        assert!(verifier_key.verify(&verifier_parameters, &proof, altered.iter().copied()).is_err());
     }
 
     #[test]

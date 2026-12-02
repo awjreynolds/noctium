@@ -62,7 +62,7 @@ private def receivesMintedCoin (effect : Effect) : _root_.Bool :=
 
 private def sendsRecordedCoin (effect : Effect) : _root_.Bool :=
   match effect with
-  | .sendShieldedFromMap state nonce color inputAmount sendAmount recipient address =>
+  | .sendShieldedFromMap state nonce color inputAmount sendAmount recipient address _root_.Bool.false =>
       state == "pot" &&
       isReference nonce "noctium_send_coin_5_nonce" &&
       isReference color "noctium_send_coin_5_color" &&

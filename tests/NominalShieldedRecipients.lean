@@ -99,7 +99,7 @@ private def nominalRelayEntry : Entrypoint :=
 #guard match nominalSendEntry.effects with
   | effects => effects.any fun effect =>
       match effect with
-      | .sendShieldedFromMap _ _ _ _ _ recipient _ =>
+      | .sendShieldedFromMap _ _ _ _ _ recipient _ _root_.Bool.false =>
           match recipient with
           | .ref "userRecipient" => _root_.Bool.true
           | _ => _root_.Bool.false

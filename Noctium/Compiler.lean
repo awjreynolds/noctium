@@ -433,12 +433,13 @@ private def operationJsonBare : Backend.Impact.Op → Json
       ("outputCommitment", nativeExpressionJson outputCommitment)] ++
       (staged.map fun commitment => ("stagedCommitment", nativeExpressionJson commitment)).toList)
   | .sendShieldedFromMap nonce color inputAmount sendAmount recipient nullifier
-      outputCommitment changeCommitment => Json.mkObj [
+      outputCommitment changeCommitment recipientIsContract => Json.mkObj [
       ("op", toJson ("sendShieldedFromMap" : String)),
       ("nonce", nativeExpressionJson nonce), ("color", nativeExpressionJson color),
       ("inputAmount", nativeExpressionJson inputAmount),
       ("sendAmount", nativeExpressionJson sendAmount),
       ("recipient", nativeExpressionJson recipient),
+      ("recipientIsContract", toJson recipientIsContract),
       ("nullifier", nativeExpressionJson nullifier),
       ("outputCommitment", nativeExpressionJson outputCommitment),
       ("changeCommitment", nativeExpressionJson changeCommitment)]
@@ -587,11 +588,12 @@ private def effectJson : Effect → Json
       ("colorB", expressionJson colorB), ("amountB", expressionJson amountB),
       ("selfAddress", expressionJson selfAddress)] ++
       if staged then [("stagedInput", toJson staged)] else [])
-  | .sendShieldedFromMap state nonce color inputAmount sendAmount recipient selfAddress => Json.mkObj [
+  | .sendShieldedFromMap state nonce color inputAmount sendAmount recipient selfAddress recipientIsContract => Json.mkObj [
       ("op", toJson ("sendShieldedFromMap" : String)), ("state", toJson state),
       ("nonce", expressionJson nonce), ("color", expressionJson color),
       ("inputAmount", expressionJson inputAmount), ("sendAmount", expressionJson sendAmount),
-      ("recipient", expressionJson recipient), ("selfAddress", expressionJson selfAddress)]
+      ("recipient", expressionJson recipient), ("selfAddress", expressionJson selfAddress),
+      ("recipientIsContract", toJson recipientIsContract)]
   | .relayShieldedImmediate nonce color amount recipient selfAddress => Json.mkObj [
       ("op", toJson ("relayShieldedImmediate" : String)),
       ("nonce", expressionJson nonce), ("color", expressionJson color),

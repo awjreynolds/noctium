@@ -230,6 +230,41 @@ NOCTIUM_PARTIAL_SPEND_SPEND_MANIFEST_SHA256=YOUR_SPEND_MANIFEST_SHA256 \
   funded_shielded_map_partial_spend_localnet -- --ignored --nocapture
 ```
 
+## Partial send to another contract
+
+`tests/ShieldedMapForeignSend.lean` uses a nominal `ContractAddress` witness
+output with `sendShieldedToContractFromMap`. The existing wallet operation
+still uses `sendShieldedFromMap`. Both routes read one qualified Map coin,
+claim its input nullifier, remove the old row, send part of its value, and
+receive the remaining value into the sender's Map. The new native plan carries
+`recipientIsContract: true`. Its sent commitment uses the contract recipient
+tag. The change commitment uses the sender's contract address. The foreign
+route rejects a self address because this operation claims only the change as
+a receive.
+
+The pinned Compact 0.36.1 / Runtime 0.21.0 `sendOther` case starts with nonce
+`02` repeated 32 times, color `01` repeated 32 times, value 5, sender address
+`00` repeated 32 times, and foreign address `04` repeated 32 times. Sending 2
+produces a sent coin of 2 and sender change of 3. The nullifier is
+`d119520f9cd70fb3b835e7421773629b1991e38d642ff9b6b69eb9ed1bf86c24`.
+The sent commitment is
+`2556b0b6a0e47c07e7464c0fd6f03b9945bcba322509f7441ec7a3422507880c`.
+The change commitment is
+`ac1f3bb1ec93068af7810556a541cd2fbd3eb3e8e1c4336a7e5a72ee403405c2`.
+Compact claims both outputs as spends and only sender change as a receive.
+The source-driven native execution matches these claims and retains the
+three-unit qualified change row. A six-unit request fails before effects.
+
+Fresh Ledger 9.1.0.1 / ZKIR 3.2.1 ledger and witness artifacts were emitted
+from this source. The native relation checked the synthetic execution and a
+k15 proof verified with the pinned parameter digest. The same proof failed
+against the public binding from a changed contract recipient and against the
+binding from a changed sent/change amount. The wallet partial-send native
+fixture and four focused Lean source fixtures passed. The exact artifact
+hashes, commands, and observations are in
+[`shielded-foreign-send-receipt.json`](shielded-foreign-send-receipt.json).
+This evidence covers positive partial send to a different typed contract.
+
 ## Shielded send return value
 
 The [return-value fixture](../../tests/compact/ShieldedSendResult.compact) starts

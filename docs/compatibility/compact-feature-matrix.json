@@ -8096,7 +8096,7 @@
       "layer": "standard-library",
       "surface": "sendShielded",
       "noctiumStatus": "related-subset",
-      "notes": "The pinned Compact comparator and Noctium exercise full-value and 5-to-2-plus-3 sends from one qualified Map coin. Noctium finalizes both on Ledger 9.1.0.1 with ZKIR 3.2.1, including contract change qualification. A dedicated Compact return-value fixture records the entire ShieldedSendResult for self, another contract and a wallet at amounts 0, 2 and 5, plus the subtraction failure at 6. Native coin calculations match nine exact sent/change descriptors, recipient-specific commitments, nullifier and receive claims. The selected Noctium ShieldedSendResult return codec checks all nine 161-byte frames and verifies fresh k12 proofs for the three distinct self return values; a malformed Maybe tag and altered sent or change return binding reject. This proof covers the return ABI, not execution of a self-directed send. The existing source send path admits only positive partial wallet sends with positive contract change, so self and other-contract source send parity remains unverified.",
+      "notes": "The pinned Compact comparator records nine exact return and claim cases for a five-unit qualified Map coin sent to self, another contract or a wallet at amounts 0, 2 and 5, plus overspend rejection at 6. Noctium's source-driven ordinary partial-send route now accepts a nominal foreign ContractAddress. Its Ledger 9.1.0.1 / ZKIR 3.2.1 plan emits the contract-recipient commitment, input nullifier, two-unit sent output and three-unit sender change. A native synthetic-state execution matches the pinned other-contract claims, including one sender-change receive and no receive for the foreign output. A fresh k15 proof verifies; altered public recipient and output bindings reject. The existing wallet partial-send native control passes. The previously checked ShieldedSendResult return codec covers all nine 161-byte frames. Self-directed, zero-value and full-value source sends remain outside this operation's verified scope.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -8117,7 +8117,10 @@
         "tests/compact/shielded-send-result.mjs",
         "tests/fixtures/shielded-send-result/compact-0.36.1.json",
         "tests/ShieldedSendResult.lean",
-        "runtime/tests/shielded_send_result.rs"
+        "runtime/tests/shielded_send_result.rs",
+        "tests/ShieldedMapForeignSend.lean",
+        "docs/development/shielded-foreign-send-receipt.json",
+        "runtime/src/lib.rs"
       ],
       "equivalence": "unverified"
     },
