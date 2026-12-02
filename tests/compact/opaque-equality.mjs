@@ -35,6 +35,13 @@ try {
       `${circuit} relation must use Compact test_eq`);
   }
 
+  const composed = '\u00e9';
+  const decomposed = 'e\u0301';
+  assert.equal(composed.normalize('NFD'), decomposed);
+  assert.equal(decomposed.normalize('NFC'), composed);
+  assert.equal(Buffer.from(composed, 'utf8').toString('hex'), 'c3a9');
+  assert.equal(Buffer.from(decomposed, 'utf8').toString('hex'), '65cc81');
+
   const strings = [
     { a: '', b: '', same: true },
     { a: 'exact', b: 'exact', same: true },
@@ -42,6 +49,9 @@ try {
     { a: 'a', b: 'a\0b', same: false },
     { a: 'prefix\x01', b: 'prefix\x02', same: false },
     { a: 'left', b: 'right', same: false },
+    { a: composed, b: decomposed, same: false, aHex: 'c3a9', bHex: '65cc81' },
+    { a: composed, b: composed, same: true, aHex: 'c3a9', bHex: 'c3a9' },
+    { a: decomposed, b: decomposed, same: true, aHex: '65cc81', bHex: '65cc81' },
   ];
   const bytes = [
     { a: [], b: [], same: true },
@@ -51,7 +61,11 @@ try {
     { a: [0x70, 0x72, 0x65, 0x66, 0x69, 0x78, 0x01], b: [0x70, 0x72, 0x65, 0x66, 0x69, 0x78, 0x02], same: false },
     { a: [0x41], b: [0x42], same: false },
   ];
-  for (const { a, b, same } of strings) {
+  for (const { a, b, same, aHex, bHex } of strings) {
+    if (aHex) {
+      assert.equal(Buffer.from(a, 'utf8').toString('hex'), aHex);
+      assert.equal(Buffer.from(b, 'utf8').toString('hex'), bHex);
+    }
     assert.equal(pureCircuits.sameString(a, b), same);
   }
   for (const { a, b, same } of bytes) {
