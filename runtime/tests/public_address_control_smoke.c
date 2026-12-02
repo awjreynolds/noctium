@@ -155,10 +155,14 @@ static void run(const char *plan, int is_left) {
   assert(strstr(completed, "\"id\":\"Noctium.Midnight.PublicAddress\"") != NULL);
   assert(strstr(completed, "\"id\":\"Noctium.Midnight.ContractAddress\"") != NULL);
   assert(strstr(completed, "\"id\":\"Noctium.Midnight.UserAddress\"") != NULL);
-  assert(strstr(completed, is_left ? "\"value\":true" : "\"value\":false") != NULL);
+  const char *tag = is_left
+      ? "\"name\":\"is_left\",\"value\":{\"kind\":\"bool\",\"value\":true}"
+      : "\"name\":\"is_left\",\"value\":{\"kind\":\"bool\",\"value\":false}";
+  const char *tag_field = strstr(completed, tag);
   const char *left_field = strstr(completed, "\"name\":\"left\"");
   const char *right_field = strstr(completed, "\"name\":\"right\"");
-  assert(left_field != NULL && right_field != NULL && left_field < right_field);
+  assert(tag_field != NULL && left_field != NULL && right_field != NULL);
+  assert(tag_field < left_field && left_field < right_field);
   const char *left_id = strstr(left_field, "\"id\":\"Noctium.Midnight.ContractAddress\"");
   const char *right_id = strstr(right_field, "\"id\":\"Noctium.Midnight.UserAddress\"");
   const char *left_payload = strstr(left_field, left);

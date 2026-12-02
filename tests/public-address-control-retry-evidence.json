@@ -18,13 +18,50 @@
   },
   "result": "C smoke passed with -Wall -Wextra -Werror for both tags and both malformed replies",
   "reproduction": [
-    "Set NOCTIUM_SHARED_ROOT to the canonical checkout when running from an isolated worktree, then export CARGO_TARGET_DIR=$NOCTIUM_SHARED_ROOT/runtime/target and LAKE_CACHE_DIR=$NOCTIUM_SHARED_ROOT/.lake/artifact-cache.",
+    "# Run in order from the repository root in one Bash session.",
+    "set -euo pipefail",
+    "mkdir -p \"$PWD/build/experiments\" \"${CARGO_TARGET_DIR:-runtime/target}\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1956-public-address.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "export CARGO_TARGET_DIR; CARGO_TARGET_DIR=$(cd \"${CARGO_TARGET_DIR:-runtime/target}\" && pwd)",
+    "node tests/compact/public-address-value.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
     "lake build Noctium.Frontend Noctium.Compiler",
-    "lake env lean -o build/experiments/1956-public-address-control-run/PublicAddressProvider.olean tests/PublicAddressProvider.lean",
-    "lake env env LEAN_PATH=\"$PWD/build/experiments/1956-public-address-control-run:$PWD/.lake/build/lib/lean\" lean --run tests/PublicAddressControlSource.lean > build/experiments/1956-public-address-control-run/control/publicAddressProviderHost.control.json",
+    "lake env lean -o \"$scratch/PublicAddressProvider.olean\" tests/PublicAddressProvider.lean",
+    "lake env sh -c 'LEAN_PATH=\"$1${LEAN_PATH:+:$LEAN_PATH}\" lean --run tests/PublicAddressControlSource.lean' sh \"$scratch\" > \"$scratch/publicAddressProviderHost.control.json\"",
     "cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib",
-    "clang -std=c11 -Wall -Wextra -Werror runtime/tests/public_address_control_smoke.c -L\"$CARGO_TARGET_DIR/debug\" -lnoctium_runtime -Wl,-rpath,\"$CARGO_TARGET_DIR/debug\" -o build/experiments/1956-public-address-control-run/public-address-control-smoke",
-    "build/experiments/1956-public-address-control-run/public-address-control-smoke build/experiments/1956-public-address-control-run/control/publicAddressProviderHost.control.json",
+    "libdir=\"$CARGO_TARGET_DIR/debug\"",
+    "clang -std=c11 -Wall -Wextra -Werror runtime/tests/public_address_control_smoke.c -L \"$libdir\" -lnoctium_runtime \"-Wl,-rpath,$libdir\" -o \"$scratch/public-address-control-smoke\"",
+    "\"$scratch/public-address-control-smoke\" \"$scratch/publicAddressProviderHost.control.json\"",
     "python3 scripts/check-compact-capability-register.py"
-  ]
+  ],
+  "toolchain": {
+    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/PublicAddressProvider.lean": "c38fa4242b1fcde015f1e2fa1410eb5159f9c2e5d5aba83e7b01b183796cd972",
+    "tests/PublicAddressControlSource.lean": "45c6c4ae3172523de0e24fa7fe792cd15ecfa21b675396d0c22baeb57df6564f",
+    "runtime/tests/public_address_control_smoke.c": "43ff85f48851ab5a836be55f38a5d4a47cfbe8b098a710f788161f53d4f903dc",
+    "tests/compact/PublicAddressValue.compact": "7a8a48c642efbf5b3b0a5bddb7802c00b1ec825e898eb6d16a0770be88cd43ea",
+    "tests/compact/public-address-value.mjs": "9e525ab1bbb45643e9be4059731e4f0d9d0081bbaa5d6cbb26a2e0e137f41aec",
+    "runtime/include/noctium_control.h": "f58d17801d98d5e22cd89d8dd62088658c8d53e8d0c14562042e2475f7a50645",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "commandEnvironment": {
+    "COMPACTC_0361": "Absolute path to the pinned Compact compiler",
+    "COMPACT_RUNTIME_0210": "Absolute path to the pinned Compact Runtime package",
+    "LAKE_CACHE_DIR": "Inherit the host Lake artifact cache when configured",
+    "CARGO_HOME": "Inherit the host Cargo dependency cache when configured",
+    "CARGO_TARGET_DIR": "Inherit the host Cargo build cache or use runtime/target"
+  },
+  "linkedRuntime": {
+    "platform": "aarch64-apple-darwin",
+    "profile": "zkir-321",
+    "sha256": "54bfd2d35a875e9d88fb40a5572404c59df2bc7f42488963fbf6353fb640c6e0"
+  }
 }
