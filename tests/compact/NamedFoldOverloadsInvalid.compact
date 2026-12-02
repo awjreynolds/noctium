@@ -1,0 +1,14 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+circuit step(acc: Boolean, flag: Boolean): Boolean {
+  return acc != flag;
+}
+
+circuit step(acc: Field, flag: Boolean): Field {
+  return (10 as Field) * acc + (flag ? (1 as Field) : (2 as Field));
+}
+
+export circuit invalid(seed: Bytes<1>, flag: Boolean): Bytes<1> {
+  return fold((acc, item) => step(acc, item), seed, [flag]);
+}
