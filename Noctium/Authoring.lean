@@ -2635,6 +2635,11 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       throwErrorAt stx "conditional branches require the same nominal Field type"
     unless yesValue.nominalUInt == noValue.nominalUInt do
       throwErrorAt stx "conditional branches require the same nominal UInt type"
+    match yesValue.type, noValue.type with
+    | .scalar .native, .scalar (.uint _)
+    | .scalar (.uint _), .scalar .native =>
+      throwErrorAt stx "mixed Field and UInt conditional arms require an explicit Field cast"
+    | _, _ => pure ()
     let some (type, rebuildSequences) := conditionalCommonType yesValue.type noValue.type
       | throwErrorAt stx "conditional branches require a common type"
     let (yesValue, noValue) ← if rebuildSequences then do
