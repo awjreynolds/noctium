@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "issue": 1861,
+  "qualification": "UTF-8 exact and right-padded fixed-byte literals in selected Ledger 9 native relation",
+  "compilerRevision": "f62b6293ee704e056c905a638d3a8d6cc39f3377",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "lean": "54368bc5e0b1efb0b0e2b3ded7099c6738384dd41b85775b990e26277f4acb57",
+    "leanNarrowLiteral": "1d21e3b81bf8d06b1d110688d81345c1d54b5fd35d44c089b406ab935b30edcf",
+    "leanNarrowDestination": "a04e75e0b821a304ff70ddb232b7b46463c3c723ec9ef628c899a7b1d939b001",
+    "compact": "673b40a8617e80bd8d7fe3e9416ca8390b4834492f61a32d69ee3e7fb12e4930",
+    "compactNarrowLiteral": "036438cf5590db00bee35a93135315bbf1e8cff67ec07c0099016ca8f2c49a9f",
+    "compactNarrowDestination": "55c046d136ed4698aba7962eee475a5bd43c2d59d51b78f08e8bba99e3c9ce1f",
+    "profile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "compactRunner": "9b2f9556bbf23f213126057665a1b72b54fba1faf5f7ab6056d177606839cd31",
+    "compactOracle": "66d0652cd087154ddb72e506432e6ec455ba0516d34f84dbc6a9afb83be72d04",
+    "nativeTest": "b5dfdd38f184c34dc9a792873454810c3be4c0fa18b5b512eed3ddeb55b30ca4"
+  },
+  "compactGeneratedSha256": {
+    "contractInfo": "e7d4625ce821087909694ad185049574044bcf8d2a38538db914544a0812015d",
+    "callableDeclaration": "5aea7a1be66af55186a38db0cb4440d2104ec0e5000c4a3d4c3fba879df354ed"
+  },
+  "artifactSha256": {
+    "metadata": "2dba181792e51c450611ba1a567c8d22375b71c1d468f05a2d1afedc0287ab32",
+    "plan": "b8ecb4b3cb5764454cb2b9fdcdabc515990ecb35ed14ece77c27f8a2e1502b33",
+    "circuit": "7051c29360a78645df7bcc154b95c6f52d20f607d9fd1bd3dee2e5499c191281"
+  },
+  "result": {
+    "exactHex": "c3a9",
+    "paddedHex": "c3a90000",
+    "nativeReturn": [
+      "c3a9",
+      "c3a90000"
+    ],
+    "invalidLiteral": "encoded UTF-8 byte length 2 exceeds destination 1; no artifacts",
+    "invalidDestination": "Bytes2 cannot return as Bytes1; no artifacts",
+    "changedPaddedByte": "native relation check rejects c3a90100 against original c3a90000"
+  },
+  "checks": [
+    "lake env lean tests/Utf8ByteLiterals.lean",
+    "lake env lean tests/NativeBytes.lean",
+    "node tests/compact/utf8-byte-literals.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" | diff -u tests/utf8-byte-literals-evidence.json -",
+    "lake env lean --run NoctiumMain.lean compile tests/Utf8ByteLiterals.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1861-utf8-byte-literals/native",
+    "lake env lean --run NoctiumMain.lean compile tests/Utf8ByteLiteralTooNarrow.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1861-utf8-byte-literals/reject-literal",
+    "lake env lean --run NoctiumMain.lean compile tests/Utf8ByteDestinationTooNarrow.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1861-utf8-byte-literals/reject-destination",
+    "PATH=$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH CARGO_HOME=$MAIN_CHECKOUT/build/toolchains/cargo CARGO_TARGET_DIR=$MAIN_CHECKOUT/runtime/target NOCTIUM_UTF8_BYTE_LITERAL_DIR=$PWD/build/experiments/1861-utf8-byte-literals/native cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test utf8_byte_literals -- --ignored",
+    "python3 scripts/check-compact-capability-register.py"
+  ],
+  "commandEnvironment": {
+    "MAIN_CHECKOUT": "absolute path to the canonical checkout",
+    "COMPACTC_0361": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "COMPACT_RUNTIME_0210": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
+    "CARGO_HOME": "$MAIN_CHECKOUT/build/toolchains/cargo",
+    "CARGO_TARGET_DIR": "$MAIN_CHECKOUT/runtime/target"
+  }
+}
