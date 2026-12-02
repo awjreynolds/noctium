@@ -210,6 +210,12 @@ fn source_emitted_counter_snapshots_match_compact_getters() {
     )
     .unwrap();
     let read_plan = source_artifact("readCounters", "impact.json");
+    let fixture_dir = std::env::var_os("NOCTIUM_COUNTER_SNAPSHOT_FIXTURES_DIR");
+    if let Some(directory) = &fixture_dir {
+        std::fs::create_dir_all(directory).unwrap();
+        std::fs::write(std::path::Path::new(directory).join("plan.impact.json"), &read_plan)
+            .unwrap();
+    }
     let read: Plan = serde_json::from_slice(&read_plan).unwrap();
     let read_circuit = IrSource::load(source_artifact("readCounters", "zkir").as_slice()).unwrap();
     let mut first_snapshot = None;
@@ -254,6 +260,13 @@ fn source_emitted_counter_snapshots_match_compact_getters() {
             plan: read_plan.clone(),
             state: tagged(state.clone()),
         };
+        if let Some(directory) = &fixture_dir {
+            std::fs::write(
+                std::path::Path::new(directory).join(format!("{step}.state")),
+                &snapshot.state,
+            )
+            .unwrap();
+        }
         for (name, keys, value) in [
             ("total", vec![], expected["ledgerGetters"][0].clone()),
             (

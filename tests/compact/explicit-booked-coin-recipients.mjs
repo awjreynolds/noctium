@@ -27,9 +27,9 @@ try {
   const wallet = '00'.repeat(32);
   const own = '09'.repeat(32);
   const { currentContractState } = await contract.initialState(runtime.createConstructorContext(null, wallet));
-  const contextFor = () => runtime.createCircuitContext({
+  const contextFor = (contractState = currentContractState.data) => runtime.createCircuitContext({
     circuitId: 'store', contractAddress: own, coinPublicKeyOrZswapState: wallet,
-    contractState: currentContractState.data, privateState: null,
+    contractState, privateState: null,
   });
   const domain = new Uint8Array(32).fill(1);
   const nonce = new Uint8Array(32).fill(2);
@@ -60,7 +60,27 @@ try {
       assert.deepEqual(view(wrong.callContext.currentQueryContext.state), initial);
     }
   }
-  console.log('Pinned Compact checked wallet and other-contract bookings for Cell, Set and List');
+  for (const contractFirst of [false, true]) {
+    for (const writeIsContract of [false, true]) {
+      const { context, result } = await contract.circuits.storeBoth(
+        contextFor(), domain, nonce, 5n, contractFirst, writeIsContract, address,
+      );
+      const outputs = context.callContext.currentZswapLocalState.outputs;
+      assert.equal(outputs.length, 2);
+      assert.notDeepEqual(outputs[0], outputs[1]);
+      const selectedIndex = contractFirst === writeIsContract ? 0n : 1n;
+      const qualified = { ...result, mt_index: selectedIndex };
+      const prior = { coinSlot: qualified, coinSet: [qualified], coinList: [qualified] };
+      const state = context.callContext.currentQueryContext.state;
+      assert.deepEqual(view(state), prior);
+      const wrong = contextFor(state);
+      await assert.rejects(contract.circuits.store(
+        wrong, domain, nonce, 5n, true, !writeIsContract, address, writeIsContract, address,
+      ), /Coin commitment not found/);
+      assert.deepEqual(view(wrong.callContext.currentQueryContext.state), prior);
+    }
+  }
+  console.log('Pinned Compact selected index 0 or 1 by recipient tag in both booking orders for Cell, Set and List');
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

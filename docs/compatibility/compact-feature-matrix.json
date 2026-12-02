@@ -248,7 +248,7 @@
       "layer": "language",
       "surface": "Uint<n> and Uint<0..n>",
       "noctiumStatus": "subset",
-      "notes": "Pinned compiler uses inclusive maxima internally. For ordinary Uint<0..m> and Uint<0..n>, addition returns exclusive bound m+n-1 and multiplication returns (m-1)*(n-1)+1. Subtraction retains the left maximum and asserts a nonnegative result. Focused Compact 0.36.1 and Noctium source comparisons cover arithmetic, inferred bounds, typed and literal zero, the 248-bit limit, and subtraction underflow. The transparent Compact alias is compared with the underlying Noctium type. Focused nominal alias comparisons cover arithmetic, casts and selected ledger reads and writes. Broader source contexts and complete native proof coverage remain open. The matched helper argument accepts exclusive bound 511 for a sum of two Uint8 operands, rejects bound 510, and returns 510 on both generated paths. The native result retains inclusive maximum 510. The paired Cell slice carries 255 + 255 through a checked return and ledger readback at inclusive maximum 510. Compact and Noctium both reject narrowing the Cell to maximum 509. The fresh native relation rejects changing the public write binding to 509. A separate visible Uint8-minus-Uint16 helper returns a Uint8 bounded by the left operand. Compact and Noctium return 255 for 255-0 and zero for 255-255, reject 255-256, and reject declaring the helper result maximum as 254. The fresh native checker rejects changing the bound output.",
+      "notes": "Pinned compiler uses inclusive maxima internally. For ordinary Uint<0..m> and Uint<0..n>, addition returns exclusive bound m+n-1 and multiplication returns (m-1)*(n-1)+1. Subtraction retains the left maximum and asserts a nonnegative result. Focused Compact 0.36.1 and Noctium source comparisons cover arithmetic, inferred bounds, typed and literal zero, the 248-bit limit, and subtraction underflow. The transparent Compact alias is compared with the underlying Noctium type. Focused nominal alias comparisons cover arithmetic, casts and selected ledger reads and writes. Broader source contexts and complete native proof coverage remain open. The matched helper argument accepts exclusive bound 511 for a sum of two Uint8 operands, rejects bound 510, and returns 510 on both generated paths. The native result retains inclusive maximum 510. The paired Cell slice carries 255 + 255 through a checked return and ledger readback at inclusive maximum 510. Compact and Noctium both reject narrowing the Cell to maximum 509. The fresh native relation rejects changing the public write binding to 509. A separate visible Uint8-minus-Uint16 helper returns a Uint8 bounded by the left operand. Compact and Noctium return 255 for 255-0 and zero for 255-255, reject 255-256, and reject declaring the helper result maximum as 254. The fresh native checker rejects changing the bound output. Uint248 times zero-only Uint<0..1> retains exact maximum zero at the zero and maximum inputs. The pinned compiler and Noctium reject Uint248 times Uint2 as oversized before artifacts, while explicit Field arithmetic accepts the widened product. The fresh selected native relation rejects a changed zero-only private input.",
       "source": [
         "reference",
         "uintNormalization",
@@ -262,7 +262,7 @@
         "SEM",
         "ZK"
       ],
-      "observedEvidence": ["tests/BoundedUintCell.lean", "tests/compact/BoundedUintCell.compact", "tests/compact/bounded-uint-cell.mjs", "runtime/tests/bounded_uint_cell.rs", "tests/BoundedUintHelper.lean", "runtime/tests/unsigned.rs", "docs/development/native-unsigned-scalars.md", "tests/BoundedScalars.lean", "tests/scalars/constraint-cases.json", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/BoundedUintDeclaredZeroTooNarrow.compact", "tests/compact/BoundedUintMaxAddBitRejected.compact", "tests/compact/bounded-uint-arithmetic.mjs", "tests/NominalUInt.lean", "tests/compact/nominal-uint.mjs", "tests/NominalRecordMaybe.lean", "tests/NominalUIntNestedRecords.lean", "runtime/tests/nominal_record_maybe.rs", "tests/AsymmetricUintSubtraction.lean", "tests/compact/AsymmetricUintSubtraction.compact", "tests/compact/asymmetric-uint-subtraction.mjs", "runtime/tests/asymmetric_uint_subtraction.rs"],
+      "observedEvidence": ["tests/BoundedUintCell.lean", "tests/compact/BoundedUintCell.compact", "tests/compact/bounded-uint-cell.mjs", "runtime/tests/bounded_uint_cell.rs", "tests/BoundedUintHelper.lean", "runtime/tests/unsigned.rs", "docs/development/native-unsigned-scalars.md", "tests/BoundedScalars.lean", "tests/scalars/constraint-cases.json", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/BoundedUintDeclaredZeroTooNarrow.compact", "tests/compact/BoundedUintMaxAddBitRejected.compact", "tests/compact/bounded-uint-arithmetic.mjs", "tests/NominalUInt.lean", "tests/compact/nominal-uint.mjs", "tests/NominalRecordMaybe.lean", "tests/NominalUIntNestedRecords.lean", "runtime/tests/nominal_record_maybe.rs", "tests/AsymmetricUintSubtraction.lean", "tests/compact/AsymmetricUintSubtraction.compact", "tests/compact/asymmetric-uint-subtraction.mjs", "runtime/tests/asymmetric_uint_subtraction.rs", "tests/ZeroOnlyUintMultiply.lean", "tests/ZeroOnlyUintMultiplyInvalid.lean", "tests/compact/ZeroOnlyUintMultiply.compact", "tests/compact/ZeroOnlyUintMultiplyInvalid.compact", "tests/compact/zero-only-uint-multiply.mjs", "runtime/tests/zero_only_uint_multiply.rs", "tests/zero-only-uint-multiply-evidence.json"],
       "equivalence": "unverified",
       "sourceDerivedRules": {
         "evidenceStatus": "partially-executed",
@@ -343,6 +343,21 @@
             "ZK": ["runtime/tests/maximum_uint_multiply_bit.rs", "docs/development/maximum-uint-multiply-bit-proof.md"]
           },
           "result": "Pinned Compact and Noctium return the maximum for bit one and zero for bit zero, and both reject bit two. Both native proofs verify with the official development parameters. Changing either committed result causes verification to reject the original proof."
+        },
+        {
+          "id": "UINT-MAX-MUL-ZERO-ONLY",
+          "context": "circuit-return",
+          "scope": "Uint248 multiplied by the zero-only Uint<0..1> operand, plus explicit Field widening of Uint248 times Uint2",
+          "input": "Values zero and 2^248-1 with zero-only factor zero; widened control uses maximum times three",
+          "expected": "Typed result maximum zero and exact value zero in both paths. Reject changed zero-only private input in the original native relation. Reject Uint248 times Uint2 at source before artifacts; accept explicit Field multiplication.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/ZeroOnlyUintMultiply.lean", "tests/ZeroOnlyUintMultiplyInvalid.lean", "tests/compact/ZeroOnlyUintMultiply.compact", "tests/compact/ZeroOnlyUintMultiplyInvalid.compact", "tests/compact/zero-only-uint-multiply.mjs", "tests/zero-only-uint-multiply-evidence.json"],
+            "ZK": ["runtime/tests/zero_only_uint_multiply.rs", "tests/zero-only-uint-multiply-evidence.json"]
+          },
+          "result": "Pinned Compact and selected Noctium return typed zero at both inputs with maximum zero. Both source frontends reject the oversized Uint product without artifacts and accept explicit Field widening. The fresh native relation rejects a changed zero-only private input and binds the widened Field result."
         },
         {
           "id": "UINT-MAX-ADD-ZERO",
@@ -589,7 +604,7 @@
       "layer": "language",
       "surface": "Tuple and unit []",
       "noctiumStatus": "subset",
-      "notes": "Readable literal indexing selects a checked heterogeneous tuple field. The payment example proves a private Bool tuple field and keeps it out of the result. Readable statement and circuit input patterns support nested positional bindings, ignored positions and exact arity checks. The selected native fixtures match pinned Compact for one callback in the statement pattern and two returned values in the input pattern. Readable tuple construction supports direct elements and tuple, vector, fixed Bytes and Unit spreads. The paired Compact 0.36.1 case preserves nested tuple values, UInt8 byte order and the zero-width witness callback. Constant slices select checked field types and run the source witness once even when the slice is empty. The pinned Compact case and native relation agree on both tuple slices. Broader constructor and unit-return equivalence remains open. Matching tuple shapes with UInt8 and UInt16 leaves compare through checked widening, as in the pinned Compact reference. A nested tuple preserves the logical Jubjub scalar and Secp256k1 point through Native field encoding and typed Rust reconstruction. The matched mixed-sequence conditional returns a heterogeneous UInt8/UInt16 tuple for both the vector and tuple witness arms and preserves the first field's bound. A readable typed witness receives Unit and Native arguments in declaration order. The Compact 0.36.1 and native cases return the same value. Unit contributes zero native fields and a Bool in its position rejects. Ordinary circuits accept flat typed tuples of Native, Bool and UInt values and project them by checked index. The matched UInt8/Bool pair preserves scalar wire order and source visibility. Standalone and committed call metadata preserve the group. The native checker matches both projections and rejects an out-of-range leaf, a changed argument commitment and a changed typed return.",
+      "notes": "Readable literal indexing selects a checked heterogeneous tuple field. The payment example proves a private Bool tuple field and keeps it out of the result. Readable statement and circuit input patterns support nested positional bindings, ignored positions and exact arity checks. The selected native fixtures match pinned Compact for one callback in the statement pattern and two returned values in the input pattern. Readable tuple construction supports direct elements and tuple, vector, fixed Bytes and Unit spreads. The paired Compact 0.36.1 case preserves nested tuple values, UInt8 byte order and the zero-width witness callback. Constant slices select checked field types and run the source witness once even when the slice is empty. The pinned Compact case and native relation agree on both tuple slices. Broader constructor and unit-return equivalence remains open. Matching tuple shapes with UInt8 and UInt16 leaves compare through checked widening when one whole tuple type subtypes the other. Crossed UInt8/UInt16 bounds reject in both orders before artifacts; compatible bounds agree on equal and unequal values in both orders, with a native relation alteration rejected. A nested tuple preserves the logical Jubjub scalar and Secp256k1 point through Native field encoding and typed Rust reconstruction. The matched mixed-sequence conditional returns a heterogeneous UInt8/UInt16 tuple for both the vector and tuple witness arms and preserves the first field's bound. A readable typed witness receives Unit and Native arguments in declaration order. The Compact 0.36.1 and native cases return the same value. Unit contributes zero native fields and a Bool in its position rejects. Ordinary circuits accept flat typed tuples of Native, Bool and UInt values and project them by checked index. The matched UInt8/Bool pair preserves scalar wire order and source visibility. Standalone and committed call metadata preserve the group. The native checker matches both projections and rejects an out-of-range leaf, a changed argument commitment and a changed typed return.",
       "source": [
         "reference"
       ],
@@ -622,7 +637,31 @@
         "tests/GroupedRecordTupleInput.lean",
         "tests/compact/GroupedRecordTupleInput.compact",
         "tests/compact/grouped-record-tuple-input.mjs",
-        "runtime/tests/grouped_record_tuple_input.rs"
+        "runtime/tests/grouped_record_tuple_input.rs",
+        "Noctium/Authoring.lean",
+        "tests/CrossedTupleUIntEquality.lean",
+        "tests/compact/CrossedTupleUIntEquality.compact",
+        "tests/compact/crossed-tuple-uint-equality.mjs",
+        "runtime/tests/crossed_tuple_uint_equality.rs",
+        "docs/development/crossed-tuple-uint-equality-receipt.json"
+      ],
+      "conformanceContexts": ["same-shape-tuple-equality"],
+      "conformanceCases": [
+        {
+          "id": "TUPLE-CROSSED-UINT-EQUALITY",
+          "context": "same-shape-tuple-equality",
+          "scope": "[Uint8,Uint16] and [Uint16,Uint8] versus compatible [Uint8,Uint8] and [Uint8,Uint16] in the Ledger 9.1.0.1 / ZKIR 3.2.1 profile",
+          "input": "Crossed tuple operands in both orders and compatible tuple operands at [7,255] and [7,256]",
+          "expected": "Reject crossed operands before artifacts. Accept compatible operands in both orders, return true then false, and reject an altered bound Boolean in the native relation.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["Noctium/Authoring.lean", "tests/CrossedTupleUIntEquality.lean", "tests/compact/CrossedTupleUIntEquality.compact", "tests/compact/crossed-tuple-uint-equality.mjs"],
+            "ZK": ["runtime/tests/crossed_tuple_uint_equality.rs", "docs/development/crossed-tuple-uint-equality-receipt.json"]
+          },
+          "result": "The pinned Compact and Lean source checkers reject both crossed orders. Both compatible orders return equal for [7,255] and unequal for [7,256]; the selected-profile native relation rejects an altered Boolean."
+        }
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
@@ -898,7 +937,7 @@
       "layer": "language",
       "surface": "Type conversions",
       "noctiumStatus": "subset",
-      "notes": "Ordinary and readable scalar casts reject fixed Bytes at the source boundary. Explicit byte decoding and checked byte projection expose numeric values. The numeric toBytes operation encodes Native and UInt into fixed-width little-endian bytes, checks overflow at short widths, and pads wider values with zeros. The paired fixtures cover widths 1, 31, 32, 33 and 64. Explicit toBytes and fromBytesChecked operations cover checked fixed-width little-endian numeric conversions. The pinned Compact probe and Noctium native fixture agree on the Native modulus, UInt16 overflow and nonzero high-byte failures. Readable witness circuits support checked conversions between fieldless enums and Native or UInt. The paired fixture covers the default, invalid ordinal and narrowing for a three-member enum. A typed helper explicitly casts UInt8 to Field before adding a named Field argument and returning a named Field result. Compact and the native checker agree at UInt8 0 and 255, and both reject 256. A paired Bytes64-to-Curve25519Scalar cast returns the exact 32-byte little-endian reduction for zero, all-ff and a byte at index 32. The Compact and native typed boundaries reject 63 bytes, and native verification rejects an altered bound result. A separate pinned width-one round trip returns byte 255 on both sources. Both reject Bytes0-to-field and field-to-Bytes0 conversions during source compilation, while ordinary Bytes0 values remain accepted. The pinned Bytes3 cast to Vector<3,Uint8> and [Field,Uint16,Uint8] preserves ordered values 0, 128 and 255; casting the vector back returns the original bytes. Noctium uses checked byte projection and packBytes with the same typed results. Compact rejects a Bytes3 cast to Vector<3,Uint4>, while Noctium rejects a UInt16 packBytes element. A selected Field-to-zero-only unsigned cast accepts 0 as typed zero and rejects 1 at runtime narrowing on both toolchains. Its native relation has exclusive return bound 1 and rejects a substituted public input 1. These are separate source rules.",
+      "notes": "Ordinary and readable scalar casts reject fixed Bytes at the source boundary. Explicit byte decoding and checked byte projection expose numeric values. The numeric toBytes operation encodes Native and UInt into fixed-width little-endian bytes, checks overflow at short widths, and pads wider values with zeros. The paired fixtures cover widths 1, 31, 32, 33 and 64. Explicit toBytes and fromBytesChecked operations cover checked fixed-width little-endian numeric conversions. The pinned Compact probe and Noctium native fixture agree on the Native modulus, UInt16 overflow and nonzero high-byte failures. Readable witness circuits support checked conversions between fieldless enums and Native or UInt. The paired fixture covers the default, invalid ordinal and narrowing for a three-member enum. A typed helper explicitly casts UInt8 to Field before adding a named Field argument and returning a named Field result. Compact and the native checker agree at UInt8 0 and 255, and both reject 256. A paired Bytes64-to-Curve25519Scalar cast returns the exact 32-byte little-endian reduction for zero, all-ff and a byte at index 32. The Compact and native typed boundaries reject 63 bytes, and native verification rejects an altered bound result. A separate pinned width-one round trip returns byte 255 on both sources. Both reject Bytes0-to-field and field-to-Bytes0 conversions during source compilation, while ordinary Bytes0 values remain accepted. The pinned Bytes3 cast to Vector<3,Uint8> and [Field,Uint16,Uint8] preserves ordered values 0, 128 and 255; casting the vector back returns the original bytes. Noctium uses checked byte projection and packBytes with the same typed results. Compact rejects a Bytes3 cast to Vector<3,Uint4>, while Noctium rejects a UInt16 packBytes element. A selected Field-to-zero-only unsigned cast accepts 0 as typed zero and rejects 1 at runtime narrowing on both toolchains. Its native relation has exclusive return bound 1 and rejects a substituted public input 1. A narrow UInt3/UInt4/UInt1 tuple packs to Bytes3 070f01 in both paths, with typed admission rejecting middle value 16 and the native relation rejecting an altered output byte. These are separate source rules.",
       "source": [
         "reference"
       ],
@@ -939,7 +978,31 @@
         "tests/compact/FieldZeroRangeCast.compact",
         "tests/compact/field-zero-range-cast.mjs",
         "runtime/tests/field_zero_range_cast.rs",
-        "docs/development/field-zero-range-cast.md"
+        "docs/development/field-zero-range-cast.md",
+        "tests/NarrowBytePacking.lean",
+        "tests/compact/NarrowBytePacking.compact",
+        "tests/compact/narrow-byte-packing.mjs",
+        "runtime/tests/narrow_byte_packing.rs",
+        "tests/narrow-byte-packing-evidence.json",
+        "docs/development/narrow-byte-packing-receipt.json"
+      ],
+      "conformanceContexts": ["circuit-return"],
+      "conformanceCases": [
+        {
+          "id": "CAST-NARROW-TUPLE-BYTES",
+          "context": "circuit-return",
+          "scope": "A [Uint<3>,Uint<4>,Uint<1>] input packed to Bytes3 in the Ledger 9.1.0.1 / ZKIR 3.2.1 profile",
+          "input": "The narrow tuple (7,15,1)",
+          "expected": "Preserve exact input bounds and return 070f01. Reject middle value 16 at typed admission before output and reject an altered output byte against the original relation.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/NarrowBytePacking.lean", "tests/compact/NarrowBytePacking.compact", "tests/compact/narrow-byte-packing.mjs", "tests/narrow-byte-packing-evidence.json"],
+            "ZK": ["runtime/tests/narrow_byte_packing.rs", "docs/development/narrow-byte-packing-receipt.json"]
+          },
+          "result": "The pinned Compact and Noctium paths pack (7,15,1) to 070f01 with input maxima 7, 15 and 1. Both reject middle value 16 before output, and native relation checking rejects one changed output byte."
+        }
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
@@ -1029,9 +1092,21 @@
         "tests/SelectedRecordAssertion.lean",
         "tests/compact/SelectedRecordAssertion.compact",
         "tests/compact/selected-record-assertion.mjs",
-        "runtime/tests/selected_record_assertion.rs"
+        "runtime/tests/selected_record_assertion.rs",
+        "tests/ReadableConditionalField.lean",
+        "tests/ReadableConditionalFieldInvalid.lean",
+        "tests/compact/ReadableConditionalField.compact",
+        "tests/compact/readable-conditional-field.mjs",
+        "runtime/tests/readable_conditional_field.rs",
+        "tests/readable-conditional-field-evidence.json"
       ],
       "equivalence": "unverified",
+      "fieldWideningUpdate": {
+        "checkedOn": "2026-12-02",
+        "scope": "Readable if and ite reject implicit mixed Field/UInt8 arms in either orientation. Explicit Field casts return 255 or 400 on both paths in Compact 0.36.1 and the selected Ledger 9 / ZKIR 3.2.1 native relation. The relation rejects a changed selected output. Standalone UInt widening, eager select, arithmetic, and aggregate conditional code still compiles.",
+        "evidence": ["tests/readable-conditional-field-evidence.json"],
+        "fullEquivalence": "unverified"
+      },
       "nativeBranchUpdate": {
         "checkedOn": "2026-11-18",
         "commit": "0577238d1ada957ba5cdff5f2b84b1e8d2447f6f",
@@ -1282,7 +1357,7 @@
       "layer": "language",
       "surface": "map, fold and anonymous circuits",
       "noctiumStatus": "equivalent",
-      "notes": "Staged Lean Iteration.applyWithLimits/mapWithLimits/foldWithLimits construct checked ordinary Helpers programs. Named helpers and anonymous statement bodies support inferred signatures and typed lexical captures. Fixed sequence map and fold accept vectors, structurally compatible tuples and scalar/composite byte sequences with equal lengths and checked scalar, Unit, record, tuple, nested-vector, byte and enum results with guarded tag/payload projections and canonical padding. Fold evaluates initial before sequence and requires exact accumulator/result types. Empty tuple callbacks accept omitted parameter types in typed return, binding and helper-argument positions. Arithmetic and Boolean operations require known operands. An unresolved map result uses the staged expectedElement type context. The hosted empty-tuple fixture with omitted annotations matches Compact 0.36.1 provider order, zero operator calls, result and state. Readable witness circuits support expression-bodied map/fold with inferred callback parameter types. The nested Bytes map/fold fixture matches Compact 0.36.1 provider order, return, and ledger total. Readable empty tuple callbacks support independently typed Bool and UInt uses. Native Rust and browser WASM run the same empty control plan. The Compact 0.36.1 oracle matches the provider order, zero operator callbacks and seed result. Readable callbacks also accept local let bindings, prove statements and an explicit return. The Compact and native fixtures agree on captured values, provider order, three returned values and assertion failure in fold. A declared Vector 0 Native witness argument supplies the result type for a direct readable empty-tuple identity map. Compact and Noctium native execution agree on the two provider calls, empty vector argument, and returned value. Fold derives an omitted accumulator type from its seed. A uniquely typed vector witness consumer also supplies the expected element through an expression let or a same-block statement binding. A callback may bind its item locally before returning it. The typed context follows direct aliases in expressions, callback-local chains and same-block statements, including branch-local bindings. The pinned Compact and native alias cases return 41 with two ordered witness calls and no callback invocation. A shadowed alias leaves its outer map unresolved and rejects. The expected element type also reaches lazy conditional result arms and their local aliases. The pinned Compact and Noctium comparison keeps the empty callback unevaluated and rejects arithmetic that still lacks operand types. When an enclosing result type is absent, a compatible typed sibling also supplies the type of an unresolved result arm. Both arm orientations compile. The native fixture preserves the original witness order through a map with no declared result context. An equality check against an empty tuple or vector accepts a zero-length map with unresolved callback result arms. The pinned comparator and native fixture return true, evaluate the source witness once and skip the callback. Shape-only values require a typed context at their definition before use as typed values. The nonempty map/fold relation verifies with official K7 parameters, rejects a forged private witness, and binds its returned values to the proof. Unit arguments/captures and root Unit inputs retain logical arity with zero native fields, including generic specialization. The pinned two-provider map evaluates both sequence witnesses left to right, visits pairs by index, and returns 33 in Compact and the native relation. Both compilers reject differing sequence lengths. The pinned paired nonempty fold evaluates seed, left and right providers once in source order, zips [1,2] with [3,4], and returns 758 for acc*10+left*2+right. Compact and Lean reject unequal lengths before output. The selected-profile native relation binds the same returned value and rejects a changed return expression. Qualification covers these fixed sequence forms within Noctium’s declared finite expansion limits.",
+      "notes": "Staged Lean Iteration.applyWithLimits/mapWithLimits/foldWithLimits construct checked ordinary Helpers programs. Named helpers and anonymous statement bodies support inferred signatures and typed lexical captures. Fixed sequence map and fold accept vectors, structurally compatible tuples and scalar/composite byte sequences with equal lengths and checked scalar, Unit, record, tuple, nested-vector, byte and enum results with guarded tag/payload projections and canonical padding. Fold evaluates initial before sequence and requires exact accumulator/result types. Empty tuple callbacks accept omitted parameter types in typed return, binding and helper-argument positions. Arithmetic and Boolean operations require known operands. An unresolved map result uses the staged expectedElement type context. The hosted empty-tuple fixture with omitted annotations matches Compact 0.36.1 provider order, zero operator calls, result and state. Readable witness circuits support expression-bodied map/fold with inferred callback parameter types. The nested Bytes map/fold fixture matches Compact 0.36.1 provider order, return, and ledger total. Readable empty tuple callbacks support independently typed Bool and UInt uses. Native Rust and browser WASM run the same empty control plan. The Compact 0.36.1 oracle matches the provider order, zero operator callbacks and seed result. Readable callbacks also accept local let bindings, prove statements and an explicit return. The Compact and native fixtures agree on captured values, provider order, three returned values and assertion failure in fold. A declared Vector 0 Native witness argument supplies the result type for a direct readable empty-tuple identity map. Compact and Noctium native execution agree on the two provider calls, empty vector argument, and returned value. Fold derives an omitted accumulator type from its seed. A uniquely typed vector witness consumer also supplies the expected element through an expression let or a same-block statement binding. A callback may bind its item locally before returning it. The typed context follows direct aliases in expressions, callback-local chains and same-block statements, including branch-local bindings. The pinned Compact and native alias cases return 41 with two ordered witness calls and no callback invocation. A shadowed alias leaves its outer map unresolved and rejects. The expected element type also reaches lazy conditional result arms and their local aliases. The pinned Compact and Noctium comparison keeps the empty callback unevaluated and rejects arithmetic that still lacks operand types. When an enclosing result type is absent, a compatible typed sibling also supplies the type of an unresolved result arm. Both arm orientations compile. The native fixture preserves the original witness order through a map with no declared result context. An equality check against an empty tuple or vector accepts a zero-length map with unresolved callback result arms. The pinned comparator and native fixture return true, evaluate the source witness once and skip the callback. Shape-only values require a typed context at their definition before use as typed values. The nonempty map/fold relation verifies with official K7 parameters, rejects a forged private witness, and binds its returned values to the proof. Unit arguments/captures and root Unit inputs retain logical arity with zero native fields, including generic specialization. The pinned two-provider map evaluates both sequence witnesses left to right, visits pairs by index, and returns 33 in Compact and the native relation. Both compilers reject differing sequence lengths. The pinned paired nonempty fold evaluates seed, left and right providers once in source order, zips [1,2] with [3,4], and returns 758 for acc*10+left*2+right. Compact and Lean reject unequal lengths before output. The selected-profile native relation binds the same returned value and rejects a changed return expression. Qualification covers these fixed sequence forms within Noctium’s declared finite expansion limits. Typed Boolean and Uint8 sequence elements select their matching named helper overload inside map callbacks. Pinned Compact and Noctium return [41,42,87,335], reject Field or Native elements at the callback call site, and the selected native relation rejects a changed result. Named fold helpers resolve by the accumulator and item types on each iteration. Pinned Compact and Noctium return [false,312], [false,321] and [true,311] for the three Boolean pairs, reject a Bytes1 accumulator against both declared overloads before emission, and reject an altered native return against the selected relation.",
       "source": [
         "reference"
       ],
@@ -1302,7 +1377,54 @@
         "tests/PairedSequenceFold.lean",
         "tests/compact/PairedSequenceFold.compact",
         "tests/compact/paired-sequence-fold.mjs",
-        "runtime/tests/paired_sequence_fold.rs"
+        "runtime/tests/paired_sequence_fold.rs",
+        "tests/NamedMapOverloads.lean",
+        "tests/NamedMapOverloadsInvalid.lean",
+        "tests/compact/NamedMapOverloads.compact",
+        "tests/compact/NamedMapOverloadsInvalid.compact",
+        "tests/compact/named-map-overloads.mjs",
+        "runtime/tests/named_map_overloads.rs",
+        "tests/named-map-overloads-evidence.json",
+        "tests/NamedFoldOverloads.lean",
+        "tests/NamedFoldOverloadsInvalid.lean",
+        "tests/compact/NamedFoldOverloads.compact",
+        "tests/compact/NamedFoldOverloadsInvalid.compact",
+        "tests/compact/named-fold-overloads.mjs",
+        "runtime/tests/named_fold_overloads.rs",
+        "tests/named-fold-overloads-evidence.json"
+      ],
+      "conformanceContexts": ["named-map-overloads", "named-fold-overloads"],
+      "conformanceCases": [
+        {
+          "id": "MAPFOLD-NAMED-HELPER-OVERLOADS",
+          "context": "named-map-overloads",
+          "scope": "Boolean and Uint8 overloads selected from typed sequence elements in map callbacks",
+          "input": "Map selected over [true,false] and Uint8 [7,255], then replace the Uint8 elements with Field",
+          "expected": "Return [41,42,87,335] in order, reject an altered native result, and reject Field elements at callback overload lookup before artifacts",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/NamedMapOverloads.lean", "tests/NamedMapOverloadsInvalid.lean", "tests/compact/NamedMapOverloads.compact", "tests/compact/NamedMapOverloadsInvalid.compact", "tests/compact/named-map-overloads.mjs", "tests/named-map-overloads-evidence.json"],
+            "ZK": ["runtime/tests/named_map_overloads.rs", "tests/named-map-overloads-evidence.json"]
+          },
+          "result": "Pinned Compact and fresh selected-profile Noctium return the four ordered values. Both reject Field or Native elements at callback overload lookup without artifacts. The original native relation rejects a changed fourth result."
+        },
+        {
+          "id": "MAPFOLD-NAMED-FOLD-ACCUMULATOR-OVERLOADS",
+          "context": "named-fold-overloads",
+          "scope": "Bool and Field overloads selected from the accumulator and Bool item in successive fold iterations",
+          "input": "Fold [true,false], [false,true] and [true,true] from true and Field 3 seeds; replace the seed with Bytes1",
+          "expected": "Return [false,312], [false,321] and [true,311]; reject a changed native result and reject the Bytes1/Bool call before artifacts",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/NamedFoldOverloads.lean", "tests/NamedFoldOverloadsInvalid.lean", "tests/compact/NamedFoldOverloads.compact", "tests/compact/NamedFoldOverloadsInvalid.compact", "tests/compact/named-fold-overloads.mjs", "tests/named-fold-overloads-evidence.json"],
+            "ZK": ["runtime/tests/named_fold_overloads.rs", "tests/named-fold-overloads-evidence.json"]
+          },
+          "result": "All three pinned Compact results match native return values. Both compilers identify the supplied Bytes1/Bool pair and declared overloads before emission. The original relation rejects an altered Field result for each input."
+        }
       ],
       "equivalence": "verified"
     },
@@ -1565,7 +1687,7 @@
       "layer": "language",
       "surface": "Modules, imports, exports, includes",
       "noctiumStatus": "subset",
-      "notes": "Namespace and visibility behavior, top-level exports, generic modules, and explicit ordinary circuit imports. A two-file 3.2.1 CLI case selects one qualified circuit and matches the single-file entrypoint's ZKIR bytes. Source provenance qualification for imported artifacts remains open. Selective imports of the same generic circuit bind separate JubjubScalar and JubjubPoint instances and lower to native entrypoints. Selected imports and re-exports now carry checked record, enum and nominal UInt types into Lean authoring. The pinned Compact and native cases agree on an imported generic record and UInt. The fixture checks alias identity, a distinct record specialization and rejection of an unselected type. Public generic module members retain their declaration identity through a bridge re-export. The paired Compact and Lean fixtures specialize the selected module and use its exported record and nominal UInt in checked circuits. Lean rejects private members and imports from later views. Generic circuit modules accept the nine Secp256k1, Secp256r1 and Curve25519 base, scalar and point types. The pinned Compact runtime executes identity circuits at each type. Noctium emits nine distinct typed specializations and the native checker confirms the Secp256k1 scalar result written to a Cell. Generic root Cells accept OpaqueString and OpaqueBytes as distinct type arguments. In the paired case, constructor storage and transient hashes match pinned Compact for a string with embedded NUL and bytes containing zero and 255. Module circuit exports also specialize at OpaqueString and OpaqueBytes. Typed return bindings preserve each raw opaque value without storing it in a Cell. One generic module is imported with Native and Bytes32 Map keys, each exporting distinct typed insertion and lookup entries. A separate Lean source unit exports one selected public Native circuit; its private sibling fails module-view resolution before artifact output. Compact 0.36.1 imports its selected circuit from a separate source file, runs the matching public result and rejects the hidden name. Changing the selected source increment from 3 to 4 changes the native ZKIR and Compact generated code, while the selected source scope, ordinal and module circuit identity remain stable. Two imported modules expose the same public offset name through distinct views. Pinned Compact and Lean each select both declarations and return 10 and 12 for input 7. Duplicate exports in one scope reject before artifacts, and native checking rejects an execution bound to a changed left output against the original relation. The imported native artifacts remain unqualified for source provenance.",
+      "notes": "Namespace and visibility behavior, top-level exports, generic modules, and explicit ordinary circuit imports. A two-file 3.2.1 CLI case selects one qualified circuit and matches the single-file entrypoint's ZKIR bytes. Source provenance qualification for imported artifacts remains open. Selective imports of the same generic circuit bind separate JubjubScalar and JubjubPoint instances and lower to native entrypoints. Selected imports and re-exports now carry checked record, enum and nominal UInt types into Lean authoring. The pinned Compact and native cases agree on an imported generic record and UInt. The fixture checks alias identity, a distinct record specialization and rejection of an unselected type. Public generic module members retain their declaration identity through a bridge re-export. The paired Compact and Lean fixtures specialize the selected module and use its exported record and nominal UInt in checked circuits. Lean rejects private members and imports from later views. Generic circuit modules accept the nine Secp256k1, Secp256r1 and Curve25519 base, scalar and point types. The pinned Compact runtime executes identity circuits at each type. Noctium emits nine distinct typed specializations and the native checker confirms the Secp256k1 scalar result written to a Cell. Generic root Cells accept OpaqueString and OpaqueBytes as distinct type arguments. In the paired case, constructor storage and transient hashes match pinned Compact for a string with embedded NUL and bytes containing zero and 255. Module circuit exports also specialize at OpaqueString and OpaqueBytes. Typed return bindings preserve each raw opaque value without storing it in a Cell. One generic module is imported with Native and Bytes32 Map keys, each exporting distinct typed insertion and lookup entries. A separate Lean source unit exports one selected public Native circuit; its private sibling fails module-view resolution before artifact output. Compact 0.36.1 imports its selected circuit from a separate source file, runs the matching public result and rejects the hidden name. Changing the selected source increment from 3 to 4 changes the native ZKIR and Compact generated code, while the selected source scope, ordinal and module circuit identity remain stable. Two imported modules expose the same public offset name through distinct views. Pinned Compact and Lean each select both declarations and return 10 and 12 for input 7. Duplicate exports in one scope reject before artifacts, and native checking rejects an execution bound to a changed left output against the original relation. An explicit Compact Point alias to JubjubPoint and exported ecAdd wrapper emit the named TypeScript type and circuit. The pinned runtime returns the generator for identity plus generator. Compact rejects direct export of the imported native type and ecAdd name at parse time before artifacts. The selected Noctium wrapper emits a typed JubjubPoint signature and native result; checking a changed bound result against the original relation fails. The imported native artifacts remain unqualified for source provenance.",
       "source": [
         "reference"
       ],
@@ -1613,6 +1735,14 @@
         "tests/compact/ImportViewNameResolution.compact",
         "tests/compact/import-view-name-resolution.mjs",
         "runtime/tests/import_view_name_resolution.rs",
+        "tests/modules/NativeAliasWrapperLibrary.lean",
+        "tests/modules/NativeAliasWrapperConsumer.lean",
+        "tests/modules/native-alias-wrapper-export.sh",
+        "tests/compact/NativeAliasWrapperExport.compact",
+        "tests/compact/NativeTypeDirectExport.compact",
+        "tests/compact/ImportedEcAddReexport.compact",
+        "tests/compact/native-alias-wrapper-export.mjs",
+        "runtime/tests/native_alias_wrapper_export.rs",
         "SEM",
         "ZK",
         "LEDGER",
@@ -1888,7 +2018,7 @@
       "layer": "private-runtime",
       "surface": "Private-state initialization and evolution",
       "noctiumStatus": "subset",
-      "notes": "The mixed private-state circuit reads a nominal record beside UInt8, Bool, JubjubScalar and JubjubPoint cells, stages a whole replacement record, and reads it back within the same invocation. The Compact reference matches this tentative record observation. On the isolated development ledger, the native host keeps six staged values out of durable state until a matching call finalizes, commits once by CAS, and returns the same receipt on replay. Cancellation and a rejected native transcript preserve the seeded durable amount. The initial record is a synthetic provider response, so prior durable record migration remains outside this check.",
+      "notes": "The mixed private-state circuit reads a nominal record beside UInt8, Bool, JubjubScalar and JubjubPoint cells, stages a whole replacement record, and reads it back within the same invocation. The Compact reference matches this tentative record observation. A paired conditional fixture reads {2,true}, stages {3,false}, then optionally stages {7,true} to the same key. Compact and the native host observe the first and final reads in order. The native host rejects an earlier record for the final read and keeps the request retryable; completion exports one final write for the key. Cancelling before completion discards the pending write. On the isolated development ledger, the native host keeps six staged values out of durable state until a matching call finalizes, commits once by CAS, and returns the same receipt on replay. Cancellation and a rejected native transcript preserve the seeded durable amount. The initial record is a synthetic provider response, so prior durable record migration remains outside this check.",
       "source": [
         "reference"
       ],
@@ -1905,6 +2035,7 @@
         "runtime/tests/witness_control.rs",
         "tests/compact/PrivateRecordStage.compact",
         "tests/compact/private-record-stage.mjs",
+        "tests/private-record-conditional-evidence.json",
         "runtime/tests/private_record_stage_localnet.rs",
         "docs/development/private-record-stage-localnet-receipt.json"
       ],
@@ -1963,7 +2094,7 @@
       "layer": "language-ledger",
       "surface": "Contract constructor",
       "noctiumStatus": "subset",
-      "notes": "Lean source constructors accept public scalar and OpaqueString arguments, typed Cell initializers, direct flat scalar Map inserts, root Counter increments, ordered root scalar List pushes, and root scalar Set inserts. Funded deployment at localnet height 50646 matched the native seeded Field-to-UInt64 Map state. A lookup finalized at 50649 with the same state digest. Compact 0.36.1 and the native checker agree on the seeded Counter and Native List reads. Funded deployment at height 51062 matched the exact constructor state, and a call at 51065 preserved the state bytes. A sealed Set deployment at height 51343 matched the exact deduplicated state, and its read at 51346 preserved the bytes. Other layouts, helper initialization, and private constructor callbacks remain open. A checked ordered constructor guards an insert into a sealed Field-to-Field Map, then initializes a sealed Bool from its updated membership. Pinned Compact 0.36.1 and native construction from the emitted plan agree on the empty/false and seeded/true outcomes. Ordered constructor actions also initialize a flat record Cell and overwrite a record under a root Bytes32 Map key. Compact 0.36.1 and the native checker agree on the nominal UInt and Bool values. Funded deployment and inspect finalized on Ledger 9.1.0.1 with matching constructor state and unchanged read state. A checked Bool guard conditionally inserts a Bytes32 owner into a root Set. Compact 0.36.1 and the native relation agree on the enabled and disabled initial membership. A constructor guard also controls root Counter increments and scalar List pushes. The pinned reference and native relation agree on zero and empty state when disabled and the supplied amount and head when enabled. A root UInt64 Cell reads the current Counter value at its constructor action. Reads before and after a guarded increment expose the corresponding snapshots in the paired Compact and native fixtures. The paired record List constructor seeds two Native and Bool records, preserves prepend order and skips a disabled third push. A guarded constructor action overwrites a checked record in a root Bytes32 Map only when its Bool guard succeeds. Compact 0.36.1 and native readback agree with both guard values. A generic module Cell binds two constructor fields by name and creates one checked record Cell. Compact 0.36.1 and the native runtime agree on its initial readback. Generic module Cell constructors bind specialized Field, Bool, and UInt16 parameters. Compact 0.36.1 and native replay agree on all three initialized values and reject an out-of-range UInt16. An ordered root record Set constructor accepts fixed Bytes1 and Bytes33 key fields. Pinned Compact and native construction agree on enabled and disabled membership, duplicate elimination and unchanged inspection state. Native construction rejects a 32-byte key argument. The same guarded record Set constructor works when the root Set is sealed, with an exact read-only native inspection. An ordered constructor inserts a UInt16 under a root Bytes1/Bytes33 record key when its guard succeeds. Pinned Compact and the native relation agree on both guard outcomes and exact value readback. A key that differs in its last byte remains absent, and a wrong-width key rejects. The same ordered constructor action also seeds a checked Bool/UInt16 record value, preserving field order and rejecting wrong key, value, shape, and field order. The selected native generic Cell constructors preserve all nine foreign curve types and read back the same initial values as pinned Compact 0.36.1. The sealed record Cell fixture agrees with Compact 0.36.1 on the seeded UInt8, UInt16, and Bool fields and readback after a neighboring write. Both compilers reject a record write. Native replay also checks byte-for-byte preservation of the sealed slot and rejects a plan that writes the slot. A root Cell fixture initializes and replaces a nested mixed record with Native, UInt16, and Bool leaves. Pinned Compact and native replay agree on exact readback and reject out-of-range UInt16. Native checks also reject a changed operation schema. A named record constructor argument binds selected nested record and tuple leaves while preserving one typed argument in the plan and manifest. Pinned Compact 0.36.1 and native replay initialize the same UInt8, Bool and UInt16 Cells. Both reject malformed and out-of-range used and unused values. The Lean checker rejects an unknown pattern field. The sealed nested Bytes40 constructor fixture preserves five trailing zero bytes in a checked 40-byte payload, a Native marker, and the UInt64 maximum. Compact 0.36.1 and native replay agree on exact readback. A funded Ledger 9.1.0.1 deployment at height 55627 and neighboring write at height 55630 preserved the sealed slot bytes and settled the neighbor to 37. A paired Bytes32 owner to Field key to Field value constructor initializes the selected and sibling owners, inserts one selected child, and reads the exact value. Pinned Compact 0.36.1 and fresh selected-profile native replay agree. Native construction rejects a wrong-width owner, malformed child value, and child insertion before parent initialization. The native relation rejects altered selected-owner path evidence.",
+      "notes": "Lean source constructors accept public scalar and OpaqueString arguments, typed Cell initializers, direct flat scalar Map inserts, root Counter increments, ordered root scalar List pushes, and root scalar Set inserts. Funded deployment at localnet height 50646 matched the native seeded Field-to-UInt64 Map state. A lookup finalized at 50649 with the same state digest. Compact 0.36.1 and the native checker agree on the seeded Counter and Native List reads. Funded deployment at height 51062 matched the exact constructor state, and a call at 51065 preserved the state bytes. A sealed Set deployment at height 51343 matched the exact deduplicated state, and its read at 51346 preserved the bytes. Other layouts, helper initialization, and private constructor callbacks remain open. A checked ordered constructor guards an insert into a sealed Field-to-Field Map, then initializes a sealed Bool from its updated membership. Pinned Compact 0.36.1 and native construction from the emitted plan agree on the empty/false and seeded/true outcomes. Ordered constructor actions also initialize a flat record Cell and overwrite a record under a root Bytes32 Map key. Compact 0.36.1 and the native checker agree on the nominal UInt and Bool values. Funded deployment and inspect finalized on Ledger 9.1.0.1 with matching constructor state and unchanged read state. A checked Bool guard conditionally inserts a Bytes32 owner into a root Set. Compact 0.36.1 and the native relation agree on the enabled and disabled initial membership. A constructor guard also controls root Counter increments and scalar List pushes. The pinned reference and native relation agree on zero and empty state when disabled and the supplied amount and head when enabled. A root UInt64 Cell reads the current Counter value at its constructor action. Reads before and after a guarded increment expose the corresponding snapshots in the paired Compact and native fixtures. The paired record List constructor seeds two Native and Bool records, preserves prepend order and skips a disabled third push. A guarded constructor action overwrites a checked record in a root Bytes32 Map only when its Bool guard succeeds. Compact 0.36.1 and native readback agree with both guard values. A generic module Cell binds two constructor fields by name and creates one checked record Cell. Compact 0.36.1 and the native runtime agree on its initial readback. Generic module Cell constructors bind specialized Field, Bool, and UInt16 parameters. Compact 0.36.1 and native replay agree on all three initialized values and reject an out-of-range UInt16. An ordered root record Set constructor accepts fixed Bytes1 and Bytes33 key fields. Pinned Compact and native construction agree on enabled and disabled membership, duplicate elimination and unchanged inspection state. Native construction rejects a 32-byte key argument. The same guarded record Set constructor works when the root Set is sealed, with an exact read-only native inspection. An ordered constructor inserts a UInt16 under a root Bytes1/Bytes33 record key when its guard succeeds. Pinned Compact and the native relation agree on both guard outcomes and exact value readback. A key that differs in its last byte remains absent, and a wrong-width key rejects. The same ordered constructor action also seeds a checked Bool/UInt16 record value, preserving field order and rejecting wrong key, value, shape, and field order. The selected native generic Cell constructors preserve all nine foreign curve types and read back the same initial values as pinned Compact 0.36.1. The sealed record Cell fixture agrees with Compact 0.36.1 on the seeded UInt8, UInt16, and Bool fields and readback after a neighboring write. Both compilers reject a record write. Native replay also checks byte-for-byte preservation of the sealed slot and rejects a plan that writes the slot. A root Cell fixture initializes and replaces a nested mixed record with Native, UInt16, and Bool leaves. Pinned Compact and native replay agree on exact readback and reject out-of-range UInt16. Native checks also reject a changed operation schema. A named record constructor argument binds selected nested record and tuple leaves while preserving one typed argument in the plan and manifest. Pinned Compact 0.36.1 and native replay initialize the same UInt8, Bool and UInt16 Cells. Both reject malformed and out-of-range used and unused values. The Lean checker rejects an unknown pattern field. The sealed nested Bytes40 constructor fixture preserves five trailing zero bytes in a checked 40-byte payload, a Native marker, and the UInt64 maximum. Compact 0.36.1 and native replay agree on exact readback. A funded Ledger 9.1.0.1 deployment at height 55627 and neighboring write at height 55630 preserved the sealed slot bytes and settled the neighbor to 37. A paired Bytes32 owner to Field key to Field value constructor initializes the selected and sibling owners, inserts one selected child, and reads the exact value. Pinned Compact 0.36.1 and fresh selected-profile native replay agree. Native construction rejects a wrong-width owner, malformed child value, and child insertion before parent initialization. The native relation rejects altered selected-owner path evidence. When a second initialize targets a different owner after child insertion, Compact 0.36.1 and native construction retain 513 to 77 under the first owner and leave the sibling empty. When both owner arguments match, the second initialize replaces the populated child with an empty Map. The aliased path leaves one outer key, reports absent membership, and rejects a direct lookup. The native constructor keeps malformed child representation and insertion-before-initialization rejection.",
       "source": [
         "reference"
       ],
@@ -2203,7 +2334,7 @@
       "layer": "language-ledger",
       "surface": "Cross-contract execution",
       "noctiumStatus": "subset",
-      "notes": "Bind address, entry-point hash, arguments/results and communication commitment. Enforce conformance, key agreement, no re-entry, witness restrictions. A guarded native helper claim compiles into the existing call effect and assembles a scalar caller/callee pair. Wrong address, selector or return rejects. The pinned Compact helper call compiles and rejects an undisclosed target. A two-target grouped Pair case assembles the caller and two callee calls in order. Native checked intent rejects a changed second target, method selector or expected result before signing. With the second guard inactive it assembles the caller and first callee only. A strict block-time pair binds the callee's before/after result into one checked parent claim and call forest, including equality, inactive guard, and a clock crossing the cutoff.",
+      "notes": "Bind address, entry-point hash, arguments/results and communication commitment. Enforce conformance, key agreement, no re-entry, witness restrictions. A guarded native helper claim compiles into the existing call effect and assembles a scalar caller/callee pair. Wrong address, selector or return rejects. The pinned Compact helper call compiles and rejects an undisclosed target. A two-target grouped Pair case assembles the caller and two callee calls in order. Native checked intent rejects a changed second target, method selector or expected result before signing. With the second guard inactive it assembles the caller and first callee only. A strict block-time pair binds the callee's before/after result into one checked parent claim and call forest, including equality, inactive guard, and a clock crossing the cutoff. A same-address sibling case calls one stateful callee from total 10 with deltas 2 then 3. Pinned Compact observes 12 and 15. A fresh native parent+B+B intent succeeds when the host passes the first checked after-state into the second call, and rejects a stale 13 against the committed 15, a missing second call and duplicate communication commitments. The in-process assembler checks each host-supplied context but does not authenticate the state edge if the parent instead commits stale 13. Sequential ledger Popeq replay protects the actual state edge at submission; this case does not execute that step. A distinct-address A to B call returns B's self address followed by A's immediate caller address on Compact and checked native assembly. Swapped parent results and wrong child parent or target contexts reject.",
       "source": [
         "reference",
         "release0360"
@@ -2232,7 +2363,19 @@
         "tests/compact/OrderedInterfaceCaller.compact",
         "tests/compact/ordered-interface-calls.mjs",
         "runtime/tests/ordered_interface_calls.rs",
-        "tests/ordered-interface-calls-evidence.json"
+        "tests/ordered-interface-calls-evidence.json",
+        "tests/OrderedSiblingCalls.lean",
+        "tests/compact/OrderedSiblingCallee.compact",
+        "tests/compact/OrderedSiblingCaller.compact",
+        "tests/compact/ordered-sibling-calls.mjs",
+        "runtime/tests/ordered_sibling_calls.rs",
+        "tests/ordered-sibling-calls-evidence.json",
+        "tests/DistinctCallerSelf.lean",
+        "tests/compact/DistinctCallerSelfA.compact",
+        "tests/compact/DistinctCallerSelfB.compact",
+        "tests/compact/distinct-caller-self.mjs",
+        "runtime/tests/distinct_caller_self.rs",
+        "docs/development/distinct-caller-self-receipt.json"
       ],
       "conformanceContexts": ["interface-width"],
       "conformanceCases": [
@@ -2287,7 +2430,7 @@
       "layer": "language-ledger",
       "surface": "Standard event emission",
       "noctiumStatus": "subset",
-      "notes": "All eleven standard event layouts compile in ledger entrypoint bodies with named, typed fields and payload and guard disclosure checks. The catalog matches Compact 0.36.1 payloads and finalized on the selected Ledger 9.1.0.1 profile. The guarded helper finalized on Ledger 9.1.0.1. Replay of the exact accepted transactions reproduced the ordered tags and payloads for both guard outcomes. The native checker rejected a substituted helper event tape. A consumer-side offline replay binds the retained active three-log and inactive two-log deliveries to exact transaction and block identities, ordered tags, full payload digests, and the pinned source, plan and circuit hashes. It rejects substituted bytes, wrong finalization identities and reordered logs. On a fresh development chain, the pinned v4.4.101 indexer returned the finalized helper's three active and two inactive logs for exact emitter, transaction and block filters. The consumer checked raw records, ordered types, schema version and the 32-byte nullifier against the native receipt and Compact reference, and rejected wrong identity and altered payloads. This HOST result covers the guarded helper only, not every event layout.",
+      "notes": "All eleven standard event layouts compile in ledger entrypoint bodies with named, typed fields and payload and guard disclosure checks. The catalog matches Compact 0.36.1 payloads and finalized on the selected Ledger 9.1.0.1 profile. The guarded helper finalized on Ledger 9.1.0.1. Replay of the exact accepted transactions reproduced the ordered tags and payloads for both guard outcomes. The native checker rejected a substituted helper event tape. A consumer-side offline replay binds the retained active three-log and inactive two-log deliveries to exact transaction and block identities, ordered tags, full payload digests, and the pinned source, plan and circuit hashes. It rejects substituted bytes, wrong finalization identities and reordered logs. On a fresh development chain, the pinned v4.4.101 indexer returned the finalized helper's three active and two inactive logs for exact emitter, transaction and block filters. The consumer checked raw records, ordered types, schema version and the 32-byte nullifier against the native receipt and Compact reference, and rejected wrong identity and altered payloads. This HOST result covers the guarded helper only, not every event layout. A paired assertion rollback fixture writes a Cell and emits Paused before its guard. Compact rejects false with the original count 0 and no events, then accepts a retry with count 1 and Paused, Unpaused. Native prepare exposes tentative state and logs for false, but the selected ZKIR check rejects them; the untouched seed supports an accepted retry. This is an offline checker result, not a finalized event.",
       "source": [
         "reference",
         "events"
@@ -2305,6 +2448,10 @@
         "tests/standard-helper-event-delivery.json",
         "scripts/check-standard-helper-event-delivery.py",
         "tests/compact/standard-helper-events.mjs",
+        "tests/EventAssertionRollback.lean",
+        "tests/compact/EventAssertionRollback.compact",
+        "tests/compact/event-assertion-rollback.mjs",
+        "tests/event-assertion-rollback-evidence.json",
         "tests/standard-helper-event-indexer-evidence.json",
         "scripts/localnet/check-standard-helper-events-indexer.mjs",
         "docs/development/standard-events.md"
@@ -2361,7 +2508,7 @@
       "layer": "artifact",
       "surface": "Contract metadata, manifests and source provenance",
       "noctiumStatus": "subset",
-      "notes": "A two-entrypoint source fixture matches pinned Compact 0.36.1 exported names, argument arity and types, and result types. Fixed-byte and named composite constructor comparisons match Compact callable admission and ordered inspect results with fresh Noctium metadata, initial state and native return. The native bundle tests bind selected plans, circuits, source, profile and metadata through authenticated manifests; changing the constructor field or composite projection rejects at plan association and manifest verification. Broader exported interfaces, signed releases and proof-to-deployment correspondence remain open.",
+      "notes": "A two-entrypoint source fixture matches pinned Compact 0.36.1 exported names, argument arity and types, and result types. Fixed-byte and named composite constructor comparisons match Compact callable admission and ordered inspect results with fresh Noctium metadata, initial state and native return. The native bundle tests bind selected plans, circuits, source, profile and metadata through authenticated manifests; changing the constructor field or composite projection rejects at plan association and manifest verification. The paired Unit fixture exports Some and None as separate Bool tag sources with zero-width Unit payloads; the native return has Field 10 and tag values 1 and 0. A metadata-only tag source substitution rejects as plan_mismatch before bundle use. Broader exported interfaces, signed releases and proof-to-deployment correspondence remain open.",
       "source": [
         "reference"
       ],
@@ -2379,7 +2526,11 @@
         "docs/development/constructor-byte-bundle-receipt.json",
         "tests/compact/named-composite-constructor.mjs",
         "tests/fixtures/named-composite-constructor-bundle-reference.json",
-        "docs/development/named-constructor-bundle-receipt.json"
+        "docs/development/named-constructor-bundle-receipt.json",
+        "tests/unit-maybe-export-metadata-evidence.json",
+        "tests/ReadableUnitBindings.lean",
+        "tests/compact/ReadableUnitBindings.compact",
+        "runtime/tests/readable_unit_bindings.rs"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
@@ -2403,7 +2554,11 @@
           "tests/compact/NamedCompositeConstructor.compact",
           "tests/compact/named-composite-constructor.mjs",
           "tests/fixtures/named-composite-constructor-bundle-reference.json",
-          "docs/development/named-constructor-bundle-receipt.json"
+          "docs/development/named-constructor-bundle-receipt.json",
+          "tests/unit-maybe-export-metadata-evidence.json",
+          "tests/ReadableUnitBindings.lean",
+          "tests/compact/ReadableUnitBindings.compact",
+          "runtime/tests/readable_unit_bindings.rs"
         ],
         "fullEquivalence": "unverified"
       },
@@ -2446,7 +2601,7 @@
       "layer": "artifact-runtime",
       "surface": "Portable execution and value ABI",
       "noctiumStatus": "subset",
-      "notes": "Qualified Rust, C/C++, Swift and Kotlin Android proof/client subsets run without Node. A Rust/packaged Swift K7 scalar comparison shares one authenticated bundle and input corpus, verifies both randomized proofs with one native verifier, and matches 20 logical transcript fields. Kotlin proved and finalized both the original K9 claim and the typed K7 witness, and recovered and committed private state for the typed witness on an arm64 Android emulator. TypeScript/WASM authenticates bundles and generates and verifies K7 typed-witness call proofs in Chrome. Physical-device execution, browser transactions and recovery, and full ABI equivalence remain open. A checked nested Either argument flattens the ordered discriminant, Bool arm, Maybe tag and UInt8 leaf. The host rejects a non-Bool nested tag and UInt8 overflow before native preparation, including in inactive payloads.",
+      "notes": "Qualified Rust, C/C++, Swift and Kotlin Android proof/client subsets run without Node. A Rust/packaged Swift K7 scalar comparison shares one authenticated bundle and input corpus, verifies both randomized proofs with one native verifier, and matches 20 logical transcript fields. Kotlin proved and finalized both the original K9 claim and the typed K7 witness, and recovered and committed private state for the typed witness on an arm64 Android emulator. TypeScript/WASM authenticates bundles and generates and verifies K7 typed-witness call proofs in Chrome. Physical-device execution, browser transactions and recovery, and full ABI equivalence remain open. A checked nested Either argument flattens the ordered discriminant, Bool arm, Maybe tag and UInt8 leaf. The host rejects a non-Bool nested tag and UInt8 overflow before native preparation, including in inactive payloads. A linked C++ host matches three complete nested Either returns with pinned Compact and releases each native result and session; malformed Bytes4 and UInt8 256 reject before session allocation.",
       "source": [
         "reference"
       ],
@@ -2472,6 +2627,9 @@
         "docs/development/android-localnet-receipt.json",
         "docs/development/android-private-claim-receipt.json",
         "docs/development/web-witness-sdk.md",
+        "tests/NestedEitherCppControl.lean",
+        "runtime/tests/nested_either_control_cpp.cpp",
+        "docs/development/nested-either-cpp-control-receipt.json",
         "tests/witness62-public/qualification-evidence.json",
         "docs/development/typed-multi-entry-cpp-receipts.json"
       ],
@@ -2979,7 +3137,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.checkpoint",
       "noctiumStatus": "subset",
-      "notes": "Guarded checkpoint emits a native marker between ledger writes. The scalar fixture matches Compact on marker presence and proves the ordered transcript. A focused two-marker fixture matches Compact and fresh native checking on all four guard pairs, three ordered writes, active marker positions, final state and return. Altering either active marker fails the native relation. This is direct checker evidence. The native Rust SDK checks an actual finalized Ledger 9 prefix-only result for one timed call and keeps the private write staged through recovery.",
+      "notes": "Guarded checkpoint emits a native marker between ledger writes. The scalar fixture matches Compact on marker presence and proves the ordered transcript. The two-marker fixture matches Compact and fresh native checking on all four guard pairs, three ordered writes, active marker positions, final state and return. On the owned Ledger 9 development node, separately seeded both-active and second-disabled calls finalized with two and one markers, exact checked state and return 3. Changed markers and return fail the native relation before signing. The native Rust SDK also checks an actual finalized Ledger 9 prefix-only result for one timed call and keeps the private write staged through recovery.",
       "source": [
         "adt"
       ],
@@ -2998,7 +3156,12 @@
         "tests/GuardedTwoCheckpoints.lean",
         "tests/compact/GuardedTwoCheckpoints.compact",
         "tests/compact/guarded-two-checkpoints.mjs",
-        "runtime/tests/native_guarded_two_checkpoints.rs"
+        "runtime/tests/native_guarded_two_checkpoints.rs",
+        "runtime/src/localnet/guarded_two_checkpoints_funded_test.rs",
+        "tests/fixtures/guarded-two-checkpoints-funded/recipe.json",
+        "tests/fixtures/guarded-two-checkpoints-funded/native-zkir.json",
+        "docs/development/guarded-two-checkpoints-funded.md",
+        "docs/development/guarded-two-checkpoints-localnet-receipt.json"
       ],
       "equivalence": "unverified"
     },
@@ -3007,7 +3170,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.claimContractCall",
       "noctiumStatus": "related-subset",
-      "notes": "Direct call-claim tests cover public target, entrypoint hash and control, require explicit commitment disclosure, and reject private target/hash/control or an undisclosed commitment. Named-interface composition covers one stateful route and aggregate call accepted on localnet. Native checked intent assembly accepts the matched ConfidentialToken mint commitment and rejects a changed recipient or amount. Other claim shapes and full Compact equivalence remain unverified. Native helper declarations check claim operands, guard disclosure and transitive purity. The inactive helper branch emits no active claim. Pinned Compact emits two ordered active claims to distinct typed targets and one claim when the second guard is false. The fresh native relation checks the same count, order and targets; checked intent rejects a changed target, selector or expected result before signing.",
+      "notes": "Direct call-claim tests cover public target, entrypoint hash and control, require explicit commitment disclosure, and reject private target/hash/control or an undisclosed commitment. Named-interface composition covers one stateful route and aggregate call accepted on localnet. Native checked intent assembly accepts the matched ConfidentialToken mint commitment and rejects a changed recipient or amount. Other claim shapes and full Compact equivalence remain unverified. Native helper declarations check claim operands, guard disclosure and transitive purity. The inactive helper branch emits no active claim. Pinned Compact emits two ordered active claims to distinct typed targets and one claim when the second guard is false. The fresh native relation checks the same count, order and targets; checked intent rejects a changed target, selector or expected result before signing. A same-address sibling claim pair preserves ordered sequence 0 and 1 with one target and selector but distinct commitments. The matched native parent+B+B intent binds results 12 then 15 from supplied successive callee states; stale 13 against committed 15, missing second call and duplicate commitment reject. The host supplies the second initial state; this case covers checked in-process assembly without a funded ledger call.",
       "source": [
         "adt"
       ],
@@ -3030,7 +3193,13 @@
         "tests/compact/OrderedInterfaceCaller.compact",
         "tests/compact/ordered-interface-calls.mjs",
         "runtime/tests/ordered_interface_calls.rs",
-        "tests/ordered-interface-calls-evidence.json"
+        "tests/ordered-interface-calls-evidence.json",
+        "tests/OrderedSiblingCalls.lean",
+        "tests/compact/OrderedSiblingCallee.compact",
+        "tests/compact/OrderedSiblingCaller.compact",
+        "tests/compact/ordered-sibling-calls.mjs",
+        "runtime/tests/ordered_sibling_calls.rs",
+        "tests/ordered-sibling-calls-evidence.json"
       ],
       "equivalence": "unverified"
     },
@@ -3274,7 +3443,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.self",
       "noctiumStatus": "equivalent",
-      "notes": "The circuit method binds the executing contract address as Bytes32. The pinned Compact oracle and native checker agree for two addresses and both guard outcomes. Native checks reject wrong-address replay and output substitution. Ledger 9.1.0.1 finalized the exact deployed address in active state and kept the finalized bytes unchanged when inactive.",
+      "notes": "The circuit method binds the executing contract address as Bytes32. The pinned Compact oracle and native checker agree for two addresses and both guard outcomes. Native checks reject wrong-address replay and output substitution. Ledger 9.1.0.1 finalized the exact deployed address in active state and kept the finalized bytes unchanged when inactive. A checked A to B call keeps B's self address distinct from A's immediate caller address in the ordered return.",
       "source": [
         "adt"
       ],
@@ -3289,7 +3458,10 @@
         "runtime/tests/native_contract_address.rs",
         "docs/development/native-contract.md",
         "docs/development/native-contract-address-localnet-receipt.json",
-        "runtime/src/localnet.rs"
+        "runtime/src/localnet.rs",
+        "tests/DistinctCallerSelf.lean",
+        "runtime/tests/distinct_caller_self.rs",
+        "docs/development/distinct-caller-self-receipt.json"
       ],
       "equivalence": "verified"
     },
@@ -3489,7 +3661,7 @@
       "layer": "language-ledger",
       "surface": "Cell.writeCoin",
       "noctiumStatus": "subset",
-      "notes": "A direct Lean effect qualifies an already-booked self-contract coin into a root composite Cell. The native test stores the exact record at allocated index 42 and rejects absent or wrong-recipient bookings. A funded development Ledger 9 run stores the same qualified coin in Map, Cell and Set and checks each against the finalized self-minted output. The emitted explicit-recipient circuit also accepts matching wallet and other-contract bookings in the native query context. A funded wallet mint on Ledger 9.1.0.1 finalized root Cell, Set and List bookings at index 47, matching the exact wallet-owned Zswap output and wallet state. Missing booking and the opposite contract tag with identical recipient bytes rejected before submission. A composed issuer and recipient call finalized on isolated Ledger 9.1.0.1. The issuer minted an output to the other contract and stored its exact qualified record at index 45 in the root Cell. The recipient claimed the output in the same segment. Missing and wrong-recipient bookings rejected before submission.",
+      "notes": "A direct Lean effect qualifies an already-booked self-contract coin into a root composite Cell. The native test stores the exact record at allocated index 42 and rejects absent or wrong-recipient bookings. A funded development Ledger 9 run stores the same qualified coin in Map, Cell and Set and checks each against the finalized self-minted output. The emitted explicit-recipient circuit also accepts matching wallet and other-contract bookings in the native query context. A funded wallet mint on Ledger 9.1.0.1 finalized root Cell, Set and List bookings at index 47, matching the exact wallet-owned Zswap output and wallet state. Missing booking and the opposite contract tag with identical recipient bytes rejected before submission. A composed issuer and recipient call finalized on isolated Ledger 9.1.0.1. The issuer minted an output to the other contract and stored its exact qualified record at index 45 in the root Cell. The recipient claimed the output in the same segment. Missing and wrong-recipient bookings rejected before submission. Pinned Compact and native checks seed wallet and contract bookings with identical coin and address bytes in both orders. The matching recipient tag selects exact index 0 or 1 for this collection. When only the other tag is booked, preparation rejects and the populated collection stays unchanged.",
       "source": [
         "adt"
       ],
@@ -3505,6 +3677,7 @@
         "tests/QualifiedCoinRecipient.lean",
         "runtime/src/lib.rs",
         "tests/compact/explicit-booked-coin-recipients.mjs",
+        "tests/duplicate-booked-coin-tags-evidence.json",
         "tests/FundedExplicitContractCollections.lean",
         "runtime/tests/funded_explicit_contract_collections.rs",
         "runtime/src/localnet/explicit_contract_collections_test.rs",
@@ -3616,7 +3789,7 @@
       "layer": "language-ledger",
       "surface": "Counter.read",
       "noctiumStatus": "equivalent",
-      "notes": "The circuit method reads the exact UInt64 value of standalone and nested Counters, matching pinned Compact. The native checker verifies nonzero outputs and finalized read calls preserve state. A missing active leaf rejects before submission. Focused host getter replay compares source-emitted tagged snapshots with pinned Compact for decimal pairs 3/1, 1/0 and 0/0, and rejects changed digest, missing owner or leaf and wrong key type before returning a token.",
+      "notes": "The circuit method reads the exact UInt64 value of standalone and nested Counters, matching pinned Compact. The native checker verifies nonzero outputs and finalized read calls preserve state. A missing active leaf rejects before submission. Focused host getter replay compares source-emitted tagged snapshots with pinned Compact for decimal pairs 3/1, 1/0 and 0/0, and rejects changed digest, missing owner or leaf and wrong key type before returning a token. The packaged macOS Swift SDK reads the selected two-parent Counter as a decimal string and rejects a wrong digest or missing second parent.",
       "source": [
         "adt"
       ],
@@ -3631,6 +3804,9 @@
         "runtime/tests/counter_snapshot_ffi.rs",
         "tests/compact/native-counter.mjs",
         "runtime/tests/fixtures/native-counter-snapshot/compact-0.36.1.json",
+        "sdk/swift/Sources/Noctium/LedgerSnapshot.swift",
+        "sdk/swift/Tests/NoctiumTests/CounterSnapshotTests.swift",
+        "docs/development/swift-counter-snapshot-receipt.json",
         "runtime/src/localnet.rs",
         "docs/development/native-counter-read-reset-localnet-receipt.json",
         "docs/development/native-counter.md"
@@ -3715,7 +3891,7 @@
       "layer": "language-ledger",
       "surface": "Set.insertCoin",
       "noctiumStatus": "subset",
-      "notes": "A root Set accepts an exact QualifiedInfo record with a coin index booked for the current contract. The native query-context fixture preserves existing members, checks idempotent insertion, and rejects missing or wrong-recipient bookings. A funded development Ledger 9 run checks the exact Set key and marker against the finalized self-minted output. The emitted explicit-recipient circuit also accepts matching wallet and other-contract bookings in the native query context. Pinned Compact and native query-context cases agree on inserting booked records under two initialized Bytes32 owners, retaining each booked index and rejecting absent owners or wrong bookings. A funded nested Set write matches the finalized self-minted output and leaves the second owner empty. A funded wallet mint on Ledger 9.1.0.1 finalized root Cell, Set and List bookings at index 47, matching the exact wallet-owned Zswap output and wallet state. Missing booking and the opposite contract tag with identical recipient bytes rejected before submission. Noctium checks two-parent self-recipient and five-parent explicit contract-recipient insertion under Bytes32 Maps with emitted ZKIR 3.2.1 and the native query context. Sibling Sets remain intact, and invalid bookings and missing parents reject. Deeper paths qualify the coin first and rebuild cached Map parents with shallow inserts. Fresh ZKIR 3.2.1 and the native query-context fixture check fourteen parents, both recipient forms, idempotence, seeded sibling preservation, and rejection of absent paths and invalid bookings. Source and native plan admission reject fifteen parents. The pinned Compact 0.36.1 and Runtime 0.21.0 comparison at five parents verifies booked index 1, retained existing and sibling Set members, and rejection of absent paths or invalid bookings. A focused funded self-recipient insert at five parents matches the finalized contract-owned Zswap output and exact assigned coin index, preserves three empty siblings, and rejects missing and mismatched offers. A funded self-mint through fourteen parents finalized at block 211 on isolated Ledger 9.1.0.1. It matched the exact contract-owned Zswap record at index 28, preserved the sibling Set, and rejected missing and mismatched offers. A composed issuer and recipient call finalized an explicit other-contract output at index 45 on isolated Ledger 9.1.0.1. The issuer root Set contains the exact qualified record, and the recipient claimed the output in the same segment. The focused native fixture preserves Set membership idempotence. Missing and wrong-recipient bookings rejected before submission.",
+      "notes": "A root Set accepts an exact QualifiedInfo record with a coin index booked for the current contract. The native query-context fixture preserves existing members, checks idempotent insertion, and rejects missing or wrong-recipient bookings. A funded development Ledger 9 run checks the exact Set key and marker against the finalized self-minted output. The emitted explicit-recipient circuit also accepts matching wallet and other-contract bookings in the native query context. Pinned Compact and native query-context cases agree on inserting booked records under two initialized Bytes32 owners, retaining each booked index and rejecting absent owners or wrong bookings. A funded nested Set write matches the finalized self-minted output and leaves the second owner empty. A funded wallet mint on Ledger 9.1.0.1 finalized root Cell, Set and List bookings at index 47, matching the exact wallet-owned Zswap output and wallet state. Missing booking and the opposite contract tag with identical recipient bytes rejected before submission. Noctium checks two-parent self-recipient and five-parent explicit contract-recipient insertion under Bytes32 Maps with emitted ZKIR 3.2.1 and the native query context. Sibling Sets remain intact, and invalid bookings and missing parents reject. Deeper paths qualify the coin first and rebuild cached Map parents with shallow inserts. Fresh ZKIR 3.2.1 and the native query-context fixture check fourteen parents, both recipient forms, idempotence, seeded sibling preservation, and rejection of absent paths and invalid bookings. Source and native plan admission reject fifteen parents. The pinned Compact 0.36.1 and Runtime 0.21.0 comparison at five parents verifies booked index 1, retained existing and sibling Set members, and rejection of absent paths or invalid bookings. A focused funded self-recipient insert at five parents matches the finalized contract-owned Zswap output and exact assigned coin index, preserves three empty siblings, and rejects missing and mismatched offers. A funded self-mint through fourteen parents finalized at block 211 on isolated Ledger 9.1.0.1. It matched the exact contract-owned Zswap record at index 28, preserved the sibling Set, and rejected missing and mismatched offers. A composed issuer and recipient call finalized an explicit other-contract output at index 45 on isolated Ledger 9.1.0.1. The issuer root Set contains the exact qualified record, and the recipient claimed the output in the same segment. The focused native fixture preserves Set membership idempotence. Missing and wrong-recipient bookings rejected before submission. Pinned Compact and native checks seed wallet and contract bookings with identical coin and address bytes in both orders. The matching recipient tag selects exact index 0 or 1 for this collection. When only the other tag is booked, preparation rejects and the populated collection stays unchanged.",
       "source": [
         "adt"
       ],
@@ -3743,6 +3919,7 @@
         "tests/QualifiedCoinRecipient.lean",
         "runtime/src/lib.rs",
         "tests/compact/explicit-booked-coin-recipients.mjs",
+        "tests/duplicate-booked-coin-tags-evidence.json",
         "tests/FundedExplicitContractCollections.lean",
         "runtime/tests/funded_explicit_contract_collections.rs",
         "runtime/src/localnet/explicit_contract_collections_test.rs",
@@ -4118,7 +4295,7 @@
       "layer": "language-ledger",
       "surface": "Map.insertDefault",
       "noctiumStatus": "subset",
-      "notes": "insertDefault writes the admitted typed default to a direct or nested Map entry. Compact and the native checker agree on Field insertion and replacement. Ledger 9.1.0.1 finalized a missing Field insertion as zero and an existing nonzero Field replacement as zero with siblings preserved. Native checks cover nested scalar, record and collection layouts, including a matched HistoricMerkle default. Root record-key Maps with UInt16 or flat record values also match pinned Compact insertion and overwrite behavior, with siblings preserved. A Bytes32-owner Map with inner record keys and UInt16 values also matches pinned Compact for absent insertion and overwrite. The native check confirms exact sibling state and inactive preservation. The same nested path now inserts and overwrites flat record values with the typed default, matching the pinned Bool/UInt16 example. Full funded layout equivalence remains unverified. The paired Map/List source guards insertDefault with member and matches Compact for adding new Field-keyed Lists while preserving an existing List. The paired two-parent record Map inserts the exact typed default (false, 0) at a missing Bool/UInt16 record key, then permits an explicit overwrite. Disabled default leaves serialized state unchanged; active missing parents reject.",
+      "notes": "insertDefault writes the admitted typed default to a direct or nested Map entry. Compact and the native checker agree on Field insertion and replacement. Ledger 9.1.0.1 finalized a missing Field insertion as zero and an existing nonzero Field replacement as zero with siblings preserved. Native checks cover nested scalar, record and collection layouts, including a matched HistoricMerkle default. Root record-key Maps with UInt16 or flat record values also match pinned Compact insertion and overwrite behavior, with siblings preserved. A Bytes32-owner Map with inner record keys and UInt16 values also matches pinned Compact for absent insertion and overwrite. The native check confirms exact sibling state and inactive preservation. The same nested path now inserts and overwrites flat record values with the typed default, matching the pinned Bool/UInt16 example. Full funded layout equivalence remains unverified. The paired Map/List source guards insertDefault with member and matches Compact for adding new Field-keyed Lists while preserving an existing List. The paired two-parent record Map inserts the exact typed default (false, 0) at a missing Bool/UInt16 record key, then permits an explicit overwrite. Disabled default leaves serialized state unchanged; active missing parents reject. Ledger 9.1.0.1 finalized the selected default and overwrite under owner 1/group 10. The funded replay preserved owner 1/group 11 and owner 2/group 10, finalized two inactive calls with identical state bytes, and rejected missing parents and an altered typed result before signing.",
       "source": [
         "adt"
       ],
@@ -4146,7 +4323,10 @@
         "tests/TwoParentRecordMap.lean",
         "tests/compact/TwoParentRecordMap.compact",
         "tests/compact/two-parent-record-map.mjs",
-        "runtime/tests/two_parent_record_map.rs"
+        "runtime/tests/two_parent_record_map.rs",
+        "runtime/src/localnet/two_parent_record_map_funded_test.rs",
+        "docs/development/two-parent-record-map-funded-localnet-receipt.json",
+        "docs/development/two-parent-record-map-funded-replay.md"
       ],
       "equivalence": "unverified"
     },
@@ -4155,7 +4335,7 @@
       "layer": "language-ledger",
       "surface": "Map.isEmpty",
       "noctiumStatus": "subset",
-      "notes": "Binds native Boolean emptiness for a direct or nested Map path. The matched Set fixture also checks the empty and populated outer Native-keyed Map. Inactive queries bind false without accessing the path. Root record-key Maps with scalar or record values also match the pinned Compact observation and finalized empty, populated, and reset states on the funded development ledger. The root Field/Bool host replay derives emptiness from the canonical UInt64 size and matches Compact through empty, insertion, overwrite and last removal. It verifies the false value remains stored after overwrite and rejects a truncated tagged snapshot. Wider host paths remain unqualified. The paired nested Bool/UInt16 record-key Map returns true for an enabled empty owner, false for a populated owner, and false for inactive reads including a missing owner. An active missing owner rejects and the checked reads preserve state.",
+      "notes": "Binds native Boolean emptiness for a direct or nested Map path. The matched Set fixture also checks the empty and populated outer Native-keyed Map. Inactive queries bind false without accessing the path. Root record-key Maps with scalar or record values also match the pinned Compact observation and finalized empty, populated, and reset states on the funded development ledger. The root Field/Bool host replay derives emptiness from the canonical UInt64 size and matches Compact through empty, insertion, overwrite and last removal. It verifies the false value remains stored after overwrite and rejects a truncated tagged snapshot. Wider host paths remain unqualified. The paired nested Bool/UInt16 record-key Map returns true for an enabled empty owner, false for a populated owner, and false for inactive reads including a missing owner. An active missing owner rejects and the checked reads preserve state. For the source-emitted Bytes32 owner to Field/Bool nested Map, C snapshot count zero matches the pinned Compact generated isEmpty getter through initialized-empty, insert, overwrite and removals. The sibling stays nonempty with one stored false value. The C read preserves tagged bytes and rejects absent or malformed owners and a changed trusted digest with zero result token.",
       "source": [
         "adt"
       ],
@@ -4172,6 +4352,11 @@
         "tests/compact/MapIsEmptyParity.compact",
         "tests/compact/map-is-empty-parity.mjs",
         "runtime/tests/collection_reads.rs",
+        "tests/NestedMapSize.lean",
+        "tests/compact/NestedMapSize.compact",
+        "tests/compact/nested-map-size.mjs",
+        "runtime/tests/nested_scalar_map_size_abi.rs",
+        "docs/development/nested-scalar-map-size-abi-receipt.json",
         "docs/development/native-client-abi.md",
         "docs/development/record-map-collections-localnet-receipt.json",
         "runtime/src/localnet.rs",
@@ -4189,7 +4374,7 @@
       "layer": "language-ledger",
       "surface": "Map.lookup",
       "noctiumStatus": "subset",
-      "notes": "Reads ordered scalar or checked record values from an existing direct or nested Map key. Native evidence includes Bytes32 keys, guarded Native reads, and mixed Native, Bytes32 and JubjubPoint records. An active missing read rejects. Callers use membership and guards for defaults. The native snapshot ABI reads one scalar or checked record entry directly and returns explicit absence for a missing final key. The checked scalar and record values match the pinned Compact reference where measured. A flat Bool/UInt16 Map record returns typed fields in declaration order and rejects lookup after removal. The checked native relation reads exact UInt16 values for distinct root Bool/UInt16 record keys and rejects missing keys. A root Map with flat record keys returns the exact Bool/UInt16 record value and rejects strict lookup of a removed key. The native checker rejects a mismatched value schema. The nested Bytes32 owner fixture returns a selected record-key value, skips an inactive read, and rejects an active missing read. The nested record-valued path reads exact typed fields and rejects a missing active lookup. A paired Map<Field,List<Field>> case confirms Compact 0.36.1 accepts direct chains from lookup to pushFront, length, head and popFront, matching Noctium typed paths. Binding the List result to a local is rejected with the pinned incomplete-chain diagnostic because the final type is List<Field>. The paired vector-key Map case reads both values and uses a membership guard to return the zero default for a missing key. The paired vector-keyed record Map returns both checked fields for each key and preserves the remaining record after removal. The generic module fixture returns a typed Native/Bool record for either a Native or Bytes32 key. The pinned Compact and native checks agree on both record values and reject a missing key. A generic module Map with a checked Bool and UInt16 record key returns the stored UInt16, preserves state, and rejects active lookups of a missing key in the pinned Compact comparison and native checker. The generic module path also returns a checked record value under a checked record key. The paired fixture preserves the field order and rejects a missing key. Matched Compact and native root record Map calls return UInt16 values 101 and 303 for keys differing at byte 33, and return 303 for the retained key after removal. For root record keys with tag:Bytes1 and id:Bytes33 and accepted:Bool/code:UInt16 values, paired Compact 0.36.1 and native replay return both exact records and the remaining exact record after one key is removed. The funded selected-profile call finalized both exact records and read the retained late-byte key's exact Bool/UInt16 value from finalized state. The nested fixed-byte record-key fixture returns exact scalar and ordinary record values under two isolated Bytes32 owners, including after one neighboring key is removed. The paired root fixed-byte record-valued fixture returns exact Bytes1 and Bytes33 fields under both key shapes, including the retained value after sibling removal. The paired fixed-byte key case returns scalar values under Map keys of widths 0, 1 and 33. Native checks cover direct and generic module Maps. The paired generic foreign root Map case returns both selected stored foreign values. The native lookup rejects a missing key and validates the key family. The paired two-level Bytes32-key Map fixture returns exact Bytes1/Bytes33 record fields, including digests distinguished by their final byte. Looking up the removed key rejects. The paired nested record-key Map fixture returns six exact fixed-byte profiles across two owner buckets. A malformed ID and lookup of a removed key reject. With two Bytes32 parents, emitted native artifacts match six Compact readbacks across two groups for one owner. Malformed ID width and lookup after removal reject. The pinned opaque Map fixture matches two-key strict readbacks and rejects missing keys and parents. Each returned opaque value is bound through one Compress field. The paired two-parent opaque string replay returns exact UTF-8 including an embedded NUL, checks one Compress field on the native return, and rejects strict reads at each missing path level. The paired two-parent record Map returns both exact fields after default insertion and explicit overwrite. Strict missing-key reads reject, and the native checker rejects an altered returned field.",
+      "notes": "Reads ordered scalar or checked record values from an existing direct or nested Map key. Native evidence includes Bytes32 keys, guarded Native reads, and mixed Native, Bytes32 and JubjubPoint records. An active missing read rejects. Callers use membership and guards for defaults. The native snapshot ABI reads one scalar or checked record entry directly and returns explicit absence for a missing final key. The checked scalar and record values match the pinned Compact reference where measured. A flat Bool/UInt16 Map record returns typed fields in declaration order and rejects lookup after removal. The checked native relation reads exact UInt16 values for distinct root Bool/UInt16 record keys and rejects missing keys. A root Map with flat record keys returns the exact Bool/UInt16 record value and rejects strict lookup of a removed key. The native checker rejects a mismatched value schema. The nested Bytes32 owner fixture returns a selected record-key value, skips an inactive read, and rejects an active missing read. The nested record-valued path reads exact typed fields and rejects a missing active lookup. A paired Map<Field,List<Field>> case confirms Compact 0.36.1 accepts direct chains from lookup to pushFront, length, head and popFront, matching Noctium typed paths. Binding the List result to a local is rejected with the pinned incomplete-chain diagnostic because the final type is List<Field>. The paired vector-key Map case reads both values and uses a membership guard to return the zero default for a missing key. The paired vector-keyed record Map returns both checked fields for each key and preserves the remaining record after removal. The generic module fixture returns a typed Native/Bool record for either a Native or Bytes32 key. The pinned Compact and native checks agree on both record values and reject a missing key. A generic module Map with a checked Bool and UInt16 record key returns the stored UInt16, preserves state, and rejects active lookups of a missing key in the pinned Compact comparison and native checker. The generic module path also returns a checked record value under a checked record key. The paired fixture preserves the field order and rejects a missing key. Matched Compact and native root record Map calls return UInt16 values 101 and 303 for keys differing at byte 33, and return 303 for the retained key after removal. For root record keys with tag:Bytes1 and id:Bytes33 and accepted:Bool/code:UInt16 values, paired Compact 0.36.1 and native replay return both exact records and the remaining exact record after one key is removed. The funded selected-profile call finalized both exact records and read the retained late-byte key's exact Bool/UInt16 value from finalized state. The nested fixed-byte record-key fixture returns exact scalar and ordinary record values under two isolated Bytes32 owners, including after one neighboring key is removed. The paired root fixed-byte record-valued fixture returns exact Bytes1 and Bytes33 fields under both key shapes, including the retained value after sibling removal. The paired fixed-byte key case returns scalar values under Map keys of widths 0, 1 and 33. Native checks cover direct and generic module Maps. The paired generic foreign root Map case returns both selected stored foreign values. The native lookup rejects a missing key and validates the key family. The paired two-level Bytes32-key Map fixture returns exact Bytes1/Bytes33 record fields, including digests distinguished by their final byte. Looking up the removed key rejects. The paired nested record-key Map fixture returns six exact fixed-byte profiles across two owner buckets. A malformed ID and lookup of a removed key reject. With two Bytes32 parents, emitted native artifacts match six Compact readbacks across two groups for one owner. Malformed ID width and lookup after removal reject. The pinned opaque Map fixture matches two-key strict readbacks and rejects missing keys and parents. Each returned opaque value is bound through one Compress field. The paired two-parent opaque string replay returns exact UTF-8 including an embedded NUL, checks one Compress field on the native return, and rejects strict reads at each missing path level. The paired two-parent record Map returns both exact fields after default insertion and explicit overwrite. Strict missing-key reads reject, and the native checker rejects an altered returned field. The selected fixed-byte record Map C ABI reads the full Bytes1 and Bytes33 key under Bytes32 owners from checked-in tagged snapshots. It matches the pinned Compact values for owner 01 ending 04 and 06 and owner 02 ending 04. An absent final key under an initialized owner returns found false with null value. Missing owners, a 32-byte final ID and a changed trusted state digest reject without a result token.",
       "source": [
         "adt"
       ],
@@ -4248,6 +4433,13 @@
         "tests/compact/NestedFixedByteRecordMap.compact",
         "tests/compact/nested-fixed-byte-record-map.mjs",
         "runtime/tests/nested_fixed_byte_record_map.rs",
+        "runtime/tests/nested_fixed_byte_record_map_lookup_abi.rs",
+        "tests/compact/swift-nested-fixed-byte-record-map.mjs",
+        "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json",
+        "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/plan.impact.json",
+        "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/populated.state",
+        "sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/empty.state",
+        "docs/development/nested-fixed-byte-record-map-lookup-abi-receipt.json",
         "runtime/tests/fixtures/nested-fixed-byte-record-map/compact-0.36.1.json",
         "tests/RootFixedByteRecordValuedMap.lean",
         "tests/compact/root-fixed-byte-record-valued-map.mjs",
@@ -4464,7 +4656,7 @@
       "layer": "language-ledger",
       "surface": "Map.size",
       "noctiumStatus": "subset",
-      "notes": "The source size statement and native Map or Set size operation bind UInt64. Inactive queries bind zero. The existing checker fixture exercises the shared operation on Sets. Root record-key Maps with scalar or record values match the pinned Compact size observations. Development ledger calls finalized growth from zero to two, inactive preservation, and reset. The native C ABI reads the size of root and Map-nested Maps from pinned snapshots. The paired root Map case counts two Native vector keys after overwrite and one after removal. The paired nested Bool/UInt16 record-key Map returns 0 or 2 for enabled reads and 0 for inactive reads. Both profiles reject an active missing owner, and the native relation rejects a substituted bound count. The selected-profile C snapshot ABI follows two Bytes32 parents to count a fixed-byte record Map. Pinned Compact and native snapshots count group A as 2, 2 and 1 through store, overwrite and remove while group B stays at 1. Root and owner counts stay at 1 and 2. Missing inner or outer parents and a changed trusted snapshot digest reject with zero result token; reads preserve selected and sibling state bytes.",
+      "notes": "The source size statement and native Map or Set size operation bind UInt64. Inactive queries bind zero. The existing checker fixture exercises the shared operation on Sets. Root record-key Maps with scalar or record values match the pinned Compact size observations. Development ledger calls finalized growth from zero to two, inactive preservation, and reset. The native C ABI reads the size of root and Map-nested Maps from pinned snapshots. The paired root Map case counts two Native vector keys after overwrite and one after removal. The paired nested Bool/UInt16 record-key Map returns 0 or 2 for enabled reads and 0 for inactive reads. Both profiles reject an active missing owner, and the native relation rejects a substituted bound count. The selected-profile C snapshot ABI follows two Bytes32 parents to count a fixed-byte record Map. Pinned Compact and native snapshots count group A as 2, 2 and 1 through store, overwrite and remove while group B stays at 1. Root and owner counts stay at 1 and 2. Missing inner or outer parents and a changed trusted snapshot digest reject with zero result token; reads preserve selected and sibling state bytes. The source-emitted Bytes32 owner to Field/Bool nested Map now has a direct C snapshot check. Pinned Compact and native selected counts agree at 0, 2, 2, 1 and 0 through initialized-empty, insert, overwrite and removals. The sibling retains size 1 and a stored false value. Absent owner, wrong owner width or type, and changed trusted state digest reject with zero result token; reads preserve tagged snapshot bytes.",
       "source": [
         "adt"
       ],
@@ -4483,6 +4675,11 @@
         "tests/compact/vector-map-keys.mjs",
         "runtime/tests/vector_map_keys.rs",
         "runtime/tests/collection_reads.rs",
+        "tests/NestedMapSize.lean",
+        "tests/compact/NestedMapSize.compact",
+        "tests/compact/nested-map-size.mjs",
+        "runtime/tests/nested_scalar_map_size_abi.rs",
+        "docs/development/nested-scalar-map-size-abi-receipt.json",
         "tests/NestedTwoParentRecordKeyValues.lean",
         "tests/compact/NestedTwoParentRecordKeyValues.compact",
         "tests/compact/nested-two-parent-record-key-values.mjs",
@@ -4559,7 +4756,7 @@
       "layer": "language-ledger",
       "surface": "List.head",
       "noctiumStatus": "subset",
-      "notes": "Scalar and named-record Lists expose strict head and headOrDefault. Strict head requires a nonempty List. The optional form binds presence and the declared scalar or record fields. The matched Native and Bytes128 case checks empty and nonempty values. The matched UInt8 case returns a typed Maybe with the tag first and canonical zero for an empty List. The matched Native record and Bool/UInt16 record cases preserve the nominal type and field order. The native Bool/UInt16 case rejects insertion overflow. The native snapshot ABI exposes the optional scalar or record head for admitted root and nested paths. It validates List nodes with the paging reader and returns explicit absence for a valid empty List. The paired one-parent Map/List fixture checks head on A after pushes 11 and 22 over [5], then on A after one pop, while B remains [99]. A paired root List case returns an optional nested record with Native and Bool leaves. It preserves the inner field paths and canonical absent payload. The nested UInt16 case adds typed empty, newest and post-pop heads plus overflow rejection. A paired Lean and Compact fixture covers List<Bytes<0>>: empty head returns None with an empty value, push returns Some with an empty value, and popping the populated list restores None. `returnMaybe` keeps the logical `value` typed as Bytes0 while the physical return view contains only its Bool tag. The fresh Native 3.2.1 Rust check matches Compact's typed results, then confirms that popping an already empty List writes Null and a following read rejects. A paired root opaque List case returns a Bool tag and exact typed OpaqueString or OpaqueBytes payload. It checks empty defaults and populated heads after each push and pop. Positive-width root byte Lists now return one typed Maybe each. The paired fixed-byte fixture checks exact empty defaults and populated payloads at widths 1, 32 and 128, in tag-first layouts of 2, 3 and 6 fields. The native checker rejects a changed payload field. The pinned native checker accepts typed Maybe heads for root JubjubScalar and JubjubPoint Lists. It checks absent zero and identity defaults, exact present values, and rejects substituting another valid point. The Compact 0.36.1 probe for the same typed curve List heads fails during ZKIR lowering. A checked Bytes32 Map of OpaqueString Lists returns the exact typed Maybe head for the selected owner. Compact and native checks agree on absent and populated heads. An active access to an absent parent rejects. The native 3.2.1 checker accepts a typed Maybe for root Secp256k1Scalar Lists. The fixture checks initial absence, a present value, canonical absence after popping the sole item, and rejection of a changed return limb. Compact 0.36.1 compiles the push control and fails in ZKIR lowering on the matching head probe. The native 3.2.1 grouped check accepts typed Maybe heads for all nine foreign Base, Scalar, and Point Lists across secp256k1, secp256r1, and curve25519. It verifies typed zero or point-identity absence, present values including point identities, post-pop absence, and rejects changed bound fields. The paired two-parent OpaqueString List check returns the exact typed Maybe and empty default, checks the native Compress bytes, and rejects strict reads of a missing owner or group. The paired Bytes32 Map of OpaqueBytes Lists distinguishes None with an empty default from Some with an empty byte array. The exact binary head and missing-owner rejection agree in the two replays. The two-parent Bytes32 Map case also distinguishes None from Some([]), binds the exact binary payload, and rejects active reads through either missing parent. Its native relation rejects a substituted populated payload.",
+      "notes": "Scalar and named-record Lists expose strict head and headOrDefault. Strict head requires a nonempty List. The optional form binds presence and the declared scalar or record fields. The matched Native and Bytes128 case checks empty and nonempty values. The matched UInt8 case returns a typed Maybe with the tag first and canonical zero for an empty List. The matched Native record and Bool/UInt16 record cases preserve the nominal type and field order. The native Bool/UInt16 case rejects insertion overflow. The native snapshot ABI exposes the optional scalar or record head for admitted root and nested paths. It validates List nodes with the paging reader and returns explicit absence for a valid empty List. The paired one-parent Map/List fixture checks head on A after pushes 11 and 22 over [5], then on A after one pop, while B remains [99]. A paired root List case returns an optional nested record with Native and Bool leaves. It preserves the inner field paths and canonical absent payload. The nested UInt16 case adds typed empty, newest and post-pop heads plus overflow rejection. A paired Lean and Compact fixture covers List<Bytes<0>>: empty head returns None with an empty value, push returns Some with an empty value, and popping the populated list restores None. `returnMaybe` keeps the logical `value` typed as Bytes0 while the physical return view contains only its Bool tag. The fresh Native 3.2.1 Rust check matches Compact's typed results, then confirms that popping an already empty List writes Null and a following read rejects. A paired root opaque List case returns a Bool tag and exact typed OpaqueString or OpaqueBytes payload. It checks empty defaults and populated heads after each push and pop. Positive-width root byte Lists now return one typed Maybe each. The paired fixed-byte fixture checks exact empty defaults and populated payloads at widths 1, 32 and 128, in tag-first layouts of 2, 3 and 6 fields. The native checker rejects a changed payload field. The pinned native checker accepts typed Maybe heads for root JubjubScalar and JubjubPoint Lists. It checks absent zero and identity defaults, exact present values, and rejects substituting another valid point. The Compact 0.36.1 probe for the same typed curve List heads fails during ZKIR lowering. A checked Bytes32 Map of OpaqueString Lists returns the exact typed Maybe head for the selected owner. Compact and native checks agree on absent and populated heads. An active access to an absent parent rejects. The native 3.2.1 checker accepts a typed Maybe for root Secp256k1Scalar Lists. The fixture checks initial absence, a present value, canonical absence after popping the sole item, and rejection of a changed return limb. Compact 0.36.1 compiles the push control and fails in ZKIR lowering on the matching head probe. The native 3.2.1 grouped check accepts typed Maybe heads for all nine foreign Base, Scalar, and Point Lists across secp256k1, secp256r1, and curve25519. It verifies typed zero or point-identity absence, present values including point identities, post-pop absence, and rejects changed bound fields. The paired two-parent OpaqueString List check returns the exact typed Maybe and empty default, checks the native Compress bytes, and rejects strict reads of a missing owner or group. The paired Bytes32 Map of OpaqueBytes Lists distinguishes None with an empty default from Some with an empty byte array. The exact binary head and missing-owner rejection agree in the two replays. The two-parent Bytes32 Map case also distinguishes None from Some([]), binds the exact binary payload, and rejects active reads through either missing parent. Its native relation rejects a substituted populated payload. The one-parent OpaqueBytes List C getter matches the pinned None, Some([]), Some([0,255]), Some([]), None sequence from checked source snapshots, preserves sibling [128,0,254], and rejects an uninitialized parent, wrong-width key and bad digest without result tokens.",
       "source": [
         "adt"
       ],
@@ -4592,6 +4789,7 @@
         "tests/OpaqueLists.lean",
         "tests/compact/opaque-lists.mjs",
         "runtime/tests/opaque_lists.rs",
+        "docs/development/opaque-list-head-snapshot-abi.md",
         "tests/NestedRecordList.lean",
         "tests/compact/nested-record-list.mjs",
         "runtime/tests/nested_record_list.rs",
@@ -4720,7 +4918,7 @@
       "layer": "language-ledger",
       "surface": "List.isEmpty",
       "noctiumStatus": "subset",
-      "notes": "List isEmpty binds a Bool from the ordered native length read. The matched fixture covers standalone Native and nested Bytes128 Lists. A false guard skips the path and binds false, including an absent nested path. A pinned Compact and funded Ledger 9 comparison covers empty Bytes0 Lists, one zero-width item, and empty and populated record Lists beneath two Map keys. The read at height 85352 matched all five Booleans and preserved the seeded state bytes. The active missing path rejects before native submission and in Compact. Full layout coverage and the host method remain unqualified.",
+      "notes": "List isEmpty binds a Bool from the ordered native length read. The matched fixture covers standalone Native and nested Bytes128 Lists. A false guard skips the path and binds false, including an absent nested path. A pinned Compact and funded Ledger 9 comparison covers empty Bytes0 Lists, one zero-width item, and empty and populated record Lists beneath two Map keys. The read at height 85352 matched all five Booleans and preserved the seeded state bytes. The active missing path rejects before native submission and in Compact. Full layout coverage and the host method remain unqualified. A direct C size read over fresh source-emitted root Bytes0 List snapshots returns 0, 1, 0, matching pinned Compact isEmpty true, false, true. Authenticated snapshot bytes remain exact; a Null after an extra empty pop and a stale trusted digest reject without a result token. A paired one-owner nested record List starts nonempty with two selected records, then reports empty after reset; an active missing-owner query rejects while a guarded-off missing reset preserves state.",
       "source": [
         "adt"
       ],
@@ -4736,7 +4934,34 @@
         "docs/development/native-lists.md",
         "tests/ListIsEmptyParity.lean",
         "tests/compact/list-isempty-parity.mjs",
-        "docs/development/list-isempty-localnet-receipt.json"
+        "docs/development/list-isempty-localnet-receipt.json",
+        "tests/compact/ZeroWidthListSize.compact",
+        "tests/compact/zero-width-list-size.mjs",
+        "runtime/tests/zero_width_list_size_abi.rs",
+        "tests/zero-width-list-size-evidence.json",
+        "tests/SelectedRecordListReset.lean",
+        "tests/compact/SelectedRecordListReset.compact",
+        "tests/compact/selected-record-list-reset.mjs",
+        "runtime/tests/selected_record_list_reset.rs",
+        "tests/selected-record-list-reset-evidence.json"
+      ],
+      "conformanceContexts": ["c-snapshot-size"],
+      "conformanceCases": [
+        {
+          "id": "LIST-ROOT-BYTES0-SNAPSHOT-ISEMPTY",
+          "context": "c-snapshot-size",
+          "scope": "Root List with zero-width Bytes0 entries through a direct authenticated C size read",
+          "input": "Initial empty List, one pushed Bytes0 item, and popped empty List",
+          "expected": "C decimal sizes 0,1,0 correspond to pinned Compact isEmpty true,false,true; malformed authenticated Null and stale digest reject with no token",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/compact/ZeroWidthListSize.compact", "tests/compact/zero-width-list-size.mjs", "tests/zero-width-list-size-evidence.json"],
+            "ZK": ["tests/NativeZeroWidthListMaybe.lean", "runtime/tests/zero_width_list_size_abi.rs", "tests/zero-width-list-size-evidence.json"]
+          },
+          "result": "Compact isEmpty is true, false, true. Direct C reads of source-emitted snapshots return exact decimal sizes 0, 1, 0 without changing authenticated bytes. Both malformed Null and stale digest reject with zero token."
+        }
       ],
       "equivalence": "unverified"
     },
@@ -4745,7 +4970,7 @@
       "layer": "language-ledger",
       "surface": "List.length",
       "noctiumStatus": "subset",
-      "notes": "Reads UInt64 length from scalar and checked named-record Lists, including nested paths. The matched fixture checks lengths after prepend, pop and reset. A guarded inactive read binds zero. The native C ABI returns the checked node count of root and Map-nested Lists from pinned snapshots. The paired one-parent Map/List fixture checks lengths 3 then 2 for A, and length 1 for untouched bucket B, against Compact 0.36.1. The paired selected Bytes128 List fixture reads zero after an empty pop and reset in one call, reads one from an unchanged sibling, then reads one after a later push. The native relation rejects a changed bound count or optional-head presence read.",
+      "notes": "Reads UInt64 length from scalar and checked named-record Lists, including nested paths. The matched fixture checks lengths after prepend, pop and reset. A guarded inactive read binds zero. The native C ABI returns the checked node count of root and Map-nested Lists from pinned snapshots. The paired one-parent Map/List fixture checks lengths 3 then 2 for A, and length 1 for untouched bucket B, against Compact 0.36.1. The paired selected Bytes128 List fixture reads zero after an empty pop and reset in one call, reads one from an unchanged sibling, then reads one after a later push. The native relation rejects a changed bound count or optional-head presence read. The direct C ABI counts a zero-width Bytes0 entry as one and returns decimal 0, 1, 0 across initial, push and pop snapshots. Authenticated malformed Null and changed digest reject with no result token. The paired selected nested record List reports count two before reset and zero after; its sibling remains count one. The native relation rejects a changed public count.",
       "source": [
         "adt"
       ],
@@ -4775,7 +5000,34 @@
         "tests/SelectedListRecovery.lean",
         "tests/compact/SelectedListRecovery.compact",
         "tests/compact/selected-list-recovery.mjs",
-        "runtime/tests/selected_list_recovery.rs"
+        "runtime/tests/selected_list_recovery.rs",
+        "tests/compact/ZeroWidthListSize.compact",
+        "tests/compact/zero-width-list-size.mjs",
+        "runtime/tests/zero_width_list_size_abi.rs",
+        "tests/zero-width-list-size-evidence.json",
+        "tests/SelectedRecordListReset.lean",
+        "tests/compact/SelectedRecordListReset.compact",
+        "tests/compact/selected-record-list-reset.mjs",
+        "runtime/tests/selected_record_list_reset.rs",
+        "tests/selected-record-list-reset-evidence.json"
+      ],
+      "conformanceContexts": ["c-snapshot-size"],
+      "conformanceCases": [
+        {
+          "id": "LIST-ROOT-BYTES0-SNAPSHOT-LENGTH",
+          "context": "c-snapshot-size",
+          "scope": "Direct C size ABI for a root zero-width Bytes0 List",
+          "input": "Source-emitted initial, push and pop snapshots",
+          "expected": "Decimal size 0,1,0 despite zero encoded bytes per element; reject authenticated Null and wrong digest with no token",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/compact/ZeroWidthListSize.compact", "tests/compact/zero-width-list-size.mjs", "tests/zero-width-list-size-evidence.json"],
+            "ZK": ["tests/NativeZeroWidthListMaybe.lean", "runtime/tests/zero_width_list_size_abi.rs", "tests/zero-width-list-size-evidence.json"]
+          },
+          "result": "The direct C getter reads checked node count 0, 1, 0 from fresh source-emitted snapshots and preserves their exact authenticated bytes. The extra-empty-pop Null and changed digest return INVALID_ARGUMENT without a result token."
+        }
       ],
       "equivalence": "unverified"
     },
@@ -4885,7 +5137,7 @@
       "layer": "language-ledger",
       "surface": "List.pushFrontCoin",
       "noctiumStatus": "subset",
-      "notes": "A root List prepends the fixed QualifiedInfo record using a coin index booked for the current contract. The native query-context fixture checks head-to-tail order and rejects missing or wrong-recipient bookings. A funded development Ledger 9 run matches a single finalized List head to the self-minted output and the other three collection records. The emitted explicit-recipient circuit also accepts matching wallet and other-contract bookings in the native query context. A funded wallet mint on Ledger 9.1.0.1 finalized root Cell, Set and List bookings at index 47, matching the exact wallet-owned Zswap output and wallet state. Missing booking and the opposite contract tag with identical recipient bytes rejected before submission. The pinned Compact runtime and native query fixture agree on prepending booked records under a Bytes32 owner, preserving a second owner, and rejecting a missing booking. The native fixture exercises implicit and explicit contract recipients on the nested path. A funded nested List prepend matches the finalized self-minted output and leaves the second owner empty. Noctium also checks a self-recipient prepend under two Bytes32 Map parents with emitted ZKIR 3.2.1 and a native query context. The checked case preserves sibling Lists and rejects missing parents and missing or wrong-recipient bookings. Two funded self-mint calls on the isolated Ledger 9.1.0.1 chain stored indices 44 and 45 in newest-first order under two parents. Three sibling Lists stayed empty and direct node queries matched the retained state digests. The pinned Compact 0.36.1 and Runtime 0.21.0 comparison checks two-parent prepend order, sibling preservation, booking indices 0 and 1, and rejection of invalid bookings and absent parent entries. At four parents, the source and native query-context fixture preserves sibling Lists and exact ordering for implicit and explicit contract-recipient bookings. Missing or wrong bookings and absent paths reject. The direct fragment supports up to four parents. The deeper lowering qualifies before reading the List and rebuilds cached ancestors with shallow inserts. Fresh ZKIR 3.2.1 and the native query context verify thirteen parents, sibling retention, indices and order, and invalid book or path rejection. Source and native plan admission reject fourteen. The pinned four-parent Compact and Runtime case matches newest-first order, assigned indices 0 and 1, sibling preservation, and rejection of invalid bookings and absent paths. Two funded four-parent calls finalized on development Ledger 9.1.0.1 and stored records at indices 48 and 47 newest first. Read-only finalized state and canonical extrinsics match the two contract-owned output commitments and all three sibling Lists stay empty. The ordinary receipt observer and independent Zswap replay errors are tracked separately. A composed issuer and recipient call finalized an explicit other-contract output at index 45 on isolated Ledger 9.1.0.1. The issuer root List head and length match the exact qualified record and single prepend. The focused native fixture checks newest-first order across repeated calls. Missing and wrong-recipient bookings rejected before submission.",
+      "notes": "A root List prepends the fixed QualifiedInfo record using a coin index booked for the current contract. The native query-context fixture checks head-to-tail order and rejects missing or wrong-recipient bookings. A funded development Ledger 9 run matches a single finalized List head to the self-minted output and the other three collection records. The emitted explicit-recipient circuit also accepts matching wallet and other-contract bookings in the native query context. A funded wallet mint on Ledger 9.1.0.1 finalized root Cell, Set and List bookings at index 47, matching the exact wallet-owned Zswap output and wallet state. Missing booking and the opposite contract tag with identical recipient bytes rejected before submission. The pinned Compact runtime and native query fixture agree on prepending booked records under a Bytes32 owner, preserving a second owner, and rejecting a missing booking. The native fixture exercises implicit and explicit contract recipients on the nested path. A funded nested List prepend matches the finalized self-minted output and leaves the second owner empty. Noctium also checks a self-recipient prepend under two Bytes32 Map parents with emitted ZKIR 3.2.1 and a native query context. The checked case preserves sibling Lists and rejects missing parents and missing or wrong-recipient bookings. Two funded self-mint calls on the isolated Ledger 9.1.0.1 chain stored indices 44 and 45 in newest-first order under two parents. Three sibling Lists stayed empty and direct node queries matched the retained state digests. The pinned Compact 0.36.1 and Runtime 0.21.0 comparison checks two-parent prepend order, sibling preservation, booking indices 0 and 1, and rejection of invalid bookings and absent parent entries. At four parents, the source and native query-context fixture preserves sibling Lists and exact ordering for implicit and explicit contract-recipient bookings. Missing or wrong bookings and absent paths reject. The direct fragment supports up to four parents. The deeper lowering qualifies before reading the List and rebuilds cached ancestors with shallow inserts. Fresh ZKIR 3.2.1 and the native query context verify thirteen parents, sibling retention, indices and order, and invalid book or path rejection. Source and native plan admission reject fourteen. The pinned four-parent Compact and Runtime case matches newest-first order, assigned indices 0 and 1, sibling preservation, and rejection of invalid bookings and absent paths. Two funded four-parent calls finalized on development Ledger 9.1.0.1 and stored records at indices 48 and 47 newest first. Read-only finalized state and canonical extrinsics match the two contract-owned output commitments and all three sibling Lists stay empty. The ordinary receipt observer and independent Zswap replay errors are tracked separately. A composed issuer and recipient call finalized an explicit other-contract output at index 45 on isolated Ledger 9.1.0.1. The issuer root List head and length match the exact qualified record and single prepend. The focused native fixture checks newest-first order across repeated calls. Missing and wrong-recipient bookings rejected before submission. Pinned Compact and native checks seed wallet and contract bookings with identical coin and address bytes in both orders. The matching recipient tag selects exact index 0 or 1 for this collection. When only the other tag is booked, preparation rejects and the populated collection stays unchanged.",
       "source": [
         "adt"
       ],
@@ -4918,6 +5170,7 @@
         "tests/QualifiedCoinRecipient.lean",
         "runtime/src/lib.rs",
         "tests/compact/explicit-booked-coin-recipients.mjs",
+        "tests/duplicate-booked-coin-tags-evidence.json",
         "tests/FundedExplicitContractCollections.lean",
         "runtime/tests/funded_explicit_contract_collections.rs",
         "runtime/src/localnet/explicit_contract_collections_test.rs",
@@ -4933,7 +5186,7 @@
       "layer": "language-ledger",
       "surface": "List.resetToDefault",
       "noctiumStatus": "subset",
-      "notes": "Reset writes the empty native List sentinel and initializes an absent List leaf under an existing parent. The matched scalar case checks standalone and nested resets and their typed defaults. The Native-record fixture preserves sibling paths. The paired selected Bytes128 List fixture resets the Null result of an empty pop in one active call. The selected node is the initialized empty representation, and the nonempty sibling is unchanged.",
+      "notes": "Reset writes the empty native List sentinel and initializes an absent List leaf under an existing parent. The matched scalar case checks standalone and nested resets and their typed defaults. The Native-record fixture preserves sibling paths. The paired selected Bytes128 List fixture resets the Null result of an empty pop in one active call. The selected node is the initialized empty representation, and the nonempty sibling is unchanged. A paired nested record List under one Bytes32 owner resets two selected records to the empty sentinel and preserves the sibling head (1025, true, 31). An inactive reset at a missing owner preserves state.",
       "source": [
         "adt"
       ],
@@ -4954,7 +5207,12 @@
         "tests/SelectedListRecovery.lean",
         "tests/compact/SelectedListRecovery.compact",
         "tests/compact/selected-list-recovery.mjs",
-        "runtime/tests/selected_list_recovery.rs"
+        "runtime/tests/selected_list_recovery.rs",
+        "tests/SelectedRecordListReset.lean",
+        "tests/compact/SelectedRecordListReset.compact",
+        "tests/compact/selected-record-list-reset.mjs",
+        "runtime/tests/selected_record_list_reset.rs",
+        "tests/selected-record-list-reset-evidence.json"
       ],
       "equivalence": "unverified"
     },
@@ -5310,7 +5568,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.checkRoot",
       "noctiumStatus": "subset",
-      "notes": "Root-level membership sees roots retained by earlier writes, including writes in the same call. Private expected roots require disclosure. After two finalized root-level appends and a funded history-only clear, bound read-only calls return true for the current root and false for the prior root without changing state. Flipped results fail the native relation and substituted receipts fail finality binding. A guarded standalone read of a selected nested Field tree matches retained older and current roots, then rejects the older root after history clear. Disabled and absent-path controls leave state bytes unchanged.",
+      "notes": "Root-level membership sees roots retained by earlier writes, including writes in the same call. Private expected roots require disclosure. After two finalized root-level appends and a funded history-only clear, bound read-only calls return true for the current root and false for the prior root without changing state. Flipped results fail the native relation and substituted receipts fail finality binding. A guarded standalone read of a selected nested Field tree matches retained older and current roots, then rejects the older root after history clear. Disabled and absent-path controls leave state bytes unchanged. At depth 32, a sparse write and replacement retain both pinned roots at the full cursor. Altered bound root and history membership fields fail the exact native relation.",
       "source": [
         "adt"
       ],
@@ -5329,7 +5587,12 @@
         "tests/compact/guarded-nested-history.mjs",
         "runtime/tests/guarded_nested_history.rs",
         "runtime/src/localnet/historic_merkle_clear_test.rs",
-        "docs/development/historic-merkle-clear-localnet-receipt.json"
+        "docs/development/historic-merkle-clear-localnet-receipt.json",
+        "tests/HistoricMerkleCapacity32.lean",
+        "tests/compact/HistoricMerkleCapacity32.compact",
+        "tests/compact/historic-merkle-capacity-32.mjs",
+        "runtime/tests/historic_merkle_capacity_32.rs",
+        "docs/development/historic-merkle-capacity-32-evidence.json"
       ],
       "equivalence": "unverified"
     },
@@ -5400,7 +5663,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.insertHashIndex",
       "noctiumStatus": "subset",
-      "notes": "Root-level prehashed indexed writes preserve the highest append cursor, record the new root and reject out-of-range indices. A nested Bool historic tree now matches Compact on sparse index 3, exact root, cursor 4 and retained history; active index 4 rejects without changing serialized state.",
+      "notes": "Root-level prehashed indexed writes preserve the highest append cursor, record the new root and reject out-of-range indices. A nested Bool historic tree now matches Compact on sparse index 3, exact root, cursor 4 and retained history; active index 4 rejects without changing serialized state. At depth 32, index 4294967295 sets firstFree to 4294967296. Replacing the same leaf preserves the full cursor and both pinned roots. Index 4294967296 rejects without changing state.",
       "source": [
         "adt"
       ],
@@ -5416,7 +5679,12 @@
         "tests/HistoricIndexedReset.lean",
         "tests/compact/HistoricIndexedReset.compact",
         "tests/compact/historic-indexed-reset.mjs",
-        "runtime/tests/historic_indexed_reset.rs"
+        "runtime/tests/historic_indexed_reset.rs",
+        "tests/HistoricMerkleCapacity32.lean",
+        "tests/compact/HistoricMerkleCapacity32.compact",
+        "tests/compact/historic-merkle-capacity-32.mjs",
+        "runtime/tests/historic_merkle_capacity_32.rs",
+        "docs/development/historic-merkle-capacity-32-evidence.json"
       ],
       "equivalence": "unverified"
     },
@@ -5491,7 +5759,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.isFull",
       "noctiumStatus": "subset",
-      "notes": "Root-level fullness follows the append cursor, including after sparse writes and replacement at capacity. A standalone fullness read on a depth-two Bytes4 historic tree now matches Compact at empty, intermediate and full cursors. Changing the native fullness output fails checking.",
+      "notes": "Root-level fullness follows the append cursor, including after sparse writes and replacement at capacity. A standalone fullness read on a depth-two Bytes4 historic tree now matches Compact at empty, intermediate and full cursors. Changing the native fullness output fails checking. At depth 32, isFull becomes true at index 4294967295 and stays true after replacement of that leaf.",
       "source": [
         "adt"
       ],
@@ -5507,7 +5775,12 @@
         "tests/HistoricBytesAppend.lean",
         "tests/compact/HistoricBytesAppend.compact",
         "tests/compact/historic-bytes-append.mjs",
-        "runtime/tests/historic_bytes_append.rs"
+        "runtime/tests/historic_bytes_append.rs",
+        "tests/HistoricMerkleCapacity32.lean",
+        "tests/compact/HistoricMerkleCapacity32.compact",
+        "tests/compact/historic-merkle-capacity-32.mjs",
+        "runtime/tests/historic_merkle_capacity_32.rs",
+        "docs/development/historic-merkle-capacity-32-evidence.json"
       ],
       "equivalence": "unverified"
     },
@@ -8325,7 +8598,7 @@
       "layer": "standard-library",
       "surface": "mergeCoinImmediate",
       "noctiumStatus": "subset",
-      "notes": "Native Lean merges one finalized Map coin with one same-operation minted transient of the same color and a checked sum. The Compact reference and native checker agree on the evolved nonce, color, 5 + 7 sum, UInt64 boundary sum, two nullifiers and merged output commitment. Native preparation rejects absent staging, wrong color and a changed merged descriptor. A native proof verifies and rejects a changed statement. A funded Ledger 9.1.0.1 call finalized the 5 + 7 merge and consumed both inputs. Broader chained, batched and other staged coin flows require separate evidence.",
+      "notes": "Native Lean merges one finalized Map coin with one same-operation minted transient of the same color and a checked sum. The Compact reference and native checker agree on the evolved nonce, color, 5 + 7 sum, UInt64 boundary sum, two nullifiers and merged output commitment. At finalized amount 18446744073709551609 plus transient 7, Compact rejects the first unbookable merged output at createZswapOutput with expected UnsignedInteger[<=18446744073709551615], retaining the original Map coin and an empty caller staging context. Native preparation with only the valid incoming booking rejects at staged merge output is absent from context. The initial Map and claims remain unchanged, and a second valid coin in the same state succeeds on retry. Native preparation also rejects absent staging, wrong color and a changed merged descriptor. A native proof verifies and rejects a changed statement. A funded Ledger 9.1.0.1 call finalized the 5 + 7 merge and consumed both inputs. Broader chained, batched and other staged coin flows require separate evidence.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -8795,7 +9068,7 @@
       "layer": "standard-library",
       "surface": "serialize",
       "noctiumStatus": "subset",
-      "notes": "Direct scalar and fixed-byte source encoding uses explicit length and zero right padding. Focused Bool, UInt, Bytes, Native, Secp256k1Scalar, and nominal Field and Uint<7> cases match Compact 0.36.1. The ordinary and readable source forms use the same scalar wire format. The nested payment frame matches the pinned reference, and the readable source emits identical ZKIR to the earlier helper form. Readable fieldless enums encode their checked ordinal with the requested right padding. A paired Curve25519 Base/Scalar circuit re-encodes the same 32-byte q, q+1 and p inputs after role-specific decoding. Pinned Compact and native output bytes match independent reduction modulo each field; q remains q as Base and becomes zero as Scalar. The native checker rejects an altered bound output. This evidence is scoped to the two Curve25519 field roles. A vector of two Bool/UInt16 records encodes in record and field order as [1, 2, 1, 0, 1, 2, 0] with one zero trailing pad byte; native encoding matches Compact 0.36.1. Full conformance remains open. A P-256-only q and q+1 comparison retains the Base bytes, reduces Scalar to zero and one, and right-pads Scalar to 33 bytes. Pinned Compact and native bytes match; width-31 source serialization rejects and a changed bound native result fails. The minimal pinned serialize<JubjubScalar,32> wrapper fails in check-types/Linlined without artifacts, while a Secp256k1Scalar control compiles and encodes 7 as 07 plus 31 zeros. Selected-profile native typed Jubjub scalar 7 encodes to the same 32-byte value and decodes to 7; the checker rejects a changed output. Jubjub differential equivalence remains open.",
+      "notes": "Direct scalar and fixed-byte source encoding uses explicit length and zero right padding. Focused Bool, UInt, Bytes, Native, Secp256k1Scalar, and nominal Field and Uint<7> cases match Compact 0.36.1. The ordinary and readable source forms use the same scalar wire format. The nested payment frame matches the pinned reference, and the readable source emits identical ZKIR to the earlier helper form. Readable fieldless enums encode their checked ordinal with the requested right padding. A paired Curve25519 Base/Scalar circuit re-encodes the same 32-byte q, q+1 and p inputs after role-specific decoding. Pinned Compact and native output bytes match independent reduction modulo each field; q remains q as Base and becomes zero as Scalar. The native checker rejects an altered bound output. This evidence is scoped to the two Curve25519 field roles. A vector of two Bool/UInt16 records encodes in record and field order as [1, 2, 1, 0, 1, 2, 0] with one zero trailing pad byte; native encoding matches Compact 0.36.1. Full conformance remains open. A P-256-only q and q+1 comparison retains the Base bytes, reduces Scalar to zero and one, and right-pads Scalar to 33 bytes. Pinned Compact and native bytes match; width-31 source serialization rejects and a changed bound native result fails. The 256-member enum encodes ordinal 255 in one byte; the 257-member enum encodes ordinal 256 as [0,1] in two bytes. Both compilers reject a one-byte serialization of the 257-member enum before artifacts, and the selected native relation rejects an altered accepted ordinal. The minimal pinned serialize<JubjubScalar,32> wrapper fails in check-types/Linlined without artifacts, while a Secp256k1Scalar control compiles and encodes 7 as 07 plus 31 zeros. Selected-profile native typed Jubjub scalar 7 encodes to the same 32-byte value and decodes to 7; the checker rejects a changed output. Jubjub differential equivalence remains open.",
       "source": [
         "stdlib",
         "serialization",
@@ -8837,6 +9110,11 @@
         "runtime/tests/zero_only_uint_codec.rs",
         "tests/zero-only-uint-codec-evidence.json",
         "docs/development/zero-only-uint-codec-receipt.json",
+        "tests/EnumOrdinalBoundary.lean",
+        "tests/EnumOrdinalBoundaryInvalid.lean",
+        "tests/compact/enum-ordinal-boundary.mjs",
+        "runtime/tests/enum_ordinal_boundary.rs",
+        "tests/enum-ordinal-boundary-evidence.json",
         "tests/JubjubScalarSerializeProbe.lean",
         "tests/compact/JubjubScalarSerializeProbe.compact",
         "tests/compact/ScalarSerializeControl.compact",
@@ -8844,7 +9122,7 @@
         "runtime/tests/jubjub_scalar_serialize_probe.rs",
         "docs/development/jubjub-scalar-serialize-probe.md"
       ],
-      "conformanceContexts": ["circuit-return"],
+      "conformanceContexts": ["circuit-return", "enum-ordinal-boundary"],
       "conformanceCases": [
         {
           "id": "SERIALIZE-ZERO-ONLY-UINT-WIDTH",
@@ -8861,6 +9139,22 @@
             "ABI": ["tests/zero-only-uint-codec-evidence.json", "runtime/tests/zero_only_uint_codec.rs"]
           },
           "result": "Both pinned paths emit [] for Bytes0 and [0,0] for Bytes2, decode each as typed zero, and ignore nonzero trailing bytes in the two-byte wrapper. Both reject value 1 and Bool before native evaluation."
+        },
+        {
+          "id": "SERIALIZE-FIELDLESS-ENUM-ORDINAL-BYTE-BOUNDARY",
+          "context": "enum-ordinal-boundary",
+          "scope": "Fieldless enum ordinals 255 and 256 across the one-byte to two-byte boundary",
+          "input": "Encode V255 in 256 members and V256 in 257 members; attempt to encode V256 in one byte",
+          "expected": "Return [255] and [0,1], reject a one-byte 257-member encoding before artifacts, and reject an altered accepted native output",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/EnumOrdinalBoundary.lean", "tests/EnumOrdinalBoundaryInvalid.lean", "tests/compact/enum-ordinal-boundary.mjs", "tests/enum-ordinal-boundary-evidence.json"],
+            "ZK": ["runtime/tests/enum_ordinal_boundary.rs", "tests/enum-ordinal-boundary-evidence.json"],
+            "ABI": ["runtime/tests/enum_ordinal_boundary.rs", "tests/enum-ordinal-boundary-evidence.json"]
+          },
+          "result": "Pinned Compact and native return [255] and [0,1]. Both source paths reject the undersized encoding without artifacts. The selected native relation rejects an altered accepted ordinal."
         }
       ],
       "equivalence": "unverified"
@@ -8870,7 +9164,7 @@
       "layer": "standard-library",
       "surface": "deserialize",
       "noctiumStatus": "subset",
-      "notes": "Direct scalar and fixed-byte source decoding uses type-sized prefixes. Native, Bool and UInt bounds are checked. Foreign scalar decoding reduces by the target modulus. Ordinary and readable scalar decoding retain the requested nominal Field or UInt identity. Readable named codecs decode records, tuples, vectors, bytes and fieldless enums using a fixed frame. The authenticated host and native checker agree on the nested payment case and reject malformed UInt, Bool and enum values. Readable fieldless enum decoding checks the ordinal and preserves the declared enum identity. A paired Curve25519 circuit reduces q, q+1 and p modulo the selected Base or Scalar modulus from the same 32-byte input. Direct typed host admission separately rejects encodings at or above that role modulus; both circuit hosts reject a 31-byte argument at the declared Bytes32 boundary. This evidence is scoped to the two Curve25519 field roles. The two-record Bool/UInt16 frame decodes to (true, 258), (false, 513) in order. Compact and Noctium accept a nonzero trailing pad byte, reject wrong frame width and malformed Bool, and reject an out-of-bound UInt16 at typed input admission. The native checker rejects changed return data and binding. Full conformance remains open. A P-256-only circuit decodes the same Bytes32 q and q+1 input under Base and Scalar moduli. Direct typed host admission accepts both as Base but rejects them as noncanonical Scalar values; the circuit input rejects a 31-byte frame.",
+      "notes": "Direct scalar and fixed-byte source decoding uses type-sized prefixes. Native, Bool and UInt bounds are checked. Foreign scalar decoding reduces by the target modulus. Ordinary and readable scalar decoding retain the requested nominal Field or UInt identity. Readable named codecs decode records, tuples, vectors, bytes and fieldless enums using a fixed frame. The authenticated host and native checker agree on the nested payment case and reject malformed UInt, Bool and enum values. Readable fieldless enum decoding checks the ordinal and preserves the declared enum identity. A paired Curve25519 circuit reduces q, q+1 and p modulo the selected Base or Scalar modulus from the same 32-byte input. Direct typed host admission separately rejects encodings at or above that role modulus; both circuit hosts reject a 31-byte argument at the declared Bytes32 boundary. This evidence is scoped to the two Curve25519 field roles. The two-record Bool/UInt16 frame decodes to (true, 258), (false, 513) in order. Compact and Noctium accept a nonzero trailing pad byte, reject wrong frame width and malformed Bool, and reject an out-of-bound UInt16 at typed input admission. The native checker rejects changed return data and binding. A header-only C consumer drives the hosted decodeReadings control plan through noctium_control_begin/advance: the canonical seven-byte frame and one with trailing byte 9 return the same ordered records, (true, 258) and (false, 513). Six- and eight-byte frames reject at admission, and a malformed Bool fails during execution without returning records. This is scoped C host replay, with no SRS or device claim. Full conformance remains open. A P-256-only circuit decodes the same Bytes32 q and q+1 input under Base and Scalar moduli. Direct typed host admission accepts both as Base but rejects them as noncanonical Scalar values; the circuit input rejects a 31-byte frame. A 257-member fieldless enum decodes [255,0] and [0,1] to adjacent ordinals 255 and 256. Both Compact and native reject [255,255] and the first invalid ordinal [1,1].",
       "source": [
         "stdlib",
         "serialization",
@@ -8901,11 +9195,38 @@
         "tests/FramedRecordVectorCodec.lean",
         "tests/compact/framed-record-vector-codec.mjs",
         "runtime/tests/framed_record_vector_codec.rs",
+        "runtime/tests/FramedRecordVectorControl.lean",
+        "runtime/tests/framed_record_vector_control_smoke.c",
+        "docs/development/framed-record-vector-c-control-receipt.md",
         "tests/P256WireRoles.lean",
         "tests/compact/P256WireRoles.compact",
         "tests/compact/p256-wire-roles.mjs",
         "runtime/tests/p256_wire_roles.rs",
-        "docs/development/p256-wire-roles-receipt.json"
+        "docs/development/p256-wire-roles-receipt.json",
+        "tests/EnumOrdinalBoundary.lean",
+        "tests/EnumOrdinalBoundaryInvalid.lean",
+        "tests/compact/enum-ordinal-boundary.mjs",
+        "runtime/tests/enum_ordinal_boundary.rs",
+        "tests/enum-ordinal-boundary-evidence.json"
+      ],
+      "conformanceContexts": ["enum-ordinal-boundary"],
+      "conformanceCases": [
+        {
+          "id": "DESERIALIZE-FIELDLESS-ENUM-ORDINAL-BYTE-BOUNDARY",
+          "context": "enum-ordinal-boundary",
+          "scope": "Two-byte fieldless enum decoding on both sides of ordinal 256",
+          "input": "Decode [255,0], [0,1], [255,255], and [1,1] as a 257-member enum",
+          "expected": "Accept adjacent ordinals 255 and 256; reject the two out-of-range frames and any altered accepted native output",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/EnumOrdinalBoundary.lean", "tests/compact/enum-ordinal-boundary.mjs", "tests/enum-ordinal-boundary-evidence.json"],
+            "ZK": ["runtime/tests/enum_ordinal_boundary.rs", "tests/enum-ordinal-boundary-evidence.json"],
+            "ABI": ["runtime/tests/enum_ordinal_boundary.rs", "tests/enum-ordinal-boundary-evidence.json"]
+          },
+          "result": "Compact and native decode [255,0] to 255 and [0,1] to 256. Both reject [255,255] and [1,1]. The original selected relation rejects an altered accepted ordinal."
+        }
       ],
       "equivalence": "unverified"
     }

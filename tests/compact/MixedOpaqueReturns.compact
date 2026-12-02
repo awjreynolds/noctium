@@ -1,0 +1,10 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+// The runner hashes the same input as NativeOpaqueReturns and supplies the
+// digest here. This circuit isolates the returned value ABI from the hash.
+export circuit compute(digest: Bytes<32>, scalar: JubjubScalar):
+    [Bytes<32>, JubjubScalar, JubjubPoint, Field] {
+  return [disclose(digest), disclose(scalar),
+    disclose(ecMulGenerator(scalar)), 7 as Field];
+}

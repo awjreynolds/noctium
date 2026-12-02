@@ -150,6 +150,42 @@ try {
     },
   }));
 
+  const unbookableFinalized = { ...boundaryFinalized, value: boundaryFinalized.value + 1n };
+  const unbookableSeeded = await contract.circuits.seed(
+    contextFor(currentContractState.data, 'seed'), unbookableFinalized,
+  );
+  const unbookableState = unbookableSeeded.context.callContext.currentQueryContext.state;
+  const rejectedContext = contextFor(unbookableState, 'mergeEarlier');
+  await assert.rejects(
+    contract.circuits.mergeEarlier(rejectedContext, color, incoming),
+    (error) => {
+      assert.match(error.message, /expected UnsignedInteger\[<=18446744073709551615\]/);
+      assert.match(error.stack, /createZswapOutput/);
+      return true;
+    },
+  );
+  assert.deepEqual([...ledger(unbookableState).coins], [
+    [color, { ...unbookableFinalized, mt_index: 0n }],
+  ]);
+  assert.deepEqual([...ledger(rejectedContext.callContext.currentQueryContext.state).coins], [
+    [color, { ...unbookableFinalized, mt_index: 0n }],
+  ]);
+  const rejectedZswap = rejectedContext.callContext.currentZswapLocalState;
+  assert.deepEqual(rejectedZswap.inputs, []);
+  assert.deepEqual(rejectedZswap.outputs, []);
+  assert.deepEqual(rejectedContext.callContext.currentQueryContext.effects.claimedShieldedReceives, []);
+  assert.deepEqual(rejectedContext.callContext.currentQueryContext.effects.claimedNullifiers, []);
+  assert.deepEqual(rejectedContext.callContext.currentQueryContext.effects.claimedShieldedSpends, []);
+  console.log(JSON.stringify({
+    unbookableOutput: {
+      finalizedValue: unbookableFinalized.value.toString(),
+      incomingValue: incoming.value.toString(),
+      retainedValue: [...ledger(unbookableState).coins][0][1].value.toString(),
+      stagedInputs: rejectedZswap.inputs.length,
+      stagedOutputs: rejectedZswap.outputs.length,
+    },
+  }));
+
   console.log(JSON.stringify({
     fixture: 'merge-coin-immediate',
     returned: {

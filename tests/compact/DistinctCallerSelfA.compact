@@ -1,0 +1,10 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+contract ContextTarget {
+  circuit inspect(): [Bytes<32>, Bytes<32>];
+}
+
+export circuit run(target: ContextTarget): [Bytes<32>, Bytes<32>] {
+  return disclose(target).inspect();
+}

@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "issue": 1874,
+  "qualification": "Narrow unsigned tuple element bounds and fixed-byte packing in selected Ledger 9 native relation",
+  "compilerRevision": "cd7d7500b50084c1758fe001b8e6f9807bb0290b",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "lean": "cdc4c5ef465751e43a5bfcf3ce8cb7382b045933b378aaea547a8b24d7b7e199",
+    "compact": "f09f8db364a16fb331f456e244f088b6dd48b17af9b345a373f0b1bc4688bd6e",
+    "profile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "compactRunner": "ef22df8ed130a3df397461fe1214043d20d488fc53857590de03628e8879da34",
+    "compactOracle": "8c63d2841148912c5e08be597e49158caff49d813166c67496be08cd7f49eb99",
+    "nativeTest": "af66c2746ce83b7ca827788754c8e8cc58c9ea8369c9159bb2952aafa0cf59cb"
+  },
+  "compactGeneratedSha256": {
+    "contractInfo": "db7e57d2612a40f91dcca99fb3038585610a38f533fe7253879d2fb6d15b487e",
+    "callableDeclaration": "a686662d8fb85a63e593b98809e89d1548e38a7d1ff1152df772081312e475a1"
+  },
+  "artifactSha256": {
+    "metadata": "35de6d6f82967deeb9d88dc041bda2c72624c8dbec58dcba2920cd08bd5c28b7",
+    "plan": "791e63066ca81c68a0a0029bbaed64f4f13217a1ef16bdd9c4c103e598e28c5b",
+    "circuit": "e636b3638aad19bc81f714bcd91e74e0035aa4464da953ea2550e1803dc38127",
+    "witnessControl": "acea56da29ddabb70b58cc087407c20b31625c6bb6282acb61d17974035c7fc5",
+    "witness": "6370ef81f1c8564d2e3920c94cc7f752c066378274000787ad59a935c779ee4d"
+  },
+  "result": {
+    "input": [
+      "7",
+      "15",
+      "1"
+    ],
+    "inputMaxima": [
+      "7",
+      "15",
+      "1"
+    ],
+    "packedHex": "070f01",
+    "middle16": "rejected by typed input before output",
+    "changedOutput": "native relation rejects 070f02 against original 070f01"
+  },
+  "commandEnvironment": {
+    "MAIN_CHECKOUT": "Parent of the absolute Git common directory",
+    "COMPACTC_0361": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "COMPACT_RUNTIME_0210": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
+    "RUST_BIN": "$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+    "CARGO_HOME": "$MAIN_CHECKOUT/build/toolchains/cargo",
+    "CARGO_TARGET_DIR": "$MAIN_CHECKOUT/runtime/target"
+  },
+  "checks": [
+    "# Run these checks in order from the repository root in one Bash session.",
+    "set -euo pipefail",
+    "MAIN_CHECKOUT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
+    "COMPACTC_0361=$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "COMPACT_RUNTIME_0210=$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
+    "RUST_BIN=$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+    "export PATH=$RUST_BIN:$PATH CARGO_HOME=$MAIN_CHECKOUT/build/toolchains/cargo CARGO_TARGET_DIR=$MAIN_CHECKOUT/runtime/target",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1874-narrow-byte-packing.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/NarrowBytePacking.lean",
+    "node tests/compact/narrow-byte-packing.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" | diff -u tests/narrow-byte-packing-evidence.json -",
+    "lake env lean --run NoctiumMain.lean compile tests/NarrowBytePacking.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "NOCTIUM_NARROW_BYTE_PACKING_DIR=\"$scratch/native\" cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test narrow_byte_packing -- --ignored --exact narrow_tuple_packing_matches_compact_and_binds_output",
+    "python3 scripts/check-compact-capability-register.py",
+    "python3 scripts/check-branding.py"
+  ]
+}

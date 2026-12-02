@@ -1433,6 +1433,164 @@ fn readable_ethereum_address_matches_compact_and_binds_a_native_proof() -> anyho
 #[cfg(feature = "zkir-321")]
 #[test]
 #[ignore = "requires fresh PrivateStateMixed Lean artifacts"]
+fn conditional_private_record_stage_uses_latest_pending_value() -> anyhow::Result<()> {
+    use coin_structure::contract::ContractAddress;
+    use ledger::structure::INITIAL_PARAMETERS;
+    use noctium_runtime::{Plan, check, create_state, prepare, zkir::IrSource};
+    use std::{fs, path::PathBuf};
+
+    let root = PathBuf::from(std::env::var("NOCTIUM_MIXED_PRIVATE_STATE_ARTIFACTS")?);
+    let stem = "PrivateStateMixed.Meter.advanceConditional";
+    let control: Json = serde_json::from_slice(&fs::read(
+        root.join(format!("{stem}.witness.control.json")),
+    )?)?;
+    let plan: Plan = serde_json::from_slice(&fs::read(root.join(format!("{stem}.impact.json")))?)?;
+    let circuit = IrSource::load(fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let receipt_key = "noctium/PrivateStateMixed.Wallet/receipt";
+    let receipt = |amount: &str, okay: bool| {
+        json!({"kind":"struct", "id":"MeterReceipt", "fields":[
+            {"name":"amount", "value":{"kind":"uint", "maximum":"255", "value":amount}},
+            {"name":"okay", "value":{"kind":"bool", "value":okay}}
+        ]})
+    };
+    let seed = receipt("2", true);
+    let first = receipt("3", false);
+    let second = receipt("7", true);
+    let relation = binding(&control)["nativeRelation"].clone();
+    let new_session = |stage_again: bool, attempt: &str| {
+        let mut context = source_context(&signatures(&control), attempt);
+        context
+            .capabilities
+            .iter_mut()
+            .find(|capability| capability.id == "commit")
+            .unwrap()
+            .key_prefix = "noctium/PrivateStateMixed.Wallet/".into();
+        let pin = hex::encode(Sha256::digest(
+            control["binding"].as_str().unwrap().as_bytes(),
+        ));
+        Session::from_json_with_invocation_target(
+            control.clone(),
+            BTreeMap::from([
+                ("expected".into(), json!("2")),
+                ("stageAgain".into(), json!(stage_again)),
+            ]),
+            context,
+            Some(&pin),
+            Some(InvocationTarget {
+                contract_address: "a".repeat(64),
+                entrypoint: "advanceConditional".into(),
+            }),
+        )
+        .unwrap()
+    };
+
+    for (stage_again, expected_final, expected_stages) in
+        [(false, first.clone(), 1), (true, second.clone(), 2)]
+    {
+        let attempt = if stage_again { "7" } else { "3" }.repeat(64);
+        let mut session = new_session(stage_again, &attempt);
+        for (ordinal, expected) in [seed.clone(), first.clone(), expected_final.clone()]
+            .into_iter()
+            .enumerate()
+        {
+            let pending = session.advance()?;
+            let request = &pending["request"];
+            assert_eq!(
+                pending["status"], "need_host",
+                "ordinal {ordinal}, stage_again {stage_again}, pending: {pending}"
+            );
+            assert_eq!(request["operation"], host::READ);
+            assert_eq!(session.private_request()?["arguments"]["key"], receipt_key);
+            if ordinal > 0 {
+                assert_eq!(
+                    session.private_request()?["invocationWrites"][receipt_key]["value"],
+                    expected
+                );
+            }
+            if ordinal == 2 && stage_again {
+                assert!(
+                    session
+                        .resume_typed(reply(request, &attempt, "value", Some(first.clone())))
+                        .is_err()
+                );
+                assert_eq!(session.advance()?, pending);
+            }
+            session.resume_typed(reply(request, &attempt, "value", Some(expected)))?;
+        }
+        let completed = session.advance()?;
+        assert_eq!(completed["status"], "completed");
+        let completion = session.private_completion(&relation)?;
+        let writes = completion["hostWrites"].as_object().unwrap();
+        assert_eq!(writes.len(), 1);
+        assert_eq!(writes[receipt_key]["value"], expected_final);
+        assert_eq!(
+            session.private_trace()["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|event| **event == "stage")
+                .count(),
+            expected_stages
+        );
+        let state = create_state(&plan, &BTreeMap::from([("count".into(), json!("0"))]))?;
+        let execution = prepare(
+            &plan,
+            &serde_json::from_value(completion["inputs"].clone())?,
+            &state,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )?;
+        check(&execution, &circuit)?;
+        assert_eq!(execution.returns_json()["firstReadAmount"], "3");
+        assert_eq!(execution.returns_json()["firstReadOkay"], false);
+        assert_eq!(
+            execution.returns_json()["finalReadAmount"],
+            if stage_again { "7" } else { "3" }
+        );
+        assert_eq!(execution.returns_json()["finalReadOkay"], stage_again);
+    }
+
+    let host_store = BTreeMap::from([(receipt_key, seed.clone())]);
+    let host_read = |session: &mut Session| -> anyhow::Result<(Json, Json)> {
+        let pending = session.advance()?;
+        assert_eq!(pending["status"], "need_host");
+        assert_eq!(pending["request"]["operation"], host::READ);
+        let private = session.private_request()?;
+        let key = private["arguments"]["key"].as_str().unwrap();
+        assert_eq!(key, receipt_key);
+        let value = private["invocationWrites"]
+            .get(key)
+            .map(|write| &write["value"])
+            .unwrap_or(&host_store[key]);
+        Ok((pending, value.clone()))
+    };
+
+    let attempt = "c".repeat(64);
+    let mut cancelled = new_session(true, &attempt);
+    for expected in [&seed, &first] {
+        let (pending, value) = host_read(&mut cancelled)?;
+        assert_eq!(&value, expected);
+        cancelled.resume_typed(reply(&pending["request"], &attempt, "value", Some(value)))?;
+    }
+    let (_, staged) = host_read(&mut cancelled)?;
+    assert_eq!(staged, second);
+    assert_eq!(cancelled.cancel()?["status"], "cancelled");
+    assert!(cancelled.private_request().is_err());
+    assert!(cancelled.private_completion(&relation).is_err());
+
+    let attempt = "d".repeat(64);
+    let mut restarted = new_session(false, &attempt);
+    let (pending, value) = host_read(&mut restarted)?;
+    assert_eq!(value, seed);
+    restarted.resume_typed(reply(&pending["request"], &attempt, "value", Some(value)))?;
+    let (_, restarted_stage) = host_read(&mut restarted)?;
+    assert_eq!(restarted_stage, first);
+    Ok(())
+}
+
+#[cfg(feature = "zkir-321")]
+#[test]
+#[ignore = "requires fresh PrivateStateMixed Lean artifacts"]
 fn typed_private_cells_bind_distinct_read_types() {
     use coin_structure::contract::ContractAddress;
     use ledger::structure::INITIAL_PARAMETERS;

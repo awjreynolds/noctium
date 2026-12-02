@@ -1,0 +1,8 @@
+pragma language_version >= 0.28;
+import CompactStandardLibrary;
+
+export type Point = JubjubPoint;
+
+export pure circuit addPoints(left: Point, right: Point): Point {
+  return ecAdd(left, right);
+}

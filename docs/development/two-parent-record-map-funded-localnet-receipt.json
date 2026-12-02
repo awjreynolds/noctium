@@ -1,0 +1,210 @@
+{
+  "issue": 1852,
+  "capability": "C-ADT-MAP-INSERTDEFAULT",
+  "scope": "owned funded Noctium local development chain, two-parent Bool/UInt16 record-key Map",
+  "compilerRevision": "b9b48ec11d69abd4fbe25d92df37cafd968a92d0",
+  "sourceSha256": "b712e16aad66a3cf452f978d174fc599d05681f27bf0345716451cdf8d4d58d5",
+  "pairedCompactSourceSha256": "6936a736316857c56278220bb84f7db16222411a0c0150ead404c6d15294b6c7",
+  "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+  "ledgerParametersSha256": "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679",
+  "abiSha256": "9adb028a54398dd7bccc35fae814616829d940ff58c29690bb74e400c2c8787d",
+  "toolchain": {
+    "Lean": "4.35.0",
+    "Rust": "1.100.0",
+    "Ledger": "9.1.0.1",
+    "ZKIR": "3.2.1",
+    "nativeZkirRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+    "nativeZkirBinarySha256": "79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc"
+  },
+  "bundleManifestSha256": {
+    "setup": "f1141faf19b0189746efe7cb6c013bcd6dab815b2efddb3044663fb06eca37ee",
+    "defaultMemo": "869c075d2e13f24159fc3381964c298f85a2341375440efb8c979d22881a4992",
+    "upsert": "e3451c7dfa437772300982efced3654a5eb465670c059f41eec5f2825a6db1a2",
+    "inspect": "e1f9adaa08073228ba4584eb4836aed2d20239ea71426dac42b4c1389a33be8e"
+  },
+  "artifactSha256": {
+    "setup": {
+      "plan": "ae5c18f99198e7e754bef8bddf9adaddc5b83fe49b23598d651c475c51ec7407",
+      "relation": "f32f3ea8a7c55ce3f50b643b61fd2dd9c7d9e3d600f987de2f9c69b8db143603"
+    },
+    "defaultMemo": {
+      "plan": "d3776c519150a778d164a82409a7f63a829ccdbde9a34e688e8b5d95e931530c",
+      "relation": "2a9b37b4db3986f0a42a80a307d642ef09eca198a6de1c899e95920e5f33f310"
+    },
+    "upsert": {
+      "plan": "f78d391e7e9bf5f81b1e07ed6583c7b290a1c12b793186e4460d6f41ef70b53a",
+      "relation": "ff24c3af182bd841ed660a831ccc395a2f206c5b0a5c4a176d18111681cd5594"
+    },
+    "inspect": {
+      "plan": "8c3de21a0993babc69bdb1e9ef0cbe91be688cc9729c73b5a197d2a2b80a4723",
+      "relation": "1a308416e51151db2900a747f2484a386c9791fc97d41893f69761164be1768b"
+    }
+  },
+  "k": {
+    "setup": 8,
+    "defaultMemo": 9,
+    "upsert": 9,
+    "inspect": 9
+  },
+  "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "contractAddress": "0e679610c1e71fcb55b2f054884b791c6fed78c8ed9a366ac778d6cc95a5d4ca",
+  "deployment": {
+    "finalizedHeight": 64751,
+    "finalizedHash": "dcbf776f1806c7e0047e77c6a0f91e40a136f8a05e67ae8b1b868b3822880f07",
+    "transactionId": "7ab9fa4d347c5e1e54b475b399de9a28cce06aefc0dd695c93d24bd0dd8fffe3",
+    "stateSha256": "8016d5f3cf154aaa7bf19a620f29400906de7450c70ee053600ead84a725b6a9",
+    "stateBytes": 5673
+  },
+  "calls": [
+    {
+      "entrypoint": "setup",
+      "path": "owner 1/group 10",
+      "finalizedHeight": 64754,
+      "finalizedHash": "eac13dc051a6fbf136d095801ed06483d193b101697bcbc5f19119a078480e6f",
+      "transactionId": "4ca735d5844fe189de00a440dd7e7f63caaf2ec4db5165531442d600688172c6",
+      "stateSha256": "289322a857959be74c5ac8971ca9c89746c9fc29839757131ca4796a5bbaf674",
+      "stateBytes": 6045
+    },
+    {
+      "entrypoint": "setup",
+      "path": "owner 1/group 11",
+      "finalizedHeight": 64757,
+      "finalizedHash": "dbc7dd905c558366fe8e130168254de724fe82fea29340f99c059829ca6f15dd",
+      "transactionId": "7bf6694e29dce819986b6eab4ab80ff263c58140436a8e98e857b4531d5d6f36",
+      "stateSha256": "df8ace69af783e60d4de04fdbea0961b919cb5175f54e147efcb1ce041f55ac4",
+      "stateBytes": 6315
+    },
+    {
+      "entrypoint": "setup",
+      "path": "owner 2/group 10",
+      "finalizedHeight": 64760,
+      "finalizedHash": "5e655c232c2887c148cfd2c84cb8eb0709a4ec23cea09dd7da8a838393c65ef8",
+      "transactionId": "374e3908d7c5ca08664742acc337521151629c838f9b6058d7deb1298de42a8e",
+      "stateSha256": "44cac6276d59141768ba581e79dee9661b09680418410459929c7aa9c32375c2",
+      "stateBytes": 6728
+    },
+    {
+      "entrypoint": "upsert",
+      "path": "owner 1/group 11",
+      "finalizedHeight": 64763,
+      "finalizedHash": "762f6cd5fa424045bf25f7726eb0a6d2f6929130d8b6746e0c3310e41515060f",
+      "transactionId": "d9a9328190660764050222e5171cecce4fd41769ecfecf167dc34241ba1bc4a1",
+      "stateSha256": "769a32254d9e49550c46bf579c1f66dd2c16b5ff66e1250276c86054b29ae969",
+      "stateBytes": 6877
+    },
+    {
+      "entrypoint": "upsert",
+      "path": "owner 2/group 10",
+      "finalizedHeight": 64766,
+      "finalizedHash": "981790d584a51677600946e52b5534a935cbe161b524d9b0b78500775abad66b",
+      "transactionId": "7388662653ddd6b50603988f76b60f99fe1e6785ce9e29965f9cefa1a1b62728",
+      "stateSha256": "5b9e9f504d625640372effe8faf6c0f04a6d0df8bbd810e314de31565117d0e4",
+      "stateBytes": 7028
+    },
+    {
+      "entrypoint": "defaultMemo",
+      "path": "owner 1/group 10 inactive",
+      "finalizedHeight": 64769,
+      "finalizedHash": "f02e82e34a1f0cd4c81dd72f2000b7a422812716d2440abaed9cc8bd4a90c50d",
+      "transactionId": "1f1695b24fbf8e2c5da732c35f38e71a808103805e37167b21f19998919e736b",
+      "stateSha256": "5b9e9f504d625640372effe8faf6c0f04a6d0df8bbd810e314de31565117d0e4",
+      "stateBytes": 7028
+    },
+    {
+      "entrypoint": "upsert",
+      "path": "owner 1/group 10 inactive",
+      "finalizedHeight": 64772,
+      "finalizedHash": "3f82e3eb11d6931cb929160b5025c9403d6f6511daaf2c5df858fcf710bf6e13",
+      "transactionId": "9539b90d063060b16868a90315a632a8a612aec877da06964e584e0bca81c82e",
+      "stateSha256": "5b9e9f504d625640372effe8faf6c0f04a6d0df8bbd810e314de31565117d0e4",
+      "stateBytes": 7028
+    },
+    {
+      "entrypoint": "defaultMemo",
+      "path": "owner 1/group 10 default",
+      "finalizedHeight": 64775,
+      "finalizedHash": "7f4ce54866f058f2296268a44215b43ef83ea0a5412dd56360e08ffc8f234d52",
+      "transactionId": "5133ec582084ad44904356bc0bc8df44b40e72734b914bca7fbca23d36a1c0ab",
+      "stateSha256": "59f4e76522e49f5114cb7644648d7f574284c6fc61bf37dc42e1289ea7b70130",
+      "stateBytes": 7168
+    },
+    {
+      "entrypoint": "upsert",
+      "path": "owner 1/group 10 overwrite",
+      "finalizedHeight": 64778,
+      "finalizedHash": "778c84a5f8d064cfacbd8065c7eb80e3f3cc19a6b6e6949c5d5f68b466576ada",
+      "transactionId": "726d11218ca9fb100e377dbd78cc3b515093b50d76fdd969cf6a3e9777c68974",
+      "stateSha256": "652a8de462941e8d10e6c95c17bca1f857f76475368f9e17dc987e2275f81c3f",
+      "stateBytes": 7170
+    }
+  ],
+  "assertions": {
+    "selectedKey": {
+      "active": true,
+      "amount": 513
+    },
+    "defaultFinal": {
+      "accepted": false,
+      "code": 0
+    },
+    "overwriteFinal": {
+      "accepted": true,
+      "code": 41
+    },
+    "siblingOwner1Group11": {
+      "accepted": true,
+      "code": 22
+    },
+    "siblingOwner2Group10": {
+      "accepted": true,
+      "code": 99
+    },
+    "inactiveCallsPreservedExactStateBytes": true,
+    "missingOwner3AndGroup12RejectedBeforeSigning": true,
+    "alteredTypedInspectResultRejectedBeforeSigning": true,
+    "allFinalizedStatesMatchedCheckedNativeExecution": true,
+    "finalityHashesRecheckedAgainstNode": true
+  },
+  "testResult": "1 passed, 0 failed, 228.98s",
+  "proofParameterSha256": {
+    "k8": "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
+    "k9": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
+  },
+  "commands": [
+    "LAKE_CACHE_DIR=\"$NOCTIUM_REPO_ROOT\"/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "LAKE_CACHE_DIR=\"$NOCTIUM_REPO_ROOT\"/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake env lean --run NoctiumMain.lean compile tests/TwoParentRecordMap.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$NOCTIUM_REPO_ROOT\"/build/experiments/1852-funded-two-parent-record-defaults/compiled",
+    "for entry in setup defaultMemo upsert inspect; do MIDNIGHT_PP=\"$NOCTIUM_REPO_ROOT\"/build/verified-params/ledger-9-zkir-321 \"$NOCTIUM_REPO_ROOT\"/build/experiments/1608-zkir/bin/zkir compile \"$NOCTIUM_REPO_ROOT\"/build/experiments/1852-funded-two-parent-record-defaults/compiled/TwoParentRecordMap.$entry.zkir \"$NOCTIUM_REPO_ROOT\"/build/experiments/1852-funded-two-parent-record-defaults/keys/$entry.prover \"$NOCTIUM_REPO_ROOT\"/build/experiments/1852-funded-two-parent-record-defaults/keys/$entry.verifier || exit; done",
+    "\"$NOCTIUM_REPO_ROOT\"/runtime/target/debug/noctium-bundle assemble \"$NOCTIUM_REPO_ROOT\"/build/experiments/1852-funded-two-parent-record-defaults/setup-recipe.json \"$NOCTIUM_REPO_ROOT\"/build/experiments/1852-funded-two-parent-record-defaults/bundles/setup",
+    "for entry in defaultMemo upsert inspect; do \"$NOCTIUM_REPO_ROOT\"/runtime/target/debug/noctium-bundle assemble \"$NOCTIUM_REPO_ROOT\"/build/experiments/1852-funded-two-parent-record-defaults/$entry-recipe.json \"$NOCTIUM_REPO_ROOT\"/build/experiments/1852-funded-two-parent-record-defaults/bundles/$entry || exit; done",
+    "for entry in setup defaultMemo upsert inspect; do \"$NOCTIUM_REPO_ROOT\"/runtime/target/debug/noctium-bundle verify \"$NOCTIUM_REPO_ROOT\"/build/experiments/1852-funded-two-parent-record-defaults/bundles/$entry || exit; done",
+    "PATH=\"$NOCTIUM_REPO_ROOT\"/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH CARGO_HOME=\"$NOCTIUM_REPO_ROOT\"/build/toolchains/cargo CARGO_TARGET_DIR=\"$NOCTIUM_REPO_ROOT\"/runtime/target NOCTIUM_TWO_PARENT_RECORD_FUNDED_NODE=\"$NOCTIUM_DEV_NODE\" NOCTIUM_TWO_PARENT_RECORD_FUNDED_BUNDLES=\"$NOCTIUM_REPO_ROOT\"/build/experiments/1852-funded-two-parent-record-defaults/bundles NOCTIUM_TWO_PARENT_RECORD_FUNDED_MANIFESTS='{\"setup\":\"f1141faf19b0189746efe7cb6c013bcd6dab815b2efddb3044663fb06eca37ee\",\"defaultMemo\":\"869c075d2e13f24159fc3381964c298f85a2341375440efb8c979d22881a4992\",\"upsert\":\"e3451c7dfa437772300982efced3654a5eb465670c059f41eec5f2825a6db1a2\",\"inspect\":\"e1f9adaa08073228ba4584eb4836aed2d20239ea71426dac42b4c1389a33be8e\"}' NOCTIUM_TWO_PARENT_RECORD_FUNDED_PARAMETER_CACHE=\"$NOCTIUM_REPO_ROOT\"/build/verified-params/ledger-9-zkir-321 cargo test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321,localnet --lib localnet::tests::two_parent_record_map_funded::two_parent_record_defaults_finalize_without_changing_siblings -- --ignored --exact --nocapture"
+  ],
+  "pairedCompactControl": {
+    "compiler": "0.36.1",
+    "compilerRevision": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+    "runtime": "0.21.0",
+    "runner": "tests/compact/two-parent-record-map.mjs",
+    "observedDefault": {
+      "accepted": false,
+      "code": 0
+    },
+    "observedOverwrite": {
+      "accepted": true,
+      "code": 41
+    },
+    "observedSiblings": [
+      [
+        1,
+        11,
+        true,
+        22
+      ],
+      [
+        2,
+        10,
+        true,
+        99
+      ]
+    ]
+  }
+}

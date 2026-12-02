@@ -1,0 +1,71 @@
+{
+  "issue": 1896,
+  "sourceBaseCommit": "15098d9a5e7a78226bda872143c8189483d22d81",
+  "compactCompiler": {
+    "version": "0.36.1 (7fa3a117c 2026-11-11)",
+    "sha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537"
+  },
+  "compactRuntime": {
+    "package": "@midnight-ntwrk/compact-runtime",
+    "version": "0.21.0",
+    "packageJsonSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c"
+  },
+  "lean": "4.35.0",
+  "rust": "1.100.0",
+  "targetProfile": "midnight-ledger-9-zkir-3.2.1",
+  "targetProfileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+  "sourceSha256": {
+    "tests/HistoricMerkleCapacity32.lean": "4bb53e58a23e2434ffd85e28cf36e879149e5264ad45a9504964d6897cdf1c86",
+    "tests/compact/HistoricMerkleCapacity32.compact": "d4c925239855db121a5b77b552a1d30331cae015d8b771b747b6dde0ea3f4561"
+  },
+  "inputs": {
+    "firstIndex": "4294967295",
+    "firstHash": "32 bytes, each 7",
+    "replacementIndex": "4294967295",
+    "replacementHash": "32 bytes, each 9",
+    "rejectedIndex": "4294967296"
+  },
+  "compact": {
+    "initial": {
+      "root": "0",
+      "firstFree": "0",
+      "history": ["0"],
+      "stateSha256": "9cfa79c41f4d387206611e6ccd0dc87040bbedc18327d48a2e5a56f118a31734"
+    },
+    "first": {
+      "root": "19077718745605806572905452015122295515188945295115612528740143227908455995381",
+      "firstFree": "4294967296",
+      "full": true,
+      "history": ["0", "19077718745605806572905452015122295515188945295115612528740143227908455995381"],
+      "stateSha256": "438e9cbf128f60ec76e0ce2539d4becc8afc3e74926f88cbce0bf3a4150de880"
+    },
+    "replacement": {
+      "root": "22174383597535431107094911161420349685232379322192533895252496450637060229853",
+      "firstFree": "4294967296",
+      "full": true,
+      "history": ["0", "19077718745605806572905452015122295515188945295115612528740143227908455995381", "22174383597535431107094911161420349685232379322192533895252496450637060229853"],
+      "stateSha256": "95b5da90f6d308dc9180f8268b0c5fee0a42134665d808373db485f3665eaca9"
+    },
+    "outOfRangeRejectedWithoutStateChange": true
+  },
+  "native": {
+    "emittedNativeEntrypoints": 3,
+    "focusedTest": "sparse_last_index_replacement_retains_history_and_rejects_capacity_index",
+    "focusedTestResult": "1 passed; 0 failed",
+    "emptyTaggedStateSha256": "7ff7be6522afecde650779eb48090ab65909feab5e32556f428e4d18b43126d2",
+    "replacementTaggedStateSha256": "0c31c4d37201906e8f17c0566b6e694878058f10f239432d6e90f30f96b61596",
+    "rejectedForgedRootQuery": true,
+    "rejectedForgedHistoryMembership": true,
+    "rejectedFlippedPublicResult": true,
+    "outOfRangeRejectedWithoutStateChange": true
+  },
+  "nativeArtifactSha256": {
+    "NativeHistoricMerkleCapacity32.writeHashIndex.impact.json": "ef053284a213daef1974110717f8fe18a584b330e607319489dfa1ed5ac81c6f",
+    "NativeHistoricMerkleCapacity32.writeHashIndex.zkir": "e248704100359800d485db4ac13c858ce0a544b17ae5616074c04e7438694a2a",
+    "NativeHistoricMerkleCapacity32.fullStatus.impact.json": "d286792b67782d4f2a1806307952552ad217707c9126ca2ad490e884057ad19e",
+    "NativeHistoricMerkleCapacity32.fullStatus.zkir": "208e671bede68f1df6f1e1dda093f94b3dfb242d69c6a94f92f66b35e685b8c8",
+    "NativeHistoricMerkleCapacity32.checkDigest.impact.json": "ed9b327c4521c3e64c951b35e66c43cdab4fd621763578bf1a5c2619461d8962",
+    "NativeHistoricMerkleCapacity32.checkDigest.zkir": "0261c58505793a15ba80905bb9cdc60b8fb392f5707b0bb0501389932bf2d21d",
+    "noctium.json": "fd20a92fa74099b8b77e453951a24cd6a798ae97254db45a2f317e45d7457c96"
+  }
+}

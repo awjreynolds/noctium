@@ -1723,7 +1723,7 @@ fn byte_constructor_metadata_binds_inspect_bundle() {
 #[test]
 #[ignore = "requires fresh NamedCompositeConstructor.inspect artifacts in NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR"]
 fn named_constructor_projections_bind_inspect_bundle() {
-    use noctium_runtime::{Plan, check, construct_state, prepare, zkir::IrSource};
+    use noctium_runtime::{check, construct_state, prepare, zkir::IrSource, Plan};
     use std::collections::BTreeMap;
 
     let directory = PathBuf::from(
@@ -2243,4 +2243,166 @@ fn nested_either_interface_matches_authenticated_bundle() {
     .unwrap();
     assert_eq!(session.advance().unwrap()["status"], "completed");
     println!("CompositeEitherInput.echoNested manifest SHA-256: {pin}");
+}
+
+#[cfg(feature = "zkir-321")]
+#[test]
+#[ignore = "requires fresh ReadableUnitBindings artifacts and Compact contract-info"]
+fn unit_maybe_export_metadata_authenticates_distinct_tag_sources() {
+    let directory = PathBuf::from(std::env::var("NOCTIUM_UNIT_BINDINGS_DIR").unwrap());
+    let compact_info = PathBuf::from(std::env::var("NOCTIUM_UNIT_MAYBE_COMPACT_INFO").unwrap());
+    let compact: Value = serde_json::from_slice(&fs::read(compact_info).unwrap()).unwrap();
+    assert_eq!(compact["compiler-version"], "0.36.1");
+    assert_eq!(
+        compact["compiler-commit"],
+        "7fa3a117c5e7efe9d2c51da04263e5f0b3509144"
+    );
+    assert_eq!(compact["runtime-version"], "0.21.0");
+    let export = compact["circuits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["name"] == "update")
+        .unwrap();
+    let result = &export["result-type"];
+    assert_eq!(result["type-name"], "Tuple");
+    let logical = result["types"].as_array().unwrap();
+    assert_eq!(logical.len(), 3);
+    assert_eq!(logical[0]["type-name"], "Field");
+    for maybe in &logical[1..] {
+        assert_eq!(maybe["type-name"], "Struct");
+        assert_eq!(maybe["name"], "Maybe");
+        assert_eq!(maybe["elements"][0]["name"], "is_some");
+        assert_eq!(maybe["elements"][0]["type"]["type-name"], "Boolean");
+        assert_eq!(maybe["elements"][1]["name"], "value");
+        assert_eq!(
+            maybe["elements"][1]["type"],
+            json!({"type-name":"Tuple", "types":[]})
+        );
+    }
+
+    let metadata_bytes = fs::read(directory.join("noctium.json")).unwrap();
+    let metadata: Value = serde_json::from_slice(&metadata_bytes).unwrap();
+    let entry = metadata["contracts"][0]["entrypoints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["name"] == "update")
+        .unwrap();
+    let views = entry["returnViews"].as_array().unwrap();
+    assert_eq!(views.len(), 2);
+    let returns = entry["returns"].as_array().unwrap();
+    assert_eq!(returns.len(), 3);
+    assert_eq!(returns[0]["expression"]["name"], "result.result");
+    let tag_sources = ["result.presentUnit.is_some", "result.absentUnit.is_some"];
+    for (index, name) in ["presentUnit", "absentUnit"].into_iter().enumerate() {
+        let view = views.iter().find(|view| view["name"] == name).unwrap();
+        assert_eq!(view["schema"]["counts"]["leaves"], 1);
+        assert_eq!(
+            view["schema"]["layout"]["fields"][0]["layout"]["leaf"]["kind"],
+            "bool"
+        );
+        assert_eq!(
+            view["schema"]["layout"]["fields"][1]["layout"]["kind"],
+            "unit"
+        );
+        assert_eq!(view["fields"][0], returns[index + 1]["name"]);
+        assert_eq!(returns[index + 1]["expression"]["name"], tag_sources[index]);
+    }
+    assert_ne!(views[0]["fields"][0], views[1]["fields"][0]);
+
+    let plan: Value = serde_json::from_slice(
+        &fs::read(directory.join("ReadableUnitBindings.update.impact.json")).unwrap(),
+    )
+    .unwrap();
+    let physical = plan["circuit"]["outputs"].as_array().unwrap();
+    assert_eq!(physical.len(), 3, "Unit payloads have no physical leaves");
+    assert_eq!(
+        physical
+            .iter()
+            .map(|output| output["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["result.result", tag_sources[0], tag_sources[1]]
+    );
+    assert!(physical.iter().all(|output| output["type"] == "Native"));
+    let binding: Value = serde_json::from_slice(
+        &fs::read(directory.join("ReadableUnitBindings.update.witness.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(binding["circuitOutputs"].as_array().unwrap().len(), 3);
+
+    let fixture = Fixture::new();
+    fs::write(
+        fixture.path("Contract.lean"),
+        include_bytes!("../../tests/ReadableUnitBindings.lean"),
+    )
+    .unwrap();
+    fs::write(
+        fixture.path("target.json"),
+        include_bytes!("../../profiles/midnight-ledger-9-zkir-3.2.1-target.json"),
+    )
+    .unwrap();
+    fs::write(fixture.path("noctium.json"), &metadata_bytes).unwrap();
+    let recipe = || {
+        let mut recipe = fixture.recipe();
+        recipe.files.retain_mut(|selection| match selection.role {
+            Role::Source => {
+                selection.name = "tests/ReadableUnitBindings.lean".into();
+                true
+            }
+            Role::Circuit | Role::Plan => false,
+            _ => true,
+        });
+        for (role, name) in [
+            (Role::Circuit, "ReadableUnitBindings.update.zkir"),
+            (Role::Plan, "ReadableUnitBindings.update.impact.json"),
+            (
+                Role::WitnessBinding,
+                "ReadableUnitBindings.update.witness.json",
+            ),
+            (
+                Role::WitnessControl,
+                "ReadableUnitBindings.update.witness.control.json",
+            ),
+        ] {
+            recipe.files.push(Selection {
+                role,
+                name: name.into(),
+                input: directory.join(name),
+            });
+        }
+        recipe
+    };
+    let evidence: Value = serde_json::from_str(include_str!(
+        "../../tests/unit-maybe-export-metadata-evidence.json"
+    ))
+    .unwrap();
+    let pin = evidence["comparison"]["manifestSha256"].as_str().unwrap();
+    let bundle = fixture.path("unit-maybe-bundle");
+    let manifest = artifacts::assemble(recipe(), &bundle).unwrap();
+    assert_eq!(
+        artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap()),
+        pin
+    );
+    let verified = artifacts::verify(&bundle, Some(pin)).unwrap();
+    assert_eq!(verified.file(Role::Metadata).unwrap(), metadata_bytes);
+
+    let mut swapped = metadata;
+    let returns = swapped["contracts"][0]["entrypoints"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|entry| entry["name"] == "update")
+        .unwrap()["returns"]
+        .as_array_mut()
+        .unwrap();
+    returns[1]["expression"]["name"] = json!(tag_sources[1]);
+    fs::write(fixture.path("noctium.json"), swapped.to_string()).unwrap();
+    let rejected = fixture.path("swapped-unit-tag");
+    assert_eq!(
+        failure(artifacts::assemble(recipe(), &rejected)),
+        "plan_mismatch"
+    );
+    assert!(!rejected.exists());
+    println!("ReadableUnitBindings.update manifest SHA-256: {pin}");
 }

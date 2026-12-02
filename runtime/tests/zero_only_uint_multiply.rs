@@ -1,0 +1,120 @@
+#![cfg(feature = "zkir-321")]
+
+use anyhow::Result;
+use coin_structure::contract::ContractAddress;
+use noctium_runtime::{check, create_state, max_uint, prepare, zkir::IrSource, Plan, Value};
+use serde::Deserialize;
+use serde_json::{json, Value as Json};
+use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
+use transient_crypto::curve::Fr;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CompactOracle {
+    compiler: String,
+    runtime: String,
+    zero_only_result_maximum: u8,
+    cases: [CompactCase; 2],
+    widened: String,
+}
+
+#[derive(Deserialize)]
+struct CompactCase {
+    value: String,
+    result: String,
+}
+
+#[test]
+#[ignore = "requires fresh ZeroOnlyUintMultiply artifacts and compact.json in NOCTIUM_ZERO_ONLY_UINT_MULTIPLY_DIR"]
+fn zero_only_product_retains_exact_bound_in_native_relation() -> Result<()> {
+    let directory = PathBuf::from(env::var("NOCTIUM_ZERO_ONLY_UINT_MULTIPLY_DIR")?);
+    let oracle: CompactOracle =
+        serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
+    assert!(oracle.compiler.starts_with("0.36.1 (7fa3a117c"));
+    assert_eq!(oracle.runtime, "0.21.0");
+    assert_eq!(oracle.zero_only_result_maximum, 0);
+    let maximum = max_uint();
+    let maximum_text = maximum.to_str_radix(10);
+    assert_eq!(oracle.cases[0].value, "0");
+    assert_eq!(oracle.cases[1].value, maximum_text);
+    assert_eq!(oracle.cases[0].result, "0");
+    assert_eq!(oracle.cases[1].result, "0");
+
+    let stem = "ZeroOnlyUintMultiply.compare";
+    let plan_json: Json =
+        serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
+    let plan: Plan = serde_json::from_value(plan_json.clone())?;
+    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    assert_eq!(
+        plan.circuit.inputs[0].ty,
+        format!("UIntRange<{}>", &maximum + 1u8)
+    );
+    assert_eq!(plan.circuit.inputs[1].ty, "UIntRange<1>");
+    assert_eq!(plan.circuit.outputs[0].ty, "UIntRange<1>");
+    assert_eq!(plan.returns[0].ty, "UIntRange<1>");
+    assert_eq!(
+        plan_json["circuit"]["outputs"][0]["expression"]["maximum"],
+        "0"
+    );
+    let state = create_state(&plan, &BTreeMap::new())?;
+    let execute = |value: &str, zero: &str| {
+        prepare(
+            &plan,
+            &BTreeMap::from([("value".into(), json!(value)), ("zero".into(), json!(zero))]),
+            &state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+    };
+    assert!(execute(&maximum_text, "1").is_err());
+    for case in &oracle.cases {
+        let execution = execute(&case.value, "0")?;
+        assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
+        assert_eq!(
+            execution.returns_json(),
+            BTreeMap::from([("result".into(), json!("0"))])
+        );
+        assert_eq!(
+            execution.returns(),
+            &[(
+                "result".into(),
+                Value::UInt {
+                    number: 0u8.into(),
+                    maximum: 0u8.into(),
+                }
+            )]
+        );
+        let mut changed = execution.preimage.clone();
+        assert_eq!(changed.private_transcript.len(), 2);
+        changed.private_transcript[1] = Fr::from(1u64);
+        assert!(changed.check(&relation).is_err());
+    }
+
+    let widened_stem = "ZeroOnlyUintMultiply.widen";
+    let widened_plan: Plan = serde_json::from_reader(File::open(
+        directory.join(format!("{widened_stem}.impact.json")),
+    )?)?;
+    let widened_relation =
+        IrSource::load(File::open(directory.join(format!("{widened_stem}.zkir")))?)?;
+    assert_eq!(widened_plan.returns[0].ty, "Native");
+    let widened_state = create_state(&widened_plan, &BTreeMap::new())?;
+    let widened_execution = prepare(
+        &widened_plan,
+        &BTreeMap::from([
+            ("value".into(), json!(maximum_text)),
+            ("factor".into(), json!("3")),
+        ]),
+        &widened_state,
+        &ledger::structure::INITIAL_PARAMETERS,
+        ContractAddress::default(),
+    )?;
+    assert_eq!(
+        check(&widened_execution, &widened_relation)?,
+        widened_execution.activity_schedule
+    );
+    assert_eq!(
+        widened_execution.returns_json(),
+        BTreeMap::from([("result".into(), json!(oracle.widened))])
+    );
+    Ok(())
+}
