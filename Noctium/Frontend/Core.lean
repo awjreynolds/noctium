@@ -7425,7 +7425,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
           if listKind.getId.toString == "List" then
             let ((environment, compositeType, environmentTerm, compositeTypeTerm), fieldTypes) ←
               elaborateTypedLedgerRecord contractName record recordFields state
-                _root_.Bool.false _root_.Bool.true
+                _root_.Bool.true _root_.Bool.true
             match LedgerValueType.listElementFields environment compositeType with
             | .ok _ => pure ()
             | .error message => throwErrorAt state message
