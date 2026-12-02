@@ -61,16 +61,27 @@
     "ListIsEmptyParityCompact": "passed",
     "capabilityRegister": "221 cases validated"
   },
+  "commandEnvironment": {
+    "COMPACTC_0361": "Absolute path to pinned Compact 0.36.1 at 7fa3a117c",
+    "COMPACT_RUNTIME_0210": "Absolute path to the Compact Runtime 0.21.0 package",
+    "CARGO_HOME": "Inherit the host Cargo dependency cache when configured",
+    "CARGO_TARGET_DIR": "Inherit the host Cargo build cache when configured"
+  },
   "commands": [
-    "node tests/compact/selected-record-list-reset.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "# Run in order from the repository root in one Bash session.",
+    "set -euo pipefail",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1589-selected-record.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/selected-record-list-reset.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/SelectedRecordListReset.lean",
-    "lake exe noctium compile tests/SelectedRecordListReset.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
-    "CARGO_HOME=<project-cache> CARGO_TARGET_DIR=<project-runtime-target> CARGO_PROFILE_TEST_STRIP=none cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test selected_record_list_reset --no-run --offline",
-    "NOCTIUM_SELECTED_RECORD_LIST_RESET_DIR=<fresh-directory> <reported-test-executable> --ignored --exact selected_record_list_reset_matches_compact_and_rejects_missing_owner",
+    "lake env lean --run NoctiumMain.lean compile tests/SelectedRecordListReset.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "NOCTIUM_SELECTED_RECORD_LIST_RESET_DIR=\"$scratch/native\" CARGO_PROFILE_TEST_STRIP=none cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test selected_record_list_reset -- --ignored --exact selected_record_list_reset_matches_compact_and_rejects_missing_owner",
     "lake env lean tests/NestedRecordList.lean",
     "lake env lean tests/ListIsEmptyParity.lean",
-    "node tests/compact/nested-record-list.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
-    "node tests/compact/list-isempty-parity.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "node tests/compact/nested-record-list.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "node tests/compact/list-isempty-parity.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
     "python3 scripts/check-compact-capability-register.py"
   ]
 }
