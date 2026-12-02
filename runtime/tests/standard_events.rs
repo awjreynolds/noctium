@@ -12,6 +12,65 @@ use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 #[test]
+#[ignore = "requires fresh EventAssertionRollback Lean artifacts"]
+fn assertion_after_event_preserves_seed_for_retry() -> Result<()> {
+    let output = PathBuf::from(std::env::var("NOCTIUM_EVENT_ROLLBACK_ARTIFACTS")?);
+    let stem = "EventAssertionRollback.pauseThenAssert";
+    let plan: Plan =
+        serde_json::from_slice(&fs::read(output.join(format!("{stem}.impact.json")))?)?;
+    let circuit = IrSource::load(fs::File::open(output.join(format!("{stem}.zkir")))?)?;
+    let config = |count: &str| BTreeMap::from([("count".into(), json!(count))]);
+    let seed = create_state(&plan, &config("0"))?;
+    let one = create_state(&plan, &config("1"))?;
+    let before = seed.clone();
+    let execute = |allowed| {
+        prepare(
+            &plan,
+            &BTreeMap::from([("allowed".into(), json!(allowed))]),
+            &seed,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+    };
+
+    let accepted = execute(true)?;
+    check(&accepted, &circuit)?;
+    assert_eq!(accepted.after.state, one);
+    assert_eq!(
+        accepted
+            .logs
+            .iter()
+            .map(|event| event.event_type)
+            .collect::<Vec<_>>(),
+        [LogEventType::Paused, LogEventType::Unpaused]
+    );
+    assert!(accepted.logs.iter().all(|event| event.version == 1));
+    for event in &accepted.logs {
+        let StateValue::Cell(data) = &event.data else {
+            panic!("expected a zero-width event payload");
+        };
+        assert_eq!(
+            **data,
+            AlignedValue {
+                value: Value(vec![ValueAtom(Vec::new())]),
+                alignment: Alignment::singleton(AlignmentAtom::Bytes { length: 0 }),
+            }
+        );
+    }
+
+    let rejected = execute(false)?;
+    assert_eq!(rejected.after.state, one);
+    assert_eq!(rejected.logs, accepted.logs);
+    assert!(check(&rejected, &circuit).is_err());
+    assert_eq!(seed, before);
+    let retried = execute(true)?;
+    check(&retried, &circuit)?;
+    assert_eq!(retried.after.state, one);
+    assert_eq!(retried.logs, accepted.logs);
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires fresh StandardEvents Lean artifacts"]
 fn standard_events_bind_payload_order_and_activity() -> Result<()> {
     let output = PathBuf::from(std::env::var("NOCTIUM_EVENT_ARTIFACTS")?);
