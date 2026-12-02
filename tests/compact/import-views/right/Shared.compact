@@ -1,0 +1,3 @@
+module Shared {
+  export pure circuit offset(value: Field): Field { return value + 5; }
+}

@@ -1,0 +1,10 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit arithmetic(
+  boundary: Curve25519Scalar,
+  one: Curve25519Scalar,
+  zero: Curve25519Scalar
+): [Curve25519Scalar, Curve25519Scalar, Curve25519Scalar] {
+  return [boundary + one, zero - one, boundary * boundary];
+}

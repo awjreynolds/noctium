@@ -1,0 +1,30 @@
+{
+  "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+  "runtime": "0.21.0",
+  "sourceSha256": "f9ce6bc17ed3f047ec3a33d63d979dbaa32709ccc83fc6240ce8aa885ffa5080",
+  "compactContractInfoSha256": "727c5ed9c9a59c023cba40bdbefe4c27d73b72eef5bde14a32a640fae88f3691",
+  "compactDeclarationSha256": "f5439d55a4c45b42e4cbd424c82ee3d1ad7b3b652854b0529542f2dcace97849",
+  "inputType": "Uint<0..1>",
+  "exclusiveBound": "1",
+  "input": "0",
+  "outputTypes": [
+    "Bytes<0>",
+    "Uint<0..1>",
+    "Bytes<2>",
+    "Uint<0..1>"
+  ],
+  "exact": [],
+  "exactDecoded": "0",
+  "padded": [
+    0,
+    0
+  ],
+  "paddedDecoded": "0",
+  "nonzeroTrailingBytes": [
+    9,
+    7
+  ],
+  "nonzeroTrailingDecoded": "0",
+  "value1Rejected": true,
+  "boolRejected": true
+}
