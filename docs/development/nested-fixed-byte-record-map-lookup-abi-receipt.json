@@ -47,7 +47,7 @@
   },
   "commands": {
     "compact": "mkdir -p build/experiments/1869-map-lookup-abi && node tests/compact/swift-nested-fixed-byte-record-map.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > build/experiments/1869-map-lookup-abi/compact.json",
-    "oracleComparison": "diff -u sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json build/experiments/1869-map-lookup-abi/compact.json",
+    "oracleComparison": "diff -u <(jq -S . sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json) <(jq -S . build/experiments/1869-map-lookup-abi/compact.json)",
     "rust": "cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test nested_fixed_byte_record_map_lookup_abi -- --nocapture"
   },
   "focusedRustResult": "1 passed, 0 failed",
