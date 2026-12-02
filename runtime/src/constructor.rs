@@ -100,6 +100,18 @@ pub enum ConstructorAction {
         #[serde(default)]
         guard: Option<Expr>,
     },
+    InitializeNestedMap {
+        state: String,
+        owner: Expr,
+    },
+    InsertNestedScalarMap {
+        state: String,
+        owner: Expr,
+        key: Expr,
+        #[serde(rename = "valueType")]
+        value_type: String,
+        value: Expr,
+    },
     CounterIncrement {
         state: String,
         amount: Expr,
@@ -335,9 +347,11 @@ fn constructor_counter_cell_slot(plan: &Plan, name: &str) -> Result<usize> {
         .find(|(_, declaration)| declaration.name == name)
         .ok_or_else(|| anyhow!("unknown constructor state cell"))?;
     ensure!(
-        declaration.kind.as_object().is_some_and(|kind| {
-            kind.len() == 1 && kind.contains_key("cell")
-        }) && cell_type(declaration)? == "UIntRange<18446744073709551616>",
+        declaration
+            .kind
+            .as_object()
+            .is_some_and(|kind| { kind.len() == 1 && kind.contains_key("cell") })
+            && cell_type(declaration)? == "UIntRange<18446744073709551616>",
         "constructor Counter initializer requires a root UInt64 cell"
     );
     Ok(slot)
@@ -475,10 +489,53 @@ fn flat_map_slot(plan: &Plan, name: &str) -> Result<(usize, ScalarType, ScalarTy
     Ok((slot, key_type, value_type))
 }
 
-fn record_cell_slot(
-    plan: &Plan,
-    name: &str,
-) -> Result<(usize, crate::CheckedRecordSchema)> {
+fn nested_scalar_map_slot(plan: &Plan, name: &str) -> Result<usize> {
+    let (slot, declaration) = plan
+        .state
+        .iter()
+        .enumerate()
+        .find(|(_, declaration)| declaration.name == name)
+        .ok_or_else(|| anyhow!("unknown constructor nested Map state"))?;
+    let tree = declaration
+        .kind
+        .get("tree")
+        .and_then(Json::as_object)
+        .filter(|tree| tree.len() == 1)
+        .ok_or_else(|| anyhow!("constructor nested Map schema mismatch"))?;
+    let outer = tree
+        .get("map")
+        .and_then(Json::as_array)
+        .filter(|map| map.len() == 2)
+        .ok_or_else(|| anyhow!("constructor nested Map schema mismatch"))?;
+    let inner = outer[1]
+        .get("map")
+        .and_then(Json::as_array)
+        .filter(|map| map.len() == 2)
+        .ok_or_else(|| anyhow!("constructor nested Map schema mismatch"))?;
+    ensure!(
+        crate::ledger_key_type(&outer[0])? == ScalarType::Bytes32
+            && crate::ledger_key_type(&inner[0])? == ScalarType::Native
+            && inner[1].get("scalar").and_then(Json::as_str) == Some("Native"),
+        "constructor nested Map schema mismatch"
+    );
+    Ok(slot)
+}
+
+fn constructor_nested_key(
+    expression: &Expr,
+    environment: &BTreeMap<String, Value>,
+    expected: ScalarType,
+) -> Result<AlignedValue> {
+    let value = evaluate(expression, environment)?;
+    ensure!(
+        value.scalar_type() == expected,
+        "constructor nested Map key type mismatch"
+    );
+    crate::validate_ledger_key_value(&expected, &value)?;
+    crate::aligned(&value, crate::key_alignment(&expected).as_ref())
+}
+
+fn record_cell_slot(plan: &Plan, name: &str) -> Result<(usize, crate::CheckedRecordSchema)> {
     let (slot, declaration) = plan
         .state
         .iter()
@@ -497,10 +554,12 @@ fn record_cell_slot(
         .get("tree")
         .and_then(Json::as_object)
         .filter(|tree| tree.len() == 1)
-        .ok_or_else(|| anyhow!("constructor record Cell initializer requires a root record Cell"))?;
-    let schema = tree
-        .get("composite")
-        .ok_or_else(|| anyhow!("constructor record Cell initializer requires a root record Cell"))?;
+        .ok_or_else(|| {
+            anyhow!("constructor record Cell initializer requires a root record Cell")
+        })?;
+    let schema = tree.get("composite").ok_or_else(|| {
+        anyhow!("constructor record Cell initializer requires a root record Cell")
+    })?;
     Ok((slot, crate::checked_root_cell_record_schema(schema)?))
 }
 
@@ -680,6 +739,10 @@ fn validate_ordered_action_targets(
             ConstructorAction::MapInsert { state, .. } => {
                 flat_map_slot(plan, state)?;
             }
+            ConstructorAction::InitializeNestedMap { state, .. }
+            | ConstructorAction::InsertNestedScalarMap { state, .. } => {
+                nested_scalar_map_slot(plan, state)?;
+            }
             ConstructorAction::InsertRecordKeyMap {
                 state,
                 fields,
@@ -807,6 +870,59 @@ fn apply_ordered_actions(
                 slots = slots
                     .insert(slot, StateValue::Map(map))
                     .ok_or_else(|| anyhow!("constructor Map slot is outside state"))?;
+            }
+            ConstructorAction::InitializeNestedMap { state, owner } => {
+                let slot = nested_scalar_map_slot(plan, state)?;
+                let owner = constructor_nested_key(owner, environment, ScalarType::Bytes32)?;
+                let Some(StateValue::Map(owners)) = slots.get(slot) else {
+                    bail!("constructor nested Map state requires map storage")
+                };
+                match owners.get(&owner) {
+                    Some(child) if matches!(&*child, StateValue::Map(_)) => {}
+                    Some(_) => bail!("constructor nested Map owner must contain a child Map"),
+                    None => {
+                        let owners = owners.insert(owner, StateValue::Map(HashMap::new()));
+                        slots = slots.insert(slot, StateValue::Map(owners)).ok_or_else(|| {
+                            anyhow!("constructor nested Map slot is outside state")
+                        })?;
+                    }
+                }
+            }
+            ConstructorAction::InsertNestedScalarMap {
+                state,
+                owner,
+                key,
+                value_type,
+                value,
+            } => {
+                let slot = nested_scalar_map_slot(plan, state)?;
+                ensure!(
+                    ScalarType::parse(value_type)? == ScalarType::Native,
+                    "constructor nested Map value type mismatch"
+                );
+                let owner = constructor_nested_key(owner, environment, ScalarType::Bytes32)?;
+                let key = constructor_nested_key(key, environment, ScalarType::Native)?;
+                let value = evaluate(value, environment)?;
+                ensure!(
+                    value.scalar_type() == ScalarType::Native,
+                    "constructor nested Map value type mismatch"
+                );
+                value.validate()?;
+                let value = crate::aligned_storage_cell(&value)?;
+                let Some(StateValue::Map(owners)) = slots.get(slot) else {
+                    bail!("constructor nested Map state requires map storage")
+                };
+                let Some(child) = owners.get(&owner) else {
+                    bail!("constructor nested Map owner must be initialized before insertion")
+                };
+                let StateValue::Map(children) = &*child else {
+                    bail!("constructor nested Map owner must contain a child Map")
+                };
+                let children = children.insert(key, StateValue::Cell(Sp::new(value)));
+                let owners = owners.insert(owner, StateValue::Map(children));
+                slots = slots
+                    .insert(slot, StateValue::Map(owners))
+                    .ok_or_else(|| anyhow!("constructor nested Map slot is outside state"))?;
             }
             ConstructorAction::CounterIncrement {
                 state: counter_name,
@@ -937,7 +1053,9 @@ fn apply_ordered_actions(
                 guard,
             } => {
                 if !constructor_guard_enabled(
-                    guard.as_ref(), environment, "constructor record Set insert",
+                    guard.as_ref(),
+                    environment,
+                    "constructor record Set insert",
                 )? {
                     continue;
                 }
@@ -1018,11 +1136,7 @@ fn constructor_counter_value(value: &StateValue<Db>) -> Result<u64> {
     let StateValue::Cell(value) = value else {
         bail!("constructor Counter state requires cell storage")
     };
-    let value = crate::decode_state_cell(
-        value,
-        "UIntRange<18446744073709551616>",
-        "u64",
-    )?;
+    let value = crate::decode_state_cell(value, "UIntRange<18446744073709551616>", "u64")?;
     let Value::UInt { number, .. } = value else {
         bail!("constructor Counter state requires a UInt64 counter")
     };
@@ -1262,10 +1376,9 @@ pub fn construct_state(
                     .schema
                     .as_ref()
                     .ok_or_else(|| anyhow!("constructor Composite parameter requires a schema"))?;
-                let projections = parameter
-                    .projections
-                    .as_ref()
-                    .ok_or_else(|| anyhow!("constructor Composite parameter requires projections"))?;
+                let projections = parameter.projections.as_ref().ok_or_else(|| {
+                    anyhow!("constructor Composite parameter requires projections")
+                })?;
                 let schema_bytes = serde_json::to_vec(schema_json)?;
                 let schema = Schema::from_json(&schema_bytes)?;
                 schema.validate_constructor_schema()?;
@@ -1429,10 +1542,7 @@ pub fn construct_state(
 }
 
 /// Construct deployment state from constructor arguments or explicit state values.
-pub fn deployment_state(
-    plan: &Plan,
-    config: &BTreeMap<String, Json>,
-) -> Result<ChargedState<Db>> {
+pub fn deployment_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<ChargedState<Db>> {
     if plan.constructor.is_some() {
         construct_state(plan, config)
     } else {

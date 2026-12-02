@@ -961,6 +961,17 @@ private def constructorActionJson (action : ConstructorAction) : Json :=
       ("key", match insertion.key with | .mk _ expression => nativeExpressionJson expression),
       ("value", nativeExpressionJson insertion.value)] ++
       insertion.guard.toList.map fun guard => ("guard", nativeExpressionJson guard))
+  | .initializeNestedMap state owner => Json.mkObj [
+      ("kind", toJson ("initializeNestedMap" : String)),
+      ("state", toJson state),
+      ("owner", match owner with | .mk _ expression => nativeExpressionJson expression)]
+  | .insertNestedScalarMap state owner key valueType value => Json.mkObj [
+      ("kind", toJson ("insertNestedScalarMap" : String)),
+      ("state", toJson state),
+      ("owner", match owner with | .mk _ expression => nativeExpressionJson expression),
+      ("key", match key with | .mk _ expression => nativeExpressionJson expression),
+      ("valueType", toJson (typeName valueType)),
+      ("value", nativeExpressionJson value)]
   | .counterIncrement counterAction => Json.mkObj ([
       ("kind", toJson ("counterIncrement" : String)),
       ("state", toJson counterAction.state),
