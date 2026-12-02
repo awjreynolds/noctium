@@ -1,0 +1,13 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit inspect(value: Uint<0..1>): [Bytes<0>, Uint<0..1>, Bytes<2>, Uint<0..1>] {
+  const exact = serialize<Uint<0..1>, 0>(value);
+  const padded = serialize<Uint<0..1>, 2>(value);
+  return [exact, deserialize<Uint<0..1>, 0>(exact),
+          padded, deserialize<Uint<0..1>, 2>(padded)];
+}
+
+export circuit decodePadded(frame: Bytes<2>): Uint<0..1> {
+  return deserialize<Uint<0..1>, 2>(frame);
+}
