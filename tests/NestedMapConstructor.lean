@@ -16,8 +16,8 @@ noctium_contract NestedMapConstructor where
 
   constructor(owner : Bytes32, sibling : Bytes32, key : Native, value : Native) where
     insert values[disclose(owner)] := emptyMap
-    insert values[disclose(sibling)] := emptyMap
     insert values[disclose(owner)][disclose(key)] := disclose(value)
+    insert values[disclose(sibling)] := emptyMap
   end
 
   entry inspect uses nestedMapConstructorInputs where
@@ -39,11 +39,12 @@ end
   | some ctor =>
       match ctor.actions with
       | [.initializeNestedMap "values" (.mk (.bytes 32) (.disclose _ (.ref "owner"))),
-          .initializeNestedMap "values" (.mk (.bytes 32) (.disclose _ (.ref "sibling"))),
           .insertNestedScalarMap "values"
             (.mk (.bytes 32) (.disclose _ (.ref "owner")))
             (.mk .native (.disclose _ (.ref "key"))) .native
-            (.disclose _ (.ref "value"))] => _root_.Bool.true
+            (.disclose _ (.ref "value")),
+          .initializeNestedMap "values" (.mk (.bytes 32) (.disclose _ (.ref "sibling")))] =>
+          _root_.Bool.true
       | _ => _root_.Bool.false
   | none => _root_.Bool.false
 
@@ -70,22 +71,22 @@ private def nestedMapConstructorManifest : Except String (Array Json) := do
 #guard match nestedMapConstructorManifest with
   | .ok #[first, second, third] =>
       first.getObjValD "kind" == toJson ("initializeNestedMap" : String) &&
-      second.getObjValD "kind" == toJson ("initializeNestedMap" : String) &&
-      third.getObjValD "kind" == toJson ("insertNestedScalarMap" : String) &&
-      (third.getObjVal? "owner").isOk &&
-      (third.getObjVal? "key").isOk &&
-      (third.getObjVal? "value").isOk &&
-      third.getObjValD "valueType" == toJson ("Native" : String)
+      second.getObjValD "kind" == toJson ("insertNestedScalarMap" : String) &&
+      third.getObjValD "kind" == toJson ("initializeNestedMap" : String) &&
+      (second.getObjVal? "owner").isOk &&
+      (second.getObjVal? "key").isOk &&
+      (second.getObjVal? "value").isOk &&
+      second.getObjValD "valueType" == toJson ("Native" : String)
   | _ => _root_.Bool.false
 
 #guard match NestedMapConstructor.constructor with
   | some ctor =>
       match ctor.actions with
-      | [first, second, .insertNestedScalarMap state _ key .native value] =>
+      | [first, .insertNestedScalarMap state _ key .native value, third] =>
           let badOwner : PathKey := .mk .native (.native 1)
           let invalid : Contract := {NestedMapConstructor with «constructor» := some {
-            ctor with actions := [first, second,
-              .insertNestedScalarMap state badOwner key .native value]}}
+            ctor with actions := [first,
+              .insertNestedScalarMap state badOwner key .native value, third]}}
           match invalid.validate Capabilities.source with
           | .error _ => _root_.Bool.true
           | .ok _ => _root_.Bool.false

@@ -36,13 +36,26 @@ try {
   assert.equal(values.lookup(owner).size(), 1n);
   assert.equal(values.lookup(sibling).size(), 0n);
   assert.equal(values.lookup(owner).lookup(513n), 77n);
-  const context = name => runtime.createCircuitContext({
+  const context = (name, contractState = state) => runtime.createCircuitContext({
     circuitId: name, contractAddress: runtime.dummyContractAddress(),
-    coinPublicKeyOrZswapState: wallet, contractState: state, privateState: null,
+    coinPublicKeyOrZswapState: wallet, contractState, privateState: null,
   });
   assert.deepEqual((await contract.circuits.inspect(context('inspect'), owner, 513n)).result,
     [true, 77n]);
   assert.equal((await contract.circuits.member(context('member'), sibling, 513n)).result, false);
+
+  const aliased = await contract.initialState(
+    runtime.createConstructorContext(null, wallet), owner, owner, 513n, 77n);
+  const aliasedState = aliased.currentContractState.data;
+  const aliasedValues = ledger(aliasedState).values;
+  assert.equal(aliasedValues.size(), 1n);
+  assert.equal(aliasedValues.lookup(owner).size(), 0n);
+  assert.equal(aliasedValues.lookup(owner).member(513n), false);
+  assert.throws(() => aliasedValues.lookup(owner).lookup(513n));
+  assert.equal((await contract.circuits.member(
+    context('member', aliasedState), owner, 513n)).result, false);
+  await assert.rejects(contract.circuits.inspect(
+    context('inspect', aliasedState), owner, 513n));
   let wrongWidthRejected = false;
   try {
     await contract.initialState(runtime.createConstructorContext(null, wallet),
@@ -59,7 +72,15 @@ try {
     malformedValueRejected = true;
   }
   assert.equal(malformedValueRejected, true);
-  console.log(`Compact ${version} matched two-level scalar Map constructor initialization`);
+  console.log(JSON.stringify({
+    compact: version,
+    distinct: {owners: values.size().toString(), childSize: values.lookup(owner).size().toString(),
+      found: true, value: values.lookup(owner).lookup(513n).toString(),
+      siblingSize: values.lookup(sibling).size().toString()},
+    aliased: {owners: aliasedValues.size().toString(),
+      childSize: aliasedValues.lookup(owner).size().toString(), found: false,
+      directLookupRejected: true},
+  }));
 } finally {
   rmSync(scratch, {recursive: true, force: true});
 }
