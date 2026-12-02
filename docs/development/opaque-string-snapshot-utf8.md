@@ -18,11 +18,14 @@ The negative fixture replaces the second text byte with `28`, yielding `c3 28 00
 The check ran from source revision `15098d9a5e7a78226bda872143c8189483d22d81`, using Compact 0.36.1 (`7fa3a117c`), Runtime 0.21.0, Lean 4.35.0, Rust 1.100.0, and the selected Ledger 9.1.0.1 / ZKIR 3.2.1 profile. Set `COMPACTC_0361` and `COMPACT_RUNTIME_0210` to those pinned tools. Run from the repository root:
 
 ```sh
-export NOCTIUM_SHARED_ROOT=/Users/awjre/Work/nightlean
-export CARGO_HOME="$NOCTIUM_SHARED_ROOT/build/toolchains/cargo"
-export CARGO_TARGET_DIR="$NOCTIUM_SHARED_ROOT/runtime/target"
-export PATH="$NOCTIUM_SHARED_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH"
-export LAKE_CACHE_DIR="$NOCTIUM_SHARED_ROOT/.lake/artifact-cache"
+NOCTIUM_SHARED_ROOT="${NOCTIUM_SHARED_ROOT:-$(
+  dirname "$(git rev-parse --path-format=absolute --git-common-dir)"
+)}"
+export CARGO_HOME="${CARGO_HOME:-$NOCTIUM_SHARED_ROOT/build/toolchains/cargo}"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$NOCTIUM_SHARED_ROOT/runtime/target}"
+export RUSTUP_HOME="${RUSTUP_HOME:-$NOCTIUM_SHARED_ROOT/build/toolchains/rustup}"
+export PATH="$CARGO_HOME/bin:$PATH"
+export LAKE_CACHE_DIR="${LAKE_CACHE_DIR:-$NOCTIUM_SHARED_ROOT/.lake/artifact-cache}"
 export LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true
 lake build noctium Noctium:shared
 node tests/compact/opaque-cells.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210"
@@ -33,14 +36,14 @@ mkdir -p build/experiments/1900-opaque-string-snapshot-utf8
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger \
   --output build/experiments/1900-opaque-string-snapshot-utf8
 NOCTIUM_OPAQUE_CELLS_DIR="$PWD/build/experiments/1900-opaque-string-snapshot-utf8" \
-  cargo test --manifest-path runtime/Cargo.toml --locked --offline \
+  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
   --no-default-features --features zkir-321 \
   --test opaque_string_snapshot_ffi -- --ignored
-cargo test --manifest-path runtime/Cargo.toml --locked --offline \
+cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
   --no-default-features --features zkir-321 \
   --test collection_reads pinned_cell_get_decodes_scalar_record_u128_and_opaque_values
 python3 scripts/check-compact-capability-register.py
 rm -rf -- build/experiments/1900-opaque-string-snapshot-utf8
 ```
 
-Run from this checkout's root. `NOCTIUM_SHARED_ROOT` points to the host's main checkout and its shared build caches. The local result covers the native checker and C snapshot ABI. No new funded proof or ledger transaction was run.
+The recipe uses the main Git checkout for shared caches by default. Set `NOCTIUM_SHARED_ROOT` for a separate checkout, or set the cache variables individually. The local result covers the native checker and C snapshot ABI. No new funded proof or ledger transaction was run.
