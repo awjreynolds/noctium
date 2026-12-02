@@ -65,7 +65,7 @@
   "sha256": {
     "leanSource": "74af386d6eb0f62f1db7c2a887812098fc3eec1d8df293dfff075ba860105df2",
     "compactSource": "44aeeacad5cf2893a7c0592c3fbff533daf2a700568a3c31648d1e16ac467074",
-    "compactRunner": "a7243fe5eb680b2f42325913ec7307f10e9db4ab11bbf94c21255386732ab55e",
+    "compactRunner": "d8a7edf780288a927ed78ade7f20dee7b095f46bcb62288296e1d4c8cdc21bc6",
     "nativeTest": "96f02dc283f7ac20a9b315130e04e89d60dedbde03c8450951ba15369e654ae9",
     "compactContractInfo": "4fd7bd14e8a6a7a7b5d7219810b9b0ac4332ea04d098ef3c21062ad3916518ec",
     "compactRecordSeparatedZkir": "c176393b96bd75c8767217a7fccb2b4ccb4267e7aec79187c13d24aa46a5ee7a",
