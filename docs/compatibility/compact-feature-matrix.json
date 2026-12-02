@@ -1969,7 +1969,7 @@
       "layer": "private-runtime",
       "surface": "Private-state initialization and evolution",
       "noctiumStatus": "subset",
-      "notes": "The mixed private-state circuit reads a nominal record beside UInt8, Bool, JubjubScalar and JubjubPoint cells, stages a whole replacement record, and reads it back within the same invocation. The Compact reference matches this tentative record observation. On the isolated development ledger, the native host keeps six staged values out of durable state until a matching call finalizes, commits once by CAS, and returns the same receipt on replay. Cancellation and a rejected native transcript preserve the seeded durable amount. The initial record is a synthetic provider response, so prior durable record migration remains outside this check.",
+      "notes": "The mixed private-state circuit reads a nominal record beside UInt8, Bool, JubjubScalar and JubjubPoint cells, stages a whole replacement record, and reads it back within the same invocation. The Compact reference matches this tentative record observation. A paired conditional fixture reads {2,true}, stages {3,false}, then optionally stages {7,true} to the same key. Compact and the native host observe the first and final reads in order. The native host rejects an earlier record for the final read and keeps the request retryable; completion exports one final write for the key. Cancelling before completion discards the pending write. On the isolated development ledger, the native host keeps six staged values out of durable state until a matching call finalizes, commits once by CAS, and returns the same receipt on replay. Cancellation and a rejected native transcript preserve the seeded durable amount. The initial record is a synthetic provider response, so prior durable record migration remains outside this check.",
       "source": [
         "reference"
       ],
@@ -1986,6 +1986,7 @@
         "runtime/tests/witness_control.rs",
         "tests/compact/PrivateRecordStage.compact",
         "tests/compact/private-record-stage.mjs",
+        "tests/private-record-conditional-evidence.json",
         "runtime/tests/private_record_stage_localnet.rs",
         "docs/development/private-record-stage-localnet-receipt.json"
       ],

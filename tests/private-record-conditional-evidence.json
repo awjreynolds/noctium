@@ -1,0 +1,35 @@
+{
+  "issue": 1927,
+  "matrixRow": "C-PRIVATE-STATE",
+  "profiles": {
+    "compact": "0.36.1 (7fa3a117c)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "nativeTarget": "midnight-ledger-9-zkir-3.2.1"
+  },
+  "commands": {
+    "compact": "node tests/compact/private-record-stage.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "lean": "LEAN_PATH=<main-checkout>/.lake/build/lib/lean lake env lean tests/PrivateStateMixed.lean",
+    "emit": "LEAN_PATH=<main-checkout>/.lake/build/lib/lean <main-checkout>/.lake/build/bin/noctium compile tests/PrivateStateMixed.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1927-conditional-private-record-stage/native",
+    "native": "NOCTIUM_MIXED_PRIVATE_STATE_ARTIFACTS=<absolute-output-dir> cargo test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test witness_control conditional_private_record_stage_uses_latest_pending_value -- --ignored"
+  },
+  "expected": {
+    "seed": {"amount": 2, "okay": true},
+    "firstRead": {"amount": 3, "okay": false},
+    "withoutSecondStage": {"stages": 1, "finalRead": {"amount": 3, "okay": false}},
+    "withSecondStage": {"stages": 2, "finalRead": {"amount": 7, "okay": true}},
+    "hostWrites": "one receipt key with the final value",
+    "staleFinalReply": "rejected and the same pending request remains retryable",
+    "cancelBeforeCompletion": "pending write discarded without completion"
+  },
+  "sha256": {
+    "leanSource": "f357930b9a2d7f08d4218c27bdc13d954a171bd15e4d198303fb26b12869849f",
+    "compactSource": "f9866fd6ee62a87564625fce9a5acef6e91697aa10522d9a3ce962de1a9e254b",
+    "compactRunner": "03c7c7243ea094a4976b803f353e7f6b204b62e28c83e09bf32e5687a2961163",
+    "impact": "c90015c577016e1cad18d76c715b86dba72f21229b46d13efaeed93f14e93abf",
+    "zkir": "d03dd6ded72201fa14239408fcef48dfdf8f21a9aaac34032116b58c079520fd",
+    "witnessControl": "0c7b1aa9c2ca26587c76decab707dcf6b05237b0e8e135016fdfe129147ce5c7"
+  }
+}
