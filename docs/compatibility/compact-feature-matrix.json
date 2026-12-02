@@ -7711,7 +7711,7 @@
       "layer": "standard-library",
       "surface": "ed25519Verify",
       "noctiumStatus": "subset",
-      "notes": "Ed25519 hashes the compressed announcement and public key before the message, with the existing 960-byte limit. Ordinary and readable circuits use the same checked Lean equation. The pinned Compact 0.36.1 and native ZKIR 3.2.1 checks agree on RFC 8032 test 2: message 0x72 verifies and one-bit change 0x73 fails with the same named provider. The empty-message vector remains a control. Typed admission rejects noncanonical S, and the native checker rejects an altered public return.",
+      "notes": "Ed25519 hashes the compressed announcement and public key before the message, with Noctium's 960-byte limit. Ordinary and readable circuits use the same checked Lean equation. The pinned Compact 0.36.1 and native ZKIR 3.2.1 checks agree on RFC 8032 test 2 and a deterministic, independently signed synthetic 960-byte message: each original verifies and each one-bit message change fails. The maximum-message fixture uses the same bytes, compressed key, R, and S on both paths, and the native checker rejects an altered public return. Noctium rejects 961-byte source, while the pinned Compact oracle admits and verifies a separately signed 961-byte message. The empty-message vector remains a control. Typed admission rejects noncanonical S. Evidence is scoped to these message lengths.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7734,6 +7734,11 @@
         "tests/compact/Ed25519OneByte.compact",
         "tests/compact/ed25519-one-byte.mjs",
         "runtime/tests/ed25519_one_byte.rs",
+        "tests/Ed25519MaximumMessage.lean",
+        "tests/compact/Ed25519MaximumMessage.compact",
+        "tests/compact/ed25519-maximum-message.mjs",
+        "runtime/tests/ed25519_maximum_message.rs",
+        "tests/fixtures/ed25519-maximum-message.json",
         "docs/development/signatures.md"
       ],
       "equivalence": "unverified"

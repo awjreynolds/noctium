@@ -1,0 +1,18 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit verifyMaximumMessage(
+  message: Bytes<960>,
+  signature: Ed25519Signature,
+  key: Curve25519Point
+): Boolean {
+  return ed25519Verify<960>(message, signature, key);
+}
+
+export pure circuit verifyBeyondNoctiumMaximum(
+  message: Bytes<961>,
+  signature: Ed25519Signature,
+  key: Curve25519Point
+): Boolean {
+  return ed25519Verify<961>(message, signature, key);
+}
