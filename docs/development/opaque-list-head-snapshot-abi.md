@@ -24,6 +24,7 @@ Every present C value has the exact `{"kind":"opaqueBytes","values":...}` type. 
 Reproduce with Lean 4.35.0 and Rust 1.100.0. Set `COMPACTC_0361` and `COMPACT_RUNTIME_0210` to the pinned compiler executable and runtime package directory. Run from the repository root:
 
 ```sh
+lake build noctium Noctium.Compiler
 lake env lean tests/NestedOpaqueBytesList.lean
 ./.lake/build/bin/noctium compile tests/NestedOpaqueBytesList.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger \
