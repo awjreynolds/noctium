@@ -3427,7 +3427,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.mintUnshielded",
       "noctiumStatus": "subset",
-      "notes": "Guarded native unshielded mint by Bytes32 domain, with UInt64 amounts and accumulation. The two-contract case derives the issuer color, records a spend claim tagged with the second contract, and matches a receiver input in the same guaranteed intent. The issuer balance stays zero and the recipient receives seven units in the finalized transaction. A mismatched destination fails the ledger spend-claim check. The pinned issuer-mint fixture checks that active zero retains a zero-valued domain entry, active UInt64 maximum retains the full amount, and inactive maximum leaves the mint map empty.",
+      "notes": "Guarded native unshielded mint by Bytes32 domain, with UInt64 amounts and accumulation. The two-contract case derives the issuer color, records a spend claim tagged with the second contract, and matches a receiver input in the same guaranteed intent. The issuer balance stays zero and the recipient receives seven units in the finalized transaction. A mismatched destination fails the ledger spend-claim check. The pinned issuer-mint fixture checks that active zero retains a zero-valued domain entry, active UInt64 maximum retains the full amount, and inactive maximum leaves the mint map empty. A paired independent-amount fixture reaches both UInt64 map boundaries. Compact reports `Error: arithmetic overflow`, and Lean reports the native UInt64 sum diagnostic for a final unshielded +1 after a valid shielded mint. Native prepare returns its existing fixed transcript-rejection diagnostic, keeps the initial mint maps empty, and accepts the disabled control against that same context.",
       "source": [
         "adt"
       ],
@@ -3450,7 +3450,8 @@
         "tests/compact/UnshieldedMintAmounts.compact",
         "tests/compact/unshielded-mint-amounts.mjs",
         "tests/compact/unshielded-mint-amounts.expected.json",
-        "runtime/tests/native_unshielded_mint_amounts.rs"
+        "runtime/tests/native_unshielded_mint_amounts.rs",
+        "docs/development/native-standalone-mint-overflow-receipt.json"
       ],
       "equivalence": "unverified"
     },

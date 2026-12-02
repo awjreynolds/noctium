@@ -16,3 +16,13 @@ export circuit record(domain: Bytes<32>, amount: Uint<64>, enabled: Boolean,
     kernel.mintUnshielded(disclose(domain), 2);
   }
 }
+
+export circuit recordSeparated(domain: Bytes<32>, shieldedAmount: Uint<64>,
+                                unshieldedAmount: Uint<64>,
+                                addFinalUnshielded: Boolean): [] {
+  kernel.mintShielded(disclose(domain), disclose(shieldedAmount));
+  kernel.mintUnshielded(disclose(domain), disclose(unshieldedAmount));
+  if (disclose(addFinalUnshielded)) {
+    kernel.mintUnshielded(disclose(domain), 1);
+  }
+}

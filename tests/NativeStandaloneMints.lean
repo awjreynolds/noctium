@@ -10,12 +10,25 @@ noctium_circuit standaloneMintInputs where
   public addSecond : Bool
 end
 
+noctium_circuit separatedMintInputs where
+  public domain : Bytes32
+  private shieldedAmount : UInt 64
+  private unshieldedAmount : UInt 64
+  public addFinalUnshielded : Bool
+end
+
 noctium_contract NativeStandaloneMints where
   entry record uses standaloneMintInputs where
     when enabled mintShielded(domain, disclose(amount))
     when addSecond mintShielded(domain, 2)
     when enabled mintUnshielded(domain, disclose(amount))
     when addSecond mintUnshielded(domain, 2)
+  end
+
+  entry recordSeparated uses separatedMintInputs where
+    mintShielded(domain, disclose(shieldedAmount))
+    mintUnshielded(domain, disclose(unshieldedAmount))
+    when addFinalUnshielded mintUnshielded(domain, 1)
   end
 end
 
@@ -38,6 +51,21 @@ private def runStandaloneMint (amount : Nat) (enabled addSecond : _root_.Bool)
   let some operation := NativeStandaloneMints.entrypoints.find? (·.name == "record")
     | throw "missing standalone mint entrypoint"
   operation.run standaloneMintContext (standaloneMintArgs amount enabled addSecond) state
+
+private def separatedMintArgs (shieldedAmount unshieldedAmount : Nat)
+    (addFinalUnshielded : _root_.Bool) : EvalEnv := [
+  ("domain", .bytes 32 standaloneMintDomain),
+  ("shieldedAmount", .uint (2 ^ 64 - 1) shieldedAmount),
+  ("unshieldedAmount", .uint (2 ^ 64 - 1) unshieldedAmount),
+  ("addFinalUnshielded", .bool addFinalUnshielded)
+]
+
+private def runSeparatedMint (shieldedAmount unshieldedAmount : Nat)
+    (addFinalUnshielded : _root_.Bool) : Except String (EvalEnv × LedgerState) := do
+  let some operation := NativeStandaloneMints.entrypoints.find? (·.name == "recordSeparated")
+    | throw "missing separated standalone mint entrypoint"
+  operation.run standaloneMintContext
+    (separatedMintArgs shieldedAmount unshieldedAmount addFinalUnshielded) {}
 
 #guard
   let otherDomain := List.replicate 32 9
@@ -68,6 +96,28 @@ private def runStandaloneMint (amount : Nat) (enabled addSecond : _root_.Bool)
 
 #guard match runStandaloneMint (2 ^ 64 - 1) Bool.true Bool.true with
   | .error message => message.contains "UInt64 sum"
+  | .ok _ => Bool.false
+
+#guard match runSeparatedMint 2 (2 ^ 64 - 2) Bool.true with
+  | .ok (_, state) =>
+    state.shieldedMints == [(standaloneMintDomain, 2)] &&
+    state.unshieldedMints == [(standaloneMintDomain, 2 ^ 64 - 1)]
+  | .error _ => Bool.false
+
+#guard match runSeparatedMint (2 ^ 64 - 1) 3 Bool.false with
+  | .ok (_, state) =>
+    state.shieldedMints == [(standaloneMintDomain, 2 ^ 64 - 1)] &&
+    state.unshieldedMints == [(standaloneMintDomain, 3)]
+  | .error _ => Bool.false
+
+#guard match runSeparatedMint 2 (2 ^ 64 - 1) Bool.false with
+  | .ok (_, state) =>
+    state.shieldedMints == [(standaloneMintDomain, 2)] &&
+    state.unshieldedMints == [(standaloneMintDomain, 2 ^ 64 - 1)]
+  | .error _ => Bool.false
+
+#guard match runSeparatedMint 2 (2 ^ 64 - 1) Bool.true with
+  | .error message => message == "accumulated token effects exceed the native UInt64 sum"
   | .ok _ => Bool.false
 
 private def privateMintEntrypoint (shielded : _root_.Bool) : Entrypoint := {
