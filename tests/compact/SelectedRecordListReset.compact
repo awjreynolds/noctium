@@ -1,0 +1,53 @@
+pragma language_version >= 0.28.0;
+import CompactStandardLibrary;
+
+struct Inner {
+  first: Uint<16>;
+  active: Boolean;
+}
+
+struct Envelope {
+  memo: Inner;
+  tag: Field;
+}
+
+export ledger records: Map<Bytes<32>, List<Envelope>>;
+
+export circuit seed(owner: Bytes<32>, sibling: Bytes<32>): [] {
+  records.insertDefault(disclose(owner));
+  records.insertDefault(disclose(sibling));
+  records.lookup(disclose(owner)).pushFront(disclose(Envelope {
+    memo: Inner { first: 513 as Uint<16>, active: true }, tag: 17 as Field
+  }));
+  records.lookup(disclose(owner)).pushFront(disclose(Envelope {
+    memo: Inner { first: 65535 as Uint<16>, active: false }, tag: 23 as Field
+  }));
+  records.lookup(disclose(sibling)).pushFront(disclose(Envelope {
+    memo: Inner { first: 1025 as Uint<16>, active: true }, tag: 31 as Field
+  }));
+}
+
+export circuit inspect(owner: Bytes<32>, sibling: Bytes<32>):
+    [Boolean, Uint<64>, Boolean, Uint<16>, Boolean, Field,
+     Boolean, Uint<64>, Boolean, Uint<16>, Boolean, Field] {
+  const selectedHead = records.lookup(disclose(owner)).head();
+  const siblingHead = records.lookup(disclose(sibling)).head();
+  return [records.lookup(disclose(owner)).isEmpty(), records.lookup(disclose(owner)).length(), selectedHead.is_some,
+          selectedHead.value.memo.first, selectedHead.value.memo.active, selectedHead.value.tag,
+          records.lookup(disclose(sibling)).isEmpty(), records.lookup(disclose(sibling)).length(), siblingHead.is_some,
+          siblingHead.value.memo.first, siblingHead.value.memo.active, siblingHead.value.tag];
+}
+
+export circuit resetSelected(owner: Bytes<32>): [] {
+  records.lookup(disclose(owner)).resetToDefault();
+}
+
+export circuit inactiveReset(missing: Bytes<32>, enabled: Boolean): [] {
+  if (disclose(enabled)) {
+    records.lookup(disclose(missing)).resetToDefault();
+  }
+}
+
+export circuit queryMissing(missing: Bytes<32>): Boolean {
+  return records.lookup(disclose(missing)).isEmpty();
+}

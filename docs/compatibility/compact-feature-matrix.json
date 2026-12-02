@@ -4873,7 +4873,7 @@
       "layer": "language-ledger",
       "surface": "List.isEmpty",
       "noctiumStatus": "subset",
-      "notes": "List isEmpty binds a Bool from the ordered native length read. The matched fixture covers standalone Native and nested Bytes128 Lists. A false guard skips the path and binds false, including an absent nested path. A pinned Compact and funded Ledger 9 comparison covers empty Bytes0 Lists, one zero-width item, and empty and populated record Lists beneath two Map keys. The read at height 85352 matched all five Booleans and preserved the seeded state bytes. The active missing path rejects before native submission and in Compact. Full layout coverage and the host method remain unqualified. A direct C size read over fresh source-emitted root Bytes0 List snapshots returns 0, 1, 0, matching pinned Compact isEmpty true, false, true. Authenticated snapshot bytes remain exact; a Null after an extra empty pop and a stale trusted digest reject without a result token.",
+      "notes": "List isEmpty binds a Bool from the ordered native length read. The matched fixture covers standalone Native and nested Bytes128 Lists. A false guard skips the path and binds false, including an absent nested path. A pinned Compact and funded Ledger 9 comparison covers empty Bytes0 Lists, one zero-width item, and empty and populated record Lists beneath two Map keys. The read at height 85352 matched all five Booleans and preserved the seeded state bytes. The active missing path rejects before native submission and in Compact. Full layout coverage and the host method remain unqualified. A direct C size read over fresh source-emitted root Bytes0 List snapshots returns 0, 1, 0, matching pinned Compact isEmpty true, false, true. Authenticated snapshot bytes remain exact; a Null after an extra empty pop and a stale trusted digest reject without a result token. A paired one-owner nested record List starts nonempty with two selected records, then reports empty after reset; an active missing-owner query rejects while a guarded-off missing reset preserves state.",
       "source": [
         "adt"
       ],
@@ -4893,7 +4893,12 @@
         "tests/compact/ZeroWidthListSize.compact",
         "tests/compact/zero-width-list-size.mjs",
         "runtime/tests/zero_width_list_size_abi.rs",
-        "tests/zero-width-list-size-evidence.json"
+        "tests/zero-width-list-size-evidence.json",
+        "tests/SelectedRecordListReset.lean",
+        "tests/compact/SelectedRecordListReset.compact",
+        "tests/compact/selected-record-list-reset.mjs",
+        "runtime/tests/selected_record_list_reset.rs",
+        "tests/selected-record-list-reset-evidence.json"
       ],
       "conformanceContexts": ["c-snapshot-size"],
       "conformanceCases": [
@@ -4920,7 +4925,7 @@
       "layer": "language-ledger",
       "surface": "List.length",
       "noctiumStatus": "subset",
-      "notes": "Reads UInt64 length from scalar and checked named-record Lists, including nested paths. The matched fixture checks lengths after prepend, pop and reset. A guarded inactive read binds zero. The native C ABI returns the checked node count of root and Map-nested Lists from pinned snapshots. The paired one-parent Map/List fixture checks lengths 3 then 2 for A, and length 1 for untouched bucket B, against Compact 0.36.1. The paired selected Bytes128 List fixture reads zero after an empty pop and reset in one call, reads one from an unchanged sibling, then reads one after a later push. The native relation rejects a changed bound count or optional-head presence read. The direct C ABI counts a zero-width Bytes0 entry as one and returns decimal 0, 1, 0 across initial, push and pop snapshots. Authenticated malformed Null and changed digest reject with no result token.",
+      "notes": "Reads UInt64 length from scalar and checked named-record Lists, including nested paths. The matched fixture checks lengths after prepend, pop and reset. A guarded inactive read binds zero. The native C ABI returns the checked node count of root and Map-nested Lists from pinned snapshots. The paired one-parent Map/List fixture checks lengths 3 then 2 for A, and length 1 for untouched bucket B, against Compact 0.36.1. The paired selected Bytes128 List fixture reads zero after an empty pop and reset in one call, reads one from an unchanged sibling, then reads one after a later push. The native relation rejects a changed bound count or optional-head presence read. The direct C ABI counts a zero-width Bytes0 entry as one and returns decimal 0, 1, 0 across initial, push and pop snapshots. Authenticated malformed Null and changed digest reject with no result token. The paired selected nested record List reports count two before reset and zero after; its sibling remains count one. The native relation rejects a changed public count.",
       "source": [
         "adt"
       ],
@@ -4954,7 +4959,12 @@
         "tests/compact/ZeroWidthListSize.compact",
         "tests/compact/zero-width-list-size.mjs",
         "runtime/tests/zero_width_list_size_abi.rs",
-        "tests/zero-width-list-size-evidence.json"
+        "tests/zero-width-list-size-evidence.json",
+        "tests/SelectedRecordListReset.lean",
+        "tests/compact/SelectedRecordListReset.compact",
+        "tests/compact/selected-record-list-reset.mjs",
+        "runtime/tests/selected_record_list_reset.rs",
+        "tests/selected-record-list-reset-evidence.json"
       ],
       "conformanceContexts": ["c-snapshot-size"],
       "conformanceCases": [
@@ -5131,7 +5141,7 @@
       "layer": "language-ledger",
       "surface": "List.resetToDefault",
       "noctiumStatus": "subset",
-      "notes": "Reset writes the empty native List sentinel and initializes an absent List leaf under an existing parent. The matched scalar case checks standalone and nested resets and their typed defaults. The Native-record fixture preserves sibling paths. The paired selected Bytes128 List fixture resets the Null result of an empty pop in one active call. The selected node is the initialized empty representation, and the nonempty sibling is unchanged.",
+      "notes": "Reset writes the empty native List sentinel and initializes an absent List leaf under an existing parent. The matched scalar case checks standalone and nested resets and their typed defaults. The Native-record fixture preserves sibling paths. The paired selected Bytes128 List fixture resets the Null result of an empty pop in one active call. The selected node is the initialized empty representation, and the nonempty sibling is unchanged. A paired nested record List under one Bytes32 owner resets two selected records to the empty sentinel and preserves the sibling head (1025, true, 31). An inactive reset at a missing owner preserves state.",
       "source": [
         "adt"
       ],
@@ -5152,7 +5162,12 @@
         "tests/SelectedListRecovery.lean",
         "tests/compact/SelectedListRecovery.compact",
         "tests/compact/selected-list-recovery.mjs",
-        "runtime/tests/selected_list_recovery.rs"
+        "runtime/tests/selected_list_recovery.rs",
+        "tests/SelectedRecordListReset.lean",
+        "tests/compact/SelectedRecordListReset.compact",
+        "tests/compact/selected-record-list-reset.mjs",
+        "runtime/tests/selected_record_list_reset.rs",
+        "tests/selected-record-list-reset-evidence.json"
       ],
       "equivalence": "unverified"
     },
