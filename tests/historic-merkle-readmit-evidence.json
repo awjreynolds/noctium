@@ -33,13 +33,12 @@
   "checks": {
     "setup": [
       "set -euo pipefail",
-      "NOCTIUM_SHARED_ROOT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
-      "COMPACTC_0361=$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-bin/compactc",
-      "COMPACT_RUNTIME_0210=$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-runtime/package",
-      "export PATH=$NOCTIUM_SHARED_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH",
-      "export CARGO_HOME=$NOCTIUM_SHARED_ROOT/build/toolchains/cargo CARGO_TARGET_DIR=$NOCTIUM_SHARED_ROOT/runtime/target",
+      ": \"${COMPACTC_0361:?Set COMPACTC_0361 to the absolute path to Compact 0.36.1 at 7fa3a117c}\"",
+      ": \"${COMPACT_RUNTIME_0210:?Set COMPACT_RUNTIME_0210 to the absolute path to the Compact Runtime 0.21.0 package directory}\"",
+      "mkdir -p \"$PWD/build/experiments\"",
       "scratch=$(mktemp -d \"$PWD/build/experiments/1943-historic-merkle-readmit.XXXXXX\")",
-      "trap 'rm -rf -- \"$scratch\"' EXIT"
+      "trap 'rm -rf -- \"$scratch\"' EXIT",
+      "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend"
     ],
     "commands": [
       "\"$COMPACTC_0361\" --skip-zk tests/compact/HistoricMerkle.compact \"$scratch/compact\"",
@@ -47,8 +46,8 @@
       "ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/node_modules/@midnight-ntwrk/compact-runtime\"",
       "cp tests/compact/historic-merkle.mjs \"$scratch/historic-merkle.mjs\"",
       "node \"$scratch/historic-merkle.mjs\" > \"$scratch/compact.json\"",
-      "LEAN_PATH=$NOCTIUM_SHARED_ROOT/.lake/build/lib/lean $NOCTIUM_SHARED_ROOT/.lake/build/bin/noctium compile tests/HistoricMerkle.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
-      "NOCTIUM_NATIVE_TEST_ARTIFACTS=$scratch/native cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test merkle_history historic_merkle_readds_an_evicted_root_after_indexed_overwrite -- --ignored --exact"
+      "lake env lean --run NoctiumMain.lean compile tests/HistoricMerkle.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+      "NOCTIUM_NATIVE_TEST_ARTIFACTS=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test merkle_history historic_merkle_readds_an_evicted_root_after_indexed_overwrite -- --ignored --exact"
     ],
     "results": "Compact passed; focused Rust test 1 passed, 0 failed"
   }
