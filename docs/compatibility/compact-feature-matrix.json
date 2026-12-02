@@ -1077,9 +1077,21 @@
         "tests/SelectedRecordAssertion.lean",
         "tests/compact/SelectedRecordAssertion.compact",
         "tests/compact/selected-record-assertion.mjs",
-        "runtime/tests/selected_record_assertion.rs"
+        "runtime/tests/selected_record_assertion.rs",
+        "tests/ReadableConditionalField.lean",
+        "tests/ReadableConditionalFieldInvalid.lean",
+        "tests/compact/ReadableConditionalField.compact",
+        "tests/compact/readable-conditional-field.mjs",
+        "runtime/tests/readable_conditional_field.rs",
+        "tests/readable-conditional-field-evidence.json"
       ],
       "equivalence": "unverified",
+      "fieldWideningUpdate": {
+        "checkedOn": "2026-12-02",
+        "scope": "Readable if and ite reject implicit mixed Field/UInt8 arms in either orientation. Explicit Field casts return 255 or 400 on both paths in Compact 0.36.1 and the selected Ledger 9 / ZKIR 3.2.1 native relation. The relation rejects a changed selected output. Standalone UInt widening, eager select, arithmetic, and aggregate conditional code still compiles.",
+        "evidence": ["tests/readable-conditional-field-evidence.json"],
+        "fullEquivalence": "unverified"
+      },
       "nativeBranchUpdate": {
         "checkedOn": "2026-11-18",
         "commit": "0577238d1ada957ba5cdff5f2b84b1e8d2447f6f",
