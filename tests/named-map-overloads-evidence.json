@@ -47,11 +47,26 @@
     "compact": ["tests/compact/typed-helper-overloads.mjs", "tests/compact/readable-iteration.mjs"],
     "native": "runtime/tests/typed_helper_overloads.rs::selected_boolean_and_uint8_helpers_bind_native_results passed 1/1 on fresh selected-profile artifacts"
   },
+  "reproduction": "Run the commands in order from the repository root in one Bash session. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute paths for the pinned compiler and runtime package. Install Rust 1.100.0 with rustup and use a Cargo cache containing the locked dependencies.",
   "commands": [
-    "node tests/compact/named-map-overloads.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "set -euo pipefail",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1917-named-map-overloads.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build noctium Noctium.Compiler",
     "lake env lean tests/NamedMapOverloads.lean",
-    "lake exe noctium compile tests/NamedMapOverloadsInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
-    "cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test named_map_overloads --no-run",
-    "NOCTIUM_NAMED_MAP_OVERLOADS_DIR=<fresh-directory> <reported-test-executable> --ignored --exact selected_map_elements_bind_ordered_native_results"
+    "lake exe noctium compile tests/NamedMapOverloads.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "node tests/compact/named-map-overloads.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/native/compact.json\"",
+    "if lake exe noctium compile tests/NamedMapOverloadsInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/rejected\" > \"$scratch/rejected.log\" 2>&1; then printf 'Expected Native callback overload rejection\\n' >&2; exit 1; fi",
+    "grep -F \"no compatible helper overload 'selected'\" \"$scratch/rejected.log\"",
+    "test ! -e \"$scratch/rejected\"",
+    "NOCTIUM_NAMED_MAP_OVERLOADS_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test named_map_overloads selected_map_elements_bind_ordered_native_results -- --ignored --exact",
+    "lake env lean tests/TypedHelperOverloads.lean",
+    "lake env lean tests/ReadableIteration.lean",
+    "lake exe noctium compile tests/TypedHelperOverloads.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/direct-control\"",
+    "node tests/compact/typed-helper-overloads.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/direct-control/compact.json\"",
+    "node tests/compact/readable-iteration.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "NOCTIUM_TYPED_HELPER_OVERLOADS_DIR=\"$scratch/direct-control\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test typed_helper_overloads selected_boolean_and_uint8_helpers_bind_native_results -- --ignored --exact",
+    "python3 scripts/check-compact-capability-register.py"
   ]
 }
