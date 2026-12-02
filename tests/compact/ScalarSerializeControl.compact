@@ -1,0 +1,6 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit encode(value: Secp256k1Scalar): Bytes<32> {
+  return serialize<Secp256k1Scalar, 32>(value);
+}

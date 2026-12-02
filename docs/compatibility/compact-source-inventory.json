@@ -417,9 +417,9 @@
       "id": "PINNED-JUBJUB-SERIALIZE-ERROR",
       "registerId": "C-STDLIB-SERIALIZE",
       "workPackage": "#35",
-      "evidence": "docs/development/scalar-serialization.md",
-      "needle": "internal compiler error",
-      "retestTrigger": "A new exact Compact compiler pin and a retained Jubjub reference fixture"
+      "evidence": "docs/development/jubjub-scalar-serialize-probe.md",
+      "needle": "check-types/Linlined",
+      "retestTrigger": "A newer exact Compact compiler pin and a rerun of the retained Jubjub wrapper and scalar control"
     }
   ]
 }
