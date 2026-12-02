@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "issue": 1911,
+  "baseRevision": "91cb3bb2",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1",
+    "swift": "6.4.2",
+    "xcode": "27.2"
+  },
+  "sha256": {
+    "source": "10591ab3b1e8f36e48b8f3fefb11ab70acec129f400a746f3016952f275feab6",
+    "readPlan": "22dc1281a2526793100ebbe69e8264c878403b3dd5849cac727db1b241debe30",
+    "readZkir": "727ffd6c5bc9f98726e268cece996ae2127302d93fb789a471fdbcf16a1669fc",
+    "compactOracle": "f69be54124cfb7c9b11bbe3b6950462fef9205ea681b44248514a7947c123baa",
+    "bumpSnapshot": "51ea6ccc146b65170606b47f62c7b429da452eb0a24d8461692cd4eee4451eba",
+    "reduceSnapshot": "dc1702998ef68e6849f56d6fd9a349489b1ceedb3fb1c9e751f0594a11efb8ea",
+    "resetSnapshot": "69e42cd599b3bd93970b9f966fee98ad53fd3c4f0b89ab083654dd20e0c65b36"
+  },
+  "request": {
+    "name": "epochs",
+    "keys": ["Bytes<32> filled with 04", "Bytes<32> filled with 07"],
+    "valueFormat": "ABI v1 counter decimal string",
+    "observed": ["1", "0", "0"]
+  },
+  "rejections": {
+    "wrongStateDigest": "native status 1",
+    "missingSecondParent09": "native status 1"
+  },
+  "commands": {
+    "compile": "lake env lean --run NoctiumMain.lean compile tests/NativeCounter.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1911-native-counter",
+    "snapshotReplay": "NOCTIUM_COUNTER_SNAPSHOT_SOURCE_DIR=$REPO_ROOT/build/experiments/1911-native-counter NOCTIUM_COUNTER_SNAPSHOT_FIXTURES_DIR=$REPO_ROOT/build/experiments/1911-swift-fixtures cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test counter_snapshot_ffi source_emitted_counter_snapshots_match_compact_getters -- --exact",
+    "package": "bash sdk/swift/package.sh $REPO_ROOT/build/experiments/1911-swift-package aarch64-apple-darwin",
+    "swiftTest": "CLANG_MODULE_CACHE_PATH=$REPO_ROOT/build/experiments/1911-swift-cache/clang XDG_CACHE_HOME=$REPO_ROOT/build/experiments/1911-swift-cache/xdg swift test --disable-sandbox --package-path build/experiments/1911-swift-package --scratch-path build/experiments/1911-swift-cache/build --filter CounterSnapshotTests"
+  },
+  "environment": {
+    "PATH_PREFIX": "$REPO_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+    "CARGO_HOME": "$REPO_ROOT/build/toolchains/cargo",
+    "CARGO_TARGET_DIR": "$REPO_ROOT/runtime/target",
+    "packageCargoShim": "The local host lacked rustup. An ignored build/experiments/1911-toolchain-bin/cargo shim removed the +1.100.0 selector and ran the pinned cargo binary."
+  },
+  "results": {
+    "nativeSnapshotReplay": "1 passed, 0 failed",
+    "packagedSwiftTest": "1 passed, 0 failed"
+  },
+  "scope": "Packaged macOS ARM64 snapshot read, without a funded submission"
+}
