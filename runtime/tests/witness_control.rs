@@ -1550,18 +1550,41 @@ fn conditional_private_record_stage_uses_latest_pending_value() -> anyhow::Resul
         assert_eq!(execution.returns_json()["finalReadOkay"], stage_again);
     }
 
+    let host_store = BTreeMap::from([(receipt_key, seed.clone())]);
+    let host_read = |session: &mut Session| -> anyhow::Result<(Json, Json)> {
+        let pending = session.advance()?;
+        assert_eq!(pending["status"], "need_host");
+        assert_eq!(pending["request"]["operation"], host::READ);
+        let private = session.private_request()?;
+        let key = private["arguments"]["key"].as_str().unwrap();
+        assert_eq!(key, receipt_key);
+        let value = private["invocationWrites"]
+            .get(key)
+            .map(|write| &write["value"])
+            .unwrap_or(&host_store[key]);
+        Ok((pending, value.clone()))
+    };
+
     let attempt = "c".repeat(64);
     let mut cancelled = new_session(true, &attempt);
-    let pending = cancelled.advance()?;
-    cancelled.resume_typed(reply(&pending["request"], &attempt, "value", Some(seed)))?;
-    let _pending = cancelled.advance()?;
-    assert_eq!(
-        cancelled.private_request()?["invocationWrites"][receipt_key]["value"],
-        first
-    );
+    for expected in [&seed, &first] {
+        let (pending, value) = host_read(&mut cancelled)?;
+        assert_eq!(&value, expected);
+        cancelled.resume_typed(reply(&pending["request"], &attempt, "value", Some(value)))?;
+    }
+    let (_, staged) = host_read(&mut cancelled)?;
+    assert_eq!(staged, second);
     assert_eq!(cancelled.cancel()?["status"], "cancelled");
     assert!(cancelled.private_request().is_err());
     assert!(cancelled.private_completion(&relation).is_err());
+
+    let attempt = "d".repeat(64);
+    let mut restarted = new_session(false, &attempt);
+    let (pending, value) = host_read(&mut restarted)?;
+    assert_eq!(value, seed);
+    restarted.resume_typed(reply(&pending["request"], &attempt, "value", Some(value)))?;
+    let (_, restarted_stage) = host_read(&mut restarted)?;
+    assert_eq!(restarted_stage, first);
     Ok(())
 }
 

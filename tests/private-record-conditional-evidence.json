@@ -22,7 +22,7 @@
     "withSecondStage": {"stages": 2, "finalRead": {"amount": 7, "okay": true}},
     "hostWrites": "one receipt key with the final value",
     "staleFinalReply": "rejected and the same pending request remains retryable",
-    "cancelBeforeCompletion": "pending write discarded without completion"
+    "cancelBeforeCompletion": "after both stages, cancel revokes pending writes and a fresh invocation reads the unchanged {2,true} from the same synthetic host store"
   },
   "sha256": {
     "leanSource": "f357930b9a2d7f08d4218c27bdc13d954a171bd15e4d198303fb26b12869849f",
