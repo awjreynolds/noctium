@@ -1,0 +1,70 @@
+{
+  "issue": 1542,
+  "originalBase": "adb851b944823c05793180d20cde3f7550419fc1",
+  "scope": "packaged macOS ARM64 Swift selected-parent Map<Field,Bool> pages",
+  "toolchains": {
+    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+    "runtime": "0.21.0",
+    "rust": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "swift": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)",
+    "profile": "midnight-ledger-9-zkir-3.2.1"
+  },
+  "sourceSha256": {
+    "tests/compact/NativeCollectionPages.compact": "f3854779d48e0cd2e3f9289937ff7264e590ea06fbaaa4507abb722afd105a40",
+    "tests/compact/swift-nested-field-bool-map.mjs": "5e0e10cd88f7481c1f440356d4be20e0a6d44b1c31942f32a751e6ea671bc32a",
+    "runtime/tests/collection_reads.rs": "c196648d80c5e8e6a0f2c204981c7e5d7572931a1eac58270eaccecdab030ce3",
+    "sdk/swift/Tests/NoctiumTests/NestedFieldBoolMapPageTests.swift": "163312fa5d1e5c811c72e5bb282ebdf1470655d3e2b68523b366b22cf05d9375"
+  },
+  "fixtureSha256": {
+    "compact.json": "aead1fb9310c361946bfe741252b65a9f98696492cf8061eec78e5bef727eb39",
+    "plan.impact.json": "07d6f9592f362e4d82a541058af545a5567d014960f82360d7972ba99bf6c5f4",
+    "populated.state": "ed5c8f6c5615afbfc55380af5cb59e3797e5f2100e6d91946d297ac3be6982fa"
+  },
+  "packagedLibrarySha256": "1e232da7eaefb2b8ffd69dbd1b5810c36d7ab4a50bf79117d0ba622a7b2a4924",
+  "selectedParent": {
+    "key": "Bytes32 repeated 7",
+    "pages": [
+      [
+        {
+          "key": "1",
+          "value": true
+        },
+        {
+          "key": "2",
+          "value": false
+        }
+      ],
+      [
+        {
+          "key": "10",
+          "value": true
+        }
+      ]
+    ],
+    "continuation": 2
+  },
+  "siblingParent": {
+    "key": "Bytes32 repeated 9",
+    "entries": [
+      {
+        "key": "4",
+        "value": true
+      },
+      {
+        "key": "8",
+        "value": false
+      }
+    ]
+  },
+  "rejections": [
+    "missing Bytes32 repeated 8 parent returns native status 1 with no partial page",
+    "Native typed parent 7 returns native status 1 with no partial page"
+  ],
+  "checks": [
+    "node tests/compact/swift-nested-field-bool-map.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "NOCTIUM_SWIFT_NESTED_FIELD_BOOL_FIXTURE_DIR=1 cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads -- --exact swift_nested_field_bool_map_fixture_matches_compact_and_native_abi",
+    "cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads -- --exact nested_scalar_collection_pages_follow_typed_paths",
+    "bash sdk/swift/package.sh <fresh-package> aarch64-apple-darwin",
+    "swift test --disable-sandbox --package-path <fresh-package> --filter NestedFieldBoolMapPageTests"
+  ]
+}
