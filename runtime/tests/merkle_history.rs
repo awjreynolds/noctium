@@ -89,6 +89,120 @@ fn state_bytes(state: &ChargedState<Db>) -> Vec<u8> {
 
 const FIRST_ROOT: &str =
     "17029979906787068148615464077443109129720490673751283300379954364685288014954";
+const READMITTED_ROOT_A: &str =
+    "13215055885618065327917326154910964816533955789433976703683535184621717060139";
+const READMITTED_ROOT_B: &str =
+    "32523408379149808358889668876048890612289254413277665160154548678954358565515";
+
+#[test]
+#[ignore = "requires fresh Lean output set via NOCTIUM_NATIVE_TEST_ARTIFACTS"]
+fn historic_merkle_readds_an_evicted_root_after_indexed_overwrite() {
+    let write_index = fixture("writeFieldIndex");
+    let clear_history = fixture("clearHistory");
+    let checker = fixture("checkRootOnly");
+    let initial = create_state(
+        &write_index.0,
+        &BTreeMap::from([("claims".into(), json!([]))]),
+    )
+    .unwrap();
+    let genesis = ("0".into(), "0".into(), BTreeSet::from(["0".into()]));
+    assert_eq!(snapshot(&initial), genesis);
+    let before = state_bytes(&initial);
+    assert!(
+        prepare(
+            &write_index.0,
+            &BTreeMap::from([("position".into(), json!("4")), ("leaf".into(), json!("7"))]),
+            &initial,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+        .is_err()
+    );
+    assert_eq!(state_bytes(&initial), before);
+    assert_eq!(snapshot(&initial), genesis);
+
+    let write = |value: &str, state: &ChargedState<Db>| {
+        run(
+            &write_index,
+            BTreeMap::from([
+                ("position".into(), json!("0")),
+                ("leaf".into(), json!(value)),
+            ]),
+            state,
+        )
+        .after
+        .state
+    };
+    let root_a = write("7", &initial);
+    assert_eq!(
+        snapshot(&root_a),
+        (
+            READMITTED_ROOT_A.into(),
+            "1".into(),
+            BTreeSet::from(["0".into(), READMITTED_ROOT_A.into()])
+        )
+    );
+    let root_b = write("9", &root_a);
+    assert_eq!(
+        snapshot(&root_b),
+        (
+            READMITTED_ROOT_B.into(),
+            "1".into(),
+            BTreeSet::from([
+                "0".into(),
+                READMITTED_ROOT_A.into(),
+                READMITTED_ROOT_B.into()
+            ])
+        )
+    );
+    let cleared = run(&clear_history, BTreeMap::new(), &root_b).after.state;
+    assert_eq!(
+        snapshot(&cleared),
+        (
+            READMITTED_ROOT_B.into(),
+            "1".into(),
+            BTreeSet::from([READMITTED_ROOT_B.into()])
+        )
+    );
+
+    let membership = |state: &ChargedState<Db>, root: &str, expected: bool| {
+        let before = state_bytes(state);
+        let call = run(
+            &checker,
+            BTreeMap::from([("expectedRoot".into(), json!(root))]),
+            state,
+        );
+        assert_eq!(call.returns_json()["knownRoot"], expected);
+        assert_eq!(
+            call.preimage.public_transcript_outputs,
+            [Fr::from(u64::from(expected))]
+        );
+        assert_eq!(state_bytes(&call.after.state), before);
+        call
+    };
+    membership(&cleared, READMITTED_ROOT_B, true);
+    let mut evicted = membership(&cleared, READMITTED_ROOT_A, false);
+    membership(&cleared, "0", false);
+    evicted.preimage.public_transcript_outputs[0] = Fr::from(1u64);
+    assert!(check(&evicted, &checker.1).is_err());
+
+    let readmitted = write("7", &cleared);
+    let retained = (
+        READMITTED_ROOT_A.into(),
+        "1".into(),
+        BTreeSet::from([READMITTED_ROOT_A.into(), READMITTED_ROOT_B.into()]),
+    );
+    assert_eq!(snapshot(&readmitted), retained);
+    membership(&readmitted, READMITTED_ROOT_A, true);
+    membership(&readmitted, READMITTED_ROOT_B, true);
+    membership(&readmitted, "0", false);
+
+    let repeated = write("7", &readmitted);
+    assert_eq!(snapshot(&repeated), retained);
+    membership(&repeated, READMITTED_ROOT_A, true);
+    membership(&repeated, READMITTED_ROOT_B, true);
+    membership(&repeated, "0", false);
+}
 
 #[test]
 #[ignore = "requires fresh Lean output set via NOCTIUM_NATIVE_TEST_ARTIFACTS"]

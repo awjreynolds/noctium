@@ -5580,7 +5580,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.checkRoot",
       "noctiumStatus": "subset",
-      "notes": "Root-level membership sees roots retained by earlier writes, including writes in the same call. Private expected roots require disclosure. After two finalized root-level appends and a funded history-only clear, bound read-only calls return true for the current root and false for the prior root without changing state. Flipped results fail the native relation and substituted receipts fail finality binding. A guarded standalone read of a selected nested Field tree matches retained older and current roots, then rejects the older root after history clear. Disabled and absent-path controls leave state bytes unchanged. At depth 32, a sparse write and replacement retain both pinned roots at the full cursor. Altered bound root and history membership fields fail the exact native relation.",
+      "notes": "Root-level membership sees roots retained by earlier writes, including writes in the same call. Private expected roots require disclosure. After two finalized root-level appends and a funded history-only clear, bound read-only calls return true for the current root and false for the prior root without changing state. Flipped results fail the native relation and substituted receipts fail finality binding. A guarded standalone read of a selected nested Field tree matches retained older and current roots, then rejects the older root after history clear. Disabled and absent-path controls leave state bytes unchanged. At depth 32, a sparse write and replacement retain both pinned roots at the full cursor. Altered bound root and history membership fields fail the exact native relation. A depth-two indexed overwrite recreates a previously evicted root after history clear. Compact and selected native replay retain both roots, exclude genesis, preserve cursor one on a repeated write, reject index four without state change, and reject a flipped membership result under the original relation.",
       "source": [
         "adt"
       ],
@@ -5604,7 +5604,8 @@
         "tests/compact/HistoricMerkleCapacity32.compact",
         "tests/compact/historic-merkle-capacity-32.mjs",
         "runtime/tests/historic_merkle_capacity_32.rs",
-        "docs/development/historic-merkle-capacity-32-evidence.json"
+        "docs/development/historic-merkle-capacity-32-evidence.json",
+        "tests/historic-merkle-readmit-evidence.json"
       ],
       "equivalence": "unverified"
     },

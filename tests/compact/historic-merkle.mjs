@@ -112,8 +112,58 @@ assert.equal(await contains(0n), true);
 assert.equal(await contains(tip), false);
 const historyAfterReset = sortedHistory().map(String);
 
+state = initial;
+const initialBytes = stateBytes(state);
+await assert.rejects(async () => invoke('writeFieldIndex', 4n, 7n));
+assert.deepEqual(stateBytes(state), initialBytes);
+assert.equal(currentRoot(), 0n);
+assert.equal(view().firstFree(), 0n);
+assert.deepEqual(history(), [0n]);
+
+state = nextState(await invoke('writeFieldIndex', 0n, 7n));
+const rootA = currentRoot();
+assert.equal(view().firstFree(), 1n);
+state = nextState(await invoke('writeFieldIndex', 0n, 9n));
+const rootB = currentRoot();
+assert.notEqual(rootA, rootB);
+assert.equal(view().firstFree(), 1n);
+assert.deepEqual(new Set(history()), new Set([0n, rootA, rootB]));
+
+state = nextState(await invoke('clearHistory'));
+assert.equal(currentRoot(), rootB);
+assert.equal(view().firstFree(), 1n);
+assert.deepEqual(history(), [rootB]);
+const afterClear = {
+  rootA: await checkStandalone(rootA, false),
+  rootB: await checkStandalone(rootB, true),
+  genesis: await checkStandalone(0n, false),
+};
+
+state = nextState(await invoke('writeFieldIndex', 0n, 7n));
+assert.equal(currentRoot(), rootA);
+assert.equal(view().firstFree(), 1n);
+assert.deepEqual(new Set(history()), new Set([rootA, rootB]));
+const afterReadmit = {
+  rootA: await checkStandalone(rootA, true),
+  rootB: await checkStandalone(rootB, true),
+  genesis: await checkStandalone(0n, false),
+};
+
+state = nextState(await invoke('writeFieldIndex', 0n, 7n));
+assert.equal(currentRoot(), rootA);
+assert.equal(view().firstFree(), 1n);
+assert.deepEqual(new Set(history()), new Set([rootA, rootB]));
+const afterRepeat = {
+  rootA: await checkStandalone(rootA, true),
+  rootB: await checkStandalone(rootB, true),
+  genesis: await checkStandalone(0n, false),
+};
+const readmission = {rootA, rootB, cursor: view().firstFree(), afterClear, afterReadmit, afterRepeat,
+  history: sortedHistory(), index4: {rejected: true, initialStateUnchanged: true}};
+
 console.log(JSON.stringify({
   steps, twoAppendClear, sparseTip, standalone: {current, retained, forgotten},
   history: {beforeClear: historyBeforeClear,
     afterClear: historyAfterClear, afterReset: historyAfterReset},
+  readmission,
 }, (_, value) => typeof value === 'bigint' ? value.toString() : value));
