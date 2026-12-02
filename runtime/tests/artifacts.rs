@@ -2373,9 +2373,18 @@ fn unit_maybe_export_metadata_authenticates_distinct_tag_sources() {
         }
         recipe
     };
-    let manifest = artifacts::assemble(recipe(), &fixture.path("unit-maybe-bundle")).unwrap();
-    let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
-    let verified = artifacts::verify(&fixture.path("unit-maybe-bundle"), Some(&pin)).unwrap();
+    let evidence: Value = serde_json::from_str(include_str!(
+        "../../tests/unit-maybe-export-metadata-evidence.json"
+    ))
+    .unwrap();
+    let pin = evidence["comparison"]["manifestSha256"].as_str().unwrap();
+    let bundle = fixture.path("unit-maybe-bundle");
+    let manifest = artifacts::assemble(recipe(), &bundle).unwrap();
+    assert_eq!(
+        artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap()),
+        pin
+    );
+    let verified = artifacts::verify(&bundle, Some(pin)).unwrap();
     assert_eq!(verified.file(Role::Metadata).unwrap(), metadata_bytes);
 
     let mut swapped = metadata;
@@ -2389,12 +2398,11 @@ fn unit_maybe_export_metadata_authenticates_distinct_tag_sources() {
         .unwrap();
     returns[1]["expression"]["name"] = json!(tag_sources[1]);
     fs::write(fixture.path("noctium.json"), swapped.to_string()).unwrap();
+    let rejected = fixture.path("swapped-unit-tag");
     assert_eq!(
-        failure(artifacts::assemble(
-            recipe(),
-            &fixture.path("swapped-unit-tag")
-        )),
+        failure(artifacts::assemble(recipe(), &rejected)),
         "plan_mismatch"
     );
+    assert!(!rejected.exists());
     println!("ReadableUnitBindings.update manifest SHA-256: {pin}");
 }

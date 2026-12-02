@@ -35,13 +35,23 @@
     "readableUnitBindingsNativeControl": "1/1 passed",
     "readableUnitBindingsCompactControl": "passed"
   },
+  "authentication": {
+    "fixture": "The ticket's synthetic signing reference points to the existing artifact fixture with synthetic prover and verifier payloads.",
+    "authority": "The offline test authenticates the selected bundle against comparison.manifestSha256 from this retained receipt.",
+    "rejection": "A metadata-only tag source substitution fails at assembly and creates no bundle directory.",
+    "scope": "This replay exercises digest authentication. Signature and release signing are outside its scope."
+  },
+  "reproduction": "Run the commands in order from the checkout root in one Bash session. Set NOCTIUM_SHARED_ROOT for a separate checkout holding the pinned tools and caches. Compact and cache paths accept overrides. Install Rust 1.100.0 through rustup and cache the locked dependencies for offline use.",
   "commands": [
-    "<compactc-0.36.1> --skip-zk tests/compact/ReadableUnitBindings.compact <fresh-compact-directory>",
-    "lake exe noctium compile tests/ReadableUnitBindings.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-native-directory>",
-    "CARGO_HOME=<project-cache> CARGO_TARGET_DIR=<project-runtime-target> CARGO_PROFILE_TEST_STRIP=none cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test artifacts --no-run --offline",
-    "NOCTIUM_UNIT_BINDINGS_DIR=<fresh-native-directory> NOCTIUM_UNIT_MAYBE_COMPACT_INFO=<fresh-compact-directory>/compiler/contract-info.json <reported-artifacts-test-executable> --ignored --exact unit_maybe_export_metadata_authenticates_distinct_tag_sources",
-    "NOCTIUM_UNIT_BINDINGS_DIR=<fresh-native-directory> <reported-readable-unit-bindings-test-executable> --ignored --exact readable_unit_bindings_keep_expression_lets_and_order_host_calls",
-    "node tests/compact/readable-unit-bindings.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "set -euo pipefail\nNOCTIUM_SHARED_ROOT=\"${NOCTIUM_SHARED_ROOT:-$(\n  dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\"\n)}\"\ntools=\"$NOCTIUM_SHARED_ROOT/build/toolchains\"\ncompact=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge\"\nCOMPACTC_0361=\"${COMPACTC_0361:-$compact/compact-bin/compactc}\"\nCOMPACT_RUNTIME_0210=\"${COMPACT_RUNTIME_0210:-$compact/compact-runtime/package}\"\nexport CARGO_HOME=\"${CARGO_HOME:-$tools/cargo}\"\nexport RUSTUP_HOME=\"${RUSTUP_HOME:-$tools/rustup}\"\nexport PATH=\"$CARGO_HOME/bin:$PATH\"\nexport LAKE_CACHE_DIR=\"${LAKE_CACHE_DIR:-$NOCTIUM_SHARED_ROOT/.lake/artifact-cache}\"\nexport LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true\nmkdir -p build/experiments\nscratch=$(mktemp -d \"$PWD/build/experiments/1921-unit-maybe-export.XXXXXX\")\ntrap 'rm -rf -- \"$scratch\"' EXIT\nexport CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$scratch/cargo-target}\"",
+    "lake build noctium Noctium.Compiler",
+    "lake env lean tests/ReadableUnitBindings.lean",
+    "lake exe noctium compile tests/ReadableUnitBindings.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "\"$COMPACTC_0361\" --skip-zk tests/compact/ReadableUnitBindings.compact \"$scratch/compact\"",
+    "node tests/compact/readable-unit-bindings.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "python3 - \"$scratch/native\" \"$scratch/compact/compiler/contract-info.json\" <<'PYTHON'\nimport hashlib, json, sys\nfrom pathlib import Path\n\nnative, compact_info = map(Path, sys.argv[1:])\nreceipt = json.loads(Path(\"tests/unit-maybe-export-metadata-evidence.json\").read_text())\nfor name, expected in receipt[\"artifactSha256\"].items():\n    artifact = compact_info if name == \"contract-info.json\" else native / name\n    if hashlib.sha256(artifact.read_bytes()).hexdigest() != expected:\n        raise SystemExit(f\"Artifact digest mismatch: {artifact}\")\nPYTHON",
+    "NOCTIUM_UNIT_BINDINGS_DIR=\"$scratch/native\" NOCTIUM_UNIT_MAYBE_COMPACT_INFO=\"$scratch/compact/compiler/contract-info.json\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test artifacts unit_maybe_export_metadata_authenticates_distinct_tag_sources -- --ignored --exact",
+    "NOCTIUM_UNIT_BINDINGS_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test readable_unit_bindings readable_unit_bindings_keep_expression_lets_and_order_host_calls -- --ignored --exact",
     "python3 scripts/check-compact-capability-register.py"
   ]
 }
