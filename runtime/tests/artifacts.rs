@@ -1827,50 +1827,6 @@ fn named_constructor_projections_bind_inspect_bundle() {
         circuit_name
     );
 
-    let plan: Plan = serde_json::from_slice(&plan_bytes).unwrap();
-    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
-    let arguments = BTreeMap::from([(
-        "seed".into(),
-        json!({
-            "kind":"struct", "id":"NamedCompositeConstructor.Payload", "fields":[
-                {"name":"position", "value":{"kind":"struct", "id":"NamedCompositeConstructor.Position", "fields":[
-                    {"name":"amount", "value":{"kind":"uint", "maximum":"255", "value":"17"}},
-                    {"name":"enabled", "value":{"kind":"bool", "value":true}},
-                    {"name":"ignored", "value":{"kind":"uint", "maximum":"255", "value":"240"}}
-                ]}},
-                {"name":"extras", "value":{"kind":"tuple", "items":[
-                    {"kind":"uint", "maximum":"65535", "value":"23"},
-                    {"kind":"uint", "maximum":"255", "value":"241"}
-                ]}}
-            ]
-        }),
-    )]);
-    let initial = construct_state(&plan, &arguments).unwrap();
-    let execution = prepare(
-        &plan,
-        &BTreeMap::new(),
-        &initial,
-        &ledger::structure::INITIAL_PARAMETERS,
-        coin_structure::contract::ContractAddress::default(),
-    )
-    .unwrap();
-    assert_eq!(
-        check(&execution, &circuit).unwrap(),
-        execution.activity_schedule
-    );
-    assert_eq!(execution.after.state, initial);
-    assert_eq!(execution.returns_json()["amountResult"], "17");
-    assert_eq!(execution.returns_json()["enabledResult"], true);
-    assert_eq!(execution.returns_json()["countResult"], "23");
-    let mut malformed_unused = arguments.clone();
-    malformed_unused
-        .get_mut("seed")
-        .unwrap()
-        .pointer_mut("/fields/0/value/fields/2/value/value")
-        .unwrap()
-        .clone_from(&json!("240.0"));
-    assert!(construct_state(&plan, &malformed_unused).is_err());
-
     let fixture = Fixture::new();
     assert_eq!(
         serde_json::from_slice::<Value>(&fs::read(fixture.path("target.json")).unwrap()).unwrap(),
@@ -1917,6 +1873,50 @@ fn named_constructor_projections_bind_inspect_bundle() {
         verified.file(Role::Profile).unwrap(),
         fs::read(fixture.path("target.json")).unwrap()
     );
+
+    let plan: Plan = serde_json::from_slice(verified.file(Role::Plan).unwrap()).unwrap();
+    let circuit = IrSource::load(verified.file(Role::Circuit).unwrap()).unwrap();
+    let arguments = BTreeMap::from([(
+        "seed".into(),
+        json!({
+            "kind":"struct", "id":"NamedCompositeConstructor.Payload", "fields":[
+                {"name":"position", "value":{"kind":"struct", "id":"NamedCompositeConstructor.Position", "fields":[
+                    {"name":"amount", "value":{"kind":"uint", "maximum":"255", "value":"17"}},
+                    {"name":"enabled", "value":{"kind":"bool", "value":true}},
+                    {"name":"ignored", "value":{"kind":"uint", "maximum":"255", "value":"240"}}
+                ]}},
+                {"name":"extras", "value":{"kind":"tuple", "items":[
+                    {"kind":"uint", "maximum":"65535", "value":"23"},
+                    {"kind":"uint", "maximum":"255", "value":"241"}
+                ]}}
+            ]
+        }),
+    )]);
+    let initial = construct_state(&plan, &arguments).unwrap();
+    let execution = prepare(
+        &plan,
+        &BTreeMap::new(),
+        &initial,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        check(&execution, &circuit).unwrap(),
+        execution.activity_schedule
+    );
+    assert_eq!(execution.after.state, initial);
+    assert_eq!(execution.returns_json()["amountResult"], "17");
+    assert_eq!(execution.returns_json()["enabledResult"], true);
+    assert_eq!(execution.returns_json()["countResult"], "23");
+    let mut malformed_unused = arguments.clone();
+    malformed_unused
+        .get_mut("seed")
+        .unwrap()
+        .pointer_mut("/fields/0/value/fields/2/value/value")
+        .unwrap()
+        .clone_from(&json!("240.0"));
+    assert!(construct_state(&plan, &malformed_unused).is_err());
 
     let mut changed_plan = plan_json.clone();
     changed_plan["constructor"]["parameters"][0]["projections"][2]["index"] = json!(4);

@@ -53,7 +53,7 @@
     "lake env lean tests/NamedCompositeConstructor.lean",
     "node tests/compact/named-composite-constructor.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 | diff -u tests/fixtures/named-composite-constructor-bundle-reference.json -",
     "lake env lean --run NoctiumMain.lean compile tests/NamedCompositeConstructor.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1834-named-constructor-bundle/native",
-    "NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR=$PWD/build/experiments/1834-named-constructor-bundle cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test named_composite_constructor -- --ignored",
+    "NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR=$PWD/build/experiments/1834-named-constructor-bundle/native cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test named_composite_constructor -- --ignored",
     "NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR=$PWD/build/experiments/1834-named-constructor-bundle cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test artifacts named_constructor_projections_bind_inspect_bundle -- --ignored --exact",
     "python3 scripts/check-compact-capability-register.py"
   ]
