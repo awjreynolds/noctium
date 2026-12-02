@@ -1083,7 +1083,7 @@
       "layer": "language",
       "surface": "if, short-circuit logic, return, sequencing",
       "noctiumStatus": "subset",
-      "notes": "Ordinary typed and readable witness circuits support lazy andThen, orElse and ite. The ZKIR 3.2.1 cases skip inactive UInt narrowing and enforce its bound on the active path. Readable if statements scope bindings to each arm, guard provider requests and assertions, and keep the following witness at one unconditional call site. Compact 0.36.1 and the native checker agree on both selected paths and stopping before the continuation when an active assertion fails. Full control-flow conformance remains open. The matched nested-record branch asserts before its witness effect. Each selected false assertion stops without a provider call and reports its own message; the opposite false assertion is skipped. The paired typed-helper case returns 17 for early=true/amount=8 before the failing continuation, returns 7 for early=false/amount=7, and rejects early=false/amount=8. The native relation rejects an altered return binding.",
+      "notes": "Ordinary typed and readable witness circuits support lazy andThen, orElse and ite. The ZKIR 3.2.1 cases skip inactive UInt narrowing and enforce its bound on the active path. Readable if statements scope bindings to each arm, guard provider requests and assertions, and keep the following witness at one unconditional call site. Compact 0.36.1 and the native checker agree on both selected paths and stopping before the continuation when an active assertion fails. Full control-flow conformance remains open. The matched nested-record branch asserts before its witness effect. Each selected false assertion stops without a provider call and reports its own message; the opposite false assertion is skipped. The paired typed-helper case returns 17 for early=true/amount=8 before the failing continuation, returns 7 for early=false/amount=7, and rejects early=false/amount=8. The native relation rejects an altered return binding. A paired comma expression calls Field-returning observe(7) then observe(8), discards both replies, and returns public Uint8 seed 7. A malformed first Field reply stops before the second request. The native relation binds the typed return and rejects changing it to 6.",
       "source": [
         "reference"
       ],
@@ -1112,7 +1112,31 @@
         "runtime/tests/helper_early_return.rs",
         "runtime/tests/fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.zkir",
         "runtime/tests/fixtures/helper-early-return/321/HelperEarlyReturn.evaluate.impact.json",
-        "docs/compatibility/helper-early-return.md"
+        "docs/compatibility/helper-early-return.md",
+        "tests/DiscardedWitnessOrder.lean",
+        "tests/compact/DiscardedWitnessOrder.compact",
+        "tests/compact/discarded-witness-order.mjs",
+        "runtime/tests/discarded_witness_order.rs"
+      ],
+      "conformanceContexts": [
+        "expression-sequence"
+      ],
+      "conformanceCases": [
+        {
+          "id": "CONTROL-DISCARDED-NONUNIT-WITNESS-ORDER",
+          "context": "expression-sequence",
+          "scope": "Two discarded Field witness results before a public Uint8 result",
+          "input": "public seed Uint8=7; observe(seed as Field), observe(seed as Field + 1), seed",
+          "expected": "Observe 7 then 8 exactly once, discard both Field replies, return Uint8 7. Invalid first reply stops before the second request; changing the bound public result rejects.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/DiscardedWitnessOrder.lean", "tests/compact/DiscardedWitnessOrder.compact", "tests/compact/discarded-witness-order.mjs"],
+            "ZK": ["runtime/tests/discarded_witness_order.rs"]
+          },
+          "result": "Pinned Compact and Noctium issue two ordered requests, return Uint8 7, and stop on an invalid first reply. The fresh native checker rejects changing the bound public result."
+        }
       ],
       "equivalence": "unverified",
       "nativeBranchUpdate": {
