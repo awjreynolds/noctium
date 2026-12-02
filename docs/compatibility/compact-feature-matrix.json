@@ -3863,7 +3863,7 @@
       "layer": "language-ledger",
       "surface": "Set.resetToDefault",
       "noctiumStatus": "equivalent",
-      "notes": "Circuit reset clears root and nested ordinary Sets. The matched Compact and funded Ledger 9.1.0.1 case clears newly inserted Bytes32 members with exact state. The native checker covers sibling preservation and initialization of a previously absent nested Set. The root typed-record Set native relation resets Memo { active: Bool, amount: UInt16 } after inserting (true, 513) and (false, 513) to the exact empty root Set. An inactive guarded reset preserves exact state, and a sealed reset is rejected. The paired root Set case clears the remaining Native vector keys.",
+      "notes": "Circuit reset clears root and nested ordinary Sets. The matched Compact and funded Ledger 9.1.0.1 case clears newly inserted Bytes32 members with exact state. The native checker covers sibling preservation and initialization of a previously absent nested Set. The root typed-record Set native relation resets Memo { active: Bool, amount: UInt16 } after inserting (true, 513) and (false, 513) to the exact empty root Set. An inactive guarded reset preserves exact state, and a sealed reset is rejected. The paired root Set case clears the remaining Native vector keys. A paired Bytes32 owner to record Set case preserves both owners under disabled reset, then clears only the selected owner, retains its initialized empty Set, and accepts a later insertion. The selected-profile native checker rejects a wrong-width owner and a forged selected count.",
       "source": [
         "adt"
       ],
@@ -3873,6 +3873,11 @@
         "LEDGER"
       ],
       "observedEvidence": [
+        "tests/NestedRecordSetReset.lean",
+        "tests/compact/NestedRecordSetReset.compact",
+        "tests/compact/nested-record-set-reset.mjs",
+        "runtime/tests/nested_record_set_reset.rs",
+        "docs/development/nested-record-set-reset-receipt.json",
         "tests/VectorSetKeys.lean",
         "tests/compact/vector-set-keys.mjs",
         "runtime/tests/vector_set_keys.rs",
@@ -3893,7 +3898,7 @@
       "layer": "language-ledger",
       "surface": "Set.size",
       "noctiumStatus": "equivalent",
-      "notes": "Circuit size binds the UInt64 count of distinct members. Compact and funded Ledger 9.1.0.1 agree on one member after insertion and duplicate insertion and zero after removal and reset for root and nested Sets. The root typed-record Set native relation uses Memo { active: Bool, amount: UInt16 } and checks size zero initially, two after inserting (true, 513) and (false, 513), and zero after reset. The native Bytes32-keyed nested Set binds the exact count through duplicate insertion and removal. The native C ABI reads the size of root and Map-nested Sets from pinned snapshots. The paired Native vector key case counts three distinct keys, including a reversed key, and excludes a duplicate. The funded fixed-byte record key case counts two late-byte-distinct keys and one unchanged sibling member on Ledger 9.1.0.1. The paired root Bytes0 Set case counts 0, 1, 1 and 0 through insertion, duplicate insertion and removal.",
+      "notes": "Circuit size binds the UInt64 count of distinct members. Compact and funded Ledger 9.1.0.1 agree on one member after insertion and duplicate insertion and zero after removal and reset for root and nested Sets. The root typed-record Set native relation uses Memo { active: Bool, amount: UInt16 } and checks size zero initially, two after inserting (true, 513) and (false, 513), and zero after reset. The native Bytes32-keyed nested Set binds the exact count through duplicate insertion and removal. The native C ABI reads the size of root and Map-nested Sets from pinned snapshots. The paired Native vector key case counts three distinct keys, including a reversed key, and excludes a duplicate. The funded fixed-byte record key case counts two late-byte-distinct keys and one unchanged sibling member on Ledger 9.1.0.1. The paired root Bytes0 Set case counts 0, 1, 1 and 0 through insertion, duplicate insertion and removal. The paired selected record Set case counts owner A at two before guarded reset and zero after active reset, while owner B remains at one.",
       "source": [
         "adt"
       ],
@@ -3903,6 +3908,11 @@
         "LEDGER"
       ],
       "observedEvidence": [
+        "tests/NestedRecordSetReset.lean",
+        "tests/compact/NestedRecordSetReset.compact",
+        "tests/compact/nested-record-set-reset.mjs",
+        "runtime/tests/nested_record_set_reset.rs",
+        "docs/development/nested-record-set-reset-receipt.json",
         "tests/ZeroWidthSet.lean",
         "tests/compact/ZeroWidthSet.compact",
         "tests/compact/zero-width-set.mjs",
