@@ -4192,7 +4192,8 @@
         "tests/compact/two-parent-record-map.mjs",
         "runtime/tests/two_parent_record_map.rs",
         "runtime/src/localnet/two_parent_record_map_funded_test.rs",
-        "docs/development/two-parent-record-map-funded-localnet-receipt.json"
+        "docs/development/two-parent-record-map-funded-localnet-receipt.json",
+        "docs/development/two-parent-record-map-funded-replay.md"
       ],
       "equivalence": "unverified"
     },
