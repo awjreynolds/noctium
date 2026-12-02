@@ -2247,6 +2247,229 @@ fn nested_either_interface_matches_authenticated_bundle() {
 
 #[cfg(feature = "zkir-321")]
 #[test]
+#[ignore = "requires fresh OpaqueGenericCircuit artifacts and Compact oracle"]
+fn opaque_generic_selected_exports_bind_separate_bundles() {
+    use coin_structure::contract::ContractAddress;
+    use noctium_runtime::{
+        Plan, Value as RuntimeValue, check, create_state, prepare, zkir::IrSource,
+    };
+    use std::collections::BTreeMap;
+
+    let directory = PathBuf::from(
+        std::env::var_os("NOCTIUM_OPAQUE_GENERIC_CIRCUIT_DIR")
+            .expect("NOCTIUM_OPAQUE_GENERIC_CIRCUIT_DIR"),
+    );
+    let oracle_bytes = fs::read(
+        std::env::var_os("NOCTIUM_OPAQUE_GENERIC_COMPACT_ORACLE")
+            .expect("NOCTIUM_OPAQUE_GENERIC_COMPACT_ORACLE"),
+    )
+    .unwrap();
+    let oracle: Value = serde_json::from_slice(&oracle_bytes).unwrap();
+    let receipt: Value = serde_json::from_str(include_str!(
+        "../../tests/opaque-generic-artifact-evidence.json"
+    ))
+    .unwrap();
+    let source = include_bytes!("../../tests/modules/OpaqueGenericCircuit.lean");
+    assert_eq!(receipt["sha256"]["leanSource"], artifacts::digest(source));
+    assert_eq!(
+        receipt["sha256"]["compactOracle"],
+        artifacts::digest(&oracle_bytes)
+    );
+    assert_eq!(
+        receipt["sha256"]["compactSource"],
+        oracle["compactSourceSha256"]
+    );
+    assert_eq!(
+        receipt["sha256"]["compactContractInfo"],
+        oracle["contractInfoSha256"]
+    );
+    assert_eq!(oracle["string"], json!([65, 0, 66]));
+    assert_eq!(oracle["bytes"], json!([0, 255, 0, 1]));
+    assert_eq!(oracle["signatures"].as_array().unwrap().len(), 2);
+
+    let fixture = Fixture::new();
+    let metadata_bytes = fs::read(directory.join("noctium.json")).unwrap();
+    assert_eq!(
+        receipt["sha256"]["nativeMetadata"],
+        artifacts::digest(&metadata_bytes)
+    );
+    let metadata: Value = serde_json::from_slice(&metadata_bytes).unwrap();
+    let exports = metadata["contracts"][0]["entrypoints"].as_array().unwrap();
+    assert_eq!(exports.len(), 2);
+    fs::write(fixture.path("Contract.lean"), source).unwrap();
+    fs::write(fixture.path("noctium.json"), &metadata_bytes).unwrap();
+
+    let cases = [
+        (
+            "echoString",
+            "string_identity",
+            "OpaqueString",
+            "string",
+            "echoBytes",
+        ),
+        (
+            "echoBytes",
+            "bytes_identity",
+            "OpaqueBytes",
+            "Uint8Array",
+            "echoString",
+        ),
+    ];
+    for entrypoint in ["echoString", "echoBytes"] {
+        let stem = format!("OpaqueGenericCircuit.{entrypoint}");
+        for extension in ["impact.json", "zkir"] {
+            let name = format!("{stem}.{extension}");
+            fs::copy(directory.join(&name), fixture.path(&name)).unwrap();
+        }
+    }
+    for (entrypoint, compact_name, native_type, compact_type, sibling) in cases {
+        let stem = format!("OpaqueGenericCircuit.{entrypoint}");
+        let plan_file = format!("{stem}.impact.json");
+        let circuit_file = format!("{stem}.zkir");
+        let plan_bytes = fs::read(directory.join(&plan_file)).unwrap();
+        let circuit_bytes = fs::read(directory.join(&circuit_file)).unwrap();
+        assert_eq!(
+            receipt["sha256"][entrypoint]["plan"],
+            artifacts::digest(&plan_bytes)
+        );
+        assert_eq!(
+            receipt["sha256"][entrypoint]["circuit"],
+            artifacts::digest(&circuit_bytes)
+        );
+        let export = exports
+            .iter()
+            .find(|item| item["name"] == entrypoint)
+            .unwrap();
+        let compact = oracle["signatures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["name"] == compact_name)
+            .unwrap();
+        let plan_json: Value = serde_json::from_slice(&plan_bytes).unwrap();
+        assert_eq!(export["nativePlanFile"], plan_file);
+        assert_eq!(export["nativeCircuitFile"], circuit_file);
+        assert_eq!(export["nativePlanSha256"], artifacts::digest(&plan_bytes));
+        assert_eq!(plan_json["entrypoint"], entrypoint);
+        assert_eq!(plan_json["circuit"]["inputs"].as_array().unwrap().len(), 1);
+        assert_eq!(plan_json["circuit"]["outputs"].as_array().unwrap().len(), 1);
+        assert_eq!(plan_json["returns"].as_array().unwrap().len(), 1);
+        assert_eq!(export["returns"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            plan_json["circuit"]["inputs"][0]["name"],
+            compact["arguments"][0]["name"]
+        );
+        assert_eq!(plan_json["circuit"]["inputs"][0]["name"], "value");
+        assert_eq!(plan_json["circuit"]["inputs"][0]["type"], native_type);
+        assert_eq!(plan_json["circuit"]["outputs"][0]["type"], native_type);
+        assert_eq!(plan_json["returns"][0]["type"], native_type);
+        assert_eq!(export["returns"][0]["type"], native_type);
+        assert_eq!(compact["arguments"].as_array().unwrap().len(), 1);
+        assert_eq!(compact["arguments"][0]["typeName"], "Opaque");
+        assert_eq!(compact["arguments"][0]["tsType"], compact_type);
+        assert_eq!(compact["resultType"]["typeName"], "Opaque");
+        assert_eq!(compact["resultType"]["tsType"], compact_type);
+
+        let recipe = || {
+            let mut recipe = fixture.operation_recipe(entrypoint, &"c".repeat(40));
+            for selection in &mut recipe.files {
+                match selection.role {
+                    Role::Source => {
+                        selection.name = "tests/modules/OpaqueGenericCircuit.lean".into()
+                    }
+                    Role::Plan => {
+                        selection.name = plan_file.clone();
+                        selection.input = fixture.path(&plan_file);
+                    }
+                    Role::Circuit => {
+                        selection.name = circuit_file.clone();
+                        selection.input = fixture.path(&circuit_file);
+                    }
+                    _ => {}
+                }
+            }
+            recipe
+        };
+        let bundle_path = fixture.path(&format!("{entrypoint}-bundle"));
+        let manifest = artifacts::assemble(recipe(), &bundle_path).unwrap();
+        let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
+        println!("{entrypoint} manifest SHA-256: {pin}");
+        assert_eq!(receipt["manifestSha256"][entrypoint], pin);
+        let verified = artifacts::verify(&bundle_path, Some(&pin)).unwrap();
+        assert_eq!(
+            verified
+                .source("tests/modules/OpaqueGenericCircuit.lean")
+                .unwrap(),
+            source
+        );
+        assert_eq!(verified.file(Role::Plan).unwrap(), plan_bytes);
+        assert_eq!(verified.file(Role::Circuit).unwrap(), circuit_bytes);
+        assert_eq!(verified.file(Role::Metadata).unwrap(), metadata_bytes);
+        let plan: Plan = serde_json::from_slice(verified.file(Role::Plan).unwrap()).unwrap();
+        let circuit = IrSource::load(verified.file(Role::Circuit).unwrap()).unwrap();
+        let expected = if entrypoint == "echoString" {
+            RuntimeValue::OpaqueString("A\0B".into())
+        } else {
+            RuntimeValue::OpaqueBytes(vec![0, 255, 0, 1])
+        };
+        let input = BTreeMap::from([("value".into(), expected.public_json())]);
+        let initial = create_state(&plan, &BTreeMap::new()).unwrap();
+        let execution = prepare(
+            &plan,
+            &input,
+            &initial,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            check(&execution, &circuit).unwrap(),
+            execution.activity_schedule
+        );
+        assert_eq!(execution.returns()[0].0, entrypoint);
+        assert_eq!(execution.returns()[0].1, expected);
+        assert_eq!(execution.returns_json()[entrypoint], expected.public_json());
+
+        let mut swapped = recipe();
+        swapped
+            .files
+            .iter_mut()
+            .find(|item| item.role == Role::Plan)
+            .unwrap()
+            .input = fixture.path(&format!("OpaqueGenericCircuit.{sibling}.impact.json"));
+        let rejected = fixture.path(&format!("{entrypoint}-swapped-plan"));
+        assert_eq!(
+            failure(artifacts::assemble(swapped, &rejected)),
+            "plan_mismatch"
+        );
+        assert!(!rejected.exists());
+
+        let mut tampered = metadata.clone();
+        let entry = tampered["contracts"][0]["entrypoints"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|item| item["name"] == entrypoint)
+            .unwrap();
+        entry["returns"][0]["type"] = json!(if native_type == "OpaqueString" {
+            "OpaqueBytes"
+        } else {
+            "OpaqueString"
+        });
+        fs::write(
+            bundle_path.join("schema/noctium.json"),
+            serde_json::to_vec(&tampered).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            failure(artifacts::verify(&bundle_path, Some(&pin))),
+            "digest_mismatch"
+        );
+    }
+}
+
+#[cfg(feature = "zkir-321")]
+#[test]
 #[ignore = "requires fresh ReadableUnitBindings artifacts and Compact contract-info"]
 fn unit_maybe_export_metadata_authenticates_distinct_tag_sources() {
     let directory = PathBuf::from(std::env::var("NOCTIUM_UNIT_BINDINGS_DIR").unwrap());

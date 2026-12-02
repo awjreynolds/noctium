@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, symlinkSync } from 'node:fs';
@@ -25,6 +26,24 @@ try {
   const generated = join(scratch, 'compact');
   const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, `Compact compilation failed:\n${compile.stderr || compile.stdout}`);
+  const contractInfoBytes = readFileSync(join(generated, 'compiler/contract-info.json'));
+  const contractInfo = JSON.parse(contractInfoBytes);
+  const signatures = contractInfo.circuits.map((circuit) => ({
+    name: circuit.name,
+    arguments: circuit.arguments.map((argument) => ({
+      name: argument.name,
+      typeName: argument.type['type-name'],
+      tsType: argument.type.tsType,
+    })),
+    resultType: {
+      typeName: circuit['result-type']['type-name'],
+      tsType: circuit['result-type'].tsType,
+    },
+  }));
+  assert.deepEqual(signatures, [
+    { name: 'string_identity', arguments: [{ name: 'value', typeName: 'Opaque', tsType: 'string' }], resultType: { typeName: 'Opaque', tsType: 'string' } },
+    { name: 'bytes_identity', arguments: [{ name: 'value', typeName: 'Opaque', tsType: 'Uint8Array' }], resultType: { typeName: 'Opaque', tsType: 'Uint8Array' } },
+  ]);
 
   const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
   mkdirSync(dirname(runtimeLink), { recursive: true });
@@ -63,6 +82,9 @@ try {
     fixture: 'OpaqueGenericCircuit',
     compact: compilerVersion,
     runtime: runtimePackage.version,
+    compactSourceSha256: createHash('sha256').update(readFileSync(source)).digest('hex'),
+    contractInfoSha256: createHash('sha256').update(contractInfoBytes).digest('hex'),
+    signatures,
     string: [...new TextEncoder().encode(text)],
     bytes: [...bytesCall.result],
   }));
