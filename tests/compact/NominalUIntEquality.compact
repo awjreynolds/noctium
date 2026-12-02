@@ -1,0 +1,8 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+new type Amount = Uint<8>;
+
+export circuit compare(left: Amount, right: Amount): Boolean {
+  return disclose(left == right);
+}
