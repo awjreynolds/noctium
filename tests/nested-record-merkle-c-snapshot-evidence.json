@@ -33,25 +33,40 @@
     { "case": "index 4", "status": "INVALID_ARGUMENT", "resultToken": 0 },
     { "case": "UInt16 count 65536", "status": "INVALID_ARGUMENT", "resultToken": 0 }
   ],
+  "commandEnvironment": {
+    "COMPACTC_0361": "Absolute path to pinned Compact 0.36.1 at 7fa3a117c",
+    "COMPACT_RUNTIME_0210": "Absolute path to the Compact Runtime 0.21.0 package",
+    "LAKE_CACHE_DIR": "Inherit the host Lake artifact cache when configured",
+    "CARGO_HOME": "Inherit the host Cargo dependency cache when configured",
+    "CARGO_TARGET_DIR": "Inherit the host Cargo build cache when configured"
+  },
+  "sharedWorktreePaths": {
+    "description": "Optional paths from the recorded run. Set NOCTIUM_SHARED_ROOT to an existing shared checkout when reusing its tools or caches.",
+    "COMPACTC_0361": "$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "COMPACT_RUNTIME_0210": "$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-runtime/package",
+    "CARGO_HOME": "$NOCTIUM_SHARED_ROOT/build/toolchains/cargo",
+    "CARGO_TARGET_DIR": "$NOCTIUM_SHARED_ROOT/runtime/target"
+  },
   "checks": {
-    "setup": [
+    "commands": [
+      "# Run in order from the repository root in one Bash session.",
       "set -euo pipefail",
-      "NOCTIUM_SHARED_ROOT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
-      "scratch=$(mktemp -d \"$PWD/build/experiments/1945-nested-record-c-path.XXXXXX\")",
+      "mkdir -p \"$PWD/build/experiments\"",
+      "scratch=$(mktemp -d \"$PWD/build/experiments/1945-nested-record-path.XXXXXX\")",
       "trap 'rm -rf -- \"$scratch\"' EXIT",
-      "COMPACTC_0361=$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-bin/compactc",
-      "COMPACT_RUNTIME_0210=$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-runtime/package",
-      "export PATH=$NOCTIUM_SHARED_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH",
-      "export CARGO_HOME=$NOCTIUM_SHARED_ROOT/build/toolchains/cargo CARGO_TARGET_DIR=$NOCTIUM_SHARED_ROOT/runtime/target"
-    ],
-    "emit": [
+      "[[ \"$(\"$COMPACTC_0361\" --version)\" == \"0.36.1 (7fa3a117c\"* ]]",
+      "test \"$(node -p 'require(process.argv[1] + \"/package.json\").version' \"$COMPACT_RUNTIME_0210\")\" = \"0.21.0\"",
       "\"$COMPACTC_0361\" --skip-zk tests/compact/NestedRecordMerkleLeaves.compact \"$scratch/compact\"",
-      "\"$NOCTIUM_SHARED_ROOT/.lake/build/bin/noctium\" compile tests/NestedRecordMerkleLeaves.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
-      "mkdir -p \"$scratch/compact/contract/node_modules/@midnight-ntwrk\"",
-      "ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/compact/contract/node_modules/@midnight-ntwrk/compact-runtime\""
+      "mkdir -p \"$scratch/compact/node_modules/@midnight-ntwrk\"",
+      "ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
+      "NOCTIUM_COMPACT_RUNTIME_DIR=\"$COMPACT_RUNTIME_0210\" node tests/compact/nested-record-merkle-leaves.mjs \"$scratch/compact\"",
+      "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+      "lake env lean tests/NestedRecordMerkleLeaves.lean",
+      "lake env lean --run NoctiumMain.lean compile tests/NestedRecordMerkleLeaves.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+      "NOCTIUM_NESTED_RECORD_MERKLE_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test record_merkle_leaves -- --ignored --exact nested_record_merkle_leaves_match_compact_on_ordinary_and_historic_trees",
+      "shasum -a 256 tests/NestedRecordMerkleLeaves.lean tests/compact/NestedRecordMerkleLeaves.compact \"$scratch/native/NativeNestedRecordMerkleLeaves.append.impact.json\"",
+      "python3 scripts/check-compact-capability-register.py"
     ],
-    "compact": "NOCTIUM_COMPACT_RUNTIME_DIR=$COMPACT_RUNTIME_0210 node tests/compact/nested-record-merkle-leaves.mjs \"$scratch/compact\"",
-    "rust": "NOCTIUM_NESTED_RECORD_MERKLE_DIR=$scratch/native cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test record_merkle_leaves nested_record_merkle_leaves_match_compact_on_ordinary_and_historic_trees -- --ignored --exact",
     "planReemit": "The append Impact SHA-256 was 197a02c75fca966c62d90b0a1ebabbd16c87dc8ace828f842355fce44d67608b on both emissions.",
     "results": "Compact passed; Rust C ABI test 1 passed, 0 failed"
   }
