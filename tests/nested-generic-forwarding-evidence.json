@@ -1,0 +1,112 @@
+{
+  "issue": 1850,
+  "base": "790749bcdbae1f274141b8d5c4cdc64bed421a39",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "lean": "Lean (version 4.35.0, arm64-apple-darwin24.6.0, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+    "runtime": "0.21.0",
+    "rust": "1.100.0"
+  },
+  "sourceSha256": {
+    "tests/NestedGenericForwarding.lean": "dc63373119902952d30750eba9cdd2300858de9643bcc41855b259f9186d8d3e",
+    "tests/NestedGenericForwardingInvalid.lean": "4d3a0a6e40d5118d6c3db1f740c1de7cc0449af9241c23f93b5114e552fb9f54",
+    "tests/compact/NestedGenericForwarding.compact": "6f0bae486c4995005d5fe670fbd893f8476a9162aa04b9650a73abcae5d7d8ec",
+    "tests/compact/NestedGenericForwardingInvalid.compact": "258d5cfaa9083192b73f4324c3e89a6316b19959cc3e60028776a383c6890019",
+    "tests/compact/nested-generic-forwarding.mjs": "43d976e1a5a4f448402ad8bec3681f9245e77416632f3590b3adbd6cc2b16715",
+    "runtime/tests/nested_generic_forwarding.rs": "c7772f126545d87eb3844ef5f32723de073b4d76146092a578620c55df65c1b0"
+  },
+  "compact": {
+    "typedSignatures": {
+      "fieldForward": {
+        "inputs": [
+          "Field",
+          "Uint<0..16> (maximum 15)"
+        ],
+        "output": "[Field, Uint<0..16> (maximum 15)]"
+      },
+      "boolForward": {
+        "inputs": [
+          "Boolean",
+          "Uint<0..64> (maximum 63)"
+        ],
+        "output": "[Boolean, Uint<0..64> (maximum 63)]"
+      }
+    },
+    "accepted": {
+      "fieldForward": [
+        "19",
+        "11"
+      ],
+      "boolForward": [
+        true,
+        "47"
+      ]
+    },
+    "rejected": {
+      "kindSwap": "supplied generic values: <size 16, type Field>; declared: <type, size>",
+      "fieldBoundPlusOne": "16",
+      "boolBoundPlusOne": "64",
+      "invalidOutputAbsent": true
+    }
+  },
+  "noctium": {
+    "selectedOperations": [
+      "NestedGenericForwarding.fieldForward",
+      "NestedGenericForwarding.boolForward"
+    ],
+    "sidecars": [
+      "fieldForward.specialization.json",
+      "boolForward.specialization.json"
+    ],
+    "typedInputs": {
+      "fieldForward": [
+        "Native",
+        "UIntRange<16>"
+      ],
+      "boolForward": [
+        "Bool",
+        "UIntRange<64>"
+      ]
+    },
+    "typedOutputs": {
+      "fieldForward": "tuple(native,uint maximum 15)",
+      "boolForward": "tuple(bool,uint maximum 63)"
+    },
+    "accepted": {
+      "fieldForward": [
+        "19",
+        "11"
+      ],
+      "boolForward": [
+        true,
+        "47"
+      ]
+    },
+    "rejected": {
+      "kindSwap": "Noctium specialization kind mismatch for U",
+      "invalidOutputAbsent": true,
+      "boundPlusOneAtInput": true,
+      "changedBoundAtNativeChecker": true
+    },
+    "artifactSha256": {
+      "NestedGenericForwarding.boolForward.impact.json": "68d676e95cf1c693791153761882adfcd482d7c1bfbb633c01948c97d6a02076",
+      "NestedGenericForwarding.boolForward.zkir": "efd79bad738ff31e2d889fc995c8e8fb4e61eebf7d21c3b963fc8caa5d45b55f",
+      "NestedGenericForwarding.fieldForward.impact.json": "ba21d089ba8a2f30bb9ee65378bce8a2b23836c7b82235ba3e5958b815d9eb3e",
+      "NestedGenericForwarding.fieldForward.zkir": "a52a748e15c1ad86d7c4b2186ed57c32cc3af511c0935771d2f149c9038cabd3",
+      "boolForward.specialization.json": "5074093802b7460b25181d24ceb3f8495d94eba8553d3276bc056f1e1ab1cd97",
+      "fieldForward.specialization.json": "cdd8300dac6a2a4a8c27449fbe002ea847fec12b75cd5138830e567fe82208b3",
+      "noctium.json": "8b5cd54e99494650cd21c7d39b1ca578b169b996b6cc8ec139c322643a170b1c"
+    }
+  },
+  "checks": [
+    "node tests/compact/nested-generic-forwarding.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "lake env lean tests/GenericSpecialization.lean",
+    "lake env lean tests/NestedGenericForwarding.lean",
+    "lake exe noctium compile tests/NestedGenericForwardingInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory> (rejected before output)",
+    "lake exe noctium compile tests/NestedGenericForwarding.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --emit specialization --output <fresh-directory>",
+    "cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test nested_generic_forwarding --no-run",
+    "NOCTIUM_NESTED_GENERIC_FORWARDING_DIR=<fresh-directory> <reported-test-executable> --ignored --exact nested_type_and_natural_forwarding_matches_compact"
+  ],
+  "boundConventions": "Compact 0..N uses an exclusive upper bound, so its forwarded natural values are 16 and 64. Noctium uses inclusive UInt maxima 15 and 63. Both selected signatures admit the same values."
+}

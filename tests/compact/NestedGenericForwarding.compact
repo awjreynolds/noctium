@@ -1,0 +1,18 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+circuit nested<U, #M>(value: U, bound: Uint<0..M>): [U, Uint<0..M>] {
+  return [value, bound];
+}
+
+circuit wrapper<T, #N>(value: T, bound: Uint<0..N>): [T, Uint<0..N>] {
+  return nested<T, N>(value, bound);
+}
+
+export circuit fieldForward(value: Field, bound: Uint<0..16>): [Field, Uint<0..16>] {
+  return wrapper<Field, 16>(value, bound);
+}
+
+export circuit boolForward(value: Boolean, bound: Uint<0..64>): [Boolean, Uint<0..64>] {
+  return wrapper<Boolean, 64>(value, bound);
+}
