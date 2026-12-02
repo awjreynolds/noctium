@@ -147,13 +147,17 @@ fn nested_map_size_matches_compact_and_preserves_sibling() -> anyhow::Result<()>
         input.extend([("key".into(), json!(key)), ("value".into(), json!(value))]);
         Ok::<_, anyhow::Error>(run(&put, input, state)?.after.state)
     };
-    state = insert(sibling, "2", true, &state)?;
+    state = insert(sibling, "2", false, &state)?;
+    let initialized_empty = state.clone();
     state = insert(selected, "2", true, &state)?;
     state = insert(selected, "3", false, &state)?;
     let overwrite = insert(selected, "2", false, &state)?;
     let mut removal = owner(selected);
     removal.insert("key".into(), json!("3"));
     let removed = run(&drop_key, removal, &overwrite)?.after.state;
+    let mut final_removal = owner(selected);
+    final_removal.insert("key".into(), json!("2"));
+    let empty_after_remove = run(&drop_key, final_removal, &removed)?.after.state;
 
     let query = |byte, active| {
         let mut input = owner(byte);
@@ -163,11 +167,13 @@ fn nested_map_size_matches_compact_and_preserves_sibling() -> anyhow::Result<()>
     let observations = oracle["observations"]
         .as_array()
         .expect("Compact observations");
-    assert_eq!(observations.len(), 3);
+    assert_eq!(observations.len(), 5);
     for ((stage, snapshot, size), expected) in [
+        ("initializedEmpty", &initialized_empty, "0"),
         ("insert", &state, "2"),
         ("overwrite", &overwrite, "2"),
         ("remove", &removed, "1"),
+        ("emptyAfterRemove", &empty_after_remove, "0"),
     ]
     .into_iter()
     .zip(observations)
@@ -181,16 +187,18 @@ fn nested_map_size_matches_compact_and_preserves_sibling() -> anyhow::Result<()>
         assert_eq!(
             *expected,
             json!({"stage":stage, "size":result.returns_json()["innerSize"],
+                "isEmpty":size == "0",
                 "entries":nested_bool_entries(snapshot, selected),
                 "siblingSize":sibling_result.returns_json()["innerSize"],
+                "siblingEmpty":false,
                 "siblingEntries":nested_bool_entries(snapshot, sibling)})
         );
     }
-    let inactive = run(&count, query(missing, false), &removed)?;
+    let inactive = run(&count, query(missing, false), &empty_after_remove)?;
     assert_eq!(inactive.returns_json()["innerSize"], "0");
     assert_eq!(oracle["inactive"], "0");
-    assert_eq!(inactive.after.state, removed);
-    assert!(prepare(&count.0, &query(missing, true), &removed, params, address).is_err());
+    assert_eq!(inactive.after.state, empty_after_remove);
+    assert!(prepare(&count.0, &query(missing, true), &empty_after_remove, params, address).is_err());
     assert_eq!(oracle["missingRejected"], true);
 
     let mut changed = count.0.clone();
@@ -200,7 +208,7 @@ fn nested_map_size_matches_compact_and_preserves_sibling() -> anyhow::Result<()>
         ty: output.ty.clone(),
         value: Box::new(Expr::Constant { value: "9".into() }),
     };
-    let altered = prepare(&changed, &query(selected, true), &removed, params, address)?;
+    let altered = prepare(&changed, &query(selected, true), &empty_after_remove, params, address)?;
     assert_eq!(altered.returns_json()["innerSize"], "9");
     assert!(check(&altered, &count.1).is_err());
     Ok(())

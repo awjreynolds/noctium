@@ -28,27 +28,38 @@ const contents = (owner) => [...ledger(state).flags.lookup(owner)]
 
 await update('initializeOwner', selected);
 await update('initializeOwner', sibling);
-await update('put', sibling, 2n, true);
+await update('put', sibling, 2n, false);
+const observations = [];
+const observe = async (stage, size, entries) => {
+  const observation = {
+    stage, size: await count(selected, true),
+    isEmpty: ledger(state).flags.lookup(selected).isEmpty(),
+    entries: contents(selected),
+    siblingSize: await count(sibling, true),
+    siblingEmpty: ledger(state).flags.lookup(sibling).isEmpty(),
+    siblingEntries: contents(sibling),
+  };
+  assert.deepEqual(observation, {
+    stage, size, isEmpty: size === '0', entries,
+    siblingSize: '1', siblingEmpty: false, siblingEntries: [['2', false]],
+  });
+  observations.push(observation);
+};
+await observe('initializedEmpty', '0', []);
 await update('put', selected, 2n, true);
 await update('put', selected, 3n, false);
 
-const observations = [];
 for (const [stage, size, entries] of [
   ['insert', '2', [['2', true], ['3', false]]],
   ['overwrite', '2', [['2', false], ['3', false]]],
   ['remove', '1', [['2', false]]],
 ]) {
-  const observation = {
-    stage, size: await count(selected, true), entries: contents(selected),
-    siblingSize: await count(sibling, true), siblingEntries: contents(sibling),
-  };
-  assert.deepEqual(observation, {
-    stage, size, entries, siblingSize: '1', siblingEntries: [['2', true]],
-  });
-  observations.push(observation);
+  await observe(stage, size, entries);
   if (stage === 'insert') await update('put', selected, 2n, false);
   if (stage === 'overwrite') await update('dropKey', selected, 3n);
 }
+await update('dropKey', selected, 2n);
+await observe('emptyAfterRemove', '0', []);
 const inactive = await count(missing, false);
 assert.equal(inactive, '0');
 await assert.rejects(async () => invoke('count', missing, true));
