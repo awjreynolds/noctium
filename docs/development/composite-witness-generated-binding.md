@@ -3,27 +3,29 @@
 Issue #1922 extends the existing `CompositeWitnessArguments` comparison. The
 selected Ledger 9.1.0.1 / ZKIR 3.2.1 emission includes one opt-in Rust module.
 The focused consumer compiles a retained copy of that emitted module and checks
-its bytes and embedded control bytes against each fresh emission. It uses its `Inputs` adapter at
-source admission and its Boolean reply helper at the pending callback. The
-native checker accepts the completed relation and disclosed `true` result.
+its bytes and embedded control bytes against each fresh emission. It uses its
+`Inputs` adapter at source admission and its Boolean reply helper at the pending
+callback. The native checker accepts the completed relation and disclosed
+`true` result.
 
-Run this from the issue worktree. The shared checkout holds the pinned tools and
-Cargo and Lake caches. The scratch directory is removed when the script exits.
+Run this in Bash from the checkout root. Set `COMPACTC_0361` to the absolute
+path of the pinned compiler and `COMPACT_RUNTIME_0210` to the absolute path of
+the installed Compact Runtime package with its Node dependencies available.
+Use Cargo with Rust 1.100.0 and the Lean toolchain selected by the checkout.
+Existing Cargo and Lake cache settings remain in effect. The scratch directory
+is removed when the script exits.
 
-```sh
-set -eu
-main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
-compactc="$main/build/experiments/1647-immediate-merge/compact-bin/compactc"
-runtime="$main/build/experiments/1638/compact/node_modules/@midnight-ntwrk/compact-runtime"
-export CARGO_HOME="$main/build/toolchains/cargo"
-export RUSTUP_HOME="$main/build/toolchains/rustup"
-export CARGO_TARGET_DIR="$main/runtime/target"
-export LAKE_CACHE_DIR="$main/.lake/artifact-cache"
-export LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true
-export PATH="$CARGO_HOME/bin:$PATH"
-"$compactc" --version
-lake env lean --version
-rustc +1.100.0 --version
+```bash
+set -euo pipefail
+: "${COMPACTC_0361:?Set the absolute path to Compact 0.36.1}"
+: "${COMPACT_RUNTIME_0210:?Set the absolute path to installed Compact Runtime 0.21.0}"
+runtime=$(cd "$COMPACT_RUNTIME_0210" && pwd -P)
+"$COMPACTC_0361" --version | grep -F '0.36.1 (7fa3a117c '
+lake env lean --version | grep -F 'Lean (version 4.35.0,'
+rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '
+printf '%s  %s\n' \
+  'f59514c653cc7f267b44e898a11aa0f81f7fbc7418011cb3513ae4b7119ca10f' \
+  "$runtime/dist/index.js" | shasum -a 256 -c
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/1922-composite-binding.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
@@ -31,13 +33,15 @@ lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
 lake env lean --run NoctiumMain.lean compile tests/CompositeWitnessArguments.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --emit witness --bindings rust --output "$scratch/native"
-"$compactc" --skip-zk tests/compact/CompositeWitnessArguments.compact "$scratch/compact"
-ln -s "$main/build/experiments/1638/compact/node_modules" "$scratch/compact/node_modules"
+"$COMPACTC_0361" --skip-zk tests/compact/CompositeWitnessArguments.compact "$scratch/compact"
+mkdir -p "$scratch/compact/node_modules/@midnight-ntwrk"
+ln -s "$runtime" "$scratch/compact/node_modules/@midnight-ntwrk/compact-runtime"
 node tests/compact/composite-witness-arguments.mjs "$scratch/compact" "$runtime"
-cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
+env -u NOCTIUM_COMPOSITE_WITNESS_ARGUMENTS_DIR \
+  cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
   --no-default-features --features zkir-321 --test composite_witness_arguments --no-run
 export NOCTIUM_COMPOSITE_WITNESS_ARGUMENTS_DIR="$scratch/native"
-cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
+cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
   --no-default-features --features zkir-321 --test composite_witness_arguments \
   composite_callback_arguments_preserve_order_and_bind_native_completion \
   -- --ignored --exact
@@ -49,11 +53,9 @@ shasum -a 256 \
   "$scratch/native/bindings/rust/CompositeWitnessArguments.inspectLimits.rs"
 ```
 
-The `1638` dependency cache contains the exact Compact Runtime 0.21.0 bytes
-used by the generated contract and runner. Its `dist/index.js` SHA-256 is
-`f59514c653cc7f267b44e898a11aa0f81f7fbc7418011cb3513ae4b7119ca10f`,
-identical to the pinned `1647-immediate-merge/compact-runtime/package` copy.
-Using one module instance keeps the Compact runtime's state types consistent.
+The generated contract and the runner resolve the same Compact Runtime module
+instance. The runner also asserts Runtime version 0.21.0. Compare the emitted
+SHA-256 values with the table below.
 
 Source SHA-256 at this change:
 
