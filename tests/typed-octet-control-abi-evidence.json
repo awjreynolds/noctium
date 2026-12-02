@@ -42,20 +42,34 @@
     "nativeFocused": "1/1 passed",
     "register": "221 cases validated"
   },
-  "reproduction": "Run the commands in one Bash session from this checkout. Set NOCTIUM_SHARED_ROOT to the canonical checkout when this is a worktree. The script removes its owned scratch directory on exit.",
+  "reproduction": "Set the two Compact paths, then run the commands in one Bash session from the repository root. The script removes its scratch directory on exit.",
+  "commandEnvironment": {
+    "COMPACTC_0361": "Absolute path to the pinned Compact 0.36.1 executable",
+    "COMPACT_RUNTIME_0210": "Absolute path to the pinned Compact Runtime 0.21.0 package",
+    "LAKE_CACHE_DIR": "Inherit the host Lake artifact cache when configured",
+    "CARGO_HOME": "Inherit the host Cargo dependency cache when configured",
+    "CARGO_TARGET_DIR": "Inherit the host Cargo build cache or use runtime/target"
+  },
   "commands": [
-    "set -euo pipefail\nNOCTIUM_SHARED_ROOT=\"${NOCTIUM_SHARED_ROOT:-$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")}\"\nexport CARGO_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/cargo\"\nexport RUSTUP_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/rustup\"\nexport CARGO_TARGET_DIR=\"$NOCTIUM_SHARED_ROOT/runtime/target\"\nexport LAKE_CACHE_DIR=\"$NOCTIUM_SHARED_ROOT/.lake/artifact-cache\"\nexport LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true\nexport PATH=\"$CARGO_HOME/bin:$PATH\"\nCOMPACTC_0361=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-bin/compactc\"\nCOMPACT_RUNTIME_0210=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-runtime/package\"\nmkdir -p build/experiments\nscratch=$(mktemp -d \"$PWD/build/experiments/1954-typed-octet-control.XXXXXX\")\ntrap 'rm -rf -- \"$scratch\"' EXIT",
-    "lake build Noctium.Cli Noctium.Compiler",
+    "set -euo pipefail",
+    "mkdir -p \"$PWD/build/experiments\" \"${CARGO_TARGET_DIR:-runtime/target}\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1954-typed-octet-control.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "CARGO_TARGET_DIR=$(cd \"${CARGO_TARGET_DIR:-runtime/target}\" && pwd)",
+    "export CARGO_TARGET_DIR",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean -o \"$scratch/TypedOctetCast.olean\" tests/TypedOctetCast.lean",
-    "lake env env LEAN_PATH=\"$scratch:$PWD/.lake/build/lib/lean\" lean --run tests/TypedOctetCastControlSource.lean > \"$scratch/typedOctetCastHost.control.json\"",
+    "lake env sh -c 'LEAN_PATH=\"$1${LEAN_PATH:+:$LEAN_PATH}\" lean --run tests/TypedOctetCastControlSource.lean' sh \"$scratch\" > \"$scratch/typedOctetCastHost.control.json\"",
     "node tests/compact/typed-octet-cast.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
     "lake env lean --run NoctiumMain.lean compile tests/TypedOctetCast.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
     "cp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
-    "NOCTIUM_TYPED_OCTET_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test typed_octet_cast -- --ignored",
-    "cargo +1.100.0 build --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib",
-    "clang -std=c11 -Wall -Wextra -Werror runtime/tests/typed_octet_control_smoke.c -L \"$CARGO_TARGET_DIR/debug\" -lnoctium_runtime -Wl,-rpath,\"$CARGO_TARGET_DIR/debug\" -o \"$scratch/typed-octet-control-smoke\"",
+    "NOCTIUM_TYPED_OCTET_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test typed_octet_cast -- --ignored --exact typed_octet_projection_and_packing_match_compact",
+    "cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib",
+    "libdir=\"$CARGO_TARGET_DIR/debug\"",
+    "clang -std=c11 -Wall -Wextra -Werror runtime/tests/typed_octet_control_smoke.c -L \"$libdir\" -lnoctium_runtime \"-Wl,-rpath,$libdir\" -o \"$scratch/typed-octet-control-smoke\"",
     "\"$scratch/typed-octet-control-smoke\" \"$scratch/typedOctetCastHost.control.json\"",
-    "shasum -a 256 \"$scratch/typedOctetCastHost.control.json\" \"$scratch/native/TypedOctetCast.inspect.impact.json\" \"$scratch/native/TypedOctetCast.inspect.zkir\"",
+    "shasum -a 256 tests/TypedOctetCast.lean tests/TypedOctetCastControlSource.lean tests/compact/typed-octet-cast.mjs runtime/tests/typed_octet_control_smoke.c",
+    "shasum -a 256 \"$scratch/typedOctetCastHost.control.json\" \"$scratch/native/TypedOctetCast.inspect.impact.json\" \"$scratch/native/TypedOctetCast.inspect.zkir\" \"$scratch/native/TypedOctetCast.inspect.witness.control.json\"",
     "python3 scripts/check-compact-capability-register.py"
   ]
 }
