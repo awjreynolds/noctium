@@ -2267,7 +2267,25 @@
           "docs/development/constructor-byte-bundle-receipt.json"
         ],
         "fullEquivalence": "unverified"
-      }
+      },
+      "conformanceContexts": ["exported-interface"],
+      "conformanceCases": [
+        {
+          "id": "ARTIFACT-MANIFEST-NESTED-EITHER",
+          "context": "exported-interface",
+          "scope": "The CompositeEitherInput.echoNested interface and authenticated witness bundle in the Ledger 9.1.0.1 / ZKIR 3.2.1 profile",
+          "input": "One Either with a Bool left arm and a Maybe UInt8 right arm",
+          "expected": "Match the ordered recursive leaf types and roles. Authenticate source, profile, metadata, witness binding, control, plan and circuit identities before session use. Reject substituted sibling witness payloads and swapped equal-width Boolean roles.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["ABI", "PROVENANCE"],
+          "evidenceByKind": {
+            "ABI": ["tests/compact/nested-either-bundle.mjs", "tests/fixtures/nested-either-bundle-reference.json", "runtime/tests/artifacts.rs"],
+            "PROVENANCE": ["runtime/tests/artifacts.rs", "docs/development/nested-either-bundle-receipt.json"]
+          },
+          "result": "The pinned Compact and authenticated Noctium interfaces match the ordered is_left, left, right.is_some and right.value leaves. The comparator rejects swapped Boolean roles, and the verifier rejects the sibling echo binding and control before session use."
+        }
+      ]
     },
     {
       "id": "C-ARTIFACT-HOST",

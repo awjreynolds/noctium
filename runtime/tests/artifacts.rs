@@ -1718,3 +1718,306 @@ fn byte_constructor_metadata_binds_inspect_bundle() {
         "digest_mismatch"
     );
 }
+
+#[cfg(feature = "zkir-321")]
+fn nested_either_leaves(layout: &Value, prefix: &str) -> Vec<(String, String)> {
+    match layout["kind"].as_str().expect("layout kind") {
+        "struct" => layout["fields"]
+            .as_array()
+            .expect("ordered struct fields")
+            .iter()
+            .flat_map(|field| {
+                let name = field["name"].as_str().expect("field name");
+                let path = if prefix.is_empty() {
+                    name.to_owned()
+                } else {
+                    format!("{prefix}.{name}")
+                };
+                nested_either_leaves(&field["layout"], &path)
+            })
+            .collect(),
+        "scalar" => {
+            let leaf = &layout["leaf"];
+            let ty = match leaf["kind"].as_str().expect("scalar kind") {
+                "bool" => "Bool".into(),
+                "uint" => {
+                    let maximum: u64 = leaf["maximum"].as_str().unwrap().parse().unwrap();
+                    format!("UIntRange<{}>", maximum + 1)
+                }
+                other => panic!("unexpected scalar {other}"),
+            };
+            vec![(prefix.into(), ty)]
+        }
+        other => panic!("unexpected layout {other}"),
+    }
+}
+
+#[cfg(feature = "zkir-321")]
+#[test]
+#[ignore = "requires fresh artifacts in NOCTIUM_COMPOSITE_EITHER_INPUT_DIR"]
+fn nested_either_interface_matches_authenticated_bundle() {
+    use noctium_runtime::{
+        control::{InvocationTarget, Session},
+        host::{self, Capability, Context, Limits},
+    };
+    use std::collections::BTreeMap;
+
+    let directory = PathBuf::from(
+        std::env::var_os("NOCTIUM_COMPOSITE_EITHER_INPUT_DIR")
+            .expect("NOCTIUM_COMPOSITE_EITHER_INPUT_DIR"),
+    );
+    let oracle_bytes = include_bytes!("../../tests/fixtures/nested-either-bundle-reference.json");
+    let oracle: Value = serde_json::from_slice(oracle_bytes).unwrap();
+    let receipt: Value = serde_json::from_str(include_str!(
+        "../../docs/development/nested-either-bundle-receipt.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        artifacts::digest(oracle_bytes),
+        receipt["sourceSha256"]["compactOracle"]
+    );
+    assert_eq!(oracle["sourceSha256"], receipt["sourceSha256"]["compact"]);
+
+    let fixture = Fixture::new();
+    let mut recipe = fixture.recipe();
+    recipe.compiler_revision = receipt["compilerRevision"].as_str().unwrap().into();
+    let source_name = "tests/CompositeEitherInput.lean";
+    let source = include_bytes!("../../tests/CompositeEitherInput.lean");
+    let profile = include_bytes!("../../profiles/midnight-ledger-9-zkir-3.2.1-target.json");
+    fs::write(fixture.path("Contract.lean"), source).unwrap();
+    fs::write(fixture.path("target.json"), profile).unwrap();
+    recipe.files.retain_mut(|selection| match selection.role {
+        Role::Source => {
+            selection.name = source_name.into();
+            true
+        }
+        Role::Circuit | Role::Plan | Role::Metadata => false,
+        _ => true,
+    });
+
+    let entrypoint = "echoNested";
+    let compiler_artifacts = [
+        (Role::Metadata, "noctium.json", "metadata"),
+        (
+            Role::Plan,
+            "CompositeEitherInput.echoNested.impact.json",
+            "plan",
+        ),
+        (
+            Role::Circuit,
+            "CompositeEitherInput.echoNested.zkir",
+            "circuit",
+        ),
+        (
+            Role::WitnessBinding,
+            "CompositeEitherInput.echoNested.witness.json",
+            "binding",
+        ),
+        (
+            Role::WitnessControl,
+            "CompositeEitherInput.echoNested.witness.control.json",
+            "control",
+        ),
+    ];
+    recipe
+        .files
+        .extend(compiler_artifacts.iter().map(|&(role, name, _)| Selection {
+            role,
+            name: name.into(),
+            input: directory.join(name),
+        }));
+
+    let bundle_path = fixture.path("nested-either-bundle");
+    let manifest = artifacts::assemble(recipe, &bundle_path).unwrap();
+    let pin = receipt["manifestSha256"].as_str().unwrap();
+    assert_eq!(
+        artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap()),
+        pin
+    );
+    let verified = artifacts::verify(&bundle_path, Some(pin)).unwrap();
+    assert_eq!(verified.authenticated_manifest_sha256(), Some(pin));
+    assert_eq!(
+        verified.manifest().compiler.source_revision,
+        receipt["compilerRevision"]
+    );
+    assert_eq!(verified.manifest().profile, noctium_runtime::profile::NAME);
+    assert_eq!(verified.source(source_name).unwrap(), source);
+    assert_eq!(verified.file(Role::Profile).unwrap(), profile);
+    assert_eq!(artifacts::digest(source), receipt["sourceSha256"]["lean"]);
+    assert_eq!(
+        artifacts::digest(profile),
+        receipt["sourceSha256"]["profile"]
+    );
+    for (role, _, label) in compiler_artifacts {
+        let payload = verified.file(role).unwrap();
+        assert_eq!(artifacts::digest(payload), receipt["artifactSha256"][label]);
+    }
+
+    let metadata: Value = serde_json::from_slice(verified.file(Role::Metadata).unwrap()).unwrap();
+    let control: Value =
+        serde_json::from_slice(verified.file(Role::WitnessControl).unwrap()).unwrap();
+    let binding_bytes = verified.file(Role::WitnessBinding).unwrap();
+    let binding: Value = serde_json::from_slice(binding_bytes).unwrap();
+    assert_eq!(oracle["entrypoint"], entrypoint);
+    assert_eq!(binding["target"]["entrypoint"], entrypoint);
+    let entry = metadata["contracts"][0]["entrypoints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["name"] == entrypoint)
+        .unwrap();
+
+    let [input] = control["inputs"].as_array().unwrap().as_slice() else {
+        panic!("expected one typed control input");
+    };
+    let type_id = input["type"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("Aggregate:")
+        .unwrap();
+    assert_eq!(input["visibility"], "public");
+    let input_schema = &control["types"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|ty| ty["id"] == type_id)
+        .unwrap()["schema"];
+    assert_eq!(control["types"], binding["types"]);
+    let [result_view] = entry["returnViews"].as_array().unwrap().as_slice() else {
+        panic!("expected one typed result");
+    };
+    assert_eq!(result_view["name"], "echoed");
+    assert_eq!(result_view["schema"], *input_schema);
+    let input_leaves = nested_either_leaves(&input_schema["layout"], "");
+    let result_leaves = nested_either_leaves(&result_view["schema"]["layout"], "");
+    let actual = json!({"argument":{"name":input["name"], "leaves":input_leaves},
+                        "result":{"leaves":result_leaves}});
+    let matches_interface = |expected: &Value| {
+        actual["argument"] == expected["argument"] && actual["result"] == expected["result"]
+    };
+    assert!(
+        matches_interface(&oracle),
+        "unexpected native interface: {actual}"
+    );
+
+    let mut swapped = oracle.clone();
+    let leaves = swapped["argument"]["leaves"].as_array_mut().unwrap();
+    assert_eq!(leaves[0][1], "Bool");
+    assert_eq!(leaves[1][1], "Bool");
+    leaves.swap(0, 1);
+    assert!(!matches_interface(&swapped));
+
+    let input_names: Vec<_> = input_leaves
+        .iter()
+        .map(|(path, _)| format!("value.{path}"))
+        .collect();
+    assert_eq!(
+        binding["inputBindings"],
+        json!([{
+            "name":"value", "type":input["type"], "inputs":input_names
+        }])
+    );
+    let result_names: Vec<_> = result_leaves
+        .iter()
+        .map(|(path, _)| format!("result.{path}"))
+        .collect();
+    let outputs = binding["circuitOutputs"].as_array().unwrap();
+    assert_eq!(
+        outputs
+            .iter()
+            .map(|output| output["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        result_names
+    );
+    let returns = entry["returns"].as_array().unwrap();
+    assert_eq!(
+        returns
+            .iter()
+            .map(|ret| ret["name"].clone())
+            .collect::<Vec<_>>(),
+        *result_view["fields"].as_array().unwrap()
+    );
+    assert_eq!(
+        returns
+            .iter()
+            .map(|ret| ret["expression"]["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        result_names
+    );
+
+    for (role, filename, label) in [
+        (
+            Role::WitnessBinding,
+            "CompositeEitherInput.echo.witness.json",
+            "siblingWitnessBinding",
+        ),
+        (
+            Role::WitnessControl,
+            "CompositeEitherInput.echo.witness.control.json",
+            "siblingWitnessControl",
+        ),
+    ] {
+        let original = verified.file(role).unwrap();
+        let sibling = fs::read(directory.join(filename)).unwrap();
+        let observation = &receipt["observations"][label];
+        assert_eq!(artifacts::digest(&sibling), observation["sha256"]);
+        assert_eq!(
+            sibling.len(),
+            observation["bytes"].as_u64().unwrap() as usize
+        );
+        assert_eq!(
+            original.len(),
+            observation["manifestPayloadBytes"].as_u64().unwrap() as usize
+        );
+        let path = &manifest
+            .entries
+            .iter()
+            .find(|entry| entry.role == role)
+            .unwrap()
+            .path;
+        fs::write(bundle_path.join(path), sibling).unwrap();
+        assert_eq!(
+            failure(artifacts::verify(&bundle_path, Some(pin))),
+            observation["rejection"].as_str().unwrap()
+        );
+        fs::write(bundle_path.join(path), original).unwrap();
+    }
+
+    let schema = &input_schema["layout"];
+    let value = json!({"kind":"struct", "id":schema["id"], "fields":[
+        {"name":"is_left","value":{"kind":"bool","value":true}},
+        {"name":"left","value":{"kind":"bool","value":false}},
+        {"name":"right","value":{"kind":"struct","id":schema["fields"][2]["layout"]["id"],"fields":[
+            {"name":"is_some","value":{"kind":"bool","value":true}},
+            {"name":"value","value":{"kind":"uint","maximum":"255","value":"255"}}
+        ]}}
+    ]});
+    let mut session = Session::from_json_with_invocation_target(
+        control,
+        BTreeMap::from([("value".into(), value)]),
+        Context {
+            protocol_version: 1,
+            namespace: "noctium".into(),
+            base_revision: "r0".into(),
+            attempt_id: "b".repeat(64),
+            capabilities: vec![Capability {
+                id: "commit".into(),
+                namespace: "noctium".into(),
+                key_prefix: "noctium/".into(),
+                operations: vec![host::CAS.into()],
+            }],
+            operations: vec![],
+            providers: vec![],
+            commit_capability: "commit".into(),
+            limits: Limits::default(),
+        },
+        Some(&artifacts::digest(binding_bytes)),
+        Some(InvocationTarget {
+            contract_address: "a".repeat(64),
+            entrypoint: entrypoint.into(),
+        }),
+    )
+    .unwrap();
+    assert_eq!(session.advance().unwrap()["status"], "completed");
+    println!("CompositeEitherInput.echoNested manifest SHA-256: {pin}");
+}
