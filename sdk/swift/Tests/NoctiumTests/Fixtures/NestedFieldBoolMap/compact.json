@@ -1,0 +1,29 @@
+{
+  "fixture": "Swift nested Field Bool Map pages",
+  "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+  "runtime": "0.21.0",
+  "selected": [
+    {
+      "key": "1",
+      "value": true
+    },
+    {
+      "key": "2",
+      "value": false
+    },
+    {
+      "key": "10",
+      "value": true
+    }
+  ],
+  "sibling": [
+    {
+      "key": "4",
+      "value": true
+    },
+    {
+      "key": "8",
+      "value": false
+    }
+  ]
+}

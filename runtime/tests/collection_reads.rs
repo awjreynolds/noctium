@@ -926,6 +926,80 @@ fn nested_collection_snapshot() -> Snapshot {
     )
 }
 
+fn swift_nested_field_bool_snapshot() -> Snapshot {
+    let inner = |entries: &[(u64, bool)]| {
+        entries.iter().fold(HashMap::new(), |map, (key, value)| {
+            map.insert(
+                field_value(Fr::from(*key)),
+                StateValue::Cell(Sp::new(field_value(Fr::from(u64::from(*value))))),
+            )
+        })
+    };
+    let selected = inner(&[(10, true), (2, false), (1, true)]);
+    let sibling = inner(&[(8, false), (4, true)]);
+    let outer = HashMap::new()
+        .insert(AlignedValue::from([7u8; 32]), StateValue::Map(selected))
+        .insert(AlignedValue::from([9u8; 32]), StateValue::Map(sibling));
+    Snapshot::new(
+        plan(vec![json!({
+            "name":"nestedFlags",
+            "kind":{"tree":{"map":["Bytes<32>",{"map":["Native",{"scalar":"Bool"}]}]}}
+        })]),
+        ChargedState::new(StateValue::Array(vec![StateValue::Map(outer)].into())),
+    )
+}
+
+#[test]
+fn swift_nested_field_bool_map_fixture_matches_compact_and_native_abi() -> anyhow::Result<()> {
+    let _guard = PAGE_TESTS.lock().unwrap();
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap");
+    let compact: Value = serde_json::from_slice(&std::fs::read(fixture.join("compact.json"))?)?;
+    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
+    assert_eq!(compact["runtime"], "0.21.0");
+    let snapshot = swift_nested_field_bool_snapshot();
+    let plan_digest = artifacts::digest(&snapshot.plan);
+    let state_digest = artifacts::digest(&snapshot.state);
+    let selected = compact["selected"].as_array().unwrap();
+    assert_eq!(selected.len(), 3);
+    let first = snapshot.page_at("nestedFlags", vec![bytes32_key(7)], 0, 2);
+    assert_eq!(first["entries"], json!(&selected[..2]));
+    assert_eq!(first["nextOffset"], 2);
+    let second = snapshot.page_at("nestedFlags", vec![bytes32_key(7)], 2, 2);
+    assert_eq!(second["entries"], json!(&selected[2..]));
+    assert_eq!(second["nextOffset"], Value::Null);
+    let sibling = snapshot.page_at("nestedFlags", vec![bytes32_key(9)], 0, 2);
+    assert_eq!(sibling["entries"], compact["sibling"]);
+    assert_eq!(sibling["nextOffset"], Value::Null);
+    for key in [bytes32_key(8), native_key(7)] {
+        assert_eq!(
+            snapshot.page_at_with_digests(
+                "nestedFlags",
+                vec![key],
+                0,
+                2,
+                &plan_digest,
+                &state_digest
+            ),
+            Err(INVALID_ARGUMENT)
+        );
+    }
+    if std::env::var_os("NOCTIUM_SWIFT_NESTED_FIELD_BOOL_FIXTURE_DIR").is_some() {
+        std::fs::create_dir_all(&fixture)?;
+        std::fs::write(fixture.join("plan.impact.json"), &snapshot.plan)?;
+        std::fs::write(fixture.join("populated.state"), &snapshot.state)?;
+    }
+    assert_eq!(
+        std::fs::read(fixture.join("plan.impact.json"))?,
+        snapshot.plan
+    );
+    assert_eq!(
+        std::fs::read(fixture.join("populated.state"))?,
+        snapshot.state
+    );
+    Ok(())
+}
+
 fn emitted_list_snapshots(
     directory: &std::path::Path,
     contract: &str,
