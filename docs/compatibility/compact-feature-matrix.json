@@ -7415,7 +7415,7 @@
       "layer": "standard-library",
       "surface": "Curve25519Scalar",
       "noctiumStatus": "subset",
-      "notes": "Native Curve25519 Scalar supports its own field encoding, arithmetic, point multiplication, typed ledger storage and typed witness callbacks. The canonical 2^200+1 scalar round-trips through a typed return with the same two host atoms as pinned Compact. The native ABI rejects a 31-byte scalar input. A paired full Bytes64 conversion reduces zero, all-ff and one byte above the first 32 bytes modulo the scalar order. Compact and Noctium agree on each canonical 32-byte little-endian result. The all-ff result is 000f9c44e31106a447938568a71b0ed065bef517d273ecce3d9a307c1b419903. Both typed input boundaries reject 63 bytes, and the native relation rejects a changed result commitment.",
+      "notes": "Native Curve25519 Scalar supports its own field encoding, arithmetic, point multiplication, typed ledger storage and typed witness callbacks. The canonical 2^200+1 scalar round-trips through a typed return with the same two host atoms as pinned Compact. The native ABI rejects a 31-byte scalar input. A paired full Bytes64 conversion reduces zero, all-ff and one byte above the first 32 bytes modulo the scalar order. Compact and Noctium agree on each canonical 32-byte little-endian result. The all-ff result is 000f9c44e31106a447938568a71b0ed065bef517d273ecce3d9a307c1b419903. Both typed input boundaries reject 63 bytes, and the native relation rejects a changed result commitment. A selected binary arithmetic case binds (q-1)+1=0, 0-1=q-1 and (q-1)^2=1 at q=2^252+27742317777372353535851937790883648493. Mixed Base/Scalar addition rejects at source, and a changed bound result rejects against the original native relation.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7442,7 +7442,14 @@
         "tests/Curve25519Reduce64.lean",
         "tests/compact/Curve25519Reduce64.compact",
         "tests/compact/curve25519-reduce-64.mjs",
-        "runtime/tests/curve25519_reduce_64.rs"
+        "runtime/tests/curve25519_reduce_64.rs",
+        "tests/Curve25519ScalarArithmetic.lean",
+        "tests/Curve25519ScalarArithmeticMixed.lean",
+        "tests/compact/Curve25519ScalarArithmetic.compact",
+        "tests/compact/Curve25519ScalarArithmeticMixed.compact",
+        "tests/compact/curve25519-scalar-arithmetic.mjs",
+        "runtime/tests/curve25519_scalar_arithmetic.rs",
+        "docs/development/curve25519-scalar-arithmetic.md"
       ],
       "equivalence": "unverified"
     },

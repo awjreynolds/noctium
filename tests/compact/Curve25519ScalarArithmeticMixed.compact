@@ -1,0 +1,6 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit mixed(base: Curve25519Base, scalar: Curve25519Scalar): Curve25519Scalar {
+  return base + scalar;
+}
