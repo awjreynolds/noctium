@@ -12925,6 +12925,7 @@ mod shielded_spend_tests {
                 let StateValue::Map(members) = &set_state else {
                     panic!("qualified coin Set is not a Map")
                 };
+                assert_eq!(members.size(), 1);
                 assert!(members.contains_key(&expected));
             }
             BookedCollection::List => {
@@ -13262,6 +13263,72 @@ mod shielded_spend_tests {
                     parameters,
                 )
                 .is_err());
+            }
+
+            let wallet = Recipient::User(PublicKey(HashOutput(RECIPIENT)));
+            let contract = Recipient::Contract(ContractAddress(HashOutput(RECIPIENT)));
+            let wallet_commitment = coin.commitment(&wallet);
+            let contract_commitment = coin.commitment(&contract);
+            assert_ne!(wallet_commitment, contract_commitment);
+            for contract_first in [false, true] {
+                let (first, second) = if contract_first {
+                    (contract_commitment, wallet_commitment)
+                } else {
+                    (wallet_commitment, contract_commitment)
+                };
+                let mut context = booked_collection_context(&plan, None);
+                context.call_context.com_indices = context
+                    .call_context
+                    .com_indices
+                    .insert(first, 0)
+                    .insert(second, 1);
+                for is_contract in [false, true] {
+                    let inputs = booked_recipient_inputs(&coin, is_contract, RECIPIENT);
+                    let execution =
+                        prepare_with_context(&plan, &inputs, context.clone(), parameters)
+                            .unwrap_or_else(|error| {
+                                panic!("matching recipient tag was rejected: {error:#}")
+                            });
+                    let index = if is_contract == contract_first { 0 } else { 1 };
+                    assert_booked_collection_record(
+                        collection, &plan, &execution.after, &coin, index,
+                    );
+                    assert_eq!(
+                        execution.preimage.check(&circuit).unwrap(),
+                        execution.activity_schedule
+                    );
+                    assert_eq!(
+                        super::check(&execution, &circuit).unwrap(),
+                        execution.activity_schedule
+                    );
+
+                    let other_commitment = if is_contract {
+                        wallet_commitment
+                    } else {
+                        contract_commitment
+                    };
+                    let mut missing = execution.after.clone();
+                    missing.call_context.com_indices =
+                        booked_collection_context(&plan, Some(other_commitment))
+                            .call_context
+                            .com_indices;
+                    let (slot, coin_kind) = match collection {
+                        BookedCollection::Cell => (0, "shielded coin Cell"),
+                        BookedCollection::Set => (1, "shielded coin Set"),
+                        BookedCollection::List => (2, "qualified coin List"),
+                    };
+                    let before = read_state_value(&missing, slot, &[]).unwrap();
+                    let error = prepare_with_context(&plan, &inputs, missing.clone(), parameters)
+                        .err()
+                        .expect("booking for the other tag must not qualify the coin");
+                    let expected =
+                        format!("{coin_kind} commitment is absent from the current transaction");
+                    assert!(
+                        error.chain().any(|cause| cause.to_string() == expected),
+                        "{error:#}"
+                    );
+                    assert_eq!(read_state_value(&missing, slot, &[]).unwrap(), before);
+                }
             }
         }
     }
