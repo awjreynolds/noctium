@@ -45,20 +45,27 @@
     "bundleScope": "Synthetic public keys authenticate the selected bytes in this test. No proof or deployment was run."
   },
   "replay": {
+    "usage": "Run setup and commands in order from the checkout root in one Bash session. Set NOCTIUM_SHARED_ROOT for a separate checkout holding the pinned tools and caches. The Compact paths, Cargo and rustup homes, and Cargo target directory accept overrides. The offline replay requires Rust 1.100.0 and the locked dependencies in the Cargo cache.",
     "setup": [
       "set -euo pipefail",
-      "NOCTIUM_SHARED_ROOT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
-      "COMPACTC_0361=$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-bin/compactc",
-      "COMPACT_RUNTIME_0210=$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-runtime/package",
-      "export PATH=$NOCTIUM_SHARED_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH",
-      "export CARGO_HOME=$NOCTIUM_SHARED_ROOT/build/toolchains/cargo CARGO_TARGET_DIR=$NOCTIUM_SHARED_ROOT/runtime/target",
+      "NOCTIUM_SHARED_ROOT=\"${NOCTIUM_SHARED_ROOT:-$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")}\"",
+      "tools=\"$NOCTIUM_SHARED_ROOT/build/toolchains\"",
+      "compact=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge\"",
+      "COMPACTC_0361=\"${COMPACTC_0361:-$compact/compact-bin/compactc}\"",
+      "COMPACT_RUNTIME_0210=\"${COMPACT_RUNTIME_0210:-$compact/compact-runtime/package}\"",
+      "export CARGO_HOME=\"${CARGO_HOME:-$tools/cargo}\" RUSTUP_HOME=\"${RUSTUP_HOME:-$tools/rustup}\"",
+      "export PATH=\"$CARGO_HOME/bin:$PATH\"",
+      "mkdir -p build/experiments",
       "scratch=$(mktemp -d \"$PWD/build/experiments/1944-opaque-generic-artifacts.XXXXXX\")",
-      "trap 'rm -rf -- \"$scratch\"' EXIT"
+      "trap 'rm -rf -- \"$scratch\"' EXIT",
+      "export CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$scratch/cargo-target}\""
     ],
     "commands": [
       "node tests/compact/opaque-generic-circuit.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
-      "LEAN_PATH=$NOCTIUM_SHARED_ROOT/.lake/build/lib/lean $NOCTIUM_SHARED_ROOT/.lake/build/bin/noctium compile tests/modules/OpaqueGenericCircuit.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
-      "NOCTIUM_OPAQUE_GENERIC_CIRCUIT_DIR=$scratch/native NOCTIUM_OPAQUE_GENERIC_COMPACT_ORACLE=$scratch/compact.json cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test artifacts opaque_generic_selected_exports_bind_separate_bundles -- --ignored --exact --nocapture"
+      "lake build noctium Noctium.Compiler",
+      "lake env .lake/build/bin/noctium compile tests/modules/OpaqueGenericCircuit.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+      "NOCTIUM_OPAQUE_GENERIC_CIRCUIT_DIR=\"$scratch/native\" NOCTIUM_OPAQUE_GENERIC_COMPACT_ORACLE=\"$scratch/compact.json\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test artifacts opaque_generic_selected_exports_bind_separate_bundles -- --ignored --exact --nocapture",
+      "python3 scripts/check-compact-capability-register.py"
     ]
   }
 }
