@@ -1,0 +1,72 @@
+{
+  "issue": 1946,
+  "capability": "C-LANG-ALIAS",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0 (eb6cafb7290e8bd5f2937522d8d804f58f02bafc)",
+    "rust": "1.100.0 (0ef1bc386 2026-11-09)",
+    "midnightLedger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "compact": {
+    "sourceSha256": {
+      "NominalUIntEquality.compact": "056f3ceb4a7e954771e5db0fecb4bb046711c74490620d8eadaf2320ed09f57b",
+      "NominalUIntEqualityInvalid.compact": "1131be5bb60724af537734ef41958beaaac308d894fbd6bbbae2cbd0356b980b"
+    },
+    "cases": [
+      { "input": ["0", "0"], "result": true },
+      { "input": ["0", "255"], "result": false },
+      { "input": ["255", "255"], "result": true }
+    ],
+    "crossedAliasRejection": {
+      "status": 255,
+      "diagnostic": "incompatible types Amount and Count for equality operator",
+      "outputDirectoryAbsent": true
+    }
+  },
+  "noctium": {
+    "sourceSha256": {
+      "NominalUIntEquality.lean": "2f48e1319212b08a29c64c67d06613d736af6959a536b4098b665838acf5b020",
+      "NominalUIntEqualityInvalid.lean": "004d2d31b8dab284763db3d02f7b7bc522e80b24546e50e257d8a9401e81054c"
+    },
+    "emittedNativeEntrypoints": 1,
+    "artifactSha256": {
+      "NominalUIntEquality.compare.impact.json": "edd62eb6e20ddba7d31fbb2f350f2e9f563797d1e89e98ea52fcadb891b87388",
+      "NominalUIntEquality.compare.zkir": "03630273eaed68b2fd94759e5d5dbe3b59356aec02a6636f83a0dd6c8bad79be",
+      "NominalUIntEquality.compare.witness.json": "a7b5854017a3818b5d1edccd1dcc63946496b6a3f7a36d52951f608bac606d52",
+      "NominalUIntEquality.compare.witness.control.json": "87a81a1470f583a4773cfd58aeb881537c3874df7f091ee12b00ac8783db4714"
+    },
+    "nativeChecker": "runtime/tests/nominal_uint_equality.rs::same_nominal_uint_values_bind_native_boolean_equality",
+    "nativeResult": "1/1 passed for true, false and true against the fresh selected relation",
+    "forgedResultRejected": true,
+    "crossedAliasRejection": {
+      "diagnostic": "eq nominal UInt operands must have the same nominal type",
+      "outputDirectoryAbsent": true
+    }
+  },
+  "controls": {
+    "lean": "tests/NominalUInt.lean passed",
+    "compact": "tests/compact/nominal-uint.mjs passed",
+    "capabilityRegister": "validated"
+  },
+  "reproduction": "Run from the repository root in one Bash shell. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute paths for the pinned compiler and runtime package. Use Rust 1.100.0 and the selected Ledger 9 / ZKIR 3.2.1 profile.",
+  "commands": [
+    "set -euo pipefail",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1946-nominal-uint-equality.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build noctium Noctium.Compiler",
+    "lake env lean tests/NominalUIntEquality.lean",
+    "lake exe noctium compile tests/NominalUIntEquality.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "node tests/compact/nominal-uint-equality.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/native/compact.json\"",
+    "if lake exe noctium compile tests/NominalUIntEqualityInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/rejected\" > \"$scratch/rejected.log\" 2>&1; then exit 1; fi",
+    "grep -F 'eq nominal UInt operands must have the same nominal type' \"$scratch/rejected.log\"",
+    "test ! -e \"$scratch/rejected\"",
+    "NOCTIUM_NOMINAL_UINT_EQUALITY_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test nominal_uint_equality same_nominal_uint_values_bind_native_boolean_equality -- --ignored --exact",
+    "lake env lean tests/NominalUInt.lean",
+    "node tests/compact/nominal-uint.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}

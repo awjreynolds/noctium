@@ -1,0 +1,9 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+new type Amount = Uint<8>;
+new type Count = Uint<8>;
+
+export circuit invalid(amount: Amount, count: Count): Boolean {
+  return disclose(amount == count);
+}
