@@ -1,0 +1,41 @@
+{
+  "issue": 1945,
+  "baseRevision": "cfb76a3f34f454491034ad8bc38e2a4bd984b0a8",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "target": "midnight-ledger-9-zkir-3.2.1"
+  },
+  "sourcesSha256": {
+    "tests/NestedRecordMerkleLeaves.lean": "c441c33216c3e4cda5143c8f6936cd96a343873bdfc955af37e2c422f278347c",
+    "tests/compact/NestedRecordMerkleLeaves.compact": "ae992b4ff39e8e87128fba47694395d5a624873c30d08a1bb753bfa7bce6f5f1"
+  },
+  "appendImpactSha256": "197a02c75fca966c62d90b0a1ebabbd16c87dc8ace828f842355fce44d67608b",
+  "read": "noctium_ledger_collection_page with the source-selected append Impact plan, exact tagged ContractState snapshot, structured nested-record leaf, ordinary tree, and index 0",
+  "leaf": {
+    "tag": [12, 0, 0],
+    "approved": true,
+    "count": "258",
+    "digest": "404240dbb1350b91a51bb5a2f7c9b4531a2e000eff58f9a825f3da38ee7b1d35"
+  },
+  "positive": {
+    "compactRoot": "41498041122156615907734201443800972360403159218673782910906735168768629395736",
+    "snapshotRoot": "41498041122156615907734201443800972360403159218673782910906735168768629395736",
+    "candidateRoot": "41498041122156615907734201443800972360403159218673782910906735168768629395736",
+    "stepsLeafToRoot": [
+      { "sibling": "0", "goesLeft": true },
+      { "sibling": "0", "goesLeft": true }
+    ]
+  },
+  "rejections": [
+    { "case": "index 4", "status": "INVALID_ARGUMENT", "resultToken": 0 },
+    { "case": "UInt16 count 65536", "status": "INVALID_ARGUMENT", "resultToken": 0 }
+  ],
+  "checks": {
+    "compact": "NOCTIUM_COMPACT_RUNTIME_DIR=/Users/awjre/Work/nightlean/build/experiments/1647-immediate-merge/compact-runtime/package node tests/compact/nested-record-merkle-leaves.mjs build/experiments/1945-nested-record-c-path/compact",
+    "rust": "PATH=/Users/awjre/Work/nightlean/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH CARGO_HOME=/Users/awjre/Work/nightlean/build/toolchains/cargo CARGO_TARGET_DIR=/Users/awjre/Work/nightlean/runtime/target NOCTIUM_NESTED_RECORD_MERKLE_DIR=$PWD/build/experiments/1945-nested-record-c-path/native cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test record_merkle_leaves nested_record_merkle_leaves_match_compact_on_ordinary_and_historic_trees -- --ignored --exact",
+    "results": "Compact passed; Rust C ABI test 1 passed, 0 failed"
+  }
+}

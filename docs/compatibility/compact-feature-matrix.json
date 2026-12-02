@@ -5540,7 +5540,7 @@
       "layer": "host-ledger-view",
       "surface": "MerkleTree.pathForLeaf",
       "noctiumStatus": "equivalent",
-      "notes": "Rust and C++ match Compact candidate roots and siblings for matching and substituted leaves. Indexed reads accept materialized sparse branches, including at the append cursor, and reject missing or out-of-capacity branches.",
+      "notes": "Rust and C++ match Compact candidate roots and siblings for matching and substituted leaves. Indexed reads accept materialized sparse branches, including at the append cursor, and reject missing or out-of-capacity branches. A source-emitted nested-record leaf at index 0 returns Compact's ordered path and root through the C ordinary-tree snapshot ABI. Out-of-capacity index 4 and UInt16 count 65536 reject without a result token.",
       "source": [
         "adt"
       ],
@@ -5548,7 +5548,7 @@
         "SEM",
         "HOST"
       ],
-      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.36.1.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/CurveFabMerkle.compact", "tests/compact/curve-fab-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "docs/development/native-client-abi.md#read-merkle-snapshots"],
+      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.36.1.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/CurveFabMerkle.compact", "tests/compact/curve-fab-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "tests/NestedRecordMerkleLeaves.lean", "runtime/tests/record_merkle_leaves.rs", "tests/compact/NestedRecordMerkleLeaves.compact", "tests/compact/nested-record-merkle-leaves.mjs", "tests/nested-record-merkle-c-snapshot-evidence.json", "docs/development/native-client-abi.md#read-merkle-snapshots"],
       "equivalence": "verified"
     },
     {
