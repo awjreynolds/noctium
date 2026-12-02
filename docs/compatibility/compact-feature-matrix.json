@@ -599,8 +599,12 @@
       ],
       "observedEvidence": [
         "tests/OrdinaryTupleInputs.lean",
+        "tests/OrdinaryTupleInputsInvalid.lean",
+        "tests/compact/OrdinaryTupleInputs.compact",
+        "tests/compact/OrdinaryTupleInputsInvalid.compact",
         "tests/compact/ordinary-tuple-inputs.mjs",
         "runtime/tests/ordinary_tuple_inputs.rs",
+        "tests/ordinary-tuple-index-boundary-evidence.json",
         "tests/ReadableUnitBindings.lean",
         "tests/compact/readable-unit-bindings.mjs",
         "runtime/tests/readable_unit_bindings.rs",
