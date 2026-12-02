@@ -16,3 +16,21 @@ export circuit advance(expected: Uint<8>): [Boolean, Uint<8>] {
   assert(next.amount == 3 && next.okay == false, "stale receipt");
   return [disclose(previous.okay), expected];
 }
+
+export circuit advanceConditional(expected: Uint<8>, stageAgain: Boolean): [Uint<8>, Boolean, Uint<8>, Boolean] {
+  const previous = readReceipt();
+  assert(previous.amount == expected && previous.okay, "invalid receipt");
+  stageReceipt(MeterReceipt { amount: 3, okay: false });
+  const first = readReceipt();
+  assert(first.amount == 3 && first.okay == false, "stale first receipt");
+  if (stageAgain) {
+    stageReceipt(MeterReceipt { amount: 7, okay: true });
+  }
+  const final = readReceipt();
+  if (stageAgain) {
+    assert(final.amount == 7 && final.okay, "stale final receipt");
+  } else {
+    assert(final.amount == 3 && final.okay == false, "stale final receipt");
+  }
+  return [disclose(first.amount), disclose(first.okay), disclose(final.amount), disclose(final.okay)];
+}

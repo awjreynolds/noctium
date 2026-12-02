@@ -56,12 +56,42 @@ noctium_witness_circuit consume using receiptWire where
   output releasedAmount : Native := cast(Native, disclose(stagedAmount))
 end
 
+noctium_witness_circuit consumeConditional using receiptWire where
+  public expected : UInt 8
+  public stageAgain : Bool
+  read private Wallet.receipt as previous
+  prove eq(field(previous, amount), expected)
+  prove field(previous, okay)
+  stage Wallet.receipt := record(Payload receiptWire, {amount := uint(3), okay := false})
+  read private Wallet.receipt as first
+  prove eq(field(first, amount), uint(3))
+  prove eq(field(first, okay), false)
+  if stageAgain then
+    stage Wallet.receipt := record(Payload receiptWire, {amount := uint(7), okay := true})
+  end
+  read private Wallet.receipt as final
+  let expectedFinalAmount := if stageAgain then uint(7) else uint(3)
+  let expectedFinalOkay := if stageAgain then true else false
+  prove eq(field(final, amount), expectedFinalAmount)
+  prove eq(field(final, okay), expectedFinalOkay)
+  output firstAmount : UInt 8 := disclose(field(first, amount))
+  output firstOkay : Bool := disclose(field(first, okay))
+  output finalAmount : UInt 8 := disclose(field(final, amount))
+  output finalOkay : Bool := disclose(field(final, okay))
+end
+
 noctium_contract Meter where
   cell count : UInt 8
   entry advance uses consume where
     write count := units
     return accepted : Bool := approved
     return amountResult : Native := releasedAmount
+  end
+  entry advanceConditional uses consumeConditional where
+    return firstReadAmount : UInt 8 := firstAmount
+    return firstReadOkay : Bool := firstOkay
+    return finalReadAmount : UInt 8 := finalAmount
+    return finalReadOkay : Bool := finalOkay
   end
 end
 
