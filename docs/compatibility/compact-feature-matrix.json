@@ -8795,7 +8795,7 @@
       "layer": "standard-library",
       "surface": "serialize",
       "noctiumStatus": "subset",
-      "notes": "Direct scalar and fixed-byte source encoding uses explicit length and zero right padding. Focused Bool, UInt, Bytes, Native, Secp256k1Scalar, and nominal Field and Uint<7> cases match Compact 0.36.1. The ordinary and readable source forms use the same scalar wire format. The nested payment frame matches the pinned reference, and the readable source emits identical ZKIR to the earlier helper form. Readable fieldless enums encode their checked ordinal with the requested right padding. A paired Curve25519 Base/Scalar circuit re-encodes the same 32-byte q, q+1 and p inputs after role-specific decoding. Pinned Compact and native output bytes match independent reduction modulo each field; q remains q as Base and becomes zero as Scalar. The native checker rejects an altered bound output. This evidence is scoped to the two Curve25519 field roles. A vector of two Bool/UInt16 records encodes in record and field order as [1, 2, 1, 0, 1, 2, 0] with one zero trailing pad byte; native encoding matches Compact 0.36.1. Full conformance remains open. A P-256-only q and q+1 comparison retains the Base bytes, reduces Scalar to zero and one, and right-pads Scalar to 33 bytes. Pinned Compact and native bytes match; width-31 source serialization rejects and a changed bound native result fails.",
+      "notes": "Direct scalar and fixed-byte source encoding uses explicit length and zero right padding. Focused Bool, UInt, Bytes, Native, Secp256k1Scalar, and nominal Field and Uint<7> cases match Compact 0.36.1. The ordinary and readable source forms use the same scalar wire format. The nested payment frame matches the pinned reference, and the readable source emits identical ZKIR to the earlier helper form. Readable fieldless enums encode their checked ordinal with the requested right padding. A paired Curve25519 Base/Scalar circuit re-encodes the same 32-byte q, q+1 and p inputs after role-specific decoding. Pinned Compact and native output bytes match independent reduction modulo each field; q remains q as Base and becomes zero as Scalar. The native checker rejects an altered bound output. This evidence is scoped to the two Curve25519 field roles. A vector of two Bool/UInt16 records encodes in record and field order as [1, 2, 1, 0, 1, 2, 0] with one zero trailing pad byte; native encoding matches Compact 0.36.1. Full conformance remains open. A P-256-only q and q+1 comparison retains the Base bytes, reduces Scalar to zero and one, and right-pads Scalar to 33 bytes. Pinned Compact and native bytes match; width-31 source serialization rejects and a changed bound native result fails. The minimal pinned serialize<JubjubScalar,32> wrapper fails in check-types/Linlined without artifacts, while a Secp256k1Scalar control compiles and encodes 7 as 07 plus 31 zeros. Selected-profile native typed Jubjub scalar 7 encodes to the same 32-byte value and decodes to 7; the checker rejects a changed output. Jubjub differential equivalence remains open.",
       "source": [
         "stdlib",
         "serialization",
@@ -8836,7 +8836,13 @@
         "tests/compact/zero-only-uint-codec.mjs",
         "runtime/tests/zero_only_uint_codec.rs",
         "tests/zero-only-uint-codec-evidence.json",
-        "docs/development/zero-only-uint-codec-receipt.json"
+        "docs/development/zero-only-uint-codec-receipt.json",
+        "tests/JubjubScalarSerializeProbe.lean",
+        "tests/compact/JubjubScalarSerializeProbe.compact",
+        "tests/compact/ScalarSerializeControl.compact",
+        "tests/compact/jubjub-scalar-serialize-probe.mjs",
+        "runtime/tests/jubjub_scalar_serialize_probe.rs",
+        "docs/development/jubjub-scalar-serialize-probe.md"
       ],
       "conformanceContexts": ["circuit-return"],
       "conformanceCases": [
