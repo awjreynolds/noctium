@@ -1,0 +1,16 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+contract ContextTarget {
+  circuit inspect(): [Bytes<32>, Bytes<32>];
+}
+
+contract implements ContextTarget;
+
+export circuit inspect(): [Bytes<32>, Bytes<32>] {
+  const caller = kernel.caller();
+  const callerAddress = caller.is_some && caller.value.is_left
+    ? caller.value.left.bytes
+    : default<Bytes<32>>;
+  return [kernel.self().bytes, callerAddress];
+}

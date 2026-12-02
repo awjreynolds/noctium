@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "issue": 1914,
+  "baseRevision": "91cb3bb2f4f9fa17758156b0e593e70fae4d25c7",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "leanSource": "f2c16744d4a488a4b1161676adc8349088603c5c210e0beb22c7289d4eb58ba7",
+    "compactCallerSource": "d80df45dd782588ccb966f0f8842f9dfdc20166f34feb17cc944f262513c7d68",
+    "compactCalleeSource": "9281d22c09ea0c5dfa42faafa4d894005e270cb6191b571ee1e6256e9592b9b2",
+    "compactRunner": "4766298b1bfbdf578a1165f084c0bcfbfa9df0e4e10899b138b16fdad865d2a6",
+    "compactCallerGeneratedJs": "7d359fc55ca58a314fa916429efe3617c9ee947c17283f1f4be55bbde8a8b083",
+    "compactCalleeGeneratedJs": "8a921b5ea0c146ceec0862b7c34e33e13c7e93d059358b0fe9a1e03169486cb7",
+    "compactOracleOutput": "4d3c785acaaf60b535fdc822c63055de9930fe547029b20526826b81f9f328c0",
+    "nativeTest": "243ddd89500df0813679f883e92709cd479e7112a74aba73ae839e8c52be751c",
+    "parentPlan": "3b1da4d6ae074d7327960f8822871945e4bc9ec5a0235fe01068100c53ca1d0d",
+    "parentZkir": "6725dffc780b5f0aa14924e85f65fcb40f761a89684faf10a7f16f9c85379388",
+    "childPlan": "0706edf60f06094d2581aedc931daa2cea1a06f793a9775163d17c17cfe7dfb1",
+    "childZkir": "76595898b39533f99dd5fbe6a4c59077fd98ca83e2912542deb25ef26c306fb1",
+    "metadata": "5999cf87741da76d7cd318e365ef67036bdde2a541539d11766c46f33c9390f7"
+  },
+  "addresses": {
+    "callerA": "1111111111111111111111111111111111111111111111111111111111111111",
+    "calleeB": "2222222222222222222222222222222222222222222222222222222222222222",
+    "wrongContextC": "3333333333333333333333333333333333333333333333333333333333333333"
+  },
+  "result": ["B", "A"],
+  "checkedAssembly": {
+    "callCount": 2,
+    "parent": "A.run",
+    "child": "B.inspect with self B and caller A",
+    "parentOpening": "53",
+    "childOpening": "101",
+    "stateUnchanged": true
+  },
+  "rejections": {
+    "swappedParentResult": "contract claim has no matching later call in this intent",
+    "wrongChildParentContext": "supplied caller context does not match the contract call forest",
+    "wrongChildTargetContext": "contract claim has no matching later call in this intent"
+  },
+  "environment": {
+    "PATH_PREFIX": "$REPO_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+    "CARGO_HOME": "$REPO_ROOT/build/toolchains/cargo",
+    "CARGO_TARGET_DIR": "$REPO_ROOT/runtime/target"
+  },
+  "commands": {
+    "lean": "lake env lean --run NoctiumMain.lean compile tests/DistinctCallerSelf.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output $REPO_ROOT/build/experiments/1914-distinct-caller-self",
+    "compact": "node tests/compact/distinct-caller-self.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 > $REPO_ROOT/build/experiments/1914-distinct-caller-self/compact-oracle.json",
+    "native": "NOCTIUM_DISTINCT_CALLER_SELF_DIR=$REPO_ROOT/build/experiments/1914-distinct-caller-self cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test distinct_caller_self -- --ignored --nocapture"
+  },
+  "results": {
+    "compact": "one A to B claim, return [B,A]",
+    "native": "1 passed, 0 failed, two checked calls and three targeted rejections"
+  },
+  "scope": "Selected-profile checked in-process assembly, without a funded submission"
+}
