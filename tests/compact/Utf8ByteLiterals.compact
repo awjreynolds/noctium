@@ -1,0 +1,6 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit inspect(): [Bytes<2>, Bytes<4>] {
+  return ["é", pad(4, "é")];
+}

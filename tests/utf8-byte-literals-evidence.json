@@ -1,0 +1,32 @@
+{
+  "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+  "runtime": "0.21.0",
+  "sources": {
+    "Utf8ByteLiterals": "673b40a8617e80bd8d7fe3e9416ca8390b4834492f61a32d69ee3e7fb12e4930",
+    "Utf8ByteLiteralsInvalid": "036438cf5590db00bee35a93135315bbf1e8cff67ec07c0099016ca8f2c49a9f",
+    "Utf8ByteLiteralsInvalidDestination": "55c046d136ed4698aba7962eee475a5bd43c2d59d51b78f08e8bba99e3c9ce1f"
+  },
+  "abi": [
+    "Bytes<2>",
+    "Bytes<4>"
+  ],
+  "result": [
+    [
+      195,
+      169
+    ],
+    [
+      195,
+      169,
+      0,
+      0
+    ]
+  ],
+  "rejected": {
+    "oneByteLiteral": "Exception: Utf8ByteLiteralsInvalid.compact line 5 char 10:\n  cannot pad \"é\" to length 1 since its utf8-equivalent already exceeds that length",
+    "oneByteDestination": "Exception: Utf8ByteLiteralsInvalidDestination.compact line 5 char 3:\n  mismatch between actual return type Bytes<2> and declared return type Bytes<1> of circuit\n  tooNarrowDestination",
+    "outputDirectoriesAbsent": true
+  },
+  "compactContractInfoSha256": "e7d4625ce821087909694ad185049574044bcf8d2a38538db914544a0812015d",
+  "compactDeclarationSha256": "5aea7a1be66af55186a38db0cb4440d2104ec0e5000c4a3d4c3fba879df354ed"
+}

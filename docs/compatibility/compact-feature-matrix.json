@@ -432,7 +432,7 @@
       "layer": "language",
       "surface": "Bytes<n>",
       "noctiumStatus": "subset",
-      "notes": "The packed public byte ABI admits fixed byte types through 4096 within the expanded-leaf budget. The pinned Compact and Noctium native fixtures round-trip public widths 1025, 1055 and 4096 including both tail bytes, and reject an input one byte shorter than the declared width. The native relation constrains the leading physical field to 16, 8 and 32 bits respectively. Fixed vectors, private inputs and bounded byte operations retain separate limits. Lean supports literals with right padding, typed operations and bounded FAB chunks. Readable packBytes constructs ordinary Bytes from checked octets and sequence spreads. The paired Compact 0.36.1 and native cases match the reversed payload and witness order, including the zero-width callback. The ordinary public 256-byte input produced a proved, finalized catalog call on the pinned localnet. Full conversion and overload equivalence remains open. A matched Bytes33 Map replay distinguishes keys sharing 32 bytes and preserves the full 33-byte keys through an overwrite and native pagination. The nested root Cell Bytes40 case agrees with Compact 0.36.1 on constructor defaults, replacement, readback and reset. It preserves trailing zero bytes and companion scalar values. Both reject a 39-byte payload, and native replay rejects an altered packed write input. Pinned Compact and the fresh ZKIR 3.2.1 relation agree on disclosing indices 30, 31 and 32 of a private Bytes33 input. A Bytes32 input and an undisclosed projection reject at the typed and source boundaries, respectively. Native checking rejects a changed public return for each selected byte while the private byte fields stay fixed. The paired computed byte-window fixture returns [128,255] from start 2 length 2 and [12,128,255] from start 1 length 3. The selected native checker binds both results and rejects one changed byte. A separate Bytes3-to-octets case preserves 0, 128 and 255 as Vector<3,Uint8> and [Field,Uint16,Uint8], then packs the three octets back to identical bytes. The selected native checker binds the typed result and rejects an altered numeric return.",
+      "notes": "The packed public byte ABI admits fixed byte types through 4096 within the expanded-leaf budget. The pinned Compact and Noctium native fixtures round-trip public widths 1025, 1055 and 4096 including both tail bytes, and reject an input one byte shorter than the declared width. The native relation constrains the leading physical field to 16, 8 and 32 bits respectively. Fixed vectors, private inputs and bounded byte operations retain separate limits. Lean supports literals with right padding, typed operations and bounded FAB chunks. A paired UTF-8 literal case preserves c3a9 at Bytes2 and c3a90000 at Bytes4, rejects a one-byte literal or destination before output, and binds the padded byte in the native relation. Readable packBytes constructs ordinary Bytes from checked octets and sequence spreads. The paired Compact 0.36.1 and native cases match the reversed payload and witness order, including the zero-width callback. The ordinary public 256-byte input produced a proved, finalized catalog call on the pinned localnet. Full conversion and overload equivalence remains open. A matched Bytes33 Map replay distinguishes keys sharing 32 bytes and preserves the full 33-byte keys through an overwrite and native pagination. The nested root Cell Bytes40 case agrees with Compact 0.36.1 on constructor defaults, replacement, readback and reset. It preserves trailing zero bytes and companion scalar values. Both reject a 39-byte payload, and native replay rejects an altered packed write input. Pinned Compact and the fresh ZKIR 3.2.1 relation agree on disclosing indices 30, 31 and 32 of a private Bytes33 input. A Bytes32 input and an undisclosed projection reject at the typed and source boundaries, respectively. Native checking rejects a changed public return for each selected byte while the private byte fields stay fixed. The paired computed byte-window fixture returns [128,255] from start 2 length 2 and [12,128,255] from start 1 length 3. The selected native checker binds both results and rejects one changed byte. A separate Bytes3-to-octets case preserves 0, 128 and 255 as Vector<3,Uint8> and [Field,Uint16,Uint8], then packs the three octets back to identical bytes. The selected native checker binds the typed result and rejects an altered numeric return.",
       "source": [
         "reference"
       ],
@@ -475,10 +475,35 @@
         "runtime/tests/standard_events.rs",
         "tests/NestedFixedBytesRecordCell.lean",
         "tests/compact/nested-fixed-bytes-record-cell.mjs",
-        "runtime/tests/record_constructor.rs"
+        "runtime/tests/record_constructor.rs",
+        "tests/Utf8ByteLiterals.lean",
+        "tests/Utf8ByteLiteralTooNarrow.lean",
+        "tests/Utf8ByteDestinationTooNarrow.lean",
+        "tests/compact/Utf8ByteLiterals.compact",
+        "tests/compact/Utf8ByteLiteralsInvalid.compact",
+        "tests/compact/Utf8ByteLiteralsInvalidDestination.compact",
+        "tests/compact/utf8-byte-literals.mjs",
+        "runtime/tests/utf8_byte_literals.rs",
+        "tests/utf8-byte-literals-evidence.json",
+        "docs/development/utf8-byte-literals-receipt.json"
       ],
       "conformanceContexts": ["circuit-return"],
       "conformanceCases": [
+        {
+          "id": "BYTES-UTF8-LITERAL-PADDING",
+          "context": "circuit-return",
+          "scope": "One U+00E9 fixed-byte literal in the Ledger 9.1.0.1 / ZKIR 3.2.1 profile",
+          "input": "The UTF-8 encoding c3a9 of é, exact Bytes2 and right-padded Bytes4",
+          "expected": "Return c3a9 and c3a90000 with Bytes2/Bytes4 ABI. Reject a one-byte literal or destination by encoded byte length before output and reject one changed bound padded byte in the native relation.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/Utf8ByteLiterals.lean", "tests/Utf8ByteLiteralTooNarrow.lean", "tests/Utf8ByteDestinationTooNarrow.lean", "tests/compact/Utf8ByteLiterals.compact", "tests/compact/Utf8ByteLiteralsInvalid.compact", "tests/compact/Utf8ByteLiteralsInvalidDestination.compact", "tests/compact/utf8-byte-literals.mjs"],
+            "ZK": ["runtime/tests/utf8_byte_literals.rs", "tests/utf8-byte-literals-evidence.json", "docs/development/utf8-byte-literals-receipt.json"]
+          },
+          "result": "Compact and Noctium return c3a9 and c3a90000. Both reject a one-byte literal and a one-byte destination before artifact output. Native relation checking rejects a changed padded byte."
+        },
         {
           "id": "BYTES-SLICE-PACKING-BOUNDARY",
           "context": "circuit-return",
