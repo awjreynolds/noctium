@@ -39,10 +39,11 @@
     "alteredDisclosedDigest": "rejected by original native relation"
   },
   "replayFromWorktreeRoot": [
-    "node tests/compact/inactive-either-maybe-transient-hash.mjs /Users/awjre/Work/nightlean/build/experiments/1647-immediate-merge/compact-bin/compactc /Users/awjre/Work/nightlean/build/experiments/1638/compact/node_modules/@midnight-ntwrk/compact-runtime",
-    "LAKE_CACHE_DIR=/Users/awjre/Work/nightlean/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake build noctium Noctium:shared",
-    "LAKE_CACHE_DIR=/Users/awjre/Work/nightlean/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake env lean tests/InactiveEitherMaybeTransientHash.lean",
-    "LAKE_CACHE_DIR=/Users/awjre/Work/nightlean/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake env lean --run NoctiumMain.lean compile tests/InactiveEitherMaybeTransientHash.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1923-inactive-either-maybe-hash",
-    "PATH=/Users/awjre/Work/nightlean/build/toolchains/cargo/bin:$PATH CARGO_HOME=/Users/awjre/Work/nightlean/build/toolchains/cargo RUSTUP_HOME=/Users/awjre/Work/nightlean/build/toolchains/rustup CARGO_TARGET_DIR=/Users/awjre/Work/nightlean/runtime/target NOCTIUM_INACTIVE_EITHER_MAYBE_HASH_DIR=$PWD/build/experiments/1923-inactive-either-maybe-hash cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test inactive_either_maybe_transient_hash -- --ignored"
+    "export NOCTIUM_MAIN_ROOT=\"$(cd ../../.. && pwd)\"",
+    "node tests/compact/inactive-either-maybe-transient-hash.mjs \"$NOCTIUM_MAIN_ROOT/build/experiments/1647-immediate-merge/compact-bin/compactc\" \"$NOCTIUM_MAIN_ROOT/build/experiments/1638/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
+    "LAKE_CACHE_DIR=$NOCTIUM_MAIN_ROOT/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake build noctium Noctium:shared",
+    "LAKE_CACHE_DIR=$NOCTIUM_MAIN_ROOT/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake env lean tests/InactiveEitherMaybeTransientHash.lean",
+    "LAKE_CACHE_DIR=$NOCTIUM_MAIN_ROOT/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake env lean --run NoctiumMain.lean compile tests/InactiveEitherMaybeTransientHash.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1923-inactive-either-maybe-hash",
+    "PATH=$NOCTIUM_MAIN_ROOT/build/toolchains/cargo/bin:$PATH CARGO_HOME=$NOCTIUM_MAIN_ROOT/build/toolchains/cargo RUSTUP_HOME=$NOCTIUM_MAIN_ROOT/build/toolchains/rustup CARGO_TARGET_DIR=$NOCTIUM_MAIN_ROOT/runtime/target NOCTIUM_INACTIVE_EITHER_MAYBE_HASH_DIR=$PWD/build/experiments/1923-inactive-either-maybe-hash cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test inactive_either_maybe_transient_hash -- --ignored"
   ]
 }
