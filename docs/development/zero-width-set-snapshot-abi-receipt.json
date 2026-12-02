@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "issue": 1877,
+  "baseRevision": "cd7d7500b50084c1758fe001b8e6f9807bb0290b",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "lean": "12fbfa54a508e2a7a125433cd35f37f3cdf24d6ba51309a3352557ac02e5d85b",
+    "compact": "d21f59068d43e37f8215da1cf7e912b716f6f2ba5ee43e0e07f48c70065a665e",
+    "compactRunner": "dbc6fdb32bd31cc258a12da6d3f016b4a4028d33629eafacd6a1413479fac4e2",
+    "nativeChecker": "84e21634487007c21d7c8fc9d947182bb61d1e2da4947837d07523a52d3fa639"
+  },
+  "generatedSha256": {
+    "compactResult": "1848ed355fd70c3b2df4e8fdf98018d595d6d2f7d5a3691c16c48b616cbd9c01",
+    "noctiumManifest": "6034bdc02d696dd5b4cc076975fd3b2c7f731129989aabe34225e7aeeaa82914",
+    "readMemberPlan": "7d9fcc589c7e7164b7c09a5e89c3ad51ee5cd2887baed6eb04a4f62706435df5",
+    "readMemberZkir": "f9c5993373397a2dc24f22efe8b83292c4838573eae12cdb7112cbd5b6999886",
+    "addMemberPlan": "a09de1ead28fc6bb8b43e4ca8115a9e6ff52fb5e05681df9b96bafcb13b5ccb7",
+    "addMemberZkir": "4c6aaf4ac6d144e59aa7f631cc79a269da61f03596cd5b06adf249f57c2c1688",
+    "deleteMemberPlan": "4e66571af7474bd7ad7e71de1df7e2c8e55ed8eef18136a29b1985688a4b2803",
+    "deleteMemberZkir": "fdf59c2e137548d0f5a1bdea2ef0613798c7c542ce307f33471a2581afcf3b02"
+  },
+  "abiRequest": {
+    "name": "members",
+    "keys": [],
+    "key": {"kind": "bytes", "values": []},
+    "planSha256": "7d9fcc589c7e7164b7c09a5e89c3ad51ee5cd2887baed6eb04a4f62706435df5"
+  },
+  "observed": {
+    "membership": [false, true, true, false, false],
+    "populatedMarker": "Null",
+    "readLeavesTaggedStateUnchanged": true,
+    "successStatus": 0,
+    "invalidStatus": 1,
+    "invalidResultToken": 0,
+    "wrongOneByteKeyRejected": true,
+    "changedMarkerInValidSnapshotRejected": true,
+    "wrongTrustedStateDigestRejected": true
+  },
+  "environment": {
+    "LAKE_CACHE_DIR": "/Users/awjre/Work/nightlean/.lake/artifact-cache",
+    "LAKE_ARTIFACT_CACHE": "true",
+    "LAKE_RESTORE_ARTIFACTS": "true",
+    "PATH_PREFIX": "/Users/awjre/Work/nightlean/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+    "CARGO_HOME": "/Users/awjre/Work/nightlean/build/toolchains/cargo",
+    "CARGO_TARGET_DIR": "/Users/awjre/Work/nightlean/runtime/target"
+  },
+  "commands": {
+    "lean": "lake env lean tests/ZeroWidthSet.lean",
+    "emission": "lake env lean --run NoctiumMain.lean compile tests/ZeroWidthSet.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1877-zero-width-set",
+    "compact": "node tests/compact/zero-width-set.mjs /Users/awjre/Work/nightlean/build/experiments/1647-immediate-merge/compact-bin/compactc /Users/awjre/Work/nightlean/build/experiments/1638/compact/node_modules/@midnight-ntwrk/compact-runtime > build/experiments/1877-zero-width-set/compact.json",
+    "rust": "NOCTIUM_ZERO_WIDTH_SET_DIR=$PWD/build/experiments/1877-zero-width-set NOCTIUM_ZERO_WIDTH_SET_COMPACT=$PWD/build/experiments/1877-zero-width-set/compact.json cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test native_zero_width_set -- --ignored --nocapture"
+  },
+  "focusedRustResult": "2 passed, 0 failed",
+  "scope": "Selected-profile local checker and C snapshot ABI. No funded submission."
+}
