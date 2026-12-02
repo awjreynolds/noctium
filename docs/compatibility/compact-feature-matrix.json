@@ -9053,7 +9053,7 @@
       "layer": "standard-library",
       "surface": "serialize",
       "noctiumStatus": "subset",
-      "notes": "Direct scalar and fixed-byte source encoding uses explicit length and zero right padding. Focused Bool, UInt, Bytes, Native, Secp256k1Scalar, and nominal Field and Uint<7> cases match Compact 0.36.1. The ordinary and readable source forms use the same scalar wire format. The nested payment frame matches the pinned reference, and the readable source emits identical ZKIR to the earlier helper form. Readable fieldless enums encode their checked ordinal with the requested right padding. A paired Curve25519 Base/Scalar circuit re-encodes the same 32-byte q, q+1 and p inputs after role-specific decoding. Pinned Compact and native output bytes match independent reduction modulo each field; q remains q as Base and becomes zero as Scalar. The native checker rejects an altered bound output. This evidence is scoped to the two Curve25519 field roles. A vector of two Bool/UInt16 records encodes in record and field order as [1, 2, 1, 0, 1, 2, 0] with one zero trailing pad byte; native encoding matches Compact 0.36.1. Full conformance remains open. A P-256-only q and q+1 comparison retains the Base bytes, reduces Scalar to zero and one, and right-pads Scalar to 33 bytes. Pinned Compact and native bytes match; width-31 source serialization rejects and a changed bound native result fails.",
+      "notes": "Direct scalar and fixed-byte source encoding uses explicit length and zero right padding. Focused Bool, UInt, Bytes, Native, Secp256k1Scalar, and nominal Field and Uint<7> cases match Compact 0.36.1. The ordinary and readable source forms use the same scalar wire format. The nested payment frame matches the pinned reference, and the readable source emits identical ZKIR to the earlier helper form. Readable fieldless enums encode their checked ordinal with the requested right padding. A paired Curve25519 Base/Scalar circuit re-encodes the same 32-byte q, q+1 and p inputs after role-specific decoding. Pinned Compact and native output bytes match independent reduction modulo each field; q remains q as Base and becomes zero as Scalar. The native checker rejects an altered bound output. This evidence is scoped to the two Curve25519 field roles. A vector of two Bool/UInt16 records encodes in record and field order as [1, 2, 1, 0, 1, 2, 0] with one zero trailing pad byte; native encoding matches Compact 0.36.1. Full conformance remains open. A P-256-only q and q+1 comparison retains the Base bytes, reduces Scalar to zero and one, and right-pads Scalar to 33 bytes. Pinned Compact and native bytes match; width-31 source serialization rejects and a changed bound native result fails. The 256-member enum encodes ordinal 255 in one byte; the 257-member enum encodes ordinal 256 as [0,1] in two bytes. Both compilers reject a one-byte serialization of the 257-member enum before artifacts, and the selected native relation rejects an altered accepted ordinal.",
       "source": [
         "stdlib",
         "serialization",
@@ -9094,9 +9094,14 @@
         "tests/compact/zero-only-uint-codec.mjs",
         "runtime/tests/zero_only_uint_codec.rs",
         "tests/zero-only-uint-codec-evidence.json",
-        "docs/development/zero-only-uint-codec-receipt.json"
+        "docs/development/zero-only-uint-codec-receipt.json",
+        "tests/EnumOrdinalBoundary.lean",
+        "tests/EnumOrdinalBoundaryInvalid.lean",
+        "tests/compact/enum-ordinal-boundary.mjs",
+        "runtime/tests/enum_ordinal_boundary.rs",
+        "tests/enum-ordinal-boundary-evidence.json"
       ],
-      "conformanceContexts": ["circuit-return"],
+      "conformanceContexts": ["circuit-return", "enum-ordinal-boundary"],
       "conformanceCases": [
         {
           "id": "SERIALIZE-ZERO-ONLY-UINT-WIDTH",
@@ -9113,6 +9118,22 @@
             "ABI": ["tests/zero-only-uint-codec-evidence.json", "runtime/tests/zero_only_uint_codec.rs"]
           },
           "result": "Both pinned paths emit [] for Bytes0 and [0,0] for Bytes2, decode each as typed zero, and ignore nonzero trailing bytes in the two-byte wrapper. Both reject value 1 and Bool before native evaluation."
+        },
+        {
+          "id": "SERIALIZE-FIELDLESS-ENUM-ORDINAL-BYTE-BOUNDARY",
+          "context": "enum-ordinal-boundary",
+          "scope": "Fieldless enum ordinals 255 and 256 across the one-byte to two-byte boundary",
+          "input": "Encode V255 in 256 members and V256 in 257 members; attempt to encode V256 in one byte",
+          "expected": "Return [255] and [0,1], reject a one-byte 257-member encoding before artifacts, and reject an altered accepted native output",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/EnumOrdinalBoundary.lean", "tests/EnumOrdinalBoundaryInvalid.lean", "tests/compact/enum-ordinal-boundary.mjs", "tests/enum-ordinal-boundary-evidence.json"],
+            "ZK": ["runtime/tests/enum_ordinal_boundary.rs", "tests/enum-ordinal-boundary-evidence.json"],
+            "ABI": ["runtime/tests/enum_ordinal_boundary.rs", "tests/enum-ordinal-boundary-evidence.json"]
+          },
+          "result": "Pinned Compact and native return [255] and [0,1]. Both source paths reject the undersized encoding without artifacts. The selected native relation rejects an altered accepted ordinal."
         }
       ],
       "equivalence": "unverified"
@@ -9122,7 +9143,7 @@
       "layer": "standard-library",
       "surface": "deserialize",
       "noctiumStatus": "subset",
-      "notes": "Direct scalar and fixed-byte source decoding uses type-sized prefixes. Native, Bool and UInt bounds are checked. Foreign scalar decoding reduces by the target modulus. Ordinary and readable scalar decoding retain the requested nominal Field or UInt identity. Readable named codecs decode records, tuples, vectors, bytes and fieldless enums using a fixed frame. The authenticated host and native checker agree on the nested payment case and reject malformed UInt, Bool and enum values. Readable fieldless enum decoding checks the ordinal and preserves the declared enum identity. A paired Curve25519 circuit reduces q, q+1 and p modulo the selected Base or Scalar modulus from the same 32-byte input. Direct typed host admission separately rejects encodings at or above that role modulus; both circuit hosts reject a 31-byte argument at the declared Bytes32 boundary. This evidence is scoped to the two Curve25519 field roles. The two-record Bool/UInt16 frame decodes to (true, 258), (false, 513) in order. Compact and Noctium accept a nonzero trailing pad byte, reject wrong frame width and malformed Bool, and reject an out-of-bound UInt16 at typed input admission. The native checker rejects changed return data and binding. A header-only C consumer drives the hosted decodeReadings control plan through noctium_control_begin/advance: the canonical seven-byte frame and one with trailing byte 9 return the same ordered records, (true, 258) and (false, 513). Six- and eight-byte frames reject at admission, and a malformed Bool fails during execution without returning records. This is scoped C host replay, with no SRS or device claim. Full conformance remains open. A P-256-only circuit decodes the same Bytes32 q and q+1 input under Base and Scalar moduli. Direct typed host admission accepts both as Base but rejects them as noncanonical Scalar values; the circuit input rejects a 31-byte frame.",
+      "notes": "Direct scalar and fixed-byte source decoding uses type-sized prefixes. Native, Bool and UInt bounds are checked. Foreign scalar decoding reduces by the target modulus. Ordinary and readable scalar decoding retain the requested nominal Field or UInt identity. Readable named codecs decode records, tuples, vectors, bytes and fieldless enums using a fixed frame. The authenticated host and native checker agree on the nested payment case and reject malformed UInt, Bool and enum values. Readable fieldless enum decoding checks the ordinal and preserves the declared enum identity. A paired Curve25519 circuit reduces q, q+1 and p modulo the selected Base or Scalar modulus from the same 32-byte input. Direct typed host admission separately rejects encodings at or above that role modulus; both circuit hosts reject a 31-byte argument at the declared Bytes32 boundary. This evidence is scoped to the two Curve25519 field roles. The two-record Bool/UInt16 frame decodes to (true, 258), (false, 513) in order. Compact and Noctium accept a nonzero trailing pad byte, reject wrong frame width and malformed Bool, and reject an out-of-bound UInt16 at typed input admission. The native checker rejects changed return data and binding. A header-only C consumer drives the hosted decodeReadings control plan through noctium_control_begin/advance: the canonical seven-byte frame and one with trailing byte 9 return the same ordered records, (true, 258) and (false, 513). Six- and eight-byte frames reject at admission, and a malformed Bool fails during execution without returning records. This is scoped C host replay, with no SRS or device claim. Full conformance remains open. A P-256-only circuit decodes the same Bytes32 q and q+1 input under Base and Scalar moduli. Direct typed host admission accepts both as Base but rejects them as noncanonical Scalar values; the circuit input rejects a 31-byte frame. A 257-member fieldless enum decodes [255,0] and [0,1] to adjacent ordinals 255 and 256. Both Compact and native reject [255,255] and the first invalid ordinal [1,1].",
       "source": [
         "stdlib",
         "serialization",
@@ -9160,7 +9181,31 @@
         "tests/compact/P256WireRoles.compact",
         "tests/compact/p256-wire-roles.mjs",
         "runtime/tests/p256_wire_roles.rs",
-        "docs/development/p256-wire-roles-receipt.json"
+        "docs/development/p256-wire-roles-receipt.json",
+        "tests/EnumOrdinalBoundary.lean",
+        "tests/EnumOrdinalBoundaryInvalid.lean",
+        "tests/compact/enum-ordinal-boundary.mjs",
+        "runtime/tests/enum_ordinal_boundary.rs",
+        "tests/enum-ordinal-boundary-evidence.json"
+      ],
+      "conformanceContexts": ["enum-ordinal-boundary"],
+      "conformanceCases": [
+        {
+          "id": "DESERIALIZE-FIELDLESS-ENUM-ORDINAL-BYTE-BOUNDARY",
+          "context": "enum-ordinal-boundary",
+          "scope": "Two-byte fieldless enum decoding on both sides of ordinal 256",
+          "input": "Decode [255,0], [0,1], [255,255], and [1,1] as a 257-member enum",
+          "expected": "Accept adjacent ordinals 255 and 256; reject the two out-of-range frames and any altered accepted native output",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/EnumOrdinalBoundary.lean", "tests/compact/enum-ordinal-boundary.mjs", "tests/enum-ordinal-boundary-evidence.json"],
+            "ZK": ["runtime/tests/enum_ordinal_boundary.rs", "tests/enum-ordinal-boundary-evidence.json"],
+            "ABI": ["runtime/tests/enum_ordinal_boundary.rs", "tests/enum-ordinal-boundary-evidence.json"]
+          },
+          "result": "Compact and native decode [255,0] to 255 and [0,1] to 256. Both reject [255,255] and [1,1]. The original selected relation rejects an altered accepted ordinal."
+        }
       ],
       "equivalence": "unverified"
     }
