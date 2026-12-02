@@ -15,22 +15,39 @@ The selected-profile native source accepts typed JubjubScalar 7, serializes it t
 The check ran from source revision `15098d9a5e7a78226bda872143c8189483d22d81`, with Lean 4.35.0, Rust 1.100.0, Ledger 9.1.0.1, and ZKIR 3.2.1. Set `COMPACTC_0361` and `COMPACT_RUNTIME_0210` to the pinned compiler and runtime package paths. Run from the repository root:
 
 ```sh
+export NOCTIUM_SHARED_ROOT=/Users/awjre/Work/nightlean
+export CARGO_HOME="$NOCTIUM_SHARED_ROOT/build/toolchains/cargo"
+export CARGO_TARGET_DIR="$NOCTIUM_SHARED_ROOT/runtime/target"
+export PATH="$NOCTIUM_SHARED_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH"
+export LAKE_CACHE_DIR="$NOCTIUM_SHARED_ROOT/.lake/artifact-cache"
+export LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true
+lake build noctium Noctium:shared
 node tests/compact/jubjub-scalar-serialize-probe.mjs \
   "$COMPACTC_0361" "$COMPACT_RUNTIME_0210"
-git clone --depth 1 --filter=blob:none --branch compactc-v0.36.1 \
-  https://github.com/LFDT-Minokawa/compact.git \
-  build/experiments/1895-compact-source
 lake env lean tests/JubjubScalarSerializeProbe.lean
+rm -rf -- build/experiments/1895-jubjub-scalar-native
+mkdir -p build/experiments/1895-jubjub-scalar-native
 ./.lake/build/bin/noctium compile tests/JubjubScalarSerializeProbe.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger \
   --output build/experiments/1895-jubjub-scalar-native
-NOCTIUM_JUBJUB_SCALAR_SERIALIZE_DIR=build/experiments/1895-jubjub-scalar-native \
+NOCTIUM_JUBJUB_SCALAR_SERIALIZE_DIR="$PWD/build/experiments/1895-jubjub-scalar-native" \
   cargo test --manifest-path runtime/Cargo.toml --locked --offline \
   --no-default-features --features zkir-321 \
   --test jubjub_scalar_serialize_probe -- --ignored
 python3 scripts/check-compact-capability-register.py
-python3 scripts/check-compact-source-inventory.py \
-  --compact-source build/experiments/1895-compact-source
+rm -rf -- build/experiments/1895-jubjub-scalar-native
 ```
 
-Use the project host's shared Cargo home and target. Remove both generated experiment directories after the check. Retest the failing Compact wrapper when the repository pins a newer exact compiler.
+The source inventory check additionally needs the pinned Compact source:
+
+```sh
+rm -rf -- build/experiments/1895-compact-source
+git clone --depth 1 --filter=blob:none --branch compactc-v0.36.1 \
+  https://github.com/LFDT-Minokawa/compact.git \
+  build/experiments/1895-compact-source
+python3 scripts/check-compact-source-inventory.py \
+  --compact-source build/experiments/1895-compact-source
+rm -rf -- build/experiments/1895-compact-source
+```
+
+Run from this checkout's root. `NOCTIUM_SHARED_ROOT` points to the host's main checkout and its shared build caches. Retest the failing Compact wrapper when the repository pins a newer exact compiler.
