@@ -1,0 +1,57 @@
+{
+  "issue": 1917,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "lean": "Lean (version 4.35.0, arm64-apple-darwin24.6.0, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+  "rust": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "compact": {
+    "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "runtime": "0.21.0",
+    "sources": {
+      "NamedMapOverloads": "efd22eef6765689b19a53114d2dfe3147060c46d1ab760a8de39972020ef219b",
+      "NamedMapOverloadsInvalid": "5e1095f587dcff7cbd859374d3490909d2a51004e9567bb4c8b7269a5bef4511"
+    },
+    "input": {"flags": [true, false], "counts": ["7", "255"]},
+    "result": ["41", "42", "87", "335"],
+    "rejection": {
+      "suppliedType": "Field",
+      "stage": "callback overload lookup",
+      "diagnostic": "NamedMapOverloadsInvalid.compact line 13 char 33: no compatible function named selected is in scope at this call",
+      "outputDirectoryAbsent": true
+    }
+  },
+  "noctium": {
+    "sourceSha256": {
+      "NamedMapOverloads.lean": "10d965f65d815b1ba9ed32680cf8d10586c03a283457abf21b72381c360ec687",
+      "NamedMapOverloadsInvalid.lean": "5dd74da012583bfe20197d92ca4f88e89b8451096662921417eed8f79bef6b1b"
+    },
+    "selectedProfileCompile": "lake exe noctium compile tests/NamedMapOverloads.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
+    "emittedNativeEntrypoints": 1,
+    "artifactSha256": {
+      "NamedMapOverloads.compare.impact.json": "adec8c58030cb866351867633d09d92dde3244741b49554b40a84a4ec2387275",
+      "NamedMapOverloads.compare.zkir": "7d3222ee9a3e6242be45b750fe246b2b560b138f4497cf2a70746b5b42abf381",
+      "NamedMapOverloads.compare.witness.json": "51072b41db352260017655292cc1ea121a2a784cf80e990205b7f58516d0596a",
+      "NamedMapOverloads.compare.witness.control.json": "23e63a6ad9e792b3974ae5e42774a1de40c9077857c2ff9d3b31e4a2a35f5abd"
+    },
+    "nativeChecker": "runtime/tests/named_map_overloads.rs::selected_map_elements_bind_ordered_native_results",
+    "result": ["41", "42", "87", "335"],
+    "mutatedFourthResultRejected": true,
+    "rejection": {
+      "suppliedType": "Native",
+      "stage": "callback overload lookup before lowering",
+      "diagnostic": "tests/NamedMapOverloadsInvalid.lean:19:75: no compatible helper overload 'selected'",
+      "outputDirectoryAbsent": true
+    }
+  },
+  "controls": {
+    "lean": ["tests/TypedHelperOverloads.lean", "tests/ReadableIteration.lean"],
+    "compact": ["tests/compact/typed-helper-overloads.mjs", "tests/compact/readable-iteration.mjs"],
+    "native": "runtime/tests/typed_helper_overloads.rs::selected_boolean_and_uint8_helpers_bind_native_results passed 1/1 on fresh selected-profile artifacts"
+  },
+  "commands": [
+    "node tests/compact/named-map-overloads.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "lake env lean tests/NamedMapOverloads.lean",
+    "lake exe noctium compile tests/NamedMapOverloadsInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
+    "cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test named_map_overloads --no-run",
+    "NOCTIUM_NAMED_MAP_OVERLOADS_DIR=<fresh-directory> <reported-test-executable> --ignored --exact selected_map_elements_bind_ordered_native_results"
+  ]
+}
