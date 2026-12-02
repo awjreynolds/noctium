@@ -1,0 +1,15 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+circuit selected(value: Boolean): Field {
+  return value ? (41 as Field) : (42 as Field);
+}
+
+circuit selected(value: Uint<8>): Field {
+  return (value as Field) + 80;
+}
+
+export circuit invalid(firstCount: Field, secondCount: Field): [Field, Field] {
+  const counts = map((value) => selected(value), [firstCount, secondCount]);
+  return [counts[0], counts[1]];
+}
