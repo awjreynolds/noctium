@@ -1,0 +1,425 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+  "grammar": {
+    "identifier": [
+      "C-LANG-SCOPE"
+    ],
+    "field-literal": [
+      "C-LANG-FIELD"
+    ],
+    "string-literal": [
+      "C-LANG-OPAQUE"
+    ],
+    "version-literal": [
+      "C-LANG-PRAGMA"
+    ],
+    "Compact": [
+      "C-LANG-MODULE"
+    ],
+    "Program-element": [
+      "C-LANG-MODULE"
+    ],
+    "Pragma": [
+      "C-LANG-PRAGMA"
+    ],
+    "Version-expression": [
+      "C-LANG-PRAGMA"
+    ],
+    "Version-expression<sub>0</sub>": [
+      "C-LANG-PRAGMA"
+    ],
+    "Version-Term": [
+      "C-LANG-PRAGMA"
+    ],
+    "Version-atom": [
+      "C-LANG-PRAGMA"
+    ],
+    "Include": [
+      "C-LANG-MODULE"
+    ],
+    "Module-definition": [
+      "C-LANG-MODULE"
+    ],
+    "Generic-parameter-list": [
+      "C-LANG-GENERICS"
+    ],
+    "Generic-parameter": [
+      "C-LANG-GENERICS"
+    ],
+    "Import-declaration": [
+      "C-LANG-MODULE"
+    ],
+    "Import-selection": [
+      "C-LANG-MODULE"
+    ],
+    "Import-element": [
+      "C-LANG-MODULE"
+    ],
+    "Import-name": [
+      "C-LANG-MODULE"
+    ],
+    "Import-prefix": [
+      "C-LANG-MODULE"
+    ],
+    "Generic-argument-list": [
+      "C-LANG-GENERICS"
+    ],
+    "Generic-argument": [
+      "C-LANG-GENERICS"
+    ],
+    "Export-declaration": [
+      "C-LANG-MODULE"
+    ],
+    "Ledger-declaration": [
+      "C-STATE-NESTED"
+    ],
+    "Witness-declaration": [
+      "C-PRIVATE-WITNESS"
+    ],
+    "Constructor": [
+      "C-STATE-CONSTRUCTOR"
+    ],
+    "Circuit-definition": [
+      "C-LANG-FUNCTION"
+    ],
+    "Structure-declaration": [
+      "C-LANG-STRUCT"
+    ],
+    "Enum-declaration": [
+      "C-LANG-ENUM"
+    ],
+    "Contract-Implements-declaration": [
+      "C-CONTRACT-INTERFACE"
+    ],
+    "External-contract-declaration": [
+      "C-CONTRACT-INTERFACE"
+    ],
+    "External-contract-circuit": [
+      "C-CONTRACT-CALL"
+    ],
+    "Type-declaration": [
+      "C-LANG-ALIAS"
+    ],
+    "Typed-identifier": [
+      "C-LANG-SCOPE"
+    ],
+    "Simple-parameter-list": [
+      "C-LANG-FUNCTION"
+    ],
+    "Typed-pattern": [
+      "C-LANG-SCOPE"
+    ],
+    "Pattern-parameter-list": [
+      "C-LANG-SCOPE"
+    ],
+    "Type": [
+      "C-LANG-ALIAS",
+      "C-LANG-BOOL",
+      "C-LANG-FIELD",
+      "C-LANG-UINT",
+      "C-LANG-BYTES",
+      "C-LANG-OPAQUE",
+      "C-LANG-VECTOR",
+      "C-LANG-TUPLE"
+    ],
+    "Type-reference": [
+      "C-LANG-ALIAS"
+    ],
+    "Type-size": [
+      "C-LANG-GENERICS"
+    ],
+    "Block": [
+      "C-LANG-CONTROL"
+    ],
+    "Statement": [
+      "C-LANG-CONTROL"
+    ],
+    "Statement<sub>0</sub>": [
+      "C-LANG-CONTROL",
+      "C-LANG-LOOP",
+      "C-LANG-SCOPE"
+    ],
+    "Pattern": [
+      "C-LANG-SCOPE"
+    ],
+    "Pattern-struct-element": [
+      "C-LANG-SCOPE"
+    ],
+    "Expression-sequence": [
+      "C-LANG-CONTROL"
+    ],
+    "Expression": [
+      "C-LANG-SELECT",
+      "C-LANG-SCOPE",
+      "C-STATE-NESTED"
+    ],
+    "Expression<sub>0</sub>": [
+      "C-LANG-CONTROL"
+    ],
+    "Expression<sub>1</sub>": [
+      "C-LANG-CONTROL"
+    ],
+    "Expression<sub>2</sub>": [
+      "C-LANG-BOOL"
+    ],
+    "Expression<sub>3</sub>": [
+      "C-LANG-BOOL"
+    ],
+    "Expression<sub>4</sub>": [
+      "C-LANG-CAST"
+    ],
+    "Expression<sub>5</sub>": [
+      "C-LANG-UINT",
+      "C-LANG-FIELD"
+    ],
+    "Expression<sub>6</sub>": [
+      "C-LANG-UINT",
+      "C-LANG-FIELD"
+    ],
+    "Expression<sub>7</sub>": [
+      "C-LANG-BOOL"
+    ],
+    "Expression<sub>8</sub>": [
+      "C-LANG-VECTOR",
+      "C-LANG-TUPLE",
+      "C-STATE-NESTED",
+      "C-LANG-FUNCTION"
+    ],
+    "Expression<sub>9</sub>": [
+      "C-LANG-FUNCTION",
+      "C-LANG-MAPFOLD",
+      "C-LANG-BYTES",
+      "C-LANG-TUPLE",
+      "C-LANG-STRUCT",
+      "C-LANG-ASSERT",
+      "C-EVENT-EMIT",
+      "C-PRIVATE-DISCLOSURE"
+    ],
+    "Term": [
+      "C-LANG-DEFAULT",
+      "C-LANG-BOOL",
+      "C-LANG-FIELD",
+      "C-LANG-OPAQUE"
+    ],
+    "Tuple-argument": [
+      "C-LANG-TUPLE",
+      "C-LANG-VECTOR",
+      "C-LANG-BYTES"
+    ],
+    "Structure-argument": [
+      "C-LANG-STRUCT"
+    ],
+    "Function": [
+      "C-LANG-FUNCTION"
+    ],
+    "Return-type": [
+      "C-LANG-FUNCTION"
+    ],
+    "Optionally-typed-pattern": [
+      "C-LANG-SCOPE"
+    ],
+    "Const-Binding": [
+      "C-LANG-SCOPE"
+    ],
+    "Arrow-parameter-list": [
+      "C-LANG-FUNCTION"
+    ]
+  },
+  "generatedInterfaces": [
+    "Set.[Symbol.iterator]",
+    "Map.[Symbol.iterator]",
+    "List.[Symbol.iterator]",
+    "MerkleTree.findPathForLeaf",
+    "MerkleTree.firstFree",
+    "MerkleTree.pathForLeaf",
+    "MerkleTree.root",
+    "HistoricMerkleTree.findPathForLeaf",
+    "HistoricMerkleTree.firstFree",
+    "HistoricMerkleTree.history",
+    "HistoricMerkleTree.pathForLeaf",
+    "HistoricMerkleTree.root"
+  ],
+  "unavailable": [
+    {
+      "id": "PINNED-NATIVE-TOP-LEVEL-EXPORT",
+      "registerId": "C-LANG-MODULE",
+      "source": "stdlib",
+      "needle": "they cannot currently be exported from the top level of a contract.",
+      "retestTrigger": "A new exact Compact compiler pin changes native export behavior"
+    }
+  ],
+  "overloads": [
+    {
+      "caseId": "STDLIB-ECADD-JUBJUBPOINT",
+      "export": "ecAdd",
+      "registerId": "C-STDLIB-ECADD",
+      "signature": "circuit ecAdd(a: JubjubPoint, b: JubjubPoint): JubjubPoint;"
+    },
+    {
+      "caseId": "STDLIB-ECADD-SECP256K1POINT",
+      "export": "ecAdd",
+      "registerId": "C-STDLIB-ECADD",
+      "signature": "circuit ecAdd(a: Secp256k1Point, b: Secp256k1Point): Secp256k1Point;"
+    },
+    {
+      "caseId": "STDLIB-ECADD-SECP256R1POINT",
+      "export": "ecAdd",
+      "registerId": "C-STDLIB-ECADD",
+      "signature": "circuit ecAdd(a: Secp256r1Point, b: Secp256r1Point): Secp256r1Point;"
+    },
+    {
+      "caseId": "STDLIB-ECADD-CURVE25519POINT",
+      "export": "ecAdd",
+      "registerId": "C-STDLIB-ECADD",
+      "signature": "circuit ecAdd(a: Curve25519Point, b: Curve25519Point): Curve25519Point;"
+    },
+    {
+      "caseId": "STDLIB-ECMUL-JUBJUBPOINT",
+      "export": "ecMul",
+      "registerId": "C-STDLIB-ECMUL",
+      "signature": "circuit ecMul(a: JubjubPoint, b: JubjubScalar): JubjubPoint;"
+    },
+    {
+      "caseId": "STDLIB-ECMUL-SECP256K1POINT",
+      "export": "ecMul",
+      "registerId": "C-STDLIB-ECMUL",
+      "signature": "circuit ecMul(a: Secp256k1Point, b: Secp256k1Scalar): Secp256k1Point;"
+    },
+    {
+      "caseId": "STDLIB-ECMUL-SECP256R1POINT",
+      "export": "ecMul",
+      "registerId": "C-STDLIB-ECMUL",
+      "signature": "circuit ecMul(a: Secp256r1Point, b: Secp256r1Scalar): Secp256r1Point;"
+    },
+    {
+      "caseId": "STDLIB-ECMUL-CURVE25519POINT",
+      "export": "ecMul",
+      "registerId": "C-STDLIB-ECMUL",
+      "signature": "circuit ecMul(a: Curve25519Point, b: Curve25519Scalar): Curve25519Point;"
+    },
+    {
+      "caseId": "STDLIB-ECMULGENERATOR-JUBJUBSCALAR",
+      "export": "ecMulGenerator",
+      "registerId": "C-STDLIB-ECMULGENERATOR",
+      "signature": "circuit ecMulGenerator(b: JubjubScalar): JubjubPoint;"
+    },
+    {
+      "caseId": "STDLIB-ECMULGENERATOR-SECP256K1SCALAR",
+      "export": "ecMulGenerator",
+      "registerId": "C-STDLIB-ECMULGENERATOR",
+      "signature": "circuit ecMulGenerator(b: Secp256k1Scalar): Secp256k1Point;"
+    },
+    {
+      "caseId": "STDLIB-ECMULGENERATOR-SECP256R1SCALAR",
+      "export": "ecMulGenerator",
+      "registerId": "C-STDLIB-ECMULGENERATOR",
+      "signature": "circuit ecMulGenerator(b: Secp256r1Scalar): Secp256r1Point;"
+    },
+    {
+      "caseId": "STDLIB-ECMULGENERATOR-CURVE25519SCALAR",
+      "export": "ecMulGenerator",
+      "registerId": "C-STDLIB-ECMULGENERATOR",
+      "signature": "circuit ecMulGenerator(b: Curve25519Scalar): Curve25519Point;"
+    },
+    {
+      "caseId": "STDLIB-NEG-SECP256K1BASE",
+      "export": "neg",
+      "registerId": "C-STDLIB-NEG",
+      "signature": "circuit neg(s: Secp256k1Base): Secp256k1Base;"
+    },
+    {
+      "caseId": "STDLIB-NEG-SECP256K1SCALAR",
+      "export": "neg",
+      "registerId": "C-STDLIB-NEG",
+      "signature": "circuit neg(s: Secp256k1Scalar): Secp256k1Scalar;"
+    },
+    {
+      "caseId": "STDLIB-NEG-SECP256R1BASE",
+      "export": "neg",
+      "registerId": "C-STDLIB-NEG",
+      "signature": "circuit neg(s: Secp256r1Base): Secp256r1Base;"
+    },
+    {
+      "caseId": "STDLIB-NEG-SECP256R1SCALAR",
+      "export": "neg",
+      "registerId": "C-STDLIB-NEG",
+      "signature": "circuit neg(s: Secp256r1Scalar): Secp256r1Scalar;"
+    },
+    {
+      "caseId": "STDLIB-NEG-CURVE25519BASE",
+      "export": "neg",
+      "registerId": "C-STDLIB-NEG",
+      "signature": "circuit neg(s: Curve25519Base): Curve25519Base;"
+    },
+    {
+      "caseId": "STDLIB-NEG-CURVE25519SCALAR",
+      "export": "neg",
+      "registerId": "C-STDLIB-NEG",
+      "signature": "circuit neg(s: Curve25519Scalar): Curve25519Scalar;"
+    },
+    {
+      "caseId": "STDLIB-INV-SECP256K1BASE",
+      "export": "inv",
+      "registerId": "C-STDLIB-INV",
+      "signature": "circuit inv(s: Secp256k1Base): Secp256k1Base;"
+    },
+    {
+      "caseId": "STDLIB-INV-SECP256K1SCALAR",
+      "export": "inv",
+      "registerId": "C-STDLIB-INV",
+      "signature": "circuit inv(s: Secp256k1Scalar): Secp256k1Scalar;"
+    },
+    {
+      "caseId": "STDLIB-INV-SECP256R1BASE",
+      "export": "inv",
+      "registerId": "C-STDLIB-INV",
+      "signature": "circuit inv(s: Secp256r1Base): Secp256r1Base;"
+    },
+    {
+      "caseId": "STDLIB-INV-SECP256R1SCALAR",
+      "export": "inv",
+      "registerId": "C-STDLIB-INV",
+      "signature": "circuit inv(s: Secp256r1Scalar): Secp256r1Scalar;"
+    },
+    {
+      "caseId": "STDLIB-INV-CURVE25519BASE",
+      "export": "inv",
+      "registerId": "C-STDLIB-INV",
+      "signature": "circuit inv(s: Curve25519Base): Curve25519Base;"
+    },
+    {
+      "caseId": "STDLIB-INV-CURVE25519SCALAR",
+      "export": "inv",
+      "registerId": "C-STDLIB-INV",
+      "signature": "circuit inv(s: Curve25519Scalar): Curve25519Scalar;"
+    }
+  ],
+  "pinnedExceptions": [
+    {
+      "id": "PINNED-MAP-SIX-PARENT-TIMEOUT",
+      "registerId": "C-ADT-MAP-INSERT",
+      "workPackage": "#35",
+      "followUp": "#797",
+      "evidence": "docs/development/compact-shielded-coin-map.md",
+      "needle": "180-second",
+      "retestTrigger": "A new exact Compact compiler pin with a usable fix for upstream #734"
+    },
+    {
+      "id": "PINNED-FOREIGN-SCALAR-LIST-HEAD-ASSERTION",
+      "registerId": "C-ADT-LIST-HEAD",
+      "workPackage": "#35",
+      "evidence": "tests/compact/foreign-scalar-list-maybe.mjs",
+      "needle": "failed assertion cannot-happen",
+      "retestTrigger": "A new exact Compact compiler pin, then rerun the positive push and failing head probe"
+    },
+    {
+      "id": "PINNED-JUBJUB-SERIALIZE-ERROR",
+      "registerId": "C-STDLIB-SERIALIZE",
+      "workPackage": "#35",
+      "evidence": "docs/development/scalar-serialization.md",
+      "needle": "internal compiler error",
+      "retestTrigger": "A new exact Compact compiler pin and a retained Jubjub reference fixture"
+    }
+  ]
+}
