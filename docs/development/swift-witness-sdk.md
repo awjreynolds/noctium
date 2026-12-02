@@ -237,6 +237,24 @@ digest with native status `1`.
 [Compact overwrite case](../../tests/compact/native-collection-pages.mjs) ·
 [Pinned fixture rows](../../tests/fixtures/native-collection-pages/manifest.json)
 
+### Read qualified coin Set pages
+
+The packaged macOS ARM64 Swift test pages a root Set of qualified coins from
+a tagged public snapshot. Its Compact 0.36.1 oracle has two synthetic records.
+Their nonce bytes are 32 copies of 2 and 3, color bytes are 32 copies of 1,
+unsigned values are 5 and 7, and both Merkle indexes are 0. Limit-one pages
+return the two records with continuation 1, then an empty end page at offset 2.
+An empty snapshot returns no entries. A malformed third key or Set marker in a
+validly rehashed snapshot rejects the first page with native status 1.
+
+The [dedicated exporter](../../runtime/tests/swift_qualified_coin_set_fixture.rs)
+generates the tagged snapshots in [Fixtures/QualifiedCoinSet](../../sdk/swift/Tests/NoctiumTests/Fixtures/QualifiedCoinSet).
+The [Swift test](../../sdk/swift/Tests/NoctiumTests/QualifiedCoinSetPageTests.swift)
+pins every SHA-256 digest and compares decoded fields with the retained
+`compact.json` observation. Run the pinned Compact collections runner, the
+native qualified coin Set control, then package for `aarch64-apple-darwin`
+and filter `QualifiedCoinSetPageTests`.
+
 ### Read a Bytes32 Set
 
 Use `collectionPage` with a request for the Set. Each entry has
