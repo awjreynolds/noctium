@@ -1,10 +1,12 @@
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Db, artifacts, collection_ffi::noctium_ledger_counter_get, field_value, native_ffi, profile,
+    Db, Plan, artifacts, check, collection_ffi::noctium_ledger_counter_get, create_state,
+    field_value, native_ffi, prepare, profile, zkir::IrSource,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value, json};
 use serialize::tagged_serialize;
+use std::collections::BTreeMap;
 use storage::{arena::Sp, storage::HashMap};
 use transient_crypto::curve::Fr;
 
@@ -120,6 +122,182 @@ fn counter_schema() -> Value {
 
 fn bytes32_key(value: u8) -> Value {
     json!({"type":"Bytes<32>","value":{"kind":"bytes","values":vec![value;32]}})
+}
+
+fn source_artifact(step: &str, extension: &str) -> Vec<u8> {
+    let filename = format!("NativeCounter.{step}.{extension}");
+    if let Some(directory) = std::env::var_os("NOCTIUM_COUNTER_SNAPSHOT_SOURCE_DIR") {
+        let directory = std::path::Path::new(&directory);
+        let directory = if directory.is_absolute() {
+            directory.to_path_buf()
+        } else {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join(directory)
+        };
+        return std::fs::read(directory.join(filename)).unwrap();
+    }
+    match (step, extension) {
+        ("bump", "impact.json") => {
+            include_bytes!("fixtures/native-counter/321/NativeCounter.bump.impact.json").to_vec()
+        }
+        ("bump", "zkir") => {
+            include_bytes!("fixtures/native-counter/321/NativeCounter.bump.zkir").to_vec()
+        }
+        ("reduce", "impact.json") => {
+            include_bytes!("fixtures/native-counter/321/NativeCounter.reduce.impact.json").to_vec()
+        }
+        ("reduce", "zkir") => {
+            include_bytes!("fixtures/native-counter/321/NativeCounter.reduce.zkir").to_vec()
+        }
+        ("resetCounters", "impact.json") => {
+            include_bytes!("fixtures/native-counter/321/NativeCounter.resetCounters.impact.json")
+                .to_vec()
+        }
+        ("resetCounters", "zkir") => {
+            include_bytes!("fixtures/native-counter/321/NativeCounter.resetCounters.zkir").to_vec()
+        }
+        ("readCounters", "impact.json") => {
+            include_bytes!("fixtures/native-counter/321/NativeCounter.readCounters.impact.json")
+                .to_vec()
+        }
+        ("readCounters", "zkir") => {
+            include_bytes!("fixtures/native-counter/321/NativeCounter.readCounters.zkir").to_vec()
+        }
+        _ => unreachable!(),
+    }
+}
+
+fn source_inputs(plan: &Plan) -> BTreeMap<String, Value> {
+    plan.circuit
+        .inputs
+        .iter()
+        .map(|input| {
+            let value = match input.name.as_str() {
+                "owner" => json!({"kind":"bytes","values":vec![4u8;32]}),
+                "spender" => json!({"kind":"bytes","values":vec![7u8;32]}),
+                "enabled" => json!(true),
+                other => panic!("unexpected NativeCounter input {other}"),
+            };
+            (input.name.clone(), value)
+        })
+        .collect()
+}
+
+fn tagged(state: ChargedState<Db>) -> Vec<u8> {
+    let mut contract = ContractState::<Db>::default();
+    contract.data = state;
+    let mut bytes = Vec::new();
+    tagged_serialize(&contract, &mut bytes).unwrap();
+    bytes
+}
+
+#[cfg(feature = "zkir-321")]
+#[test]
+fn source_emitted_counter_snapshots_match_compact_getters() {
+    let oracle: Value = serde_json::from_str(include_str!(
+        "fixtures/native-counter-snapshot/compact-0.36.1.json"
+    ))
+    .unwrap();
+    assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
+    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["snapshots"].as_array().unwrap().len(), 3);
+
+    let bump_plan: Plan = serde_json::from_slice(&source_artifact("bump", "impact.json")).unwrap();
+    let mut state = create_state(
+        &bump_plan,
+        &BTreeMap::from([("total".into(), json!("0")), ("epochs".into(), json!([]))]),
+    )
+    .unwrap();
+    let read_plan = source_artifact("readCounters", "impact.json");
+    let read: Plan = serde_json::from_slice(&read_plan).unwrap();
+    let read_circuit = IrSource::load(source_artifact("readCounters", "zkir").as_slice()).unwrap();
+    let mut first_snapshot = None;
+
+    for (step, expected) in ["bump", "reduce", "resetCounters"]
+        .into_iter()
+        .zip(oracle["snapshots"].as_array().unwrap())
+    {
+        assert_eq!(expected["step"], step);
+        assert_eq!(expected["readCounters"], expected["ledgerGetters"]);
+        let plan: Plan = serde_json::from_slice(&source_artifact(step, "impact.json")).unwrap();
+        let circuit = IrSource::load(source_artifact(step, "zkir").as_slice()).unwrap();
+        let execution = prepare(
+            &plan,
+            &source_inputs(&plan),
+            &state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )
+        .unwrap();
+        check(&execution, &circuit).unwrap();
+        state = execution.after.state;
+        let observed = prepare(
+            &read,
+            &source_inputs(&read),
+            &state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )
+        .unwrap();
+        check(&observed, &read_circuit).unwrap();
+        assert_eq!(observed.after.state, state);
+        assert_eq!(
+            observed.returns_json(),
+            BTreeMap::from([
+                ("totalValue".into(), expected["readCounters"][0].clone()),
+                ("epochValue".into(), expected["readCounters"][1].clone()),
+            ])
+        );
+
+        let snapshot = Snapshot {
+            plan: read_plan.clone(),
+            state: tagged(state.clone()),
+        };
+        for (name, keys, value) in [
+            ("total", vec![], expected["ledgerGetters"][0].clone()),
+            (
+                "epochs",
+                vec![bytes32_key(4), bytes32_key(7)],
+                expected["ledgerGetters"][1].clone(),
+            ),
+        ] {
+            assert_eq!(
+                snapshot.call(name, keys),
+                Ok(json!({"abiVersion":1,"kind":"counter","value":value})),
+                "{step} {name}"
+            );
+        }
+        if first_snapshot.is_none() {
+            first_snapshot = Some(snapshot);
+        }
+    }
+
+    let snapshot = first_snapshot.unwrap();
+    assert_eq!(
+        snapshot.call_with_digests(
+            "epochs",
+            vec![bytes32_key(4), bytes32_key(7)],
+            &artifacts::digest(&snapshot.plan),
+            &"0".repeat(64),
+        ),
+        Err(native_ffi::INVALID_ARGUMENT)
+    );
+    assert_eq!(
+        snapshot.call("epochs", vec![bytes32_key(8), bytes32_key(7)]),
+        Err(native_ffi::INVALID_ARGUMENT)
+    );
+    assert_eq!(
+        snapshot.call("epochs", vec![bytes32_key(4), bytes32_key(9)]),
+        Err(native_ffi::INVALID_ARGUMENT)
+    );
+    assert_eq!(
+        snapshot.call(
+            "epochs",
+            vec![json!({"type":"Native","value":"4"}), bytes32_key(7)]
+        ),
+        Err(native_ffi::INVALID_ARGUMENT)
+    );
 }
 
 #[test]
