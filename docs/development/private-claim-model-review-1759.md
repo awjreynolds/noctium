@@ -1,20 +1,23 @@
 # PrivateClaim model review for #1759
 
-A fresh clean-main export at `790749bcdbae1f274141b8d5c4cdc64bed421a39`
-reproduced the checked-in model SHA-256
-`37c879f94ef5f92a38361d553f80dfffed504b2771261b0e793acce405bf90e8`.
-The exact #1844 source head `621aa257db15cbeb403e03a569b563125a05cba2`
-produced model SHA-256
-`dfae68dc0b131da76e5b38ba28d75ac8953efc043dde3a3daad5524fb8b365ba`.
-Both exports contain 6,811 declaration names. No name was added or removed.
+A fresh clean-main export at `adb851b944823c05793180d20cde3f7550419fc1`,
+after #1827 and before #1844 merged, reproduced model SHA-256
+`c2f6ecf48bbde68baaa5ab83626520c1b3e865dfbe99a5b1b46b5f39474ca69f`.
+The #1844 source head `3e875dab81f05b37388f18ba31deb7798aff2825`
+merged into main at `8ed2731725afde3dacbe2f4a69c51197c91b4e08`.
+The merged source reproduced the checked-in combined model SHA-256
+`0e204838197cef8d44226f039c545b960175b778b51b867ab914c40531cb91ce`.
+Both exports contain 6,813 declaration names. No name was added or removed.
 The target profile stayed
 `02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093`.
 
-The direct schema change adds a fixed recipient-kind `Bool` argument to
-`Noctium.Effect.sendShieldedFromMap`. Parsed kernel exports were compared by
-resolved declaration name and structural expression record. The changed model
-records consist of 78 names in the `Effect` inductive group, 13 evaluator
-names, and 9 disclosure names. Group members are listed below. The shared
+The direct #1759 schema change adds a fixed recipient-kind `Bool` argument to
+`Noctium.Effect.sendShieldedFromMap`. Parsed kernel `ConstantInfo` records were
+compared by resolved declaration name and structural expression record against
+the current-main baseline, which already includes #1827's constructor change.
+Exactly 100 model names changed: 78 in the `Effect` inductive group, 13
+evaluator names, and 9 disclosure names. No `ConstructorAction` declaration
+changed in this comparison. Group members are listed below. The shared
 inductive export records its constructors and recursors together, so this
 list does not imply each other Effect operation changed behavior.
 
@@ -157,21 +160,18 @@ role records, axioms, source coverage and specification. The exact
 `24dfcc5374cbe947f5418c5f1afb3dbb9a14c7c4a8cdf43b19114c306e8fee1c`
 and `8053020c4aad988696b0e22938d14747404646b772e08421d61aa71da779717e`.
 
-Auditing the new model and new proof export under the reviewed
-`dfae68dc` hash returned `source-functional-and-scoped-privacy-checked`.
+Auditing the merged model and proof export under the combined
+`0e204838` hash returned `source-functional-and-scoped-privacy-checked`.
 Both proof roles checked. The axiom set remained `propext`,
-`Classical.choice`, and `Quot.sound`. Pairing main's old model with the new
+`Classical.choice`, and `Quot.sound`. Pairing the pre-merge main model with the new
 proof export rejected at `model_declaration_mismatch: Noctium.Effect.rec`.
-After updating the checked-in pin, the full
-`python3 scripts/proofs/check-private-claim-audit.py --report` passed.
+The full `python3 scripts/proofs/check-private-claim-audit.py --report`
+passed on merged main with the checked-in combined pin.
 The new proof export SHA-256 is
-`8505af60e65bc3514a432ecd9c7bb9f51ff3c4587b4bd879de41c4aaf19d2cff`.
+`09b7f2a3d58675b7221eaefa0c978407a25e884a697c7eb92c45fc9cad67b778`.
 The report has `compiledContractVerified: false` and adds no native
 preservation claim.
 
-The #1827 constructor PR has a separate pending pin update to `c2f6ecf4...`.
-The two pins describe different heads. Whichever PR merges second must export
-a combined model from the new main, review the combined declaration delta, and
-rerun the pinned report before merge. Neither branch's pin should be copied
-into the other without this replay. Export files stayed in ignored scratch and
-are not committed.
+#1827's `ConstructorAction` declarations form the pre-merge baseline. The
+combined pin includes both merged changes. Fresh exports stayed in ignored
+scratch and are not committed.
