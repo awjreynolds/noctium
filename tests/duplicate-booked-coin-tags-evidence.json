@@ -1,0 +1,34 @@
+{
+  "issue": 1926,
+  "matrixRows": ["C-ADT-CELL-WRITECOIN", "C-ADT-SET-INSERTCOIN", "C-ADT-LIST-PUSHFRONTCOIN"],
+  "profiles": {
+    "compact": "0.36.1 (7fa3a117c)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "nativeTarget": "midnight-ledger-9-zkir-3.2.1"
+  },
+  "commands": {
+    "compact": "node tests/compact/explicit-booked-coin-recipients.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "nativeEmit": "LEAN_PATH=<main-checkout>/.lake/build/lib/lean <main-checkout>/.lake/build/bin/noctium compile tests/QualifiedCoinRecipient.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1926-duplicate-coin-booking-tags/native",
+    "nativeTest": "NOCTIUM_EXPLICIT_RECIPIENT_DIR=<absolute-output-dir> cargo test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib explicit_booked_recipient_collections_match_typed_ledger_bookings -- --ignored"
+  },
+  "expected": {
+    "walletThenContract": {"walletIndex": 0, "contractIndex": 1},
+    "contractThenWallet": {"contractIndex": 0, "walletIndex": 1},
+    "eachCollection": "exact nonce, color, value, and selected mtIndex",
+    "missingTag": "prepare rejects when only the other tag has the same address bytes, preserving populated prior state"
+  },
+  "sha256": {
+    "compactSource": "1d7f29a20f7cac07fdc7dcd60e5cf23358ade531eb08deb1fedd530754b158bd",
+    "compactRunner": "3240bcdc0ce09b3031bc8b9460fb58b9ca403914ad10d6b422b6c5101a3820ed",
+    "leanSource": "e6ca0c391b70509f411923a541fbf995c338b61d2cf2176c975e3f58f937a418",
+    "writeCellToImpact": "11d3b7cfd5a0117d7156514e13974d1c3a7dcaafce9ac6309a39e4eb855a4e69",
+    "writeCellToZkir": "82e0685e95704472d3e93bc90a79aab4f5ac5299fccc779c2e6d09646f000058",
+    "insertSetToImpact": "48eea0a5f830b712b2f41127d0654c3f6da9b5cb44c9cea7e36ea1af97fd4898",
+    "insertSetToZkir": "aef8b53ad3fe16ca730f973cfd266b4bc5581cd5eae739173d29492b81b241e0",
+    "pushListToImpact": "756ea36e8dc84ebf19d6b00440109600041529c9d5379f46a3583a75b408b453",
+    "pushListToZkir": "e842482b29ad902654f54948deb1ca51763b8cb421894b1126503c1d11e135a8"
+  }
+}
