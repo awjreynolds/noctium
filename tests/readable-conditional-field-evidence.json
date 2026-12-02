@@ -11,6 +11,7 @@
     },
     "implicitFieldFirstRejected": true,
     "implicitUIntFirstRejected": true,
+    "invalidOutputDirectoriesAbsent": true,
     "uintWideningResults": ["255", "400"]
   },
   "noctium": {
@@ -40,16 +41,24 @@
     "compactLazyConditionalPassed": true,
     "capabilityRegisterCases": 221
   },
+  "reproduction": "Run these commands in order in one Bash shell from the repository root. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to the absolute paths to pinned Compact 0.36.1 at 7fa3a117c and the Compact Runtime 0.21.0 package directory. Keep your existing Lake and Cargo cache settings.",
   "commands": [
-    "node tests/compact/readable-conditional-field.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "set -eu",
+    ": \"${COMPACTC_0361:?Set COMPACTC_0361 to the pinned Compact executable}\" \"${COMPACT_RUNTIME_0210:?Set COMPACT_RUNTIME_0210 to the pinned Compact Runtime package directory}\"",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1924-readable-conditional-field.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "node tests/compact/readable-conditional-field.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
     "lake env lean tests/ReadableConditionalField.lean",
-    "lake exe noctium compile tests/ReadableConditionalFieldInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output <fresh-directory>",
-    "lake exe noctium compile tests/ReadableConditionalField.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
-    "CARGO_HOME=<project-cache> CARGO_PROFILE_TEST_STRIP=none cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test readable_conditional_field --no-run --offline",
-    "NOCTIUM_READABLE_CONDITIONAL_FIELD_DIR=<fresh-directory> <reported-test-executable> --ignored --exact explicit_field_arms_match_selected_native_relation",
+    "if lake env lean --run NoctiumMain.lean compile tests/ReadableConditionalFieldInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/invalid\" > \"$scratch/invalid.log\" 2>&1; then exit 1; fi",
+    "test \"$(grep -cF 'mixed Field and UInt conditional arms require an explicit Field cast' \"$scratch/invalid.log\")\" -eq 2",
+    "test ! -e \"$scratch/invalid\"",
+    "lake env lean --run NoctiumMain.lean compile tests/ReadableConditionalField.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "NOCTIUM_READABLE_CONDITIONAL_FIELD_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test readable_conditional_field -- --ignored --exact explicit_field_arms_match_selected_native_relation",
     "lake env lean tests/ReadableLazyConditional.lean",
     "lake env lean tests/SelectedRecordAssertion.lean",
-    "node tests/compact/lazy-conditional.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "node tests/compact/lazy-conditional.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
     "python3 scripts/check-compact-capability-register.py"
   ]
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
@@ -29,10 +29,12 @@ try {
     ['uint-first', 'choice ? small : large'],
   ]) {
     const invalid = join(scratch, `${name}.compact`);
+    const rejectedOutput = join(scratch, `${name}-output`);
     writeFileSync(invalid, `pragma language_version >= 0.28.0;\nimport CompactStandardLibrary;\nexport circuit invalid(choice: Boolean, small: Uint<8>, large: Field): Field { return ${expression}; }\n`);
-    const result = spawnSync(compactc, ['--skip-zk', invalid, join(scratch, `${name}-output`)], {encoding: 'utf8'});
+    const result = spawnSync(compactc, ['--skip-zk', invalid, rejectedOutput], {encoding: 'utf8'});
     assert.notEqual(result.status, 0, `${name} unexpectedly compiled`);
     assert.match(result.stderr || result.stdout, /mismatch between type/i);
+    assert.equal(existsSync(rejectedOutput), false, `${name} emitted artifacts`);
     rejection.push({name, rejected: true});
   }
 
