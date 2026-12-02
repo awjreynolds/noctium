@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "issue": 1834,
+  "qualification": "Named composite constructor ordered projections and inspect return in one selected-profile authenticated bundle",
+  "compilerRevision": "8a6ac63eb334f705351d44dd1ef119c7cd79447f",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "lean": "a0d8f77e8ba8a3dd57c48a52f80c991d748d808db904007b78db52c7db2dc792",
+    "compact": "94a198003752ea7763b364287670bc920bdc3e4a2aa44380335fc59e18df50b0",
+    "compactRunner": "37883b4453a1b1476db9c4ebdbc0d4705d6f3c88611c9ec1aeeb7d42e7fb3fb6",
+    "compactOracle": "0afb87a7aa662893917282c518027f76e7eb64908a9b29504f8c26134a8f3914",
+    "profile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "compactGeneratedSha256": {
+    "contractInfo": "6dc5e5cdd857487b913c4b62fa222bccbcc149aca289d88b7ec170056e290f59",
+    "callableDeclaration": "8f4ff5f72a73ccd9644ab98cd0c5b39e020c2138231189bf914fc456531a75e5"
+  },
+  "artifactSha256": {
+    "metadata": "eacb096289b1ef3b2d64fdb67137f1c89854d4ca3cd5ca9a72f9718fe6df868f",
+    "plan": "d4e588c1279e11bf279d6a9abf0bea019f6aae071c52550c1a0ea8d57f2cfa41",
+    "circuit": "c21847a783e2bd5660d2d3d5c13eb5df1595c7113345204e346bc75792dae240"
+  },
+  "manifestSha256": "c376ba47cfc4fd9a28c4092bbb58add44b22d1d3c7a32f8cae7e44acb3d4c328",
+  "projectionPaths": [
+    "seed.position.amount",
+    "seed.position.enabled",
+    "seed.extras[0]"
+  ],
+  "result": {
+    "compactInspect": [
+      "17",
+      true,
+      "23"
+    ],
+    "nativeInspect": [
+      "17",
+      true,
+      "23"
+    ],
+    "malformedUnusedLeaf": "rejected by both constructors",
+    "changedProjection": "index 3 changed to 4; assembly rejects plan_mismatch before state evaluation",
+    "changedPackagedPlan": "verification rejects digest_mismatch against trusted manifest"
+  },
+  "checks": [
+    "lake env lean tests/NamedCompositeConstructor.lean",
+    "node tests/compact/named-composite-constructor.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 | diff -u tests/fixtures/named-composite-constructor-bundle-reference.json -",
+    "lake env lean --run NoctiumMain.lean compile tests/NamedCompositeConstructor.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1834-named-constructor-bundle/native",
+    "NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR=$PWD/build/experiments/1834-named-constructor-bundle cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test named_composite_constructor -- --ignored",
+    "NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR=$PWD/build/experiments/1834-named-constructor-bundle cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test artifacts named_constructor_projections_bind_inspect_bundle -- --ignored --exact",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}

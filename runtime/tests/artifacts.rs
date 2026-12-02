@@ -1720,6 +1720,229 @@ fn byte_constructor_metadata_binds_inspect_bundle() {
 }
 
 #[cfg(feature = "zkir-321")]
+#[test]
+#[ignore = "requires fresh NamedCompositeConstructor.inspect artifacts in NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR"]
+fn named_constructor_projections_bind_inspect_bundle() {
+    use noctium_runtime::{Plan, check, construct_state, prepare, zkir::IrSource};
+    use std::collections::BTreeMap;
+
+    let directory = PathBuf::from(
+        std::env::var_os("NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR")
+            .expect("NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR"),
+    );
+    let native = directory.join("native");
+    let oracle: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/named-composite-constructor-bundle-reference.json"
+    ))
+    .unwrap();
+    let receipt: Value = serde_json::from_str(include_str!(
+        "../../docs/development/named-constructor-bundle-receipt.json"
+    ))
+    .unwrap();
+    assert_eq!(oracle["inspect"], json!(["17", true, "23"]));
+    assert_eq!(oracle["rejectedInputs"], 7);
+    let source = include_bytes!("../../tests/NamedCompositeConstructor.lean");
+    let metadata_bytes = fs::read(native.join("noctium.json")).unwrap();
+    let stem = "NamedCompositeConstructor.inspect";
+    let plan_name = format!("{stem}.impact.json");
+    let circuit_name = format!("{stem}.zkir");
+    let plan_bytes = fs::read(native.join(&plan_name)).unwrap();
+    let circuit_bytes = fs::read(native.join(&circuit_name)).unwrap();
+    assert_eq!(receipt["sourceSha256"]["lean"], artifacts::digest(source));
+    assert_eq!(
+        receipt["sourceSha256"]["compact"],
+        oracle["compactSourceSha256"]
+    );
+    assert_eq!(
+        receipt["compactGeneratedSha256"]["contractInfo"],
+        oracle["compactContractInfoSha256"]
+    );
+    assert_eq!(
+        receipt["compactGeneratedSha256"]["callableDeclaration"],
+        oracle["compactDeclarationSha256"]
+    );
+    assert_eq!(
+        receipt["artifactSha256"]["metadata"],
+        artifacts::digest(&metadata_bytes)
+    );
+    assert_eq!(
+        receipt["artifactSha256"]["plan"],
+        artifacts::digest(&plan_bytes)
+    );
+    assert_eq!(
+        receipt["artifactSha256"]["circuit"],
+        artifacts::digest(&circuit_bytes)
+    );
+    let profile_bytes = include_bytes!("../../profiles/midnight-ledger-9-zkir-3.2.1-target.json");
+    assert_eq!(
+        receipt["sourceSha256"]["profile"],
+        artifacts::digest(profile_bytes)
+    );
+
+    let metadata: Value = serde_json::from_slice(&metadata_bytes).unwrap();
+    let plan_json: Value = serde_json::from_slice(&plan_bytes).unwrap();
+    let constructor = &plan_json["constructor"];
+    assert_eq!(metadata["contracts"][0]["constructor"], *constructor);
+    assert_eq!(constructor["parameters"].as_array().unwrap().len(), 1);
+    let parameter = &constructor["parameters"][0];
+    assert_eq!(parameter["name"], "seed");
+    assert_eq!(parameter["type"], "Composite");
+    assert_eq!(
+        parameter["schema"]["layout"]["id"],
+        "NamedCompositeConstructor.Payload"
+    );
+    assert_eq!(
+        parameter["projections"],
+        json!([
+            {"name":"seededAmount", "type":"UIntRange<256>", "index":0},
+            {"name":"seededEnabled", "type":"Bool", "index":1},
+            {"name":"seededCount", "type":"UIntRange<65536>", "index":3}
+        ])
+    );
+    let layout = &parameter["schema"]["layout"];
+    assert_eq!(layout["fields"][0]["name"], "position");
+    assert_eq!(layout["fields"][0]["layout"]["fields"][0]["name"], "amount");
+    assert_eq!(
+        layout["fields"][0]["layout"]["fields"][1]["name"],
+        "enabled"
+    );
+    assert_eq!(layout["fields"][1]["name"], "extras");
+    assert_eq!(
+        layout["fields"][1]["layout"]["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        metadata["contracts"][0]["entrypoints"][0]["nativePlanSha256"],
+        artifacts::digest(&plan_bytes)
+    );
+    assert_eq!(
+        metadata["contracts"][0]["entrypoints"][0]["nativePlanFile"],
+        plan_name
+    );
+    assert_eq!(
+        metadata["contracts"][0]["entrypoints"][0]["nativeCircuitFile"],
+        circuit_name
+    );
+
+    let plan: Plan = serde_json::from_slice(&plan_bytes).unwrap();
+    let circuit = IrSource::load(circuit_bytes.as_slice()).unwrap();
+    let arguments = BTreeMap::from([(
+        "seed".into(),
+        json!({
+            "kind":"struct", "id":"NamedCompositeConstructor.Payload", "fields":[
+                {"name":"position", "value":{"kind":"struct", "id":"NamedCompositeConstructor.Position", "fields":[
+                    {"name":"amount", "value":{"kind":"uint", "maximum":"255", "value":"17"}},
+                    {"name":"enabled", "value":{"kind":"bool", "value":true}},
+                    {"name":"ignored", "value":{"kind":"uint", "maximum":"255", "value":"240"}}
+                ]}},
+                {"name":"extras", "value":{"kind":"tuple", "items":[
+                    {"kind":"uint", "maximum":"65535", "value":"23"},
+                    {"kind":"uint", "maximum":"255", "value":"241"}
+                ]}}
+            ]
+        }),
+    )]);
+    let initial = construct_state(&plan, &arguments).unwrap();
+    let execution = prepare(
+        &plan,
+        &BTreeMap::new(),
+        &initial,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        check(&execution, &circuit).unwrap(),
+        execution.activity_schedule
+    );
+    assert_eq!(execution.after.state, initial);
+    assert_eq!(execution.returns_json()["amountResult"], "17");
+    assert_eq!(execution.returns_json()["enabledResult"], true);
+    assert_eq!(execution.returns_json()["countResult"], "23");
+    let mut malformed_unused = arguments.clone();
+    malformed_unused
+        .get_mut("seed")
+        .unwrap()
+        .pointer_mut("/fields/0/value/fields/2/value/value")
+        .unwrap()
+        .clone_from(&json!("240.0"));
+    assert!(construct_state(&plan, &malformed_unused).is_err());
+
+    let fixture = Fixture::new();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&fs::read(fixture.path("target.json")).unwrap()).unwrap(),
+        serde_json::from_slice::<Value>(profile_bytes).unwrap()
+    );
+    fs::write(fixture.path("Contract.lean"), source).unwrap();
+    fs::write(fixture.path("noctium.json"), &metadata_bytes).unwrap();
+    fs::write(fixture.path(&plan_name), &plan_bytes).unwrap();
+    fs::write(fixture.path(&circuit_name), &circuit_bytes).unwrap();
+    let recipe = || {
+        let mut recipe =
+            fixture.operation_recipe("inspect", receipt["compilerRevision"].as_str().unwrap());
+        for selection in &mut recipe.files {
+            match selection.role {
+                Role::Source => selection.name = "tests/NamedCompositeConstructor.lean".into(),
+                Role::Circuit => {
+                    selection.name = circuit_name.clone();
+                    selection.input = fixture.path(&circuit_name);
+                }
+                Role::Plan => {
+                    selection.name = plan_name.clone();
+                    selection.input = fixture.path(&plan_name);
+                }
+                _ => {}
+            }
+        }
+        recipe
+    };
+    let manifest = artifacts::assemble(recipe(), &fixture.path("named-bundle")).unwrap();
+    let pin = artifacts::digest(&artifacts::manifest_bytes(&manifest).unwrap());
+    println!("NamedCompositeConstructor.inspect manifest SHA-256: {pin}");
+    assert_eq!(pin, receipt["manifestSha256"]);
+    let verified = artifacts::verify(&fixture.path("named-bundle"), Some(&pin)).unwrap();
+    assert_eq!(
+        verified
+            .source("tests/NamedCompositeConstructor.lean")
+            .unwrap(),
+        source
+    );
+    assert_eq!(verified.file(Role::Metadata).unwrap(), metadata_bytes);
+    assert_eq!(verified.file(Role::Plan).unwrap(), plan_bytes);
+    assert_eq!(verified.file(Role::Circuit).unwrap(), circuit_bytes);
+    assert_eq!(
+        verified.file(Role::Profile).unwrap(),
+        fs::read(fixture.path("target.json")).unwrap()
+    );
+
+    let mut changed_plan = plan_json.clone();
+    changed_plan["constructor"]["parameters"][0]["projections"][2]["index"] = json!(4);
+    fs::write(
+        fixture.path(&plan_name),
+        serde_json::to_vec(&changed_plan).unwrap(),
+    )
+    .unwrap();
+    let rejected = fixture.path("changed-projection");
+    assert_eq!(
+        failure(artifacts::assemble(recipe(), &rejected)),
+        "plan_mismatch"
+    );
+    assert!(!rejected.exists());
+    fs::write(
+        fixture.path("named-bundle/plan/entrypoint.impact.json"),
+        serde_json::to_vec(&changed_plan).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        failure(artifacts::verify(&fixture.path("named-bundle"), Some(&pin))),
+        "digest_mismatch"
+    );
+}
+
+#[cfg(feature = "zkir-321")]
 fn nested_either_leaves(layout: &Value, prefix: &str) -> Vec<(String, String)> {
     match layout["kind"].as_str().expect("layout kind") {
         "struct" => layout["fields"]
