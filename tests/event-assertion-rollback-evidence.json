@@ -9,11 +9,16 @@
     "ledger": "9.1.0.1",
     "nativeTarget": "midnight-ledger-9-zkir-3.2.1"
   },
+  "reproduction": "Run the command values in order from the checkout root in one Bash session. Set NOCTIUM_SHARED_ROOT for a separate checkout holding the pinned toolchains and caches. The Compact paths and cache paths accept overrides. Keep Rust 1.100.0 installed through rustup with locked dependencies cached for the offline replay.",
   "commands": {
-    "compact": "node tests/compact/event-assertion-rollback.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
-    "lean": "LEAN_PATH=<main-checkout>/.lake/build/lib/lean lake env lean tests/EventAssertionRollback.lean",
-    "nativeEmit": "LEAN_PATH=<main-checkout>/.lake/build/lib/lean <main-checkout>/.lake/build/bin/noctium compile tests/EventAssertionRollback.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1925-event-assertion-rollback/native",
-    "nativeTest": "NOCTIUM_EVENT_ROLLBACK_ARTIFACTS=<absolute-output-dir> cargo test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test standard_events assertion_after_event_preserves_seed_for_retry -- --ignored"
+    "setup": "set -euo pipefail\nNOCTIUM_SHARED_ROOT=\"${NOCTIUM_SHARED_ROOT:-$(\n  dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\"\n)}\"\ntools=\"$NOCTIUM_SHARED_ROOT/build/toolchains\"\ncompact=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge\"\nCOMPACTC_0361=\"${COMPACTC_0361:-$compact/compact-bin/compactc}\"\nCOMPACT_RUNTIME_0210=\"${COMPACT_RUNTIME_0210:-$compact/compact-runtime/package}\"\nexport CARGO_HOME=\"${CARGO_HOME:-$tools/cargo}\"\nexport RUSTUP_HOME=\"${RUSTUP_HOME:-$tools/rustup}\"\nexport PATH=\"$CARGO_HOME/bin:$PATH\"\nexport LAKE_CACHE_DIR=\"${LAKE_CACHE_DIR:-$NOCTIUM_SHARED_ROOT/.lake/artifact-cache}\"\nexport LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true\nmkdir -p build/experiments\nscratch=$(mktemp -d \"$PWD/build/experiments/1925-event-assertion-rollback.XXXXXX\")\ntrap 'rm -rf -- \"$scratch\"' EXIT\nexport CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$scratch/cargo-target}\"",
+    "compact": "node tests/compact/event-assertion-rollback.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "compilerBuild": "lake build noctium Noctium.Compiler",
+    "lean": "lake env lean tests/EventAssertionRollback.lean",
+    "nativeEmit": ".lake/build/bin/noctium compile tests/EventAssertionRollback.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "nativeArtifacts": "python3 - \"$scratch/native\" <<'PYTHON'\nimport hashlib, json, sys\nfrom pathlib import Path\n\nroot = Path(sys.argv[1])\nreceipt = json.loads(Path(\"tests/event-assertion-rollback-evidence.json\").read_text())\nfor role, extension in ((\"impact\", \"impact.json\"), (\"zkir\", \"zkir\")):\n    artifact = root / f\"EventAssertionRollback.pauseThenAssert.{extension}\"\n    if hashlib.sha256(artifact.read_bytes()).hexdigest() != receipt[\"sha256\"][role]:\n        raise SystemExit(f\"Artifact digest mismatch: {artifact}\")\nPYTHON",
+    "nativeTest": "NOCTIUM_EVENT_ROLLBACK_ARTIFACTS=\"$scratch/native\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test standard_events assertion_after_event_preserves_seed_for_retry -- --ignored --exact",
+    "register": "python3 scripts/check-compact-capability-register.py"
   },
   "expected": {
     "compactFalse": "stopped after pause; count 0 and no events",
