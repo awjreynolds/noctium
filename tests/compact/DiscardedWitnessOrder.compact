@@ -1,0 +1,8 @@
+pragma language_version >= 0.28;
+import CompactStandardLibrary;
+
+witness observe(value: Field): Field;
+
+export circuit ordered(seed: Uint<8>): Uint<8> {
+  return (observe(seed as Field), observe((seed as Field) + (1 as Field)), seed);
+}
