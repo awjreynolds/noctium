@@ -1,0 +1,23 @@
+{
+  "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+  "runtime": "0.21.0",
+  "sourceSha256": "f09f8db364a16fb331f456e244f088b6dd48b17af9b345a373f0b1bc4688bd6e",
+  "compactContractInfoSha256": "db7e57d2612a40f91dcca99fb3038585610a38f533fe7253879d2fb6d15b487e",
+  "compactDeclarationSha256": "a686662d8fb85a63e593b98809e89d1548e38a7d1ff1152df772081312e475a1",
+  "inputTypes": [
+    "Uint<3>",
+    "Uint<4>",
+    "Uint<1>"
+  ],
+  "input": [
+    "7",
+    "15",
+    "1"
+  ],
+  "output": [
+    7,
+    15,
+    1
+  ],
+  "middle16RejectedBeforeOutput": true
+}
