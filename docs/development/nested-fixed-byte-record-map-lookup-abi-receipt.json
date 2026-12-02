@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "issue": 1869,
+  "baseRevision": "cd7d7500b50084c1758fe001b8e6f9807bb0290b",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "rustLookupTest": "a696251e5ef5f933f8050a68fc51cd9d7c69fea114f6b4a133148fd87af41a78",
+    "compactRunner": "38a74af96f63d18d604f7f1a8ebff8dcd381cb8c6b1d7062ce762fa3fb5381c0",
+    "compactOracle": "6f0d006ff3bc3b4b9d8a632f46151024fec20b99f2121dc9dd5c8e259396fb5c",
+    "compactMembershipControl": "0302dfbf6bb587045f2b6769b0bed235166d015bc7b4d10bc7d7703f1b9b98b7",
+    "plan": "597b74549e8f263820151a471b644b4819d82fcbc5f9a3063df8c58e68cee1d6",
+    "populatedSnapshot": "801add060fe5a3b8a14a943e90997510c2f2da114ea57c5457e3480ed979c5e0",
+    "emptySnapshot": "9b400c85a40e9a8b8f6c7808b315261124d65223e326ce6b2d71339285494c22"
+  },
+  "request": {
+    "name": "records",
+    "keys": [{"type": "Bytes<32>", "value": "owner byte repeated 32 times"}],
+    "key": {"tag": {"kind": "bytes", "values": [7]}, "id": "33 bytes, 03 repeated 32 times, then the selected final byte"},
+    "trustedPlanSha256": "597b74549e8f263820151a471b644b4819d82fcbc5f9a3063df8c58e68cee1d6",
+    "trustedPopulatedStateSha256": "801add060fe5a3b8a14a943e90997510c2f2da114ea57c5457e3480ed979c5e0"
+  },
+  "observed": {
+    "owner01Id04": {"found": true, "value": {"accepted": false, "code": "303"}},
+    "owner01Id06": {"found": true, "value": {"accepted": false, "code": "606"}},
+    "owner02Id04": {"found": true, "value": {"accepted": true, "code": "909"}},
+    "initializedOwnerMissingFinalKey": {"found": false, "value": null},
+    "emptyInitializedOwnerMissingFinalKey": {"found": false, "value": null},
+    "successStatus": 0,
+    "invalidStatus": 1,
+    "invalidResultToken": 0,
+    "missingOwnerRejected": true,
+    "malformed32ByteIdRejected": true,
+    "changedTrustedStateDigestRejected": true
+  },
+  "compactMapping": "The pinned Compact control reports member(firstId) false after removal and performs strict lookup only for present lateId, yielding code 303. The C snapshot ABI wraps absence of the final key under an initialized owner as found false with null value. It does not claim a Compact strict lookup return for the absent key.",
+  "environment": {
+    "PATH_PREFIX": "$REPO_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+    "CARGO_HOME": "$REPO_ROOT/build/toolchains/cargo",
+    "CARGO_TARGET_DIR": "$REPO_ROOT/runtime/target"
+  },
+  "commands": {
+    "compact": "node tests/compact/swift-nested-fixed-byte-record-map.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 > build/experiments/1869-map-lookup-abi/compact.json",
+    "oracleComparison": "Compare the parsed JSON in build/experiments/1869-map-lookup-abi/compact.json with sdk/swift/Tests/NoctiumTests/Fixtures/NestedFixedByteRecordMap/compact.json",
+    "rust": "cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test nested_fixed_byte_record_map_lookup_abi -- --nocapture"
+  },
+  "focusedRustResult": "1 passed, 0 failed",
+  "scope": "Read-only C snapshot ABI and pinned Compact parity. No funded submission."
+}
