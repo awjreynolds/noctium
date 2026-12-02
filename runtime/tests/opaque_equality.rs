@@ -3,15 +3,16 @@
 use anyhow::{Context as _, Result};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Expr, Plan, check,
+    check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
     prepare,
     zkir::IrSource,
+    Expr, Plan,
 };
 use onchain_runtime::state::StateValue;
-use serde_json::{Value as Json, json};
+use serde_json::{json, Value as Json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 use transient_crypto::{curve::Fr, fab::AlignedValueExt};
@@ -25,6 +26,7 @@ fn opaque_equality_matches_compact_and_binds_the_result() -> Result<()> {
     )?)?)?;
     let address = ContractAddress::default();
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
+    let mut unicode_cases = 0;
     for (entry, family) in [("recordString", "strings"), ("recordBytes", "bytes")] {
         let stem = format!("OpaqueEquality.{entry}");
         let plan: Plan =
@@ -36,6 +38,19 @@ fn opaque_equality_matches_compact_and_binds_the_result() -> Result<()> {
             .context("missing Compact cases")?;
         for case in cases {
             let expected = case["same"].as_bool().context("missing Compact result")?;
+            if let Some(a_hex) = case["aHex"].as_str() {
+                let b_hex = case["bHex"].as_str().context("missing UTF-8 byte pin")?;
+                let a = case["a"].as_str().context("missing UTF-8 source")?;
+                let b = case["b"].as_str().context("missing UTF-8 source")?;
+                assert_eq!(hex::encode(a.as_bytes()), a_hex);
+                assert_eq!(hex::encode(b.as_bytes()), b_hex);
+                match (a_hex, b_hex) {
+                    ("c3a9", "65cc81") => assert!(!expected),
+                    ("c3a9", "c3a9") | ("65cc81", "65cc81") => assert!(expected),
+                    _ => anyhow::bail!("unexpected UTF-8 spelling pair"),
+                }
+                unicode_cases += 1;
+            }
             let inputs = BTreeMap::from(["a", "b"].map(|name| {
                 let value = if family == "strings" {
                     json!({"kind":"opaqueString","value":case[name]})
@@ -88,7 +103,7 @@ fn opaque_equality_matches_compact_and_binds_the_result() -> Result<()> {
                     },
                     Some(&pin),
                     Some(InvocationTarget {
-                        contract_address: hex::encode(address.0.0),
+                        contract_address: hex::encode(address.0 .0),
                         entrypoint: entry.into(),
                     }),
                 )?;
@@ -107,8 +122,15 @@ fn opaque_equality_matches_compact_and_binds_the_result() -> Result<()> {
                 execution.preimage.communications_commitment,
                 changed.preimage.communications_commitment,
             );
-            assert!(check(&changed, &relation).is_err());
+            assert!(
+                check(&changed, &relation).is_err(),
+                "{entry} accepted a flipped public equality result for {case}"
+            );
         }
     }
+    assert_eq!(
+        unicode_cases, 3,
+        "expected distinct and equal spelling cases"
+    );
     Ok(())
 }

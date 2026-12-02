@@ -789,6 +789,24 @@
         "tests/opaque-string-map-localnet-evidence.json",
         "docs/development/constructors.md"
       ],
+      "conformanceContexts": ["unicode-spelling-equality"],
+      "conformanceCases": [
+        {
+          "id": "OPAQUE-STRING-UNICODE-SPELLINGS",
+          "context": "unicode-spelling-equality",
+          "scope": "Same-kind OpaqueString equality for canonically equivalent UTF-8 spellings",
+          "input": "Compare U+00E9 (c3a9) with U+0065 U+0301 (65cc81), then equal copies of each spelling; retain the ASCII and embedded-NUL controls",
+          "expected": "Different UTF-8 bytes compare false despite canonical Unicode equivalence. Equal copies compare true. Compact and native returns and Bool Cell readback agree; flipping the claimed false result fails the original relation.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/OpaqueEquality.lean", "tests/compact/OpaqueEquality.compact", "tests/compact/opaque-equality.mjs", "runtime/tests/opaque_equality.rs"],
+            "ZK": ["tests/OpaqueEquality.lean", "runtime/tests/opaque_equality.rs"]
+          },
+          "result": "Pinned Compact returns false for c3a9 versus 65cc81 and true for each equal-byte pair, including the stored Bool Cell; the ASCII and embedded-NUL controls still pass. Fresh native execution matches each Boolean and stored Cell value. The original selected-profile relation rejects a flipped false result."
+        }
+      ],
       "equivalence": "unverified"
     },
     {
