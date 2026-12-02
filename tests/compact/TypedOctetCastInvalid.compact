@@ -1,0 +1,6 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit invalid(value: Bytes<3>): Vector<3, Uint<4>> {
+  return value as Vector<3, Uint<4>>;
+}

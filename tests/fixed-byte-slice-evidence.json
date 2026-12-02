@@ -1,0 +1,81 @@
+{
+  "issue": 1763,
+  "baseRevision": "3f4083678db3497c0597bdc737a501c050c8ff3c",
+  "scope": "One public Bytes<33> input, one three-byte slice crossing the 31-byte field packing boundary, and one terminal empty slice.",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerRevision": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+    "compactCompilerBinarySha256": "7163339074b2c2fb499711f101b2d00688b604b44962d25de7868513b22bdd48",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageJsonSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "node": "25.2.1",
+    "lean": "4.35.0 (eb6cafb7290e8bd5f2937522d8d804f58f02bafc)",
+    "rust": "1.100.0 (0ef1bc386 2026-11-09)",
+    "nativeProfile": "midnight-ledger-9-zkir-3.2.1",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "input": {
+    "type": "Bytes<33>",
+    "payloadHex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e0080ff"
+  },
+  "compactObservation": {
+    "resultTypes": ["Bytes<3>", "Bytes<0>"],
+    "resultHex": ["0080ff", ""],
+    "wrongWidthRejected": true,
+    "outOfBoundsDiagnostic": "slice index 31 plus length 3 is out-of-bounds for a Bytes value of length 33",
+    "compilerMetadataSha256": "f1a13e5be2fb27fc3e6a8818efa9bb2e5359c8dd6cb6197314a281e56c68e92e",
+    "runnerOutputSha256": "0e3f1932edda92c0b7d44cded1dd332e472ae90fac27ce495133dea4f7e2f20e"
+  },
+  "noctiumObservation": {
+    "resultTypes": ["Bytes<3>", "Bytes<0>"],
+    "resultHex": ["0080ff", ""],
+    "publicReadbackFieldsHex": [
+      "ff80",
+      "1e1d1c1b1a191817161514131211100f0e0d0c0b0a090807060504030201"
+    ],
+    "publicReadbackFieldBitBounds": [16, 248],
+    "boundResultFieldsHex": ["ff8000"],
+    "witnessSidecars": [],
+    "wrongWidthRejected": true,
+    "outOfBoundsDiagnostic": "byte slice bounds must satisfy 0 ≤ start ≤ end ≤ 33",
+    "alteredBoundTailHex": "0080fe",
+    "alteredBoundTailDiagnostic": "native circuit assertion or preimage check failed"
+  },
+  "sourceSha256": {
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "tests/FixedByteSlice.lean": "7ca0a9589cfe74d25281822bdb44f3fe04fcd1f102fe2594e41e14930bdd47a1",
+    "tests/compact/FixedByteSlice.compact": "2a6c50d5986ce3b9ff3bce3e714097693e1e6b64f11c00e0adb099d3e84848c3",
+    "tests/compact/FixedByteSliceInvalid.compact": "10205dee38470b38d2e72a90d39765815147d3dbd5288281f449e3aebdadfe61",
+    "tests/compact/fixed-byte-slice.mjs": "0c562cadd93fd72917724b8612a000cc55a5961a405d427dd486ce7403525836",
+    "runtime/tests/fixed_byte_slice.rs": "6a8664219363d5ccaff075c646af74dac16ecffd992f562a26fbf01715f57f27"
+  },
+  "freshArtifactSha256": {
+    "FixedByteSlice.windows.impact.json": "50c4bdfb56244bb0e715b78f72a2ed2d0d17465cf262605e81fee39a23d3be7d",
+    "FixedByteSlice.windows.zkir": "6680dcb51539a159d96b1214fc89551c6700441ad4c71af493d55c5cd7250c57",
+    "noctium.json": "a312498f437036e383bbd169f75b24a1385cd9b5d5015e17ae5e602c261ed6ea"
+  },
+  "control": {
+    "fixture": "ReadableRecordConstruction",
+    "lean": "passed",
+    "compact": "passed",
+    "native": "passed"
+  },
+  "commands": [
+    "mkdir -p build/experiments",
+    "SCRATCH=$(mktemp -d \"$PWD/build/experiments/1763-acceptance.XXXXXX\")",
+    "trap 'rm -rf -- \"$SCRATCH\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium",
+    "lake env lean tests/FixedByteSlice.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/FixedByteSlice.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$SCRATCH/native\"",
+    "node tests/compact/fixed-byte-slice.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$SCRATCH/native/compact.json\"",
+    "cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test fixed_byte_slice --test readable_record_construction --no-run --message-format=json > \"$SCRATCH/cargo.json\"",
+    "FIXED_BYTE_SLICE_TEST=$(jq -r 'select(.reason==\"compiler-artifact\" and .target.name==\"fixed_byte_slice\" and .executable!=null) | .executable' \"$SCRATCH/cargo.json\")",
+    "READABLE_RECORD_CONSTRUCTION_TEST=$(jq -r 'select(.reason==\"compiler-artifact\" and .target.name==\"readable_record_construction\" and .executable!=null) | .executable' \"$SCRATCH/cargo.json\")",
+    "NOCTIUM_FIXED_BYTE_SLICE_DIR=\"$SCRATCH/native\" \"$FIXED_BYTE_SLICE_TEST\" --ignored --exact fixed_byte_slice_matches_compact_across_the_packing_boundary",
+    "lake env lean tests/ReadableRecordConstruction.lean",
+    "node tests/compact/readable-record-construction.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "lake env lean --run NoctiumMain.lean compile tests/ReadableRecordConstruction.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$SCRATCH/control\"",
+    "NOCTIUM_RECORD_CONSTRUCTION_DIR=\"$SCRATCH/control\" \"$READABLE_RECORD_CONSTRUCTION_TEST\" --ignored --exact readable_record_construction_preserves_provider_order_and_field_order"
+  ]
+}
