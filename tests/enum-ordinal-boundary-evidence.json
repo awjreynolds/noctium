@@ -1,0 +1,61 @@
+{
+  "issue": 1947,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/EnumOrdinalBoundary.lean": "e1f2731671d0ee6fd4fb4e789c1c45cfcb1b76a16d6a8082c220fa581624a69f",
+    "tests/EnumOrdinalBoundaryInvalid.lean": "ad8fc61feecb6edce234468eb8c8cc34c605b54ce717246591e9e16fcb857c85",
+    "generatedCompactAccepted": "ab5a8322e73f383bea367c4318192a6c7ee688ec7d4cc1bd351cd5f1fe8ef734",
+    "generatedCompactRejected": "db951c1433dea0ba56abca06ff7f116c7b2a1a66fa47d71af5ffbd583de50303"
+  },
+  "artifactSha256": {
+    "EnumOrdinalBoundary.EnumOrdinalBoundary.transcode.impact.json": "8d6b729160ec9ddc35529b0e708c83ece5c39ad2714f52d9e2562a9b005c2306",
+    "EnumOrdinalBoundary.EnumOrdinalBoundary.transcode.witness.control.json": "0bc9131b3a1ad141f7ad65a2f7f47dc2f593f3db06ac0a702736d7d0e94a5933",
+    "EnumOrdinalBoundary.EnumOrdinalBoundary.transcode.witness.json": "3e2e2a34647b61c581063223a8b0ca6241f4cac9f840f56b82c3a0d44724c4e1",
+    "EnumOrdinalBoundary.EnumOrdinalBoundary.transcode.zkir": "4fffea2201306bc2ae92d8c3bde567d89dabb8a36f0ae8078b8f75a2ebbb191a"
+  },
+  "accepted": {
+    "ordinal255": [255],
+    "ordinal256": [0, 1],
+    "decode": [
+      {"frame": [255, 0], "ordinal": 255},
+      {"frame": [0, 1], "ordinal": 256}
+    ],
+    "compactAndNativeMatch": true
+  },
+  "rejected": {
+    "decodeFrames": [[255, 255], [1, 1]],
+    "compactSource": "actual serialized size 2 exceeds specified length 1; status 255; no output directory",
+    "leanSource": "wire codec requires a byte length from 2 through 1024; no output directory",
+    "nativeMutation": "Changing an accepted ordinal return to 0 fails the original relation for both valid frames"
+  },
+  "controls": {
+    "lean": "tests/DirectFieldlessEnumCodec.lean passed",
+    "compact": "tests/compact/direct-fieldless-enum-codec.mjs passed"
+  },
+  "reproduction": "Run from repository root in one Bash shell. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to the pinned compiler binary and runtime package. Use Rust 1.100.0 with locked dependencies.",
+  "commands": [
+    "set -euo pipefail",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1947-enum-boundary.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build noctium Noctium:shared",
+    "lake env lean tests/EnumOrdinalBoundary.lean",
+    "lake exe noctium compile tests/EnumOrdinalBoundary.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "node tests/compact/enum-ordinal-boundary.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/native/compact.json\"",
+    "if lake exe noctium compile tests/EnumOrdinalBoundaryInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/invalid\" > \"$scratch/invalid.log\" 2>&1; then exit 1; fi",
+    "grep -F 'wire codec requires a byte length from 2 through 1024' \"$scratch/invalid.log\"",
+    "test ! -e \"$scratch/invalid\"",
+    "NOCTIUM_ENUM_ORDINAL_BOUNDARY_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test enum_ordinal_boundary selected_enum_boundary_matches_compact_and_rejects_bad_ordinals -- --ignored --exact",
+    "lake env lean tests/DirectFieldlessEnumCodec.lean",
+    "node tests/compact/direct-fieldless-enum-codec.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}
