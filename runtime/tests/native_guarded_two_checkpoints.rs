@@ -81,6 +81,11 @@ fn two_guarded_markers_bind_ordered_writes_and_return() -> anyhow::Result<()> {
                 altered.public_transcript_inputs[position] = Fr::from(0u64);
                 assert!(altered.check(&circuit).is_err());
             }
+            let mut altered_return = execution.preimage.clone();
+            let returned = altered_return.public_transcript_outputs.last_mut().unwrap();
+            assert_eq!(*returned, Fr::from(3u64));
+            *returned = *returned + Fr::from(1u64);
+            assert!(altered_return.check(&circuit).is_err());
         }
     }
     Ok(())
