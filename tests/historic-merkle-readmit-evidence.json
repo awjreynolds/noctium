@@ -1,0 +1,60 @@
+{
+  "issue": 1943,
+  "baseRevision": "87076302f214578e32809f712fac8f53048ae859",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "target": "midnight-ledger-9-zkir-3.2.1"
+  },
+  "sha256": {
+    "leanSource": "24c0fb5ededb16dbb88191fbc63d77d43cd5e3b20f85b36bfb02d4c6d9dbc13c",
+    "compactSource": "9676097790545fb2531e767b78e7c9a4a388deb9b2e8a0e9b0edcd5bd67799d9",
+    "compactOracle": "15861d8e7c924aeaab2f1924709719ce6dbdae4de07ee3d4287dc8480ce45435",
+    "writeFieldIndexPlan": "5db5163a9c04c4066ba349c54b31faa8c494e564f4d11aacf5563fe9a77d33a6",
+    "checkRootOnlyPlan": "8a64eb822ad36c69e3d94a6cba0b18b845003b5a86b2d405e8fe481b1e9b9b18",
+    "clearHistoryPlan": "8b2626c45114518d4438a29582093ec64c68055f0e2058ae569d0194913e5e03"
+  },
+  "sequence": {
+    "depth": 2,
+    "index": 0,
+    "values": ["7", "9", "clearHistory", "7", "7"],
+    "rootA": "13215055885618065327917326154910964816533955789433976703683535184621717060139",
+    "rootB": "32523408379149808358889668876048890612289254413277665160154548678954358565515",
+    "afterClear": {"root": "32523408379149808358889668876048890612289254413277665160154548678954358565515", "cursor": "1", "history": ["32523408379149808358889668876048890612289254413277665160154548678954358565515"], "membership": {"A": false, "B": true, "genesis": false}},
+    "afterReadmission": {"root": "13215055885618065327917326154910964816533955789433976703683535184621717060139", "cursor": "1", "history": ["13215055885618065327917326154910964816533955789433976703683535184621717060139", "32523408379149808358889668876048890612289254413277665160154548678954358565515"], "membership": {"A": true, "B": true, "genesis": false}},
+    "afterRepeatedSeven": {"root": "13215055885618065327917326154910964816533955789433976703683535184621717060139", "cursor": "1", "history": ["13215055885618065327917326154910964816533955789433976703683535184621717060139", "32523408379149808358889668876048890612289254413277665160154548678954358565515"], "membership": {"A": true, "B": true, "genesis": false}}
+  },
+  "rejections": {
+    "index4": "Compact rejects; native prepare rejects; initial root 0, cursor 0, history {0}, and tagged state bytes remain unchanged",
+    "changedMembership": "Flipping the false A membership result after clear to true fails the original native relation"
+  },
+  "checks": {
+    "setup": [
+      "set -euo pipefail",
+      ": \"${COMPACTC_0361:?Set COMPACTC_0361 to the absolute path to Compact 0.36.1 at 7fa3a117c}\"",
+      ": \"${COMPACT_RUNTIME_0210:?Set COMPACT_RUNTIME_0210 to the absolute path to the Compact Runtime 0.21.0 package directory}\"",
+      ": \"${RUST_100_BIN:?Set RUST_100_BIN to the host Rust 1.100.0 bin directory}\"",
+      "NOCTIUM_SHARED_ROOT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
+      "export PATH=\"$RUST_100_BIN:$PATH\"",
+      "export CARGO_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/cargo\" CARGO_TARGET_DIR=\"$NOCTIUM_SHARED_ROOT/runtime/target\"",
+      "test \"$(\"$RUST_100_BIN/cargo\" --version | cut -d' ' -f2)\" = 1.100.0",
+      "test \"$(\"$RUST_100_BIN/rustc\" --version | cut -d' ' -f2)\" = 1.100.0",
+      "mkdir -p \"$PWD/build/experiments\"",
+      "scratch=$(mktemp -d \"$PWD/build/experiments/1943-historic-merkle-readmit.XXXXXX\")",
+      "trap 'rm -rf -- \"$scratch\"' EXIT",
+      "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend"
+    ],
+    "commands": [
+      "\"$COMPACTC_0361\" --skip-zk tests/compact/HistoricMerkle.compact \"$scratch/compact\"",
+      "mkdir -p \"$scratch/node_modules/@midnight-ntwrk\"",
+      "ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/node_modules/@midnight-ntwrk/compact-runtime\"",
+      "cp tests/compact/historic-merkle.mjs \"$scratch/historic-merkle.mjs\"",
+      "node \"$scratch/historic-merkle.mjs\" > \"$scratch/compact.json\"",
+      "lake env lean --run NoctiumMain.lean compile tests/HistoricMerkle.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+      "NOCTIUM_NATIVE_TEST_ARTIFACTS=\"$scratch/native\" \"$RUST_100_BIN/cargo\" test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test merkle_history historic_merkle_readds_an_evicted_root_after_indexed_overwrite -- --ignored --exact"
+    ],
+    "results": "Compact passed; focused Rust test 1 passed, 0 failed"
+  }
+}
