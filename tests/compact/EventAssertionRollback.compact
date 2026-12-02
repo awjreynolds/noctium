@@ -1,0 +1,11 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger count: Uint<8>;
+
+export circuit pauseThenAssert(allowed: Boolean): [] {
+  count.write(1);
+  emit(Paused {});
+  assert(disclose(allowed), "stopped after pause");
+  emit(Unpaused {});
+}
