@@ -107,3 +107,17 @@ The final state SHA-256 is
 The retained receipt records both block hashes and every selected artifact
 identity. The test passed once against the owned node. It does not establish
 byte-for-byte Compact and native artifact equivalence or other caller offers.
+
+## Distinct caller and self addresses
+
+A separate checked A to B call pins A to 32 bytes of `11` and B to 32 bytes
+of `22`. B returns its own address followed by the immediate contract caller,
+so Compact and the selected native replay both return `[B, A]`. The native
+assembly contains exactly two calls, with A as parent and B as child. A
+parent commitment to `[A, B]` rejects. An alternate caller context fails
+the call forest check even when the parent commits to its altered result.
+An alternate child target address also rejects against A's claim.
+[Source pair](../../tests/DistinctCallerSelf.lean) ·
+[Compact comparator](../../tests/compact/distinct-caller-self.mjs) ·
+[Native replay](../../runtime/tests/distinct_caller_self.rs) ·
+[Commands and hashes](distinct-caller-self-receipt.json)
