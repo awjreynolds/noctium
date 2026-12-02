@@ -1,0 +1,28 @@
+pragma language_version >= 0.28;
+import CompactStandardLibrary;
+
+export ledger total: Field;
+witness visit(row: Field, column: Field): Field;
+
+circuit run<#INNER>(): Field {
+  total = 0 as Field;
+  for (const row of 0..2) {
+    for (const column of 0..INNER) {
+      if ((row == 0 && (column == 0 || column == 2)) ||
+          (row == 1 && column == 1)) {
+        const value = visit(row as Field, column as Field);
+        assert(value == ((row as Field) * (10 as Field) + (column as Field) + (1 as Field)), "wrong nested witness result");
+        total = disclose(total + value);
+      }
+    }
+  }
+  return disclose(total);
+}
+
+export circuit selected(): Field {
+  return run<3>();
+}
+
+export circuit emptyInner(): Field {
+  return run<0>();
+}

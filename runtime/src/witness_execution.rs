@@ -1644,6 +1644,9 @@ mod typed_ledger_tests;
 mod range_ledger_tests;
 
 #[cfg(all(test, feature = "zkir-321"))]
+mod nested_witness_range_tests;
+
+#[cfg(all(test, feature = "zkir-321"))]
 mod iteration_ledger_tests;
 
 #[cfg(all(test, feature = "zkir-321"))]
