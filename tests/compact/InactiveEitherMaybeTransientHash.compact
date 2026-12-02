@@ -1,0 +1,6 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit digest(value: Either<Boolean, Maybe<Uint<8>>>): Field {
+  return transientHash<Either<Boolean, Maybe<Uint<8>>>>(value);
+}
