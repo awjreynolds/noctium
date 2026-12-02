@@ -2352,7 +2352,7 @@
       "layer": "artifact",
       "surface": "Contract metadata, manifests and source provenance",
       "noctiumStatus": "subset",
-      "notes": "A two-entrypoint source fixture matches pinned Compact 0.36.1 exported names, argument arity and types, and result types. A fixed-byte constructor comparison matches Compact Uint8Array admission and ordered inspect results with Noctium Bytes<3> constructor metadata, fresh initial state and native return. The native bundle tests bind selected plans, circuits, source, profile and metadata through authenticated manifests; changing the constructor field rejects at plan association and manifest verification. Broader exported interfaces, signed releases and proof-to-deployment correspondence remain open.",
+      "notes": "A two-entrypoint source fixture matches pinned Compact 0.36.1 exported names, argument arity and types, and result types. Fixed-byte and named composite constructor comparisons match Compact callable admission and ordered inspect results with fresh Noctium metadata, initial state and native return. The native bundle tests bind selected plans, circuits, source, profile and metadata through authenticated manifests; changing the constructor field or composite projection rejects at plan association and manifest verification. Broader exported interfaces, signed releases and proof-to-deployment correspondence remain open.",
       "source": [
         "reference"
       ],
@@ -2367,12 +2367,15 @@
         "runtime/tests/artifacts.rs",
         "tests/compact/constructor-byte-bundle.mjs",
         "tests/fixtures/constructor-byte-bundle-reference.json",
-        "docs/development/constructor-byte-bundle-receipt.json"
+        "docs/development/constructor-byte-bundle-receipt.json",
+        "tests/compact/named-composite-constructor.mjs",
+        "tests/fixtures/named-composite-constructor-bundle-reference.json",
+        "docs/development/named-constructor-bundle-receipt.json"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
-        "checkedOn": "2026-12-01",
-        "scope": "Two exported pure Compact interfaces match the Noctium source names, single-argument arity and mapped public input/result types. Fresh compiler outputs match retained fixtures. Two authenticated native bundles retain selected source, profile, metadata, plan and circuit identities and reject missing, sibling and wrong-profile inputs before assembly. A fresh fixed-byte constructor bundle compares Compact callable admission and ordered inspect results with Noctium constructor metadata and native returns. It rejects a changed constructor field as plan_mismatch before assembly and digest_mismatch before verified use. Synthetic keys and provenance do not establish deployed-key correspondence or full interface equivalence.",
+        "checkedOn": "2026-12-02",
+        "scope": "Two exported pure Compact interfaces match the Noctium source names, single-argument arity and mapped public input/result types. Fresh compiler outputs match retained fixtures. Authenticated native bundles retain selected source, profile, metadata, plan and circuit identities and reject missing, sibling and wrong-profile inputs before assembly. Fresh fixed-byte and named composite constructor bundles compare Compact callable admission and ordered inspect results with Noctium constructor metadata and native returns. The named projection bundle pins leaf indexes 0, 1 and 3, observes 17, true and 23, and rejects a changed projection as plan_mismatch before state evaluation and digest_mismatch before verified use. Synthetic keys and provenance do not establish deployed-key correspondence or full interface equivalence.",
         "evidence": [
           "runtime/src/artifacts.rs",
           "runtime/tests/artifacts.rs",
@@ -2386,12 +2389,32 @@
           "tests/compact/ConstructorBytePattern.compact",
           "tests/compact/constructor-byte-bundle.mjs",
           "tests/fixtures/constructor-byte-bundle-reference.json",
-          "docs/development/constructor-byte-bundle-receipt.json"
+          "docs/development/constructor-byte-bundle-receipt.json",
+          "tests/NamedCompositeConstructor.lean",
+          "tests/compact/NamedCompositeConstructor.compact",
+          "tests/compact/named-composite-constructor.mjs",
+          "tests/fixtures/named-composite-constructor-bundle-reference.json",
+          "docs/development/named-constructor-bundle-receipt.json"
         ],
         "fullEquivalence": "unverified"
       },
       "conformanceContexts": ["exported-interface"],
       "conformanceCases": [
+        {
+          "id": "ARTIFACT-MANIFEST-NAMED-CONSTRUCTOR",
+          "context": "exported-interface",
+          "scope": "NamedCompositeConstructor.inspect in the Ledger 9.1.0.1 / ZKIR 3.2.1 profile",
+          "input": "One Payload with position.amount 17, position.enabled true and extras[0] 23",
+          "expected": "Match ordered constructor projections and inspect results. Authenticate source, profile, metadata, plan and circuit identities. Reject changed projection index before state evaluation and malformed unused leaves.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["ABI", "PROVENANCE"],
+          "evidenceByKind": {
+            "ABI": ["tests/compact/named-composite-constructor.mjs", "tests/fixtures/named-composite-constructor-bundle-reference.json", "runtime/tests/artifacts.rs"],
+            "PROVENANCE": ["runtime/tests/artifacts.rs", "docs/development/named-constructor-bundle-receipt.json"]
+          },
+          "result": "The pinned Compact and authenticated Noctium constructor interfaces match ordered seed.position.amount, seed.position.enabled and seed.extras[0] projections and inspect results 17, true and 23. The verifier rejects a changed projection at plan association and manifest verification; malformed unused leaves reject in both constructors."
+        },
         {
           "id": "ARTIFACT-MANIFEST-NESTED-EITHER",
           "context": "exported-interface",

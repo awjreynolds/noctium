@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
@@ -35,6 +36,21 @@ try {
   const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
   const { Contract } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
   assert.equal(runtime.versionString, '0.21.0');
+  const declaration = readFileSync(join(generated, 'contract/index.d.ts'), 'utf8');
+  assert.match(declaration, /seed_0: \{ position: \{ amount: bigint,\s+enabled: boolean,\s+ignored: bigint\s+\},\s+extras: \[bigint, bigint\]/);
+  const contractInfoBytes = readFileSync(join(generated, 'compiler/contract-info.json'));
+  const contractInfo = JSON.parse(contractInfoBytes);
+  assert.equal(contractInfo['compiler-commit'], '7fa3a117c5e7efe9d2c51da04263e5f0b3509144');
+  assert.deepEqual(contractInfo.circuits.find(circuit => circuit.name === 'inspect')['result-type'], {
+    'type-name': 'Tuple', types: [
+      { 'type-name': 'Uint', maxval: 255 },
+      { 'type-name': 'Boolean' },
+      { 'type-name': 'Uint', maxval: 65535 },
+    ],
+  });
+  assert.deepEqual(contractInfo.ledger.map(({ name, index }) => ({ name, index })), [
+    { name: 'amount', index: 0 }, { name: 'enabled', index: 1 }, { name: 'count', index: 2 },
+  ]);
 
   const walletKey = '00'.repeat(32);
   const seed = {
@@ -81,6 +97,7 @@ try {
     await assert.rejects(() => initialState(invalid), label);
   }
 
+  const sha = bytes => createHash('sha256').update(bytes).digest('hex');
   console.log(JSON.stringify({
     fixture: 'NamedCompositeConstructor',
     compiler: compilerVersion,
@@ -90,6 +107,9 @@ try {
     },
     inspect: ['17', true, '23'],
     rejectedInputs: 7,
+    compactSourceSha256: sha(readFileSync(source)),
+    compactContractInfoSha256: sha(contractInfoBytes),
+    compactDeclarationSha256: sha(readFileSync(join(generated, 'contract/index.d.ts'))),
   }, null, 2));
 } finally {
   rmSync(scratch, { recursive: true, force: true });
