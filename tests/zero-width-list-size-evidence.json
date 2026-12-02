@@ -42,9 +42,8 @@
     "genericListEmptiness": "ListIsEmptyParity.lean and pinned list-isempty-parity.mjs passed"
   },
   "commands": [
-    "node tests/compact/zero-width-list-size.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
     "lake exe noctium compile tests/NativeZeroWidthListMaybe.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
-    "cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test zero_width_list_size_abi --no-run",
-    "NOCTIUM_ZERO_WIDTH_LIST_SIZE_DIR=<fresh-directory> <reported-test-executable> --ignored --exact root_bytes0_list_size_matches_compact_emptiness_and_rejects_bad_snapshot"
+    "node tests/compact/zero-width-list-size.mjs <compactc-0.36.1> <compact-runtime-0.21.0> > <fresh-directory>/compact.json",
+    "NOCTIUM_ZERO_WIDTH_LIST_SIZE_DIR=<fresh-directory> cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test zero_width_list_size_abi -- --ignored --exact root_bytes0_list_size_matches_compact_emptiness_and_rejects_bad_snapshot --nocapture"
   ]
 }
