@@ -1,0 +1,18 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit sha111(payload: Bytes<111>): Bytes<64> {
+  return sha512<Bytes<111>>(payload);
+}
+
+export pure circuit sha112(payload: Bytes<112>): Bytes<64> {
+  return sha512<Bytes<112>>(payload);
+}
+
+export pure circuit keccak135(payload: Bytes<135>): Bytes<32> {
+  return keccak256<Bytes<135>>(payload);
+}
+
+export pure circuit keccak136(payload: Bytes<136>): Bytes<32> {
+  return keccak256<Bytes<136>>(payload);
+}
