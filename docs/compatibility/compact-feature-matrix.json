@@ -759,7 +759,7 @@
       "layer": "language",
       "surface": "Enum",
       "noctiumStatus": "equivalent",
-      "notes": "Paired Compact 0.36.1 and Noctium cases cover fieldless named members, first-member defaults, identity casts, checked Field and Uint ordinal conversions, and ordinal or narrowing rejection. Equality and explicit casts between module-qualified enums require the same local name and ordered member names. Different names, reordered members and changed member sets reject. Noctium preserves checked module IDs at the host ABI boundary. The K8 conversion and cross-module relations prove and verify with official parameters. Both relations reject invalid public ordinals and changed return commitments fail verification.",
+      "notes": "Paired Compact 0.36.1 and Noctium cases cover fieldless named members, first-member defaults, identity casts, checked Field and Uint ordinal conversions, and ordinal or narrowing rejection. Equality and explicit casts between module-qualified enums require the same local name and ordered member names. Different names, reordered members and changed member sets reject. Noctium preserves checked module IDs at the host ABI boundary. The K8 conversion and cross-module relations prove and verify with official parameters. Both relations reject invalid public ordinals and changed return commitments fail verification. The standalone C aggregate codec preserves distinct canonical WireV1 fingerprints for NamedEnumMembers.RecipientKind and OtherModule.RecipientKind despite identical ordered fieldless members. It round-trips exact Native slots 0 and 2 with each qualified ID and rejects cross-schema wires, a mismatched nominal ID, and ordinal 3 without publishing a buffer token.",
       "source": [
         "reference"
       ],
@@ -773,7 +773,9 @@
         "tests/NamedEnumMembers.lean",
         "tests/compact/NamedEnumMembers.compact",
         "runtime/tests/named_enum_members.rs",
+        "runtime/tests/named_enum_aggregate_cpp_smoke.cpp",
         "tests/compact/named-enum-members.mjs",
+        "docs/development/named-enum-c-aggregate.md",
         "tests/CheckedEnumCasts.lean",
         "tests/compact/CheckedEnumCasts.compact",
         "tests/compact/checked-enum-casts.mjs",
@@ -781,14 +783,16 @@
       ],
       "equivalence": "verified",
       "implementationUpdate": {
-        "checkedOn": "2026-11-18",
-        "scope": "Checked Lean source construction supports tuple/vector, nominal record/enum and Unit values with canonical bounds and tag/padding rules. Structural tuple/vector widening and component disclosure checks preserve field origins. Helper entrypoints now commit composite results as physical Native outputs with canonical returnViews, reconstructed as typed SDK JSON. The selected native receipt contains record/vector/enum/bytes/Unit fields and an explicitly released private field. The readable payment entrypoint now commits and reconstructs a named record with these nested layouts. The named-enum and numeric-cast fixtures qualify the pinned fieldless enum behavior.",
+        "checkedOn": "2026-12-02",
+        "scope": "Checked Lean source construction supports tuple/vector, nominal record/enum and Unit values with canonical bounds and tag/padding rules. Structural tuple/vector widening and component disclosure checks preserve field origins. Helper entrypoints now commit composite results as physical Native outputs with canonical returnViews, reconstructed as typed SDK JSON. The selected native receipt contains record/vector/enum/bytes/Unit fields and an explicitly released private field. The readable payment entrypoint now commits and reconstructs a named record with these nested layouts. The named-enum and numeric-cast fixtures qualify the pinned fieldless enum behavior. Fresh compiler-emitted C aggregate schemas retain both qualified enum identities through WireV1 roundtrips, with token-clearing rejection checks for cross-schema values and invalid ordinals.",
         "evidence": [
           "Noctium/Types/Composite.lean",
           "tests/CompositeTypes.lean",
           "tests/composite-types/manifest.json",
           "docs/development/composite-types.md",
           "docs/development/composite-values.md",
+          "docs/development/named-enum-c-aggregate.md",
+          "runtime/tests/named_enum_aggregate_cpp_smoke.cpp",
           "tests/composite-values/qualification-evidence.json",
           "tests/Helpers.lean",
           "tests/IterationWitness.lean",
