@@ -13312,13 +13312,21 @@ mod shielded_spend_tests {
                         booked_collection_context(&plan, Some(other_commitment))
                             .call_context
                             .com_indices;
-                    let slot = match collection {
-                        BookedCollection::Cell => 0,
-                        BookedCollection::Set => 1,
-                        BookedCollection::List => 2,
+                    let (slot, coin_kind) = match collection {
+                        BookedCollection::Cell => (0, "shielded coin Cell"),
+                        BookedCollection::Set => (1, "shielded coin Set"),
+                        BookedCollection::List => (2, "qualified coin List"),
                     };
                     let before = read_state_value(&missing, slot, &[]).unwrap();
-                    assert!(prepare_with_context(&plan, &inputs, missing.clone(), parameters).is_err());
+                    let error = prepare_with_context(&plan, &inputs, missing.clone(), parameters)
+                        .err()
+                        .expect("booking for the other tag must not qualify the coin");
+                    let expected =
+                        format!("{coin_kind} commitment is absent from the current transaction");
+                    assert!(
+                        error.chain().any(|cause| cause.to_string() == expected),
+                        "{error:#}"
+                    );
                     assert_eq!(read_state_value(&missing, slot, &[]).unwrap(), before);
                 }
             }
