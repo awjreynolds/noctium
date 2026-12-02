@@ -1,12 +1,23 @@
 #![cfg(feature = "zkir-321")]
 
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
-use noctium_runtime::{Db, Execution, Expr, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{
+    Db, Execution, Expr, Plan, artifacts as artifact_tools, check,
+    collection_ffi::noctium_ledger_list_head,
+    create_state,
+    native_ffi::{
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
+    },
+    prepare,
+    zkir::IrSource,
+};
 use onchain_runtime::{
     context::QueryContext,
-    state::{ChargedState, StateValue},
+    state::{ChargedState, ContractState, StateValue},
 };
 use serde_json::{Value as Json, json};
+use serialize::tagged_serialize;
 use std::{
     collections::BTreeMap,
     fs::File,
@@ -41,6 +52,74 @@ fn compressed(bytes: &[u8]) -> AlignedValue {
         Alignment::singleton(AlignmentAtom::Compress),
     )
     .expect("canonical opaque Compress value")
+}
+
+struct ListSnapshot {
+    plan: Vec<u8>,
+    state: Vec<u8>,
+}
+
+impl ListSnapshot {
+    fn new(plan: Vec<u8>, state: ChargedState<Db>) -> Self {
+        let mut contract = ContractState::<Db>::default();
+        contract.data = state;
+        let mut snapshot = Vec::new();
+        tagged_serialize(&contract, &mut snapshot).expect("tagged List snapshot");
+        Self {
+            plan,
+            state: snapshot,
+        }
+    }
+
+    fn head_with_digest(&self, key: Json, state_sha256: &str) -> Result<Json, i32> {
+        let request = serde_json::to_vec(&json!({
+            "abiVersion": 1,
+            "planSha256": artifact_tools::digest(&self.plan),
+            "stateSha256": state_sha256,
+            "name": "byteArrays",
+            "keys": [key],
+        }))
+        .unwrap();
+        let mut token = u64::MAX;
+        let status = unsafe {
+            noctium_ledger_list_head(
+                request.as_ptr(),
+                request.len(),
+                self.plan.as_ptr(),
+                self.plan.len(),
+                self.state.as_ptr(),
+                self.state.len(),
+                &mut token,
+            )
+        };
+        if status != OK {
+            assert_eq!(token, 0, "rejected List lookup produced a result token");
+            return Err(status);
+        }
+        let mut length = 0;
+        assert_eq!(
+            unsafe { noctium_native_result_length(token, &mut length) },
+            OK
+        );
+        let mut output = vec![0; length];
+        let mut written = 0;
+        assert_eq!(
+            unsafe { noctium_native_result_copy(token, output.as_mut_ptr(), length, &mut written) },
+            OK
+        );
+        assert_eq!(written, length);
+        assert_eq!(noctium_native_result_free(token), OK);
+        Ok(serde_json::from_slice(&output).unwrap())
+    }
+
+    fn head(&self, key: Json) -> Result<Json, i32> {
+        self.head_with_digest(key, &artifact_tools::digest(&self.state))
+    }
+}
+
+fn parent_key(byte: u8, width: usize) -> Json {
+    json!({"type": format!("Bytes<{width}>"),
+        "value": {"kind":"bytes", "values": vec![byte; width]}})
 }
 
 fn assert_heads(execution: &Execution, present: [bool; 2], text: &str, bytes: &[u8]) {
@@ -285,6 +364,9 @@ fn nested_opaque_bytes_list_distinguishes_absence_from_present_empty() {
     let (clear, clear_circuit) = fixture(&artifacts, "NestedOpaqueBytesList", "clear");
     let (push, push_circuit) = fixture(&artifacts, "NestedOpaqueBytesList", "push");
     let (inspect, inspect_circuit) = fixture(&artifacts, "NestedOpaqueBytesList", "inspect");
+    let inspect_plan_bytes =
+        std::fs::read(artifacts.join("NestedOpaqueBytesList.inspect.impact.json"))
+            .expect("fresh source-emitted inspect plan");
     let (pop, pop_circuit) = fixture(&artifacts, "NestedOpaqueBytesList", "pop");
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = coin_structure::contract::ContractAddress::default();
@@ -357,6 +439,7 @@ fn nested_opaque_bytes_list_distinguishes_absence_from_present_empty() {
         ("afterFinalPop", &final_pop.after.state),
     ] {
         assert_eq!(list_for(state, 0x22), sibling_state);
+        let snapshot = ListSnapshot::new(inspect_plan_bytes.clone(), state.clone());
         for (name, owner) in [("owner", 0x11), ("sibling", 0x22)] {
             let expected = &oracle[stage][name];
             let present = expected["is_some"].as_bool().expect("Compact Maybe tag");
@@ -374,6 +457,16 @@ fn nested_opaque_bytes_list_distinguishes_absence_from_present_empty() {
                     ]
                 })
             );
+            let expected_c = json!({
+                "abiVersion": 1, "kind": "listHead", "found": present,
+                "value": if present {json!({"kind":"opaqueBytes", "values": bytes})}
+                    else {Json::Null},
+            });
+            assert_eq!(
+                snapshot.head(parent_key(owner, 32)),
+                Ok(expected_c),
+                "C List head differs from Compact at {stage} for {name}"
+            );
             let StateValue::Array(ref list) = list_for(state, owner) else {
                 panic!("expected a native List node");
             };
@@ -384,4 +477,13 @@ fn nested_opaque_bytes_list_distinguishes_absence_from_present_empty() {
             }
         }
     }
+    let snapshot = ListSnapshot::new(inspect_plan_bytes, seeded.after.state.clone());
+    assert_eq!(snapshot.head(parent_key(0x33, 32)), Err(INVALID_ARGUMENT));
+    assert_eq!(snapshot.head(parent_key(0x11, 31)), Err(INVALID_ARGUMENT));
+    let wrong_digest = "0".repeat(64);
+    assert_ne!(wrong_digest, artifact_tools::digest(&snapshot.state));
+    assert_eq!(
+        snapshot.head_with_digest(parent_key(0x11, 32), &wrong_digest),
+        Err(INVALID_ARGUMENT)
+    );
 }
