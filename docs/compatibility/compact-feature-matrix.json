@@ -3221,7 +3221,7 @@
       "layer": "language-ledger",
       "surface": "Kernel.claimContractCall",
       "noctiumStatus": "related-subset",
-      "notes": "Direct call-claim tests cover public target, entrypoint hash and control, require explicit commitment disclosure, and reject private target/hash/control or an undisclosed commitment. Named-interface composition covers one stateful route and aggregate call accepted on localnet. Native checked intent assembly accepts the matched ConfidentialToken mint commitment and rejects a changed recipient or amount. Other claim shapes and full Compact equivalence remain unverified. Native helper declarations check claim operands, guard disclosure and transitive purity. The inactive helper branch emits no active claim. Pinned Compact emits two ordered active claims to distinct typed targets and one claim when the second guard is false. The fresh native relation checks the same count, order and targets; checked intent rejects a changed target, selector or expected result before signing. A same-address sibling claim pair preserves ordered sequence 0 and 1 with one target and selector but distinct commitments. The matched native parent+B+B intent binds results 12 then 15 from supplied successive callee states; stale 13 against committed 15, missing second call and duplicate commitment reject. The host supplies the second initial state; this case covers checked in-process assembly without a funded ledger call.",
+      "notes": "Direct call-claim tests cover public target, entrypoint hash and control, require explicit commitment disclosure, and reject private target/hash/control or an undisclosed commitment. Named-interface composition covers one stateful route and aggregate call accepted on localnet. Native checked intent assembly accepts the matched ConfidentialToken mint commitment and rejects a changed recipient or amount. Other claim shapes and full Compact equivalence remain unverified. Native helper declarations check claim operands, guard disclosure and transitive purity. The inactive helper branch emits no active claim. Pinned Compact emits two ordered active claims to distinct typed targets and one claim when the second guard is false. The fresh native relation checks the same count, order and targets; checked intent rejects a changed target, selector or expected result before signing. A same-address sibling claim pair preserves ordered sequence 0 and 1 with one target and selector but distinct commitments. The matched native parent+B+B intent binds results 12 then 15 from supplied successive callee states; stale 13 against committed 15, missing second call and duplicate commitment reject. The host supplies the second initial state; this case covers checked in-process assembly without a funded ledger call. A separate raw-effects comparator preserves two identical target, selector and Field 17 payloads at sequences 0 and 1, either single guard at sequence 0, and no effects with both guards off. Fresh native prepare/check matches all four cases and rejects altered bound guard or selector data against the original relation without assembling child calls.",
       "source": [
         "adt"
       ],
@@ -3250,7 +3250,11 @@
         "tests/compact/OrderedSiblingCaller.compact",
         "tests/compact/ordered-sibling-calls.mjs",
         "runtime/tests/ordered_sibling_calls.rs",
-        "tests/ordered-sibling-calls-evidence.json"
+        "tests/ordered-sibling-calls-evidence.json",
+        "tests/compact/DuplicateRawCallClaims.compact",
+        "tests/compact/duplicate-raw-call-claims.mjs",
+        "runtime/tests/duplicate_raw_call_claims.rs",
+        "docs/development/duplicate-raw-call-claims-receipt.json"
       ],
       "equivalence": "unverified"
     },

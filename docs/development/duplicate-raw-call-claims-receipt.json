@@ -1,0 +1,72 @@
+{
+  "issue": 2003,
+  "profile": {
+    "compact": "0.36.1 (7fa3a117c)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "leanSource": "f05bcfa7868688031a07799dcaf3c8b0c55f66f9754804c8610bfcb76fff94d8",
+    "compactSource": "3ebceac255294dbb7a3e824017d62c7b4710413fb74cdbe22305dee35ac4aaa4",
+    "compactComparator": "01d826ad8b8a5ea922c10027beac4c17d9d3fcc4cf65d66279aeb3df253ecf17",
+    "nativeTest": "c9b94c9a5d302d2dd309f3a08847a0764d6cadb45fd647cc7f76f5b1a101d997",
+    "nativePlan": "d5391bdfc2da2ff96a5901aaa4909cd0ddf3693553688db233cb99e97c559f6a",
+    "nativeRelation": "3af2d842b518cd08d5cc89d2f3d9bd601a17547f923f4be0b56a28a062e56d14",
+    "nativeMetadata": "2c435234977ea41867e60291e79e33b3e8a0f87869e343c4c2293482f2168743"
+  },
+  "oracle": {
+    "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "runtime": "0.21.0",
+    "callerAddress": "3333333333333333333333333333333333333333333333333333333333333333",
+    "target": "1111111111111111111111111111111111111111111111111111111111111111",
+    "selector": "2222222222222222222222222222222222222222222222222222222222222222",
+    "cases": [
+      {"firstEnabled": true, "secondEnabled": true, "claims": [
+        {"sequence": "0", "target": "1111111111111111111111111111111111111111111111111111111111111111", "selector": "2222222222222222222222222222222222222222222222222222222222222222", "commitment": "44"},
+        {"sequence": "1", "target": "1111111111111111111111111111111111111111111111111111111111111111", "selector": "2222222222222222222222222222222222222222222222222222222222222222", "commitment": "44"}
+      ]},
+      {"firstEnabled": true, "secondEnabled": false, "claims": [
+        {"sequence": "0", "target": "1111111111111111111111111111111111111111111111111111111111111111", "selector": "2222222222222222222222222222222222222222222222222222222222222222", "commitment": "44"}
+      ]},
+      {"firstEnabled": false, "secondEnabled": true, "claims": [
+        {"sequence": "0", "target": "1111111111111111111111111111111111111111111111111111111111111111", "selector": "2222222222222222222222222222222222222222222222222222222222222222", "commitment": "44"}
+      ]},
+      {"firstEnabled": false, "secondEnabled": false, "claims": []}
+    ],
+    "badSelector": "typed rejection"
+  },
+  "compactState": "Serialized initialized and current contract state match in all four guard cases. No other contract states appear.",
+  "native": {
+    "relations": 2,
+    "focusedTest": "1 passed, 0 failed",
+    "state": "marker 9 unchanged across all four guard combinations",
+    "rejections": [
+      "31-byte selector fails typed admission",
+      "altered bound first guard fails original relation",
+      "altered bound selector fails original relation"
+    ]
+  },
+  "replayBash": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute pinned Compact 0.36.1 path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime 0.21.0 package path}\"",
+    "shared_root=$(cd \"$(dirname \"$(git rev-parse --git-common-dir)\")\" && pwd)",
+    "lake_linked=0",
+    "if [ \"$shared_root\" != \"$PWD\" ] && [ -d \"$shared_root/.lake\" ] && [ ! -e .lake ] && [ ! -L .lake ]; then ln -s \"$shared_root/.lake\" .lake; lake_linked=1; fi",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2003-duplicate-raw-claims.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"; if [ \"$lake_linked\" = 1 ]; then rm .lake; fi' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/NativeCallClaims.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/NativeCallClaims.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "node tests/compact/duplicate-raw-call-claims.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/oracle.json\"",
+    "jq -e --slurpfile expected docs/development/duplicate-raw-call-claims-receipt.json '. == $expected[0].oracle' \"$scratch/oracle.json\"",
+    "export NOCTIUM_DUPLICATE_RAW_CLAIMS_DIR=\"$scratch/native\"",
+    "env PATH=\"$shared_root/build/toolchains/cargo/bin:$PATH\" CARGO_HOME=\"$shared_root/build/toolchains/cargo\" RUSTUP_HOME=\"$shared_root/build/toolchains/rustup\" CARGO_TARGET_DIR=\"$shared_root/runtime/target\" cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test duplicate_raw_call_claims -- --ignored",
+    "shasum -a 256 tests/NativeCallClaims.lean tests/compact/DuplicateRawCallClaims.compact tests/compact/duplicate-raw-call-claims.mjs runtime/tests/duplicate_raw_call_claims.rs \"$scratch/native/NativeCallClaims.duplicate.impact.json\" \"$scratch/native/NativeCallClaims.duplicate.zkir\" \"$scratch/native/noctium.json\""
+  ],
+  "scope": "Raw in-memory effects only. No checked call assembly, child execution, dispatch, signing, funds, or network run."
+}
