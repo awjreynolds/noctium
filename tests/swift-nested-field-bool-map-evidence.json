@@ -78,11 +78,17 @@
     "public FieldBoolMapPage decoder rejects JSON-number key 18446744073709551617"
   ],
   "checks": [
-    "node tests/compact/swift-nested-field-bool-map.mjs /Users/awjre/Work/nightlean/build/experiments/1647-immediate-merge/compact-bin/compactc /Users/awjre/Work/nightlean/build/experiments/1647-immediate-merge/compact-runtime/package > sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/compact.json",
-    "CARGO_HOME=/Users/awjre/Work/nightlean/build/toolchains/cargo RUSTUP_HOME=/Users/awjre/Work/nightlean/build/toolchains/rustup CARGO_TARGET_DIR=/Users/awjre/Work/nightlean/runtime/target PATH=/Users/awjre/Work/nightlean/build/toolchains/cargo/bin:$PATH NOCTIUM_SWIFT_NESTED_FIELD_BOOL_FIXTURE_DIR=1 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads -- --exact swift_nested_field_bool_map_fixture_matches_compact_and_native_abi",
-    "CARGO_HOME=/Users/awjre/Work/nightlean/build/toolchains/cargo RUSTUP_HOME=/Users/awjre/Work/nightlean/build/toolchains/rustup CARGO_TARGET_DIR=/Users/awjre/Work/nightlean/runtime/target PATH=/Users/awjre/Work/nightlean/build/toolchains/cargo/bin:$PATH cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads -- --exact nested_scalar_collection_pages_follow_typed_paths",
-    "CARGO_HOME=/Users/awjre/Work/nightlean/build/toolchains/cargo RUSTUP_HOME=/Users/awjre/Work/nightlean/build/toolchains/rustup CARGO_TARGET_DIR=/Users/awjre/Work/nightlean/runtime/target PATH=/Users/awjre/Work/nightlean/build/toolchains/cargo/bin:$PATH bash sdk/swift/package.sh build/experiments/1989-swift-package aarch64-apple-darwin",
+    "node tests/compact/swift-nested-field-bool-map.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/compact.json",
+    "NOCTIUM_SWIFT_NESTED_FIELD_BOOL_FIXTURE_DIR=1 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads -- --exact swift_nested_field_bool_map_fixture_matches_compact_and_native_abi",
+    "cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads -- --exact nested_scalar_collection_pages_follow_typed_paths",
+    "bash sdk/swift/package.sh build/experiments/1989-swift-package aarch64-apple-darwin",
     "CLANG_MODULE_CACHE_PATH=$PWD/build/experiments/1989-swift-cache/clang XDG_CACHE_HOME=$PWD/build/experiments/1989-swift-cache/xdg swift test --disable-sandbox --package-path build/experiments/1989-swift-package --scratch-path build/experiments/1989-swift-cache/build --filter NestedFieldBoolMapPageTests"
   ],
-  "base": "391b62b09da905e53e2f9adae3fc141640ffb1b5"
+  "base": "391b62b09da905e53e2f9adae3fc141640ffb1b5",
+  "replayWorkingDirectory": "issue worktree root; run replaySetup and checks in the same shell",
+  "replaySetup": [
+    "NOCTIUM_SHARED_ROOT=\"$(cd \"$(dirname \"$(git rev-parse --git-common-dir)\")\" && pwd)\"",
+    "export CARGO_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/cargo\" RUSTUP_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/rustup\" CARGO_TARGET_DIR=\"$NOCTIUM_SHARED_ROOT/runtime/target\" PATH=\"$NOCTIUM_SHARED_ROOT/build/toolchains/cargo/bin:$PATH\"",
+    "export COMPACTC_0361=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-bin/compactc\" COMPACT_RUNTIME_0210=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-runtime/package\""
+  ]
 }
