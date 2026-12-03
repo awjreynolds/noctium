@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "issue": 2055,
+  "baseRevision": "ff991f3938c5b87e7d7b7fb2e0a7d5647b0a655d",
+  "scope": "Source-emitted checked append state through packaged macOS ARM64 Swift LedgerSnapshot.collectionPage",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "6c756ee3b5e51ac414d3c0482817a45dcfa0537d63ba785f6e0957a444ec3c33",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "swift": "Apple Swift 6.4.2",
+    "xcode": "27.2",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1",
+    "target": "aarch64-apple-darwin"
+  },
+  "sha256": {
+    "tests/ForeignMerkleLeaves.lean": "0bbd02b1da0458122fbe254530993e53c41e08a8648fcb9a6cac26753d42d09f",
+    "tests/compact/CurveMerkle.compact": "6f347c76502df7fec2fdf0ac3629508603c588b983e94ae67e2589bc649e5664",
+    "tests/compact/curve-merkle.mjs": "502746db856d47b4ecb369c2f98b76d59a1b57738643bfad2ca83dda0ad27ea3",
+    "runtime/tests/foreign_merkle_leaves.rs": "9a5abdee9fe032d86cc94a1ab027a9919783372a722cbd5c4727d53f31f7b7a8",
+    "sdk/swift/Tests/NoctiumTests/ForeignPointMerklePathTests.swift": "787ad8d3d3ad496d780744e20a6e3e85515c14acc7cea2d9c2be73deeee5c37f",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath/plan.impact.json": "201a5ebd7b61427d0b8b88179135146195be2cda89f9f142fc1d5b80f52a5084",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath/append.state": "fcf23529bf18e87872137e8b3370801aadafac3d2691d033aa4b4eefe7be1873",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath/compact.json": "0a86d7267fbd23a16573d8118e62c8561ad980c73872c3b14a938321979d4468",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "freshCompactSha256": "0a86d7267fbd23a16573d8118e62c8561ad980c73872c3b14a938321979d4468",
+  "packagedMacosArm64LibrarySha256": "59a268616e3de1754a26dc25b3fcd6c72ff0a4eea977ddf1109ea72b775de83c",
+  "fixtureGeneration": "The existing focused Rust check ran the source-emitted append with a checked ZKIR relation, compared all nine foreign Merkle roots to the retained Compact vectors, then wrote exact Impact bytes and a tagged ContractState only when NOCTIUM_FOREIGN_MERKLE_SWIFT_EXPORT_DIR was set.",
+  "pathEvidence": {
+    "storage": "k1PointTree",
+    "leaf": {
+      "type": "Secp256k1Point",
+      "compressedHex": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "length": 33
+    },
+    "queryIndex": "0",
+    "search": "same generator leaf",
+    "compactRoot": "17865294659918532450170579375912081156927611529862550924677711585931925144957",
+    "snapshotRoot": "17865294659918532450170579375912081156927611529862550924677711585931925144957",
+    "candidateRoot": "17865294659918532450170579375912081156927611529862550924677711585931925144957",
+    "stepsLeafToRoot": [
+      {
+        "sibling": "0",
+        "goesLeft": true
+      },
+      {
+        "sibling": "0",
+        "goesLeft": true
+      }
+    ],
+    "identitySearch": {
+      "leaf": "000000000000000000000000000000000000000000000000000000000000000000",
+      "candidateRoot": null,
+      "steps": null
+    },
+    "rejections": [
+      {
+        "case": "truncated 32-byte Secp256k1Point",
+        "nativeStatus": 1
+      },
+      {
+        "case": "wrong trusted state SHA256",
+        "nativeStatus": 1
+      }
+    ],
+    "repeatSuccessfulRead": true
+  },
+  "checks": {
+    "compact": "Fresh generator and identity vectors matched the first 21 vectors in the retained 23-vector oracle; fresh SHA256 matched the issue",
+    "lean": "52 jobs passed; source checked; one native entrypoint relation emitted",
+    "rust": "1 passed, 0 failed, including source-emitted append and all nine roots",
+    "swift": "Packaged ARM64 XCTest: 1 passed, 0 failed",
+    "fixtureParity": "Fresh Impact byte-identical to packaged Impact; fresh tagged state and Compact output copied into package resources"
+  },
+  "replayEnvironment": "Run from this checkout on macOS ARM64. Set MAIN_CHECKOUT to the shared checkout; the commands reuse shared Lake and Cargo caches and keep temporary products under build/experiments.",
+  "replayBash": [
+    "set -euo pipefail",
+    "MAIN_CHECKOUT=/Users/awjre/Work/nightlean",
+    "scratch=$(mktemp -d \"$MAIN_CHECKOUT/build/experiments/2055-replay.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "COMPACTC_0361=\"$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc\"",
+    "COMPACT_RUNTIME_0210=\"$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package\"",
+    "export CARGO_HOME=\"$MAIN_CHECKOUT/build/toolchains/cargo\" RUSTUP_HOME=\"$MAIN_CHECKOUT/build/toolchains/rustup\"",
+    "export PATH=\"$CARGO_HOME/bin:$PATH\" CARGO_TARGET_DIR=\"$MAIN_CHECKOUT/runtime/target\"",
+    "export LAKE_CACHE_DIR=\"$MAIN_CHECKOUT/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
+    "test \"$(uname -s):$(uname -m)\" = Darwin:arm64",
+    "mkdir -p \"$scratch/compact\" \"$scratch/native\" \"$scratch/export\"",
+    "\"$COMPACTC_0361\" --skip-zk tests/compact/CurveMerkle.compact \"$scratch/compact\"",
+    "cp tests/compact/curve-merkle.mjs \"$scratch/curve-merkle.mjs\"",
+    "mkdir -p \"$scratch/node_modules/@midnight-ntwrk\"",
+    "ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/node_modules/@midnight-ntwrk/compact-runtime\"",
+    "node \"$scratch/curve-merkle.mjs\" > \"$scratch/compact.json\"",
+    "test \"$(shasum -a 256 \"$scratch/compact.json\" | cut -d \" \" -f 1)\" = 0a86d7267fbd23a16573d8118e62c8561ad980c73872c3b14a938321979d4468",
+    "jq -S . \"$scratch/compact.json\" > \"$scratch/fresh.sorted.json\"",
+    "jq -S \".[0:21]\" runtime/tests/fixtures/merkle-curve-leaves/compact-0.36.1.json > \"$scratch/retained.sorted.json\"",
+    "cmp \"$scratch/fresh.sorted.json\" \"$scratch/retained.sorted.json\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/ForeignMerkleLeaves.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/ForeignMerkleLeaves.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "NOCTIUM_FOREIGN_MERKLE_DIR=\"$scratch/native\" NOCTIUM_FOREIGN_MERKLE_SWIFT_EXPORT_DIR=\"$scratch/export\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test foreign_merkle_leaves foreign_curve_merkle_appends_match_compact_nonzero_leaf_vectors -- --ignored --exact",
+    "cmp \"$scratch/native/ForeignMerkleLeaves.append.impact.json\" \"$scratch/export/plan.impact.json\"",
+    "fixtures=sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath",
+    "cmp \"$scratch/export/plan.impact.json\" \"$fixtures/plan.impact.json\"",
+    "cmp \"$scratch/export/append.state\" \"$fixtures/append.state\"",
+    "cmp \"$scratch/compact.json\" \"$fixtures/compact.json\"",
+    "export CLANG_MODULE_CACHE_PATH=\"$scratch/clang-cache\" SWIFTPM_MODULECACHE_OVERRIDE=\"$scratch/swift-module-cache\" XDG_CACHE_HOME=\"$scratch/xdg-cache\"",
+    "bash sdk/swift/package.sh \"$scratch/package\" aarch64-apple-darwin",
+    "test \"$(lipo -archs \"$scratch/package/CNoctium.xcframework/macos-arm64/libnoctium_runtime.a\")\" = arm64",
+    "swift test --disable-sandbox --package-path \"$scratch/package\" --scratch-path \"$scratch/swift-build\" --cache-path \"$scratch/swift-cache\" --manifest-cache local --filter ForeignPointMerklePathTests"
+  ]
+}
