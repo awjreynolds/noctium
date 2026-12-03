@@ -51,15 +51,32 @@ try {
   for (const [isLeft, leftValue, rightValue, expected] of [
     [true, 37n, 513n, { is_left: true, left: 37n, right: 0n }],
     [false, 37n, 513n, { is_left: false, left: 0n, right: 513n }],
+    [true, 255n, 65535n, { is_left: true, left: 255n, right: 0n }],
+    [false, 255n, 65535n, { is_left: false, left: 0n, right: 65535n }],
   ]) {
     const result = await invoke(isLeft, leftValue, rightValue);
     assert.deepEqual(Object.keys(result), ['is_left', 'left', 'right']);
     assert.deepEqual(result, expected);
   }
 
+  await assert.rejects(invoke(true, 255n, 65536n), (error) => {
+    assert.match(error.message, /canonicalize argument 3/);
+    assert.match(error.message, /Uint<0\.\.65536>/);
+    return true;
+  });
+  await assert.rejects(invoke(false, 256n, 65535n), (error) => {
+    assert.match(error.message, /canonicalize argument 2/);
+    assert.match(error.message, /Uint<0\.\.256>/);
+    return true;
+  });
+
   console.log(JSON.stringify({
     left: { is_left: true, left: '37', right: '0' },
     right: { is_left: false, left: '0', right: '513' },
+    boundaryLeft: { is_left: true, left: '255', right: '0' },
+    boundaryRight: { is_left: false, left: '0', right: '65535' },
+    rejectedInactiveRight: 'canonicalize argument 3: Uint<0..65536>',
+    rejectedInactiveLeft: 'canonicalize argument 2: Uint<0..256>',
   }));
 } finally {
   rmSync(scratch, { recursive: true, force: true });

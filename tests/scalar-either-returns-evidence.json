@@ -1,0 +1,40 @@
+{
+  "issue": 2056,
+  "baseRevision": "7ddcbd038f9a6deeee9c91a9f61d1005fa14d706",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/compact/ScalarEitherReturns.compact": "ded7076cb6e58f6293cc0d6077533392dbfac533ee739ac76990e227231c1db1",
+    "tests/NativeScalarEitherReturns.lean": "2bce7bea93071e477cd39fb1683734212b86f427752dc5ad75725999d4a07828",
+    "tests/compact/scalar-either-returns.mjs": "aea13b6def53cbe783d0b3ad79235b14de82b0dbc9e48eb54a1837bb78cba056",
+    "runtime/tests/scalar_either_returns.rs": "a774683875d011aa919e84be3f47f284703a1969468f9f4ac2340aa8239c3365"
+  },
+  "selectedArtifactSha256": {
+    "NativeScalarEitherReturns.canonicalize.impact.json": "bcb50c990c8780fe0316b6c78e076dc025152e0ddfaff7008e75390b4f4492c1",
+    "NativeScalarEitherReturns.canonicalize.zkir": "e97fee890334e79d07516c1e297d1106783c6fed9a5f470d56a3de175eec5a3f"
+  },
+  "accepted": [
+    {"isLeft": true, "inputs": ["37", "513"], "result": {"is_left": true, "left": "37", "right": "0"}},
+    {"isLeft": false, "inputs": ["37", "513"], "result": {"is_left": false, "left": "0", "right": "513"}},
+    {"isLeft": true, "inputs": ["255", "65535"], "result": {"is_left": true, "left": "255", "right": "0"}},
+    {"isLeft": false, "inputs": ["255", "65535"], "result": {"is_left": false, "left": "0", "right": "65535"}}
+  ],
+  "rejected": [
+    {"isLeft": true, "inputs": ["255", "65536"], "compact": "canonicalize argument 3, expected Uint<0..65536>", "native": "invalid input 'rightValue': unsigned value outside declared type"},
+    {"isLeft": false, "inputs": ["256", "65535"], "compact": "canonicalize argument 2, expected Uint<0..256>", "native": "invalid input 'leftValue': unsigned value outside declared type"}
+  ],
+  "nativeResult": "four accepted typed receipts passed prepare/check against one fresh selected relation; both inactive inputs rejected during prepare",
+  "replayFromWorktreeRoot": [
+    "node tests/compact/scalar-either-returns.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "lake env lean tests/NativeScalarEitherReturns.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/NativeScalarEitherReturns.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/2056-native-scalar-either",
+    "NOCTIUM_SCALAR_EITHER_RETURNS_DIR=$PWD/build/experiments/2056-native-scalar-either cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test scalar_either_returns -- --ignored"
+  ]
+}
