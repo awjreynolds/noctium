@@ -7957,52 +7957,14 @@ open scoped Noctium
   | `(noctium_control $name:ident from $source:ident entry $exportName:str) =>
     let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
     let program ← evalConstCheck Helpers.Program ``Helpers.Program sourceName
+    match Control.compile program exportName.getString with
+    | .error diagnostic => throwErrorAt stx diagnostic.message
+    | .ok _ => pure ()
     let sourceTerm := mkIdent sourceName
-    let authored? := (witnessRegistry.getState (← getEnv)).find? fun info =>
-      info.sourceName == sourceName && info.exportName == exportName.getString
-    let diagnostics ← match authored?.bind (·.observationArtifact?) with
-      | none => pure []
-      | some artifact => do
-        let json ← match Json.parse artifact with
-          | .ok value => pure value
-          | .error _ => throwErrorAt stx "invalid source observation artifact"
-        let rows := ((json.getObjVal? "assertionDiagnostics").bind Json.getArr?).toOption.getD #[]
-        rows.toList.mapM fun row => do
-          let .ok message := row.getObjValAs? String "message"
-            | throwErrorAt stx "invalid authored assertion diagnostic message"
-          let .ok span := row.getObjVal? "span"
-            | throwErrorAt stx "invalid authored assertion diagnostic span"
-          let .ok file := span.getObjValAs? String "file"
-            | throwErrorAt stx "invalid authored assertion diagnostic file"
-          let .ok line := span.getObjValAs? Nat "line"
-            | throwErrorAt stx "invalid authored assertion diagnostic line"
-          let .ok column := span.getObjValAs? Nat "column"
-            | throwErrorAt stx "invalid authored assertion diagnostic column"
-          pure (({file, line, column} : SourceSpan), message)
-    if diagnostics.isEmpty then
-      match Control.compile program exportName.getString with
-      | .error diagnostic => throwErrorAt stx diagnostic.message
-      | .ok _ => pure ()
-      elabCommand (← `(def $name : Lean.Json :=
-        match Noctium.Control.compile $sourceTerm $exportName with
-        | .ok value => value
-        | .error _ => Lean.Json.null))
-    else
-      match Control.compileTypedWithLimits {} program exportName.getString 1048576 diagnostics with
-        | .ok _ => pure ()
-        | .error diagnostic => throwErrorAt stx diagnostic.message
-      let mut diagnosticsTerm ← `(List.nil)
-      for (span, message) in diagnostics.reverse do
-        let sourceSpan ← sourceSpanValueTerm span
-        let messageTerm := stringTerm message
-        let item ← `(($sourceSpan, $messageTerm))
-        diagnosticsTerm ← `($item :: $diagnosticsTerm)
-      elabCommand (← `(def $name : Lean.Json :=
-        match Noctium.Control.compileTypedWithLimits ({} : Noctium.Helpers.Limits)
-            $sourceTerm $exportName 1048576
-            $diagnosticsTerm with
-        | .ok value => value
-        | .error _ => Lean.Json.null))
+    elabCommand (← `(def $name : Lean.Json :=
+      match Noctium.Control.compile $sourceTerm $exportName with
+      | .ok value => value
+      | .error _ => Lean.Json.null))
     let fullName := (← getCurrNamespace) ++ name.getId
     modifyEnv fun env => controlRegistry.addEntry env fullName
   | _ => throwUnsupportedSyntax

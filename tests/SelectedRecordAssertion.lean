@@ -61,9 +61,6 @@ end
 #guard compare.inputs.length == 5
 #guard compare.outputs.map (·.name) == ["value"]
 
-noctium_control compareHost from compare.__program
-  entry "noctium.witness-circuit.SelectedRecordAssertion.compare.v1"
-
 end SelectedRecordAssertion
 
 noctium_contract SelectedRecordAssertion where

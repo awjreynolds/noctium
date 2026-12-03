@@ -421,9 +421,10 @@ with the exact authored messages `left record denied` and `right record denied`,
 with no request or result. The test reads its pinned control fixture as a package
 resource and never prepares a proof.
 
-Compile `tests/SelectedRecordAssertion.lean` with `--emit control`, then package
-`aarch64-apple-darwin` with `sdk/swift/package.sh` and run
-`swift test --package-path <package> --filter SelectedRecordAssertionTests`.
+The receipt emits observations from `tests/SelectedRecordAssertion.lean` and
+passes its authored diagnostics to `Control.compileTypedWithLimits`. It checks
+the resulting host plan against the packaged fixture and runs the focused Swift
+test on `aarch64-apple-darwin`.
 [Source](../../tests/SelectedRecordAssertion.lean) ·
 [Packaged test](../../sdk/swift/Tests/NoctiumTests/SelectedRecordAssertionTests.swift) ·
 [Portable receipt](swift-selected-record-assertion-receipt.json)
