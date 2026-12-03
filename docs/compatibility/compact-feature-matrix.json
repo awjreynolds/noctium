@@ -1091,16 +1091,22 @@
         "tests/compact/NominalUint.compact",
         "tests/compact/nominal-uint.mjs",
         "runtime/tests/nominal_uint_default_return.rs",
-        "docs/development/nominal-uint-default-return-receipt.json"
+        "docs/development/nominal-uint-default-return-receipt.json",
+        "tests/ZeroWidthRecordDefault.lean",
+        "tests/compact/ZeroWidthRecordDefault.compact",
+        "tests/compact/zero-width-record-default.mjs",
+        "runtime/tests/zero_width_record_default.rs",
+        "docs/development/zero-width-record-default-receipt.json"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
         "checkedOn": "2026-12-03",
-        "scope": "Native, Bool and UInt scalar defaults are implemented. Explicit OpaqueBytes and OpaqueString defaults return the canonical typed empties. Explicit fixed Bytes defaults use the checked width and emit zero-filled values. Compact 0.36.1 and the native checker agree on the opaque defaults and all-zero Bytes0, Bytes4 and Bytes32 returns. Each native relation rejects a changed return commitment. Readable witness circuits support default(Payload codec) over the selected checked layout. The pinned Compact and native fixtures agree on a mixed record, a two-record vector, an absent Maybe with a zeroed record payload, and a scalar Either with defaulted fields. Other codec layouts and generic sum source forms need qualification. The pinned Compact and native checks agree on one tuple containing a Bool/Vector<2, UInt8> record and a trailing UInt8, for all-zero defaults and an enabled [0,255] replacement. The host rejects short tuple and vector inputs; changing one flattened native return fails relation checking. Ordinary noctium_circuit syntax admits scalar tuples but requires a readable Payload codec for this nested record grouping. Nominal UInt defaults now retain their source alias through low-level circuit checking; the Amount return yields typed zero, a Count return mismatch rejects before artifacts, and the original native relation rejects typed one.",
+        "scope": "Native, Bool and UInt scalar defaults are implemented. Explicit OpaqueBytes and OpaqueString defaults return the canonical typed empties. Explicit fixed Bytes defaults use the checked width and emit zero-filled values. Compact 0.36.1 and the native checker agree on the opaque defaults and all-zero Bytes0, Bytes4 and Bytes32 returns. Each native relation rejects a changed return commitment. Readable witness circuits support default(Payload codec) over the selected checked layout. The pinned Compact and native fixtures agree on a mixed record, a two-record vector, an absent Maybe with a zeroed record payload, and a scalar Either with defaulted fields. Other codec layouts and generic sum source forms need qualification. The pinned Compact and native checks agree on one tuple containing a Bool/Vector<2, UInt8> record and a trailing UInt8, for all-zero defaults and an enabled [0,255] replacement. The host rejects short tuple and vector inputs; changing one flattened native return fails relation checking. Ordinary noctium_circuit syntax admits scalar tuples but requires a readable Payload codec for this nested record grouping. Nominal UInt defaults now retain their source alias through low-level circuit checking; the Amount return yields typed zero, a Count return mismatch rejects before artifacts, and the original native relation rejects typed one. The pinned Compact and native fixture preserves the nominal Packet and Inner layouts with Bytes0 and Vector<0, UInt8> members in declaration order. The default retains those empty values with UInt8 zero and false, using two physical leaves for the packet. Each changed scalar compares unequal, both hosts reject nonempty values in the zero-width fields, and the original native relation rejects the altered default count.",
         "evidence": [
           "tests/BoundedScalars.lean",
           "tests/scalars/constraint-cases.json",
-          "docs/development/nominal-uint-default-return-receipt.json"
+          "docs/development/nominal-uint-default-return-receipt.json",
+          "docs/development/zero-width-record-default-receipt.json"
         ],
         "fullEquivalence": "unverified"
       }
