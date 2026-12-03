@@ -35,7 +35,7 @@
     "missingOwner08": "Compact and native reject with original tagged state unchanged",
     "changedBoundPublicOutput": "native checker rejects epochValue 2"
   },
-  "replaySetup": "Run from the checkout root on macOS ARM64 with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and Rustup Cargo shims on PATH. Replay uses the shared Lake artifact and Cargo target caches and removes its owned scratch directory.",
+  "replaySetup": "Run from the checkout root on macOS ARM64 with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and Rustup Cargo shims on PATH. Replay inherits LAKE_CACHE_DIR, LAKE_ARTIFACT_CACHE, LAKE_RESTORE_ARTIFACTS, and CARGO_TARGET_DIR when set by the caller. Replay removes its owned scratch directory.",
   "replayRun": "bash -e -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash -e' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' tests/counter-reset-increment-evidence.json",
   "replayCommands": [
     "set -euo pipefail",
@@ -44,9 +44,6 @@
     ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
     "case \"$COMPACTC_0361\" in /*) ;; *) echo 'COMPACTC_0361 must be absolute' >&2; exit 1 ;; esac",
     "case \"$COMPACT_RUNTIME_0210\" in /*) ;; *) echo 'COMPACT_RUNTIME_0210 must be absolute' >&2; exit 1 ;; esac",
-    "shared_root=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
-    "export LAKE_CACHE_DIR=\"$shared_root/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
-    "export CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$shared_root/runtime/target}\"",
     "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
     "test \"$(shasum -a 256 \"$COMPACTC_0361\" | cut -d ' ' -f 1)\" = '15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537'",
     "test \"$(shasum -a 256 \"$COMPACT_RUNTIME_0210/package.json\" | cut -d ' ' -f 1)\" = 'f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c'",
