@@ -11,7 +11,7 @@
   "sha256": {
     "leanSource": "f05bcfa7868688031a07799dcaf3c8b0c55f66f9754804c8610bfcb76fff94d8",
     "compactSource": "3ebceac255294dbb7a3e824017d62c7b4710413fb74cdbe22305dee35ac4aaa4",
-    "compactComparator": "cbf34b52a58fe2a129df59bea1032a6eeb144b1bbf0ba2b62a338a7687e6a0c1",
+    "compactComparator": "01d826ad8b8a5ea922c10027beac4c17d9d3fcc4cf65d66279aeb3df253ecf17",
     "nativeTest": "c9b94c9a5d302d2dd309f3a08847a0764d6cadb45fd647cc7f76f5b1a101d997",
     "nativePlan": "d5391bdfc2da2ff96a5901aaa4909cd0ddf3693553688db233cb99e97c559f6a",
     "nativeRelation": "3af2d842b518cd08d5cc89d2f3d9bd601a17547f923f4be0b56a28a062e56d14",
@@ -38,6 +38,7 @@
     ],
     "badSelector": "typed rejection"
   },
+  "compactState": "Serialized initialized and current contract state match in all four guard cases. No other contract states appear.",
   "native": {
     "relations": 2,
     "focusedTest": "1 passed, 0 failed",
@@ -52,7 +53,6 @@
     "set -euo pipefail",
     ": \"${COMPACTC_0361:?set absolute pinned Compact 0.36.1 path}\"",
     ": \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime 0.21.0 package path}\"",
-    "shared_root=$(dirname \"$(git rev-parse --git-common-dir)\")",
     "mkdir -p build/experiments",
     "scratch=$(mktemp -d \"$PWD/build/experiments/2003-duplicate-raw-claims.XXXXXX\")",
     "trap 'rm -rf -- \"$scratch\"' EXIT",
@@ -62,7 +62,7 @@
     "node tests/compact/duplicate-raw-call-claims.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/oracle.json\"",
     "jq -e --slurpfile expected docs/development/duplicate-raw-call-claims-receipt.json '. == $expected[0].oracle' \"$scratch/oracle.json\"",
     "export NOCTIUM_DUPLICATE_RAW_CLAIMS_DIR=\"$scratch/native\"",
-    "env PATH=\"$shared_root/build/toolchains/cargo/bin:$PATH\" CARGO_HOME=\"$shared_root/build/toolchains/cargo\" RUSTUP_HOME=\"$shared_root/build/toolchains/rustup\" CARGO_TARGET_DIR=\"$shared_root/runtime/target\" cargo +1.100.0 test --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test duplicate_raw_call_claims -- --ignored",
+    "cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test duplicate_raw_call_claims -- --ignored",
     "shasum -a 256 tests/NativeCallClaims.lean tests/compact/DuplicateRawCallClaims.compact tests/compact/duplicate-raw-call-claims.mjs runtime/tests/duplicate_raw_call_claims.rs \"$scratch/native/NativeCallClaims.duplicate.impact.json\" \"$scratch/native/NativeCallClaims.duplicate.zkir\" \"$scratch/native/noctium.json\""
   ],
   "scope": "Raw in-memory effects only. No checked call assembly, child execution, dispatch, signing, funds, or network run."

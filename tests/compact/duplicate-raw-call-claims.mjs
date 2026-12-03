@@ -36,6 +36,12 @@ try {
   const selectorValue = Uint8Array.from(Buffer.from(selector, 'hex'));
   const contract = new module.Contract({});
   const initial = await contract.initialState(runtime.createConstructorContext(null, wallet));
+  const stateBytes = (data) => {
+    const snapshot = new runtime.ContractState();
+    snapshot.data = data;
+    return snapshot.serialize();
+  };
+  const initialStateBytes = stateBytes(initial.currentContractState.data);
   const contextFor = () => runtime.createCircuitContext({
     circuitId: 'duplicate', contractAddress: callerAddress,
     coinPublicKeyOrZswapState: wallet,
@@ -48,7 +54,8 @@ try {
   ]) {
     const { context } = await contract.circuits.duplicate(contextFor(),
       targetValue, selectorValue, firstEnabled, secondEnabled);
-    const claims = [...context.callContext.currentQueryContext.effects.claimedContractCalls]
+    const queryContext = context.callContext.currentQueryContext;
+    const claims = [...queryContext.effects.claimedContractCalls]
       .sort((left, right) => Number(left[0] - right[0]));
     const expectedCount = Number(firstEnabled) + Number(secondEnabled);
     assert.equal(claims.length, expectedCount);
@@ -59,6 +66,7 @@ try {
       assert.equal(claim[2], selector);
       assert.deepEqual([...claim[3]], [68]);
     }
+    assert.deepEqual(stateBytes(queryContext.state), initialStateBytes);
     assert.deepEqual(Object.keys(context.contractStates), []);
     cases.push({
       firstEnabled, secondEnabled,
