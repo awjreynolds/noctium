@@ -19,7 +19,8 @@
   },
   "selectedNativeSha256": {
     "CompositeMaybeInput.echo.impact.json": "fc66b69a9edea471d64dbbba12cc37d2cb570f135e0aac418d712ac8f22ddaaf",
-    "CompositeMaybeInput.echo.zkir": "7880e4c84511108155138bf56cca3e0ad350c860692207db5eb7465d395cde20"
+    "CompositeMaybeInput.echo.zkir": "7880e4c84511108155138bf56cca3e0ad350c860692207db5eb7465d395cde20",
+    "CompositeMaybeInput.echo.witness.control.json": "da26e654d9ceba4ca672a4f6e5b6d8aacd938d9a17573072b848c9e2b217249a"
   },
   "observed": {
     "inputRecord": {"count": "255", "enabled": true, "memo": [0, 1, 2, 255]},
@@ -33,14 +34,40 @@
     "nativeRelation": "prepare and check accepted corrected retry from seen=true",
     "focusedRustResult": "1 passed, 0 failed"
   },
+  "environment": "Run from the checkout root with the pinned tools, Node, Python 3 and jq. Set COMPACTC_0361 to the absolute compiler path and COMPACT_RUNTIME_0210 to the absolute installed runtime package path. Use a Rustup Cargo shim with Rust 1.100.0. The replay inherits caller cache settings.",
+  "replayCommand": "jq -er '.replay[]' docs/development/composite-maybe-absent-scalar-receipt.json | bash",
   "replay": [
-    "From this worktree root set REPO_ROOT to the main checkout, COMPACTC_0361 to the pinned Compact compiler, COMPACT_RUNTIME_0210 to the pinned runtime package, and PATH to include the Rust 1.100.0 toolchain. Set CARGO_HOME=$REPO_ROOT/build/toolchains/cargo, CARGO_TARGET_DIR=$REPO_ROOT/runtime/target, and LAKE_CACHE_DIR=$REPO_ROOT/.lake/artifact-cache with LAKE_ARTIFACT_CACHE=true and LAKE_RESTORE_ARTIFACTS=true.",
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set the absolute path to Compact 0.36.1}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set the absolute path to installed Compact Runtime 0.21.0}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "\"$COMPACTC_0361\" --version | grep -F \"0.36.1 (7fa3a117c \"",
+    "node -p 'require(process.argv[1] + \"/package.json\").version' \"$COMPACT_RUNTIME_0210\" | grep -Fx '0.21.0'",
+    "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
+    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2039-absent-maybe.XXXXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
     "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/CompositeMaybeInput.lean",
-    "mkdir -p build/experiments; scratch=$(mktemp -d \"$PWD/build/experiments/2039-absent-maybe.XXXXXXXX\"); trap 'rm -rf -- \"$scratch\"' EXIT",
     "lake env lean --run NoctiumMain.lean compile tests/CompositeMaybeInput.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
-    "\"$COMPACTC_0361\" --skip-zk tests/compact/CompositeMaybeInput.compact \"$scratch/compact\"; mkdir -p \"$scratch/compact/node_modules/@midnight-ntwrk\"; ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
+    "\"$COMPACTC_0361\" --skip-zk tests/compact/CompositeMaybeInput.compact \"$scratch/compact\"",
+    "mkdir -p \"$scratch/compact/node_modules/@midnight-ntwrk\"",
+    "ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
     "NOCTIUM_COMPACT_RUNTIME_DIR=\"$COMPACT_RUNTIME_0210\" node tests/compact/composite-maybe-input.mjs \"$scratch/compact\"",
-    "NOCTIUM_COMPOSITE_MAYBE_INPUT_DIR=\"$scratch/native\" cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test composite_maybe_input -- --ignored --exact readable_composite_maybe_input_preserves_tag_payload_and_state"
+    "python3 - docs/development/composite-maybe-absent-scalar-receipt.json \"$scratch/native\" <<'PYTHON'",
+    "import hashlib, json, sys",
+    "from pathlib import Path",
+    "",
+    "receipt = json.loads(Path(sys.argv[1]).read_text())",
+    "generated = Path(sys.argv[2])",
+    "for root, pins in [(Path('.'), receipt['sourceSha256']), (generated, receipt['selectedNativeSha256'])]:",
+    "    for name, expected in pins.items():",
+    "        path = root / name",
+    "        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:",
+    "            sys.exit(f'SHA-256 mismatch: {path}')",
+    "        print(f'{name}: OK')",
+    "PYTHON",
+    "NOCTIUM_COMPOSITE_MAYBE_INPUT_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test composite_maybe_input -- --ignored --exact readable_composite_maybe_input_preserves_tag_payload_and_state"
   ]
 }
