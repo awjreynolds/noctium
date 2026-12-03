@@ -64,6 +64,16 @@ try {
   assert.deepEqual(sibling, [
     { key: '4', value: true }, { key: '8', value: false },
   ]);
+  const selectedMap = ledger(state).nestedFlags.lookup(owner(7));
+  assert.equal(selectedMap.member(18446744073709551617n), true);
+  assert.equal(selectedMap.lookup(18446744073709551617n), true);
+  assert.equal(selectedMap.member(18446744073709551618n), true);
+  assert.equal(selectedMap.lookup(18446744073709551618n), false);
+  assert.equal(selectedMap.member(18446744073709551619n), false);
+  assert.throws(() => selectedMap.lookup(18446744073709551619n));
+  const siblingMap = ledger(state).nestedFlags.lookup(owner(9));
+  assert.equal(siblingMap.member(8n), true);
+  assert.equal(siblingMap.lookup(8n), false);
   assert.equal(ledger(state).nestedFlags.member(owner(8)), false);
   console.log(JSON.stringify({ fixture: 'Swift nested Field Bool Map pages',
     compact: compiler, runtime: runtime.versionString, selected, sibling }, null, 2));

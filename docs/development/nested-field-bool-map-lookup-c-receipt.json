@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "issue": 2109,
+  "baseRevision": "55b0f86e332a868de6bf776e5d2778d6b9324f40",
+  "scope": "Public C snapshot lookup for nested Map<Field, Bool> under a Bytes32 owner",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "rust": "1.100.0"
+  },
+  "sha256": {
+    "compactSource": "f3854779d48e0cd2e3f9289937ff7264e590ea06fbaaa4507abb722afd105a40",
+    "compactRunner": "688c2c0d9bfb9f16e1f8d359c0e7588ecab4d3043c5560333ab29bcaf48abd34",
+    "fixtureGenerator": "ecc6fcd9a6be731cbae4f2d1dfbd5ea39941344aa8014060f3e6e2a596bb1365",
+    "nativeTest": "8d85089d8234148393e24931bf5e5cee4494e9da9d1bf13d45eba38c1df70630",
+    "compactOracle": "d79ac9c22f3dfb19e0c56f5abda3cb9e8e04d126c03d0e00277751a6b94a8704",
+    "plan": "07d6f9592f362e4d82a541058af545a5567d014960f82360d7972ba99bf6c5f4",
+    "populatedSnapshot": "683597d7aeedc136f832f83652a1295aa125d365c416eb996caeabfe88d12569"
+  },
+  "observed": {
+    "owner07": {
+      "18446744073709551617": {"found": true, "value": true},
+      "18446744073709551618": {"found": true, "value": false},
+      "18446744073709551619": {"found": false, "value": null}
+    },
+    "owner09Key8": {"found": true, "value": false},
+    "rejected": ["missing owner 08", "JSON number instead of decimal Field string", "stale trusted state digest"],
+    "rejectedStatus": "INVALID_ARGUMENT with seeded UINT64_MAX result token cleared to zero",
+    "successfulResultTokensFreed": true,
+    "taggedInputUnchanged": true,
+    "compactOracleByteEqual": true
+  },
+  "replaySetup": "Run from the checkout root with absolute COMPACTC_0361 and COMPACT_RUNTIME_0210 paths, the pinned Rustup Cargo shim on PATH, and shared Cargo cache settings. The replay removes its owned comparator output.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replay | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replay[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/nested-field-bool-map-lookup-c-receipt.json",
+  "replay": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    "case \"$COMPACTC_0361\" in /*) ;; *) echo 'COMPACTC_0361 must be absolute' >&2; exit 1 ;; esac",
+    "case \"$COMPACT_RUNTIME_0210\" in /*) ;; *) echo 'COMPACT_RUNTIME_0210 must be absolute' >&2; exit 1 ;; esac",
+    "receipt=docs/development/nested-field-bool-map-lookup-c-receipt.json",
+    "check_pin() { local digest; digest=$(jq -er --arg key \"$1\" '.sha256[$key]' \"$receipt\"); printf '%s  %s\\n' \"$digest\" \"$2\" | shasum -a 256 -c; }",
+    "check_pin compactSource tests/compact/NativeCollectionPages.compact",
+    "check_pin compactRunner tests/compact/swift-nested-field-bool-map.mjs",
+    "check_pin fixtureGenerator runtime/tests/collection_reads.rs",
+    "check_pin nativeTest runtime/tests/nested_field_bool_map_lookup_abi.rs",
+    "check_pin compactOracle sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/compact.json",
+    "check_pin plan sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/plan.impact.json",
+    "check_pin populatedSnapshot sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/populated.state",
+    "test \"$(shasum -a 256 \"$COMPACTC_0361\" | cut -d ' ' -f 1)\" = '15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537'",
+    "test \"$(shasum -a 256 \"$COMPACT_RUNTIME_0210/package.json\" | cut -d ' ' -f 1)\" = 'f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c'",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er '.toolchains.compactCompiler' \"$receipt\")\"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2109-field-bool-c-lookup.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/swift-nested-field-bool-map.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "cmp sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/compact.json \"$scratch/compact.json\"",
+    "cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test nested_field_bool_map_lookup_abi -- --exact adjacent_field_keys_preserve_false_and_absence_in_c_lookup",
+    "rustfmt +1.100.0 --edition 2024 --check runtime/tests/nested_field_bool_map_lookup_abi.rs",
+    "git diff --check"
+  ],
+  "checks": {
+    "compactComparator": "byte-for-byte oracle match",
+    "focusedRust": "1 passed, 0 failed"
+  }
+}
