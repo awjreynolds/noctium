@@ -86,7 +86,7 @@
     "focusedRustTests": "1 passed",
     "capabilityRegister": "validated"
   },
-  "replaySetup": "Run from the checkout root on macOS ARM64. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths. Put the Rustup Cargo shims on PATH and set CARGO_HOME and RUSTUP_HOME to the pinned local Rust toolchain. Optional Lake cache settings are inherited. The replay uses the shared Cargo target and removes owned scratch.",
+  "replaySetup": "Run from the checkout root on macOS ARM64 with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and the Rustup Cargo shims on PATH. Optional Lake, Cargo and Rustup cache settings are inherited. The replay removes its owned scratch directory.",
   "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/counter-uint64-lessthan-receipt.json",
   "replayCommands": [
     "set -euo pipefail",
@@ -102,7 +102,7 @@
     "lake env lean --version | grep -F \"Lean (version $(jq -er .toolchain.lean \"$receipt\"),\" >/dev/null",
     "test \"$(rustc +1.100.0 --version)\" = \"rustc $(jq -er .toolchain.rust \"$receipt\")\"",
     "test \"$(uname -s)\" = Darwin && test \"$(uname -m)\" = arm64",
-    "jq -e 'any(.features[]; .id == \"C-ADT-COUNTER-LESSTHAN\" and .equivalence == \"verified\" and (.observedEvidence | index(\"tests/compact/CounterCompare.compact\") != null and index(\"docs/development/counter-uint64-lessthan-receipt.json\") != null))' docs/compatibility/compact-feature-matrix.json >/dev/null",
+    "jq -e --arg receipt \"$receipt\" 'any(.features[]; .id == \"C-ADT-COUNTER-LESSTHAN\" and .equivalence == \"verified\" and (.observedEvidence as $evidence | all([\"tests/compact/CounterCompare.compact\", \"tests/compact/counter-compare.mjs\", \"runtime/tests/counter_compare.rs\", $receipt][]; . as $path | any($evidence[]; . == $path))))' docs/compatibility/compact-feature-matrix.json >/dev/null",
     "mkdir -p build/experiments",
     "scratch=$(mktemp -d \"$PWD/build/experiments/2111-counter-uint64-lessthan.XXXXXX\")",
     "trap 'rm -rf -- \"$scratch\"' EXIT",
@@ -116,8 +116,6 @@
     "jq -e '.target == \"midnight-ledger-9-zkir-3.2.1\" and (.circuit.inputs | any(.[]; .name == \"threshold\" and .type == \"UIntRange<18446744073709551616>\")) and .returns[0].type == \"Bool\"' \"$scratch/native/CounterCompare.inspectNested.impact.json\" >/dev/null",
     "cp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
     "jq -er --arg directory \"$scratch/native\" '.artifactSha256 | to_entries[] | \"\\(.value)  \\($directory)/\\(.key)\"' \"$receipt\" | shasum -a 256 -c",
-    "main_checkout=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
-    "export CARGO_TARGET_DIR=\"$main_checkout/runtime/target\"",
     "NOCTIUM_COUNTER_COMPARE_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test counter_compare -- --ignored --exact counter_comparison_checks_bounds_nested_guards_and_read_after_write",
     "rustfmt +1.100.0 --check runtime/tests/counter_compare.rs",
     "python3 -B scripts/check-compact-capability-register.py",
