@@ -32,14 +32,14 @@
     "targetRequirementControl": "pass"
   },
   "replayCommands": [
-    "lake build Noctium.Cli",
+    "lake build noctium",
     "bash tests/compact/language-version.sh \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
     "bash tests/source-api-requirement.sh",
     "python3 scripts/check-branding.py",
     "python3 tests/test_compact_capability_register.py"
   ],
   "checks": {
-    "leanCliBuild": "4 jobs passed",
+    "leanCliBuild": "passed",
     "compactVersionAndTransitiveImport": "pass",
     "noctiumSourceApiTransitiveGate": "pass"
   },
