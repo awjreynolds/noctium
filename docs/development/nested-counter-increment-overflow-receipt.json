@@ -39,14 +39,21 @@
     "existingUnderflowNativeRelation": "accepted"
   },
   "replay": [
-    "Set COMPACTC to the pinned Compact 0.36.1 executable and NOCTIUM_COMPACT_RUNTIME_DIR to the pinned Runtime 0.21.0 package. From the repository root, set scratch=build/experiments/1968-counter-overflow and create an empty scratch directory.",
+    "Run the commands in one shell from the checkout root. Set COMPACTC to the absolute pinned compiler path and NOCTIUM_COMPACT_RUNTIME_DIR to the absolute pinned Runtime package directory. Use Rustup with Rust 1.100.0. Inherit any configured Lake and Cargo caches.",
+    "set -eu",
+    "test \"$(\"$COMPACTC\" --version)\" = \"0.36.1 (7fa3a117c 2026-11-11)\"",
+    "test \"$(node -p 'require(process.argv[1]).version' \"$NOCTIUM_COMPACT_RUNTIME_DIR/package.json\")\" = \"0.21.0\"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1968-counter-overflow.XXXXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/CounterAmounts.lean",
-    "lake exe noctium compile tests/CounterAmounts.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output $scratch/lean",
-    "$COMPACTC --skip-zk tests/compact/CounterAmounts.compact $scratch/compact",
-    "ln -s $(dirname $(dirname $NOCTIUM_COMPACT_RUNTIME_DIR)) $scratch/compact/node_modules",
-    "NOCTIUM_COMPACT_RUNTIME_DIR=$NOCTIUM_COMPACT_RUNTIME_DIR node tests/compact/counter-amounts.mjs $scratch/compact",
-    "Set PATH to include the pinned Rust 1.100.0 bin, CARGO_HOME and RUSTUP_HOME to its existing shared toolchain, and CARGO_TARGET_DIR to runtime/target.",
-    "cd runtime && NOCTIUM_COUNTER_AMOUNTS_DIR=$PWD/../$scratch/lean cargo +1.100.0 test --no-default-features --features zkir-321 --test counter_amounts nested_increment_overflow_rejects_after_valid_root_increment -- --ignored",
-    "cd runtime && NOCTIUM_COUNTER_AMOUNTS_DIR=$PWD/../$scratch/lean cargo +1.100.0 test --no-default-features --features zkir-321 --test counter_amounts nested_counter_underflow_after_valid_root_decrement_preserves_state -- --ignored"
+    "lake env lean --run NoctiumMain.lean compile tests/CounterAmounts.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/lean\"",
+    "\"$COMPACTC\" --skip-zk tests/compact/CounterAmounts.compact \"$scratch/compact\"",
+    "mkdir -p \"$scratch/compact/node_modules/@midnight-ntwrk\"",
+    "ln -s \"$NOCTIUM_COMPACT_RUNTIME_DIR\" \"$scratch/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
+    "NOCTIUM_COMPACT_RUNTIME_DIR=\"$NOCTIUM_COMPACT_RUNTIME_DIR\" node tests/compact/counter-amounts.mjs \"$scratch/compact\"",
+    "NOCTIUM_COUNTER_AMOUNTS_DIR=\"$scratch/lean\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test counter_amounts -- --ignored --exact nested_increment_overflow_rejects_after_valid_root_increment",
+    "NOCTIUM_COUNTER_AMOUNTS_DIR=\"$scratch/lean\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test counter_amounts -- --ignored --exact nested_counter_underflow_after_valid_root_decrement_preserves_state"
   ]
 }
