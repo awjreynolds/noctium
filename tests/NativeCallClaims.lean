@@ -13,6 +13,13 @@ noctium_circuit callClaimInput where
   private expectedEnabled : Bool
 end
 
+noctium_circuit duplicateClaimInput where
+  public target : Bytes32
+  public entryHash : Bytes32
+  public firstEnabled : Bool
+  public secondEnabled : Bool
+end
+
 noctium_contract NativeCallClaims where
   cell marker : Native
   entry claim uses callClaimInput where
@@ -23,6 +30,11 @@ noctium_contract NativeCallClaims where
           cast(Native, expectedCount), cast(Native, expectedEnabled)])))
     } else {}
     return didClaim : Bool := enabled
+  end
+  entry duplicate uses duplicateClaimInput where
+    when firstEnabled claimContractCall(target, entryHash, disclose(17))
+    when secondEnabled claimContractCall(target, entryHash, disclose(17))
+    return firstWasEnabled : Bool := firstEnabled
   end
 end
 

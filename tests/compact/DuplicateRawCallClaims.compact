@@ -1,0 +1,18 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit duplicate(
+  target: ContractAddress,
+  entryHash: Bytes<32>,
+  firstEnabled: Boolean,
+  secondEnabled: Boolean,
+): [] {
+  const recipient = disclose(target);
+  const selector = disclose(entryHash);
+  if (disclose(firstEnabled)) {
+    kernel.claimContractCall(recipient.bytes, selector, disclose(17 as Field));
+  }
+  if (disclose(secondEnabled)) {
+    kernel.claimContractCall(recipient.bytes, selector, disclose(17 as Field));
+  }
+}
