@@ -1,0 +1,93 @@
+{
+  "issue": 2099,
+  "scope": "Fixed Bytes32 payload in a Bytes33 frame",
+  "baseRevision": "0e5cb2d027f96f6344ec9ae9e80d538f6a1eaec8",
+  "toolchains": {
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/FixedBytesCodecPadding.lean": "76b7588fd35798bce8824f642b4fc738ede3ec042bdffbbcc524a152717b65db",
+    "tests/FixedBytesCodecPaddingInvalid.lean": "73563a94cd855938dafda524af062c9951b8d051eba6aea2218ef3194f06046c",
+    "tests/compact/FixedBytesCodecPadding.compact": "61852795545b0b66cea0b7b3a0a7a3bb57a792358c731be7938bf42e9829f394",
+    "tests/compact/FixedBytesCodecPaddingInvalid.compact": "4c8fae0d43f2c99b4508cc07241d586672be38e506eb78520a48ea02715d9499",
+    "tests/compact/fixed-bytes-codec-padding.mjs": "cae7219f535910c4178e4d9fe516291906af9d589cc11ff0eaf0bf1a477e7661",
+    "runtime/tests/fixed_bytes_codec_padding.rs": "41c7664302aa85a9cc5f9285375cf2674672a502957cdc0ab64b17fbebc58b04"
+  },
+  "freshOutputSha256": {
+    "compactOracle": "502fd6fdf021da0086322ddc94090f5477f10b7e56170d9223f52e2957f2a5b8",
+    "nativeImpact": "1ecd67ccfc1e4404ae3e80cdb77024e3df66614e55c4688c75d49ceb15fd1e6c",
+    "nativeZkir": "b4dd67138a52bab75c1cedc52ee6b72de6a13b9c028eb15ffece2ae056e3d868"
+  },
+  "observations": {
+    "prefix": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      128,
+      255
+    ],
+    "framePadding": [
+      37,
+      241
+    ],
+    "decodedIdentical": true,
+    "canonicalFinalByte": 0,
+    "compactShortFrameDiagnostic": "expected value of type Bytes<33>",
+    "compactReverseDiagnostic": "actual serialized size 33 exceeds specified length 32 for type Bytes<33>",
+    "compactReverseExitCode": 255,
+    "compactReverseArtifacts": 0,
+    "leanReverseDiagnostic": "deserialize requires at least 33 bytes",
+    "leanReverseArtifacts": 0,
+    "nativeShortFrameDiagnostic": "invalid input 'frame': byte input length mismatch"
+  },
+  "checks": {
+    "compactOracle": "pass",
+    "leanPositiveSource": "pass",
+    "leanInvalidSource": "expected rejection",
+    "nativeEmission": "1 entrypoint relation",
+    "nativeInvalidSource": "expected rejection and no artifacts",
+    "focusedRust": "1 passed, 0 failed"
+  },
+  "replayCommands": [
+    "node tests/compact/fixed-bytes-codec-padding.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > build/experiments/2099-fixed-bytes-codec-padding/compact.json",
+    "lake env lean tests/FixedBytesCodecPadding.lean",
+    "lake env lean tests/FixedBytesCodecPaddingInvalid.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/FixedBytesCodecPadding.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/2099-fixed-bytes-codec-padding/native",
+    "NOCTIUM_FIXED_BYTES_CODEC_PADDING_DIR=\"$PWD/build/experiments/2099-fixed-bytes-codec-padding/native\" NOCTIUM_FIXED_BYTES_CODEC_PADDING_COMPACT=\"$PWD/build/experiments/2099-fixed-bytes-codec-padding/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test fixed_bytes_codec_padding -- --ignored --exact fixed_bytes_codec_padding_matches_compact_and_rejects_short_frame"
+  ],
+  "testedBaseRevision": "da74f61a75efce8aff9ba257ef3ad3969e70e774"
+}
