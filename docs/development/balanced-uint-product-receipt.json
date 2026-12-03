@@ -63,7 +63,7 @@
     "capabilityRegister": "validated"
   },
   "replaySetup": "Run from the checkout root on macOS ARM64. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths. Put the Rustup Cargo shims on PATH and set CARGO_HOME and RUSTUP_HOME to the pinned local Rust toolchain. Set LAKE_CACHE_DIR to the main checkout artifact cache with LAKE_ARTIFACT_CACHE=true and LAKE_RESTORE_ARTIFACTS=true. The replay uses the shared Cargo target and removes owned scratch.",
-  "replayRun": "jq -er '.replayCommands[]' docs/development/balanced-uint-product-receipt.json | bash -o pipefail",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/balanced-uint-product-receipt.json",
   "replayCommands": [
     "set -euo pipefail",
     "receipt=docs/development/balanced-uint-product-receipt.json",
