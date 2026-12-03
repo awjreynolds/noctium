@@ -44,6 +44,11 @@ noctium_contract VectorMapKeys where
     return lookupMissing : Native := storedMissing
   end
 
+  entry strictLookup uses vectorMapKeyInputs arguments [first, second, third] where
+    read vectorValues[fields(disclose(first), disclose(second))] as stored
+    return value : Native := stored
+  end
+
   entry «member» uses vectorMapKeyInputs arguments [first, second, third] where
     member vectorValues[fields(disclose(first), disclose(second))] as presentA
     member vectorValues[fields(disclose(first), disclose(third))] as presentB
@@ -79,6 +84,7 @@ private def vectorMapKeyEntry (name : String) : Entrypoint :=
 
 #guard ((vectorMapKeyEntry "update").validate Capabilities.source VectorMapKeys.state).isOk
 #guard ((vectorMapKeyEntry "lookup").validate Capabilities.source VectorMapKeys.state).isOk
+#guard ((vectorMapKeyEntry "strictLookup").validate Capabilities.source VectorMapKeys.state).isOk
 #guard ((vectorMapKeyEntry "member").validate Capabilities.source VectorMapKeys.state).isOk
 #guard ((vectorMapKeyEntry "size").validate Capabilities.source VectorMapKeys.state).isOk
 #guard ((vectorMapKeyEntry "remove").validate Capabilities.source VectorMapKeys.state).isOk

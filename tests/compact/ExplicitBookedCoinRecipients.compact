@@ -23,3 +23,17 @@ export circuit store(domain: Bytes<32>, nonce: Bytes<32>, value: Uint<64>, book:
   coinList.pushFrontCoin(disclose(coin), recipient);
   return disclose(coin);
 }
+
+export circuit storeBoth(domain: Bytes<32>, nonce: Bytes<32>, value: Uint<64>,
+                         contractFirst: Boolean, writeIsContract: Boolean,
+                         address: Bytes<32>): ShieldedCoinInfo {
+  const first = mintShieldedToken(disclose(domain), disclose(value), disclose(nonce),
+                                  disclose(destination(contractFirst, address)));
+  const second = mintShieldedToken(disclose(domain), disclose(value), disclose(nonce),
+                                   disclose(destination(!contractFirst, address)));
+  const recipient = disclose(destination(writeIsContract, address));
+  coinSlot.writeCoin(disclose(first), recipient);
+  coinSet.insertCoin(disclose(first), recipient);
+  coinList.pushFrontCoin(disclose(first), recipient);
+  return disclose(first);
+}

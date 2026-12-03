@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -21,6 +21,9 @@ try {
   execFileSync(compactc, ['--skip-zk', join(testDir, 'NominalUint.compact'), generated]);
 
   const rejectedCases = [
+    ['default-wrong-nominal-return', 'new type Count = Uint<8>;',
+      'pure circuit invalid(input: Amount): Count { return default<Amount>; }',
+      /mismatch between actual return type Amount and declared return type Count/, ''],
     ['mixed-types', 'new type Count = Uint<8>;',
       'pure circuit invalid(x: Amount, y: Count): Amount { return x + y; }',
       /incompatible combination of types Amount and Count/],
@@ -103,6 +106,13 @@ try {
     const result = spawnSync(compactc, ['--skip-zk', source, join(scratch, name)], { encoding: 'utf8' });
     assert.notEqual(result.status, 0, name);
     assert.match(result.stderr + result.stdout, diagnostic, name);
+    if (name === 'default-wrong-nominal-return') {
+      assert.equal(result.status, 255, name);
+      assert.equal((result.stderr + result.stdout).trim(),
+        'Exception: default-wrong-nominal-return.compact line 5 char 46:\n' +
+        '  mismatch between actual return type Amount and declared return type Count of circuit invalid');
+      assert.equal(existsSync(join(scratch, name)), false, name);
+    }
   }
 
   const link = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
@@ -115,6 +125,7 @@ try {
   assert.equal(pureCircuits.toUnderlying(9n), 9n);
   assert.equal(pureCircuits.toAmount(255n), 255n);
   assert.throws(() => pureCircuits.toAmount(256n), /greater than 255/);
+  assert.equal(pureCircuits.defaultAmount(37n), 0n);
   const compactRuntime = await import(pathToFileURL(join(runtime, 'dist/index.js')).href);
   const contract = new Contract({});
   const wallet = '00'.repeat(32);

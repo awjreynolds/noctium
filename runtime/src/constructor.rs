@@ -877,16 +877,16 @@ fn apply_ordered_actions(
                 let Some(StateValue::Map(owners)) = slots.get(slot) else {
                     bail!("constructor nested Map state requires map storage")
                 };
-                match owners.get(&owner) {
-                    Some(child) if matches!(&*child, StateValue::Map(_)) => {}
-                    Some(_) => bail!("constructor nested Map owner must contain a child Map"),
-                    None => {
-                        let owners = owners.insert(owner, StateValue::Map(HashMap::new()));
-                        slots = slots.insert(slot, StateValue::Map(owners)).ok_or_else(|| {
-                            anyhow!("constructor nested Map slot is outside state")
-                        })?;
-                    }
+                if let Some(child) = owners.get(&owner) {
+                    ensure!(
+                        matches!(&*child, StateValue::Map(_)),
+                        "constructor nested Map owner must contain a child Map"
+                    );
                 }
+                let owners = owners.insert(owner, StateValue::Map(HashMap::new()));
+                slots = slots.insert(slot, StateValue::Map(owners)).ok_or_else(|| {
+                    anyhow!("constructor nested Map slot is outside state")
+                })?;
             }
             ConstructorAction::InsertNestedScalarMap {
                 state,

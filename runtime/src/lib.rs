@@ -12925,6 +12925,7 @@ mod shielded_spend_tests {
                 let StateValue::Map(members) = &set_state else {
                     panic!("qualified coin Set is not a Map")
                 };
+                assert_eq!(members.size(), 1);
                 assert!(members.contains_key(&expected));
             }
             BookedCollection::List => {
@@ -13262,6 +13263,72 @@ mod shielded_spend_tests {
                     parameters,
                 )
                 .is_err());
+            }
+
+            let wallet = Recipient::User(PublicKey(HashOutput(RECIPIENT)));
+            let contract = Recipient::Contract(ContractAddress(HashOutput(RECIPIENT)));
+            let wallet_commitment = coin.commitment(&wallet);
+            let contract_commitment = coin.commitment(&contract);
+            assert_ne!(wallet_commitment, contract_commitment);
+            for contract_first in [false, true] {
+                let (first, second) = if contract_first {
+                    (contract_commitment, wallet_commitment)
+                } else {
+                    (wallet_commitment, contract_commitment)
+                };
+                let mut context = booked_collection_context(&plan, None);
+                context.call_context.com_indices = context
+                    .call_context
+                    .com_indices
+                    .insert(first, 0)
+                    .insert(second, 1);
+                for is_contract in [false, true] {
+                    let inputs = booked_recipient_inputs(&coin, is_contract, RECIPIENT);
+                    let execution =
+                        prepare_with_context(&plan, &inputs, context.clone(), parameters)
+                            .unwrap_or_else(|error| {
+                                panic!("matching recipient tag was rejected: {error:#}")
+                            });
+                    let index = if is_contract == contract_first { 0 } else { 1 };
+                    assert_booked_collection_record(
+                        collection, &plan, &execution.after, &coin, index,
+                    );
+                    assert_eq!(
+                        execution.preimage.check(&circuit).unwrap(),
+                        execution.activity_schedule
+                    );
+                    assert_eq!(
+                        super::check(&execution, &circuit).unwrap(),
+                        execution.activity_schedule
+                    );
+
+                    let other_commitment = if is_contract {
+                        wallet_commitment
+                    } else {
+                        contract_commitment
+                    };
+                    let mut missing = execution.after.clone();
+                    missing.call_context.com_indices =
+                        booked_collection_context(&plan, Some(other_commitment))
+                            .call_context
+                            .com_indices;
+                    let (slot, coin_kind) = match collection {
+                        BookedCollection::Cell => (0, "shielded coin Cell"),
+                        BookedCollection::Set => (1, "shielded coin Set"),
+                        BookedCollection::List => (2, "qualified coin List"),
+                    };
+                    let before = read_state_value(&missing, slot, &[]).unwrap();
+                    let error = prepare_with_context(&plan, &inputs, missing.clone(), parameters)
+                        .err()
+                        .expect("booking for the other tag must not qualify the coin");
+                    let expected =
+                        format!("{coin_kind} commitment is absent from the current transaction");
+                    assert!(
+                        error.chain().any(|cause| cause.to_string() == expected),
+                        "{error:#}"
+                    );
+                    assert_eq!(read_state_value(&missing, slot, &[]).unwrap(), before);
+                }
             }
         }
     }
@@ -15582,6 +15649,79 @@ mod shielded_merge_tests {
             ))))
         );
         super::check(&boundary_execution, &circuit).unwrap();
+
+        let unbookable_a = ShieldedCoinInfo {
+            value: boundary_amount - 6,
+            ..boundary_a.clone()
+        };
+        let (retry_a, _, retry_result, _, _, retry_output) = merge_coins(
+            [0x44; 32],
+            [0x41; 32],
+            boundary_amount - 7,
+            [0x43; 32],
+            [0x41; 32],
+            7,
+        );
+        let rejected_context = merge_context(
+            schema,
+            &unbookable_a,
+            Some(&retry_a),
+            boundary_staged.clone(),
+            11,
+        );
+        let rejected_error = prepare_with_context(
+            &plan,
+            &boundary_inputs,
+            rejected_context.clone(),
+            parameters,
+        )
+        .err()
+        .expect("the first unbookable merged output must reject");
+        assert!(
+            format!("{rejected_error:#}").contains("staged merge output is absent from context"),
+            "{rejected_error:#}"
+        );
+        let StateValue::Array(initial_slots) = rejected_context.state.get_ref() else {
+            panic!("expected unchanged initial state array")
+        };
+        let StateValue::Map(initial_coins) = initial_slots.get(0).unwrap() else {
+            panic!("expected unchanged initial coin Map")
+        };
+        assert_eq!(initial_coins.size(), 2);
+        assert_eq!(
+            initial_coins.get(&AlignedValue::from(unbookable_a.nonce)).as_deref(),
+            Some(&StateValue::Cell(Sp::new(AlignedValue::from(unbookable_a.qualify(7)))))
+        );
+        assert_eq!(rejected_context.effects.claimed_nullifiers.size(), 0);
+        assert_eq!(rejected_context.effects.claimed_shielded_receives.size(), 0);
+        assert_eq!(rejected_context.effects.claimed_shielded_spends.size(), 0);
+
+        let mut retry_inputs = boundary_inputs.clone();
+        retry_inputs.insert("nonceA".into(), bytes_json(&retry_a.nonce.0.0));
+        let mut retry_context = rejected_context;
+        retry_context.call_context.com_indices = retry_context
+            .call_context
+            .com_indices
+            .insert(retry_output.clone(), 12);
+        let retry_execution =
+            prepare_with_context(&plan, &retry_inputs, retry_context, parameters).unwrap();
+        let StateValue::Array(retry_slots) = retry_execution.after.state.get_ref() else {
+            panic!("expected accepted retry state array")
+        };
+        let StateValue::Map(retry_coins) = retry_slots.get(0).unwrap() else {
+            panic!("expected accepted retry coin Map")
+        };
+        assert_eq!(retry_coins.size(), 2);
+        assert_eq!(
+            retry_coins.get(&AlignedValue::from(unbookable_a.nonce)).as_deref(),
+            Some(&StateValue::Cell(Sp::new(AlignedValue::from(unbookable_a.qualify(7)))))
+        );
+        assert_eq!(
+            retry_coins.get(&AlignedValue::from(retry_result.nonce)).as_deref(),
+            Some(&StateValue::Cell(Sp::new(AlignedValue::from(retry_result.qualify(12)))))
+        );
+        assert!(retry_execution.after.effects.claimed_shielded_spends.member(&retry_output));
+        super::check(&retry_execution, &circuit).unwrap();
 
         let srs_path = std::env::var("NOCTIUM_IMMEDIATE_MERGE_K15_SRS").unwrap();
         let srs = std::fs::read(srs_path).unwrap();

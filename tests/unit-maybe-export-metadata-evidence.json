@@ -1,0 +1,57 @@
+{
+  "issue": 1921,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "tools": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0"
+  },
+  "sourceSha256": {
+    "ReadableUnitBindings.compact": "3f013d085121889a7ed3186b0dbeb4d6017ead5a572719b2239a38144860db75",
+    "ReadableUnitBindings.lean": "562d371c305bd7516e44e8ac2c65aa1677d558af74c3c4f7535e639eda2b6eb9"
+  },
+  "artifactSha256": {
+    "contract-info.json": "2bb6ddcf52519d91b69014d4ccb25b17144034899998aacccf94937e26e4e9ac",
+    "noctium.json": "bea4f94235ddc5795ac7ca6b70c3283f2b3d042e5cd5aff0ba51e7ee4a7c5565",
+    "ReadableUnitBindings.update.impact.json": "75019450e999ea25a720404236b37ddf11d16bc617c4a411205e14db02a57b74",
+    "ReadableUnitBindings.update.zkir": "00ca0b7b30839ff477c05c2fd1ff4569ebe5b8629084c383072e098b9218c201",
+    "ReadableUnitBindings.update.witness.json": "2a66bce5d9b79ac3517895b8df7799e5a300fbde5c4a3190b46b47731a550712",
+    "ReadableUnitBindings.update.witness.control.json": "a10a3da30a39bd239f78b40f6df69c2f3f079024c458abeb02bc682950f8e1e9"
+  },
+  "comparison": {
+    "compactLogicalResult": ["Field", "Maybe<Unit>", "Maybe<Unit>"],
+    "noctiumLogicalViews": {
+      "presentUnit": {"tagSource": "result.presentUnit.is_some", "tag": true, "payload": "Unit", "payloadLeaves": 0},
+      "absentUnit": {"tagSource": "result.absentUnit.is_some", "tag": false, "payload": "Unit", "payloadLeaves": 0}
+    },
+    "physicalReturnLeaves": ["Field 10", "Bool 1", "Bool 0"],
+    "hostCallbackOrder": ["7", "8", "9", "10"],
+    "manifestSha256": "1cec90e710a846a5d2d263bd48626e7790d6f68dd982a84c81a36fb44cddadb7",
+    "metadataOnlyTagSourceSubstitution": "plan_mismatch before bundle use"
+  },
+  "checks": {
+    "unitMaybeExportMetadata": "1/1 passed",
+    "readableUnitBindingsNativeControl": "1/1 passed",
+    "readableUnitBindingsCompactControl": "passed"
+  },
+  "authentication": {
+    "fixture": "The ticket's synthetic signing reference points to the existing artifact fixture with synthetic prover and verifier payloads.",
+    "authority": "The offline test authenticates the selected bundle against comparison.manifestSha256 from this retained receipt.",
+    "rejection": "A metadata-only tag source substitution fails at assembly and creates no bundle directory.",
+    "scope": "This replay exercises digest authentication. Signature and release signing are outside its scope."
+  },
+  "reproduction": "Run the commands in order from the checkout root in one Bash session. Set NOCTIUM_SHARED_ROOT for a separate checkout holding the pinned tools and caches. Compact and cache paths accept overrides. Install Rust 1.100.0 through rustup and cache the locked dependencies for offline use.",
+  "commands": [
+    "set -euo pipefail\nNOCTIUM_SHARED_ROOT=\"${NOCTIUM_SHARED_ROOT:-$(\n  dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\"\n)}\"\ntools=\"$NOCTIUM_SHARED_ROOT/build/toolchains\"\ncompact=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge\"\nCOMPACTC_0361=\"${COMPACTC_0361:-$compact/compact-bin/compactc}\"\nCOMPACT_RUNTIME_0210=\"${COMPACT_RUNTIME_0210:-$compact/compact-runtime/package}\"\nexport CARGO_HOME=\"${CARGO_HOME:-$tools/cargo}\"\nexport RUSTUP_HOME=\"${RUSTUP_HOME:-$tools/rustup}\"\nexport PATH=\"$CARGO_HOME/bin:$PATH\"\nexport LAKE_CACHE_DIR=\"${LAKE_CACHE_DIR:-$NOCTIUM_SHARED_ROOT/.lake/artifact-cache}\"\nexport LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true\nmkdir -p build/experiments\nscratch=$(mktemp -d \"$PWD/build/experiments/1921-unit-maybe-export.XXXXXX\")\ntrap 'rm -rf -- \"$scratch\"' EXIT\nexport CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$scratch/cargo-target}\"",
+    "lake build noctium Noctium.Compiler",
+    "lake env lean tests/ReadableUnitBindings.lean",
+    "lake exe noctium compile tests/ReadableUnitBindings.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "\"$COMPACTC_0361\" --skip-zk tests/compact/ReadableUnitBindings.compact \"$scratch/compact\"",
+    "node tests/compact/readable-unit-bindings.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "python3 - \"$scratch/native\" \"$scratch/compact/compiler/contract-info.json\" <<'PYTHON'\nimport hashlib, json, sys\nfrom pathlib import Path\n\nnative, compact_info = map(Path, sys.argv[1:])\nreceipt = json.loads(Path(\"tests/unit-maybe-export-metadata-evidence.json\").read_text())\nfor name, expected in receipt[\"artifactSha256\"].items():\n    artifact = compact_info if name == \"contract-info.json\" else native / name\n    if hashlib.sha256(artifact.read_bytes()).hexdigest() != expected:\n        raise SystemExit(f\"Artifact digest mismatch: {artifact}\")\nPYTHON",
+    "NOCTIUM_UNIT_BINDINGS_DIR=\"$scratch/native\" NOCTIUM_UNIT_MAYBE_COMPACT_INFO=\"$scratch/compact/compiler/contract-info.json\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test artifacts unit_maybe_export_metadata_authenticates_distinct_tag_sources -- --ignored --exact",
+    "NOCTIUM_UNIT_BINDINGS_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test readable_unit_bindings readable_unit_bindings_keep_expression_lets_and_order_host_calls -- --ignored --exact",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}

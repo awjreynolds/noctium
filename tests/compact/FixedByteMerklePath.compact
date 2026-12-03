@@ -4,3 +4,7 @@ import CompactStandardLibrary;
 export circuit root(proofPath: MerkleTreePath<2, Bytes<4>>): MerkleTreeDigest {
   return disclose(merkleTreePathRoot<2, Bytes<4>>(proofPath));
 }
+
+export circuit rootZero(proofPath: MerkleTreePath<0, Bytes<4>>): MerkleTreeDigest {
+  return disclose(merkleTreePathRoot<0, Bytes<4>>(proofPath));
+}

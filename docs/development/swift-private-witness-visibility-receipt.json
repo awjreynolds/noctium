@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "issue": 1997,
+  "baseRevision": "7865e7a07ae60a948d06f2ccf7149006cde92064",
+  "profile": {
+    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1",
+    "host": "macOS 26.7.3 arm64, Xcode 27.2, Swift 6.4.2"
+  },
+  "sourceSha256": {
+    "tests/WitnessVisibility.lean": "fb9cf58f97811f4bf814bd3ac775fd5513960ed0f55ac897090a67ba39f9e857",
+    "tests/WitnessVisibilityHostControl.lean": "d45a353f7ef663cc9b0305076a4a286ca2b73383a4c3816334141b5b309a056e",
+    "tests/compact/WitnessVisibility.compact": "7d11d4326c319f704db48625cc4c0ec8508eda30a3020f1f3afdd3a9c55ce690",
+    "tests/compact/witness-visibility.mjs": "bc1e0f378ec8718985800234092051440dbebfd46abcb93a4f08b7d8290de32f",
+    "runtime/tests/witness_visibility.rs": "25692447625b62e5d3dd861a83bee27cf4438f2f9a8aa70cbd86791aa8d621a8",
+    "sdk/swift/Tests/NoctiumTests/WitnessVisibilitySessionTests.swift": "579f0640ac26cc652b49a86f13949a126487d418de663d033b4f555725f580ea",
+    "sdk/swift/package.sh": "f896e9360b11924ccdffc1fc05ff2e0c3c40175617fcbe94a94d3d29a5dbf7d9",
+    "sdk/swift/Package.swift": "cee0b719b6af9a0c86afe007ef3db54cf02c5b8e2cd31af55f721bd493c3693b",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "selectedArtifactSha256": {
+    "WitnessVisibility.selectedByte.impact.json": "d011da0782717539d04955dd47a454ba66c0647bf7f135a78af94438fb9aa331",
+    "WitnessVisibility.selectedByte.zkir": "50ca45fa77ed5bd5273cd75c564755cdfc728c19c8b84e49094e4fdc218c9218",
+    "WitnessVisibility.selectedByte.witness.control.json": "57b197108b0caad37e24f0a7cad3aa031ff91796672fdea5a4127c25deb45025",
+    "WitnessVisibility.selectedByte.host.control.json": "7208245f953db66d20b53a4ab94ddf554667e0920a1c5467451498fed21748a7",
+    "compact.json": "616660cab48b1143898394015ce5c3da96ec24608abab54840e4635aac0b1d81"
+  },
+  "packagedArtifactSha256": {
+    "CNoctium.xcframework/macos-arm64/libnoctium_runtime.a": "5b8d1f98487651d9e9eccbf34308fe964dcf325d30c4d4d94c7df303d1aebbda"
+  },
+  "replay": [
+    "Run these commands in one shell from the repository root. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to the pinned compiler and runtime package. Use the shared checkout's pinned Rust installation and caches when working from a worktree.",
+    "set -euo pipefail",
+    "NOCTIUM_SHARED_ROOT=$(dirname \"$(git rev-parse --git-common-dir)\")",
+    "export CARGO_HOME=${CARGO_HOME:-$NOCTIUM_SHARED_ROOT/build/toolchains/cargo} RUSTUP_HOME=${RUSTUP_HOME:-$NOCTIUM_SHARED_ROOT/build/toolchains/rustup} CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$NOCTIUM_SHARED_ROOT/runtime/target}",
+    "export PATH=\"$CARGO_HOME/bin:$PATH\" LAKE_CACHE_DIR=${LAKE_CACHE_DIR:-$NOCTIUM_SHARED_ROOT/.lake/artifact-cache} LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
+    ": \"${COMPACTC_0361:?set pinned Compact compiler}\" \"${COMPACT_RUNTIME_0210:?set pinned Compact runtime package}\"",
+    "mkdir -p build/experiments && scratch=$(mktemp -d \"$PWD/build/experiments/1997-swift-visibility.XXXXXX\") && trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/WitnessVisibility.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/WitnessVisibility.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "node tests/compact/witness-visibility.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/native/compact.json\"",
+    "lake env lean -o \"$scratch/WitnessVisibility.olean\" tests/WitnessVisibility.lean",
+    "lake env env LEAN_PATH=\"$scratch:$PWD/.lake/build/lib/lean\" lean --run tests/WitnessVisibilityHostControl.lean > \"$scratch/native/WitnessVisibility.selectedByte.host.control.json\"",
+    "NOCTIUM_WITNESS_VISIBILITY_COMPACT=\"$scratch/native/compact.json\" NOCTIUM_WITNESS_VISIBILITY_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test witness_visibility public_scalar_private_bytes_and_selected_release_match_native_relation -- --ignored --exact",
+    "bash sdk/swift/package.sh \"$scratch/package\" aarch64-apple-darwin",
+    "mkdir -p \"$scratch/clang-cache\" \"$scratch/swiftpm-cache\"",
+    "CLANG_MODULE_CACHE_PATH=\"$scratch/clang-cache\" SWIFTPM_MODULECACHE_OVERRIDE=\"$scratch/clang-cache\" XDG_CACHE_HOME=\"$scratch/swiftpm-cache\" NOCTIUM_WITNESS_VISIBILITY_DIR=\"$scratch/native\" swift test --disable-sandbox --package-path \"$scratch/package\" --filter WitnessVisibilitySessionTests",
+    "shasum -a 256 \"$scratch/native\"/WitnessVisibility.selectedByte.{impact.json,zkir,witness.control.json,host.control.json} \"$scratch/native/compact.json\" \"$scratch/package/CNoctium.xcframework/macos-arm64/libnoctium_runtime.a\""
+  ],
+  "observed": {
+    "nativeEmission": "0 standalone and 1 native entrypoint relation",
+    "compact": "amount 9 and private [11,22,33,44] enter the callback in order; [55,66,77,88] returns selected byte 77; wrong-width provider result and implicit release reject",
+    "swift": "1 passed, 0 failed; exact public pending and request fields contain callback metadata and ordered argument names/types only; privateRequest shares the pending request ID and contains exactly amount 9 and [11,22,33,44]; [55,66,77] rejects with native status 4 and byte-identical pending/private results; [55,66,77,88] completes with only abiVersion, status and scalar result 77",
+    "nativeControl": "1 passed, 0 failed; original relation accepts selected byte 77 and rejects altered private transcript byte 78",
+    "qualificationLimit": "Synthetic host-only Control session; no proof, deployment, real keys, SRS, funded run or device run"
+  }
+}

@@ -927,7 +927,7 @@ fn nested_collection_snapshot() -> Snapshot {
 }
 
 fn swift_nested_field_bool_snapshot() -> Snapshot {
-    let inner = |entries: &[(u64, bool)]| {
+    let inner = |entries: &[(u128, bool)]| {
         entries.iter().fold(HashMap::new(), |map, (key, value)| {
             map.insert(
                 field_value(Fr::from(*key)),
@@ -935,7 +935,11 @@ fn swift_nested_field_bool_snapshot() -> Snapshot {
             )
         })
     };
-    let selected = inner(&[(10, true), (2, false), (1, true)]);
+    let selected = inner(&[
+        (18446744073709551618, false),
+        (10, true),
+        (18446744073709551617, true),
+    ]);
     let sibling = inner(&[(8, false), (4, true)]);
     let outer = HashMap::new()
         .insert(AlignedValue::from([7u8; 32]), StateValue::Map(selected))
@@ -2165,6 +2169,241 @@ fn record_key_map_pages_with_fixed_bytes_match_compact() -> anyhow::Result<()> {
         }
         std::fs::copy(&compact_path, directory.join("compact.json"))?;
     }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires fresh FixedByteRecordSet outputs and compact.json in NOCTIUM_FIXED_BYTE_RECORD_SET_PAGE_DIR"]
+fn source_emitted_fixed_byte_record_set_pages_match_compact() -> anyhow::Result<()> {
+    let _guard = PAGE_TESTS.lock().unwrap();
+    let directory =
+        std::path::PathBuf::from(std::env::var("NOCTIUM_FIXED_BYTE_RECORD_SET_PAGE_DIR")?);
+    let stem = "FixedByteRecordSet.update";
+    let plan_bytes = std::fs::read(directory.join(format!("{stem}.impact.json")))?;
+    let plan: Plan = serde_json::from_slice(&plan_bytes)?;
+    let circuit = IrSource::load(std::fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let compact: Value = serde_json::from_slice(&std::fs::read(directory.join("compact.json"))?)?;
+    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
+    assert_eq!(compact["runtime"], "0.21.0");
+    let expected_selected = compact["selectedPageEntries"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("missing Compact selectedPageEntries"))?;
+    let expected_sibling = compact["siblingPageEntries"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("missing Compact siblingPageEntries"))?;
+    assert_eq!(expected_selected.len(), 2);
+    assert_eq!(expected_sibling.len(), 1);
+
+    let owner = [1u8; 32];
+    let sibling_owner = [2u8; 32];
+    let tag = [7u8];
+    let first_id = [3u8; 33];
+    let mut late_id = first_id;
+    late_id[32] = 4;
+    let mut absent_id = first_id;
+    absent_id[32] = 5;
+    let inputs = BTreeMap::from([
+        ("owner".into(), json!({"kind":"bytes","values":owner})),
+        (
+            "siblingOwner".into(),
+            json!({"kind":"bytes","values":sibling_owner}),
+        ),
+        ("tag".into(), json!({"kind":"bytes","values":tag})),
+        (
+            "firstId".into(),
+            json!({"kind":"bytes","values":first_id.as_slice()}),
+        ),
+        (
+            "lateId".into(),
+            json!({"kind":"bytes","values":late_id.as_slice()}),
+        ),
+        (
+            "missingKeyId".into(),
+            json!({"kind":"bytes","values":absent_id.as_slice()}),
+        ),
+    ]);
+    let empty = create_state(&plan, &BTreeMap::from([("buckets".into(), json!([]))]))?;
+    let execution = prepare(
+        &plan,
+        &inputs,
+        &empty,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )?;
+    assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
+    assert_eq!(execution.returns_json()["count"], "2");
+    assert_eq!(execution.returns_json()["siblingCount"], "1");
+    let state = execution.after.state;
+    let snapshot = Snapshot::from_plan_bytes(plan_bytes.clone(), state.clone());
+    let original_state = snapshot.state.clone();
+    assert_eq!(
+        artifacts::digest(&snapshot.state),
+        "e2eaaf3fec7b42b9932f93c051d6e883c43c573aee27aaf5600a8ed2abf43d5a"
+    );
+    if let Ok(export) = std::env::var("NOCTIUM_FIXED_BYTE_RECORD_SET_MEMBER_EXPORT_DIR") {
+        let export = std::path::PathBuf::from(export);
+        std::fs::create_dir_all(&export)?;
+        std::fs::write(export.join("tagged.state"), &snapshot.state)?;
+    }
+
+    let member = |owner: u8, id: &[u8]| -> Result<Value, i32> {
+        let request = serde_json::to_vec(&json!({
+            "abiVersion": 1,
+            "planSha256": artifacts::digest(&snapshot.plan),
+            "stateSha256": artifacts::digest(&snapshot.state),
+            "name": "buckets",
+            "keys": [bytes32_key(owner)],
+            "key": {
+                "tag": {"kind":"bytes","values":tag},
+                "id": {"kind":"bytes","values":id},
+            },
+        }))
+        .unwrap();
+        let mut token = u64::MAX;
+        let status = unsafe {
+            noctium_ledger_set_member(
+                request.as_ptr(),
+                request.len(),
+                snapshot.plan.as_ptr(),
+                snapshot.plan.len(),
+                snapshot.state.as_ptr(),
+                snapshot.state.len(),
+                &mut token,
+            )
+        };
+        if status != OK {
+            assert_eq!(token, 0, "rejected Set membership left a result token");
+            return Err(status);
+        }
+        assert_ne!(token, 0);
+        let mut length = 0;
+        assert_eq!(unsafe { noctium_native_result_length(token, &mut length) }, OK);
+        let mut output = vec![0; length];
+        let mut written = 0;
+        assert_eq!(
+            unsafe { noctium_native_result_copy(token, output.as_mut_ptr(), length, &mut written) },
+            OK
+        );
+        assert_eq!(written, length);
+        assert_eq!(noctium_native_result_free(token), OK);
+        Ok(serde_json::from_slice(&output).unwrap())
+    };
+    let membership = |present| json!({"abiVersion":1,"kind":"setMember","member":present});
+    assert_eq!(compact["outputs"][0], true);
+    assert_eq!(compact["outputs"][1], true);
+    assert_eq!(compact["outputs"][2], false);
+    assert_eq!(compact["outputs"][3], true);
+    assert_eq!(member(1, &first_id), Ok(membership(true)));
+    assert_eq!(member(1, &late_id), Ok(membership(true)));
+    assert_eq!(member(1, &absent_id), Ok(membership(false)));
+    assert_eq!(member(2, &first_id), Ok(membership(true)));
+    assert_eq!(member(2, &late_id), Ok(membership(false)));
+    assert_eq!(member(1, &first_id[..32]), Err(INVALID_ARGUMENT));
+    assert_eq!(member(9, &first_id), Err(INVALID_ARGUMENT));
+    assert_eq!(snapshot.state, original_state);
+
+    let selected_path = vec![bytes32_key(1)];
+    let sibling_path = vec![bytes32_key(2)];
+    for (offset, expected_next) in [(0, json!(1)), (1, Value::Null)] {
+        let page = snapshot.page_at("buckets", selected_path.clone(), offset, 1);
+        assert_eq!(page["abiVersion"], 1);
+        assert_eq!(page["kind"], "set");
+        assert_eq!(page["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(page["entries"][0], expected_selected[offset]);
+        assert_eq!(page["nextOffset"], expected_next);
+    }
+    assert_eq!(
+        snapshot.page_at("buckets", selected_path.clone(), 2, 1),
+        json!({"abiVersion":1,"kind":"set","entries":[],"nextOffset":null})
+    );
+    assert_eq!(
+        snapshot.page_at("buckets", sibling_path, 0, 1),
+        json!({"abiVersion":1,"kind":"set","entries":expected_sibling,"nextOffset":null})
+    );
+    assert_eq!(expected_selected[0]["id"]["values"][32], 3);
+    assert_eq!(expected_selected[1]["id"]["values"][32], 4);
+    assert_eq!(
+        expected_selected[0]["id"]["values"]
+            .as_array()
+            .unwrap()
+            .len(),
+        33
+    );
+    assert_eq!(
+        expected_selected[1]["id"]["values"]
+            .as_array()
+            .unwrap()
+            .len(),
+        33
+    );
+
+    let digest = artifacts::digest(&snapshot.state);
+    assert_eq!(
+        snapshot.status_at(
+            "buckets",
+            vec![json!({
+                "type":"Bytes<31>","value":{"kind":"bytes","values":vec![1u8;31]}
+            })],
+            0,
+            1,
+            &digest
+        ),
+        INVALID_ARGUMENT
+    );
+    assert_eq!(
+        snapshot.status_at("buckets", vec![bytes32_key(3)], 0, 1, &digest),
+        INVALID_ARGUMENT
+    );
+
+    fn aligned_bytes(value: &[u8]) -> AlignedValue {
+        AlignedValue::new(
+            FabValue(vec![ValueAtom::from(value)]),
+            Alignment::singleton(AlignmentAtom::Bytes {
+                length: value.len() as u32,
+            }),
+        )
+        .unwrap()
+    }
+    let late_key = AlignedValue::concat(&[aligned_bytes(&tag), aligned_bytes(&late_id)]);
+    let StateValue::Array(slots) = state.get_ref() else {
+        anyhow::bail!("expected source-emitted state array");
+    };
+    let Some(StateValue::Map(buckets)) = slots.get(0) else {
+        anyhow::bail!("expected source-emitted buckets map");
+    };
+    let selected = buckets.get(&AlignedValue::from(owner)).unwrap();
+    let StateValue::Map(members) = &*selected else {
+        anyhow::bail!("expected selected Set-backed map");
+    };
+    assert!(matches!(
+        members.get(&late_key).as_deref(),
+        Some(StateValue::Null)
+    ));
+    let malformed_members = members.clone().insert(
+        late_key,
+        StateValue::Cell(Sp::new(field_value(Fr::from(1u64)))),
+    );
+    let malformed_buckets = buckets.clone().insert(
+        AlignedValue::from(owner),
+        StateValue::Map(malformed_members),
+    );
+    let malformed = Snapshot::from_plan_bytes(
+        plan_bytes,
+        ChargedState::new(StateValue::Array(
+            vec![StateValue::Map(malformed_buckets)].into(),
+        )),
+    );
+    assert_eq!(
+        malformed.status_at(
+            "buckets",
+            selected_path,
+            0,
+            1,
+            &artifacts::digest(&malformed.state)
+        ),
+        INVALID_ARGUMENT
+    );
+    assert_eq!(snapshot.state, original_state);
     Ok(())
 }
 

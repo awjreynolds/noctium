@@ -79,6 +79,19 @@ try {
   let [sizeResult] = await run('size', state);
   assert.equal(sizeResult, 2n);
 
+  const serializeState = (data) => {
+    const contractState = new runtime.ContractState();
+    contractState.data = data;
+    return Buffer.from(contractState.serialize());
+  };
+  const originalBytes = serializeState(state);
+  await assert.rejects(run('remove', state, 11n, 22n, 22n), /expected a cell, received null/);
+  assert.deepEqual(serializeState(state), originalBytes);
+  receipts = ledger(state).receipts;
+  assert.equal(receipts.size(), 2n);
+  assertReceipt(receipts.lookup(keyA), 202, false);
+  assertReceipt(receipts.lookup(keyB), 303, true);
+
   const [removeResult, afterRemove] = await run('remove', state, 11n, 22n, 23n);
   assert.deepEqual(removeResult, [false, true, 303n, true, 1n]);
   receipts = ledger(afterRemove).receipts;
@@ -94,6 +107,7 @@ try {
     keys: { a: ['11', '22'], b: ['11', '23'] },
     update: { memberA: true, memberB: true, size: '2', receiptA: { amount: '202', active: false } },
     lookup: ['202', false, '303', true],
+    aliasedRead: { rejected: 'expected a cell, received null', inputUnchanged: true },
     remove: { memberA: false, memberB: true, receiptB: { amount: '303', active: true }, size: '1' },
   }, null, 2));
 } finally {

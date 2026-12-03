@@ -1,0 +1,9 @@
+vectorArm: 7, 199
+tupleArm: 241, 513
+vectorArm 255 accepted: 7, 255
+vectorArm 256 rejected: type error: vectorArm return value at MixedSequenceJoin.compact line 3 char 1; expected value of type Vector<2, Uint<0..256>> but received [ 7n, 256n ]
+tupleArm 256 accepted: 7, 256
+tupleArm 65535 accepted: 7, 65535
+tupleArm 65536 rejected: type error: tupleArm return value at MixedSequenceJoin.compact line 4 char 1; expected value of type [Uint<0..256>, Uint<0..65536>] but received [ 7n, 65536n ]
+arity rejected.
+crossed-bounds rejected.

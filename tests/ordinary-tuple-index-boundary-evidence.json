@@ -1,0 +1,62 @@
+{
+  "issue": 1958,
+  "capability": "C-LANG-TUPLE",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0 (eb6cafb7290e8bd5f2937522d8d804f58f02bafc)",
+    "rust": "1.100.0 (0ef1bc386 2026-11-09)",
+    "midnightLedger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "OrdinaryTupleInputs.lean": "9405544ea63f460c7d212e01090931367a8797200e5a9d5cf129b05410823c05",
+    "OrdinaryTupleInputsInvalid.lean": "91a9fa9571e40a34d78bea960b6da3ffd4202e6a5c4df1cd26b7f9ad727f2c06",
+    "OrdinaryTupleInputs.compact": "0128fc46250cc763a4ff7ad419a465284474e276fea8ca9f1ed052c341c204c2",
+    "OrdinaryTupleInputsInvalid.compact": "094b2fa06c867dbe71d7a3a20befa7c66fb92a4b275b73da625cd96bfb225174"
+  },
+  "accepted": {
+    "compactResult": [173, true],
+    "leanResult": ["173", true],
+    "nativeControl": "runtime/tests/ordinary_tuple_inputs.rs::ordinary_tuple_call_inputs_keep_leaf_order_and_bind_both_results passed 1/1",
+    "artifactSha256": {
+      "OrdinaryTupleInputs.project.impact.json": "1490bd94fb8a5a772134f993be5ec686b7739bf05cb88295c8e1e05f12ed8dae",
+      "OrdinaryTupleInputs.project.zkir": "605554b30c6c25303f60fbd37741ecd3c58687b335a316287339c542ffe36aba",
+      "OrdinaryTupleInputs.publicProject.impact.json": "cbcda7e22aac7fb0809426834f812df6631716f8a5e078bccfeceec8a79eb671",
+      "standalone/noctium.json": "b46f6d4a763359559c508a1c01323d541ade4be8fecb02d043c278aaa1f2e679"
+    }
+  },
+  "rejected": {
+    "compact": {
+      "exitStatus": 255,
+      "sourceSpan": "OrdinaryTupleInputsInvalid.compact line 5 char 20",
+      "diagnostic": "index 2 is out-of-bounds for a tuple of length 2",
+      "outputDirectoryAbsent": true
+    },
+    "lean": {
+      "sourceSpan": "tests/OrdinaryTupleInputsInvalid.lean:9:38",
+      "diagnostic": "tuple index 2 is out of bounds for 'pair'",
+      "outputDirectoryAbsent": true
+    }
+  },
+  "reproduction": "Run from the repository root in one Bash shell with COMPACTC_0361 and COMPACT_RUNTIME_0210 set to the absolute pinned compiler and runtime package paths. Use Rust 1.100.0 and the shared Cargo target directory.",
+  "commands": [
+    "set -euo pipefail",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1958-tuple-index-boundary.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build noctium Noctium:shared",
+    "lake env lean tests/OrdinaryTupleInputs.lean",
+    "node tests/compact/ordinary-tuple-inputs.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "if lake env lean tests/OrdinaryTupleInputsInvalid.lean > \"$scratch/lean-rejected.log\" 2>&1; then exit 1; fi",
+    "grep -F 'tests/OrdinaryTupleInputsInvalid.lean:9:38: error: tuple index 2 is out of bounds' \"$scratch/lean-rejected.log\"",
+    "if lake exe noctium compile tests/OrdinaryTupleInputsInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/lean-rejected\" > \"$scratch/lean-compile-rejected.log\" 2>&1; then exit 1; fi",
+    "grep -F 'tests/OrdinaryTupleInputsInvalid.lean:9:38: error: tuple index 2 is out of bounds' \"$scratch/lean-compile-rejected.log\"",
+    "test ! -e \"$scratch/lean-rejected\"",
+    "lake exe noctium compile tests/OrdinaryTupleInputs.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "lake exe noctium compile tests/OrdinaryTupleInputs.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit standalone --output \"$scratch/native/standalone\"",
+    "NOCTIUM_ORDINARY_TUPLE_INPUTS_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test ordinary_tuple_inputs ordinary_tuple_call_inputs_keep_leaf_order_and_bind_both_results -- --ignored --exact",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}

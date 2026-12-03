@@ -254,7 +254,9 @@ fn native_query_succeeds(state: &ChargedState<Db>, execution: &noctium_runtime::
     .query(
         &execution.program,
         None,
-        &ledger::structure::INITIAL_PARAMETERS.cost_model.runtime_cost_model,
+        &ledger::structure::INITIAL_PARAMETERS
+            .cost_model
+            .runtime_cost_model,
     )
     .is_ok()
 }
@@ -272,6 +274,21 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
     let (guarded_pop, guarded_pop_circuit) = fixture(&directory, "guardedPop");
     let (clear, clear_circuit) = fixture(&directory, "clear");
     assert_bytes128_chunks(&inspect, "payloadValue");
+    let guarded_plan: Json = serde_json::from_slice(
+        &std::fs::read(directory.join("NativeScalarList.guardedPop.impact.json")).unwrap(),
+    )
+    .unwrap();
+    let operations = guarded_plan["operations"].as_array().unwrap();
+    assert_eq!(operations.len(), 4);
+    let pop_slots = operations
+        .iter()
+        .filter(|operation| operation["op"] == "guarded")
+        .map(|operation| {
+            assert_eq!(operation["operation"]["op"], "listPopFront");
+            operation["operation"]["slot"].as_u64().unwrap()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(pop_slots, [0, 2], "root pop precedes nested memo pop");
 
     let base = create_state(
         &append,
@@ -329,14 +346,16 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
     assert!(native_query_succeeds(&empty, &nested_pop));
 
     for after in [&root_pop.after.state, &nested_pop.after.state] {
-        assert!(prepare(
-            &inspect,
-            &inputs(&inspect, 7, 0, &zeros, true),
-            after,
-            &ledger::structure::INITIAL_PARAMETERS,
-            coin_structure::contract::ContractAddress::default(),
-        )
-        .is_err());
+        assert!(
+            prepare(
+                &inspect,
+                &inputs(&inspect, 7, 0, &zeros, true),
+                after,
+                &ledger::structure::INITIAL_PARAMETERS,
+                coin_structure::contract::ContractAddress::default(),
+            )
+            .is_err()
+        );
     }
 
     let guarded_empty_or_absent = execute(
@@ -351,14 +370,16 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
     assert_eq!(guarded_empty_or_absent.after.state, base);
     assert!(native_query_succeeds(&base, &guarded_empty_or_absent));
 
-    assert!(prepare(
-        &pop_nested,
-        &inputs(&pop_nested, 8, 0, &vec![0; 128], true),
-        &base,
-        &ledger::structure::INITIAL_PARAMETERS,
-        coin_structure::contract::ContractAddress::default(),
-    )
-    .is_err());
+    assert!(
+        prepare(
+            &pop_nested,
+            &inputs(&pop_nested, 8, 0, &vec![0; 128], true),
+            &base,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )
+        .is_err()
+    );
 
     let empty_view = run(&inspect, &inspect_circuit, 0, &vec![0; 128], &empty);
     assert_eq!(
@@ -381,6 +402,79 @@ fn native_scalar_lists_round_trip_defaults_pops_resets_and_alignment() {
             ("optionalPayload".into(), bytes_json(&vec![0; 128])),
             ("pathEmpty".into(), json!(false)),
         ])
+    );
+
+    let paired_memo = vec![0x2c; 128];
+    let paired_seed = run(&append, &append_circuit, 13, &paired_memo, &empty);
+    let seeded = paired_seed.after.state;
+    assert_state(
+        &seeded,
+        &append,
+        &[13],
+        1,
+        std::slice::from_ref(&paired_memo),
+    );
+    let seeded_view = run(&inspect, &inspect_circuit, 0, &vec![0; 128], &seeded);
+    assert_eq!(
+        seeded_view.returns_json(),
+        expected_snapshot(true, 13, true, true, &paired_memo, 1, 1, 1)
+    );
+    let seeded_root = seeded.get_ref().clone();
+    let seeded_state = seeded.clone();
+    let rejected = prepare(
+        &guarded_pop,
+        &inputs(&guarded_pop, 8, 0, &vec![0; 128], true),
+        &seeded,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )
+    .err()
+    .expect("paired guarded pop through absent owner must reject");
+    assert!(format!("{rejected:#}").contains("missing map path key"));
+    assert_eq!(seeded.get_ref(), &seeded_root);
+    assert_eq!(seeded, seeded_state);
+    assert_state(
+        &seeded,
+        &guarded_pop,
+        &[13],
+        1,
+        std::slice::from_ref(&paired_memo),
+    );
+    let StateValue::Array(seeded_slots) = seeded.get_ref() else {
+        panic!("expected seeded state array")
+    };
+    let memos_slot = guarded_pop
+        .state
+        .iter()
+        .position(|decl| decl.name == "memos")
+        .unwrap();
+    let StateValue::Map(seeded_memos) = seeded_slots.get(memos_slot).unwrap() else {
+        panic!("expected seeded memo Map")
+    };
+    assert!(seeded_memos.get(&AlignedValue::from([8u8; 32])).is_none());
+    let still_seeded = run(&inspect, &inspect_circuit, 0, &vec![0; 128], &seeded);
+    assert_eq!(still_seeded.returns_json(), seeded_view.returns_json());
+
+    let retry = execute(
+        &guarded_pop,
+        &guarded_pop_circuit,
+        7,
+        true,
+        0,
+        &vec![0; 128],
+        &seeded,
+    );
+    assert_state(&retry.after.state, &guarded_pop, &[], 1, &[]);
+    let retry_view = run(
+        &inspect,
+        &inspect_circuit,
+        0,
+        &vec![0; 128],
+        &retry.after.state,
+    );
+    assert_eq!(
+        retry_view.returns_json(),
+        expected_snapshot(false, 0, true, false, &vec![0; 128], 0, 1, 0)
     );
 
     let first: Vec<u8> = (0..128).collect();

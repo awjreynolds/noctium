@@ -1,0 +1,64 @@
+{
+  "issue": 1924,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "compact": {
+    "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "runtime": "0.21.0",
+    "sourceSha256": "20abd4505f622a2e11110a2beea45e948149741bdf069387c956a0e9b8dc99dd",
+    "explicitCastResults": {
+      "fieldFirst": {"true": "400", "false": "255"},
+      "uintFirst": {"true": "255", "false": "400"}
+    },
+    "implicitFieldFirstRejected": true,
+    "implicitUIntFirstRejected": true,
+    "invalidOutputDirectoriesAbsent": true,
+    "uintWideningResults": ["255", "400"]
+  },
+  "noctium": {
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "sourceSha256": {
+      "ReadableConditionalField.lean": "ae13469f53ad03b888708bfa9a1c36e7cdcea4cb7539af14a407fecab61574dc",
+      "ReadableConditionalFieldInvalid.lean": "15b3531342d2307934a031464c1a1a58d9c72051cfe2c4dfd9df14e7d4d5c61d"
+    },
+    "implicitDiagnostic": "mixed Field and UInt conditional arms require an explicit Field cast",
+    "invalidOutputDirectoryAbsent": true,
+    "selectedNativeEntrypoints": 2,
+    "artifactSha256": {
+      "ReadableConditionalField.fieldFirst.impact.json": "b17c66cfd427da0480efd7e0e5c31c12087efbaa0c31b4a151e97eeaad403274",
+      "ReadableConditionalField.fieldFirst.zkir": "dc9bea64332ff40aac2976807e0590efeaf8edfeafdb12ba4d6e2cabd62196a9",
+      "ReadableConditionalField.uintFirst.impact.json": "911e3539928051f0513b88233022f57461c07a8ae2f09fb23565df7784f39b63",
+      "ReadableConditionalField.uintFirst.zkir": "8cc5923ae436c1c8762d345d1a0263414c12d9068bbea951295832a5a3813b04",
+      "noctium.json": "1c1004f20e79fb8879bb35444168e4f3a26b2aae862c7c8f40d182c55d69f57b"
+    },
+    "nativeChecker": "runtime/tests/readable_conditional_field.rs::explicit_field_arms_match_selected_native_relation",
+    "nativeCheckerPassed": "1/1",
+    "changedSelectedOutputRejected": true
+  },
+  "controls": {
+    "readableLazyConditionalCompiled": true,
+    "selectedRecordAssertionCompiled": true,
+    "compactLazyConditionalPassed": true,
+    "capabilityRegisterCases": 221
+  },
+  "reproduction": "Run these commands in order in one Bash shell from the repository root. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to the absolute paths to pinned Compact 0.36.1 at 7fa3a117c and the Compact Runtime 0.21.0 package directory. Keep your existing Lake and Cargo cache settings.",
+  "commands": [
+    "set -eu",
+    ": \"${COMPACTC_0361:?Set COMPACTC_0361 to the pinned Compact executable}\" \"${COMPACT_RUNTIME_0210:?Set COMPACT_RUNTIME_0210 to the pinned Compact Runtime package directory}\"",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1924-readable-conditional-field.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "node tests/compact/readable-conditional-field.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "lake env lean tests/ReadableConditionalField.lean",
+    "if lake env lean --run NoctiumMain.lean compile tests/ReadableConditionalFieldInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/invalid\" > \"$scratch/invalid.log\" 2>&1; then exit 1; fi",
+    "test \"$(grep -cF 'mixed Field and UInt conditional arms require an explicit Field cast' \"$scratch/invalid.log\")\" -eq 2",
+    "test ! -e \"$scratch/invalid\"",
+    "lake env lean --run NoctiumMain.lean compile tests/ReadableConditionalField.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "NOCTIUM_READABLE_CONDITIONAL_FIELD_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test readable_conditional_field -- --ignored --exact explicit_field_arms_match_selected_native_relation",
+    "lake env lean tests/ReadableLazyConditional.lean",
+    "lake env lean tests/SelectedRecordAssertion.lean",
+    "node tests/compact/lazy-conditional.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}

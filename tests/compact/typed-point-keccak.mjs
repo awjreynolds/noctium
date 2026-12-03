@@ -72,7 +72,19 @@ try {
     '00'.repeat(32));
   const digest = Buffer.from(runtime.keccak256(runtime.CompactTypeSecp256k1Point, point)).toString('hex');
   assert.equal(digest, '571cf838e63c171196cd7a301bb8fab87d13d946769a41e1004d9da49f6bfca8');
-  console.log(`Compact ${version.stdout.trim()} / runtime ${runtime.versionString}: typed Keccak alignment and digest match`);
+  const identity = {x: 0n, y: 0n, identity: true};
+  const identityPreimage = runtime.toBinaryRepr(runtime.CompactTypeSecp256k1Point, identity);
+  assert.equal(identityPreimage.length, 96);
+  assert.equal(Buffer.from(identityPreimage).toString('hex'),
+    '2efcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff'.repeat(2) +
+    '01' + '00'.repeat(31));
+  const identityDigest = Buffer.from(runtime.keccak256(runtime.CompactTypeSecp256k1Point, identity)).toString('hex');
+  assert.equal(identityDigest, 'd29a02360aac3906a2d41ceb2c10a343ff71392aff6ac384073d3f42ec276d72');
+  assert.throws(
+    () => runtime.keccak256(runtime.CompactTypeSecp256k1Point, {x: -1n, y: 0n, identity: false}),
+    /expected Secp256k1Base/,
+  );
+  console.log(`Compact ${version.stdout.trim()} / runtime ${runtime.versionString}: generator and identity typed Keccak digests match`);
 } finally {
   await rm(scratch, {recursive: true, force: true});
   try {

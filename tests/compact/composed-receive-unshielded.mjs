@@ -109,7 +109,73 @@ try {
     invalidContext, firstColor, firstColor, max + 1n, 3n, true,
   ));
   assert.deepEqual(invalidContext.callProofDataTrace, []);
-  console.log(JSON.stringify({ compiler, runtime: runtime.versionString, rows,
+  const wideColor = Uint8Array.from({ length: 32 }, () => 1);
+  const distinctColor = Uint8Array.from({ length: 32 }, () => 2);
+  const wideToken = tokenFor(wideColor);
+  const distinctToken = tokenFor(distinctColor);
+  const taggedEffects = entries => [...entries]
+    .map(([token, amount]) => [token.tag, token.raw, amount.toString()])
+    .sort((left, right) => left[1].localeCompare(right[1]));
+  const newWideContext = () => runtime.createCircuitContext({
+    circuitId: 'pairedReceive',
+    contractAddress: '09'.repeat(32),
+    coinPublicKeyOrZswapState: wallet,
+    contractState: currentContractState.data,
+    privateState: null,
+  });
+  const wideRows = [];
+  for (const vector of [
+    { name: 'full width with second disabled', secondColor: wideColor,
+      secondAmount: 0n, secondEnabled: false, expected: [['unshielded', wideToken.raw, max.toString()]] },
+    { name: 'full width with distinct second color', secondColor: distinctColor,
+      secondAmount: 1n, secondEnabled: true,
+      expected: [['unshielded', wideToken.raw, max.toString()],
+        ['unshielded', distinctToken.raw, '1']] },
+  ]) {
+    const { context: after } = await contract.circuits.pairedReceive(
+      newWideContext(), wideColor, vector.secondColor, max, vector.secondAmount,
+      vector.secondEnabled,
+    );
+    const effects = after.callContext.currentQueryContext.effects;
+    assert.deepEqual(taggedEffects(effects.unshieldedInputs), vector.expected);
+    assert.deepEqual([...effects.unshieldedOutputs], []);
+    assert.deepEqual([...effects.claimedUnshieldedSpends], []);
+    wideRows.push({
+      name: vector.name,
+      firstColor: wideToken.raw,
+      secondColor: tokenFor(vector.secondColor).raw,
+      firstAmount: max.toString(),
+      secondAmount: vector.secondAmount.toString(),
+      secondEnabled: vector.secondEnabled,
+      inputEffects: vector.expected,
+    });
+  }
+  const rejectedContext = newWideContext();
+  await assert.rejects(() => contract.circuits.pairedReceive(
+    rejectedContext, wideColor, wideColor, max, 0n, true,
+  ), /failed to decode for built-in type u64 after successful typecheck/);
+  const rejectedEffects = rejectedContext.callContext.currentQueryContext.effects;
+  assert.deepEqual(taggedEffects(rejectedEffects.unshieldedInputs), []);
+  assert.deepEqual([...rejectedEffects.unshieldedOutputs], []);
+  assert.deepEqual([...rejectedEffects.claimedUnshieldedSpends], []);
+  const { context: recovered } = await contract.circuits.pairedReceive(
+    rejectedContext, wideColor, distinctColor, max, 1n, true,
+  );
+  const recoveredEffects = recovered.callContext.currentQueryContext.effects;
+  assert.deepEqual(taggedEffects(recoveredEffects.unshieldedInputs), wideRows[1].inputEffects);
+  assert.deepEqual([...recoveredEffects.unshieldedOutputs], []);
+  assert.deepEqual([...recoveredEffects.claimedUnshieldedSpends], []);
+  console.log(JSON.stringify({ compiler, runtime: runtime.versionString, rows, wideRows,
+    rejectedSameColorZero: {
+      firstColor: wideToken.raw,
+      secondColor: wideToken.raw,
+      firstAmount: max.toString(),
+      secondAmount: '0',
+      secondEnabled: true,
+      error: 'failed to decode for built-in type u64 after successful typecheck',
+      inputEffectsAfterRejection: [],
+      recoveredInputEffects: wideRows[1].inputEffects,
+    },
     rejected: ['wide first amount 2^64 at the u64 ledger accumulation boundary',
       'noncanonical UInt128 amount 2^128'] }));
 } finally {

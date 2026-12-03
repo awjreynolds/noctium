@@ -1,0 +1,85 @@
+{
+  "issue": 1977,
+  "baseRevision": "388b1771371edd37fbaa82b06b653710f82a558d",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c)",
+    "compactRuntime": "0.21.0",
+    "compactRuntimeIndexJsSha256": "f59514c653cc7f267b44e898a11aa0f81f7fbc7418011cb3513ae4b7119ca10f",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "source": {
+    "entrypoint": "FixedByteRecordSet.update",
+    "tree": "Bytes32 -> Set<Key { tag: Bytes1, id: Bytes33 }>",
+    "selectedOwner": "Bytes32([1; 32])",
+    "siblingOwner": "Bytes32([2; 32])",
+    "tag": [7],
+    "selectedIdLastBytes": [3, 4],
+    "missingIdLastByte": 5,
+    "idPrefix": "32 bytes of 3"
+  },
+  "expected": {
+    "compactOutputs": [true, true, false, true, "2", "1"],
+    "selectedPages": [
+      {"offset": 0, "idLastByte": 3, "nextOffset": 1},
+      {"offset": 1, "idLastByte": 4, "nextOffset": null},
+      {"offset": 2, "entries": [], "nextOffset": null}
+    ],
+    "siblingPage": {"offset": 0, "idLastByte": 3, "nextOffset": null},
+    "rejections": [
+      "wrong-width Bytes31 owner path: INVALID_ARGUMENT, output token 0",
+      "missing Bytes32 owner path: INVALID_ARGUMENT, output token 0",
+      "rehashed selected snapshot with malformed second Set marker: first page INVALID_ARGUMENT, output token 0"
+    ]
+  },
+  "scope": "Source-emitted in-memory snapshot C ABI read and pinned Compact comparison. No production, SRS, proof, funded network or deployment work.",
+  "sha256": {
+    "leanSource": "f15e7b7662d7563d0c646e0f7f1ca9be6db56e769db3d5c759c4f51ce339ce6b",
+    "compactSource": "26aa5f52b32f0be57c347a35ae287b647b923fe74d7e51ec815bb5406cc469f3",
+    "compactRunner": "24a6e6e38075be5f94c9b6208d0ae35cb039e1ec4813926ed544493b33f09905",
+    "nativeTest": "1b869b68766f8b0943862bb4e9dd82d894a7019f947ff748e231f6bb8051ff78",
+    "compactOutput": "9000bf7e8390bdd7514376520d0e26729e9307fa9558194bfc055c036be025e2",
+    "nativePlan": "c096e6d03ffe4dc3ca68a4b6ec2158e2d23110491cd939e95d0c1e16c138493e",
+    "nativeZkir": "886b582ae564fd15bb44e6bcebf3af08c4e2013dce2fef76fc7680e9b27772e8"
+  },
+  "replay": {
+    "setup": [
+      "set -eu",
+      ": \"${COMPACTC_0361:?Set the pinned Compact 0.36.1 executable}\"",
+      ": \"${COMPACT_RUNTIME_0210:?Set the pinned Compact Runtime 0.21.0 package directory}\"",
+      ": \"${RUST_100_BIN:?Set the Rust 1.100.0 bin directory}\"",
+      "NOCTIUM_WORKTREE=$PWD",
+      "NOCTIUM_SHARED_ROOT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
+      "export PATH=\"$RUST_100_BIN:$PATH\" CARGO_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/cargo\" RUSTUP_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/rustup\" CARGO_TARGET_DIR=\"$NOCTIUM_SHARED_ROOT/runtime/target\"",
+      "export LAKE_CACHE_DIR=\"$NOCTIUM_SHARED_ROOT/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
+      "test \"$(\"$COMPACTC_0361\" --version | cut -d' ' -f1)\" = 0.36.1",
+      "test \"$(node -p \"require('$COMPACT_RUNTIME_0210/package.json').version\")\" = 0.21.0",
+      "test \"$(lake env lean --version | cut -d' ' -f3)\" = 4.35.0,",
+      "test \"$(cargo +1.100.0 --version | cut -d' ' -f2)\" = 1.100.0",
+      "test \"$(rustc +1.100.0 --version | cut -d' ' -f2)\" = 1.100.0",
+      "shasum -a 256 \"$COMPACT_RUNTIME_0210/dist/index.js\"",
+      "mkdir -p \"$NOCTIUM_WORKTREE/build/experiments\"",
+      "scratch=$(mktemp -d \"$NOCTIUM_WORKTREE/build/experiments/1977-fixed-byte-record-set-pages.XXXXXX\")",
+      "trap 'rm -rf -- \"$scratch\"' EXIT"
+    ],
+    "commands": [
+      "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+      "node tests/compact/fixed-byte-record-set.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+      "lake env lean tests/FixedByteRecordSet.lean",
+      "lake env lean --run NoctiumMain.lean compile tests/FixedByteRecordSet.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+      "cp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
+      "cmp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
+      "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads --no-run",
+      "NOCTIUM_FIXED_BYTE_RECORD_SET_PAGE_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads source_emitted_fixed_byte_record_set_pages_match_compact -- --ignored --exact",
+      "shasum -a 256 tests/FixedByteRecordSet.lean tests/compact/FixedByteRecordSet.compact tests/compact/fixed-byte-record-set.mjs runtime/tests/collection_reads.rs \"$scratch/compact.json\" \"$scratch/native/FixedByteRecordSet.update.impact.json\" \"$scratch/native/FixedByteRecordSet.update.zkir\""
+    ],
+    "expectedOutput": [
+      "emitted 0 circuit relation(s), 1 native entrypoint relation(s)",
+      "test source_emitted_fixed_byte_record_set_pages_match_compact ... ok",
+      "1 passed; 0 failed; 0 ignored"
+    ]
+  }
+}

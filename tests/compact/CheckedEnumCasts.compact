@@ -34,3 +34,7 @@ export pure circuit toUint(value: Status): Uint<2> {
 export pure circuit narrowKind(value: Status): Uint<1> {
   return value as Uint<1>;
 }
+
+export pure circuit stagedNarrow(value: Field): Uint<1> {
+  return (value as Status) as Uint<1>;
+}

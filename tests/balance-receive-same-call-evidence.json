@@ -1,0 +1,48 @@
+{
+  "issue": 1955,
+  "parent": 1563,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "tools": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "BalanceReceiveSameCall.lean": "d85b61a92a663e29342210b39f376571f3eeb95f054b86b81af620ca5badfe9f",
+    "BalanceReceiveSameCall.compact": "3ed7794c79882cf9febf6d7da6747880699ddcad1d89e40ef70b8560392c6166"
+  },
+  "artifactSha256": {
+    "Compact contract-info.json": "213b91d4c2037332788a6ee57c51e766542fb5133a0b0dcc957f77945bd8d78a",
+    "BalanceReceiveSameCall.inspect.impact.json": "c8648618027a1d6eff076dbda6bc4169f58183d8e7ee3f1d6e8b457f4a64ac31",
+    "BalanceReceiveSameCall.inspect.zkir": "804ef2114b0fe6698ba7628486d84bb6bead4713344b25419aba14dfb61fe2c0"
+  },
+  "comparison": {
+    "color": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "inactive17": {"return": ["17", "17"], "unshieldedInputs": []},
+    "active17": {"return": ["17", "17"], "unshieldedInputs": [["unshielded", "7"]]},
+    "activeMissing": {"return": ["0", "0"], "unshieldedInputs": [["unshielded", "7"]]},
+    "allAccepted": "No unshielded outputs or claimed spends; native relation accepts exact returns",
+    "wrongExpectation24": "Pinned Compact rejects. Native selected relation rejects the prepared candidate. The original caller context retains no input effects and accepts the corrected retry.",
+    "changedAcceptedOutput": "Incrementing an accepted public return fails the original selected relation."
+  },
+  "checks": {
+    "leanSource": "passed",
+    "compactControl": "passed",
+    "nativeFocused": "1/1 passed",
+    "register": "221 cases validated"
+  },
+  "reproduction": "Run the commands in one Bash session from this checkout. Set NOCTIUM_SHARED_ROOT to the canonical checkout when this is a worktree. The script removes its owned scratch directory on exit.",
+  "commands": [
+    "set -euo pipefail\nNOCTIUM_SHARED_ROOT=\"${NOCTIUM_SHARED_ROOT:-$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")}\"\nexport CARGO_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/cargo\"\nexport RUSTUP_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/rustup\"\nexport CARGO_TARGET_DIR=\"$NOCTIUM_SHARED_ROOT/runtime/target\"\nexport LAKE_CACHE_DIR=\"$NOCTIUM_SHARED_ROOT/.lake/artifact-cache\"\nexport LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true\nexport PATH=\"$CARGO_HOME/bin:$PATH\"\nCOMPACTC_0361=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-bin/compactc\"\nCOMPACT_RUNTIME_0210=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-runtime/package\"\nmkdir -p build/experiments\nscratch=$(mktemp -d \"$PWD/build/experiments/1955-balance-receive.XXXXXX\")\ntrap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler",
+    "lake env lean tests/BalanceReceiveSameCall.lean",
+    "node tests/compact/balance-receive-same-call.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "lake env lean --run NoctiumMain.lean compile tests/BalanceReceiveSameCall.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "NOCTIUM_BALANCE_RECEIVE_DIR=\"$scratch/native\" NOCTIUM_BALANCE_RECEIVE_COMPACT=\"$scratch/compact.json\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test balance_receive_same_call -- --ignored",
+    "shasum -a 256 tests/BalanceReceiveSameCall.lean tests/compact/BalanceReceiveSameCall.compact \"$scratch/native/BalanceReceiveSameCall.inspect.impact.json\" \"$scratch/native/BalanceReceiveSameCall.inspect.zkir\"",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}

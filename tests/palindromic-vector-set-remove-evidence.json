@@ -1,0 +1,47 @@
+{
+  "issue": 2038,
+  "baseRevision": "3c29b1ffeb1215f22b73a01d118d36e80e1ee084",
+  "capability": "C-ADT-SET-REMOVE",
+  "toolchain": {
+    "lean": "4.35.0",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "rust": "1.100.0",
+    "target": "midnight-ledger-9-zkir-3.2.1"
+  },
+  "sourceSha256": {
+    "tests/VectorSetKeys.lean": "a6f4802db18516ac8f10f83d0597c69a1825bbad1535737082f0ecc821488e35",
+    "tests/compact/VectorSetKeys.compact": "66151ff68fbd8b870f18c9e4754832c82ae2791e0e7d57c7db037def499f399f"
+  },
+  "selectedImpactSha256": {
+    "VectorSetKeys.update.impact.json": "9df5f8ab588ba3a35bbbeb0322b14504be704e38b2aee2d364ec0c3dccba1ad4",
+    "VectorSetKeys.remove.impact.json": "7d3bc416d6310139ef3497b6a77da2e5341ed86364cddcc0cceefc08f092cb1f"
+  },
+  "distinctKeyControl": {
+    "inputs": ["11", "22", "23"],
+    "update": [true, true, true, "3"],
+    "remove": [false, true, true, "2"],
+    "reset": ["0", true]
+  },
+  "palindromicCase": {
+    "inputs": ["11", "11", "23"],
+    "update": [true, true, true, "2"],
+    "populatedKeys": [["11", "11"], ["11", "23"]],
+    "remove": [false, true, false, "1"],
+    "repeatedRemove": [false, true, false, "1"],
+    "remainingKey": ["11", "23"],
+    "originalPopulatedSnapshotRetainsPalindrome": true,
+    "nativeRepeatedRemovalStateUnchanged": true
+  },
+  "rejection": {
+    "input": "second=-1",
+    "compact": "typed Field argument 2 rejected",
+    "native": "Native input must be a canonical decimal string; rejected before effects"
+  },
+  "checks": {
+    "lean": "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend: 52 jobs; lake env lean tests/VectorSetKeys.lean passed",
+    "emission": "lake env lean --run NoctiumMain.lean compile tests/VectorSetKeys.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output $scratch/native: 3 native entrypoint relations",
+    "compact": "node tests/compact/vector-set-keys.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 passed",
+    "rust": "NOCTIUM_VECTOR_SET_KEYS_DIR=$scratch/native cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test vector_set_keys -- --ignored --exact root_vector_set_preserves_order_duplicates_removal_and_reset: 1 passed"
+  }
+}

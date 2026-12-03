@@ -215,6 +215,27 @@ bash sdk/swift/package.sh "$scratch/package" aarch64-apple-darwin
 swift test --package-path "$scratch/package" --filter LedgerSnapshotTests
 ```
 
+### Read a selected Counter
+
+`LedgerSnapshot.counter` calls the native snapshot getter with a request
+containing the Counter name and typed enclosing Map keys. It validates ABI v1
+and returns the complete UInt64 value as a decimal string. The wrapper copies
+the native JSON and frees its result token. For `epochs[Bytes32(04)][Bytes32(07)]`,
+the packaged macOS test reads `1`, `0` and `0` from the checked bump, reduce and
+reset snapshots. It rejects a changed trusted state digest and the valid-width
+missing second parent `Bytes32(09)` with native status 1.
+
+```swift
+let value = try LedgerSnapshot.counter(
+    request: counterRequest, plan: impactPlan, snapshot: taggedSnapshot
+).value
+```
+
+The focused test consumes the source-emitted snapshots and the pinned Compact
+0.36.1 oracle. Run `swift test --package-path <packaged-sdk> --filter
+CounterSnapshotTests` after `sdk/swift/package.sh` builds the macOS ARM64
+package. [Commands and artifact hashes](swift-counter-snapshot-receipt.json)
+
 ### Read a Field/Bool Map
 
 Use `fieldBoolMapPage` for a request that targets a
@@ -389,6 +410,24 @@ swift test --package-path "$scratch/package" --filter Bytes33MapPageTests
 ```
 
 ## Qualification
+
+The `SelectedRecordAssertionTests` macOS ARM64 package case uses a host-only
+control plan emitted from the same readable source as the native comparison.
+The pinned Compact 0.36.1 / Runtime 0.21.0 comparator selects only `markLeft`
+for `(true, true, false)` and only `markRight` for `(false, false, true)`.
+The public Swift `WitnessSession(begin:)` and typed `resume` return `7` and `9`
+for those inputs. The two denied selected branches fail on the first `advance()`
+with the exact authored messages `left record denied` and `right record denied`,
+with no request or result. The test reads its pinned control fixture as a package
+resource and never prepares a proof.
+
+The receipt emits observations from `tests/SelectedRecordAssertion.lean` and
+passes its authored diagnostics to `Control.compileTypedWithLimits`. It checks
+the resulting host plan against the packaged fixture and runs the focused Swift
+test on `aarch64-apple-darwin`.
+[Source](../../tests/SelectedRecordAssertion.lean) ·
+[Packaged test](../../sdk/swift/Tests/NoctiumTests/SelectedRecordAssertionTests.swift) ·
+[Portable receipt](swift-selected-record-assertion-receipt.json)
 
 ```sh
 .lake/build/bin/noctium compile tests/WitnessSource.lean \

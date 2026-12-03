@@ -2,9 +2,20 @@
 
 use anyhow::{Result, ensure};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
-use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
-use onchain_runtime::state::{ChargedState, StateValue};
+use noctium_runtime::{
+    Db, Execution, Plan, artifacts, check,
+    collection_ffi::noctium_ledger_map_lookup,
+    create_state,
+    native_ffi::{
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
+    },
+    prepare,
+    zkir::IrSource,
+};
+use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value as Json, json};
+use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::fab::AlignedValueExt;
 
@@ -42,6 +53,83 @@ fn opaque_bytes_json(value: &[u8]) -> Json {
 
 fn opaque_string_json(value: &str) -> Json {
     json!({"kind": "opaqueString", "value": value})
+}
+
+struct CMapSnapshot {
+    plan: Vec<u8>,
+    state: Vec<u8>,
+}
+
+impl CMapSnapshot {
+    fn new(plan: Vec<u8>, state: &ChargedState<Db>) -> Result<Self> {
+        let mut contract = ContractState::<Db>::default();
+        contract.data = state.clone();
+        let mut tagged = Vec::new();
+        tagged_serialize(&contract, &mut tagged)?;
+        Ok(Self {
+            plan,
+            state: tagged,
+        })
+    }
+
+    fn lookup(&self, parents: Vec<Json>, key: Json) -> std::result::Result<Json, i32> {
+        let request = serde_json::to_vec(&json!({
+            "abiVersion": 1,
+            "planSha256": artifacts::digest(&self.plan),
+            "stateSha256": artifacts::digest(&self.state),
+            "name": "deepStringBuckets",
+            "keys": parents,
+            "key": key,
+        }))
+        .expect("C Map lookup request");
+        let mut token = u64::MAX;
+        let status = unsafe {
+            noctium_ledger_map_lookup(
+                request.as_ptr(),
+                request.len(),
+                self.plan.as_ptr(),
+                self.plan.len(),
+                self.state.as_ptr(),
+                self.state.len(),
+                &mut token,
+            )
+        };
+        if status != OK {
+            assert_eq!(token, 0, "invalid C Map lookup did not reset the result slot");
+            return Err(status);
+        }
+        assert_ne!(token, 0, "successful C Map lookup needs a token");
+        let mut length = 0;
+        assert_eq!(
+            unsafe { noctium_native_result_length(token, &mut length) },
+            OK
+        );
+        let mut output = vec![0; length];
+        let mut written = 0;
+        assert_eq!(
+            unsafe { noctium_native_result_copy(token, output.as_mut_ptr(), length, &mut written) },
+            OK
+        );
+        assert_eq!(written, length);
+        assert_eq!(noctium_native_result_free(token), OK);
+        Ok(serde_json::from_slice(&output).expect("C Map lookup JSON"))
+    }
+}
+
+fn c_parent(byte: u8, length: usize) -> Json {
+    json!({"type":"Bytes<32>","value":bytes_json(&vec![byte; length])})
+}
+
+fn c_lookup(
+    snapshot: &CMapSnapshot,
+    owner: u8,
+    group: u8,
+    key: u8,
+) -> std::result::Result<Json, i32> {
+    snapshot.lookup(
+        vec![c_parent(owner, 32), c_parent(group, 32)],
+        bytes_json(&[key; 32]),
+    )
 }
 
 fn owner(byte: u8) -> [u8; 32] {
@@ -416,8 +504,13 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
         inputs.insert("group".into(), bytes_json(&[group_byte; 32]));
         inputs
     };
+    let deep_lookup_plan = fs::read(directory.join("NestedOpaqueMap.readDeepString.impact.json"))?;
+    let mut before_overwrite = None;
     for (name, path, value) in deep_cases {
         assert_eq!(compact["deepStringReads"][name].as_str(), Some(value));
+        if name == "primaryAfterOverwrite" {
+            before_overwrite = Some(CMapSnapshot::new(deep_lookup_plan.clone(), &state)?);
+        }
         let mut inputs = deep_inputs(path);
         inputs.insert("value".into(), opaque_string_json(value));
         let stored = run(&store_deep, &inputs, &state)?;
@@ -426,6 +519,71 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
         let read = run(&read_deep, &deep_inputs(path), &state)?;
         assert_opaque_read(&read, "value", opaque_string_json(value), value.as_bytes());
     }
+    let before_overwrite = before_overwrite.expect("populated snapshot before overwrite");
+    let after_overwrite = CMapSnapshot::new(deep_lookup_plan, &state)?;
+    let found = |value: &str| {
+        json!({
+            "abiVersion": 1, "kind": "mapLookup", "found": true,
+            "value": opaque_string_json(value),
+        })
+    };
+    assert_eq!(
+        c_lookup(&before_overwrite, 0x11, 0x77, 0x44),
+        Ok(found(
+            compact["deepStringReads"]["primaryBeforeOverwrite"]
+                .as_str()
+                .unwrap()
+        ))
+    );
+    assert_eq!(
+        c_lookup(&after_overwrite, 0x11, 0x77, 0x44),
+        Ok(found(
+            compact["deepStringReads"]["primaryAfterOverwrite"]
+                .as_str()
+                .unwrap()
+        ))
+    );
+    for snapshot in [&before_overwrite, &after_overwrite] {
+        assert_eq!(
+            c_lookup(snapshot, 0x11, 0x88, 0x44),
+            Ok(found(
+                compact["deepStringReads"]["siblingGroup"].as_str().unwrap()
+            ))
+        );
+        assert_eq!(
+            c_lookup(snapshot, 0x22, 0x77, 0x44),
+            Ok(found(
+                compact["deepStringReads"]["siblingOwner"].as_str().unwrap()
+            ))
+        );
+    }
+    assert_eq!(
+        c_lookup(&after_overwrite, 0x11, 0x77, 0xaa),
+        Ok(json!({"abiVersion":1,"kind":"mapLookup","found":false,"value":null}))
+    );
+    assert_eq!(
+        c_lookup(&after_overwrite, 0x11, 0x99, 0x44),
+        Err(INVALID_ARGUMENT)
+    );
+    assert_eq!(
+        after_overwrite.lookup(
+            vec![c_parent(0x11, 32), c_parent(0x77, 31)],
+            bytes_json(&[0x44; 32])
+        ),
+        Err(INVALID_ARGUMENT)
+    );
+    assert_eq!(
+        artifacts::digest(&after_overwrite.plan),
+        "d668051a269f258bb3ca45dd38277d79206e161b97400851cb7ec0a5c141cbbb"
+    );
+    assert_eq!(
+        artifacts::digest(&before_overwrite.state),
+        "447ce6f41e3b1c2e1856646b43fafab2078e32c83100830bc4ff184dfed6b0fe"
+    );
+    assert_eq!(
+        artifacts::digest(&after_overwrite.state),
+        "5cba29a4def0ed7b762b32371427a335e536d81e4209013732eab574be2d4e27"
+    );
     for (_, path, value) in &deep_cases[1..] {
         assert_nested_value(
             &state,

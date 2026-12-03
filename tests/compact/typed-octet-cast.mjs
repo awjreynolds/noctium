@@ -53,6 +53,16 @@ try {
   const { result } = await contract.circuits.inspect(context, Uint8Array.of(0, 128, 255));
   assert.deepEqual(result, [[0n, 128n, 255n], [0n, 128n, 255n], Uint8Array.of(0, 128, 255)]);
 
+  const shortContext = runtime.createCircuitContext({
+    circuitId: 'inspect',
+    contractAddress: runtime.dummyContractAddress(),
+    coinPublicKeyOrZswapState: wallet,
+    contractState: currentContractState.data,
+    privateState: null,
+  });
+  await assert.rejects(() => contract.circuits.inspect(shortContext, Uint8Array.of(0, 128)));
+  assert.deepEqual(shortContext.callProofDataTrace, []);
+
   console.log(JSON.stringify({
     compiler,
     runtime: runtimePackage.version,
@@ -62,6 +72,7 @@ try {
     vector: result[0].map(String),
     tuple: result[1].map(String),
     roundTrip: Array.from(result[2]),
+    widthRejection: { input: [0, 128], noProofTrace: true },
     rejection: { diagnostic: rejected.diagnostic, outputDirectoryAbsent: true },
   }, null, 2));
 } finally {

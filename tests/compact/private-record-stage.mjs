@@ -45,7 +45,43 @@ try {
   assert.deepEqual(result.result, [true, 2n]);
   assert.deepEqual(result.context.callContext.currentPrivateState, newReceipt);
   await assert.rejects(() => run(() => oldReceipt), /stale receipt/);
-  console.log('Compact reference matched the tentative receipt, public result, and stale read rejection');
+  async function runConditional(stageAgain, staleFinal = false) {
+    let reads = 0;
+    const stages = [];
+    const contract = new Contract({
+      readReceipt: ({ privateState }) => {
+        reads++;
+        return [privateState, staleFinal && reads === 3 ? newReceipt : privateState];
+      },
+      stageReceipt: (_, value) => {
+        stages.push(value);
+        return [value, []];
+      },
+    });
+    const { currentContractState } = await contract.initialState(createConstructorContext(oldReceipt, walletKey));
+    const context = createCircuitContext({
+      circuitId: 'advanceConditional', contractAddress: dummyContractAddress(),
+      coinPublicKeyOrZswapState: walletKey, contractState: currentContractState.data,
+      privateState: oldReceipt,
+    });
+    const outcome = () => contract.circuits.advanceConditional(context, 2n, stageAgain);
+    if (staleFinal) {
+      await assert.rejects(outcome, /stale final receipt/);
+      assert.deepEqual(stages, [newReceipt, { amount: 7n, okay: true }]);
+      assert.equal(reads, 3);
+      return;
+    }
+    const advanced = await outcome();
+    assert.deepEqual(advanced.result, stageAgain ? [3n, false, 7n, true] : [3n, false, 3n, false]);
+    assert.deepEqual(advanced.context.callContext.currentPrivateState,
+      stageAgain ? { amount: 7n, okay: true } : newReceipt);
+    assert.deepEqual(stages, stageAgain ? [newReceipt, { amount: 7n, okay: true }] : [newReceipt]);
+    assert.equal(reads, 3);
+  }
+  await runConditional(false);
+  await runConditional(true);
+  await runConditional(true, true);
+  console.log('Compact reference matched one and two tentative stages, first and final reads, and stale final rejection');
 } finally {
   rmSync(out, { recursive: true, force: true });
 }

@@ -8,7 +8,7 @@ use noctium_runtime::{
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
     zkir::IrSource,
-    Plan,
+    Expr, Plan,
 };
 use serde_json::{json, Value as Json};
 use sha2::{Digest, Sha256};
@@ -21,19 +21,23 @@ fn foreign(ty: &str, hex_be: &str) -> Json {
     json!({"kind":"foreign", "type":ty, "bytes":bytes})
 }
 
+fn signature_with_r(case: &Json, r: &str, s: &str) -> Json {
+    let ty = case["scalar"].as_str().unwrap();
+    json!({"kind":"struct", "id":format!("Noctium.Crypto.{}", case["record"].as_str().unwrap()),
+        "fields":[
+            {"name":"r", "value":foreign(ty, r)},
+            {"name":"s", "value":foreign(ty, s)},
+        ]
+    })
+}
+
 fn signature(case: &Json, s: &str, zero_r: bool) -> Json {
     let r = if zero_r {
         "0".repeat(64)
     } else {
         case["r"].as_str().unwrap().into()
     };
-    let ty = case["scalar"].as_str().unwrap();
-    json!({"kind":"struct", "id":format!("Noctium.Crypto.{}", case["record"].as_str().unwrap()),
-        "fields":[
-            {"name":"r", "value":foreign(ty, &r)},
-            {"name":"s", "value":foreign(ty, s)},
-        ]
-    })
+    signature_with_r(case, &r, s)
 }
 
 fn response(request: &Json, attempt: &str, value: Json) -> TypedResponse {
@@ -228,6 +232,7 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
         };
         let run = |message: Json,
                    sig: Json,
+                   supplied_key: Json,
                    counter: u8,
                    expected: Option<bool>,
                    reject_wrong: bool|
@@ -235,7 +240,7 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
             let attempt = format!("{:x}", counter).repeat(64);
             let (mut session, pending, binding) = start_readable(
                 &control,
-                BTreeMap::from([("digest".into(), message), ("key".into(), key.clone())]),
+                BTreeMap::from([("digest".into(), message), ("key".into(), supplied_key)]),
                 &attempt,
                 if index == 0 { "k1" } else { "r1" },
             )?;
@@ -287,6 +292,24 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
                 execution.returns_json()["signatureValid"],
                 expected.unwrap()
             );
+            if expected == Some(true) {
+                let mut changed = plan.clone();
+                changed.returns[0].expression = Expr::Bool { value: false };
+                assert!(
+                    check(
+                        &prepare(
+                            &changed,
+                            &native_inputs,
+                            &initial,
+                            &ledger::structure::INITIAL_PARAMETERS,
+                            coin_structure::contract::ContractAddress::default(),
+                        )?,
+                        &circuit,
+                    )
+                    .is_err(),
+                    "altered accepted Bool passed the original relation"
+                );
+            }
             let (commitment, randomness) = execution.preimage.communications_commitment.unwrap();
             execution.preimage.communications_commitment =
                 Some((commitment + Fr::from(1u64), randomness));
@@ -304,6 +327,7 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
             run(
                 digest("digest"),
                 signature(case, s, false),
+                key.clone(),
                 counter,
                 Some(true),
                 counter == 1,
@@ -312,6 +336,7 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
             run(
                 digest("changedDigest"),
                 signature(case, s, false),
+                key.clone(),
                 counter,
                 Some(false),
                 false,
@@ -321,6 +346,7 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
         run(
             digest("digest"),
             signature(case, case["s"].as_str().unwrap(), true),
+            key.clone(),
             counter,
             Some(false),
             false,
@@ -329,10 +355,40 @@ fn named_ecdsa_echo_and_readable_checks_match_compact() -> Result<()> {
         run(
             digest("digest"),
             signature(case, &"0".repeat(64), false),
+            key.clone(),
             counter,
             None,
             false,
         )?;
+        counter += 1;
+
+        let reduction = &case["digestReduction"];
+        let reduction_key = json!({"kind":"foreign", "type":format!("{}Point", if index == 0 { "Secp256k1" } else { "Secp256r1" }),
+            "bytes":hex::decode(reduction["key"].as_str().unwrap())?});
+        let reduction_signature = signature_with_r(
+            case,
+            reduction["r"].as_str().unwrap(),
+            reduction["s"].as_str().unwrap(),
+        );
+        for (name, expected) in [
+            ("zero", true),
+            ("order", true),
+            ("orderPlusOne", false),
+            ("reversedOrder", false),
+        ] {
+            assert_eq!(reduction["results"][name], expected);
+            let digest_bytes = hex::decode(reduction["digests"][name].as_str().unwrap())?;
+            assert_eq!(digest_bytes.len(), 32);
+            run(
+                json!({"kind":"bytes", "values":digest_bytes}),
+                reduction_signature.clone(),
+                reduction_key.clone(),
+                counter,
+                Some(expected),
+                false,
+            )?;
+            counter += 1;
+        }
     }
     Ok(())
 }
