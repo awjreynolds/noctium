@@ -50,6 +50,17 @@ noctium_circuit lowLevelAmountArithmetic where
   output result : Amount := disclose(sum)
 end
 
+noctium_circuit nominalDefaultReturn where
+  private input : Amount
+  output result : Amount := disclose(default(Amount))
+end
+
+noctium_contract NominalAmountDefault where
+  entry readDefault uses nominalDefaultReturn where
+    return value : Amount := result
+  end
+end
+
 noctium_circuit lowLevelAmountCast where
   private raw : UInt 9
   output result : Amount := disclose(cast(Amount, raw))
@@ -1202,6 +1213,13 @@ noctium_witness_circuit rejectsRawHelperArgument where
   private raw : UInt 8
   witness preserveAmount(raw)
   output result : Amount := default(Amount)
+end
+
+/- error: nominal UInt values require an explicit cast and must match the target type -/
+#guard_msgs (substring := true) in
+noctium_circuit rejectsNominalDefaultReturn where
+  private input : Amount
+  output result : Count := default(Amount)
 end
 
 /- error: unsigned width exceeds target maximum -/

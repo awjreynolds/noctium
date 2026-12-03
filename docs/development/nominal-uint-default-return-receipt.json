@@ -1,0 +1,54 @@
+{
+  "issue": 2002,
+  "registerId": "C-LANG-DEFAULT",
+  "baseRevision": "88d991750bb3d191e4ee26736220f17000a741af",
+  "scope": "Nominal Amount default returned through one checked native entrypoint",
+  "profile": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "Noctium/Frontend/Core.lean": "cf084b0e84810b997bab61a1611073342d5bae6ca2cfb75dabe4ee88e78d3d45",
+    "tests/NominalUInt.lean": "4ea7e5f8d436b82ff720759834b74c64fe2579c85c912d4306b04b6ed4427f75",
+    "tests/compact/NominalUint.compact": "f0591cf83f1a2f8324ef10bb550955c6171d9332d792bc9db76d2d9c49af136d",
+    "tests/compact/nominal-uint.mjs": "a2d330d57867a1a4abd5a28868bac778d9fd3c095f08fabb6d558a443288e9d3",
+    "runtime/tests/nominal_uint_default_return.rs": "3750eb7f4136617bed2328ccd4350801b606b2f4ccb0555848e82ef51cb964c1"
+  },
+  "selectedNativeSha256": {
+    "NominalUInt.NominalAmountDefault.readDefault.impact.json": "7c9f6ec3f0d5b5cf1ea27b5df4b17a13141fd15d38d83fcc57c58b6128506a6f",
+    "NominalUInt.NominalAmountDefault.readDefault.zkir": "68888723819d7689431cb08e4c94eb39726fe793f62c7894f144e05c045fae68"
+  },
+  "results": {
+    "compactAccepted": "default<Amount> returns nominal Uint8 zero",
+    "compactRejected": "exit 255: default-wrong-nominal-return.compact line 5 char 46, mismatch between actual return type Amount and declared return type Count of circuit invalid; no output directory",
+    "noctiumAccepted": "readable Amount default returns typed UIntRange<256> zero",
+    "noctiumRejected": "Count return alias rejected with nominal UInt values require an explicit cast and must match the target type; no output directory",
+    "native": "typed zero passes original relation; typed one is rejected",
+    "productionFix": "Low-level nominal circuit expression preserves the target alias for default(Amount); nonnominal defaults retain the existing expression path"
+  },
+  "replay": [
+    "Run these commands in one shell from the checkout root. Set COMPACTC to the absolute pinned compiler and COMPACT_RUNTIME_DIR to the absolute Runtime 0.21.0 package directory. Put pinned Rust 1.100.0 on PATH and reuse configured Lake/Cargo caches.",
+    "set -eu",
+    "test \"$(\"$COMPACTC\" --version)\" = \"0.36.1 (7fa3a117c 2026-11-11)\"",
+    "test \"$(node -p 'require(process.argv[1]).version' \"$COMPACT_RUNTIME_DIR/package.json\")\" = \"0.21.0\"",
+    "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
+    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2002-nominal-default.XXXXXXXX\")",
+    "trap 'rm -r -- \"$scratch\"' EXIT",
+    "lake build Noctium.Frontend Noctium.Cli Noctium.Compiler",
+    "lake env lean tests/NominalUInt.lean",
+    "node tests/compact/nominal-uint.mjs \"$COMPACTC\" \"$COMPACT_RUNTIME_DIR\"",
+    "printf '%s\\n' 'import Noctium.Frontend' 'open scoped Noctium' 'namespace NominalDefaultMismatch' 'noctium_uint_type Amount := UInt 8' 'noctium_uint_type Count := UInt 8' 'noctium_circuit badDefault where' '  private input : Amount' '  output result : Count := default(Amount)' 'end' 'end NominalDefaultMismatch' > \"$scratch/BadDefault.lean\"",
+    "if lake env lean --run NoctiumMain.lean compile \"$scratch/BadDefault.lean\" --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/rejected\" > \"$scratch/rejected.log\" 2>&1; then exit 1; fi",
+    "grep -F 'nominal UInt values require an explicit cast and must match the target type' \"$scratch/rejected.log\"",
+    "test ! -e \"$scratch/rejected\"",
+    "lake env lean --run NoctiumMain.lean compile tests/NominalUInt.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "NOCTIUM_NOMINAL_DEFAULT_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test nominal_uint_default_return -- --ignored --exact nominal_uint_default_return_binds_typed_zero",
+    "shasum -a 256 Noctium/Frontend/Core.lean tests/NominalUInt.lean tests/compact/NominalUint.compact tests/compact/nominal-uint.mjs runtime/tests/nominal_uint_default_return.rs \"$scratch/native/NominalUInt.NominalAmountDefault.readDefault.impact.json\" \"$scratch/native/NominalUInt.NominalAmountDefault.readDefault.zkir\""
+  ]
+}

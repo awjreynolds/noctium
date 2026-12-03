@@ -1054,7 +1054,7 @@
       "layer": "language",
       "surface": "Type defaults",
       "noctiumStatus": "subset",
-      "notes": "Readable witness circuits accept default expressions for Native, Bool, bounded UInt and fixed Bytes, alongside checked Payload layout defaults. The matched Compact 0.36.1 fixture covers zero scalars and fixed bytes at widths 0, 3 and 32, and vectors at lengths 0 and 2. Ordinary and readable expressions also support zero and identity defaults for Jubjub, Secp256k1, Secp256r1 and Curve25519. The pinned Compact and ordinary native cases agree on all eleven typed values. The selected grouped curve Payload default elaborates. The native fixture exercises explicit identity and generator inputs through the same checked schema.",
+      "notes": "Readable witness circuits accept default expressions for Native, Bool, bounded UInt and fixed Bytes, alongside checked Payload layout defaults. The matched Compact 0.36.1 fixture covers zero scalars and fixed bytes at widths 0, 3 and 32, and vectors at lengths 0 and 2. Ordinary and readable expressions also support zero and identity defaults for Jubjub, Secp256k1, Secp256r1 and Curve25519. The pinned Compact and ordinary native cases agree on all eleven typed values. The selected grouped curve Payload default elaborates. The native fixture exercises explicit identity and generator inputs through the same checked schema. A nominal Amount default returns typed UInt8 zero in Compact and a checked Noctium native entrypoint. Both reject changing only the declared return alias to Count.",
       "source": [
         "reference"
       ],
@@ -1081,15 +1081,22 @@
         "tests/GroupedRecordTupleInput.lean",
         "tests/compact/GroupedRecordTupleInput.compact",
         "tests/compact/grouped-record-tuple-input.mjs",
-        "runtime/tests/grouped_record_tuple_input.rs"
+        "runtime/tests/grouped_record_tuple_input.rs",
+        "Noctium/Frontend/Core.lean",
+        "tests/NominalUInt.lean",
+        "tests/compact/NominalUint.compact",
+        "tests/compact/nominal-uint.mjs",
+        "runtime/tests/nominal_uint_default_return.rs",
+        "docs/development/nominal-uint-default-return-receipt.json"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
-        "checkedOn": "2026-12-01",
-        "scope": "Native, Bool and UInt scalar defaults are implemented. Explicit OpaqueBytes and OpaqueString defaults return the canonical typed empties. Explicit fixed Bytes defaults use the checked width and emit zero-filled values. Compact 0.36.1 and the native checker agree on the opaque defaults and all-zero Bytes0, Bytes4 and Bytes32 returns. Each native relation rejects a changed return commitment. Readable witness circuits support default(Payload codec) over the selected checked layout. The pinned Compact and native fixtures agree on a mixed record, a two-record vector, an absent Maybe with a zeroed record payload, and a scalar Either with defaulted fields. Other codec layouts and generic sum source forms need qualification. The pinned Compact and native checks agree on one tuple containing a Bool/Vector<2, UInt8> record and a trailing UInt8, for all-zero defaults and an enabled [0,255] replacement. The host rejects short tuple and vector inputs; changing one flattened native return fails relation checking. Ordinary noctium_circuit syntax admits scalar tuples but requires a readable Payload codec for this nested record grouping.",
+        "checkedOn": "2026-12-03",
+        "scope": "Native, Bool and UInt scalar defaults are implemented. Explicit OpaqueBytes and OpaqueString defaults return the canonical typed empties. Explicit fixed Bytes defaults use the checked width and emit zero-filled values. Compact 0.36.1 and the native checker agree on the opaque defaults and all-zero Bytes0, Bytes4 and Bytes32 returns. Each native relation rejects a changed return commitment. Readable witness circuits support default(Payload codec) over the selected checked layout. The pinned Compact and native fixtures agree on a mixed record, a two-record vector, an absent Maybe with a zeroed record payload, and a scalar Either with defaulted fields. Other codec layouts and generic sum source forms need qualification. The pinned Compact and native checks agree on one tuple containing a Bool/Vector<2, UInt8> record and a trailing UInt8, for all-zero defaults and an enabled [0,255] replacement. The host rejects short tuple and vector inputs; changing one flattened native return fails relation checking. Ordinary noctium_circuit syntax admits scalar tuples but requires a readable Payload codec for this nested record grouping. Nominal UInt defaults now retain their source alias through low-level circuit checking; the Amount return yields typed zero, a Count return mismatch rejects before artifacts, and the original native relation rejects typed one.",
         "evidence": [
           "tests/BoundedScalars.lean",
-          "tests/scalars/constraint-cases.json"
+          "tests/scalars/constraint-cases.json",
+          "docs/development/nominal-uint-default-return-receipt.json"
         ],
         "fullEquivalence": "unverified"
       }

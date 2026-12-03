@@ -2175,6 +2175,10 @@ private partial def circuitSourceExpression (env : Bindings) (nominalEnv : Circu
         | throwErrorAt id s!"unknown Noctium value '{id.getId}'"
       let nominalUInt := (nominalEnv.lookup id.getId.toString).join
       return (type, value, nominalUInt)
+    | `(nlexpr| default($target:nltype)) => do
+      let target ← readCircuitSourceType target
+      pure (target.type,
+        ← `(Noctium.GuardedExpression.zeroValue $(← tyTerm target.type)), target.nominalUInt)
     | `(nlexpr| let $id:ident := $value:nlexpr in $body:nlexpr) => do
       let (valueType, valueTerm, valueNominal) ← circuitSourceExpression env nominalEnv value
       let valueTypeTerm ← tyTerm valueType
