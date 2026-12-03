@@ -9,11 +9,11 @@
     "swift": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)",
     "profile": "midnight-ledger-9-zkir-3.2.1"
   },
-  "sourceRevision": "6860940e1edc25742cb65ac095382e11c4259bf6",
+  "sourceRevision": "9332891c5fd31a75243a686ea9fe0dacddf0a8ce",
   "sourceSha256": {
     "tests/compact/NativeCollectionPages.compact": "f3854779d48e0cd2e3f9289937ff7264e590ea06fbaaa4507abb722afd105a40",
     "tests/compact/swift-nested-field-bool-map.mjs": "af36ea202fc33f7b44dbec932d49eb649beff0bebf8c92f9196eaecea7e10c66",
-    "runtime/tests/collection_reads.rs": "1c8dc3f16c057d02a8dcc20e91a218242742d2d954710e4e8b09c07e90c17d8b",
+    "runtime/tests/collection_reads.rs": "557543aded7dd069dd5e6d43674f2a22fb4f6fd2b43ee770951351f1298899b5",
     "sdk/swift/Tests/NoctiumTests/NestedFieldBoolMapPageTests.swift": "6469ee805a0933cf519cfae90ddbaf90ed15bb68f2c156e5e1a61dcba46d2278"
   },
   "fixtureSha256": {
@@ -86,7 +86,7 @@
     "CARGO_NET_OFFLINE=true bash sdk/swift/package.sh \"$scratch/package\" aarch64-apple-darwin",
     "CLANG_MODULE_CACHE_PATH=\"$scratch/clang\" XDG_CACHE_HOME=\"$scratch/xdg\" swift test --disable-sandbox --package-path \"$scratch/package\" --scratch-path \"$scratch/swift-build\" --filter NestedFieldBoolMapPageTests"
   ],
-  "base": "391b62b09da905e53e2f9adae3fc141640ffb1b5",
+  "base": "124c5f3a0cde7b78ccd00927985ba01124bb1b30",
   "replayWorkingDirectory": "Run replaySetup and checks in order from the checkout root in one Bash session. Supply absolute overrides for tools or caches outside the shared checkout. The offline steps require cached Cargo dependencies and the macOS ARM64 Rust target.",
   "replaySetup": [
     "set -euo pipefail",
@@ -102,5 +102,20 @@
     "mkdir -p build/experiments",
     "scratch=$(mktemp -d \"$PWD/build/experiments/1989-swift-field-map.XXXXXX\")",
     "trap 'rm -rf -- \"$scratch\"' EXIT"
-  ]
+  ],
+  "integrationRegression": {
+    "mergedMain": "124c5f3a0cde7b78ccd00927985ba01124bb1b30",
+    "source": "docs/development/fixed-byte-record-set-pages-receipt.json",
+    "test": "source_emitted_fixed_byte_record_set_pages_match_compact",
+    "result": "1 passed; 0 failed; 0 ignored",
+    "replay": [
+      "LAKE_CACHE_DIR=\"$NOCTIUM_SHARED_ROOT/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+      "mkdir -p \"$scratch/set\"",
+      "node tests/compact/fixed-byte-record-set.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/set/compact.json\"",
+      "LAKE_CACHE_DIR=\"$NOCTIUM_SHARED_ROOT/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake env lean --run NoctiumMain.lean compile tests/FixedByteRecordSet.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/set/native\"",
+      "cp \"$scratch/set/compact.json\" \"$scratch/set/native/compact.json\"",
+      "NOCTIUM_FIXED_BYTE_RECORD_SET_PAGE_DIR=\"$scratch/set/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads -- --ignored --exact source_emitted_fixed_byte_record_set_pages_match_compact",
+      "LAKE_CACHE_DIR=\"$NOCTIUM_SHARED_ROOT/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake env lean tests/FixedByteRecordSet.lean"
+    ]
+  }
 }
