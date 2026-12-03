@@ -1,0 +1,9 @@
+pragma language_version >= 0.28;
+import CompactStandardLibrary;
+
+witness fetchPacket(amount: Uint<8>, secret: Bytes<4>): Bytes<4>;
+
+export circuit releaseEdges(amount: Uint<8>, secret: Bytes<4>): Bytes<2> {
+  const returned = fetchPacket(disclose(amount), secret);
+  return Bytes[disclose(returned[0]), disclose(returned[3])];
+}
