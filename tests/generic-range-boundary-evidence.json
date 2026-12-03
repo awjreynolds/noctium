@@ -1,0 +1,53 @@
+{
+  "issue": 1967,
+  "capability": "C-LANG-LOOP",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0 (eb6cafb7290e8bd5f2937522d8d804f58f02bafc)"
+  },
+  "sourceSha256": {
+    "ReadableGenericRange.compact": "de612eb6a3e2c94bb2bb5dc259cf57b90da8dea45451dd311c25dea1b8167df3",
+    "readable-generic-range.mjs": "2175520018675a29fb794199d7714675547f72d1845e39b1b80cb2f3a3c9ab35",
+    "GenericSpecialization.lean": "7b116bb36f7235ef1f6f98847746f05ef7daa6b9e35db9a9e352428d746aa584",
+    "GenericSpecializationReversedInvalid.lean": "0b398ccaa0295175b24aa8f5f0f647b283a9a5056c1185ac28eaee79816a2221"
+  },
+  "accepted": {
+    "compactNonEmpty": {"bounds": [1, 3], "result": "3", "calls": [1, 2]},
+    "compactEqual": {"bounds": [2, 2], "result": "0", "calls": []},
+    "leanGenericSpecializationGuards": "passed"
+  },
+  "rejected": {
+    "compact": {
+      "bounds": [3, 2],
+      "exitStatus": 255,
+      "sourceSpan": "reversed-range.compact line 9 char 3",
+      "diagnostic": "end bound 2 is less than start bound 3",
+      "outputDirectoryAbsent": true
+    },
+    "lean": {
+      "bounds": [3, 2],
+      "sourceSpan": "tests/GenericSpecializationReversedInvalid.lean:24:0",
+      "diagnostic": "finite range start exceeds its stop",
+      "sourceCheckFailed": true,
+      "compileFailed": true,
+      "outputDirectoryAbsent": true
+    }
+  },
+  "reproduction": "Run from the repository root with COMPACTC_0361 and COMPACT_RUNTIME_0210 set to absolute pinned compiler and runtime package paths. The generated Compact reversed fixture replaces only applyRange<2, 2>() with applyRange<3, 2>().",
+  "commands": [
+    "set -euo pipefail",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1967-generic-range.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake env lean tests/GenericSpecialization.lean",
+    "node tests/compact/readable-generic-range.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "if lake env lean tests/GenericSpecializationReversedInvalid.lean > \"$scratch/lean.log\" 2>&1; then exit 1; fi",
+    "grep -F 'finite range start exceeds its stop' \"$scratch/lean.log\"",
+    "if lake exe noctium compile tests/GenericSpecializationReversedInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/reversed\" > \"$scratch/compile.log\" 2>&1; then exit 1; fi",
+    "grep -F 'finite range start exceeds its stop' \"$scratch/compile.log\"",
+    "test ! -e \"$scratch/reversed\"",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}
