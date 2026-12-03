@@ -9,6 +9,7 @@
     "swift": "Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)",
     "profile": "midnight-ledger-9-zkir-3.2.1"
   },
+  "sourceRevision": "6860940e1edc25742cb65ac095382e11c4259bf6",
   "sourceSha256": {
     "tests/compact/NativeCollectionPages.compact": "f3854779d48e0cd2e3f9289937ff7264e590ea06fbaaa4507abb722afd105a40",
     "tests/compact/swift-nested-field-bool-map.mjs": "af36ea202fc33f7b44dbec932d49eb649beff0bebf8c92f9196eaecea7e10c66",
@@ -78,17 +79,28 @@
     "public FieldBoolMapPage decoder rejects JSON-number key 18446744073709551617"
   ],
   "checks": [
-    "node tests/compact/swift-nested-field-bool-map.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap/compact.json",
-    "NOCTIUM_SWIFT_NESTED_FIELD_BOOL_FIXTURE_DIR=1 cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads -- --exact swift_nested_field_bool_map_fixture_matches_compact_and_native_abi",
-    "cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads -- --exact nested_scalar_collection_pages_follow_typed_paths",
-    "bash sdk/swift/package.sh build/experiments/1989-swift-package aarch64-apple-darwin",
-    "CLANG_MODULE_CACHE_PATH=$PWD/build/experiments/1989-swift-cache/clang XDG_CACHE_HOME=$PWD/build/experiments/1989-swift-cache/xdg swift test --disable-sandbox --package-path build/experiments/1989-swift-package --scratch-path build/experiments/1989-swift-cache/build --filter NestedFieldBoolMapPageTests"
+    "node tests/compact/swift-nested-field-bool-map.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "cmp \"$scratch/compact.json\" \"$fixture/compact.json\"",
+    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads -- --exact swift_nested_field_bool_map_fixture_matches_compact_and_native_abi",
+    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads -- --exact nested_scalar_collection_pages_follow_typed_paths",
+    "CARGO_NET_OFFLINE=true bash sdk/swift/package.sh \"$scratch/package\" aarch64-apple-darwin",
+    "CLANG_MODULE_CACHE_PATH=\"$scratch/clang\" XDG_CACHE_HOME=\"$scratch/xdg\" swift test --disable-sandbox --package-path \"$scratch/package\" --scratch-path \"$scratch/swift-build\" --filter NestedFieldBoolMapPageTests"
   ],
   "base": "391b62b09da905e53e2f9adae3fc141640ffb1b5",
-  "replayWorkingDirectory": "issue worktree root; run replaySetup and checks in the same shell",
+  "replayWorkingDirectory": "Run replaySetup and checks in order from the checkout root in one Bash session. Supply absolute overrides for tools or caches outside the shared checkout. The offline steps require cached Cargo dependencies and the macOS ARM64 Rust target.",
   "replaySetup": [
-    "NOCTIUM_SHARED_ROOT=\"$(cd \"$(dirname \"$(git rev-parse --git-common-dir)\")\" && pwd)\"",
-    "export CARGO_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/cargo\" RUSTUP_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/rustup\" CARGO_TARGET_DIR=\"$NOCTIUM_SHARED_ROOT/runtime/target\" PATH=\"$NOCTIUM_SHARED_ROOT/build/toolchains/cargo/bin:$PATH\"",
-    "export COMPACTC_0361=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-bin/compactc\" COMPACT_RUNTIME_0210=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge/compact-runtime/package\""
+    "set -euo pipefail",
+    "NOCTIUM_SHARED_ROOT=\"${NOCTIUM_SHARED_ROOT:-$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")}\"",
+    "toolchains=\"$NOCTIUM_SHARED_ROOT/build/toolchains\"",
+    "compact=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge\"",
+    "export CARGO_HOME=\"${CARGO_HOME:-$toolchains/cargo}\" RUSTUP_HOME=\"${RUSTUP_HOME:-$toolchains/rustup}\"",
+    "export CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$NOCTIUM_SHARED_ROOT/runtime/target}\" PATH=\"$CARGO_HOME/bin:$PATH\"",
+    "COMPACTC_0361=\"${COMPACTC_0361:-$compact/compact-bin/compactc}\"",
+    "COMPACT_RUNTIME_0210=\"${COMPACT_RUNTIME_0210:-$compact/compact-runtime/package}\"",
+    "unset NOCTIUM_SWIFT_NESTED_FIELD_BOOL_FIXTURE_DIR",
+    "fixture=sdk/swift/Tests/NoctiumTests/Fixtures/NestedFieldBoolMap",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1989-swift-field-map.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT"
   ]
 }
