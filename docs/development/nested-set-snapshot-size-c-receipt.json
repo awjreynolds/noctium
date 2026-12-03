@@ -65,7 +65,7 @@
     "resultHandleFreed": true
   },
   "replaySetup": "Run from checkout root on macOS ARM64 with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and Rustup Cargo shims on PATH. Inherit host cache configuration. Replay uses an owned scratch directory and removes it on exit.",
-  "replayRun": "bash -e -o pipefail -c 'jq -er \".replayCommands[]\" \"$1\" | bash -e' bash docs/development/nested-set-snapshot-size-c-receipt.json",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/nested-set-snapshot-size-c-receipt.json",
   "replayCommands": [
     "set -euo pipefail",
     "receipt=docs/development/nested-set-snapshot-size-c-receipt.json",
