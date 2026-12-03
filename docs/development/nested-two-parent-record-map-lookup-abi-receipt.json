@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "issue": 2041,
+  "baseRevision": "e93ab1f2ae222e082e06a88f9497d86feae799ad",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "lean": "1873fac82a2af1c3fb9004a89887ad6136c8a0fc69dee08b990f8e2198cec65b",
+    "compactSource": "31966bc34b6a77f4960c345dc6daf8deb550638fc37d239eae33da20bd0db38e",
+    "compactRunner": "4af312aa994cd9f9277ffb15b4f5b20b2864c027992d8231dd64b3351de70260",
+    "rustLookupTest": "a7c311942f60bf17f80f358ea1db535a049d091419a562bd0de8f9bd0c0e0cb2",
+    "compactResult": "eb740f54613776c9fc038ac111d3a769ed0a627b05c859c08341a2386be0dbdc",
+    "noctiumManifest": "d95aa66973458cd70246289e4a8931416a4409aa71a1ecff22cd9bc2f419b59a",
+    "storePlan": "1b028ce182b34dd3648e48275e2a85fca2edcd0e25435f1343aa81de83a82159",
+    "storeZkir": "e5649ae5def524423b446830039ac484fcee36da1c3130f58d5c1324dccbb95a",
+    "removePlan": "498cf16722c2880e5e53f05d04baaa4f7a4b3f42576ac9d2639a75f81c8f470f",
+    "removeZkir": "6a357775882d9df71fbb6cd14b509d1ead17f7ea700ab9619cb3a64297addc96",
+    "lookupPlan": "65fc889a5a1e9923ea5065b58b88b49a309f19d828f1d2bf7a75d1d7f5be9df6",
+    "lookupZkir": "c740e2d2a8fed6a76cf47ba6c92a5ce56d1112258434a8f7f4d3abf7d105d55c"
+  },
+  "abiRequest": {
+    "name": "profiles",
+    "keys": ["Bytes<32> owner 01", "Bytes<32> group 01 or 02"],
+    "key": "record tag Bytes<1> 07, id Bytes<33> with final byte 04 or 05",
+    "planSha256": "1b028ce182b34dd3648e48275e2a85fca2edcd0e25435f1343aa81de83a82159",
+    "stateSha256": "Computed from the exact tagged snapshot for each transition"
+  },
+  "checks": {
+    "initialGroup1Id4": "label 11, digest [6;32]+4",
+    "overwrittenGroup1Id4": "label 13, digest [6;32]+7",
+    "removedGroup1Id4": {"found": false, "value": null},
+    "retainedGroup1Id5": "label 12, digest [6;32]+5",
+    "retainedGroup2Id4": "label 21, digest [6;32]+6",
+    "selectedAndSiblingSnapshotBytesUnchangedOnRead": true,
+    "wrongIdWidthRejected": true,
+    "missingGroupRejected": true,
+    "wrongTrustedDigestRejected": true,
+    "successfulReadAfterRejection": true,
+    "successStatus": 0,
+    "invalidStatus": 1,
+    "invalidResultToken": 0
+  },
+  "environment": {
+    "LEAN_PATH": "$REPO_ROOT/.lake/build/lib/lean",
+    "PATH_PREFIX": "$REPO_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+    "CARGO_HOME": "$REPO_ROOT/build/toolchains/cargo",
+    "CARGO_TARGET_DIR": "$REPO_ROOT/runtime/target"
+  },
+  "commands": {
+    "compact": "node tests/compact/nested-two-parent-record-key-values.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 > build/experiments/2041-map-lookup/compact.json",
+    "lean": "LEAN_PATH=$REPO_ROOT/.lake/build/lib/lean lake env lean tests/NestedTwoParentRecordKeyValues.lean",
+    "emission": "LEAN_PATH=$REPO_ROOT/.lake/build/lib/lean lake env lean --run NoctiumMain.lean compile tests/NestedTwoParentRecordKeyValues.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/2041-map-lookup/native",
+    "rust": "NOCTIUM_TWO_PARENT_RECORD_KEY_VALUES_DIR=$PWD/build/experiments/2041-map-lookup/native NOCTIUM_TWO_PARENT_RECORD_KEY_VALUES_COMPACT=$PWD/build/experiments/2041-map-lookup/compact.json cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test nested_two_parent_record_map_size_abi -- --ignored --nocapture"
+  },
+  "focusedRustResult": "1 passed, 0 failed",
+  "scope": "Selected-profile local C snapshot ABI. No funded submission."
+}

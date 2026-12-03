@@ -3,19 +3,18 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    artifacts, check,
-    collection_ffi::noctium_ledger_collection_size,
+    Db, Plan, artifacts, check,
+    collection_ffi::{noctium_ledger_collection_size, noctium_ledger_map_lookup},
     create_state,
     native_ffi::{
-        noctium_native_result_copy, noctium_native_result_free, noctium_native_result_length,
-        INVALID_ARGUMENT, OK,
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
     },
     prepare,
     zkir::IrSource,
-    Db, Plan,
 };
 use onchain_runtime::state::{ChargedState, ContractState};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::Path};
 
@@ -133,6 +132,55 @@ fn size(
     Ok(serde_json::from_slice(&output).unwrap())
 }
 
+fn lookup(
+    plan: &[u8],
+    state: &[u8],
+    keys: Vec<Value>,
+    final_id: &[u8],
+    digest: &str,
+) -> std::result::Result<Value, i32> {
+    let request = serde_json::to_vec(&json!({
+        "abiVersion": 1,
+        "planSha256": artifacts::digest(plan),
+        "stateSha256": digest,
+        "name": "profiles",
+        "keys": keys,
+        "key": {"tag": bytes(&[7]), "id": bytes(final_id)},
+    }))
+    .unwrap();
+    let mut token = u64::MAX;
+    let status = unsafe {
+        noctium_ledger_map_lookup(
+            request.as_ptr(),
+            request.len(),
+            plan.as_ptr(),
+            plan.len(),
+            state.as_ptr(),
+            state.len(),
+            &mut token,
+        )
+    };
+    if status != OK {
+        assert_eq!(token, 0, "rejected lookup did not clear the result token");
+        return Err(status);
+    }
+    assert_ne!(token, 0);
+    let mut length = 0;
+    assert_eq!(
+        unsafe { noctium_native_result_length(token, &mut length) },
+        OK
+    );
+    let mut output = vec![0; length];
+    let mut written = 0;
+    assert_eq!(
+        unsafe { noctium_native_result_copy(token, output.as_mut_ptr(), length, &mut written) },
+        OK
+    );
+    assert_eq!(written, length);
+    assert_eq!(noctium_native_result_free(token), OK);
+    Ok(serde_json::from_slice(&output).unwrap())
+}
+
 fn path(bytes_value: u8) -> Value {
     json!({"type":"Bytes<32>","value":bytes(&[bytes_value; 32])})
 }
@@ -161,6 +209,32 @@ fn check_counts(plan: &[u8], state: &ChargedState<Db>, expected: &Value) {
     }
 }
 
+fn profile(label: u8, digest_tail: u8) -> Value {
+    json!({"label": bytes(&[label]), "digest": bytes(&digest(digest_tail))})
+}
+
+fn check_lookup(plan: &[u8], state: &ChargedState<Db>, group: u8, id_tail: u8, expected: &Value) {
+    let snapshot = tagged(state.clone());
+    let state_digest = artifacts::digest(&snapshot);
+    assert_eq!(
+        lookup(
+            plan,
+            &snapshot,
+            vec![path(1), path(group)],
+            &id(id_tail),
+            &state_digest,
+        ),
+        Ok(json!({
+            "abiVersion": 1, "kind": "mapLookup", "found": true, "value": expected,
+        }))
+    );
+    assert_eq!(
+        tagged(state.clone()),
+        snapshot,
+        "lookup changed selected or sibling bytes"
+    );
+}
+
 #[test]
 #[ignore = "requires fresh selected-profile NestedTwoParentRecordKeyValues artifacts and pinned Compact output"]
 fn two_parent_record_map_size_matches_compact_and_rejects_missing_paths() -> Result<()> {
@@ -179,6 +253,12 @@ fn two_parent_record_map_size_matches_compact_and_rejects_missing_paths() -> Res
         oracle["counts"]["removed"],
         json!({"root":1,"owner":2,"groupA":1,"groupB":1})
     );
+    assert_eq!(oracle["outputs"]["initialFirst"], profile(11, 4));
+    assert_eq!(oracle["outputs"]["initialSibling"], profile(12, 5));
+    assert_eq!(oracle["outputs"]["initialOtherOwner"], profile(21, 6));
+    assert_eq!(oracle["outputs"]["overwritten"], profile(13, 7));
+    assert_eq!(oracle["outputs"]["survivingSibling"], profile(12, 5));
+    assert_eq!(oracle["outputs"]["survivingOtherOwner"], profile(21, 6));
     let directory = Path::new(&directory);
     let store = operation(directory, "store")?;
     let remove = operation(directory, "remove")?;
@@ -192,13 +272,68 @@ fn two_parent_record_map_size_matches_compact_and_rejects_missing_paths() -> Res
         state = step(&store, &inputs, &state)?;
     }
     check_counts(&plan, &state, &oracle["counts"]["initial"]);
+    check_lookup(&plan, &state, 1, 4, &oracle["outputs"]["initialFirst"]);
+    check_lookup(&plan, &state, 1, 5, &oracle["outputs"]["initialSibling"]);
+    check_lookup(&plan, &state, 2, 4, &oracle["outputs"]["initialOtherOwner"]);
     state = step(&store, &store_inputs(1, 4, 13, 7), &state)?;
     check_counts(&plan, &state, &oracle["counts"]["overwritten"]);
+    check_lookup(&plan, &state, 1, 4, &oracle["outputs"]["overwritten"]);
+    check_lookup(&plan, &state, 1, 5, &oracle["outputs"]["initialSibling"]);
+    check_lookup(&plan, &state, 2, 4, &oracle["outputs"]["initialOtherOwner"]);
     state = step(&remove, &remove_inputs(), &state)?;
     check_counts(&plan, &state, &oracle["counts"]["removed"]);
 
-    let snapshot = tagged(state);
+    check_lookup(&plan, &state, 1, 5, &oracle["outputs"]["survivingSibling"]);
+    check_lookup(
+        &plan,
+        &state,
+        2,
+        4,
+        &oracle["outputs"]["survivingOtherOwner"],
+    );
+
+    let snapshot = tagged(state.clone());
     let digest = artifacts::digest(&snapshot);
+    assert_eq!(
+        lookup(&plan, &snapshot, vec![path(1), path(1)], &id(4), &digest),
+        Ok(json!({"abiVersion":1,"kind":"mapLookup","found":false,"value":null}))
+    );
+    assert_eq!(
+        lookup(
+            &plan,
+            &snapshot,
+            vec![path(1), path(1)],
+            &id(4)[..32],
+            &digest
+        ),
+        Err(INVALID_ARGUMENT)
+    );
+    assert_eq!(
+        lookup(&plan, &snapshot, vec![path(1), path(3)], &id(4), &digest),
+        Err(INVALID_ARGUMENT)
+    );
+    assert_eq!(
+        lookup(
+            &plan,
+            &snapshot,
+            vec![path(1), path(1)],
+            &id(5),
+            &"0".repeat(64)
+        ),
+        Err(INVALID_ARGUMENT)
+    );
+    assert_eq!(
+        lookup(&plan, &snapshot, vec![path(1), path(1)], &id(5), &digest),
+        Ok(json!({
+            "abiVersion":1,"kind":"mapLookup","found":true,
+            "value":oracle["outputs"]["survivingSibling"],
+        }))
+    );
+    assert_eq!(
+        tagged(state),
+        snapshot,
+        "lookup changed selected or sibling bytes"
+    );
     assert_eq!(
         size(&plan, &snapshot, vec![path(1), path(3)], &digest),
         Err(INVALID_ARGUMENT)
