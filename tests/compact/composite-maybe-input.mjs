@@ -14,11 +14,11 @@ const { Contract, ledger } = await import(pathToFileURL(resolve(generated, 'cont
 const wallet = '00'.repeat(32);
 const contract = new Contract({});
 const { currentContractState } = await contract.initialState(createConstructorContext(null, wallet));
-const context = () => createCircuitContext({
+const context = (contractState = currentContractState.data) => createCircuitContext({
   circuitId: 'echo',
   contractAddress: dummyContractAddress(),
   coinPublicKeyOrZswapState: wallet,
-  contractState: currentContractState.data,
+  contractState,
   privateState: null,
 });
 const zero = { count: 0n, enabled: false, memo: new Uint8Array(4) };
@@ -39,4 +39,26 @@ await assert.rejects(contract.circuits.echo(context(), {
   is_some: false,
   value: { ...nonzero, memo: Uint8Array.of(0, 1, 2) },
 }));
-console.log('Compact 0.36.1 preserved all Maybe argument fields and wrote the supplied tag');
+
+const boundary = { count: 255n, enabled: true, memo: Uint8Array.of(0, 1, 2, 255) };
+const seeded = await contract.circuits.echo(context(), { is_some: true, value: boundary });
+assert.deepEqual(seeded.result, { is_some: true, value: boundary });
+const seededState = seeded.context.callContext.currentQueryContext.state;
+assert.equal(ledger(seededState).seen, true);
+const originalFrame = seededState.toString();
+
+for (const malformed of [
+  { is_some: false, value: { ...boundary, count: 256n } },
+  { is_some: false, value: { ...boundary, enabled: 2 } },
+]) {
+  const rejectedContext = context(seededState);
+  await assert.rejects(contract.circuits.echo(rejectedContext, malformed), /echo argument 1/);
+  assert.equal(rejectedContext.callContext.currentQueryContext.state.toString(), originalFrame);
+  assert.equal(ledger(rejectedContext.callContext.currentQueryContext.state).seen, true);
+}
+
+const corrected = { is_some: false, value: boundary };
+const retried = await contract.circuits.echo(context(seededState), corrected);
+assert.deepEqual(retried.result, corrected);
+assert.equal(ledger(retried.context.callContext.currentQueryContext.state).seen, false);
+console.log('Compact 0.36.1 rejected malformed absent-tag scalars without changing seen, then accepted the corrected record');

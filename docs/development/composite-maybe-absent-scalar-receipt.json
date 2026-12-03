@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "issue": 2039,
+  "baseRevision": "fcac9f4ed655be8188c272cbc69b1c64bc444e65",
+  "scope": "In-memory Maybe<Limits> echo admission and selected native prepare/check, no funded submission",
+  "profile": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/CompositeMaybeInput.lean": "ab4ed55e2310eac4c4cafda8690555a2cf7e5341877090e7c77619d97d7e319f",
+    "tests/compact/CompositeMaybeInput.compact": "8353d7e75e2b4e8c12c14e728c6ae30208ccc4171db7bef7190d4cc96855c98c",
+    "tests/compact/composite-maybe-input.mjs": "658deabf9cc9aae793b4d7d6842de47e67f8ca9143de4696d744ee8ed4b5e6ef",
+    "runtime/tests/composite_maybe_input.rs": "4aae64fee139a59bc307c86b4275f053646c603ce98803d7a67c233498ee701b"
+  },
+  "selectedNativeSha256": {
+    "CompositeMaybeInput.echo.impact.json": "fc66b69a9edea471d64dbbba12cc37d2cb570f135e0aac418d712ac8f22ddaaf",
+    "CompositeMaybeInput.echo.zkir": "7880e4c84511108155138bf56cca3e0ad350c860692207db5eb7465d395cde20"
+  },
+  "observed": {
+    "inputRecord": {"count": "255", "enabled": true, "memo": [0, 1, 2, 255]},
+    "bothTagsAcceptedWithExactTypedReturn": true,
+    "count256Rejection": "Compact echo argument 1; native aggregate scalar outside declared range before Session creation",
+    "enabled2Rejection": "Compact echo argument 1; native aggregate Boolean is not a JSON boolean before Session creation",
+    "seenBeforeEachRejection": true,
+    "seenAfterEachRejection": true,
+    "correctedAbsentTagReturn": {"is_some": false, "count": "255", "enabled": true, "memo": [0, 1, 2, 255]},
+    "seenAfterCorrectedRetry": false,
+    "nativeRelation": "prepare and check accepted corrected retry from seen=true",
+    "focusedRustResult": "1 passed, 0 failed"
+  },
+  "replay": [
+    "From this worktree root set REPO_ROOT to the main checkout, COMPACTC_0361 to the pinned Compact compiler, COMPACT_RUNTIME_0210 to the pinned runtime package, and PATH to include the Rust 1.100.0 toolchain. Set CARGO_HOME=$REPO_ROOT/build/toolchains/cargo, CARGO_TARGET_DIR=$REPO_ROOT/runtime/target, and LAKE_CACHE_DIR=$REPO_ROOT/.lake/artifact-cache with LAKE_ARTIFACT_CACHE=true and LAKE_RESTORE_ARTIFACTS=true.",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/CompositeMaybeInput.lean",
+    "mkdir -p build/experiments; scratch=$(mktemp -d \"$PWD/build/experiments/2039-absent-maybe.XXXXXXXX\"); trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake env lean --run NoctiumMain.lean compile tests/CompositeMaybeInput.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "\"$COMPACTC_0361\" --skip-zk tests/compact/CompositeMaybeInput.compact \"$scratch/compact\"; mkdir -p \"$scratch/compact/node_modules/@midnight-ntwrk\"; ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
+    "NOCTIUM_COMPACT_RUNTIME_DIR=\"$COMPACT_RUNTIME_0210\" node tests/compact/composite-maybe-input.mjs \"$scratch/compact\"",
+    "NOCTIUM_COMPOSITE_MAYBE_INPUT_DIR=\"$scratch/native\" cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test composite_maybe_input -- --ignored --exact readable_composite_maybe_input_preserves_tag_payload_and_state"
+  ]
+}
