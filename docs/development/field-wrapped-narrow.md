@@ -12,14 +12,18 @@ The paired Lean fixture compiles and evaluates the same four paths. Its selected
 | selected Impact plan | `30a9ef1274da1783c75a1e5d3974d30e7d74f2d8214a5ae906e145e54c834aed` |
 | selected native ZKIR | `04638a3f14fadca208747e5981c0e02d26b469bbb6f76eabf53a7c7eeb07b87c` |
 
-Replay from the repository root with caller-supplied absolute paths to the pinned compiler and runtime package. `cargo +1.100.0` uses the repository's Rust pin. The replay creates and removes only its own scratch directory.
+Replay in Bash from the repository root with absolute paths to the pinned Compact compiler and installed runtime package.
+Put the Rustup Cargo shim on `PATH` so `cargo +1.100.0` selects the pinned Rust toolchain.
+The replay inherits optional cache settings such as `CARGO_HOME`, `RUSTUP_HOME`, `CARGO_TARGET_DIR`, and `LAKE_CACHE_DIR`.
+Set `CARGO_NET_OFFLINE=true` if your Cargo cache already contains the locked dependencies and you want to run offline.
 
-```sh
+```bash
+set -euo pipefail
 : "${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}"
 : "${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}"
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/2018-field-wrapped-narrow-replay.XXXXXX")
-trap 'rm -rf "$scratch"' EXIT
+trap 'rm -rf -- "$scratch"' EXIT
 node tests/compact/field-wrapped-narrow.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" > "$scratch/compact.json"
 cmp "$scratch/compact.json" runtime/tests/fixtures/field-wrapped-narrow/compact-0.36.1.json
 lake build noctium Noctium:shared
@@ -31,7 +35,7 @@ cmp "$scratch/native/FieldWrappedNarrow.narrow.impact.json" \
   runtime/tests/fixtures/field-wrapped-narrow/321/FieldWrappedNarrow.narrow.impact.json
 cmp "$scratch/native/FieldWrappedNarrow.narrow.zkir" \
   runtime/tests/fixtures/field-wrapped-narrow/321/FieldWrappedNarrow.narrow.zkir
-cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
+cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
   --no-default-features --features zkir-321 --test field_wrapped_narrow
 ```
 
