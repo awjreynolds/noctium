@@ -47,7 +47,7 @@ static char *run(const char *plan, const char *frame) {
       "{\"abiVersion\":1,\"plan\":%s,\"inputs\":{\"frame\":{\"kind\":\"bytes\",\"values\":%s}},\"hostContext\":%s}",
       plan, frame, HOST_CONTEXT);
   assert(length > 0 && (size_t)length < capacity);
-  uint64_t session = 0;
+  uint64_t session = UINT64_MAX;
   int32_t code = noctium_control_begin((const uint8_t *)begin, (size_t)length, &session);
   free(begin);
   if (code != NOCTIUM_CONTROL_OK) {
