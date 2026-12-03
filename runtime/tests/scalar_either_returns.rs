@@ -21,11 +21,16 @@ fn scalar_either_return_zeroes_the_inactive_side() -> Result<()> {
     let state = create_state(&plan, &BTreeMap::new())?;
     let address = ContractAddress::default();
 
-    for (is_left, expected_left, expected_right) in [(true, 37u64, 0u64), (false, 0, 513)] {
+    for (is_left, left_value, right_value, expected_left, expected_right) in [
+        (true, 37u64, 513u64, 37u64, 0u64),
+        (false, 37, 513, 0, 513),
+        (true, 255, 65535, 255, 0),
+        (false, 255, 65535, 0, 65535),
+    ] {
         let inputs = BTreeMap::from([
             ("isLeft".into(), json!(is_left)),
-            ("leftValue".into(), json!("37")),
-            ("rightValue".into(), json!("513")),
+            ("leftValue".into(), json!(left_value.to_string())),
+            ("rightValue".into(), json!(right_value.to_string())),
         ]);
         let execution = prepare(&plan, &inputs, &state, &INITIAL_PARAMETERS, address)?;
         check(&execution, &circuit)?;
@@ -53,6 +58,25 @@ fn scalar_either_return_zeroes_the_inactive_side() -> Result<()> {
                 Value::Native(Fr::from(expected_left)),
                 Value::Native(Fr::from(expected_right)),
             ]
+        );
+    }
+
+    for (is_left, left_value, right_value, rejected_input) in [
+        (true, "255", "65536", "rightValue"),
+        (false, "256", "65535", "leftValue"),
+    ] {
+        let inputs = BTreeMap::from([
+            ("isLeft".into(), json!(is_left)),
+            ("leftValue".into(), json!(left_value)),
+            ("rightValue".into(), json!(right_value)),
+        ]);
+        let error = match prepare(&plan, &inputs, &state, &INITIAL_PARAMETERS, address) {
+            Ok(_) => panic!("out-of-range inactive input must be rejected before return zeroing"),
+            Err(error) => error,
+        };
+        assert_eq!(
+            format!("{error:#}"),
+            format!("invalid input '{rejected_input}': unsigned value outside declared type")
         );
     }
     Ok(())
