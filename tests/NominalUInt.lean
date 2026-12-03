@@ -1215,11 +1215,22 @@ noctium_witness_circuit rejectsRawHelperArgument where
   output result : Amount := default(Amount)
 end
 
-/- error: nominal UInt values require an explicit cast and must match the target type -/
+/-- error: nominal UInt values require an explicit cast and must match the target type -/
 #guard_msgs (substring := true) in
 noctium_circuit rejectsNominalDefaultReturn where
   private input : Amount
   output result : Count := default(Amount)
+end
+
+noctium_interface DefaultTarget where
+  entry update accepts [amount : UInt 8] yields [stored : UInt 8]
+end
+
+/-- error: nominal UInt values require an explicit cast before this operation -/
+#guard_msgs (substring := true) in
+noctium_circuit rejectsContractRefDefaultWithNominalBinding where
+  private DefaultTarget : Amount
+  output result : Bytes32 := default(ContractRef DefaultTarget)
 end
 
 /- error: unsigned width exceeds target maximum -/

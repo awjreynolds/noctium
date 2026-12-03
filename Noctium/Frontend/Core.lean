@@ -2176,9 +2176,11 @@ private partial def circuitSourceExpression (env : Bindings) (nominalEnv : Circu
       let nominalUInt := (nominalEnv.lookup id.getId.toString).join
       return (type, value, nominalUInt)
     | `(nlexpr| default($target:nltype)) => do
-      let target ← readCircuitSourceType target
-      pure (target.type,
-        ← `(Noctium.GuardedExpression.zeroValue $(← tyTerm target.type)), target.nominalUInt)
+      let some name := nominalUIntTypeIdentifier target
+        | throwErrorAt stx "nominal UInt values require an explicit cast before this operation"
+      let nominal ← resolveNominalUIntType name.getId name
+      let type := Ty.uint nominal.maximum
+      pure (type, ← `(Noctium.GuardedExpression.zeroValue $(← tyTerm type)), some nominal)
     | `(nlexpr| let $id:ident := $value:nlexpr in $body:nlexpr) => do
       let (valueType, valueTerm, valueNominal) ← circuitSourceExpression env nominalEnv value
       let valueTypeTerm ← tyTerm valueType
