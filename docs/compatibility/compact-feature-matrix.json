@@ -5865,7 +5865,7 @@
       "layer": "language-ledger",
       "surface": "HistoricMerkleTree.insertIndex",
       "noctiumStatus": "subset",
-      "notes": "Typed scalar and flat record writes support sparse indices and replacement at capacity. Pinned Bool and mixed record cases compare roots, cursor and retained history. A nested Bool historic tree now compares typed overwrite of an occupied index after a sparse prehashed write, retaining both roots and cursor 4.",
+      "notes": "Typed scalar and flat record writes support sparse indices and replacement at capacity. Pinned Bool and mixed record cases compare roots, cursor and retained history. A nested Bool historic tree compares typed overwrite of an occupied index after a sparse prehashed write, retaining both roots and cursor 4. A C snapshot replay pages through all selected retained roots after sparse prehash, overwrite and default insertion, then checks full reset, sibling isolation and invalid reads.",
       "source": [
         "adt"
       ],
@@ -5889,7 +5889,8 @@
         "tests/HistoricIndexedReset.lean",
         "tests/compact/HistoricIndexedReset.compact",
         "tests/compact/historic-indexed-reset.mjs",
-        "runtime/tests/historic_indexed_reset.rs"
+        "runtime/tests/historic_indexed_reset.rs",
+        "docs/development/historic-indexed-roots-c-receipt.json"
       ],
       "equivalence": "unverified"
     },
