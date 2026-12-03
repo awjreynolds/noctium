@@ -450,6 +450,22 @@ fn nested_record_merkle_leaves_match_compact_on_ordinary_and_historic_trees() {
             {"sibling":"0","goesLeft":true}
         ])
     );
+    if let Some(directory) = env::var_os("NOCTIUM_SWIFT_NESTED_MERKLE_FIXTURE_DIR") {
+        let directory = PathBuf::from(directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let native_directory =
+            PathBuf::from(env::var_os("NOCTIUM_NESTED_RECORD_MERKLE_DIR").unwrap());
+        std::fs::copy(
+            native_directory.join("NativeNestedRecordMerkleLeaves.append.impact.json"),
+            directory.join("plan.impact.json"),
+        )
+        .unwrap();
+        let mut contract = ContractState::<Db>::default();
+        contract.data = appended.clone();
+        let mut snapshot = Vec::new();
+        tagged_serialize(&contract, &mut snapshot).unwrap();
+        std::fs::write(directory.join("append.state"), snapshot).unwrap();
+    }
     c_append_snapshot_path(
         &appended,
         "4",
