@@ -1,13 +1,12 @@
 #include "noctium_control.h"
-#include "noctium_native.h"
 
-#include <array>
 #include <cassert>
 #include <cstdint>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <string>
+#include <vector>
 
 #ifdef NDEBUG
 #error This smoke requires enabled assertions.
@@ -42,16 +41,6 @@ static std::string copy_private(uint64_t token) {
   std::string result(length, '\0');
   assert(noctium_control_private_copy(token, reinterpret_cast<uint8_t *>(result.data()), length, &written) == NOCTIUM_CONTROL_OK);
   assert(written == length);
-  return result;
-}
-
-static std::string take_native(uint64_t token) {
-  size_t length = 0, written = 99;
-  assert(noctium_native_result_length(token, &length) == NOCTIUM_NATIVE_OK);
-  std::string result(length, '\0');
-  assert(noctium_native_result_copy(token, reinterpret_cast<uint8_t *>(result.data()), length, &written) == NOCTIUM_NATIVE_OK);
-  assert(written == length);
-  assert(noctium_native_result_free(token) == NOCTIUM_NATIVE_OK);
   return result;
 }
 
@@ -112,11 +101,12 @@ static std::string host_context(const std::string &attempt) {
          "\"commitCapability\":\"commit\",\"limits\":{\"requests\":64,\"writes\":64,\"privateBytes\":65536}}";
 }
 
-static uint64_t begin(uint64_t target, const std::string &plan, bool stage_again, const std::string &attempt) {
-  const auto input = "{\"abiVersion\":1,\"inputs\":{\"expected\":\"2\",\"stageAgain\":" +
+static uint64_t begin(const std::string &plan, bool stage_again, const std::string &attempt) {
+  const auto input = "{\"abiVersion\":1,\"plan\":" + plan +
+                     ",\"inputs\":{\"expected\":\"2\",\"stageAgain\":" +
                      std::string(stage_again ? "true" : "false") + "},\"hostContext\":" + host_context(attempt) + "}";
   uint64_t session = 0;
-  assert(noctium_control_begin_from_native_target(target, bytes(plan), plan.size(), bytes(input), input.size(), &session) == NOCTIUM_CONTROL_OK);
+  assert(noctium_control_begin(bytes(input), input.size(), &session) == NOCTIUM_CONTROL_OK);
   assert(session != 0);
   return session;
 }
@@ -151,23 +141,13 @@ static void resume(uint64_t session, const std::string &pending_status,
 }
 
 int main(int argc, char **argv) {
-  assert(argc == 5);
-  const auto descriptor = read(argv[1]);
-  const auto state = read(argv[2]);
-  const auto parameters = read(argv[3]);
-  const auto plan = read(argv[4]);
-  std::array<uint8_t, 32> entropy{};
-  entropy.back() = 1;
-  uint64_t target = 0, native_result = 0;
-  assert(noctium_native_witness_target_begin(bytes(descriptor), descriptor.size(), bytes(state), state.size(),
-                                             bytes(parameters), parameters.size(), entropy.data(), entropy.size(),
-                                             &target, &native_result) == NOCTIUM_NATIVE_OK);
-  assert(string_field(take_native(native_result), "status") == "target_ready");
+  assert(argc == 2);
+  const auto plan = read(argv[1]);
 
   const std::string host_store = receipt(2, true);
   const std::string first = receipt(3, false), final = receipt(7, true);
   const std::string attempt(64, 'c');
-  const uint64_t session = begin(target, plan, true, attempt);
+  const uint64_t session = begin(plan, true, attempt);
   for (const auto &value : {host_store, first}) {
     const auto status = pending(session);
     uint64_t private_token = 0;
@@ -180,8 +160,10 @@ int main(int argc, char **argv) {
   const auto status = pending(session);
   uint64_t private_token = 0;
   assert(noctium_control_private_request(session, &private_token) == NOCTIUM_CONTROL_OK);
-  std::array<uint8_t, 32> sentinel;
-  sentinel.fill(0xa5);
+  size_t private_length = 0;
+  assert(noctium_control_private_length(private_token, &private_length) == NOCTIUM_CONTROL_OK);
+  assert(private_length > 0);
+  std::vector<uint8_t> sentinel(private_length, 0xa5);
   size_t written = 99;
   assert(noctium_control_result_copy(private_token, sentinel.data(), sentinel.size(), &written) == NOCTIUM_CONTROL_INVALID_HANDLE);
   assert(written == 0);
@@ -189,6 +171,11 @@ int main(int argc, char **argv) {
   const auto private_status = copy_private(private_token);
   assert(staged_value(private_status) == final);
   assert(private_status.find("\"key\":\"noctium/PrivateStateMixed.Wallet/receipt\"") != std::string::npos);
+  const auto stale = reply(status, attempt, first);
+  uint64_t stale_token = 99;
+  assert(noctium_control_resume_typed(session, bytes(stale), stale.size(), &stale_token) == NOCTIUM_CONTROL_INVALID_RESPONSE);
+  assert(stale_token == 0);
+  assert(pending(session) == status);
   const auto retained_token = private_token;
 
   uint64_t cancel_token = 0;
@@ -207,12 +194,13 @@ int main(int argc, char **argv) {
   assert(copy_private(retained_token) == private_status);
   assert(noctium_control_private_free(retained_token) == NOCTIUM_CONTROL_OK);
 
-  const uint64_t fresh = begin(target, plan, false, std::string(64, 'd'));
+  const uint64_t fresh = begin(plan, false, std::string(64, 'd'));
   const auto fresh_status = pending(fresh);
   assert(fresh_status.find("invocationWrites") == std::string::npos);
   private_token = 0;
   assert(noctium_control_private_request(fresh, &private_token) == NOCTIUM_CONTROL_OK);
   const auto fresh_private = take(private_token, true);
+  assert(fresh_private.find("\"key\":\"noctium/PrivateStateMixed.Wallet/receipt\"") != std::string::npos);
   assert(fresh_private.find("\"invocationWrites\":{}") != std::string::npos);
   resume(fresh, fresh_status, std::string(64, 'd'), host_store);
   const auto fresh_after_seed = pending(fresh);
@@ -221,6 +209,5 @@ int main(int argc, char **argv) {
   assert(staged_value(take(private_token, true)) == first);
   assert(string_field(fresh_after_seed, "schema") == "Aggregate:t0");
   assert(noctium_control_free(fresh) == NOCTIUM_CONTROL_OK);
-  assert(noctium_native_target_context_free(target) == NOCTIUM_NATIVE_OK);
   std::cout << "C++ private record control: two stages, private token isolation, cancellation, fresh seed\n";
 }
