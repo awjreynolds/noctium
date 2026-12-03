@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "issue": 2027,
+  "baseRevision": "76b1ab2d28d412458356e60ecd2d0d8f3b3809ff",
+  "scope": "Public C snapshot membership for source-emitted Bytes32-owner Set of Bytes1/Bytes33 record keys",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "leanSource": "f15e7b7662d7563d0c646e0f7f1ca9be6db56e769db3d5c759c4f51ce339ce6b",
+    "compactSource": "26aa5f52b32f0be57c347a35ae287b647b923fe74d7e51ec815bb5406cc469f3",
+    "compactRunner": "24a6e6e38075be5f94c9b6208d0ae35cb039e1ec4813926ed544493b33f09905",
+    "nativeTest": "ecc6fcd9a6be731cbae4f2d1dfbd5ea39941344aa8014060f3e6e2a596bb1365",
+    "compactOutput": "9000bf7e8390bdd7514376520d0e26729e9307fa9558194bfc055c036be025e2",
+    "updatePlan": "c096e6d03ffe4dc3ca68a4b6ec2158e2d23110491cd939e95d0c1e16c138493e",
+    "updateZkir": "886b582ae564fd15bb44e6bcebf3af08c4e2013dce2fef76fc7680e9b27772e8",
+    "taggedSnapshot": "e2eaaf3fec7b42b9932f93c051d6e883c43c573aee27aaf5600a8ed2abf43d5a"
+  },
+  "observed": {
+    "owner01Tag07": {"idLastByte03": true, "idLastByte04": true, "idLastByte05": false},
+    "owner02Tag07": {"idLastByte03": true, "idLastByte04": false},
+    "wrongFinalIdWidth": "32-byte ID in Bytes33 record key returns INVALID_ARGUMENT, output token reset from UINT64_MAX to 0",
+    "absentOwner09": "INVALID_ARGUMENT, output token reset from UINT64_MAX to 0",
+    "taggedInputsUnchanged": true,
+    "existingPageControls": "selected two one-entry pages, sibling page, invalid parent paths and malformed Set marker passed"
+  },
+  "replaySetup": "Run from the checkout root with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and the Rustup Cargo shim on PATH. Optional Lake, Cargo and Rustup cache settings are inherited.",
+  "replayRun": "jq -r '.replay[]' docs/development/fixed-byte-record-set-member-c-receipt.json | bash",
+  "replay": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    "\"$COMPACTC_0361\" --version | grep -F '0.36.1 (7fa3a117c '",
+    "jq -e '.version == \"0.21.0\"' \"$COMPACT_RUNTIME_0210/package.json\" > /dev/null",
+    "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
+    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2027-record-set-member-c.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/fixed-byte-record-set.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/FixedByteRecordSet.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/FixedByteRecordSet.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "cp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
+    "NOCTIUM_FIXED_BYTE_RECORD_SET_PAGE_DIR=\"$scratch/native\" NOCTIUM_FIXED_BYTE_RECORD_SET_MEMBER_EXPORT_DIR=\"$scratch/export\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads source_emitted_fixed_byte_record_set_pages_match_compact -- --ignored --exact",
+    "receipt=docs/development/fixed-byte-record-set-member-c-receipt.json",
+    "check_pin() { local digest; digest=$(jq -er --arg key \"$1\" '.sha256[$key]' \"$receipt\"); printf '%s  %s\\n' \"$digest\" \"$2\" | shasum -a 256 -c; }",
+    "check_pin leanSource tests/FixedByteRecordSet.lean",
+    "check_pin compactSource tests/compact/FixedByteRecordSet.compact",
+    "check_pin compactRunner tests/compact/fixed-byte-record-set.mjs",
+    "check_pin nativeTest runtime/tests/collection_reads.rs",
+    "check_pin compactOutput \"$scratch/compact.json\"",
+    "check_pin updatePlan \"$scratch/native/FixedByteRecordSet.update.impact.json\"",
+    "check_pin updateZkir \"$scratch/native/FixedByteRecordSet.update.zkir\"",
+    "check_pin taggedSnapshot \"$scratch/export/tagged.state\"",
+    "python3 -B scripts/check-compact-capability-register.py",
+    "python3 -B tests/test_compact_capability_register.py"
+  ],
+  "checks": {
+    "leanBuild": "52 jobs passed",
+    "selectedEmission": "1 native entrypoint relation",
+    "compactComparator": "passed",
+    "focusedRust": "1 passed, 0 failed"
+  }
+}
