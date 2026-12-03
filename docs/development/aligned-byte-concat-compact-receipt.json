@@ -1,0 +1,149 @@
+{
+  "issue": 2098,
+  "capability": "C-LANG-BYTES",
+  "scope": "Aligned Bytes31 prefix with selected one-byte suffix from Bytes2",
+  "baseRevision": "28ada0240e144811c09b13d5351b6df987febd1c",
+  "toolchains": {
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "replayInputSha256": {
+    "cargoLock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "sourceSha256": {
+    "tests/AlignedByteConcat.lean": "06c546c38c882eb7629e920f4ebb95d358ecd69c754e2cd0624f9f1adbcd022f",
+    "tests/compact/AlignedByteConcat.compact": "3b446fb6a4fe368eef1fea4e5cf645e0cfa3268f8eab1c13b7270975f6a0efa2",
+    "tests/compact/aligned-byte-concat.mjs": "3f39abaaa6e93eb879ea39ce9923c7e7c06c38e57ee182f3fad9690607afd79e",
+    "runtime/tests/aligned_byte_concat.rs": "d68bfc2079b230e2003fdb32bea50b0f816076074eb461f2822687bc6e7da874"
+  },
+  "freshOutputSha256": {
+    "compactOracle": "b16f9a229f5864cf13707263714a9f307486cad7c31c4939f89a9798872b6b29",
+    "nativeImpact": "73d99d50b95241d7f70991ed830e5554142baf78f9f7d20328950105669894e2",
+    "nativeZkir": "45c70ed2375e1a03aa5b69f592749cbef2ffaa5e29eda4a35e35005af40b4543"
+  },
+  "observations": {
+    "front": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31
+    ],
+    "sourcePairs": [
+      [
+        0,
+        32
+      ],
+      [
+        129,
+        32
+      ],
+      [
+        0,
+        255
+      ]
+    ],
+    "joinedFinalBytes": [
+      32,
+      32,
+      255
+    ],
+    "shortFrontDiagnostic": "expected value of type Bytes<31>",
+    "shortSourceDiagnostic": "expected value of type Bytes<2>",
+    "compactTightReturnDiagnostic": "actual return type Bytes<32> and declared return type Bytes<31>",
+    "compactTightReturnExitCode": 255,
+    "compactTightReturnArtifacts": 0,
+    "leanTightReturnDiagnostic": "Noctium expression type mismatch",
+    "leanTightReturnArtifacts": 0,
+    "nativeShortFrontDiagnostic": "invalid input 'front': byte input length mismatch",
+    "nativeShortSourceDiagnostic": "invalid input 'sourceBytes': byte input length mismatch",
+    "changedPublicTranscriptRejected": true
+  },
+  "checks": {
+    "compactOracle": "pass",
+    "leanPositiveSource": "pass",
+    "leanTightReturn": "expected rejection and no artifacts",
+    "nativeEmission": "1 entrypoint relation",
+    "focusedRust": "1 passed, 0 failed",
+    "capabilityRegister": "pass (221 cases)",
+    "branding": "pass",
+    "rustfmt": "pass",
+    "receiptReplay": "pass, owned scratch removed"
+  },
+  "replaySetup": "Run from the checkout root with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths, Bash, jq and shasum, and the Rustup Cargo shim on PATH. Optional shared Lake and Cargo caches are inherited. Replay products use an owned temporary directory under build/experiments.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/aligned-byte-concat-compact-receipt.json",
+  "replayCommands": [
+    "set -euo pipefail",
+    "receipt=docs/development/aligned-byte-concat-compact-receipt.json",
+    ": \"${COMPACTC_0361:?set absolute pinned Compact compiler path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime package path}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "jq -e --arg receipt \"$receipt\" --arg test runtime/tests/aligned_byte_concat.rs 'def has_links: index($test) != null and index($receipt) != null; any(.features[]; .id == \"C-LANG-BYTES\" and (.observedEvidence | has_links) and any(.conformanceCases[]; .id == \"BYTES-ALIGNED-CONCAT-SUFFIX\" and (.evidenceByKind.ZK | has_links)))' docs/compatibility/compact-feature-matrix.json >/dev/null",
+    "verify_pin() { local digest; digest=$(jq -er --arg section \"$1\" --arg key \"$2\" '.[$section][$key]' \"$receipt\"); printf '%s  %s\\n' \"$digest\" \"$3\" | shasum -a 256 -c; }",
+    "verify_pin toolchains compactCompilerSha256 \"$COMPACTC_0361\"",
+    "verify_pin toolchains compactRuntimePackageSha256 \"$COMPACT_RUNTIME_0210/package.json\"",
+    "verify_pin replayInputSha256 cargoLock runtime/Cargo.lock",
+    "profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+    "verify_pin replayInputSha256 targetProfile \"$profile\"",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er .toolchains.compactCompiler \"$receipt\")\"",
+    "jq -e --arg version \"$(jq -er .toolchains.compactRuntime \"$receipt\")\" '.name == \"@midnight-ntwrk/compact-runtime\" and .version == $version' \"$COMPACT_RUNTIME_0210/package.json\" >/dev/null",
+    "lake env lean --version | grep -F \"Lean (version $(jq -er .toolchains.lean \"$receipt\"),\" >/dev/null",
+    "rustc +1.100.0 --version | grep -F \"rustc $(jq -er .toolchains.rust \"$receipt\") \" >/dev/null",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2098-aligned-byte-concat.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/aligned-byte-concat.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "verify_pin freshOutputSha256 compactOracle \"$scratch/compact.json\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/AlignedByteConcat.lean",
+    "test \"$(grep -Fc \"return joinedResult : Bytes 32 := joined\" tests/AlignedByteConcat.lean)\" = 1",
+    "sed \"s/return joinedResult : Bytes 32 := joined/return joinedResult : Bytes 31 := joined/\" tests/AlignedByteConcat.lean > \"$scratch/AlignedByteConcatTight.lean\"",
+    "grep -F \"return joinedResult : Bytes 31 := joined\" \"$scratch/AlignedByteConcatTight.lean\" >/dev/null",
+    "if lake env lean \"$scratch/AlignedByteConcatTight.lean\" > \"$scratch/invalid-source.log\" 2>&1; then exit 1; fi",
+    "grep -F \"$(jq -er .observations.leanTightReturnDiagnostic \"$receipt\")\" \"$scratch/invalid-source.log\" >/dev/null",
+    "lake env lean --run NoctiumMain.lean compile tests/AlignedByteConcat.lean --target \"$profile\" --emit ledger --output \"$scratch/native\"",
+    "if lake env lean --run NoctiumMain.lean compile \"$scratch/AlignedByteConcatTight.lean\" --target \"$profile\" --emit ledger --output \"$scratch/invalid\" > \"$scratch/invalid-native.log\" 2>&1; then exit 1; fi",
+    "grep -F \"$(jq -er .observations.leanTightReturnDiagnostic \"$receipt\")\" \"$scratch/invalid-native.log\" >/dev/null",
+    "test ! -e \"$scratch/invalid\"",
+    "verify_pin freshOutputSha256 nativeImpact \"$scratch/native/AlignedByteConcat.joinTail.impact.json\"",
+    "verify_pin freshOutputSha256 nativeZkir \"$scratch/native/AlignedByteConcat.joinTail.zkir\"",
+    "NOCTIUM_ALIGNED_BYTE_CONCAT_DIR=\"$scratch/native\" NOCTIUM_ALIGNED_BYTE_CONCAT_COMPACT=\"$scratch/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test aligned_byte_concat -- --ignored --exact aligned_byte_concat_preserves_the_last_byte_and_binds_the_return",
+    "rustfmt +1.100.0 --check runtime/tests/aligned_byte_concat.rs",
+    "python3 scripts/check-compact-capability-register.py",
+    "python3 scripts/check-branding.py"
+  ]
+}
