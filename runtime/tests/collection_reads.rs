@@ -2236,6 +2236,71 @@ fn source_emitted_fixed_byte_record_set_pages_match_compact() -> anyhow::Result<
     let state = execution.after.state;
     let snapshot = Snapshot::from_plan_bytes(plan_bytes.clone(), state.clone());
     let original_state = snapshot.state.clone();
+    assert_eq!(
+        artifacts::digest(&snapshot.state),
+        "e2eaaf3fec7b42b9932f93c051d6e883c43c573aee27aaf5600a8ed2abf43d5a"
+    );
+    if let Ok(export) = std::env::var("NOCTIUM_FIXED_BYTE_RECORD_SET_MEMBER_EXPORT_DIR") {
+        let export = std::path::PathBuf::from(export);
+        std::fs::create_dir_all(&export)?;
+        std::fs::write(export.join("tagged.state"), &snapshot.state)?;
+    }
+
+    let member = |owner: u8, id: &[u8]| -> Result<Value, i32> {
+        let request = serde_json::to_vec(&json!({
+            "abiVersion": 1,
+            "planSha256": artifacts::digest(&snapshot.plan),
+            "stateSha256": artifacts::digest(&snapshot.state),
+            "name": "buckets",
+            "keys": [bytes32_key(owner)],
+            "key": {
+                "tag": {"kind":"bytes","values":tag},
+                "id": {"kind":"bytes","values":id},
+            },
+        }))
+        .unwrap();
+        let mut token = u64::MAX;
+        let status = unsafe {
+            noctium_ledger_set_member(
+                request.as_ptr(),
+                request.len(),
+                snapshot.plan.as_ptr(),
+                snapshot.plan.len(),
+                snapshot.state.as_ptr(),
+                snapshot.state.len(),
+                &mut token,
+            )
+        };
+        if status != OK {
+            assert_eq!(token, 0, "rejected Set membership left a result token");
+            return Err(status);
+        }
+        assert_ne!(token, 0);
+        let mut length = 0;
+        assert_eq!(unsafe { noctium_native_result_length(token, &mut length) }, OK);
+        let mut output = vec![0; length];
+        let mut written = 0;
+        assert_eq!(
+            unsafe { noctium_native_result_copy(token, output.as_mut_ptr(), length, &mut written) },
+            OK
+        );
+        assert_eq!(written, length);
+        assert_eq!(noctium_native_result_free(token), OK);
+        Ok(serde_json::from_slice(&output).unwrap())
+    };
+    let membership = |present| json!({"abiVersion":1,"kind":"setMember","member":present});
+    assert_eq!(compact["outputs"][0], true);
+    assert_eq!(compact["outputs"][1], true);
+    assert_eq!(compact["outputs"][2], false);
+    assert_eq!(compact["outputs"][3], true);
+    assert_eq!(member(1, &first_id), Ok(membership(true)));
+    assert_eq!(member(1, &late_id), Ok(membership(true)));
+    assert_eq!(member(1, &absent_id), Ok(membership(false)));
+    assert_eq!(member(2, &first_id), Ok(membership(true)));
+    assert_eq!(member(2, &late_id), Ok(membership(false)));
+    assert_eq!(member(1, &first_id[..32]), Err(INVALID_ARGUMENT));
+    assert_eq!(member(9, &first_id), Err(INVALID_ARGUMENT));
+    assert_eq!(snapshot.state, original_state);
 
     let selected_path = vec![bytes32_key(1)];
     let sibling_path = vec![bytes32_key(2)];
