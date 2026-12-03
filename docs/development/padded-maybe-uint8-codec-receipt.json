@@ -96,20 +96,22 @@
     "focusedRustTests": "1 passed"
   },
   "replayEnvironment": {
-    "MAIN_CHECKOUT": "absolute path to canonical checkout",
-    "COMPACTC_0361": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
-    "COMPACT_RUNTIME_0210": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
-    "CARGO_HOME": "$MAIN_CHECKOUT/build/toolchains/cargo",
-    "CARGO_TARGET_DIR": "$MAIN_CHECKOUT/runtime/target",
-    "LAKE_CACHE_DIR": "$MAIN_CHECKOUT/.lake/artifact-cache",
-    "NOCTIUM_PADDED_MAYBE_UINT8_CODEC_DIR": "$PWD/build/experiments/2011-padded-maybe/native"
+    "COMPACTC_0361": "Absolute path to the pinned Compact 0.36.1 compiler",
+    "COMPACT_RUNTIME_0210": "Absolute path to the pinned Compact Runtime 0.21.0 package",
+    "PATH": "Include rustup's Cargo shim with Rust 1.100.0 installed. Run the checks in one Bash shell from the checkout root with any caller-configured Lake and Cargo caches."
   },
   "checks": [
-    "LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute pinned Compact compiler path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime package path}\"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2011-padded-maybe.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/PaddedMaybeUInt8Codec.lean",
-    "node tests/compact/padded-maybe-uint8-codec.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > build/experiments/2011-padded-maybe/compact.json",
-    "lake env lean --run NoctiumMain.lean compile tests/PaddedMaybeUInt8Codec.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/2011-padded-maybe/native",
-    "PATH=$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test padded_maybe_uint8_codec -- --ignored",
+    "node tests/compact/padded-maybe-uint8-codec.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "lake env lean --run NoctiumMain.lean compile tests/PaddedMaybeUInt8Codec.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "NOCTIUM_PADDED_MAYBE_UINT8_CODEC_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test padded_maybe_uint8_codec -- --ignored --exact padded_maybe_uint8_matches_compact_and_rejects_changed_binding",
     "python3 scripts/check-compact-capability-register.py",
     "python3 scripts/check-branding.py",
     "git diff --check"
