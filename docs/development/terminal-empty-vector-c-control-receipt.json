@@ -28,7 +28,7 @@
     "loadedDylib": "f88dc3759aa8bc96ce7aa5fed600c041182f661b0033ffa675cf6b4157431e56"
   },
   "observedDylib": {
-    "installName": "/Users/awjre/Work/nightlean/runtime/target/debug/build/noctium-runtime/7f23dc42adf6b109/out/libnoctium_runtime.dylib",
+    "installNameRelativeToMainCheckout": "runtime/target/debug/build/noctium-runtime/7f23dc42adf6b109/out/libnoctium_runtime.dylib",
     "sha256": "f88dc3759aa8bc96ce7aa5fed600c041182f661b0033ffa675cf6b4157431e56",
     "identityCheck": "otool -D and otool -L agree; DYLD_PRINT_LIBRARIES names the loaded image"
   },
