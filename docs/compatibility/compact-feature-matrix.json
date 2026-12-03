@@ -9184,7 +9184,7 @@
       "layer": "standard-library",
       "surface": "serialize",
       "noctiumStatus": "subset",
-      "notes": "Direct scalar and fixed-byte source encoding uses explicit length and zero right padding. Focused Bool, UInt, Bytes, Native, Secp256k1Scalar, and nominal Field and Uint<7> cases match Compact 0.36.1. The ordinary and readable source forms use the same scalar wire format. The nested payment frame matches the pinned reference, and the readable source emits identical ZKIR to the earlier helper form. Readable fieldless enums encode their checked ordinal with the requested right padding. A paired Curve25519 Base/Scalar circuit re-encodes the same 32-byte q, q+1 and p inputs after role-specific decoding. Pinned Compact and native output bytes match independent reduction modulo each field; q remains q as Base and becomes zero as Scalar. The native checker rejects an altered bound output. This evidence is scoped to the two Curve25519 field roles. A vector of two Bool/UInt16 records encodes in record and field order as [1, 2, 1, 0, 1, 2, 0] with one zero trailing pad byte; native encoding matches Compact 0.36.1. Full conformance remains open. A P-256-only q and q+1 comparison retains the Base bytes, reduces Scalar to zero and one, and right-pads Scalar to 33 bytes. Pinned Compact and native bytes match; width-31 source serialization rejects and a changed bound native result fails. The 256-member enum encodes ordinal 255 in one byte; the 257-member enum encodes ordinal 256 as [0,1] in two bytes. Both compilers reject a one-byte serialization of the 257-member enum before artifacts, and the selected native relation rejects an altered accepted ordinal. The minimal pinned serialize<JubjubScalar,32> wrapper fails in check-types/Linlined without artifacts, while a Secp256k1Scalar control compiles and encodes 7 as 07 plus 31 zeros. Selected-profile native typed Jubjub scalar 7 encodes to the same 32-byte value and decodes to 7; the checker rejects a changed output. Jubjub differential equivalence remains open.",
+      "notes": "Direct scalar and fixed-byte source encoding uses explicit length and zero right padding. Focused Bool, UInt, Bytes, Native, Secp256k1Scalar, and nominal Field and Uint<7> cases match Compact 0.36.1. The ordinary and readable source forms use the same scalar wire format. The nested payment frame matches the pinned reference, and the readable source emits identical ZKIR to the earlier helper form. Readable fieldless enums encode their checked ordinal with the requested right padding. A paired Curve25519 Base/Scalar circuit re-encodes the same 32-byte q, q+1 and p inputs after role-specific decoding. Pinned Compact and native output bytes match independent reduction modulo each field; q remains q as Base and becomes zero as Scalar. The native checker rejects an altered bound output. This evidence is scoped to the two Curve25519 field roles. A vector of two Bool/UInt16 records encodes in record and field order as [1, 2, 1, 0, 1, 2, 0] with one zero trailing pad byte; native encoding matches Compact 0.36.1. Full conformance remains open. A P-256-only q and q+1 comparison retains the Base bytes, reduces Scalar to zero and one, and right-pads Scalar to 33 bytes. Pinned Compact and native bytes match; width-31 source serialization rejects and a changed bound native result fails. The 256-member enum encodes ordinal 255 in one byte; the 257-member enum encodes ordinal 256 as [0,1] in two bytes. Both compilers reject a one-byte serialization of the 257-member enum before artifacts, and the selected native relation rejects an altered accepted ordinal. The minimal pinned serialize<JubjubScalar,32> wrapper fails in check-types/Linlined without artifacts, while a Secp256k1Scalar control compiles and encodes 7 as 07 plus 31 zeros. Selected-profile native typed Jubjub scalar 7 encodes to the same 32-byte value and decodes to 7; the checker rejects a changed output. Jubjub differential equivalence remains open. A paired Maybe<Uint<8>> control encodes (false,0), (false,17), and (true,17) to [0,0,0], [0,17,0], and [1,17,0] in a three-byte frame. The absent payload survives encoding. This evidence is scoped to Maybe<Uint<8>>.",
       "source": [
         "stdlib",
         "serialization",
@@ -9236,10 +9236,31 @@
         "tests/compact/ScalarSerializeControl.compact",
         "tests/compact/jubjub-scalar-serialize-probe.mjs",
         "runtime/tests/jubjub_scalar_serialize_probe.rs",
-        "docs/development/jubjub-scalar-serialize-probe.md"
+        "docs/development/jubjub-scalar-serialize-probe.md",
+        "tests/PaddedMaybeUInt8Codec.lean",
+        "tests/compact/PaddedMaybeUInt8Codec.compact",
+        "tests/compact/padded-maybe-uint8-codec.mjs",
+        "runtime/tests/padded_maybe_uint8_codec.rs",
+        "docs/development/padded-maybe-uint8-codec-receipt.json"
       ],
       "conformanceContexts": ["circuit-return", "enum-ordinal-boundary"],
       "conformanceCases": [
+        {
+          "id": "SERIALIZE-MAYBE-UINT8-PADDED-ABSENT-PAYLOAD",
+          "context": "circuit-return",
+          "scope": "Maybe<Uint<8>> three-byte frame on pinned Compact and selected Ledger 9.1.0.1 / ZKIR 3.2.1",
+          "input": "Encode (false,0), (false,17), and (true,17)",
+          "expected": "Preserve tag and payload, then right-pad with zero",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/PaddedMaybeUInt8Codec.lean", "tests/compact/PaddedMaybeUInt8Codec.compact", "tests/compact/padded-maybe-uint8-codec.mjs"],
+            "ZK": ["runtime/tests/padded_maybe_uint8_codec.rs", "docs/development/padded-maybe-uint8-codec-receipt.json"],
+            "ABI": ["runtime/tests/padded_maybe_uint8_codec.rs", "docs/development/padded-maybe-uint8-codec-receipt.json"]
+          },
+          "result": "Both pinned paths return [0,0,0], [0,17,0], and [1,17,0] in order."
+        },
         {
           "id": "SERIALIZE-ZERO-ONLY-UINT-WIDTH",
           "context": "circuit-return",
@@ -9280,7 +9301,7 @@
       "layer": "standard-library",
       "surface": "deserialize",
       "noctiumStatus": "subset",
-      "notes": "Direct scalar and fixed-byte source decoding uses type-sized prefixes. Native, Bool and UInt bounds are checked. Foreign scalar decoding reduces by the target modulus. Ordinary and readable scalar decoding retain the requested nominal Field or UInt identity. Readable named codecs decode records, tuples, vectors, bytes and fieldless enums using a fixed frame. The authenticated host and native checker agree on the nested payment case and reject malformed UInt, Bool and enum values. Readable fieldless enum decoding checks the ordinal and preserves the declared enum identity. A paired Curve25519 circuit reduces q, q+1 and p modulo the selected Base or Scalar modulus from the same 32-byte input. Direct typed host admission separately rejects encodings at or above that role modulus; both circuit hosts reject a 31-byte argument at the declared Bytes32 boundary. This evidence is scoped to the two Curve25519 field roles. The two-record Bool/UInt16 frame decodes to (true, 258), (false, 513) in order. Compact and Noctium accept a nonzero trailing pad byte, reject wrong frame width and malformed Bool, and reject an out-of-bound UInt16 at typed input admission. The native checker rejects changed return data and binding. A header-only C consumer drives the hosted decodeReadings control plan through noctium_control_begin/advance: the canonical seven-byte frame and one with trailing byte 9 return the same ordered records, (true, 258) and (false, 513). Six- and eight-byte frames reject at admission, and a malformed Bool fails during execution without returning records. This is scoped C host replay, with no SRS or device claim. Full conformance remains open. A P-256-only circuit decodes the same Bytes32 q and q+1 input under Base and Scalar moduli. Direct typed host admission accepts both as Base but rejects them as noncanonical Scalar values; the circuit input rejects a 31-byte frame. A 257-member fieldless enum decodes [255,0] and [0,1] to adjacent ordinals 255 and 256. Both Compact and native reject [255,255] and the first invalid ordinal [1,1].",
+      "notes": "Direct scalar and fixed-byte source decoding uses type-sized prefixes. Native, Bool and UInt bounds are checked. Foreign scalar decoding reduces by the target modulus. Ordinary and readable scalar decoding retain the requested nominal Field or UInt identity. Readable named codecs decode records, tuples, vectors, bytes and fieldless enums using a fixed frame. The authenticated host and native checker agree on the nested payment case and reject malformed UInt, Bool and enum values. Readable fieldless enum decoding checks the ordinal and preserves the declared enum identity. A paired Curve25519 circuit reduces q, q+1 and p modulo the selected Base or Scalar modulus from the same 32-byte input. Direct typed host admission separately rejects encodings at or above that role modulus; both circuit hosts reject a 31-byte argument at the declared Bytes32 boundary. This evidence is scoped to the two Curve25519 field roles. The two-record Bool/UInt16 frame decodes to (true, 258), (false, 513) in order. Compact and Noctium accept a nonzero trailing pad byte, reject wrong frame width and malformed Bool, and reject an out-of-bound UInt16 at typed input admission. The native checker rejects changed return data and binding. A header-only C consumer drives the hosted decodeReadings control plan through noctium_control_begin/advance: the canonical seven-byte frame and one with trailing byte 9 return the same ordered records, (true, 258) and (false, 513). Six- and eight-byte frames reject at admission, and a malformed Bool fails during execution without returning records. This is scoped C host replay, with no SRS or device claim. Full conformance remains open. A P-256-only circuit decodes the same Bytes32 q and q+1 input under Base and Scalar moduli. Direct typed host admission accepts both as Base but rejects them as noncanonical Scalar values; the circuit input rejects a 31-byte frame. A 257-member fieldless enum decodes [255,0] and [0,1] to adjacent ordinals 255 and 256. Both Compact and native reject [255,255] and the first invalid ordinal [1,1]. A paired Maybe<Uint<8>> control decodes [0,17,255] and [1,17,255] with payload 17 retained for both tags, then canonicalizes the trailing byte to zero on re-encode. Compact rejects tag 2 with the exact Uint<1> cast diagnostic; native execution rejects tag 2 and wrong frame width. A changed absent payload return 18 fails the original selected native relation.",
       "source": [
         "stdlib",
         "serialization",
@@ -9323,10 +9344,31 @@
         "tests/EnumOrdinalBoundaryInvalid.lean",
         "tests/compact/enum-ordinal-boundary.mjs",
         "runtime/tests/enum_ordinal_boundary.rs",
-        "tests/enum-ordinal-boundary-evidence.json"
+        "tests/enum-ordinal-boundary-evidence.json",
+        "tests/PaddedMaybeUInt8Codec.lean",
+        "tests/compact/PaddedMaybeUInt8Codec.compact",
+        "tests/compact/padded-maybe-uint8-codec.mjs",
+        "runtime/tests/padded_maybe_uint8_codec.rs",
+        "docs/development/padded-maybe-uint8-codec-receipt.json"
       ],
-      "conformanceContexts": ["enum-ordinal-boundary"],
+      "conformanceContexts": ["maybe-uint8-padded-wire", "enum-ordinal-boundary"],
       "conformanceCases": [
+        {
+          "id": "DESERIALIZE-MAYBE-UINT8-PADDED-ABSENT-PAYLOAD",
+          "context": "maybe-uint8-padded-wire",
+          "scope": "Maybe<Uint<8>> three-byte frame on pinned Compact and selected Ledger 9.1.0.1 / ZKIR 3.2.1",
+          "input": "Decode [0,17,255], [1,17,255], and invalid tag [2,17,0]",
+          "expected": "Retain payload 17 for both valid tags, canonicalize padding to zero, reject tag 2 and changed native return",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/PaddedMaybeUInt8Codec.lean", "tests/compact/PaddedMaybeUInt8Codec.compact", "tests/compact/padded-maybe-uint8-codec.mjs"],
+            "ZK": ["runtime/tests/padded_maybe_uint8_codec.rs", "docs/development/padded-maybe-uint8-codec-receipt.json"],
+            "ABI": ["runtime/tests/padded_maybe_uint8_codec.rs", "docs/development/padded-maybe-uint8-codec-receipt.json"]
+          },
+          "result": "Both pinned paths retain (false,17) and (true,17) and re-encode zero padding. Tag 2 rejects; the original selected relation rejects a changed return (false,18)."
+        },
         {
           "id": "DESERIALIZE-FIELDLESS-ENUM-ORDINAL-BYTE-BOUNDARY",
           "context": "enum-ordinal-boundary",
