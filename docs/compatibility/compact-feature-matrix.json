@@ -7271,7 +7271,29 @@
         "tests/compact/InactiveEitherMaybeTransientHash.compact",
         "tests/compact/inactive-either-maybe-transient-hash.mjs",
         "runtime/tests/inactive_either_maybe_transient_hash.rs",
-        "tests/inactive-either-maybe-transient-hash-evidence.json"
+        "tests/inactive-either-maybe-transient-hash-evidence.json",
+        "tests/InactiveEitherMaybeTransientHashControlSource.lean",
+        "runtime/tests/inactive_either_maybe_transient_hash_control_smoke.c",
+        "docs/development/inactive-either-maybe-transient-hash-c-control-receipt.json"
+      ],
+      "conformanceContexts": ["inactive-either-maybe-c-control"],
+      "conformanceCases": [
+        {
+          "id": "TRANSIENTHASH-INACTIVE-EITHER-MAYBE-C-CONTROL",
+          "context": "inactive-either-maybe-c-control",
+          "scope": "Source-only transientHashValue Control plan through the C ABI on pinned Compact 0.36.1 / Runtime 0.21.0 and selected Ledger 9.1.0.1 / ZKIR 3.2.1",
+          "input": "Pass canonical typed Either<Boolean,Maybe<Uint8>> with is_left true, left false, right is_some false and physical right.value 0, 17, 255, then invalid 256",
+          "expected": "Return the three exact primitive decimal digests with no provider request or debug transcript; reject 256 at C begin with INVALID_ARGUMENT and zero session token",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/InactiveEitherMaybeTransientHash.lean", "tests/compact/InactiveEitherMaybeTransientHash.compact", "tests/compact/inactive-either-maybe-transient-hash.mjs"],
+            "ZK": ["runtime/tests/inactive_either_maybe_transient_hash.rs", "tests/inactive-either-maybe-transient-hash-evidence.json"],
+            "ABI": ["tests/InactiveEitherMaybeTransientHashControlSource.lean", "runtime/tests/inactive_either_maybe_transient_hash_control_smoke.c", "docs/development/inactive-either-maybe-transient-hash-c-control-receipt.json"]
+          },
+          "result": "C Control returned exact completed decimal digests for physically supplied inactive bytes 0, 17 and 255, with no request or debug fields. UInt8 256 failed admission with INVALID_ARGUMENT and zero session token. Successful result tokens and sessions were freed."
+        }
       ],
       "equivalence": "unverified"
     },
