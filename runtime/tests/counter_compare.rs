@@ -1,9 +1,9 @@
 #![cfg(feature = "zkir-321")]
 
 use base_crypto::fab::AlignedValue;
-use noctium_runtime::{Db, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Db, Plan};
 use onchain_runtime::state::{ChargedState, StateValue};
-use serde_json::{Value as Json, json};
+use serde_json::{json, Value as Json};
 use std::{
     collections::BTreeMap,
     env,
@@ -68,6 +68,34 @@ fn counter_at(state: &ChargedState<Db>, expected: u64) {
 #[ignore = "requires fresh CounterCompare ledger outputs in NOCTIUM_COUNTER_COMPARE_DIR"]
 fn counter_comparison_checks_bounds_nested_guards_and_read_after_write() {
     let directory = artifacts();
+    let oracle: Json =
+        serde_json::from_slice(&std::fs::read(directory.join("compact.json")).unwrap()).unwrap();
+    assert!(oracle["compact"]
+        .as_str()
+        .unwrap()
+        .starts_with("0.36.1 (7fa3a117c"));
+    assert_eq!(oracle["standaloneReadAfterIncrement"], 300);
+    assert_eq!(oracle["nestedReadAfterSeed"], 300);
+    assert_eq!(oracle["inactiveMissingPath"], false);
+    assert_eq!(oracle["activeMissingPathRejected"], true);
+    let maximum = u64::MAX;
+    let outside = (u128::from(maximum) + 1).to_string();
+    assert_eq!(
+        oracle["boundary"],
+        json!([
+            {"seed": (maximum - 300).to_string(), "after": maximum.to_string(), "threshold": maximum.to_string(), "below": false},
+            {"seed": (maximum - 301).to_string(), "after": (maximum - 1).to_string(), "threshold": maximum.to_string(), "below": true},
+        ])
+    );
+    assert_eq!(oracle["invalidThreshold"]["value"], outside);
+    assert_eq!(oracle["invalidThreshold"]["rootDiagnostic"], format!(
+        "CompactError: type error: inspect argument 1 (argument 2 as invoked from Typescript) at CounterCompare.compact line 7 char 1; expected value of type Uint<0..{outside}> but received {outside}n"
+    ));
+    assert_eq!(oracle["invalidThreshold"]["disabledNestedDiagnostic"], format!(
+        "CompactError: type error: inspectNested argument 3 (argument 4 as invoked from Typescript) at CounterCompare.compact line 22 char 1; expected value of type Uint<0..{outside}> but received {outside}n"
+    ));
+    assert_eq!(oracle["invalidThreshold"]["absentOwner"], true);
+    assert_eq!(oracle["invalidThreshold"]["statePreserved"], true);
     let (inspect, inspect_circuit) = fixture(&directory, "inspect");
     let (seed, seed_circuit) = fixture(&directory, "seedNested");
     let (inspect_nested, nested_circuit) = fixture(&directory, "inspectNested");
@@ -93,25 +121,43 @@ fn counter_comparison_checks_bounds_nested_guards_and_read_after_write() {
         counter_at(&execution.after.state, 300);
     }
 
-    let max_seed = create_state(
-        &inspect,
-        &BTreeMap::from([
-            ("total".into(), json!((u64::MAX - 300).to_string())),
-            ("epochs".into(), json!([])),
-        ]),
-    )
-    .unwrap();
-    let at_max = prepare(
-        &inspect,
-        &inputs(true, u64::MAX),
-        &max_seed,
-        parameters,
-        address,
-    )
-    .unwrap();
-    check(&at_max, &inspect_circuit).unwrap();
-    assert_below(&at_max, false);
-    counter_at(&at_max.after.state, u64::MAX);
+    for (seed, after, below) in [
+        (maximum - 300, maximum, false),
+        (maximum - 301, maximum - 1, true),
+    ] {
+        let seeded_state = create_state(
+            &inspect,
+            &BTreeMap::from([
+                ("total".into(), json!(seed.to_string())),
+                ("epochs".into(), json!([])),
+            ]),
+        )
+        .unwrap();
+        let execution = prepare(
+            &inspect,
+            &inputs(true, maximum),
+            &seeded_state,
+            parameters,
+            address,
+        )
+        .unwrap();
+        check(&execution, &inspect_circuit).unwrap();
+        assert_below(&execution, below);
+        counter_at(&execution.after.state, after);
+    }
+
+    let mut invalid_threshold = inputs(false, 0);
+    invalid_threshold.insert("threshold".into(), json!(outside));
+    for plan in [&inspect, &inspect_nested] {
+        let error = prepare(plan, &invalid_threshold, &initial, parameters, address)
+            .err()
+            .expect("UInt64 threshold overflow rejected before mutation");
+        assert_eq!(
+            format!("{error:#}"),
+            "invalid input 'threshold': unsigned value outside declared type"
+        );
+    }
+    counter_at(&initial, 0);
 
     let seeded = prepare(&seed, &inputs(true, 301), &initial, parameters, address).unwrap();
     check(&seeded, &seed_circuit).unwrap();

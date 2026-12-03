@@ -3980,7 +3980,7 @@
       "layer": "language-ledger",
       "surface": "Counter.lessThan",
       "noctiumStatus": "equivalent",
-      "notes": "Native strict UInt64 comparison matches Compact for standalone and nested Counters, including equality, ordered updates and missing-path guards. The native checker also reaches UInt64 maximum. Ledger 9.1.0.1 finalized the standalone and nested circuits with exact predicted state. This row covers the circuit method.",
+      "notes": "Native strict UInt64 comparison matches Compact for standalone and nested Counters, including equality, ordered updates and missing-path guards. The native checker also reaches UInt64 maximum. At the endpoint, MAX-300 plus 300 compares below MAX as false and MAX-301 plus 300 compares below MAX as true. Both paths reject threshold 2^64 before mutation, including a disabled nested path with an absent owner. Ledger 9.1.0.1 finalized the standalone and nested circuits with exact predicted state. This row covers the circuit method.",
       "source": [
         "adt"
       ],
@@ -3991,8 +3991,10 @@
       ],
       "observedEvidence": [
         "tests/CounterCompare.lean",
+        "tests/compact/CounterCompare.compact",
         "runtime/tests/counter_compare.rs",
         "tests/compact/counter-compare.mjs",
+        "docs/development/counter-uint64-lessthan-receipt.json",
         "runtime/src/localnet.rs",
         "docs/development/native-counter-compare-localnet-receipt.json",
         "docs/development/native-counter.md"
