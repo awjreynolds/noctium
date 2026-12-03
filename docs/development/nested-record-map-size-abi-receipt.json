@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "issue": 2067,
+  "baseRevision": "ff991f3938c5b87e7d7b7fb2e0a7d5647b0a655d",
+  "profile": "Ledger 9.1.0.1 / ZKIR 3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0 (eb6cafb7290e8bd5f2937522d8d804f58f02bafc)",
+    "rust": "1.100.0"
+  },
+  "toolchainSha256": {
+    "compactCompiler": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntimePackage": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c"
+  },
+  "sourceSha256": {
+    "tests/NestedRecordMapReadGuards.lean": "97b260262430f7845d697851f0cab9e9cc3a90f626652d5eb2cb1a81b7b76dc3",
+    "tests/compact/NestedRecordMapReadGuards.compact": "24a9c8d1c06c1c5086bebdc9cefdcfd863f067ac5b233a4ea348b09f5bbd396e",
+    "tests/compact/nested-record-map-read-guards.mjs": "69e70079c618f519550121f5ed51c17f84afbccda9ba9b2e3e0c698ea1c98670",
+    "runtime/tests/nested_record_map_size_abi.rs": "80110e56d161f649457bf302f7843ce2ac45d1ef0867d62094783da4e05c36c1",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "compactOutputSha256": "f1512182533941572e43efac5673605cbae8982a66cf6179ede407ce109f9fbd",
+  "artifactSha256": {
+    "NestedRecordMapReadGuards.seed.impact.json": "a2668a0b559b5b38b42b9b34454611805f20355e0d2ca69cb4b44788cbdd5cc9",
+    "NestedRecordMapReadGuards.seed.zkir": "7869f3da07dd98464e2eb8d352374b2d6e1ce13e0644b50a97cc552dd4def198",
+    "NestedRecordMapReadGuards.inspect.impact.json": "70f87db147b3597303c7a8892ebbb6714ae940ceaab795d396b3b49239fabe31",
+    "NestedRecordMapReadGuards.inspect.zkir": "5255f5970939795cf4c9054315ec1169c4103f5185da61b544273c5b50431cd8",
+    "noctium.json": "d32602e647bfd110d6ce7b4d190519cd0bb1c0b7661369d8699cbdad1e7e6789"
+  },
+  "observations": {
+    "emptyOwner": {"ownerByte": "11", "size": "0", "isEmpty": true},
+    "populatedOwner": {"ownerByte": "22", "size": "2", "isEmpty": false},
+    "populatedRecordKeys": [
+      {"active": true, "amount": "513", "value": "17"},
+      {"active": false, "amount": "513", "value": "23"}
+    ],
+    "missingOwnerStatus": 1,
+    "wrongTrustedDigestStatus": 1,
+    "rejectedResultToken": 0,
+    "taggedSnapshotUnchanged": true,
+    "successfulHandlesFreed": true
+  },
+  "result": "Pinned Compact replay, Lean source check, selected-profile emission, one focused locked Rust C ABI test, and capability register validation passed. The Rust test checks the source-emitted seed relation before reading the snapshot.",
+  "replayEnvironment": "From the repository root, set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths and put the Rustup Cargo shim on PATH. Optional Lake, Cargo and Rustup cache settings are inherited. Replay outputs use a temporary directory under build/experiments.",
+  "replayCommand": "bash -o pipefail -c 'jq -er \".replayBash[]\" docs/development/nested-record-map-size-abi-receipt.json | bash'",
+  "replayBash": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?Set absolute pinned Compact 0.36.1 executable}\"",
+    ": \"${COMPACT_RUNTIME_0210:?Set absolute pinned Compact Runtime 0.21.0 package}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "receipt=docs/development/nested-record-map-size-abi-receipt.json",
+    "check_pin() { local section=\"$1\" key=\"$2\" path=\"$3\" expected actual; expected=$(jq -er --arg section \"$section\" --arg key \"$key\" 'if $key == \"\" then .[$section] else .[$section][$key] end' \"$receipt\"); actual=$(shasum -a 256 \"$path\"); test \"${actual%% *}\" = \"$expected\"; }",
+    "check_pin toolchainSha256 compactCompiler \"$COMPACTC_0361\"",
+    "check_pin toolchainSha256 compactRuntimePackage \"$COMPACT_RUNTIME_0210/package.json\"",
+    "for source in $(jq -er '.sourceSha256 | keys[]' \"$receipt\"); do check_pin sourceSha256 \"$source\" \"$source\"; done",
+    "lake env lean --version | grep -F 'eb6cafb7290e8bd5f2937522d8d804f58f02bafc'",
+    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2067-record-map-size.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/nested-record-map-read-guards.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "check_pin compactOutputSha256 '' \"$scratch/compact.json\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/NestedRecordMapReadGuards.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/NestedRecordMapReadGuards.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "for artifact in $(jq -er '.artifactSha256 | keys[]' \"$receipt\"); do check_pin artifactSha256 \"$artifact\" \"$scratch/native/$artifact\"; done",
+    "NOCTIUM_NESTED_RECORD_MAP_SIZE_DIR=\"$scratch/native\" NOCTIUM_NESTED_RECORD_MAP_SIZE_COMPACT=\"$scratch/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test nested_record_map_size_abi -- --ignored --exact nested_record_key_map_size_and_emptiness_match_compact_snapshot",
+    "jq -e --arg receipt \"$receipt\" --arg test runtime/tests/nested_record_map_size_abi.rs '.features as $features | all([\"C-ADT-MAP-ISEMPTY\", \"C-ADT-MAP-SIZE\"][]; . as $id | any($features[]; .id == $id and (.observedEvidence | index($test) != null and index($receipt) != null)))' docs/compatibility/compact-feature-matrix.json",
+    "PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-compact-capability-register.py"
+  ]
+}
