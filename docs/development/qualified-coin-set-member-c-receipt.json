@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "issue": 2110,
+  "baseRevision": "8c3aa65ab4fc89bcdc99c83bfd6eda2639ce4c5a",
+  "scope": "Public C snapshot membership of a root qualified coin Set",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "compactSource": "94e6260b3533234a59ad887fac1037c37e0b272306be408f1b97564d90fd62f4",
+    "compactRunner": "0aab6836f0b84796f7cf3e9e963dd5c08473956183a09879230554b3e30be0f7",
+    "fixtureGenerator": "ca30949f44dc9c57751d2e9b4f48b059c167f5ea95da49481c115754e7f8cffe",
+    "nativeTest": "746a4180eb0ceee4adfd1be4f0da631bc63b0232c08552a470a9fc88394847ae",
+    "compactOracle": "7287ef8e96470633fb43d98ef0f9900c2d5f544bdd44cf09b2e09214e4385c0b",
+    "plan": "a3ecec1963cd63d63eec5bb1e48f9d8f671312ddfc80250dc30b1db41b3ba257",
+    "emptySnapshot": "32b1f32bb88d3ccec220f59514a6c005774500d164d408124344d83ff3344121",
+    "populatedSnapshot": "6f5e5909580f3dcd6279ab0e60ab546e0ec4bfae3929a0e9ca4bf6e7a53e06cd",
+    "malformedMarkerSnapshot": "6dff89621b1883b72efb102242709c5432b5ec0ad000f6c6e48cabb59437973d"
+  },
+  "observed": {
+    "present": ["nonce 02x32, color 01x32, value 5, index 0", "nonce 03x32, color 01x32, value 7, index 0"],
+    "absent": ["empty Set", "nonce changed", "color changed", "value changed", "index changed"],
+    "rejected": ["31-byte nonce", "stale trusted state digest", "exact key with non-Null marker"],
+    "rejectedStatus": "INVALID_ARGUMENT with seeded UINT64_MAX result token cleared to zero",
+    "successfulResultTokensFreed": true,
+    "taggedInputsUnchanged": true
+  },
+  "replaySetup": "Run from the checkout root with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and the pinned Rustup Cargo shim on PATH. Replay inherits the caller's Cargo cache settings. The Compact comparator checks both complete booked Set records and four field changes. The Rust test checks those same complete records against compact.json before comparing native membership.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replay | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replay[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/qualified-coin-set-member-c-receipt.json",
+  "replay": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    "case \"$COMPACTC_0361\" in /*) ;; *) echo 'COMPACTC_0361 must be absolute' >&2; exit 1 ;; esac",
+    "case \"$COMPACT_RUNTIME_0210\" in /*) ;; *) echo 'COMPACT_RUNTIME_0210 must be absolute' >&2; exit 1 ;; esac",
+    "receipt=docs/development/qualified-coin-set-member-c-receipt.json",
+    "check_pin() { local digest; digest=$(jq -er --arg key \"$1\" '.sha256[$key]' \"$receipt\"); printf '%s  %s\\n' \"$digest\" \"$2\" | shasum -a 256 -c; }",
+    "check_pin compactSource tests/compact/QualifiedCoinCollections.compact",
+    "check_pin compactRunner tests/compact/qualified-coin-collections.mjs",
+    "check_pin fixtureGenerator runtime/tests/swift_qualified_coin_set_fixture.rs",
+    "check_pin nativeTest runtime/tests/qualified_coin_snapshot_membership_abi.rs",
+    "check_pin compactOracle sdk/swift/Tests/NoctiumTests/Fixtures/QualifiedCoinSet/compact.json",
+    "check_pin plan sdk/swift/Tests/NoctiumTests/Fixtures/QualifiedCoinSet/plan.impact.json",
+    "check_pin emptySnapshot sdk/swift/Tests/NoctiumTests/Fixtures/QualifiedCoinSet/empty.state",
+    "check_pin populatedSnapshot sdk/swift/Tests/NoctiumTests/Fixtures/QualifiedCoinSet/populated.state",
+    "check_pin malformedMarkerSnapshot sdk/swift/Tests/NoctiumTests/Fixtures/QualifiedCoinSet/malformed-marker.state",
+    "test \"$(shasum -a 256 \"$COMPACTC_0361\" | cut -d ' ' -f 1)\" = '15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537'",
+    "test \"$(shasum -a 256 \"$COMPACT_RUNTIME_0210/package.json\" | cut -d ' ' -f 1)\" = 'f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c'",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er '.toolchains.compactCompiler' \"$receipt\")\"",
+    "jq -e 'any(.features[]; .id == \"C-ADT-SET-MEMBER\" and ((.observedEvidence | index(\"runtime/tests/qualified_coin_snapshot_membership_abi.rs\")) != null) and ((.observedEvidence | index(\"docs/development/qualified-coin-set-member-c-receipt.json\")) != null))' docs/compatibility/compact-feature-matrix.json > /dev/null",
+    "node tests/compact/qualified-coin-collections.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > /dev/null",
+    "cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test qualified_coin_snapshot_membership_abi -- --exact qualified_coin_snapshot_membership_compares_all_key_fields",
+    "python3 -B scripts/check-compact-capability-register.py",
+    "python3 -B tests/test_compact_capability_register.py"
+  ],
+  "checks": {
+    "compactComparator": "passed",
+    "focusedRust": "1 passed, 0 failed"
+  }
+}
