@@ -5270,7 +5270,7 @@
       "layer": "host-ledger-view",
       "surface": "List.[Symbol.iterator]",
       "noctiumStatus": "subset",
-      "notes": "The native snapshot ABI validates the linked FAB shape and pages scalar or checked composite record elements in head-to-tail order. The pinned Compact fixture matches scalar and checked four-field record contents. The packaged macOS ARM64 Swift SDK replays the empty scalar List and both populated pages, follows the returned offset, and rejects a mismatched or malformed state digest. Wider SDK adapters remain open.",
+      "notes": "The native snapshot ABI validates the linked FAB shape and pages scalar or checked composite record elements in head-to-tail order. The pinned Compact fixture matches scalar and checked four-field record contents. A source-emitted two-key List of OpaqueBytes now matches the pinned Compact iterator at every push and pop stage through the portable C page API, including a present empty byte array, exhausted pages, and an unchanged sibling. Missing paths and a wrong-width group reject with INVALID_ARGUMENT and token zero. The packaged macOS ARM64 Swift SDK replays the empty scalar List and both populated pages, follows the returned offset, and rejects a mismatched or malformed state digest. Wider SDK adapters remain open.",
       "source": [
         "adt"
       ],
@@ -5285,7 +5285,12 @@
         "docs/development/swift-witness-sdk.md",
         "runtime/include/noctium_native.h",
         "tests/compact/NativeCollectionPages.compact",
-        "tests/compact/native-collection-pages.mjs"
+        "tests/compact/native-collection-pages.mjs",
+        "tests/DeepOpaqueBytesList.lean",
+        "tests/compact/DeepOpaqueBytesList.compact",
+        "tests/compact/deep-opaque-bytes-list.mjs",
+        "runtime/tests/deep_opaque_bytes_list.rs",
+        "docs/development/deep-opaque-bytes-list-c-pages-receipt.json"
       ],
       "equivalence": "unverified"
     },
