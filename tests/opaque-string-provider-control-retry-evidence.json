@@ -1,0 +1,68 @@
+{
+  "issue": 2083,
+  "capability": "C-PRIVATE-WITNESS",
+  "baseRevision": "c1bd29da8a0c2c6b6493a4f13030085d22da69f0",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "boundary": "Source-only OpaqueWitnessDisclosure.discloseLabel host Control plan through the public C ABI",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "clang": "Apple clang 21.0.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/OpaqueWitnessDisclosure.lean": "6a07192a495fda6d9067ab622c564092501dff5770235199862f8076ada407a9",
+    "tests/OpaqueWitnessDisclosureControlSource.lean": "f20f72e03286d7d1417f6824988cde03de504f38deb864a8c1e9e9bb8c2b6577",
+    "tests/compact/OpaqueWitnessDisclosure.compact": "c4bf74d7548de9115a001c893d0033bc20c702ac290086035975cb46baf784d4",
+    "tests/compact/opaque-witness-disclosure.mjs": "82cb65a8c85e7b3e4f81854c09ad214bec99cc106d815da09591c8c94ffb5547",
+    "runtime/tests/opaque_string_provider_control_smoke.c": "c87247a8dc7a59c9a359c82f662202670421dd0fabf532ca21e7ff8bdb8c6a8f",
+    "runtime/include/noctium_control.h": "f58d17801d98d5e22cd89d8dd62088658c8d53e8d0c14562042e2475f7a50645",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "planSha256": "9c8462c0261c13b9089fdbf84e1201c4f4f75397de155a4f221d996e4078c018",
+  "linkedRuntime": {
+    "platform": "aarch64-apple-darwin",
+    "feature": "zkir-321",
+    "sha256": "f88dc3759aa8bc96ce7aa5fed600c041182f661b0033ffa675cf6b4157431e56"
+  },
+  "observed": {
+    "requestStatus": "need_host",
+    "requestSchema": "OpaqueString",
+    "providerAndCapability": "OpaqueWitnessDisclosure.readPrivateLabel",
+    "operation": "noctium.witness.OpaqueWitnessDisclosure.readPrivateLabel.v1",
+    "invalidReplies": ["typed OpaqueBytes", "typed OpaqueString ending NUL"],
+    "invalidStatus": 4,
+    "invalidResultToken": 0,
+    "requestRetainedExactlyAfterEachInvalidReply": true,
+    "completedType": "OpaqueString",
+    "completedUtf8Hex": "4100e5a49c0042",
+    "newRequestAfterValidReply": false,
+    "successfulTokensAndSessionFreed": true
+  },
+  "compactOracle": {"label": "A\u0000夜\u0000B"},
+  "result": "Pinned Compact comparator, Lean source and helper, Rust library build, and -Wall -Wextra -Werror C smoke passed",
+  "replaySetup": "Run from the checkout root with absolute COMPACTC_0361 and COMPACT_RUNTIME_0210 paths, Rust 1.100.0 Cargo shim on PATH, and CARGO_TARGET_DIR set to the shared runtime target.",
+  "replay": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    "export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$PWD/runtime/target}",
+    "mkdir -p build/experiments \"$CARGO_TARGET_DIR\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2083-opaque-string-c.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/opaque-witness-disclosure.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "lake build Noctium.Frontend",
+    "lake env lean -o \"$scratch/OpaqueWitnessDisclosure.olean\" tests/OpaqueWitnessDisclosure.lean",
+    "lake env sh -c 'LEAN_PATH=\"$1${LEAN_PATH:+:$LEAN_PATH}\" lean --run tests/OpaqueWitnessDisclosureControlSource.lean' sh \"$scratch\" > \"$scratch/control.json\"",
+    "cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib",
+    "libdir=\"$CARGO_TARGET_DIR/debug\"",
+    "clang -std=c11 -Wall -Wextra -Werror runtime/tests/opaque_string_provider_control_smoke.c -L \"$libdir\" -lnoctium_runtime \"-Wl,-rpath,$libdir\" -o \"$scratch/opaque-string-control-smoke\"",
+    "\"$scratch/opaque-string-control-smoke\" \"$scratch/control.json\"",
+    "python3 scripts/check-compact-capability-register.py"
+  ],
+  "scope": "Synthetic, transient provider value through the C Control ABI. No production state, bundle, proof, or deployment change."
+}
