@@ -4104,7 +4104,7 @@
       "layer": "language-ledger",
       "surface": "Set.remove",
       "noctiumStatus": "subset",
-      "notes": "Removal matches Compact and funded Ledger 9.1.0.1 for root and map-nested Bytes32 Sets. An absent member leaves the Set unchanged. The native query-context test removes one Bool and UInt16 record key and retains the other. The native checker also covers Curve25519Point members. General composite member keys remain open. The native Bytes32-keyed nested Set preserves the other record and the sibling bucket after removal. The paired root Set case removes one Native vector key and preserves the reversed and second-field variants. For the root Bytes1 and Bytes33 record key, Compact and the native checker agree that removing one record retains the exact key with the differing last byte. The funded root record Set kept the exact retained member through independent finalized state readback. For the Bytes1 Set under a Bytes0 Map key, pinned Compact and native replay remove member 167, retain exact member 168, and leave state unchanged on repeated absent removal. Wrong-width inputs reject before effects. The paired root Bytes0 Set case removes the explicit empty member and leaves exact state unchanged when removal repeats while absent.",
+      "notes": "Removal matches Compact and funded Ledger 9.1.0.1 for root and map-nested Bytes32 Sets. An absent member leaves the Set unchanged. The native query-context test removes one Bool and UInt16 record key and retains the other. The native checker also covers Curve25519Point members. General composite member keys remain open. The native Bytes32-keyed nested Set preserves the other record and the sibling bucket after removal. The paired root Set case removes one Native vector key and preserves the reversed and second-field variants. A palindromic Native vector key [11,11] collapses to one entry; its removal and repeated removal retain [11,23], and the original populated snapshot stays intact. For the root Bytes1 and Bytes33 record key, Compact and the native checker agree that removing one record retains the exact key with the differing last byte. The funded root record Set kept the exact retained member through independent finalized state readback. For the Bytes1 Set under a Bytes0 Map key, pinned Compact and native replay remove member 167, retain exact member 168, and leave state unchanged on repeated absent removal. Wrong-width inputs reject before effects. The paired root Bytes0 Set case removes the explicit empty member and leaves exact state unchanged when removal repeats while absent.",
       "source": [
         "adt"
       ],
@@ -4127,6 +4127,7 @@
         "tests/VectorSetKeys.lean",
         "tests/compact/vector-set-keys.mjs",
         "runtime/tests/vector_set_keys.rs",
+        "tests/palindromic-vector-set-remove-evidence.json",
         "tests/TypedRecordSetNested.lean",
         "tests/NativeSet.lean",
         "tests/TypedSetKey.lean",
