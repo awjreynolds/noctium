@@ -4,18 +4,19 @@ use anyhow::{Context, Result};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Db, Expr, Plan, artifacts, check,
+    artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
     create_state,
     native_ffi::{
-        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
-        noctium_native_result_length,
+        noctium_native_result_copy, noctium_native_result_free, noctium_native_result_length,
+        INVALID_ARGUMENT, OK,
     },
     prepare,
     zkir::IrSource,
+    Db, Expr, Plan,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
-use serde_json::{Value as Json, json};
+use serde_json::{json, Value as Json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::Path};
 
@@ -154,12 +155,10 @@ fn deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group() -> R
     let oracle: Json = serde_json::from_slice(&fs::read(env::var(
         "NOCTIUM_DEEP_OPAQUE_BYTES_LIST_COMPACT",
     )?)?)?;
-    assert!(
-        oracle["compact"]
-            .as_str()
-            .context("Compact compiler identity")?
-            .starts_with("0.36.1 (7fa3a117c")
-    );
+    assert!(oracle["compact"]
+        .as_str()
+        .context("Compact compiler identity")?
+        .starts_with("0.36.1 (7fa3a117c"));
     assert_eq!(oracle["runtime"], "0.21.0");
     let directory = Path::new(&directory);
     let (clear, clear_circuit) = fixture(directory, "clear")?;
@@ -234,6 +233,24 @@ fn deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group() -> R
     );
     let first_pop = run(&pop, &pop_circuit, &selected_path, &binary.after.state);
     let final_pop = run(&pop, &pop_circuit, &selected_path, &first_pop.after.state);
+
+    if let Some(directory) = env::var_os("NOCTIUM_DEEP_OPAQUE_BYTES_LIST_SWIFT_EXPORT_DIR") {
+        let directory = Path::new(&directory);
+        assert!(
+            directory.is_absolute(),
+            "fixture export path must be absolute"
+        );
+        fs::create_dir_all(directory)?;
+        fs::write(directory.join("plan.impact.json"), &page_plan)?;
+        fs::write(
+            directory.join("afterBinaryPush.state"),
+            CPageSnapshot::new(page_plan.clone(), &binary.after.state).state,
+        )?;
+        fs::write(
+            directory.join("afterFinalPop.state"),
+            CPageSnapshot::new(page_plan.clone(), &final_pop.after.state).state,
+        )?;
+    }
 
     let sibling_list = list_at(&seeded.after.state, owner, sibling);
     for (stage, state) in [
