@@ -3,9 +3,20 @@
 use anyhow::{Context, Result};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Db, Expr, Plan, check, create_state, prepare, zkir::IrSource};
-use onchain_runtime::state::{ChargedState, StateValue};
+use noctium_runtime::{
+    Db, Expr, Plan, artifacts, check,
+    collection_ffi::noctium_ledger_collection_page,
+    create_state,
+    native_ffi::{
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
+    },
+    prepare,
+    zkir::IrSource,
+};
+use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value as Json, json};
+use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::Path};
 
 fn fixture(directory: &Path, entry: &str) -> Result<(Plan, IrSource)> {
@@ -73,6 +84,69 @@ fn assert_compress_list(mut list: &StateValue<Db>, items: &[Vec<u8>]) {
     assert!(matches!(empty.get(1), Some(StateValue::Null)));
 }
 
+struct CPageSnapshot {
+    plan: Vec<u8>,
+    state: Vec<u8>,
+}
+
+impl CPageSnapshot {
+    fn new(plan: Vec<u8>, state: &ChargedState<Db>) -> Self {
+        let mut contract = ContractState::<Db>::default();
+        contract.data = state.clone();
+        let mut bytes = Vec::new();
+        tagged_serialize(&contract, &mut bytes).expect("tagged native snapshot");
+        Self { plan, state: bytes }
+    }
+
+    fn page(&self, keys: Vec<Json>, offset: usize) -> std::result::Result<Json, i32> {
+        let request = serde_json::to_vec(&json!({
+            "abiVersion": 1,
+            "planSha256": artifacts::digest(&self.plan),
+            "stateSha256": artifacts::digest(&self.state),
+            "name": "payloads",
+            "keys": keys,
+            "offset": offset,
+            "limit": 1,
+        }))
+        .expect("C page request");
+        let mut token = 0;
+        let status = unsafe {
+            noctium_ledger_collection_page(
+                request.as_ptr(),
+                request.len(),
+                self.plan.as_ptr(),
+                self.plan.len(),
+                self.state.as_ptr(),
+                self.state.len(),
+                &mut token,
+            )
+        };
+        if status != OK {
+            assert_eq!(token, 0, "failed page has no result token");
+            return Err(status);
+        }
+        assert_ne!(token, 0, "successful page has a result token");
+        let mut length = 0;
+        assert_eq!(
+            unsafe { noctium_native_result_length(token, &mut length) },
+            OK
+        );
+        let mut output = vec![0; length];
+        let mut written = 0;
+        assert_eq!(
+            unsafe { noctium_native_result_copy(token, output.as_mut_ptr(), length, &mut written) },
+            OK
+        );
+        assert_eq!(written, length);
+        assert_eq!(noctium_native_result_free(token), OK);
+        Ok(serde_json::from_slice(&output).expect("C page JSON"))
+    }
+}
+
+fn page_key(value: u8) -> Json {
+    json!({"type":"Bytes<32>","value":{"kind":"bytes","values":vec![value;32]}})
+}
+
 #[test]
 #[ignore = "requires fresh DeepOpaqueBytesList artifacts and the pinned Compact oracle"]
 fn deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group() -> Result<()> {
@@ -92,6 +166,7 @@ fn deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group() -> R
     let (push, push_circuit) = fixture(directory, "push")?;
     let (inspect, inspect_circuit) = fixture(directory, "inspect")?;
     let (pop, pop_circuit) = fixture(directory, "pop")?;
+    let page_plan = fs::read(directory.join("DeepOpaqueBytesList.inspect.impact.json"))?;
 
     let owner = 0x61;
     let selected = 0x62;
@@ -177,6 +252,28 @@ fn deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group() -> R
             let items: Vec<Vec<u8>> = serde_json::from_value(expected["items"].clone())?;
             assert_compress_list(&list_at(state, owner, group), &items);
 
+            let snapshot = CPageSnapshot::new(page_plan.clone(), state);
+            let before = snapshot.state.clone();
+            let keys = vec![page_key(owner), page_key(group)];
+            for (offset, bytes) in items.iter().enumerate() {
+                assert_eq!(
+                    snapshot.page(keys.clone(), offset),
+                    Ok(json!({
+                        "abiVersion": 1,
+                        "kind": "list",
+                        "entries": [{"kind":"opaqueBytes","values":bytes}],
+                        "nextOffset": (offset + 1 < items.len()).then_some(offset + 1),
+                    })),
+                    "{stage}.{label} page {offset}"
+                );
+            }
+            assert_eq!(
+                snapshot.page(keys, items.len()),
+                Ok(json!({"abiVersion":1,"kind":"list","entries":[],"nextOffset":null})),
+                "{stage}.{label} exhausted page"
+            );
+            assert_eq!(snapshot.state, before, "{stage}.{label} snapshot bytes");
+
             let head = run(&inspect, &inspect_circuit, path, state);
             assert_eq!(
                 head.after.state.get_ref(),
@@ -196,6 +293,18 @@ fn deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group() -> R
                 "{stage}.{label}",
             );
         }
+    }
+
+    let snapshot = CPageSnapshot::new(page_plan, &binary.after.state);
+    for keys in [
+        vec![page_key(missing_owner), page_key(selected)],
+        vec![page_key(owner), page_key(missing_group)],
+        vec![
+            page_key(owner),
+            json!({"type":"Bytes<32>","value":{"kind":"bytes","values":vec![selected;31]}}),
+        ],
+    ] {
+        assert_eq!(snapshot.page(keys, 0), Err(INVALID_ARGUMENT));
     }
 
     let mut changed_inspect = inspect.clone();
