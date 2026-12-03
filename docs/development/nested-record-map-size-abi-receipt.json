@@ -18,8 +18,7 @@
     "tests/compact/NestedRecordMapReadGuards.compact": "24a9c8d1c06c1c5086bebdc9cefdcfd863f067ac5b233a4ea348b09f5bbd396e",
     "tests/compact/nested-record-map-read-guards.mjs": "69e70079c618f519550121f5ed51c17f84afbccda9ba9b2e3e0c698ea1c98670",
     "runtime/tests/nested_record_map_size_abi.rs": "80110e56d161f649457bf302f7843ce2ac45d1ef0867d62094783da4e05c36c1",
-    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
-    "docs/compatibility/compact-feature-matrix.json": "fef09e0624a4a6e0a8b4fde5a804b87620a116c9fe0729fca61096a33cddde78"
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
   },
   "compactOutputSha256": "f1512182533941572e43efac5673605cbae8982a66cf6179ede407ce109f9fbd",
   "artifactSha256": {
@@ -43,7 +42,7 @@
     "successfulHandlesFreed": true
   },
   "result": "Pinned Compact replay, Lean source check, selected-profile emission, one focused locked Rust C ABI test, and capability register validation passed. The Rust test checks the source-emitted seed relation before reading the snapshot.",
-  "replayEnvironment": "From the repository root, set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths, put Rust 1.100.0 Cargo on PATH, and set CARGO_HOME/RUSTUP_HOME if needed. Reuse the main checkout's shared .lake and runtime/target caches.",
+  "replayEnvironment": "From the repository root, set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths and put the Rustup Cargo shim on PATH. Optional Lake, Cargo and Rustup cache settings are inherited. Replay outputs use a temporary directory under build/experiments.",
   "replayCommand": "bash -o pipefail -c 'jq -er \".replayBash[]\" docs/development/nested-record-map-size-abi-receipt.json | bash'",
   "replayBash": [
     "set -euo pipefail",
@@ -57,12 +56,9 @@
     "for source in $(jq -er '.sourceSha256 | keys[]' \"$receipt\"); do check_pin sourceSha256 \"$source\" \"$source\"; done",
     "lake env lean --version | grep -F 'eb6cafb7290e8bd5f2937522d8d804f58f02bafc'",
     "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
-    "main_checkout=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
-    "export CARGO_TARGET_DIR=\"$main_checkout/runtime/target\"",
     "mkdir -p build/experiments",
     "scratch=$(mktemp -d \"$PWD/build/experiments/2067-record-map-size.XXXXXX\")",
-    "linked_lake=0; if [[ ! -e .lake ]]; then ln -s \"$main_checkout/.lake\" .lake; linked_lake=1; fi",
-    "trap 'rm -rf -- \"$scratch\"; if [[ \"$linked_lake\" = 1 ]]; then rm -- .lake; fi' EXIT",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
     "node tests/compact/nested-record-map-read-guards.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
     "check_pin compactOutputSha256 '' \"$scratch/compact.json\"",
     "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
@@ -70,6 +66,7 @@
     "lake env lean --run NoctiumMain.lean compile tests/NestedRecordMapReadGuards.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
     "for artifact in $(jq -er '.artifactSha256 | keys[]' \"$receipt\"); do check_pin artifactSha256 \"$artifact\" \"$scratch/native/$artifact\"; done",
     "NOCTIUM_NESTED_RECORD_MAP_SIZE_DIR=\"$scratch/native\" NOCTIUM_NESTED_RECORD_MAP_SIZE_COMPACT=\"$scratch/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test nested_record_map_size_abi -- --ignored --exact nested_record_key_map_size_and_emptiness_match_compact_snapshot",
+    "jq -e --arg receipt \"$receipt\" --arg test runtime/tests/nested_record_map_size_abi.rs '.features as $features | all([\"C-ADT-MAP-ISEMPTY\", \"C-ADT-MAP-SIZE\"][]; . as $id | any($features[]; .id == $id and (.observedEvidence | index($test) != null and index($receipt) != null)))' docs/compatibility/compact-feature-matrix.json",
     "PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-compact-capability-register.py"
   ]
 }
