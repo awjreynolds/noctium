@@ -293,3 +293,63 @@ fn general_bytes_preserve_chunk_boundaries_types_and_committed_returns() {
     empty_execution.preimage.private_transcript[0] = Fr::from(0u64);
     assert!(check(&empty_execution, &empty_circuit).is_err());
 }
+
+#[test]
+#[ignore = "requires fresh NativeZeroWidthConcat artifacts and compact.json in NOCTIUM_ZERO_WIDTH_CONCAT_DIR"]
+fn zero_width_concat_matches_compact_and_binds_nonempty_return() -> anyhow::Result<()> {
+    let Some(directory) = std::env::var_os("NOCTIUM_ZERO_WIDTH_CONCAT_DIR") else {
+        return Ok(());
+    };
+    let directory = std::path::PathBuf::from(directory);
+    let oracle: Json = serde_json::from_slice(&std::fs::read(directory.join("compact.json"))?)?;
+    assert!(oracle["compiler"].as_str().unwrap().starts_with("0.36.1 (7fa3a117c"));
+    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(oracle["resultTypes"], json!([3, 3, 0]));
+    assert_eq!(oracle["accepted"], json!([[0, 128, 255], [0, 128, 255], []]));
+    assert_eq!(oracle["nonemptyBytes0Rejected"], true);
+
+    let stem = "NativeZeroWidthConcat.concatenate";
+    let plan: Plan = serde_json::from_slice(&std::fs::read(
+        directory.join(format!("{stem}.impact.json")),
+    )?)?;
+    let relation = IrSource::load(
+        std::fs::File::open(directory.join(format!("{stem}.zkir")))?,
+    )?;
+    assert_eq!(plan.circuit.inputs.len(), 2);
+    assert_eq!(plan.circuit.inputs[0].name, "empty0");
+    assert_eq!(plan.circuit.inputs[0].ty, "Bytes<0>");
+    assert_eq!(plan.circuit.inputs[1].name, "payload3");
+    assert_eq!(plan.circuit.inputs[1].ty, "Bytes<3>");
+    assert_eq!(plan.returns.iter().map(|value| value.ty.as_str()).collect::<Vec<_>>(),
+        ["Bytes<3>", "Bytes<3>", "Bytes<0>"]);
+
+    let state = create_state(&plan, &BTreeMap::new())?;
+    let inputs = BTreeMap::from([
+        ("empty0".into(), bytes(&[])),
+        ("payload3".into(), bytes(&[0, 128, 255])),
+    ]);
+    let params = &ledger::structure::INITIAL_PARAMETERS;
+    let address = coin_structure::contract::ContractAddress::default();
+    let execute = |plan: &Plan, inputs: &BTreeMap<String, Json>| {
+        prepare(plan, inputs, &state, params, address)
+    };
+    let execution = execute(&plan, &inputs)?;
+    assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
+    assert_eq!(execution.returns_json(), BTreeMap::from([
+        ("leftResult".into(), bytes(&[0, 128, 255])),
+        ("rightResult".into(), bytes(&[0, 128, 255])),
+        ("emptyResult".into(), bytes(&[])),
+    ]));
+
+    let mut wrong_width = inputs.clone();
+    wrong_width.insert("empty0".into(), bytes(&[1]));
+    assert!(execute(&plan, &wrong_width).is_err());
+
+    let mut changed = plan.clone();
+    changed.returns[0].expression = Expr::BytesLiteral {
+        length: 3,
+        values: vec![1, 128, 255],
+    };
+    assert!(check(&execute(&changed, &inputs)?, &relation).is_err());
+    Ok(())
+}
