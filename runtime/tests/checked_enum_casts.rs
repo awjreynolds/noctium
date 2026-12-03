@@ -14,7 +14,7 @@ use transient_crypto::{
 
 const PROOF_K: u8 = 8;
 const CONVERT_RELATION_SHA256: &str =
-    "bd7a08abe4654722e1a3d3aec37ca4b7b3a0f3993ab2a2b0efc06481df834dc7";
+    "2b85c047da3afab327f732e3732ef04c27b924a9a53d2cbf9d5da7a248e4e857";
 const OFFICIAL_SRS_SHA256: &str =
     "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933";
 
@@ -51,6 +51,10 @@ fn numeric_enum_casts_match_the_compact_ordinals_and_bounds() -> anyhow::Result<
     assert_eq!(converted["fromField"]["variant"], "Pending");
     assert_eq!(converted["fromUInt"]["variant"], "Done");
     assert_eq!(converted["first"]["variant"], "Pending");
+    assert_eq!(
+        run("convert", &[("fieldOrdinal", "2"), ("uintOrdinal", "0")])?["fromField"]["variant"],
+        "Done"
+    );
     assert!(run("convert", &[("fieldOrdinal", "3"), ("uintOrdinal", "0")]).is_err());
     assert!(run("convert", &[("fieldOrdinal", "0"), ("uintOrdinal", "3")]).is_err());
 
@@ -59,6 +63,38 @@ fn numeric_enum_casts_match_the_compact_ordinals_and_bounds() -> anyhow::Result<
     assert_eq!(extracted["unsignedValue"], "2");
     assert_eq!(run("narrow", &[("choice.$tag", "1")])?["narrowValue"], "1");
     assert!(run("narrow", &[("choice.$tag", "2")]).is_err());
+
+    for ordinal in ["0", "1"] {
+        assert_eq!(
+            run("stagedNarrow", &[("fieldOrdinal", ordinal)])?,
+            BTreeMap::from([("narrowValue".to_string(), json!(ordinal))])
+        );
+    }
+    for ordinal in ["2", "3"] {
+        let error = run("stagedNarrow", &[("fieldOrdinal", ordinal)]).unwrap_err();
+        assert!(format!("{error:#}").contains("unsigned value outside declared type"));
+    }
+
+    let stem = "CheckedEnumCasts.CheckedEnumCasts.stagedNarrow";
+    let plan: Plan =
+        serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
+    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let state = create_state(&plan, &BTreeMap::new())?;
+    let execution = prepare(
+        &plan,
+        &BTreeMap::from([("fieldOrdinal".into(), json!("1"))]),
+        &state,
+        &ledger::structure::INITIAL_PARAMETERS,
+        ContractAddress::default(),
+    )?;
+    assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
+    assert_eq!(
+        execution.preimage.public_transcript_outputs,
+        [Fr::from(1u64)]
+    );
+    let mut changed_output = execution.preimage.clone();
+    changed_output.public_transcript_outputs[0] = Fr::from(0u64);
+    assert!(changed_output.check(&relation).is_err());
     Ok(())
 }
 
