@@ -1,0 +1,15 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger total: Counter;
+export ledger epochs: Map<Bytes<32>, Map<Bytes<32>, Counter>>;
+
+export circuit resetThenIncrease(owner: Bytes<32>, spender: Bytes<32>, enabled: Boolean): [Uint<64>, Uint<64>] {
+  const selectedOwner = disclose(owner);
+  const selectedSpender = disclose(spender);
+  if (disclose(enabled)) {
+    epochs.lookup(selectedOwner).lookup(selectedSpender).resetToDefault();
+  }
+  epochs.lookup(selectedOwner).lookup(selectedSpender).increment(1);
+  return [total.read(), epochs.lookup(selectedOwner).lookup(selectedSpender).read()];
+}

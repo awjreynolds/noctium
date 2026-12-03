@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "issue": 2121,
+  "baseRevision": "30cc8cde4d40e125071c95d89369ebbd0b7455b6",
+  "scope": "Selected maximum nested Counter reset before same-call increment",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/CounterResetIncrement.lean": "c85f1ce671738ff26372d508e4acd2eaffb03d7b6760c65c8d25ce1edfe4767c",
+    "tests/compact/CounterResetIncrement.compact": "3663ca1c01285881e99c6e06e336aa937d479153cfbbd77afeca624914ca8ef8",
+    "tests/compact/counter-reset-increment.mjs": "220b0d67f1857d36e89427efd2af39c67de9f7ce2af0c9188e55639e2172b289",
+    "runtime/tests/counter_reset_increment.rs": "0241e2640acf24dbf34419e4fe70a0b7026ca7ae207491c2b1cbaa5afe3bcffb",
+    "tests/CounterAmounts.lean": "bafe046ff029734a72d73fcae5bed692dbdd99ee4f956c09742346f773dd6721",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244"
+  },
+  "artifactSha256": {
+    "compact.json": "7c0181d901b35062cde823c88484afffaea395aded6a2d709d9c2306f15a90a6",
+    "CounterResetIncrement.resetThenIncrease.impact.json": "3327e611718046c3dd2cf70f0cf921a84bfba4feeaade3f4cbe2eb2cf5f8669f",
+    "CounterResetIncrement.resetThenIncrease.zkir": "c8a66dba746abfd85abfb596d8e427f56e361c4e76ce9adae71021ac94ca87d4"
+  },
+  "observed": {
+    "initial": {"root": "10", "owner04Spender07": "18446744073709551615", "owner04Spender09": "9"},
+    "enabled": {"returns": ["10", "1"], "root": "10", "owner04Spender07": "1", "owner04Spender09": "9"},
+    "disabled": "Compact arithmetic overflow; native prepare rejects with original tagged state unchanged",
+    "missingOwner08": "Compact and native reject with original tagged state unchanged",
+    "changedBoundPublicOutput": "native checker rejects epochValue 2"
+  },
+  "replaySetup": "Run from the checkout root on macOS ARM64 with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and Rustup Cargo shims on PATH. Replay uses the shared Lake artifact and Cargo target caches and removes its owned scratch directory.",
+  "replayRun": "bash -e -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash -e' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' tests/counter-reset-increment-evidence.json",
+  "replayCommands": [
+    "set -euo pipefail",
+    "receipt=tests/counter-reset-increment-evidence.json",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    "case \"$COMPACTC_0361\" in /*) ;; *) echo 'COMPACTC_0361 must be absolute' >&2; exit 1 ;; esac",
+    "case \"$COMPACT_RUNTIME_0210\" in /*) ;; *) echo 'COMPACT_RUNTIME_0210 must be absolute' >&2; exit 1 ;; esac",
+    "shared_root=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
+    "export LAKE_CACHE_DIR=\"$shared_root/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
+    "export CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$shared_root/runtime/target}\"",
+    "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "test \"$(shasum -a 256 \"$COMPACTC_0361\" | cut -d ' ' -f 1)\" = '15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537'",
+    "test \"$(shasum -a 256 \"$COMPACT_RUNTIME_0210/package.json\" | cut -d ' ' -f 1)\" = 'f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c'",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er '.toolchains.compactCompiler' \"$receipt\")\"",
+    "jq -e '.version == \"0.21.0\"' \"$COMPACT_RUNTIME_0210/package.json\" > /dev/null",
+    "lake env lean --version | grep -F 'Lean (version 4.35.0,' > /dev/null",
+    "test \"$(rustc +1.100.0 --version)\" = 'rustc 1.100.0 (0ef1bc386 2026-11-09)'",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2121-counter-reset-increment.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/counter-reset-increment.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "jq -e '.enabled == {\"returns\":[\"10\",\"1\"],\"state\":{\"total\":\"10\",\"selected\":\"1\",\"sibling\":\"9\"}} and .rejected == {\"disabledOverflow\":true,\"missingOwner\":true,\"originalStatePreserved\":true}' \"$scratch/compact.json\" > /dev/null",
+    "lake build noctium Noctium:shared",
+    "lake env lean tests/CounterResetIncrement.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/CounterResetIncrement.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "test \"$(find \"$scratch/native\" -maxdepth 1 -name '*.zkir' | wc -l | tr -d ' ')\" = 1",
+    "jq -e '.target == \"midnight-ledger-9-zkir-3.2.1\" and [.returns[].type] == [\"UIntRange<18446744073709551616>\",\"UIntRange<18446744073709551616>\"]' \"$scratch/native/CounterResetIncrement.resetThenIncrease.impact.json\" > /dev/null",
+    "cp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
+    "jq -er --arg directory \"$scratch/native\" '.artifactSha256 | to_entries[] | \"\\(.value)  \\($directory)/\\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "NOCTIUM_COUNTER_RESET_INCREMENT_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test counter_reset_increment -- --exact --ignored reset_then_increment_selected_maximum_counter",
+    "rustfmt +1.100.0 --edition 2024 --check runtime/tests/counter_reset_increment.rs",
+    "python3 -B scripts/check-compact-capability-register.py",
+    "python3 -B tests/test_compact_capability_register.py",
+    "git diff --check"
+  ],
+  "checks": {
+    "leanBuild": "124 jobs passed with restored artifacts",
+    "leanSource": "passed",
+    "selectedEmission": "1 native entrypoint relation",
+    "compactComparator": "passed",
+    "focusedRust": "1 passed, 0 failed",
+    "capabilityRegister": "validated"
+  }
+}
