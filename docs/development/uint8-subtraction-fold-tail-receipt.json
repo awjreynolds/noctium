@@ -1,0 +1,56 @@
+{
+  "issue": 2019,
+  "baseRevision": "6a8064bf2266ff1192035b1bce585409243bc390",
+  "profile": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/Uint8SubtractionFoldTail.lean": "8e0d6c0da66ad91ff9f576ba387385402c54d5e2fc7159e9287ea19f169d5d52",
+    "tests/compact/Uint8SubtractionFoldTail.compact": "1dea4d5f31863ff594fd76e9aaae5e508b963fb297b93384f8dfd7249ce95207",
+    "tests/compact/uint8-subtraction-fold-tail.mjs": "8ae7f8ad3a2b4948c0310d2870dab47da72ad99bdba3f60a338ae404d8e6755b",
+    "runtime/tests/uint8_subtraction_fold_tail.rs": "e3cd768284ecd55aa83535894fc615265f89cf43f14f6d78de0e122e685e8587"
+  },
+  "selectedNativeSha256": {
+    "Uint8SubtractionFoldTail.run.impact.json": "c60c313c36f65f408d5e7a8c9f421b43f9acd833ffd9ce78908dd6984f6507f6",
+    "Uint8SubtractionFoldTail.run.witness.control.json": "64972c08eec1ef8571369c8d3827cd99b5bc4dd587a367ba418d346c3f37a947",
+    "Uint8SubtractionFoldTail.run.witness.json": "51e6b23cf8947a82e5a7b92c11fe308987c75da07309c1ac0ea11f3c9b1f4560",
+    "Uint8SubtractionFoldTail.run.zkir": "31637948ec1454248b4536f1e817f43331e6fcb21cccd84d0dd999efe0234003",
+    "noctium.json": "cd925655aa3174ff16b92677aff31e1198d0e55a7ddc3173cc6102438e5760c7"
+  },
+  "results": {
+    "compact": {
+      "seed": "7",
+      "items3And4": { "typedResult": "0", "afterFoldArguments": ["0"] },
+      "items0And0": { "typedResult": "7", "afterFoldArguments": ["7"] },
+      "items3And5": { "rejectedAt": "second subtraction", "error": "failed assert: result of subtraction would be negative", "afterFoldRequests": 0 },
+      "items8And0": { "rejectedAt": "first subtraction", "error": "failed assert: result of subtraction would be negative", "afterFoldRequests": 0 }
+    },
+    "native": "One selected Ledger 9.1.0.1 / ZKIR 3.2.1 relation. Both successes complete with UIntRange<256> results 0 and 7 and one typed afterFold request with the matching argument. Both underflows fail after foldItems with no afterFold request or private completion. Altering either successful return to another UIntRange<256> value fails the original relation.",
+    "focusedRustTest": "1 passed, 0 failed"
+  },
+  "replayBash": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 binary path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    "shared_root=$(cd \"$(dirname \"$(git rev-parse --git-common-dir)\")\" && pwd -P)",
+    "export LAKE_CACHE_DIR=\"$shared_root/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
+    "export PATH=\"$shared_root/build/toolchains/cargo/bin:$PATH\" CARGO_HOME=\"$shared_root/build/toolchains/cargo\" RUSTUP_HOME=\"$shared_root/build/toolchains/rustup\" CARGO_TARGET_DIR=\"$shared_root/runtime/target\"",
+    "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
+    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2019-uint8-subtraction-fold-tail.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Frontend Noctium.Compiler Noctium.Cli",
+    "lake env lean tests/Uint8SubtractionFoldTail.lean",
+    "node tests/compact/uint8-subtraction-fold-tail.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "lake env lean --run NoctiumMain.lean compile tests/Uint8SubtractionFoldTail.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "NOCTIUM_UINT8_SUBTRACTION_FOLD_DIR=\"$scratch/native\" cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test uint8_subtraction_fold_tail -- --ignored --exact uint8_fold_stops_before_tail_on_either_underflow",
+    "shasum -a 256 tests/Uint8SubtractionFoldTail.lean tests/compact/Uint8SubtractionFoldTail.compact tests/compact/uint8-subtraction-fold-tail.mjs runtime/tests/uint8_subtraction_fold_tail.rs \"$scratch/native\"/*"
+  ],
+  "scope": "Synthetic in-memory Compact and selected-profile native control only. No production source, persistent state, funding, or matrix row changed."
+}
