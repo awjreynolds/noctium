@@ -50,6 +50,14 @@ for (const [type, name, entry, digest, value, leaf] of cases) {
   assert.deepEqual(tree.findPathForLeaf(value), path);
   const root = tree.root().field;
   assert.equal(pureCircuits[digest](path), root);
+  if (type === 'Curve25519Point' && leaf.bytes[0] === 0x58) {
+    assert.equal(root.toString(),
+      '29308643502898248841175151593143966204430426991185167457955902416380898286303');
+    const identity = {x: 0n, y: 1n};
+    assert.equal(tree.findPathForLeaf(identity), undefined);
+    assert.equal(pureCircuits[digest](tree.pathForLeaf(0n, identity)).toString(),
+      '6744025770099033628302380870222314143643882897783317663550380388976751944983');
+  }
   const descriptor = rt['CompactType' + type];
   const leafHash = createHash('sha256').update('mdn:lh')
     .update(rt.toBinaryRepr(descriptor, value)).digest('hex');

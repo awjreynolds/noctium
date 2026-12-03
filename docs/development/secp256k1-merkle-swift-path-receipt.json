@@ -19,7 +19,7 @@
   "sha256": {
     "tests/ForeignMerkleLeaves.lean": "0bbd02b1da0458122fbe254530993e53c41e08a8648fcb9a6cac26753d42d09f",
     "tests/compact/CurveMerkle.compact": "6f347c76502df7fec2fdf0ac3629508603c588b983e94ae67e2589bc649e5664",
-    "tests/compact/curve-merkle.mjs": "502746db856d47b4ecb369c2f98b76d59a1b57738643bfad2ca83dda0ad27ea3",
+    "tests/compact/curve-merkle.mjs": "4f50fb88a18532c24d40a560ccae50aab9db7e0ee3cf20d6f60b97f5fb3b94ac",
     "runtime/tests/foreign_merkle_leaves.rs": "9a5abdee9fe032d86cc94a1ab027a9919783372a722cbd5c4727d53f31f7b7a8",
     "sdk/swift/Tests/NoctiumTests/ForeignPointMerklePathTests.swift": "787ad8d3d3ad496d780744e20a6e3e85515c14acc7cea2d9c2be73deeee5c37f",
     "sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath/plan.impact.json": "201a5ebd7b61427d0b8b88179135146195be2cda89f9f142fc1d5b80f52a5084",
