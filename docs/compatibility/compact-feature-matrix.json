@@ -1859,7 +1859,7 @@
       "layer": "language",
       "surface": "Version pragmas and compatibility declarations",
       "noctiumStatus": "equivalent",
-      "notes": "Pinned Compact 0.36.1 and Noctium check exact versions, compound ranges and requirements from imported modules against their respective source API versions. Malformed and incompatible requirements reject before artifact publication. Noctium's normal check and compile enforce requirements carried through compiled Lean imports and enforce the selected native target independently. The pinned Noctium target emits byte-identical ZKIR with an exact version, a compatible range and no requirement.",
+      "notes": "Pinned Compact 0.36.1 and Noctium check exact versions, compound ranges and requirements from imported modules against their respective source API versions. Compact accepts Main through Relay through Inner at >=0.28 and returns Field 7; changing only Inner to >=0.29 exits 255 with its line 1 character 1 mismatch and no output. Noctium's normal check and compile reject an incompatible source API requirement through compiled Lean imports before output and enforce the selected native target independently. The pinned Noctium target emits byte-identical ZKIR with an exact version, a compatible range and no requirement. Compact and Noctium use distinct source version domains.",
       "source": [
         "reference"
       ],
@@ -1872,6 +1872,7 @@
         "tests/source-target-requirement.sh",
         "tests/source-api-requirement.sh",
         "tests/compact/language-version.sh",
+        "docs/development/transitive-language-version-receipt.json",
         "docs/development/source-api-versions.md",
         "docs/development/native-contract.md"
       ],

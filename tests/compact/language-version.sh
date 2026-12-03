@@ -2,12 +2,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 compiler=${1:-compactc}
+runtime=${2:?usage: language-version.sh <compactc-0.36.1> <compact-runtime-0.21.0>}
+runtime=$(cd "$runtime" && pwd)
 case "$("$compiler" --version)" in
   '0.36.1 (7fa3a117c '*) ;;
   *) echo 'expected pinned Compact 0.36.1 (7fa3a117c)' >&2; exit 1 ;;
 esac
 test "$("$compiler" --language-version)" = 0.28.0
 test "$("$compiler" --runtime-version)" = 0.21.0
+node -e 'const p = require(process.argv[1]); if (p.name !== "@midnight-ntwrk/compact-runtime" || p.version !== "0.21.0") process.exit(1)' "$runtime/package.json"
 
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/compact-language-version.XXXXXX")
@@ -56,3 +59,43 @@ sed 's/>= 0.28/>= 0.29/' "$scratch/Inner.compact" > "$scratch/updated.compact"
 mv "$scratch/updated.compact" "$scratch/Inner.compact"
 reject incompatible_import 'language version 0.28.0 mismatch'
 grep -F 'Inner.compact' "$scratch/compiler.log" > /dev/null
+
+cat > "$scratch/Main.compact" <<'COMPACT'
+pragma language_version 0.28;
+import Relay;
+export { value };
+COMPACT
+cat > "$scratch/Relay.compact" <<'COMPACT'
+pragma language_version >= 0.28;
+module Relay {
+  import Inner;
+  export { value };
+}
+COMPACT
+cat > "$scratch/Inner.compact" <<'COMPACT'
+pragma language_version >= 0.28;
+module Inner {
+  export circuit value(): Field { return (7 as Field); }
+}
+COMPACT
+compile transitive_import
+mkdir -p "$scratch/transitive_import/node_modules/@midnight-ntwrk"
+ln -s "$runtime" "$scratch/transitive_import/node_modules/@midnight-ntwrk/compact-runtime"
+node --input-type=module -e '
+  import { pathToFileURL } from "node:url";
+  const { pureCircuits } = await import(pathToFileURL(process.argv[1]).href);
+  if (pureCircuits.value() !== 7n) throw new Error("transitive import did not return Field 7");
+' "$scratch/transitive_import/contract/index.js"
+
+sed 's/>= 0.28/>= 0.29/' "$scratch/Inner.compact" > "$scratch/updated.compact"
+mv "$scratch/updated.compact" "$scratch/Inner.compact"
+if compile incompatible_transitive_import; then
+  echo 'incompatible transitive Compact import unexpectedly compiled' >&2
+  exit 1
+else
+  status=$?
+fi
+test "$status" -eq 255
+expected=$(printf 'Exception: Inner.compact line 1 char 1:\n  language version 0.28.0 mismatch')
+test "$(cat "$scratch/compiler.log")" = "$expected"
+test ! -e "$scratch/incompatible_transitive_import"
