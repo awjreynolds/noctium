@@ -1,0 +1,93 @@
+{
+  "issue": 2101,
+  "scope": "Nested OpaqueBytes List trailing-zero rejection and retry",
+  "baseRevision": "da74f61a75efce8aff9ba257ef3ad3969e70e774",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "ledger": "9.1.0.1",
+  "zkir": "3.2.1",
+  "lean": "4.35.0",
+  "rust": "1.100.0",
+  "compact": {
+    "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "runtime": "0.21.0",
+    "runtimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "source": "tests/compact/DeepOpaqueBytesList.compact",
+    "sourceSha256": "4b668a51ae0ae4d5179d5fc651ba25457fa3f6c9b76fcffe219663b66e5d63c3",
+    "oracleRunner": "tests/compact/deep-opaque-bytes-trailing-zero.mjs",
+    "oracleRunnerSha256": "e45e0921547fae664f06bf4ae4069acdc03fa7b9d859c4b381a079eb82dbb867",
+    "oracleOutputSha256": "bb51c53661cfd45cb9d997d90a828e4d94c74eb91f3cc47b87d1986eb26d1ede"
+  },
+  "noctium": {
+    "source": "tests/DeepOpaqueBytesList.lean",
+    "sourceSha256": "31c87bcecde7487d47dbfbdc1f6b2551c73706d3aac0b7b356767b0bb5a12a9b",
+    "test": "runtime/tests/deep_opaque_bytes_trailing_zero.rs",
+    "testSha256": "af67a143cbc412bd9e820e0c44372ff05074bdffe9abcc674364e4d41efd4854",
+    "artifactsSha256": {
+      "clear": {
+        "impact.json": "f686cec041afceffae55dfdecffd3a1786e34646a3ac4d9524f786b786ca8e61",
+        "zkir": "3147c8dc06af48dac798e9279b65a9c4ba5b495a929c3d289b44e102393a8de9"
+      },
+      "push": {
+        "impact.json": "d4b365c7aed4bccf5c891cefcfb3780f3dd8f6cbab67f8a8170cfe8c5011da4c",
+        "zkir": "58f8ef9cb692d34975f418fd6291a4ca9f4b67f4855258e20890314af70e6022"
+      },
+      "inspect": {
+        "impact.json": "b68c8e063aaea4689981242400e2227617fda916f2c8df94f15e6c68cf4a3539",
+        "zkir": "142c3e6197bff531d282265a867ed46d6644cbd6acb6fa918407325d590cf569"
+      },
+      "pop": {
+        "impact.json": "d9c3a25a78a52867b350be04cbbb8010d2630d72c0b81616cb63cfd985177d97",
+        "zkir": "44091aaa682f94c367c6c99a1b6d0f47a228ccffbb8cea17e4fd349dc3913bd7"
+      }
+    }
+  },
+  "observations": {
+    "owner": "0x61 repeated 32",
+    "selected": "0x62 repeated 32",
+    "sibling": "0x63 repeated 32",
+    "seededSelected": [
+      65,
+      0,
+      66
+    ],
+    "seededSibling": [
+      128,
+      0,
+      254
+    ],
+    "rejectedInput": [
+      65,
+      0
+    ],
+    "compactError": "aligned value is not in normal form (has trailing zero bytes)",
+    "nativeError": "invalid input 'bytes': opaque byte value has trailing zero bytes",
+    "stateAndHeadsUnchangedAfterRejection": true,
+    "retrySelectedHeads": [
+      [
+        65,
+        0,
+        67
+      ],
+      [
+        65,
+        0,
+        66
+      ]
+    ],
+    "siblingUnchangedAfterRetry": true,
+    "checkedPopRestoresExactTaggedState": true
+  },
+  "checks": {
+    "compactOracle": "pass",
+    "leanSource": "pass",
+    "nativeEmission": "4 entrypoint relations",
+    "focusedRust": "1 passed, 0 failed"
+  },
+  "replayCommands": [
+    "node tests/compact/deep-opaque-bytes-trailing-zero.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > build/experiments/2101-deep-opaque-bytes-trailing-zero/compact.json",
+    "lake env lean tests/DeepOpaqueBytesList.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/DeepOpaqueBytesList.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/2101-deep-opaque-bytes-trailing-zero/native",
+    "NOCTIUM_DEEP_OPAQUE_BYTES_TRAILING_ZERO_DIR=\"$PWD/build/experiments/2101-deep-opaque-bytes-trailing-zero/native\" NOCTIUM_DEEP_OPAQUE_BYTES_TRAILING_ZERO_COMPACT=\"$PWD/build/experiments/2101-deep-opaque-bytes-trailing-zero/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test deep_opaque_bytes_trailing_zero -- --ignored --exact deep_opaque_bytes_trailing_zero_rejects_without_mutation_then_retries"
+  ]
+}
