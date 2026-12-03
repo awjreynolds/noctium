@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "issue": 1964,
+  "baseRevision": "780c35b1a9f2f67df9a1bc35f93e0834199b9252",
+  "scope": "Source-emitted root Bytes128 List head through the public C snapshot ABI",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "compactCompiler": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntimeManifest": "6c756ee3b5e51ac414d3c0482817a45dcfa0537d63ba785f6e0957a444ec3c33",
+    "leanSource": "64589d9af0d2f4948a76f782d11c78cddba1e018209ad1fb41e1d3b614bdef4b",
+    "compactSource": "8fc6e9ade3fdb0ba7de8ab540e9e369e0f065c9375531c5646dbf60a2bedbe59",
+    "compactRunner": "12a289fa28b0e7dc0dab7084c6c0821b70ca119d7e5dfbdfd08aea9d9860a751",
+    "nativeTest": "198422db243e02769f16393296ffdb79c69639573a6deba031cac5d69a14b16e",
+    "compactOutput": "75c1153cc30ab9fba3e1a0d81ee4027aee0445d62dc82a6872effcf44e1cfd4f",
+    "headPlan": "b832709b7751d881b3397531a0f3e2e3ed235fd85b2f379f3a9105c22e2b45dc",
+    "headZkir": "0b36e11d33676e6202b17b4e8bcce3865715a6170e19c774ed5f7f34e87b7492",
+    "pushPlan": "45dc775aaec13770e90a72f0d6d0abbd6dbfc4db0c8399a0ccb2a89ace0e8891",
+    "pushZkir": "61a142dbfa4e1d250df67315832fbb79644da059193c988ee984c6981dacd54a",
+    "emptyState": "92bc03a49dee1719a4c344332e035df5850c7575105030859e346c5a103d576f",
+    "populatedState": "6bb291dac6f71fd035bb31717f5e13b7b63faa74ff107c4799ff5bc31251424c",
+    "malformedState": "895836c7c4792f6db0607244cc79ace01cfed224d5c3b26f681c8db756382c3f",
+    "emptyHead": "77a61138d03a318f35562474d8d54dd9fc408ce126eeac608da5704bae2c4828",
+    "populatedHead": "b997f992b5fa8c3efd962b4e96103bf593bcc046bda1e64b358aed38723b53ba"
+  },
+  "observed": {
+    "emptyHead": {
+      "found": false,
+      "value": null
+    },
+    "populatedHead": {
+      "found": true,
+      "valueWidth": 128,
+      "byteRule": "byte[i] = (17*i+5)%256",
+      "boundaryBytes": {
+        "0": 5,
+        "30": 3,
+        "31": 20,
+        "62": 35,
+        "63": 52,
+        "127": 116
+      }
+    },
+    "malformedHead": "127-byte head in otherwise valid tagged snapshot, bound by its current digest, returns INVALID_ARGUMENT and resets UINT64_MAX result token to zero",
+    "nativeRelation": "empty and populated typed Maybe outputs match Compact; changed Bytes32 return chunk fails original native relation"
+  },
+  "replaySetup": "Run from the checkout root with absolute COMPACTC_0361 and COMPACT_RUNTIME_0210 paths, the Rustup Cargo shim on PATH, and CARGO_TARGET_DIR set to the shared runtime target. Lake, Cargo and Rustup cache settings are inherited.",
+  "replayRun": "jq -r '.replay[]' docs/development/fixed-byte-list-head-c-receipt.json | bash",
+  "replay": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    ": \"${CARGO_TARGET_DIR:?set shared Cargo target directory}\"",
+    "\"$COMPACTC_0361\" --version | grep -F \"0.36.1 (7fa3a117c \"",
+    "jq -e '.version == \"0.21.0\"' \"$COMPACT_RUNTIME_0210/package.json\" > /dev/null",
+    "lake env lean --version | grep -F \"Lean (version 4.35.0,\"",
+    "rustc +1.100.0 --version | grep -F \"rustc 1.100.0 \"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1964-bytes128-list-head-c.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/fixed-byte-list-maybe.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/FixedByteListMaybe.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/FixedByteListMaybe.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "NOCTIUM_FIXED_BYTE_LIST_MAYBE_DIR=\"$scratch/native\" NOCTIUM_FIXED_BYTE_LIST_MAYBE_COMPACT=\"$scratch/compact.json\" NOCTIUM_FIXED_BYTE_LIST_MAYBE_EXPORT_DIR=\"$scratch/export\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test fixed_byte_list_maybe fixed_byte_list_heads_match_typed_compact_maybes -- --ignored --exact",
+    "receipt=docs/development/fixed-byte-list-head-c-receipt.json",
+    "check_pin() { local digest; digest=$(jq -er --arg key \"$1\" '.sha256[$key]' \"$receipt\"); printf '%s  %s\\n' \"$digest\" \"$2\" | shasum -a 256 -c; }",
+    "check_pin compactCompiler \"$COMPACTC_0361\"",
+    "check_pin compactRuntimeManifest \"$COMPACT_RUNTIME_0210/package.json\"",
+    "check_pin leanSource tests/FixedByteListMaybe.lean",
+    "check_pin compactSource tests/compact/FixedByteListMaybe.compact",
+    "check_pin compactRunner tests/compact/fixed-byte-list-maybe.mjs",
+    "check_pin nativeTest runtime/tests/fixed_byte_list_maybe.rs",
+    "check_pin compactOutput \"$scratch/compact.json\"",
+    "check_pin headPlan \"$scratch/native/FixedByteListMaybe.head.impact.json\"",
+    "check_pin headZkir \"$scratch/native/FixedByteListMaybe.head.zkir\"",
+    "check_pin pushPlan \"$scratch/native/FixedByteListMaybe.push.impact.json\"",
+    "check_pin pushZkir \"$scratch/native/FixedByteListMaybe.push.zkir\"",
+    "check_pin emptyState \"$scratch/export/empty.state\"",
+    "check_pin populatedState \"$scratch/export/populated.state\"",
+    "check_pin malformedState \"$scratch/export/malformed.state\"",
+    "check_pin emptyHead \"$scratch/export/empty.head.json\"",
+    "check_pin populatedHead \"$scratch/export/populated.head.json\"",
+    "python3 -B scripts/check-compact-capability-register.py",
+    "python3 -B tests/test_compact_capability_register.py"
+  ],
+  "checks": {
+    "leanBuild": "52 jobs passed",
+    "selectedEmission": "head and push native entrypoint relations",
+    "compactComparator": "passed",
+    "focusedRust": "1 passed, 0 failed",
+    "capabilityRegister": "221 cases, 7 tests passed"
+  }
+}
