@@ -949,7 +949,7 @@
       "layer": "language",
       "surface": "Subtyping and least upper bounds",
       "noctiumStatus": "subset",
-      "notes": "Compare normalized inclusive Uint maxima. Source/prose result-bound discrepancy changes return, binding, ledger-write and argument acceptance. See C-LANG-UINT conformance cases. Compact value semantics need a Lean surface design rather than copied syntax. The paired bounded-addition helper argument confirms acceptance at the exact inclusive maximum 510 and source rejection at maximum 509. The accepted native result is 510. The same maximum boundary holds at the Cell assignment. Pinned Compact and Noctium return and retain 510 at the exact bound. Both reject maximum 509 during compilation without an artifact.",
+      "notes": "Compare normalized inclusive Uint maxima. Source/prose result-bound discrepancy changes return, binding, ledger-write and argument acceptance. See C-LANG-UINT conformance cases. Compact value semantics need a Lean surface design rather than copied syntax. The paired bounded-addition helper argument confirms acceptance at the exact inclusive maximum 510 and source rejection at maximum 509. The accepted native result is 510. The same maximum boundary holds at the Cell assignment. Pinned Compact and Noctium return and retain 510 at the exact bound. Both reject maximum 509 during compilation without an artifact. A paired nonbinary conditional joins Uint<0..7> and Uint<0..10> at inclusive maximum 9. Compact and selected native execution return 6 or 9, reject malformed inactive operands, and reject a too-small return before artifacts. The native relation rejects a changed public transcript.",
       "source": [
         "reference",
         "typeInference",
@@ -968,7 +968,31 @@
         "tests/compact/bounded-uint-arithmetic.mjs",
         "runtime/tests/unsigned.rs",
         "docs/development/native-unsigned-scalars.md",
-        "SEM"
+        "SEM",
+        "tests/NonbinaryUintConditional.lean",
+        "tests/compact/NonbinaryUintConditional.compact",
+        "tests/compact/NonbinaryUintConditionalInvalid.compact",
+        "tests/compact/nonbinary-uint-conditional.mjs",
+        "runtime/tests/nonbinary_uint_conditional.rs",
+        "docs/development/nonbinary-uint-conditional-receipt.json"
+      ],
+      "conformanceContexts": ["circuit-return"],
+      "conformanceCases": [
+        {
+          "id": "SUBTYPE-NONBINARY-UINT-IF-JOIN",
+          "context": "circuit-return",
+          "scope": "One conditional join of Uint<0..7> and Uint<0..10> in the Ledger 9.1.0.1 / ZKIR 3.2.1 profile",
+          "input": "choice true or false, small 6 and wide 9; malformed inactive small 7 or wide 10",
+          "expected": "Return 6 or 9 with inclusive joined maximum 9 and Lean UIntRange<10>. Reject malformed inactive operands before success, reject a too-small return at source compilation without artifacts, and reject a changed public transcript in the native relation.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/NonbinaryUintConditional.lean", "tests/compact/NonbinaryUintConditional.compact", "tests/compact/NonbinaryUintConditionalInvalid.compact", "tests/compact/nonbinary-uint-conditional.mjs"],
+            "ZK": ["runtime/tests/nonbinary_uint_conditional.rs", "docs/development/nonbinary-uint-conditional-receipt.json"]
+          },
+          "result": "Pinned Compact and selected native outputs agree on 6 and 9 with joined maximum 9. Both reject malformed inactive operands and a too-small source return. Native checking rejects a changed public transcript."
+        }
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
