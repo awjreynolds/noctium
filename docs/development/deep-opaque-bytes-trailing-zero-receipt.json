@@ -84,10 +84,45 @@
     "nativeEmission": "4 entrypoint relations",
     "focusedRust": "1 passed, 0 failed"
   },
+  "replayEnvironment": "Run from the checkout root with Bash, jq and shasum. Supply absolute COMPACTC_0361 and COMPACT_RUNTIME_0210 paths for the pinned compiler and installed runtime package, and place the Rustup Cargo shim on PATH. Optional Lake and Cargo caches are inherited.",
+  "replayInputSha256": {
+    "cargoLock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "replayRun": "bash -o pipefail -c 'jq -ers \"select(length == 1) | .[0].replayCommands | select(type == \\\"array\\\" and length > 0 and all(.[]; type == \\\"string\\\" and length > 0))[]\" docs/development/deep-opaque-bytes-trailing-zero-receipt.json | bash'",
   "replayCommands": [
-    "node tests/compact/deep-opaque-bytes-trailing-zero.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > build/experiments/2101-deep-opaque-bytes-trailing-zero/compact.json",
+    "set -euo pipefail",
+    "receipt=docs/development/deep-opaque-bytes-trailing-zero-receipt.json",
+    ": \"${COMPACTC_0361:?Set COMPACTC_0361 to the absolute pinned Compact compiler path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?Set COMPACT_RUNTIME_0210 to the absolute pinned Compact Runtime package directory}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "check_pin() { local digest; digest=$(jq -er \"$1\" \"$receipt\"); printf '%s  %s\\n' \"$digest\" \"$2\" | shasum -a 256 -c; }",
+    "check_pin .compact.compilerSha256 \"$COMPACTC_0361\"",
+    "check_pin .compact.runtimePackageSha256 \"$COMPACT_RUNTIME_0210/package.json\"",
+    "check_pin .compact.sourceSha256 tests/compact/DeepOpaqueBytesList.compact",
+    "check_pin .compact.oracleRunnerSha256 tests/compact/deep-opaque-bytes-trailing-zero.mjs",
+    "check_pin .noctium.sourceSha256 tests/DeepOpaqueBytesList.lean",
+    "check_pin .noctium.testSha256 runtime/tests/deep_opaque_bytes_trailing_zero.rs",
+    "check_pin .replayInputSha256.cargoLock runtime/Cargo.lock",
+    "profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+    "check_pin .replayInputSha256.targetProfile \"$profile\"",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er .compact.compiler \"$receipt\")\"",
+    "jq -e --arg version \"$(jq -er .compact.runtime \"$receipt\")\" '.name == \"@midnight-ntwrk/compact-runtime\" and .version == $version' \"$COMPACT_RUNTIME_0210/package.json\" >/dev/null",
+    "lake env lean --version | grep -F \"Lean (version $(jq -er .lean \"$receipt\"),\"",
+    "rustc +1.100.0 --version | grep -F \"rustc $(jq -er .rust \"$receipt\") \"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2101-deep-opaque-bytes-trailing-zero.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/deep-opaque-bytes-trailing-zero.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "check_pin .compact.oracleOutputSha256 \"$scratch/compact.json\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/DeepOpaqueBytesList.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/DeepOpaqueBytesList.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/2101-deep-opaque-bytes-trailing-zero/native",
-    "NOCTIUM_DEEP_OPAQUE_BYTES_TRAILING_ZERO_DIR=\"$PWD/build/experiments/2101-deep-opaque-bytes-trailing-zero/native\" NOCTIUM_DEEP_OPAQUE_BYTES_TRAILING_ZERO_COMPACT=\"$PWD/build/experiments/2101-deep-opaque-bytes-trailing-zero/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test deep_opaque_bytes_trailing_zero -- --ignored --exact deep_opaque_bytes_trailing_zero_rejects_without_mutation_then_retries"
+    "lake env lean --run NoctiumMain.lean compile tests/DeepOpaqueBytesList.lean --target \"$profile\" --emit ledger --output \"$scratch/native\"",
+    "for entry in clear push inspect pop; do",
+    "  for extension in impact.json zkir; do",
+    "    check_pin \".noctium.artifactsSha256[\\\"$entry\\\"][\\\"$extension\\\"]\" \"$scratch/native/DeepOpaqueBytesList.$entry.$extension\"",
+    "  done",
+    "done",
+    "NOCTIUM_DEEP_OPAQUE_BYTES_TRAILING_ZERO_DIR=\"$scratch/native\" NOCTIUM_DEEP_OPAQUE_BYTES_TRAILING_ZERO_COMPACT=\"$scratch/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test deep_opaque_bytes_trailing_zero -- --ignored --exact deep_opaque_bytes_trailing_zero_rejects_without_mutation_then_retries"
   ]
 }
