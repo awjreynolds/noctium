@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "issue": 2042,
+  "baseRevision": "e93ab1f2ae222e082e06a88f9497d86feae799ad",
+  "scope": "Packaged macOS ARM64 Swift snapshot pages for a selected Bytes32-owner Set of Bytes1/Bytes33 record keys",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "swift": "Apple Swift 6.4.2",
+    "xcode": "27.2",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1",
+    "targetProfileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "source": {
+    "entrypoint": "FixedByteRecordSet.update",
+    "tree": "Bytes32 -> Set<Key { tag: Bytes1, id: Bytes33 }>",
+    "selectedOwner": "Bytes32([1; 32])",
+    "siblingOwner": "Bytes32([2; 32])",
+    "tag": [7],
+    "selectedIdLastBytes": [3, 4],
+    "idPrefix": "32 bytes of 3"
+  },
+  "observed": {
+    "selectedPages": [
+      {"offset": 0, "tag": [7], "idLastByte": 3, "nextOffset": 1},
+      {"offset": 1, "tag": [7], "idLastByte": 4, "nextOffset": null},
+      {"offset": 2, "entries": [], "nextOffset": null}
+    ],
+    "siblingPage": {"offset": 0, "tag": [7], "idLastByte": 3, "nextOffset": null},
+    "compactSelectedAndSiblingEntriesMatched": true,
+    "rejections": [
+      "Bytes31 owner path: native status 1",
+      "absent Bytes32 owner path: native status 1",
+      "wrong trusted state digest: native status 1"
+    ],
+    "repeatSelectedFirstPageAfterRejections": true
+  },
+  "sha256": {
+    "leanSource": "f15e7b7662d7563d0c646e0f7f1ca9be6db56e769db3d5c759c4f51ce339ce6b",
+    "compactSource": "26aa5f52b32f0be57c347a35ae287b647b923fe74d7e51ec815bb5406cc469f3",
+    "compactRunner": "24a6e6e38075be5f94c9b6208d0ae35cb039e1ec4813926ed544493b33f09905",
+    "nativeTest": "ecc6fcd9a6be731cbae4f2d1dfbd5ea39941344aa8014060f3e6e2a596bb1365",
+    "swiftTest": "692f852db8bfa5d5afe7f177589e1fe92687433629ce9df80e43236a66820031",
+    "compactOracle": "9000bf7e8390bdd7514376520d0e26729e9307fa9558194bfc055c036be025e2",
+    "updatePlan": "c096e6d03ffe4dc3ca68a4b6ec2158e2d23110491cd939e95d0c1e16c138493e",
+    "updateZkir": "886b582ae564fd15bb44e6bcebf3af08c4e2013dce2fef76fc7680e9b27772e8",
+    "taggedSnapshot": "e2eaaf3fec7b42b9932f93c051d6e883c43c573aee27aaf5600a8ed2abf43d5a",
+    "packagedMacosArm64Library": "5b8d1f98487651d9e9eccbf34308fe964dcf325d30c4d4d94c7df303d1aebbda"
+  },
+  "replaySetup": "Run from the checkout root. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths. Put the Rustup Cargo shim for 1.100.0 on PATH, set CARGO_HOME and RUSTUP_HOME to the project's shared build/toolchains directories, and set CARGO_TARGET_DIR to the shared runtime/target directory. Keep the Swift module caches under owned build/experiments scratch.",
+  "replay": [
+    "mkdir -p build/experiments/2042-replay/native build/experiments/2042-replay/export",
+    "node tests/compact/fixed-byte-record-set.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > build/experiments/2042-replay/compact.json",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/FixedByteRecordSet.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/FixedByteRecordSet.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/2042-replay/native",
+    "cp build/experiments/2042-replay/compact.json build/experiments/2042-replay/native/compact.json",
+    "NOCTIUM_FIXED_BYTE_RECORD_SET_PAGE_DIR=$PWD/build/experiments/2042-replay/native NOCTIUM_FIXED_BYTE_RECORD_SET_MEMBER_EXPORT_DIR=$PWD/build/experiments/2042-replay/export cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads source_emitted_fixed_byte_record_set_pages_match_compact -- --ignored --exact",
+    "cmp build/experiments/2042-replay/native/FixedByteRecordSet.update.impact.json sdk/swift/Tests/NoctiumTests/Fixtures/FixedByteRecordSet/plan.impact.json",
+    "cmp build/experiments/2042-replay/export/tagged.state sdk/swift/Tests/NoctiumTests/Fixtures/FixedByteRecordSet/populated.state",
+    "cmp build/experiments/2042-replay/compact.json sdk/swift/Tests/NoctiumTests/Fixtures/FixedByteRecordSet/compact.json",
+    "bash sdk/swift/package.sh build/experiments/2042-replay/package aarch64-apple-darwin",
+    "CLANG_MODULE_CACHE_PATH=$PWD/build/experiments/2042-replay/clang-cache SWIFTPM_MODULECACHE_OVERRIDE=$PWD/build/experiments/2042-replay/clang-cache XDG_CACHE_HOME=$PWD/build/experiments/2042-replay/xdg-cache swift test --disable-sandbox --package-path build/experiments/2042-replay/package --scratch-path build/experiments/2042-replay/swift-build --cache-path build/experiments/2042-replay/swift-cache --manifest-cache local --filter FixedByteRecordSetPageTests"
+  ],
+  "checks": {
+    "leanBuild": "52 jobs passed",
+    "leanSource": "passed",
+    "selectedEmission": "1 native entrypoint relation",
+    "compactComparator": "passed",
+    "focusedRust": "1 passed, 0 failed",
+    "packagedSwiftXCTest": "1 passed, 0 failed"
+  }
+}
