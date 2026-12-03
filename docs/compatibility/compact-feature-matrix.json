@@ -447,7 +447,7 @@
       "layer": "language",
       "surface": "Bytes<n>",
       "noctiumStatus": "subset",
-      "notes": "The packed public byte ABI admits fixed byte types through 4096 within the expanded-leaf budget. The pinned Compact and Noctium native fixtures round-trip public widths 1025, 1055 and 4096 including both tail bytes, and reject an input one byte shorter than the declared width. The native relation constrains the leading physical field to 16, 8 and 32 bits respectively. Fixed vectors, private inputs and bounded byte operations retain separate limits. Lean supports literals with right padding, typed operations and bounded FAB chunks. A paired UTF-8 literal case preserves c3a9 at Bytes2 and c3a90000 at Bytes4, rejects a one-byte literal or destination before output, and binds the padded byte in the native relation. Readable packBytes constructs ordinary Bytes from checked octets and sequence spreads. The paired Compact 0.36.1 and native cases match the reversed payload and witness order, including the zero-width callback. The ordinary public 256-byte input produced a proved, finalized catalog call on the pinned localnet. Full conversion and overload equivalence remains open. A matched Bytes33 Map replay distinguishes keys sharing 32 bytes and preserves the full 33-byte keys through an overwrite and native pagination. The nested root Cell Bytes40 case agrees with Compact 0.36.1 on constructor defaults, replacement, readback and reset. It preserves trailing zero bytes and companion scalar values. Both reject a 39-byte payload, and native replay rejects an altered packed write input. Pinned Compact and the fresh ZKIR 3.2.1 relation agree on disclosing indices 30, 31 and 32 of a private Bytes33 input. A Bytes32 input and an undisclosed projection reject at the typed and source boundaries, respectively. Native checking rejects a changed public return for each selected byte while the private byte fields stay fixed. The paired computed byte-window fixture returns [128,255] from start 2 length 2 and [12,128,255] from start 1 length 3. The selected native checker binds both results and rejects one changed byte. A separate Bytes3-to-octets case preserves 0, 128 and 255 as Vector<3,Uint8> and [Field,Uint16,Uint8], then packs the three octets back to identical bytes. The selected native checker binds the typed result and rejects an altered numeric return. The header-only C Control consumer preserves the vector, mixed numeric tuple and Bytes3 tags and values from the host plan. Compact rejects a two-byte argument, and C admission returns no session or result token for the same width error. A paired Bytes0/Bytes3 concatenation preserves [0,128,255] in both operand orders and returns Bytes0 for two empty operands. Both compilers reject a first result declared Bytes2, and native admission rejects a nonempty Bytes0 input before the original relation rejects an altered nonzero return.",
+      "notes": "The packed public byte ABI admits fixed byte types through 4096 within the expanded-leaf budget. The pinned Compact and Noctium native fixtures round-trip public widths 1025, 1055 and 4096 including both tail bytes, and reject an input one byte shorter than the declared width. The native relation constrains the leading physical field to 16, 8 and 32 bits respectively. Fixed vectors, private inputs and bounded byte operations retain separate limits. Lean supports literals with right padding, typed operations and bounded FAB chunks. A paired UTF-8 literal case preserves c3a9 at Bytes2 and c3a90000 at Bytes4, rejects a one-byte literal or destination before output, and binds the padded byte in the native relation. Readable packBytes constructs ordinary Bytes from checked octets and sequence spreads. The paired Compact 0.36.1 and native cases match the reversed payload and witness order, including the zero-width callback. The ordinary public 256-byte input produced a proved, finalized catalog call on the pinned localnet. Full conversion and overload equivalence remains open. A matched Bytes33 Map replay distinguishes keys sharing 32 bytes and preserves the full 33-byte keys through an overwrite and native pagination. The nested root Cell Bytes40 case agrees with Compact 0.36.1 on constructor defaults, replacement, readback and reset. It preserves trailing zero bytes and companion scalar values. Both reject a 39-byte payload, and native replay rejects an altered packed write input. Pinned Compact and the fresh ZKIR 3.2.1 relation agree on disclosing indices 30, 31 and 32 of a private Bytes33 input. A Bytes32 input and an undisclosed projection reject at the typed and source boundaries, respectively. Native checking rejects a changed public return for each selected byte while the private byte fields stay fixed. The paired computed byte-window fixture returns [128,255] from start 2 length 2 and [12,128,255] from start 1 length 3. The selected native checker binds both results and rejects one changed byte. A separate Bytes3-to-octets case preserves 0, 128 and 255 as Vector<3,Uint8> and [Field,Uint16,Uint8], then packs the three octets back to identical bytes. The selected native checker binds the typed result and rejects an altered numeric return. The header-only C Control consumer preserves the vector, mixed numeric tuple and Bytes3 tags and values from the host plan. Compact rejects a two-byte argument, and C admission returns no session or result token for the same width error. A paired Bytes0/Bytes3 concatenation preserves [0,128,255] in both operand orders and returns Bytes0 for two empty operands. Both compilers reject a first result declared Bytes2, and native admission rejects a nonempty Bytes0 input before the original relation rejects an altered nonzero return. A paired Bytes31 prefix and selected one-byte suffix agrees with pinned Compact for unused source octets 0 and 129 and for selected suffix 255. Both reject a short operand and a tight Bytes31 return before artifacts; the native relation rejects a changed public transcript.",
       "source": [
         "reference"
       ],
@@ -510,7 +510,12 @@
         "tests/compact/NativeBytesConcatInvalid.compact",
         "tests/compact/native-bytes-concat.mjs",
         "runtime/tests/native_bytes.rs",
-        "tests/native-bytes-concat-evidence.json"
+        "tests/native-bytes-concat-evidence.json",
+        "tests/AlignedByteConcat.lean",
+        "tests/compact/AlignedByteConcat.compact",
+        "tests/compact/aligned-byte-concat.mjs",
+        "runtime/tests/aligned_byte_concat.rs",
+        "docs/development/aligned-byte-concat-compact-receipt.json"
       ],
       "conformanceContexts": ["circuit-return"],
       "conformanceCases": [
@@ -558,6 +563,21 @@
             "ZK": ["runtime/tests/native_bytes.rs", "tests/native-bytes-concat-evidence.json"]
           },
           "result": "Compact and Noctium preserve both Bytes3 results and the Bytes0 result. The source-negative first result fails before emission. Native admission rejects nonempty Bytes0, and the original relation rejects a changed nonzero byte."
+        },
+        {
+          "id": "BYTES-ALIGNED-CONCAT-SUFFIX",
+          "context": "circuit-return",
+          "scope": "One public Bytes31 prefix and selected one-byte suffix from Bytes2 in the Ledger 9.1.0.1 / ZKIR 3.2.1 profile",
+          "input": "Prefix [1..31] with source pairs [0,32], [129,32], and [0,255]",
+          "expected": "Return [1..31,32] for either unused octet and [1..31,255] for selected 255. Reject a short input on either side and a Bytes31 return declaration before artifacts. Reject a changed public transcript in the selected native relation.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/AlignedByteConcat.lean", "tests/compact/AlignedByteConcat.compact", "tests/compact/aligned-byte-concat.mjs"],
+            "ZK": ["runtime/tests/aligned_byte_concat.rs", "docs/development/aligned-byte-concat-compact-receipt.json"]
+          },
+          "result": "Pinned Compact and selected native outputs agree for all three suffix pairs. Both reject short inputs. Generated tight Bytes31 return sources fail before artifacts in both compilers. Native checking rejects a changed public transcript."
         }
       ],
       "equivalence": "unverified",
