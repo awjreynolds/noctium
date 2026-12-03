@@ -1,0 +1,51 @@
+{
+  "issue": 2025,
+  "baseRevision": "3c29b1ffeb1215f22b73a01d118d36e80e1ee084",
+  "toolchain": {
+    "lean": "4.35.0",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "rust": "1.100.0",
+    "target": "midnight-ledger-9-zkir-3.2.1"
+  },
+  "sourceSha256": {
+    "tests/ReadableBindPatterns.lean": "3082ef19759d6a3d16401d07cc5b57ff50bebedfaf8470d7d51357e6541b8894",
+    "tests/compact/ReadableInputPatterns.compact": "32cfe6ddbe54c76531a55653caabcdcef804376c032aa170bf9ab461345a6262"
+  },
+  "selectedNativeArtifactsSha256": {
+    "ReadableBindPatterns.summarize.impact.json": "1102951340684fa4dbbdecd34e9a186b0351806cdc2ccd7beee53d48c9dcec23",
+    "ReadableBindPatterns.summarize.witness.control.json": "ecf1be9525071e99cc24f437a0347ec572c6857fed5c36e44e1a95a2e94f5878"
+  },
+  "accepted": [
+    {
+      "packet": "reading {count:17, active:true}, measures [9, false], omitted 0",
+      "compactResult": ["26", true],
+      "nativeReturns": {"totalResult": "26", "activeResult": true},
+      "providerRequests": 0
+    },
+    {
+      "packet": "reading {count:17, active:true}, measures [9, true], omitted p-1",
+      "compactResult": ["26", true],
+      "nativeReturns": {"totalResult": "26", "activeResult": true},
+      "providerRequests": 0
+    }
+  ],
+  "rejected": [
+    {
+      "change": "discarded measures[1] Boolean set to numeric 2",
+      "compact": "generated summarize argument 1 Packet type error",
+      "native": "aggregate Boolean is not a JSON boolean; rejected before completion"
+    },
+    {
+      "change": "discarded omitted Field set to p = 52435875175126190479447740508185965837690552500527637822603658699938581184513",
+      "compact": "generated summarize argument 1 Packet type error",
+      "native": "aggregate scalar outside declared range; rejected before completion"
+    }
+  ],
+  "checks": {
+    "lean": "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend: 52 jobs; lake env lean tests/ReadableBindPatterns.lean passed",
+    "emission": "lake env lean --run NoctiumMain.lean compile tests/ReadableBindPatterns.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output $scratch/native: 3 native entrypoint relations",
+    "compact": "node tests/compact/readable-input-patterns.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210: 2 accepted, 2 rejected",
+    "rust": "NOCTIUM_BIND_PATTERNS_DIR=$scratch/native cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test readable_bind_patterns -- --ignored --exact readable_bind_patterns_summarize_typed_packet_without_a_provider: 1 passed"
+  }
+}
