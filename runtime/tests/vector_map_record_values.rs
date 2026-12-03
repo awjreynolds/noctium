@@ -2,8 +2,9 @@
 
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
-use onchain_runtime::state::{ChargedState, StateValue};
+use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value as Json, json};
+use serialize::tagged_serialize;
 use std::{
     collections::BTreeMap,
     fs,
@@ -86,6 +87,14 @@ fn assert_receipts(state: &ChargedState<Db>, plan: &Plan, expected: &[([u64; 2],
     }
 }
 
+fn snapshot_bytes(state: &ChargedState<Db>) -> Vec<u8> {
+    let mut contract = ContractState::<Db>::default();
+    contract.data = state.clone();
+    let mut bytes = Vec::new();
+    tagged_serialize(&contract, &mut bytes).unwrap();
+    bytes
+}
+
 #[test]
 #[ignore = "requires fresh VectorMapRecordValues artifacts in NOCTIUM_VECTOR_MAP_RECORD_VALUES_DIR"]
 fn vector_keys_select_and_remove_record_values_without_touching_neighbors() {
@@ -135,6 +144,29 @@ fn vector_keys_select_and_remove_record_values_without_touching_neighbors() {
         BTreeMap::from([("size".into(), json!("2"))])
     );
     assert_eq!(counted.after.state, inserted.after.state);
+
+    let original_bytes = snapshot_bytes(&inserted.after.state);
+    let mut aliased_read = inputs.clone();
+    aliased_read.insert("third".into(), json!("22"));
+    let rejected = prepare(
+        &remove,
+        &aliased_read,
+        &inserted.after.state,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )
+    .err()
+    .expect("same-call read of removed key rejects before effects");
+    assert!(
+        format!("{rejected:#}").contains("missing map path key"),
+        "{rejected:#}"
+    );
+    assert_eq!(snapshot_bytes(&inserted.after.state), original_bytes);
+    assert_receipts(
+        &inserted.after.state,
+        &update,
+        &[([11, 22], 202, false), ([11, 23], 303, true)],
+    );
 
     let removed = run(&remove, &remove_circuit, &inputs, &inserted.after.state);
     assert_eq!(
