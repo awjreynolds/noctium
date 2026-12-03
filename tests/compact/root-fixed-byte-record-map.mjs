@@ -104,6 +104,14 @@ try {
       value: lateValue.toString(),
     },
   ]);
+  const absentId = new Uint8Array(firstId);
+  absentId[32] = 5;
+  assert.equal(insertedMemos.member(key(firstId)), true);
+  assert.equal(insertedMemos.lookup(key(firstId)), firstValue);
+  assert.equal(insertedMemos.member(key(lateId)), true);
+  assert.equal(insertedMemos.lookup(key(lateId)), lateValue);
+  assert.equal(insertedMemos.member(key(absentId)), false);
+  assert.throws(() => insertedMemos.lookup(key(absentId)));
 
   console.log(JSON.stringify({
     fixture: 'RootFixedByteRecordMap',
