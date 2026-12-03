@@ -47,18 +47,35 @@
     "invalidStatus": 1,
     "invalidResultToken": 0
   },
-  "environment": {
-    "LEAN_PATH": "$REPO_ROOT/.lake/build/lib/lean",
-    "PATH_PREFIX": "$REPO_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
-    "CARGO_HOME": "$REPO_ROOT/build/toolchains/cargo",
-    "CARGO_TARGET_DIR": "$REPO_ROOT/runtime/target"
-  },
-  "commands": {
-    "compact": "node tests/compact/nested-two-parent-record-key-values.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 > build/experiments/2041-map-lookup/compact.json",
-    "lean": "LEAN_PATH=$REPO_ROOT/.lake/build/lib/lean lake env lean tests/NestedTwoParentRecordKeyValues.lean",
-    "emission": "LEAN_PATH=$REPO_ROOT/.lake/build/lib/lean lake env lean --run NoctiumMain.lean compile tests/NestedTwoParentRecordKeyValues.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/2041-map-lookup/native",
-    "rust": "NOCTIUM_TWO_PARENT_RECORD_KEY_VALUES_DIR=$PWD/build/experiments/2041-map-lookup/native NOCTIUM_TWO_PARENT_RECORD_KEY_VALUES_COMPACT=$PWD/build/experiments/2041-map-lookup/compact.json cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test nested_two_parent_record_map_size_abi -- --ignored --nocapture"
-  },
+  "replaySetup": "From the checkout root, set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths. Put the Rustup Cargo shim on PATH. Use caller-provided Cargo or Lake caches where available.",
+  "replayRun": "jq -r '.replay[]' docs/development/nested-two-parent-record-map-lookup-abi-receipt.json | bash",
+  "replay": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set the absolute Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set the absolute Compact Runtime 0.21.0 directory path}\"",
+    "receipt=docs/development/nested-two-parent-record-map-lookup-abi-receipt.json",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2041-map-lookup.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/NestedTwoParentRecordKeyValues.lean",
+    "node tests/compact/nested-two-parent-record-key-values.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "lake env lean --run NoctiumMain.lean compile tests/NestedTwoParentRecordKeyValues.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "verify_hash() { local expected; expected=$(jq -er --arg key \"$1\" '.sha256[$key]' \"$receipt\"); printf '%s  %s\\n' \"$expected\" \"$2\" | shasum -a 256 -c; }",
+    "verify_hash lean tests/NestedTwoParentRecordKeyValues.lean",
+    "verify_hash compactSource tests/compact/NestedTwoParentRecordKeyValues.compact",
+    "verify_hash compactRunner tests/compact/nested-two-parent-record-key-values.mjs",
+    "verify_hash rustLookupTest runtime/tests/nested_two_parent_record_map_size_abi.rs",
+    "verify_hash compactResult \"$scratch/compact.json\"",
+    "verify_hash noctiumManifest \"$scratch/native/noctium.json\"",
+    "verify_hash storePlan \"$scratch/native/NestedTwoParentRecordKeyValues.store.impact.json\"",
+    "verify_hash storeZkir \"$scratch/native/NestedTwoParentRecordKeyValues.store.zkir\"",
+    "verify_hash removePlan \"$scratch/native/NestedTwoParentRecordKeyValues.remove.impact.json\"",
+    "verify_hash removeZkir \"$scratch/native/NestedTwoParentRecordKeyValues.remove.zkir\"",
+    "verify_hash lookupPlan \"$scratch/native/NestedTwoParentRecordKeyValues.lookup.impact.json\"",
+    "verify_hash lookupZkir \"$scratch/native/NestedTwoParentRecordKeyValues.lookup.zkir\"",
+    "NOCTIUM_TWO_PARENT_RECORD_KEY_VALUES_DIR=\"$scratch/native\" NOCTIUM_TWO_PARENT_RECORD_KEY_VALUES_COMPACT=\"$scratch/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test nested_two_parent_record_map_size_abi two_parent_record_map_size_matches_compact_and_rejects_missing_paths -- --ignored --exact"
+  ],
   "focusedRustResult": "1 passed, 0 failed",
   "scope": "Selected-profile local C snapshot ABI. No funded submission."
 }
