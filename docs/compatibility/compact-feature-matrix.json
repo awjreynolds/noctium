@@ -6005,7 +6005,7 @@
       "layer": "host-ledger-view",
       "surface": "HistoricMerkleTree.history",
       "noctiumStatus": "equivalent",
-      "notes": "Rust and C++ page historic digests from the same tagged state. The selected and sibling guarded nested histories match pinned Compact membership. Source-emitted C pages at limit one preserve the selected root and cursor across clear, retain sibling pages, expose terminal offsets, and reject an absent bucket without a token.",
+      "notes": "Rust and C++ page historic digests from the same tagged state. The selected and sibling guarded nested histories match pinned Compact membership. Source-emitted C pages at limit one preserve the selected root and cursor across clear, retain sibling pages, expose terminal offsets, and reject an absent bucket without a token. Packaged ARM64 Swift pages retain the exact selected roots and cursor across clear, return byte-identical sibling pages, and reject an absent bucket or wrong trusted digest.",
       "source": [
         "adt"
       ],
@@ -6013,7 +6013,7 @@
         "SEM",
         "HOST"
       ],
-      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.36.1.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/CurveFabMerkle.compact", "tests/compact/curve-fab-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "docs/development/native-client-abi.md#read-merkle-snapshots", "tests/GuardedNestedHistory.lean", "tests/compact/GuardedNestedHistory.compact", "tests/compact/guarded-nested-history.mjs", "runtime/tests/guarded_nested_history.rs", "docs/development/guarded-nested-history-c-pages-receipt.json"],
+      "observedEvidence": ["runtime/src/merkle.rs", "runtime/src/collection_ffi.rs", "runtime/tests/merkle_reads.rs", "runtime/tests/collection_cpp_smoke.cpp", "runtime/tests/fixtures/merkle-curve-leaves/compact-0.36.1.json", "tests/compact/CurveMerkle.compact", "tests/compact/curve-merkle.mjs", "tests/compact/CurveFabMerkle.compact", "tests/compact/curve-fab-merkle.mjs", "tests/compact/NestedMerkle.compact", "tests/compact/nested-merkle.mjs", "tests/compact/MerklePathRootNoLeafHash.compact", "tests/compact/merkle-structured-path.mjs", "docs/development/native-client-abi.md#read-merkle-snapshots", "tests/GuardedNestedHistory.lean", "tests/compact/GuardedNestedHistory.compact", "tests/compact/guarded-nested-history.mjs", "runtime/tests/guarded_nested_history.rs", "docs/development/guarded-nested-history-c-pages-receipt.json", "sdk/swift/Tests/NoctiumTests/GuardedNestedHistoryPageTests.swift", "docs/development/guarded-nested-history-swift-pages-receipt.json"],
       "equivalence": "verified"
     },
     {

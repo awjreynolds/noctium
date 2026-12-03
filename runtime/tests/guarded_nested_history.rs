@@ -106,6 +106,17 @@ fn state_bytes(state: &ChargedState<Db>) -> Vec<u8> {
     bytes
 }
 
+fn export_swift_fixture(plan: &[u8], before: &[u8], after: &[u8]) {
+    if let Some(directory) = std::env::var_os("NOCTIUM_SWIFT_GUARDED_HISTORY_FIXTURE_DIR") {
+        let directory = PathBuf::from(directory);
+        assert!(directory.is_absolute());
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("plan.impact.json"), plan).unwrap();
+        fs::write(directory.join("before.state"), before).unwrap();
+        fs::write(directory.join("after.state"), after).unwrap();
+    }
+}
+
 fn c_history_page(
     plan: &[u8],
     state: &ChargedState<Db>,
@@ -300,6 +311,7 @@ fn guarded_nested_history_clear_and_read_match_compact() {
     }
 
     let before_invalid = state_bytes(&state);
+    export_swift_fixture(&c_plan, &before_inactive, &before_invalid);
     assert_eq!(
         c_history_page(&c_plan, &state, 3, 0, INVALID_ARGUMENT),
         Json::Null
