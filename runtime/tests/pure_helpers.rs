@@ -99,3 +99,41 @@ fn linked_readable_helpers_preserve_native_argument_order() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "requires fresh HelperShadow artifacts and compact.json"]
+fn helper_shadow_outer_preserves_selected_field_seven_return() -> Result<()> {
+    let directory =
+        PathBuf::from(env::var_os("NOCTIUM_HELPER_SHADOW_DIR").expect("NOCTIUM_HELPER_SHADOW_DIR"));
+    let oracle: serde_json::Value =
+        serde_json::from_reader(File::open(directory.join("compact.json"))?)?;
+    assert_eq!(oracle["accepted"]["outer"], "7");
+    assert_eq!(oracle["accepted"]["distinct"], "7");
+    assert_eq!(oracle["rejection"]["exitCode"], 255);
+    assert_eq!(oracle["rejection"]["outputDirectoryAbsent"], true);
+    assert!(
+        oracle["rejection"]["diagnostic"]
+            .as_str()
+            .is_some_and(|message| message
+                .contains("invalid context for reference to variable name measure"))
+    );
+
+    for entry in ["outer", "distinct"] {
+        let stem = format!("HelperShadow.{entry}");
+        let plan: Plan =
+            serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
+        let circuit = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+        let state = create_state(&plan, &BTreeMap::new())?;
+        let execution = prepare(
+            &plan,
+            &BTreeMap::new(),
+            &state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )?;
+        assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
+        assert_eq!(execution.returns_json()["answer"], json!("7"));
+        assert_eq!(execution.after.state, state);
+    }
+    Ok(())
+}
