@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "issue": 2120,
+  "baseRevision": "538a757b041743e684e4b29693a6f89fe24ae20e",
+  "scope": "Source-emitted Curve25519 historic Merkle point paths through the C snapshot ABI",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageJsonSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "tests/compact/CurveMerkle.compact": "6f347c76502df7fec2fdf0ac3629508603c588b983e94ae67e2589bc649e5664",
+    "tests/compact/curve-merkle.mjs": "4f50fb88a18532c24d40a560ccae50aab9db7e0ee3cf20d6f60b97f5fb3b94ac",
+    "runtime/tests/curve25519_point_snapshot_path_abi.rs": "25a526a787aacd82d3723019e433b0d862c4de42b3420f2e8523fc009ef5d89a",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "runtime/tests/fixtures/merkle-curve-leaves/compact-0.36.1.json": "a795bb3ec36751c59dcd71f6ff480ea9a74c09fdfdf33da06d67e9822da37844",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath/plan.impact.json": "201a5ebd7b61427d0b8b88179135146195be2cda89f9f142fc1d5b80f52a5084",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath/append.state": "fcf23529bf18e87872137e8b3370801aadafac3d2691d033aa4b4eefe7be1873",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath/compact.json": "0a86d7267fbd23a16573d8118e62c8561ad980c73872c3b14a938321979d4468"
+  },
+  "observations": {
+    "retainedCompactVectors": 21,
+    "freshCompactSha256": "0a86d7267fbd23a16573d8118e62c8561ad980c73872c3b14a938321979d4468",
+    "generatorRoot": "29308643502898248841175151593143966204430426991185167457955902416380898286303",
+    "identityIndexedCandidateRoot": "6744025770099033628302380870222314143643882897783317663550380388976751944983",
+    "identitySearch": {
+      "candidateRoot": null,
+      "steps": null
+    },
+    "generatorAndIdentityIndexedStepsLeafToRoot": [
+      {
+        "sibling": "0",
+        "goesLeft": true
+      },
+      {
+        "sibling": "0",
+        "goesLeft": true
+      }
+    ],
+    "malformedPointAndCapacityIndexStatus": 1,
+    "seededRejectedResultTokensCleared": true,
+    "successTokensFreed": true,
+    "taggedSnapshotBytesPreserved": true,
+    "focusedRustResult": "1 passed, 0 failed"
+  },
+  "replayEnvironment": "Run from the checkout root. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute paths for the pinned compiler and unpacked runtime. Configure the shared Cargo target when available.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \".[0].replay[]\" docs/development/curve25519-point-snapshot-path-c-receipt.json | bash'",
+  "replay": [
+    "set -euo pipefail",
+    "receipt=docs/development/curve25519-point-snapshot-path-c-receipt.json",
+    ": \"${COMPACTC_0361:?set pinned Compact compiler absolute path}\" \"${COMPACT_RUNTIME_0210:?set pinned Compact Runtime package absolute path}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "jq -er '.sha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "printf \"%s  %s\\n\" \"$(jq -er .toolchains.compactCompilerSha256 \"$receipt\")\" \"$COMPACTC_0361\" | shasum -a 256 -c",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er .toolchains.compactCompiler \"$receipt\")\"",
+    "printf \"%s  %s\\n\" \"$(jq -er .toolchains.compactRuntimePackageJsonSha256 \"$receipt\")\" \"$COMPACT_RUNTIME_0210/package.json\" | shasum -a 256 -c",
+    "jq -e --arg version \"$(jq -er .toolchains.compactRuntime \"$receipt\")\" '.name == \"@midnight-ntwrk/compact-runtime\" and .version == $version' \"$COMPACT_RUNTIME_0210/package.json\" >/dev/null",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2120-curve-merkle.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "\"$COMPACTC_0361\" --skip-zk tests/compact/CurveMerkle.compact \"$scratch/compact\"",
+    "cp tests/compact/curve-merkle.mjs \"$scratch/curve-merkle.mjs\"",
+    "mkdir -p \"$scratch/node_modules/@midnight-ntwrk\"",
+    "ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/node_modules/@midnight-ntwrk/compact-runtime\"",
+    "node \"$scratch/curve-merkle.mjs\" > \"$scratch/compact.json\"",
+    "test \"$(shasum -a 256 \"$scratch/compact.json\" | cut -d \" \" -f 1)\" = \"$(jq -er .observations.freshCompactSha256 \"$receipt\")\"",
+    "test \"$(jq length \"$scratch/compact.json\")\" = \"$(jq -er .observations.retainedCompactVectors \"$receipt\")\"",
+    "jq -S . \"$scratch/compact.json\" > \"$scratch/fresh.sorted.json\"",
+    "jq -S . sdk/swift/Tests/NoctiumTests/Fixtures/ForeignPointMerklePath/compact.json > \"$scratch/retained.sorted.json\"",
+    "cmp \"$scratch/fresh.sorted.json\" \"$scratch/retained.sorted.json\"",
+    "jq -S \".[0:21]\" runtime/tests/fixtures/merkle-curve-leaves/compact-0.36.1.json > \"$scratch/native-oracle.sorted.json\"",
+    "cmp \"$scratch/fresh.sorted.json\" \"$scratch/native-oracle.sorted.json\"",
+    "cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_point_snapshot_path_abi -- --exact historic_curve25519_point_paths_match_compact"
+  ]
+}
