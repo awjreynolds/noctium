@@ -1,0 +1,121 @@
+{
+  "issue": 2095,
+  "capability": "C-LANG-VECTOR",
+  "scope": "Terminal empty vector through the source-only C Control ABI",
+  "baseRevision": "d89f9ec1a8b325806bdfce9d946f8f292078ca5a",
+  "toolchains": {
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "host": "Darwin arm64"
+  },
+  "sourceSha256": {
+    "tests/EndVectorSlice.lean": "1fd86451461d953a63415ab5137c0ad189042eeca254d99592c46de0a1c4cef2",
+    "tests/EndVectorSliceControlSource.lean": "12e4b1ec44b1615bbeb0878fb65bbfb69e3c0107920c8d02c59e9ef23f00907a",
+    "tests/compact/EndVectorSlice.compact": "6d012253059679eff84fbc1b377340fe934ac3c3c27faf3224a44ed712716335",
+    "tests/compact/EndVectorSliceInvalid.compact": "4818ae8a6213c6dd37e8b2c644c56c5597e31d877025a25f2c15c614af5346ec",
+    "tests/compact/end-vector-slice.mjs": "b2c05509ec302c1b4424f5375d5ff73fe7f5dd87865474cd1073c37b6f511207",
+    "runtime/include/noctium_control.h": "f58d17801d98d5e22cd89d8dd62088658c8d53e8d0c14562042e2475f7a50645",
+    "runtime/tests/end_vector_slice_control_smoke.c": "e139c15b25897fd6e3bfae72f3d867bc809fefa8c9bbb323b337dde4dee0cdcf",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
+    "runtime/Cargo.toml": "7eb9c3a8b76a84bcee00b636e59e1d50a6ff8402328886d0e250a5e6f7da7909"
+  },
+  "freshOutputSha256": {
+    "compactOracle": "1a11e6f6673bad92c662dc935b4424ec86c97c7eb53c0cb0df88bb2f21df2c83",
+    "controlPlan": "c0d3b4a1be04ffb243cc2f45964ecdb60caa2caf45d9911768980d6e8646ae91"
+  },
+  "observedDylib": {
+    "installNameRelativeToMainCheckout": "runtime/target/debug/build/noctium-runtime/7f23dc42adf6b109/out/libnoctium_runtime.dylib",
+    "sha256": "f88dc3759aa8bc96ce7aa5fed600c041182f661b0033ffa675cf6b4157431e56",
+    "identityCheck": "otool -D and otool -L agree; DYLD_PRINT_LIBRARIES names the loaded image",
+    "installNameArtifact": "libnoctium_runtime.dylib",
+    "installNameSource": "LC_ID_DYLIB reported by otool -D, matched to the C binary dependency and the exact loaded image in the dyld trace",
+    "observation": "The Mach-O install name embeds an absolute Cargo build path, so the recorded digest identifies the original run. Replay verifies its own Cargo artifact and loaded dylib before and after the smoke test."
+  },
+  "observations": {
+    "typedInput": "Vector<2,UInt8> [1,255]",
+    "completed": "{\"abiVersion\":1,\"result\":{\"items\":[],\"kind\":\"vector\"},\"status\":\"completed\"}",
+    "providerRequests": 0,
+    "rejections": [
+      {
+        "input": "[1,256]",
+        "at": "begin",
+        "status": "INVALID_ARGUMENT",
+        "sessionToken": 0
+      },
+      {
+        "input": "[1]",
+        "at": "begin",
+        "status": "INVALID_ARGUMENT",
+        "sessionToken": 0
+      },
+      {
+        "input": "[1,255,1]",
+        "at": "begin",
+        "status": "INVALID_ARGUMENT",
+        "sessionToken": 0
+      }
+    ],
+    "compactInvalidEndpoint": "slice index 3 plus length 0 is out-of-bounds for a vector of length 2"
+  },
+  "checks": {
+    "compactOracle": "pass",
+    "leanFixture": "pass",
+    "sourceOnlyControlPlan": "pass",
+    "strictC11": "1 completed, 3 rejected",
+    "dylibLoadedIdentity": "pass",
+    "capabilityRegister": "221 cases validated",
+    "branding": "pass"
+  },
+  "replaySetup": "Run from the checkout root on macOS ARM64 with Bash, jq, shasum, Node, Python 3, otool, cc and the Rustup Cargo shim on PATH. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths and install the Compact Runtime dependencies. The replay inherits the caller's Rustup, Cargo dependency and Lake caches. Its Cargo target and linked dylib live in owned scratch.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/terminal-empty-vector-c-control-receipt.json",
+  "replayCommands": [
+    "set -euo pipefail",
+    "receipt=docs/development/terminal-empty-vector-c-control-receipt.json",
+    ": \"${COMPACTC_0361:?set absolute pinned Compact compiler path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime package path}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "jq -e 'def has_all($want): . as $got | all($want[]; . as $p | $got | index($p) != null); any(.features[]; .id == \"C-LANG-VECTOR\" and (.observedEvidence | has_all([\"tests/EndVectorSlice.lean\", \"tests/compact/EndVectorSlice.compact\", \"tests/compact/EndVectorSliceInvalid.compact\", \"tests/compact/end-vector-slice.mjs\", \"tests/EndVectorSliceControlSource.lean\", \"runtime/tests/end_vector_slice_control_smoke.c\", \"docs/development/terminal-empty-vector-c-control-receipt.json\"])) and any(.conformanceCases[]; .id == \"VECTOR-TERMINAL-EMPTY-C-CONTROL\" and (.evidenceByKind.SEM | has_all([\"tests/EndVectorSlice.lean\", \"tests/compact/EndVectorSlice.compact\", \"tests/compact/EndVectorSliceInvalid.compact\", \"tests/compact/end-vector-slice.mjs\"])) and (.evidenceByKind.ABI | has_all([\"tests/EndVectorSliceControlSource.lean\", \"runtime/tests/end_vector_slice_control_smoke.c\", \"docs/development/terminal-empty-vector-c-control-receipt.json\"]))))' docs/compatibility/compact-feature-matrix.json >/dev/null",
+    "verify_pin() { local digest; digest=$(jq -er --arg section \"$1\" --arg key \"$2\" '.[$section][$key]' \"$receipt\"); printf '%s  %s\\n' \"$digest\" \"$3\" | shasum -a 256 -c; }",
+    "verify_pin toolchains compactCompilerSha256 \"$COMPACTC_0361\"",
+    "verify_pin toolchains compactRuntimePackageSha256 \"$COMPACT_RUNTIME_0210/package.json\"",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er .toolchains.compactCompiler \"$receipt\")\"",
+    "jq -e --arg version \"$(jq -er .toolchains.compactRuntime \"$receipt\")\" '.name == \"@midnight-ntwrk/compact-runtime\" and .version == $version' \"$COMPACT_RUNTIME_0210/package.json\" >/dev/null",
+    "lake env lean --version | grep -F \"Lean (version $(jq -er .toolchains.lean \"$receipt\"),\" >/dev/null",
+    "rustc +1.100.0 --version | grep -F \"rustc $(jq -er .toolchains.rust \"$receipt\") \" >/dev/null",
+    "test \"$(uname -s)\" = Darwin && test \"$(uname -m)\" = arm64",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2095-end-vector-c-control.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/end-vector-slice.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "verify_pin freshOutputSha256 compactOracle \"$scratch/compact.json\"",
+    "lake build Noctium.Frontend",
+    "lake env lean -o \"$scratch/EndVectorSlice.olean\" tests/EndVectorSlice.lean",
+    "lake env sh -c 'LEAN_PATH=\"$1${LEAN_PATH:+:$LEAN_PATH}\" lean --run tests/EndVectorSliceControlSource.lean' sh \"$scratch\" > \"$scratch/terminal.control.json\"",
+    "verify_pin freshOutputSha256 controlPlan \"$scratch/terminal.control.json\"",
+    "jq -e '.name == \"noctium.witness-circuit.EndVectorSlice.terminal.v1\" and .kind == \"host-control\" and .mode == \"host\" and (.witnesses | length == 0) and (any(.types[]; .id == \"t1\" and .schema.layout.kind == \"vector\" and .schema.layout.length == 0))' \"$scratch/terminal.control.json\" >/dev/null",
+    "export CARGO_TARGET_DIR=\"$scratch/cargo-target\"",
+    "cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib --message-format=json-render-diagnostics > \"$scratch/cargo.json\"",
+    "basename=$(jq -er .observedDylib.installNameArtifact \"$receipt\")",
+    "artifact=$(jq -ers --arg basename \"$basename\" '[.[] | select(.reason == \"compiler-artifact\" and .target.name == \"noctium_runtime\") | .filenames[] | select(endswith(\"/\" + $basename))] | unique | if length == 1 then .[0] else error(\"expected one Cargo runtime dylib\") end' \"$scratch/cargo.json\")",
+    "library=$(otool -D \"$artifact\" | sed -n '2p')",
+    "[[ \"$artifact\" == \"$CARGO_TARGET_DIR/\"*/\"$basename\" && \"$library\" == \"$CARGO_TARGET_DIR/\"*/\"$basename\" && -f \"$library\" ]]",
+    "cmp \"$artifact\" \"$library\"",
+    "digest=$(shasum -a 256 \"$artifact\" | cut -d' ' -f1)",
+    "printf '%s  %s\\n' \"$digest\" \"$artifact\" \"$digest\" \"$library\" > \"$scratch/linked-runtime.sha256\"",
+    "shasum -a 256 -c \"$scratch/linked-runtime.sha256\"",
+    "printf 'Replayed runtime SHA-256: %s\\nOriginally recorded runtime SHA-256: %s\\n' \"$digest\" \"$(jq -er .observedDylib.sha256 \"$receipt\")\"",
+    "cc -std=c11 -Wall -Wextra -Werror -I runtime/include runtime/tests/end_vector_slice_control_smoke.c \"$library\" -o \"$scratch/end_vector_slice_control_smoke\"",
+    "otool -L \"$scratch/end_vector_slice_control_smoke\" | sed -E 's/^[[:space:]]+//; s/ \\(compatibility version.*$//' | grep -Fx \"$library\"",
+    "if ! DYLD_PRINT_LIBRARIES=1 \"$scratch/end_vector_slice_control_smoke\" \"$scratch/terminal.control.json\" > \"$scratch/smoke.out\" 2> \"$scratch/dyld.log\"; then cat \"$scratch/dyld.log\" >&2; exit 1; fi",
+    "sed -En 's/^dyld\\[[[:digit:]]+\\]: (<[^>]+> )?//p' \"$scratch/dyld.log\" | grep -Fx \"$library\"",
+    "shasum -a 256 -c \"$scratch/linked-runtime.sha256\"",
+    "grep -Fx \"terminal empty vector C Control ABI: 1 completed result, 3 begin rejections\" \"$scratch/smoke.out\" >/dev/null",
+    "python3 -B scripts/check-compact-capability-register.py",
+    "python3 -B scripts/check-branding.py"
+  ]
+}
