@@ -14,7 +14,7 @@
   "sourceSha256": {
     "tests/CounterAmounts.lean": "bafe046ff029734a72d73fcae5bed692dbdd99ee4f956c09742346f773dd6721",
     "tests/compact/CounterAmounts.compact": "b540a6342195e8c5de4cbdea28e80a6b20fc5cfad6bdec106a71053d9e8d7831",
-    "tests/compact/counter-amounts.mjs": "3897917ccc0ac1e5addecfe4ea18fa269242538b9bc983be2a2d8b1b05ce4b58",
+    "tests/compact/counter-amounts.mjs": "3865b11af5753368d9f96656705428975f5cd4696aebd4661b2dad7bf4b3233d",
     "runtime/tests/counter_amounts.rs": "f748c7df16653bac56d7295b084faa14b553749b0917aa1240ff52a755cd2686"
   },
   "selectedNativeSha256": {

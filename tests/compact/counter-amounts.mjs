@@ -120,7 +120,7 @@ await assert.rejects(invoke('apply', overflowState, owner, spender, 1n), error =
   overflowError = error;
   return true;
 });
-assert.match(overflowError.message, /arithmetic overflow/);
+assert.equal(overflowError.message, 'Error: arithmetic overflow');
 assert.equal(stateFrame(overflowState), beforeOverflow,
   'selected nested overflow must preserve the entire prior Compact state');
 assert.equal(ledger(overflowState).total, 10n);
