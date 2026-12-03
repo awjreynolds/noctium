@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "issue": 2084,
+  "baseRevision": "248073757369cce6109426ffeb354314e1613f57",
+  "target": "midnight-ledger-9-zkir-3.2.1",
+  "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+  "compactRuntime": "0.21.0",
+  "lean": "4.35.0",
+  "rust": "1.100.0",
+  "selectedNativeRelations": 1,
+  "sha256": {
+    "leanSource": "381dc78697423ef4ca44859ffa435d6a66522107079bb369b9a68d440fa68884",
+    "compactSource": "d5a7afb77b8c0d57e2ad8dea0b5af482ee117cb664ec62c73a6bfc7e17fd7154",
+    "compactRunner": "5ff500956e13125a64205fc4827805e3dd42d7feb09ab358c077c7036f464c1f",
+    "rustTest": "f68a04a4fed8edb1d7a6abdfe4fc483e70cc850d04650ece4156c88332475f4e",
+    "impact": "f0aa05c64e48eac92635e67df1eb6cb9b343c999dbebe269f01bfd81c6de547e",
+    "zkir": "64cb75238c23e4c3af57903837b119e43254ddbbab616f21c340cf9bf3531917",
+    "metadata": "247e339dfb92dd7a6fcc398dc03d061dbac1ca64e813c477f30ddcd07493fbf1"
+  },
+  "observed": {
+    "compact": [
+      "true,9,4 -> Uint8 5",
+      "true,4,4 -> Uint8 0",
+      "false,4,9 -> failed assert: prefix denied",
+      "true,4,9 -> failed assert: result of subtraction would be negative"
+    ],
+    "leanNative": [
+      "true,9,4 -> UInt8 5",
+      "true,4,4 -> UInt8 0",
+      "false,4,9 -> helper assertion failed",
+      "true,4,9 -> unsigned subtraction underflow"
+    ]
+  },
+  "replaySetup": "Run from the checkout root with absolute COMPACTC_0361 and COMPACT_RUNTIME_0210 paths. The replay uses project-owned scratch and shared pinned toolchains.",
+  "replayRun": "jq -r '.replay[]' tests/assert-before-subtract-receipt.json | bash",
+  "replay": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute pinned Compact compiler path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime package path}\"",
+    "main_root=$(dirname \"$(git rev-parse --git-common-dir)\")",
+    "export LAKE_CACHE_DIR=\"$main_root/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
+    "export CARGO_HOME=\"$main_root/build/toolchains/cargo\" RUSTUP_HOME=\"$main_root/build/toolchains/rustup\" CARGO_TARGET_DIR=\"$main_root/runtime/target\"",
+    "export PATH=\"$CARGO_HOME/bin:$PATH\"",
+    "\"$COMPACTC_0361\" --version | grep -F \"0.36.1 (7fa3a117c \"",
+    "jq -e \".version == \\\"0.21.0\\\"\" \"$COMPACT_RUNTIME_0210/package.json\" > /dev/null",
+    "lake env lean --version | grep -F \"Lean (version 4.35.0,\"",
+    "rustc +1.100.0 --version | grep -F \"rustc 1.100.0 \"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2084-assert-before-subtract.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/assert-before-subtract.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "lake build noctium Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/AssertBeforeSubtract.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/AssertBeforeSubtract.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "test \"$(find \"$scratch/native\" -maxdepth 1 -name \"*.zkir\" | wc -l | tr -d \" \")\" = 1",
+    "receipt=tests/assert-before-subtract-receipt.json",
+    "check_pin() { digest=$(jq -er --arg name \"$1\" \".sha256[\\$name]\" \"$receipt\"); printf \"%s  %s\\n\" \"$digest\" \"$2\" | shasum -a 256 -c; }",
+    "check_pin leanSource tests/AssertBeforeSubtract.lean",
+    "check_pin compactSource tests/compact/AssertBeforeSubtract.compact",
+    "check_pin compactRunner tests/compact/assert-before-subtract.mjs",
+    "check_pin rustTest runtime/tests/assert_before_subtract.rs",
+    "check_pin impact \"$scratch/native/AssertBeforeSubtract.checkedSubtract.impact.json\"",
+    "check_pin zkir \"$scratch/native/AssertBeforeSubtract.checkedSubtract.zkir\"",
+    "check_pin metadata \"$scratch/native/noctium.json\"",
+    "NOCTIUM_ASSERT_BEFORE_SUBTRACT_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test assert_before_subtract assertion_precedes_uint8_underflow_in_one_native_relation -- --ignored --exact"
+  ]
+}
