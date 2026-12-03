@@ -80,10 +80,9 @@ fn fixed_bytes_codec_padding_matches_compact_and_rejects_short_frame() -> Result
     let prefix: Vec<u8> = (0..30).chain([128, 255]).collect();
     let mut canonical = prefix.clone();
     canonical.push(0);
-    for (padding, accepted) in [37u8, 241]
-        .into_iter()
-        .zip(oracle["accepted"].as_array().unwrap())
-    {
+    let accepted_cases = oracle["accepted"].as_array().unwrap();
+    assert_eq!(accepted_cases.len(), 2);
+    for (padding, accepted) in [37u8, 241].into_iter().zip(accepted_cases) {
         let mut frame = prefix.clone();
         frame.push(padding);
         assert_eq!(accepted["frame"], json!(frame));
