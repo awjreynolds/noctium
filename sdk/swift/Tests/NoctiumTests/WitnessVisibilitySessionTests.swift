@@ -49,24 +49,31 @@ final class WitnessVisibilitySessionTests: XCTestCase {
         let session = try WitnessSession(begin: begin)
         let pendingBytes = try session.advance()
         let pending = try object(pendingBytes)
+        XCTAssertEqual(Set(pending.keys), ["abiVersion", "status", "request"])
+        XCTAssertEqual(pending["abiVersion"] as? Int, 1)
         XCTAssertEqual(pending["status"] as? String, "need_host")
         let request = try XCTUnwrap(pending["request"] as? [String: Any])
+        XCTAssertEqual(Set(request.keys), [
+            "protocolVersion", "requestId", "attemptId", "name", "operation", "capability", "schema", "arguments",
+        ])
+        XCTAssertEqual(request["protocolVersion"] as? Int, 2)
+        let requestID = try XCTUnwrap(request["requestId"] as? String)
+        XCTAssertFalse(requestID.isEmpty)
+        XCTAssertEqual(request["attemptId"] as? String, attemptID)
         XCTAssertEqual(request["name"] as? String, name)
         XCTAssertEqual(request["operation"] as? String, operation)
         XCTAssertEqual(request["capability"] as? String, capability)
         XCTAssertEqual(request["schema"] as? String, "Bytes<4>")
-        XCTAssertEqual(try canonical(request["arguments"]), try canonical(witness["parameters"]))
-        XCTAssertNil(request["amount"])
-        XCTAssertNil(request["secret"])
-        XCTAssertNil(request["value"])
-        XCTAssertNil(request["privateArguments"])
-        XCTAssertNil(pending["arguments"])
-        XCTAssertNil(pending["inputs"])
-        XCTAssertFalse(String(decoding: pendingBytes, as: UTF8.self).contains("11,22,33,44"))
+        XCTAssertEqual(try canonical(request["arguments"]), try canonical([
+            ["name": "amount", "type": "UIntRange<256>"],
+            ["name": "secret", "type": "Bytes<4>"],
+        ]))
 
         let privateBytes = try session.privateRequest()
         let privateRequest = try object(privateBytes)
+        XCTAssertEqual(privateRequest["requestId"] as? String, requestID)
         let arguments = try XCTUnwrap(privateRequest["arguments"] as? [String: Any])
+        XCTAssertEqual(Set(arguments.keys), ["amount", "secret"])
         XCTAssertEqual(arguments["amount"] as? String, "9")
         XCTAssertEqual(try canonical(arguments["secret"]), try canonical(secret))
 
@@ -84,10 +91,10 @@ final class WitnessVisibilitySessionTests: XCTestCase {
         response["value"] = ["kind": "bytes", "values": [55, 66, 77, 88]]
         _ = try session.resume(encode(response), typed: true)
         let completed = try object(session.advance())
+        XCTAssertEqual(Set(completed.keys), ["abiVersion", "status", "result"])
+        XCTAssertEqual(completed["abiVersion"] as? Int, 1)
         XCTAssertEqual(completed["status"] as? String, "completed")
         XCTAssertEqual(completed["result"] as? String, "77")
-        XCTAssertFalse(completed["result"] is [String: Any])
-        XCTAssertFalse(completed["result"] is [Any])
     }
 
     private func object(_ bytes: Data) throws -> [String: Any] {
