@@ -1,0 +1,6 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit invalid(payload: Vector<2, Uint<8>>): Vector<0, Uint<8>> {
+  return slice<0>(payload, 3);
+}

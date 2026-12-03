@@ -1,0 +1,51 @@
+{
+  "issue": 2075,
+  "base": "3b76ca2847676a6f458d9af7f402a7f9db5fb3f2",
+  "toolchain": {
+    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+    "runtime": "0.21.0",
+    "lean": "4.35.0 eb6cafb7290e8bd5f2937522d8d804f58f02bafc",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "toolchainSha256": {
+    "compactCompiler": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntimePackage": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "sourceSha256": {
+    "tests/EndVectorSlice.lean": "1fd86451461d953a63415ab5137c0ad189042eeca254d99592c46de0a1c4cef2",
+    "tests/EndVectorSliceInvalid.lean": "92009a7aec5597387cb98b572f51c1aafe19fa9e125c1c36cccc4c5c8758632e",
+    "tests/compact/EndVectorSlice.compact": "6d012253059679eff84fbc1b377340fe934ac3c3c27faf3224a44ed712716335",
+    "tests/compact/EndVectorSliceInvalid.compact": "4818ae8a6213c6dd37e8b2c644c56c5597e31d877025a25f2c15c614af5346ec",
+    "tests/compact/end-vector-slice.mjs": "b2c05509ec302c1b4424f5375d5ff73fe7f5dd87865474cd1073c37b6f511207",
+    "runtime/tests/end_vector_slice.rs": "01554d4b5e06816036730a55d620c109ba4c114ecf89ce940685d69630672f9b"
+  },
+  "artifactSha256": {
+    "EndVectorSlice.terminal.impact.json": "c3447a5e118ab8a3c961ffadac93b919b931eab53f854126055270617280c4fe",
+    "EndVectorSlice.terminal.zkir": "4786b401ffa9b4b0685cdc88362d534709168f5d376f6741637c4ff44ea2b030",
+    "EndVectorSlice.terminal.witness.json": "cc3647140d1c701b3bec63ce3c7775496c27e785c627b4d7f329e11731f19a8b",
+    "EndVectorSlice.terminal.witness.control.json": "b0016a06dabeb565885f2e012013417a36042844882b6748fcf5bc1acb8d19b1"
+  },
+  "oracleSha256": {
+    "compact": "1a11e6f6673bad92c662dc935b4424ec86c97c7eb53c0cb0df88bb2f21df2c83"
+  },
+  "observations": {
+    "compactAccepted": {
+      "payload": [
+        "1",
+        "255"
+      ],
+      "result": []
+    },
+    "compactWrongType": "terminal argument 1 expects Vector<2, Uint<0..256>>; [1,256] rejects",
+    "compactInvalidStart": "slice index 3 plus length 0 is out-of-bounds for a vector of length 2; exit 255; no artifact",
+    "leanInvalidStart": "slice requires start \u2264 stop \u2264 sequence length; exit 1; no artifact",
+    "nativeAccepted": "{kind:vector,items:[]} with UInt8 element layout and no flattened return fields",
+    "nativeRejected": "discarded payload.1=256 fails original native relation"
+  },
+  "replaySetup": "Run from the exact PR checkout. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths. Put rustup Cargo and rustc shims on PATH with Rust 1.100.0 installed. Caller may set shared CARGO_TARGET_DIR and provide a shared .lake cache.",
+  "replayCommand": "jq -r '.replayBash' tests/end-vector-slice-evidence.json | bash",
+  "replayBash": "set -euo pipefail\n: \"${COMPACTC_0361:?Set the absolute pinned Compact 0.36.1 compiler path}\"\n: \"${COMPACT_RUNTIME_0210:?Set the absolute pinned Runtime 0.21.0 package path}\"\n[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]\nreceipt=tests/end-vector-slice-evidence.json\ncheck_pin() {\n  local section=\"$1\" key=\"$2\" path=\"$3\" expected actual\n  expected=$(jq -er --arg section \"$section\" --arg key \"$key\" '.[$section][$key]' \"$receipt\")\n  actual=$(shasum -a 256 \"$path\")\n  test \"${actual%% *}\" = \"$expected\" || { printf 'SHA-256 mismatch: %s\\n' \"$path\" >&2; return 1; }\n  printf 'Verified SHA-256 for %s\\n' \"$path\"\n}\ncheck_pin toolchainSha256 compactCompiler \"$COMPACTC_0361\"\ncheck_pin toolchainSha256 compactRuntimePackage \"$COMPACT_RUNTIME_0210/package.json\"\ncheck_pin toolchainSha256 targetProfile profiles/midnight-ledger-9-zkir-3.2.1-target.json\nfor source in tests/EndVectorSlice.lean tests/EndVectorSliceInvalid.lean tests/compact/EndVectorSlice.compact tests/compact/EndVectorSliceInvalid.compact tests/compact/end-vector-slice.mjs runtime/tests/end_vector_slice.rs; do\n  check_pin sourceSha256 \"$source\" \"$source\"\ndone\nlake env lean --version | grep -F 'eb6cafb7290e8bd5f2937522d8d804f58f02bafc'\nrustc +1.100.0 --version | grep -F 'rustc 1.100.0 '\nmkdir -p build/experiments\nscratch=$(mktemp -d \"$PWD/build/experiments/2075-end-vector-slice.XXXXXX\")\ntrap 'rm -rf -- \"$scratch\"' EXIT\nnode tests/compact/end-vector-slice.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"\ncheck_pin oracleSha256 compact \"$scratch/compact.json\"\nlake build Noctium.Cli Noctium.Compiler Noctium.Frontend > \"$scratch/lake.log\" 2>&1\nlake env lean tests/EndVectorSlice.lean\nif lake env lean tests/EndVectorSliceInvalid.lean > \"$scratch/invalid-lean.log\" 2>&1; then exit 1; fi\ngrep -F 'slice requires start \u2264 stop \u2264 sequence length' \"$scratch/invalid-lean.log\"\nlake env lean --run NoctiumMain.lean compile tests/EndVectorSlice.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"\nfor artifact in EndVectorSlice.terminal.impact.json EndVectorSlice.terminal.zkir EndVectorSlice.terminal.witness.json EndVectorSlice.terminal.witness.control.json; do\n  check_pin artifactSha256 \"$artifact\" \"$scratch/native/$artifact\"\ndone\nif lake env lean --run NoctiumMain.lean compile tests/EndVectorSliceInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/rejected\" > \"$scratch/invalid-compile.log\" 2>&1; then exit 1; fi\ngrep -F 'slice requires start \u2264 stop \u2264 sequence length' \"$scratch/invalid-compile.log\"\ntest ! -e \"$scratch/rejected\"\ncp \"$scratch/compact.json\" \"$scratch/native/compact.json\"\nNOCTIUM_END_VECTOR_SLICE_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test end_vector_slice -- --ignored\nPYTHONDONTWRITEBYTECODE=1 python3 scripts/check-compact-capability-register.py\n"
+}
