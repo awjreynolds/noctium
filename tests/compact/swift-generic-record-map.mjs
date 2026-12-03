@@ -46,7 +46,15 @@ try {
   };
   let state = await put(currentContractState.data, 11, 101);
   state = await put(state, 12, 303);
-  const entries = [...ledger(state).fieldReceiptMap_values]
+  const receipts = ledger(state).fieldReceiptMap_values;
+  for (const [key, amount] of [[11n, 101n], [12n, 303n]]) {
+    assert.equal(receipts.member(key), true);
+    assert.equal(receipts.lookup(key).amount, amount);
+    assert.equal(receipts.lookup(key).active, true);
+  }
+  assert.equal(receipts.member(13n), false);
+  assert.throws(() => receipts.lookup(13n), error => error?.isCompactError === true);
+  const entries = [...receipts]
     .map(([key, value]) => ({
       key: key.toString(),
       value: {amount: value.amount.toString(), active: value.active},

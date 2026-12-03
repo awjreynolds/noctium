@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "issue": 2123,
+  "baseRevision": "01b876a351a4ac68ea9956b4eb61ee39fd8cd8f3",
+  "scope": "Direct C point lookup of selected Field-to-Receipt Map with malformed record rejection",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/compact/GenericRecordMap.compact": "5ed15eaf188d8656d7161828ec24f4ac8ab0c756382f285de2e31c2de4e7f9ce",
+    "tests/compact/swift-generic-record-map.mjs": "31108e6e76bbd9994c8a6ba711a1f850e42a7face01ba4afbcc49a18bccfac9d",
+    "runtime/tests/generic_record_snapshot_lookup_abi.rs": "137f2c5b316292d44979f7dc4b22a73cd5780bca2a5f196bdfb63e049cc1f9c6",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244"
+  },
+  "fixtureSha256": {
+    "sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap/plan.impact.json": "51a7651ac0114df7c895142d96ed520378574dae87b7624fdda7390dc805d78b",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap/populated.state": "d2c28848da77394fbb905d7e291c7a3b0296b27687ea6941ca56990b801f2ed0",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap/malformed.state": "ca1f147070957bfeb97e4ac4cc55c743314e808a99f29da0680fb965b934218f",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap/compact.json": "01e923d5450b2f088243e23e5ac846c68e5d0c3cc2932512ec6b80e507164461"
+  },
+  "compactOutputSha256": "01e923d5450b2f088243e23e5ac846c68e5d0c3cc2932512ec6b80e507164461",
+  "observed": {
+    "name": "nlm_512935148750951597_state_0",
+    "keys": [],
+    "present": {
+      "11": {
+        "amount": "101",
+        "active": true
+      },
+      "12": {
+        "amount": "303",
+        "active": true
+      }
+    },
+    "absent13": {
+      "found": false,
+      "value": null
+    },
+    "strictCompactLookup13Rejected": true,
+    "invalid": {
+      "malformedReceiptMissingActive": "INVALID_ARGUMENT (1)",
+      "staleTrustedDigest": "INVALID_ARGUMENT (1)",
+      "seededTokenCleared": true
+    },
+    "taggedStatePreserved": true,
+    "successHandlesFreed": true
+  },
+  "replaySetup": "Run from checkout root on macOS ARM64 with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and Rustup Cargo shims on PATH. Inherit host cache configuration. Replay uses owned scratch and removes it on exit.",
+  "replayRun": "bash -e -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash -e' bash 'if length == 1 and (.[0] | type == \"object\" and (.replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0))) then .[0].replayCommands[] else error(\"invalid replayCommands\") end' docs/development/generic-record-snapshot-lookup-c-receipt.json",
+  "replayCommands": [
+    "set -euo pipefail",
+    "receipt=docs/development/generic-record-snapshot-lookup-c-receipt.json",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    "case \"$COMPACTC_0361\" in /*) ;; *) echo \"COMPACTC_0361 must be absolute\" >&2; exit 1 ;; esac",
+    "case \"$COMPACT_RUNTIME_0210\" in /*) ;; *) echo \"COMPACT_RUNTIME_0210 must be absolute\" >&2; exit 1 ;; esac",
+    "jq -er '.sourceSha256, .fixtureSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "test \"$(shasum -a 256 \"$COMPACTC_0361\" | cut -d \" \" -f 1)\" = \"$(jq -er '.toolchains.compactCompilerSha256' \"$receipt\")\"",
+    "test \"$(shasum -a 256 \"$COMPACT_RUNTIME_0210/package.json\" | cut -d \" \" -f 1)\" = \"$(jq -er '.toolchains.compactRuntimePackageSha256' \"$receipt\")\"",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er '.toolchains.compactCompiler' \"$receipt\")\"",
+    "jq -e '.version == \"0.21.0\"' \"$COMPACT_RUNTIME_0210/package.json\" > /dev/null",
+    "test \"$(rustc +1.100.0 --version)\" = \"rustc 1.100.0 (0ef1bc386 2026-11-09)\"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2123-generic-record-snapshot-lookup.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/swift-generic-record-map.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "cmp \"$scratch/compact.json\" sdk/swift/Tests/NoctiumTests/Fixtures/GenericRecordMap/compact.json",
+    "test \"$(shasum -a 256 \"$scratch/compact.json\" | cut -d \" \" -f 1)\" = \"$(jq -er '.compactOutputSha256' \"$receipt\")\"",
+    "cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test generic_record_snapshot_lookup_abi -- --exact generic_receipt_point_lookup_validates_selected_record",
+    "rustfmt +1.100.0 --edition 2024 --check runtime/tests/generic_record_snapshot_lookup_abi.rs",
+    "git diff --check"
+  ],
+  "checks": {
+    "pinnedCompact": "direct getter/membership keys 11, 12 and 13 passed; output byte-matched retained oracle",
+    "focusedRust": "1 passed, 0 failed",
+    "rustfmt": "passed"
+  }
+}
