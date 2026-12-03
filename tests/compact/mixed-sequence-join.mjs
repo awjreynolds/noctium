@@ -57,6 +57,52 @@ try {
     console.log(`${selected}: ${call.result.join(', ')}`);
   }
 
+  for (const [choice, selected, second, rejected] of [
+    [true, 'vectorArm', 255n, false],
+    [true, 'vectorArm', 256n, true],
+    [false, 'tupleArm', 256n, false],
+    [false, 'tupleArm', 65535n, false],
+    [false, 'tupleArm', 65536n, true],
+  ]) {
+    const calls = [];
+    const contract = new Contract({
+      vectorArm: ({ privateState }) => {
+        calls.push('vectorArm');
+        return [privateState, [7n, second]];
+      },
+      tupleArm: ({ privateState }) => {
+        calls.push('tupleArm');
+        return [privateState, [7n, second]];
+      },
+    });
+    const { currentContractState } = await contract.initialState(
+      runtime.createConstructorContext(null, wallet));
+    const context = runtime.createCircuitContext({
+      circuitId: 'choose', contractAddress: runtime.dummyContractAddress(),
+      coinPublicKeyOrZswapState: wallet, contractState: currentContractState.data,
+      privateState: null,
+    });
+    let failure;
+    let result;
+    try {
+      result = (await contract.circuits.choose(context, choice)).result;
+    } catch (error) {
+      failure = error;
+    }
+    assert.deepEqual(calls, [selected]);
+    if (rejected) {
+      assert.ok(failure, `${selected} accepted ${second}`);
+      assert.match(failure.message, selected === 'vectorArm'
+        ? /Vector<2, Uint<0\.\.256>>/
+        : /\[Uint<0\.\.256>, Uint<0\.\.65536>\]/);
+      console.log(`${selected} ${second} rejected: ${failure.message}`);
+    } else {
+      assert.equal(failure, undefined);
+      assert.deepEqual(result, [7n, second]);
+      console.log(`${selected} ${second} accepted: ${result.join(', ')}`);
+    }
+  }
+
   const sourceText = readFileSync(source, 'utf8');
   for (const [name, original, replacement] of [
     ['arity', ' : tupleArm();', ' : [7];'],

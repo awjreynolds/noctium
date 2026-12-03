@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "issue": 2028,
+  "baseRevision": "b5a40d759d8bcdfbcc6a531b37baff330b4dff12",
+  "scope": "Selected Vector<2,Uint8> and [Uint8,Uint16] witness arms before tuple widening",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "leanSource": "755126449d31c47b64b3079a06267be027bec11cb7d326648712c0a024dcc4ba",
+    "compactSource": "7cdb0a6707edb09874750eb39e665a16ec7fa66d1489bee8550bc3c94a6d438e",
+    "compactRunner": "57cee781e60c0e26761317ebd00181ee9e5010cbbaf8dba8c1785cc9cdc43573",
+    "compactOutput": "e3262aedf8cfc7efe00d4c29d7f8c42bd349d77d39f8dc2bbb21666c297bf88a",
+    "rustTest": "8bea104c87d767d5f5079e7cf3485632d197fc4825a8b87d5fe33a9361ba27f0",
+    "choosePlan": "121258e75720bc8539a56998e5f0804795089be99446a5402dff2fb5108fc339",
+    "chooseZkir": "17ca3738cb34f8b6328b8cc2b745f0c93d3db62cd8b8637c0da53c7bf7d586b2",
+    "chooseWitnessControl": "2bd8689828bceca5bc218b2ad6927310600ff16fbd27a586456f3480e0b06275"
+  },
+  "observed": {
+    "vector255": "selected vectorArm once, [7,255] accepted as [Uint8,Uint16]",
+    "vector256": "selected vectorArm once, Vector<2, Uint<0..256>> return-type rejection before result",
+    "tuple256": "selected tupleArm once, [7,256] accepted",
+    "tuple65535": "selected tupleArm once, [7,65535] accepted",
+    "tuple65536": "selected tupleArm once, [Uint<0..256>, Uint<0..65536>] return-type rejection before result",
+    "existingControls": "vector [7,199], tuple [241,513], arity rejection, crossed-bounds rejection"
+  },
+  "replaySetup": "Run from the checkout root with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths, Rustup Cargo shim on PATH, and Lake available. Optional cache settings are inherited.",
+  "replayRun": "jq -r '.replay[]' docs/development/mixed-sequence-selected-arm-bounds-receipt.json | bash",
+  "replay": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    "\"$COMPACTC_0361\" --version | grep -F '0.36.1 (7fa3a117c '",
+    "jq -e '.version == \"0.21.0\"' \"$COMPACT_RUNTIME_0210/package.json\" > /dev/null",
+    "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
+    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2028-selected-arm-bounds.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/mixed-sequence-join.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact-output.txt\"",
+    "cmp tests/mixed-sequence-join-selected-arm-evidence.txt \"$scratch/compact-output.txt\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/MixedSequenceJoin.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/MixedSequenceJoin.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "receipt=docs/development/mixed-sequence-selected-arm-bounds-receipt.json",
+    "check_pin() { local digest; digest=$(jq -er --arg key \"$1\" '.sha256[$key]' \"$receipt\"); printf '%s  %s\\n' \"$digest\" \"$2\" | shasum -a 256 -c; }",
+    "check_pin leanSource tests/MixedSequenceJoin.lean",
+    "check_pin compactSource tests/compact/MixedSequenceJoin.compact",
+    "check_pin compactRunner tests/compact/mixed-sequence-join.mjs",
+    "check_pin compactOutput \"$scratch/compact-output.txt\"",
+    "check_pin rustTest runtime/tests/readable_record_construction.rs",
+    "check_pin choosePlan \"$scratch/native/MixedSequenceJoin.choose.impact.json\"",
+    "check_pin chooseZkir \"$scratch/native/MixedSequenceJoin.choose.zkir\"",
+    "check_pin chooseWitnessControl \"$scratch/native/MixedSequenceJoin.choose.witness.control.json\"",
+    "NOCTIUM_MIXED_SEQUENCE_JOIN_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test readable_record_construction mixed_sequence_conditional_preserves_selected_arm_and_tuple_widths -- --ignored --exact"
+  ],
+  "checks": {
+    "leanBuild": "52 jobs passed",
+    "selectedEmission": "1 native entrypoint relation",
+    "compactComparator": "passed",
+    "focusedRust": "1 passed, 0 failed"
+  }
+}
