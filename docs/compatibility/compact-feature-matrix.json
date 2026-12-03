@@ -262,7 +262,7 @@
         "SEM",
         "ZK"
       ],
-      "observedEvidence": ["tests/BoundedUintCell.lean", "tests/compact/BoundedUintCell.compact", "tests/compact/bounded-uint-cell.mjs", "runtime/tests/bounded_uint_cell.rs", "tests/BoundedUintHelper.lean", "runtime/tests/unsigned.rs", "docs/development/native-unsigned-scalars.md", "tests/BoundedScalars.lean", "tests/scalars/constraint-cases.json", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/BoundedUintDeclaredZeroTooNarrow.compact", "tests/compact/BoundedUintMaxAddBitRejected.compact", "tests/compact/bounded-uint-arithmetic.mjs", "tests/NominalUInt.lean", "tests/compact/nominal-uint.mjs", "tests/NominalRecordMaybe.lean", "tests/NominalUIntNestedRecords.lean", "runtime/tests/nominal_record_maybe.rs", "tests/AsymmetricUintSubtraction.lean", "tests/compact/AsymmetricUintSubtraction.compact", "tests/compact/asymmetric-uint-subtraction.mjs", "runtime/tests/asymmetric_uint_subtraction.rs", "tests/ZeroOnlyUintMultiply.lean", "tests/ZeroOnlyUintMultiplyInvalid.lean", "tests/compact/ZeroOnlyUintMultiply.compact", "tests/compact/ZeroOnlyUintMultiplyInvalid.compact", "tests/compact/zero-only-uint-multiply.mjs", "runtime/tests/zero_only_uint_multiply.rs", "tests/zero-only-uint-multiply-evidence.json", "docs/development/zero-only-uint-operand-admission-receipt.json"],
+      "observedEvidence": ["tests/BoundedUintCell.lean", "tests/compact/BoundedUintCell.compact", "tests/compact/bounded-uint-cell.mjs", "runtime/tests/bounded_uint_cell.rs", "tests/BoundedUintHelper.lean", "runtime/tests/unsigned.rs", "docs/development/native-unsigned-scalars.md", "tests/BoundedScalars.lean", "tests/scalars/constraint-cases.json", "tests/compact/BoundedUintArithmetic.compact", "tests/compact/BoundedUintDeclaredZeroTooNarrow.compact", "tests/compact/BoundedUintMaxAddBitRejected.compact", "tests/compact/bounded-uint-arithmetic.mjs", "tests/NominalUInt.lean", "tests/compact/nominal-uint.mjs", "tests/NominalRecordMaybe.lean", "tests/NominalUIntNestedRecords.lean", "runtime/tests/nominal_record_maybe.rs", "tests/AsymmetricUintSubtraction.lean", "tests/compact/AsymmetricUintSubtraction.compact", "tests/compact/asymmetric-uint-subtraction.mjs", "runtime/tests/asymmetric_uint_subtraction.rs", "tests/ZeroOnlyUintMultiply.lean", "tests/ZeroOnlyUintMultiplyInvalid.lean", "tests/compact/ZeroOnlyUintMultiply.compact", "tests/compact/ZeroOnlyUintMultiplyInvalid.compact", "tests/compact/zero-only-uint-multiply.mjs", "runtime/tests/zero_only_uint_multiply.rs", "tests/zero-only-uint-multiply-evidence.json", "docs/development/zero-only-uint-operand-admission-receipt.json", "tests/BalancedUintProduct.lean", "tests/BalancedUintProductInvalid.lean", "tests/compact/BalancedUintProduct.compact", "tests/compact/BalancedUintProductInvalid.compact", "tests/compact/balanced-uint-product.mjs", "runtime/tests/balanced_uint_product.rs", "docs/development/balanced-uint-product-receipt.json"],
       "equivalence": "unverified",
       "sourceDerivedRules": {
         "evidenceStatus": "partially-executed",
@@ -358,6 +358,21 @@
             "ZK": ["runtime/tests/zero_only_uint_multiply.rs", "tests/zero-only-uint-multiply-evidence.json", "docs/development/zero-only-uint-operand-admission-receipt.json"]
           },
           "result": "Pinned Compact and selected Noctium return typed zero at compare(max,0) and widen(max,0). Compact rejects compare(2^248,0) at argument 1 and widen(0,4) at argument 2 with exact type errors; native preparation rejects value and factor before relation execution. The nonzero widened product, source bound rejection, and changed private input relation check still pass."
+        },
+        {
+          "id": "UINT-BALANCED-MAX-PRODUCT",
+          "context": "circuit-return",
+          "scope": "Two UInt124 operands multiplied into UInt248 at the maximum product boundary in Ledger 9.1.0.1 / ZKIR 3.2.1",
+          "input": "m=2^124-1; compare m*m and m*(m-1), then pass 2^124 to either operand and widen only the left declaration to UInt125",
+          "expected": "Exact typed UInt248 results. Out-of-range operands reject at Compact argument 1 or 2 and native named input admission. Both compilers reject the widened source without artifacts.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/BalancedUintProduct.lean", "tests/BalancedUintProductInvalid.lean", "tests/compact/BalancedUintProduct.compact", "tests/compact/BalancedUintProductInvalid.compact", "tests/compact/balanced-uint-product.mjs", "docs/development/balanced-uint-product-receipt.json"],
+            "ZK": ["runtime/tests/balanced_uint_product.rs", "docs/development/balanced-uint-product-receipt.json"]
+          },
+          "result": "Pinned Compact and the fresh selected native relation return the exact UInt248 products. Both admission paths reject 2^124 in either operand. Changing the left declaration to 125 bits rejects before artifacts, and changing a bound private transcript operand fails the native relation check."
         },
         {
           "id": "UINT-MAX-ADD-ZERO",

@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "issue": 2113,
+  "baseRevision": "b17eb5f99570e914ac0eb497c863203f2b7f921c",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "lean": "4.35.0",
+    "rust": "1.100.0 (0ef1bc386 2026-11-09)",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1",
+    "host": "Darwin arm64"
+  },
+  "sourceSha256": {
+    "tests/BalancedUintProduct.lean": "ff17edac6bae3403f7ad1291271067d8db4a1fdf396166fab78d9c862fd03187",
+    "tests/BalancedUintProductInvalid.lean": "a4b79aeecf5e2b172105f599a3338ddf6226c395618025afb44ae00881cfaec3",
+    "tests/compact/BalancedUintProduct.compact": "d0d56ba7bee12b13f552e78a7e1b7996f7ad710ca8ba6b0bfcfdf1de26d680aa",
+    "tests/compact/BalancedUintProductInvalid.compact": "067990d4281fed765d88488bac955959a3ea7ce5044dd330346e925f7495c3f0",
+    "tests/compact/balanced-uint-product.mjs": "5a16810b6cfcce8f11e9c5e13c8ef13a7bebe5232360b566f7b93a4b8ef02b12",
+    "runtime/tests/balanced_uint_product.rs": "aabc268ea20ebdce64858ffc00e4aaf3fc9f16b23bde75aacd2d71751f0d1953",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "artifactSha256": {
+    "compact.json": "26a6ffa78f3c639aaf4c6f3330f39a4db17c3d3357d48dedd341d5628aa0a88a",
+    "BalancedUintProduct.multiply.impact.json": "ba5cd6c96d09a7de6d9a5122fdd6d2d76b04a3368d497f32a4ecb1116b901960",
+    "BalancedUintProduct.multiply.zkir": "c3d5988e0382e88032ac91148ae219dd2fc9f1583d8371be72789cc9754fd80c",
+    "noctium.json": "d426ac7b1dcc82c4b8fcc4617ecd4a1eb1eeb638586cd9cc16e426f1600b4696"
+  },
+  "operands": {
+    "maximum": "21267647932558653966460912964485513215",
+    "outside": "21267647932558653966460912964485513216"
+  },
+  "accepted": [
+    {
+      "left": "21267647932558653966460912964485513215",
+      "right": "21267647932558653966460912964485513215",
+      "typedResult": "UInt248",
+      "result": "452312848583266388373324160190187140009300581735041145346209361601939636225"
+    },
+    {
+      "left": "21267647932558653966460912964485513215",
+      "right": "21267647932558653966460912964485513214",
+      "typedResult": "UInt248",
+      "result": "452312848583266388373324160190187139988032933802482491379748448637454123010"
+    }
+  ],
+  "rejections": {
+    "compactLeft": "multiply argument 1 at BalancedUintProduct.compact line 4 char 1; expected value of type Uint<0..21267647932558653966460912964485513216> but received 21267647932558653966460912964485513216n",
+    "compactRight": "multiply argument 2 at BalancedUintProduct.compact line 4 char 1; expected value of type Uint<0..21267647932558653966460912964485513216> but received 21267647932558653966460912964485513216n",
+    "nativeLeft": "invalid input 'left': unsigned value outside declared type",
+    "nativeRight": "invalid input 'right': unsigned value outside declared type",
+    "compactInvalidSource": "resulting value might exceed largest representable Uint value",
+    "leanInvalidSource": "unsigned type exceeds target maximum"
+  },
+  "outcomes": {
+    "compact": "two exact typed products and both argument admission errors passed; widened left source rejected without output",
+    "lean": "positive source compiled, one selected native relation emitted, widened left source rejected without output",
+    "native": "both exact typed products passed prepare/check, both named out-of-range operands rejected, altered private transcript rejected",
+    "focusedRustTests": "1 passed",
+    "capabilityRegister": "validated"
+  },
+  "replaySetup": "Run from the checkout root on macOS ARM64. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths. Put the Rustup Cargo shims on PATH and set CARGO_HOME and RUSTUP_HOME to the pinned local Rust toolchain. Set LAKE_CACHE_DIR to the main checkout artifact cache with LAKE_ARTIFACT_CACHE=true and LAKE_RESTORE_ARTIFACTS=true. The replay uses the shared Cargo target and removes owned scratch.",
+  "replayRun": "jq -er '.replayCommands[]' docs/development/balanced-uint-product-receipt.json | bash -o pipefail",
+  "replayCommands": [
+    "set -euo pipefail",
+    "receipt=docs/development/balanced-uint-product-receipt.json",
+    ": \"${COMPACTC_0361:?set absolute pinned Compact compiler path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime package path}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "printf '%s  %s\\n' \"$(jq -er .toolchain.compactCompilerSha256 \"$receipt\")\" \"$COMPACTC_0361\" | shasum -a 256 -c",
+    "printf '%s  %s\\n' \"$(jq -er .toolchain.compactRuntimePackageSha256 \"$receipt\")\" \"$COMPACT_RUNTIME_0210/package.json\" | shasum -a 256 -c",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er .toolchain.compactCompiler \"$receipt\")\"",
+    "jq -e --arg version \"$(jq -er .toolchain.compactRuntime \"$receipt\")\" '.name == \"@midnight-ntwrk/compact-runtime\" and .version == $version' \"$COMPACT_RUNTIME_0210/package.json\" >/dev/null",
+    "lake env lean --version | grep -F \"Lean (version $(jq -er .toolchain.lean \"$receipt\"),\" >/dev/null",
+    "test \"$(rustc +1.100.0 --version)\" = \"rustc $(jq -er .toolchain.rust \"$receipt\")\"",
+    "test \"$(uname -s)\" = Darwin && test \"$(uname -m)\" = arm64",
+    "jq -e 'any(.features[]; .id == \"C-LANG-UINT\" and (.observedEvidence | index(\"docs/development/balanced-uint-product-receipt.json\") != null) and any(.conformanceCases[]; .id == \"UINT-BALANCED-MAX-PRODUCT\"))' docs/compatibility/compact-feature-matrix.json >/dev/null",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2113-balanced-uint-product.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/balanced-uint-product.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "jq -e '.accepted[0].result == \"452312848583266388373324160190187140009300581735041145346209361601939636225\" and .accepted[1].result == \"452312848583266388373324160190187139988032933802482491379748448637454123010\" and .invalidSource.status == 255 and .invalidSource.artifactAbsent' \"$scratch/compact.json\" >/dev/null",
+    "lake build noctium Noctium:shared",
+    "lake env lean tests/BalancedUintProduct.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/BalancedUintProduct.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "if lake env lean --run NoctiumMain.lean compile tests/BalancedUintProductInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/invalid\" > \"$scratch/invalid.log\" 2>&1; then echo 'invalid Lean source compiled' >&2; exit 1; else test \"$?\" -eq 1; fi",
+    "grep -F 'unsigned type exceeds target maximum' \"$scratch/invalid.log\" >/dev/null",
+    "test ! -e \"$scratch/invalid\"",
+    "test \"$(find \"$scratch/native\" -maxdepth 1 -name '*.zkir' | wc -l | tr -d ' ')\" = 1",
+    "jq -e '.target == \"midnight-ledger-9-zkir-3.2.1\" and (.circuit.inputs | map(.type) == [\"UIntRange<21267647932558653966460912964485513216>\", \"UIntRange<21267647932558653966460912964485513216>\"]) and .returns[0].type == \"UIntRange<452312848583266388373324160190187140051835877600158453279131187530910662656>\" and .circuit.outputs[0].expression.value.tag == \"umul\"' \"$scratch/native/BalancedUintProduct.multiply.impact.json\" >/dev/null",
+    "cp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
+    "jq -er --arg directory \"$scratch/native\" '.artifactSha256 | to_entries[] | \"\\(.value)  \\($directory)/\\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "main_checkout=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
+    "export CARGO_TARGET_DIR=\"$main_checkout/runtime/target\"",
+    "NOCTIUM_BALANCED_UINT_PRODUCT_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test balanced_uint_product -- --ignored --exact balanced_uint_product_binds_exact_maximum_results_and_input_admission",
+    "rustfmt +1.100.0 --check runtime/tests/balanced_uint_product.rs",
+    "python3 -B scripts/check-compact-capability-register.py",
+    "python3 -B scripts/check-branding.py",
+    "git diff --check"
+  ]
+}
