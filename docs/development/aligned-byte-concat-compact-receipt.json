@@ -21,7 +21,7 @@
     "tests/AlignedByteConcat.lean": "06c546c38c882eb7629e920f4ebb95d358ecd69c754e2cd0624f9f1adbcd022f",
     "tests/compact/AlignedByteConcat.compact": "3b446fb6a4fe368eef1fea4e5cf645e0cfa3268f8eab1c13b7270975f6a0efa2",
     "tests/compact/aligned-byte-concat.mjs": "3f39abaaa6e93eb879ea39ce9923c7e7c06c38e57ee182f3fad9690607afd79e",
-    "runtime/tests/aligned_byte_concat.rs": "935da86cd4876479d65e2c194db835fdec5896df53cf323adfc128d0a44cca8b"
+    "runtime/tests/aligned_byte_concat.rs": "d68bfc2079b230e2003fdb32bea50b0f816076074eb461f2822687bc6e7da874"
   },
   "freshOutputSha256": {
     "compactOracle": "b16f9a229f5864cf13707263714a9f307486cad7c31c4939f89a9798872b6b29",
