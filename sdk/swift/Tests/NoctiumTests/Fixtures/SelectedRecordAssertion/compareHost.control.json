@@ -1,0 +1,390 @@
+{"witnesses":
+ [{"resultType": "Native",
+   "privateKey": null,
+   "parameters": [],
+   "operation": "noctium.witness.SelectedRecordAssertion.markLeft.v1",
+   "name": "SelectedRecordAssertion.markLeft",
+   "capability": "SelectedRecordAssertion.markLeft"},
+  {"resultType": "Native",
+   "privateKey": null,
+   "parameters": [],
+   "operation": "noctium.witness.SelectedRecordAssertion.markRight.v1",
+   "name": "SelectedRecordAssertion.markRight",
+   "capability": "SelectedRecordAssertion.markRight"}],
+ "types":
+ [{"schema":
+   {"typeFingerprint":
+    "NoctiumCompositeTypeV1;r29:SelectedRecordAssertion.OuterNoctiumCompositeLayoutV1;2;R29:SelectedRecordAssertion.Inner2;f6:amountsNf8:fromLeftsBR29:SelectedRecordAssertion.Outer2;f6:nestedr29:SelectedRecordAssertion.Innerf6:markersU255;0;",
+    "schemaVersion": 1,
+    "layout":
+    {"kind": "struct",
+     "id": "SelectedRecordAssertion.Outer",
+     "fields":
+     [{"name": "nested",
+       "layout":
+       {"kind": "struct",
+        "id": "SelectedRecordAssertion.Inner",
+        "fields":
+        [{"name": "amount",
+          "layout": {"leaf": {"kind": "native"}, "kind": "scalar"}},
+         {"name": "fromLeft",
+          "layout": {"leaf": {"kind": "bool"}, "kind": "scalar"}}]}},
+      {"name": "marker",
+       "layout":
+       {"leaf": {"maximum": "255", "kind": "uint"}, "kind": "scalar"}}]},
+    "counts": {"leaves": 3, "layoutNodes": 5, "expandedNodes": 5}},
+   "id": "t0"},
+  {"schema":
+   {"typeFingerprint":
+    "NoctiumCompositeTypeV1;r29:SelectedRecordAssertion.InnerNoctiumCompositeLayoutV1;1;R29:SelectedRecordAssertion.Inner2;f6:amountsNf8:fromLeftsB0;",
+    "schemaVersion": 1,
+    "layout":
+    {"kind": "struct",
+     "id": "SelectedRecordAssertion.Inner",
+     "fields":
+     [{"name": "amount",
+       "layout": {"leaf": {"kind": "native"}, "kind": "scalar"}},
+      {"name": "fromLeft",
+       "layout": {"leaf": {"kind": "bool"}, "kind": "scalar"}}]},
+    "counts": {"leaves": 2, "layoutNodes": 3, "expandedNodes": 3}},
+   "id": "t1"}],
+ "schemaVersion": 2,
+ "name": "noctium.witness-circuit.SelectedRecordAssertion.compare.v1",
+ "mode": "host",
+ "limits": {"maxSteps": 131072},
+ "kind": "host-control",
+ "inputs":
+ [{"visibility": "public", "type": "Bool", "name": "choice"},
+  {"visibility": "public", "type": "Bool", "name": "firstAllowed"},
+  {"visibility": "public", "type": "Bool", "name": "secondAllowed"}],
+ "functions":
+ [{"resultType": "Aggregate:t0",
+   "parameters": [{"type": "Bool", "name": "firstAllowed"}],
+   "name": "_noctium_iteration_0_5",
+   "id": "s0d5",
+   "body":
+   [{"tag": "assert",
+     "span":
+     {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+     "message": "left record denied",
+     "condition":
+     {"tag": "reference",
+      "span":
+      {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 20},
+      "name": "firstAllowed"}},
+    {"value":
+     {"tag": "unit",
+      "span":
+      {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 5}},
+     "type": "Unit",
+     "tag": "bind",
+     "span":
+     {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+     "name": "__noctium_let_0_checked"},
+    {"value":
+     {"tag": "witnessCall",
+      "span":
+      {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+      "site": "SelectedRecordAssertion.compare.call.s3.0",
+      "name": "SelectedRecordAssertion.markLeft",
+      "arguments": []},
+     "type": "Native",
+     "tag": "bind",
+     "span":
+     {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+     "name": "__noctium_let_1_amount"},
+    {"value":
+     {"tag": "reference",
+      "span":
+      {"line": 45, "file": "tests/SelectedRecordAssertion.lean", "column": 17},
+      "name": "__noctium_let_1_amount"},
+     "type": "Native",
+     "tag": "bind",
+     "span":
+     {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+     "name": "__noctium_iteration_value_s3_2"},
+    {"value":
+     {"value": true,
+      "tag": "bool",
+      "span":
+      {"line": 45, "file": "tests/SelectedRecordAssertion.lean", "column": 17}},
+     "type": "Bool",
+     "tag": "bind",
+     "span":
+     {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+     "name": "__noctium_iteration_value_s3_3"},
+    {"value":
+     {"type": "Aggregate:t1",
+      "tag": "composite",
+      "span":
+      {"line": 44, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+      "leaves":
+      [{"tag": "reference",
+        "span":
+        {"line": 44, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+        "name": "__noctium_iteration_value_s3_2"},
+       {"tag": "reference",
+        "span":
+        {"line": 44, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+        "name": "__noctium_iteration_value_s3_3"}]},
+     "type": "Aggregate:t1",
+     "tag": "bind",
+     "span":
+     {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+     "name": "__noctium_iteration_value_s3_4"},
+    {"value":
+     {"value":
+      {"value": "1",
+       "tag": "uint",
+       "span":
+       {"line": 44, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+       "maximum": "1"},
+      "type": "UIntRange<256>",
+      "tag": "cast",
+      "span":
+      {"line": 44, "file": "tests/SelectedRecordAssertion.lean", "column": 5}},
+     "type": "UIntRange<256>",
+     "tag": "bind",
+     "span":
+     {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+     "name": "__noctium_iteration_value_s3_5"},
+    {"value":
+     {"type": "Aggregate:t0",
+      "tag": "composite",
+      "span":
+      {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+      "leaves":
+      [{"value":
+        {"tag": "reference",
+         "span":
+         {"line": 42,
+          "file": "tests/SelectedRecordAssertion.lean",
+          "column": 5},
+         "name": "__noctium_iteration_value_s3_4"},
+        "type": "Native",
+        "tag": "project",
+        "span":
+        {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+        "projection": {"name": "amount", "kind": "field"}},
+       {"value":
+        {"tag": "reference",
+         "span":
+         {"line": 42,
+          "file": "tests/SelectedRecordAssertion.lean",
+          "column": 5},
+         "name": "__noctium_iteration_value_s3_4"},
+        "type": "Bool",
+        "tag": "project",
+        "span":
+        {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+        "projection": {"name": "fromLeft", "kind": "field"}},
+       {"tag": "reference",
+        "span":
+        {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+        "name": "__noctium_iteration_value_s3_5"}]},
+     "tag": "return",
+     "span":
+     {"line": 42, "file": "tests/SelectedRecordAssertion.lean", "column": 5}}]},
+  {"resultType": "Aggregate:t0",
+   "parameters": [{"type": "Bool", "name": "secondAllowed"}],
+   "name": "_noctium_iteration_0_6",
+   "id": "s0d6",
+   "body":
+   [{"tag": "assert",
+     "span":
+     {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+     "message": "right record denied",
+     "condition":
+     {"tag": "reference",
+      "span":
+      {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 20},
+      "name": "secondAllowed"}},
+    {"value":
+     {"tag": "unit",
+      "span":
+      {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 5}},
+     "type": "Unit",
+     "tag": "bind",
+     "span":
+     {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+     "name": "__noctium_let_6_checked"},
+    {"value":
+     {"tag": "witnessCall",
+      "span":
+      {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+      "site": "SelectedRecordAssertion.compare.call.s3.1",
+      "name": "SelectedRecordAssertion.markRight",
+      "arguments": []},
+     "type": "Native",
+     "tag": "bind",
+     "span":
+     {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+     "name": "__noctium_let_7_amount"},
+    {"value":
+     {"tag": "reference",
+      "span":
+      {"line": 52, "file": "tests/SelectedRecordAssertion.lean", "column": 17},
+      "name": "__noctium_let_7_amount"},
+     "type": "Native",
+     "tag": "bind",
+     "span":
+     {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+     "name": "__noctium_iteration_value_s3_8"},
+    {"value":
+     {"value": false,
+      "tag": "bool",
+      "span":
+      {"line": 52, "file": "tests/SelectedRecordAssertion.lean", "column": 17}},
+     "type": "Bool",
+     "tag": "bind",
+     "span":
+     {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+     "name": "__noctium_iteration_value_s3_9"},
+    {"value":
+     {"type": "Aggregate:t1",
+      "tag": "composite",
+      "span":
+      {"line": 51, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+      "leaves":
+      [{"tag": "reference",
+        "span":
+        {"line": 51, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+        "name": "__noctium_iteration_value_s3_8"},
+       {"tag": "reference",
+        "span":
+        {"line": 51, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+        "name": "__noctium_iteration_value_s3_9"}]},
+     "type": "Aggregate:t1",
+     "tag": "bind",
+     "span":
+     {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+     "name": "__noctium_iteration_value_s3_10"},
+    {"value":
+     {"value":
+      {"value": "2",
+       "tag": "uint",
+       "span":
+       {"line": 51, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+       "maximum": "2"},
+      "type": "UIntRange<256>",
+      "tag": "cast",
+      "span":
+      {"line": 51, "file": "tests/SelectedRecordAssertion.lean", "column": 5}},
+     "type": "UIntRange<256>",
+     "tag": "bind",
+     "span":
+     {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+     "name": "__noctium_iteration_value_s3_11"},
+    {"value":
+     {"type": "Aggregate:t0",
+      "tag": "composite",
+      "span":
+      {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+      "leaves":
+      [{"value":
+        {"tag": "reference",
+         "span":
+         {"line": 49,
+          "file": "tests/SelectedRecordAssertion.lean",
+          "column": 5},
+         "name": "__noctium_iteration_value_s3_10"},
+        "type": "Native",
+        "tag": "project",
+        "span":
+        {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+        "projection": {"name": "amount", "kind": "field"}},
+       {"value":
+        {"tag": "reference",
+         "span":
+         {"line": 49,
+          "file": "tests/SelectedRecordAssertion.lean",
+          "column": 5},
+         "name": "__noctium_iteration_value_s3_10"},
+        "type": "Bool",
+        "tag": "project",
+        "span":
+        {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+        "projection": {"name": "fromLeft", "kind": "field"}},
+       {"tag": "reference",
+        "span":
+        {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 5},
+        "name": "__noctium_iteration_value_s3_11"}]},
+     "tag": "return",
+     "span":
+     {"line": 49, "file": "tests/SelectedRecordAssertion.lean", "column": 5}}]},
+  {"resultType": "Native",
+   "parameters":
+   [{"type": "Bool", "name": "choice"},
+    {"type": "Bool", "name": "firstAllowed"},
+    {"type": "Bool", "name": "secondAllowed"}],
+   "name": "SelectedRecordAssertion.compare",
+   "id": "s0d0",
+   "body":
+   [{"value":
+     {"yes":
+      {"tag": "call",
+       "span":
+       {"line": 41, "file": "tests/SelectedRecordAssertion.lean", "column": 3},
+       "function": "s0d5",
+       "arguments":
+       [{"tag": "reference",
+         "span":
+         {"line": 41,
+          "file": "tests/SelectedRecordAssertion.lean",
+          "column": 3},
+         "name": "firstAllowed"}]},
+      "tag": "if",
+      "span":
+      {"line": 41, "file": "tests/SelectedRecordAssertion.lean", "column": 3},
+      "no":
+      {"tag": "call",
+       "span":
+       {"line": 41, "file": "tests/SelectedRecordAssertion.lean", "column": 3},
+       "function": "s0d6",
+       "arguments":
+       [{"tag": "reference",
+         "span":
+         {"line": 41,
+          "file": "tests/SelectedRecordAssertion.lean",
+          "column": 3},
+         "name": "secondAllowed"}]},
+      "condition":
+      {"tag": "reference",
+       "span":
+       {"line": 41, "file": "tests/SelectedRecordAssertion.lean", "column": 3},
+       "name": "choice"}},
+     "type": "Aggregate:t0",
+     "tag": "bind",
+     "span":
+     {"line": 37, "file": "tests/SelectedRecordAssertion.lean", "column": 1},
+     "name": "selected"},
+    {"value":
+     {"value":
+      {"value":
+       {"value":
+        {"tag": "reference",
+         "span":
+         {"line": 55,
+          "file": "tests/SelectedRecordAssertion.lean",
+          "column": 3},
+         "name": "selected"},
+        "type": "Aggregate:t1",
+        "tag": "project",
+        "span":
+        {"line": 55, "file": "tests/SelectedRecordAssertion.lean", "column": 3},
+        "projection": {"name": "nested", "kind": "field"}},
+       "type": "Native",
+       "tag": "project",
+       "span":
+       {"line": 55, "file": "tests/SelectedRecordAssertion.lean", "column": 3},
+       "projection": {"name": "amount", "kind": "field"}},
+      "tag": "disclose",
+      "span":
+      {"line": 55, "file": "tests/SelectedRecordAssertion.lean", "column": 3}},
+     "tag": "return",
+     "span":
+     {"line": 37,
+      "file": "tests/SelectedRecordAssertion.lean",
+      "column": 1}}]}],
+ "entry": "s0d0",
+ "binding": null}

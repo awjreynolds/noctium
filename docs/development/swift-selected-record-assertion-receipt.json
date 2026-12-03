@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "issue": 1986,
+  "baseRevision": "124c5f3a0cde7b78ccd00927985ba01124bb1b30",
+  "scope": "One host-only SelectedRecordAssertion witness plan through public WitnessSession on packaged macOS ARM64 Swift. No proof, funded run, device execution or transaction emission.",
+  "toolchains": {
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "swift": "6.4.2",
+    "xcode": "27.2 (27B52)",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "target": "aarch64-apple-darwin",
+    "profile": "midnight-ledger-9-zkir-3.2.1"
+  },
+  "sha256": {
+    "leanSource": "273e88f84af3e41d320680cf9b9ea30c6999b10a8bcc9664235c3d30e1e8f0a8",
+    "hostControl": "203939d3f4fc4a7397dd69449bf5f1aeaa75d5f4b2910d69debbd5cb0ff70380",
+    "compactSource": "7d244f05fac4cd57ec5dfa1ad11b9fbf6b27618543f70a421c252e5a53db5798",
+    "compactComparator": "266795ac7c5fbb6c1463fa8699b98cb0b2162b076aeee19a8d42d4ac46065057",
+    "swiftTest": "b8b0b71ec13bf7558ff279fdb346cb164030ea3a12c2efa0c7def414bf0dd478",
+    "packagedStaticLibrary": "5b8d1f98487651d9e9eccbf34308fe964dcf325d30c4d4d94c7df303d1aebbda"
+  },
+  "emissionBoundary": "The readable witness stores both assertion messages in its observation metadata. The noctium_control declaration now passes the matching observation diagnostics to typed host-control emission. The emitted host fixture contains both messages and no native binding or relation role.",
+  "cases": [
+    {
+      "inputs": {"choice": true, "firstAllowed": true, "secondAllowed": false},
+      "requests": ["SelectedRecordAssertion.markLeft"],
+      "result": "7"
+    },
+    {
+      "inputs": {"choice": false, "firstAllowed": false, "secondAllowed": true},
+      "requests": ["SelectedRecordAssertion.markRight"],
+      "result": "9"
+    },
+    {
+      "inputs": {"choice": true, "firstAllowed": false, "secondAllowed": true},
+      "status": "failed",
+      "message": "left record denied",
+      "requests": [],
+      "result": null
+    },
+    {
+      "inputs": {"choice": false, "firstAllowed": true, "secondAllowed": false},
+      "status": "failed",
+      "message": "right record denied",
+      "requests": [],
+      "result": null
+    }
+  ],
+  "commands": {
+    "leanBuild": "lake build Noctium.Frontend Noctium.Cli Noctium.Compiler",
+    "leanSource": "lake env lean tests/SelectedRecordAssertion.lean",
+    "leanNeighbor": "lake env lean tests/ReadableIteration.lean",
+    "hostControl": "lake env lean --run NoctiumMain.lean compile tests/SelectedRecordAssertion.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit control --output build/experiments/1986-selected-record-assertion/host-final",
+    "fixtureIdentity": "cmp sdk/swift/Tests/NoctiumTests/Fixtures/SelectedRecordAssertion/compareHost.control.json build/experiments/1986-selected-record-assertion/host-final/SelectedRecordAssertion.compareHost.control.json",
+    "compact": "node tests/compact/selected-record-assertion.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "package": "bash sdk/swift/package.sh build/experiments/1986-selected-record-assertion/package3 aarch64-apple-darwin",
+    "swift": "swift test --disable-sandbox --package-path build/experiments/1986-selected-record-assertion/package3 --filter SelectedRecordAssertionTests"
+  },
+  "environment": {
+    "COMPACTC_0361": "absolute path to pinned Compact compiler",
+    "COMPACT_RUNTIME_0210": "absolute path to Compact Runtime 0.21.0 package",
+    "LAKE_CACHE_DIR": "shared main checkout .lake/artifact-cache",
+    "CARGO_HOME": "shared pinned Cargo dependency cache",
+    "RUSTUP_HOME": "shared pinned Rust toolchain directory",
+    "CARGO_TARGET_DIR": "shared main checkout runtime/target",
+    "swiftModuleCache": "The managed host set CLANG_MODULE_CACHE_PATH, SWIFTPM_MODULECACHE_OVERRIDE, and XDG_CACHE_HOME inside build/experiments/1986-selected-record-assertion."
+  },
+  "results": {
+    "leanBuild": "52 jobs passed",
+    "leanSource": "passed",
+    "leanNeighbor": "passed",
+    "hostControl": "one host-only plan, zero circuit and native entrypoint relations",
+    "fixtureIdentity": "byte-identical",
+    "compact": "two selected callbacks and results matched, both selected assertions rejected before effects",
+    "package": "macOS ARM64 XCFramework built with Rust 1.100.0",
+    "swift": "one XCTest passed, zero failures"
+  }
+}
