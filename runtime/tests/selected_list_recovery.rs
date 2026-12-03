@@ -3,8 +3,9 @@
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{Db, Execution, Plan, check, create_state, prepare, zkir::IrSource};
-use onchain_runtime::state::{ChargedState, StateValue};
+use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value as Json, json};
+use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
@@ -71,6 +72,14 @@ fn bytes128(value: &[u8]) -> AlignedValue {
         Alignment::singleton(AlignmentAtom::Bytes { length: 128 }),
     )
     .unwrap()
+}
+
+fn tagged(state: &ChargedState<Db>) -> Vec<u8> {
+    let mut contract = ContractState::<Db>::default();
+    contract.data = state.clone();
+    let mut bytes = Vec::new();
+    tagged_serialize(&contract, &mut bytes).unwrap();
+    bytes
 }
 
 fn assert_list(state: &ChargedState<Db>, plan: &Plan, owner: u8, expected: &[Vec<u8>]) {
@@ -246,5 +255,145 @@ fn selected_empty_list_recovers_in_one_call_and_rejects_changed_bound_reads() {
             ContractAddress::default()
         )
         .is_err()
+    );
+}
+
+#[test]
+#[ignore = "requires fresh selected-profile artifacts and pinned Compact oracle"]
+fn list_push_requires_reset_after_an_empty_pop_returns_null() {
+    let directory = artifacts();
+    let oracle_path = std::env::var_os("NOCTIUM_SELECTED_LIST_RECOVERY_COMPACT")
+        .expect("set pinned Compact oracle output");
+    let oracle: Json = serde_json::from_slice(&fs::read(oracle_path).unwrap()).unwrap();
+    assert_eq!(oracle["fixture"], "SelectedListRecovery");
+    assert!(
+        oracle["compact"]
+            .as_str()
+            .unwrap()
+            .starts_with("0.36.1 (7fa3a117c")
+    );
+    assert_eq!(oracle["runtime"], "0.21.0");
+    assert_eq!(
+        oracle["separatePop"],
+        json!({
+            "selectedNullReadRejected":true,
+            "ordinaryPushRejected":true,
+            "predecessorPreserved":true,
+            "selectedLength":1,
+            "selectedHead":hex::encode([53u8;128]),
+            "siblingLength":1,
+            "siblingHead":hex::encode([25u8;128]),
+        })
+    );
+
+    let (seed, seed_circuit) = fixture(&directory, "seed");
+    let (pop, pop_circuit) = fixture(&directory, "popOnly");
+    let (push, _) = fixture(&directory, "push");
+    let (reset_and_push, reset_and_push_circuit) = fixture(&directory, "resetAndPush");
+    let (inspect, inspect_circuit) = fixture(&directory, "inspect");
+    let old_value = vec![25u8; 128];
+    let new_value = vec![53u8; 128];
+    let initial = create_state(&seed, &BTreeMap::from([("lists".into(), json!([]))])).unwrap();
+    let seeded = run(&seed, &seed_circuit, 1, 2, &old_value, &initial)
+        .after
+        .state;
+    assert_list(&seeded, &seed, 1, &[]);
+    assert_list(&seeded, &seed, 2, std::slice::from_ref(&old_value));
+
+    let predecessor = run(&pop, &pop_circuit, 1, 2, &old_value, &seeded)
+        .after
+        .state;
+    let StateValue::Array(root) = predecessor.get_ref() else {
+        panic!("expected root array")
+    };
+    let slot = pop
+        .state
+        .iter()
+        .position(|decl| decl.name == "lists")
+        .unwrap();
+    let StateValue::Map(lists) = root.get(slot).unwrap() else {
+        panic!("expected List map")
+    };
+    assert!(matches!(
+        &*lists.get(&AlignedValue::from([1u8; 32])).unwrap(),
+        StateValue::Null
+    ));
+    assert_list(&predecessor, &pop, 2, std::slice::from_ref(&old_value));
+    let predecessor_bytes = tagged(&predecessor);
+    for (plan, value) in [(&inspect, &new_value), (&push, &new_value)] {
+        assert!(
+            prepare(
+                plan,
+                &inputs(plan, 1, 2, value),
+                &predecessor,
+                &ledger::structure::INITIAL_PARAMETERS,
+                ContractAddress::default(),
+            )
+            .is_err()
+        );
+        assert_eq!(tagged(&predecessor), predecessor_bytes);
+    }
+
+    let restored = run(
+        &reset_and_push,
+        &reset_and_push_circuit,
+        1,
+        2,
+        &new_value,
+        &predecessor,
+    );
+    assert_eq!(
+        restored.returns_json(),
+        BTreeMap::from([
+            ("selectedLength".into(), json!("1")),
+            ("selectedHasHead".into(), json!(true)),
+            (
+                "selectedHead".into(),
+                json!({"kind":"bytes","values":new_value})
+            ),
+            ("siblingLength".into(), json!("1")),
+            ("siblingHasHead".into(), json!(true)),
+            (
+                "siblingHead".into(),
+                json!({"kind":"bytes","values":old_value})
+            ),
+        ])
+    );
+    assert_list(
+        &restored.after.state,
+        &reset_and_push,
+        1,
+        std::slice::from_ref(&new_value),
+    );
+    assert_list(
+        &restored.after.state,
+        &reset_and_push,
+        2,
+        std::slice::from_ref(&old_value),
+    );
+    assert_eq!(tagged(&predecessor), predecessor_bytes);
+    assert_eq!(
+        run(
+            &inspect,
+            &inspect_circuit,
+            1,
+            2,
+            &new_value,
+            &restored.after.state
+        )
+        .returns_json()["listLength"],
+        json!("1")
+    );
+    assert_eq!(
+        run(
+            &inspect,
+            &inspect_circuit,
+            2,
+            1,
+            &old_value,
+            &restored.after.state
+        )
+        .returns_json()["listHead"],
+        json!({"kind":"bytes","values":old_value})
     );
 }

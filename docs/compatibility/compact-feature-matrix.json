@@ -5397,7 +5397,7 @@
       "layer": "language-ledger",
       "surface": "List.pushFront",
       "noctiumStatus": "subset",
-      "notes": "Prepends a scalar or named record to a standalone or nested List. Public writes require explicit disclosure of private values and activity. The scalar fixture covers Native, Bytes0 and Bytes128, including a present zero-byte element. Named-record evidence covers Native, Bytes32 and JubjubPoint fields. General aggregate and coin element shapes remain open. The paired one-parent Map/List fixture starts with A [5] and B [99], then pushes 11 and 22 onto A. Both pinned Compact and the native checker observe A [22,11,5] with B [99] intact. A paired root List case checks writes and LIFO order for one nested record level with Native and Bool leaves. The nested UInt16 case preserves two-byte big-endian storage and the exact field order, and rejects 65536. The paired root record List constructor also checks ordered initial pushes and an inactive guarded push. The paired root opaque List fixture checks Compress storage, LIFO order, embedded zeros and rejection of trailing zeros and changed transcript fields. The paired nested opaque string fixture stores exact UTF-8 in one Compress atom under a Bytes32 owner and preserves a second owner's List. The native relation rejects a changed Compress transcript field. A paired Bytes32 Map of OpaqueBytes Lists stores an empty array and [0,255] as present Compress heads. The native replay checks each exact atom and preserves the sibling List. The paired two-parent Bytes32 Map case compares the same two values in order. The native checker verifies that each occupies its own FAB Compress cell and preserves the sibling group.",
+      "notes": "Prepends a scalar or named record to a standalone or nested List. Public writes require explicit disclosure of private values and activity. The scalar fixture covers Native, Bytes0 and Bytes128, including a present zero-byte element. Named-record evidence covers Native, Bytes32 and JubjubPoint fields. General aggregate and coin element shapes remain open. The paired one-parent Map/List fixture starts with A [5] and B [99], then pushes 11 and 22 onto A. Both pinned Compact and the native checker observe A [22,11,5] with B [99] intact. A paired root List case checks writes and LIFO order for one nested record level with Native and Bool leaves. The nested UInt16 case preserves two-byte big-endian storage and the exact field order, and rejects 65536. The paired root record List constructor also checks ordered initial pushes and an inactive guarded push. The paired root opaque List fixture checks Compress storage, LIFO order, embedded zeros and rejection of trailing zeros and changed transcript fields. The paired nested opaque string fixture stores exact UTF-8 in one Compress atom under a Bytes32 owner and preserves a second owner's List. The native relation rejects a changed Compress transcript field. A paired Bytes32 Map of OpaqueBytes Lists stores an empty array and [0,255] as present Compress heads. The native replay checks each exact atom and preserves the sibling List. The paired two-parent Bytes32 Map case compares the same two values in order. The native checker verifies that each occupies its own FAB Compress cell and preserves the sibling group. A separate successful empty pop leaves the selected Bytes128 List as Null while preserving the sibling head of 25 repeated 128 times. From that tagged predecessor, an ordinary later push of 53 repeated 128 times rejects without changing the predecessor bytes. Reset and push in one later call yields selected count 1 and head 53, with sibling count 1 and head 25. The pinned Compact comparator and selected native relation agree, while the earlier same-call recovery case remains covered.",
       "source": [
         "adt"
       ],
@@ -5438,7 +5438,12 @@
         "tests/compact/MapOfList.compact",
         "tests/compact/map-of-list.mjs",
         "runtime/tests/fixtures/native-map-list/321/NativeMapList.push.zkir",
-        "runtime/tests/fixtures/native-map-list/321/NativeMapList.push.impact.json"
+        "runtime/tests/fixtures/native-map-list/321/NativeMapList.push.impact.json",
+        "tests/SelectedListRecovery.lean",
+        "tests/compact/SelectedListRecovery.compact",
+        "tests/compact/selected-list-recovery.mjs",
+        "runtime/tests/selected_list_recovery.rs",
+        "tests/selected-list-push-after-null-evidence.json"
       ],
       "equivalence": "unverified"
     },
