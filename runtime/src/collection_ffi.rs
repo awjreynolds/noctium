@@ -578,6 +578,7 @@ fn record_values_json(schema: &crate::CheckedRecordSchema, values: &[Value]) -> 
             .map(|value| match value {
                 Value::Native(field) => Ok(Json::String(crate::field_decimal(*field))),
                 Value::Bool(value) => Ok(Json::String(u8::from(*value).to_string())),
+                Value::UInt { number, .. } => Ok(Json::String(number.to_string())),
                 _ => Err(INVALID_ARGUMENT),
             })
             .collect::<Result<Vec<_>, _>>()?;

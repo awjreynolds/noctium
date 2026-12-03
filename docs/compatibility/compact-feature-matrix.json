@@ -5065,7 +5065,7 @@
       "layer": "language-ledger",
       "surface": "List.length",
       "noctiumStatus": "subset",
-      "notes": "Reads UInt64 length from scalar and checked named-record Lists, including nested paths. The matched fixture checks lengths after prepend, pop and reset. A guarded inactive read binds zero. The native C ABI returns the checked node count of root and Map-nested Lists from pinned snapshots. The paired one-parent Map/List fixture checks lengths 3 then 2 for A, and length 1 for untouched bucket B, against Compact 0.36.1. The paired selected Bytes128 List fixture reads zero after an empty pop and reset in one call, reads one from an unchanged sibling, then reads one after a later push. The native relation rejects a changed bound count or optional-head presence read. The direct C ABI counts a zero-width Bytes0 entry as one and returns decimal 0, 1, 0 across initial, push and pop snapshots. Authenticated malformed Null and changed digest reject with no result token. The paired selected nested record List reports count two before reset and zero after; its sibling remains count one. The native relation rejects a changed public count.",
+      "notes": "Reads UInt64 length from scalar and checked named-record Lists, including nested paths. The matched fixture checks lengths after prepend, pop and reset. A guarded inactive read binds zero. The native C ABI returns the checked node count of root and Map-nested Lists from pinned snapshots. The paired one-parent Map/List fixture checks lengths 3 then 2 for A, and length 1 for untouched bucket B, against Compact 0.36.1. The paired selected Bytes128 List fixture reads zero after an empty pop and reset in one call, reads one from an unchanged sibling, then reads one after a later push. The native relation rejects a changed bound count or optional-head presence read. The direct C ABI counts a zero-width Bytes0 entry as one and returns decimal 0, 1, 0 across initial, push and pop snapshots. Authenticated malformed Null and changed digest reject with no result token. The paired selected nested record List reports count two before reset and zero after; its sibling remains count one. The native relation rejects a changed public count. The C snapshot getter reads the selected nested UInt16/Bool/Native record List length 2 then 0 and the sibling length 1 at both stages. It rejects an absent active owner and an out-of-range UInt16 record field while preserving the List node count, with no result token.",
       "source": [
         "adt"
       ],
@@ -5104,7 +5104,8 @@
         "tests/compact/SelectedRecordListReset.compact",
         "tests/compact/selected-record-list-reset.mjs",
         "runtime/tests/selected_record_list_reset.rs",
-        "tests/selected-record-list-reset-evidence.json"
+        "tests/selected-record-list-reset-evidence.json",
+        "docs/development/selected-record-list-length-c-receipt.json"
       ],
       "conformanceContexts": ["c-snapshot-size"],
       "conformanceCases": [
@@ -5122,6 +5123,21 @@
             "ZK": ["tests/NativeZeroWidthListMaybe.lean", "runtime/tests/zero_width_list_size_abi.rs", "tests/zero-width-list-size-evidence.json"]
           },
           "result": "The direct C getter reads checked node count 0, 1, 0 from fresh source-emitted snapshots and preserves their exact authenticated bytes. The extra-empty-pop Null and changed digest return INVALID_ARGUMENT without a result token."
+        },
+        {
+          "id": "LIST-SELECTED-RECORD-RESET-C-SNAPSHOT-LENGTH",
+          "context": "c-snapshot-size",
+          "scope": "Typed Bytes32 owner paths into a nested List of UInt16/Bool/Native records",
+          "input": "Checked source-emitted before and after reset snapshots for owner 01 and sibling 02",
+          "expected": "Owner size 2 then 0, sibling size 1 at both stages, unchanged tagged inputs; missing owner 03 and a record with UInt16 first=65536 reject with no result token",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/compact/SelectedRecordListReset.compact", "tests/compact/selected-record-list-reset.mjs", "tests/selected-record-list-reset-evidence.json"],
+            "ZK": ["tests/SelectedRecordListReset.lean", "runtime/tests/selected_record_list_reset.rs", "docs/development/selected-record-list-length-c-receipt.json"]
+          },
+          "result": "The C size getter returns decimal 2 then 0 for the selected owner and decimal 1 for the sibling, and leaves both tagged snapshots intact. The inactive missing reset is a no-op. An active missing path and a same-length record with UInt16 first above 65535 return INVALID_ARGUMENT with token zero."
         }
       ],
       "equivalence": "unverified"

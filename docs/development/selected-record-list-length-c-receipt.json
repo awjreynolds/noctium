@@ -1,0 +1,63 @@
+{
+  "issue": 2004,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "tools": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "leanSource": "10857899e2f8950e3ad268720d23096750acdea754b03e1a5aebb79dd4e27f0a",
+    "compactSource": "e6fc7e8cffc9398f5d8cbbf99ae4428bbbbf3c50fa0934c82189263c994b4549",
+    "compactComparator": "bea815ff068900cdde11a84921a77c7ad62b1d54e2d14daacded9d05d78b036b",
+    "collectionAbi": "35b7a78ce2f3bee9239638a045231803b7fdb9f242a14233352f528b35c3eba4",
+    "nativeTest": "93e3c6eee34dc37d44636a2e60ea6865b29da4af07ed7a030ebe8dbb9d606e01",
+    "inspectPlan": "23812d1c9d7c96594594417dced809262a8cecdcdd85608e18d61cf0ca76524a",
+    "inspectZkir": "ea44994fda5a5613fb072dd0a482636f4e145ce61a41196e0f286b925f675f6b"
+  },
+  "comparison": {
+    "owner": "01 repeated 32 bytes",
+    "sibling": "02 repeated 32 bytes",
+    "missing": "03 repeated 32 bytes",
+    "before": {"selectedLength": "2", "siblingLength": "1"},
+    "afterReset": {"selectedLength": "0", "siblingLength": "1"},
+    "taggedSnapshotsUnchangedByReads": true,
+    "inactiveMissingResetPreservedState": true,
+    "activeMissingOwner": "INVALID_ARGUMENT, result token zero",
+    "malformedSameLengthRecord": "selected first UInt16 changed from 65535 to 65536; INVALID_ARGUMENT, result token zero"
+  },
+  "sourceBoundary": "The C collection size getter validates every List record head before returning its node count. The selected record has UInt16, Bool and Native leaves. The aggregate renderer admits the decoded UInt value as a canonical decimal string, then the record schema rejects the out-of-range UInt16 mutation.",
+  "replayEnvironment": "Run from the checkout root with jq, Node, Compact 0.36.1 and installed Runtime 0.21.0. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to their absolute paths. The commands reuse the shared Lake, Cargo and Rust 1.100.0 caches through git-common-dir.",
+  "replayCommands": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?Set the absolute path to Compact 0.36.1}\"",
+    ": \"${COMPACT_RUNTIME_0210:?Set the absolute path to Compact Runtime 0.21.0}\"",
+    "shared=$(cd \"$(git rev-parse --git-common-dir)/..\" && pwd)",
+    "export CARGO_HOME=\"${CARGO_HOME:-$shared/build/toolchains/cargo}\" RUSTUP_HOME=\"${RUSTUP_HOME:-$shared/build/toolchains/rustup}\" CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$shared/runtime/target}\"",
+    "export PATH=\"$CARGO_HOME/bin:$PATH\"",
+    "lake_link=0; if [ ! -e .lake ]; then ln -s \"$shared/.lake\" .lake; lake_link=1; fi",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2004-selected-record-length.XXXXXX\")",
+    "trap 'if [ \"$lake_link\" -eq 1 ]; then rm -- .lake; fi; rm -r -- \"$scratch\"' EXIT",
+    "\"$COMPACTC_0361\" --version | grep -F '0.36.1 (7fa3a117c '",
+    "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
+    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
+    "node tests/compact/selected-record-list-reset.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/SelectedRecordListReset.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/SelectedRecordListReset.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "NOCTIUM_SELECTED_RECORD_LIST_RESET_DIR=\"$scratch/native\" CARGO_PROFILE_TEST_STRIP=none cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test selected_record_list_reset -- --ignored --exact selected_record_list_reset_matches_compact_and_rejects_missing_owner",
+    "shasum -a 256 tests/SelectedRecordListReset.lean tests/compact/SelectedRecordListReset.compact tests/compact/selected-record-list-reset.mjs runtime/src/collection_ffi.rs runtime/tests/selected_record_list_reset.rs \"$scratch/native/SelectedRecordListReset.inspect.impact.json\" \"$scratch/native/SelectedRecordListReset.inspect.zkir\"",
+    "python3 scripts/check-compact-capability-register.py"
+  ],
+  "results": {
+    "compact": "accepted owner 2 then 0 and sibling 1 at both stages; inactive missing reset is a no-op; active missing query rejects",
+    "leanBuild": "52 jobs passed",
+    "leanSourceAndEmission": "passed, five native entrypoint relations",
+    "focusedNative": "1 passed, 0 failed with the selected count-cell assertion",
+    "capabilityRegister": "221 cases validated"
+  }
+}
