@@ -8,6 +8,7 @@ use serde_json::{json, Value as Json};
 use std::{collections::BTreeMap, fs, path::PathBuf, str::FromStr};
 
 #[test]
+#[ignore = "requires fresh FieldUInt128Narrow artifacts in NOCTIUM_FIELD_UINT128_NARROW_DIR"]
 fn field_narrows_to_exact_uint128_boundary() -> Result<()> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
     let directory = PathBuf::from(std::env::var("NOCTIUM_FIELD_UINT128_NARROW_DIR")?);

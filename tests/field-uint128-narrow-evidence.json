@@ -27,7 +27,7 @@
     "FieldUInt128Narrow.lean": "2fd601e882824a1ea2d4fec2a7a393dd1182e69e0d85688ac2e57853c59398f7",
     "FieldUInt128Narrow.compact": "f7ace22d8dbf4364003383d486dafe2fe3696d05013fd211476508918940a3e9",
     "field-uint128-narrow.mjs": "a5243ac33a0afbce4ce60b84ef095b4a4b4b13351e9a202634ca23f02c877008",
-    "field_uint128_narrow.rs": "8abb1d7dec861bb8f192872f98b86c8072eb56d8e0b1625e00063dc5c58458d1"
+    "field_uint128_narrow.rs": "294a19c7bffdebb595791cb0ab20aa0cb05af94cb7aa553f30ba323840e7aa15"
   },
   "artifactSha256": {
     "FieldUInt128Narrow.narrow.impact.json": "94b674b5d638d1ee1fc2372d82d21f2e7c64ef5f2b23b2e47923620ff033bc9f",
@@ -35,11 +35,28 @@
     "noctium.json": "d56a7c2ce4c90f6f03da8a4ad6492e12d3618a6c53936c9baefc3d0e6b049be4",
     "compact.json": "2b4ca212409436638714e65381c8ee7ce12531d79dc31fb27b33667002e590bd"
   },
+  "replayCommand": "bash -o pipefail -c 'jq -er \".commands[]\" tests/field-uint128-narrow-evidence.json | bash'",
   "commands": [
-    "node tests/compact/field-uint128-narrow.mjs <compactc-0.36.1> <compact-runtime-0.21.0> > <scratch>/native/compact.json",
+    "set -euo pipefail",
+    "receipt=tests/field-uint128-narrow-evidence.json",
+    ": \"${COMPACTC_0361:?Set absolute pinned Compact 0.36.1 compiler path}\" \"${COMPACT_RUNTIME_0210:?Set absolute pinned Compact Runtime 0.21.0 package path}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "verify_source() {",
+    "  printf '%s  %s\\n' \"$(jq -er --arg name \"${1##*/}\" '.sourceSha256[$name]' \"$receipt\")\" \"$1\" | shasum -a 256 -c",
+    "}",
+    "verify_source tests/FieldUInt128Narrow.lean",
+    "verify_source tests/compact/FieldUInt128Narrow.compact",
+    "verify_source tests/compact/field-uint128-narrow.mjs",
+    "verify_source runtime/tests/field_uint128_narrow.rs",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2074-field-uint128-narrow.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/FieldUInt128Narrow.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/FieldUInt128Narrow.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output <scratch>/native",
-    "NOCTIUM_FIELD_UINT128_NARROW_DIR=<scratch>/native cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test field_uint128_narrow"
+    "lake env lean --run NoctiumMain.lean compile tests/FieldUInt128Narrow.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "node tests/compact/field-uint128-narrow.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/native/compact.json\"",
+    "jq -er --arg directory \"$scratch/native\" '.artifactSha256 | to_entries[] | \"\\(.value)  \\($directory)/\\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "NOCTIUM_FIELD_UINT128_NARROW_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test field_uint128_narrow field_narrows_to_exact_uint128_boundary -- --exact --ignored"
   ],
   "results": {
     "compact": "passed: 3 accepted, 1 rejected with exact diagnostic",
@@ -48,5 +65,5 @@
     "rust": "passed: 1/1 with native prepare/check and preparation rejection"
   },
   "publicationBase": "79a81406022b3dfae0b6108cc2f346f89fcbeb3f",
-  "replayEnvironment": "Run from the checkout root. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute paths for the pinned compiler and installed runtime package. Use the Rust 1.100.0 rustup shim and the shared Lake and Cargo caches."
+  "replayEnvironment": "Run from the checkout root. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute paths for the pinned compiler and installed runtime package. Put the Rust 1.100.0 Rustup Cargo shim on PATH. Optional Lake and Cargo cache settings are inherited."
 }
