@@ -1,0 +1,6 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export circuit narrow(value: Field): Uint<128> {
+  return value as Uint<128>;
+}
