@@ -41,17 +41,12 @@
     "lake env lean --run NoctiumMain.lean compile tests/FieldUInt128Narrow.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output <scratch>/native",
     "NOCTIUM_FIELD_UINT128_NARROW_DIR=<scratch>/native cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test field_uint128_narrow"
   ],
-  "toolPaths": {
-    "compactc": "/Users/awjre/Work/nightlean/build/experiments/1647-immediate-merge/compact-bin/compactc",
-    "compactRuntime": "/Users/awjre/Work/nightlean/build/token-mule/build/experiments/ready-compact-runtime/node_modules/@midnight-ntwrk/compact-runtime",
-    "cargoHome": "/Users/awjre/Work/nightlean/build/toolchains/cargo",
-    "rustupHome": "/Users/awjre/Work/nightlean/build/toolchains/rustup",
-    "cargoTargetDir": "/Users/awjre/Work/nightlean/runtime/target"
-  },
   "results": {
     "compact": "passed: 3 accepted, 1 rejected with exact diagnostic",
     "lean": "passed",
     "selectedEmission": "passed: 1 native entrypoint relation",
     "rust": "passed: 1/1 with native prepare/check and preparation rejection"
-  }
+  },
+  "publicationBase": "79a81406022b3dfae0b6108cc2f346f89fcbeb3f",
+  "replayEnvironment": "Run from the checkout root. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute paths for the pinned compiler and installed runtime package. Use the Rust 1.100.0 rustup shim and the shared Lake and Cargo caches."
 }
