@@ -173,8 +173,9 @@ fn assert_c_history_pages(
     bucket: u64,
     root: &str,
     expected: &BTreeSet<String>,
-) {
+) -> Vec<Json> {
     let mut members = BTreeSet::new();
+    let mut pages = Vec::with_capacity(expected.len() + 1);
     for offset in 0..expected.len() {
         let page = c_history_page(plan, state, bucket, offset, OK);
         assert_eq!(page["root"], root);
@@ -190,6 +191,7 @@ fn assert_c_history_pages(
                 Json::Null
             }
         );
+        pages.push(page);
     }
     assert_eq!(&members, expected);
     let terminal = c_history_page(plan, state, bucket, expected.len(), OK);
@@ -197,6 +199,8 @@ fn assert_c_history_pages(
     assert_eq!(terminal["firstFree"], "2");
     assert_eq!(terminal["entries"], json!([]));
     assert_eq!(terminal["nextOffset"], Json::Null);
+    pages.push(terminal);
+    pages
 }
 
 #[test]
@@ -230,7 +234,7 @@ fn guarded_nested_history_clear_and_read_match_compact() {
     assert_eq!(snapshot(&setup.0, &state, 1), selected_before);
     assert_eq!(snapshot(&setup.0, &state, 2), sibling);
     assert_c_history_pages(&c_plan, &state, 1, SELECTED_CURRENT, &selected_before.2);
-    assert_c_history_pages(&c_plan, &state, 2, SIBLING_CURRENT, &sibling.2);
+    let sibling_pages = assert_c_history_pages(&c_plan, &state, 2, SIBLING_CURRENT, &sibling.2);
 
     let inspect_root = |state: &ChargedState<Db>, bucket, root: &str, enabled, expected| {
         let mut inputs = path(bucket);
@@ -259,7 +263,10 @@ fn guarded_nested_history_clear_and_read_match_compact() {
     assert_eq!(snapshot(&clear.0, &state, 1), selected_before);
     assert_eq!(snapshot(&clear.0, &state, 2), sibling);
     assert_c_history_pages(&c_plan, &state, 1, SELECTED_CURRENT, &selected_before.2);
-    assert_c_history_pages(&c_plan, &state, 2, SIBLING_CURRENT, &sibling.2);
+    assert_eq!(
+        assert_c_history_pages(&c_plan, &state, 2, SIBLING_CURRENT, &sibling.2),
+        sibling_pages
+    );
 
     let mut inputs = path(1);
     inputs.insert("enabled".into(), json!(true));
@@ -280,7 +287,10 @@ fn guarded_nested_history_clear_and_read_match_compact() {
         SELECTED_CURRENT,
         &BTreeSet::from([SELECTED_CURRENT.into()]),
     );
-    assert_c_history_pages(&c_plan, &state, 2, SIBLING_CURRENT, &sibling.2);
+    assert_eq!(
+        assert_c_history_pages(&c_plan, &state, 2, SIBLING_CURRENT, &sibling.2),
+        sibling_pages
+    );
     inspect_root(&state, 1, SELECTED_OLDER, true, false);
     let mut current = inspect_root(&state, 1, SELECTED_CURRENT, true, true);
     current.preimage.public_transcript_outputs[0] = Fr::from(0u64);

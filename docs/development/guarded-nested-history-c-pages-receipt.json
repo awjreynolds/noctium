@@ -14,7 +14,7 @@
     "tests/GuardedNestedHistory.lean": "5db97bae187eaf46381d00867827d9a5d0f0fca50d3ae91222e70c512e785bf1",
     "tests/compact/GuardedNestedHistory.compact": "1b59780c795779a740dcb086f3ec760554c647ba7e824d314545f9e35d0b5880",
     "tests/compact/guarded-nested-history.mjs": "d360becb307fbf147c4ee943629718d486dc20c3628659ea0bfa3b528db1c530",
-    "runtime/tests/guarded_nested_history.rs": "b79b18aeedc377442d985ce153d0abeee953a9134b6a3a2f845a85fefea36464"
+    "runtime/tests/guarded_nested_history.rs": "d905e637c73036f048a28d1a3438eea38b46fa91914582924c53625ab42050ac"
   },
   "selectedNativeSha256": {
     "GuardedNestedHistory.setup.impact.json": "d26503d7ef61f97b7a08fb436f1249fdf8e8302c1a3b4f6b877209316fcd2122",
@@ -49,6 +49,7 @@
       "oneMemberHistory": [null, null]
     },
     "inactiveClearTaggedBytes": "unchanged",
+    "siblingPages": "All four responses match by offset before and after both inactive and active clears, including the empty terminal page.",
     "absentBucket": "INVALID_ARGUMENT, no result token, tagged input unchanged",
     "focusedNativeTest": "1 passed, 0 failed"
   },
@@ -58,22 +59,16 @@
     ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
     "\"$COMPACTC_0361\" --version | grep -F '0.36.1 (7fa3a117c '",
     "node -p 'require(process.argv[1]).version' \"$COMPACT_RUNTIME_0210/package.json\" | grep -Fx '0.21.0'",
-    "shared_root=$(cd \"$(dirname \"$(git rev-parse --git-common-dir)\")\" && pwd -P)",
-    "if [ -d \"$shared_root/build/toolchains/cargo/bin\" ]; then export PATH=\"$shared_root/build/toolchains/cargo/bin:$PATH\"; export CARGO_HOME=\"${CARGO_HOME:-$shared_root/build/toolchains/cargo}\"; export RUSTUP_HOME=\"${RUSTUP_HOME:-$shared_root/build/toolchains/rustup}\"; fi",
-    "export CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$shared_root/runtime/target}\"",
     "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
     "mkdir -p build/experiments",
     "scratch=$(mktemp -d \"$PWD/build/experiments/2000-guarded-history-c-pages.XXXXXX\")",
-    "remove_lake=0",
-    "if [ ! -e .lake ]; then ln -s \"$shared_root/.lake\" .lake; remove_lake=1; fi",
-    "cleanup() { rm -rf -- \"$scratch\"; if [ \"$remove_lake\" = 1 ]; then rm .lake; fi; }",
-    "trap cleanup EXIT",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
     "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
     "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/GuardedNestedHistory.lean",
     "lake env lean --run NoctiumMain.lean compile tests/GuardedNestedHistory.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
     "node tests/compact/guarded-nested-history.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
-    "NOCTIUM_GUARDED_NESTED_HISTORY_DIR=\"$scratch/native\" cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test guarded_nested_history -- --ignored --exact guarded_nested_history_clear_and_read_match_compact",
+    "NOCTIUM_GUARDED_NESTED_HISTORY_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test guarded_nested_history -- --ignored --exact guarded_nested_history_clear_and_read_match_compact",
     "shasum -a 256 tests/GuardedNestedHistory.lean tests/compact/GuardedNestedHistory.compact tests/compact/guarded-nested-history.mjs runtime/tests/guarded_nested_history.rs \"$scratch/native\"/*"
   ],
   "scope": "Read authenticated source-emitted C history pages only. No production, SRS, funded, or proof path changed."
