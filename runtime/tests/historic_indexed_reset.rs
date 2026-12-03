@@ -167,24 +167,18 @@ fn c_history_pages(
 ) -> Vec<Json> {
     let mut pages = Vec::new();
     let mut roots = BTreeSet::new();
-    let mut offset = 0;
-    loop {
+    for offset in 0..expected_roots.len() {
         let page = c_history_page(plan, snapshot, owner_byte, offset, false, OK);
+        assert_eq!(page["abiVersion"], 1);
+        assert_eq!(page["kind"], "historicMerkleTree");
         assert_eq!(page["root"], expected_root);
         assert_eq!(page["firstFree"], expected_cursor);
         let entries = page["entries"].as_array().unwrap();
         assert_eq!(entries.len(), 1);
         assert!(roots.insert(entries[0].as_str().unwrap().to_owned()));
-        let next = page["nextOffset"].as_u64().map(|value| value as usize);
+        let next = (offset + 1 < expected_roots.len()).then_some(offset + 1);
+        assert_eq!(page.get("nextOffset"), Some(&json!(next)));
         pages.push(page);
-        match next {
-            Some(next) => {
-                assert_eq!(next, offset + 1);
-                assert!(pages.len() < expected_roots.len());
-                offset = next;
-            }
-            None => break,
-        }
     }
     assert_eq!(&roots, expected_roots);
     assert_eq!(pages.len(), expected_roots.len());
