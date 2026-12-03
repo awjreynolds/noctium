@@ -31,10 +31,23 @@
     {"isLeft": false, "inputs": ["256", "65535"], "compact": "canonicalize argument 2, expected Uint<0..256>", "native": "invalid input 'leftValue': unsigned value outside declared type"}
   ],
   "nativeResult": "four accepted typed receipts passed prepare/check against one fresh selected relation; both inactive inputs rejected during prepare",
+  "replayCommand": "bash -o pipefail -c 'jq -er \".replayFromWorktreeRoot[]\" tests/scalar-either-returns-evidence.json | bash'",
   "replayFromWorktreeRoot": [
-    "node tests/compact/scalar-either-returns.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?Set COMPACTC_0361 to the pinned Compact executable}\" \"${COMPACT_RUNTIME_0210:?Set COMPACT_RUNTIME_0210 to the pinned Compact Runtime package directory}\"",
+    "receipt=tests/scalar-either-returns-evidence.json",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2056-scalar-either.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "verify_pins() {",
+    "  jq -er --arg section \"$1\" --arg directory \"$2\" '.[$section] | to_entries[] | \"\\(.value)  \\($directory)/\\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "}",
+    "verify_pins sourceSha256 \"$PWD\"",
+    "node tests/compact/scalar-either-returns.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/NativeScalarEitherReturns.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/NativeScalarEitherReturns.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/2056-native-scalar-either",
-    "NOCTIUM_SCALAR_EITHER_RETURNS_DIR=$PWD/build/experiments/2056-native-scalar-either cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test scalar_either_returns -- --ignored"
+    "lake env lean --run NoctiumMain.lean compile tests/NativeScalarEitherReturns.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "verify_pins selectedArtifactSha256 \"$scratch/native\"",
+    "NOCTIUM_SCALAR_EITHER_RETURNS_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test scalar_either_returns scalar_either_return_zeroes_the_inactive_side -- --exact --ignored"
   ]
 }
