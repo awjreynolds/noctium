@@ -183,8 +183,12 @@ fn uint8_fold_stops_before_tail_on_either_underflow() -> anyhow::Result<()> {
             assert_eq!(status["status"], "need_host");
             assert_eq!(status["request"]["name"], "afterFold");
             assert_eq!(
-                session.private_request()?["arguments"]["expected"],
-                expected
+                status["request"]["arguments"],
+                json!([{"name":"expected","type":"UIntRange<256>"}])
+            );
+            assert_eq!(
+                session.private_request()?["arguments"],
+                json!({"expected":expected})
             );
             session
                 .resume_typed(reply(
@@ -198,6 +202,7 @@ fn uint8_fold_stops_before_tail_on_either_underflow() -> anyhow::Result<()> {
                 .with_context(|| format!("third advance for {first}, {second}"))?;
             assert_eq!(completed["status"], "completed");
             assert_eq!(completed["result"], expected);
+            assert!(completed.get("request").is_none());
 
             let completion = session.private_completion(&binding["nativeRelation"])?;
             let inputs: BTreeMap<String, Json> =
@@ -229,6 +234,9 @@ fn uint8_fold_stops_before_tail_on_either_underflow() -> anyhow::Result<()> {
         } else {
             assert_eq!(status["status"], "failed");
             assert_eq!(status["error"]["code"], "execution_rejected");
+            assert!(status.get("request").is_none());
+            assert!(status.get("result").is_none());
+            assert!(session.private_request().is_err());
             assert!(
                 session
                     .private_completion(&binding["nativeRelation"])

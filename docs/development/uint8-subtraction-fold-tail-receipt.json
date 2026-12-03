@@ -13,7 +13,7 @@
     "tests/Uint8SubtractionFoldTail.lean": "8e0d6c0da66ad91ff9f576ba387385402c54d5e2fc7159e9287ea19f169d5d52",
     "tests/compact/Uint8SubtractionFoldTail.compact": "1dea4d5f31863ff594fd76e9aaae5e508b963fb297b93384f8dfd7249ce95207",
     "tests/compact/uint8-subtraction-fold-tail.mjs": "8ae7f8ad3a2b4948c0310d2870dab47da72ad99bdba3f60a338ae404d8e6755b",
-    "runtime/tests/uint8_subtraction_fold_tail.rs": "e3cd768284ecd55aa83535894fc615265f89cf43f14f6d78de0e122e685e8587"
+    "runtime/tests/uint8_subtraction_fold_tail.rs": "09ad465e83c213a3b3f1feb333c8c365334aff239ebaab96bf0f67cd6c754db0"
   },
   "selectedNativeSha256": {
     "Uint8SubtractionFoldTail.run.impact.json": "c60c313c36f65f408d5e7a8c9f421b43f9acd833ffd9ce78908dd6984f6507f6",
@@ -30,16 +30,13 @@
       "items3And5": { "rejectedAt": "second subtraction", "error": "failed assert: result of subtraction would be negative", "afterFoldRequests": 0 },
       "items8And0": { "rejectedAt": "first subtraction", "error": "failed assert: result of subtraction would be negative", "afterFoldRequests": 0 }
     },
-    "native": "One selected Ledger 9.1.0.1 / ZKIR 3.2.1 relation. Both successes complete with UIntRange<256> results 0 and 7 and one typed afterFold request with the matching argument. Both underflows fail after foldItems with no afterFold request or private completion. Altering either successful return to another UIntRange<256> value fails the original relation.",
+    "native": "One selected Ledger 9.1.0.1 / ZKIR 3.2.1 relation. Both successes complete with UIntRange<256> results 0 and 7 after one afterFold request with exactly one typed expected argument and the matching private value. Both underflows fail after foldItems. The failed status contains neither a request nor a result, and both private request and completion are inaccessible. Altering either successful return to another UIntRange<256> value fails the original relation.",
     "focusedRustTest": "1 passed, 0 failed"
   },
   "replayBash": [
     "set -euo pipefail",
     ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 binary path}\"",
     ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
-    "shared_root=$(cd \"$(dirname \"$(git rev-parse --git-common-dir)\")\" && pwd -P)",
-    "export LAKE_CACHE_DIR=\"$shared_root/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
-    "export PATH=\"$shared_root/build/toolchains/cargo/bin:$PATH\" CARGO_HOME=\"$shared_root/build/toolchains/cargo\" RUSTUP_HOME=\"$shared_root/build/toolchains/rustup\" CARGO_TARGET_DIR=\"$shared_root/runtime/target\"",
     "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
     "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
     "mkdir -p build/experiments",
@@ -49,7 +46,7 @@
     "lake env lean tests/Uint8SubtractionFoldTail.lean",
     "node tests/compact/uint8-subtraction-fold-tail.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
     "lake env lean --run NoctiumMain.lean compile tests/Uint8SubtractionFoldTail.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
-    "NOCTIUM_UINT8_SUBTRACTION_FOLD_DIR=\"$scratch/native\" cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test uint8_subtraction_fold_tail -- --ignored --exact uint8_fold_stops_before_tail_on_either_underflow",
+    "NOCTIUM_UINT8_SUBTRACTION_FOLD_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test uint8_subtraction_fold_tail -- --ignored --exact uint8_fold_stops_before_tail_on_either_underflow",
     "shasum -a 256 tests/Uint8SubtractionFoldTail.lean tests/compact/Uint8SubtractionFoldTail.compact tests/compact/uint8-subtraction-fold-tail.mjs runtime/tests/uint8_subtraction_fold_tail.rs \"$scratch/native\"/*"
   ],
   "scope": "Synthetic in-memory Compact and selected-profile native control only. No production source, persistent state, funding, or matrix row changed."
