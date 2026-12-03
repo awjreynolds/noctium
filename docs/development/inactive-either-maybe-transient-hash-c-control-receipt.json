@@ -31,7 +31,8 @@
     "smoke.json": "c4c7985c820cc4fe523511c26599ae0e301b5aefecbe06365395758bafc27fae"
   },
   "linkedLibrary": {
-    "installNameFromOtool": "/Users/awjre/Work/nightlean/runtime/target/debug/build/noctium-runtime/7f23dc42adf6b109/out/libnoctium_runtime.dylib",
+    "installNameArtifact": "libnoctium_runtime.dylib",
+    "installNameSource": "first dependency reported by otool -L after the locked build",
     "sha256": "f88dc3759aa8bc96ce7aa5fed600c041182f661b0033ffa675cf6b4157431e56",
     "observation": "The dylib at the install name matched runtime/target/debug/libnoctium_runtime.dylib byte for byte after the locked build."
   },
@@ -82,6 +83,7 @@
     "cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib",
     "clang -std=c11 -Wall -Wextra -Werror runtime/tests/inactive_either_maybe_transient_hash_control_smoke.c -L \"$CARGO_TARGET_DIR/debug\" -lnoctium_runtime \"-Wl,-rpath,$CARGO_TARGET_DIR/debug\" -o \"$scratch/inactive-either-maybe-smoke\"",
     "linked_library=$(otool -L \"$scratch/inactive-either-maybe-smoke\" | sed -n '2s/^[[:space:]]*\\([^ ]*\\).*/\\1/p')",
+    "test \"$(basename \"$linked_library\")\" = libnoctium_runtime.dylib",
     "test \"$(shasum -a 256 \"$linked_library\" | cut -d' ' -f1)\" = f88dc3759aa8bc96ce7aa5fed600c041182f661b0033ffa675cf6b4157431e56",
     "\"$scratch/inactive-either-maybe-smoke\" \"$scratch/hashInactiveValue.control.json\" > \"$scratch/smoke.json\"",
     "test \"$(shasum -a 256 \"$scratch/compact.json\" | cut -d' ' -f1)\" = 8157dbf1645a3afcaeff6162632726ec9edcb9e0f698770189eb320a2ad268b1",
