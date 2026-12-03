@@ -1,0 +1,119 @@
+{
+  "issue": 1978,
+  "baseRevision": "11d904b381c04a62f168a2a181b3b849a5630b70",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c)",
+    "compactRuntime": "0.21.0",
+    "compactRuntimeIndexJsSha256": "f59514c653cc7f267b44e898a11aa0f81f7fbc7418011cb3513ae4b7119ca10f",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "entrypoint": "NativeStandaloneMints.recordSeparated",
+  "domainBytes": [
+    1, 2, 3, 4, 5, 6, 7, 8,
+    9, 10, 11, 12, 13, 14, 15, 16,
+    17, 18, 19, 20, 21, 22, 23, 24,
+    25, 26, 27, 28, 29, 30, 31, 32
+  ],
+  "acceptedBoundaries": [
+    {
+      "shieldedAmount": "2",
+      "unshieldedAmount": "18446744073709551614",
+      "addFinalUnshielded": true,
+      "shieldedMints": "2",
+      "unshieldedMints": "18446744073709551615"
+    },
+    {
+      "shieldedAmount": "18446744073709551615",
+      "unshieldedAmount": "3",
+      "addFinalUnshielded": false,
+      "shieldedMints": "18446744073709551615",
+      "unshieldedMints": "3"
+    },
+    {
+      "shieldedAmount": "2",
+      "unshieldedAmount": "18446744073709551615",
+      "addFinalUnshielded": false,
+      "shieldedMints": "2",
+      "unshieldedMints": "18446744073709551615"
+    }
+  ],
+  "lateOverflow": {
+    "input": {
+      "shieldedAmount": "2",
+      "unshieldedAmount": "18446744073709551615",
+      "addFinalUnshielded": true
+    },
+    "compactDiagnostic": "Error: arithmetic overflow",
+    "leanDiagnostic": "accumulated token effects exceed the native UInt64 sum",
+    "nativePrepareDiagnostic": "native state transcript rejected (spent nullifier or state mismatch)",
+    "nativeDiagnosticBoundary": "PreparationCursor::finish in runtime/src/lib.rs maps QueryContext::query failures to this fixed transcript rejection.",
+    "initialContextAfterRejection": {
+      "shieldedMints": 0,
+      "unshieldedMints": 0
+    },
+    "disabledControlOnSameInitialContext": {
+      "addFinalUnshielded": false,
+      "shieldedMints": "2",
+      "unshieldedMints": "18446744073709551615"
+    }
+  },
+  "scope": "In-memory source and selected native prepare/check only. No funded network call or proof run.",
+  "sha256": {
+    "leanSource": "74af386d6eb0f62f1db7c2a887812098fc3eec1d8df293dfff075ba860105df2",
+    "compactSource": "44aeeacad5cf2893a7c0592c3fbff533daf2a700568a3c31648d1e16ac467074",
+    "compactRunner": "d8a7edf780288a927ed78ade7f20dee7b095f46bcb62288296e1d4c8cdc21bc6",
+    "nativeTest": "96f02dc283f7ac20a9b315130e04e89d60dedbde03c8450951ba15369e654ae9",
+    "compactContractInfo": "4fd7bd14e8a6a7a7b5d7219810b9b0ac4332ea04d098ef3c21062ad3916518ec",
+    "compactRecordSeparatedZkir": "c176393b96bd75c8767217a7fccb2b4ccb4267e7aec79187c13d24aa46a5ee7a",
+    "compactGeneratedIndexJs": "f7d4e419209e9aa010d8599df2e13a74fa1ddd2528b5bfc69683a3e5f3eaed7d",
+    "nativeRecordSeparatedPlan": "ff5771a299e569b6b7f1687396d965240f71f840944ab68bc8dd753ecf9f3348",
+    "nativeRecordSeparatedZkir": "746d004a2230663cfb596ab8c8b56399d469374259dd5cdca03249dcdda66465",
+    "nativeRecordPlan": "882b53bfad130add409b12b3afc1f87d4e2eef48ab757885e11088d9c29f02ef",
+    "nativeRecordZkir": "5da7517f6753bf38874c557b250d556a834aef612238bc05bc162cc9d08b3f19"
+  },
+  "replay": {
+    "setup": [
+      "set -eu",
+      ": \"${COMPACTC_0361:?Set this to the pinned Compact 0.36.1 executable}\"",
+      ": \"${COMPACT_RUNTIME_0210:?Set this to the pinned Compact Runtime 0.21.0 package directory}\"",
+      ": \"${RUST_100_BIN:?Set this to the Rust 1.100.0 bin directory}\"",
+      "NOCTIUM_WORKTREE=$PWD",
+      "NOCTIUM_SHARED_ROOT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
+      "export PATH=\"$RUST_100_BIN:$PATH\" CARGO_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/cargo\" RUSTUP_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/rustup\" CARGO_TARGET_DIR=\"$NOCTIUM_SHARED_ROOT/runtime/target\"",
+      "export LAKE_CACHE_DIR=\"$NOCTIUM_SHARED_ROOT/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
+      "test \"$(\"$COMPACTC_0361\" --version | cut -d' ' -f1)\" = 0.36.1",
+      "test \"$(node -p \"require('$COMPACT_RUNTIME_0210/package.json').version\")\" = 0.21.0",
+      "test \"$(lake env lean --version | cut -d' ' -f3)\" = 4.35.0,",
+      "test \"$(cargo +1.100.0 --version | cut -d' ' -f2)\" = 1.100.0",
+      "test \"$(rustc +1.100.0 --version | cut -d' ' -f2)\" = 1.100.0",
+      "shasum -a 256 \"$COMPACT_RUNTIME_0210/dist/index.js\"",
+      "cd \"$NOCTIUM_SHARED_ROOT\"",
+      "mkdir -p build/experiments",
+      "scratch=$(mktemp -d \"$NOCTIUM_SHARED_ROOT/build/experiments/1978-late-unshielded-mint-overflow.XXXXXX\")",
+      "trap 'rm -rf -- \"$scratch\"' EXIT",
+      "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend"
+    ],
+    "commands": [
+      "\"$COMPACTC_0361\" --skip-zk \"$NOCTIUM_WORKTREE/tests/compact/StandaloneMints.compact\" \"$scratch/compact\"",
+      "mkdir -p \"$scratch/node_modules/@midnight-ntwrk\"",
+      "ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/node_modules/@midnight-ntwrk/compact-runtime\"",
+      "cp \"$NOCTIUM_WORKTREE/tests/compact/standalone-mints.mjs\" \"$scratch/standalone-mints.mjs\"",
+      "node \"$scratch/standalone-mints.mjs\"",
+      "lake env lean \"$NOCTIUM_WORKTREE/tests/NativeStandaloneMints.lean\"",
+      "lake env lean --run NoctiumMain.lean compile \"$NOCTIUM_WORKTREE/tests/NativeStandaloneMints.lean\" --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+      "NOCTIUM_STANDALONE_MINTS_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --offline --manifest-path \"$NOCTIUM_WORKTREE/runtime/Cargo.toml\" --no-default-features --features zkir-321 --test native_standalone_mints --no-run",
+      "NOCTIUM_STANDALONE_MINTS_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --offline --manifest-path \"$NOCTIUM_WORKTREE/runtime/Cargo.toml\" --no-default-features --features zkir-321 --test native_standalone_mints -- --ignored",
+      "shasum -a 256 \"$NOCTIUM_WORKTREE/tests/NativeStandaloneMints.lean\" \"$NOCTIUM_WORKTREE/tests/compact/StandaloneMints.compact\" \"$NOCTIUM_WORKTREE/tests/compact/standalone-mints.mjs\" \"$NOCTIUM_WORKTREE/runtime/tests/native_standalone_mints.rs\" \"$scratch/compact/compiler/contract-info.json\" \"$scratch/compact/zkir/recordSeparated.zkir\" \"$scratch/compact/contract/index.js\" \"$scratch/native/NativeStandaloneMints.recordSeparated.impact.json\" \"$scratch/native/NativeStandaloneMints.recordSeparated.zkir\" \"$scratch/native/NativeStandaloneMints.record.impact.json\" \"$scratch/native/NativeStandaloneMints.record.zkir\""
+    ],
+    "expectedOutput": [
+      "Late unshielded +1 Compact rejection: Error: arithmetic overflow",
+      "Standalone mints: separate-domain boundaries and late unshielded overflow matched",
+      "emitted 0 circuit relation(s), 2 native entrypoint relation(s)",
+      "2 passed; 0 failed; 0 ignored"
+    ]
+  }
+}
