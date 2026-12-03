@@ -1844,7 +1844,32 @@
         "tests/compact/SelectedCircuitSource.compact",
         "tests/compact/SelectedCircuitVisibility.compact",
         "tests/compact/selected-circuit-visibility.mjs",
-        "runtime/tests/selected_circuit_visibility.rs"
+        "runtime/tests/selected_circuit_visibility.rs",
+        "tests/HelperShadow.lean",
+        "tests/HelperShadowInvalid.lean",
+        "tests/compact/HelperShadow.compact",
+        "tests/compact/HelperShadowInvalid.compact",
+        "tests/compact/helper-shadow.mjs",
+        "runtime/tests/pure_helpers.rs",
+        "docs/development/helper-shadow-scope-receipt.json"
+      ],
+      "conformanceContexts": ["named-helper-local-shadow"],
+      "conformanceCases": [
+        {
+          "id": "SCOPE-HELPER-VALUE-SHADOW",
+          "context": "named-helper-local-shadow",
+          "scope": "Pure measure(Field) with an outer call, distinct local scalar name and same-name local scalar binding",
+          "input": "Call measure(7) outside a local binding, after a distinct local binding, and after binding the scalar name measure",
+          "expected": "Both accepted calls return Field 7. The same-name binding hides the helper call before any target output.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/HelperShadow.lean", "tests/HelperShadowInvalid.lean", "tests/compact/HelperShadow.compact", "tests/compact/HelperShadowInvalid.compact", "tests/compact/helper-shadow.mjs", "docs/development/helper-shadow-scope-receipt.json"],
+            "ZK": ["runtime/tests/pure_helpers.rs", "docs/development/helper-shadow-scope-receipt.json"]
+          },
+          "result": "Compact returns 7 for the outer and distinct-name calls, and exits 255 at the shadowed call with 'invalid context for reference to variable name measure' and no output. Noctium emits both accepted native relations, whose checker returns 7 without changing state. Its shadowed source reports helper 'measure' is hidden by a value binding and emits no target output. The existing linked helper native control still passes."
+        }
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
