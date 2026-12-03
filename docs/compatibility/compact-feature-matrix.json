@@ -3892,7 +3892,7 @@
       "layer": "language-ledger",
       "surface": "Counter.read",
       "noctiumStatus": "equivalent",
-      "notes": "The circuit method reads the exact UInt64 value of standalone and nested Counters, matching pinned Compact. The native checker verifies nonzero outputs and finalized read calls preserve state. A missing active leaf rejects before submission. Focused host getter replay compares source-emitted tagged snapshots with pinned Compact for decimal pairs 3/1, 1/0 and 0/0, and rejects changed digest, missing owner or leaf and wrong key type before returning a token. The packaged macOS Swift SDK reads the selected two-parent Counter as a decimal string and rejects a wrong digest or missing second parent.",
+      "notes": "The circuit method reads the exact UInt64 value of standalone and nested Counters, matching pinned Compact. The native checker verifies nonzero outputs and finalized read calls preserve state. A missing active leaf rejects before submission. Focused host getter replay compares source-emitted tagged snapshots with pinned Compact for decimal pairs 3/1, 1/0 and 0/0, and rejects changed digest, missing owner or leaf and wrong key type before returning a token. The packaged macOS Swift SDK reads the selected two-parent Counter as a decimal string and rejects a wrong digest or missing second parent. A fresh selected-profile CounterAmounts replay reads root 11, selected MAX and sibling 9 through the C snapshot getter after a checked update, then confirms overflow preserves the original tagged state and getter values 10, MAX and 9. Missing spender and wrong digest return status 1 with no result token.",
       "source": [
         "adt"
       ],
@@ -3905,11 +3905,13 @@
         "tests/NativeCounter.lean",
         "runtime/tests/native_counter.rs",
         "runtime/tests/counter_snapshot_ffi.rs",
+        "runtime/tests/counter_maximum_snapshot_ffi.rs",
         "tests/compact/native-counter.mjs",
         "runtime/tests/fixtures/native-counter-snapshot/compact-0.36.1.json",
         "sdk/swift/Sources/Noctium/LedgerSnapshot.swift",
         "sdk/swift/Tests/NoctiumTests/CounterSnapshotTests.swift",
         "docs/development/swift-counter-snapshot-receipt.json",
+        "docs/development/two-parent-counter-maximum-c-receipt.json",
         "runtime/src/localnet.rs",
         "docs/development/native-counter-read-reset-localnet-receipt.json",
         "docs/development/native-counter.md"
