@@ -39,7 +39,7 @@
     "swappedDigest": "original prepared relation rejected each other accepted digest"
   },
   "replay": {
-    "prerequisites": "Run from the repository root with pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 absolute paths. Use Rust 1.100.0 and the shared Cargo dependency and target caches.",
+    "prerequisites": "Run from the repository root with pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 absolute paths. Put rustup's Cargo shim on PATH and install Rust 1.100.0. Cargo uses the caller's cache settings.",
     "commands": [
       "set -euo pipefail",
       "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
@@ -49,7 +49,7 @@
       "scratch=$(mktemp -d \"$PWD/build/experiments/2001-secp256k1-identity-keccak.XXXXXX\")",
       "trap 'rm -r -- \"$scratch\"' EXIT",
       "lake env lean --run NoctiumMain.lean compile tests/TypedPointKeccak.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
-      "NOCTIUM_TYPED_POINT_KECCAK_DIR=\"$scratch/native\" cargo +1.100.0 test --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test typed_point_keccak typed_secp256k1_identity_and_generator_match_fresh_relation -- --ignored --exact",
+      "NOCTIUM_TYPED_POINT_KECCAK_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test typed_point_keccak typed_secp256k1_identity_and_generator_match_fresh_relation -- --ignored --exact",
       "shasum -a 256 tests/TypedPointKeccak.lean tests/compact/TypedPointKeccak.compact tests/compact/typed-point-keccak.mjs runtime/tests/typed_point_keccak.rs \"$scratch/native/TypedPointKeccak.hash.impact.json\" \"$scratch/native/TypedPointKeccak.hash.zkir\""
     ]
   },
