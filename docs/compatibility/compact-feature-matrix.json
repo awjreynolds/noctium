@@ -534,15 +534,15 @@
           "context": "circuit-return",
           "scope": "One public Bytes33 input in the Ledger 9.1.0.1 / ZKIR 3.2.1 profile",
           "input": "A Bytes33 payload with 00, 80 and ff at offsets 30, 31 and 32",
-          "expected": "The three-byte tail is 0080ff and the slice at offset 33 is empty. Reject a wrong input width, a length-three slice at offset 31 and a changed bound result.",
+          "expected": "The three-byte tail is 0080ff and the slice at offset 33 is empty. Reject a wrong input width, a length-three slice at offset 31, a zero-length slice at offset 34 before artifact output, and a changed bound result.",
           "status": "executed-pinned-compact-and-noctium",
           "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
           "requiredEvidence": ["SEM", "ZK"],
           "evidenceByKind": {
-            "SEM": ["tests/FixedByteSlice.lean", "tests/compact/FixedByteSlice.compact", "tests/compact/FixedByteSliceInvalid.compact", "tests/compact/fixed-byte-slice.mjs"],
+            "SEM": ["tests/FixedByteSlice.lean", "tests/FixedByteSliceEmptyInvalid.lean", "tests/compact/FixedByteSlice.compact", "tests/compact/FixedByteSliceInvalid.compact", "tests/compact/FixedByteSliceEmptyInvalid.compact", "tests/compact/fixed-byte-slice.mjs"],
             "ZK": ["runtime/tests/fixed_byte_slice.rs", "tests/fixed-byte-slice-evidence.json"]
           },
-          "result": "Both paths return Bytes3 0080ff and Bytes0. Native replay checks the input across its two packed fields, binds the packed tail to the circuit, and rejects an altered bound result. Both paths reject the wrong input width and the out-of-bounds source slice."
+          "result": "Both paths return Bytes3 0080ff and Bytes0 at the source endpoint. Native replay checks the input across its two packed fields, binds the packed tail to the circuit, and rejects an altered bound result. Both paths reject the wrong input width, the nonzero overflow, and the zero-length slice one byte beyond the endpoint. The zero-length rejection emits no target."
         },
         {
           "id": "BYTES-ZERO-WIDTH-CONCAT",

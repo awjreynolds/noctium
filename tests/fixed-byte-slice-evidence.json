@@ -1,6 +1,16 @@
 {
   "issue": 1763,
   "baseRevision": "3f4083678db3497c0597bdc737a501c050c8ff3c",
+  "extension": {
+    "issue": 2065,
+    "baseRevision": "45bcc3e4124447cb9d63abc042c97fbe348de96d",
+    "scope": "Terminal Bytes<0> slice at offset 33 succeeds; the same empty slice at offset 34 rejects before artifact output in both compilers.",
+    "compactExitStatus": 255,
+    "noctiumExitStatus": 1,
+    "compactCompilerBinarySha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "node": "24.14.1",
+    "runnerOutputSha256": "c379373539b9c6422d6cdd5a8c75fd2d3f08379f1e15dcb32a9d17e6c9ee11df"
+  },
   "scope": "One public Bytes<33> input, one three-byte slice crossing the 31-byte field packing boundary, and one terminal empty slice.",
   "toolchains": {
     "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
@@ -24,6 +34,8 @@
     "resultHex": ["0080ff", ""],
     "wrongWidthRejected": true,
     "outOfBoundsDiagnostic": "slice index 31 plus length 3 is out-of-bounds for a Bytes value of length 33",
+    "emptyOutOfBoundsDiagnostic": "slice index 34 plus length 0 is out-of-bounds for a Bytes value of length 33",
+    "emptyOutOfBoundsNoArtifact": true,
     "compilerMetadataSha256": "f1a13e5be2fb27fc3e6a8818efa9bb2e5359c8dd6cb6197314a281e56c68e92e",
     "runnerOutputSha256": "0e3f1932edda92c0b7d44cded1dd332e472ae90fac27ce495133dea4f7e2f20e"
   },
@@ -39,15 +51,19 @@
     "witnessSidecars": [],
     "wrongWidthRejected": true,
     "outOfBoundsDiagnostic": "byte slice bounds must satisfy 0 ≤ start ≤ end ≤ 33",
+    "emptyOutOfBoundsDiagnostic": "byte slice bounds must satisfy 0 ≤ start ≤ end ≤ 33",
+    "emptyOutOfBoundsNoArtifact": true,
     "alteredBoundTailHex": "0080fe",
     "alteredBoundTailDiagnostic": "native circuit assertion or preimage check failed"
   },
   "sourceSha256": {
     "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
     "tests/FixedByteSlice.lean": "7ca0a9589cfe74d25281822bdb44f3fe04fcd1f102fe2594e41e14930bdd47a1",
+    "tests/FixedByteSliceEmptyInvalid.lean": "103191a7d2df45ff6a6cde2a791f23c3124903664afca9d99ce36bd9b14979d5",
     "tests/compact/FixedByteSlice.compact": "2a6c50d5986ce3b9ff3bce3e714097693e1e6b64f11c00e0adb099d3e84848c3",
     "tests/compact/FixedByteSliceInvalid.compact": "10205dee38470b38d2e72a90d39765815147d3dbd5288281f449e3aebdadfe61",
-    "tests/compact/fixed-byte-slice.mjs": "0c562cadd93fd72917724b8612a000cc55a5961a405d427dd486ce7403525836",
+    "tests/compact/FixedByteSliceEmptyInvalid.compact": "d133865d1743db971c502bd0fcf9162ad44ef297592c8fabbdd93607a1cf9ab9",
+    "tests/compact/fixed-byte-slice.mjs": "a210ea8925feab512cd0bced1b523d7e219d1acf1bc36c92c66c24cc3c67ae41",
     "runtime/tests/fixed_byte_slice.rs": "6a8664219363d5ccaff075c646af74dac16ecffd992f562a26fbf01715f57f27"
   },
   "freshArtifactSha256": {
@@ -61,14 +77,32 @@
     "compact": "passed",
     "native": "passed"
   },
+  "replaySetup": "Run from this revision's repository root with absolute COMPACTC_0361 and COMPACT_RUNTIME_0210 paths. Use Lean 4.35.0 and Rust 1.100.0; point CARGO_TARGET_DIR at the shared runtime/target cache if available. Run the commands in one Bash process.",
   "commands": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?Set the pinned Compact 0.36.1 binary path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?Set the pinned Compact Runtime 0.21.0 package path}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "RECEIPT=tests/fixed-byte-slice-evidence.json",
+    "test \"$(shasum -a 256 \"$COMPACTC_0361\" | cut -d' ' -f1)\" = \"$(jq -r .extension.compactCompilerBinarySha256 \"$RECEIPT\")\"",
+    "test \"$(shasum -a 256 \"$COMPACT_RUNTIME_0210/package.json\" | cut -d' ' -f1)\" = \"$(jq -r .toolchains.compactRuntimePackageJsonSha256 \"$RECEIPT\")\"",
+    "jq -r '.sourceSha256 | to_entries[] | .value + \"  \" + .key' \"$RECEIPT\" | shasum -a 256 -c -",
+    "lake env lean --version | grep -F 'eb6cafb7290e8bd5f2937522d8d804f58f02bafc'",
+    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 (0ef1bc386'",
     "mkdir -p build/experiments",
     "SCRATCH=$(mktemp -d \"$PWD/build/experiments/1763-acceptance.XXXXXX\")",
     "trap 'rm -rf -- \"$SCRATCH\"' EXIT",
     "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium",
     "lake env lean tests/FixedByteSlice.lean",
+    "if lake env lean tests/FixedByteSliceEmptyInvalid.lean > \"$SCRATCH/lean-empty-invalid.log\" 2>&1; then exit 1; fi",
+    "grep -F 'byte slice bounds must satisfy 0 ≤ start ≤ end ≤ 33' \"$SCRATCH/lean-empty-invalid.log\"",
+    "if lake env lean --run NoctiumMain.lean compile tests/FixedByteSliceEmptyInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$SCRATCH/empty-rejected\" > \"$SCRATCH/compile-empty-invalid.log\" 2>&1; then exit 1; fi",
+    "grep -F 'byte slice bounds must satisfy 0 ≤ start ≤ end ≤ 33' \"$SCRATCH/compile-empty-invalid.log\"",
+    "test ! -e \"$SCRATCH/empty-rejected\"",
     "lake env lean --run NoctiumMain.lean compile tests/FixedByteSlice.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$SCRATCH/native\"",
+    "jq -r --arg prefix \"$SCRATCH/native/\" '.freshArtifactSha256 | to_entries[] | .value + \"  \" + $prefix + .key' \"$RECEIPT\" | shasum -a 256 -c -",
     "node tests/compact/fixed-byte-slice.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$SCRATCH/native/compact.json\"",
+    "test \"$(shasum -a 256 \"$SCRATCH/native/compact.json\" | cut -d' ' -f1)\" = \"$(jq -r .extension.runnerOutputSha256 \"$RECEIPT\")\"",
     "cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test fixed_byte_slice --test readable_record_construction --no-run --message-format=json > \"$SCRATCH/cargo.json\"",
     "FIXED_BYTE_SLICE_TEST=$(jq -r 'select(.reason==\"compiler-artifact\" and .target.name==\"fixed_byte_slice\" and .executable!=null) | .executable' \"$SCRATCH/cargo.json\")",
     "READABLE_RECORD_CONSTRUCTION_TEST=$(jq -r 'select(.reason==\"compiler-artifact\" and .target.name==\"readable_record_construction\" and .executable!=null) | .executable' \"$SCRATCH/cargo.json\")",
@@ -76,6 +110,7 @@
     "lake env lean tests/ReadableRecordConstruction.lean",
     "node tests/compact/readable-record-construction.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
     "lake env lean --run NoctiumMain.lean compile tests/ReadableRecordConstruction.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$SCRATCH/control\"",
-    "NOCTIUM_RECORD_CONSTRUCTION_DIR=\"$SCRATCH/control\" \"$READABLE_RECORD_CONSTRUCTION_TEST\" --ignored --exact readable_record_construction_preserves_provider_order_and_field_order"
+    "NOCTIUM_RECORD_CONSTRUCTION_DIR=\"$SCRATCH/control\" \"$READABLE_RECORD_CONSTRUCTION_TEST\" --ignored --exact readable_record_construction_preserves_provider_order_and_field_order",
+    "python3 -B scripts/check-compact-capability-register.py"
   ]
 }
