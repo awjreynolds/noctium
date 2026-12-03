@@ -63,12 +63,16 @@ function compile(kind, label, source) {
   assert.ifError(result.error);
   return { ...result, output, diagnostic: result.stdout + result.stderr };
 }
+function firstCompactDiagnostic(diagnostic) {
+  const first = diagnostic.match(/^(?:Exception|Error|Warning)\b[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)?/m)?.[0];
+  return first?.match(/^Exception: (?:[^\r\n]*\/)?UnknownRecordField\.compact line (\d+) char (\d+):[ \t]*(?:\r?\n[ \t]+)?value for unrecognized field named mistyped\b/);
+}
 function reject(kind, label, source, expectedLine, expectedColumn) {
   const result = compile(kind, label, source);
   assert.ok(result.status > 0, `${kind} ${label} unexpectedly compiled`);
   assert.equal(existsSync(result.output), false, `${kind} ${label} published output`);
   const first = kind === 'compact'
-    ? result.diagnostic.match(/UnknownRecordField\.compact line (\d+) char (\d+):\s*value for unrecognized field named mistyped/)
+    ? firstCompactDiagnostic(result.diagnostic)
     : result.diagnostic.match(/UnknownRecordField\.lean:(\d+):(\d+): error: unknown record field 'mistyped'/);
   assert.ok(first, result.diagnostic);
   assert.equal(Number(first[1]), expectedLine, result.diagnostic);

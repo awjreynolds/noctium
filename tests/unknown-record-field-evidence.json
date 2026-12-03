@@ -16,7 +16,7 @@
   "sourceSha256": {
     "tests/UnknownRecordField.lean": "52ee9db49d640dc22e599c7a76058f70c5c04daad938c8e2954f4308f0fa8725",
     "tests/compact/UnknownRecordField.compact": "c923bafe757100dec49003cbcf16850ed889a7fc04e386bdf61d6f3d2935884f",
-    "tests/compact/unknown-record-field.mjs": "2669172d9712f25547227c7bd50553cf2d38edbe348e9a0edc83d47aa86b696d",
+    "tests/compact/unknown-record-field.mjs": "99497208dd758877d0cf26da4778641b9541e661f44abed35d4f2c8a4c86c020",
     "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
   },
   "generatedInputSha256": {
@@ -84,7 +84,7 @@
     }
   },
   "replaySetup": "Run from checkout root on macOS ARM64 with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths. Inherit the host Lake cache configuration. The runner generates invalid variants in owned scratch using checked single replacements and removes that scratch on exit.",
-  "replayRun": "bash -e -o pipefail -c 'jq -er \".replayCommands[]\" \"$1\" | bash -e' bash tests/unknown-record-field-evidence.json",
+  "replayRun": "bash -e -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash -e' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' tests/unknown-record-field-evidence.json",
   "replayCommands": [
     "set -euo pipefail",
     "receipt=tests/unknown-record-field-evidence.json",
