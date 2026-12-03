@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "issue": 2043,
+  "capability": "C-LANG-CAST",
+  "toolchain": {
+    "lean": "4.35.0",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "environment": "Run from the checkout root with the pinned tools, Node, Python 3 and jq. Supply absolute COMPACTC_0361 and COMPACT_RUNTIME_0210 paths with the Runtime dependencies installed. The replay inherits caller Lake and Cargo caches.",
+  "sourceSha256": {
+    "tests/CheckedEnumCasts.lean": "cae65249ba4b17a4b9b3e882bf2687ef1bb1cb40f7270f68d970f9f7b5e02237",
+    "tests/compact/CheckedEnumCasts.compact": "504de10bfb86d318f83350b93a39d41366f703de4f99813c21e0c9bd7361e262",
+    "tests/compact/checked-enum-casts.mjs": "0b84c2ec4c4cb633cbbf606a325ec8e8eb4e6ee491a48d268ef39ead00fb73b3",
+    "runtime/tests/checked_enum_casts.rs": "06c6da616eb304896434e1015842d0f48e5bd41ea3501bd8dd0560493878cd1c",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "artifactSha256": {
+    "compact.json": "93495386825f70e9d77a4cda7bcfbe93f9a30fd3a063fe1a176d32f157eb387c",
+    "native/CheckedEnumCasts.CheckedEnumCasts.convert.impact.json": "d4b979a1f8ec5314adef0f88866999b65c9f4542562501a15ef2f308c0347899",
+    "native/CheckedEnumCasts.CheckedEnumCasts.convert.zkir": "2b85c047da3afab327f732e3732ef04c27b924a9a53d2cbf9d5da7a248e4e857",
+    "native/CheckedEnumCasts.CheckedEnumCasts.extract.impact.json": "6326a35c8f191a19206ebbd6da2596a6368a421c1b8142fd6d550954b58ddb57",
+    "native/CheckedEnumCasts.CheckedEnumCasts.extract.zkir": "27f6dc651d57bdd7d3fe757e3826199ae17b30ce8a1a10dd22a30cf7685d844b",
+    "native/CheckedEnumCasts.CheckedEnumCasts.narrow.impact.json": "8e9680b4e2804a49351b66a154312990338662ab645b8fa31d235f1941b34091",
+    "native/CheckedEnumCasts.CheckedEnumCasts.narrow.zkir": "aed73a4b49e2ee8e321b6f407be54b95e237b13ff9d39b6bf4be5ddc1f947132",
+    "native/CheckedEnumCasts.CheckedEnumCasts.stagedNarrow.impact.json": "14bb9c19c63431350075c36f486b388eff9894f7e2f9e6c8f54a63deaf18d85e",
+    "native/CheckedEnumCasts.CheckedEnumCasts.stagedNarrow.zkir": "f330b4e348a48dd9d233d5e4c8c3b39c3adaee87680b4c654b7adfd5ba7a987b",
+    "native/CheckedEnumCasts.CheckedEnumCasts.stagedNarrow.witness.control.json": "9f8ad4f7c2a629f67e46b3eff374e11a97f6326f077ea078275d3a4c4ae584f8",
+    "native/CheckedEnumCasts.CheckedEnumCasts.stagedNarrow.witness.json": "1df5ca0db97dbde7af2ab51a80132ba7716d481f2759e3f9f4401ca6051b7d08"
+  },
+  "baselineComparison": {
+    "revision": "ed6e8453ee78eb165fe1ffc0c61d9db444979e08",
+    "sourceSha256": "cc869ad6e0a84a01aeae3714d54504efc7a7b1c8af468ef0fbcbb33e35053f13",
+    "historicalConvertRelationSha256": "bd7a08abe4654722e1a3d3aec37ca4b7b3a0f3993ab2a2b0efc06481df834dc7",
+    "emittedConvertRelationSha256": "2b85c047da3afab327f732e3732ef04c27b924a9a53d2cbf9d5da7a248e4e857",
+    "result": "A separate checkout at the baseline revision emitted convert.zkir byte-identical to the staged fixture replay with the same pinned target and compiler commands. The historical digest already differed from the baseline emission."
+  },
+  "observations": {
+    "acceptedTypedUint1": [
+      "0",
+      "1"
+    ],
+    "ordinal2": "The emitted UIntRange<3> admission constraint evaluates true. Evaluating the emitted UIntRange<2> output expression rejects the ordinal.",
+    "ordinal3": "Evaluating the emitted UIntRange<3> admission constraint rejects the ordinal.",
+    "nativePrepare": "Preparation rejects both inputs with the same unsigned-bound diagnostic. The separate expression evaluations establish the two rejection stages.",
+    "relation": "The original selected relation rejects a public return changed from 1 to 0.",
+    "proofCoverage": "The replay runs the exact prepare/check test. The separate ignored SRS-backed proof test and its trusted-parameter gate remain in place."
+  },
+  "commands": {
+    "run": "jq -r '.commands.replayBash[]' tests/checked-enum-staged-casts-evidence.json | bash",
+    "replayBash": [
+      "set -euo pipefail",
+      ": \"${COMPACTC_0361:?Set the absolute path to Compact 0.36.1}\"",
+      ": \"${COMPACT_RUNTIME_0210:?Set the absolute path to installed Compact Runtime 0.21.0}\"",
+      "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+      "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
+      "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
+      "mkdir -p build/experiments",
+      "scratch=$(mktemp -d \"$PWD/build/experiments/2043-checked-enum-stages.XXXXXX\")",
+      "trap 'rm -rf -- \"$scratch\"' EXIT",
+      "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+      "lake env lean tests/CheckedEnumCasts.lean",
+      "node tests/compact/checked-enum-casts.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" | tee \"$scratch/compact.json\"",
+      "lake env lean --run NoctiumMain.lean compile tests/CheckedEnumCasts.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+      "python3 - tests/checked-enum-staged-casts-evidence.json \"$scratch\" <<'PY'",
+      "import hashlib",
+      "import json",
+      "import sys",
+      "from pathlib import Path",
+      "",
+      "receipt = json.loads(Path(sys.argv[1]).read_text())",
+      "for root, hashes in ((Path.cwd(), receipt[\"sourceSha256\"]), (Path(sys.argv[2]), receipt[\"artifactSha256\"])):",
+      "    for relative, expected in hashes.items():",
+      "        actual = hashlib.sha256((root / relative).read_bytes()).hexdigest()",
+      "        if actual != expected:",
+      "            sys.exit(f\"SHA-256 mismatch for {relative}: {actual} (expected {expected})\")",
+      "        print(f\"{relative}: OK\")",
+      "PY",
+      "NOCTIUM_CHECKED_ENUM_CASTS_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test checked_enum_casts -- --ignored --exact numeric_enum_casts_match_the_compact_ordinals_and_bounds"
+    ]
+  }
+}

@@ -102,11 +102,11 @@ private def enumCastEvalContext : EvalContext := {
   | .error _ => Bool.false
 
 #guard match stagedNarrow.run enumCastEvalContext [("fieldOrdinal", .native 2)] with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "scalar conversion exceeds unsigned bound"
   | .ok _ => Bool.false
 
 #guard match stagedNarrow.run enumCastEvalContext [("fieldOrdinal", .native 3)] with
-  | .error _ => _root_.Bool.true
+  | .error message => message == "scalar conversion exceeds unsigned bound"
   | .ok _ => Bool.false
 
 

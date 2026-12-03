@@ -2,7 +2,10 @@
 
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
-use noctium_runtime::{Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource};
+use noctium_runtime::{
+    Expr, Plan, Value, check, create_state, evaluate, prepare, proof::TrustedParameters,
+    zkir::IrSource,
+};
 use rand::rngs::OsRng;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -102,6 +105,24 @@ fn numeric_enum_casts_match_the_compact_ordinals_and_bounds() -> anyhow::Result<
         narrowed["expression"]["name"]
     );
     assert_eq!(plan_document["returns"][0]["type"], "UIntRange<2>");
+
+    let admission: Expr = serde_json::from_value(admission.clone())?;
+    let narrowing: Expr = serde_json::from_value(narrowed["expression"].clone())?;
+    let ordinal_env =
+        |ordinal: u64| BTreeMap::from([("fieldOrdinal".into(), Value::Native(Fr::from(ordinal)))]);
+    let admitted = ordinal_env(2);
+    assert_eq!(evaluate(&admission, &admitted)?, Value::Bool(true));
+    assert_eq!(
+        evaluate(&narrowing, &admitted).unwrap_err().to_string(),
+        "unsigned value outside declared type"
+    );
+    assert_eq!(
+        evaluate(&admission, &ordinal_env(3))
+            .unwrap_err()
+            .to_string(),
+        "unsigned value outside declared type"
+    );
+
     let plan: Plan = serde_json::from_value(plan_document)?;
     let relation_bytes = fs::read(directory.join(format!("{stem}.zkir")))?;
     assert_eq!(
