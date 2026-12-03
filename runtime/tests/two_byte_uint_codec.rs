@@ -108,14 +108,19 @@ fn two_byte_uint_codec_matches_compact_and_checks_bounds() -> Result<()> {
         assert_eq!(decoded.returns_json()["decodedValue"], value);
     }
 
-    assert!(prepare(
+    let admission_error = prepare(
         &encode,
         &encode_input("257"),
         &encode_state,
         &ledger::structure::INITIAL_PARAMETERS,
         ContractAddress::default(),
     )
-    .is_err());
+    .err()
+    .expect("numeric 257 must fail typed input admission");
+    assert_eq!(
+        format!("{admission_error:#}"),
+        "invalid input 'value': unsigned value outside declared type"
+    );
     for bytes in [[1, 1], [255, 1]] {
         assert!(prepare(
             &decode,

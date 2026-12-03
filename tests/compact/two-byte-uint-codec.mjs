@@ -58,7 +58,10 @@ try {
   for (const bytes of invalidBytes) {
     await assert.rejects(() => contract.circuits.decode(context('decode'), Uint8Array.from(bytes)));
   }
-  await assert.rejects(() => contract.circuits.encode(context('encode'), 257n));
+  await assert.rejects(
+    () => contract.circuits.encode(context('encode'), 257n),
+    /encode argument 1.*expected value of type Uint<0\.\.257> but received 257n/,
+  );
 
   const invalidSource = join(scratch, 'TooShort.compact');
   writeFileSync(invalidSource, 'pragma language_version 0.28;\nimport CompactStandardLibrary;\nexport circuit short(value: Uint<0..257>): Bytes<1> { return serialize<Uint<0..257>, 1>(value); }\n');
