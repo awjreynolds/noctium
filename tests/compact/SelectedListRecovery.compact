@@ -31,3 +31,13 @@ export circuit inspect(owner: Bytes<32>): [Uint<64>, Boolean, Bytes<128>] {
 export circuit push(owner: Bytes<32>, value: Bytes<128>): [] {
   lists.lookup(disclose(owner)).pushFront(disclose(value));
 }
+
+export circuit resetAndPush(owner: Bytes<32>, sibling: Bytes<32>, value: Bytes<128>):
+    [Uint<64>, Boolean, Bytes<128>, Uint<64>, Boolean, Bytes<128>] {
+  lists.lookup(disclose(owner)).resetToDefault();
+  lists.lookup(disclose(owner)).pushFront(disclose(value));
+  const selected = lists.lookup(disclose(owner)).head();
+  const other = lists.lookup(disclose(sibling)).head();
+  return [lists.lookup(disclose(owner)).length(), selected.is_some, selected.value,
+          lists.lookup(disclose(sibling)).length(), other.is_some, other.value];
+}

@@ -34,6 +34,8 @@ try {
   const sibling = new Uint8Array(32).fill(2);
   const missing = new Uint8Array(32).fill(3);
   const value = new Uint8Array(128).fill(37);
+  const earlierSibling = new Uint8Array(128).fill(25);
+  const laterValue = new Uint8Array(128).fill(53);
   const zero = new Uint8Array(128);
   const { currentContractState } = await contract.initialState(runtime.createConstructorContext(null, wallet));
   let state = currentContractState.data;
@@ -63,6 +65,32 @@ try {
     error => error?.isCompactError === true);
   await assert.rejects(() => invoke('recover', missing, sibling),
     error => error?.isCompactError === true);
+  state = currentContractState.data;
+  await invoke('seed', owner, sibling, earlierSibling);
+  await invoke('popOnly', owner);
+  const normalize = item => {
+    if (typeof item === 'bigint') return item.toString();
+    if (item instanceof Uint8Array) return Array.from(item);
+    if (Array.isArray(item)) return item.map(normalize);
+    if (item instanceof Map) return [...item.entries()].map(([key, entry]) => [normalize(key), normalize(entry)]);
+    if (item && typeof item === 'object') {
+      return Object.fromEntries(Object.entries(item).map(([key, entry]) => [key, normalize(entry)]));
+    }
+    return item;
+  };
+  const stateFrame = current => JSON.stringify(normalize(current.state.encode()));
+  const predecessor = stateFrame(state);
+  assert.equal(ledger(state).lists.lookup(sibling).length(), 1n);
+  await assert.rejects(() => invoke('inspect', owner),
+    error => error?.isCompactError === true);
+  assert.equal(stateFrame(state), predecessor);
+  await assert.rejects(() => invoke('push', owner, laterValue),
+    error => error?.isCompactError === true);
+  assert.equal(stateFrame(state), predecessor, 'rejected later push changed predecessor');
+  const afterSeparatePop = await invoke('resetAndPush', owner, sibling, laterValue);
+  assert.deepEqual(afterSeparatePop, [1n, true, laterValue, 1n, true, earlierSibling]);
+  assert.deepEqual(await invoke('inspect', owner), [1n, true, laterValue]);
+  assert.deepEqual(await invoke('inspect', sibling), [1n, true, earlierSibling]);
   console.log(JSON.stringify({
     fixture: 'SelectedListRecovery', compact: compiler, runtime: runtimePackage.version,
     owner: Buffer.from(owner).toString('hex'), sibling: Buffer.from(sibling).toString('hex'),
@@ -70,6 +98,12 @@ try {
     recovered: { selectedLength: 0, selectedHasHead: false, siblingLength: 1, siblingHasHead: true },
     afterPush: { selectedLength: 1, selectedHasHead: true, siblingLength: 1, siblingHasHead: true },
     nullReadRejected: true, missingOwnerRejected: true,
+    separatePop: {
+      selectedNullReadRejected: true, ordinaryPushRejected: true,
+      predecessorPreserved: true, selectedLength: 1,
+      selectedHead: Buffer.from(laterValue).toString('hex'),
+      siblingLength: 1, siblingHead: Buffer.from(earlierSibling).toString('hex'),
+    },
   }, null, 2));
 } finally {
   rmSync(scratch, { recursive: true, force: true });
