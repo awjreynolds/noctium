@@ -82,7 +82,7 @@ impl CMapSnapshot {
             "key": key,
         }))
         .expect("C Map lookup request");
-        let mut token = 0;
+        let mut token = u64::MAX;
         let status = unsafe {
             noctium_ledger_map_lookup(
                 request.as_ptr(),
@@ -95,7 +95,7 @@ impl CMapSnapshot {
             )
         };
         if status != OK {
-            assert_eq!(token, 0, "invalid C Map lookup returned a token");
+            assert_eq!(token, 0, "invalid C Map lookup did not reset the result slot");
             return Err(status);
         }
         assert_ne!(token, 0, "successful C Map lookup needs a token");
