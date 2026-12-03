@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 1,
+  "issue": 2135,
+  "baseRevision": "b3206ddb1a1ad7d8f0eaa6babb02270a55d21b81",
+  "target": "midnight-ledger-9-zkir-3.2.1",
+  "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+  "compactRuntime": "0.21.0",
+  "lean": "4.35.0",
+  "rust": "1.100.0",
+  "context": {
+    "wallet": "0000000000000000000000000000000000000000000000000000000000000000",
+    "contractAddress": "0909090909090909090909090909090909090909090909090909090909090909",
+    "color": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+  },
+  "overflow": "340282366920938463463374607431768211456",
+  "emptyEffects": {
+    "unshieldedInputs": [],
+    "unshieldedOutputs": [],
+    "claimedUnshieldedSpends": []
+  },
+  "cases": [
+    {
+      "name": "self-contract",
+      "isContract": true,
+      "recipient": "0909090909090909090909090909090909090909090909090909090909090909",
+      "amount": "340282366920938463463374607431768211455",
+      "effects": {
+        "unshieldedInputs": [
+          [
+            {
+              "tag": "unshielded",
+              "raw": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+            },
+            "340282366920938463463374607431768211455"
+          ]
+        ],
+        "unshieldedOutputs": [
+          [
+            {
+              "tag": "unshielded",
+              "raw": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+            },
+            "340282366920938463463374607431768211455"
+          ]
+        ],
+        "claimedUnshieldedSpends": [
+          [
+            [
+              {
+                "tag": "unshielded",
+                "raw": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+              },
+              {
+                "tag": "contract",
+                "address": "0909090909090909090909090909090909090909090909090909090909090909"
+              }
+            ],
+            "340282366920938463463374607431768211455"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "other-contract",
+      "isContract": true,
+      "recipient": "1717171717171717171717171717171717171717171717171717171717171717",
+      "amount": "340282366920938463463374607431768211455",
+      "effects": {
+        "unshieldedInputs": [],
+        "unshieldedOutputs": [
+          [
+            {
+              "tag": "unshielded",
+              "raw": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+            },
+            "340282366920938463463374607431768211455"
+          ]
+        ],
+        "claimedUnshieldedSpends": [
+          [
+            [
+              {
+                "tag": "unshielded",
+                "raw": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+              },
+              {
+                "tag": "contract",
+                "address": "1717171717171717171717171717171717171717171717171717171717171717"
+              }
+            ],
+            "340282366920938463463374607431768211455"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "same-byte-user",
+      "isContract": false,
+      "recipient": "0909090909090909090909090909090909090909090909090909090909090909",
+      "amount": "340282366920938463463374607431768211455",
+      "effects": {
+        "unshieldedInputs": [],
+        "unshieldedOutputs": [
+          [
+            {
+              "tag": "unshielded",
+              "raw": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+            },
+            "340282366920938463463374607431768211455"
+          ]
+        ],
+        "claimedUnshieldedSpends": [
+          [
+            [
+              {
+                "tag": "unshielded",
+                "raw": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+              },
+              {
+                "tag": "user",
+                "address": "0909090909090909090909090909090909090909090909090909090909090909"
+              }
+            ],
+            "340282366920938463463374607431768211455"
+          ]
+        ]
+      }
+    }
+  ],
+  "selectedNativeRelations": 1,
+  "sha256": {
+    "leanSource": "402b704689f1cde4abc078267ecf90b246072cc7774255e1bf46e74dd306f84b",
+    "compactSource": "8c9b5ad3ba35dc26181c26a0aae5168e7704b96d1bf8219bc3688997816fff7d",
+    "compactRunner": "b037c15dca4dc19a8f71bea72f3961ce9e889bf0c2d675b08164890aabd7815c",
+    "rustTest": "7fbfb04b135631485fc4d1cc733b87b07ec3397da0ac1c92a475ed1c524cdd03",
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "impact": "0e07da933fea864af747bef19db803ac0a7b4397ed22c19176a8d75d0cf8b15b",
+    "zkir": "093ce27a5aa199a6bd861b28012d248392dfdfd0107b53b6616f6976161f7fb2",
+    "metadata": "ff57d2906dbc8beacbf24e4bd0025d44489f7c533a35279cfd47bfd4d5fa9912",
+    "compactBinary": "7163339074b2c2fb499711f101b2d00688b604b44962d25de7868513b22bdd48",
+    "runtimePackage": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c"
+  },
+  "checks": [
+    "Compact exact tagged maps for self contract, other contract and same-byte user at UInt128.MAX",
+    "Compact MAX+1 rejects each recipient with empty maps and unchanged state",
+    "Native relation exact tagged maps at UInt128.MAX",
+    "Native MAX+1 rejects before query; wrong bound self-contract tag fails relation",
+    "Existing seven-unit native send control passes"
+  ],
+  "replayEnvironment": "Run from the checkout root with absolute COMPACTC_0361 and COMPACT_RUNTIME_0210 paths for pinned Compact 0.36.1 and Runtime 0.21.0. Put the Rust 1.100.0 Cargo shim on PATH. Shared Lake and Cargo cache settings are inherited.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replay | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replay[] else error(\"expected one receipt with a nonempty replay string array\") end' tests/unshielded-full-width-send-evidence.json",
+  "replay": [
+    "set -euo pipefail",
+    "receipt=tests/unshielded-full-width-send-evidence.json",
+    ": \"${COMPACTC_0361:?set absolute pinned Compact compiler path}\" \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime package path}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "check_pin() { local digest; digest=$(jq -er --arg name \"$1\" '.sha256[$name]' \"$receipt\"); printf \"%s  %s\\n\" \"$digest\" \"$2\" | shasum -a 256 -c; }",
+    "check_pin leanSource tests/NativeUnshieldedSend.lean",
+    "check_pin compactSource tests/compact/UnshieldedSend.compact",
+    "check_pin compactRunner tests/compact/unshielded-full-width-send.mjs",
+    "check_pin rustTest runtime/tests/native_unshielded_send.rs",
+    "check_pin targetProfile profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+    "check_pin compactBinary \"$(dirname \"$COMPACTC_0361\")/compactc.bin\"",
+    "check_pin runtimePackage \"$COMPACT_RUNTIME_0210/package.json\"",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er .compactCompiler \"$receipt\")\"",
+    "jq -e --arg version \"$(jq -er .compactRuntime \"$receipt\")\" '.name == \"@midnight-ntwrk/compact-runtime\" and .version == $version' \"$COMPACT_RUNTIME_0210/package.json\" >/dev/null",
+    "lake env lean --version | grep -F \"Lean (version 4.35.0,\"",
+    "rustc +1.100.0 --version | grep -F \"rustc 1.100.0 \"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2135-unshielded-full-width-send-replay.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/unshielded-full-width-send.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/NativeUnshieldedSend.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/NativeUnshieldedSend.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "check_pin impact \"$scratch/native/NativeUnshieldedSend.send.impact.json\"",
+    "check_pin zkir \"$scratch/native/NativeUnshieldedSend.send.zkir\"",
+    "check_pin metadata \"$scratch/native/noctium.json\"",
+    "NOCTIUM_UNSHIELDED_SEND_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test native_unshielded_send unshielded_send_preserves_full_width_and_recipient_tag -- --exact --ignored",
+    "NOCTIUM_UNSHIELDED_SEND_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test native_unshielded_send unshielded_send_credits_only_the_current_contract -- --exact --ignored"
+  ]
+}

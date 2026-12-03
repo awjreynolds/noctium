@@ -9115,7 +9115,7 @@
       "layer": "standard-library",
       "surface": "sendUnshielded",
       "noctiumStatus": "subset",
-      "notes": "Lean composes unshielded sends from native output, spend claim, contract identity and guarded input effects. Pinned Compact and native checks agree on a composed 7-unit self send, 5-unit other-contract send, 3-unit user send sharing the self address bytes, and 2-unit second-contract send. The funded ledger transaction binds the exact 3-unit user output and both other-contract credits. A separate self-send comparison keeps explicit zero values under tagged input, output and spend keys when active, and leaves all three maps empty when inactive. Both cases preserve contract state, and the seven-unit case remains a positive control. Native checking rejects a changed bound guard and mistyped inputs. Full equivalence remains open.",
+      "notes": "Lean composes unshielded sends from native output, spend claim, contract identity and guarded input effects. Pinned Compact and native checks agree on a composed 7-unit self send, 5-unit other-contract send, 3-unit user send sharing the self address bytes, and 2-unit second-contract send. The funded ledger transaction binds the exact 3-unit user output and both other-contract credits. A separate self-send comparison keeps explicit zero values under tagged input, output and spend keys when active, and leaves all three maps empty when inactive. Both cases preserve contract state, and the seven-unit case remains a positive control. Native checking rejects a changed bound guard and mistyped inputs. Pinned Compact and native checks preserve UInt128.MAX through self-contract, other-contract and same-byte user sends with exact tagged input, output and spend maps. Compact rejects MAX+1 for each recipient before effects. Native preparation rejects MAX+1 and the selected relation rejects a wrong bound self-contract tag. Full equivalence remains open.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -9142,7 +9142,9 @@
         "tests/compact/UnshieldedSendZero.compact",
         "tests/compact/unshielded-send-zero.mjs",
         "runtime/tests/native_unshielded_send_zero.rs",
-        "tests/unshielded-send-zero-compact.json"
+        "tests/unshielded-send-zero-compact.json",
+        "tests/compact/unshielded-full-width-send.mjs",
+        "tests/unshielded-full-width-send-evidence.json"
       ],
       "equivalence": "unverified"
     },
