@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "issue": 2094,
+  "claimedBaseRevision": "55b0f86e332a868de6bf776e5d2778d6b9324f40",
+  "implementationBaseRevision": "30cc8cde4d40e125071c95d89369ebbd0b7455b6",
+  "scope": "Public C snapshot lookup of a root Map with Bytes1/Bytes33 record keys and UInt16 values",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "rust": "1.100.0"
+  },
+  "sha256": {
+    "leanSource": "f05c73719c90d023179dac8532a799d6504e47df60398b4084b92b0590f1ab65",
+    "compactSource": "6307b7c27d3bcb94d4761019e79339615e7591422ffb0b639105d04e164797a1",
+    "compactRunner": "e94e8a5a800b58bc5583cd1702a0b5904feec0dee957f85242c1ed96e63c487b",
+    "nativeTest": "a974980702e2b1604fc2e2cdc6acf62f02e01fc26bf8c121956fda7a10847563",
+    "compactOracle": "dc3f300b95cf4026ed40ce4337728de7a73805f1490365cd03adbabb11cbaf94",
+    "plan": "76413eb11cd722434b4c4ccb1529eae65fd69983b510547764aebab0cd8f0c4a",
+    "populatedSnapshot": "84d1bf49cb9cb04b8ba97c0dcc9501ff913573e9ba91d6a3a0c64e5490544387"
+  },
+  "observed": {
+    "tag": "07",
+    "idPrefix": "03x32",
+    "final03": {"found": true, "value": "101"},
+    "final04": {"found": true, "value": "303"},
+    "final05": {"found": false, "value": null},
+    "rejected": ["32-byte truncated id", "stale trusted state digest"],
+    "rejectedStatus": "INVALID_ARGUMENT with seeded UINT64_MAX result token cleared to zero",
+    "successfulResultTokensFreed": true,
+    "taggedInputUnchanged": true,
+    "compactOracleByteEqual": true
+  },
+  "replaySetup": "Run from checkout root with absolute COMPACTC_0361 and COMPACT_RUNTIME_0210 paths, pinned Rustup Cargo shim on PATH, and shared Cargo cache settings. Replay cleans owned comparator output.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replay | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replay[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/root-fixed-byte-record-map-lookup-c-receipt.json",
+  "replay": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    "case \"$COMPACTC_0361\" in /*) ;; *) echo 'COMPACTC_0361 must be absolute' >&2; exit 1 ;; esac",
+    "case \"$COMPACT_RUNTIME_0210\" in /*) ;; *) echo 'COMPACT_RUNTIME_0210 must be absolute' >&2; exit 1 ;; esac",
+    "receipt=docs/development/root-fixed-byte-record-map-lookup-c-receipt.json",
+    "check_pin() { local digest; digest=$(jq -er --arg key \"$1\" '.sha256[$key]' \"$receipt\"); printf '%s  %s\\n' \"$digest\" \"$2\" | shasum -a 256 -c; }",
+    "check_pin leanSource tests/RootFixedByteRecordMap.lean",
+    "check_pin compactSource tests/compact/RootFixedByteRecordMap.compact",
+    "check_pin compactRunner tests/compact/root-fixed-byte-record-map.mjs",
+    "check_pin nativeTest runtime/tests/root_fixed_byte_record_map_lookup_abi.rs",
+    "check_pin compactOracle sdk/swift/Tests/NoctiumTests/Fixtures/FixedRecordMap/compact.json",
+    "check_pin plan sdk/swift/Tests/NoctiumTests/Fixtures/FixedRecordMap/plan.impact.json",
+    "check_pin populatedSnapshot sdk/swift/Tests/NoctiumTests/Fixtures/FixedRecordMap/populated.state",
+    "test \"$(shasum -a 256 \"$COMPACTC_0361\" | cut -d ' ' -f 1)\" = '15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537'",
+    "test \"$(shasum -a 256 \"$COMPACT_RUNTIME_0210/package.json\" | cut -d ' ' -f 1)\" = 'f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c'",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er '.toolchains.compactCompiler' \"$receipt\")\"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2094-record-map-c-lookup.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/root-fixed-byte-record-map.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "cmp sdk/swift/Tests/NoctiumTests/Fixtures/FixedRecordMap/compact.json \"$scratch/compact.json\"",
+    "cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test root_fixed_byte_record_map_lookup_abi -- --exact root_fixed_byte_record_keys_match_compact_point_lookups",
+    "rustfmt +1.100.0 --edition 2024 --check runtime/tests/root_fixed_byte_record_map_lookup_abi.rs",
+    "python3 -B scripts/check-compact-capability-register.py",
+    "python3 -B tests/test_compact_capability_register.py",
+    "git diff --check"
+  ],
+  "checks": {
+    "compactComparator": "byte-for-byte oracle match",
+    "focusedRust": "1 passed, 0 failed",
+    "capabilityRegister": "validated"
+  }
+}
