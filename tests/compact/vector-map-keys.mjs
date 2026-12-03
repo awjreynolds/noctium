@@ -86,6 +86,31 @@ try {
   assert.equal(afterRemove.member(keyB), true);
   assert.equal(afterRemove.lookup(keyB), 303n);
 
+  const equalThird = second;
+  let [equalResult, equalState] = await run('update', initial, first, second, equalThird);
+  assert.deepEqual(equalResult, [true, true, 1n]);
+  const equalMap = ledger(equalState).vectorValues;
+  assert.equal(equalMap.size(), 1n);
+  assert.equal(equalMap.member(keyA), true);
+  assert.equal(equalMap.lookup(keyA), 202n);
+
+  [equalResult, equalState] = await run('lookup', equalState, first, second, equalThird);
+  assert.deepEqual(equalResult, [202n, 202n, 0n]);
+  [equalResult, equalState] = await run('strictLookup', equalState, first, second, equalThird);
+  assert.equal(equalResult, 202n);
+  await assert.rejects(
+    () => run('strictLookup', equalState, second, second, equalThird),
+    /expected a cell, received null/,
+  );
+  [equalResult, equalState] = await run('strictLookup', equalState, first, second, equalThird);
+  assert.equal(equalResult, 202n);
+
+  [equalResult, equalState] = await run('remove', equalState, first, second, equalThird);
+  assert.deepEqual(equalResult, [false, false, 0n, 0n]);
+  const equalAfterRemove = ledger(equalState).vectorValues;
+  assert.equal(equalAfterRemove.size(), 0n);
+  assert.equal(equalAfterRemove.member(keyA), false);
+
   console.log(JSON.stringify({
     fixture: 'VectorMapKeys',
     compact: compilerVersion,
@@ -101,6 +126,17 @@ try {
       member: [true, true, false],
       size: '2',
       remove: [false, true, '0', '1'],
+    },
+    equalKeys: {
+      keyA: ['11', '22'],
+      keyB: ['11', '22'],
+      missing: ['22', '22'],
+      update: [true, true, '1'],
+      lookup: ['202', '202', '0'],
+      strictPopulated: '202',
+      strictMissing: 'expected a cell, received null',
+      remove: [false, false, '0', '0'],
+      remainingSize: '0',
     },
   }, null, 2));
 } finally {

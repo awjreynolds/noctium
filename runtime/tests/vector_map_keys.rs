@@ -90,6 +90,7 @@ fn vector_map_keys_preserve_order_overwrite_and_missing_lookup() -> anyhow::Resu
     let directory = vector_map_artifacts();
     let (update_plan, update_circuit) = fixture(&directory, "update");
     let (lookup_plan, lookup_circuit) = fixture(&directory, "lookup");
+    let (strict_lookup_plan, strict_lookup_circuit) = fixture(&directory, "strictLookup");
     let (member_plan, member_circuit) = fixture(&directory, "member");
     let (size_plan, size_circuit) = fixture(&directory, "size");
     let (remove_plan, remove_circuit) = fixture(&directory, "remove");
@@ -134,6 +135,71 @@ fn vector_map_keys_preserve_order_overwrite_and_missing_lookup() -> anyhow::Resu
     assert_eq!(remove_returns["lookupA"], json!("0"));
     assert_eq!(remove_returns["size"], json!("1"));
     assert_map(&removed.after.state, &remove_plan, &[(11, 23, 303)]);
+
+    let equal_keys = BTreeMap::from([
+        ("first".into(), json!("11")),
+        ("second".into(), json!("22")),
+        ("third".into(), json!("22")),
+    ]);
+    let equal_initial = create_state(
+        &update_plan,
+        &BTreeMap::from([("vectorValues".into(), json!([]))]),
+    )?;
+    let equal_updated = run(&update_plan, &update_circuit, &equal_keys, &equal_initial)?;
+    let equal_update_returns = equal_updated.returns_json();
+    assert_eq!(equal_update_returns["memberA"], json!(true));
+    assert_eq!(equal_update_returns["memberB"], json!(true));
+    assert_eq!(equal_update_returns["size"], json!("1"));
+    let equal_state = equal_updated.after.state;
+    assert_map(&equal_state, &update_plan, &[(11, 22, 202)]);
+
+    let equal_lookup = run(&lookup_plan, &lookup_circuit, &equal_keys, &equal_state)?;
+    let equal_lookup_returns = equal_lookup.returns_json();
+    assert_eq!(equal_lookup_returns["lookupA"], json!("202"));
+    assert_eq!(equal_lookup_returns["lookupB"], json!("202"));
+    assert_eq!(equal_lookup_returns["lookupMissing"], json!("0"));
+    assert_eq!(equal_lookup.after.state, equal_state);
+
+    let populated = run(
+        &strict_lookup_plan,
+        &strict_lookup_circuit,
+        &equal_keys,
+        &equal_state,
+    )?;
+    assert_eq!(populated.returns_json()["value"], json!("202"));
+    assert_eq!(populated.after.state, equal_state);
+    let absent_key = BTreeMap::from([
+        ("first".into(), json!("22")),
+        ("second".into(), json!("22")),
+        ("third".into(), json!("22")),
+    ]);
+    assert!(
+        prepare(
+            &strict_lookup_plan,
+            &absent_key,
+            &equal_state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )
+        .is_err(),
+        "strict lookup of an absent vector key must reject at prepare"
+    );
+    let populated_again = run(
+        &strict_lookup_plan,
+        &strict_lookup_circuit,
+        &equal_keys,
+        &equal_state,
+    )?;
+    assert_eq!(populated_again.returns_json()["value"], json!("202"));
+    assert_eq!(populated_again.after.state, equal_state);
+
+    let equal_removed = run(&remove_plan, &remove_circuit, &equal_keys, &equal_state)?;
+    let equal_remove_returns = equal_removed.returns_json();
+    assert_eq!(equal_remove_returns["memberA"], json!(false));
+    assert_eq!(equal_remove_returns["memberB"], json!(false));
+    assert_eq!(equal_remove_returns["lookupA"], json!("0"));
+    assert_eq!(equal_remove_returns["size"], json!("0"));
+    assert_map(&equal_removed.after.state, &remove_plan, &[]);
 
     Ok(())
 }

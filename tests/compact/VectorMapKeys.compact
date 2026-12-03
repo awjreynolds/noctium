@@ -22,6 +22,11 @@ export circuit lookup(first: Field, second: Field, third: Field): [Field, Field,
   return [vectorValues.lookup(keyA), vectorValues.lookup(keyB), missingValue];
 }
 
+export circuit strictLookup(first: Field, second: Field, third: Field): Field {
+  const key = [disclose(first), disclose(second)] as Vector<2, Field>;
+  return vectorValues.lookup(key);
+}
+
 export circuit member(first: Field, second: Field, third: Field): [Boolean, Boolean, Boolean] {
   const keyA = [disclose(first), disclose(second)] as Vector<2, Field>;
   const keyB = [disclose(first), disclose(third)] as Vector<2, Field>;
