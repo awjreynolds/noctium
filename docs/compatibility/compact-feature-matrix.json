@@ -609,7 +609,32 @@
         "tests/GroupedRecordTupleInput.lean",
         "tests/compact/GroupedRecordTupleInput.compact",
         "tests/compact/grouped-record-tuple-input.mjs",
-        "runtime/tests/grouped_record_tuple_input.rs"
+        "runtime/tests/grouped_record_tuple_input.rs",
+        "tests/EndVectorSlice.lean",
+        "tests/compact/EndVectorSlice.compact",
+        "tests/compact/EndVectorSliceInvalid.compact",
+        "tests/compact/end-vector-slice.mjs",
+        "tests/EndVectorSliceControlSource.lean",
+        "runtime/tests/end_vector_slice_control_smoke.c",
+        "docs/development/terminal-empty-vector-c-control-receipt.json"
+      ],
+      "conformanceContexts": ["source-only-c-control"],
+      "conformanceCases": [
+        {
+          "id": "VECTOR-TERMINAL-EMPTY-C-CONTROL",
+          "context": "source-only-c-control",
+          "scope": "Terminal empty Vector<0,UInt8> slice through the source-only C Control ABI, paired with pinned Compact",
+          "input": "Typed Vector<2,UInt8> [1,255], discarded 256, one-item [1], and three-item [1,255,1]",
+          "expected": "Complete with an exact empty vector and no provider request for [1,255]. Reject each malformed frame at C begin with INVALID_ARGUMENT and a zeroed session token.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/EndVectorSlice.lean", "tests/compact/EndVectorSlice.compact", "tests/compact/EndVectorSliceInvalid.compact", "tests/compact/end-vector-slice.mjs"],
+            "ABI": ["tests/EndVectorSliceControlSource.lean", "runtime/tests/end_vector_slice_control_smoke.c", "docs/development/terminal-empty-vector-c-control-receipt.json"]
+          },
+          "result": "Pinned Compact returns an empty vector and rejects a discarded UInt8 value of 256 and an invalid source slice endpoint. The source-only Control plan returns the exact completed empty vector through the C ABI. C begin rejects 256, one item and three items with zero session tokens; the successful result and session handles are freed."
+        }
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
