@@ -3783,7 +3783,7 @@
       "layer": "language-ledger",
       "surface": "Counter.increment",
       "noctiumStatus": "equivalent",
-      "notes": "Standalone and nested Bytes8 Counter increments take a checked UInt16 amount. Compact and native cases agree on zero, three and maximum UInt16 amounts, out-of-range rejection, and skipped inactive missing paths. One Addi immediate binds each amount. Ledger 9.1.0.1 finalized zero and nonzero updates with exact state. This row covers the circuit method.",
+      "notes": "Standalone and nested Bytes8 Counter increments take a checked UInt16 amount. Compact and native cases agree on zero, three and maximum UInt16 amounts, out-of-range rejection, and skipped inactive missing paths. A synthetic two-parent case increments the root from 10 to 11 and the selected nested Counter from maximum minus one to maximum while leaving its sibling at 9. With the selected Counter already at maximum, both reject the next +1 after the valid root step, and the original tagged state stays unchanged. One Addi immediate binds each amount. Ledger 9.1.0.1 finalized zero and nonzero updates with exact state. This row covers the circuit method.",
       "source": [
         "adt"
       ],
@@ -3801,7 +3801,8 @@
         "tests/compact/counter-amounts.mjs",
         "docs/development/native-counter.md",
         "runtime/src/localnet.rs",
-        "docs/development/native-counter-amounts-localnet-receipt.json"
+        "docs/development/native-counter-amounts-localnet-receipt.json",
+        "docs/development/nested-counter-increment-overflow-receipt.json"
       ],
       "equivalence": "verified"
     },

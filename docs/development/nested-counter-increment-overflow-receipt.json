@@ -1,0 +1,52 @@
+{
+  "issue": 1968,
+  "registerId": "C-ADT-COUNTER-INCREMENT",
+  "scope": "Synthetic root and two-parent Counter state, no ledger finalization",
+  "baseRevision": "77bbe46769b5824dd2f9c1dc2ef42a5d66102bab",
+  "profile": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/CounterAmounts.lean": "bafe046ff029734a72d73fcae5bed692dbdd99ee4f956c09742346f773dd6721",
+    "tests/compact/CounterAmounts.compact": "b540a6342195e8c5de4cbdea28e80a6b20fc5cfad6bdec106a71053d9e8d7831",
+    "tests/compact/counter-amounts.mjs": "3897917ccc0ac1e5addecfe4ea18fa269242538b9bc983be2a2d8b1b05ce4b58",
+    "runtime/tests/counter_amounts.rs": "f748c7df16653bac56d7295b084faa14b553749b0917aa1240ff52a755cd2686"
+  },
+  "selectedNativeSha256": {
+    "CounterAmounts.apply.impact.json": "fc6951ce82bd23b420082f123e63a7190603590587f0474079c6fcbf6fc14175",
+    "CounterAmounts.apply.zkir": "96b4d02591ed9f27877cde3d2dbd7eda4e4e2a9e632d542ec9196679b48f9f3f"
+  },
+  "compactResult": {
+    "positiveBefore": {"total": "10", "selected": "18446744073709551614", "sibling": "9"},
+    "positiveAfter": {"total": "11", "selected": "18446744073709551615", "sibling": "9"},
+    "positiveReturn": ["11", "18446744073709551615"],
+    "overflowBefore": {"total": "10", "selected": "18446744073709551615", "sibling": "9"},
+    "overflowDiagnostic": "Error: arithmetic overflow",
+    "overflowStateFrameUnchanged": true,
+    "existingUnderflowAndToZeroControlsPassed": true
+  },
+  "noctiumResult": {
+    "positiveTypedReturn": {"totalValue": "11", "epochValue": "18446744073709551615"},
+    "positiveRawCounters": {"total": "11", "selected": "18446744073709551615", "sibling": "9"},
+    "positiveNativeRelation": "accepted",
+    "overflowPrepare": "rejected before Execution",
+    "overflowTaggedStateUnchanged": true,
+    "existingUnderflowNativeRelation": "accepted"
+  },
+  "replay": [
+    "Set COMPACTC to the pinned Compact 0.36.1 executable and NOCTIUM_COMPACT_RUNTIME_DIR to the pinned Runtime 0.21.0 package. From the repository root, set scratch=build/experiments/1968-counter-overflow and create an empty scratch directory.",
+    "lake env lean tests/CounterAmounts.lean",
+    "lake exe noctium compile tests/CounterAmounts.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output $scratch/lean",
+    "$COMPACTC --skip-zk tests/compact/CounterAmounts.compact $scratch/compact",
+    "ln -s $(dirname $(dirname $NOCTIUM_COMPACT_RUNTIME_DIR)) $scratch/compact/node_modules",
+    "NOCTIUM_COMPACT_RUNTIME_DIR=$NOCTIUM_COMPACT_RUNTIME_DIR node tests/compact/counter-amounts.mjs $scratch/compact",
+    "Set PATH to include the pinned Rust 1.100.0 bin, CARGO_HOME and RUSTUP_HOME to its existing shared toolchain, and CARGO_TARGET_DIR to runtime/target.",
+    "cd runtime && NOCTIUM_COUNTER_AMOUNTS_DIR=$PWD/../$scratch/lean cargo +1.100.0 test --no-default-features --features zkir-321 --test counter_amounts nested_increment_overflow_rejects_after_valid_root_increment -- --ignored",
+    "cd runtime && NOCTIUM_COUNTER_AMOUNTS_DIR=$PWD/../$scratch/lean cargo +1.100.0 test --no-default-features --features zkir-321 --test counter_amounts nested_counter_underflow_after_valid_root_decrement_preserves_state -- --ignored"
+  ]
+}

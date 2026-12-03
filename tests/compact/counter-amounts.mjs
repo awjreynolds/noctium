@@ -5,9 +5,10 @@ import { pathToFileURL } from 'node:url';
 const [generatedDirectory] = process.argv.slice(2);
 const runtimeDirectory = process.env.NOCTIUM_COMPACT_RUNTIME_DIR;
 assert.ok(generatedDirectory && runtimeDirectory, 'pass compiler output and set NOCTIUM_COMPACT_RUNTIME_DIR');
-const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
+const runtime = await import(
   pathToFileURL(resolve(runtimeDirectory, 'dist/index.js')).href,
 );
+const { createCircuitContext, createConstructorContext, dummyContractAddress } = runtime;
 const { Contract, ledger } = await import(
   pathToFileURL(resolve(generatedDirectory, 'contract/index.js')).href,
 );
@@ -87,8 +88,49 @@ assert.deepEqual(toZero, [9n, 0n]);
 assert.equal(ledger(afterToZero).total, 9n);
 assert.equal(ledger(afterToZero).epochs.lookup(owner).lookup(spender).read(), 0n);
 assert.equal(ledger(afterToZero).epochs.lookup(owner).lookup(sibling).read(), 9n);
+const maximumCounter = (1n << 64n) - 1n;
+const bytes32 = new runtime.CompactTypeBytes(32);
+const uint64 = new runtime.CompactTypeUnsignedInteger(maximumCounter, 8);
+const aligned = (descriptor, value) => ({
+  value: descriptor.toValue(value), alignment: descriptor.alignment(),
+});
+const counter = value => runtime.StateValue.newCell(aligned(uint64, value));
+const seededLimit = selected => {
+  const nested = new runtime.StateMap()
+    .insert(aligned(bytes32, spender), counter(selected))
+    .insert(aligned(bytes32, sibling), counter(9n));
+  const owners = new runtime.StateMap()
+    .insert(aligned(bytes32, owner), runtime.StateValue.newMap(nested));
+  const state = runtime.StateValue.newArray()
+    .arrayPush(counter(10n))
+    .arrayPush(runtime.StateValue.newMap(owners));
+  return new runtime.ChargedState(state);
+};
+const nearLimit = seededLimit(maximumCounter - 1n);
+const [atLimitResult, atLimit] = await invoke('apply', nearLimit, owner, spender, 1n);
+assert.deepEqual(atLimitResult, [11n, maximumCounter]);
+assert.equal(ledger(atLimit).total, 11n);
+assert.equal(ledger(atLimit).epochs.lookup(owner).lookup(spender).read(), maximumCounter);
+assert.equal(ledger(atLimit).epochs.lookup(owner).lookup(sibling).read(), 9n);
+
+const overflowState = seededLimit(maximumCounter);
+const beforeOverflow = stateFrame(overflowState);
+let overflowError;
+await assert.rejects(invoke('apply', overflowState, owner, spender, 1n), error => {
+  overflowError = error;
+  return true;
+});
+assert.match(overflowError.message, /arithmetic overflow/);
+assert.equal(stateFrame(overflowState), beforeOverflow,
+  'selected nested overflow must preserve the entire prior Compact state');
+assert.equal(ledger(overflowState).total, 10n);
+assert.equal(ledger(overflowState).epochs.lookup(owner).lookup(spender).read(), maximumCounter);
+assert.equal(ledger(overflowState).epochs.lookup(owner).lookup(sibling).read(), 9n);
 console.log(JSON.stringify({
   compiler: 'Compact 0.36.1',
+  nestedOverflow: { before: { total: '10', selected: maximumCounter.toString(), sibling: '9' },
+    accepted: { total: '11', selected: maximumCounter.toString(), sibling: '9' },
+    rejected: true, diagnostic: overflowError.message, completeStatePreserved: true },
   nestedUnderflow: { before: { total: '10', selected: '0', sibling: '10' },
     rejected: true, diagnostic: underflowError.message, completeStatePreserved: true },
   nestedToZero: { before: { total: '10', selected: '1', sibling: '9' },
