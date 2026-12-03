@@ -5347,7 +5347,7 @@
       "layer": "host-ledger-view",
       "surface": "List.[Symbol.iterator]",
       "noctiumStatus": "subset",
-      "notes": "The native snapshot ABI validates the linked FAB shape and pages scalar or checked composite record elements in head-to-tail order. The pinned Compact fixture matches scalar and checked four-field record contents. A source-emitted two-key List of OpaqueBytes now matches the pinned Compact iterator at every push and pop stage through the portable C page API, including a present empty byte array, exhausted pages, and an unchanged sibling. Missing paths and a wrong-width group reject with INVALID_ARGUMENT and token zero. The packaged macOS ARM64 Swift SDK replays the empty scalar List and both populated pages, follows the returned offset, and rejects a mismatched or malformed state digest. Wider SDK adapters remain open.",
+      "notes": "The native snapshot ABI validates the linked FAB shape and pages scalar or checked composite record elements in head-to-tail order. The pinned Compact fixture matches scalar and checked four-field record contents. A source-emitted two-key List of OpaqueBytes matches the pinned Compact iterator at every push and pop stage through the portable C page API, including a present empty byte array, exhausted pages, and an unchanged sibling. Missing paths and a wrong-width group reject with INVALID_ARGUMENT and token zero. Packaged macOS ARM64 Swift also replays the empty scalar List and both populated scalar pages. Its OpaqueBytes case checks a binary item, a present empty item, an empty terminal page and an empty post-pop page. It preserves the independent sibling, follows the returned offset, and rejects a wrong-width group or mismatched trusted digest with native status 1. Wider SDK adapters remain open.",
       "source": [
         "adt"
       ],
@@ -5367,7 +5367,9 @@
         "tests/compact/DeepOpaqueBytesList.compact",
         "tests/compact/deep-opaque-bytes-list.mjs",
         "runtime/tests/deep_opaque_bytes_list.rs",
-        "docs/development/deep-opaque-bytes-list-c-pages-receipt.json"
+        "docs/development/deep-opaque-bytes-list-c-pages-receipt.json",
+        "sdk/swift/Tests/NoctiumTests/DeepOpaqueBytesListPageTests.swift",
+        "docs/development/deep-opaque-bytes-list-swift-pages-receipt.json"
       ],
       "equivalence": "unverified"
     },
