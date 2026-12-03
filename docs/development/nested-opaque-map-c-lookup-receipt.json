@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "issue": 2017,
+  "baseRevision": "9bc55f568beea9b8ba59d6eedf9b5e6375d5788e",
+  "scope": "Selected two-parent OpaqueString Map reads through the public C snapshot lookup across overwrite",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "leanSource": "1030ccc5132322fb8ea50c63a2e4477f711158da198c9aeaa01e929cdd6ed6d1",
+    "compactSource": "fb09615b23216e413e937f760030516318d6e30d71b3047eb9b05b5b45f787fd",
+    "compactRunner": "483c666715718f56301c6ce1ce64d9b65cd3797a8e0c3741cff280ea76ea8e2b",
+    "compactOutput": "66061bc93c33f3dfd4ff6ffab2a64ba27be9719ec14c5ed274b27dfb2ecffc38",
+    "rustTest": "8797a0161f9b33eb2ed258f844d2926937ffbf737ae3ccbea5293e9ad19def0f",
+    "storeDeepStringPlan": "234202913c7f0a1e4be929515cf50ed65fae78bc3bc88542cdb7fcf1acf71b5f",
+    "storeDeepStringZkir": "484aff86f694a0271bfef3cf8516109fcc150db02e82fc7c7435dafed2b3a889",
+    "readDeepStringPlan": "d668051a269f258bb3ca45dd38277d79206e161b97400851cb7ec0a5c141cbbb",
+    "readDeepStringZkir": "9cfb8751122f02a9cbe62e9390aa74fad82f8a6c2d7ae09f9e5b825aa880e00b",
+    "beforeOverwriteTaggedState": "447ce6f41e3b1c2e1856646b43fafab2078e32c83100830bc4ff184dfed6b0fe",
+    "afterOverwriteTaggedState": "5cba29a4def0ed7b762b32371427a335e536d81e4209013732eab574be2d4e27"
+  },
+  "request": {
+    "abiVersion": 1,
+    "name": "deepStringBuckets",
+    "parentKeys": ["Bytes<32> owner", "Bytes<32> group"],
+    "finalKey": "Bytes<32> key",
+    "selected": ["11 repeated 32 bytes", "77 repeated 32 bytes", "44 repeated 32 bytes"],
+    "trustedDigests": "SHA-256 of the fresh readDeepString Impact plan and each immutable tagged state"
+  },
+  "observed": {
+    "selectedBeforeOverwrite": {"found": true, "value": {"kind": "opaqueString", "value": "A\u0000λ雪"}},
+    "selectedAfterOverwrite": {"found": true, "value": {"kind": "opaqueString", "value": "overwritten\u0000é"}},
+    "siblingGroupBeforeAndAfter": {"found": true, "value": {"kind": "opaqueString", "value": "group🌙"}},
+    "siblingOwnerBeforeAndAfter": {"found": true, "value": {"kind": "opaqueString", "value": "owner🦊"}},
+    "missingFinalKeyInExistingGroup": {"found": false, "value": null},
+    "missingGroup": "INVALID_ARGUMENT (1), result token 0",
+    "groupWith31Bytes": "INVALID_ARGUMENT (1), result token 0",
+    "successToken": "nonzero, length/copy/free return OK (0)"
+  },
+  "replay": [
+    "Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths; use cargo +1.100.0 and shared Lake/Cargo caches.",
+    "mkdir -p build/experiments; scratch=$(mktemp -d \"$PWD/build/experiments/2017-opaque-map-c-lookup.XXXXXX\"); trap 'rm -rf \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "node tests/compact/nested-opaque-map.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" \"$scratch/compact.json\"",
+    "lake env lean --run NoctiumMain.lean compile tests/NestedOpaqueMap.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "NOCTIUM_NESTED_OPAQUE_MAP_DIR=\"$scratch/native\" NOCTIUM_NESTED_OPAQUE_MAP_COMPACT_JSON=\"$scratch/compact.json\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test nested_opaque_map nested_opaque_maps_match_compact_and_bind_exact_compress_payloads -- --ignored --exact"
+  ],
+  "checks": {
+    "leanBuild": "52 jobs passed",
+    "selectedEmission": "8 native entrypoint relations",
+    "compactComparator": "passed",
+    "focusedRust": "1 passed, 0 failed"
+  }
+}
