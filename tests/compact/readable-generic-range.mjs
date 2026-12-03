@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs';
 
 const [compactc, runtimeDirectory] = process.argv.slice(2);
 assert.ok(compactc && runtimeDirectory,
@@ -49,6 +49,22 @@ assert.notEqual(runtimeBound.status, 0, 'Compact should reject a runtime-derived
 assert.match(`${runtimeBound.stderr}\n${runtimeBound.stdout}`,
   /invalid context for reference to variable name start/);
 
+const original = 'return applyRange<2, 2>();';
+const compactText = readFileSync(source, 'utf8');
+assert.equal(compactText.split(original).length, 2, 'expected one equal-bound control');
+const reversedSource = join(scratch, 'reversed-range.compact');
+const reversedOutput = join(scratch, 'reversed-range-output');
+writeFileSync(reversedSource, compactText.replace(original, 'return applyRange<3, 2>();'));
+const reversed = spawnSync(compactc, ['--skip-zk', reversedSource, reversedOutput], {
+  cwd: projectRoot,
+  encoding: 'utf8',
+});
+assert.ifError(reversed.error);
+assert.equal(reversed.status, 255, `reversed range status: ${reversed.stderr || reversed.stdout}`);
+assert.match(`${reversed.stderr}\n${reversed.stdout}`,
+  /reversed-range\.compact line 9 char 3:\s+end bound 2 is less than start bound 3/);
+assert.equal(existsSync(reversedOutput), false, 'reversed range emitted an output directory');
+
 const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
 mkdirSync(dirname(runtimeLink), { recursive: true });
 symlinkSync(runtimeDirectory, runtimeLink, 'dir');
@@ -92,4 +108,5 @@ console.log(JSON.stringify({
   nonEmpty: { result: nonEmpty.result.toString(), calls: nonEmptyCalls },
   empty: { result: empty.result.toString(), calls },
   runtimeBound: 'rejected',
+  reversed: 'rejected before artifacts',
 }));
