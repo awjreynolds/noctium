@@ -8336,7 +8336,7 @@
       "layer": "standard-library",
       "surface": "merkleTreePathRoot",
       "noctiumStatus": "subset",
-      "notes": "The typed helper hashes the mdn:lh domain and a checked FAB leaf before folding the path at its declared depth. Native ZKIR 3.2.1 matches pinned Compact for the depth-two mixed-record leaf and for a fixed Bytes4 leaf with distinct siblings and both direction patterns. The Bytes4 relation returns the canonical MerkleTreeDigest and rejects a commitment to a changed root. The source requires explicit root disclosure. The existing depth-20 shielded role example also matches its pinned Compact workload. Leaf layouts outside the checked FAB schema and broader host qualification remain open.",
+      "notes": "The typed helper hashes the mdn:lh domain and a checked FAB leaf before folding the path at its declared depth. Native ZKIR 3.2.1 matches pinned Compact for the depth-two mixed-record leaf and for a fixed Bytes4 leaf with distinct siblings and both direction patterns. At depth zero, Bytes4 018000ff and 018000fe each hash once and match distinct pinned Compact roots; the native relation rejects a switched accepted root, and typed admission rejects a nonempty path or three-byte leaf. The prehashed depth-zero helper remains a separate control. The source requires explicit root disclosure. The existing depth-20 shielded role example also matches its pinned Compact workload. Leaf layouts outside the checked FAB schema and broader host qualification remain open.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -8356,7 +8356,8 @@
         "tests/FixedByteMerklePath.lean",
         "tests/compact/merkle-structured-path.mjs",
         "tests/compact/fixed-byte-merkle-path.mjs",
-        "runtime/tests/merkle_path_types.rs"
+        "runtime/tests/merkle_path_types.rs",
+        "docs/development/typed-fixed-byte-merkle-depth-zero-receipt.json"
       ],
       "equivalence": "unverified"
     },

@@ -42,7 +42,16 @@ try {
     '43460874762405577373840353518779454156723919775191638695719126197511748711014',
     '5418827883819618659171818453698598583619545996716587883723013221124914701007',
   ]);
-  console.log(JSON.stringify({ leaf, cases }, null, 2));
+  const zeroLeaves = [leaf, [1, 128, 0, 254]];
+  const depthZero = zeroLeaves.map(values => ({
+    leaf: values,
+    root: pureCircuits.rootZero({ leaf: Uint8Array.from(values), path: [] }).field.toString(),
+  }));
+  assert.deepEqual(depthZero.map(({ root }) => root), [
+    '87245037283889863152114458741197029242255010271027528819718202959415651015',
+    '282726604918136521278782807257617679969174669201878267096710299131781239910',
+  ]);
+  console.log(JSON.stringify({ leaf, cases, depthZero }, null, 2));
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
