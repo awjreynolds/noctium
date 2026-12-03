@@ -19,8 +19,8 @@
     "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
     "tests/VectorMapKeys.lean": "2f7d6c8f9dec5249e55e81c45936dd83ff4576f1906e002e8764db7d46f61162",
     "tests/compact/VectorMapKeys.compact": "afe4c1f2a0a8bfd232c3b9281955630afae1f9510e246d197fcdc4a4cf728fe9",
-    "tests/compact/vector-map-keys.mjs": "6e5bc40c80504068e9e7392d70cff809f8c35631d147f03b8aed6a4b35008686",
-    "runtime/tests/vector_map_keys.rs": "f1f96684848b1eda2ca40f9c2bdb78cb5442abf21144d7b3b74624e905a17fc0"
+    "tests/compact/vector-map-keys.mjs": "7ff695258c87c4a6d0da71ff6f98a87347fe76f60160d1cee0b212023b5cc7d2",
+    "runtime/tests/vector_map_keys.rs": "ab4f14ee08cb5694c6454828a53f290e0147a1c6fddc131be40d545d017a8987"
   },
   "selectedNativeSha256": {
     "VectorMapKeys.lookup.impact.json": "a17e031a1d8f795dc435dedd07545946174f46811cdd0462daa3bf0d66d71d77",
@@ -100,30 +100,28 @@
         "0",
         "0"
       ],
-      "remainingSize": "0"
+      "remainingSize": "0",
+      "strictRemovedKey": "Compact expected a cell, received null. Native prepare rejected removed [11,22].",
+      "strictOriginalAfterRemoval": "202"
     },
     "native": "Fresh selected-profile artifacts emitted six entrypoint relations; focused Rust prepare/check passed 1/1",
     "limits": "Local selected-profile state and relation checks. No funded transaction, proof or deployment claim."
   },
   "replay": [
-    "Run commands from the checkout root in one shell. Set COMPACTC and COMPACT_RUNTIME_DIR to absolute paths for pinned Compact 0.36.1 and Runtime 0.21.0.",
+    "Run commands from the checkout root in one shell. Set COMPACTC and COMPACT_RUNTIME_DIR to absolute paths for pinned Compact 0.36.1 and Runtime 0.21.0. Put rustup's Cargo and rustc shims on PATH and install Rust 1.100.0. Lake and Cargo use the caller's cache settings.",
     "set -eu",
     "test \"$(\"$COMPACTC\" --version)\" = \"0.36.1 (7fa3a117c 2026-11-11)\"",
     "test \"$(node -p 'require(process.argv[1]).version' \"$COMPACT_RUNTIME_DIR/package.json\")\" = \"0.21.0\"",
-    "NOCTIUM_SHARED_ROOT=\"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")\"",
-    "export LAKE_CACHE_DIR=\"$NOCTIUM_SHARED_ROOT/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
-    "export PATH=\"$NOCTIUM_SHARED_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH\"",
-    "export CARGO_HOME=\"$NOCTIUM_SHARED_ROOT/build/toolchains/cargo\" CARGO_TARGET_DIR=\"$NOCTIUM_SHARED_ROOT/runtime/target\"",
     "lake env lean --version",
-    "rustc --version",
+    "rustc +1.100.0 --version",
     "mkdir -p build/experiments",
     "scratch=$(mktemp -d \"$PWD/build/experiments/2010-equal-vector-map-keys.XXXXXXXX\")",
     "trap 'rm -rf -- \"$scratch\"' EXIT",
-    "lake build Noctium.Cli Noctium.Compiler",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/VectorMapKeys.lean",
     "node tests/compact/vector-map-keys.mjs \"$COMPACTC\" \"$COMPACT_RUNTIME_DIR\"",
     "lake env lean --run NoctiumMain.lean compile tests/VectorMapKeys.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
-    "NOCTIUM_VECTOR_MAP_KEYS_DIR=\"$scratch/native\" cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test vector_map_keys -- --ignored --exact vector_map_keys_preserve_order_overwrite_and_missing_lookup",
+    "NOCTIUM_VECTOR_MAP_KEYS_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test vector_map_keys -- --ignored --exact vector_map_keys_preserve_order_overwrite_and_missing_lookup",
     "python3 scripts/check-compact-capability-register.py",
     "python3 scripts/check-branding.py",
     "shasum -a 256 profiles/midnight-ledger-9-zkir-3.2.1-target.json tests/VectorMapKeys.lean tests/compact/VectorMapKeys.compact tests/compact/vector-map-keys.mjs runtime/tests/vector_map_keys.rs \"$scratch\"/native/VectorMapKeys.*"

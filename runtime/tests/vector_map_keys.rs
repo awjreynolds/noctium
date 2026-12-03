@@ -200,6 +200,25 @@ fn vector_map_keys_preserve_order_overwrite_and_missing_lookup() -> anyhow::Resu
     assert_eq!(equal_remove_returns["lookupA"], json!("0"));
     assert_eq!(equal_remove_returns["size"], json!("0"));
     assert_map(&equal_removed.after.state, &remove_plan, &[]);
+    assert!(
+        prepare(
+            &strict_lookup_plan,
+            &equal_keys,
+            &equal_removed.after.state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )
+        .is_err(),
+        "strict lookup of the removed vector key must reject at prepare"
+    );
+    let original_after_removal = run(
+        &strict_lookup_plan,
+        &strict_lookup_circuit,
+        &equal_keys,
+        &equal_state,
+    )?;
+    assert_eq!(original_after_removal.returns_json()["value"], json!("202"));
+    assert_eq!(original_after_removal.after.state, equal_state);
 
     Ok(())
 }

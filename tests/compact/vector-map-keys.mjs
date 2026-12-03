@@ -105,11 +105,17 @@ try {
   [equalResult, equalState] = await run('strictLookup', equalState, first, second, equalThird);
   assert.equal(equalResult, 202n);
 
-  [equalResult, equalState] = await run('remove', equalState, first, second, equalThird);
-  assert.deepEqual(equalResult, [false, false, 0n, 0n]);
-  const equalAfterRemove = ledger(equalState).vectorValues;
+  const [removedResult, removedState] = await run('remove', equalState, first, second, equalThird);
+  assert.deepEqual(removedResult, [false, false, 0n, 0n]);
+  const equalAfterRemove = ledger(removedState).vectorValues;
   assert.equal(equalAfterRemove.size(), 0n);
   assert.equal(equalAfterRemove.member(keyA), false);
+  await assert.rejects(
+    () => run('strictLookup', removedState, first, second, equalThird),
+    /expected a cell, received null/,
+  );
+  const [strictOriginalAfterRemoval] = await run('strictLookup', equalState, first, second, equalThird);
+  assert.equal(strictOriginalAfterRemoval, 202n);
 
   console.log(JSON.stringify({
     fixture: 'VectorMapKeys',
@@ -137,6 +143,8 @@ try {
       strictMissing: 'expected a cell, received null',
       remove: [false, false, '0', '0'],
       remainingSize: '0',
+      strictRemovedKey: 'expected a cell, received null',
+      strictOriginalAfterRemoval: String(strictOriginalAfterRemoval),
     },
   }, null, 2));
 } finally {
