@@ -22,8 +22,7 @@
     "tests/compact/NonbinaryUintConditional.compact": "654f32a6e0ebae25210495ae6774de804a3c2e6cb52589ca166a879b104da3b1",
     "tests/compact/NonbinaryUintConditionalInvalid.compact": "da8e3c8ef74bc24162c0ba0bdeb15866c03914c11137357e7b5641b47dcf649a",
     "tests/compact/nonbinary-uint-conditional.mjs": "a7b691ae1fbd32fff678248a3e008473b088cf140588c01362866a389ac125b9",
-    "runtime/tests/nonbinary_uint_conditional.rs": "d0da954d6bbe34134ce551dac81120b9cc45d479a4df32d066499e251ce6e470",
-    "docs/compatibility/compact-feature-matrix.json": "b3549f15faa48c6f42feefe3216347365a72cb455f05c20e1f44ccfb7cc4c1bc"
+    "runtime/tests/nonbinary_uint_conditional.rs": "d0da954d6bbe34134ce551dac81120b9cc45d479a4df32d066499e251ce6e470"
   },
   "generatedSourceSha256": {
     "leanTight": "9d0adffcb5a58ad02f1a3e3aa2feba862c639e3de6beb0cf79d5bf3e1b147f02"
@@ -77,6 +76,7 @@
     ": \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime package path}\"",
     "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
     "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "jq -e 'def has_all($want): . as $got | all($want[]; . as $p | $got | index($p) != null); any(.features[]; .id == \"C-LANG-SUBTYPE\" and (.observedEvidence | has_all([\"tests/NonbinaryUintConditional.lean\", \"tests/compact/NonbinaryUintConditional.compact\", \"tests/compact/NonbinaryUintConditionalInvalid.compact\", \"tests/compact/nonbinary-uint-conditional.mjs\", \"runtime/tests/nonbinary_uint_conditional.rs\", \"docs/development/nonbinary-uint-conditional-receipt.json\"])) and any(.conformanceCases[]; .id == \"SUBTYPE-NONBINARY-UINT-IF-JOIN\" and (.evidenceByKind.SEM | has_all([\"tests/NonbinaryUintConditional.lean\", \"tests/compact/NonbinaryUintConditional.compact\", \"tests/compact/NonbinaryUintConditionalInvalid.compact\", \"tests/compact/nonbinary-uint-conditional.mjs\"])) and (.evidenceByKind.ZK | has_all([\"runtime/tests/nonbinary_uint_conditional.rs\", \"docs/development/nonbinary-uint-conditional-receipt.json\"]))))' docs/compatibility/compact-feature-matrix.json >/dev/null",
     "verify_pin() { local digest; digest=$(jq -er --arg section \"$1\" --arg key \"$2\" '.[$section][$key]' \"$receipt\"); printf '%s  %s\\n' \"$digest\" \"$3\" | shasum -a 256 -c; }",
     "verify_pin toolchains compactCompilerSha256 \"$COMPACTC_0361\"",
     "verify_pin toolchains compactRuntimePackageSha256 \"$COMPACT_RUNTIME_0210/package.json\"",
