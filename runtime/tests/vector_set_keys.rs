@@ -29,6 +29,12 @@ fn update_inputs() -> BTreeMap<String, Json> {
     ])
 }
 
+fn palindrome_inputs() -> BTreeMap<String, Json> {
+    let mut inputs = update_inputs();
+    inputs.insert("second".into(), json!("11"));
+    inputs
+}
+
 fn vector_key(first: u64, second: u64) -> AlignedValue {
     let leaves = [field_value(Fr::from(first)), field_value(Fr::from(second))];
     AlignedValue::concat(leaves.iter())
@@ -97,6 +103,62 @@ fn root_vector_set_preserves_order_duplicates_removal_and_reset() -> anyhow::Res
     assert_eq!(reset_returns["isEmpty"], json!(true));
     state = reset_result.after.state;
     assert_vector_set(&state, &[]);
+
+    let palindrome = palindrome_inputs();
+    let palindrome_inserted = prepare(&update, &palindrome, &state, parameters, address)?;
+    assert_eq!(
+        check(&palindrome_inserted, &update_circuit)?,
+        palindrome_inserted.activity_schedule
+    );
+    assert_eq!(
+        palindrome_inserted.returns_json(),
+        BTreeMap::from([
+            ("containsA".into(), json!(true)),
+            ("containsB".into(), json!(true)),
+            ("containsC".into(), json!(true)),
+            ("keyCount".into(), json!("2")),
+        ])
+    );
+    let populated = palindrome_inserted.after.state;
+    assert_vector_set(&populated, &[(11, 11), (11, 23)]);
+
+    let palindrome_removed = prepare(&remove, &palindrome, &populated, parameters, address)?;
+    assert_eq!(
+        check(&palindrome_removed, &remove_circuit)?,
+        palindrome_removed.activity_schedule
+    );
+    let palindrome_removed_returns = palindrome_removed.returns_json();
+    let after_remove = palindrome_removed.after.state;
+    assert_eq!(
+        palindrome_removed_returns,
+        BTreeMap::from([
+            ("containsA".into(), json!(false)),
+            ("containsB".into(), json!(true)),
+            ("containsC".into(), json!(false)),
+            ("keyCount".into(), json!("1")),
+        ])
+    );
+    assert_vector_set(&after_remove, &[(11, 23)]);
+    assert_vector_set(&populated, &[(11, 11), (11, 23)]);
+
+    let repeated = prepare(&remove, &palindrome, &after_remove, parameters, address)?;
+    assert_eq!(
+        check(&repeated, &remove_circuit)?,
+        repeated.activity_schedule
+    );
+    assert_eq!(repeated.returns_json(), palindrome_removed_returns);
+    assert_eq!(repeated.after.state, after_remove);
+
+    let mut negative = palindrome;
+    negative.insert("second".into(), json!("-1"));
+    let rejected = prepare(&update, &negative, &after_remove, parameters, address)
+        .err()
+        .expect("negative Field argument rejected before effects");
+    assert!(
+        format!("{rejected:#}").contains("Native input must be a canonical decimal string"),
+        "{rejected:#}"
+    );
+    assert_vector_set(&after_remove, &[(11, 23)]);
 
     Ok(())
 }

@@ -82,6 +82,24 @@ try {
   assert.equal(afterReset.member(vector(first, third)), false);
   assert.equal(afterReset.member(vector(second, first)), false);
 
+  const [palindromeUpdate, populatedPalindrome] = await run('update', initial, first, first, third);
+  assert.deepEqual(palindromeUpdate, [true, true, true, 2n]);
+  assert.equal(ledger(populatedPalindrome).vectorKeys.size(), 2n);
+  assert.equal(ledger(populatedPalindrome).vectorKeys.member(vector(first, first)), true);
+  assert.equal(ledger(populatedPalindrome).vectorKeys.member(vector(first, third)), true);
+
+  const [palindromeRemove, afterPalindromeRemove] = await run('remove', populatedPalindrome, first, first, third);
+  assert.deepEqual(palindromeRemove, [false, true, false, 1n]);
+  assert.equal(ledger(afterPalindromeRemove).vectorKeys.member(vector(first, first)), false);
+  assert.equal(ledger(afterPalindromeRemove).vectorKeys.member(vector(first, third)), true);
+  assert.equal(ledger(populatedPalindrome).vectorKeys.member(vector(first, first)), true);
+
+  const [repeatedRemove, afterRepeatedRemove] = await run('remove', afterPalindromeRemove, first, first, third);
+  assert.deepEqual(repeatedRemove, [false, true, false, 1n]);
+  assert.equal(ledger(afterRepeatedRemove).vectorKeys.size(), 1n);
+  assert.equal(ledger(afterRepeatedRemove).vectorKeys.member(vector(first, third)), true);
+  await assert.rejects(run('update', afterRepeatedRemove, first, -1n, third), /argument 2/i);
+
   console.log(JSON.stringify({
     fixture: 'VectorSetKeys',
     compact: compilerVersion,
@@ -91,6 +109,9 @@ try {
       update: [true, true, true, '3'],
       remove: [false, true, true, '2'],
       reset: ['0', true],
+      palindromeUpdate: [true, true, true, '2'],
+      palindromeRemove: [false, true, false, '1'],
+      palindromeRepeatedRemove: [false, true, false, '1'],
     },
   }, null, 2));
 } finally {
