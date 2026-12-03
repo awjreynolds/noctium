@@ -68,11 +68,29 @@ try {
   assert.equal(sibling.size(), 1n);
   assert.equal(sibling.member(key(firstId)), true);
   assert.equal(updated.buckets.size(), 2n);
+  const compareBytes = (left, right) => Buffer.compare(Buffer.from(left), Buffer.from(right));
+  const normalized = (set) => [...set]
+    .map(({ tag: memberTag, id }) => ({
+      tag: { kind: 'bytes', values: Array.from(memberTag) },
+      id: { kind: 'bytes', values: Array.from(id) },
+    }))
+    .sort((left, right) => compareBytes(left.tag.values, right.tag.values)
+      || compareBytes(left.id.values, right.id.values));
+  const selectedPageEntries = normalized(selected);
+  const siblingPageEntries = normalized(sibling);
+  const first = { tag: { kind: 'bytes', values: [7] },
+    id: { kind: 'bytes', values: Array(33).fill(3) } };
+  const late = { tag: { kind: 'bytes', values: [7] },
+    id: { kind: 'bytes', values: [...Array(32).fill(3), 4] } };
+  assert.deepEqual(selectedPageEntries, [first, late]);
+  assert.deepEqual(siblingPageEntries, [first]);
   console.log(JSON.stringify({
     fixture: 'FixedByteRecordSet', compact: compilerVersion, runtime: runtimePackage.version,
     outputs: [true, true, false, true, '2', '1'],
     exactDistinctKeys: ['3'.repeat(32) + '3', '3'.repeat(32) + '4'],
     siblingBuckets: 2,
+    selectedPageEntries,
+    siblingPageEntries,
   }, null, 2));
 } finally {
   rmSync(scratch, { recursive: true, force: true });

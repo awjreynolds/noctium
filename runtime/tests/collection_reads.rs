@@ -2173,6 +2173,176 @@ fn record_key_map_pages_with_fixed_bytes_match_compact() -> anyhow::Result<()> {
 }
 
 #[test]
+#[ignore = "requires fresh FixedByteRecordSet outputs and compact.json in NOCTIUM_FIXED_BYTE_RECORD_SET_PAGE_DIR"]
+fn source_emitted_fixed_byte_record_set_pages_match_compact() -> anyhow::Result<()> {
+    let _guard = PAGE_TESTS.lock().unwrap();
+    let directory =
+        std::path::PathBuf::from(std::env::var("NOCTIUM_FIXED_BYTE_RECORD_SET_PAGE_DIR")?);
+    let stem = "FixedByteRecordSet.update";
+    let plan_bytes = std::fs::read(directory.join(format!("{stem}.impact.json")))?;
+    let plan: Plan = serde_json::from_slice(&plan_bytes)?;
+    let circuit = IrSource::load(std::fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let compact: Value = serde_json::from_slice(&std::fs::read(directory.join("compact.json"))?)?;
+    assert_eq!(compact["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
+    assert_eq!(compact["runtime"], "0.21.0");
+    let expected_selected = compact["selectedPageEntries"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("missing Compact selectedPageEntries"))?;
+    let expected_sibling = compact["siblingPageEntries"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("missing Compact siblingPageEntries"))?;
+    assert_eq!(expected_selected.len(), 2);
+    assert_eq!(expected_sibling.len(), 1);
+
+    let owner = [1u8; 32];
+    let sibling_owner = [2u8; 32];
+    let tag = [7u8];
+    let first_id = [3u8; 33];
+    let mut late_id = first_id;
+    late_id[32] = 4;
+    let mut absent_id = first_id;
+    absent_id[32] = 5;
+    let inputs = BTreeMap::from([
+        ("owner".into(), json!({"kind":"bytes","values":owner})),
+        (
+            "siblingOwner".into(),
+            json!({"kind":"bytes","values":sibling_owner}),
+        ),
+        ("tag".into(), json!({"kind":"bytes","values":tag})),
+        (
+            "firstId".into(),
+            json!({"kind":"bytes","values":first_id.as_slice()}),
+        ),
+        (
+            "lateId".into(),
+            json!({"kind":"bytes","values":late_id.as_slice()}),
+        ),
+        (
+            "missingKeyId".into(),
+            json!({"kind":"bytes","values":absent_id.as_slice()}),
+        ),
+    ]);
+    let empty = create_state(&plan, &BTreeMap::from([("buckets".into(), json!([]))]))?;
+    let execution = prepare(
+        &plan,
+        &inputs,
+        &empty,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )?;
+    assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
+    assert_eq!(execution.returns_json()["count"], "2");
+    assert_eq!(execution.returns_json()["siblingCount"], "1");
+    let state = execution.after.state;
+    let snapshot = Snapshot::from_plan_bytes(plan_bytes.clone(), state.clone());
+    let original_state = snapshot.state.clone();
+
+    let selected_path = vec![bytes32_key(1)];
+    let sibling_path = vec![bytes32_key(2)];
+    for (offset, expected_next) in [(0, json!(1)), (1, Value::Null)] {
+        let page = snapshot.page_at("buckets", selected_path.clone(), offset, 1);
+        assert_eq!(page["abiVersion"], 1);
+        assert_eq!(page["kind"], "set");
+        assert_eq!(page["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(page["entries"][0], expected_selected[offset]);
+        assert_eq!(page["nextOffset"], expected_next);
+    }
+    assert_eq!(
+        snapshot.page_at("buckets", selected_path.clone(), 2, 1),
+        json!({"abiVersion":1,"kind":"set","entries":[],"nextOffset":null})
+    );
+    assert_eq!(
+        snapshot.page_at("buckets", sibling_path, 0, 1),
+        json!({"abiVersion":1,"kind":"set","entries":expected_sibling,"nextOffset":null})
+    );
+    assert_eq!(expected_selected[0]["id"]["values"][32], 3);
+    assert_eq!(expected_selected[1]["id"]["values"][32], 4);
+    assert_eq!(
+        expected_selected[0]["id"]["values"]
+            .as_array()
+            .unwrap()
+            .len(),
+        33
+    );
+    assert_eq!(
+        expected_selected[1]["id"]["values"]
+            .as_array()
+            .unwrap()
+            .len(),
+        33
+    );
+
+    let digest = artifacts::digest(&snapshot.state);
+    assert_eq!(
+        snapshot.status_at(
+            "buckets",
+            vec![json!({
+                "type":"Bytes<31>","value":{"kind":"bytes","values":vec![1u8;31]}
+            })],
+            0,
+            1,
+            &digest
+        ),
+        INVALID_ARGUMENT
+    );
+    assert_eq!(
+        snapshot.status_at("buckets", vec![bytes32_key(3)], 0, 1, &digest),
+        INVALID_ARGUMENT
+    );
+
+    fn aligned_bytes(value: &[u8]) -> AlignedValue {
+        AlignedValue::new(
+            FabValue(vec![ValueAtom::from(value)]),
+            Alignment::singleton(AlignmentAtom::Bytes {
+                length: value.len() as u32,
+            }),
+        )
+        .unwrap()
+    }
+    let late_key = AlignedValue::concat(&[aligned_bytes(&tag), aligned_bytes(&late_id)]);
+    let StateValue::Array(slots) = state.get_ref() else {
+        anyhow::bail!("expected source-emitted state array");
+    };
+    let Some(StateValue::Map(buckets)) = slots.get(0) else {
+        anyhow::bail!("expected source-emitted buckets map");
+    };
+    let selected = buckets.get(&AlignedValue::from(owner)).unwrap();
+    let StateValue::Map(members) = &*selected else {
+        anyhow::bail!("expected selected Set-backed map");
+    };
+    assert!(matches!(
+        members.get(&late_key).as_deref(),
+        Some(StateValue::Null)
+    ));
+    let malformed_members = members.clone().insert(
+        late_key,
+        StateValue::Cell(Sp::new(field_value(Fr::from(1u64)))),
+    );
+    let malformed_buckets = buckets.clone().insert(
+        AlignedValue::from(owner),
+        StateValue::Map(malformed_members),
+    );
+    let malformed = Snapshot::from_plan_bytes(
+        plan_bytes,
+        ChargedState::new(StateValue::Array(
+            vec![StateValue::Map(malformed_buckets)].into(),
+        )),
+    );
+    assert_eq!(
+        malformed.status_at(
+            "buckets",
+            selected_path,
+            0,
+            1,
+            &artifacts::digest(&malformed.state)
+        ),
+        INVALID_ARGUMENT
+    );
+    assert_eq!(snapshot.state, original_state);
+    Ok(())
+}
+
+#[test]
 fn nested_scalar_collection_pages_follow_typed_paths() {
     let _guard = PAGE_TESTS.lock().unwrap();
     let snapshot = nested_collection_snapshot();
