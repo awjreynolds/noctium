@@ -1,0 +1,84 @@
+{
+  "issue": 1990,
+  "matrixRow": "C-PRIVATE-STATE",
+  "baseRevision": "388b1771371edd37fbaa82b06b653710f82a558d",
+  "profiles": {
+    "compact": "0.36.1 (7fa3a117c)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "nativeTarget": "midnight-ledger-9-zkir-3.2.1",
+    "zkirSourceRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+    "cpp": "Apple clang 21.0.0 (clang-2100.4.1.1)"
+  },
+  "fixture": {
+    "entrypoint": "PrivateStateMixed.Meter.advanceConditional",
+    "state": {"count": "0"},
+    "hostStore": {"noctium/PrivateStateMixed.Wallet/receipt": {"amount": 2, "okay": true}},
+    "inputs": {"expected": "2", "stageAgain": true},
+    "targetSetup": "Fresh offline bundle authenticated by its manifest digest, k=9 public parameters, and native target context. The C++ test runs only the host-control ABI after target setup.",
+    "bundleRoles": ["source", "circuit", "plan", "metadata", "abi", "profile", "ledgerParameters", "proverKey", "verifierKey", "toolchain", "witnessBinding", "witnessControl"],
+    "bundleInputs": {
+      "source": "tests/PrivateStateMixed.lean",
+      "circuit": "<native-output>/PrivateStateMixed.Meter.advanceConditional.zkir",
+      "plan": "<native-output>/PrivateStateMixed.Meter.advanceConditional.impact.json",
+      "metadata": "<native-output>/noctium.json",
+      "abi": "runtime/include/noctium_runtime.h",
+      "profile": "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+      "ledgerParameters": "tests/deployment57-public/ledger.params",
+      "proverKey": "<experiment>/advanceConditional.prover",
+      "verifierKey": "<experiment>/advanceConditional.verifier",
+      "toolchain": "<pinned-zkir-3.2.1>/build-manifest.json",
+      "witnessBinding": "<native-output>/PrivateStateMixed.Meter.advanceConditional.witness.json",
+      "witnessControl": "<native-output>/PrivateStateMixed.Meter.advanceConditional.witness.control.json"
+    },
+    "bundleManifestSha256": "dc43a10a7d25597a593f5d3f9d04e90990bac213f972b9997b7ccd9ea295bffa"
+  },
+  "oracle": {
+    "reference": "tests/private-record-conditional-evidence.json",
+    "expectedSequence": [
+      {"amount": 2, "okay": true},
+      {"amount": 3, "okay": false},
+      {"amount": 7, "okay": true}
+    ],
+    "compactSourceSha256": "f9866fd6ee62a87564625fce9a5acef6e91697aa10522d9a3ce962de1a9e254b",
+    "compactRunnerSha256": "03c7c7243ea094a4976b803f353e7f6b204b62e28c83e09bf32e5687a2961163"
+  },
+  "sha256": {
+    "leanSource": "f357930b9a2d7f08d4218c27bdc13d954a171bd15e4d198303fb26b12869849f",
+    "impact": "c90015c577016e1cad18d76c715b86dba72f21229b46d13efaeed93f14e93abf",
+    "zkir": "d03dd6ded72201fa14239408fcef48dfdf8f21a9aaac34032116b58c079520fd",
+    "witnessControl": "0c7b1aa9c2ca26587c76decab707dcf6b05237b0e8e135016fdfe129147ce5c7",
+    "cppSmoke": "65ed026f51c6da4ff119f6e3430f76a2f87f76d34f0a67a39503a36544614ec5",
+    "syntheticState": "2ddd26e53cbf77ae3cdfd095ad12887e2640a3b5b976a20462818128d4f98985",
+    "publicParametersK9": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
+    "runtimeDylib": "54bfd2d35a875e9d88fb40a5572404c59df2bc7f42488963fbf6353fb640c6e0"
+  },
+  "checks": {
+    "leanSource": "LEAN_PATH=<shared-lake>/build/lib/lean lake env lean tests/PrivateStateMixed.lean",
+    "emit": "LEAN_PATH=<shared-lake>/build/lib/lean <shared-lake>/build/bin/noctium compile tests/PrivateStateMixed.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1990-private-record-c-control/native",
+    "compact": "node tests/compact/private-record-stage.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "rust": "NOCTIUM_MIXED_PRIVATE_STATE_ARTIFACTS=<absolute-native-output> cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test witness_control conditional_private_record_stage_uses_latest_pending_value -- --ignored --exact",
+    "zkirKeys": "<pinned-zkir-3.2.1>/bin/zkir compile <native-output>/PrivateStateMixed.Meter.advanceConditional.zkir <experiment>/advanceConditional.prover <experiment>/advanceConditional.verifier",
+    "bundle": "noctium-bundle assemble <recipe-with-bundle-inputs> <experiment>/bundle",
+    "targetDescriptor": "Use abiVersion=1, profile=midnight-ledger-9-zkir-3.2.1, bundleDirectory=<absolute-bundle>, trustedManifestSha256=<assembled-manifest-sha256>, proofParametersSha256=<k9-digest>, k=9, ttl=<future-unix-seconds>. State config is {\"state\":{\"count\":\"0\"}}.",
+    "cppBuild": "c++ -std=c++17 -Wall -Wextra -Werror -I runtime/include runtime/tests/private_record_control_cpp_smoke.cpp -L <runtime-lib-dir> -lnoctium_runtime -Wl,-rpath,<runtime-lib-dir> -o build/experiments/1990-private-record-c-control/private_record_control_cpp_smoke",
+    "cppRun": "build/experiments/1990-private-record-c-control/private_record_control_cpp_smoke <target-descriptor-json> <state-config-json> <k9-public-parameters> <absolute-native-output>/PrivateStateMixed.Meter.advanceConditional.witness.control.json"
+  },
+  "observed": {
+    "leanSource": "passed",
+    "compactReference": "passed, one and two stages plus stale final rejection",
+    "rustRegression": "1 passed, 0 failed",
+    "cppSmoke": "passed",
+    "ordinaryPendingOmitsRecordAndInvocationWrites": true,
+    "ordinaryCopyOfPrivateToken": "INVALID_HANDLE, zero bytes written, sentinel unchanged",
+    "privatePendingValue": {"amount": 7, "okay": true},
+    "cancelledStatus": "cancelled",
+    "cancelledPrivateRequest": "INVALID_STATE, no token",
+    "lateTypedReply": "INVALID_RESPONSE, no token",
+    "exportedPrivateBufferSurvivesCancelAndSessionFree": true,
+    "freshInvocationReadsSeed": {"amount": 2, "okay": true}
+  },
+  "nativeProofEvidence": "none, host-only C control check with offline native target authentication"
+}
