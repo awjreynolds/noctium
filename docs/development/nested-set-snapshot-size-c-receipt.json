@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "issue": 2124,
+  "baseRevision": "01b876a351a4ac68ea9956b4eb61ee39fd8cd8f3",
+  "scope": "Selected nested Bytes32 Set sizes through C snapshot ABI across insertion and removal",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/compact/SwiftNestedSetPages.compact": "a31c46bf3565e44f6e233b9fe187a94f72649e7c3e2e4f613bb0690438deec7d",
+    "tests/compact/swift-nested-set-pages.mjs": "3630a6faf37a20e10e73aad485b62e5dd71d02b87c9fefcaa3bb5d158d7897e2",
+    "runtime/tests/nested_set_snapshot_size_abi.rs": "ad60e51d1e2fa30622b7b29114eea52313e888bf7e2497b7b6ce0f35d6ef3b5b",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244"
+  },
+  "fixtureSha256": {
+    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedSet/plan.impact.json": "d018c8111504f76aa212453e97a89e965ee5ee6b84812f96293451ee6baeb7b2",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedSet/empty.state": "44ad4a2dac63cb630d791951764129ea3dc4d12910b2fcff09c3a1d28ef93eb6",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedSet/inserted.state": "06e74a0d256928dc2b7493c00192bb39c9aaa9f70ec7c7a222eb60b6b601ce1c",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/NestedSet/removed.state": "b27addf0730bab543239fa7d35086702165b2462ad33ca5f25101e46a1750e0f"
+  },
+  "compactArtifactSha256": {
+    "contract/index.js": "7de4cb0650fc03ba791119ad7754ad90261a1145245d0b3bc6e150fe09a2ead0",
+    "compiler/contract-info.json": "a1a43c64ba0621fd4bb9043df07e8ad88b31531e71a737740240048870511bef"
+  },
+  "compactOutputSha256": "40e47af2d85edfa93157a271f1bc9e44a7dae43d7d2e9872b6e89020e5b66880",
+  "observed": {
+    "owners": [
+      "07 repeated 31 times then 01",
+      "07 repeated 31 times then 02"
+    ],
+    "compactAndC": {
+      "empty": [
+        "0",
+        "0"
+      ],
+      "inserted": [
+        "3",
+        "2"
+      ],
+      "removed": [
+        "2",
+        "2"
+      ]
+    },
+    "cResponse": {
+      "abiVersion": 1,
+      "kind": "collectionSize",
+      "collection": "set",
+      "size": "stage-specific decimal string"
+    },
+    "invalid": {
+      "missingSamePrefixParent03": "INVALID_ARGUMENT (1)",
+      "wrongNativeParentType": "INVALID_ARGUMENT (1)",
+      "staleTrustedDigest": "INVALID_ARGUMENT (1)",
+      "seededTokenCleared": true
+    },
+    "taggedStatePreserved": true,
+    "resultHandleFreed": true
+  },
+  "replaySetup": "Run from checkout root on macOS ARM64 with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and Rustup Cargo shims on PATH. Inherit host cache configuration. Replay uses an owned scratch directory and removes it on exit.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/nested-set-snapshot-size-c-receipt.json",
+  "replayCommands": [
+    "set -euo pipefail",
+    "receipt=docs/development/nested-set-snapshot-size-c-receipt.json",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    "case \"$COMPACTC_0361\" in /*) ;; *) echo \"COMPACTC_0361 must be absolute\" >&2; exit 1 ;; esac",
+    "case \"$COMPACT_RUNTIME_0210\" in /*) ;; *) echo \"COMPACT_RUNTIME_0210 must be absolute\" >&2; exit 1 ;; esac",
+    "jq -er '.sourceSha256, .fixtureSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "test \"$(shasum -a 256 \"$COMPACTC_0361\" | cut -d \" \" -f 1)\" = \"$(jq -er '.toolchains.compactCompilerSha256' \"$receipt\")\"",
+    "test \"$(shasum -a 256 \"$COMPACT_RUNTIME_0210/package.json\" | cut -d \" \" -f 1)\" = \"$(jq -er '.toolchains.compactRuntimePackageSha256' \"$receipt\")\"",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er '.toolchains.compactCompiler' \"$receipt\")\"",
+    "jq -e '.version == \"0.21.0\"' \"$COMPACT_RUNTIME_0210/package.json\" > /dev/null",
+    "test \"$(rustc +1.100.0 --version)\" = \"rustc 1.100.0 (0ef1bc386 2026-11-09)\"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2124-nested-set-snapshot-size.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "\"$COMPACTC_0361\" --skip-zk tests/compact/SwiftNestedSetPages.compact \"$scratch/compact\"",
+    "mkdir -p \"$scratch/compact/node_modules/@midnight-ntwrk\"",
+    "ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
+    "jq -er --arg directory \"$scratch/compact\" '.compactArtifactSha256 | to_entries[] | \"\\(.value)  \\($directory)/\\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "NOCTIUM_COMPACT_RUNTIME_DIR=\"$COMPACT_RUNTIME_0210\" node tests/compact/swift-nested-set-pages.mjs \"$scratch/compact\" > \"$scratch/compact.json\"",
+    "test \"$(shasum -a 256 \"$scratch/compact.json\" | cut -d \" \" -f 1)\" = \"$(jq -er '.compactOutputSha256' \"$receipt\")\"",
+    "jq -e '.runtime == \"0.21.0\" and .sizes == {\"empty\":[\"0\",\"0\"],\"inserted\":[\"3\",\"2\"],\"removed\":[\"2\",\"2\"]} and .missingParentRejected == true' \"$scratch/compact.json\" > /dev/null",
+    "cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test nested_set_snapshot_size_abi -- --exact selected_nested_set_sizes_match_compact_across_removal",
+    "rustfmt +1.100.0 --edition 2024 --check runtime/tests/nested_set_snapshot_size_abi.rs",
+    "git diff --check"
+  ],
+  "checks": {
+    "pinnedCompact": "0/0, 3/2, 2/2 and missing-parent rejection passed",
+    "focusedRust": "1 passed, 0 failed",
+    "rustfmt": "passed"
+  }
+}
