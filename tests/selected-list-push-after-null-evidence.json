@@ -44,8 +44,8 @@
     "resetAndPush": "selected count 1/head 53 repeated 128 times; sibling count 1/head 25 repeated 128 times",
     "existingSameCall": "original recover case remains covered and passed"
   },
-  "replaySetup": "Run from checkout root on macOS ARM64 with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and Rustup Cargo shims on PATH. Replay uses shared Lake artifact and Cargo target caches and removes its owned scratch directory.",
-  "replayRun": "bash -e -o pipefail -c 'jq -er \".replayCommands[]\" \"$1\" | bash -e' bash tests/selected-list-push-after-null-evidence.json",
+  "replaySetup": "Run from checkout root on macOS ARM64 with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and Rustup Cargo shims on PATH. Replay inherits LAKE_CACHE_DIR, LAKE_ARTIFACT_CACHE, LAKE_RESTORE_ARTIFACTS, and CARGO_TARGET_DIR when set by the caller. Replay removes its owned scratch directory.",
+  "replayRun": "bash -e -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash -e' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' tests/selected-list-push-after-null-evidence.json",
   "replayCommands": [
     "set -euo pipefail",
     "receipt=tests/selected-list-push-after-null-evidence.json",
@@ -53,9 +53,6 @@
     ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
     "case \"$COMPACTC_0361\" in /*) ;; *) echo \"COMPACTC_0361 must be absolute\" >&2; exit 1 ;; esac",
     "case \"$COMPACT_RUNTIME_0210\" in /*) ;; *) echo \"COMPACT_RUNTIME_0210 must be absolute\" >&2; exit 1 ;; esac",
-    "shared_root=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
-    "export LAKE_CACHE_DIR=\"$shared_root/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
-    "export CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$shared_root/runtime/target}\"",
     "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
     "test \"$(shasum -a 256 \"$COMPACTC_0361\" | cut -d \" \" -f 1)\" = \"$(jq -er '.toolchains.compactCompilerSha256' \"$receipt\")\"",
     "test \"$(shasum -a 256 \"$COMPACT_RUNTIME_0210/package.json\" | cut -d \" \" -f 1)\" = \"$(jq -er '.toolchains.compactRuntimePackageSha256' \"$receipt\")\"",
