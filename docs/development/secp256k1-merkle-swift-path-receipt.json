@@ -76,10 +76,10 @@
     "swift": "Packaged ARM64 XCTest: 1 passed, 0 failed",
     "fixtureParity": "Fresh Impact byte-identical to packaged Impact; fresh tagged state and Compact output copied into package resources"
   },
-  "replayEnvironment": "Run from this checkout on macOS ARM64. Set MAIN_CHECKOUT to the shared checkout; the commands reuse shared Lake and Cargo caches and keep temporary products under build/experiments.",
+  "replayEnvironment": "Run from this checkout on macOS ARM64. The replay finds the shared checkout through Git and reuses its Lake and Cargo caches. Temporary products stay under build/experiments.",
   "replayBash": [
     "set -euo pipefail",
-    "MAIN_CHECKOUT=/Users/awjre/Work/nightlean",
+    "MAIN_CHECKOUT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
     "scratch=$(mktemp -d \"$MAIN_CHECKOUT/build/experiments/2055-replay.XXXXXX\")",
     "trap 'rm -rf -- \"$scratch\"' EXIT",
     "COMPACTC_0361=\"$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc\"",
