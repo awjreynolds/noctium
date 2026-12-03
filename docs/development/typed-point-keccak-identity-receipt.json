@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "issue": 2001,
+  "baseMain": "88d991750bb3d191e4ee26736220f17000a741af",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/TypedPointKeccak.lean": "b3d9d914d9a125d504d4da39df10735361efb8e4f075644c3483f032765db2eb",
+    "tests/compact/TypedPointKeccak.compact": "0ac99a7102d1d5acc14b570a87e642f254039734dc7e3e3097fcef86d2b49142",
+    "tests/compact/typed-point-keccak.mjs": "6528f5bdd2ca194004579bb44c127feaf4e7f11fea1d104d5903e9808c061545",
+    "runtime/tests/typed_point_keccak.rs": "5349f3f9289088c81bbb1efeac722a98fccbd7a78ba9db30188282fa8b6d4f0c"
+  },
+  "selectedArtifactSha256": {
+    "TypedPointKeccak.hash.impact.json": "8c3f46bcd8d357c62576184d17dea510b212c8745b396683b4e7f6161f5fcd7c",
+    "TypedPointKeccak.hash.zkir": "9b7b253eb5aa033fedcb4d5dfe8974dad27c52bb6abef5c27e738214b4d0e4c7"
+  },
+  "cases": {
+    "generator": {
+      "transportHex": "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      "fabPreimageHex": "9717f8165b81f259d928ce2ddbfc9b02070b87ce9562a055acbbdcf97e66be79b7d410fb8fd0479c195485a648b417fda808110efcfba45d65c4a32677da3a480000000000000000000000000000000000000000000000000000000000000000",
+      "digestHex": "571cf838e63c171196cd7a301bb8fab87d13d946769a41e1004d9da49f6bfca8"
+    },
+    "identity": {
+      "transportHex": "000000000000000000000000000000000000000000000000000000000000000000",
+      "fabPreimageHex": "2efcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff2efcfffffeffffffffffffffffffffffffffffffffffffffffffffffffffffff0100000000000000000000000000000000000000000000000000000000000000",
+      "digestHex": "d29a02360aac3906a2d41ceb2c10a343ff71392aff6ac384073d3f42ec276d72"
+    }
+  },
+  "rejection": {
+    "compactNegativeCoordinate": "expected Secp256k1Base",
+    "nativeMalformedIdentity": "typed prepare rejected nonzero bytes in identity transport",
+    "swappedDigest": "original prepared relation rejected each other accepted digest"
+  },
+  "replay": {
+    "prerequisites": "Run from the repository root with pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 absolute paths. Use Rust 1.100.0 and the shared Cargo dependency and target caches.",
+    "commands": [
+      "set -euo pipefail",
+      "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+      "lake env lean tests/TypedPointKeccak.lean",
+      "node tests/compact/typed-point-keccak.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+      "mkdir -p build/experiments",
+      "scratch=$(mktemp -d \"$PWD/build/experiments/2001-secp256k1-identity-keccak.XXXXXX\")",
+      "trap 'rm -r -- \"$scratch\"' EXIT",
+      "lake env lean --run NoctiumMain.lean compile tests/TypedPointKeccak.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+      "NOCTIUM_TYPED_POINT_KECCAK_DIR=\"$scratch/native\" cargo +1.100.0 test --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test typed_point_keccak typed_secp256k1_identity_and_generator_match_fresh_relation -- --ignored --exact",
+      "shasum -a 256 tests/TypedPointKeccak.lean tests/compact/TypedPointKeccak.compact tests/compact/typed-point-keccak.mjs runtime/tests/typed_point_keccak.rs \"$scratch/native/TypedPointKeccak.hash.impact.json\" \"$scratch/native/TypedPointKeccak.hash.zkir\""
+    ]
+  },
+  "results": {
+    "leanBuild": "52 jobs passed",
+    "leanSource": "passed",
+    "nativeEmission": "2 selected entrypoint relations",
+    "compact": "generator and identity typed preimages and digests matched, negative coordinate rejected",
+    "native": "1 focused test passed, including both prepared and checked outputs, malformed identity admission and swapped digest rejection"
+  }
+}
