@@ -1,0 +1,18 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+struct Inner {
+  emptyBytes: Bytes<0>;
+  emptyVector: Vector<0, Uint<8>>;
+  count: Uint<8>;
+}
+
+struct Packet {
+  inner: Inner;
+  enabled: Boolean;
+}
+
+export pure circuit compare(packet: Packet): [Packet, Boolean] {
+  const baseline = default<Packet>;
+  return [baseline, baseline == packet];
+}
