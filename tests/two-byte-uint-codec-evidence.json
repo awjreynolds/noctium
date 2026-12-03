@@ -1,0 +1,39 @@
+{
+  "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+  "runtime": "0.21.0",
+  "sourceSha256": "38e7ee2ef11a63ed2b6c39cf23e456bb46799330e2aa2c070692f67245f2508d",
+  "contractInfoSha256": "5be505b354ce26d6a4c6e667c7352a819a1338ba15182fa27103b2b07ac543fa",
+  "outputType": "Uint<0..257>",
+  "accepted": [
+    {
+      "input": "255",
+      "wire": [
+        255,
+        0
+      ],
+      "decoded": "255"
+    },
+    {
+      "input": "256",
+      "wire": [
+        0,
+        1
+      ],
+      "decoded": "256"
+    }
+  ],
+  "invalidBytes": [
+    [
+      1,
+      1
+    ],
+    [
+      255,
+      1
+    ]
+  ],
+  "numeric257Rejected": true,
+  "oneByteCompileStatus": 255,
+  "oneByteDiagnostic": "actual serialized size 2 exceeds specified length 1",
+  "oneByteTargetOutputs": 0
+}

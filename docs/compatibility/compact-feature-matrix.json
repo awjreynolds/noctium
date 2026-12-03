@@ -9249,10 +9249,33 @@
         "tests/compact/PaddedMaybeUInt8Codec.compact",
         "tests/compact/padded-maybe-uint8-codec.mjs",
         "runtime/tests/padded_maybe_uint8_codec.rs",
-        "docs/development/padded-maybe-uint8-codec-receipt.json"
+        "docs/development/padded-maybe-uint8-codec-receipt.json",
+        "tests/TwoByteUintCodec.lean",
+        "tests/TwoByteUintCodecInvalid.lean",
+        "tests/compact/TwoByteUintCodec.compact",
+        "tests/compact/two-byte-uint-codec.mjs",
+        "tests/two-byte-uint-codec-evidence.json",
+        "runtime/tests/two_byte_uint_codec.rs",
+        "docs/development/two-byte-uint-codec-receipt.json"
       ],
-      "conformanceContexts": ["circuit-return", "enum-ordinal-boundary"],
+      "conformanceContexts": ["circuit-return", "enum-ordinal-boundary", "uint-two-byte-boundary"],
       "conformanceCases": [
+        {
+          "id": "SERIALIZE-UINT257-TWO-BYTE-BOUNDARY",
+          "context": "uint-two-byte-boundary",
+          "scope": "Uint<0..257> at the first two-byte scalar width on pinned Compact and selected Ledger 9.1.0.1 / ZKIR 3.2.1",
+          "input": "Encode 255 and 256, reject numeric 257 and a one-byte serialization source",
+          "expected": "Emit [255,0] and [0,1], reject numeric 257, reject the one-byte source before target outputs, and reject a changed accepted native return",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/TwoByteUintCodec.lean", "tests/TwoByteUintCodecInvalid.lean", "tests/compact/TwoByteUintCodec.compact", "tests/compact/two-byte-uint-codec.mjs", "tests/two-byte-uint-codec-evidence.json"],
+            "ZK": ["runtime/tests/two_byte_uint_codec.rs", "docs/development/two-byte-uint-codec-receipt.json"],
+            "ABI": ["runtime/tests/two_byte_uint_codec.rs", "docs/development/two-byte-uint-codec-receipt.json"]
+          },
+          "result": "Both pinned paths encode 255 as [255,0] and 256 as [0,1]. Numeric 257 rejects. Compact exits 255 for the one-byte source with no target output; Noctium rejects its source before output. An altered bound native return fails the original relation."
+        },
         {
           "id": "SERIALIZE-MAYBE-UINT8-PADDED-ABSENT-PAYLOAD",
           "context": "circuit-return",
@@ -9357,10 +9380,32 @@
         "tests/compact/PaddedMaybeUInt8Codec.compact",
         "tests/compact/padded-maybe-uint8-codec.mjs",
         "runtime/tests/padded_maybe_uint8_codec.rs",
-        "docs/development/padded-maybe-uint8-codec-receipt.json"
+        "docs/development/padded-maybe-uint8-codec-receipt.json",
+        "tests/TwoByteUintCodec.lean",
+        "tests/compact/TwoByteUintCodec.compact",
+        "tests/compact/two-byte-uint-codec.mjs",
+        "tests/two-byte-uint-codec-evidence.json",
+        "runtime/tests/two_byte_uint_codec.rs",
+        "docs/development/two-byte-uint-codec-receipt.json"
       ],
-      "conformanceContexts": ["maybe-uint8-padded-wire", "enum-ordinal-boundary"],
+      "conformanceContexts": ["maybe-uint8-padded-wire", "enum-ordinal-boundary", "uint-two-byte-boundary"],
       "conformanceCases": [
+        {
+          "id": "DESERIALIZE-UINT257-TWO-BYTE-BOUNDARY",
+          "context": "uint-two-byte-boundary",
+          "scope": "Uint<0..257> two-byte decode on pinned Compact and selected Ledger 9.1.0.1 / ZKIR 3.2.1",
+          "input": "Decode [255,0], [0,1], [1,1], and [255,1]",
+          "expected": "Return typed 255 and 256 for the valid frames and reject 257 and 511 from invalid frames",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/TwoByteUintCodec.lean", "tests/compact/TwoByteUintCodec.compact", "tests/compact/two-byte-uint-codec.mjs", "tests/two-byte-uint-codec-evidence.json"],
+            "ZK": ["runtime/tests/two_byte_uint_codec.rs", "docs/development/two-byte-uint-codec-receipt.json"],
+            "ABI": ["runtime/tests/two_byte_uint_codec.rs", "docs/development/two-byte-uint-codec-receipt.json"]
+          },
+          "result": "Both pinned paths decode [255,0] to typed 255 and [0,1] to typed 256. [1,1] and [255,1] reject as out of range."
+        },
         {
           "id": "DESERIALIZE-MAYBE-UINT8-PADDED-ABSENT-PAYLOAD",
           "context": "maybe-uint8-padded-wire",
