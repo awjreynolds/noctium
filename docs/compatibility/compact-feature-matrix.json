@@ -9151,7 +9151,7 @@
       "layer": "standard-library",
       "surface": "receiveUnshielded",
       "noctiumStatus": "subset",
-      "notes": "Lean receiveUnshielded fixes the unshielded tag on the existing input accumulation effect. The helper and primitive emit the same checked operations and ZKIR. Pinned Compact and the native query context agree on active and inactive calls. The underlying primitive has separate finalized settlement evidence. A composed two-call entrypoint matches the pinned Compact and native public ABI: same-color amounts 2 and 3 accumulate into one five-unit input, different colors remain separate, and disabling the second call leaves two units. Compact and the native context reject a first amount of 2^64 at the ledger u64 accumulation boundary; the UInt128 input boundary rejects 2^128. Changing the second public amount makes the native relation fail. The same entrypoint retains UInt128.MAX on a fresh color when the second receive is disabled, and retains MAX plus one on distinct colors. An enabled same-color zero update rejects with empty input effects; the same context then accepts a distinct-color retry. A paired balance and receive call keeps both balance reads at the initial value, with one tagged seven-unit input only when active. Rejected expected output 24 leaves the original caller context free of input effects and reusable.",
+      "notes": "Lean receiveUnshielded fixes the unshielded tag on the existing input accumulation effect. The helper and primitive emit the same checked operations and ZKIR. Pinned Compact and the native query context agree on active and inactive calls. The underlying primitive has separate finalized settlement evidence. A composed two-call entrypoint matches the pinned Compact and native public ABI: same-color amounts 2 and 3 accumulate into one five-unit input, different colors remain separate, and disabling the second call leaves two units. Compact and the native context reject a first amount of 2^64 at the ledger u64 accumulation boundary; the UInt128 input boundary rejects 2^128. Changing the second public amount makes the native relation fail. The same entrypoint retains UInt128.MAX on a fresh color when the second receive is disabled, and retains MAX plus one on distinct colors. An enabled same-color zero update rejects with empty input effects; the same context then accepts a distinct-color retry. A paired balance and receive call keeps both balance reads at the initial value, with one tagged seven-unit input only when active. Rejected expected output 24 leaves the original caller context free of input effects and reusable. At the UInt64 endpoint, same-color MAX-1+1 and MAX+0 each produce one MAX input with empty output and spend maps. MAX+1 rejects before effects, the same caller context accepts a zero retry, and altering the bound first amount fails the selected native relation.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -9173,6 +9173,9 @@
         "tests/compact/composed-receive-unshielded.mjs",
         "runtime/tests/composed_receive_unshielded.rs",
         "docs/development/composed-receive-full-width-receipt.json",
+        "tests/compact/composed-receive-u64-endpoint.mjs",
+        "runtime/tests/composed_receive_u64_endpoint.rs",
+        "tests/composed-receive-u64-endpoint-evidence.json",
         "tests/BalanceReceiveSameCall.lean",
         "tests/compact/BalanceReceiveSameCall.compact",
         "tests/compact/balance-receive-same-call.mjs",

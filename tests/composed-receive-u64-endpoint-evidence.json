@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "issue": 2136,
+  "capability": "C-STDLIB-RECEIVEUNSHIELDED",
+  "baseRevision": "538a757b041743e684e4b29693a6f89fe24ae20e",
+  "scope": "In-memory same-color UInt64 endpoint accumulation through the pinned Compact and selected native relation; no funded submission",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageJsonSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "compactRuntimeEntrypointSha256": "f59514c653cc7f267b44e898a11aa0f81f7fbc7418011cb3513ae4b7119ca10f",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "nodeObserved": "v24.14.1",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/ComposedReceiveUnshielded.lean": "779edb0b520695b744ea3704346f8080405099424a3588618196c786442e4d85",
+    "tests/compact/ComposedReceiveUnshielded.compact": "c7f551835c5c6ea4d2da1738f38de9fa6a7fbbfe7e66f992aafc3141b8e27656",
+    "tests/compact/composed-receive-unshielded.mjs": "e047bf57322964e843335f4601c0a08879b06391ae516259f6d9a1b3b0314b2d",
+    "runtime/tests/composed_receive_unshielded.rs": "1fe6c983f39828622a846711a9be2ac73486f905d92021a7abaa365939154536",
+    "docs/development/composed-receive-full-width-receipt.json": "b23fbb1077e3cd96b96d70a1d8b18c116fb6f7e345dc406a1c51ca2b7eb3e933",
+    "tests/compact/composed-receive-u64-endpoint.mjs": "dcd145923c82ae153ab8d5992c7395979d84dd2e99b63e367a94ae0c52510dbf",
+    "runtime/tests/composed_receive_u64_endpoint.rs": "cc5e5a1fb0a5a93979de038f52f6adb58e1195dde698492080b8613705186819",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
+    "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
+    "runtime/rust-toolchain.toml": "928f2ced7ea12731b9a5551f06f6088f9994577f32322b008a37007be103082e",
+    "scripts/check-compact-capability-register.py": "ef94bf819ac0429e6d2af1b1f1c1c3aa4148ebcbeb4a47d6bc112c9ce08a8bed",
+    "scripts/query-capability.py": "ca1b440e268f4d81cb151eb060e7655260c97f12fcb6b60eb23035b29a049fa0"
+  },
+  "selectedNativeSha256": {
+    "ComposedReceiveUnshielded.receive.impact.json": "1ea3c4dc66b83faa7cbfa4b79bdd2741f02721db525359c1225da740516fa907",
+    "ComposedReceiveUnshielded.receive.zkir": "4b82a10d607595b7ff371f8f2423f8ae4b59307ba2303d5e7855bf7f23dceaf1"
+  },
+  "compactOracleSha256": "34526add9ad42a7ddd48c83c3c3ea2a19c0f60d2b4e88ec581221449d62b782a",
+  "observations": {
+    "oracle": {
+      "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+      "runtime": "0.21.0",
+      "color": "0101010101010101010101010101010101010101010101010101010101010101",
+      "accepted": [
+        {
+          "name": "max-minus-one-plus-one",
+          "firstAmount": "18446744073709551614",
+          "secondAmount": "1",
+          "inputEffects": [
+            [
+              "unshielded",
+              "0101010101010101010101010101010101010101010101010101010101010101",
+              "18446744073709551615"
+            ]
+          ],
+          "outputEffects": [],
+          "spendEffects": []
+        },
+        {
+          "name": "max-plus-zero",
+          "firstAmount": "18446744073709551615",
+          "secondAmount": "0",
+          "inputEffects": [
+            [
+              "unshielded",
+              "0101010101010101010101010101010101010101010101010101010101010101",
+              "18446744073709551615"
+            ]
+          ],
+          "outputEffects": [],
+          "spendEffects": []
+        }
+      ],
+      "rejected": {
+        "firstAmount": "18446744073709551615",
+        "secondAmount": "1",
+        "error": "Error: arithmetic overflow",
+        "inputEffectsAfterRejection": [],
+        "outputEffectsAfterRejection": [],
+        "spendEffectsAfterRejection": [],
+        "recoveredInputEffects": [
+          [
+            "unshielded",
+            "0101010101010101010101010101010101010101010101010101010101010101",
+            "18446744073709551615"
+          ]
+        ]
+      }
+    },
+    "native": "Both accepted same-color calls yielded one tagged UInt64.MAX input and empty output/spend maps. Their tagged effects matched byte for byte. MAX+1 rejected in prepare with unchanged caller tagged effects; the same context accepted MAX+0 retry with identical tagged effects. Changing the first bound amount in the accepted transcript to MAX-1 failed the same ZKIR relation.",
+    "focusedRustResult": "1 passed, 0 failed",
+    "capabilityStatus": "subset, unverified"
+  },
+  "replayEnvironment": "Run from the checkout root on macOS ARM64. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths. Put the Rust 1.100.0 Cargo shim on PATH. Inherit shared Lake and Cargo cache settings. The replay cleans its owned scratch.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"if length == 1 and (.[0].replay|type) == \\\"array\\\" and (.[0].replay|length) > 0 and (.[0].replay|all(.[]; type == \\\"string\\\" and length > 0)) then .[0].replay[] else error(\\\"invalid receipt replay\\\") end\" tests/composed-receive-u64-endpoint-evidence.json | bash'",
+  "replay": [
+    "set -euo pipefail",
+    "receipt=tests/composed-receive-u64-endpoint-evidence.json",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\" \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "test \"$(uname -s):$(uname -m)\" = Darwin:arm64",
+    "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "printf \"%s  %s\\n\" \"$(jq -er .toolchain.compactCompilerSha256 \"$receipt\")\" \"$COMPACTC_0361\" | shasum -a 256 -c",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er .toolchain.compactCompiler \"$receipt\")\"",
+    "printf \"%s  %s\\n\" \"$(jq -er .toolchain.compactRuntimePackageJsonSha256 \"$receipt\")\" \"$COMPACT_RUNTIME_0210/package.json\" | shasum -a 256 -c",
+    "printf \"%s  %s\\n\" \"$(jq -er .toolchain.compactRuntimeEntrypointSha256 \"$receipt\")\" \"$COMPACT_RUNTIME_0210/dist/index.js\" | shasum -a 256 -c",
+    "jq -e --arg version \"$(jq -er .toolchain.compactRuntime \"$receipt\")\" '.name == \"@midnight-ntwrk/compact-runtime\" and .version == $version' \"$COMPACT_RUNTIME_0210/package.json\" >/dev/null",
+    "lake env lean --version | grep -F \"Lean (version $(jq -er .toolchain.lean \"$receipt\"),\"",
+    "rustc +1.100.0 --version | grep -F \"rustc $(jq -er .toolchain.rust \"$receipt\") \"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2136-receive-u64.XXXXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/composed-receive-u64-endpoint.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "printf \"%s  %s\\n\" \"$(jq -er .compactOracleSha256 \"$receipt\")\" \"$scratch/compact.json\" | shasum -a 256 -c",
+    "jq -S . \"$scratch/compact.json\" > \"$scratch/fresh.sorted.json\"",
+    "jq -S .observations.oracle \"$receipt\" > \"$scratch/recorded.sorted.json\"",
+    "cmp \"$scratch/fresh.sorted.json\" \"$scratch/recorded.sorted.json\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/ComposedReceiveUnshielded.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/ComposedReceiveUnshielded.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "jq -er --arg dir \"$scratch/native\" '.selectedNativeSha256 | to_entries[] | \"\\(.value)  \\($dir)/\\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "NOCTIUM_COMPOSED_RECEIVE_U64_ENDPOINT_DIR=\"$scratch/native\" NOCTIUM_COMPOSED_RECEIVE_U64_ENDPOINT_COMPACT=\"$scratch/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test composed_receive_u64_endpoint -- --exact --ignored same_color_receives_preserve_u64_endpoint_and_retry_after_overflow",
+    "python3 -B scripts/check-compact-capability-register.py",
+    "python3 -B scripts/query-capability.py compact C-STDLIB-RECEIVEUNSHIELDED --full | jq -e '.row.id == \"C-STDLIB-RECEIVEUNSHIELDED\" and .row.noctiumStatus == \"subset\" and .row.equivalence == \"unverified\" and (.row.observedEvidence | index(\"tests/composed-receive-u64-endpoint-evidence.json\") != null)' >/dev/null"
+  ]
+}
