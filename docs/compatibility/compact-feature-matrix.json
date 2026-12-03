@@ -2891,7 +2891,7 @@
       "layer": "tooling",
       "surface": "Static and dynamic diagnostics",
       "noctiumStatus": "subset",
-      "notes": "Source spans, type/capability errors exist. The pinned import-visibility case accepts a selected public type and rejects an inaccessible private type before publishing executable artifacts. Compact reports a missing module export at its import, while Noctium reports a module-view exposure error and later dependent errors. Both move the first reported span when the failing declaration moves one line. The zero-width numeric cast cases reject in both directions at the cast with source spans and no executable output, while width-one and ordinary Bytes0 controls compile. The fixed-byte index case accepts index 2 and rejects index 3 at static bounds, with the first span moving one line for each compiler and no rejected output. Further stable error categories and negative corpus remain open; identical wording is not required.",
+      "notes": "Source spans, type/capability errors exist. The pinned import-visibility case accepts a selected public type and rejects an inaccessible private type before publishing executable artifacts. Compact reports a missing module export at its import, while Noctium reports a module-view exposure error and later dependent errors. Both move the first reported span when the failing declaration moves one line. The zero-width numeric cast cases reject in both directions at the cast with source spans and no executable output, while width-one and ordinary Bytes0 controls compile. The fixed-byte index case accepts index 2 and rejects index 3 at static bounds, with the first span moving one line for each compiler and no rejected output. A complete Reading initializer with Uint8, Bool and Field fields compiles in both compilers. Adding mistyped reports Compact unrecognized field at 18:5 and Noctium unknown record field at 31:4. One blank line before the initializer shifts these to 19:5 and 32:4. Rejected variants publish no executable artifacts. Further stable error categories and negative corpus remain open; identical wording is not required.",
       "source": [
         "reference"
       ],
@@ -2919,10 +2919,29 @@
         "tests/compact/FixedByteIndexDiagnostic.compact",
         "tests/compact/fixed-byte-index-diagnostic.mjs",
         "tests/compact/FixedByteIndexDiagnostic.expected.json",
-        "runtime/tests/fixed_byte_index_diagnostic.rs"
+        "runtime/tests/fixed_byte_index_diagnostic.rs",
+        "tests/UnknownRecordField.lean",
+        "tests/compact/UnknownRecordField.compact",
+        "tests/compact/unknown-record-field.mjs",
+        "tests/unknown-record-field-evidence.json"
       ],
-      "conformanceContexts": ["function-argument", "mutual-helper-recursion", "import-visibility", "zero-width-numeric-cast", "fixed-byte-index"],
+      "conformanceContexts": ["function-argument", "mutual-helper-recursion", "import-visibility", "zero-width-numeric-cast", "fixed-byte-index", "unknown-record-field"],
       "conformanceCases": [
+        {
+          "id": "DIAGNOSTIC-UNKNOWN-RECORD-FIELD",
+          "context": "unknown-record-field",
+          "scope": "Extra named field after every declared Reading field in a complete initializer",
+          "input": "Add mistyped: 1 or mistyped := 1 after a: Uint8, b: Bool and c: Field; repeat with one blank line before the initializer",
+          "expected": "Accept the complete initializer with selected ledger and witness emission. Reject the extra field at Compact 18:5 and Noctium 31:4, then at 19:5 and 32:4 after the blank line, without executable artifacts.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/UnknownRecordField.lean", "tests/compact/UnknownRecordField.compact", "tests/compact/unknown-record-field.mjs", "tests/unknown-record-field-evidence.json"],
+            "ABI": ["tests/compact/unknown-record-field.mjs", "tests/unknown-record-field-evidence.json"]
+          },
+          "result": "Compact reports an unrecognized field and Noctium reports an unknown record field at the exact added member. The first location shifts by one line in each compiler. Both rejected variants leave no executable output."
+        },
         {
           "id": "DIAGNOSTIC-BOUNDED-HELPER-ARGUMENT",
           "context": "function-argument",

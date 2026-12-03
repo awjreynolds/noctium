@@ -1,0 +1,19 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+struct Reading {
+  a: Uint<8>;
+  b: Boolean;
+  c: Field;
+}
+
+export circuit inspect(seed: Field): Reading {
+  const marker = seed + 3;
+  // Keep every declared field in the accepted initializer.
+  // The rejected variant inserts one extra field after c.
+  return disclose(Reading {
+    a: 13,
+    b: true,
+    c: marker,
+  });
+}
