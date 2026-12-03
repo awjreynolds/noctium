@@ -49,7 +49,7 @@
     "focusedRustResult": "1 passed, 0 failed"
   },
   "replayEnvironment": "Run from the checkout root. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute paths for the pinned compiler and unpacked runtime. Configure the shared Cargo target when available.",
-  "replayRun": "bash -o pipefail -c 'jq -ers \".[0].replay[]\" docs/development/curve25519-point-snapshot-path-c-receipt.json | bash'",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replay | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replay[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/curve25519-point-snapshot-path-c-receipt.json",
   "replay": [
     "set -euo pipefail",
     "receipt=docs/development/curve25519-point-snapshot-path-c-receipt.json",
