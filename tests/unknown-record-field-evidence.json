@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "issue": 2125,
+  "baseRevision": "43292597009efbd0df47e622f7bb4d0c07e9e896",
+  "scope": "Extra named field in otherwise complete Reading initializer, including a one-line shift",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "lean": "4.35.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/UnknownRecordField.lean": "52ee9db49d640dc22e599c7a76058f70c5c04daad938c8e2954f4308f0fa8725",
+    "tests/compact/UnknownRecordField.compact": "c923bafe757100dec49003cbcf16850ed889a7fc04e386bdf61d6f3d2935884f",
+    "tests/compact/unknown-record-field.mjs": "2669172d9712f25547227c7bd50553cf2d38edbe348e9a0edc83d47aa86b696d",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "generatedInputSha256": {
+    "compact": "c923bafe757100dec49003cbcf16850ed889a7fc04e386bdf61d6f3d2935884f",
+    "lean": "52ee9db49d640dc22e599c7a76058f70c5c04daad938c8e2954f4308f0fa8725",
+    "rejectedCompact": "956396fdc84f5067d92de9df7c8454dfe20a9f6bf0e03198c6c4be2cd1614289",
+    "rejectedLean": "6d8a917bca136feb17b0644354466646206404644eec8510ebef88e04075f1c7",
+    "shiftedCompact": "3505bd714b4657aee964bce52235e278adf984d13e45a41c213ab9496298cbb8",
+    "shiftedLean": "8e1625570982d44e8d3c82050f7a2631176ae50d2f4477b2c3bc004d62f43feb"
+  },
+  "acceptedArtifactSha256": {
+    "compact": {
+      "contract/index.js": "f6ede4d7b06904aab94465ec2fbea18360ace5c581de9ef9722763b40da82c35",
+      "compiler/contract-info.json": "3d25a17560aae9f99139006fe2a23be3d62124f83b28c8d27ad4fc5c61618f15"
+    },
+    "noctium": {
+      "UnknownRecordField.inspect.impact.json": "21e45cf893b6ae71fb310478cc6194ff33b094ccf96e2dc329363cb41739db06",
+      "UnknownRecordField.inspect.zkir": "bd8e2069d325198a41337b222ca7a7d321495aa86881f0707f60e58c6ed30362",
+      "UnknownRecordField.inspect.witness.json": "34cde785e2c638386824c65b3e1b255c96462f1751f43c8751206ae8b276b74f",
+      "UnknownRecordField.inspect.witness.control.json": "6b48441ce284d622559a48fd9adf750fded9ecf72dad04fd05114dd60aa419e3",
+      "noctium.json": "499448b8f7c10a5f56e3859e8a5aa58b17dd54baec9fee3c006717c7dacc0825"
+    }
+  },
+  "outputSha256": "607d7d387884027fb574fbd9b691e1db859a97caea19757f02841af930fb3830",
+  "observed": {
+    "original": {
+      "compact": {
+        "category": "unrecognized field",
+        "span": {
+          "line": 18,
+          "column": 5
+        },
+        "exitCode": 255,
+        "executableArtifactsAbsent": true
+      },
+      "noctium": {
+        "category": "unknown record field",
+        "span": {
+          "line": 31,
+          "column": 4
+        },
+        "exitCode": 1,
+        "executableArtifactsAbsent": true
+      }
+    },
+    "shifted": {
+      "compact": {
+        "category": "unrecognized field",
+        "span": {
+          "line": 19,
+          "column": 5
+        },
+        "exitCode": 255,
+        "executableArtifactsAbsent": true
+      },
+      "noctium": {
+        "category": "unknown record field",
+        "span": {
+          "line": 32,
+          "column": 4
+        },
+        "exitCode": 1,
+        "executableArtifactsAbsent": true
+      }
+    }
+  },
+  "replaySetup": "Run from checkout root on macOS ARM64 with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths. Inherit the host Lake cache configuration. The runner generates invalid variants in owned scratch using checked single replacements and removes that scratch on exit.",
+  "replayRun": "bash -e -o pipefail -c 'jq -er \".replayCommands[]\" \"$1\" | bash -e' bash tests/unknown-record-field-evidence.json",
+  "replayCommands": [
+    "set -euo pipefail",
+    "receipt=tests/unknown-record-field-evidence.json",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    "case \"$COMPACTC_0361\" in /*) ;; *) echo \"COMPACTC_0361 must be absolute\" >&2; exit 1 ;; esac",
+    "case \"$COMPACT_RUNTIME_0210\" in /*) ;; *) echo \"COMPACT_RUNTIME_0210 must be absolute\" >&2; exit 1 ;; esac",
+    "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "test \"$(shasum -a 256 \"$COMPACTC_0361\" | cut -d \" \" -f 1)\" = \"$(jq -er '.toolchains.compactCompilerSha256' \"$receipt\")\"",
+    "test \"$(shasum -a 256 \"$COMPACT_RUNTIME_0210/package.json\" | cut -d \" \" -f 1)\" = \"$(jq -er '.toolchains.compactRuntimePackageSha256' \"$receipt\")\"",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er '.toolchains.compactCompiler' \"$receipt\")\"",
+    "jq -e '.version == \"0.21.0\"' \"$COMPACT_RUNTIME_0210/package.json\" > /dev/null",
+    "lake env lean --version | grep -F \"Lean (version 4.35.0,\" > /dev/null",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2125-unknown-record-field-replay.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build noctium Noctium:shared",
+    "lake env lean tests/UnknownRecordField.lean",
+    "node tests/compact/unknown-record-field.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/output.json\"",
+    "test \"$(shasum -a 256 \"$scratch/output.json\" | cut -d \" \" -f 1)\" = \"$(jq -er '.outputSha256' \"$receipt\")\"",
+    "jq -e --slurpfile evidence \"$receipt\" '.inputSha256 == $evidence[0].generatedInputSha256 and .accepted == $evidence[0].acceptedArtifactSha256 and .rejected == $evidence[0].observed' \"$scratch/output.json\" > /dev/null",
+    "python3 -B scripts/check-compact-capability-register.py",
+    "python3 -B tests/test_compact_capability_register.py",
+    "git diff --check"
+  ],
+  "checks": {
+    "leanBuild": "124 jobs passed with restored artifacts",
+    "acceptedCompact": "contract/index.js and compiler/contract-info.json emitted",
+    "acceptedNoctium": "selected Ledger 9.1.0.1/ZKIR 3.2.1 relation and witness emitted",
+    "rejected": "four variants rejected at exact first source spans with no output directories"
+  }
+}
