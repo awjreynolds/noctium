@@ -15,6 +15,8 @@ use transient_crypto::{
 const PROOF_K: u8 = 8;
 const CONVERT_RELATION_SHA256: &str =
     "2b85c047da3afab327f732e3732ef04c27b924a9a53d2cbf9d5da7a248e4e857";
+const STAGED_NARROW_RELATION_SHA256: &str =
+    "f330b4e348a48dd9d233d5e4c8c3b39c3adaee87680b4c654b7adfd5ba7a987b";
 const OFFICIAL_SRS_SHA256: &str =
     "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933";
 
@@ -70,15 +72,43 @@ fn numeric_enum_casts_match_the_compact_ordinals_and_bounds() -> anyhow::Result<
             BTreeMap::from([("narrowValue".to_string(), json!(ordinal))])
         );
     }
-    for ordinal in ["2", "3"] {
-        let error = run("stagedNarrow", &[("fieldOrdinal", ordinal)]).unwrap_err();
-        assert!(format!("{error:#}").contains("unsigned value outside declared type"));
-    }
+    let narrowing_error = run("stagedNarrow", &[("fieldOrdinal", "2")]).unwrap_err();
+    assert!(format!("{narrowing_error:#}").contains("unsigned value outside declared type"));
+    let admission_error = run("stagedNarrow", &[("fieldOrdinal", "3")]).unwrap_err();
+    assert!(format!("{admission_error:#}").contains("unsigned value outside declared type"));
 
     let stem = "CheckedEnumCasts.CheckedEnumCasts.stagedNarrow";
-    let plan: Plan =
+    let plan_document: Json =
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
-    let relation = IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let constraints = plan_document["circuit"]["constraints"]
+        .as_array()
+        .expect("the emitted circuit has constraints");
+    // Both invalid inputs have the same host error. Pin the separate enum
+    // admission constraint so the Uint1 output bound cannot mask its loss.
+    assert_eq!(constraints.len(), 1);
+    let admission = &constraints[0];
+    assert_eq!(admission["value"]["name"], "fieldOrdinal");
+    assert_eq!(admission["body"]["tag"], "eq");
+    assert_eq!(admission["body"]["left"]["value"]["type"], "UIntRange<3>");
+    assert_eq!(
+        admission["body"]["left"]["value"]["value"]["yes"]["name"],
+        admission["name"]
+    );
+    let narrowed = &plan_document["circuit"]["outputs"][0];
+    assert_eq!(narrowed["expression"]["value"]["name"], "fieldOrdinal");
+    assert_eq!(narrowed["expression"]["body"]["type"], "UIntRange<2>");
+    assert_eq!(
+        narrowed["expression"]["body"]["value"]["value"]["name"],
+        narrowed["expression"]["name"]
+    );
+    assert_eq!(plan_document["returns"][0]["type"], "UIntRange<2>");
+    let plan: Plan = serde_json::from_value(plan_document)?;
+    let relation_bytes = fs::read(directory.join(format!("{stem}.zkir")))?;
+    assert_eq!(
+        hex::encode(Sha256::digest(&relation_bytes)),
+        STAGED_NARROW_RELATION_SHA256
+    );
+    let relation = IrSource::load(relation_bytes.as_slice())?;
     let state = create_state(&plan, &BTreeMap::new())?;
     let execution = prepare(
         &plan,
