@@ -224,12 +224,6 @@ fn two_parent_counter_maximum_and_rollback_match_compact_snapshot() {
     };
     assert_reads(&original, &oracle["nestedOverflow"]["before"]);
     assert_eq!(
-        original.state, before,
-        "reads changed original tagged bytes"
-    );
-    assert_eq!(tagged(overflow_state), before);
-
-    assert_eq!(
         original.read("epochs", vec![bytes32_key(4), bytes32_key(8)], None),
         Err(native_ffi::INVALID_ARGUMENT)
     );
@@ -241,4 +235,9 @@ fn two_parent_counter_maximum_and_rollback_match_compact_snapshot() {
         ),
         Err(native_ffi::INVALID_ARGUMENT)
     );
+    assert_eq!(
+        original.state, before,
+        "reads changed original tagged bytes"
+    );
+    assert_eq!(tagged(overflow_state), before);
 }

@@ -16,7 +16,7 @@
     "tests/compact/CounterAmounts.compact": "b540a6342195e8c5de4cbdea28e80a6b20fc5cfad6bdec106a71053d9e8d7831",
     "tests/compact/counter-amounts.mjs": "3865b11af5753368d9f96656705428975f5cd4696aebd4661b2dad7bf4b3233d",
     "runtime/tests/counter_amounts.rs": "f748c7df16653bac56d7295b084faa14b553749b0917aa1240ff52a755cd2686",
-    "runtime/tests/counter_maximum_snapshot_ffi.rs": "f54db7e9b8298260444131398042608bab214f14c4376c38d8e68954d5275361"
+    "runtime/tests/counter_maximum_snapshot_ffi.rs": "ae426df6ea271d6400a40ad03092e27ef78dc8a7fa3f0e2d10cfa73c5afd5701"
   },
   "selectedNativeSha256": {
     "CounterAmounts.apply.impact.json": "fc6951ce82bd23b420082f123e63a7190603590587f0474079c6fcbf6fc14175",
@@ -72,8 +72,19 @@
     "taggedBytesPreservedByReads": true,
     "focusedRustTest": "1 passed; 0 failed"
   },
+  "replayEnvironment": "Run from the checkout root with absolute paths to the pinned COMPACTC executable and NOCTIUM_COMPACT_RUNTIME_DIR package. Put the Rustup Cargo shim on PATH. Optional Lake and Cargo cache settings are inherited.",
+  "replayCommand": "bash -o pipefail -c 'jq -er \".replay[]\" docs/development/two-parent-counter-maximum-c-receipt.json | bash'",
   "replay": [
-    "Run from the checkout root with COMPACTC set to pinned Compact 0.36.1 and NOCTIUM_COMPACT_RUNTIME_DIR set to pinned Runtime 0.21.0. Use Rust 1.100.0 and a fresh owned scratch directory under build/experiments; remove the scratch after checking hashes.",
+    "set -euo pipefail",
+    "receipt=docs/development/two-parent-counter-maximum-c-receipt.json",
+    ": \"${COMPACTC:?Set the absolute pinned Compact compiler path}\" \"${NOCTIUM_COMPACT_RUNTIME_DIR:?Set the absolute pinned Compact Runtime package path}\"",
+    "[[ \"$COMPACTC\" == /* && \"$NOCTIUM_COMPACT_RUNTIME_DIR\" == /* ]]",
+    "test \"$(\"$COMPACTC\" --version)\" = \"$(jq -er .profile.compactCompiler \"$receipt\")\"",
+    "jq -e --arg version \"$(jq -er .profile.compactRuntime \"$receipt\")\" '.name == \"@midnight-ntwrk/compact-runtime\" and .version == $version' \"$NOCTIUM_COMPACT_RUNTIME_DIR/package.json\" >/dev/null",
+    "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2073-counter-max-c.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
     "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/CounterAmounts.lean",
     "lake env lean --run NoctiumMain.lean compile tests/CounterAmounts.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/lean\"",
@@ -81,6 +92,8 @@
     "mkdir -p \"$scratch/compact/node_modules/@midnight-ntwrk\"",
     "ln -s \"$NOCTIUM_COMPACT_RUNTIME_DIR\" \"$scratch/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
     "NOCTIUM_COMPACT_RUNTIME_DIR=\"$NOCTIUM_COMPACT_RUNTIME_DIR\" node tests/compact/counter-amounts.mjs \"$scratch/compact\" > \"$scratch/compact-oracle.json\"",
-    "NOCTIUM_COUNTER_AMOUNTS_DIR=\"$scratch/lean\" NOCTIUM_COUNTER_MAXIMUM_ORACLE_PATH=\"$scratch/compact-oracle.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test counter_maximum_snapshot_ffi -- --ignored --exact two_parent_counter_maximum_and_rollback_match_compact_snapshot"
+    "printf '%s  %s\\n' \"$(jq -er .freshCompactOracleSha256 \"$receipt\")\" \"$scratch/compact-oracle.json\" | shasum -a 256 -c",
+    "jq -er --arg directory \"$scratch/lean\" '.selectedNativeSha256 | to_entries[] | \"\\(.value)  \\($directory)/\\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "NOCTIUM_COUNTER_AMOUNTS_DIR=\"$scratch/lean\" NOCTIUM_COUNTER_MAXIMUM_ORACLE_PATH=\"$scratch/compact-oracle.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test counter_maximum_snapshot_ffi two_parent_counter_maximum_and_rollback_match_compact_snapshot -- --exact --ignored"
   ]
 }
