@@ -676,7 +676,10 @@
         "tests/compact/CrossedTupleUIntEquality.compact",
         "tests/compact/crossed-tuple-uint-equality.mjs",
         "runtime/tests/crossed_tuple_uint_equality.rs",
-        "docs/development/crossed-tuple-uint-equality-receipt.json"
+        "docs/development/crossed-tuple-uint-equality-receipt.json",
+        "tests/CrossedTupleUIntEqualityControlSource.lean",
+        "runtime/tests/crossed_tuple_uint_equality_control_smoke.c",
+        "docs/development/crossed-tuple-uint-equality-control-receipt.json"
       ],
       "conformanceContexts": ["same-shape-tuple-equality"],
       "conformanceCases": [
@@ -694,6 +697,21 @@
             "ZK": ["runtime/tests/crossed_tuple_uint_equality.rs", "docs/development/crossed-tuple-uint-equality-receipt.json"]
           },
           "result": "The pinned Compact and Lean source checkers reject both crossed orders. Both compatible orders return equal for [7,255] and unequal for [7,256]; the selected-profile native relation rejects an altered Boolean."
+        },
+        {
+          "id": "TUPLE-MIXED-UINT-EQUALITY-C-CONTROL",
+          "context": "same-shape-tuple-equality",
+          "scope": "Provider-free typed source plans through C Control ABI v1, paired with pinned Compact",
+          "input": "Compatible [Uint8,Uint8] and [Uint8,Uint16] tuples in both operand orders, with values [7,255] and [7,256]",
+          "expected": "Return true for equal pairs and false when the wide operand is [7,256]. Reject [7,256] on the narrow side in either order during admission.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/CrossedTupleUIntEquality.lean", "tests/compact/crossed-tuple-uint-equality.mjs"],
+            "ABI": ["tests/CrossedTupleUIntEqualityControlSource.lean", "runtime/tests/crossed_tuple_uint_equality_control_smoke.c", "docs/development/crossed-tuple-uint-equality-control-receipt.json"]
+          },
+          "result": "Both Compact directions and the first C Control advance agreed on the four Booleans. Compact rejected overflow in each narrow argument and C begin returned INVALID_ARGUMENT with a zero session token. All four successful result tokens and sessions were freed."
         }
       ],
       "equivalence": "unverified",

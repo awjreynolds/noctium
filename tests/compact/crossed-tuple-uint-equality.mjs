@@ -31,6 +31,10 @@ try {
       pureCircuits.wideFirst([7n, 256n], [7n, 255n])],
   };
   assert.deepEqual(results, { narrowFirst: [true, false], wideFirst: [true, false] });
+  assert.throws(() => pureCircuits.narrowFirst([7n, 256n], [7n, 255n]),
+    /type error: narrowFirst argument 1 .*expected value of type/);
+  assert.throws(() => pureCircuits.wideFirst([7n, 255n], [7n, 256n]),
+    /type error: wideFirst argument 2 .*expected value of type/);
 
   const text = readFileSync(source, 'utf8');
   for (const [name, left, right] of [
