@@ -3,15 +3,26 @@
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    Db, Plan, Value, aggregates::Schema, check, create_state, field_decimal,
-    merkle::merkle_tree_at, prepare, zkir::IrSource,
+    aggregates::Schema,
+    artifacts, check,
+    collection_ffi::noctium_ledger_collection_page,
+    create_state, field_decimal,
+    merkle::merkle_tree_at,
+    native_ffi::{
+        noctium_native_result_copy, noctium_native_result_free, noctium_native_result_length,
+        INVALID_ARGUMENT, OK,
+    },
+    prepare,
+    zkir::IrSource,
+    Db, Plan, Value,
 };
-use onchain_runtime::state::ChargedState;
-use serde_json::{Value as Json, json};
+use onchain_runtime::state::{ChargedState, ContractState};
+use serde_json::{json, Value as Json};
+use serialize::tagged_serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     env,
-    fs::File,
+    fs::{self, File},
     path::PathBuf,
 };
 
@@ -23,6 +34,7 @@ const SPARSE_ROOT: &str =
     "17043442761246653451561963191561449650744055284151181557094286140959269003621";
 const DEFAULT_ROOT: &str =
     "16246533595274911424894714064505090489952840905827103507406487792312255667120";
+const BOOL_SCHEMA_JSON: &str = r#"{"schemaVersion":1,"typeFingerprint":"NoctiumCompositeTypeV1;sBNoctiumCompositeLayoutV1;0;0;","layout":{"kind":"scalar","leaf":{"kind":"bool"}},"counts":{"leaves":1,"expandedNodes":1,"layoutNodes":1}}"#;
 
 fn fixture(entry: &str) -> Fixture {
     let directory = PathBuf::from(
@@ -105,10 +117,144 @@ fn assert_tree(
 }
 
 fn bool_schema() -> Schema {
-    Schema::from_json(
-        br#"{"schemaVersion":1,"typeFingerprint":"NoctiumCompositeTypeV1;sBNoctiumCompositeLayoutV1;0;0;","layout":{"kind":"scalar","leaf":{"kind":"bool"}},"counts":{"leaves":1,"expandedNodes":1,"layoutNodes":1}}"#,
+    Schema::from_json(BOOL_SCHEMA_JSON.as_bytes()).unwrap()
+}
+
+fn tagged(state: &ChargedState<Db>) -> Vec<u8> {
+    let mut contract = ContractState::<Db>::default();
+    contract.data = state.clone();
+    let mut bytes = Vec::new();
+    tagged_serialize(&contract, &mut bytes).unwrap();
+    bytes
+}
+
+fn c_bool_path(
+    plan: &[u8],
+    state: &[u8],
+    digest: &str,
+    index: &str,
+    leaf: bool,
+) -> Result<Json, i32> {
+    let request = serde_json::to_vec(&json!({
+        "abiVersion": 1,
+        "planSha256": artifacts::digest(plan),
+        "stateSha256": digest,
+        "name": "ordinary",
+        "keys": [],
+        "merklePath": {
+            "index": index,
+            "leaf": {
+                "kind": "structured",
+                "schemaJson": BOOL_SCHEMA_JSON,
+                "valueJson": json!({"kind": "bool", "value": leaf}).to_string(),
+            },
+        },
+    }))
+    .unwrap();
+    let mut token = u64::MAX;
+    let status = unsafe {
+        noctium_ledger_collection_page(
+            request.as_ptr(),
+            request.len(),
+            plan.as_ptr(),
+            plan.len(),
+            state.as_ptr(),
+            state.len(),
+            &mut token,
+        )
+    };
+    if status != OK {
+        assert_eq!(token, 0, "rejected Merkle path returned a result token");
+        return Err(status);
+    }
+    let mut length = 0;
+    assert_eq!(
+        unsafe { noctium_native_result_length(token, &mut length) },
+        OK
+    );
+    let mut output = vec![0; length];
+    let mut written = 0;
+    assert_eq!(
+        unsafe { noctium_native_result_copy(token, output.as_mut_ptr(), length, &mut written) },
+        OK
+    );
+    assert_eq!(written, length);
+    assert_eq!(noctium_native_result_free(token), OK);
+    Ok(serde_json::from_slice(&output).unwrap())
+}
+
+#[test]
+#[ignore = "requires fresh NativeTypedMerkleLeaves outputs and Compact oracle"]
+fn defaulted_bool_leaf_candidate_roots_match_compact_c_snapshot() {
+    let oracle_path = env::var_os("NOCTIUM_TYPED_MERKLE_COMPACT")
+        .expect("set NOCTIUM_TYPED_MERKLE_COMPACT to the pinned Compact replay");
+    let oracle: Json = serde_json::from_slice(&fs::read(oracle_path).unwrap()).unwrap();
+    let expected = &oracle["ordinaryDefaultPath"];
+    assert_eq!(expected["snapshotRoot"], DEFAULT_ROOT);
+    assert_eq!(expected["candidateRoot"], SPARSE_ROOT);
+    assert_eq!(
+        expected["steps"],
+        json!([
+            {"sibling":"0", "goesLeft":true},
+            {"sibling":"16269725032600942909660038356041045750696080929036521903437319435369768500842", "goesLeft":true},
+        ])
+    );
+
+    let setup = fixture("setup");
+    let append = fixture("append");
+    let set_index = fixture("setIndex");
+    let set_default = fixture("setDefault");
+    let initial = create_state(
+        &setup.0,
+        &BTreeMap::from([
+            ("ordinary".into(), json!([])),
+            ("archives".into(), json!([])),
+        ]),
     )
-    .unwrap()
+    .unwrap();
+    let initialized = run(&setup, false, 0, true, &initial).after.state;
+    let appended = run(&append, true, 0, true, &initialized).after.state;
+    let sparse = run(&set_index, true, 3, true, &appended).after.state;
+    let defaulted = run(&set_default, false, 0, true, &sparse).after.state;
+    assert_tree(
+        &set_default.0,
+        &defaulted,
+        "ordinary",
+        &[],
+        DEFAULT_ROOT,
+        4,
+        None,
+    );
+
+    let directory = PathBuf::from(env::var_os("NOCTIUM_TYPED_MERKLE_DIR").unwrap());
+    let plan = fs::read(directory.join("NativeTypedMerkleLeaves.setDefault.impact.json")).unwrap();
+    let snapshot = tagged(&defaulted);
+    let digest = artifacts::digest(&snapshot);
+    let found = c_bool_path(&plan, &snapshot, &digest, "0", false).unwrap();
+    assert_eq!(found["abiVersion"], 1);
+    assert_eq!(found["kind"], "merklePath");
+    assert_eq!(found["snapshotRoot"], expected["snapshotRoot"]);
+    assert_eq!(found["candidateRoot"], expected["snapshotRoot"]);
+    assert_eq!(found["steps"], expected["steps"]);
+    let replacement = c_bool_path(&plan, &snapshot, &digest, "0", true).unwrap();
+    assert_eq!(replacement["kind"], "merklePath");
+    assert_eq!(replacement["snapshotRoot"], expected["snapshotRoot"]);
+    assert_eq!(replacement["candidateRoot"], expected["candidateRoot"]);
+    assert_eq!(replacement["steps"], expected["steps"]);
+    assert_ne!(replacement["candidateRoot"], found["candidateRoot"]);
+    assert_eq!(
+        c_bool_path(&plan, &snapshot, &digest, "4", false),
+        Err(INVALID_ARGUMENT)
+    );
+    assert_eq!(
+        c_bool_path(&plan, &snapshot, &"0".repeat(64), "0", false),
+        Err(INVALID_ARGUMENT)
+    );
+    assert_eq!(
+        tagged(&defaulted),
+        snapshot,
+        "C path read changed tagged state"
+    );
 }
 
 fn assert_bool_leaf(
