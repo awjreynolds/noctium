@@ -43,6 +43,10 @@ try {
   assert.equal(pureCircuits.toUint(2), 2n);
   assert.equal(pureCircuits.narrowKind(1), 1n);
   assert.throws(() => pureCircuits.narrowKind(2), /greater than 1/);
+  assert.equal(pureCircuits.stagedNarrow(0n), 0n);
+  assert.equal(pureCircuits.stagedNarrow(1n), 1n);
+  assert.throws(() => pureCircuits.stagedNarrow(2n), /enum value 2 is greater than 1/);
+  assert.throws(() => pureCircuits.stagedNarrow(3n), /3 is greater than maximum enum value 2/);
 
   console.log(JSON.stringify({
     compiler: compilerVersion,
@@ -56,6 +60,7 @@ try {
       enumToField: { input: 2, output: '2' },
       enumToUint2: { input: 2, output: '2' },
       enumToUint1: { accepted: [1], rejected: [2] },
+      fieldToEnumToUint1: { accepted: [0, 1], rejectedAtUint1: [2], rejectedAtEnum: [3] },
     },
   }, null, 2));
 } finally {

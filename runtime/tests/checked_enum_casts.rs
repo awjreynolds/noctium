@@ -2,7 +2,10 @@
 
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
-use noctium_runtime::{Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource};
+use noctium_runtime::{
+    Expr, Plan, Value, check, create_state, evaluate, prepare, proof::TrustedParameters,
+    zkir::IrSource,
+};
 use rand::rngs::OsRng;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
@@ -14,7 +17,9 @@ use transient_crypto::{
 
 const PROOF_K: u8 = 8;
 const CONVERT_RELATION_SHA256: &str =
-    "bd7a08abe4654722e1a3d3aec37ca4b7b3a0f3993ab2a2b0efc06481df834dc7";
+    "2b85c047da3afab327f732e3732ef04c27b924a9a53d2cbf9d5da7a248e4e857";
+const STAGED_NARROW_RELATION_SHA256: &str =
+    "f330b4e348a48dd9d233d5e4c8c3b39c3adaee87680b4c654b7adfd5ba7a987b";
 const OFFICIAL_SRS_SHA256: &str =
     "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933";
 
@@ -51,6 +56,10 @@ fn numeric_enum_casts_match_the_compact_ordinals_and_bounds() -> anyhow::Result<
     assert_eq!(converted["fromField"]["variant"], "Pending");
     assert_eq!(converted["fromUInt"]["variant"], "Done");
     assert_eq!(converted["first"]["variant"], "Pending");
+    assert_eq!(
+        run("convert", &[("fieldOrdinal", "2"), ("uintOrdinal", "0")])?["fromField"]["variant"],
+        "Done"
+    );
     assert!(run("convert", &[("fieldOrdinal", "3"), ("uintOrdinal", "0")]).is_err());
     assert!(run("convert", &[("fieldOrdinal", "0"), ("uintOrdinal", "3")]).is_err());
 
@@ -59,6 +68,84 @@ fn numeric_enum_casts_match_the_compact_ordinals_and_bounds() -> anyhow::Result<
     assert_eq!(extracted["unsignedValue"], "2");
     assert_eq!(run("narrow", &[("choice.$tag", "1")])?["narrowValue"], "1");
     assert!(run("narrow", &[("choice.$tag", "2")]).is_err());
+
+    for ordinal in ["0", "1"] {
+        assert_eq!(
+            run("stagedNarrow", &[("fieldOrdinal", ordinal)])?,
+            BTreeMap::from([("narrowValue".to_string(), json!(ordinal))])
+        );
+    }
+    let narrowing_error = run("stagedNarrow", &[("fieldOrdinal", "2")]).unwrap_err();
+    assert!(format!("{narrowing_error:#}").contains("unsigned value outside declared type"));
+    let admission_error = run("stagedNarrow", &[("fieldOrdinal", "3")]).unwrap_err();
+    assert!(format!("{admission_error:#}").contains("unsigned value outside declared type"));
+
+    let stem = "CheckedEnumCasts.CheckedEnumCasts.stagedNarrow";
+    let plan_document: Json =
+        serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?;
+    let constraints = plan_document["circuit"]["constraints"]
+        .as_array()
+        .expect("the emitted circuit has constraints");
+    // Both invalid inputs have the same host error. Pin the separate enum
+    // admission constraint so the Uint1 output bound cannot mask its loss.
+    assert_eq!(constraints.len(), 1);
+    let admission = &constraints[0];
+    assert_eq!(admission["value"]["name"], "fieldOrdinal");
+    assert_eq!(admission["body"]["tag"], "eq");
+    assert_eq!(admission["body"]["left"]["value"]["type"], "UIntRange<3>");
+    assert_eq!(
+        admission["body"]["left"]["value"]["value"]["yes"]["name"],
+        admission["name"]
+    );
+    let narrowed = &plan_document["circuit"]["outputs"][0];
+    assert_eq!(narrowed["expression"]["value"]["name"], "fieldOrdinal");
+    assert_eq!(narrowed["expression"]["body"]["type"], "UIntRange<2>");
+    assert_eq!(
+        narrowed["expression"]["body"]["value"]["value"]["name"],
+        narrowed["expression"]["name"]
+    );
+    assert_eq!(plan_document["returns"][0]["type"], "UIntRange<2>");
+
+    let admission: Expr = serde_json::from_value(admission.clone())?;
+    let narrowing: Expr = serde_json::from_value(narrowed["expression"].clone())?;
+    let ordinal_env =
+        |ordinal: u64| BTreeMap::from([("fieldOrdinal".into(), Value::Native(Fr::from(ordinal)))]);
+    let admitted = ordinal_env(2);
+    assert_eq!(evaluate(&admission, &admitted)?, Value::Bool(true));
+    assert_eq!(
+        evaluate(&narrowing, &admitted).unwrap_err().to_string(),
+        "unsigned value outside declared type"
+    );
+    assert_eq!(
+        evaluate(&admission, &ordinal_env(3))
+            .unwrap_err()
+            .to_string(),
+        "unsigned value outside declared type"
+    );
+
+    let plan: Plan = serde_json::from_value(plan_document)?;
+    let relation_bytes = fs::read(directory.join(format!("{stem}.zkir")))?;
+    assert_eq!(
+        hex::encode(Sha256::digest(&relation_bytes)),
+        STAGED_NARROW_RELATION_SHA256
+    );
+    let relation = IrSource::load(relation_bytes.as_slice())?;
+    let state = create_state(&plan, &BTreeMap::new())?;
+    let execution = prepare(
+        &plan,
+        &BTreeMap::from([("fieldOrdinal".into(), json!("1"))]),
+        &state,
+        &ledger::structure::INITIAL_PARAMETERS,
+        ContractAddress::default(),
+    )?;
+    assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
+    assert_eq!(
+        execution.preimage.public_transcript_outputs,
+        [Fr::from(1u64)]
+    );
+    let mut changed_output = execution.preimage.clone();
+    changed_output.public_transcript_outputs[0] = Fr::from(0u64);
+    assert!(changed_output.check(&relation).is_err());
     Ok(())
 }
 
