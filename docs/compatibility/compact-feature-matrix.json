@@ -4037,7 +4037,7 @@
       "layer": "language-ledger",
       "surface": "Counter.resetToDefault",
       "noctiumStatus": "equivalent",
-      "notes": "The circuit method writes the UInt64 zero value and matches pinned Compact for existing standalone and nested Counters. Funded Ledger 9.1.0.1 verifies resetting existing values and creating a missing leaf under an existing parent. The caller retains its state token when a missing parent rejects during preparation.",
+      "notes": "The circuit method writes the UInt64 zero value and matches pinned Compact for existing standalone and nested Counters. Funded Ledger 9.1.0.1 verifies resetting existing values and creating a missing leaf under an existing parent. The caller retains its state token when a missing parent rejects during preparation. Pinned Compact and selected native replay reset a nested Counter at UInt64 maximum before incrementing it in the same call. They return root 10 and selected 1 while sibling 9 stays unchanged. A disabled reset rejects the increment, and a missing owner rejects without changing the original tagged state. The native checker rejects a changed bound public result.",
       "source": [
         "adt"
       ],
@@ -4052,7 +4052,12 @@
         "tests/compact/native-counter.mjs",
         "runtime/src/localnet.rs",
         "docs/development/native-counter-read-reset-localnet-receipt.json",
-        "docs/development/native-counter.md"
+        "docs/development/native-counter.md",
+        "tests/CounterResetIncrement.lean",
+        "tests/compact/CounterResetIncrement.compact",
+        "tests/compact/counter-reset-increment.mjs",
+        "runtime/tests/counter_reset_increment.rs",
+        "tests/counter-reset-increment-evidence.json"
       ],
       "equivalence": "verified"
     },
