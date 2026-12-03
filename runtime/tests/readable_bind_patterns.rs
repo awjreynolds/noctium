@@ -272,10 +272,12 @@ fn readable_bind_patterns_summarize_typed_packet_without_a_provider() -> anyhow:
     assert_eq!(inputs[0]["name"], "packet");
     assert_eq!(inputs[0]["visibility"], "public");
     let attempt = "7".repeat(64);
+    let mut baseline_packet = packet();
+    baseline_packet["fields"][2]["value"]["value"] = json!("0");
     let mut boundary_packet = packet();
     boundary_packet["fields"][1]["value"]["items"][1]["value"] = json!(true);
     boundary_packet["fields"][2]["value"]["value"] = json!(FIELD_MAX);
-    for (index, accepted) in [packet(), boundary_packet].into_iter().enumerate() {
+    for (index, accepted) in [baseline_packet, boundary_packet].into_iter().enumerate() {
         let mut session = packet_session(&fixture.control, accepted, &attempt)?;
         let completed = session.advance()?;
         assert_eq!(completed["status"], "completed", "accepted packet {index}");
@@ -293,6 +295,7 @@ fn readable_bind_patterns_summarize_typed_packet_without_a_provider() -> anyhow:
     }
 
     let mut wrong_discarded_bool = packet();
+    wrong_discarded_bool["fields"][2]["value"]["value"] = json!("0");
     wrong_discarded_bool["fields"][1]["value"]["items"][1]["value"] = json!(2);
     let mut wrong_omitted_field = packet();
     wrong_omitted_field["fields"][2]["value"]["value"] = json!(FIELD_MODULUS);
