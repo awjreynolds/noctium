@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "issue": 2011,
+  "qualification": "Padded Maybe<Uint<8>> serialization and decoding, including retained absent payload",
+  "baseRevision": "7865e7a07ae60a948d06f2ccf7149006cde92064",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "lean": "55b7319c85e490f57c4bdd94d374bad3aafbb89ea4b0fc1791f54eb43815dae4",
+    "compact": "f146dfb90433d50af1456b72ed57d065cdd4c2977dbb2e407014bc81d1968722",
+    "compactRunner": "cd014bc282851e5721b37e8a8f4649e37fc7fbb6ddbc018039599edb77f61c89",
+    "nativeTest": "cfa0a354167ef94771937834b17554aced5c955797bf33ff5fc9d35044b74918",
+    "profile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "compactOracleOutputSha256": "8ecec7c2d98bca2699a747dc30699805f0948fd0a2f61ea429de2a43b310ff2c",
+  "artifactSha256": {
+    "encodeMaybe.impact.json": "e6798cb91a93f960604da21741effb6b3d0593a7e8dafa1de1794421f5190653",
+    "encodeMaybe.zkir": "f1d48eb5e7ffd7e98832dc213f465ad9de7c937ceff888576b1b5b176b237af1",
+    "decodeMaybe.impact.json": "f621fd5e56f92aab0b12a4d75ca2365b197b2104b8527caa7548268d06deaa78",
+    "decodeMaybe.zkir": "39582cccac076afca97e6e4d2818d940ad23039e9b4423fd611fc16bedc90e86",
+    "transcode.impact.json": "bb5c472832df4b374aeec3bc701c439d1f7f8ddfd0b7382d614da99de7039cf0",
+    "transcode.zkir": "76a578fb8448491c7b1acd3ce982912dcbbce4b8ae6895ec77484c543500bfe6",
+    "metadata": "7143d8d1812a3b661dd8df5b9622141469acfe04507932b96a84e1e074f699c4"
+  },
+  "results": {
+    "encodings": [
+      {
+        "isSome": false,
+        "value": 0,
+        "bytes": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "isSome": false,
+        "value": 17,
+        "bytes": [
+          0,
+          17,
+          0
+        ]
+      },
+      {
+        "isSome": true,
+        "value": 17,
+        "bytes": [
+          1,
+          17,
+          0
+        ]
+      }
+    ],
+    "decodings": [
+      {
+        "frame": [
+          0,
+          17,
+          255
+        ],
+        "isSome": false,
+        "retainedValue": 17,
+        "canonical": [
+          0,
+          17,
+          0
+        ]
+      },
+      {
+        "frame": [
+          1,
+          17,
+          255
+        ],
+        "isSome": true,
+        "retainedValue": 17,
+        "canonical": [
+          1,
+          17,
+          0
+        ]
+      }
+    ],
+    "compactInvalidTag": "cast from Field or Uint value to smaller Uint value failed: 2 is greater than 1",
+    "nativeInvalidTagAndWidth": "rejected at native preparation",
+    "changedBoundReturn": "changing the absent decoded payload from 17 to 18 in the plan returns fails the original decodeMaybe ZKIR relation",
+    "nativeRelations": 3,
+    "focusedRustTests": "1 passed"
+  },
+  "replayEnvironment": {
+    "MAIN_CHECKOUT": "absolute path to canonical checkout",
+    "COMPACTC_0361": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "COMPACT_RUNTIME_0210": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
+    "CARGO_HOME": "$MAIN_CHECKOUT/build/toolchains/cargo",
+    "CARGO_TARGET_DIR": "$MAIN_CHECKOUT/runtime/target",
+    "LAKE_CACHE_DIR": "$MAIN_CHECKOUT/.lake/artifact-cache",
+    "NOCTIUM_PADDED_MAYBE_UINT8_CODEC_DIR": "$PWD/build/experiments/2011-padded-maybe/native"
+  },
+  "checks": [
+    "LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/PaddedMaybeUInt8Codec.lean",
+    "node tests/compact/padded-maybe-uint8-codec.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > build/experiments/2011-padded-maybe/compact.json",
+    "lake env lean --run NoctiumMain.lean compile tests/PaddedMaybeUInt8Codec.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/2011-padded-maybe/native",
+    "PATH=$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test padded_maybe_uint8_codec -- --ignored",
+    "python3 scripts/check-compact-capability-register.py",
+    "python3 scripts/check-branding.py",
+    "git diff --check"
+  ]
+}

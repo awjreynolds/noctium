@@ -1,0 +1,10 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit encodeMaybe(value: Maybe<Uint<8>>): Bytes<3> {
+  return serialize<Maybe<Uint<8>>, 3>(value);
+}
+
+export pure circuit decodeMaybe(frame: Bytes<3>): Maybe<Uint<8>> {
+  return deserialize<Maybe<Uint<8>>, 3>(frame);
+}
