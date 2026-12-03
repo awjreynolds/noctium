@@ -927,7 +927,7 @@ fn nested_collection_snapshot() -> Snapshot {
 }
 
 fn swift_nested_field_bool_snapshot() -> Snapshot {
-    let inner = |entries: &[(u64, bool)]| {
+    let inner = |entries: &[(u128, bool)]| {
         entries.iter().fold(HashMap::new(), |map, (key, value)| {
             map.insert(
                 field_value(Fr::from(*key)),
@@ -935,7 +935,11 @@ fn swift_nested_field_bool_snapshot() -> Snapshot {
             )
         })
     };
-    let selected = inner(&[(10, true), (2, false), (1, true)]);
+    let selected = inner(&[
+        (18446744073709551618, false),
+        (10, true),
+        (18446744073709551617, true),
+    ]);
     let sibling = inner(&[(8, false), (4, true)]);
     let outer = HashMap::new()
         .insert(AlignedValue::from([7u8; 32]), StateValue::Map(selected))
