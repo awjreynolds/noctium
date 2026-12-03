@@ -1,0 +1,81 @@
+{
+  "issue": 2066,
+  "profile": "Ledger 9.1.0.1 / ZKIR 3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0 (eb6cafb7290e8bd5f2937522d8d804f58f02bafc)",
+    "rust": "1.100.0 (0ef1bc386 2026-11-09)"
+  },
+  "toolchainSha256": {
+    "compactCompiler": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntimePackage": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "compactRuntimeLibrary": "f59514c653cc7f267b44e898a11aa0f81f7fbc7418011cb3513ae4b7119ca10f",
+    "selectedProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "sourceSha256": {
+    "tests/compact/ZeroWidthListMaybe.compact": "f5f50a4b03e647c3a87ad4280a67c95aa6b1f4e14e23e940b500cea4f4041a16",
+    "tests/compact/zero-width-list-maybe.mjs": "e85c6d3894a53dc9aac521a694ad2d81b08d465b089d5a1c596aede505af08e1",
+    "tests/compact/ZeroWidthListSize.compact": "3e93e8d65f44497ea191ba29c2612f0418bb80d6c42fcf0e95c75aa31883d239",
+    "tests/compact/zero-width-list-size.mjs": "05dbbd56633f8df3c5241b040d5a4d43d34ee5480a06ba5f84afe3403facb8bc",
+    "tests/NativeZeroWidthListMaybe.lean": "e537dc8edbfbd17df4995a1fde4f24b86cd552aabe4d359482348aebe7201c84",
+    "runtime/tests/zero_width_list_size_abi.rs": "b9008ebeb64e238f619b53df00e0b95602d5cb2f9c951fe00a78100f7e0a248b",
+    "tests/fixtures/zero-width-list-head-compact.json": "d241ae636b9e0150188f619b13b82cf5493548af1c1f5463413cf820f9ba1e8d"
+  },
+  "artifactSha256": {
+    "NativeZeroWidthListMaybe.push.impact.json": "e6eb595fac989e0128a8a313d2bb05de29f638e9d1b52531820c1ac918ecca9d",
+    "NativeZeroWidthListMaybe.push.zkir": "55ff71a1502449d1651a5cac1614543899a7864d01e1a15f6d1c5e9ab97915b7",
+    "NativeZeroWidthListMaybe.pop.impact.json": "a40bc5787ae8d671124b2f366bb358f83f263826de6678000d41fabfb2cb7302",
+    "NativeZeroWidthListMaybe.pop.zkir": "a22c144ea6eaef37275ef95cdcb8e4b261da1285433eee2ecee18f44a6d4289f",
+    "NativeZeroWidthListMaybe.peek.impact.json": "162977a9f70f7a18200bfd3e0259eb31454f51950f86b9170ce564b167724b98",
+    "NativeZeroWidthListMaybe.peek.zkir": "7b1728c64fab6046715ad91c749d08fe40065e0c791082c77a57905110ce86ad",
+    "noctium.json": "54966380d0ff10c7a20e78925be79a60ee279053e22c47c2505c45d819c49f9d"
+  },
+  "compactOracleSha256": "d241ae636b9e0150188f619b13b82cf5493548af1c1f5463413cf820f9ba1e8d",
+  "observations": [
+    {
+      "stage": "empty",
+      "found": false,
+      "value": null,
+      "stateSha256": "8391437b1fb777a562bf859c7914404a92f8d841997bff4a69280520e4ed3546"
+    },
+    {
+      "stage": "populated",
+      "found": true,
+      "value": {
+        "kind": "bytes",
+        "values": []
+      },
+      "stateSha256": "798f6e851b41f4a2bace3cbe2c1628c076dde45dd8843e57168644faf2b74234"
+    },
+    {
+      "stage": "afterPop",
+      "found": false,
+      "value": null,
+      "stateSha256": "8391437b1fb777a562bf859c7914404a92f8d841997bff4a69280520e4ed3546"
+    }
+  ],
+  "rejections": {
+    "emptyPopNull": {
+      "stateSha256": "54672ada66f13ea244ec7d37782687a94f5832d8b012806d7b8da29862280816",
+      "status": "INVALID_ARGUMENT",
+      "resultToken": 0
+    },
+    "wrongTrustedDigest": {
+      "status": "INVALID_ARGUMENT",
+      "resultToken": 0
+    }
+  },
+  "checks": [
+    "Pinned Compact head replay matched the separate retained oracle",
+    "Lean source fixture passed and emitted three selected native entrypoint relations",
+    "Focused C head test passed 1/1 with native prepare/check and authenticated snapshot rejection",
+    "Existing Bytes0 C size control passed 1/1",
+    "Snapshot bytes stayed unchanged after accepted and rejected reads",
+    "Rebased onto main 45bcc3e4; its C-LANG-LOOP and scalar Either edits do not touch this case. Register, branding, and receipt source hashes rechecked after integration."
+  ],
+  "replayEnvironment": "Run from the repository root. Supply absolute COMPACTC_0361 and COMPACT_RUNTIME_0210 paths. Put Rust 1.100.0 rustup shims on PATH. Reuse .lake and runtime/target or set CARGO_TARGET_DIR for the local cache.",
+  "replayBash": "set -euo pipefail\n: \"${COMPACTC_0361:?set absolute path to pinned Compact 0.36.1}\"\n: \"${COMPACT_RUNTIME_0210:?set absolute path to installed Compact Runtime 0.21.0}\"\n[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]\nreceipt=tests/zero-width-list-head-evidence.json\ncheck_pin() {\n  local section=\"$1\" key=\"$2\" path=\"$3\" expected actual\n  expected=$(jq -er --arg section \"$section\" --arg key \"$key\" '.[$section][$key]' \"$receipt\")\n  actual=$(shasum -a 256 \"$path\")\n  [[ \"${actual%% *}\" == \"$expected\" ]] || { printf 'SHA-256 mismatch: %s\\n' \"$path\" >&2; return 1; }\n  printf 'Verified SHA-256: %s\\n' \"$path\"\n}\ncheck_pin toolchainSha256 compactCompiler \"$COMPACTC_0361\"\ncheck_pin toolchainSha256 compactRuntimePackage \"$COMPACT_RUNTIME_0210/package.json\"\ncheck_pin toolchainSha256 compactRuntimeLibrary \"$COMPACT_RUNTIME_0210/dist/index.js\"\ncheck_pin toolchainSha256 selectedProfile profiles/midnight-ledger-9-zkir-3.2.1-target.json\nfor source in tests/compact/ZeroWidthListMaybe.compact tests/compact/zero-width-list-maybe.mjs tests/compact/ZeroWidthListSize.compact tests/compact/zero-width-list-size.mjs tests/NativeZeroWidthListMaybe.lean runtime/tests/zero_width_list_size_abi.rs tests/fixtures/zero-width-list-head-compact.json; do\n  check_pin sourceSha256 \"$source\" \"$source\"\ndone\nlake env lean --version | grep -F 'eb6cafb7290e8bd5f2937522d8d804f58f02bafc'\nrustc +1.100.0 --version | grep -F 'rustc 1.100.0 '\nmkdir -p build/experiments\nscratch=$(mktemp -d \"$PWD/build/experiments/2066-bytes0-head.XXXXXX\")\ntrap 'rm -rf -- \"$scratch\"' EXIT\nnode tests/compact/zero-width-list-maybe.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact-head.json\"\njq -S . \"$scratch/compact-head.json\" | diff -u tests/fixtures/zero-width-list-head-compact.json -\nlake build Noctium.Cli\nlake env lean tests/NativeZeroWidthListMaybe.lean\nlake exe noctium compile tests/NativeZeroWidthListMaybe.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\" > \"$scratch/compile.log\" 2>&1\ngrep -F 'emitted 0 circuit relation(s), 3 native entrypoint relation(s)' \"$scratch/compile.log\"\nfor artifact in NativeZeroWidthListMaybe.push.impact.json NativeZeroWidthListMaybe.push.zkir NativeZeroWidthListMaybe.pop.impact.json NativeZeroWidthListMaybe.pop.zkir NativeZeroWidthListMaybe.peek.impact.json NativeZeroWidthListMaybe.peek.zkir noctium.json; do\n  check_pin artifactSha256 \"$artifact\" \"$scratch/native/$artifact\"\ndone\ncp \"$scratch/compact-head.json\" \"$scratch/native/compact-head.json\"\nnode tests/compact/zero-width-list-size.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/native/compact.json\"\nNOCTIUM_ZERO_WIDTH_LIST_HEAD_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test zero_width_list_size_abi -- --ignored --exact root_bytes0_list_head_matches_compact_and_rejects_bad_snapshot --nocapture\nNOCTIUM_ZERO_WIDTH_LIST_SIZE_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test zero_width_list_size_abi -- --ignored --exact root_bytes0_list_size_matches_compact_emptiness_and_rejects_bad_snapshot --nocapture\npython3 -B scripts/check-compact-capability-register.py\npython3 scripts/check-branding.py",
+  "testedBase": "652a503ce499868fcda95aaf4c2bce7f53267f5a",
+  "integrationBase": "45bcc3e4124447cb9d63abc042c97fbe348de96d"
+}

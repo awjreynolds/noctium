@@ -1,0 +1,17 @@
+{
+  "afterPop": {
+    "is_some": false,
+    "value": []
+  },
+  "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+  "empty": {
+    "is_some": false,
+    "value": []
+  },
+  "emptyPopRead": "rejected",
+  "populated": {
+    "is_some": true,
+    "value": []
+  },
+  "runtime": "0.21.0"
+}
