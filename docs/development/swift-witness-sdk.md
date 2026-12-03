@@ -411,6 +411,24 @@ swift test --package-path "$scratch/package" --filter Bytes33MapPageTests
 
 ## Qualification
 
+The `SelectedRecordAssertionTests` macOS ARM64 package case uses a host-only
+control plan emitted from the same readable source as the native comparison.
+The pinned Compact 0.36.1 / Runtime 0.21.0 comparator selects only `markLeft`
+for `(true, true, false)` and only `markRight` for `(false, false, true)`.
+The public Swift `WitnessSession(begin:)` and typed `resume` return `7` and `9`
+for those inputs. The two denied selected branches fail on the first `advance()`
+with the exact authored messages `left record denied` and `right record denied`,
+with no request or result. The test reads its pinned control fixture as a package
+resource and never prepares a proof.
+
+The receipt emits observations from `tests/SelectedRecordAssertion.lean` and
+passes its authored diagnostics to `Control.compileTypedWithLimits`. It checks
+the resulting host plan against the packaged fixture and runs the focused Swift
+test on `aarch64-apple-darwin`.
+[Source](../../tests/SelectedRecordAssertion.lean) ·
+[Packaged test](../../sdk/swift/Tests/NoctiumTests/SelectedRecordAssertionTests.swift) ·
+[Portable receipt](swift-selected-record-assertion-receipt.json)
+
 ```sh
 .lake/build/bin/noctium compile tests/WitnessSource.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
