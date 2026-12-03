@@ -21,8 +21,7 @@
     "tests/AlignedByteConcat.lean": "06c546c38c882eb7629e920f4ebb95d358ecd69c754e2cd0624f9f1adbcd022f",
     "tests/compact/AlignedByteConcat.compact": "3b446fb6a4fe368eef1fea4e5cf645e0cfa3268f8eab1c13b7270975f6a0efa2",
     "tests/compact/aligned-byte-concat.mjs": "3f39abaaa6e93eb879ea39ce9923c7e7c06c38e57ee182f3fad9690607afd79e",
-    "runtime/tests/aligned_byte_concat.rs": "935da86cd4876479d65e2c194db835fdec5896df53cf323adfc128d0a44cca8b",
-    "docs/compatibility/compact-feature-matrix.json": "9d0601590953e03fccc11d8f675cda45806a898410ce82360dc93d7d70dd350f"
+    "runtime/tests/aligned_byte_concat.rs": "935da86cd4876479d65e2c194db835fdec5896df53cf323adfc128d0a44cca8b"
   },
   "freshOutputSha256": {
     "compactOracle": "b16f9a229f5864cf13707263714a9f307486cad7c31c4939f89a9798872b6b29",
@@ -113,6 +112,7 @@
     ": \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime package path}\"",
     "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
     "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "jq -e --arg receipt \"$receipt\" --arg test runtime/tests/aligned_byte_concat.rs 'def has_links: index($test) != null and index($receipt) != null; any(.features[]; .id == \"C-LANG-BYTES\" and (.observedEvidence | has_links) and any(.conformanceCases[]; .id == \"BYTES-ALIGNED-CONCAT-SUFFIX\" and (.evidenceByKind.ZK | has_links)))' docs/compatibility/compact-feature-matrix.json >/dev/null",
     "verify_pin() { local digest; digest=$(jq -er --arg section \"$1\" --arg key \"$2\" '.[$section][$key]' \"$receipt\"); printf '%s  %s\\n' \"$digest\" \"$3\" | shasum -a 256 -c; }",
     "verify_pin toolchains compactCompilerSha256 \"$COMPACTC_0361\"",
     "verify_pin toolchains compactRuntimePackageSha256 \"$COMPACT_RUNTIME_0210/package.json\"",
