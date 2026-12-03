@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "issue": 2089,
+  "baseRevision": "6629e16652a8d74a58908b9a211c9121c4e0a8a8",
+  "planEntry": "noctium.witness-circuit.InactiveEitherMaybeTransientHash.hashInactiveValue.v1",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0 (0ef1bc386 2026-11-09)",
+    "clang": "Apple clang 21.0.0 (clang-2100.4.1.1)",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/InactiveEitherMaybeTransientHash.lean": "09f6b8bbbbb28847995100e261f13f0a21ca11e45a795a50248cbd917c858ae5",
+    "tests/InactiveEitherMaybeTransientHashControlSource.lean": "fcb10d3181e59845dddd89be443c7b9af09d7250cb3857f955476c049729a8ba",
+    "tests/compact/InactiveEitherMaybeTransientHash.compact": "31064750df980fc84ca95622029ea36b16be9f843b7c09ddc974115f6f89f34f",
+    "tests/compact/inactive-either-maybe-transient-hash.mjs": "7d5ba05d456cc0b7c56d081261665211e47eec81221bab5ad441132b683fb936",
+    "runtime/tests/inactive_either_maybe_transient_hash_control_smoke.c": "db66fb32a80d57124141ef97665b6e30a8d29976d4fef8e58bd661c222f59d0b",
+    "runtime/include/noctium_control.h": "f58d17801d98d5e22cd89d8dd62088658c8d53e8d0c14562042e2475f7a50645",
+    "runtime/src/control_ffi.rs": "25f8778b1fbdaab0926a013c57b36d6bff3c7eb573b2cd76143f2100235fc090",
+    "runtime/Cargo.toml": "7eb9c3a8b76a84bcee00b636e59e1d50a6ff8402328886d0e250a5e6f7da7909",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
+    "compactRuntimePackageJson": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c"
+  },
+  "artifactSha256": {
+    "compact.json": "8157dbf1645a3afcaeff6162632726ec9edcb9e0f698770189eb320a2ad268b1",
+    "hashInactiveValue.control.json": "ac49a7f44638ac4dac197959d591368068345b2dfb94cd044e155a5f2a3a0e86",
+    "smoke.json": "c4c7985c820cc4fe523511c26599ae0e301b5aefecbe06365395758bafc27fae"
+  },
+  "linkedLibrary": {
+    "installNameFromOtool": "/Users/awjre/Work/nightlean/runtime/target/debug/build/noctium-runtime/7f23dc42adf6b109/out/libnoctium_runtime.dylib",
+    "sha256": "f88dc3759aa8bc96ce7aa5fed600c041182f661b0033ffa675cf6b4157431e56",
+    "observation": "The dylib at the install name matched runtime/target/debug/libnoctium_runtime.dylib byte for byte after the locked build."
+  },
+  "callerInput": {
+    "outer": "InactiveEitherMaybeTransientHash.BoolOrMaybeUInt8",
+    "is_left": true,
+    "left": false,
+    "right": "InactiveEitherMaybeTransientHash.MaybeUInt8",
+    "is_some": false,
+    "physicalInnerUInt8": [0, 17, 255],
+    "declaredMaximum": "255",
+    "invalidPhysicalInner": 256
+  },
+  "outcomes": {
+    "completedDigests": [
+      "19584868895050131298296772012854336096394368780182814542264274115202489259739",
+      "31340569602648673116460048105597893991040094570635035070439033090037165333142",
+      "43144654258392424463911494820057113209035019984891679995849406473162262758164"
+    ],
+    "publicResultShape": "Exact ABI v1 completed JSON with one primitive decimal string result; no request or debug transcript",
+    "invalid256": "Compact rejected; C begin returned INVALID_ARGUMENT (1) and zero session token",
+    "ownership": "Every successful C result token and session was freed"
+  },
+  "replay": [
+    "set -euo pipefail",
+    "MAIN_CHECKOUT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
+    "COMPACTC_0361=$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "COMPACT_RUNTIME_0210=$MAIN_CHECKOUT/build/token-mule/build/experiments/ready-compact-runtime/node_modules/@midnight-ntwrk/compact-runtime",
+    "export PATH=$MAIN_CHECKOUT/build/toolchains/cargo/bin:$PATH CARGO_HOME=$MAIN_CHECKOUT/build/toolchains/cargo RUSTUP_HOME=$MAIN_CHECKOUT/build/toolchains/rustup CARGO_TARGET_DIR=$MAIN_CHECKOUT/runtime/target",
+    "export LAKE_CACHE_DIR=$MAIN_CHECKOUT/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
+    "mkdir -p \"$MAIN_CHECKOUT/build/experiments\"",
+    "scratch=$(mktemp -d \"$MAIN_CHECKOUT/build/experiments/2089-inactive-either-maybe.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "test \"$(shasum -a 256 tests/InactiveEitherMaybeTransientHash.lean | cut -d' ' -f1)\" = 09f6b8bbbbb28847995100e261f13f0a21ca11e45a795a50248cbd917c858ae5",
+    "test \"$(shasum -a 256 tests/InactiveEitherMaybeTransientHashControlSource.lean | cut -d' ' -f1)\" = fcb10d3181e59845dddd89be443c7b9af09d7250cb3857f955476c049729a8ba",
+    "test \"$(shasum -a 256 tests/compact/InactiveEitherMaybeTransientHash.compact | cut -d' ' -f1)\" = 31064750df980fc84ca95622029ea36b16be9f843b7c09ddc974115f6f89f34f",
+    "test \"$(shasum -a 256 tests/compact/inactive-either-maybe-transient-hash.mjs | cut -d' ' -f1)\" = 7d5ba05d456cc0b7c56d081261665211e47eec81221bab5ad441132b683fb936",
+    "test \"$(shasum -a 256 runtime/tests/inactive_either_maybe_transient_hash_control_smoke.c | cut -d' ' -f1)\" = db66fb32a80d57124141ef97665b6e30a8d29976d4fef8e58bd661c222f59d0b",
+    "test \"$(shasum -a 256 runtime/include/noctium_control.h | cut -d' ' -f1)\" = f58d17801d98d5e22cd89d8dd62088658c8d53e8d0c14562042e2475f7a50645",
+    "test \"$(shasum -a 256 runtime/src/control_ffi.rs | cut -d' ' -f1)\" = 25f8778b1fbdaab0926a013c57b36d6bff3c7eb573b2cd76143f2100235fc090",
+    "test \"$(shasum -a 256 runtime/Cargo.toml | cut -d' ' -f1)\" = 7eb9c3a8b76a84bcee00b636e59e1d50a6ff8402328886d0e250a5e6f7da7909",
+    "test \"$(shasum -a 256 runtime/Cargo.lock | cut -d' ' -f1)\" = dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
+    "test \"$(shasum -a 256 \"$COMPACT_RUNTIME_0210/package.json\" | cut -d' ' -f1)\" = f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "node tests/compact/inactive-either-maybe-transient-hash.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean -o \"$scratch/InactiveEitherMaybeTransientHash.olean\" tests/InactiveEitherMaybeTransientHash.lean",
+    "lake env sh -c 'LEAN_PATH=\"$1${LEAN_PATH:+:$LEAN_PATH}\" lean --run tests/InactiveEitherMaybeTransientHashControlSource.lean' sh \"$scratch\" > \"$scratch/hashInactiveValue.control.json\"",
+    "cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib",
+    "clang -std=c11 -Wall -Wextra -Werror runtime/tests/inactive_either_maybe_transient_hash_control_smoke.c -L \"$CARGO_TARGET_DIR/debug\" -lnoctium_runtime \"-Wl,-rpath,$CARGO_TARGET_DIR/debug\" -o \"$scratch/inactive-either-maybe-smoke\"",
+    "linked_library=$(otool -L \"$scratch/inactive-either-maybe-smoke\" | sed -n '2s/^[[:space:]]*\\([^ ]*\\).*/\\1/p')",
+    "test \"$(shasum -a 256 \"$linked_library\" | cut -d' ' -f1)\" = f88dc3759aa8bc96ce7aa5fed600c041182f661b0033ffa675cf6b4157431e56",
+    "\"$scratch/inactive-either-maybe-smoke\" \"$scratch/hashInactiveValue.control.json\" > \"$scratch/smoke.json\"",
+    "test \"$(shasum -a 256 \"$scratch/compact.json\" | cut -d' ' -f1)\" = 8157dbf1645a3afcaeff6162632726ec9edcb9e0f698770189eb320a2ad268b1",
+    "test \"$(shasum -a 256 \"$scratch/hashInactiveValue.control.json\" | cut -d' ' -f1)\" = ac49a7f44638ac4dac197959d591368068345b2dfb94cd044e155a5f2a3a0e86",
+    "test \"$(shasum -a 256 \"$scratch/smoke.json\" | cut -d' ' -f1)\" = c4c7985c820cc4fe523511c26599ae0e301b5aefecbe06365395758bafc27fae",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}
