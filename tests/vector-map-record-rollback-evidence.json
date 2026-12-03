@@ -1,0 +1,44 @@
+{
+  "issue": 2044,
+  "baseRevision": "ed6e8453ee78eb165fe1ffc0c61d9db444979e08",
+  "capability": "C-ADT-MAP-REMOVE",
+  "toolchain": {
+    "lean": "4.35.0",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "rust": "1.100.0",
+    "target": "midnight-ledger-9-zkir-3.2.1"
+  },
+  "sourceAdjustment": "The Lean remove fixture previously guarded the sibling read. The Compact fixture uses a strict lookup. The Lean fixture now uses a strict read so the same-call alias exercises the same rejection boundary. Its distinct-key control still passes.",
+  "sourceSha256": {
+    "tests/VectorMapRecordValues.lean": "de23731027cb6e5ad1a086644475c8ba1b2f8b19159670cdf99c51789b87e09a",
+    "tests/compact/VectorMapRecordValues.compact": "9a8a1fe10460ab4eaa4bb8c7f7efc2dbecec7e26131bb35c4a675a8bd15a37af"
+  },
+  "selectedImpactSha256": {
+    "VectorMapRecordValues.update.impact.json": "ac1c84edc3ce904875d5707925a52c028a10f62012fdda8b3ccb2e0334456b65",
+    "VectorMapRecordValues.remove.impact.json": "f8dd31f6be843127743e0ab203cbe0a8ddbf5bfe00f29f9fbe9079febecd0718"
+  },
+  "initialRecords": [
+    { "key": ["11", "22"], "amount": "202", "active": false },
+    { "key": ["11", "23"], "amount": "303", "active": true }
+  ],
+  "aliasedRead": {
+    "call": "remove(11,22,22)",
+    "compactDiagnostic": "expected a cell, received null",
+    "nativeDiagnostic": "missing map path key",
+    "taggedInputByteIdenticalAfterRejection": true,
+    "originalRecordsRetained": true
+  },
+  "correctKeyRetry": {
+    "call": "remove(11,22,23)",
+    "returns": [false, true, "303", true, "1"],
+    "survivingRecord": { "key": ["11", "23"], "amount": "303", "active": true },
+    "nativePrepareAndCheck": "passed"
+  },
+  "checks": {
+    "lean": "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend: 52 jobs; lake env lean tests/VectorMapRecordValues.lean passed",
+    "emission": "lake env lean --run NoctiumMain.lean compile tests/VectorMapRecordValues.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output $scratch/native: 4 native entrypoint relations",
+    "compact": "node tests/compact/vector-map-record-values.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 passed",
+    "rust": "NOCTIUM_VECTOR_MAP_RECORD_VALUES_DIR=$scratch/native cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test vector_map_record_values -- --ignored --exact vector_keys_select_and_remove_record_values_without_touching_neighbors: 1 passed"
+  }
+}
