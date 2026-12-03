@@ -16,6 +16,10 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 const SOURCE_NAMESPACE: &str = "ReadableBindPatterns";
 const PROFILE: &str = "midnight-ledger-9-zkir-3.2.1";
 const PROVIDER: &str = "ReadableBindPatterns.load";
+const FIELD_MAX: &str =
+    "52435875175126190479447740508185965837690552500527637822603658699938581184512";
+const FIELD_MODULUS: &str =
+    "52435875175126190479447740508185965837690552500527637822603658699938581184513";
 
 fn packet() -> Json {
     json!({
@@ -268,14 +272,52 @@ fn readable_bind_patterns_summarize_typed_packet_without_a_provider() -> anyhow:
     assert_eq!(inputs[0]["name"], "packet");
     assert_eq!(inputs[0]["visibility"], "public");
     let attempt = "7".repeat(64);
-    let mut session = packet_session(&fixture.control, packet(), &attempt)?;
-    assert_eq!(session.advance()?["status"], "completed");
-    assert_eq!(
-        fixture.check_returns(&mut session)?,
-        BTreeMap::from([
-            ("activeResult".into(), json!(true)),
-            ("totalResult".into(), json!("26"))
-        ])
-    );
+    let mut baseline_packet = packet();
+    baseline_packet["fields"][2]["value"]["value"] = json!("0");
+    let mut boundary_packet = packet();
+    boundary_packet["fields"][1]["value"]["items"][1]["value"] = json!(true);
+    boundary_packet["fields"][2]["value"]["value"] = json!(FIELD_MAX);
+    for (index, accepted) in [baseline_packet, boundary_packet].into_iter().enumerate() {
+        let mut session = packet_session(&fixture.control, accepted, &attempt)?;
+        let completed = session.advance()?;
+        assert_eq!(completed["status"], "completed", "accepted packet {index}");
+        assert!(
+            session.private_request().is_err(),
+            "no provider request for packet {index}"
+        );
+        assert_eq!(
+            fixture.check_returns(&mut session)?,
+            BTreeMap::from([
+                ("activeResult".into(), json!(true)),
+                ("totalResult".into(), json!("26"))
+            ])
+        );
+    }
+
+    let mut wrong_discarded_bool = packet();
+    wrong_discarded_bool["fields"][2]["value"]["value"] = json!("0");
+    wrong_discarded_bool["fields"][1]["value"]["items"][1]["value"] = json!(2);
+    let mut wrong_omitted_field = packet();
+    wrong_omitted_field["fields"][2]["value"]["value"] = json!(FIELD_MODULUS);
+    for (name, malformed, diagnostic) in [
+        (
+            "discarded Bool",
+            wrong_discarded_bool,
+            "aggregate Boolean is not a JSON boolean",
+        ),
+        (
+            "omitted Field",
+            wrong_omitted_field,
+            "aggregate scalar outside declared range",
+        ),
+    ] {
+        let rejected = packet_session(&fixture.control, malformed, &attempt)
+            .and_then(|mut session| Ok(session.advance()?));
+        let error = rejected.expect_err(&format!("{name} reached completion"));
+        assert!(
+            format!("{error:#}").contains(diagnostic),
+            "{name}: {error:#}"
+        );
+    }
     Ok(())
 }
