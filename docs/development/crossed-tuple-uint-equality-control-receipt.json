@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "issue": 2088,
+  "capability": "C-LANG-TUPLE",
+  "baseRevision": "6629e16652a8d74a58908b9a211c9121c4e0a8a8",
+  "scope": "Same-shape tuple equality through source-only typed execution and the linked C Control ABI v1 on macOS arm64.",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "node": "25.2.1",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "clang": "Apple clang 17.0.0 (clang-1700.0.13.5)",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "tests/CrossedTupleUIntEquality.lean": "e27e6fd05e711e3dadf66498d2b935f4ac76507b348e986ac4807cffcd119e5a",
+    "tests/CrossedTupleUIntEqualityControlSource.lean": "1dee19b5965c98df57bf325de78cabfc53347a0255d2decdc04bc3b01182de3b",
+    "tests/compact/CrossedTupleUIntEquality.compact": "4fecc48eeb4a183050858d3bc8f585887078aa8ae8957a66cb996a85690cf13e",
+    "tests/compact/crossed-tuple-uint-equality.mjs": "0e1bb366702cfc34fcc1553d23830622faa83a3a3ac74b79388ba7fbc8fbd97e",
+    "runtime/tests/crossed_tuple_uint_equality_control_smoke.c": "ac9b62de900930a4ab77eaab298fb41afd2044c1546ec93d1a1f1af8efef4d70",
+    "runtime/include/noctium_control.h": "f58d17801d98d5e22cd89d8dd62088658c8d53e8d0c14562042e2475f7a50645",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "compactc_v0.36.1_aarch64-darwin.zip": "96ee68a59d9e8b093f05c97479a4cf08c79760015dcc26ecc797ec0160ca27f9",
+    "compactCompilerExecutable": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compact-runtime-0.21.0.tgz": "1b078b5810ce4141efa11990df7e86268fab5e9e2706089fb487715d5c4f1128",
+    "compact-runtime/dist/index.js": "f59514c653cc7f267b44e898a11aa0f81f7fbc7418011cb3513ae4b7119ca10f",
+    "compact.json": "f905da042ecc0515e49540735899274c0057c7fa356512f0efaa40bd70a27e1c",
+    "narrowFirst.control.json": "f8866bc3d3ab2e19646c9bedec7393000451a1db5080bbae875e607176f41a07",
+    "wideFirst.control.json": "aa98ea7e76bdac87b3a5633a9837a635c1b2201b2435d7364b36ce0bff7f3304",
+    "libnoctium_runtime.dylib": "f6a49075a089ab4c76f08411a492c190a01ee66c2bcfa96073f40ef026a2474f",
+    "host.txt": "7d0573d85e99ad733f406881037d36aeffa8d69e65bd4e79dec8b8aa89123d71"
+  },
+  "linkedLibrary": "The path reported by otool matched Cargo's selected-profile dylib byte for byte. The loaded path had the recorded SHA-256 immediately before and after the smoke test.",
+  "completedCases": [
+    {"entry": "narrowFirst", "left": ["7", "255"], "right": ["7", "255"], "result": true},
+    {"entry": "narrowFirst", "left": ["7", "255"], "right": ["7", "256"], "result": false},
+    {"entry": "wideFirst", "left": ["7", "255"], "right": ["7", "255"], "result": true},
+    {"entry": "wideFirst", "left": ["7", "256"], "right": ["7", "255"], "result": false}
+  ],
+  "cAdmission": {
+    "status": "NOCTIUM_CONTROL_INVALID_ARGUMENT",
+    "statusCode": 1,
+    "sessionToken": 0,
+    "narrowFirst": "Left UInt8 value 256",
+    "wideFirst": "Right UInt8 value 256"
+  },
+  "observations": {
+    "compact": "The four results matched. Argument 1 of narrowFirst and argument 2 of wideFirst rejected the UInt8 overflow. Both incompatible crossed tuple shapes still rejected during compilation.",
+    "lean": "Both compatible source entries elaborated and emitted source-only typed Control plans. Both incompatible crossed tuple shapes still rejected during elaboration.",
+    "cControl": "The first advance returned exact completed ABI v1 JSON with a Boolean result in each case. The C host freed all four result tokens and sessions."
+  },
+  "commandEnvironment": {
+    "shell": "Run the commands in order in Bash from the Noctium issue worktree.",
+    "COMPACTC_0361": "Absolute path to the pinned Compact executable.",
+    "COMPACT_RUNTIME_0210": "Absolute path to the pinned Compact Runtime package with its installed dependencies."
+  },
+  "commands": [
+    "set -euo pipefail",
+    "main_checkout=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
+    "export LAKE_CACHE_DIR=\"$main_checkout/.lake/artifact-cache\" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true CARGO_TARGET_DIR=\"$main_checkout/runtime/target\"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2088-tuple-control.XXXXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Frontend",
+    "lake env lean -o \"$scratch/CrossedTupleUIntEquality.olean\" tests/CrossedTupleUIntEquality.lean",
+    "for entry in narrowFirst wideFirst; do lake env env LEAN_PATH=\"$scratch:$PWD/.lake/build/lib/lean\" lean --run tests/CrossedTupleUIntEqualityControlSource.lean \"$entry\" > \"$scratch/$entry.control.json\"; done",
+    "node tests/compact/crossed-tuple-uint-equality.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib",
+    "clang -std=c11 -Wall -Wextra -Werror runtime/tests/crossed_tuple_uint_equality_control_smoke.c -Iruntime/include -L\"$CARGO_TARGET_DIR/debug\" -lnoctium_runtime -Wl,-rpath,\"$CARGO_TARGET_DIR/debug\" -o \"$scratch/tuple-control\"",
+    "otool -L \"$scratch/tuple-control\" > \"$scratch/linked-libraries.txt\"",
+    "linked_library=$(awk '$1 ~ /libnoctium_runtime[.]dylib$/ { print $1; exit }' \"$scratch/linked-libraries.txt\")",
+    "cmp \"$CARGO_TARGET_DIR/debug/libnoctium_runtime.dylib\" \"$linked_library\"",
+    "shasum -a 256 \"$linked_library\" > \"$scratch/linked-library-before.sha256\"",
+    "\"$scratch/tuple-control\" \"$scratch/narrowFirst.control.json\" \"$scratch/wideFirst.control.json\" > \"$scratch/host.txt\"",
+    "shasum -a 256 \"$linked_library\" > \"$scratch/linked-library-after.sha256\"",
+    "cmp \"$scratch/linked-library-before.sha256\" \"$scratch/linked-library-after.sha256\"",
+    "shasum -a 256 \"$scratch/compact.json\" \"$scratch/narrowFirst.control.json\" \"$scratch/wideFirst.control.json\" \"$linked_library\" \"$scratch/host.txt\"",
+    "python3 scripts/check-compact-capability-register.py",
+    "python3 scripts/check-branding.py"
+  ]
+}
