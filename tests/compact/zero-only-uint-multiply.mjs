@@ -64,8 +64,24 @@ try {
   assert.equal(zeroInput, 0n);
   assert.equal(maximumInput, 0n);
   await assert.rejects(contract.circuits.compare(context('compare'), maximum, 1n));
+  let compareAdmissionDiagnostic;
+  await assert.rejects(contract.circuits.compare(context('compare'), maximum + 1n, 0n), error => {
+    compareAdmissionDiagnostic = String(error);
+    return true;
+  });
+  const compareExpectedDiagnostic = `CompactError: type error: compare argument 1 at ZeroOnlyUintMultiply.compact line 4 char 1; expected value of type Uint<0..${maximum + 1n}> but received ${maximum + 1n}n`;
+  assert.equal(compareAdmissionDiagnostic, compareExpectedDiagnostic);
   const widened = (await contract.circuits.widen(context('widen'), maximum, 3n)).result;
+  const widenedZero = (await contract.circuits.widen(context('widen'), maximum, 0n)).result;
   assert.equal(widened, maximum * 3n);
+  assert.equal(widenedZero, 0n);
+  let widenAdmissionDiagnostic;
+  await assert.rejects(contract.circuits.widen(context('widen'), 0n, 4n), error => {
+    widenAdmissionDiagnostic = String(error);
+    return true;
+  });
+  const widenExpectedDiagnostic = 'CompactError: type error: widen argument 2 at ZeroOnlyUintMultiply.compact line 8 char 1; expected value of type Uint<0..4> but received 4n';
+  assert.equal(widenAdmissionDiagnostic, widenExpectedDiagnostic);
 
   console.log(JSON.stringify({
     compiler,
@@ -77,6 +93,13 @@ try {
       { value: maximum.toString(), result: maximumInput.toString() }],
     rejectedZeroInput: '1',
     widened: widened.toString(),
+    widenedZero: widenedZero.toString(),
+    admission: {
+      compareValue: (maximum + 1n).toString(),
+      compareDiagnostic: compareAdmissionDiagnostic,
+      widenFactor: '4',
+      widenDiagnostic: widenAdmissionDiagnostic,
+    },
     rejection: { diagnostic: rejected.diagnostic, outputDirectoryAbsent: true },
   }, null, 2));
 } finally {
