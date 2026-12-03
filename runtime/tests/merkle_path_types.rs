@@ -461,3 +461,49 @@ fn fixed_byte_merkle_path_matches_compact_in_both_directions() -> anyhow::Result
     reject_provider_payload(&control, short_path);
     Ok(())
 }
+
+#[test]
+#[ignore = "requires fresh FixedByteMerklePathZero outputs in NOCTIUM_FIXED_BYTE_MERKLE_PATH_DIR"]
+fn typed_fixed_byte_leaf_hashes_once_at_depth_zero() -> anyhow::Result<()> {
+    let directory = PathBuf::from(env::var("NOCTIUM_FIXED_BYTE_MERKLE_PATH_DIR")?);
+    let stem = "FixedByteMerklePathZero.root";
+    let control: Json = serde_json::from_reader(fs::File::open(
+        directory.join(format!("{stem}.witness.control.json")),
+    )?)?;
+    let payload = |leaf: Vec<u8>| {
+        json!({"kind":"struct", "id":"FixedByteMerklePathZero.Path", "fields":[
+            {"name":"leaf","value":{"kind":"bytes","values":leaf}},
+            {"name":"path","value":{"kind":"vector","items":[]}}
+        ]})
+    };
+    let first_root = "87245037283889863152114458741197029242255010271027528819718202959415651015";
+    let second_root = "282726604918136521278782807257617679969174669201878267096710299131781239910";
+    let (mut first, first_relation) =
+        check_path_execution(&directory, stem, &control, payload(vec![1, 128, 0, 255]))?;
+    assert_eq!(first.returns_json()["root"], digest(first_root));
+    assert_eq!(
+        first.preimage.private_transcript,
+        [1u64, 128, 0, 255]
+            .into_iter()
+            .map(Fr::from)
+            .collect::<Vec<_>>()
+    );
+    let (second, _) =
+        check_path_execution(&directory, stem, &control, payload(vec![1, 128, 0, 254]))?;
+    assert_eq!(second.returns_json()["root"], digest(second_root));
+
+    let (_, randomness) = first.preimage.communications_commitment.unwrap();
+    let switched = onchain_runtime::communication_commitment(
+        AlignedValue::concat(std::iter::empty::<&AlignedValue>()),
+        field_value(canonical_field(second_root)?),
+        randomness,
+    );
+    first.preimage.communications_commitment = Some((switched, randomness));
+    assert!(first.preimage.check(&first_relation).is_err());
+
+    reject_provider_payload(&control, payload(vec![1, 128, 0]));
+    let mut nonempty_path = payload(vec![1, 128, 0, 255]);
+    nonempty_path["fields"][1]["value"]["items"] = json!([path_entry("17", json!(true))]);
+    reject_provider_payload(&control, nonempty_path);
+    Ok(())
+}

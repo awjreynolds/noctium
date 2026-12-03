@@ -38,3 +38,31 @@ noctium_contract FixedByteMerklePath where
     return root
   end
 end
+
+private def zeroPathId : Types.DeclId := "FixedByteMerklePathZero.Path"
+
+private def zeroRootProgramResult :=
+  Helpers.MerklePath.rootTypedLeafProgram {} zeroPathId (.bytes 4) 0
+
+#guard zeroRootProgramResult.isOk
+
+private def zeroRootProgram : Helpers.Program := zeroRootProgramResult.toOption.getD {}
+
+private def zeroPathWire : Helpers.Wire.Codec := {
+  payload := Types.MerklePath.pathType zeroPathId
+  frameBytes := 36
+  composites := zeroRootProgram.composites
+}
+
+noctium_witness readZeroPath() : Payload zeroPathWire
+
+noctium_witness_circuit fixedByteMerklePathZeroInputs using zeroPathWire with zeroRootProgram where
+  let proofPath := witness readZeroPath()
+  output root := disclose(invoke(merklePathRootTypedLeaf, [proofPath]))
+end
+
+noctium_contract FixedByteMerklePathZero where
+  entry root uses fixedByteMerklePathZeroInputs where
+    return root
+  end
+end
