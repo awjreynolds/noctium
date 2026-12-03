@@ -111,6 +111,33 @@ private def counterAmountValue (amount : Nat) : List (String × Value) :=
   | .error _ => Bool.true
   | .ok _ => Bool.false
 
+private def counterAmountsNearLimit (selected : Nat) : LedgerState := {
+  trees := [
+    ("total", .scalar (.uint (2 ^ 64 - 1) 10)),
+    ("epochs", .map [
+      (.bytes 32 (List.replicate 32 1), .map [
+        (.bytes 32 (List.replicate 32 2), .scalar (.uint (2 ^ 64 - 1) selected)),
+        (.bytes 32 (List.replicate 32 3), .scalar (.uint (2 ^ 64 - 1) 9))
+      ])
+    ])
+  ]
+}
+
+#guard match Entrypoint.run counterAmountsContext (counterAmountsEntry "apply")
+    (counterAmountValue 1) (counterAmountsNearLimit (2 ^ 64 - 2)) with
+  | .ok (outputs, state) =>
+      outputs.lookup "totalValue" == some (.uint (2 ^ 64 - 1) 11) &&
+      outputs.lookup "epochValue" == some (.uint (2 ^ 64 - 1) (2 ^ 64 - 1)) &&
+      state.trees.lookup "total" == some (.scalar (.uint (2 ^ 64 - 1) 11)) &&
+      state.trees.lookup "epochs" ==
+        (counterAmountsNearLimit (2 ^ 64 - 1)).trees.lookup "epochs"
+  | .error _ => Bool.false
+
+#guard match Entrypoint.run counterAmountsContext (counterAmountsEntry "apply")
+    (counterAmountValue 1) (counterAmountsNearLimit (2 ^ 64 - 1)) with
+  | .error _ => Bool.true
+  | .ok _ => Bool.false
+
 private def counterAmountsUndisclosed : Entrypoint :=
   let operation := counterAmountsEntry "apply"
   {operation with effects := operation.effects.map fun effect =>

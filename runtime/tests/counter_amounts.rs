@@ -2,18 +2,20 @@
 
 use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    check, create_state, prepare, zkir::IrSource, Db, Expr, ImmediateAmount, Instruction, Plan,
+    Db, Expr, ImmediateAmount, Instruction, Plan, check, create_state, prepare, zkir::IrSource,
 };
 use onchain_runtime::{
     ops::Op,
-    state::{ChargedState, StateValue},
+    state::{ChargedState, ContractState, StateValue},
 };
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
+use serialize::tagged_serialize;
 use std::{
     collections::BTreeMap,
     env,
     path::{Path, PathBuf},
 };
+use storage::{arena::Sp, storage::HashMap};
 
 fn artifacts() -> PathBuf {
     env::var_os("NOCTIUM_COUNTER_AMOUNTS_DIR")
@@ -208,14 +210,16 @@ fn counter_amounts_bind_dynamic_u16_updates_on_standalone_and_nested_paths() {
         AlignedValue::from(u16::MAX as u64)
     );
 
-    assert!(prepare(
-        &apply,
-        &inputs(&apply, 4, 7, u16::MAX as u64 + 1, true),
-        &max_state,
-        parameters,
-        address,
-    )
-    .is_err());
+    assert!(
+        prepare(
+            &apply,
+            &inputs(&apply, 4, 7, u16::MAX as u64 + 1, true),
+            &max_state,
+            parameters,
+            address,
+        )
+        .is_err()
+    );
 
     let zero_state = create_state(
         &apply,
@@ -232,14 +236,16 @@ fn counter_amounts_bind_dynamic_u16_updates_on_standalone_and_nested_paths() {
     .unwrap()
     .after
     .state;
-    assert!(prepare(
-        &reduce,
-        &inputs(&reduce, 4, 7, 1, true),
-        &seeded,
-        parameters,
-        address,
-    )
-    .is_err());
+    assert!(
+        prepare(
+            &reduce,
+            &inputs(&reduce, 4, 7, 1, true),
+            &seeded,
+            parameters,
+            address,
+        )
+        .is_err()
+    );
 
     let inactive = prepare(
         &guarded,
@@ -251,10 +257,12 @@ fn counter_amounts_bind_dynamic_u16_updates_on_standalone_and_nested_paths() {
     .unwrap();
     check(&inactive, &guarded_circuit).unwrap();
     assert_eq!(inactive.after.state, zero_state);
-    assert!(!inactive
-        .program
-        .iter()
-        .any(|operation| matches!(operation, Op::Addi { .. } | Op::Subi { .. })));
+    assert!(
+        !inactive
+            .program
+            .iter()
+            .any(|operation| matches!(operation, Op::Addi { .. } | Op::Subi { .. }))
+    );
 }
 
 #[test]
@@ -298,14 +306,16 @@ fn nested_counter_underflow_after_valid_root_decrement_preserves_state() {
 
     let underflow_state = seed(0, 10);
     let before = underflow_state.clone();
-    assert!(prepare(
-        &reduce,
-        &inputs(&reduce, 4, 7, 1, true),
-        &underflow_state,
-        parameters,
-        address,
-    )
-    .is_err());
+    assert!(
+        prepare(
+            &reduce,
+            &inputs(&reduce, 4, 7, 1, true),
+            &underflow_state,
+            parameters,
+            address,
+        )
+        .is_err()
+    );
     assert_eq!(
         underflow_state, before,
         "failed call changed the prior state"
@@ -371,4 +381,76 @@ fn nested_counter_underflow_after_valid_root_decrement_preserves_state() {
         check(&dishonest, &reduce_circuit).is_err(),
         "native relation accepted an altered selected Subi"
     );
+}
+
+fn counter(value: u64) -> StateValue<Db> {
+    StateValue::Cell(Sp::new(AlignedValue::from(value)))
+}
+
+fn near_limit_state(selected: u64) -> ChargedState<Db> {
+    let nested = HashMap::new()
+        .insert(AlignedValue::from([7u8; 32]), counter(selected))
+        .insert(AlignedValue::from([9u8; 32]), counter(9));
+    let owners = HashMap::new().insert(AlignedValue::from([4u8; 32]), StateValue::Map(nested));
+    ChargedState::new(StateValue::Array(
+        vec![counter(10), StateValue::Map(owners)].into(),
+    ))
+}
+
+fn tagged_state(state: ChargedState<Db>) -> Vec<u8> {
+    let mut contract = ContractState::<Db>::default();
+    contract.data = state;
+    let mut bytes = Vec::new();
+    tagged_serialize(&contract, &mut bytes).unwrap();
+    bytes
+}
+
+#[test]
+#[ignore = "requires fresh CounterAmounts ledger outputs in NOCTIUM_COUNTER_AMOUNTS_DIR"]
+fn nested_increment_overflow_rejects_after_valid_root_increment() {
+    let directory = artifacts();
+    let (apply, circuit) = fixture(&directory, "apply");
+    let parameters = &ledger::structure::INITIAL_PARAMETERS;
+    let address = coin_structure::contract::ContractAddress::default();
+    let accepted_start = near_limit_state(u64::MAX - 1);
+    let accepted = prepare(
+        &apply,
+        &inputs(&apply, 4, 7, 1, true),
+        &accepted_start,
+        parameters,
+        address,
+    )
+    .unwrap();
+    check(&accepted, &circuit).unwrap();
+    assert_amount_immediate(&accepted, 1, false);
+    assert_eq!(
+        accepted.returns_json(),
+        BTreeMap::from([
+            ("totalValue".into(), json!("11")),
+            ("epochValue".into(), json!(u64::MAX.to_string())),
+        ])
+    );
+    assert_eq!(total(&accepted.after.state), AlignedValue::from(11u64));
+    assert_eq!(
+        epoch(&accepted.after.state, 4, 7),
+        AlignedValue::from(u64::MAX)
+    );
+    assert_eq!(epoch(&accepted.after.state, 4, 9), AlignedValue::from(9u64));
+
+    let rejected_start = near_limit_state(u64::MAX);
+    let before = tagged_state(rejected_start.clone());
+    assert!(
+        prepare(
+            &apply,
+            &inputs(&apply, 4, 7, 1, true),
+            &rejected_start,
+            parameters,
+            address,
+        )
+        .is_err()
+    );
+    assert_eq!(tagged_state(rejected_start.clone()), before);
+    assert_eq!(total(&rejected_start), AlignedValue::from(10u64));
+    assert_eq!(epoch(&rejected_start, 4, 7), AlignedValue::from(u64::MAX));
+    assert_eq!(epoch(&rejected_start, 4, 9), AlignedValue::from(9u64));
 }
