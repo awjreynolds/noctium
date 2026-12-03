@@ -62,7 +62,7 @@
     "focusedRustTests": "1 passed",
     "capabilityRegister": "validated"
   },
-  "replaySetup": "Run from the checkout root on macOS ARM64. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths. Put the Rustup Cargo shims on PATH and set CARGO_HOME and RUSTUP_HOME to the pinned local Rust toolchain. Set LAKE_CACHE_DIR to the main checkout artifact cache with LAKE_ARTIFACT_CACHE=true and LAKE_RESTORE_ARTIFACTS=true. The replay uses the shared Cargo target and removes owned scratch.",
+  "replaySetup": "Run from the checkout root on macOS ARM64 with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and the Rustup Cargo shims on PATH. Optional Lake, Cargo and Rustup cache settings are inherited. The replay removes its owned scratch directory.",
   "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/balanced-uint-product-receipt.json",
   "replayCommands": [
     "set -euo pipefail",
@@ -78,7 +78,7 @@
     "lake env lean --version | grep -F \"Lean (version $(jq -er .toolchain.lean \"$receipt\"),\" >/dev/null",
     "test \"$(rustc +1.100.0 --version)\" = \"rustc $(jq -er .toolchain.rust \"$receipt\")\"",
     "test \"$(uname -s)\" = Darwin && test \"$(uname -m)\" = arm64",
-    "jq -e 'any(.features[]; .id == \"C-LANG-UINT\" and (.observedEvidence | index(\"docs/development/balanced-uint-product-receipt.json\") != null) and any(.conformanceCases[]; .id == \"UINT-BALANCED-MAX-PRODUCT\"))' docs/compatibility/compact-feature-matrix.json >/dev/null",
+    "jq -e --arg receipt \"$receipt\" --arg test runtime/tests/balanced_uint_product.rs 'def has_links: index($test) != null and index($receipt) != null; any(.features[]; .id == \"C-LANG-UINT\" and (.observedEvidence | has_links) and any(.conformanceCases[]; .id == \"UINT-BALANCED-MAX-PRODUCT\" and (.evidenceByKind.ZK | has_links)))' docs/compatibility/compact-feature-matrix.json >/dev/null",
     "mkdir -p build/experiments",
     "scratch=$(mktemp -d \"$PWD/build/experiments/2113-balanced-uint-product.XXXXXX\")",
     "trap 'rm -rf -- \"$scratch\"' EXIT",
@@ -94,8 +94,6 @@
     "jq -e '.target == \"midnight-ledger-9-zkir-3.2.1\" and (.circuit.inputs | map(.type) == [\"UIntRange<21267647932558653966460912964485513216>\", \"UIntRange<21267647932558653966460912964485513216>\"]) and .returns[0].type == \"UIntRange<452312848583266388373324160190187140051835877600158453279131187530910662656>\" and .circuit.outputs[0].expression.value.tag == \"umul\"' \"$scratch/native/BalancedUintProduct.multiply.impact.json\" >/dev/null",
     "cp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
     "jq -er --arg directory \"$scratch/native\" '.artifactSha256 | to_entries[] | \"\\(.value)  \\($directory)/\\(.key)\"' \"$receipt\" | shasum -a 256 -c",
-    "main_checkout=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
-    "export CARGO_TARGET_DIR=\"$main_checkout/runtime/target\"",
     "NOCTIUM_BALANCED_UINT_PRODUCT_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test balanced_uint_product -- --ignored --exact balanced_uint_product_binds_exact_maximum_results_and_input_admission",
     "rustfmt +1.100.0 --check runtime/tests/balanced_uint_product.rs",
     "python3 -B scripts/check-compact-capability-register.py",
