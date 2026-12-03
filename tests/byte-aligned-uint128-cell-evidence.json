@@ -5,6 +5,7 @@
     "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
     "runtime": "0.21.0",
     "sourceSha256": "52a37930f138ccd2a8fc07b847a39baf936fbd14b0c2f889c46d81fa3a39bb02",
+    "comparatorSourceSha256": "b31c95212ec6897ffe99432e146cfa261ccde031e827d7d36acb7f63247eb4e7",
     "alignment": [{ "tag": "atom", "value": { "tag": "bytes", "length": 16 } }],
     "updates": [
       {
@@ -31,6 +32,7 @@
   },
   "noctium": {
     "sourceSha256": "c52a371a456734626602debc282f2e21705d704465e978c503a75d662560bc98",
+    "rustTestSourceSha256": "4c0672abaabc6428d67d50a8cdbe3394aee03d8323f5fceb96f68ba089deb94c",
     "nativeEntrypoints": 1,
     "impactSha256": "9a721953a8a420967c93382eef05c94af8101415700f587517578797b0eb2f0f",
     "zkirSha256": "04393885493274c67591b85398079cff6d3d0bcdac46d2547d807910b4eb92da",
@@ -46,13 +48,29 @@
       "ledger_popeq_binds_the_full_uint128_atom": "passed"
     }
   },
+  "replayEnvironment": "Run from the checkout root with absolute COMPACTC_0361 and COMPACT_RUNTIME_0210 paths for the pinned compiler and runtime package. Put the Rustup Cargo shim on PATH. Optional Lake and Cargo cache settings are inherited.",
+  "replayCommand": "bash -o pipefail -c 'jq -er \".commands[]\" tests/byte-aligned-uint128-cell-evidence.json | bash'",
   "commands": [
-    "node tests/compact/byte-aligned-uint128-cell.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "set -euo pipefail",
+    "receipt=tests/byte-aligned-uint128-cell-evidence.json",
+    ": \"${COMPACTC_0361:?Set COMPACTC_0361 to the pinned Compact compiler}\" \"${COMPACT_RUNTIME_0210:?Set COMPACT_RUNTIME_0210 to the pinned Compact Runtime package directory}\"",
+    "verify_checksum() {",
+    "  printf '%s  %s\\n' \"$(jq -er \"$1\" \"$receipt\")\" \"$2\" | shasum -a 256 -c",
+    "}",
+    "verify_checksum .compact.sourceSha256 tests/compact/ByteAlignedUInt128Cell.compact",
+    "verify_checksum .compact.comparatorSourceSha256 tests/compact/byte-aligned-uint128-cell.mjs",
+    "verify_checksum .noctium.sourceSha256 tests/ByteAlignedUInt128Cell.lean",
+    "verify_checksum .noctium.rustTestSourceSha256 runtime/tests/uint128_fab_read.rs",
+    "node tests/compact/byte-aligned-uint128-cell.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2054-uint128-cell.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
     "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/ByteAlignedUInt128Cell.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/ByteAlignedUInt128Cell.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output <fresh-directory>",
-    "cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test uint128_fab_read --no-run --message-format=json",
-    "NOCTIUM_BYTE_ALIGNED_UINT128_CELL_DIR=<fresh-directory> <reported-test-executable> --ignored --exact source_uint128_cell_uses_one_sixteen_byte_atom",
-    "<reported-test-executable> --exact ledger_popeq_binds_the_full_uint128_atom"
+    "lake env lean --run NoctiumMain.lean compile tests/ByteAlignedUInt128Cell.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "verify_checksum .noctium.impactSha256 \"$scratch/native/ByteAlignedUInt128Cell.update.impact.json\"",
+    "verify_checksum .noctium.zkirSha256 \"$scratch/native/ByteAlignedUInt128Cell.update.zkir\"",
+    "NOCTIUM_BYTE_ALIGNED_UINT128_CELL_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test uint128_fab_read source_uint128_cell_uses_one_sixteen_byte_atom -- --exact --ignored",
+    "cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test uint128_fab_read ledger_popeq_binds_the_full_uint128_atom -- --exact"
   ]
 }
