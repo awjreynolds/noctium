@@ -7316,7 +7316,7 @@
       "layer": "standard-library",
       "surface": "keccak256",
       "noctiumStatus": "subset",
-      "notes": "Fixed bytes, scalar Native, typed Secp256k1Point and checked FAB composites lower to Keccak-256. For the selected generator, Compact 0.36.1 and native ZKIR 3.2.1 agree on the exact 96-byte preimage and digest. The named Bytes32/Bool/UInt16/Native record matches two Compact vectors and rejects a changed return commitment and UInt16 overflow. A Rust witness session also matches a pinned digest with one record reply. Both Native source routes match pinned Compact on zero, one and the largest canonical Field using the 32-byte little-endian preimage. Both reject the Field modulus at input. Broader layout equivalence remains open. The native runtime matches the reference digest for a 33-lane UInt16 vector. Fixed-byte 135/136-byte first-padding-boundary inputs and final-byte mutations match pinned Compact, independent Rust digest implementations, and fresh native relations. Wrong-width inputs and changed native digest bindings reject.",
+      "notes": "Fixed bytes, scalar Native, typed Secp256k1Point and checked FAB composites lower to Keccak-256. For the selected generator and canonical identity, Compact 0.36.1 and native ZKIR 3.2.1 agree on exact 96-byte preimages and digests. Compact rejects a negative coordinate, native typed admission rejects malformed identity bytes, and swapping the accepted digests rejects the original relation. The named Bytes32/Bool/UInt16/Native record matches two Compact vectors and rejects a changed return commitment and UInt16 overflow. A Rust witness session also matches a pinned digest with one record reply. Both Native source routes match pinned Compact on zero, one and the largest canonical Field using the 32-byte little-endian preimage. Both reject the Field modulus at input. Broader layout equivalence remains open. The native runtime matches the reference digest for a 33-lane UInt16 vector. Fixed-byte 135/136-byte first-padding-boundary inputs and final-byte mutations match pinned Compact, independent Rust digest implementations, and fresh native relations. Wrong-width inputs and changed native digest bindings reject.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7340,6 +7340,7 @@
         "tests/compact/TypedPointKeccak.compact",
         "tests/compact/typed-point-keccak.mjs",
         "runtime/tests/typed_point_keccak.rs",
+        "docs/development/typed-point-keccak-identity-receipt.json",
         "tests/Sha512Fab.lean",
         "tests/compact/sha512-fab.mjs",
         "runtime/tests/sha512_fab.rs",
