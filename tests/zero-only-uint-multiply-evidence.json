@@ -10,6 +10,7 @@
       "ZeroOnlyUintMultiply.compact": "a998dd19ed3660ff811ab8468b80826c2b0c35ac9e495a302f2c46e1db908633",
       "ZeroOnlyUintMultiplyInvalid.compact": "7cb8b4034b3a2ebd393208c399f3e677b4f8c78fdb5e8fafd00ac292c2ef276c"
     },
+    "runnerSha256": "b7fc04e1b8071ce47987dfd9ff8bbdd8db5790a4c357eb2ea4457c8990356eda",
     "maximumUint248": "452312848583266388373324160190187140051835877600158453279131187530910662655",
     "zeroOnlyResultMaximum": 0,
     "cases": [
@@ -17,6 +18,13 @@
       {"value": "452312848583266388373324160190187140051835877600158453279131187530910662655", "zero": "0", "result": "0"}
     ],
     "widenedFieldResult": "1356938545749799165119972480570561420155507632800475359837393562592731987965",
+    "widenedFieldZero": "0",
+    "typedAdmission": {
+      "compareInput": ["452312848583266388373324160190187140051835877600158453279131187530910662656", "0"],
+      "compareDiagnostic": "CompactError: type error: compare argument 1 at ZeroOnlyUintMultiply.compact line 4 char 1; expected value of type Uint<0..452312848583266388373324160190187140051835877600158453279131187530910662656> but received 452312848583266388373324160190187140051835877600158453279131187530910662656n",
+      "widenInput": ["0", "4"],
+      "widenDiagnostic": "CompactError: type error: widen argument 2 at ZeroOnlyUintMultiply.compact line 8 char 1; expected value of type Uint<0..4> but received 4n"
+    },
     "rejection": {
       "suppliedTypes": ["Uint<248>", "Uint<2>"],
       "diagnostic": "ZeroOnlyUintMultiplyInvalid.compact line 5 char 10: resulting value might exceed largest representable Uint value",
@@ -28,6 +36,7 @@
       "ZeroOnlyUintMultiply.lean": "733b727110ce2e069cf2e7d6b79e9a97a2fb0f03527dc882d398ad6d7f96fcbf",
       "ZeroOnlyUintMultiplyInvalid.lean": "4447a6930781697e317bbd460ae018d5b72daa8fbfc296d9fe53f5dc33747aa7"
     },
+    "nativeTestSha256": "353da081574bbc25d261f3df48f622cf75e6716572535f2b8987b89f9aa09e91",
     "selectedProfileCompile": "lake exe noctium compile tests/ZeroOnlyUintMultiply.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
     "emittedNativeEntrypoints": 2,
     "artifactSha256": {
@@ -42,6 +51,13 @@
     "zeroOnlyOutputMaximum": "0",
     "changedPrivateZeroRejectedByOriginalRelation": true,
     "widenedFieldResult": "1356938545749799165119972480570561420155507632800475359837393562592731987965",
+    "widenedFieldZero": "0",
+    "typedAdmission": {
+      "compareInput": ["452312848583266388373324160190187140051835877600158453279131187530910662656", "0"],
+      "compareDiagnostic": "invalid input 'value'",
+      "widenInput": ["0", "4"],
+      "widenDiagnostic": "invalid input 'factor'"
+    },
     "rejection": {
       "diagnostic": "tests/ZeroOnlyUintMultiplyInvalid.lean:8:40: unsigned type exceeds target maximum",
       "outputDirectoryAbsent": true

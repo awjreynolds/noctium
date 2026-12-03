@@ -16,12 +16,23 @@ struct CompactOracle {
     zero_only_result_maximum: u8,
     cases: [CompactCase; 2],
     widened: String,
+    widened_zero: String,
+    admission: CompactAdmission,
 }
 
 #[derive(Deserialize)]
 struct CompactCase {
     value: String,
     result: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CompactAdmission {
+    compare_value: String,
+    compare_diagnostic: String,
+    widen_factor: String,
+    widen_diagnostic: String,
 }
 
 #[test]
@@ -39,6 +50,18 @@ fn zero_only_product_retains_exact_bound_in_native_relation() -> Result<()> {
     assert_eq!(oracle.cases[1].value, maximum_text);
     assert_eq!(oracle.cases[0].result, "0");
     assert_eq!(oracle.cases[1].result, "0");
+    assert_eq!(oracle.widened_zero, "0");
+    let invalid_compare = (&maximum + 1u8).to_str_radix(10);
+    assert_eq!(oracle.admission.compare_value, invalid_compare);
+    assert_eq!(
+        oracle.admission.compare_diagnostic,
+        format!("CompactError: type error: compare argument 1 at ZeroOnlyUintMultiply.compact line 4 char 1; expected value of type Uint<0..{invalid_compare}> but received {invalid_compare}n")
+    );
+    assert_eq!(oracle.admission.widen_factor, "4");
+    assert_eq!(
+        oracle.admission.widen_diagnostic,
+        "CompactError: type error: widen argument 2 at ZeroOnlyUintMultiply.compact line 8 char 1; expected value of type Uint<0..4> but received 4n"
+    );
 
     let stem = "ZeroOnlyUintMultiply.compare";
     let plan_json: Json =
@@ -67,6 +90,13 @@ fn zero_only_product_retains_exact_bound_in_native_relation() -> Result<()> {
         )
     };
     assert!(execute(&maximum_text, "1").is_err());
+    assert_eq!(
+        execute(&invalid_compare, "0")
+            .err()
+            .expect("invalid compare operand")
+            .to_string(),
+        "invalid input 'value'"
+    );
     for case in &oracle.cases {
         let execution = execute(&case.value, "0")?;
         assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
@@ -98,16 +128,39 @@ fn zero_only_product_retains_exact_bound_in_native_relation() -> Result<()> {
         IrSource::load(File::open(directory.join(format!("{widened_stem}.zkir")))?)?;
     assert_eq!(widened_plan.returns[0].ty, "Native");
     let widened_state = create_state(&widened_plan, &BTreeMap::new())?;
-    let widened_execution = prepare(
-        &widened_plan,
-        &BTreeMap::from([
-            ("value".into(), json!(maximum_text)),
-            ("factor".into(), json!("3")),
-        ]),
-        &widened_state,
-        &ledger::structure::INITIAL_PARAMETERS,
-        ContractAddress::default(),
-    )?;
+    let widen = |value: &str, factor: &str| {
+        prepare(
+            &widened_plan,
+            &BTreeMap::from([
+                ("value".into(), json!(value)),
+                ("factor".into(), json!(factor)),
+            ]),
+            &widened_state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+    };
+    assert_eq!(
+        widen("0", &oracle.admission.widen_factor)
+            .err()
+            .expect("invalid widen operand")
+            .to_string(),
+        "invalid input 'factor'"
+    );
+    let widened_zero = widen(&maximum_text, "0")?;
+    assert_eq!(
+        check(&widened_zero, &widened_relation)?,
+        widened_zero.activity_schedule
+    );
+    assert_eq!(
+        widened_zero.returns_json(),
+        BTreeMap::from([("result".into(), json!(oracle.widened_zero))])
+    );
+    assert_eq!(
+        widened_zero.returns(),
+        &[("result".into(), Value::Native(Fr::from(0u8)))]
+    );
+    let widened_execution = widen(&maximum_text, "3")?;
     assert_eq!(
         check(&widened_execution, &widened_relation)?,
         widened_execution.activity_schedule
