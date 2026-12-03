@@ -4234,9 +4234,11 @@
         "tests/RootFixedByteRecordSet.lean",
         "tests/compact/root-fixed-byte-record-set.mjs",
         "tests/VectorSetKeys.lean",
+        "tests/compact/VectorSetKeys.compact",
         "tests/compact/vector-set-keys.mjs",
         "runtime/tests/vector_set_keys.rs",
         "tests/palindromic-vector-set-remove-evidence.json",
+        "docs/development/vector-set-field-endpoint-receipt.json",
         "tests/TypedRecordSetNested.lean",
         "tests/NativeSet.lean",
         "tests/TypedSetKey.lean",
@@ -4247,6 +4249,24 @@
         "runtime/tests/foreign_keys.rs",
         "runtime/src/localnet.rs",
         "docs/development/native-set-funded-operations-receipt.json"
+      ],
+      "conformanceContexts": ["positional-vector-field-endpoint"],
+      "conformanceCases": [
+        {
+          "id": "SET-REMOVE-VECTOR-FIELD-ENDPOINT",
+          "context": "positional-vector-field-endpoint",
+          "scope": "Root Set<Vector<2,Field>> insertion and removal at zero and the largest canonical Field in the selected Ledger 9.1.0.1 / ZKIR 3.2.1 profile",
+          "input": "update(0,p-1,0), rejected remove(0,p,0), then canonical remove(0,p-1,0)",
+          "expected": "Keep [0,p-1], [p-1,0], and [0,0] distinct at size 3. Reject p at Compact remove argument 2 and native second-input admission without changing state. Remove only [0,p-1] on retry, retaining the reversed and zero keys at size 2.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/VectorSetKeys.lean", "tests/compact/VectorSetKeys.compact", "tests/compact/vector-set-keys.mjs"],
+            "ZK": ["runtime/tests/vector_set_keys.rs", "docs/development/vector-set-field-endpoint-receipt.json"]
+          },
+          "result": "Pinned Compact and selected native replay agree on three distinct positional keys at 0 and p-1. Both reject p as the second Field before removal, retain the populated state, and leave the reversed and zero keys after canonical retry. Existing order, duplicate, palindromic and reset controls still pass."
+        }
       ],
       "equivalence": "unverified"
     },

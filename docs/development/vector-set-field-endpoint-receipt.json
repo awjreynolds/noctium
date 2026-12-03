@@ -1,0 +1,134 @@
+{
+  "issue": 2112,
+  "capability": "C-ADT-SET-REMOVE",
+  "scope": "Root Vector<2,Field> Set removal at zero and the canonical Field maximum",
+  "baseRevision": "faa40d6053f55375ae41fb8a5082ca571aa44ebd",
+  "toolchains": {
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "replayInputSha256": {
+    "cargoLock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "sourceSha256": {
+    "tests/VectorSetKeys.lean": "a6f4802db18516ac8f10f83d0597c69a1825bbad1535737082f0ecc821488e35",
+    "tests/compact/VectorSetKeys.compact": "66151ff68fbd8b870f18c9e4754832c82ae2791e0e7d57c7db037def499f399f",
+    "tests/compact/vector-set-keys.mjs": "4a43ba00efda9e34306d84774f44b2a9b2c28b5ab7ff612d6eafb22dfa376578",
+    "runtime/tests/vector_set_keys.rs": "11ff5a533970afc31a72dd1de5f9ff436fa30021d6205f776e82908aaae08b5a"
+  },
+  "freshOutputSha256": {
+    "compactOracle": "d303a0599256e21cc77607fee9206d8d834f5cb5226940aba280bd11fa94779b",
+    "updateImpact": "9df5f8ab588ba3a35bbbeb0322b14504be704e38b2aee2d364ec0c3dccba1ad4",
+    "updateZkir": "9b3aa0c0ff5ad018166a811f6a0c93f0cdb7fc579842bdea75c0d4e56c8e8f90",
+    "removeImpact": "7d3bc416d6310139ef3497b6a77da2e5341ed86364cddcc0cceefc08f092cb1f",
+    "removeZkir": "736cf0ffc448f4590ba105fb25c82a7c18f9b97ca113158cbbb6ab4fe32f42f1",
+    "resetImpact": "410edcc141d488db7d5df1df09ebb47eccdc92d8a5b45181ed8c2c4cb5562885",
+    "resetZkir": "b7b07937e017169797219e5515e13d10f1be23d409711df053fee3afb5251e77",
+    "nativeManifest": "6009b85d9d62e6beab0f68f287846a968bf7aac31ded032bd433a9d2d8980431"
+  },
+  "observations": {
+    "modulus": "52435875175126190479447740508185965837690552500527637822603658699938581184513",
+    "maximum": "52435875175126190479447740508185965837690552500527637822603658699938581184512",
+    "updateInputs": [
+      "0",
+      "52435875175126190479447740508185965837690552500527637822603658699938581184512",
+      "0"
+    ],
+    "noncanonicalRemoveInputs": [
+      "0",
+      "52435875175126190479447740508185965837690552500527637822603658699938581184513",
+      "0"
+    ],
+    "canonicalRetryInputs": [
+      "0",
+      "52435875175126190479447740508185965837690552500527637822603658699938581184512",
+      "0"
+    ],
+    "insertedKeys": [
+      [
+        "0",
+        "52435875175126190479447740508185965837690552500527637822603658699938581184512"
+      ],
+      [
+        "52435875175126190479447740508185965837690552500527637822603658699938581184512",
+        "0"
+      ],
+      [
+        "0",
+        "0"
+      ]
+    ],
+    "retainedKeys": [
+      [
+        "52435875175126190479447740508185965837690552500527637822603658699938581184512",
+        "0"
+      ],
+      [
+        "0",
+        "0"
+      ]
+    ],
+    "compactRejectArgument": 2,
+    "nativeRejectDiagnostic": "invalid input 'second': Native input out of range",
+    "stateSizeAfterRejectedRemove": 3,
+    "stateSizeAfterCanonicalRetry": 2
+  },
+  "checks": {
+    "pinnedCompact": "pass",
+    "leanSource": "pass",
+    "nativeEmission": "3 entrypoint relations",
+    "focusedRustWithOracle": "1 passed, 0 failed",
+    "focusedRustWithoutOracle": "1 passed, 0 failed",
+    "capabilityRegister": "221 cases validated",
+    "branding": "pass"
+  },
+  "replaySetup": "Run from the checkout root with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths, Bash, jq and shasum, and the Rustup Cargo shim on PATH. Shared Lake and Cargo caches may be inherited. Replay products use an owned temporary directory under build/experiments.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/vector-set-field-endpoint-receipt.json",
+  "replayCommands": [
+    "set -euo pipefail",
+    "receipt=docs/development/vector-set-field-endpoint-receipt.json",
+    ": \"${COMPACTC_0361:?set absolute pinned Compact compiler path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime package path}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "jq -e 'def has_all($want): . as $got | all($want[]; . as $p | $got | index($p) != null); any(.features[]; .id == \"C-ADT-SET-REMOVE\" and (.observedEvidence | has_all([\"tests/VectorSetKeys.lean\", \"tests/compact/VectorSetKeys.compact\", \"tests/compact/vector-set-keys.mjs\", \"runtime/tests/vector_set_keys.rs\", \"docs/development/vector-set-field-endpoint-receipt.json\"])) and any(.conformanceCases[]; .id == \"SET-REMOVE-VECTOR-FIELD-ENDPOINT\" and (.evidenceByKind.SEM | has_all([\"tests/VectorSetKeys.lean\", \"tests/compact/VectorSetKeys.compact\", \"tests/compact/vector-set-keys.mjs\"])) and (.evidenceByKind.ZK | has_all([\"runtime/tests/vector_set_keys.rs\", \"docs/development/vector-set-field-endpoint-receipt.json\"]))))' docs/compatibility/compact-feature-matrix.json >/dev/null",
+    "verify_pin() { local digest; digest=$(jq -er --arg section \"$1\" --arg key \"$2\" '.[$section][$key]' \"$receipt\"); printf '%s  %s\\n' \"$digest\" \"$3\" | shasum -a 256 -c; }",
+    "verify_pin toolchains compactCompilerSha256 \"$COMPACTC_0361\"",
+    "verify_pin toolchains compactRuntimePackageSha256 \"$COMPACT_RUNTIME_0210/package.json\"",
+    "verify_pin replayInputSha256 cargoLock runtime/Cargo.lock",
+    "profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+    "verify_pin replayInputSha256 targetProfile \"$profile\"",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er .toolchains.compactCompiler \"$receipt\")\"",
+    "jq -e --arg version \"$(jq -er .toolchains.compactRuntime \"$receipt\")\" '.name == \"@midnight-ntwrk/compact-runtime\" and .version == $version' \"$COMPACT_RUNTIME_0210/package.json\" >/dev/null",
+    "lake env lean --version | grep -F \"Lean (version $(jq -er .toolchains.lean \"$receipt\"),\" >/dev/null",
+    "rustc +1.100.0 --version | grep -F \"rustc $(jq -er .toolchains.rust \"$receipt\") \" >/dev/null",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2112-vector-set-field-endpoint.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/vector-set-keys.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "verify_pin freshOutputSha256 compactOracle \"$scratch/compact.json\"",
+    "jq -e --arg p \"$(jq -er .observations.modulus \"$receipt\")\" --arg max \"$(jq -er .observations.maximum \"$receipt\")\" '.boundary.modulus == $p and .boundary.maximum == $max and .boundary.keys == [[\"0\",$max],[$max,\"0\"],[\"0\",\"0\"]] and .boundary.retainedAfterRemove == [[$max,\"0\"],[\"0\",\"0\"]] and .outputs.boundaryUpdate == [true,true,true,\"3\"] and .outputs.boundaryRemove == [false,true,true,\"2\"] and (.boundary.noncanonicalDiagnostic | contains(\"remove argument 2\"))' \"$scratch/compact.json\" >/dev/null",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Backend.Zkir",
+    "lake env lean tests/VectorSetKeys.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/VectorSetKeys.lean --target \"$profile\" --emit ledger --output \"$scratch/native\"",
+    "verify_pin freshOutputSha256 updateImpact \"$scratch/native/VectorSetKeys.update.impact.json\"",
+    "verify_pin freshOutputSha256 updateZkir \"$scratch/native/VectorSetKeys.update.zkir\"",
+    "verify_pin freshOutputSha256 removeImpact \"$scratch/native/VectorSetKeys.remove.impact.json\"",
+    "verify_pin freshOutputSha256 removeZkir \"$scratch/native/VectorSetKeys.remove.zkir\"",
+    "verify_pin freshOutputSha256 resetImpact \"$scratch/native/VectorSetKeys.reset.impact.json\"",
+    "verify_pin freshOutputSha256 resetZkir \"$scratch/native/VectorSetKeys.reset.zkir\"",
+    "verify_pin freshOutputSha256 nativeManifest \"$scratch/native/noctium.json\"",
+    "NOCTIUM_VECTOR_SET_KEYS_DIR=\"$scratch/native\" NOCTIUM_VECTOR_SET_KEYS_COMPACT=\"$scratch/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test vector_set_keys -- --ignored --exact root_vector_set_preserves_order_duplicates_removal_and_reset",
+    "env -u NOCTIUM_VECTOR_SET_KEYS_COMPACT NOCTIUM_VECTOR_SET_KEYS_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test vector_set_keys -- --ignored --exact root_vector_set_preserves_order_duplicates_removal_and_reset",
+    "rustfmt +1.100.0 --check runtime/tests/vector_set_keys.rs",
+    "python3 scripts/check-compact-capability-register.py",
+    "python3 scripts/check-branding.py"
+  ]
+}
