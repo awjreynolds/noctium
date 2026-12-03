@@ -26,6 +26,7 @@ noctium_contract ByteAlignedUInt128Cell where
 end
 
 private def uint128Maximum := 2 ^ 128 - 1
+private def uint128HighBit := 2 ^ 127
 
 private def uint128Entry : Entrypoint :=
   ByteAlignedUInt128Cell.entrypoints.headD {name := "missing", circuit := {name := "missing"}}
@@ -35,11 +36,14 @@ private def uint128Context : EvalContext := {
   poseidon2 := fun _ _ _ => .error "unused"
 }
 
-private def runUInt128Update (amount initial : Nat) :=
+private def runUInt128UpdateWith (amount initial : Nat) (enabled : _root_.Bool) :=
   uint128Entry.run uint128Context [
-    ("amount", .uint uint128Maximum amount), ("enabled", .bool _root_.Bool.true)] {
+    ("amount", .uint uint128Maximum amount), ("enabled", .bool enabled)] {
     cells := [("totalSupply", .uint uint128Maximum initial)]
   }
+
+private def runUInt128Update (amount initial : Nat) :=
+  runUInt128UpdateWith amount initial _root_.Bool.true
 
 #guard match ByteAlignedUInt128Cell.state with
   | [aligned, ordinary] =>
@@ -79,8 +83,12 @@ private def hasCanonicalU128AlignedJson (value : Nat) (atoms : List (List Nat)) 
   | .error _ => _root_.Bool.false
 
 #guard hasU128FieldEncoding 0
+#guard hasU128FieldEncoding uint128HighBit
+#guard hasU128FieldEncoding (uint128HighBit - 1)
 #guard hasU128FieldEncoding uint128Maximum
 #guard hasCanonicalU128AlignedJson 0 [[]]
+#guard hasCanonicalU128AlignedJson uint128HighBit [List.replicate 15 0 ++ [128]]
+#guard hasCanonicalU128AlignedJson (uint128HighBit - 1) [List.replicate 15 255 ++ [127]]
 #guard hasCanonicalU128AlignedJson uint128Maximum [List.replicate 16 255]
 
 #guard match runUInt128Update 0 0 with
@@ -92,4 +100,22 @@ private def hasCanonicalU128AlignedJson (value : Nat) (atoms : List (List Nat)) 
   | .ok ([ ("previousAmount", .uint maximum 0), ("currentAmount", .uint _ current) ], state) =>
       maximum == uint128Maximum && current == uint128Maximum &&
         state.cells.lookup "totalSupply" == some (.uint uint128Maximum uint128Maximum)
+  | _ => _root_.Bool.false
+
+#guard match runUInt128Update uint128HighBit 0 with
+  | .ok ([ ("previousAmount", .uint maximum 0), ("currentAmount", .uint _ current) ], state) =>
+      maximum == uint128Maximum && current == uint128HighBit &&
+        state.cells.lookup "totalSupply" == some (.uint uint128Maximum uint128HighBit)
+  | _ => _root_.Bool.false
+
+#guard match runUInt128Update (uint128HighBit - 1) uint128HighBit with
+  | .ok ([ ("previousAmount", .uint maximum previous), ("currentAmount", .uint _ current) ], state) =>
+      maximum == uint128Maximum && previous == uint128HighBit && current == uint128HighBit - 1 &&
+        state.cells.lookup "totalSupply" == some (.uint uint128Maximum (uint128HighBit - 1))
+  | _ => _root_.Bool.false
+
+#guard match runUInt128UpdateWith 0 (uint128HighBit - 1) _root_.Bool.false with
+  | .ok ([ ("previousAmount", .uint maximum previous), ("currentAmount", .uint _ 0) ], state) =>
+      maximum == uint128Maximum && previous == uint128HighBit - 1 &&
+        state.cells.lookup "totalSupply" == some (.uint uint128Maximum (uint128HighBit - 1))
   | _ => _root_.Bool.false

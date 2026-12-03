@@ -1,0 +1,58 @@
+{
+  "issue": 2054,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "compact": {
+    "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "runtime": "0.21.0",
+    "sourceSha256": "52a37930f138ccd2a8fc07b847a39baf936fbd14b0c2f889c46d81fa3a39bb02",
+    "alignment": [{ "tag": "atom", "value": { "tag": "bytes", "length": 16 } }],
+    "updates": [
+      {
+        "amount": "170141183460469231731687303715884105728",
+        "returns": ["0", "170141183460469231731687303715884105728"],
+        "rawCellAtomLittleEndian": "00000000000000000000000000000080",
+        "ordinary": "0"
+      },
+      {
+        "amount": "170141183460469231731687303715884105727",
+        "returns": ["170141183460469231731687303715884105728", "170141183460469231731687303715884105727"],
+        "rawCellAtomLittleEndian": "ffffffffffffffffffffffffffffff7f",
+        "ordinary": "0"
+      }
+    ],
+    "disabledOverflow": {
+      "amount": "340282366920938463463374607431768211456",
+      "diagnosticContains": "update argument 1",
+      "serializedStateUnchanged": true,
+      "retryReturns": ["170141183460469231731687303715884105727", "0"],
+      "retrySerializedStateUnchanged": true
+    },
+    "controls": ["maximum", "active overflow", "inactive zero", "active zero", "ordinary sibling remains zero"]
+  },
+  "noctium": {
+    "sourceSha256": "c52a371a456734626602debc282f2e21705d704465e978c503a75d662560bc98",
+    "nativeEntrypoints": 1,
+    "impactSha256": "9a721953a8a420967c93382eef05c94af8101415700f587517578797b0eb2f0f",
+    "zkirSha256": "04393885493274c67591b85398079cff6d3d0bcdac46d2547d807910b4eb92da",
+    "checks": [
+      "one bytes<16> Cell atom matches both little-endian values",
+      "prepare/check returns the exact typed values and leaves ordinary sibling zero",
+      "disabled 2^128 rejects during native prepare before execution and preserves serialized state",
+      "disabled retry returns the prior value and zero without changing serialized state",
+      "existing maximum, active overflow, and zero controls pass"
+    ],
+    "focusedRustTests": {
+      "source_uint128_cell_uses_one_sixteen_byte_atom": "passed",
+      "ledger_popeq_binds_the_full_uint128_atom": "passed"
+    }
+  },
+  "commands": [
+    "node tests/compact/byte-aligned-uint128-cell.mjs <compactc-0.36.1> <compact-runtime-0.21.0>",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/ByteAlignedUInt128Cell.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/ByteAlignedUInt128Cell.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output <fresh-directory>",
+    "cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test uint128_fab_read --no-run --message-format=json",
+    "NOCTIUM_BYTE_ALIGNED_UINT128_CELL_DIR=<fresh-directory> <reported-test-executable> --ignored --exact source_uint128_cell_uses_one_sixteen_byte_atom",
+    "<reported-test-executable> --exact ledger_popeq_binds_the_full_uint128_atom"
+  ]
+}

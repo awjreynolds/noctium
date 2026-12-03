@@ -41,10 +41,28 @@ try {
   const initial = await contract.initialState(runtime.createConstructorContext(null, wallet));
   let state = initial.currentContractState.data;
   const maximum = (1n << 128n) - 1n;
+  const highBit = 1n << 127n;
+  const belowHighBit = highBit - 1n;
   const overflow = maximum + 1n;
   const cellType = new runtime.CompactTypeUnsignedInteger(maximum, 16);
-  assert.deepEqual(cellType.alignment(), [{ tag: 'atom', value: { tag: 'bytes', length: 16 } }]);
+  const alignment = [{ tag: 'atom', value: { tag: 'bytes', length: 16 } }];
+  assert.deepEqual(cellType.alignment(), alignment);
   const cells = () => ({ totalSupply: ledger(state).totalSupply, ordinary: ledger(state).ordinary });
+  const rawCell = () => {
+    const slots = state.state.asArray();
+    assert.equal(slots[0].type(), 'cell');
+    const cell = slots[0].asCell();
+    assert.deepEqual(cell.alignment, alignment);
+    assert.equal(cell.value.length, 1);
+    assert.ok(cell.value[0] instanceof Uint8Array);
+    assert.equal(cell.value[0].length, 16);
+    return Buffer.from(cell.value[0]).toString('hex');
+  };
+  const serializedState = () => {
+    const contractState = new runtime.ContractState();
+    contractState.data = state;
+    return Buffer.from(contractState.serialize());
+  };
   assert.deepEqual(cells(), { totalSupply: 0n, ordinary: 0n });
 
   async function update(amount, enabled) {
@@ -59,7 +77,21 @@ try {
     return result.result;
   }
 
-  assert.deepEqual(await update(maximum, true), [0n, maximum]);
+  assert.deepEqual(await update(highBit, true), [0n, highBit]);
+  assert.deepEqual(cells(), { totalSupply: highBit, ordinary: 0n });
+  assert.equal(rawCell(), '00000000000000000000000000000080');
+  assert.deepEqual(await update(belowHighBit, true), [highBit, belowHighBit]);
+  assert.deepEqual(cells(), { totalSupply: belowHighBit, ordinary: 0n });
+  assert.equal(rawCell(), 'ffffffffffffffffffffffffffffff7f');
+  const beforeRejection = serializedState();
+  await assert.rejects(update(overflow, false), /update argument 1/);
+  assert.deepEqual(serializedState(), beforeRejection);
+  assert.deepEqual(cells(), { totalSupply: belowHighBit, ordinary: 0n });
+  assert.deepEqual(await update(0n, false), [belowHighBit, 0n]);
+  assert.deepEqual(serializedState(), beforeRejection);
+  assert.equal(rawCell(), 'ffffffffffffffffffffffffffffff7f');
+
+  assert.deepEqual(await update(maximum, true), [belowHighBit, maximum]);
   assert.deepEqual(cells(), { totalSupply: maximum, ordinary: 0n });
   await assert.rejects(update(overflow, true));
   assert.deepEqual(cells(), { totalSupply: maximum, ordinary: 0n });
@@ -68,7 +100,7 @@ try {
   assert.deepEqual(await update(0n, true), [maximum, 0n]);
   assert.deepEqual(cells(), { totalSupply: 0n, ordinary: 0n });
 
-  console.log(`Compact ${version}, runtime ${runtime.versionString}: Uint<128> Cell constructor, max, inactive zero, active zero, sibling and overflow checks passed`);
+  console.log(`Compact ${version}, runtime ${runtime.versionString}: Uint<128> Cell high-bit atom 00000000000000000000000000000080, below-high-bit atom ffffffffffffffffffffffffffffff7f, typed returns, typed rejection with unchanged serialized state, max, inactive zero, active zero and sibling checks passed`);
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
