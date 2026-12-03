@@ -1,0 +1,80 @@
+{
+  "issue": 2000,
+  "registerId": "C-ADT-HISTORICMERKLETREE-HISTORY",
+  "baseRevision": "88d991750bb3d191e4ee26736220f17000a741af",
+  "profile": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/GuardedNestedHistory.lean": "5db97bae187eaf46381d00867827d9a5d0f0fca50d3ae91222e70c512e785bf1",
+    "tests/compact/GuardedNestedHistory.compact": "1b59780c795779a740dcb086f3ec760554c647ba7e824d314545f9e35d0b5880",
+    "tests/compact/guarded-nested-history.mjs": "d360becb307fbf147c4ee943629718d486dc20c3628659ea0bfa3b528db1c530",
+    "runtime/tests/guarded_nested_history.rs": "b79b18aeedc377442d985ce153d0abeee953a9134b6a3a2f845a85fefea36464"
+  },
+  "selectedNativeSha256": {
+    "GuardedNestedHistory.setup.impact.json": "d26503d7ef61f97b7a08fb436f1249fdf8e8302c1a3b4f6b877209316fcd2122",
+    "GuardedNestedHistory.setup.zkir": "d052dab3f909651cd49542974d5db71e70a840baafc9625705ad197f7f4728d6",
+    "GuardedNestedHistory.append.impact.json": "2b3ded1fd0aff85aee8ba8e72a6724671a6965c343411aa165d2212a3bfa21af",
+    "GuardedNestedHistory.append.zkir": "4ea67b539f72dcde8121defb14890eb2f71d28a9870200054cb47a6e45518f0b",
+    "GuardedNestedHistory.guardedClear.impact.json": "f39ac031245625b127f925b70a194e759b6931515a7fc6d844db1d196681d7a0",
+    "GuardedNestedHistory.guardedClear.zkir": "44212db1737c51fa0e2e3a2a25309de1c3271e47226c27f67704cc941c7667a0",
+    "GuardedNestedHistory.inspect.impact.json": "47e2512b001ff7af6856cee776ef65570df7a395c4e0b4fb28ec7ad0705668b9",
+    "GuardedNestedHistory.inspect.zkir": "66c57ebee45aec3178ff470371dc0d8a473aca490609680bf3e97856b6024931",
+    "noctium.json": "40d516bf2c90ebcf265fb1dee8c35b694505a720025a46e615c9f5c6f891a64b"
+  },
+  "results": {
+    "selectedBefore": {
+      "root": "43255733095889618944899004626731089536968130961663576341034568413599165973978",
+      "cursor": "2",
+      "members": ["0", "35694116202192454536022596311527311726911393046632366691736512928127990181458", "43255733095889618944899004626731089536968130961663576341034568413599165973978"]
+    },
+    "selectedAfter": {
+      "root": "43255733095889618944899004626731089536968130961663576341034568413599165973978",
+      "cursor": "2",
+      "members": ["43255733095889618944899004626731089536968130961663576341034568413599165973978"]
+    },
+    "sibling": {
+      "root": "41401761279269228839014711970817765271911967275992629490414869813010685877305",
+      "cursor": "2",
+      "members": ["0", "41401761279269228839014711970817765271911967275992629490414869813010685877305", "41830261633013520496114566649937662965097454842589595769535814924226835009754"]
+    },
+    "cPageLimit": 1,
+    "cPageNextOffsets": {
+      "threeMemberHistory": [1, 2, null, null],
+      "oneMemberHistory": [null, null]
+    },
+    "inactiveClearTaggedBytes": "unchanged",
+    "absentBucket": "INVALID_ARGUMENT, no result token, tagged input unchanged",
+    "focusedNativeTest": "1 passed, 0 failed"
+  },
+  "replayBash": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 binary path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    "\"$COMPACTC_0361\" --version | grep -F '0.36.1 (7fa3a117c '",
+    "node -p 'require(process.argv[1]).version' \"$COMPACT_RUNTIME_0210/package.json\" | grep -Fx '0.21.0'",
+    "shared_root=$(cd \"$(dirname \"$(git rev-parse --git-common-dir)\")\" && pwd -P)",
+    "if [ -d \"$shared_root/build/toolchains/cargo/bin\" ]; then export PATH=\"$shared_root/build/toolchains/cargo/bin:$PATH\"; export CARGO_HOME=\"${CARGO_HOME:-$shared_root/build/toolchains/cargo}\"; export RUSTUP_HOME=\"${RUSTUP_HOME:-$shared_root/build/toolchains/rustup}\"; fi",
+    "export CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$shared_root/runtime/target}\"",
+    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2000-guarded-history-c-pages.XXXXXX\")",
+    "remove_lake=0",
+    "if [ ! -e .lake ]; then ln -s \"$shared_root/.lake\" .lake; remove_lake=1; fi",
+    "cleanup() { rm -rf -- \"$scratch\"; if [ \"$remove_lake\" = 1 ]; then rm .lake; fi; }",
+    "trap cleanup EXIT",
+    "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/GuardedNestedHistory.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/GuardedNestedHistory.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "node tests/compact/guarded-nested-history.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "NOCTIUM_GUARDED_NESTED_HISTORY_DIR=\"$scratch/native\" cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test guarded_nested_history -- --ignored --exact guarded_nested_history_clear_and_read_match_compact",
+    "shasum -a 256 tests/GuardedNestedHistory.lean tests/compact/GuardedNestedHistory.compact tests/compact/guarded-nested-history.mjs runtime/tests/guarded_nested_history.rs \"$scratch/native\"/*"
+  ],
+  "scope": "Read authenticated source-emitted C history pages only. No production, SRS, funded, or proof path changed."
+}
