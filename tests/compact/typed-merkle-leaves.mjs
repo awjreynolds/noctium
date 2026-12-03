@@ -62,6 +62,30 @@ await invoke('writeOrdinary', 3n, true);
 ordinary.push(ordinarySnapshot());
 await invoke('defaultOrdinary', 0n);
 ordinary.push(ordinarySnapshot());
+const defaultedOrdinary = ledger(state).ordinary;
+const falsePath = defaultedOrdinary.pathForLeaf(0n, false);
+const truePath = defaultedOrdinary.pathForLeaf(0n, true);
+assert.equal(falsePath.leaf, false);
+assert.equal(truePath.leaf, true);
+assert.deepEqual(truePath.path, falsePath.path);
+const snapshotRoot = (await invoke('boolPathRoot', falsePath)).field.toString();
+const candidateRoot = (await invoke('boolPathRoot', truePath)).field.toString();
+const ordinaryDefaultPath = {
+  snapshotRoot,
+  candidateRoot,
+  steps: falsePath.path.map(({ sibling, goes_left }) => ({
+    sibling: sibling.field.toString(), goesLeft: goes_left,
+  })),
+};
+assert.equal(snapshotRoot,
+  '16246533595274911424894714064505090489952840905827103507406487792312255667120');
+assert.equal(candidateRoot,
+  '17043442761246653451561963191561449650744055284151181557094286140959269003621');
+assert.deepEqual(ordinaryDefaultPath.steps, [
+  { sibling: '0', goesLeft: true },
+  { sibling: '16269725032600942909660038356041045750696080929036521903437319435369768500842', goesLeft: true },
+]);
+assert.throws(() => defaultedOrdinary.pathForLeaf(4n, false));
 await assert.rejects(async () => invoke('writeOrdinary', 4n, true));
 assert.deepEqual(ordinarySnapshot(), ordinary[2]);
 
@@ -131,6 +155,7 @@ assert.deepEqual(archives.map(({ history }, index) => history), archives.map((_,
 
 console.log(JSON.stringify({
   ordinary,
+  ordinaryDefaultPath,
   archives,
   historySemantics: {
     mapDefaultArchive,
