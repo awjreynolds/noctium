@@ -12,7 +12,7 @@
   "sourceSha256": {
     "tests/FixedByteMerklePath.lean": "91a9cfa56f31fa3a1be6eadd64f8b024d4f5d7566ebaa4a1ddb621a9b90530b0",
     "tests/compact/FixedByteMerklePath.compact": "f7a2de0e8f1319ec5f6f651eb6d753f102e6526d5d3aba49c14020352692ef12",
-    "tests/compact/fixed-byte-merkle-path.mjs": "8594dbbe7c9f6fe8eb66527354aac2b19653c9bcf92a7c93a5003277dd7360a3",
+    "tests/compact/fixed-byte-merkle-path.mjs": "186ccb038c4271e317f04ddaa61e306c05a9cbe8e98986d05e0b4ebe5108c800",
     "runtime/tests/merkle_path_types.rs": "5065d7fe8188ae9e469924067417504e90e32c098e4911e8d886b3f871d9a618"
   },
   "selectedNativeSha256": {
@@ -21,7 +21,8 @@
     "FixedByteMerklePathZero.root.zkir": "08af80bb9a85bce5ec218328343347f864c84ebfbf7221e16109e5d41a3ba4f5"
   },
   "replay": [
-    "Run the following commands in one shell. Set COMPACTC_0361 to pinned Compact 0.36.1, COMPACT_RUNTIME_0210 to pinned Runtime 0.21.0, and use Rust 1.100.0 with shared CARGO_TARGET_DIR.",
+    "Run the following commands in one shell. Set COMPACTC_0361 to pinned Compact 0.36.1, COMPACT_RUNTIME_0210 to pinned Runtime 0.21.0, and use Rust 1.100.0. Populate the Cargo dependency cache for the offline replay and reuse CARGO_TARGET_DIR if available.",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Helpers.MerklePath",
     "lake env lean tests/FixedByteMerklePath.lean",
     "node tests/compact/fixed-byte-merkle-path.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
     "mkdir -p build/experiments && scratch=$(mktemp -d \"$PWD/build/experiments/1975-depth-zero.XXXXXX\") && trap 'rm -r \"$scratch\"' EXIT && lake env lean --run NoctiumMain.lean compile tests/FixedByteMerklePath.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
@@ -39,8 +40,8 @@
     "nativeDepthZero": "1 passed, 0 failed; both roots match Compact",
     "nativeDepthTwoControl": "1 passed, 0 failed",
     "rejection": [
-      "three-byte leaf rejected by typed provider admission",
-      "nonempty depth-zero path rejected by typed provider admission",
+      "three-byte leaf rejected by Compact and native typed admission",
+      "nonempty depth-zero path rejected by Compact and native typed admission",
       "commitment to the other accepted root rejected under the original relation"
     ],
     "prehashedDepthZeroControl": "existing separate helper and focused test retained unchanged"

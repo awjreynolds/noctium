@@ -51,6 +51,17 @@ try {
     '87245037283889863152114458741197029242255010271027528819718202959415651015',
     '282726604918136521278782807257617679969174669201878267096710299131781239910',
   ]);
+  const depthZeroTypeError = /type error: rootZero argument 1 .*expected value of type struct MerkleTreePath<leaf: Bytes<4>, path: Vector<0,/;
+  assert.throws(
+    () => pureCircuits.rootZero({ leaf: Uint8Array.from(leaf.slice(0, 3)), path: [] }),
+    depthZeroTypeError,
+    'a three-byte leaf must fail typed admission',
+  );
+  assert.throws(
+    () => pureCircuits.rootZero({ leaf: Uint8Array.from(leaf), path: [ordered[0]] }),
+    depthZeroTypeError,
+    'a nonempty depth-zero path must fail typed admission',
+  );
   console.log(JSON.stringify({ leaf, cases, depthZero }, null, 2));
 } finally {
   rmSync(scratch, { recursive: true, force: true });
