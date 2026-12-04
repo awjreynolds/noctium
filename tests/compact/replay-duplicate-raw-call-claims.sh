@@ -59,22 +59,28 @@ if native != Path('-'):
 PY
 }
 
+python3 tests/compact/replay_oracle.py "$receipt"
 verify_evidence "$receipt" -
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
 mkdir -p build/experiments
 scratch=$(mktemp -d "$repo_root/build/experiments/2209-duplicate-raw-claims.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 
+built=0
 for pass in first second; do
   fresh="$scratch/$pass"
   native="$fresh/native"
   mkdir "$fresh"
   printf 'Replay pass: %s\n' "$pass"
   node tests/compact/duplicate-raw-call-claims.mjs "$compactc" "$runtime" > "$fresh/oracle.json"
+  python3 tests/compact/replay_oracle.py "$receipt" "$fresh/oracle.json"
   if ! jq -es --slurpfile expected "$receipt" \
     'length == 1 and .[0] == $expected[0].oracle' "$fresh/oracle.json" > /dev/null; then
     printf '%s\n' 'Compact oracle mismatch: expected one JSON value matching receipt /oracle.' >&2
     exit 1
+  fi
+  if (( built == 0 )); then
+    lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
+    built=1
   fi
   lake env lean tests/NativeCallClaims.lean
   lake env lean --run NoctiumMain.lean compile tests/NativeCallClaims.lean \

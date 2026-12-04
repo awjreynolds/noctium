@@ -82,12 +82,13 @@ if native != Path('-'):
 PY
 }
 
+python3 tests/compact/replay_oracle.py "$receipt"
 verify_evidence "$receipt" - -
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
 mkdir -p build/experiments
 scratch=$(mktemp -d "$repo_root/build/experiments/2207-helper-shadow.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 
+built=0
 for pass in first second; do
   fresh="$scratch/$pass"
   native="$fresh/native"
@@ -96,7 +97,12 @@ for pass in first second; do
   mkdir "$fresh"
   printf 'Replay pass: %s\n' "$pass"
   node tests/compact/helper-shadow.mjs "$compactc" "$runtime" > "$fresh/compact.json"
+  python3 tests/compact/replay_oracle.py "$receipt" "$fresh/compact.json"
   verify_evidence "$receipt" "$fresh/compact.json" -
+  if (( built == 0 )); then
+    lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
+    built=1
+  fi
   lake env lean tests/HelperShadow.lean
   lake env lean tests/ReadableLinkedHelpers.lean
   lake env lean --run NoctiumMain.lean compile tests/HelperShadow.lean \
