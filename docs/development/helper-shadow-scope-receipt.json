@@ -29,6 +29,7 @@
     "distinctLocalName": "7",
     "shadowedExitCode": 255,
     "shadowedDiagnostic": "HelperShadowInvalid.compact line 10 char 10: invalid context for reference to variable name measure",
+    "shadowedFullDiagnostic": "Exception: HelperShadowInvalid.compact line 10 char 10:\n  invalid context for reference to variable name measure",
     "shadowedOutputDirectoryAbsent": true
   },
   "noctiumResult": {
@@ -39,30 +40,19 @@
     "shadowedOutputDirectoryAbsent": true,
     "linkedReadableHelperControl": "passed: input pairs (7,2) and (2,7) returned 207 and 702"
   },
-  "reproduction": "Run the replay entries in one shell from the checkout root. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute paths for the pinned compiler and installed Runtime package. Put rustup's Cargo and rustc shims on PATH and install Rust 1.100.0. Lake builds in the checkout. Lake and Cargo use the caller's cache settings.",
+  "reproduction": "Run the replay script from the checkout root with pinned Compact 0.36.1, Runtime 0.21.0, Lean 4.35.0 and Rust 1.100.0. COMPACTC_0361 and COMPACT_RUNTIME_0210 optionally override shared checkout paths. Lake builds in this checkout and Lake and Cargo reuse shared caches.",
   "replay": [
-    "set -eu",
-    ": \"${COMPACTC_0361:?Set pinned Compact compiler path}\"",
-    ": \"${COMPACT_RUNTIME_0210:?Set pinned Compact Runtime package path}\"",
-    "test \"$(\"$COMPACTC_0361\" --version)\" = \"0.36.1 (7fa3a117c 2026-11-11)\"",
-    "test \"$(node -p 'require(process.argv[1]).version' \"$COMPACT_RUNTIME_0210/package.json\")\" = 0.21.0",
-    "test \"$(rustc +1.100.0 --version | cut -d' ' -f2)\" = 1.100.0",
-    "lake --version | grep -F 'Lean version 4.35.0'",
-    "mkdir -p build/experiments",
-    "scratch=$(mktemp -d \"$PWD/build/experiments/1999-helper-shadow.XXXXXXXX\")",
-    "trap 'rm -rf -- \"$scratch\"' EXIT",
-    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
-    "lake env lean tests/HelperShadow.lean",
-    "lake env lean tests/ReadableLinkedHelpers.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/HelperShadow.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
-    "if lake env lean --run NoctiumMain.lean compile tests/HelperShadowInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/invalid\" > \"$scratch/reject.log\" 2>&1; then exit 1; fi",
-    "grep -F \"helper 'measure' is hidden by a value binding\" \"$scratch/reject.log\"",
-    "test ! -e \"$scratch/invalid\"",
-    "node tests/compact/helper-shadow.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/native/compact.json\"",
-    "NOCTIUM_HELPER_SHADOW_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test pure_helpers -- --ignored --exact helper_shadow_outer_preserves_selected_field_seven_return",
-    "lake env lean --run NoctiumMain.lean compile tests/ReadableLinkedHelpers.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/linked\"",
-    "NOCTIUM_READABLE_LINKED_HELPERS_DIR=\"$scratch/linked\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test pure_helpers -- --ignored --exact linked_readable_helpers_preserve_native_argument_order",
-    "python3 scripts/check-branding.py",
-    "python3 scripts/check-compact-capability-register.py"
-  ]
+    "bash tests/compact/replay-helper-shadow-scope.sh"
+  ],
+  "replayVerification": {
+    "compilerBaseRevision": "ddee357aead64ce5d96f931c496c6756aae54934",
+    "passes": 2,
+    "sourcePinsMatchedPerPass": 6,
+    "fullCompactJsonMatchedPerPass": true,
+    "selectedNativePinsMatchedPerPass": 4,
+    "hiddenMeasureRejection": "The Lean diagnostic named hidden helper measure and produced no output directory in both passes.",
+    "tamperControl": "An all-zero HelperShadow.outer.impact.json digest failed by naming the plan before either native test in both passes.",
+    "nativeControls": "The helper-shadow and linked argument-order tests each passed 1/1 in both passes.",
+    "observedDifference": "None. Fresh selected artifact digests matched all retained values."
+  }
 }
