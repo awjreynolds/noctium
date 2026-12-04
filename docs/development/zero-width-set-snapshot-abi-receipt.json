@@ -56,8 +56,13 @@
     "lean": "lake env lean tests/ZeroWidthSet.lean",
     "emission": "lake env lean --run NoctiumMain.lean compile tests/ZeroWidthSet.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1877-zero-width-set",
     "compact": "node tests/compact/zero-width-set.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 > build/experiments/1877-zero-width-set/compact.json",
-    "rust": "NOCTIUM_ZERO_WIDTH_SET_DIR=$PWD/build/experiments/1877-zero-width-set NOCTIUM_ZERO_WIDTH_SET_COMPACT=$PWD/build/experiments/1877-zero-width-set/compact.json cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test native_zero_width_set -- --ignored --nocapture"
+    "rust": "NOCTIUM_ZERO_WIDTH_SET_DIR=$PWD/build/experiments/1877-zero-width-set NOCTIUM_ZERO_WIDTH_SET_COMPACT=$PWD/build/experiments/1877-zero-width-set/compact.json cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test native_zero_width_set -- --ignored --nocapture",
+    "replay": "bash tests/compact/replay-zero-width-set-snapshot-abi.sh"
   },
   "focusedRustResult": "2 passed, 0 failed",
-  "scope": "Selected-profile local checker and C snapshot ABI. No funded submission."
+  "scope": "Selected-profile local checker and C snapshot ABI. No funded submission.",
+  "replay": {
+    "revision": "cba5aa36dd4c1456532a95b74312ca1b5e8648d9",
+    "passes": 2
+  }
 }
