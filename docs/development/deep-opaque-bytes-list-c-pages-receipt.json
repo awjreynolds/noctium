@@ -63,18 +63,23 @@
   },
   "successResultToken": "nonzero, length/copy/free return OK (0)",
   "snapshotBytesUnchangedAfterPages": true,
-  "replayCommands": [
-    "mkdir -p build/experiments/1988-deep-opaque-list/native",
-    "node tests/compact/deep-opaque-bytes-list.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > build/experiments/1988-deep-opaque-list/compact.json",
-    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Backend.Impact Noctium.Backend.Zkir",
-    "lake env lean tests/DeepOpaqueBytesList.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/DeepOpaqueBytesList.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1988-deep-opaque-list/native",
-    "NOCTIUM_DEEP_OPAQUE_BYTES_LIST_DIR=\"$PWD/build/experiments/1988-deep-opaque-list/native\" NOCTIUM_DEEP_OPAQUE_BYTES_LIST_COMPACT=\"$PWD/build/experiments/1988-deep-opaque-list/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test deep_opaque_bytes_list -- --ignored"
-  ],
+  "replaySetup": "Run from this checkout. The script archives original merge 80d665911d052117543d1bcaf9c81d0e1539e921 into owned scratch. COMPACTC_0361 and COMPACT_RUNTIME_0210 may name absolute pinned Compact 0.36.1 and Runtime 0.21.0 paths. It otherwise uses retained tools, pinned Rust 1.100.0, and shared caches.",
+  "replayRun": "bash tests/compact/replay-deep-opaque-bytes-list-c-pages.sh",
   "checks": {
     "leanFixture": "pass",
     "sourceEmission": "4 native entrypoint relations",
     "compactOracle": "pass",
     "focusedRustTest": "1 passed, 0 failed"
+  },
+  "replayVerification": {
+    "originalMergeRevision": "80d665911d052117543d1bcaf9c81d0e1539e921",
+    "passes": 2,
+    "sourcePinsMatchedPerPass": 4,
+    "compactToolPinsMatchedPerPass": 2,
+    "exactCompactOracleMatchedPerPass": true,
+    "selectedPlanPinMatchedPerPass": true,
+    "tamperControl": "An all-zero inspect plan digest failed by naming DeepOpaqueBytesList.inspect.impact.json before the native test in both passes.",
+    "nativeControl": "deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group passed 1/1 in each pass, retaining page order, empty and binary values, and invalid parent paths.",
+    "observedDifference": "None. The original merge reproduced the retained oracle and selected plan digest."
   }
 }
