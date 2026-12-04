@@ -182,14 +182,19 @@ class CheckLeanUInt128SequenceTests(unittest.TestCase):
             ("FAIL_LAKE_MATCH", "UInt128BoundProbe.olean", "strict"),
             ("FAIL_NOCTIUM_MATCH", "/strict", "optimized"),
             ("FAIL_NOCTIUM_MATCH", "/optimized", ARTIFACT_FIXTURE),
-            ("FAIL_LAKE_MATCH", ARTIFACT_FIXTURE, "lake exe noctium check"),
+            ("FAIL_LAKE_MATCH", ARTIFACT_FIXTURE, None),
         ]
         for variable, failure, forbidden in cases:
             with self.subTest(failure=failure):
                 result, records = self.run_script(**{variable: failure})
                 self.assertNotEqual(result.returncode, 0)
                 self.assertTrue(records)
-                self.assertFalse(any(forbidden in " ".join(record["args"]) for record in records))
+                self.assertNotIn(
+                    ["exe", "noctium", "check"],
+                    [record["args"][:3] for record in records if record["kind"] == "lake"],
+                )
+                if forbidden is not None:
+                    self.assertFalse(any(forbidden in " ".join(record["args"]) for record in records))
                 artifact_dirs = [
                     record["artifact_dir"]
                     for record in records
