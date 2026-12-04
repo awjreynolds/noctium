@@ -25,6 +25,7 @@ def run(run_id=1, event="push", branch="main", status="completed", conclusion="s
         "status": status,
         "conclusion": conclusion,
         "head_branch": branch,
+        "run_attempt": 1,
         "created_at": "2026-12-03T12:00:00Z",
     }
 
@@ -52,6 +53,7 @@ def job(run_id=1, conclusion="success", status="completed", started=True, finish
         "name": JOB_NAME,
         "status": status,
         "conclusion": conclusion,
+        "run_attempt": 1,
         "started_at": "2026-12-03T12:00:02Z" if started else None,
         "completed_at": "2026-12-03T12:10:02Z" if finished else None,
         "steps": list(steps.values()),
@@ -63,6 +65,52 @@ def summarize(runs, jobs):
 
 
 class SummarizeCompilerCiTests(unittest.TestCase):
+    def test_rerun_start_delay_is_separate_from_first_attempt_queue_wait(self):
+        rerun = run(2) | {
+            "run_attempt": 2,
+            "created_at": "2026-12-02T18:15:28Z",
+            "run_started_at": "2026-12-02T20:51:05Z",
+        }
+        rerun_job = job(2) | {
+            "run_attempt": 2,
+            "started_at": "2026-12-02T20:51:12Z",
+            "completed_at": "2026-12-02T21:11:17Z",
+        }
+        report = summarize([run(), rerun], {1: job(), 2: rerun_job})
+        self.assertIn("Queue wait: median 2.0s, mean 2.0s (measured 1/1)", report)
+        self.assertIn("Rerun attempt-start delay: median 7.0s, mean 7.0s (measured 1/1)", report)
+        self.assertIn("attempt 2 start delay 7.0s, runner 1205.0s", report)
+        self.assertNotIn("9344.0s", report)
+
+    def test_rerun_delay_is_unknown_without_a_trustworthy_attempt_start(self):
+        for timestamp in (None, "invalid", "2026-12-03T11:59:59Z",
+                          "2026-12-03T12:00:00Z", "2026-12-03T12:00:03Z"):
+            with self.subTest(timestamp=timestamp):
+                rerun = run() | {"run_attempt": 2, "run_started_at": timestamp}
+                report = summarize([rerun], {1: job() | {"run_attempt": 2}})
+                self.assertIn("attempt 2 start delay unknown, runner 600.0s", report)
+                self.assertIn("Rerun attempt-start delay: missing (measured 0/1)", report)
+                self.assertIn("Queue wait: missing (measured 0/0)", report)
+
+    def test_missing_attempt_identity_keeps_runner_time_but_not_start_timing(self):
+        rerun = run() | {"run_attempt": 2, "run_started_at": "2026-12-03T12:00:01Z"}
+        unidentified_job = job()
+        del unidentified_job["run_attempt"]
+        report = summarize([rerun], {1: unidentified_job})
+        self.assertIn("attempt 2 start delay unknown, runner 600.0s", report)
+
+        unidentified_run = run()
+        del unidentified_run["run_attempt"]
+        report = summarize([unidentified_run], {1: unidentified_job})
+        self.assertIn("start timing unknown (run attempt unavailable), runner 600.0s", report)
+
+    def test_mismatched_saved_attempts_are_omitted_with_an_explicit_reason(self):
+        report = summarize([run() | {"run_attempt": 2}], {1: job()})
+        self.assertIn("Comparable completed runs: 0", report)
+        self.assertIn("runs with mismatched compiler job attempts: 1 "
+                      "(run 1: run attempt 2, job attempt 1)", report)
+        self.assertIn("Completed runner time: missing (measured 0/0)", report)
+
     def test_warm_cache_preserves_zero_and_skipped_steps(self):
         warm_steps = {
             "Import Lake compiler snapshot": step("Import Lake compiler snapshot", seconds=0),
@@ -95,6 +143,16 @@ class SummarizeCompilerCiTests(unittest.TestCase):
         self.assertIn("Comparable completed runs: 0", report)
         self.assertIn("Started cancellations: 1", report)
         self.assertIn("partial runner time: median 600.0s", report)
+
+    def test_started_rerun_cancellation_keeps_attempt_delay_separate(self):
+        cancelled_run = run(conclusion="cancelled") | {
+            "run_attempt": 2, "run_started_at": "2026-12-03T12:00:01Z",
+        }
+        cancelled_job = job(conclusion="cancelled") | {"run_attempt": 2}
+        report = summarize([cancelled_run], {1: cancelled_job})
+        self.assertIn("Comparable completed runs: 0", report)
+        self.assertIn("Started cancellations: 1", report)
+        self.assertIn("attempt 2 start delay 1.0s, partial runner 600.0s", report)
 
     def test_cancellation_with_an_empty_jobs_response_is_unstarted(self):
         report = render(analyze([run(conclusion="cancelled")], {1: []}))

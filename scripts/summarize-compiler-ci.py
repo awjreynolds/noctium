@@ -88,6 +88,23 @@ def seconds_between(start, end):
     return seconds if seconds >= 0 else None
 
 
+def attempt_number(value):
+    return value if type(value) is int and value > 0 else None
+
+
+def start_timings(run, job, run_attempt, job_attempt):
+    if run_attempt is None or run_attempt != job_attempt:
+        return None, None
+    if run_attempt == 1:
+        return seconds_between(run.get("created_at"), job.get("started_at")), None
+
+    attempt_started = run.get("run_started_at")
+    since_creation = seconds_between(run.get("created_at"), attempt_started)
+    if since_creation is None or since_creation == 0:
+        return None, None
+    return None, seconds_between(attempt_started, job.get("started_at"))
+
+
 def observation(step_matches):
     if len(step_matches) != 1:
         return {"state": "missing", "seconds": None, "status": None, "conclusion": None}
@@ -156,6 +173,7 @@ def analyze(run_payload, jobs_by_run):
         "incomplete": [],
         "missing_jobs": [],
         "ambiguous_jobs": [],
+        "mismatched_attempts": [],
         "other_workflows": 0,
         "unsupported": 0,
         "malformed_runs": 0,
@@ -208,16 +226,24 @@ def analyze(run_payload, jobs_by_run):
             continue
 
         job = compiler_jobs[0]
+        run_attempt = attempt_number(run.get("run_attempt"))
+        job_attempt = attempt_number(job.get("run_attempt"))
+        if run_attempt is not None and job_attempt is not None and run_attempt != job_attempt:
+            report["mismatched_attempts"].append((run_id, run_attempt, job_attempt))
+            continue
+        queue_seconds, attempt_start_seconds = start_timings(run, job, run_attempt, job_attempt)
         run_conclusion = run.get("conclusion")
         job_conclusion = job.get("conclusion")
         row = {
             "run_id": run_id,
+            "run_attempt": run_attempt,
             "group": group,
             "date": run.get("created_at", "")[:10]
             if isinstance(run.get("created_at"), str) else "missing",
             "event": run.get("event", "missing"),
             "conclusion": run_conclusion if isinstance(run_conclusion, str) else "missing",
-            "queue_seconds": seconds_between(run.get("created_at"), job.get("started_at")),
+            "queue_seconds": queue_seconds,
+            "attempt_start_seconds": attempt_start_seconds,
             "runner_seconds": seconds_between(job.get("started_at"), job.get("completed_at")),
             "steps": {},
         }
@@ -276,6 +302,23 @@ def row_time(value):
     return "missing" if value is None else f"{value:.1f}s"
 
 
+def start_metrics(rows):
+    queue = metric([row["queue_seconds"] for row in rows if row["run_attempt"] == 1])
+    rerun = metric([row["attempt_start_seconds"] for row in rows
+                    if row["run_attempt"] is not None and row["run_attempt"] > 1])
+    return queue, rerun
+
+
+def row_start_time(row):
+    attempt = row["run_attempt"]
+    if attempt == 1:
+        return f"queue {row_time(row['queue_seconds'])}"
+    if attempt is None:
+        return "start timing unknown (run attempt unavailable)"
+    delay = row["attempt_start_seconds"]
+    return f"attempt {attempt} start delay {'unknown' if delay is None else row_time(delay)}"
+
+
 def run_ids(rows):
     ids = sorted(row["run_id"] for row in rows)
     return ", ".join(str(run_id) for run_id in ids) if ids else "none"
@@ -328,7 +371,10 @@ def render(report, extra_capture_notes=()):
         f"Workflow/job: {WORKFLOW_NAME} / {COMPILER_JOB_NAME}",
         f"Comparable completed runs: {len(rows)}; run dates (UTC): "
         f"{', '.join(dates) if dates else 'missing'}",
-        "Metric definitions: queue wait = job started_at minus run created_at; runner time = job completed_at minus job started_at.",
+        "Metric definitions: queue wait uses job started_at minus run created_at for attempt 1. "
+        "Rerun attempt-start delay uses job started_at minus the matched run_started_at, "
+        "which must follow the original run creation. Both require matching run and job attempts. "
+        "Runner time uses job completed_at minus job started_at.",
     ]
     if extra_capture_notes or report["capture_notes"]:
         for note in [*report["capture_notes"], *extra_capture_notes]:
@@ -338,12 +384,14 @@ def render(report, extra_capture_notes=()):
 
     for group in GROUPS:
         sample = groups[group]
+        queue, rerun = start_metrics(sample)
         if group == "main":
             label = "main push"
         else:
             label = "pull request"
         lines.append(f"{label}: {len(sample)} completed runs")
-        lines.append(f"  Queue wait: {metric([row['queue_seconds'] for row in sample])}")
+        lines.append(f"  Queue wait: {queue}")
+        lines.append(f"  Rerun attempt-start delay: {rerun}")
         lines.append(f"  Completed runner time: {metric([row['runner_seconds'] for row in sample])}")
         if sample:
             lines.append("  Named cache and build steps:")
@@ -356,20 +404,21 @@ def render(report, extra_capture_notes=()):
             outcome = row["conclusion"]
             lines.append(
                 f"  {row['date']} {row['group']} run {row['run_id']} ({outcome}): "
-                f"queue {row_time(row['queue_seconds'])}, runner {row_time(row['runner_seconds'])}"
+                f"{row_start_time(row)}, runner {row_time(row['runner_seconds'])}"
             )
 
     started = report["started_cancellations"]
     if started:
+        queue, rerun = start_metrics(started)
         lines.append(
             f"Started cancellations: {len(started)}; partial runner time: "
-            f"{metric([row['runner_seconds'] for row in started])}; queue wait: "
-            f"{metric([row['queue_seconds'] for row in started])}"
+            f"{metric([row['runner_seconds'] for row in started])}; queue wait: {queue}; "
+            f"rerun attempt-start delay: {rerun}"
         )
         for row in sorted(started, key=lambda item: (item["date"], item["run_id"])):
             lines.append(
                 f"  {row['date']} {row['group']} run {row['run_id']}: "
-                f"queue {row_time(row['queue_seconds'])}, partial runner {row_time(row['runner_seconds'])}"
+                f"{row_start_time(row)}, partial runner {row_time(row['runner_seconds'])}"
             )
     else:
         lines.append("Started cancellations: 0")
@@ -391,6 +440,15 @@ def render(report, extra_capture_notes=()):
     lines.append(
         f"  runs with ambiguous compiler jobs: {len(report['ambiguous_jobs'])} "
         f"(run IDs: {', '.join(map(str, sorted(report['ambiguous_jobs']))) or 'none'})"
+    )
+    mismatches = report["mismatched_attempts"]
+    attempt_details = ", ".join(
+        f"run {run_id}: run attempt {run_attempt}, job attempt {job_attempt}"
+        for run_id, run_attempt, job_attempt in sorted(mismatches)
+    )
+    lines.append(
+        f"  runs with mismatched compiler job attempts: {len(mismatches)} "
+        f"({attempt_details or 'none'})"
     )
     lines.append(f"  unsupported workflow events or branches: {report['unsupported']}")
     lines.append(f"  other workflows: {report['other_workflows']}")
