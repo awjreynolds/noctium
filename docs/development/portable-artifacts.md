@@ -43,6 +43,47 @@ lake exe noctium compile examples/PrivateStateCounter.lean \
 
 Repeat `--emit` to select artifact roles. The target profile still selects the ledger and ZKIR versions. The compiler checks the full source and emits the selected products into a new or empty directory.
 
+### Recover from a source target mismatch offline
+
+From a clean checkout with the pinned Lean toolchain, build the compiler and create the small source used by the [source target regression](../../tests/source-target-requirement.sh). Run these commands from the repository root:
+
+```sh
+lake build noctium Noctium:shared
+mkdir -p build/experiments
+scratch=$(mktemp -d build/experiments/target-mismatch.XXXXXX)
+cat > "$scratch/TargetRequirement.lean" <<'LEAN'
+import Noctium.Frontend
+open scoped Noctium
+
+set_option noctium.requiredTarget "midnight-ledger-9-zkir-3.2.1"
+
+noctium_circuit targetRequirement where
+  output result : Native := 7
+end
+LEAN
+./.lake/build/bin/noctium compile "$scratch/TargetRequirement.lean" \
+  --emit standalone --output "$scratch/default"
+test ! -e "$scratch/default"
+```
+
+The default `midnight-ledger-9` profile selects ZKIR 3.2.0. Compilation fails with `Noctium source requires target 'midnight-ledger-9-zkir-3.2.1', selected 'midnight-ledger-9'` before creating `default`. Select the [ZKIR 3.2.1 profile](../../profiles/midnight-ledger-9-zkir-3.2.1-target.json) explicitly, then check the emitted file:
+
+```sh
+./.lake/build/bin/noctium compile "$scratch/TargetRequirement.lean" \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit standalone --output "$scratch/selected"
+test -s "$scratch/selected/targetRequirement.zkir"
+python3 - "$scratch/selected/noctium.json" <<'PY'
+import json, sys
+metadata = json.load(open(sys.argv[1]))
+assert metadata['targetProfile']['name'] == 'midnight-ledger-9-zkir-3.2.1'
+assert metadata['artifacts'] == [{'role': 'standalone', 'file': 'targetRequirement.zkir'}]
+PY
+shasum -a 256 "$scratch/selected/targetRequirement.zkir"
+```
+
+The selected output also contains `noctium.json`. Its `targetProfile` records the selected profile, and its `artifacts` inventory names `targetRequirement.zkir` as `standalone`. For a handoff, record the compiler revision, the selected profile file and the SHA-256 of the emitted file alongside `noctium.json`. The source requirement, selected profile and artifact inventory must agree. This example produces a standalone relation for an offline compiler check, not a deployable contract bundle. Remove the owned `"$scratch"` directory when finished.
+
 | Compiler role | Files |
 | --- | --- |
 | `ledger` | Entrypoint `.zkir` and `.impact.json` |
