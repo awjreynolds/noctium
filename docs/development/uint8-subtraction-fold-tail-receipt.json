@@ -25,29 +25,42 @@
   "results": {
     "compact": {
       "seed": "7",
-      "items3And4": { "typedResult": "0", "afterFoldArguments": ["0"] },
-      "items0And0": { "typedResult": "7", "afterFoldArguments": ["7"] },
-      "items3And5": { "rejectedAt": "second subtraction", "error": "failed assert: result of subtraction would be negative", "afterFoldRequests": 0 },
-      "items8And0": { "rejectedAt": "first subtraction", "error": "failed assert: result of subtraction would be negative", "afterFoldRequests": 0 }
+      "items3And4": {
+        "typedResult": "0",
+        "afterFoldArguments": [
+          "0"
+        ]
+      },
+      "items0And0": {
+        "typedResult": "7",
+        "afterFoldArguments": [
+          "7"
+        ]
+      },
+      "items3And5": {
+        "rejectedAt": "second subtraction",
+        "error": "failed assert: result of subtraction would be negative",
+        "afterFoldRequests": 0
+      },
+      "items8And0": {
+        "rejectedAt": "first subtraction",
+        "error": "failed assert: result of subtraction would be negative",
+        "afterFoldRequests": 0
+      }
     },
     "native": "One selected Ledger 9.1.0.1 / ZKIR 3.2.1 relation. Both successes complete with UIntRange<256> results 0 and 7 after one afterFold request with exactly one typed expected argument and the matching private value. Both underflows fail after foldItems. The failed status contains neither a request nor a result, and both private request and completion are inaccessible. Altering either successful return to another UIntRange<256> value fails the original relation.",
     "focusedRustTest": "1 passed, 0 failed"
   },
-  "replayBash": [
-    "set -euo pipefail",
-    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 binary path}\"",
-    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
-    "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
-    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
-    "mkdir -p build/experiments",
-    "scratch=$(mktemp -d \"$PWD/build/experiments/2019-uint8-subtraction-fold-tail.XXXXXX\")",
-    "trap 'rm -rf -- \"$scratch\"' EXIT",
-    "lake build Noctium.Frontend Noctium.Compiler Noctium.Cli",
-    "lake env lean tests/Uint8SubtractionFoldTail.lean",
-    "node tests/compact/uint8-subtraction-fold-tail.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
-    "lake env lean --run NoctiumMain.lean compile tests/Uint8SubtractionFoldTail.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
-    "NOCTIUM_UINT8_SUBTRACTION_FOLD_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test uint8_subtraction_fold_tail -- --ignored --exact uint8_fold_stops_before_tail_on_either_underflow",
-    "shasum -a 256 tests/Uint8SubtractionFoldTail.lean tests/compact/Uint8SubtractionFoldTail.compact tests/compact/uint8-subtraction-fold-tail.mjs runtime/tests/uint8_subtraction_fold_tail.rs \"$scratch/native\"/*"
-  ],
-  "scope": "Synthetic in-memory Compact and selected-profile native control only. No production source, persistent state, funding, or matrix row changed."
+  "scope": "Synthetic in-memory Compact and selected-profile native control only. No production source, persistent state, funding, or matrix row changed.",
+  "replaySetup": "Run from this checkout. COMPACTC_0361 and COMPACT_RUNTIME_0210 may name absolute pinned Compact 0.36.1 and Runtime 0.21.0 paths. The script otherwise uses retained tools, pinned Rust 1.100.0, and shared caches.",
+  "replayRun": "bash tests/compact/replay-uint8-subtraction-fold-tail.sh",
+  "replayVerification": {
+    "compilerBaseRevision": "da8ca5606fed6fe63d6ed7efd8dfe7309e680566",
+    "passes": 2,
+    "sourcePinsMatchedPerPass": 4,
+    "artifactPinsMatchedPerPass": 5,
+    "tamperControl": "An all-zero run ZKIR digest failed by naming Uint8SubtractionFoldTail.run.zkir before the native test in both passes.",
+    "nativeControl": "uint8_fold_stops_before_tail_on_either_underflow passed 1/1 in each pass, retaining both underflow paths, callback order, absent tail, and accepted controls.",
+    "observedDifference": "None. Fresh native artifact digests matched all retained values."
+  }
 }
