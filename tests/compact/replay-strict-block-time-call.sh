@@ -95,8 +95,10 @@ case "$lean_version" in
     exit 1
     ;;
 esac
-if ! "$cargo_cmd" --version | grep -Fq 'cargo 1.100.0' ||
-  ! "$RUSTC" --version | grep -Fq 'rustc 1.100.0'; then
+if ! cargo_version=$("$cargo_cmd" --version) ||
+  [[ ! "$cargo_version" =~ ^cargo[[:blank:]]+1\.100\.0([[:blank:]]|$) ]] ||
+  ! rustc_version=$("$RUSTC" --version) ||
+  [[ ! "$rustc_version" =~ ^rustc[[:blank:]]+1\.100\.0([[:blank:]]|$) ]]; then
   printf '%s\n' 'The selected Rust toolchain is not 1.100.0.' >&2
   exit 1
 fi

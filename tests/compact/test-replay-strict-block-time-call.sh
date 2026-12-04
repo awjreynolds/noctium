@@ -28,7 +28,7 @@ SH
 cat > "$scratch/path/cargo" <<'SH'
 #!/usr/bin/env bash
 printf 'cargo:%s\n' "$0" >> "$STUB_LOG"
-printf 'cargo %s\n' "${STUB_CARGO_VERSION:-1.100.0}"
+printf 'cargo %s (test)\n' "${STUB_CARGO_VERSION:-1.100.0}"
 SH
 cat > "$scratch/path/rustc" <<'SH'
 #!/usr/bin/env bash
@@ -71,11 +71,14 @@ test ! -s "$log"
 
 mv "$scratch/cargo-hidden" "$scratch/path/cargo"
 mv "$scratch/rustc-hidden" "$scratch/path/rustc"
-run_replay STUB_CARGO_VERSION=1.99.0
-test "$status" -eq 1
-grep -F 'The selected Rust toolchain is not 1.100.0.' "$scratch/output" > /dev/null
-if grep -F 'lake:build' "$log" > /dev/null; then
-  exit 1
-fi
+for wrong_version in STUB_CARGO_VERSION=1.99.0 \
+  STUB_CARGO_VERSION=1.100.0-nightly STUB_RUSTC_VERSION=1.100.0-nightly; do
+  run_replay "$wrong_version"
+  test "$status" -eq 1
+  grep -F 'The selected Rust toolchain is not 1.100.0.' "$scratch/output" > /dev/null
+  if grep -F 'lake:build' "$log" > /dev/null; then
+    exit 1
+  fi
+done
 
 printf '%s\n' 'Pinned PATH, explicit override, missing tools, and wrong version passed.'
