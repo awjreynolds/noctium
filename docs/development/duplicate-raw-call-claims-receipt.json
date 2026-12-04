@@ -49,24 +49,19 @@
       "altered bound selector fails original relation"
     ]
   },
+  "replaySetup": "Run from the checkout root with pinned Compact 0.36.1, Runtime 0.21.0, Lean 4.35.0 and Rust 1.100.0. COMPACTC_0361 and COMPACT_RUNTIME_0210 optionally override shared checkout paths. Build outputs stay local to this checkout; Lake and Cargo reuse shared caches.",
   "replayBash": [
-    "set -euo pipefail",
-    ": \"${COMPACTC_0361:?set absolute pinned Compact 0.36.1 path}\"",
-    ": \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime 0.21.0 package path}\"",
-    "shared_root=$(cd \"$(dirname \"$(git rev-parse --git-common-dir)\")\" && pwd)",
-    "lake_linked=0",
-    "if [ \"$shared_root\" != \"$PWD\" ] && [ -d \"$shared_root/.lake\" ] && [ ! -e .lake ] && [ ! -L .lake ]; then ln -s \"$shared_root/.lake\" .lake; lake_linked=1; fi",
-    "mkdir -p build/experiments",
-    "scratch=$(mktemp -d \"$PWD/build/experiments/2003-duplicate-raw-claims.XXXXXX\")",
-    "trap 'rm -rf -- \"$scratch\"; if [ \"$lake_linked\" = 1 ]; then rm .lake; fi' EXIT",
-    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
-    "lake env lean tests/NativeCallClaims.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/NativeCallClaims.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
-    "node tests/compact/duplicate-raw-call-claims.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/oracle.json\"",
-    "jq -e --slurpfile expected docs/development/duplicate-raw-call-claims-receipt.json '. == $expected[0].oracle' \"$scratch/oracle.json\"",
-    "export NOCTIUM_DUPLICATE_RAW_CLAIMS_DIR=\"$scratch/native\"",
-    "env PATH=\"$shared_root/build/toolchains/cargo/bin:$PATH\" CARGO_HOME=\"$shared_root/build/toolchains/cargo\" RUSTUP_HOME=\"$shared_root/build/toolchains/rustup\" CARGO_TARGET_DIR=\"$shared_root/runtime/target\" cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test duplicate_raw_call_claims -- --ignored",
-    "shasum -a 256 tests/NativeCallClaims.lean tests/compact/DuplicateRawCallClaims.compact tests/compact/duplicate-raw-call-claims.mjs runtime/tests/duplicate_raw_call_claims.rs \"$scratch/native/NativeCallClaims.duplicate.impact.json\" \"$scratch/native/NativeCallClaims.duplicate.zkir\" \"$scratch/native/noctium.json\""
+    "bash tests/compact/replay-duplicate-raw-call-claims.sh"
   ],
+  "replayVerification": {
+    "compilerBaseRevision": "ddee357aead64ce5d96f931c496c6756aae54934",
+    "passes": 2,
+    "sourcePinsMatchedPerPass": 4,
+    "fullOracleMatchedPerPass": true,
+    "selectedArtifactPinsMatchedPerPass": 3,
+    "tamperControl": "An all-zero nativeRelation digest failed by naming NativeCallClaims.duplicate.zkir before the native test in both passes.",
+    "nativeControl": "identical_raw_claim_payloads_keep_distinct_sequences passed 1/1 in each pass.",
+    "observedDifference": "None. The full Compact oracle and three native artifact digests matched the retained values."
+  },
   "scope": "Raw in-memory effects only. No checked call assembly, child execution, dispatch, signing, funds, or network run."
 }
