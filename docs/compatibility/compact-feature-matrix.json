@@ -8295,7 +8295,7 @@
       "layer": "standard-library",
       "surface": "Curve25519Point",
       "noctiumStatus": "subset",
-      "notes": "Native Edwards subgroup points support checked coordinates, canonical compressed bytes, group operations, typed ledger storage and typed witness callbacks. A fresh selected-profile relation returns the non-generator 2G coordinates and exact compressed bytes matching the pinned Compact 0.36.1 oracle. The native ABI rejects a noncanonical compressed point and altered public output. Compact supplies affine host coordinates, so raw compressed-byte admission is a distinct host boundary.",
+      "notes": "Native Edwards subgroup points support checked coordinates, canonical compressed bytes, group operations, typed ledger storage and typed witness callbacks. A fresh selected-profile relation returns the non-generator 2G coordinates and exact compressed bytes matching the pinned Compact 0.36.1 oracle. The native ABI rejects a noncanonical compressed point and altered public output. Compact supplies affine host coordinates, so raw compressed-byte admission is a distinct host boundary. Direct typed identity at the existing generic module wrapper admits generator (15112221349535400772501151409588531511454012693041857206046113283949847762202, 46316835694926478169428394003475163141307993866256225615783033603165251855960) on both hosts. Compact rejects affine order-two (0, p-1) at typed argument admission. Native rejects its canonical compressed ec followed by 30 ff bytes and 7f in the host codec and prepare typed ABI. Fresh Impact and ZKIR accept the native generator control and reject a changed communication binding. The wrapper does not expose a contract return, so native value equality is checked at its typed circuit output. Retest all three direct typed entries if subgroup admission, field canonical admission or artifact binding changes; retain both outcomes on divergence.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -8318,7 +8318,10 @@
         "tests/Curve25519NonGenerator.lean",
         "tests/compact/Curve25519NonGenerator.compact",
         "tests/compact/curve25519-non-generator.mjs",
-        "runtime/tests/curve25519_non_generator.rs"
+        "runtime/tests/curve25519_non_generator.rs",
+        "tests/compact/curve25519-typed-admission.mjs",
+        "runtime/tests/curve25519_typed_admission.rs",
+        "runtime/tests/fixtures/curve25519-typed-admission/receipt.json"
       ],
       "equivalence": "unverified"
     },
@@ -8327,7 +8330,7 @@
       "layer": "standard-library",
       "surface": "Curve25519Base",
       "noctiumStatus": "subset",
-      "notes": "Native Curve25519 Base supports typed inputs and results, field operations, bytes and scalar ledger storage. The two typed Base outputs for non-generator 2G match the pinned Compact x and y values and all four canonical host atoms in the fresh native check.",
+      "notes": "Native Curve25519 Base supports typed inputs and results, field operations, bytes and scalar ledger storage. The two typed Base outputs for non-generator 2G match the pinned Compact x and y values and all four canonical host atoms in the fresh native check. Direct typed identity returns 5 on Compact and evaluates the same typed circuit output on native. Compact rejects p=57896044618658097711785492504343953926634992332820282019728792003956564819949 at typed argument admission. Native rejects p at the host codec and prepare typed ABI. Fresh Impact and ZKIR accept 5 and reject a changed communication binding. Retest on canonical admission or artifact binding changes and retain both outcomes if hosts diverge.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -8348,7 +8351,10 @@
         "tests/Curve25519NonGenerator.lean",
         "tests/compact/Curve25519NonGenerator.compact",
         "tests/compact/curve25519-non-generator.mjs",
-        "runtime/tests/curve25519_non_generator.rs"
+        "runtime/tests/curve25519_non_generator.rs",
+        "tests/compact/curve25519-typed-admission.mjs",
+        "runtime/tests/curve25519_typed_admission.rs",
+        "runtime/tests/fixtures/curve25519-typed-admission/receipt.json"
       ],
       "equivalence": "unverified"
     },
@@ -8357,7 +8363,7 @@
       "layer": "standard-library",
       "surface": "Curve25519Scalar",
       "noctiumStatus": "subset",
-      "notes": "Native Curve25519 Scalar supports its own field encoding, arithmetic, point multiplication, typed ledger storage and typed witness callbacks. The canonical 2^200+1 scalar round-trips through a typed return with the same two host atoms as pinned Compact. The native ABI rejects a 31-byte scalar input. A paired full Bytes64 conversion reduces zero, all-ff and one byte above the first 32 bytes modulo the scalar order. Compact and Noctium agree on each canonical 32-byte little-endian result. The all-ff result is 000f9c44e31106a447938568a71b0ed065bef517d273ecce3d9a307c1b419903. Both typed input boundaries reject 63 bytes, and the native relation rejects a changed result commitment. A selected binary arithmetic case binds (q-1)+1=0, 0-1=q-1 and (q-1)^2=1 at q=2^252+27742317777372353535851937790883648493. Mixed Base/Scalar addition rejects at source, and a changed bound result rejects against the original native relation.",
+      "notes": "Native Curve25519 Scalar supports its own field encoding, arithmetic, point multiplication, typed ledger storage and typed witness callbacks. The canonical 2^200+1 scalar round-trips through a typed return with the same two host atoms as pinned Compact. The native ABI rejects a 31-byte scalar input. A paired full Bytes64 conversion reduces zero, all-ff and one byte above the first 32 bytes modulo the scalar order. Compact and Noctium agree on each canonical 32-byte little-endian result. The all-ff result is 000f9c44e31106a447938568a71b0ed065bef517d273ecce3d9a307c1b419903. Both typed input boundaries reject 63 bytes, and the native relation rejects a changed result commitment. A selected binary arithmetic case binds (q-1)+1=0, 0-1=q-1 and (q-1)^2=1 at q=2^252+27742317777372353535851937790883648493. Mixed Base/Scalar addition rejects at source, and a changed bound result rejects against the original native relation. Direct typed identity returns 6 on Compact and evaluates the same typed circuit output on native. Compact rejects q=7237005577332262213973186563042994240857116359379907606001950938285454250989 at typed argument admission. Native rejects q at the host codec and prepare typed ABI. Fresh Impact and ZKIR accept 6 and reject a changed communication binding. Retest on canonical admission or artifact binding changes and retain both outcomes if hosts diverge.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -8391,7 +8397,10 @@
         "tests/compact/Curve25519ScalarArithmeticMixed.compact",
         "tests/compact/curve25519-scalar-arithmetic.mjs",
         "runtime/tests/curve25519_scalar_arithmetic.rs",
-        "docs/development/curve25519-scalar-arithmetic.md"
+        "docs/development/curve25519-scalar-arithmetic.md",
+        "tests/compact/curve25519-typed-admission.mjs",
+        "runtime/tests/curve25519_typed_admission.rs",
+        "runtime/tests/fixtures/curve25519-typed-admission/receipt.json"
       ],
       "equivalence": "unverified"
     },
