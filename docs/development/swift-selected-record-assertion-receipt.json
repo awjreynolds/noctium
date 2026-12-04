@@ -1,6 +1,10 @@
 {
   "schemaVersion": 1,
   "issue": 1986,
+  "verifiedReplay": {
+    "launcher": "tests/compact/replay-swift-selected-record-assertion.sh",
+    "observedPackagedStaticLibrarySha256": "59a268616e3de1754a26dc25b3fcd6c72ff0a4eea977ddf1109ea72b775de83c"
+  },
   "baseRevision": "124c5f3a0cde7b78ccd00927985ba01124bb1b30",
   "scope": "One host-only SelectedRecordAssertion witness plan through public WitnessSession on packaged macOS ARM64 Swift. No proof, funded run, device execution or transaction emission.",
   "toolchains": {
