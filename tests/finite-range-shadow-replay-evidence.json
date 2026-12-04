@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "issue": 2155,
+  "capability": "C-LANG-SCOPE",
+  "scope": "selected finite-range lexical shadow relation with typed witness replies",
+  "baseRevision": "b94592f71b3997baf7566d9663ce068cb683ef6a",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "6c756ee3b5e51ac414d3c0482817a45dcfa0537d63ba785f6e0957a444ec3c33",
+    "lean": "4.35.0",
+    "rust": "1.100.0 (0ef1bc386 2026-11-09)",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceInputs": {
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "cargoLock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244"
+  },
+  "sourceSha256": {
+    "tests/FiniteRangeShadowReplay.lean": "bd89f394d8d5598087388df8133808e5e54d3cff6f0ccd9a893e48d17e77120f",
+    "tests/compact/FiniteRangeShadowReplay.compact": "ff795fb9f241d34e5f838f069de872a188f483883d1c261866b9f5390c753198",
+    "tests/compact/finite-range-shadow-replay.mjs": "db93533301381027143a15b2b373506ffefdb110a38dcae9586d21ff78359aa1",
+    "runtime/tests/finite_range_shadow_replay.rs": "7fd41866ed5e0190fde2184716ffcb12d9c870e285c2e33e9f027b0fe519ea19",
+    "tests/ReadableFiniteRange.lean": "c524d1cefc61bdd69a6f20981f433f4dd14c60a00fe5d1052215ec040e5a371f",
+    "tests/compact/ReadableIteration.compact": "83d2bb0933f3ef4e9e740c47c04c9470b715372a8a7bf43751121c0b67645d03",
+    "tests/compact/readable-iteration.mjs": "3ec8da7562fd6a81daf2d817265f996d25109b90fd2c7a838c7b487ac2aa51fe"
+  },
+  "oracleSha256": {
+    "finiteRangeShadow": "bd90596bb6cd6b9531a26d8a5d1d20164bd8f776ac7684a7401c9ecd0d1b67fe",
+    "retainedComparator": "b74d5a6e4582fcbbc7a142e85b29679c7b53e4a55710d2e0051ba6b2df53166f"
+  },
+  "artifactSha256": {
+    "FiniteRangeShadowReplayFixture.FiniteRangeShadowReplay.run.impact.json": "d441bcf3609d0683648537007713647f84b7b0217522440885b98e6977175e72",
+    "FiniteRangeShadowReplayFixture.FiniteRangeShadowReplay.run.zkir": "faea023b8b76f59f666f58a93437f9f9805f5763d5bdd6fbad6ad15e631bae87",
+    "FiniteRangeShadowReplayFixture.FiniteRangeShadowReplay.run.witness.json": "a60afb834d53f41ac8045b049e9fb511d5054bacc7179e58e5c19c14be26f519",
+    "FiniteRangeShadowReplayFixture.FiniteRangeShadowReplay.run.witness.control.json": "3d04aa141d9b97fd5d25ba8341580a994e0a77427e1ab594d737e910e2f890dc",
+    "noctium.json": "f0497b133c9e572af49984231fbb3ca60db84ab40d0758b9e66ba4651020e06e"
+  },
+  "observations": {
+    "accepted": {
+      "calls": [
+        [
+          "1",
+          "11"
+        ],
+        [
+          "2",
+          "11"
+        ],
+        [
+          "7",
+          "11"
+        ]
+      ],
+      "replies": [
+        "12",
+        "13",
+        "18"
+      ],
+      "result": "7"
+    },
+    "rejected": {
+      "calls": [
+        [
+          "1",
+          "11"
+        ],
+        [
+          "2",
+          "11"
+        ]
+      ],
+      "replies": [
+        "12",
+        "14"
+      ],
+      "diagnostic": "CompactError: failed assert: shadow value"
+    },
+    "nativeReturn": {
+      "name": "restoredOuter",
+      "type": "Native",
+      "value": "7"
+    },
+    "nativeFailureCode": "execution_rejected",
+    "nativePrivateCompletionAfterFailure": "rejected",
+    "alteredBoundSecondWitness": "13 to 14 rejects with original public result 7"
+  },
+  "checks": {
+    "retainedComparator": "pinned source and oracle replay passed",
+    "leanSource": "new source and existing duplicate-name control passed",
+    "leanEmission": "one selected native entrypoint relation and witness Control artifacts",
+    "nativeExactRust": "1 passed; 0 failed",
+    "capabilityRegister": "221 cases validated"
+  },
+  "replaySetup": "Run from a clean checkout root with Bash, jq, shasum, Lean 4.35.0 and Rust 1.100.0. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute caller-supplied pinned paths. Put Rustup cargo and rustc shims on PATH. Replay uses and removes owned scratch under build/experiments.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' tests/finite-range-shadow-replay-evidence.json",
+  "replayCommands": [
+    "set -euo pipefail",
+    "receipt=tests/finite-range-shadow-replay-evidence.json",
+    ": \"${COMPACTC_0361:?set absolute pinned Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime 0.21.0 package path}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "pin() { local expected; expected=$(jq -er --arg section \"$1\" --arg key \"$2\" '.[$section][$key]' \"$receipt\"); printf '%s  %s\\n' \"$expected\" \"$3\" | shasum -a 256 -c; }",
+    "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "pin toolchain compactCompilerSha256 \"$COMPACTC_0361\"",
+    "pin toolchain compactRuntimePackageSha256 \"$COMPACT_RUNTIME_0210/package.json\"",
+    "pin sourceInputs targetProfile profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+    "pin sourceInputs cargoLock runtime/Cargo.lock",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er .toolchain.compactCompiler \"$receipt\")\"",
+    "jq -e --arg version \"$(jq -er .toolchain.compactRuntime \"$receipt\")\" '.name == \"@midnight-ntwrk/compact-runtime\" and .version == $version' \"$COMPACT_RUNTIME_0210/package.json\" >/dev/null",
+    "lake env lean --version | grep -F \"Lean (version $(jq -er .toolchain.lean \"$receipt\"),\" >/dev/null",
+    "test \"$(rustc +1.100.0 --version)\" = \"rustc $(jq -er .toolchain.rust \"$receipt\")\"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2155-finite-range-shadow.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/readable-iteration.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/readable-iteration.jsonl\"",
+    "pin oracleSha256 retainedComparator \"$scratch/readable-iteration.jsonl\"",
+    "node tests/compact/finite-range-shadow-replay.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "pin oracleSha256 finiteRangeShadow \"$scratch/compact.json\"",
+    "jq -e --argjson accepted \"$(jq -c .observations.accepted \"$receipt\")\" --argjson rejected \"$(jq -c .observations.rejected \"$receipt\")\" '.accepted == $accepted and .rejected == $rejected' \"$scratch/compact.json\" >/dev/null",
+    "lake env lean tests/ReadableFiniteRange.lean",
+    "lake env lean tests/FiniteRangeShadowReplay.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/FiniteRangeShadowReplay.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "test \"$(find \"$scratch/native\" -maxdepth 1 -name \"*.zkir\" | wc -l | tr -d \" \")\" = 1",
+    "jq -e '.target == \"midnight-ledger-9-zkir-3.2.1\" and (.circuit.inputs | length == 3) and .returns == [{\"name\":\"restoredOuter\",\"type\":\"Native\",\"visibility\":\"public\",\"expression\":{\"tag\":\"reference\",\"name\":\"result\"}}]' \"$scratch/native/FiniteRangeShadowReplayFixture.FiniteRangeShadowReplay.run.impact.json\" >/dev/null",
+    "jq -e '.inputs == [] and (.witnesses | length == 1) and (.binding | fromjson | (.calls | length == 3) and .target.entrypoint == \"run\")' \"$scratch/native/FiniteRangeShadowReplayFixture.FiniteRangeShadowReplay.run.witness.control.json\" >/dev/null",
+    "jq -er --arg directory \"$scratch/native\" '.artifactSha256 | to_entries[] | \"\\(.value)  \\($directory)/\\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "NOCTIUM_FINITE_RANGE_SHADOW_DIR=\"$scratch/native\" NOCTIUM_FINITE_RANGE_SHADOW_COMPACT=\"$scratch/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test finite_range_shadow_replay -- --exact --ignored finite_range_restores_outer_binding_after_typed_callbacks",
+    "rustfmt +1.100.0 --check runtime/tests/finite_range_shadow_replay.rs",
+    "python3 -B scripts/check-compact-capability-register.py",
+    "python3 -B scripts/check-branding.py",
+    "git diff --check"
+  ]
+}
