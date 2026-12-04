@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "issue": 2163,
+  "scope": "Grouped ShieldedCoinInfo mint return at the selected native Ledger 9.1.0.1 / ZKIR 3.2.1 boundary",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0 (eb6cafb7290e8bd5f2937522d8d804f58f02bafc)",
+    "rust": "1.100.0 (0ef1bc386 2026-11-09)",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "toolSha256": {
+    "compactCompiler": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntimeManifest": "6c756ee3b5e51ac414d3c0482817a45dcfa0537d63ba785f6e0957a444ec3c33",
+    "compactRuntimeLibrary": "f59514c653cc7f267b44e898a11aa0f81f7fbc7418011cb3513ae4b7119ca10f"
+  },
+  "sourceSha256": {
+    "tests/ShieldedMintStructuredReturn.lean": "29764f1463890ca089a9a0b84986e6bfa41f657ae7c6040d8cea2505a31ba079",
+    "runtime/tests/shielded_mint_structured_return.rs": "73167641fe9c988ea512e9677e7e399edff97cf6b25abb05aeac964b5b8ee421",
+    "tests/compact/ShieldedMintRecipient.compact": "3221ec4c3a45d3314b54af7ff2c761044a33e7a78977aac00e4a397aea4670c9",
+    "tests/compact/shielded-mint-recipient.mjs": "28fb99cdbdcdada9538aab338c9ac4c1a6531feb029893ad73d29f90c2379a30",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "outputSha256": {
+    "compact": "374a72763551ebc472909a3c1a7d0d099805864a4aa9f7118dca07a23b0355f3"
+  },
+  "artifactSha256": {
+    "ShieldedMintStructuredReturn.mint.impact.json": "ad4dc60cff7b17404116eb8ff2c6bb1613d7229f60a1ea1df24189e2dbc3ccca",
+    "ShieldedMintStructuredReturn.mint.zkir": "1a66d3e1c389f747b1b9a0cb30b607938f4be53f7cc71c4a56dd623cb3fa66f8",
+    "ShieldedMintStructuredReturn.mint.witness.control.json": "c16f222cda6e54ccc41c3d05a8a77c018a5451b1bcf285fc1d9b36040c6abe56",
+    "ShieldedMintStructuredReturn.mint.witness.json": "0c15bd34c2f099e2b6c7da0f836f55e686c8cf571768b2d7b83d41ad65c8cbae",
+    "noctium.json": "4d30786d2fd7f611b6fc4802a74d1636f1ea144b1ff1f5a17d277d4295ef05ed"
+  },
+  "selectedReturnViewSha256": "b66906a7e973cd9e48d9d0ca175f4aa2e57bce895a72dd2220251ceecfef2f08",
+  "selectedReturnView": {
+    "name": "coin",
+    "id": "Noctium.Midnight.ShieldedCoinInfo",
+    "fields": [
+      {
+        "name": "nonce",
+        "type": "Bytes32"
+      },
+      {
+        "name": "color",
+        "type": "Bytes32"
+      },
+      {
+        "name": "value",
+        "type": "UInt128"
+      }
+    ],
+    "physicalFields": 65,
+    "logicalFields": 3
+  },
+  "observed": {
+    "amounts": [
+      "0",
+      "5",
+      "18446744073709551615"
+    ],
+    "recipients": [
+      "self contract 09",
+      "other contract 05",
+      "wallet 09"
+    ],
+    "domain": "03 repeated 32 bytes",
+    "nonce": "02 repeated 32 bytes",
+    "color": "d738bf22926853c0b8fd6ba18ba4225c55bec03cc154212d85b83e4df2b18cde",
+    "mintMap": "one selected domain and exact amount, including zero",
+    "claimedNullifiers": 0,
+    "spendCommitments": 1,
+    "automaticReceive": "self contract only",
+    "wrongAddress": "different executing address prepares a candidate; unchanged k14 relation rejects it",
+    "substitutedNonce": "changed grouped nonce byte prepares a candidate; unchanged k14 relation rejects it"
+  },
+  "checks": {
+    "compactComparator": "passed, nine cases",
+    "selectedEmission": "1 native entrypoint relation and witness artifacts",
+    "focusedRust": "1 passed, 0 failed",
+    "capabilityRegister": "221 cases and 7 validator tests passed"
+  },
+  "replayRun": "set -o pipefail; jq -ers 'if (length == 1 and (.[0] | type) == \"object\" and (.[0].replay | type) == \"array\" and (.[0].replay | length) > 0 and (.[0].replay | all(.[]; type == \"string\" and length > 0))) then .[0].replay[] else error(\"invalid replay\") end' tests/shielded-mint-structured-return-evidence.json | bash",
+  "replay": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute pinned Compact 0.36.1 compiler path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    ": \"${CARGO_TARGET_DIR:?set shared Cargo target directory}\"",
+    "receipt=tests/shielded-mint-structured-return-evidence.json",
+    "check_pin() { local digest; digest=$(jq -er --arg group \"$1\" --arg key \"$2\" '.[$group][$key]' \"$receipt\"); printf \"%s  %s\\n\" \"$digest\" \"$3\" | shasum -a 256 -c; }",
+    "\"$COMPACTC_0361\" --version | grep -F \"0.36.1 (7fa3a117c \"",
+    "jq -e '.version == \"0.21.0\"' \"$COMPACT_RUNTIME_0210/package.json\" > /dev/null",
+    "lake env lean --version | grep -F \"commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc\"",
+    "rustc --version | grep -F \"rustc 1.100.0 \"",
+    "check_pin toolSha256 compactCompiler \"$COMPACTC_0361\"",
+    "check_pin toolSha256 compactRuntimeManifest \"$COMPACT_RUNTIME_0210/package.json\"",
+    "check_pin toolSha256 compactRuntimeLibrary \"$COMPACT_RUNTIME_0210/dist/index.js\"",
+    "check_pin sourceSha256 tests/ShieldedMintStructuredReturn.lean tests/ShieldedMintStructuredReturn.lean",
+    "check_pin sourceSha256 runtime/tests/shielded_mint_structured_return.rs runtime/tests/shielded_mint_structured_return.rs",
+    "check_pin sourceSha256 tests/compact/ShieldedMintRecipient.compact tests/compact/ShieldedMintRecipient.compact",
+    "check_pin sourceSha256 tests/compact/shielded-mint-recipient.mjs tests/compact/shielded-mint-recipient.mjs",
+    "check_pin sourceSha256 profiles/midnight-ledger-9-zkir-3.2.1-target.json profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2163-shielded-mint-structured-return.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/shielded-mint-recipient.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "check_pin outputSha256 compact \"$scratch/compact.json\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Midnight.ShieldedCoinInfo",
+    "lake env lean tests/ShieldedMintStructuredReturn.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/ShieldedMintStructuredReturn.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "check_pin artifactSha256 ShieldedMintStructuredReturn.mint.impact.json \"$scratch/native/ShieldedMintStructuredReturn.mint.impact.json\"",
+    "check_pin artifactSha256 ShieldedMintStructuredReturn.mint.zkir \"$scratch/native/ShieldedMintStructuredReturn.mint.zkir\"",
+    "check_pin artifactSha256 ShieldedMintStructuredReturn.mint.witness.control.json \"$scratch/native/ShieldedMintStructuredReturn.mint.witness.control.json\"",
+    "check_pin artifactSha256 ShieldedMintStructuredReturn.mint.witness.json \"$scratch/native/ShieldedMintStructuredReturn.mint.witness.json\"",
+    "check_pin artifactSha256 noctium.json \"$scratch/native/noctium.json\"",
+    "view_digest=$(jq -c '.returnViews[0]' \"$scratch/native/ShieldedMintStructuredReturn.mint.impact.json\" | shasum -a 256 | cut -d \" \" -f1)",
+    "expected_view=$(jq -er '.selectedReturnViewSha256' \"$receipt\")",
+    "test \"$view_digest\" = \"$expected_view\"",
+    "NOCTIUM_SHIELDED_MINT_STRUCTURED_DIR=\"$scratch/native\" NOCTIUM_SHIELDED_MINT_STRUCTURED_COMPACT=\"$scratch/compact.json\" cargo test --offline --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test shielded_mint_structured_return mint_grouped_coin_binds_executing_address -- --ignored --exact",
+    "python3 -B scripts/check-compact-capability-register.py",
+    "python3 -B tests/test_compact_capability_register.py"
+  ],
+  "testedBaseRevision": "69b90276348fd0c4f22ab0eddf3e4b89c55a44af",
+  "integrationBaseRevision": "a76ac27d09941f383b1e5e77b5341017930d5c6c"
+}
