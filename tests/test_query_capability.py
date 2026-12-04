@@ -47,6 +47,62 @@ class CapabilityQueryTests(unittest.TestCase):
         self.assertEqual(brief["conformanceCaseCount"], len(row["conformanceCases"]))
         self.assertEqual(self.result("compact", case_id, "--full", brief=False)["row"], row)
 
+    def test_compact_case_lookup_returns_exact_stored_case_and_parent(self):
+        matrix = json.loads((ROOT / COMPACT).read_text())
+        row = next(row for row in matrix["features"] if row["id"] == "C-LANG-UINT")
+        case = next(case for case in row["conformanceCases"]
+                    if case["id"] == "UINT-MAX-MUL-ZERO-ONLY")
+        result = self.result("compact", row["id"], "--case", case["id"], brief=False)
+        self.assertEqual(result["sourcePath"], str(COMPACT))
+        self.assertEqual(result["case"], case)
+        self.assertEqual(result["row"], self.result("compact", row["id"])["row"])
+        self.assertEqual(result["row"]["requiredEvidence"], row["requiredEvidence"])
+        self.assertEqual(result["registerPins"], {
+            key: matrix["baseline"][key]
+            for key in ("featureToolchain", "sourceCommit", "compactRuntimeReferenceOnly",
+                        "bundledZkir", "bundledZkirCommit")
+        })
+        self.assertEqual(
+            self.result("compact", row["id"], "--case", case["id"], "--full", brief=False)["row"],
+            row,
+        )
+
+    def test_compact_case_lookup_rejects_partial_and_wrong_parent(self):
+        for parent, case in (
+            ("C-LANG-UINT", "UINT-MAX-MUL-ZERO-ONL"),
+            ("C-ADT-LIST-HEAD", "UINT-MAX-MUL-ZERO-ONLY"),
+        ):
+            with self.subTest(parent=parent, case=case):
+                result = self.run_query("compact", parent, "--case", case)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("case ID not found under", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_duplicate_compact_case_id_rejects_without_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            script = root / "scripts" / SCRIPT.name
+            script.parent.mkdir()
+            shutil.copyfile(SCRIPT, script)
+            matrix = root / COMPACT
+            matrix.parent.mkdir(parents=True)
+            row = {"id": "C-DUPLICATE", "conformanceCases": [
+                {"id": "CASE-DUPLICATE", "result": "first"},
+                {"id": "CASE-DUPLICATE", "result": "second"},
+            ]}
+            matrix.write_text(json.dumps({"features": [row]}))
+            result = self.run_query("compact", "C-DUPLICATE", "--case", "CASE-DUPLICATE",
+                                    script=script)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("duplicate case ID under C-DUPLICATE: CASE-DUPLICATE", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_case_option_rejects_zkir_register(self):
+        result = self.run_query("zkir", "ZKIR-OP-ADD", "--case", "UINT-MAX-MUL-ZERO-ONLY")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--case is only supported for the compact register", result.stderr)
+        self.assertEqual(result.stdout, "")
+
     def test_canonical_summaries_are_small_and_deterministic(self):
         for register, case_id in (("compact", "C-ADT-COUNTER-INCREMENT"), ("zkir", "ZKIR-OP-ADD")):
             with self.subTest(case_id=case_id):

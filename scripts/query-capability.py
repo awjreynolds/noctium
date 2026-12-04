@@ -71,7 +71,7 @@ def zkir_snapshot(row, snapshot):
     return result
 
 
-def query(register, capability_id, full):
+def query(register, capability_id, full, case_id=None):
     source_path, row_key = REGISTERS[register]
     matrix = json.loads((ROOT / source_path).read_text(encoding="utf-8"))
     matches = [row for row in matrix[row_key] if row["id"] == capability_id]
@@ -82,12 +82,31 @@ def query(register, capability_id, full):
 
     row = matches[0]
     if register == "compact":
+        if case_id is not None:
+            cases = [case for case in row.get("conformanceCases", []) if case["id"] == case_id]
+            if not cases:
+                raise ValueError(f"case ID not found under {capability_id}: {case_id}")
+            if len(cases) != 1:
+                raise ValueError(f"duplicate case ID under {capability_id}: {case_id}")
+            baseline = matrix["baseline"]
+            return {
+                "sourcePath": source_path,
+                "registerPins": {
+                    key: baseline[key]
+                    for key in ("featureToolchain", "sourceCommit", "compactRuntimeReferenceOnly",
+                                "bundledZkir", "bundledZkirCommit")
+                },
+                "row": row if full else compact_summary(row),
+                "case": cases[0],
+            }
         return {
             "sourcePath": source_path,
             "compactToolchain": matrix["baseline"]["featureToolchain"],
             "compactSourceCommit": matrix["baseline"]["sourceCommit"],
             "row": row if full else compact_summary(row),
         }
+    if case_id is not None:
+        raise ValueError("--case is only supported for the compact register")
     return {
         "sourcePath": source_path,
         "zkirRevision": matrix["target"]["zkirRevision"],
@@ -102,9 +121,10 @@ def main():
     parser.add_argument("register", choices=REGISTERS)
     parser.add_argument("id", help="exact matrix row ID")
     parser.add_argument("--full", action="store_true", help="include the exact stored row")
+    parser.add_argument("--case", dest="case_id", help="exact conformance case ID within a Compact row")
     args = parser.parse_args()
     try:
-        result = query(args.register, args.id, args.full)
+        result = query(args.register, args.id, args.full, args.case_id)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))
