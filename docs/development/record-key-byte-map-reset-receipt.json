@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "issue": 1966,
-  "compilerBaseRevision": "e53d942d6bf3a55ed6b0efb560567f3884769190",
+  "compilerBaseRevision": "bf4fd8bf54df52a809c5f533202324d7f0476cd0",
   "profile": "midnight-ledger-9-zkir-3.2.1",
   "toolchain": {
     "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
@@ -54,7 +54,7 @@
     "focusedRustTest": "1 passed, 0 failed"
   },
   "scope": "Local paired Compact and selected native replay. This receipt adds no funded run or proof qualification.",
-  "replayRun": "jq -r '.replayCommands[]' docs/development/record-key-byte-map-reset-receipt.json | bash",
+  "replayRun": "set -o pipefail; jq -ers 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\") and (.[0].replayCommands | length > 0) and (.[0].replayCommands | all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"invalid replayCommands\") end' docs/development/record-key-byte-map-reset-receipt.json | bash",
   "replayCommands": [
     "set -euo pipefail",
     "MAIN_CHECKOUT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
@@ -69,10 +69,12 @@
     "\"$COMPACTC_0361\" --version | grep -F '0.36.1 (7fa3a117c '",
     "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
     "rustc --version | grep -F 'rustc 1.100.0 '",
+    "python3 - <<'PY'\nimport hashlib, json, pathlib\nreceipt = json.loads(pathlib.Path('docs/development/record-key-byte-map-reset-receipt.json').read_text())\npaths = {'leanSource': 'tests/RecordKeyByteMapReset.lean', 'compactSource': 'tests/compact/RecordKeyByteMapReset.compact', 'compactComparator': 'tests/compact/record-key-byte-map-reset.mjs', 'nativeTest': 'runtime/tests/record_key_byte_map_reset.rs', 'targetProfile': 'profiles/midnight-ledger-9-zkir-3.2.1-target.json'}\nfor name, path in paths.items():\n    actual = hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()\n    assert actual == receipt['sha256'][name], f'{name}: {actual}'\nprint(f'Validated {len(paths)} source SHA-256 pins')\nPY",
     "lake build noctium Noctium:shared",
     "lake env lean tests/RecordKeyByteMapReset.lean",
     "lake env lean --run NoctiumMain.lean compile tests/RecordKeyByteMapReset.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
     "node tests/compact/record-key-byte-map-reset.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "python3 - \"$scratch\" <<'PY'\nimport hashlib, json, pathlib, sys\nreceipt = json.loads(pathlib.Path('docs/development/record-key-byte-map-reset-receipt.json').read_text())\nscratch = pathlib.Path(sys.argv[1])\npaths = {'compactOutput': scratch / 'compact.json'}\nfor entry in ('clearSelected', 'lookup', 'store'):\n    stem = scratch / 'native' / f'RecordKeyByteMapReset.{entry}'\n    paths[entry + 'Plan'] = pathlib.Path(f'{stem}.impact.json')\n    paths[entry + 'Relation'] = pathlib.Path(f'{stem}.zkir')\nfor name, path in paths.items():\n    actual = hashlib.sha256(path.read_bytes()).hexdigest()\n    assert actual == receipt['sha256'][name], f'{name}: {actual}'\nprint(f'Validated {len(paths)} Compact and native artifact SHA-256 pins')\nPY",
     "NOCTIUM_RECORD_KEY_BYTE_MAP_RESET_DIR=\"$scratch/native\" NOCTIUM_RECORD_KEY_BYTE_MAP_RESET_COMPACT=\"$scratch/compact.json\" cargo test --offline --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test record_key_byte_map_reset -- --ignored --exact record_key_byte_map_reset_matches_compact",
     "python3 scripts/check-compact-capability-register.py",
     "python3 scripts/check-branding.py"
