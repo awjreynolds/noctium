@@ -7,12 +7,12 @@ receipt="$repo_root/docs/development/narrow-byte-packing-receipt.json"
 revision=7272976b7868b5eb5e06d813e3c48af4d51afc87
 compactc=${COMPACTC_0361:?Set COMPACTC_0361 to the pinned Compact 0.36.1 compiler}
 runtime=${COMPACT_RUNTIME_0210:?Set COMPACT_RUNTIME_0210 to the pinned Compact Runtime 0.21.0 package}
-export CARGO_HOME=${CARGO_HOME:-$main_checkout/build/toolchains/cargo}
-export RUSTUP_HOME=${RUSTUP_HOME:-$main_checkout/build/toolchains/rustup}
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$main_checkout/runtime/target}
 export LAKE_CACHE_DIR=${LAKE_CACHE_DIR:-$main_checkout/.lake/artifact-cache}
 export LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true
-export PATH="$CARGO_HOME/bin:$PATH"
+if [[ -n ${CARGO_HOME:-} ]]; then
+  export PATH="$CARGO_HOME/bin:$PATH"
+fi
 cd "$repo_root"
 
 [[ $compactc == /* && $runtime == /* ]]
