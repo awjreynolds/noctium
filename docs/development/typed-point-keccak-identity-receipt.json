@@ -39,6 +39,8 @@
     "swappedDigest": "original prepared relation rejected each other accepted digest"
   },
   "replay": {
+    "command": "bash tests/compact/replay-typed-point-keccak-identity.sh",
+    "passes": 2,
     "prerequisites": "Run from the repository root with pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 absolute paths. Put rustup's Cargo shim on PATH and install Rust 1.100.0. Cargo uses the caller's cache settings.",
     "commands": [
       "set -euo pipefail",
