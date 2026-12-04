@@ -1,0 +1,123 @@
+{
+  "issue": 2052,
+  "baseRevision": "69b90276348fd0c4f22ab0eddf3e4b89c55a44af",
+  "capability": "C-LANG-LOOP",
+  "conformanceCase": "LOOP-READABLE-CONTAINER-FINAL-PRIVATE-ASSERTION",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/ReadableContainerLoop.lean": "563aa4caf232485ce9505f3284690d862144cb951c4f46de8158c9abd3948806",
+    "tests/compact/ReadableContainerLoop.compact": "6f15f03fe7fe3539d831b20c509f966843a82cdbe5a2bac8b41602ae410e75d2",
+    "tests/compact/readable-container-loop.mjs": "b718c9d562f20a3ede6829af19e8dd1f39016d5360e69bd5bba1a55ff386f7b0",
+    "runtime/tests/witness_control.rs": "a4c6158d67978f3aa2ecc9dfce71b0ffea4ab1517c01aaf346e5327536e3b041",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244"
+  },
+  "toolchainSha256": {
+    "compactCompiler": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntimePackage": "6c756ee3b5e51ac414d3c0482817a45dcfa0537d63ba785f6e0957a444ec3c33",
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "oracleSha256": {
+    "compactLog": "6f4d90c3810c3ad4eb2e5900dfdb113b9d47ff3039df0258aae40842c5feafbe"
+  },
+  "artifactSha256": {
+    "ReadableContainerLoop.update.impact.json": "9374dd66103c8ff7dc998eddbc0b88656d1cd0b02151362edeebcb71d43bbe22",
+    "ReadableContainerLoop.update.witness.control.json": "611dfbf88633218258980ff91e58859022b041b5ac294690500d45c910e79280",
+    "ReadableContainerLoop.update.witness.json": "56af5805d02a323f48e4d7268a52204128b413c19758d366c3b6a297b456a945",
+    "ReadableContainerLoop.update.zkir": "5c06ceb7e1ecd5856a4203e62d33d94a0efd66de55875583c24d5b71bf420360",
+    "emptyTupleOperatorsHost.control.json": "e48b984063516daa753be3e7b3aa252faeb1965fbab1ac2ee333cb2b0054f3f1",
+    "noctium.json": "6479074aa223f23c4cb8537e9c2d7c525d168569594bf6286bf5a1ca37687fc9",
+    "readableContainerLoopHost.control.json": "6cad5d7bd4693b7e295fb34672029126372b61076a620c057404ddf1e6f8b963"
+  },
+  "observed": {
+    "failedFinal": {
+      "expected": "8",
+      "diagnostic": "CompactError: failed assert: invalid final private state",
+      "trace": [
+        "bytes",
+        "read:0",
+        "step:4:0",
+        "read:4",
+        "step:5:4",
+        "empty",
+        "read:9"
+      ],
+      "originalLedger": "0",
+      "originalPrivate": "0",
+      "originalLedgerBytesPreserved": true
+    },
+    "retry": {
+      "expected": "9",
+      "trace": [
+        "bytes",
+        "read:0",
+        "step:4:0",
+        "read:4",
+        "step:5:4",
+        "empty",
+        "read:9"
+      ],
+      "result": "9",
+      "ledger": "9",
+      "private": "9"
+    },
+    "emptyBodyCallbacks": 0
+  },
+  "priorControl": {
+    "result": "9",
+    "total": "9",
+    "trace": [
+      "bytes",
+      "read:0",
+      "step:4:0",
+      "read:4",
+      "step:5:4",
+      "empty",
+      "read:9"
+    ]
+  },
+  "native": {
+    "failed": "expected 8 completes seven callbacks then returns execution_rejected, no private completion or published host writes, original ledger bytes and external private total 0 unchanged",
+    "retry": "expected 9 from the same original state repeats the seven callbacks, proposes private last=9, returns updated=9 and passes prepare/check",
+    "emptyBodyCallbacks": 0,
+    "selectedRelations": 1
+  },
+  "replayCommand": "jq -r '.commands[]' tests/readable-container-loop-final-assertion-receipt.json | bash",
+  "commands": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?Set absolute path to Compact 0.36.1 compiler}\" \"${COMPACT_RUNTIME_0210:?Set absolute path to Compact Runtime 0.21.0 package}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "receipt=tests/readable-container-loop-final-assertion-receipt.json",
+    "pin() { local section=\"$1\" key=\"$2\" path=\"$3\" expected; expected=$(jq -er --arg s \"$section\" --arg k \"$key\" '.[$s][$k]' \"$receipt\"); printf \"%s  %s\\n\" \"$expected\" \"$path\" | shasum -a 256 -c; }",
+    "for source in tests/ReadableContainerLoop.lean tests/compact/ReadableContainerLoop.compact tests/compact/readable-container-loop.mjs runtime/tests/witness_control.rs runtime/Cargo.lock; do pin sourceSha256 \"$source\" \"$source\"; done",
+    "pin toolchainSha256 compactCompiler \"$COMPACTC_0361\"",
+    "pin toolchainSha256 compactRuntimePackage \"$COMPACT_RUNTIME_0210/package.json\"",
+    "pin toolchainSha256 targetProfile profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+    "\"$COMPACTC_0361\" --version | grep -F \"0.36.1\"",
+    "lake env lean --version | grep -F \"4.35.0\"",
+    "rustc +1.100.0 --version | grep -F \"rustc 1.100.0 \"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2052-replay.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "\"$COMPACTC_0361\" --skip-zk tests/compact/ReadableContainerLoop.compact \"$scratch/compact\"",
+    "mkdir -p \"$scratch/compact/node_modules/@midnight-ntwrk\"",
+    "ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
+    "node tests/compact/readable-container-loop.mjs \"$scratch/compact\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.txt\"",
+    "pin oracleSha256 compactLog \"$scratch/compact.txt\"",
+    "tail -n 1 \"$scratch/compact.txt\" > \"$scratch/compact.json\"",
+    "jq -e --slurpfile actual \"$scratch/compact.json\" \".observed == \\$actual[0]\" \"$receipt\"",
+    "lake env lean tests/ReadableContainerLoop.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/ReadableContainerLoop.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit control --emit ledger --emit witness --output \"$scratch/native\"",
+    "[[ $(find \"$scratch/native\" -name \"*.zkir\" -type f | wc -l | tr -d \" \") == 1 ]]",
+    "while IFS= read -r artifact; do pin artifactSha256 \"$artifact\" \"$scratch/native/$artifact\"; done < <(jq -r \".artifactSha256 | keys[]\" \"$receipt\")",
+    "NOCTIUM_READABLE_CONTAINER_LOOP_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test witness_control readable_container_loop_discards_staged_state_after_final_assertion -- --exact --ignored",
+    "PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-compact-capability-register.py"
+  ]
+}
