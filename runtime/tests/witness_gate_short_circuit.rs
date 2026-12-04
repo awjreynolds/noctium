@@ -241,7 +241,9 @@ fn provider_bool_selects_only_the_reachable_right_callback() -> Result<()> {
         "WitnessGateShortCircuit.chooseGate",
     )?;
     false_session.resume_typed(reply(&first["request"], &false_attempt, json!(false))?)?;
-    assert_eq!(false_session.advance()?["status"], "completed");
+    let completion = false_session.advance()?;
+    assert_eq!(completion["status"], "completed");
+    assert_eq!(completion["result"], oracle["falseGate"]["result"]);
     assert!(!checked_result(
         &mut false_session,
         &binding,
@@ -273,7 +275,9 @@ fn provider_bool_selects_only_the_reachable_right_callback() -> Result<()> {
         &false_right_attempt,
         json!(false),
     )?)?;
-    assert_eq!(false_right_session.advance()?["status"], "completed");
+    let completion = false_right_session.advance()?;
+    assert_eq!(completion["status"], "completed");
+    assert_eq!(completion["result"], oracle["falseRight"]["result"]);
     assert!(!checked_result(
         &mut false_right_session,
         &binding,
@@ -309,7 +313,9 @@ fn provider_bool_selects_only_the_reachable_right_callback() -> Result<()> {
         "WitnessGateShortCircuit.readGate",
     )?;
     true_session.resume_typed(reply(&second["request"], &true_attempt, json!(true))?)?;
-    assert_eq!(true_session.advance()?["status"], "completed");
+    let completion = true_session.advance()?;
+    assert_eq!(completion["status"], "completed");
+    assert_eq!(completion["result"], oracle["trueRight"]["result"]);
     assert!(checked_result(
         &mut true_session,
         &binding,
