@@ -40,9 +40,11 @@ activity, generated range checks, failures and timing require separate review.
 
 ## Import a separately built circuit
 
-Run this from the repository root with the pinned Lean 4.35.0 toolchain. A clean
-checkout needs the Noctium CLI and frontend imports built first. The example
-uses fresh scratch under `build/experiments` and needs no network service.
+Run this in Bash from the repository root with Node.js on `PATH`. Before running
+offline, use [elan](../CONTRIBUTING.md#development-checks) to install the pinned
+Lean 4.35.0 toolchain with `elan toolchain install "$(cat lean-toolchain)"`.
+The first command builds the Noctium CLI and frontend imports in a clean
+checkout. The example uses fresh scratch under `build/experiments`.
 
 ```bash
 (
