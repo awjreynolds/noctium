@@ -16,9 +16,17 @@ def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return result
 
 
+def reject_constant(constant: str) -> None:
+    raise ValueError(f"invalid constant {constant!r}")
+
+
 def validate(path: Path, name: str) -> None:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+        value = json.loads(
+            path.read_text(encoding="utf-8"),
+            object_pairs_hook=unique_object,
+            parse_constant=reject_constant,
+        )
     except (OSError, UnicodeError, ValueError, RecursionError) as error:
         raise ValueError(f"{name} JSON invalid: {error}") from error
     if not isinstance(value, dict):

@@ -65,6 +65,18 @@ class ReplayOracleTest(unittest.TestCase):
                 self.assertIn('receipt JSON invalid', result.stderr)
                 self.assertIn(message, result.stderr)
 
+    def test_non_json_constants(self) -> None:
+        for constant in ('NaN', 'Infinity', '-Infinity'):
+            invalid = f'{{"nested":[{constant}]}}'
+            for name, receipt, oracle in (
+                ('receipt', invalid, VALID_ORACLE),
+                ('oracle', VALID_RECEIPT, invalid),
+            ):
+                with self.subTest(name=name, constant=constant):
+                    result = check(receipt, oracle)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f'{name} JSON invalid: invalid constant {constant!r}', result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

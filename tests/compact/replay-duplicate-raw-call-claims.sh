@@ -3,7 +3,7 @@ set -euo pipefail
 
 repo_root=$(git rev-parse --show-toplevel)
 main_checkout=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
-receipt=${NOCTIUM_REPLAY_RECEIPT:-$repo_root/docs/development/duplicate-raw-call-claims-receipt.json}
+receipt="$repo_root/docs/development/duplicate-raw-call-claims-receipt.json"
 compactc=${COMPACTC_0361:-$main_checkout/build/experiments/1647-immediate-merge/compact-bin/compactc}
 runtime=${COMPACT_RUNTIME_0210:-$main_checkout/build/experiments/1638/compact/node_modules/@midnight-ntwrk/compact-runtime}
 export CARGO_HOME=${CARGO_HOME:-$main_checkout/build/toolchains/cargo}
