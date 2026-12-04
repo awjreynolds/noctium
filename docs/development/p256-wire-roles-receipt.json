@@ -1,6 +1,10 @@
 {
   "schemaVersion": 1,
   "issue": 1785,
+  "replay": {
+    "sourceRevision": "3477132ef9fcd50e27f8320ee2d78da70de0201f",
+    "launcher": "tests/compact/replay-p256-wire-roles.sh"
+  },
   "qualification": "P-256 Base and Scalar wire roles at q and q+1 on pinned Compact and native profiles",
   "compilerRevision": "7355ee2d1ea4ada0ed8a085979c1861f92ef37f6",
   "profile": "midnight-ledger-9-zkir-3.2.1",
