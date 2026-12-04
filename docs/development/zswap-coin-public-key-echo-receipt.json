@@ -1,0 +1,127 @@
+{
+  "issue": 2156,
+  "capability": "C-STDLIB-ZSWAPCOINPUBLICKEY",
+  "scope": "pure exported public nominal key argument and return ABI",
+  "baseRevision": "d4fd96fc3002ffc27ec87b8f53246a7542b5b632",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "6c756ee3b5e51ac414d3c0482817a45dcfa0537d63ba785f6e0957a444ec3c33",
+    "lean": "4.35.0",
+    "rust": "1.100.0 (0ef1bc386 2026-11-09)",
+    "target": "midnight-ledger-9-zkir-3.2.1"
+  },
+  "sourceInputs": {
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "cargoLock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244"
+  },
+  "sourceSha256": {
+    "tests/ZswapCoinPublicKeyEcho.lean": "f21298b99fa288304de18c66399625ca98036d35f985fc60b4cdd1a977528103",
+    "tests/compact/ZswapCoinPublicKeyEcho.compact": "0f77bb9232fba26d25a4c0da760f7aa021b331c2598096ef2c01efb5cac0284a",
+    "tests/compact/zswap-coin-public-key-echo.mjs": "6e0eb62bb30229a87b62b00748a15843edd51617225768e4110148bfce1eb157",
+    "runtime/tests/zswap_coin_public_key_echo.rs": "5df1bc4604bb98c1d1c8ac11f5933dbefcf91a2434b02293a520944100cf179f"
+  },
+  "artifactSha256": {
+    "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.impact.json": "bc5d2ed32e26b799398820b25c74e743e2ebb6babcd18a68fa3c8feeb982c80b",
+    "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.zkir": "0ffdaee94ee9d5cdaa236a5d67bb6c5892d9a247f4abcab02f33e5e16d2b4d34",
+    "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.witness.control.json": "2fec3db0b8a22e661201d60514890e326f8031d7ee88ddc6bc658f6f97df9021",
+    "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.witness.json": "718a3a0779e5545dc658dcda56ff6f56cd1812b015502cb72873d5feda9a799c",
+    "noctium.json": "51165c709d5934a9f5118ffd15f388cc84c064ac910782f245b5050f36fb496c",
+    "compact.json": "05cad4fd96eb6f8ccbb024d32d7bd65915b99e7f35ebe9f5a45b8a5aa4fecd13"
+  },
+  "compactContractInfoSha256": "b2c676119bb674c1a2ff43739dcb2856506b7401a195d4543735887d8805b9c8",
+  "observedKeys": [
+    "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0"
+  ],
+  "observedAbi": {
+    "compactArgument": {
+      "name": "key",
+      "type": {
+        "type-name": "Struct",
+        "name": "ZswapCoinPublicKey",
+        "elements": [
+          {
+            "name": "bytes",
+            "type": {
+              "type-name": "Bytes",
+              "length": 32
+            }
+          }
+        ]
+      }
+    },
+    "compactResult": {
+      "type-name": "Struct",
+      "name": "ZswapCoinPublicKey",
+      "elements": [
+        {
+          "name": "bytes",
+          "type": {
+            "type-name": "Bytes",
+            "length": 32
+          }
+        }
+      ]
+    },
+    "nativeControlInput": {
+      "visibility": "public",
+      "type": "Aggregate:t0",
+      "name": "key"
+    },
+    "nativeNominalId": "Noctium.Midnight.ZswapCoinPublicKey",
+    "nativeFields": [
+      "bytes"
+    ],
+    "nativeFlattenedInputCount": 32
+  },
+  "rejections": {
+    "compact31Bytes": "CompactError: type error: echoKey argument 1 at ZswapCoinPublicKeyEcho.compact line 4 char 1; expected value of type struct ZswapCoinPublicKey<bytes: Bytes<32>>",
+    "native31Bytes": "aggregate byte length mismatch",
+    "nativeWrongNominalId": "aggregate nominal type mismatch"
+  },
+  "checks": {
+    "compact": "2 exact 32-byte echoes and 31-byte argument rejection",
+    "lean": "source typechecked; one selected native relation and witness control emitted",
+    "native": "2 typed Control Session completions, prepare/check relations and canonical nominal returns; two distinct admission rejections",
+    "focusedRust": "1 passed",
+    "capabilityRegister": "221 cases validated"
+  },
+  "replaySetup": "Run from a clean checkout root with Bash, jq, shasum, Lean 4.35.0 and Rust 1.100.0. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute caller-supplied pinned paths. Put the Rustup cargo and rustc shims on PATH. The replay uses an owned scratch directory under build/experiments and removes it on exit.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/zswap-coin-public-key-echo-receipt.json",
+  "replayCommands": [
+    "set -euo pipefail",
+    "receipt=docs/development/zswap-coin-public-key-echo-receipt.json",
+    ": \"${COMPACTC_0361:?set absolute pinned Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime 0.21.0 package path}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "pin() { local expected; expected=$(jq -er --arg section \"$1\" --arg key \"$2\" '.[$section][$key]' \"$receipt\"); printf '%s  %s\\n' \"$expected\" \"$3\" | shasum -a 256 -c; }",
+    "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "pin toolchain compactCompilerSha256 \"$COMPACTC_0361\"",
+    "pin toolchain compactRuntimePackageSha256 \"$COMPACT_RUNTIME_0210/package.json\"",
+    "pin sourceInputs targetProfile \"profiles/midnight-ledger-9-zkir-3.2.1-target.json\"",
+    "pin sourceInputs cargoLock \"runtime/Cargo.lock\"",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er .toolchain.compactCompiler \"$receipt\")\"",
+    "jq -e --arg version \"$(jq -er .toolchain.compactRuntime \"$receipt\")\" '.name == \"@midnight-ntwrk/compact-runtime\" and .version == $version' \"$COMPACT_RUNTIME_0210/package.json\" >/dev/null",
+    "lake env lean --version | grep -F \"Lean (version $(jq -er .toolchain.lean \"$receipt\"),\" >/dev/null",
+    "test \"$(rustc +1.100.0 --version)\" = \"rustc $(jq -er .toolchain.rust \"$receipt\")\"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2156-zswap-key-echo.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/zswap-coin-public-key-echo.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "jq -e --argjson keys \"$(jq -c .observedKeys \"$receipt\")\" '.accepted | (map(.input) == $keys) and all(.[]; .input == .result and .fields == [\"bytes\"])' \"$scratch/compact.json\" >/dev/null",
+    "jq -e '.argument.type == .resultType and .argument.type.name == \"ZswapCoinPublicKey\" and .argument.type.elements == [{\"name\":\"bytes\",\"type\":{\"type-name\":\"Bytes\",\"length\":32}}] and (.shortDiagnostic | contains(\"echoKey argument 1\"))' \"$scratch/compact.json\" >/dev/null",
+    "lake env lean tests/ZswapCoinPublicKeyEcho.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/ZswapCoinPublicKeyEcho.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "cp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
+    "test \"$(find \"$scratch/native\" -maxdepth 1 -name \"*.zkir\" | wc -l | tr -d \" \")\" = 1",
+    "jq -e '.target == \"midnight-ledger-9-zkir-3.2.1\" and (.circuit.inputs | length == 32) and .returnViews[0].schema.layout.id == \"Noctium.Midnight.ZswapCoinPublicKey\" and .returnViews[0].schema.layout.fields == [{\"name\":\"bytes\",\"layout\":{\"kind\":\"bytes\",\"length\":32}}]' \"$scratch/native/ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.impact.json\" >/dev/null",
+    "jq -e '.inputs == [{\"visibility\":\"public\",\"type\":\"Aggregate:t0\",\"name\":\"key\"}] and (.binding | fromjson | .types[0].schema.layout.id == \"Noctium.Midnight.ZswapCoinPublicKey\" and .target.entrypoint == \"echoKey\")' \"$scratch/native/ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.witness.control.json\" >/dev/null",
+    "jq -er --arg directory \"$scratch/native\" '.artifactSha256 | to_entries[] | \"\\(.value)  \\($directory)/\\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "NOCTIUM_ZSWAP_KEY_ECHO_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test zswap_coin_public_key_echo -- --ignored --exact zswap_coin_public_key_echo_preserves_nominal_bytes",
+    "rustfmt +1.100.0 --check runtime/tests/zswap_coin_public_key_echo.rs",
+    "python3 -B scripts/check-compact-capability-register.py",
+    "git diff --check"
+  ]
+}

@@ -1,0 +1,6 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit echoKey(key: ZswapCoinPublicKey): ZswapCoinPublicKey {
+  return key;
+}
