@@ -105,6 +105,7 @@
     "trap 'rm -rf -- \"$scratch\"' EXIT",
     "node tests/compact/shielded-mint-recipient.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
     "check_pin outputSha256 compact \"$scratch/compact.json\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Midnight.ShieldedCoinInfo",
     "lake env lean tests/ShieldedMintStructuredReturn.lean",
     "lake env lean --run NoctiumMain.lean compile tests/ShieldedMintStructuredReturn.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
     "check_pin artifactSha256 ShieldedMintStructuredReturn.mint.impact.json \"$scratch/native/ShieldedMintStructuredReturn.mint.impact.json\"",
