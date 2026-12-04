@@ -108,22 +108,16 @@
     "limits": "Local selected-profile state and relation checks. No funded transaction, proof or deployment claim."
   },
   "replay": [
-    "Run commands from the checkout root in one shell. Set COMPACTC and COMPACT_RUNTIME_DIR to absolute paths for pinned Compact 0.36.1 and Runtime 0.21.0. Put rustup's Cargo and rustc shims on PATH and install Rust 1.100.0. Lake and Cargo use the caller's cache settings.",
-    "set -eu",
-    "test \"$(\"$COMPACTC\" --version)\" = \"0.36.1 (7fa3a117c 2026-11-11)\"",
-    "test \"$(node -p 'require(process.argv[1]).version' \"$COMPACT_RUNTIME_DIR/package.json\")\" = \"0.21.0\"",
-    "lake env lean --version",
-    "rustc +1.100.0 --version",
-    "mkdir -p build/experiments",
-    "scratch=$(mktemp -d \"$PWD/build/experiments/2010-equal-vector-map-keys.XXXXXXXX\")",
-    "trap 'rm -rf -- \"$scratch\"' EXIT",
-    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
-    "lake env lean tests/VectorMapKeys.lean",
-    "node tests/compact/vector-map-keys.mjs \"$COMPACTC\" \"$COMPACT_RUNTIME_DIR\"",
-    "lake env lean --run NoctiumMain.lean compile tests/VectorMapKeys.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
-    "NOCTIUM_VECTOR_MAP_KEYS_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test vector_map_keys -- --ignored --exact vector_map_keys_preserve_order_overwrite_and_missing_lookup",
-    "python3 scripts/check-compact-capability-register.py",
-    "python3 scripts/check-branding.py",
-    "shasum -a 256 profiles/midnight-ledger-9-zkir-3.2.1-target.json tests/VectorMapKeys.lean tests/compact/VectorMapKeys.compact tests/compact/vector-map-keys.mjs runtime/tests/vector_map_keys.rs \"$scratch\"/native/VectorMapKeys.*"
-  ]
+    "Run from the checkout root with pinned Compact 0.36.1, Runtime 0.21.0, Lean 4.35.0 and Rust 1.100.0. COMPACTC_0361 and COMPACT_RUNTIME_0210 optionally override the shared checkout's pinned paths. Lake and Cargo use shared caches.",
+    "bash tests/compact/replay-equal-vector-map-keys.sh"
+  ],
+  "replayVerification": {
+    "compilerBaseRevision": "d7942fbc49c6690f55f9a1e124f6dd9db1f5ab53",
+    "passes": 2,
+    "sourcePinsMatchedPerPass": 5,
+    "selectedNativePinsMatchedPerPass": 12,
+    "tamperControl": "Changing VectorMapKeys.strictLookup.zkir to an all-zero digest rejected with the member name before the native test in both passes.",
+    "nativeControl": "vector_map_keys_preserve_order_overwrite_and_missing_lookup passed 1/1 in each pass.",
+    "observedDifference": "None. Fresh native plan and relation digests matched all retained values."
+  }
 }
