@@ -14,6 +14,8 @@ complete. Use these keys for the canonical repository:
 
 Run with --previous to compare against a complete report from the last tick.
 Request counts are logical reads of this complete capture, not HTTP traffic.
+Candidates use captured labels, assignees, and native blockers only. Claims
+still need live assignment-request and implementation PR checks.
 """
 
 import argparse
@@ -126,6 +128,21 @@ def queue_issues(capture, assignee):
     return sorted(issues, key=lambda issue: issue["number"])
 
 
+def ready_candidates(issues):
+    lanes = {"compact": [], "fallback": []}
+    for issue in issues:
+        if issue["owners"] or "ready" not in issue["labels"]:
+            continue
+        if any(state == "open" for _, state in issue["blockers"]):
+            continue
+        lane = "compact" if "compact-parity" in issue["labels"] else "fallback"
+        lanes[lane].append(issue["number"])
+    return {
+        lane: {"numbers": sorted(numbers), "count": len(numbers)}
+        for lane, numbers in lanes.items()
+    }
+
+
 def replay(responses, assignee, previous=None):
     capture = Capture(responses)
     try:
@@ -135,6 +152,7 @@ def replay(responses, assignee, previous=None):
             "pulls": pull_requests(capture),
             "issues": queue_issues(capture, assignee),
         }
+        snapshot["candidates"] = ready_candidates(snapshot["issues"])
         if previous is None:
             status = "initial"
         else:

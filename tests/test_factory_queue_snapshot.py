@@ -73,6 +73,34 @@ class FactoryQueueSnapshotTests(unittest.TestCase):
         self.assertEqual(report["logical_requests"], 7)
         self.assertEqual(report["baseline_requests"], 27)
         self.assertEqual([i["number"] for i in report["snapshot"]["issues"]], [1, 2])
+        self.assertEqual(report["snapshot"]["candidates"], {
+            "compact": {"numbers": [], "count": 0},
+            "fallback": {"numbers": [], "count": 0},
+        })
+
+    def test_ready_candidates_use_labels_owners_and_native_blockers(self):
+        for number, labels in (
+            (9, ("ready", "compact-parity")),
+            (4, ("compact-parity", "ready")),
+            (8, ("ready",)),
+            (5, ("ready",)),
+        ):
+            self.capture["issues"]["body"].append(issue(number, labels=labels))
+            self.capture[f"blockers/{number}"] = ok([])
+        self.capture["issues"]["body"].append(
+            issue(7, owners=("someone-else",), labels=("ready", "compact-parity"))
+        )
+        ordered = self.compare(self.capture)
+        self.assertEqual(ordered["snapshot"]["candidates"], {
+            "compact": {"numbers": [4, 9], "count": 2},
+            "fallback": {"numbers": [5, 8], "count": 2},
+        })
+        self.assertEqual(ordered["logical_requests"], 11)
+        shuffled = copy.deepcopy(self.capture)
+        shuffled["issues"]["body"].reverse()
+        report = self.compare(shuffled)
+        self.assertEqual(report["snapshot"]["candidates"], ordered["snapshot"]["candidates"])
+        self.assertEqual(report["logical_requests"], ordered["logical_requests"])
 
     def test_new_pull_reuses_the_exact_head_read(self):
         self.capture["pulls"]["body"].insert(0, pull(41))
@@ -105,6 +133,10 @@ class FactoryQueueSnapshotTests(unittest.TestCase):
         report = self.compare(self.capture)
         self.assertEqual(report["status"], "changed")
         self.assertEqual(report["snapshot"]["issues"][1]["blockers"], [[1, "closed"]])
+        self.assertEqual(report["snapshot"]["candidates"]["fallback"], {
+            "numbers": [2], "count": 1,
+        })
+        self.assertEqual(report["logical_requests"], 7)
 
     def test_claim_by_someone_else_removes_the_candidate(self):
         self.capture["issues"]["body"][1]["assignees"] = [{"login": "someone-else"}]
@@ -122,10 +154,24 @@ class FactoryQueueSnapshotTests(unittest.TestCase):
                 self.assertEqual(report["reason"], f"HTTP {status}")
                 self.assertEqual(report["logical_requests"], 3)
                 self.assertNotIn("snapshot", report)
+                self.assertNotIn("candidates", report)
+
+    def test_blocker_http_failure_never_reports_zero_candidates(self):
+        for status in (403, 429):
+            with self.subTest(status=status):
+                capture = copy.deepcopy(self.capture)
+                capture["blockers/2"] = {"status": status}
+                report = self.compare(capture)
+                self.assertEqual(report["status"], "unknown")
+                self.assertEqual(report["request"], "blockers/2")
+                self.assertEqual(report["logical_requests"], 7)
+                self.assertNotIn("snapshot", report)
 
     def test_missing_page_and_wrong_head_report_unknown(self):
         self.capture["issues"]["complete"] = False
-        self.assertEqual(self.compare(self.capture)["status"], "unknown")
+        incomplete = self.compare(self.capture)
+        self.assertEqual(incomplete["status"], "unknown")
+        self.assertNotIn("snapshot", incomplete)
         self.capture["issues"]["complete"] = True
         self.capture[f"checks/{HEAD}"] = checks(NEW_HEAD)
         self.assertEqual(self.compare(self.capture)["status"], "unknown")
