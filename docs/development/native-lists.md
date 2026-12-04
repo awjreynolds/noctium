@@ -240,6 +240,13 @@ exact head. Noctium checks the raw UTF-8 FAB Compress atom and the ZKIR
 relation for each stage. `\0` denotes an embedded NUL. Missing owner
 `0x54` and missing group `0x55` both reject.
 
+The C `listHead` snapshot getter checks the same two-parent path in each
+tagged state. It returns null after clear and final pop, then the exact
+`deep-second` and `A\0夜\0B` UTF-8 heads between them. Group `0x53` keeps
+`group-b`. An absent owner, absent group, or 31-byte parent key returns
+`INVALID_ARGUMENT` with a zero result token. The getter leaves every tagged
+snapshot unchanged. [Replay receipt](deep-opaque-list-head-c-receipt.json)
+
 Replay against Compact 0.36.1 (`7fa3a117c`) and Runtime 0.21.0. The
 Compact reference uses the generated contract with `--skip-zk`. Both
 replays include the one-parent case. The native run uses the in-process

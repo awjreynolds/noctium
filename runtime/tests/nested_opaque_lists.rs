@@ -3,9 +3,21 @@
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Execution, Plan, check, create_state, prepare, zkir::IrSource};
-use onchain_runtime::state::{ChargedState, StateValue};
-use serde_json::{Value as Json, json};
+use noctium_runtime::{
+    artifacts as artifact_tools, check,
+    collection_ffi::noctium_ledger_list_head,
+    create_state,
+    native_ffi::{
+        noctium_native_result_copy, noctium_native_result_free, noctium_native_result_length,
+        INVALID_ARGUMENT, OK,
+    },
+    prepare,
+    zkir::IrSource,
+    Db, Execution, Plan,
+};
+use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use serde_json::{json, Value as Json};
+use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 use transient_crypto::fab::AlignedValueExt;
@@ -22,12 +34,10 @@ fn compact_oracle() -> Json {
         .expect("set pinned Compact output in NOCTIUM_NESTED_OPAQUE_LISTS_COMPACT");
     let oracle: Json = serde_json::from_slice(&fs::read(path).expect("read Compact output"))
         .expect("parse Compact output");
-    assert!(
-        oracle["compact"]
-            .as_str()
-            .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
-    );
+    assert!(oracle["compact"]
+        .as_str()
+        .unwrap()
+        .starts_with("0.36.1 (7fa3a117c"));
     assert_eq!(oracle["runtime"], "0.21.0");
     oracle
 }
@@ -144,6 +154,67 @@ fn assert_map_list(
         }
         None => assert!(matches!(list.get(0), Some(StateValue::Null))),
     }
+}
+
+struct DeepListSnapshot {
+    plan: Vec<u8>,
+    state: Vec<u8>,
+}
+
+impl DeepListSnapshot {
+    fn new(plan: Vec<u8>, state: ChargedState<Db>) -> Self {
+        let mut contract = ContractState::<Db>::default();
+        contract.data = state;
+        let mut snapshot = Vec::new();
+        tagged_serialize(&contract, &mut snapshot).expect("tagged two-parent List snapshot");
+        Self { plan, state: snapshot }
+    }
+
+    fn head(&self, keys: &[Json]) -> Result<Json, i32> {
+        let request = serde_json::to_vec(&json!({
+            "abiVersion": 1,
+            "planSha256": artifact_tools::digest(&self.plan),
+            "stateSha256": artifact_tools::digest(&self.state),
+            "name": "deepTexts",
+            "keys": keys,
+        }))
+        .unwrap();
+        let mut token = u64::MAX;
+        let status = unsafe {
+            noctium_ledger_list_head(
+                request.as_ptr(),
+                request.len(),
+                self.plan.as_ptr(),
+                self.plan.len(),
+                self.state.as_ptr(),
+                self.state.len(),
+                &mut token,
+            )
+        };
+        if status != OK {
+            assert_eq!(token, 0, "rejected C lookup must clear the result token");
+            return Err(status);
+        }
+        let mut length = 0;
+        assert_eq!(
+            unsafe { noctium_native_result_length(token, &mut length) },
+            OK
+        );
+        let mut output = vec![0; length];
+        let mut written = 0;
+        assert_eq!(
+            unsafe { noctium_native_result_copy(token, output.as_mut_ptr(), length, &mut written) },
+            OK
+        );
+        assert_eq!(written, length);
+        assert_eq!(noctium_native_result_free(token), OK);
+        Ok(serde_json::from_slice(&output).unwrap())
+    }
+}
+
+fn typed_key(bytes: &[u8]) -> Json {
+    json!({"type": format!("Bytes<{}>", bytes.len()),
+        "value": {"kind":"bytes", "values": bytes}})
 }
 
 #[test]
@@ -339,6 +410,7 @@ fn nested_opaque_string_lists_match_compact_and_preserve_map_siblings() -> Resul
     let (clear, clear_circuit) = fixture(&directory, "clearDeep");
     let (push, push_circuit) = fixture(&directory, "pushDeep");
     let (inspect, inspect_circuit) = fixture(&directory, "inspectDeep");
+    let inspect_plan_bytes = fs::read(directory.join("NestedOpaqueLists.inspectDeep.impact.json"))?;
     let (pop, pop_circuit) = fixture(&directory, "popDeep");
 
     let mut malformed_plan = clear.clone();
@@ -349,11 +421,9 @@ fn nested_opaque_string_lists_match_compact_and_preserve_map_siblings() -> Resul
         .expect("two-parent List declaration");
     deep_map.kind["tree"]["map"][1]["map"][0] = json!("Bytes<31>");
     let error = create_state(&malformed_plan, &config).expect_err("mixed key width rejected");
-    assert!(
-        error
-            .to_string()
-            .contains("OpaqueString Lists require a root or up to two Bytes32 Map keys")
-    );
+    assert!(error
+        .to_string()
+        .contains("OpaqueString Lists require a root or up to two Bytes32 Map keys"));
 
     let mut state = final_pop.after.state;
     let clear_a = run(&clear, &clear_circuit, path_a, "", &state);
@@ -380,6 +450,7 @@ fn nested_opaque_string_lists_match_compact_and_preserve_map_siblings() -> Resul
     let empty_head = run(&inspect, &inspect_circuit, path_a, "", &state);
     assert_head(&empty_head, &deep["emptyAfterClear"]);
     assert_map_list(&state, &inspect, "deepTexts", path_a, None);
+    let after_clear = state.clone();
 
     for (path, name, text) in [
         (path_a, "first", "A\0夜\0B"),
@@ -392,12 +463,17 @@ fn nested_opaque_string_lists_match_compact_and_preserve_map_siblings() -> Resul
     let after_pop = run(&pop, &pop_circuit, path_a, "", &state).after.state;
     let after_final_pop = run(&pop, &pop_circuit, path_a, "", &after_pop).after.state;
     for (stage, state) in [
+        ("afterClear", &after_clear),
         ("afterPush", &state),
         ("afterPop", &after_pop),
         ("afterFinalPop", &after_final_pop),
     ] {
         for (group, path) in [("groupA", path_a), ("groupB", path_b)] {
-            let expected = &deep[stage][group];
+            let expected = if stage == "afterClear" {
+                &deep["emptyAfterClear"]
+            } else {
+                &deep[stage][group]
+            };
             let head = run(&inspect, &inspect_circuit, path, "", state);
             assert_head(&head, expected);
             let raw_head = expected["is_some"]
@@ -406,7 +482,33 @@ fn nested_opaque_string_lists_match_compact_and_preserve_map_siblings() -> Resul
                 .then(|| expected["value"].as_str().unwrap().as_bytes());
             assert_map_list(state, &inspect, "deepTexts", path, raw_head);
             assert_eq!(head.after.state.get_ref(), state.get_ref());
+            let snapshot = DeepListSnapshot::new(inspect_plan_bytes.clone(), state.clone());
+            let original = snapshot.state.clone();
+            let expected_c = json!({
+                "abiVersion": 1, "kind": "listHead", "found": expected["is_some"],
+                "value": if expected["is_some"] == true {
+                    json!({"kind":"opaqueString", "value": expected["value"]})
+                } else {
+                    Json::Null
+                },
+            });
+            assert_eq!(
+                snapshot.head(&path.iter().map(|key| typed_key(key)).collect::<Vec<_>>()),
+                Ok(expected_c),
+                "C List head differs from Compact at {stage} for {group}"
+            );
+            assert_eq!(snapshot.state, original, "C lookup changed tagged state");
         }
+    }
+    let snapshot = DeepListSnapshot::new(inspect_plan_bytes, after_clear.clone());
+    let original = snapshot.state.clone();
+    for keys in [
+        vec![typed_key(&missing_owner[0]), typed_key(&missing_owner[1])],
+        vec![typed_key(&missing_group[0]), typed_key(&missing_group[1])],
+        vec![typed_key(&owner[..31]), typed_key(&group_a)],
+    ] {
+        assert_eq!(snapshot.head(&keys), Err(INVALID_ARGUMENT));
+        assert_eq!(snapshot.state, original, "C lookup changed tagged state");
     }
     Ok(())
 }
