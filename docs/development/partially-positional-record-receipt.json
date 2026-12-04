@@ -37,14 +37,37 @@
     "PartiallyPositionalRecord.inspect.witness.control.json": "8ef56adf2b4a2ea9a1c1ddb7fd804c92897464f5f72d3bdeec43d88254b07219",
     "noctium.json": "157a18ae61414ba85ee962c16acdf578c0ac69935c663c567bb58d4341d877df"
   },
+  "replay": {
+    "launcher": "bash tests/compact/replay-partially-positional-record.sh",
+    "receiptArgument": "An optional receipt path supports the negative digest check.",
+    "experimentDirectory": "build/experiments/2174-partially-positional-record.XXXXXX",
+    "requiredEnvironment": {
+      "COMPACTC_0361": "Path to Compact compiler 0.36.1.",
+      "COMPACT_RUNTIME_0210": "Path to the Compact Runtime 0.21.0 package."
+    },
+    "optionalEnvironment": {
+      "NOCTIUM_SHARED_ROOT": "Main checkout root. Defaults to the parent of the Git common directory.",
+      "NOCTIUM_RUST_BIN": "Pinned Rust 1.100.0 bin directory. Defaults under NOCTIUM_SHARED_ROOT/build/toolchains.",
+      "CARGO_BIN": "Optional Cargo executable override, used only to prove the negative digest gate precedes either Cargo test.",
+      "RUSTC_BIN": "Optional rustc executable override."
+    },
+    "cacheDefaults": {
+      "LAKE_CACHE_DIR": "$NOCTIUM_SHARED_ROOT/.lake/artifact-cache",
+      "CARGO_HOME": "$NOCTIUM_SHARED_ROOT/build/toolchains/cargo",
+      "CARGO_TARGET_DIR": "$NOCTIUM_SHARED_ROOT/runtime/target"
+    },
+    "checks": [
+      "Build Noctium.Cli, Noctium.Compiler, and Noctium.Frontend before importing the Lean fixtures.",
+      "Check Lean 4.35.0, Rust and Cargo 1.100.0, Compact compiler 0.36.1, and Runtime 0.21.0 package.json digest.",
+      "Check all three source digests and the captured Compact oracle output digest.",
+      "Check all five selected native artifact digests before either Cargo test.",
+      "Run the partially positional native test, including rejection of c = 18, and the readable-record control test.",
+      "Run the launcher twice in the same checkout. Each invocation creates a distinct experiment directory and removes only its own directory on exit."
+    ],
+    "negativeDigestCheck": "Copy this receipt under build/experiments, change one freshArtifactSha256 value, and pass the copy to the launcher. It must exit nonzero on the digest mismatch before either Cargo test."
+  },
   "commands": [
-    "node tests/compact/partially-positional-record.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
-    "lake env lean tests/PartiallyPositionalRecord.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/PartiallyPositionalRecord.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1779-artifacts",
-    "NOCTIUM_POSITIONAL_RECORD_DIR=$PWD/build/experiments/1779-artifacts cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test partially_positional_record -- --ignored",
-    "node tests/compact/readable-record-construction.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
-    "lake env lean tests/ReadableRecordConstruction.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/ReadableRecordConstruction.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1779-control-artifacts",
-    "NOCTIUM_RECORD_CONSTRUCTION_DIR=$PWD/build/experiments/1779-control-artifacts cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test readable_record_construction readable_record_construction_preserves_provider_order_and_field_order -- --ignored"
+    "bash tests/compact/replay-partially-positional-record.sh",
+    "bash tests/compact/replay-partially-positional-record.sh"
   ]
 }
