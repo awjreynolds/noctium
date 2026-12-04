@@ -15,14 +15,20 @@ JNI = "jni/arm64-v8a/libnoctium_jni.so"
 PACKAGE = "org/noctium/sdk/"
 REQUIRED_CLASSES = {
     "WitnessSession.class",
+    "WitnessSession$Companion.class",
     "NativeWitness.class",
+    "NativeWitness$Companion.class",
     "NativeProof.class",
+    "NativeProof$Companion.class",
     "Native.class",
     "NoctiumFailure.class",
 }
 DEVELOPMENT_CLASSES = {
     "DevelopmentLocalnet.class",
     "DevelopmentTransaction.class",
+    "DevelopmentTransaction$Command.class",
+    "DevelopmentTransaction$Companion.class",
+    "DevelopmentTransactionKt.class",
     "LocalnetBridge.class",
 }
 
@@ -63,6 +69,7 @@ def check_proguard(data: bytes) -> None:
         rules = data.decode("utf-8")
     except UnicodeDecodeError as error:
         raise ArchiveError("AAR: proguard.txt is not UTF-8") from error
+    rules = "\n".join(line.partition("#")[0] for line in rules.splitlines())
     for class_name, member in (("Native", r"native\s+<methods>;"),
                                ("LocalnetBridge", r"native\s+<methods>;"),
                                ("NoctiumFailure", r"<init>\(int\);")):

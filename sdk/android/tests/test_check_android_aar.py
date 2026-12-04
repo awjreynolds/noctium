@@ -13,10 +13,12 @@ import zipfile
 CHECKER = Path(__file__).with_name("check-android-aar.py")
 PACKAGE = "org/noctium/sdk/"
 BASE_CLASSES = (
-    "WitnessSession", "NativeWitness", "NativeProof", "Native", "NoctiumFailure"
+    "WitnessSession", "WitnessSession$Companion", "NativeWitness", "NativeWitness$Companion",
+    "NativeProof", "NativeProof$Companion", "Native", "NoctiumFailure",
 )
 DEVELOPMENT_CLASSES = (
-    "DevelopmentLocalnet", "DevelopmentTransaction", "LocalnetBridge"
+    "DevelopmentLocalnet", "DevelopmentTransaction", "DevelopmentTransaction$Command",
+    "DevelopmentTransaction$Companion", "DevelopmentTransactionKt", "LocalnetBridge",
 )
 JNI = "jni/arm64-v8a/libnoctium_jni.so"
 MANIFEST = (
@@ -51,9 +53,10 @@ def elf(machine: int = 183, elf_class: int = 2, data_format: int = 1) -> bytes:
     return bytes(header)
 
 
-def aar_members(localnet: bool = False) -> dict[str, bytes]:
+def aar_members(localnet: bool = False, *, missing_class: str | None = None) -> dict[str, bytes]:
     classes = BASE_CLASSES + (DEVELOPMENT_CLASSES if localnet else ())
-    jar = archive_bytes({PACKAGE + name + ".class": b"class" for name in classes})
+    jar = archive_bytes({PACKAGE + name + ".class": b"class" for name in classes
+                         if name != missing_class})
     return {
         "AndroidManifest.xml": MANIFEST,
         "proguard.txt": PROGUARD,
@@ -88,6 +91,20 @@ class AndroidArchiveTests(unittest.TestCase):
         missing = self.check(aar_members(), localnet=True)
         self.assertEqual(missing.returncode, 1)
         self.assertIn("DevelopmentLocalnet.class", missing.stderr)
+
+    def test_missing_kotlin_classes(self) -> None:
+        for localnet, name in (
+            (False, "WitnessSession$Companion"),
+            (False, "NativeWitness$Companion"),
+            (False, "NativeProof$Companion"),
+            (True, "DevelopmentTransaction$Command"),
+            (True, "DevelopmentTransaction$Companion"),
+            (True, "DevelopmentTransactionKt"),
+        ):
+            with self.subTest(localnet=localnet, name=name):
+                result = self.check(aar_members(localnet, missing_class=name), localnet=localnet)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"missing {PACKAGE}{name}.class", result.stderr)
 
     def test_missing_members(self) -> None:
         for name in ("AndroidManifest.xml", "proguard.txt", "classes.jar", JNI):
@@ -151,6 +168,24 @@ class AndroidArchiveTests(unittest.TestCase):
         entries = aar_members()
         entries["proguard.txt"] = b"-keep class org.noctium.sdk.Native { native <methods>; }"
         self.assertIn("LocalnetBridge keep rule", self.check(entries).stderr)
+
+    def test_proguard_comments(self) -> None:
+        entries = aar_members()
+        entries["proguard.txt"] = PROGUARD.replace(b"native <methods>;", b"native <methods>; # JNI")
+        self.assertEqual(self.check(entries).returncode, 0)
+
+        native_rule, remaining_rules = PROGUARD.split(b"-keep class org.noctium.sdk.LocalnetBridge", 1)
+        commented_native = b"".join(b"# " + line for line in native_rule.splitlines(keepends=True))
+        for rules in (
+            b"".join(b"# " + line for line in PROGUARD.splitlines(keepends=True)),
+            commented_native + b"-keep class org.noctium.sdk.LocalnetBridge" + remaining_rules,
+            PROGUARD.replace(b"native <methods>;", b"# native <methods>;", 1),
+        ):
+            with self.subTest(rules=rules):
+                entries["proguard.txt"] = rules
+                result = self.check(entries)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Native keep rule", result.stderr)
 
 
 if __name__ == "__main__":
