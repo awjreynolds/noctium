@@ -25,6 +25,7 @@ verify_pins() {
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 
 receipt = json.loads(Path(sys.argv[1]).read_text())
@@ -42,7 +43,10 @@ artifacts = {
     'readDeepStringPlan': 'NestedOpaqueMap.readDeepString.impact.json',
     'readDeepStringZkir': 'NestedOpaqueMap.readDeepString.zkir',
 }
-states = ('beforeOverwriteTaggedState', 'afterOverwriteTaggedState')
+states = {
+    'beforeOverwriteTaggedState': 'before_overwrite',
+    'afterOverwriteTaggedState': 'after_overwrite',
+}
 if set(pins) != set(sources) | set(artifacts) | set(states) | {'compactOutput'}:
     raise SystemExit('receipt pin inventory differs from four sources, oracle, four artifacts and two states')
 
@@ -59,9 +63,14 @@ for name, relative in sources.items():
 check(compactc, receipt['toolchains']['compactCompilerSha256'])
 check(runtime / 'package.json', receipt['toolchains']['compactRuntimePackageSha256'])
 test_source = (root / sources['rustTest']).read_text()
-for name in states:
-    if pins[name] not in test_source:
-        raise SystemExit(f'tagged-state digest absent from native control: {name}')
+for name, snapshot in states.items():
+    digests = re.findall(
+        rf'(?m)^\s*assert_eq!\(\s*artifacts::digest\(&{snapshot}\.state\),\s*'
+        r'"([0-9a-f]{64})"\s*\);',
+        test_source,
+    )
+    if digests != [pins[name]]:
+        raise SystemExit(f'tagged-state digest mismatch in native control: {name}')
 if compact_output != Path('-'):
     check(compact_output, pins['compactOutput'])
 if native != Path('-'):
