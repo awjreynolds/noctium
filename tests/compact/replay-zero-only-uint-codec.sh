@@ -27,7 +27,13 @@ import json
 from pathlib import Path
 import sys
 
-receipt = json.loads(Path(sys.argv[1]).read_text())
+def unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise SystemExit('Duplicate key in receipt JSON')
+    return result
+
+receipt = json.loads(Path(sys.argv[1]).read_text(), object_pairs_hook=unique_object)
 root, compact_output, native = map(Path, sys.argv[2:])
 sources = {
     'lean': 'tests/ZeroOnlyUintCodec.lean',
@@ -62,20 +68,24 @@ def check(path, expected):
 for name, relative in sources.items():
     check(root / relative, receipt['sourceSha256'][name])
 if compact_output != Path('-'):
-    observed = json.loads(compact_output.read_text())
-    oracle = json.loads((root / sources['compactOracle']).read_text())
-    if observed != oracle:
+    output = compact_output.read_bytes()
+    if output != (root / sources['compactOracle']).read_bytes():
         raise SystemExit('Compact output differs from the retained oracle')
+    observed = json.loads(output)
     for name, field in generated.items():
         if observed[field] != receipt['compactGeneratedSha256'][name]:
             raise SystemExit(f'Compact generated pin mismatch: {name}')
-    if (observed['exact'] != receipt['result']['exact'] or
-        observed['exactDecoded'] != receipt['result']['exactDecoded'] or
-        observed['padded'] != receipt['result']['padded'] or
-        observed['paddedDecoded'] != receipt['result']['paddedDecoded'] or
-        observed['nonzeroTrailingBytes'] != receipt['result']['nonzeroTrailingBytes'] or
-        observed['nonzeroTrailingDecoded'] != receipt['result']['nonzeroTrailingDecoded'] or
-        observed['value1Rejected'] is not True or observed['boolRejected'] is not True):
+    expected_result = {
+        'exclusiveBound': int(observed['exclusiveBound']),
+        **{name: observed[name] for name in (
+            'exact', 'exactDecoded', 'padded', 'paddedDecoded',
+            'nonzeroTrailingBytes', 'nonzeroTrailingDecoded',
+        )},
+        'value1': 'typed input rejection',
+        'bool': 'typed input rejection',
+    }
+    if (json.dumps(receipt['result'], sort_keys=True) != json.dumps(expected_result, sort_keys=True)
+            or observed['value1Rejected'] is not True or observed['boolRejected'] is not True):
         raise SystemExit('Compact result differs from retained observations')
 if native != Path('-'):
     for name, relative in artifacts.items():
@@ -94,16 +104,17 @@ for pass in first second; do
   native="$fresh/native"
   mkdir "$fresh"
   printf 'Replay pass: %s\n' "$pass"
+  node tests/compact/zero-only-uint-codec.mjs "$compactc" "$runtime" > "$fresh/compact.json"
+  verify_pins "$fresh/compact.json" -
   lake env lean tests/ZeroOnlyUintCodec.lean
   lake env lean examples/ScalarSerialization.lean
   lake env lean tests/ZeroWidthCastControl.lean
-  node tests/compact/zero-only-uint-codec.mjs "$compactc" "$runtime" > "$fresh/compact.json"
   node tests/compact/nominal-scalar-serialization.mjs "$compactc" "$runtime"
   node tests/compact/zero-width-casts.mjs "$compactc" "$runtime"
   lake env lean --run NoctiumMain.lean compile tests/ZeroOnlyUintCodec.lean \
     --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
     --emit ledger --emit witness --output "$native"
-  verify_pins "$fresh/compact.json" "$native"
+  verify_pins - "$native"
 
   tampered="$fresh/tampered-receipt.json"
   python3 - "$receipt" "$tampered" <<'PY'
