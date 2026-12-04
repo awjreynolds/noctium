@@ -80,7 +80,7 @@
     "focusedRust": "1 passed, 0 failed",
     "capabilityRegister": "221 cases and 7 validator tests passed"
   },
-  "replayRun": "bash -o pipefail -c 'jq -er \".replay[]\" tests/shielded-mint-structured-return-evidence.json | bash'",
+  "replayRun": "set -o pipefail; jq -ers 'if (length == 1 and (.[0] | type) == \"object\" and (.[0].replay | type) == \"array\" and (.[0].replay | length) > 0 and (.[0].replay | all(.[]; type == \"string\" and length > 0))) then .[0].replay[] else error(\"invalid replay\") end' tests/shielded-mint-structured-return-evidence.json | bash",
   "replay": [
     "set -euo pipefail",
     ": \"${COMPACTC_0361:?set absolute pinned Compact 0.36.1 compiler path}\"",
