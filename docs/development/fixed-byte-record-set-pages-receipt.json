@@ -1,5 +1,9 @@
 {
   "issue": 1977,
+  "verifiedReplay": {
+    "sourceRevision": "124c5f3a0cde7b78ccd00927985ba01124bb1b30",
+    "launcher": "tests/compact/replay-fixed-byte-record-set-pages.sh"
+  },
   "baseRevision": "388b1771371edd37fbaa82b06b653710f82a558d",
   "profile": "midnight-ledger-9-zkir-3.2.1",
   "toolchain": {
