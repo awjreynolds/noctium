@@ -54,12 +54,20 @@
     "compact1021": "--skip-zk source compilation accepted",
     "changedReturnBinding": "native relation rejects a commitment to false for the valid signature, with unchanged call inputs and randomness"
   },
+  "replay": {
+    "archiveCommit": "5e16123fbe9c4117ec02d9aa180c767986d5e3e9",
+    "archiveCompilerModulesSha256": {
+      "frontend": "c1f21ae0e7e88e0def711c54e9df0021ae577ad3c5ead6b2dcccf63270c1a6fc"
+    },
+    "currentCompilerSourceRevision": "d6aff0e96eec9e336bb07b84e9753f8a395cb88f",
+    "currentCompilerModulesSha256": {
+      "frontend": "c1f21ae0e7e88e0def711c54e9df0021ae577ad3c5ead6b2dcccf63270c1a6fc",
+      "cryptoSignatures": "3843b88e97252af6212fe1237fa7d771938203ea82ab22b6b01841fad0c6a612",
+      "compiler": "1cbf558746b6060ece46494a1d088a0181a0c78517b9f095bb11e9516dcbef02"
+    },
+    "scope": "Historical input and artifact pins above remain unchanged. The archive Frontend differs from its historical pin. The current Compiler differs from the archive pin. Each pass checks the archive and the selected native artifacts before the native test."
+  },
   "checks": [
-    "lake env lean tests/JubjubSchnorr1020.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/JubjubSchnorr1020.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1784-jubjub-schnorr-1020/native",
-    "node tests/compact/jubjub-schnorr-1020.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 | diff -u tests/fixtures/jubjub-schnorr-1020-reference.json -",
-    "node tests/compact/readable-signatures.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210",
-    "lake env lean build/experiments/1784-jubjub-schnorr-1020/JubjubSchnorr1021.lean (expected rejection)",
-    "NOCTIUM_SCHNORR_1020_DIR=build/experiments/1784-jubjub-schnorr-1020 cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test jubjub_schnorr_1020 -- --ignored"
+    "bash tests/compact/replay-jubjub-schnorr-1020.sh"
   ]
 }
