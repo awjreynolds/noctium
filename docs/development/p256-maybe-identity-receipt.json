@@ -1,6 +1,10 @@
 {
   "schemaVersion": 1,
   "issue": 1783,
+  "replay": {
+    "sourceRevision": "74079c192e33274492350901a30595dbd1f90ff8",
+    "launcher": "tests/compact/replay-p256-maybe-identity.sh"
+  },
   "qualification": "Some(generator), Some(identity) and None for one P-256 Maybe return on pinned Compact and native profiles",
   "compilerRevision": "7355ee2d1ea4ada0ed8a085979c1861f92ef37f6",
   "profile": "midnight-ledger-9-zkir-3.2.1",
