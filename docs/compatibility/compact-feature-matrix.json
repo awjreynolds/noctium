@@ -4596,7 +4596,7 @@
       "layer": "language-ledger",
       "surface": "Map.insertDefault",
       "noctiumStatus": "subset",
-      "notes": "insertDefault writes the admitted typed default to a direct or nested Map entry. Compact and the native checker agree on Field insertion and replacement. Ledger 9.1.0.1 finalized a missing Field insertion as zero and an existing nonzero Field replacement as zero with siblings preserved. Native checks cover nested scalar, record and collection layouts, including a matched HistoricMerkle default. Root record-key Maps with UInt16 or flat record values also match pinned Compact insertion and overwrite behavior, with siblings preserved. A Bytes32-owner Map with inner record keys and UInt16 values also matches pinned Compact for absent insertion and overwrite. The native check confirms exact sibling state and inactive preservation. The same nested path now inserts and overwrites flat record values with the typed default, matching the pinned Bool/UInt16 example. Full funded layout equivalence remains unverified. The paired Map/List source guards insertDefault with member and matches Compact for adding new Field-keyed Lists while preserving an existing List. The paired two-parent record Map inserts the exact typed default (false, 0) at a missing Bool/UInt16 record key, then permits an explicit overwrite. Disabled default leaves serialized state unchanged; active missing parents reject. Ledger 9.1.0.1 finalized the selected default and overwrite under owner 1/group 10. The funded replay preserved owner 1/group 11 and owner 2/group 10, finalized two inactive calls with identical state bytes, and rejected missing parents and an altered typed result before signing.",
+      "notes": "insertDefault writes the admitted typed default to a direct or nested Map entry. Compact and the native checker agree on Field insertion and replacement. Ledger 9.1.0.1 finalized a missing Field insertion as zero and an existing nonzero Field replacement as zero with siblings preserved. A selected largest canonical Field key replay seeds zero=29 and p−1=19, then defaults p−1 to zero while preserving the zero key and prior snapshot; p rejects at typed argument admission without changing serialized state, and an altered bound private key fails the native relation. Native checks cover nested scalar, record and collection layouts, including a matched HistoricMerkle default. Root record-key Maps with UInt16 or flat record values also match pinned Compact insertion and overwrite behavior, with siblings preserved. A Bytes32-owner Map with inner record keys and UInt16 values also matches pinned Compact for absent insertion and overwrite. The native check confirms exact sibling state and inactive preservation. The same nested path now inserts and overwrites flat record values with the typed default, matching the pinned Bool/UInt16 example. Full funded layout equivalence remains unverified. The paired Map/List source guards insertDefault with member and matches Compact for adding new Field-keyed Lists while preserving an existing List. The paired two-parent record Map inserts the exact typed default (false, 0) at a missing Bool/UInt16 record key, then permits an explicit overwrite. Disabled default leaves serialized state unchanged; active missing parents reject. Ledger 9.1.0.1 finalized the selected default and overwrite under owner 1/group 10. The funded replay preserved owner 1/group 11 and owner 2/group 10, finalized two inactive calls with identical state bytes, and rejected missing parents and an altered typed result before signing.",
       "source": [
         "adt"
       ],
@@ -4627,7 +4627,26 @@
         "runtime/tests/two_parent_record_map.rs",
         "runtime/src/localnet/two_parent_record_map_funded_test.rs",
         "docs/development/two-parent-record-map-funded-localnet-receipt.json",
-        "docs/development/two-parent-record-map-funded-replay.md"
+        "docs/development/two-parent-record-map-funded-replay.md",
+        "tests/native-map-default-max-field-receipt.json"
+      ],
+      "conformanceContexts": ["largest-canonical-field-key"],
+      "conformanceCases": [
+        {
+          "id": "MAP-INSERTDEFAULT-MAX-FIELD-KEY",
+          "context": "largest-canonical-field-key",
+          "scope": "Direct Map<Field, Field> with zero and p−1 as distinct raw keys",
+          "input": "Seed zero=29 and p−1=19, then call insertDefault(p−1) and reject insertDefault(p)",
+          "expected": "Return [true,2,0], retain zero=29 and the prior p−1=19 snapshot, reject p at typed argument 1 without changing serialized state, and reject an altered accepted private key in the selected relation.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/compact/NativeMapDefault.compact", "tests/compact/native-map-default.mjs", "tests/native-map-default-max-field-receipt.json"],
+            "ZK": ["tests/NativeMapDefault.lean", "runtime/tests/native_map_default.rs", "tests/native-map-default-max-field-receipt.json"]
+          },
+          "result": "Pinned Compact and native Ledger 9/ZKIR 3.2.1 retain distinct zero and p−1 keys, exact default returns, and prior state. Compact rejects p at argument 1; native Field admission rejects p before a state change. Changing the accepted private key makes the native relation fail."
+        }
       ],
       "equivalence": "unverified"
     },
