@@ -120,6 +120,7 @@
     "node tests/compact/finite-range-shadow-replay.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
     "pin oracleSha256 finiteRangeShadow \"$scratch/compact.json\"",
     "jq -e --argjson accepted \"$(jq -c .observations.accepted \"$receipt\")\" --argjson rejected \"$(jq -c .observations.rejected \"$receipt\")\" '.accepted == $accepted and .rejected == $rejected' \"$scratch/compact.json\" >/dev/null",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/ReadableFiniteRange.lean",
     "lake env lean tests/FiniteRangeShadowReplay.lean",
     "lake env lean --run NoctiumMain.lean compile tests/FiniteRangeShadowReplay.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
