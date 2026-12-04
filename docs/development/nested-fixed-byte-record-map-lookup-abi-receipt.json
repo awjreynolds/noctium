@@ -1,6 +1,10 @@
 {
   "schemaVersion": 1,
   "issue": 1869,
+  "replay": {
+    "sourceRevision": "247b5898c0b142570f45d0eabf7563da1f9563af",
+    "launcher": "tests/compact/replay-nested-fixed-byte-record-map-lookup-abi.sh"
+  },
   "baseRevision": "cd7d7500b50084c1758fe001b8e6f9807bb0290b",
   "profile": "midnight-ledger-9-zkir-3.2.1",
   "toolchains": {
