@@ -1,0 +1,129 @@
+{
+  "issue": 2063,
+  "baseRevision": "67dc4f69e3a53cbda8b310a9aa255e9a46f13ebf",
+  "capability": "C-ADT-MAP-INSERTDEFAULT",
+  "conformanceCase": "MAP-INSERTDEFAULT-MAX-FIELD-KEY",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/NativeMapDefault.lean": "86d3ee236e4719dffb1488eff0b9dff4d18a89339aa2ef27dd0975ec9f1227f9",
+    "tests/compact/NativeMapDefault.compact": "e8ec177716b16c6dec74aaaf99887e57810e07201aa9695a6d1b1c1e6437b5f7",
+    "tests/compact/native-map-default.mjs": "0a16799295738d72f9b0711c24c8646d4372d41390a6c2c5f7c423f1d79a61bb",
+    "runtime/tests/native_map_default.rs": "92367629a1300af36b7c24d1aedec54bf2a7a719ffe8080762af995a51cadc25",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244"
+  },
+  "toolchainSha256": {
+    "compactCompiler": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntimePackage": "6c756ee3b5e51ac414d3c0482817a45dcfa0537d63ba785f6e0957a444ec3c33",
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "oracleSha256": {
+    "compactJson": "9d8971f10ba80e5543f49a9ecdedee083d43a0fe6def923536e8399a8d081c84"
+  },
+  "artifactSha256": {
+    "NativeMapDefault.appendHistoric.impact.json": "46c6658a6e01d2891528f8b0f8cf62f64367c464409a4f017035cd9129532890",
+    "NativeMapDefault.appendHistoric.zkir": "513692ecdc1c28183a771f245d47326372fff7358e4eda9a3daa81f90849c072",
+    "NativeMapDefault.checkHistoricZero.impact.json": "3a68f6978c97858c8ecd360b5faefc429743312750011d68b60340d17b88983d",
+    "NativeMapDefault.checkHistoricZero.zkir": "5e55af81cf2d1a5104ff13593d7c1abb8cf09d19f7f14546c1d6499ecaf07b66",
+    "NativeMapDefault.clear.impact.json": "ae4b172ab0bcb79d4712f479c08ebdd369a5a3ab4c7f03959e9e039d3eea934b",
+    "NativeMapDefault.clear.zkir": "f22d6c4bc6d6003e030f7d1562ac16d86f47d6b08aeb4a7f7070ee29cfb434a7",
+    "NativeMapDefault.defaultHistoric.impact.json": "9b26a7aaa4fd89f3442fb4b9c973e5c9b344384ed0aec9a986d6aa5fff3660e8",
+    "NativeMapDefault.defaultHistoric.zkir": "f635abaf147548b5ab7843afa8779e66ee561f5b32f46e785b28dca63efdd095",
+    "NativeMapDefault.defaultValue.impact.json": "a10a77f312a70ce482ae5089723c452c9a6b7931c659e1aa1e3b180a6816ed87",
+    "NativeMapDefault.defaultValue.zkir": "36b95b48d6377e250ada5cd07fe73191b36b5e5dce26c0a46a5f47ab3a2a500a",
+    "NativeMapDefault.defaults.impact.json": "0be2cfebaa58444c622f6055b738fd610855af4648f7f4a5f7acdbd05d97d388",
+    "NativeMapDefault.defaults.zkir": "63cc6add4f5c732683026a4373ad3903a00fabfdb2a5018f91c491af03052c11",
+    "NativeMapDefault.missingParent.impact.json": "287f4c59f76ca3752196c13a74196f34bc46d323a8656406e95bd5be839442aa",
+    "NativeMapDefault.missingParent.zkir": "5909a84df8d54cf33c761e8c865ecda25f11bec171da82e5ba27c9b8f5eda881",
+    "NativeMapDefault.resetHistoric.impact.json": "eabb69ea9fe342560e49b348f7a74b454934f0528462f6ea3045c3f54e538e98",
+    "NativeMapDefault.resetHistoric.zkir": "2b8977f194d37df8b7fdf88ad025c4183e50c711b15e49ddf909fba41fc6e112",
+    "NativeMapDefault.seed.impact.json": "4548a7a115e9c8ef27de72c7eae9a9cc13ce6e1278f17f08dd12dc0fbae0a543",
+    "NativeMapDefault.seed.zkir": "97bab9a71298f915a2ea057c664008cc9d06aeaf61fc8343e11bd2218c11f52a",
+    "noctium.json": "f3962138dc821f5df0ce222f0699da71bd466f994dc311f185eeab3348f33838"
+  },
+  "observed": {
+    "modulus": "52435875175126190479447740508185965837690552500527637822603658699938581184513",
+    "largest": "52435875175126190479447740508185965837690552500527637822603658699938581184512",
+    "seeds": {
+      "zero": [
+        "true",
+        "1",
+        "29"
+      ],
+      "largest": [
+        "true",
+        "2",
+        "19"
+      ]
+    },
+    "prior": {
+      "size": "2",
+      "zero": "29",
+      "largest": "19"
+    },
+    "default": {
+      "result": [
+        "true",
+        "2",
+        "0"
+      ],
+      "size": "2",
+      "zero": "29",
+      "largest": "0"
+    },
+    "rejected": {
+      "modulusDiagnostic": "CompactError: type error: insertDefault argument 1 (argument 2 as invoked from Typescript) at NativeMapDefault.compact line 12 char 1; expected value of type Field",
+      "originalStatePreserved": true
+    }
+  },
+  "native": {
+    "accepted": "seed zero=29 and p-1=19, then default p-1 to zero with exact [true,2,0] and zero=29",
+    "priorSnapshot": "p-1 remains 19 and serialized bytes remain unchanged",
+    "rejected": "p fails native Field input admission before a state change; changing the accepted private key witness fails the selected relation",
+    "relations": 9,
+    "focusedTests": "both new boundary and existing default/reset controls passed"
+  },
+  "replayCommand": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].commands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].commands[] else error(\"expected one receipt with a nonempty commands string array\") end' tests/native-map-default-max-field-receipt.json",
+  "commands": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?Set absolute path to Compact 0.36.1 compiler}\" \"${COMPACT_RUNTIME_0210:?Set absolute path to Compact Runtime 0.21.0 package}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "receipt=tests/native-map-default-max-field-receipt.json",
+    "artifacts=$(jq -er '.artifactSha256 | if type == \"object\" and all(.[]; type == \"string\" and length == 64 and test(\"^[0-9a-f]{64}$\")) then keys[] else error(\"expected artifact SHA-256 pins\") end' \"$receipt\")",
+    "expected_artifacts=$(printf '%s\\n' NativeMapDefault.{appendHistoric,checkHistoricZero,clear,defaultHistoric,defaultValue,defaults,missingParent,resetHistoric,seed}.{impact.json,zkir} noctium.json)",
+    "[[ \"$artifacts\" == \"$expected_artifacts\" ]]",
+    "pin() { local section=\"$1\" key=\"$2\" path=\"$3\" expected; expected=$(jq -er --arg s \"$section\" --arg k \"$key\" '.[$s][$k]' \"$receipt\"); printf \"%s  %s\\n\" \"$expected\" \"$path\" | shasum -a 256 -c; }",
+    "for source in tests/NativeMapDefault.lean tests/compact/NativeMapDefault.compact tests/compact/native-map-default.mjs runtime/tests/native_map_default.rs runtime/Cargo.lock; do pin sourceSha256 \"$source\" \"$source\"; done",
+    "pin toolchainSha256 compactCompiler \"$COMPACTC_0361\"",
+    "pin toolchainSha256 compactRuntimePackage \"$COMPACT_RUNTIME_0210/package.json\"",
+    "pin toolchainSha256 targetProfile profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+    "\"$COMPACTC_0361\" --version | grep -F \"0.36.1\"",
+    "lake env lean --version | grep -F \"4.35.0\"",
+    "rustc +1.100.0 --version | grep -F \"rustc 1.100.0 \"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2063-replay.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "\"$COMPACTC_0361\" --skip-zk tests/compact/NativeMapDefault.compact \"$scratch/compact\"",
+    "mkdir -p \"$scratch/compact/node_modules/@midnight-ntwrk\"",
+    "ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
+    "NOCTIUM_COMPACT_RUNTIME_DIR=\"$COMPACT_RUNTIME_0210\" node tests/compact/native-map-default.mjs \"$scratch/compact\" > \"$scratch/compact.txt\"",
+    "tail -n 1 \"$scratch/compact.txt\" > \"$scratch/compact.json\"",
+    "pin oracleSha256 compactJson \"$scratch/compact.json\"",
+    "jq -e --slurpfile actual \"$scratch/compact.json\" \".observed == \\$actual[0]\" \"$receipt\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/NativeMapDefault.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/NativeMapDefault.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "[[ $(find \"$scratch/native\" -name \"*.zkir\" -type f | wc -l | tr -d \" \") == 9 ]]",
+    "while IFS= read -r artifact; do pin artifactSha256 \"$artifact\" \"$scratch/native/$artifact\"; done <<< \"$artifacts\"",
+    "NOCTIUM_NATIVE_MAP_DEFAULT_DIR=\"$scratch/native\" NOCTIUM_NATIVE_MAP_DEFAULT_COMPACT=\"$scratch/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test native_map_default native_map_default_keeps_largest_field_key_distinct_from_zero -- --exact --ignored",
+    "NOCTIUM_NATIVE_MAP_DEFAULT_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test native_map_default native_map_default_inserts_replaces_and_initializes_typed_values -- --exact --ignored",
+    "PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-compact-capability-register.py"
+  ]
+}
