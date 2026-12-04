@@ -6696,7 +6696,7 @@
       "layer": "standard-library",
       "surface": "ZswapCoinPublicKey",
       "noctiumStatus": "subset",
-      "notes": "The canonical Bytes32 codec carries ZswapCoinPublicKey through readable output bindings. The shielded wallet send checks the nominal recipient and emits the existing Bytes32 plan slot. Two caller-supplied synthetic keys with distinct edge bytes pass the nominal provider result into separate fresh native relation checks and register the exact key. Missing, wrong-width and wrong-nominal results reject; crossing the first private key into the second public state transcript fails the checker. Broader nominal argument and return types remain open. Wallet ownership and signing remain outside this evidence.",
+      "notes": "The canonical Bytes32 codec carries ZswapCoinPublicKey through readable output bindings. The shielded wallet send checks the nominal recipient and emits the existing Bytes32 plan slot. Two caller-supplied synthetic keys with distinct edge bytes pass the nominal provider result into separate fresh native relation checks and register the exact key. Missing, wrong-width and wrong-nominal results reject; crossing the first private key into the second public state transcript fails the checker. A pure exported echo also preserves the direct public nominal argument and return ABI for two synthetic keys through Compact and the native typed Control Session, prepare and check. A 31-byte key rejects at both entrypoints, and a ContractAddress nominal ID rejects at native admission. Broader nominal use, wallet ownership and signing remain outside this evidence.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -6715,7 +6715,12 @@
         "tests/compact/shielded-coin-map.mjs",
         "tests/OwnPublicKeyWitness.lean",
         "tests/compact/own-public-key.mjs",
-        "runtime/src/witness_execution/wallet_key_tests.rs"
+        "runtime/src/witness_execution/wallet_key_tests.rs",
+        "tests/ZswapCoinPublicKeyEcho.lean",
+        "tests/compact/ZswapCoinPublicKeyEcho.compact",
+        "tests/compact/zswap-coin-public-key-echo.mjs",
+        "runtime/tests/zswap_coin_public_key_echo.rs",
+        "docs/development/zswap-coin-public-key-echo-receipt.json"
       ],
       "equivalence": "unverified"
     },
