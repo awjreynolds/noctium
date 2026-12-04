@@ -89,12 +89,14 @@
     "emptyBodyCallbacks": 0,
     "selectedRelations": 1
   },
-  "replayCommand": "jq -r '.commands[]' tests/readable-container-loop-final-assertion-receipt.json | bash",
+  "replayCommand": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].commands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].commands[] else error(\"expected one receipt with a nonempty commands string array\") end' tests/readable-container-loop-final-assertion-receipt.json",
   "commands": [
     "set -euo pipefail",
     ": \"${COMPACTC_0361:?Set absolute path to Compact 0.36.1 compiler}\" \"${COMPACT_RUNTIME_0210:?Set absolute path to Compact Runtime 0.21.0 package}\"",
     "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
     "receipt=tests/readable-container-loop-final-assertion-receipt.json",
+    "artifacts=(ReadableContainerLoop.update.impact.json ReadableContainerLoop.update.witness.control.json ReadableContainerLoop.update.witness.json ReadableContainerLoop.update.zkir emptyTupleOperatorsHost.control.json noctium.json readableContainerLoopHost.control.json)",
+    "jq -e --args '.artifactSha256 | type == \"object\" and keys == $ARGS.positional and all(.[]; type == \"string\" and length == 64 and test(\"^[0-9a-f]{64}$\"))' \"${artifacts[@]}\" < \"$receipt\" > /dev/null",
     "pin() { local section=\"$1\" key=\"$2\" path=\"$3\" expected; expected=$(jq -er --arg s \"$section\" --arg k \"$key\" '.[$s][$k]' \"$receipt\"); printf \"%s  %s\\n\" \"$expected\" \"$path\" | shasum -a 256 -c; }",
     "for source in tests/ReadableContainerLoop.lean tests/compact/ReadableContainerLoop.compact tests/compact/readable-container-loop.mjs runtime/tests/witness_control.rs runtime/Cargo.lock; do pin sourceSha256 \"$source\" \"$source\"; done",
     "pin toolchainSha256 compactCompiler \"$COMPACTC_0361\"",
@@ -113,10 +115,11 @@
     "pin oracleSha256 compactLog \"$scratch/compact.txt\"",
     "tail -n 1 \"$scratch/compact.txt\" > \"$scratch/compact.json\"",
     "jq -e --slurpfile actual \"$scratch/compact.json\" \".observed == \\$actual[0]\" \"$receipt\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/ReadableContainerLoop.lean",
     "lake env lean --run NoctiumMain.lean compile tests/ReadableContainerLoop.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit control --emit ledger --emit witness --output \"$scratch/native\"",
     "[[ $(find \"$scratch/native\" -name \"*.zkir\" -type f | wc -l | tr -d \" \") == 1 ]]",
-    "while IFS= read -r artifact; do pin artifactSha256 \"$artifact\" \"$scratch/native/$artifact\"; done < <(jq -r \".artifactSha256 | keys[]\" \"$receipt\")",
+    "for artifact in \"${artifacts[@]}\"; do pin artifactSha256 \"$artifact\" \"$scratch/native/$artifact\"; done",
     "NOCTIUM_READABLE_CONTAINER_LOOP_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test witness_control readable_container_loop_discards_staged_state_after_final_assertion -- --exact --ignored",
     "PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-compact-capability-register.py"
   ]
