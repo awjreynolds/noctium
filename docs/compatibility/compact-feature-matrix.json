@@ -1310,7 +1310,7 @@
       "layer": "language",
       "surface": "if, short-circuit logic, return, sequencing",
       "noctiumStatus": "subset",
-      "notes": "Ordinary typed and readable witness circuits support lazy andThen, orElse and ite. The ZKIR 3.2.1 cases skip inactive UInt narrowing and enforce its bound on the active path. Readable if statements scope bindings to each arm, guard provider requests and assertions, and keep the following witness at one unconditional call site. Compact 0.36.1 and the native checker agree on both selected paths and stopping before the continuation when an active assertion fails. Full control-flow conformance remains open. The matched nested-record branch asserts before its witness effect. Each selected false assertion stops without a provider call and reports its own message; the opposite false assertion is skipped. The paired typed-helper case returns 17 for early=true/amount=8 before the failing continuation, returns 7 for early=false/amount=7, and rejects early=false/amount=8. The native relation rejects an altered return binding. A paired comma expression calls Field-returning observe(7) then observe(8), discards both replies, and returns public Uint8 seed 7. A malformed first Field reply stops before the second request. The native relation binds the typed return and rejects changing it to 6.",
+      "notes": "Ordinary typed and readable witness circuits support lazy andThen, orElse and ite. The ZKIR 3.2.1 cases skip inactive UInt narrowing and enforce its bound on the active path. Readable if statements scope bindings to each arm, guard provider requests and assertions, and keep the following witness at one unconditional call site. Compact 0.36.1 and the native checker agree on both selected paths and stopping before the continuation when an active assertion fails. Full control-flow conformance remains open. The matched nested-record branch asserts before its witness effect. Each selected false assertion stops without a provider call and reports its own message; the opposite false assertion is skipped. The paired typed-helper case returns 17 for early=true/amount=8 before the failing continuation, returns 7 for early=false/amount=7, and rejects early=false/amount=8. The native relation rejects an altered return binding. A paired comma expression calls Field-returning observe(7) then observe(8), discards both replies, and returns public Uint8 seed 7. A malformed first Field reply stops before the second request. The native relation binds the typed return and rejects changing it to 6. The WitnessGateShortCircuit case uses a disclosed provider Bool as the lazy guard. A false gate skips the configured malformed right provider; a true gate invokes it once and propagates its Bool. A malformed first reply retains the native pending request, and the selected relation rejects a changed last private Bool against the original result.",
       "source": [
         "reference"
       ],
@@ -1343,10 +1343,16 @@
         "tests/DiscardedWitnessOrder.lean",
         "tests/compact/DiscardedWitnessOrder.compact",
         "tests/compact/discarded-witness-order.mjs",
-        "runtime/tests/discarded_witness_order.rs"
+        "runtime/tests/discarded_witness_order.rs",
+        "tests/WitnessGateShortCircuit.lean",
+        "tests/compact/WitnessGateShortCircuit.compact",
+        "tests/compact/witness-gate-short-circuit.mjs",
+        "runtime/tests/witness_gate_short_circuit.rs",
+        "tests/witness-gate-short-circuit-evidence.json"
       ],
       "conformanceContexts": [
-        "expression-sequence"
+        "expression-sequence",
+        "provider-reply-guard"
       ],
       "conformanceCases": [
         {
@@ -1363,6 +1369,21 @@
             "ZK": ["runtime/tests/discarded_witness_order.rs"]
           },
           "result": "Pinned Compact and Noctium issue two ordered requests, return Uint8 7, and stop on an invalid first reply. The fresh native checker rejects changing the bound public result."
+        },
+        {
+          "id": "CONTROL-WITNESS-GATE-SHORT-CIRCUIT",
+          "context": "provider-reply-guard",
+          "scope": "One disclosed Boolean witness reply guards a second Boolean witness call",
+          "input": "public seed Uint8=7; disclose(chooseGate(seed)) && readGate(seed)",
+          "expected": "False first reply skips readGate even when its provider is malformed. True invokes readGate once in order and returns its false or true reply. Non-Boolean first reply stops before readGate.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/WitnessGateShortCircuit.lean", "tests/compact/WitnessGateShortCircuit.compact", "tests/compact/witness-gate-short-circuit.mjs"],
+            "ZK": ["runtime/tests/witness_gate_short_circuit.rs", "tests/witness-gate-short-circuit-evidence.json"]
+          },
+          "result": "Compact and native Control preserve the selected provider order and output. Native retry keeps the same pending first request. The selected ZKIR relation rejects changing the last private Boolean to false with the original true result."
         }
       ],
       "equivalence": "unverified",
