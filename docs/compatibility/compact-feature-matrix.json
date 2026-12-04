@@ -2247,7 +2247,7 @@
       "layer": "language",
       "surface": "Explicit and indirect disclosure analysis",
       "noctiumStatus": "subset",
-      "notes": "Track private values through data/control flow, outputs, ledger writes, events, cross-calls and declassifying commitments. The nested curve fixture rejects returning an undisclosed private payload. A focused probe accepts release of a selected Jubjub field and rejects implicit release of a Secp256k1 point projection. The WitnessVisibility pair releases only byte 2 of a private provider Bytes4 result. Compact and Noctium reject the same undisclosed provider result projection. Noctium also rejects an undisclosed private input projection, and the native relation rejects a changed selected byte.",
+      "notes": "Track private values through data/control flow, outputs, ledger writes, events, cross-calls and declassifying commitments. The nested curve fixture rejects returning an undisclosed private payload. A focused probe accepts release of a selected Jubjub field and rejects implicit release of a Secp256k1 point projection. The WitnessVisibility pair releases only byte 2 of a private provider Bytes4 result. Compact and Noctium reject the same undisclosed provider result projection. Noctium also rejects an undisclosed private input projection, and the native relation rejects a changed selected byte. ProjectedBytesWitness binds one private Bytes4 reply to selected byte 0 and byte 3 releases, with one packed native public output and no middle-byte return. Compact and native Rust reject a short reply, and the selected relation rejects a changed last provider byte against the original public result.",
       "source": [
         "disclosure",
         "release0360"
@@ -2261,7 +2261,12 @@
         "runtime/tests/curve_aggregate.rs",
         "tests/WitnessVisibility.lean",
         "tests/compact/witness-visibility.mjs",
-        "runtime/tests/witness_visibility.rs"
+        "runtime/tests/witness_visibility.rs",
+        "tests/ProjectedBytesWitness.lean",
+        "tests/compact/ProjectedBytesWitness.compact",
+        "tests/compact/projected-bytes-witness.mjs",
+        "runtime/tests/projected_bytes_witness.rs",
+        "tests/projected-bytes-witness-evidence.json"
       ],
       "equivalence": "unverified",
       "implementationUpdate": {
