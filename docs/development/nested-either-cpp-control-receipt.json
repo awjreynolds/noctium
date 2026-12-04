@@ -1,6 +1,11 @@
 {
   "schemaVersion": 1,
   "issue": 1915,
+  "replay": {
+    "launcher": "tests/compact/replay-nested-either-cpp-control.sh",
+    "observedLinkedLibrarySha256": "f88dc3759aa8bc96ce7aa5fed600c041182f661b0033ffa675cf6b4157431e56",
+    "observedLinkedLibraryInstallNameSuffix": "debug/build/noctium-runtime/7f23dc42adf6b109/out/libnoctium_runtime.dylib"
+  },
   "baseRevision": "91cb3bb2f4f9fa17758156b0e593e70fae4d25c7",
   "host": "linked C++17 control API on macOS ARM64",
   "toolchains": {
