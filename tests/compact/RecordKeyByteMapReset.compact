@@ -1,0 +1,36 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export struct Key {
+  tag: Bytes<1>;
+  id: Bytes<33>;
+}
+
+export struct Profile {
+  label: Bytes<1>;
+  digest: Bytes<33>;
+}
+
+export ledger profiles: Map<Bytes<32>, Map<Key, Profile>>;
+
+export circuit store(
+  owner: Bytes<32>, tag: Bytes<1>, id: Bytes<33>,
+  label: Bytes<1>, digest: Bytes<33>,
+): [] {
+  const ownerKey = disclose(owner);
+  if (!profiles.member(ownerKey)) { profiles.insertDefault(ownerKey); }
+  const key = Key { tag: disclose(tag), id: disclose(id) };
+  profiles.lookup(ownerKey).insert(key, disclose(Profile { label, digest }));
+}
+
+export circuit clearSelected(owner: Bytes<32>, active: Boolean): [] {
+  if (disclose(active)) { profiles.lookup(disclose(owner)).resetToDefault(); }
+}
+
+export circuit lookup(
+  owner: Bytes<32>, tag: Bytes<1>, id: Bytes<33>,
+): [Bytes<1>, Bytes<33>] {
+  const key = Key { tag: disclose(tag), id: disclose(id) };
+  const value = profiles.lookup(disclose(owner)).lookup(key);
+  return [value.label, value.digest];
+}
