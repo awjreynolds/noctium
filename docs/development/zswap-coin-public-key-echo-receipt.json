@@ -112,6 +112,7 @@
     "node tests/compact/zswap-coin-public-key-echo.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
     "jq -e --argjson keys \"$(jq -c .observedKeys \"$receipt\")\" '.accepted | (map(.input) == $keys) and all(.[]; .input == .result and .fields == [\"bytes\"])' \"$scratch/compact.json\" >/dev/null",
     "jq -e '.argument.type == .resultType and .argument.type.name == \"ZswapCoinPublicKey\" and .argument.type.elements == [{\"name\":\"bytes\",\"type\":{\"type-name\":\"Bytes\",\"length\":32}}] and (.shortDiagnostic | contains(\"echoKey argument 1\"))' \"$scratch/compact.json\" >/dev/null",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/ZswapCoinPublicKeyEcho.lean",
     "lake env lean --run NoctiumMain.lean compile tests/ZswapCoinPublicKeyEcho.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
     "cp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
