@@ -45,24 +45,23 @@
     "groupWith31Bytes": "INVALID_ARGUMENT (1), result slot reset from UINT64_MAX to 0",
     "successToken": "nonzero, length/copy/free return OK (0)"
   },
-  "replaySetup": "From the repository root, set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths. Put the Rustup Cargo shim on PATH. Optional Cargo and Lake cache settings are inherited.",
-  "replayRun": "jq -r '.replay[]' docs/development/nested-opaque-map-c-lookup-receipt.json | bash",
-  "replay": [
-    "set -euo pipefail",
-    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
-    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
-    "mkdir -p build/experiments",
-    "scratch=$(mktemp -d \"$PWD/build/experiments/2017-opaque-map-c-lookup.XXXXXX\")",
-    "trap 'rm -rf -- \"$scratch\"' EXIT",
-    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
-    "node tests/compact/nested-opaque-map.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" \"$scratch/compact.json\"",
-    "lake env lean --run NoctiumMain.lean compile tests/NestedOpaqueMap.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
-    "NOCTIUM_NESTED_OPAQUE_MAP_DIR=\"$scratch/native\" NOCTIUM_NESTED_OPAQUE_MAP_COMPACT_JSON=\"$scratch/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test nested_opaque_map nested_opaque_maps_match_compact_and_bind_exact_compress_payloads -- --ignored --exact"
-  ],
+  "replaySetup": "Run from this checkout. COMPACTC_0361 and COMPACT_RUNTIME_0210 may name absolute paths to pinned Compact 0.36.1 and Runtime 0.21.0 tools. The script otherwise uses the shared checkout's retained tools, pinned Rust 1.100.0, and caches.",
+  "replayRun": "bash tests/compact/replay-nested-opaque-map-c-lookup.sh",
   "checks": {
     "leanBuild": "52 jobs passed",
     "selectedEmission": "8 native entrypoint relations",
     "compactComparator": "passed",
     "focusedRust": "1 passed, 0 failed"
+  },
+  "replayVerification": {
+    "compilerBaseRevision": "ca21458c5c54e122115c1b7199afe465d759f277",
+    "passes": 2,
+    "sourcePinsMatchedPerPass": 4,
+    "exactCompactOutputMatchedPerPass": true,
+    "artifactPinsMatchedPerPass": 4,
+    "taggedStateDigestsRetained": 2,
+    "tamperControl": "An all-zero readDeepStringZkir digest failed by naming NestedOpaqueMap.readDeepString.zkir before the native test in both passes.",
+    "nativeControl": "nested_opaque_maps_match_compact_and_bind_exact_compress_payloads passed 1/1 in each pass.",
+    "observedDifference": "None. Fresh Compact output and native artifact digests matched the retained values."
   }
 }
