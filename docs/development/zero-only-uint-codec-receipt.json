@@ -48,23 +48,23 @@
     "value1": "typed input rejection",
     "bool": "typed input rejection"
   },
-  "commandEnvironment": {
-    "MAIN_CHECKOUT": "absolute path to canonical checkout",
-    "COMPACTC_0361": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
-    "COMPACT_RUNTIME_0210": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
-    "CARGO_HOME": "$MAIN_CHECKOUT/build/toolchains/cargo",
-    "CARGO_TARGET_DIR": "$MAIN_CHECKOUT/runtime/target"
+  "replayEnvironment": {
+    "COMPACTC_0361": "Optional absolute path to the pinned Compact 0.36.1 compiler",
+    "COMPACT_RUNTIME_0210": "Optional absolute path to the pinned Compact Runtime 0.21.0 package",
+    "PATH": "The replay uses the shared checkout's pinned Rust 1.100.0 and caches unless the caller supplies tool and cache paths. Run the script from this checkout."
   },
   "checks": [
-    "lake env lean tests/ZeroOnlyUintCodec.lean",
-    "lake env lean examples/ScalarSerialization.lean",
-    "lake env lean tests/ZeroWidthCastControl.lean",
-    "node tests/compact/zero-only-uint-codec.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" | diff -u tests/zero-only-uint-codec-evidence.json -",
-    "node tests/compact/nominal-scalar-serialization.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
-    "node tests/compact/zero-width-casts.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
-    "lake env lean --run NoctiumMain.lean compile tests/ZeroOnlyUintCodec.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1894-zero-only-uint-codec/native",
-    "PATH=$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH CARGO_HOME=$MAIN_CHECKOUT/build/toolchains/cargo CARGO_TARGET_DIR=$MAIN_CHECKOUT/runtime/target NOCTIUM_ZERO_ONLY_UINT_CODEC_DIR=$PWD/build/experiments/1894-zero-only-uint-codec/native cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test zero_only_uint_codec -- --ignored",
-    "python3 scripts/check-compact-capability-register.py",
-    "python3 scripts/check-branding.py"
-  ]
+    "bash tests/compact/replay-zero-only-uint-codec.sh"
+  ],
+  "replayVerification": {
+    "compilerBaseRevision": "ddee357aead64ce5d96f931c496c6756aae54934",
+    "passes": 2,
+    "sourcePinsMatchedPerPass": 6,
+    "compactOracleMatchedPerPass": true,
+    "compactGeneratedPinsMatchedPerPass": 2,
+    "artifactPinsMatchedPerPass": 5,
+    "tamperControl": "An all-zero decodePaddedRelation digest failed by naming ZeroOnlyUintCodec.decodePadded.zkir before the native test in both passes.",
+    "nativeControl": "zero_only_uint_exact_and_padded_wire_match_compact passed 1/1 in each pass.",
+    "observedDifference": "None. Fresh Compact output and native artifact digests matched the retained oracle and pins."
+  }
 }
