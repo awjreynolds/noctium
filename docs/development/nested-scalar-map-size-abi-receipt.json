@@ -71,5 +71,26 @@
     "rustReplay": "cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test structured_maps nested_map_size_matches_compact_and_preserves_sibling -- --ignored --exact"
   },
   "focusedRustResults": "2 focused tests passed, 0 failed",
-  "scope": "Selected-profile local C snapshot ABI. No funded submission."
+  "scope": "Selected-profile local C snapshot ABI. No funded submission.",
+  "replay": {
+    "revision": "ec5a0d09658eacb405b1be57d4fdb90465210a3e",
+    "sourceSha256": {
+      "tests/NestedMapSize.lean": "d679dcb0df00073a17a2fc2b9241ae9ce90b96a2696abfe73c02b17cf09adb0f",
+      "tests/compact/NestedMapSize.compact": "36072d6848904008654f05f46936db4fbfb9eadd6047d01c73cf7ceef9780aa1",
+      "tests/compact/nested-map-size.mjs": "4cb1e8296fd5f2c9abd3598994bce7895600d700221d4bc6d9fa56082310c45c",
+      "runtime/tests/structured_maps.rs": "325bfc0bc8e0a934b17b5b62e6343d3db35ed6a5c315710d6d3de07e4cccdd77",
+      "runtime/tests/nested_scalar_map_size_abi.rs": "945c658d0068d699e80bcfce4284f37ec74bb5d8150fef36b152d0051997022a"
+    },
+    "selectedNativeSha256": {
+      "noctium.json": "54932a98e3defd53cf105d7c7a8d7508fbb2e0016a21b7d47351c17aab2d18aa",
+      "NestedMapSize.initializeOwner.impact.json": "5cd56b53bb89739eba8bc6e44bf853a8c63c6736ff42bdbe80dd1f639e160da4",
+      "NestedMapSize.initializeOwner.zkir": "5741430da4fc6e47323f818822a0d3fd074621fba047110f0b38d96d249e7573",
+      "NestedMapSize.put.impact.json": "3bfc2c2628e17a46b797e4e3c0ec75704c675cec21814da165e1a6962ad7e202",
+      "NestedMapSize.put.zkir": "5da7bdd1e98ad17c04bbeb3fc1022f97a8f3de72e647aae57c03ac55a4a35afb",
+      "NestedMapSize.dropKey.impact.json": "ca316df54e734418ef1d20122f3c9c2cee60eac9d268a728665403bd77b6398a",
+      "NestedMapSize.dropKey.zkir": "8bd289aa7ed70b71f0a3ae0093e9d25a8f9f9cbbdd8a50ddaa8c05f8599b0b5c",
+      "NestedMapSize.count.impact.json": "e7f9ba632ef72a81d2b182c00147d46d1c0a92d676f8939d4eeafeda4d9c22c5",
+      "NestedMapSize.count.zkir": "910df337b47a5cb6a9cd3b14fa3baa2ad56bbbc5ccb2851ecdf3bbe27b6e9135"
+    }
+  }
 }
