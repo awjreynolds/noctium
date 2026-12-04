@@ -1192,6 +1192,187 @@ fn readable_private_state_source_binds_callbacks_stages_and_native_constraints()
 
 #[cfg(feature = "zkir-321")]
 #[test]
+#[ignore = "requires fresh ReadableContainerLoop artifacts in NOCTIUM_READABLE_CONTAINER_LOOP_DIR"]
+fn readable_container_loop_discards_staged_state_after_final_assertion() -> anyhow::Result<()> {
+    use coin_structure::contract::ContractAddress;
+    use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Plan};
+    use onchain_runtime::state::StateValue;
+    use serialize::Serializable;
+    use std::{fs, path::PathBuf};
+    use transient_crypto::{curve::Fr, fab::AlignedValueExt};
+
+    let directory = PathBuf::from(std::env::var("NOCTIUM_READABLE_CONTAINER_LOOP_DIR")?);
+    let stem = "ReadableContainerLoop.update";
+    let control = fs::read_to_string(directory.join(format!("{stem}.witness.control.json")))?;
+    let control_json: Json = serde_json::from_str(&control)?;
+    let binding = binding(&control_json);
+    let witness_binding: Json = serde_json::from_reader(fs::File::open(
+        directory.join(format!("{stem}.witness.json")),
+    )?)?;
+    assert_eq!(binding, witness_binding);
+    let source_control: Json = serde_json::from_reader(fs::File::open(
+        directory.join("readableContainerLoopHost.control.json"),
+    )?)?;
+    assert_eq!(source_control["name"], "noctium.witness-circuit.readableContainerLoop.v1");
+    assert_eq!(
+        binding["sourceExport"],
+        "noctium.witness-circuit.readableContainerLoop.v1"
+    );
+    let expected_calls = [
+        "containerBytes",
+        "private_state.read.ContainerWallet.last.v1",
+        "containerStep",
+        "private_state.read.ContainerWallet.last.v1",
+        "containerStep",
+        "emptyContainer",
+        "private_state.read.ContainerWallet.last.v1",
+    ];
+    let actual_calls = binding["calls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|call| call["name"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(actual_calls, expected_calls);
+    let plan: Plan = serde_json::from_reader(fs::File::open(
+        directory.join(format!("{stem}.impact.json")),
+    )?)?;
+    let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    let initial = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))]))?;
+    let state_bytes = || -> anyhow::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        initial.get_ref().serialize(&mut bytes)?;
+        Ok(bytes)
+    };
+    let original_ledger_bytes = state_bytes()?;
+    let persisted_private = json!("0");
+    let private_key = "noctium/ContainerWallet/last";
+    let callbacks = [
+        (
+            "containerBytes",
+            json!({"kind":"bytes","values":[4,5]}),
+            "bytes",
+        ),
+        (
+            "private_state.read.ContainerWallet.last.v1",
+            json!("0"),
+            "read:0",
+        ),
+        ("containerStep", json!("4"), "step:4:0"),
+        (
+            "private_state.read.ContainerWallet.last.v1",
+            json!("4"),
+            "read:4",
+        ),
+        ("containerStep", json!("9"), "step:5:4"),
+        (
+            "emptyContainer",
+            json!({"kind":"bytes","values":[]}),
+            "empty",
+        ),
+        (
+            "private_state.read.ContainerWallet.last.v1",
+            json!("9"),
+            "read:9",
+        ),
+    ];
+    let expected_trace = callbacks
+        .iter()
+        .map(|(_, _, event)| (*event).to_owned())
+        .collect::<Vec<_>>();
+    let run = |expected: &str, attempt: &str| -> anyhow::Result<(Session, Json, Vec<String>)> {
+        let mut context = source_context(&signatures(&control_json), attempt);
+        context.capabilities.iter_mut().find(|capability| capability.id == "commit")
+            .unwrap().key_prefix = "noctium/ContainerWallet/".into();
+        let digest = hex::encode(Sha256::digest(control_json["binding"].as_str().unwrap().as_bytes()));
+        let mut session = Session::from_json_with_invocation_target(
+            control_json.clone(),
+            BTreeMap::from([("expected".into(), json!(expected))]),
+            context,
+            Some(&digest),
+            Some(InvocationTarget { contract_address: "a".repeat(64), entrypoint: "update".into() }),
+        )?;
+        let mut trace = Vec::new();
+        for (index, (name, value, event)) in callbacks.iter().enumerate() {
+            let pending = session.advance()?;
+            assert_eq!(pending["status"], "need_host", "index {index}: {pending}");
+            assert_eq!(pending["request"]["name"], *name);
+            let private = session.private_request()?;
+            if name.starts_with("private_state.read") {
+                assert_eq!(private["arguments"]["key"], private_key);
+                if index == 1 {
+                    assert!(private["invocationWrites"].get(private_key).is_none());
+                }
+                if index == 3 || index == 6 {
+                    assert_eq!(private["invocationWrites"][private_key]["value"], *value);
+                }
+            }
+            if *name == "containerStep" {
+                let (item, before) = if index == 2 { ("4", "0") } else { ("5", "4") };
+                assert_eq!(private["arguments"]["item"], item);
+                assert_eq!(private["arguments"]["previous"], before);
+            }
+            trace.push((*event).to_owned());
+            session.resume_typed(reply(
+                &pending["request"],
+                attempt,
+                "value",
+                Some(value.clone()),
+            ))?;
+        }
+        let terminal = session.advance()?;
+        Ok((session, terminal, trace))
+    };
+
+    let (mut failed_session, failed, failed_trace) = run("8", &"a".repeat(64))?;
+    assert_eq!(failed_trace, expected_trace);
+    assert_eq!(failed["status"], "failed");
+    assert_eq!(failed["error"]["code"], "execution_rejected");
+    assert!(failed_session
+        .private_completion(&binding["nativeRelation"])
+        .is_err());
+    assert!(failed["hostWrites"].is_null());
+    assert_eq!(persisted_private, "0");
+    assert_eq!(state_bytes()?, original_ledger_bytes);
+
+    let (mut retry_session, completed, retry_trace) = run("9", &"b".repeat(64))?;
+    assert_eq!(retry_trace, expected_trace);
+    assert_eq!(
+        retry_trace
+            .iter()
+            .filter(|call| call.starts_with("step:"))
+            .count(),
+        2
+    );
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["result"], "9");
+    let completion = retry_session.private_completion(&binding["nativeRelation"])?;
+    assert_eq!(completion["hostWrites"][private_key]["value"], "9");
+    let inputs = serde_json::from_value(completion["inputs"].clone())?;
+    let execution = prepare(
+        &plan,
+        &inputs,
+        &initial,
+        &ledger::structure::INITIAL_PARAMETERS,
+        ContractAddress::default(),
+    )?;
+    assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
+    assert_eq!(execution.returns_json()["updated"], "9");
+    let StateValue::Array(slots) = execution.after.state.get_ref() else {
+        panic!("expected public state array")
+    };
+    let StateValue::Cell(total) = &*slots.get(0).unwrap() else {
+        panic!("expected public total cell")
+    };
+    let mut fields = Vec::new();
+    total.value_only_field_repr(&mut fields);
+    assert_eq!(fields, vec![Fr::from(9u64)]);
+    assert_eq!(state_bytes()?, original_ledger_bytes);
+    Ok(())
+}
+
+#[cfg(feature = "zkir-321")]
+#[test]
 #[ignore = "requires fresh TypedPointKeccak Lean artifacts"]
 fn typed_point_keccak_runs_through_the_witness_plan() -> anyhow::Result<()> {
     use coin_structure::contract::ContractAddress;
