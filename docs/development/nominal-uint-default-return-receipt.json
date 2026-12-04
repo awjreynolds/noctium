@@ -30,25 +30,16 @@
     "native": "typed zero passes original relation; typed one is rejected",
     "productionFix": "Low-level nominal circuit defaults resolve a top-level nominal UInt alias. A ContractRef default still rejects when its interface name matches a nominal value binding."
   },
-  "replay": [
-    "Run these commands in one shell from the checkout root. Set COMPACTC to the absolute pinned compiler and COMPACT_RUNTIME_DIR to the absolute Runtime 0.21.0 package directory. Put pinned Rust 1.100.0 on PATH and reuse configured Lake/Cargo caches.",
-    "set -eu",
-    "test \"$(\"$COMPACTC\" --version)\" = \"0.36.1 (7fa3a117c 2026-11-11)\"",
-    "test \"$(node -p 'require(process.argv[1]).version' \"$COMPACT_RUNTIME_DIR/package.json\")\" = \"0.21.0\"",
-    "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
-    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
-    "mkdir -p build/experiments",
-    "scratch=$(mktemp -d \"$PWD/build/experiments/2002-nominal-default.XXXXXXXX\")",
-    "trap 'rm -r -- \"$scratch\"' EXIT",
-    "lake build Noctium.Frontend Noctium.Cli Noctium.Compiler",
-    "lake env lean tests/NominalUInt.lean",
-    "node tests/compact/nominal-uint.mjs \"$COMPACTC\" \"$COMPACT_RUNTIME_DIR\"",
-    "printf '%s\\n' 'import Noctium.Frontend' 'open scoped Noctium' 'namespace NominalDefaultMismatch' 'noctium_uint_type Amount := UInt 8' 'noctium_uint_type Count := UInt 8' 'noctium_circuit badDefault where' '  private input : Amount' '  output result : Count := default(Amount)' 'end' 'end NominalDefaultMismatch' > \"$scratch/BadDefault.lean\"",
-    "if lake env lean --run NoctiumMain.lean compile \"$scratch/BadDefault.lean\" --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/rejected\" > \"$scratch/rejected.log\" 2>&1; then exit 1; fi",
-    "grep -F 'nominal UInt values require an explicit cast and must match the target type' \"$scratch/rejected.log\"",
-    "test ! -e \"$scratch/rejected\"",
-    "lake env lean --run NoctiumMain.lean compile tests/NominalUInt.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
-    "NOCTIUM_NOMINAL_DEFAULT_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test nominal_uint_default_return -- --ignored --exact nominal_uint_default_return_binds_typed_zero",
-    "shasum -a 256 Noctium/Frontend/Core.lean tests/NominalUInt.lean tests/compact/NominalUint.compact tests/compact/nominal-uint.mjs runtime/tests/nominal_uint_default_return.rs \"$scratch/native/NominalUInt.NominalAmountDefault.readDefault.impact.json\" \"$scratch/native/NominalUInt.NominalAmountDefault.readDefault.zkir\""
-  ]
+  "replaySetup": "Run from this checkout. COMPACTC_0361 and COMPACT_RUNTIME_0210 may name absolute pinned Compact 0.36.1 and Runtime 0.21.0 paths. The script otherwise uses retained tools, pinned Rust 1.100.0, and shared caches.",
+  "replayRun": "bash tests/compact/replay-nominal-uint-default-return.sh",
+  "replayVerification": {
+    "compilerBaseRevision": "186a5681c21a406cf3d9a71e8ab9e54cd2bd33f4",
+    "passes": 2,
+    "sourcePinsMatchedPerPass": 5,
+    "artifactPinsMatchedPerPass": 2,
+    "generatedMismatchControl": "The Amount-to-Count default return failed with the two exact Lean diagnostic lines and produced no output in both passes.",
+    "tamperControl": "An all-zero readDefault ZKIR digest failed by naming NominalUInt.NominalAmountDefault.readDefault.zkir before the native test in both passes.",
+    "nativeControl": "nominal_uint_default_return_binds_typed_zero passed 1/1 in each pass, retaining typed zero and altered-binding rejection.",
+    "observedDifference": "None. Fresh native artifact digests matched both retained values."
+  }
 }
