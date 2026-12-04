@@ -1678,8 +1678,15 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
   if lowered.isEmpty then throwError "source has no artifacts for the selected roles"
   if rustBindings && !(lowered.any (·.1 == .rustBinding)) then
     throwError "--bindings rust requires a ledger entrypoint with a host witness"
-  unless uniqueNames (lowered.toList.map (·.2.1)) do
-    throwError "generated artifact filenames collide; rename the circuit or contract entrypoint"
+  let ordered := lowered.toList.mergeSort fun left right =>
+    if left.2.1 == right.2.1 then decide (left.1.label < right.1.label)
+    else decide (left.2.1 < right.2.1)
+  let mut previous : Option (String × ArtifactRole) := none
+  for (role, file, _) in ordered do
+    if let some (previousFile, previousRole) := previous then
+      if previousFile == file then
+        throwError "generated artifact filenames collide: '{file}' ({previousRole.label} and {role.label}); rename the circuit or contract entrypoint"
+    previous := some (file, role)
   let contractMetadata ← contracts.mapM fun (name, contract) => do
     let entrypoints := contract.entrypoints.map fun ep => Id.run do
       let baseFields : List (String × Json) := [
