@@ -22,38 +22,54 @@
     "CounterAmounts.apply.zkir": "96b4d02591ed9f27877cde3d2dbd7eda4e4e2a9e632d542ec9196679b48f9f3f"
   },
   "compactResult": {
-    "positiveBefore": {"total": "10", "selected": "18446744073709551614", "sibling": "9"},
-    "positiveAfter": {"total": "11", "selected": "18446744073709551615", "sibling": "9"},
-    "positiveReturn": ["11", "18446744073709551615"],
-    "overflowBefore": {"total": "10", "selected": "18446744073709551615", "sibling": "9"},
+    "positiveBefore": {
+      "total": "10",
+      "selected": "18446744073709551614",
+      "sibling": "9"
+    },
+    "positiveAfter": {
+      "total": "11",
+      "selected": "18446744073709551615",
+      "sibling": "9"
+    },
+    "positiveReturn": [
+      "11",
+      "18446744073709551615"
+    ],
+    "overflowBefore": {
+      "total": "10",
+      "selected": "18446744073709551615",
+      "sibling": "9"
+    },
     "overflowDiagnostic": "Error: arithmetic overflow",
     "overflowStateFrameUnchanged": true,
     "existingUnderflowAndToZeroControlsPassed": true
   },
   "noctiumResult": {
-    "positiveTypedReturn": {"totalValue": "11", "epochValue": "18446744073709551615"},
-    "positiveRawCounters": {"total": "11", "selected": "18446744073709551615", "sibling": "9"},
+    "positiveTypedReturn": {
+      "totalValue": "11",
+      "epochValue": "18446744073709551615"
+    },
+    "positiveRawCounters": {
+      "total": "11",
+      "selected": "18446744073709551615",
+      "sibling": "9"
+    },
     "positiveNativeRelation": "accepted",
     "overflowPrepare": "rejected before Execution",
     "overflowTaggedStateUnchanged": true,
     "existingUnderflowNativeRelation": "accepted"
   },
-  "replay": [
-    "Run the commands in one shell from the checkout root. Set COMPACTC to the absolute pinned compiler path and NOCTIUM_COMPACT_RUNTIME_DIR to the absolute pinned Runtime package directory. Use Rustup with Rust 1.100.0. Inherit any configured Lake and Cargo caches.",
-    "set -eu",
-    "test \"$(\"$COMPACTC\" --version)\" = \"0.36.1 (7fa3a117c 2026-11-11)\"",
-    "test \"$(node -p 'require(process.argv[1]).version' \"$NOCTIUM_COMPACT_RUNTIME_DIR/package.json\")\" = \"0.21.0\"",
-    "mkdir -p build/experiments",
-    "scratch=$(mktemp -d \"$PWD/build/experiments/1968-counter-overflow.XXXXXXXX\")",
-    "trap 'rm -rf -- \"$scratch\"' EXIT",
-    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
-    "lake env lean tests/CounterAmounts.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/CounterAmounts.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/lean\"",
-    "\"$COMPACTC\" --skip-zk tests/compact/CounterAmounts.compact \"$scratch/compact\"",
-    "mkdir -p \"$scratch/compact/node_modules/@midnight-ntwrk\"",
-    "ln -s \"$NOCTIUM_COMPACT_RUNTIME_DIR\" \"$scratch/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
-    "NOCTIUM_COMPACT_RUNTIME_DIR=\"$NOCTIUM_COMPACT_RUNTIME_DIR\" node tests/compact/counter-amounts.mjs \"$scratch/compact\"",
-    "NOCTIUM_COUNTER_AMOUNTS_DIR=\"$scratch/lean\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test counter_amounts -- --ignored --exact nested_increment_overflow_rejects_after_valid_root_increment",
-    "NOCTIUM_COUNTER_AMOUNTS_DIR=\"$scratch/lean\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test counter_amounts -- --ignored --exact nested_counter_underflow_after_valid_root_decrement_preserves_state"
-  ]
+  "replaySetup": "Run from this checkout. COMPACTC_0361 and COMPACT_RUNTIME_0210 may name absolute pinned Compact 0.36.1 and Runtime 0.21.0 paths. The script otherwise uses retained tools, pinned Rust 1.100.0, and shared caches.",
+  "replayRun": "bash tests/compact/replay-nested-counter-increment-overflow.sh",
+  "replayVerification": {
+    "compilerBaseRevision": "da8ca5606fed6fe63d6ed7efd8dfe7309e680566",
+    "passes": 2,
+    "sourcePinsMatchedPerPass": 4,
+    "compactObservationsMatchedPerPass": true,
+    "artifactPinsMatchedPerPass": 2,
+    "tamperControl": "An all-zero apply ZKIR digest failed by naming CounterAmounts.apply.zkir before either native test in both passes.",
+    "nativeControls": "nested_increment_overflow_rejects_after_valid_root_increment and nested_counter_underflow_after_valid_root_decrement_preserves_state each passed 1/1 in both passes.",
+    "observedDifference": "None. Fresh native artifact digests and selected Compact observations matched the retained values."
+  }
 }
