@@ -57,6 +57,11 @@
     "changedPlanField": "first initializer state changed to last; assemble rejects plan_mismatch against compiler metadata nativePlanSha256",
     "changedPackagedPlan": "verify rejects digest_mismatch against trusted manifest SHA-256"
   },
+  "replay": {
+    "revision": "84ddc434a43d59123d1ed7227a246e13a56d2ac5",
+    "command": "bash tests/compact/replay-constructor-byte-bundle.sh",
+    "passes": 2
+  },
   "checks": [
     "LAKE_CACHE_DIR=$MAIN/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake build noctium Noctium:shared",
     "$COMPACTC_0361 --skip-zk tests/compact/ConstructorBytePattern.compact build/experiments/1780-byte-constructor-bundle/compact",
