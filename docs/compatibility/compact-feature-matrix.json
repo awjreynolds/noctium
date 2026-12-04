@@ -7468,7 +7468,7 @@
       "layer": "standard-library",
       "surface": "transientCommit",
       "noctiumStatus": "subset",
-      "notes": "Lean transientCommitFab prepends a Native opening to the canonical FAB value fields. The 3.2.1 checker matches Compact 0.36.1 for a checked flat record under independent changes to payload and opening, and for one nested Jubjub and Secp256k1 payload. Flat positional tuples match the same native preimage and output when their leaf types and order match. General overload qualification remains open. A bounded UIntRange 7 record matches pinned Compact commitment outputs at counts 5 and 6 under two opening pairs, and rejects count 7. A single Native scalar payload matches Compact Field for payload 41 and Native opening 19. The compiler rejects implicit disclosure of a private payload. A checked zero-length root vector matches pinned Compact for Field openings 19 and 20. Changing only the persistent opening leaves the transient result unchanged, and the native relation checks the result. The root two-lane UInt16 vector matches pinned Compact in both orders. Changing only the Native opening changes only the transient commitment, and the fresh native relation rejects a changed return.",
+      "notes": "Lean transientCommitFab prepends a Native opening to the canonical FAB value fields. The 3.2.1 checker matches Compact 0.36.1 for a checked flat record under independent changes to payload and opening, and for one nested Jubjub and Secp256k1 payload. Flat positional tuples match the same native preimage and output when their leaf types and order match. General overload qualification remains open. A bounded UIntRange 7 record matches pinned Compact commitment outputs at counts 5 and 6 under two opening pairs, and rejects count 7. A single Native scalar payload matches Compact Field for payload 41 and Native opening 19. The compiler rejects implicit disclosure of a private payload. A checked zero-length root vector matches pinned Compact for Field openings 19 and 20. Changing only the persistent opening leaves the transient result unchanged, and the native relation checks the result. The root two-lane UInt16 vector matches pinned Compact in both orders. Changing only the Native opening changes only the transient commitment, and the fresh native relation rejects a changed return. At the largest canonical Field opening p−1, the [0,65535] vector matches pinned Compact while the persistent hash, persistent commitment and transient hash stay fixed when opening zero replaces p−1. Compact rejects p at typed digest argument 3; native admission rejects p and the selected relation rejects an altered accepted opening witness.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7486,6 +7486,7 @@
         "tests/compact/RootFabVectorHashCommit.compact",
         "tests/compact/root-fab-vector-hash-commit.mjs",
         "runtime/tests/root_fab_vector_hash_commit.rs",
+        "tests/root-fab-vector-transient-commit-max-opening-receipt.json",
         "tests/FlatFabTuple.lean",
         "runtime/tests/flat_fab_tuple.rs",
         "tests/compact/flat-fab-tuple.mjs",
@@ -7498,6 +7499,24 @@
         "tests/compact/BoundedFabHashCommit.compact",
         "tests/compact/bounded-fab-hash-commit.mjs",
         "runtime/tests/bounded_fab_hash_commit.rs"
+      ],
+      "conformanceContexts": ["largest-canonical-field-opening"],
+      "conformanceCases": [
+        {
+          "id": "TRANSIENTCOMMIT-MAX-FIELD-OPENING",
+          "context": "largest-canonical-field-opening",
+          "scope": "Root Vector<2,Uint16> transientCommit with Field opening p−1",
+          "input": "Digest [0,65535] with persistent bytes 1..32 and transient opening p−1, then zero; reject opening p",
+          "expected": "Exact p−1 and zero commitments with unchanged persistent hash, persistent commitment and transient hash; typed p rejection; altered accepted opening rejected by the selected relation",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/compact/RootFabVectorHashCommit.compact", "tests/compact/root-fab-vector-hash-commit.mjs", "tests/root-fab-vector-transient-commit-max-opening-receipt.json"],
+            "ZK": ["tests/RootFabVectorHashCommit.lean", "runtime/tests/root_fab_vector_hash_commit.rs", "tests/root-fab-vector-transient-commit-max-opening-receipt.json"]
+          },
+          "result": "Pinned Compact and selected Ledger 9/ZKIR 3.2.1 match all four outputs at p−1 and zero. Compact rejects p at digest argument 3, native Field admission rejects p, and the selected native relation rejects an altered accepted opening witness."
+        }
       ],
       "equivalence": "unverified"
     },

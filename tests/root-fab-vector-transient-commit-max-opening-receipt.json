@@ -1,0 +1,126 @@
+{
+  "issue": 2053,
+  "baseRevision": "89eb26675180e4363689f954127140c08172b279",
+  "capability": "C-STDLIB-TRANSIENTCOMMIT",
+  "conformanceCase": "TRANSIENTCOMMIT-MAX-FIELD-OPENING",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/RootFabVectorHashCommit.lean": "c67ad0b3e05df25cdbe4550a77725fc122c69e9220a283da700ff955bad671a1",
+    "tests/compact/RootFabVectorHashCommit.compact": "bf6a701c6e9196a542ff139a880c01c85520b7c20a424239300748a6c5605115",
+    "tests/compact/root-fab-vector-hash-commit.mjs": "baecef8cfa2a145b389bf0fadf2306df9f6e172b1d6079ce64dcba7730f58fe2",
+    "runtime/tests/root_fab_vector_hash_commit.rs": "6ea0c98499e235f1a4b0cc9de8da4c23d44b129f5437ca9fa2fe546fa22bb935",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244"
+  },
+  "toolchainSha256": {
+    "compactCompiler": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntimePackage": "6c756ee3b5e51ac414d3c0482817a45dcfa0537d63ba785f6e0957a444ec3c33",
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "oracleSha256": {
+    "compactJson": "1fb125266b15c3f0da2144b6d6bce6ee34300e595436ede69540b4e0576bec40"
+  },
+  "artifactSha256": {
+    "RootFabVectorHashCommit.digest.impact.json": "a326789eaef857464d47dc282f1bce53fd813b166cd868aaf9b4f1e6a5bb3882",
+    "RootFabVectorHashCommit.digest.zkir": "6694c290a59e570d696c1fb8cce745922daf6fc5e030ddcb299c07222ac0bbf4",
+    "noctium.json": "32f8d1e88a19b99383b106ecd99173e875cc05bb15e898c93cb8c43528fb4c31"
+  },
+  "observedBoundary": {
+    "modulus": "52435875175126190479447740508185965837690552500527637822603658699938581184513",
+    "largest": "52435875175126190479447740508185965837690552500527637822603658699938581184512",
+    "payload": [
+      "0",
+      "65535"
+    ],
+    "persistentOpening": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32
+    ],
+    "largestOpening": {
+      "persistentHash": "b7d1b3a1104cc86b1cea310793cf777002db0517281d135a02de079b0ea87c23",
+      "persistentCommit": "1bb410c7e3dcf3ba851ca5295748d431eea269be0887a1b3dc10a72af0d40789",
+      "transientHash": "2538072159632973745375691003529183003398085787384956362537841429492834088161",
+      "transientCommit": "9370391202214571043256299419231838342693777424605635303991457618340579207321"
+    },
+    "zeroOpening": {
+      "persistentHash": "b7d1b3a1104cc86b1cea310793cf777002db0517281d135a02de079b0ea87c23",
+      "persistentCommit": "1bb410c7e3dcf3ba851ca5295748d431eea269be0887a1b3dc10a72af0d40789",
+      "transientHash": "2538072159632973745375691003529183003398085787384956362537841429492834088161",
+      "transientCommit": "32572793318610410082352366070513869561862787542181615427254181625584154665074"
+    },
+    "modulusDiagnostic": "CompactError: type error: digest argument 3 at RootFabVectorHashCommit.compact line 4 char 1; expected value of type Field"
+  },
+  "priorControls": "Existing forward/reverse, changed persistent and changed transient opening, short vector, UInt16 overflow and short Bytes32 controls preserved and passed in both Compact and native tests.",
+  "native": {
+    "accepted": "All four [0,65535] outputs match pinned Compact at p−1 and zero; only transient commitment changes",
+    "rejected": "p fails native Field admission; changing accepted p−1 private witness to zero fails selected native relation",
+    "relations": 1,
+    "focusedTests": "new boundary and existing opening/width tests passed"
+  },
+  "replayCommand": "jq -r '.commands[]' tests/root-fab-vector-transient-commit-max-opening-receipt.json | bash",
+  "commands": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?Set absolute path to Compact 0.36.1 compiler}\" \"${COMPACT_RUNTIME_0210:?Set absolute path to Compact Runtime 0.21.0 package}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "receipt=tests/root-fab-vector-transient-commit-max-opening-receipt.json",
+    "pin() { local section=\"$1\" key=\"$2\" path=\"$3\" expected; expected=$(jq -er --arg s \"$section\" --arg k \"$key\" '.[$s][$k]' \"$receipt\"); printf \"%s  %s\\n\" \"$expected\" \"$path\" | shasum -a 256 -c; }",
+    "for source in tests/RootFabVectorHashCommit.lean tests/compact/RootFabVectorHashCommit.compact tests/compact/root-fab-vector-hash-commit.mjs runtime/tests/root_fab_vector_hash_commit.rs runtime/Cargo.lock; do pin sourceSha256 \"$source\" \"$source\"; done",
+    "pin toolchainSha256 compactCompiler \"$COMPACTC_0361\"",
+    "pin toolchainSha256 compactRuntimePackage \"$COMPACT_RUNTIME_0210/package.json\"",
+    "pin toolchainSha256 targetProfile profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+    "\"$COMPACTC_0361\" --version | grep -F \"0.36.1\"",
+    "lake env lean --version | grep -F \"4.35.0\"",
+    "rustc +1.100.0 --version | grep -F \"rustc 1.100.0 \"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2053-replay.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/root-fab-vector-hash-commit.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "pin oracleSha256 compactJson \"$scratch/compact.json\"",
+    "jq -e --slurpfile actual \"$scratch/compact.json\" \".observedBoundary == \\$actual[0].boundary\" \"$receipt\"",
+    "lake env lean tests/RootFabVectorHashCommit.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/RootFabVectorHashCommit.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "[[ $(find \"$scratch/native\" -name \"*.zkir\" -type f | wc -l | tr -d \" \") == 1 ]]",
+    "while IFS= read -r artifact; do pin artifactSha256 \"$artifact\" \"$scratch/native/$artifact\"; done < <(jq -r \".artifactSha256 | keys[]\" \"$receipt\")",
+    "cp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
+    "NOCTIUM_ROOT_FAB_VECTOR_HASH_COMMIT_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test root_fab_vector_hash_commit root_fab_vector_transient_commit_binds_largest_field_opening -- --exact --ignored",
+    "NOCTIUM_ROOT_FAB_VECTOR_HASH_COMMIT_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test root_fab_vector_hash_commit root_fab_vector_hash_commit_matches_compact_and_native_relation -- --exact --ignored",
+    "PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-compact-capability-register.py"
+  ]
+}
