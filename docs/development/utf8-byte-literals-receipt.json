@@ -40,24 +40,24 @@
       "c3a9",
       "c3a90000"
     ],
-    "invalidLiteral": "encoded UTF-8 byte length 2 exceeds destination 1; no artifacts",
-    "invalidDestination": "Bytes2 cannot return as Bytes1; no artifacts",
+    "invalidLiteral": "tests/Utf8ByteLiteralTooNarrow.lean:7:47: error: byte string literal exceeds its declared length 1; no artifacts",
+    "invalidDestination": "tests/Utf8ByteDestinationTooNarrow.lean:7:29: error: Noctium expression type mismatch; no artifacts",
     "changedPaddedByte": "native relation check rejects c3a90100 against original c3a90000"
   },
   "checks": [
-    "lake env lean tests/Utf8ByteLiterals.lean",
-    "lake env lean tests/NativeBytes.lean",
-    "node tests/compact/utf8-byte-literals.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" | diff -u tests/utf8-byte-literals-evidence.json -",
-    "lake env lean --run NoctiumMain.lean compile tests/Utf8ByteLiterals.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1861-utf8-byte-literals/native",
-    "lake env lean --run NoctiumMain.lean compile tests/Utf8ByteLiteralTooNarrow.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1861-utf8-byte-literals/reject-literal",
-    "lake env lean --run NoctiumMain.lean compile tests/Utf8ByteDestinationTooNarrow.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1861-utf8-byte-literals/reject-destination",
-    "PATH=$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH CARGO_HOME=$MAIN_CHECKOUT/build/toolchains/cargo CARGO_TARGET_DIR=$MAIN_CHECKOUT/runtime/target NOCTIUM_UTF8_BYTE_LITERAL_DIR=$PWD/build/experiments/1861-utf8-byte-literals/native cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test utf8_byte_literals -- --ignored",
-    "python3 scripts/check-compact-capability-register.py"
+    "bash tests/compact/replay-utf8-byte-literals.sh"
+  ],
+  "replayRun": "bash tests/compact/replay-utf8-byte-literals.sh",
+  "sourceSubstitutionChecks": [
+    "Set NOCTIUM_UTF8_INVALID_LITERAL_SOURCE=tests/Utf8ByteLiterals.lean and run the replay. It must fail because the valid source compiles instead of producing the expected rejection.",
+    "Set NOCTIUM_UTF8_INVALID_DESTINATION_SOURCE=tests/Utf8ByteLiterals.lean and run the replay. It must fail because the valid source compiles instead of producing the expected rejection."
   ],
   "commandEnvironment": {
     "MAIN_CHECKOUT": "absolute path to the canonical checkout",
     "COMPACTC_0361": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
     "COMPACT_RUNTIME_0210": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
+    "LAKE_CACHE_DIR": "$MAIN_CHECKOUT/.lake/artifact-cache",
+    "RUST_TOOLCHAIN_BIN": "$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
     "CARGO_HOME": "$MAIN_CHECKOUT/build/toolchains/cargo",
     "CARGO_TARGET_DIR": "$MAIN_CHECKOUT/runtime/target"
   }
