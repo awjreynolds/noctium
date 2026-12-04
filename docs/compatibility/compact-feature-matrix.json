@@ -8810,7 +8810,7 @@
       "layer": "standard-library",
       "surface": "mintShieldedToken",
       "noctiumStatus": "subset",
-      "notes": "Lean composes the native mint with a recipient-specific spend commitment and a receive claim only for the executing contract. Pinned Compact 0.36.1 and native ZKIR 3.2.1 match the returned nonce, color, UInt128 value, spend commitment and self-only receive across self, another contract and wallet recipients at zero, five and UInt64 maximum input amounts. Compact returns one ShieldedCoinInfo record; the native ABI returns three separate public fields named coinNonce, coinColor and coinValue. Official K14 proofs verify for self and wallet. Changing the return binding or recipient arm rejects verification. A funded Ledger 9 wallet run checks the finalized commitment and index, wallet recovery and the stored qualified coin. Multi-output settlement needs separate qualification.",
+      "notes": "Lean composes the native mint with a recipient-specific spend commitment and a receive claim only for the executing contract. Pinned Compact 0.36.1 and native ZKIR 3.2.1 match the returned nonce, color, UInt128 value, spend commitment and self-only receive across self, another contract and wallet recipients at zero, five and UInt64 maximum input amounts. The original native comparator returns three separate public fields named coinNonce, coinColor and coinValue. A separate source-emitted entrypoint now returns one logical Noctium.Midnight.ShieldedCoinInfo with ordered nonce, color and UInt128 value, matching the pinned Compact return across the same nine amount and recipient cases. Its native readSelf requirement binds the supplied synthetic executing address before mint. The selected k14 relation rejects a different executing address and a substituted grouped nonce byte. Official K14 proofs verify for self and wallet. Changing the return binding or recipient arm rejects verification. A funded Ledger 9 wallet run checks the finalized commitment and index, wallet recovery and the stored qualified coin. Multi-output settlement needs separate qualification.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -8826,8 +8826,12 @@
       "observedEvidence": [
         "tests/ShieldedWalletMint.lean",
         "tests/ShieldedMintRecipient.lean",
+        "tests/compact/ShieldedMintRecipient.compact",
         "tests/compact/shielded-mint-recipient.mjs",
         "runtime/tests/native_shielded_mint_recipient.rs",
+        "tests/ShieldedMintStructuredReturn.lean",
+        "runtime/tests/shielded_mint_structured_return.rs",
+        "tests/shielded-mint-structured-return-evidence.json",
         "tests/compact/explicit-booked-coin-recipients.mjs",
         "runtime/tests/shielded_wallet_mint.rs",
         "runtime/src/localnet/shielded_receive.rs",
