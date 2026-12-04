@@ -1490,7 +1490,7 @@
       "layer": "language",
       "surface": "Statically bounded for loops",
       "noctiumStatus": "subset",
-      "notes": "Readable witness circuits and Helpers.Statement.forRange support half-open Native ranges with literal bounds or parenthesized closed Lean Nat expressions, a 1024-iteration limit for general bodies and a weighted preflight expansion budget. Body types are checked even when empty. Loop returns reject. Generic Helpers ranges accept compile-time Nat expressions through the same bounds and normalization after specialization. One Lean macro instantiates the same readable loop at 1..3 and 2..2. The pinned Compact case and emitted Noctium witness plan agree on indices 1 and 2 in order and no calls for equal endpoints. Both reject runtime-derived bounds. Readable container loops share the checked iteration backend. Native Rust, browser WASM and the pinned Compact oracle agree on the selected byte iteration and invalid callback. The guarded range finalized on Ledger 9 with exact state and private writes committed after finality. Flat effect-free assertion ranges lower to ordered constraints and ledger requirements without one continuation per iteration. The focused checks cover 1025 and 1200 iterations, along with rejection of a nested range that exceeds the weighted budget. General range support remains narrower than the pinned Compact release. See tests/ReadableContainerLoop.lean and docs/development/structured-cells.md#finite-range-loops. The matched flat Unit witness fixture runs 1,025 ordered Native-index callbacks and returns zero on Compact 0.36.1 and the Noctium 3.2.1 native host. The native test rejects a request budget above the typed limit and stops on a failed callback. A flat Unit callback with a direct Native index alias replays 1,200 calls in order on Compact 0.36.1 and the Noctium 3.2.1 native session. The native fixture checks request-budget exhaustion and stops at the first failing provider. Ordinary ranges replay 16 and 32 typed callbacks with assertions and scoped lexical blocks. A flat Native-returning witness followed by an equality assertion replays 1,025 ordered UInt16 callbacks on Compact and the native host. The emitted relation rejects a modified private response, and the host stops at the first invalid response and rejects budgets over 1,201 requests. The paired statically empty 2..2 loop rejects a nested return before artifact emission in Compact and the readable Noctium parser. The checked Helpers source also rejects the nested return with its source span. Moving the return after the loop yields 7 for the same input in Compact and the selected-profile native relation, and a changed bound return fails native check. Input depth, total work and serialized plan limits still apply. A separate two-by-three guarded nested range selects (0,0), (0,2), (1,1) once each in row-major order on Compact and the native host, returning total 16. Empty inner ranges make zero callbacks. The first wrong provider result and an altered selected native witness reject.",
+      "notes": "Readable witness circuits and Helpers.Statement.forRange support half-open Native ranges with literal bounds or parenthesized closed Lean Nat expressions, a 1024-iteration limit for general bodies and a weighted preflight expansion budget. Body types are checked even when empty. Loop returns reject. Generic Helpers ranges accept compile-time Nat expressions through the same bounds and normalization after specialization. One Lean macro instantiates the same readable loop at 1..3 and 2..2. The pinned Compact case and emitted Noctium witness plan agree on indices 1 and 2 in order and no calls for equal endpoints. Both reject runtime-derived bounds. Readable container loops share the checked iteration backend. Native Rust, browser WASM and the pinned Compact oracle agree on the selected byte iteration and invalid callback. The guarded range finalized on Ledger 9 with exact state and private writes committed after finality. Flat effect-free assertion ranges lower to ordered constraints and ledger requirements without one continuation per iteration. The focused checks cover 1025 and 1200 iterations, along with rejection of a nested range that exceeds the weighted budget. General range support remains narrower than the pinned Compact release. See tests/ReadableContainerLoop.lean and docs/development/structured-cells.md#finite-range-loops. The matched flat Unit witness fixture runs 1,025 ordered Native-index callbacks and returns zero on Compact 0.36.1 and the Noctium 3.2.1 native host. The native test rejects a request budget above the typed limit and stops on a failed callback. A flat Unit callback with a direct Native index alias replays 1,200 calls in order on Compact 0.36.1 and the Noctium 3.2.1 native session. The native fixture checks request-budget exhaustion and stops at the first failing provider. Ordinary ranges replay 16 and 32 typed callbacks with assertions and scoped lexical blocks. A flat Native-returning witness followed by an equality assertion replays 1,025 ordered UInt16 callbacks on Compact and the native host. The emitted relation rejects a modified private response, and the host stops at the first invalid response and rejects budgets over 1,201 requests. The paired statically empty 2..2 loop rejects a nested return before artifact emission in Compact and the readable Noctium parser. The checked Helpers source also rejects the nested return with its source span. Moving the return after the loop yields 7 for the same input in Compact and the selected-profile native relation, and a changed bound return fails native check. Input depth, total work and serialized plan limits still apply. A separate two-by-three guarded nested range selects (0,0), (0,2), (1,1) once each in row-major order on Compact and the native host, returning total 16. Empty inner ranges make zero callbacks. The first wrong provider result and an altered selected native witness reject. A header-only C11 host replays witnessLoop32 through emitted hosted Control: it observes callback indices 0 through 31 in order and result zero. With a request budget of two, it handles only indices 0 and 1, then receives execution_rejected without a result or third request. The copied result and private tokens and both session handles are freed.",
       "source": [
         "reference"
       ],
@@ -1524,9 +1524,47 @@
         "tests/compact/EmptyLoopReturn.compact",
         "tests/compact/EmptyLoopReturnInvalid.compact",
         "tests/compact/empty-loop-return.mjs",
-        "runtime/tests/empty_loop_return.rs"
+        "runtime/tests/empty_loop_return.rs",
+        "tests/FiniteWitnessLoopDepthControlSource.lean",
+        "runtime/tests/finite_witness_loop_c_control_smoke.c",
+        "docs/development/finite-witness-loop-c-control-receipt.json"
       ],
-      "equivalence": "unverified"
+      "equivalence": "unverified",
+      "conformanceContexts": [
+        "source-only-c-control"
+      ],
+      "conformanceCases": [
+        {
+          "id": "LOOP-32-C-CONTROL-REQUEST-BUDGET",
+          "context": "source-only-c-control",
+          "scope": "Finite UInt8 witness loop through the C11 hosted Control ABI, paired with pinned Compact",
+          "input": "witnessLoop32 with callback values zero and request budgets 33 and 2",
+          "expected": "The full run calls indices 0 through 31 in order and returns zero. Budget two calls only 0 and 1, then fails with execution_rejected and no result or third request.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ABI"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/FiniteWitnessLoopDepth.lean",
+              "tests/compact/FiniteWitnessLoopDepth.compact",
+              "tests/compact/finite-witness-loop-depth.mjs"
+            ],
+            "ABI": [
+              "tests/FiniteWitnessLoopDepthControlSource.lean",
+              "runtime/tests/finite_witness_loop_c_control_smoke.c",
+              "docs/development/finite-witness-loop-c-control-receipt.json"
+            ]
+          },
+          "result": "Pinned Compact returns zero after 32 ordered UInt8 callbacks. Emitted hosted Control and the C11 consumer do the same, then reject a budget-two run before index 2. The C consumer copies and frees all result and private tokens and frees both sessions."
+        }
+      ]
     },
     {
       "id": "C-LANG-MAPFOLD",
