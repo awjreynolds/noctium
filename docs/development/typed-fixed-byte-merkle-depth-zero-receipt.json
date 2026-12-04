@@ -20,15 +20,9 @@
     "FixedByteMerklePathZero.root.witness.control.json": "a950a4a4853dc425c289acb26bc733f3b4737b2a6102ab7445394a940ebe2540",
     "FixedByteMerklePathZero.root.zkir": "08af80bb9a85bce5ec218328343347f864c84ebfbf7221e16109e5d41a3ba4f5"
   },
+  "replaySetup": "Run from the checkout root with pinned Compact 0.36.1, Runtime 0.21.0, Lean 4.35.0 and Rust 1.100.0. COMPACTC_0361 and COMPACT_RUNTIME_0210 optionally override the shared checkout paths. Lake and Cargo use shared caches.",
   "replay": [
-    "Run the following commands in one shell. Set COMPACTC_0361 to pinned Compact 0.36.1, COMPACT_RUNTIME_0210 to pinned Runtime 0.21.0, and use Rust 1.100.0. Populate the Cargo dependency cache for the offline replay and reuse CARGO_TARGET_DIR if available.",
-    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Helpers.MerklePath",
-    "lake env lean tests/FixedByteMerklePath.lean",
-    "node tests/compact/fixed-byte-merkle-path.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
-    "mkdir -p build/experiments && scratch=$(mktemp -d \"$PWD/build/experiments/1975-depth-zero.XXXXXX\") && trap 'rm -r \"$scratch\"' EXIT && lake env lean --run NoctiumMain.lean compile tests/FixedByteMerklePath.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
-    "NOCTIUM_FIXED_BYTE_MERKLE_PATH_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test merkle_path_types typed_fixed_byte_leaf_hashes_once_at_depth_zero -- --ignored --exact",
-    "NOCTIUM_FIXED_BYTE_MERKLE_PATH_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test merkle_path_types fixed_byte_merkle_path_matches_compact_in_both_directions -- --ignored --exact",
-    "shasum -a 256 \"$scratch/native\"/FixedByteMerklePathZero.root.{impact.json,witness.control.json,zkir}"
+    "bash tests/compact/replay-typed-fixed-byte-merkle-depth-zero.sh"
   ],
   "observed": {
     "leanSource": "passed",
@@ -45,5 +39,14 @@
       "commitment to the other accepted root rejected under the original relation"
     ],
     "prehashedDepthZeroControl": "existing separate helper and focused test retained unchanged"
+  },
+  "replayVerification": {
+    "compilerBaseRevision": "ddee357aead64ce5d96f931c496c6756aae54934",
+    "passes": 2,
+    "sourcePinsMatchedPerPass": 4,
+    "selectedNativePinsMatchedPerPass": 3,
+    "tamperControl": "An all-zero FixedByteMerklePathZero.root.zkir digest failed by naming the relation before native tests in both passes.",
+    "nativeControls": "typed_fixed_byte_leaf_hashes_once_at_depth_zero and fixed_byte_merkle_path_matches_compact_in_both_directions each passed 1/1 in both passes.",
+    "observedDifference": "None. Fresh selected artifact digests matched all retained values."
   }
 }
