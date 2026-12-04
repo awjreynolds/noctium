@@ -18,7 +18,8 @@ fn run() -> artifacts::Result<serde_json::Value> {
         }
         Some("verify") if args.len() == 2 || args.len() == 3 => {
             let bundle = artifacts::verify(Path::new(&args[1]), args.get(2).map(String::as_str))?;
-            Ok(json!({"status":"verified","entries":bundle.manifest().entries.len(),"externalManifestDigestChecked":args.len()==3,"semanticCorrespondenceProved":false}))
+            let digest = artifacts::digest(&artifacts::manifest_bytes(bundle.manifest())?);
+            Ok(json!({"status":"verified","manifestSha256":digest,"entries":bundle.manifest().entries.len(),"externalManifestDigestChecked":args.len()==3,"semanticCorrespondenceProved":false}))
         }
         _ => Err(BundleError { code: "usage", message: "usage: noctium-bundle (assemble | assemble-without-prover-key) RECIPE.json NEW_DIRECTORY | verify DIRECTORY [TRUSTED_MANIFEST_SHA256]".into() }),
     }
