@@ -5,8 +5,10 @@ The JSON report sorts worktrees by branch and path. ``status`` lists the
 registration states (``attached``, ``detached``, ``locked``, ``prunable``,
 ``bare`` or ``unknown``). Repeat ``--inspect PATH`` to read the Git status of
 selected registered worktrees. Relative inspection paths are relative to the
-repository root. Inspection runs with ``GIT_OPTIONAL_LOCKS=0`` and reports
-clean, dirty, inaccessible or unknown paths.
+repository root. Inspection reports clean, dirty, inaccessible or unknown
+paths. It disables optional locks and fsmonitor, and skips status when an
+external clean or process filter is configured. Status includes submodule
+commit changes and skips inspection of submodule contents.
 """
 
 import argparse
@@ -49,8 +51,8 @@ def error_text(completed):
     return detail or f"git exited with status {completed.returncode}"
 
 
-def repository_root(start):
-    completed = run_git(["-C", os.fspath(start), "rev-parse", "--show-toplevel"])
+def repository_path(start, option):
+    completed = run_git(["-C", os.fspath(start), "rev-parse", "--path-format=absolute", option])
     if completed.returncode:
         raise GitCommandError(error_text(completed))
     output = completed.stdout[:-1] if completed.stdout.endswith(b"\n") else completed.stdout
@@ -218,7 +220,25 @@ def parse_status(data):
     return changes
 
 
-def inspect_registered_path(row, requested_path):
+def has_external_filters(checkout):
+    completed = run_git([
+        *checkout, "config", "--null", "--get-regexp", r"^filter\..*\.(clean|process)$",
+    ])
+    if completed.returncode == 1 and not completed.stdout and not completed.stderr:
+        return False
+    if completed.returncode or not completed.stdout.endswith(b"\0"):
+        raise GitCommandError(error_text(completed))
+
+    effective = {}
+    for entry in completed.stdout[:-1].split(b"\0"):
+        key, separator, value = entry.partition(b"\n")
+        if not separator:
+            raise GitCommandError("filter configuration has no value")
+        effective[key] = value
+    return any(effective.values())
+
+
+def inspect_registered_path(row, requested_path, common_directory):
     """Read a registered path's status and classify inaccessible failures."""
     path = row.get("path")
     if not path:
@@ -230,8 +250,22 @@ def inspect_registered_path(row, requested_path):
     if not stat.S_ISDIR(path_stat.st_mode):
         return {"path": path, "state": "inaccessible", "reason": "registered path is not a directory"}
 
+    checkout = ["-C", path, "--git-dir", ".git", "--work-tree", "."]
+    try:
+        worktree_root = repository_path(path, "--show-toplevel")
+        if os.path.normcase(worktree_root) != os.path.normcase(os.path.abspath(path)):
+            raise GitCommandError("Git top-level does not match registered path")
+        worktree_common_directory = repository_path(path, "--git-common-dir")
+        if os.path.normcase(os.path.realpath(worktree_common_directory)) != common_directory:
+            raise GitCommandError("Git common directory does not match inventory repository")
+        if has_external_filters(checkout):
+            raise GitCommandError("Git clean or process filters could run during status")
+    except GitCommandError as error:
+        return {"path": path, "state": "unknown", "reason": str(error)}
+
     completed = run_git([
-        "-C", path, "status", "--porcelain=v1", "-z", "--untracked-files=all",
+        *checkout, "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z",
+        "--untracked-files=all", "--ignore-submodules=dirty",
     ])
     if completed.returncode:
         return {"path": path, "state": "unknown", "reason": error_text(completed)}
@@ -257,6 +291,7 @@ def inspect_paths(rows, selected_paths, root):
     }
     reports = []
     seen = set()
+    common_directory = None
     for selected in selected_paths:
         key = normalized_path(selected, root)
         if key in seen:
@@ -272,12 +307,15 @@ def inspect_paths(rows, selected_paths, root):
                 "reason": "path is not registered",
             })
         else:
-            reports.append(inspect_registered_path(row, row["path"]))
+            if common_directory is None:
+                repository_common_directory = repository_path(root, "--git-common-dir")
+                common_directory = os.path.normcase(os.path.realpath(repository_common_directory))
+            reports.append(inspect_registered_path(row, row["path"], common_directory))
     return sorted(reports, key=lambda report: report["path"])
 
 
 def inventory(start, selected_paths=()):
-    root = repository_root(start)
+    root = repository_path(start, "--show-toplevel")
     completed = run_git(["-C", root, "worktree", "list", "--porcelain", "-z"])
     if completed.returncode:
         raise GitCommandError(error_text(completed))

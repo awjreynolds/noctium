@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/inventory-noctium-worktrees.py"
@@ -14,6 +15,7 @@ HELPERS = runpy.run_path(str(SCRIPT))
 parse_worktree_list = HELPERS["parse_worktree_list"]
 parse_status = HELPERS["parse_status"]
 inspect_paths = HELPERS["inspect_paths"]
+inventory = HELPERS["inventory"]
 
 
 def git(args, cwd=None, check=True):
@@ -79,7 +81,7 @@ class InventoryNoctiumWorktreesTests(unittest.TestCase):
         linked = self.add_worktree(
             self.sandbox / "linked worktree with spaces", "-b", "codex/2345-linked-spaces",
         )
-        detached = self.add_worktree(self.sandbox / "detached worktree", "--detach")
+        detached = self.add_worktree(self.sandbox / "detached worktree with trailing whitespace \n", "--detach")
         locked = self.add_worktree(
             self.sandbox / "locked worktree", "-b", "codex/3456-locked",
         )
@@ -130,6 +132,54 @@ class InventoryNoctiumWorktreesTests(unittest.TestCase):
         self.assertEqual(inspections[locked.resolve()]["state"], "clean")
         self.assertEqual(inspections[unknown.resolve()]["state"], "unknown")
         self.assertEqual(before, self.snapshot_git_and_contents())
+
+    def test_stale_registration_never_uses_a_different_checkout(self):
+        nested = self.add_worktree(self.repo / "recreated worktree", "--detach")
+        nested.rename(self.sandbox / "retired nested worktree")
+        nested.mkdir()
+        (nested / "untracked in parent.txt").write_text("parent contents\n")
+
+        unrelated = self.add_worktree(self.sandbox / "replaced worktree", "--detach")
+        unrelated.rename(self.sandbox / "retired unrelated worktree")
+        git(["init", str(unrelated)])
+        before = self.snapshot_git_and_contents()
+
+        report = inventory(self.repo, [nested, unrelated])
+
+        rows = {Path(row["path"]).resolve(): row for row in report["worktrees"]}
+        inspections = {Path(item["path"]).resolve(): item for item in report["inspections"]}
+        self.assertIn("prunable", rows[nested.resolve()]["status"])
+        self.assertEqual(inspections[nested.resolve()], {
+            "path": rows[nested.resolve()]["path"], "state": "unknown",
+            "reason": "Git top-level does not match registered path",
+        })
+        self.assertEqual(inspections[unrelated.resolve()], {
+            "path": rows[unrelated.resolve()]["path"], "state": "unknown",
+            "reason": "Git common directory does not match inventory repository",
+        })
+        self.assertEqual(before, self.snapshot_git_and_contents())
+
+    def test_inspection_disables_fsmonitor_and_refuses_external_filters(self):
+        git(["config", "core.fsmonitor", str(self.sandbox / "unused-monitor")], cwd=self.repo)
+        run_git = mock.Mock(wraps=HELPERS["run_git"])
+        with mock.patch.dict(inventory.__globals__, {"run_git": run_git}):
+            report = inventory(self.repo, [self.repo])
+            self.assertEqual(report["inspections"][0]["state"], "clean")
+            status_calls = [call.args[0] for call in run_git.call_args_list if "status" in call.args[0]]
+            self.assertEqual(len(status_calls), 1)
+            self.assertIn("core.fsmonitor=false", status_calls[0])
+            self.assertIn("--ignore-submodules=dirty", status_calls[0])
+
+            for option in ("clean", "process"):
+                with self.subTest(option=option):
+                    key = f"filter.inventory-test.{option}"
+                    git(["config", key, "unused-test-filter"], cwd=self.repo)
+                    run_git.reset_mock()
+                    report = inventory(self.repo, [self.repo])
+                    self.assertEqual(report["inspections"][0]["state"], "unknown")
+                    self.assertIn("filters", report["inspections"][0]["reason"])
+                    self.assertFalse(any("status" in call.args[0] for call in run_git.call_args_list))
+                    git(["config", "--unset", key], cwd=self.repo)
 
     def test_prunable_malformed_and_unknown_records_are_reported(self):
         stream = (
