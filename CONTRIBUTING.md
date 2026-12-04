@@ -133,13 +133,13 @@ In Codex Desktop, use the chat's [scheduled task](https://learn.chatgpt.com/docs
 
 ## Work in parallel
 
-Run one coordinating Mule pass per GitHub login. Use available host worker slots for independent issues, with one branch and worktree per issue. Keep review-ready PRs assigned through closure. After handoff, take independent work within your delivery limit. The Chief of Staff sequences changes to shared code and evidence and prioritizes shared regressions. Follow the [GitHub issue workflow](docs/agents/issue-tracker.md) for claims, worktree handoffs and PRs.
+Run one coordinating Mule pass per GitHub login. Use available host worker slots for independent issues, with one branch and worktree per issue. Keep review-ready PRs assigned through closure. After handoff, take the next eligible independent issue within your delivery limit. Follow the [Token Mule goal and loop](docs/agents/delivery-orchestrator.md#goal-and-loop) for recurring delivery and queue exhaustion. The Chief of Staff decides readiness, sequences changes to shared code and evidence, and prioritizes shared regressions. Follow the [GitHub issue workflow](docs/agents/issue-tracker.md) for claims, worktree handoffs and PRs.
 
 ## Technical direction
 
 Noctium keeps contract authoring, typed IR, reference semantics and native lowering in Lean. It emits Midnight ZKIR constraints and Impact ledger plans. Rust owns native witness, proof and transaction execution and the shared runtime used by SDKs. The release goal is for an author to prove properties of the actual Lean contract and give an auditor evidence linking those properties to the exact operation on Midnight, with the remaining assumptions stated.
 
-1. Follow the [shared ready queue](docs/agents/issue-tracker.md#review-and-claim-implementation-issues), with Compact parity first. Use the issue's parent and the [public issue map](https://github.com/awjreynolds/noctium/issues/1) to understand where the work fits. An open prerequisite makes a reviewed issue ineligible.
+1. Follow the [shared ready queue](docs/agents/issue-tracker.md#review-and-claim-implementation-issues) in dependency and queue order. Use the issue's parent and the [public issue map](https://github.com/awjreynolds/noctium/issues/1) to understand where the work fits. An open prerequisite makes a reviewed issue ineligible.
 2. For the medium and long term, read the [one-year assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) and [native capability goal](docs/compatibility/GOAL.md). The roadmap progresses from proof reports and a coverage baseline to reusable Lean checks, integrated contract pilots and independent release review.
 3. Before implementation, read the relevant design and follow its references to code and checks. Use the issue and the current source for details that have changed since the design was written.
 
