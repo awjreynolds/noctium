@@ -7,12 +7,12 @@ receipt="$repo_root/docs/development/nested-scalar-map-size-abi-receipt.json"
 revision=ec5a0d09658eacb405b1be57d4fdb90465210a3e
 compactc=${COMPACTC_0361:-$main_checkout/build/experiments/1647-immediate-merge/compact-bin/compactc}
 runtime=${COMPACT_RUNTIME_0210:-$main_checkout/build/experiments/1638/compact/node_modules/@midnight-ntwrk/compact-runtime}
-export CARGO_HOME=${CARGO_HOME:-$main_checkout/build/toolchains/cargo}
-export RUSTUP_HOME=${RUSTUP_HOME:-$main_checkout/build/toolchains/rustup}
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$main_checkout/runtime/target}
 export LAKE_CACHE_DIR=${LAKE_CACHE_DIR:-$main_checkout/.lake/artifact-cache}
 export LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true
-export PATH="$CARGO_HOME/bin:$PATH"
+if [[ -n ${CARGO_HOME:-} ]] && ! command -v cargo > /dev/null 2>&1; then
+  export PATH="$CARGO_HOME/bin:$PATH"
+fi
 cd "$repo_root"
 
 [[ $compactc == /* && $runtime == /* ]]
@@ -27,13 +27,17 @@ import json
 from pathlib import Path
 import sys
 
+def encode(value):
+    return json.dumps(value, sort_keys=True, separators=(',', ':'))
+
 receipt = json.loads(Path(sys.argv[1]).read_text())
 source, native, compact = map(Path, sys.argv[2:])
 replay = receipt['replay']
 if replay['revision'] != 'ec5a0d09658eacb405b1be57d4fdb90465210a3e':
     raise SystemExit('replay revision changed')
 historical = json.loads((source / 'docs/development/nested-scalar-map-size-abi-receipt.json').read_text())
-if {key: value for key, value in receipt.items() if key != 'replay'} != historical:
+receipt_history = {key: value for key, value in receipt.items() if key != 'replay'}
+if encode(receipt_history) != encode(historical):
     raise SystemExit('historical receipt fields changed')
 sources = replay['sourceSha256']
 selected = replay['selectedNativeSha256']
@@ -84,7 +88,6 @@ if compact != Path('-'):
     observed = oracle['observations']
     if len(observations) != 5 or len(observed) != len(observations):
         raise SystemExit('Compact observation count differs from receipt')
-    encode = lambda value: json.dumps(value, sort_keys=True, separators=(',', ':'))
     for retained, actual in zip(observations, observed):
         expected = {
             'stage': retained['stage'],
