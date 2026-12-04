@@ -33,6 +33,112 @@ class ReplayPrerequisiteTests(unittest.TestCase):
         self.assertIn("9 commands; direct fixture after prebuild", result.stdout)
         self.assertIn("8 commands; self-building compile", result.stdout)
 
+    def test_complete_builds_prepare_direct_lean_commands(self) -> None:
+        for builds in (
+            ["lake build"],
+            ["lake build noctium Noctium:shared"],
+            ["lake build Noctium.Frontend Noctium.Cli Noctium.Compiler"],
+            ["lake build Noctium.Cli Noctium.Compiler"],
+            ["lake build Noctium Noctium.Cli"],
+            ["lake build Noctium:shared", "lake build Noctium.Cli"],
+        ):
+            with self.subTest(builds=builds), tempfile.TemporaryDirectory(dir=SCRATCH) as directory:
+                path = Path(directory) / "builds.json"
+                path.write_text(json.dumps({"replay": [
+                    *builds,
+                    "lake env lean tests/NativeCallClaims.lean",
+                    "lake env lean --run NoctiumMain.lean compile tests/NativeCallClaims.lean",
+                ]}))
+                result = run(path)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("direct fixture after prebuild", result.stdout)
+
+    def test_unrelated_invented_and_incomplete_builds_fail(self) -> None:
+        for build, index, reason in (
+            ("lake build Noctium.Target", 0, "unsupported Lake build target 'Noctium.Target'"),
+            ("lake build noctium Noctium.NotARealModule", 0, "unsupported Lake build target 'Noctium.NotARealModule'"),
+            ("lake build Noctium.Frontend Noctium.Cli", 1, "needs an earlier lake build"),
+            ("lake build Noctium", 1, "needs an earlier lake build"),
+            ("lake build Noctium:shared", 1, "needs an earlier lake build"),
+        ):
+            with self.subTest(build=build), tempfile.TemporaryDirectory(dir=SCRATCH) as directory:
+                path = Path(directory) / "build.json"
+                path.write_text(json.dumps({"replay": [
+                    build,
+                    "lake env lean --run NoctiumMain.lean compile tests/NativeCallClaims.lean",
+                ]}))
+                result = run(path)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{path}:/replay/{index}:", result.stderr)
+                self.assertIn(reason, result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_plain_lean_checks_the_selected_fixture_imports(self) -> None:
+        for build, fixture, missing in (
+            ("Noctium.Frontend", "NativeCallClaims", None),
+            ("Noctium.Cli", "NativeCallClaims", "Noctium.Frontend"),
+            ("Noctium.Cli Noctium.Compiler", "ArtifactBytes", "Noctium.Verification.ArtifactBytes"),
+            ("Noctium.Verification.ArtifactBytes", "ArtifactBytes", None),
+        ):
+            with self.subTest(build=build, fixture=fixture), tempfile.TemporaryDirectory(dir=SCRATCH) as directory:
+                path = Path(directory) / "fixture.json"
+                path.write_text(json.dumps({"replay": [
+                    f"lake build {build}", f"lake env lean tests/{fixture}.lean",
+                ]}))
+                result = run(path)
+                if missing is None:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("direct fixture after prebuild", result.stdout)
+                else:
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f"{path}:/replay/1:", result.stderr)
+                    self.assertIn(f"needs an earlier lake build covering {missing}", result.stderr)
+
+    def test_unknown_fixtures_and_multiple_lines_report_the_command_index(self) -> None:
+        for command, reason in (
+            ("lake env lean tests/Unknown.lean", "unsupported Lean fixture"),
+            ("lake env lean --run NoctiumMain.lean compile tests/Unknown.lean", "unsupported Lean fixture"),
+            ("lake exe noctium compile tests/Unknown.lean", "unsupported Lean fixture"),
+            ("lake build Noctium.Cli\nNoctium.Compiler", "expected a single command line"),
+        ):
+            with self.subTest(command=command), tempfile.TemporaryDirectory(dir=SCRATCH) as directory:
+                path = Path(directory) / "unsupported.json"
+                path.write_text(json.dumps({"replay": ["lake build noctium", command]}))
+                result = run(path)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{path}:/replay/1: unsupported command layout", result.stderr)
+                self.assertIn(reason, result.stderr)
+
+    def test_background_commands_and_nul_do_not_supply_a_prebuild(self) -> None:
+        compile_command = "lake exe noctium compile tests/modules/JubjubGenericIdentity.lean"
+        for command, reason in (
+            (f"{compile_command} &", "background operator"),
+            (f"{compile_command} --output out&", "background operator"),
+            (f"{compile_command} --output out\0", "embedded NUL"),
+        ):
+            with self.subTest(command=command), tempfile.TemporaryDirectory(dir=SCRATCH) as directory:
+                path = Path(directory) / "unsupported-prebuild.json"
+                path.write_text(json.dumps({"replay": [
+                    command, "lake env lean tests/NativeCallClaims.lean",
+                ]}))
+                result = run(path)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{path}:/replay/0: unsupported command layout: {reason}", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_literal_ampersands_remain_valid_arguments(self) -> None:
+        for argument in ('"$scratch/out&tags"', "'&'", r"out\&tags"):
+            with self.subTest(argument=argument), tempfile.TemporaryDirectory(dir=SCRATCH) as directory:
+                path = Path(directory) / "quoted-output.json"
+                path.write_text(json.dumps({"replay": [
+                    "lake exe noctium compile tests/modules/JubjubGenericIdentity.lean "
+                    f"--output {argument}",
+                    "lake env lean tests/NativeCallClaims.lean",
+                ]}))
+                result = run(path)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("self-building compile", result.stdout)
+
     def test_missing_and_late_prebuild_report_first_direct_index(self) -> None:
         original = json.loads(CURVE.read_text())
         for late in (False, True):
