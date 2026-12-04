@@ -27,7 +27,7 @@
     "zkir": "3.2.1"
   },
   "selectedArtifact": {
-    "directory": "build/experiments/2165-jubjub-scalar-typed-admission",
+    "directory": "build/experiments/2165-jubjub-scalar-typed-admission.XXXXXXXX",
     "impact": "JubjubGenericIdentity.scalarIdentity.impact.json",
     "impactSha256": "07a99159ebb452db050119558bd7fac32decca393ad18bc6e4374936252cf022",
     "zkir": "JubjubGenericIdentity.scalarIdentity.zkir",
@@ -59,9 +59,13 @@
   "binding": "Changing the admitted public scalar result transcript from 37 to 38 rejects at selected ZKIR check.",
   "retestTrigger": "Recompile and rerun both comparisons if either named source, selected target, pinned Compact compiler or runtime, or native relation changes.",
   "replay": [
-    "node tests/compact/jubjub-scalar-typed-admission.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210",
-    "lake exe noctium compile tests/modules/JubjubGenericIdentity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/2165-jubjub-scalar-typed-admission",
-    "NOCTIUM_JUBJUB_SCALAR_TYPED_ADMISSION_DIR=build/experiments/2165-jubjub-scalar-typed-admission cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test jubjub_scalar_typed_admission -- --ignored",
+    "set -euo pipefail",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2165-jubjub-scalar-typed-admission.XXXXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/jubjub-scalar-typed-admission.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "lake exe noctium compile tests/modules/JubjubGenericIdentity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch\"",
+    "NOCTIUM_JUBJUB_SCALAR_TYPED_ADMISSION_DIR=\"$scratch\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test jubjub_scalar_typed_admission -- --ignored",
     "python3 scripts/check-compact-capability-register.py"
   ]
 }
