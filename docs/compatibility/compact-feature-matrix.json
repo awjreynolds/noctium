@@ -7887,7 +7887,7 @@
       "layer": "standard-library",
       "surface": "JubjubScalar",
       "noctiumStatus": "subset",
-      "notes": "Lean JubjubScalar inputs and storage enforce canonical subgroup scalars. Explicit conversion from Native reduces by the subgroup order. A matched Compact Field cast and native 3.2.1 generator multiplication produce the same coordinates for 7 and subgroup order plus 7. The focused group case also matches zero, q-1, q and q+1 through explicit Field conversion, including reduced scalar and generator coordinates. Broader Field-alias behavior remains unqualified.",
+      "notes": "Lean JubjubScalar inputs and storage enforce canonical subgroup scalars. Direct typed scalar identity in pinned Compact 0.36.1 / Runtime 0.21.0 and selected native Ledger 9.1.0.1 / ZKIR 3.2.1 agrees for 37: Compact returns 37 and native prepare/check writes scalar 37. At subgroup order q and q+7, Compact rejects at circuit argument validation and native typed prepare rejects with invalid input 'value': Jubjub scalar out of range. The selected native relation rejects a changed public scalar result binding. The dedicated receipt pins both named sources and selected artifact hashes, exact Compact errors, replay commands and retest trigger. Explicit conversion from Native reduces by the subgroup order. A matched Compact Field cast and native 3.2.1 generator multiplication produce the same coordinates for 7 and subgroup order plus 7. The focused group case also matches zero, q-1, q and q+1 through explicit Field conversion, including reduced scalar and generator coordinates. Broader Field-alias behavior remains unqualified.",
       "source": [
         "stdlib",
         "stdlibSource",
@@ -7908,7 +7908,12 @@
         "docs/development/jubjub-storage.md",
         "tests/compact/jubjub-group-parity.mjs",
         "runtime/tests/jubjub_group_parity.rs",
-        "docs/development/jubjub-scalar-boundary.md"
+        "docs/development/jubjub-scalar-boundary.md",
+        "tests/compact/GenericJubjubModule.compact",
+        "tests/modules/JubjubGenericIdentity.lean",
+        "tests/compact/jubjub-scalar-typed-admission.mjs",
+        "runtime/tests/jubjub_scalar_typed_admission.rs",
+        "runtime/tests/fixtures/jubjub-scalar-typed-admission/receipt.json"
       ],
       "equivalence": "unverified"
     },
