@@ -54,7 +54,9 @@ def tracked_json(root, base):
 
 
 def tracked_changed_paths(root, base, paths):
-    names = git(root, "ls-tree", "-rz", "--name-only", "--full-tree", base, "--", *paths)
+    names = git(
+        root, "--literal-pathspecs", "ls-tree", "-rz", "--name-only", "--full-tree", base, "--", *paths,
+    )
     tracked = {name.decode("utf-8") for name in names.split(b"\0") if name}
     return [path for path in paths if path in tracked]
 

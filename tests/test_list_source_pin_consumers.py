@@ -34,7 +34,11 @@ class ListSourcePinConsumersTests(unittest.TestCase):
                 "mention": "src/mentioned.txt",
             })
             write_json(root, "docs/development/b.json", {
-                "sourceSha256": {"src/a.txt": "b" * 64, "src/a~b.txt": "c" * 64},
+                "sourceSha256": {
+                    "src/a.txt": "b" * 64,
+                    "src/a~b.txt": "c" * 64,
+                    ":report.txt": "e" * 64,
+                },
             })
             write_json(root, "tests/ignored.json", {
                 "nested": {"sourceSha256": {"src/a.txt": "c" * 64}},
@@ -42,11 +46,11 @@ class ListSourcePinConsumersTests(unittest.TestCase):
                 "replay": "check src/mentioned.txt",
             })
             for path in ("src/a.txt", "src/a~b.txt", "src/short.txt", "src/mentioned.txt",
-                         "src/not-pinned.txt"):
+                         "src/not-pinned.txt", ":report.txt"):
                 destination = root / path
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_text("source", encoding="utf-8")
-            self.assertEqual(command(["git", "add", "tests", "docs/development", "src"], root).returncode, 0)
+            self.assertEqual(command(["git", "add", "--all"], root).returncode, 0)
             self.assertEqual(command(["git", "commit", "-qm", "base"], root).returncode, 0)
             base = command(["git", "rev-parse", "HEAD"], root).stdout.strip()
 
@@ -68,6 +72,13 @@ class ListSourcePinConsumersTests(unittest.TestCase):
             absent = command([sys.executable, str(SCRIPT), "--base", base,
                               "src/not-pinned.txt", "src/mentioned.txt", "a.txt", "src/short.txt"], root)
             self.assertEqual(absent.stdout.splitlines(), [HEADER])
+
+            colon = command([sys.executable, str(SCRIPT), "--base", base, ":report.txt"], root)
+            self.assertEqual(colon.returncode, 0, colon.stderr)
+            self.assertEqual(colon.stdout.splitlines(), [
+                HEADER,
+                ":report.txt\tdocs/development/b.json\t/sourceSha256/:report.txt\t" + "e" * 64,
+            ])
 
     def test_retained_receipt_consumers(self):
         if command(["git", "cat-file", "-e", RETAINED_BASE + "^{commit}"], ROOT).returncode:
