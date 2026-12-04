@@ -1,0 +1,71 @@
+{
+  "issue": 1944,
+  "baseRevision": "3bb0635b6fac7040372e82a01e47d591dcfc1345",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "target": "midnight-ledger-9-zkir-3.2.1"
+  },
+  "sha256": {
+    "compactSource": "a1325de54518bc3bb670ffcbd887a6e0ca9287f435ec09e47f9da93f089feb16",
+    "leanSource": "d52a6e4a1558041e67116298a8402a294311227251a94046c97ebfc8c78bc0e9",
+    "compactContractInfo": "ad5b8d2ee25e939cf4da9207a527094a146f85fa1cd8695add4af77036ee06b1",
+    "compactOracle": "24b1023295aaea1a9fe4372997ac674009590a0bbdaf36286800af9ae77e938b",
+    "nativeMetadata": "fdd7acdfe97f370f4b80ad6ea2196ea1a9c6bb382d9cfe229f5c4303a9b4bd9c",
+    "echoString": {
+      "plan": "0116b577195aeb38ff1ac2d2e205e83bc79d07b7b8836cac4d37964065ea5ba2",
+      "circuit": "1afa97605a4896075b3a3adb4563f24fb83ed8b63a6e6e283253499748852342"
+    },
+    "echoBytes": {
+      "plan": "7854ea376c9cc13c4194b95125d1d798cf6edb982f5dc7b00b1844501f5f34ba",
+      "circuit": "1afa97605a4896075b3a3adb4563f24fb83ed8b63a6e6e283253499748852342"
+    }
+  },
+  "signatures": {
+    "string_identityToEchoString": "value: Opaque<string> -> Opaque<string>, selected as OpaqueString input, circuit output and return",
+    "bytes_identityToEchoBytes": "value: Opaque<Uint8Array> -> Opaque<Uint8Array>, selected as OpaqueBytes input, circuit output and return"
+  },
+  "typedOutputs": {
+    "echoStringUtf8": [65, 0, 66],
+    "echoBytes": [0, 255, 0, 1]
+  },
+  "manifestSha256": {
+    "echoString": "eca5497f3a680f3677125f31d7c5cfef8160884732637b29b03eb9b3873a95e4",
+    "echoBytes": "55eb461bb869d80f5b7b48c0c256f7b991289880977fcf9a8f62e1530cd700cd"
+  },
+  "rejections": {
+    "siblingPlan": "plan_mismatch, no output bundle",
+    "metadataOnlyReturnTypeUnderOriginalPin": "digest_mismatch"
+  },
+  "results": {
+    "compact": "two signatures and typed values matched",
+    "rust": "1 passed, 0 failed",
+    "bundleScope": "Synthetic public keys authenticate the selected bytes in this test. No proof or deployment was run."
+  },
+  "replay": {
+    "usage": "Run setup and commands in order from the checkout root in one Bash session. Set NOCTIUM_SHARED_ROOT for a separate checkout holding the pinned tools and caches. The Compact paths, Cargo and rustup homes, and Cargo target directory accept overrides. The offline replay requires Rust 1.100.0 and the locked dependencies in the Cargo cache.",
+    "setup": [
+      "set -euo pipefail",
+      "NOCTIUM_SHARED_ROOT=\"${NOCTIUM_SHARED_ROOT:-$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")}\"",
+      "tools=\"$NOCTIUM_SHARED_ROOT/build/toolchains\"",
+      "compact=\"$NOCTIUM_SHARED_ROOT/build/experiments/1647-immediate-merge\"",
+      "COMPACTC_0361=\"${COMPACTC_0361:-$compact/compact-bin/compactc}\"",
+      "COMPACT_RUNTIME_0210=\"${COMPACT_RUNTIME_0210:-$compact/compact-runtime/package}\"",
+      "export CARGO_HOME=\"${CARGO_HOME:-$tools/cargo}\" RUSTUP_HOME=\"${RUSTUP_HOME:-$tools/rustup}\"",
+      "export PATH=\"$CARGO_HOME/bin:$PATH\"",
+      "mkdir -p build/experiments",
+      "scratch=$(mktemp -d \"$PWD/build/experiments/1944-opaque-generic-artifacts.XXXXXX\")",
+      "trap 'rm -rf -- \"$scratch\"' EXIT",
+      "export CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$scratch/cargo-target}\""
+    ],
+    "commands": [
+      "node tests/compact/opaque-generic-circuit.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+      "lake build noctium Noctium.Compiler",
+      "lake env .lake/build/bin/noctium compile tests/modules/OpaqueGenericCircuit.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+      "NOCTIUM_OPAQUE_GENERIC_CIRCUIT_DIR=\"$scratch/native\" NOCTIUM_OPAQUE_GENERIC_COMPACT_ORACLE=\"$scratch/compact.json\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test artifacts opaque_generic_selected_exports_bind_separate_bundles -- --ignored --exact --nocapture",
+      "python3 scripts/check-compact-capability-register.py"
+    ]
+  }
+}

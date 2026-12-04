@@ -1,0 +1,68 @@
+{
+  "issue": 1999,
+  "registerId": "C-LANG-SCOPE",
+  "scope": "One pure Field helper called from an outer scope, with a distinct local scalar name, and with a local scalar binding that hides the helper. Selected native checker only, no proof, keys, deployment or funded call.",
+  "profile": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/HelperShadow.lean": "5222114d6a8fc9c851256c387101a5d81d70874662503c7b768d5c8bd85e1927",
+    "tests/HelperShadowInvalid.lean": "f34420b103f6c12103617278201b8ee991209dd710114f8f61d2fa362ad00ef2",
+    "tests/compact/HelperShadow.compact": "154c65a78ae9fb0e658021b10f717d3c237a674524a4b75e1ef7f9e8cab71e76",
+    "tests/compact/HelperShadowInvalid.compact": "c3612733c7d087dcc0e8f457522b4173cc36b6cb6aa9cb84505f6cd693f73b0e",
+    "tests/compact/helper-shadow.mjs": "a1dc5ddbd32f0acc7d272fb40e1053033158e131a6a77577fc5f39598ada041c",
+    "runtime/tests/pure_helpers.rs": "ab8c31e25023cb195bc200d75ad3e00694c4576692446982d74a03c588aa2a4e"
+  },
+  "selectedNativeSha256": {
+    "HelperShadow.outer.impact.json": "549a3d69cda40f0ebc98185369826adfb317f17491985890fc89218927853d0a",
+    "HelperShadow.outer.zkir": "a07bf0dc6359940f2c0c97b5472e58203c0fe33c228363bd6768078efc07f1d2",
+    "HelperShadow.distinct.impact.json": "66617a3d021cf87dc42af9d7d203779e4b190852df7e6b6e45df258174571aa9",
+    "HelperShadow.distinct.zkir": "a07bf0dc6359940f2c0c97b5472e58203c0fe33c228363bd6768078efc07f1d2"
+  },
+  "compactResult": {
+    "outer": "7",
+    "distinctLocalName": "7",
+    "shadowedExitCode": 255,
+    "shadowedDiagnostic": "HelperShadowInvalid.compact line 10 char 10: invalid context for reference to variable name measure",
+    "shadowedOutputDirectoryAbsent": true
+  },
+  "noctiumResult": {
+    "outer": "7",
+    "distinctLocalName": "7",
+    "selectedNativeRelations": "both accepted with unchanged state",
+    "shadowedDiagnostic": "helper 'measure' is hidden by a value binding",
+    "shadowedOutputDirectoryAbsent": true,
+    "linkedReadableHelperControl": "passed: input pairs (7,2) and (2,7) returned 207 and 702"
+  },
+  "reproduction": "Run the replay entries in one shell from the checkout root. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute paths for the pinned compiler and installed Runtime package. Put rustup's Cargo and rustc shims on PATH and install Rust 1.100.0. Lake builds in the checkout. Lake and Cargo use the caller's cache settings.",
+  "replay": [
+    "set -eu",
+    ": \"${COMPACTC_0361:?Set pinned Compact compiler path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?Set pinned Compact Runtime package path}\"",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"0.36.1 (7fa3a117c 2026-11-11)\"",
+    "test \"$(node -p 'require(process.argv[1]).version' \"$COMPACT_RUNTIME_0210/package.json\")\" = 0.21.0",
+    "test \"$(rustc +1.100.0 --version | cut -d' ' -f2)\" = 1.100.0",
+    "lake --version | grep -F 'Lean version 4.35.0'",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1999-helper-shadow.XXXXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/HelperShadow.lean",
+    "lake env lean tests/ReadableLinkedHelpers.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/HelperShadow.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "if lake env lean --run NoctiumMain.lean compile tests/HelperShadowInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/invalid\" > \"$scratch/reject.log\" 2>&1; then exit 1; fi",
+    "grep -F \"helper 'measure' is hidden by a value binding\" \"$scratch/reject.log\"",
+    "test ! -e \"$scratch/invalid\"",
+    "node tests/compact/helper-shadow.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/native/compact.json\"",
+    "NOCTIUM_HELPER_SHADOW_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test pure_helpers -- --ignored --exact helper_shadow_outer_preserves_selected_field_seven_return",
+    "lake env lean --run NoctiumMain.lean compile tests/ReadableLinkedHelpers.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/linked\"",
+    "NOCTIUM_READABLE_LINKED_HELPERS_DIR=\"$scratch/linked\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test pure_helpers -- --ignored --exact linked_readable_helpers_preserve_native_argument_order",
+    "python3 scripts/check-branding.py",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}

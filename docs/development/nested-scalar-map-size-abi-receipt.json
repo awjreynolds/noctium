@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "issue": 1889,
+  "baseRevision": "15098d9a5e7a78226bda872143c8189483d22d81",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "lean": "d679dcb0df00073a17a2fc2b9241ae9ce90b96a2696abfe73c02b17cf09adb0f",
+    "compactSource": "36072d6848904008654f05f46936db4fbfb9eadd6047d01c73cf7ceef9780aa1",
+    "compactRunner": "4cb1e8296fd5f2c9abd3598994bce7895600d700221d4bc6d9fa56082310c45c",
+    "structuredMapsTest": "325bfc0bc8e0a934b17b5b62e6343d3db35ed6a5c315710d6d3de07e4cccdd77",
+    "cSnapshotTest": "945c658d0068d699e80bcfce4284f37ec74bb5d8150fef36b152d0051997022a",
+    "compactResult": "d6faa2401655d6b21c3fbeefd4f51c685bb35a598753d1ed9c45192179b9fd82",
+    "noctiumManifest": "54932a98e3defd53cf105d7c7a8d7508fbb2e0016a21b7d47351c17aab2d18aa",
+    "initializePlan": "5cd56b53bb89739eba8bc6e44bf853a8c63c6736ff42bdbe80dd1f639e160da4",
+    "initializeZkir": "5741430da4fc6e47323f818822a0d3fd074621fba047110f0b38d96d249e7573",
+    "putPlan": "3bfc2c2628e17a46b797e4e3c0ec75704c675cec21814da165e1a6962ad7e202",
+    "putZkir": "5da7bdd1e98ad17c04bbeb3fc1022f97a8f3de72e647aae57c03ac55a4a35afb",
+    "dropKeyPlan": "ca316df54e734418ef1d20122f3c9c2cee60eac9d268a728665403bd77b6398a",
+    "dropKeyZkir": "8bd289aa7ed70b71f0a3ae0093e9d25a8f9f9cbbdd8a50ddaa8c05f8599b0b5c",
+    "countPlan": "e7f9ba632ef72a81d2b182c00147d46d1c0a92d676f8939d4eeafeda4d9c22c5",
+    "countZkir": "910df337b47a5cb6a9cd3b14fa3baa2ad56bbbc5ccb2851ecdf3bbe27b6e9135"
+  },
+  "observations": [
+    {"stage": "initializedEmpty", "selectedSize": 0, "selectedEmpty": true, "siblingSize": 1},
+    {"stage": "insert", "selectedSize": 2, "selectedEmpty": false, "siblingSize": 1},
+    {"stage": "overwrite", "selectedSize": 2, "selectedEmpty": false, "siblingSize": 1},
+    {"stage": "remove", "selectedSize": 1, "selectedEmpty": false, "siblingSize": 1},
+    {"stage": "emptyAfterRemove", "selectedSize": 0, "selectedEmpty": true, "siblingSize": 1}
+  ],
+  "abiRequest": {
+    "name": "flags",
+    "keys": ["Bytes<32> owner 01 or 02"],
+    "planSha256": "e7f9ba632ef72a81d2b182c00147d46d1c0a92d676f8939d4eeafeda4d9c22c5",
+    "stateSha256": "Computed from the exact tagged snapshot bytes for each checked stage"
+  },
+  "checks": {
+    "selectedAndSiblingBytesUnchangedOnRead": true,
+    "siblingStoredFalseUnchanged": true,
+    "missingOwnerRejected": true,
+    "wrongOwnerWidthRejected": true,
+    "wrongOwnerTypeRejected": true,
+    "changedTrustedStateDigestRejected": true,
+    "successStatus": 0,
+    "invalidStatus": 1,
+    "invalidResultToken": 0
+  },
+  "environment": {
+    "workingDirectory": "Repository root of the #1889 worktree",
+    "compactCompiler": "$REPO_ROOT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "compactRuntime": "$REPO_ROOT/build/token-mule/build/experiments/ready-compact-runtime/node_modules/@midnight-ntwrk/compact-runtime",
+    "rustBin": "$REPO_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+    "cargoHome": "$REPO_ROOT/build/toolchains/cargo",
+    "cargoTarget": "$REPO_ROOT/runtime/target",
+    "lakeCache": "$REPO_ROOT/.lake/artifact-cache"
+  },
+  "commands": {
+    "setup": "export REPO_ROOT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\"); export NOCTIUM_1889_DIR=$PWD/build/experiments/1889-map-size-abi-replay; export COMPACTC_0361=$REPO_ROOT/build/experiments/1647-immediate-merge/compact-bin/compactc; export COMPACT_RUNTIME_0210=$REPO_ROOT/build/token-mule/build/experiments/ready-compact-runtime/node_modules/@midnight-ntwrk/compact-runtime; export PATH=$REPO_ROOT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH; export CARGO_HOME=$REPO_ROOT/build/toolchains/cargo; export CARGO_TARGET_DIR=$REPO_ROOT/runtime/target; export LAKE_CACHE_DIR=$REPO_ROOT/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true; export NOCTIUM_NESTED_MAP_SIZE_DIR=$NOCTIUM_1889_DIR/native NOCTIUM_NESTED_MAP_SIZE_COMPACT=$NOCTIUM_1889_DIR/compact.json; mkdir -p $NOCTIUM_1889_DIR/node_modules/@midnight-ntwrk; cp tests/compact/nested-map-size.mjs $NOCTIUM_1889_DIR/nested-map-size.mjs; ln -sfn $COMPACT_RUNTIME_0210 $NOCTIUM_1889_DIR/node_modules/@midnight-ntwrk/compact-runtime",
+    "compact": "$COMPACTC_0361 --skip-zk tests/compact/NestedMapSize.compact $NOCTIUM_1889_DIR/compact; node $NOCTIUM_1889_DIR/nested-map-size.mjs \"$($COMPACTC_0361 --version)\" > $NOCTIUM_NESTED_MAP_SIZE_COMPACT",
+    "leanBuild": "lake build noctium Noctium:shared",
+    "lean": "lake env lean tests/NestedMapSize.lean",
+    "emission": "lake env lean --run NoctiumMain.lean compile tests/NestedMapSize.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output $NOCTIUM_NESTED_MAP_SIZE_DIR",
+    "rustAbi": "cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test nested_scalar_map_size_abi -- --ignored --nocapture",
+    "rustReplay": "cargo test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test structured_maps nested_map_size_matches_compact_and_preserves_sibling -- --ignored --exact"
+  },
+  "focusedRustResults": "2 focused tests passed, 0 failed",
+  "scope": "Selected-profile local C snapshot ABI. No funded submission."
+}

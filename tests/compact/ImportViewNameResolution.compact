@@ -1,0 +1,12 @@
+pragma language_version >= 0.28;
+
+import "import-views/left/Shared" prefix Left$;
+import "import-views/right/Shared" prefix Right$;
+
+export pure circuit chooseLeft(value: Field): Field {
+  return Left$offset(value);
+}
+
+export pure circuit chooseRight(value: Field): Field {
+  return Right$offset(value);
+}

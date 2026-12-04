@@ -1,0 +1,121 @@
+{
+  "issue": 1990,
+  "matrixRow": "C-PRIVATE-STATE",
+  "baseRevision": "388b1771371edd37fbaa82b06b653710f82a558d",
+  "profiles": {
+    "compact": "0.36.1 (7fa3a117c)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "nativeTarget": "midnight-ledger-9-zkir-3.2.1",
+    "zkirSourceRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+    "cpp": "Apple clang 21.0.0 (clang-2100.4.1.1)"
+  },
+  "fixture": {
+    "entrypoint": "PrivateStateMixed.Meter.advanceConditional",
+    "hostStore": {
+      "noctium/PrivateStateMixed.Wallet/receipt": {
+        "amount": 2,
+        "okay": true
+      }
+    },
+    "inputs": {
+      "expected": "2",
+      "stageAgain": true
+    },
+    "controlPlan": "Direct typed host control emission from the same Lean source program. Its parsed plan matches the selected native witness plan with only the mode and binding wrapper removed. The C++ smoke uses noctium_control_begin."
+  },
+  "oracle": {
+    "reference": "tests/private-record-conditional-evidence.json",
+    "expectedSequence": [
+      {
+        "amount": 2,
+        "okay": true
+      },
+      {
+        "amount": 3,
+        "okay": false
+      },
+      {
+        "amount": 7,
+        "okay": true
+      }
+    ],
+    "compactSourceSha256": "f9866fd6ee62a87564625fce9a5acef6e91697aa10522d9a3ce962de1a9e254b",
+    "compactRunnerSha256": "03c7c7243ea094a4976b803f353e7f6b204b62e28c83e09bf32e5687a2961163"
+  },
+  "sha256": {
+    "leanSource": "f357930b9a2d7f08d4218c27bdc13d954a171bd15e4d198303fb26b12869849f",
+    "impact": "c90015c577016e1cad18d76c715b86dba72f21229b46d13efaeed93f14e93abf",
+    "zkir": "d03dd6ded72201fa14239408fcef48dfdf8f21a9aaac34032116b58c079520fd",
+    "witnessControl": "0c7b1aa9c2ca26587c76decab707dcf6b05237b0e8e135016fdfe129147ce5c7",
+    "cppSmoke": "c0eb75369793c5dc540217d6ec6e918a0c3f19634be3ce0280048bd43f2f899f",
+    "runtimeDylib": "54bfd2d35a875e9d88fb40a5572404c59df2bc7f42488963fbf6353fb640c6e0",
+    "hostControl": "720acb033daf7ccf27f2286e1d5499fc1a43e921ac015607d66c1161d7acb1e1"
+  },
+  "checks": {
+    "run": "jq -r '.checks.replayBash[]' tests/private-record-c-control-evidence.json | bash",
+    "prerequisites": "Run from the checkout root with the listed pinned toolchains, installed Compact Runtime dependencies, Node, jq and a C++17 compiler. Use absolute paths for COMPACTC_0361, COMPACT_RUNTIME_0210 and any CARGO_TARGET_DIR override. Existing Cargo and Lake cache settings remain in effect.",
+    "replayBash": [
+      "set -euo pipefail",
+      ": \"${COMPACTC_0361:?Set the absolute path to Compact 0.36.1}\"",
+      ": \"${COMPACT_RUNTIME_0210:?Set the absolute path to installed Compact Runtime 0.21.0}\"",
+      "\"$COMPACTC_0361\" --version | grep -F '0.36.1 (7fa3a117c '",
+      "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
+      "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
+      "mkdir -p build/experiments",
+      "scratch=$(mktemp -d \"$PWD/build/experiments/1990-private-record-c-control.XXXXXX\")",
+      "trap 'rm -rf -- \"$scratch\"' EXIT",
+      "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+      "lake env lean --run NoctiumMain.lean compile tests/PrivateStateMixed.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+      "lake env lean -o \"$scratch/PrivateStateMixed.olean\" tests/PrivateStateMixed.lean",
+      "cat > \"$scratch/HostPlan.lean\" <<'LEAN'",
+      "import PrivateStateMixed",
+      "",
+      "open Noctium",
+      "",
+      "def main : IO Unit := do",
+      "  let program := PrivateStateMixed.consumeConditional.__program",
+      "  match Control.compileTypedWithLimits {} program",
+      "      \"noctium.witness-circuit.PrivateStateMixed.consumeConditional.v1\" with",
+      "  | .ok plan => IO.println plan.pretty",
+      "  | .error diagnostic => throw (IO.userError diagnostic.message)",
+      "LEAN",
+      "lake env env LEAN_PATH=\"$scratch:$PWD/.lake/build/lib/lean\" lean --run \"$scratch/HostPlan.lean\" > \"$scratch/host.control.json\"",
+      "stem=\"$scratch/native/PrivateStateMixed.Meter.advanceConditional\"",
+      "jq -S '.mode = \"host\" | .binding = null' \"$stem.witness.control.json\" > \"$scratch/native-host-view.json\"",
+      "jq -S . \"$scratch/host.control.json\" > \"$scratch/direct-host-view.json\"",
+      "diff -u \"$scratch/native-host-view.json\" \"$scratch/direct-host-view.json\"",
+      "node tests/compact/private-record-stage.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+      "NOCTIUM_MIXED_PRIVATE_STATE_ARTIFACTS=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test witness_control conditional_private_record_stage_uses_latest_pending_value -- --ignored --exact",
+      "cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib",
+      "runtime_lib_dir=\"${CARGO_TARGET_DIR:-$PWD/runtime/target}/debug\"",
+      "\"${CXX:-c++}\" -std=c++17 -Wall -Wextra -Werror -I runtime/include runtime/tests/private_record_control_cpp_smoke.cpp -L \"$runtime_lib_dir\" -lnoctium_runtime -Wl,-rpath,\"$runtime_lib_dir\" -o \"$scratch/private_record_control_cpp_smoke\"",
+      "\"$scratch/private_record_control_cpp_smoke\" \"$scratch/host.control.json\"",
+      "shasum -a 256 tests/PrivateStateMixed.lean tests/compact/PrivateRecordStage.compact tests/compact/private-record-stage.mjs runtime/tests/private_record_control_cpp_smoke.cpp \"$scratch/host.control.json\" \"$stem.witness.control.json\" \"$stem.impact.json\" \"$stem.zkir\""
+    ]
+  },
+  "observed": {
+    "leanSource": "passed",
+    "compactReference": "passed, one and two stages plus stale final rejection",
+    "rustRegression": "1 passed, 0 failed",
+    "cppSmoke": "passed",
+    "ordinaryPendingOmitsRecordAndInvocationWrites": true,
+    "ordinaryCopyOfPrivateToken": "INVALID_HANDLE, zero bytes written, complete full-capacity sentinel unchanged",
+    "privatePendingValue": {
+      "amount": 7,
+      "okay": true
+    },
+    "cancelledStatus": "cancelled",
+    "cancelledPrivateRequest": "INVALID_STATE, no token",
+    "lateTypedReply": "INVALID_RESPONSE, no token",
+    "exportedPrivateBufferSurvivesCancelAndSessionFree": true,
+    "freshInvocationReadsSeed": {
+      "amount": 2,
+      "okay": true
+    },
+    "staleTypedReply": "INVALID_RESPONSE, zero token, same pending request"
+  },
+  "nativeProofEvidence": "No proof, SRS, bundle or funded run is used. The selected native relation is checked separately by the retained Rust regression."
+}

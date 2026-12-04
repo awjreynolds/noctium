@@ -1,0 +1,16 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+witness shadowItems(seed: Field): Vector<2, Field>;
+witness shadowVisit(item: Field, outer: Field): Field;
+
+export circuit run(): Field {
+  const item = 7 as Field;
+  const outer = item;
+  for (const item of shadowItems(item)) {
+    const observed = shadowVisit(item as Field, outer);
+    assert(observed == (item as Field) + outer, "sequence shadow value");
+  }
+  assert(item == outer, "outer value after sequence");
+  return disclose(item);
+}

@@ -38,6 +38,10 @@ pure circuit forwardAmount(value: Amount): Amount {
   return value;
 }
 
+export pure circuit defaultAmount(input: Amount): Amount {
+  return default<Amount>;
+}
+
 export circuit setAmount(value: Amount): [] {
   balance = disclose(forwardAmount(value));
   amounts.pushFront(disclose(value));

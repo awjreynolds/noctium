@@ -1,0 +1,12 @@
+pragma language_version >= 0.28;
+import CompactStandardLibrary;
+
+witness foldItems(): Vector<2, Uint<8>>;
+witness afterFold(expected: Uint<8>): [];
+
+export circuit run(): Uint<8> {
+  const folded = fold((acc, item) => acc - item,
+    7 as Uint<8>, foldItems());
+  const completed = afterFold(folded);
+  return disclose(folded);
+}

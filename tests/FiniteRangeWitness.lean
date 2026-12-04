@@ -3,7 +3,7 @@ import Noctium.Frontend
 open scoped Noctium
 open Noctium Noctium.Helpers
 
-def finiteRangeProgram : Program := {
+private def finiteRangeProgramFor (start stop : Nat) : Program := {
   ledger := [{name := "total", kind := .cell .native}]
   witnesses := [{
     name := "step"
@@ -20,7 +20,7 @@ def finiteRangeProgram : Program := {
     result := .scalar .native
     body := [
       .branch (.disclose {} (.ref "enabled")) [
-        .forRange "index" 1 4 [
+        .forRange "index" start stop [
           .readCell "total" "before" .native,
           .bind "delta" (.scalar .native)
             (.witnessCall "range-step" "step" [.ref "index", .ref "before"]),
@@ -35,9 +35,20 @@ def finiteRangeProgram : Program := {
     {name := "expected", ty := .native, visibility := .public}]}]
 }
 
+def finiteRangeProgram : Program := finiteRangeProgramFor 1 4
+
 noctium_contract FiniteRangeWitness where
   cell total : Native
   entry update from finiteRangeProgram entry "update" end
+end
+
+private def nonEmptyRangeProgram : Program := finiteRangeProgramFor 1 3
+private def equalRangeProgram : Program := finiteRangeProgramFor 2 2
+
+noctium_contract FiniteRangeBoundaryControls where
+  cell total : Native
+  entry nonEmptyRange from nonEmptyRangeProgram entry "update" end
+  entry equalRange from equalRangeProgram entry "update" end
 end
 
 private def loopProgram (start stop : Nat) (body : List Statement) : Program := {

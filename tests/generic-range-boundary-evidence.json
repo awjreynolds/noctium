@@ -1,0 +1,145 @@
+{
+  "issue": 1967,
+  "capability": "C-LANG-LOOP",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0 (eb6cafb7290e8bd5f2937522d8d804f58f02bafc)",
+    "rust": "1.100.0"
+  },
+  "sourceSha256": {
+    "ReadableGenericRange.compact": "de612eb6a3e2c94bb2bb5dc259cf57b90da8dea45451dd311c25dea1b8167df3",
+    "readable-generic-range.mjs": "2175520018675a29fb794199d7714675547f72d1845e39b1b80cb2f3a3c9ab35",
+    "GenericSpecialization.lean": "66fe5f4d54af1edbd6a00c80c13b1149d9ddaab6ede4c070582fe08771e0f725",
+    "GenericSpecializationReversedInvalid.lean": "0b398ccaa0295175b24aa8f5f0f647b283a9a5056c1185ac28eaee79816a2221",
+    "FiniteRangeWitness.lean": "f05c8d8041afa8210167c865bccc0ff4c4bfe767535afa0d4e5aeebb8cd0fbea",
+    "range_ledger_tests.rs": "2feb804bf5ca9a71f4e27a380a7169160933c0465a425dc4c3e5fc45eba18154"
+  },
+  "accepted": {
+    "compactNonEmpty": {
+      "bounds": [
+        1,
+        3
+      ],
+      "result": "3",
+      "calls": [
+        1,
+        2
+      ]
+    },
+    "compactEqual": {
+      "bounds": [
+        2,
+        2
+      ],
+      "result": "0",
+      "calls": []
+    },
+    "leanGenericSpecializationGuards": "passed",
+    "nativeNonEmpty": {
+      "bounds": [
+        1,
+        3
+      ],
+      "result": "3",
+      "calls": [
+        1,
+        2
+      ]
+    },
+    "nativeEqual": {
+      "bounds": [
+        2,
+        2
+      ],
+      "result": "0",
+      "calls": [],
+      "witnessArtifactsAbsent": true
+    },
+    "nativeMethod": "Lean guards check generic specialization of both bound pairs. The selected-profile ledger controls use the same finite-range lowering and check the resulting state and return value through native preparation and the ZKIR checker."
+  },
+  "rejected": {
+    "compact": {
+      "bounds": [
+        3,
+        2
+      ],
+      "exitStatus": 255,
+      "sourceSpan": "reversed-range.compact line 9 char 3",
+      "diagnostic": "end bound 2 is less than start bound 3",
+      "outputDirectoryAbsent": true
+    },
+    "lean": {
+      "bounds": [
+        3,
+        2
+      ],
+      "sourceSpan": "tests/GenericSpecializationReversedInvalid.lean:24:0",
+      "diagnostic": "finite range start exceeds its stop",
+      "sourceCheckFailed": true,
+      "compileFailed": true,
+      "outputDirectoryAbsent": true
+    }
+  },
+  "reproduction": "Run from the checkout root with Node, jq, Python 3 and the pinned tools. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute compiler and installed runtime package paths. The replay inherits caller Cargo and Lake caches.",
+  "commands": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?Set the absolute path to Compact 0.36.1}\"",
+    ": \"${COMPACT_RUNTIME_0210:?Set the absolute path to installed Compact Runtime 0.21.0}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "receipt=tests/generic-range-boundary-evidence.json",
+    "profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+    "check_pin() {",
+    "  local section=\"$1\" key=\"$2\" path=\"$3\" expected actual",
+    "  expected=$(jq -er --arg section \"$section\" --arg key \"$key\" '.[$section][$key]' \"$receipt\")",
+    "  actual=$(shasum -a 256 \"$path\")",
+    "  if [[ \"${actual%% *}\" != \"$expected\" ]]; then",
+    "    printf 'SHA-256 mismatch for %s\\n' \"$path\" >&2",
+    "    return 1",
+    "  fi",
+    "  printf 'Verified SHA-256 for %s\\n' \"$path\"",
+    "}",
+    "check_pin toolchainSha256 compactCompiler \"$COMPACTC_0361\"",
+    "check_pin toolchainSha256 compactRuntimePackage \"$COMPACT_RUNTIME_0210/package.json\"",
+    "check_pin toolchainSha256 targetProfile \"$profile\"",
+    "for source in tests/compact/ReadableGenericRange.compact tests/compact/readable-generic-range.mjs tests/GenericSpecialization.lean tests/GenericSpecializationReversedInvalid.lean tests/FiniteRangeWitness.lean runtime/src/witness_execution/range_ledger_tests.rs; do",
+    "  check_pin sourceSha256 \"${source##*/}\" \"$source\"",
+    "done",
+    "lake env lean --version | grep -F 'eb6cafb7290e8bd5f2937522d8d804f58f02bafc'",
+    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1967-generic-range.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/readable-generic-range.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/GenericSpecialization.lean",
+    "lake env lean tests/FiniteRangeWitness.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/FiniteRangeWitness.lean --target \"$profile\" --emit ledger --emit witness --output \"$scratch/native\"",
+    "artifacts=$(jq -er '.artifactSha256 | keys[]' \"$receipt\")",
+    "while IFS= read -r artifact; do",
+    "  check_pin artifactSha256 \"$artifact\" \"$scratch/native/$artifact\"",
+    "done <<< \"$artifacts\"",
+    "NOCTIUM_RANGE_BOUNDARY_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib -- witness_execution::range_ledger_tests:: --include-ignored",
+    "if lake env lean tests/GenericSpecializationReversedInvalid.lean > \"$scratch/lean.log\" 2>&1; then exit 1; fi",
+    "grep -F 'tests/GenericSpecializationReversedInvalid.lean:24:0' \"$scratch/lean.log\" | grep -F 'finite range start exceeds its stop'",
+    "if lake env lean --run NoctiumMain.lean compile tests/GenericSpecializationReversedInvalid.lean --target \"$profile\" --emit ledger --emit witness --output \"$scratch/reversed\" > \"$scratch/compile.log\" 2>&1; then exit 1; fi",
+    "grep -F 'finite range start exceeds its stop' \"$scratch/compile.log\"",
+    "test ! -e \"$scratch/reversed\"",
+    "PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-compact-capability-register.py"
+  ],
+  "toolchainSha256": {
+    "compactCompiler": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntimePackage": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "artifactSha256": {
+    "FiniteRangeBoundaryControls.equalRange.impact.json": "25747990b44289e47878552186059d288fc9d51ed3368e49f8dc342a2abee92b",
+    "FiniteRangeBoundaryControls.equalRange.zkir": "6de7024ad6b60117ea2c364b2e575a23815722f7b380d37e54c5bd686d0d5a83",
+    "FiniteRangeBoundaryControls.nonEmptyRange.impact.json": "c278d46fd43b77dea65ecd371ad12379acec02c1cc83a5e4844fd29445152cdf",
+    "FiniteRangeBoundaryControls.nonEmptyRange.witness.control.json": "185776d101620ee5b6a072d6514ca08d1279df6a158cea0ee2042337d67128cc",
+    "FiniteRangeBoundaryControls.nonEmptyRange.witness.json": "bd8485d6640f869cefdebce4feecdeff80ad8f65ae1b7a705988d61dd572cc5a",
+    "FiniteRangeBoundaryControls.nonEmptyRange.zkir": "e9c4d59ece67d9f5784d4691980597eac34134c1adc19aeb5bbdbe62635da6cf"
+  },
+  "replayRun": "bash -o pipefail -c 'jq -er \".commands[]\" tests/generic-range-boundary-evidence.json | bash'"
+}

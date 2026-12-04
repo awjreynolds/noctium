@@ -1,0 +1,13 @@
+{
+  "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+  "runtime": "0.21.0",
+  "sourceSha256": "1abac8028942cd0b008fcae114792d3af2b591fffcc1ddf61485c0c5636e878d",
+  "inputType": "Field",
+  "outputType": "Uint<0..1>",
+  "exclusiveBound": "1",
+  "acceptedInput": "0",
+  "acceptedOutput": "0",
+  "rejectedInput": "1",
+  "rejectionCategory": "CompactError",
+  "rejectionMessage": "FieldZeroRangeCast.compact line 4 char 10: cast from Field or Uint value to smaller Uint value failed: 1 is greater than 0"
+}

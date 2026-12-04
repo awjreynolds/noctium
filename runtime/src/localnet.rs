@@ -1903,6 +1903,11 @@ mod tests {
     }
 
     #[cfg(feature = "zkir-321")]
+    mod guarded_two_checkpoints_funded {
+        include!("localnet/guarded_two_checkpoints_funded_test.rs");
+    }
+
+    #[cfg(feature = "zkir-321")]
     mod explicit_contract_collections {
         include!("localnet/explicit_contract_collections_test.rs");
     }
@@ -1935,6 +1940,11 @@ mod tests {
     #[cfg(feature = "zkir-321")]
     mod ordinary_merkle_reset {
         include!("localnet/ordinary_merkle_reset_test.rs");
+    }
+
+    #[cfg(feature = "zkir-321")]
+    mod two_parent_record_map_funded {
+        include!("localnet/two_parent_record_map_funded_test.rs");
     }
 
     #[cfg(feature = "zkir-321")]

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "issue": 2091,
+  "registerId": "C-LANG-DEFAULT",
+  "baseRevision": "6629e16652a8d74a58908b9a211c9121c4e0a8a8",
+  "scope": "A nested Packet default with zero-width Bytes and Vector members across pinned Compact and one selected native entrypoint.",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1",
+    "targetProfile": "midnight-ledger-9-zkir-3.2.1"
+  },
+  "oraclePackagesSha256": {
+    "compactc_v0.36.1_aarch64-darwin.zip": "96ee68a59d9e8b093f05c97479a4cf08c79760015dcc26ecc797ec0160ca27f9",
+    "compact-runtime-0.21.0.tgz": "1b078b5810ce4141efa11990df7e86268fab5e9e2706089fb487715d5c4f1128"
+  },
+  "sourceSha256": {
+    "tests/ZeroWidthRecordDefault.lean": "d95103352d89b8b1e5f5036c65f2ec88a356837770859ed844f730a97688d96d",
+    "tests/compact/ZeroWidthRecordDefault.compact": "0df69409dc0a78b3d5500d6296556da0a41f61ebda8dc26d67aa304162a079a9",
+    "tests/compact/zero-width-record-default.mjs": "efaafb892523be5a36b12d4fd543d6ab378e25a8bf49ff1b38a1f63ebecc8d55",
+    "runtime/tests/zero_width_record_default.rs": "7fd3966baa5d5ad8cba05af540c85c351885e6f39e1979e23e40c323ad53d802",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244"
+  },
+  "selectedNativeSha256": {
+    "ZeroWidthRecordDefault.compare.impact.json": "9005ce6d7674d12952ac83e8e2f247e24f22e187a23fed755f54a5600cc5039b",
+    "ZeroWidthRecordDefault.compare.zkir": "b8eec22e758d9961059f9bd5e3225fbaf48dd19a6b641a1b9a1bb6a9bf28681c",
+    "ZeroWidthRecordDefault.compare.witness.control.json": "2c6d474fa5189cbffc660de3edb11a33d3f53c73c573b163e3d86176db0caca5"
+  },
+  "results": {
+    "logicalFieldsInOrder": [
+      "inner.emptyBytes: Bytes<0> = []",
+      "inner.emptyVector: Vector<0,UInt8> = []",
+      "inner.count: UInt8 = 0",
+      "enabled: Bool = false"
+    ],
+    "physicalPacketLeaves": ["inner.count", "enabled"],
+    "equality": {"exactDefault": true, "countOne": false, "enabledTrue": false},
+    "compactRejections": "The one-element Bytes and Vector inputs each raise a type error at compare argument 1.",
+    "typedSessionRejections": ["aggregate byte length mismatch", "aggregate vector length mismatch"],
+    "nativeRejection": "Changing the Impact return for default count to 1 changes the prepared logical packet and the original ZKIR relation rejects it."
+  },
+  "replaySetup": "Run from the repository root. Set COMPACTC and COMPACT_RUNTIME_DIR to the absolute paths for the pinned compiler and Runtime package. Reuse the configured Lake and Cargo caches.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replay | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replay[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/zero-width-record-default-receipt.json",
+  "replay": [
+    "set -euo pipefail",
+    "receipt=docs/development/zero-width-record-default-receipt.json",
+    "jq -er '.sourceSha256 | to_entries[] | .value + \"  \" + .key' \"$receipt\" | shasum -a 256 -c",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2091-zero-width-record-default.XXXXXXXX\")",
+    "trap 'rm -r -- \"$scratch\"' EXIT",
+    "lake build Noctium.Frontend Noctium.Cli Noctium.Compiler",
+    "lake env lean tests/ZeroWidthRecordDefault.lean",
+    "lake env lean tests/CompositeDefaults.lean",
+    "lake env lean tests/NestedAggregateEquality.lean",
+    "node tests/compact/zero-width-record-default.mjs \"$COMPACTC\" \"$COMPACT_RUNTIME_DIR\"",
+    "lake env lean --run NoctiumMain.lean compile tests/ZeroWidthRecordDefault.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "jq -er --arg prefix \"$scratch/native/\" '.selectedNativeSha256 | to_entries[] | .value + \"  \" + $prefix + .key' \"$receipt\" | shasum -a 256 -c",
+    "NOCTIUM_ZERO_WIDTH_RECORD_DEFAULT_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test zero_width_record_default -- --ignored --exact nested_record_default_preserves_zero_width_members",
+    "python3 scripts/check-compact-capability-register.py",
+    "python3 scripts/check-branding.py"
+  ]
+}

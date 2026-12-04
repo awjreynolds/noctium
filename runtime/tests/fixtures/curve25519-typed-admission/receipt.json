@@ -1,0 +1,95 @@
+{
+  "fixture": "ForeignCurveGenericIdentity",
+  "compactCompiler": "0.36.1",
+  "compactCommit": "7fa3a117c5e7efe9d2c51da04263e5f0b3509144",
+  "compactRuntime": "0.21.0",
+  "target": "midnight-ledger-9-zkir-3.2.1",
+  "sourceSha256": {
+    "tests/compact/GenericForeignCurveModule.compact": "6504635e6b4e9d8188879a090bcd6d766d910ad070499e9a8144d446d5cdd0f9",
+    "tests/modules/ForeignCurveGenericIdentity.lean": "d72d92273de15b62834cdfc2286cc2afb0859c918f86d2258e73b5d5d3cc0f7a"
+  },
+  "artifactsSha256": {
+    "ForeignCurveGenericIdentity.curve25519PointIdentity.impact.json": "f0667b7ffce2b40524917ea25071de6a55025676f7c5bdc591b47472e0b1ef4c",
+    "ForeignCurveGenericIdentity.curve25519PointIdentity.zkir": "9f8f572e502e9bc563a5eba42f817eaea2d5524004fd00d5d3cdc31a8f511af6",
+    "ForeignCurveGenericIdentity.curve25519BaseIdentity.impact.json": "d367942c4b8d04e91879ea193645b34ca8e0c43623e3d1d1561fa1ba11d852bb",
+    "ForeignCurveGenericIdentity.curve25519BaseIdentity.zkir": "9f6c91714236eddec2c2250c17046b4320e9effed6d34c7bdb9eacb935554b06",
+    "ForeignCurveGenericIdentity.curve25519ScalarIdentity.impact.json": "c02aa8b35c23ac397455ed9bd4ac6d5b94fe87f09e0f766212cb99cd5e311d4a",
+    "ForeignCurveGenericIdentity.curve25519ScalarIdentity.zkir": "14483034e1b7e53abc6d7dcec30438890ea48a659d1c87c3b932d1d7a119ca74"
+  },
+  "modulus": {
+    "base": "57896044618658097711785492504343953926634992332820282019728792003956564819949",
+    "scalar": "7237005577332262213973186563042994240857116359379907606001950938285454250989"
+  },
+  "orderTwoCompressed": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+  "cases": [
+    {
+      "name": "curve25519PointIdentity",
+      "type": "Curve25519Point",
+      "label": "generator",
+      "input": {
+        "x": "15112221349535400772501151409588531511454012693041857206046113283949847762202",
+        "y": "46316835694926478169428394003475163141307993866256225615783033603165251855960"
+      },
+      "stage": "returned",
+      "result": {
+        "x": "15112221349535400772501151409588531511454012693041857206046113283949847762202",
+        "y": "46316835694926478169428394003475163141307993866256225615783033603165251855960"
+      }
+    },
+    {
+      "name": "curve25519PointIdentity",
+      "type": "Curve25519Point",
+      "label": "orderTwo",
+      "input": {
+        "x": "0",
+        "y": "57896044618658097711785492504343953926634992332820282019728792003956564819948"
+      },
+      "stage": "typed argument admission",
+      "error": "type error: curve25519PointIdentity argument 1 at GenericForeignCurveModule.compact line 52 char 1; expected value of type Curve25519Point but received { x: 0n, y: 57896044618658097711785492504343953926634992332820282019728792003956564819948n }"
+    },
+    {
+      "name": "curve25519BaseIdentity",
+      "type": "Curve25519Base",
+      "label": "five",
+      "input": "5",
+      "stage": "returned",
+      "result": "5"
+    },
+    {
+      "name": "curve25519BaseIdentity",
+      "type": "Curve25519Base",
+      "label": "modulus",
+      "input": "57896044618658097711785492504343953926634992332820282019728792003956564819949",
+      "stage": "typed argument admission",
+      "error": "type error: curve25519BaseIdentity argument 1 at GenericForeignCurveModule.compact line 44 char 1; expected value of type Curve25519Base but received 57896044618658097711785492504343953926634992332820282019728792003956564819949n"
+    },
+    {
+      "name": "curve25519ScalarIdentity",
+      "type": "Curve25519Scalar",
+      "label": "six",
+      "input": "6",
+      "stage": "returned",
+      "result": "6"
+    },
+    {
+      "name": "curve25519ScalarIdentity",
+      "type": "Curve25519Scalar",
+      "label": "modulus",
+      "input": "7237005577332262213973186563042994240857116359379907606001950938285454250989",
+      "stage": "typed argument admission",
+      "error": "type error: curve25519ScalarIdentity argument 1 at GenericForeignCurveModule.compact line 48 char 1; expected value of type Curve25519Scalar but received 7237005577332262213973186563042994240857116359379907606001950938285454250989n"
+    }
+  ],
+  "replay": [
+    "set -euo pipefail",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2166-typed-admission-XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean --run NoctiumMain.lean compile tests/modules/ForeignCurveGenericIdentity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "node tests/compact/curve25519-typed-admission.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" \"$scratch/native\" runtime/tests/fixtures/curve25519-typed-admission/receipt.json --verify",
+    "NOCTIUM_CURVE25519_TYPED_ADMISSION_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test curve25519_typed_admission -- --ignored --nocapture",
+    "python3 scripts/check-compact-capability-register.py"
+  ],
+  "retestTrigger": "Rerun all three direct typed entrypoints when either host changes point subgroup admission, field canonical admission, or artifact binding; retain both outcomes if they diverge."
+}

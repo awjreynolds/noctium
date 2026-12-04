@@ -121,11 +121,14 @@ fn readable_composite_maybe_input_preserves_tag_payload_and_state() -> Result<()
     let address = ContractAddress::default();
     let zero = limits("0", false, &[0, 0, 0, 0]);
     let nonzero = limits("17", true, &[0, 1, 2, 255]);
+    let boundary = limits("255", true, &[0, 1, 2, 255]);
 
     for (is_some, payload, expected_inputs) in [
         (false, nonzero.clone(), [0u64, 17, 1, 0, 1, 2, 255]),
         (true, nonzero.clone(), [1u64, 17, 1, 0, 1, 2, 255]),
         (false, zero.clone(), [0u64, 0, 0, 0, 0, 0, 0]),
+        (true, boundary.clone(), [1u64, 255, 1, 0, 1, 2, 255]),
+        (false, boundary.clone(), [0u64, 255, 1, 0, 1, 2, 255]),
     ] {
         let source_value = maybe("CompositeMaybeInput.MaybeLimits", is_some, payload.clone());
         let mut session = wire_session(&control, "echo", source_value)?;
@@ -159,5 +162,44 @@ fn readable_composite_maybe_input_preserves_tag_payload_and_state() -> Result<()
         limits("17", true, &[0, 1, 2]),
     );
     assert!(wire_session(&control, "echo", malformed_fixed_bytes).is_err());
+
+    let before = create_state(&plan, &BTreeMap::from([("seen".into(), json!(true))]))?;
+    let mut invalid_enabled = boundary.clone();
+    invalid_enabled["fields"][1]["value"]["value"] = json!(2);
+    for (invalid, expected_error) in [
+        (
+            limits("256", true, &[0, 1, 2, 255]),
+            "aggregate scalar outside declared range",
+        ),
+        (invalid_enabled, "aggregate Boolean is not a JSON boolean"),
+    ] {
+        let source = maybe("CompositeMaybeInput.MaybeLimits", false, invalid);
+        let error = wire_session(&control, "echo", source)
+            .err()
+            .expect("malformed absent-tag record must fail before invocation");
+        assert_eq!(format!("{error:#}"), expected_error);
+    }
+    assert_eq!(
+        before.get_ref(),
+        create_state(&plan, &BTreeMap::from([("seen".into(), json!(true))]))?.get_ref()
+    );
+
+    let corrected = maybe("CompositeMaybeInput.MaybeLimits", false, boundary.clone());
+    let mut session = wire_session(&control, "echo", corrected.clone())?;
+    assert_eq!(session.advance()?["status"], "completed");
+    let completion = session.private_completion(&binding["nativeRelation"])?;
+    let inputs: BTreeMap<String, Json> = serde_json::from_value(completion["inputs"].clone())?;
+    let retried = prepare(&plan, &inputs, &before, params, address)?;
+    check(&retried, &circuit)?;
+    assert_eq!(
+        retried.preimage.public_transcript_outputs,
+        [0u64, 255, 1, 0, 1, 2, 255].map(Fr::from)
+    );
+    assert_eq!(
+        retried.returns_json(),
+        BTreeMap::from([("echoed".into(), corrected)])
+    );
+    let expected_after = create_state(&plan, &BTreeMap::from([("seen".into(), json!(false))]))?;
+    assert_eq!(retried.after.state.get_ref(), expected_after.get_ref());
     Ok(())
 }

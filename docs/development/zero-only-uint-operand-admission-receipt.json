@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "issue": 2064,
+  "baseRevision": "da74f61a75efce8aff9ba257ef3ad3969e70e774",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0 (0ef1bc386 2026-11-09)",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/ZeroOnlyUintMultiply.lean": "733b727110ce2e069cf2e7d6b79e9a97a2fb0f03527dc882d398ad6d7f96fcbf",
+    "tests/ZeroOnlyUintMultiplyInvalid.lean": "4447a6930781697e317bbd460ae018d5b72daa8fbfc296d9fe53f5dc33747aa7",
+    "tests/compact/ZeroOnlyUintMultiply.compact": "a998dd19ed3660ff811ab8468b80826c2b0c35ac9e495a302f2c46e1db908633",
+    "tests/compact/ZeroOnlyUintMultiplyInvalid.compact": "7cb8b4034b3a2ebd393208c399f3e677b4f8c78fdb5e8fafd00ac292c2ef276c",
+    "tests/compact/zero-only-uint-multiply.mjs": "b7fc04e1b8071ce47987dfd9ff8bbdd8db5790a4c357eb2ea4457c8990356eda",
+    "runtime/tests/zero_only_uint_multiply.rs": "353da081574bbc25d261f3df48f622cf75e6716572535f2b8987b89f9aa09e91",
+    "tests/zero-only-uint-multiply-evidence.json": "0d3ec3ae0f9c5844c075fadb7ed929441f3f5b4d8e0c2f6f96ed1bbb02450443",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "compactRuntimePackageJson": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c"
+  },
+  "artifactSha256": {
+    "compact.json": "ec883a694c64ad0eb4ba02ccbb10c04c8f54273f2a9ea57a6538bc6b36b5051d",
+    "ZeroOnlyUintMultiply.compare.impact.json": "c36a22841775ba9df39497b008aba3bea2d8013a6a9f7875c5c4c5adcd0cb7d8",
+    "ZeroOnlyUintMultiply.compare.zkir": "c8fa4147cad5e34a118acf7bbea9cb9794698c3f841eaff295756ba721d9cbb0",
+    "ZeroOnlyUintMultiply.widen.impact.json": "8be6474df43ed1dba659760d888ff142d4fd1f83bbbeafebf8ff9dd538154bd9",
+    "ZeroOnlyUintMultiply.widen.zkir": "48cce891ce838f80bbd6090086cd0f914644903e47a020769d80f81539e8a99a",
+    "noctium.json": "ea175989adbbfea98f91934ba454c6d74b39b75fa62ee191c7df8193b548a10c"
+  },
+  "callerInputs": {
+    "validZeroProducts": [
+      {"entry": "compare", "value": "452312848583266388373324160190187140051835877600158453279131187530910662655", "zero": "0", "typedResult": "UIntRange<1>", "result": "0"},
+      {"entry": "widen", "value": "452312848583266388373324160190187140051835877600158453279131187530910662655", "factor": "0", "typedResult": "Native", "result": "0"}
+    ],
+    "invalidOperands": [
+      {"entry": "compare", "value": "452312848583266388373324160190187140051835877600158453279131187530910662656", "zero": "0", "compactAdmission": "argument 1", "nativePreparation": "invalid input 'value'"},
+      {"entry": "widen", "value": "0", "factor": "4", "compactAdmission": "argument 2", "nativePreparation": "invalid input 'factor'"}
+    ]
+  },
+  "outcomes": {
+    "compact": "Exact typed zero outputs and exact admission diagnostics pinned; existing max, nonzero widened result, zero-only factor rejection, and static oversize source rejection retained",
+    "native": "Both selected native relations emitted. Fresh prepare/check passed typed zero outputs. Typed preparation rejected both out-of-range operands before relation execution. Existing nonzero widened result and altered private transcript checks passed.",
+    "focusedRustTests": "1 passed",
+    "invalidLeanSource": "Rejected unsigned type above target maximum without artifacts"
+  },
+  "replaySetup": "Run from the checkout root with absolute COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and the Rustup Cargo shim on PATH. Optional shared Lake and Cargo caches are inherited.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replay | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replay[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/zero-only-uint-operand-admission-receipt.json",
+  "replay": [
+    "set -euo pipefail",
+    "receipt=docs/development/zero-only-uint-operand-admission-receipt.json",
+    ": \"${COMPACTC_0361:?Set COMPACTC_0361 to the absolute pinned Compact compiler path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?Set COMPACT_RUNTIME_0210 to the absolute pinned Compact Runtime package directory}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "jq -er '.sourceSha256 | del(.compactRuntimePackageJson) | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "printf '%s  %s\\n' \"$(jq -er .sourceSha256.compactRuntimePackageJson \"$receipt\")\" \"$COMPACT_RUNTIME_0210/package.json\" | shasum -a 256 -c",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er .toolchain.compactCompiler \"$receipt\")\"",
+    "lake env lean --version | grep -F \"Lean (version $(jq -er .toolchain.lean \"$receipt\"),\" > /dev/null",
+    "test \"$(rustc +1.100.0 --version)\" = \"rustc $(jq -er .toolchain.rust \"$receipt\")\"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2064-zero-product.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/zero-only-uint-multiply.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "printf '%s  %s\\n' \"$(jq -er '.artifactSha256[\"compact.json\"]' \"$receipt\")\" \"$scratch/compact.json\" | shasum -a 256 -c",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/ZeroOnlyUintMultiply.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/ZeroOnlyUintMultiply.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "if lake env lean --run NoctiumMain.lean compile tests/ZeroOnlyUintMultiplyInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/invalid\" > \"$scratch/invalid.log\" 2>&1; then exit 1; fi",
+    "grep -F 'unsigned type exceeds target maximum' \"$scratch/invalid.log\" > /dev/null",
+    "test ! -e \"$scratch/invalid\"",
+    "jq -er --arg directory \"$scratch/native\" '.artifactSha256 | del(.[\"compact.json\"]) | to_entries[] | \"\\(.value)  \\($directory)/\\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "cp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
+    "NOCTIUM_ZERO_ONLY_UINT_MULTIPLY_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test zero_only_uint_multiply -- --ignored --exact zero_only_product_retains_exact_bound_in_native_relation",
+    "rustfmt +1.100.0 --check runtime/tests/zero_only_uint_multiply.rs",
+    "python3 scripts/check-compact-capability-register.py",
+    "python3 scripts/check-branding.py",
+    "git diff --check"
+  ]
+}

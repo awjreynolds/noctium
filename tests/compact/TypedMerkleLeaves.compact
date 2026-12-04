@@ -5,6 +5,10 @@ export ledger ordinary: MerkleTree<2, Boolean>;
 export ledger archives: Map<Bytes<32>, HistoricMerkleTree<2, Boolean>>;
 export ledger historyRoot: HistoricMerkleTree<2, Boolean>;
 
+export circuit boolPathRoot(path: MerkleTreePath<2, Boolean>): MerkleTreeDigest {
+  return disclose(merkleTreePathRoot<2, Boolean>(path));
+}
+
 export circuit appendOrdinary(leaf: Boolean): [] {
   ordinary.insert(disclose(leaf));
 }

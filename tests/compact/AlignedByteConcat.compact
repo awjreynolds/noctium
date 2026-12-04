@@ -1,0 +1,6 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export pure circuit joinTail(front: Bytes<31>, sourceBytes: Bytes<2>): Bytes<32> {
+  return Bytes[...front, ...slice<1>(sourceBytes, 1)];
+}

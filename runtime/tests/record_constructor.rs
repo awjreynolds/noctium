@@ -3,13 +3,26 @@
 use anyhow::Context as _;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Expr, Instruction, Plan, check, construct_state, constructor::ConstructorAction, field_value,
-    prepare, zkir::IrSource,
+    Db, Expr, Instruction, Plan, artifacts, check,
+    collection_ffi::noctium_ledger_cell_get,
+    construct_state,
+    constructor::ConstructorAction,
+    field_value,
+    native_ffi::{
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
+    },
+    prepare,
+    zkir::IrSource,
 };
-use onchain_runtime::state::StateValue;
-use serde_json::json;
-use serialize::Serializable;
-use std::{collections::BTreeMap, fs::File, path::PathBuf};
+use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+use serde_json::{Value as Json, json};
+use serialize::{Serializable, tagged_serialize};
+use std::{
+    collections::BTreeMap,
+    fs::{self, File},
+    path::PathBuf,
+};
 use transient_crypto::curve::Fr;
 
 #[test]
@@ -229,6 +242,17 @@ fn sealed_record_cell_preserves_seeded_fields_and_rejects_mutation() -> anyhow::
         .position(|slot| slot.name == "marker")
         .unwrap();
     assert!(inspect.state[position].sealed);
+    assert_eq!(
+        inspect.state[position].kind["tree"]["composite"],
+        json!({
+            "id":"SealedRecordCell.Position",
+            "fields":[
+                {"name":"amount","type":"UIntRange<256>"},
+                {"name":"count","type":"UIntRange<65536>"},
+                {"name":"active","type":"Bool"}
+            ]
+        })
+    );
     assert!(matches!(
         inspect.constructor.as_ref().unwrap().actions.as_slice(),
         [ConstructorAction::InitializeRecordCell { state, .. }] if state == "position"
@@ -263,6 +287,104 @@ fn sealed_record_cell_preserves_seeded_fields_and_rejects_mutation() -> anyhow::
         panic!("expected a marker Cell");
     };
     assert_eq!(&**marker, &field_value(Fr::from(37u64)));
+
+    let inspect_plan = fs::read(directory.join("SealedRecordCell.inspect.impact.json"))?;
+    let plan_digest = artifacts::digest(&inspect_plan);
+    let tagged_state = |data: &ChargedState<Db>| -> anyhow::Result<Vec<u8>> {
+        let mut tagged = Vec::new();
+        let contract = ContractState::<Db> {
+            data: data.clone(),
+            ..Default::default()
+        };
+        tagged_serialize(&contract, &mut tagged)?;
+        Ok(tagged)
+    };
+    let get_cell = |name: &str, tagged: &[u8], state_digest: &str| -> Result<Json, i32> {
+        let request = serde_json::to_vec(&json!({
+            "abiVersion":1,
+            "planSha256":plan_digest,
+            "stateSha256":state_digest,
+            "name":name,
+            "keys":[],
+        }))
+        .unwrap();
+        let mut token = u64::MAX;
+        let status = unsafe {
+            noctium_ledger_cell_get(
+                request.as_ptr(),
+                request.len(),
+                inspect_plan.as_ptr(),
+                inspect_plan.len(),
+                tagged.as_ptr(),
+                tagged.len(),
+                &mut token,
+            )
+        };
+        if status != OK {
+            assert_eq!(token, 0, "rejected Cell read returned a result token");
+            return Err(status);
+        }
+        assert_ne!(token, 0, "successful Cell read returned no result token");
+        let mut length = 0;
+        let length_status = unsafe { noctium_native_result_length(token, &mut length) };
+        let mut output = vec![0; length];
+        let mut written = 0;
+        let copy_status = unsafe {
+            noctium_native_result_copy(token, output.as_mut_ptr(), output.len(), &mut written)
+        };
+        assert_eq!(noctium_native_result_free(token), OK);
+        assert_eq!(length_status, OK);
+        assert_eq!(copy_status, OK);
+        assert_eq!(written, length);
+        Ok(serde_json::from_slice(&output).unwrap())
+    };
+
+    let position_cell = json!({
+        "abiVersion":1,
+        "kind":"cell",
+        "value":{"amount":"241","count":"513","active":true}
+    });
+    let marker_cell = |value: &str| json!({"abiVersion":1,"kind":"cell","value":value});
+    let assert_cells = |tagged: &[u8], digest: &str, marker: &str| {
+        assert_eq!(
+            get_cell("position", tagged, digest),
+            Ok(position_cell.clone())
+        );
+        assert_eq!(get_cell("marker", tagged, digest), Ok(marker_cell(marker)));
+    };
+    let initial_tagged = tagged_state(&initial)?;
+    let initial_bytes = initial_tagged.clone();
+    let initial_digest = artifacts::digest(&initial_tagged);
+    assert_cells(&initial_tagged, &initial_digest, "0");
+    assert_eq!(initial_tagged, initial_bytes);
+
+    let updated_tagged = tagged_state(&changed.after.state)?;
+    let updated_bytes = updated_tagged.clone();
+    let updated_digest = artifacts::digest(&updated_tagged);
+    assert_ne!(initial_digest, updated_digest);
+    assert_cells(&updated_tagged, &updated_digest, "37");
+    assert_eq!(updated_tagged, updated_bytes);
+
+    assert_eq!(INVALID_ARGUMENT, 1);
+    assert_eq!(
+        get_cell("position", &updated_tagged, &initial_digest),
+        Err(INVALID_ARGUMENT)
+    );
+    let null_position = ChargedState::new(StateValue::Array(
+        after.insert(position, StateValue::Null).unwrap(),
+    ));
+    let malformed_tagged = tagged_state(&null_position)?;
+    let malformed_bytes = malformed_tagged.clone();
+    let malformed_digest = artifacts::digest(&malformed_tagged);
+    assert_ne!(malformed_digest, updated_digest);
+    assert_eq!(
+        get_cell("position", &malformed_tagged, &malformed_digest),
+        Err(INVALID_ARGUMENT)
+    );
+    assert_eq!(malformed_tagged, malformed_bytes);
+
+    assert_cells(&updated_tagged, &updated_digest, "37");
+    assert_eq!(updated_tagged, updated_bytes);
 
     let schema = inspect
         .operations

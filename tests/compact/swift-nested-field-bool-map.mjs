@@ -46,7 +46,8 @@ try {
   };
   let state = currentContractState.data;
   for (const [parent, key, value] of [
-    [7, 10, true], [7, 2, false], [7, 1, true], [9, 8, false], [9, 4, true],
+    [7, 18446744073709551618n, false], [7, 10n, true],
+    [7, 18446744073709551617n, true], [9, 8n, false], [9, 4n, true],
   ]) {
     state = await put(state, parent, key, value);
   }
@@ -56,11 +57,23 @@ try {
   const selected = entries(7);
   const sibling = entries(9);
   assert.deepEqual(selected, [
-    { key: '1', value: true }, { key: '2', value: false }, { key: '10', value: true },
+    { key: '10', value: true },
+    { key: '18446744073709551617', value: true },
+    { key: '18446744073709551618', value: false },
   ]);
   assert.deepEqual(sibling, [
     { key: '4', value: true }, { key: '8', value: false },
   ]);
+  const selectedMap = ledger(state).nestedFlags.lookup(owner(7));
+  assert.equal(selectedMap.member(18446744073709551617n), true);
+  assert.equal(selectedMap.lookup(18446744073709551617n), true);
+  assert.equal(selectedMap.member(18446744073709551618n), true);
+  assert.equal(selectedMap.lookup(18446744073709551618n), false);
+  assert.equal(selectedMap.member(18446744073709551619n), false);
+  assert.throws(() => selectedMap.lookup(18446744073709551619n));
+  const siblingMap = ledger(state).nestedFlags.lookup(owner(9));
+  assert.equal(siblingMap.member(8n), true);
+  assert.equal(siblingMap.lookup(8n), false);
   assert.equal(ledger(state).nestedFlags.member(owner(8)), false);
   console.log(JSON.stringify({ fixture: 'Swift nested Field Bool Map pages',
     compact: compiler, runtime: runtime.versionString, selected, sibling }, null, 2));

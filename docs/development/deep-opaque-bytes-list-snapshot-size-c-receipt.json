@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "issue": 2134,
+  "baseRevision": "da74d69805b8c607b69d0e8e0067c28f5d97bee9",
+  "scope": "Selected nested OpaqueBytes List counts through C snapshot size ABI, including a present empty item",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/compact/DeepOpaqueBytesList.compact": "4b668a51ae0ae4d5179d5fc651ba25457fa3f6c9b76fcffe219663b66e5d63c3",
+    "tests/compact/deep-opaque-bytes-list.mjs": "8b85f975fbc6d264e841ae8195fc84c253459b6a7606c6575d84d6a9f496ffc7",
+    "tests/compact/deep-opaque-bytes-list-snapshot-size.mjs": "7b23a3272c4df2aa52ee02c2530bf169ff22aba199497d7fb988d2b1d5701aa0",
+    "runtime/tests/deep_opaque_bytes_list_snapshot_size_abi.rs": "3e948ff8c34ce2b993372f3d2a3a78af2f26315ec03037b59f49d711e2568ee3",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244"
+  },
+  "fixtureSha256": {
+    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/plan.impact.json": "b68c8e063aaea4689981242400e2227617fda916f2c8df94f15e6c68cf4a3539",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/afterBinaryPush.state": "a0526a5d53875a2c77bd4b8faa82dadcee6f1046765fffa81c2a0326e4327855",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/afterFinalPop.state": "66eb68d536048d6df6d5bbb1107d2bf79e1f2ffc34048f6c00af677a121728a5",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/compact.json": "1e20493e540aa2c867baa01c5ca333b99cf62657fea5ad9e8fa7de8683e67261"
+  },
+  "originalCompactOutputSha256": "1e20493e540aa2c867baa01c5ca333b99cf62657fea5ad9e8fa7de8683e67261",
+  "sizeCompactOutputSha256": "0fdd61369efe8bcd0d65f70e82c5ba7b1fd2d60f2260aee7d4d2b00e65da1fa0",
+  "observed": {
+    "afterBinaryPush": {
+      "selected": "2",
+      "sibling": "1",
+      "selectedIsEmpty": false,
+      "selectedItems": [
+        [
+          0,
+          255
+        ],
+        []
+      ]
+    },
+    "afterFinalPop": {
+      "selected": "0",
+      "sibling": "1",
+      "selectedIsEmpty": true,
+      "selectedItems": []
+    },
+    "cResponse": {
+      "abiVersion": 1,
+      "kind": "collectionSize",
+      "collection": "list",
+      "size": "stage-specific decimal string"
+    },
+    "invalid": {
+      "missingOwner": "INVALID_ARGUMENT (1)",
+      "missingGroup": "INVALID_ARGUMENT (1)",
+      "shortGroup": "INVALID_ARGUMENT (1)",
+      "staleDigest": "INVALID_ARGUMENT (1)",
+      "seededTokenCleared": true
+    },
+    "taggedStatePreserved": true,
+    "successHandlesFreed": true
+  },
+  "replaySetup": "Run from checkout root with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and Rustup Cargo shims on PATH. Inherit caller Lake and Cargo caches. Replay uses owned scratch under build/experiments and removes it on exit.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/deep-opaque-bytes-list-snapshot-size-c-receipt.json",
+  "replayCommands": [
+    "set -euo pipefail",
+    "receipt=docs/development/deep-opaque-bytes-list-snapshot-size-c-receipt.json",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    "case \"$COMPACTC_0361\" in /*) ;; *) echo \"COMPACTC_0361 must be absolute\" >&2; exit 1 ;; esac",
+    "case \"$COMPACT_RUNTIME_0210\" in /*) ;; *) echo \"COMPACT_RUNTIME_0210 must be absolute\" >&2; exit 1 ;; esac",
+    "jq -er '.sourceSha256, .fixtureSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "test \"$(shasum -a 256 \"$COMPACTC_0361\" | cut -d \" \" -f 1)\" = \"$(jq -er '.toolchains.compactCompilerSha256' \"$receipt\")\"",
+    "test \"$(shasum -a 256 \"$COMPACT_RUNTIME_0210/package.json\" | cut -d \" \" -f 1)\" = \"$(jq -er '.toolchains.compactRuntimePackageSha256' \"$receipt\")\"",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er '.toolchains.compactCompiler' \"$receipt\")\"",
+    "jq -e '.name == \"@midnight-ntwrk/compact-runtime\" and .version == \"0.21.0\"' \"$COMPACT_RUNTIME_0210/package.json\" > /dev/null",
+    "test \"$(rustc +1.100.0 --version)\" = \"rustc 1.100.0 (0ef1bc386 2026-11-09)\"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2134-deep-opaque-bytes-list-size.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/deep-opaque-bytes-list.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/original-compact.json\"",
+    "cmp \"$scratch/original-compact.json\" sdk/swift/Tests/NoctiumTests/Fixtures/DeepOpaqueBytesList/compact.json",
+    "test \"$(shasum -a 256 \"$scratch/original-compact.json\" | cut -d \" \" -f 1)\" = \"$(jq -er '.originalCompactOutputSha256' \"$receipt\")\"",
+    "node tests/compact/deep-opaque-bytes-list-snapshot-size.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/size-compact.json\"",
+    "test \"$(shasum -a 256 \"$scratch/size-compact.json\" | cut -d \" \" -f 1)\" = \"$(jq -er '.sizeCompactOutputSha256' \"$receipt\")\"",
+    "jq -e '.afterBinaryPush == {\"selected\":\"2\",\"sibling\":\"1\",\"selectedIsEmpty\":false} and .afterFinalPop == {\"selected\":\"0\",\"sibling\":\"1\",\"selectedIsEmpty\":true}' \"$scratch/size-compact.json\" > /dev/null",
+    "cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test deep_opaque_bytes_list_snapshot_size_abi -- --exact selected_opaque_bytes_list_size_counts_present_empty_item",
+    "rustfmt +1.100.0 --edition 2024 --check runtime/tests/deep_opaque_bytes_list_snapshot_size_abi.rs",
+    "git diff --check"
+  ],
+  "checks": {
+    "originalCompact": "byte-identical to retained compact.json",
+    "sizeComparator": "2/1 then 0/1, present empty item counted",
+    "focusedRust": "1 passed, 0 failed",
+    "rustfmt": "passed"
+  }
+}

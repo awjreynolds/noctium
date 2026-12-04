@@ -82,30 +82,37 @@ private def genericRangeProgram : GProgram := {
   declarations := [{
     id := ⟨0, 0⟩
     name := "range"
-    parameters := [⟨"N", .natural⟩]
+    parameters := [⟨"START", .natural⟩, ⟨"END", .natural⟩]
     result := .unit
     body := [
-      .forRange "index" (.literal 1) (.parameter "N") [.evaluate (.ref "index")],
+      .forRange "index" (.parameter "START") (.parameter "END") [.evaluate (.ref "index")],
       .return none]
   }]
   exports := [
-    genericExport "short" ⟨0, 0⟩ [.natural (.literal 3)],
-    genericExport "long" ⟨0, 0⟩ [.natural (.literal 6)]
+    genericExport "short" ⟨0, 0⟩ [.natural (.literal 1), .natural (.literal 3)],
+    genericExport "long" ⟨0, 0⟩ [.natural (.literal 1), .natural (.literal 6)],
+    genericExport "equal" ⟨0, 0⟩ [.natural (.literal 2), .natural (.literal 2)]
   ]
 }
 
-private def hasGenericRange (program : Helpers.Program) (exportName : String) (stop : Nat) : Bool :=
+private def hasGenericRange (program : Helpers.Program) (exportName : String) (start stop : Nat) : Bool :=
   match program.exports.find? (·.name == exportName) with
   | some entry => match program.declarations.find? (·.id == entry.target) with
     | some declaration => match declaration.body with
-      | [.forRange "index" 1 actualStop _, .return none] => actualStop == stop
+      | [.forRange "index" actualStart actualStop _, .return none] =>
+        actualStart == start && actualStop == stop
       | _ => false
     | none => false
   | none => false
 
 -- Generic Nat endpoints specialize into the existing bounded Helpers loop form.
 #guard match specialize genericRangeProgram "short" with
-  | .ok result => hasGenericRange result.program "short" 3 &&
+  | .ok result => hasGenericRange result.program "short" 1 3 &&
+      (Helpers.compile result.program result.exportName).isOk
+  | .error _ => false
+
+#guard match specialize genericRangeProgram "equal" with
+  | .ok result => hasGenericRange result.program "equal" 2 2 &&
       (Helpers.compile result.program result.exportName).isOk
   | .error _ => false
 
@@ -130,13 +137,13 @@ private def genericShieldedClaimProgram : GProgram := {
 
 #guard messageContains
   (specialize {genericRangeProgram with exports :=
-    [genericExport "reverse" ⟨0, 0⟩ [.natural (.literal 0)]]} "reverse")
+    [genericExport "reverse" ⟨0, 0⟩ [.natural (.literal 3), .natural (.literal 2)]]} "reverse")
   "finite range start exceeds its stop"
 
 -- Different Nat specializations in one batch retain distinct endpoint values.
 #guard match specializeBatch genericRangeProgram ["long", "short"] with
-  | .ok result => hasGenericRange result.program "short" 3 &&
-      hasGenericRange result.program "long" 6
+  | .ok result => hasGenericRange result.program "short" 1 3 &&
+      hasGenericRange result.program "long" 1 6
   | .error _ => false
 
 private def missingRangeNaturalProgram : GProgram := {

@@ -1,0 +1,15 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+export ledger emptyCell: Bytes<0>;
+export ledger oneCell: Bytes<1>;
+
+export circuit inspect(): [Bytes<0>, Bytes<1>] {
+  return [emptyCell, oneCell];
+}
+
+export circuit update(emptyValue: Bytes<0>, oneValue: Bytes<1>): [Bytes<0>, Bytes<1>] {
+  emptyCell = disclose(emptyValue);
+  oneCell = disclose(oneValue);
+  return [emptyCell, oneCell];
+}

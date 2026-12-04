@@ -1,0 +1,19 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+contract Accumulator {
+  circuit advance(delta: Field): Field;
+}
+
+contract implements Accumulator;
+
+export ledger total: Field;
+
+constructor() {
+  total = 10 as Field;
+}
+
+export circuit advance(delta: Field): Field {
+  total = total + disclose(delta);
+  return total;
+}

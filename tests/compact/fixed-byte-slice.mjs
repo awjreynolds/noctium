@@ -30,6 +30,14 @@ try {
   const diagnostic = (invalid.stderr || invalid.stdout).trim();
   assert.match(diagnostic, /slice index 31 plus length 3 is out-of-bounds for a Bytes value of length 33/);
   assert.equal(existsSync(invalidOutput), false);
+  const emptyInvalidOutput = join(scratch, 'empty-rejected');
+  const emptyInvalid = spawnSync(compactc,
+    ['--skip-zk', join(fixtures, 'FixedByteSliceEmptyInvalid.compact'), emptyInvalidOutput],
+    { encoding: 'utf8' });
+  assert.equal(emptyInvalid.status, 255);
+  const emptyDiagnostic = (emptyInvalid.stderr || emptyInvalid.stdout).trim();
+  assert.match(emptyDiagnostic, /slice index 34 plus length 0 is out-of-bounds for a Bytes value of length 33/);
+  assert.equal(existsSync(emptyInvalidOutput), false);
 
   const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
   mkdirSync(dirname(runtimeLink), { recursive: true });
@@ -65,6 +73,7 @@ try {
     terminal: Array.from(terminal),
     wrongWidthRejected: true,
     outOfBoundsDiagnostic: diagnostic,
+    emptyOutOfBoundsDiagnostic: emptyDiagnostic,
   }, null, 2));
 } finally {
   rmSync(scratch, { recursive: true, force: true });

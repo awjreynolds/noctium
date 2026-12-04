@@ -50,7 +50,7 @@ noctium_contract VectorMapRecordValues where
     remove receipts[fields(disclose(first), disclose(second))]
     member receipts[fields(disclose(first), disclose(second))] as presentA
     member receipts[fields(disclose(first), disclose(third))] as presentB
-    when presentB read receipts[fields(disclose(first), disclose(third))] as storedB
+    read receipts[fields(disclose(first), disclose(third))] as storedB
     size receipts as mapSize
     return memberA : Bool := presentA
     return memberB : Bool := presentB

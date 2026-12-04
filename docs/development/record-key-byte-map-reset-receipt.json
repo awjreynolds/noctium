@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "issue": 1966,
+  "compilerBaseRevision": "bf4fd8bf54df52a809c5f533202324d7f0476cd0",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "leanSource": "ed8d1ba1228782b57eb2330b26c42a327cb61740e01f7f6ddaee182742665b58",
+    "compactSource": "16da066d47a75d52650f12f31563fc53ec7edff973a70a690a69488a1215ee2e",
+    "compactComparator": "06ef1a72811f8658f3cb524c9b7d1d42df3fd3014e4e861dcc9949c55a8e2b89",
+    "nativeTest": "e411da284ef985aecae391eab7052f072b7e2bc6798ab229716c207ef56ec1a2",
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "compactOutput": "7cb950ad39fc2380fa205fdc800d2c98d8744727f4371e219a7226ce0020c3a9",
+    "clearSelectedPlan": "b0b0b5159c49fe6d909eb9bf90759520a8aad4bb72de68ffca261f0e343b9d65",
+    "clearSelectedRelation": "73e0fdae4da3740f9565b1a6c2263ea9ecaeb22e6123ba7a71de2019ba1b926f",
+    "lookupPlan": "8ec7d8cb829944d985e3bf04534b9b9b89bee4c82c88f130a702759ab2da1558",
+    "lookupRelation": "442951ce9bdf17c72a9e217a2d920159bf9ec4c51047a927c60c73ba79ee1a99",
+    "storePlan": "a475d709f12d5da21f7a9b251b34fd8d58b0bb8a72d0ad7a52a22617685b1558",
+    "storeRelation": "2f99ce4614960c7f43ba8fb723043a1bd539c8f3c16ee756c7dd22f94cec5eb6"
+  },
+  "values": {
+    "selectedOwner": "01 repeated 32 bytes",
+    "siblingOwner": "02 repeated 32 bytes",
+    "missingOwner": "03 repeated 32 bytes",
+    "tag": "07",
+    "firstKeyId": "03 repeated 32 bytes, then 04",
+    "secondKeyId": "03 repeated 32 bytes, then 05",
+    "firstProfile": {"label": "0b", "digest": "06 repeated 32 bytes, then 04"},
+    "secondProfile": {"label": "0c", "digest": "06 repeated 32 bytes, then 05"},
+    "siblingProfile": {"label": "15", "digest": "06 repeated 32 bytes, then 06"},
+    "reinsertedProfile": {"label": "0d", "digest": "06 repeated 32 bytes, then 07"}
+  },
+  "comparison": {
+    "counts": {
+      "seeded": {"owners": 2, "selected": 2, "sibling": 1},
+      "disabled": {"owners": 2, "selected": 2, "sibling": 1},
+      "activeReset": {"owners": 2, "selected": 0, "sibling": 1},
+      "afterReinsertion": {"owners": 2, "selected": 1, "sibling": 1},
+      "activeMissingOwner": {"owners": 3, "selected": 1, "sibling": 1, "missing": 0}
+    },
+    "selectedOwnerRetainedEmptyAfterActiveReset": true,
+    "strictClearedKeyReadRejectedBeforeReinsertion": true,
+    "completeSiblingRecordPreservedAfterEveryTransition": true,
+    "disabledResetPreservedTaggedStateBytes": true,
+    "disabledMissingOwnerResetPreservedTaggedStateBytes": true,
+    "freshNativeEntrypointRelations": 3,
+    "focusedRustTest": "1 passed, 0 failed"
+  },
+  "scope": "Local paired Compact and selected native replay. This receipt adds no funded run or proof qualification.",
+  "replayRun": "set -o pipefail; jq -ers 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\") and (.[0].replayCommands | length > 0) and (.[0].replayCommands | all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"invalid replayCommands\") end' docs/development/record-key-byte-map-reset-receipt.json | bash",
+  "replayCommands": [
+    "set -euo pipefail",
+    "MAIN_CHECKOUT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
+    "COMPACTC_0361=$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "COMPACT_RUNTIME_0210=$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
+    "RUST_BIN=$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
+    "export PATH=$RUST_BIN:$PATH CARGO_HOME=$MAIN_CHECKOUT/build/toolchains/cargo CARGO_TARGET_DIR=$MAIN_CHECKOUT/runtime/target CARGO_PROFILE_TEST_STRIP=none",
+    "export LAKE_CACHE_DIR=$MAIN_CHECKOUT/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1966-record-key-byte-map-reset.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "\"$COMPACTC_0361\" --version | grep -F '0.36.1 (7fa3a117c '",
+    "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
+    "rustc --version | grep -F 'rustc 1.100.0 '",
+    "python3 - <<'PY'\nimport hashlib, json, pathlib\nreceipt = json.loads(pathlib.Path('docs/development/record-key-byte-map-reset-receipt.json').read_text())\npaths = {'leanSource': 'tests/RecordKeyByteMapReset.lean', 'compactSource': 'tests/compact/RecordKeyByteMapReset.compact', 'compactComparator': 'tests/compact/record-key-byte-map-reset.mjs', 'nativeTest': 'runtime/tests/record_key_byte_map_reset.rs', 'targetProfile': 'profiles/midnight-ledger-9-zkir-3.2.1-target.json'}\nfor name, path in paths.items():\n    actual = hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()\n    assert actual == receipt['sha256'][name], f'{name}: {actual}'\nprint(f'Validated {len(paths)} source SHA-256 pins')\nPY",
+    "lake build noctium Noctium:shared",
+    "lake env lean tests/RecordKeyByteMapReset.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/RecordKeyByteMapReset.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "node tests/compact/record-key-byte-map-reset.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "python3 - \"$scratch\" <<'PY'\nimport hashlib, json, pathlib, sys\nreceipt = json.loads(pathlib.Path('docs/development/record-key-byte-map-reset-receipt.json').read_text())\nscratch = pathlib.Path(sys.argv[1])\npaths = {'compactOutput': scratch / 'compact.json'}\nfor entry in ('clearSelected', 'lookup', 'store'):\n    stem = scratch / 'native' / f'RecordKeyByteMapReset.{entry}'\n    paths[entry + 'Plan'] = pathlib.Path(f'{stem}.impact.json')\n    paths[entry + 'Relation'] = pathlib.Path(f'{stem}.zkir')\nfor name, path in paths.items():\n    actual = hashlib.sha256(path.read_bytes()).hexdigest()\n    assert actual == receipt['sha256'][name], f'{name}: {actual}'\nprint(f'Validated {len(paths)} Compact and native artifact SHA-256 pins')\nPY",
+    "NOCTIUM_RECORD_KEY_BYTE_MAP_RESET_DIR=\"$scratch/native\" NOCTIUM_RECORD_KEY_BYTE_MAP_RESET_COMPACT=\"$scratch/compact.json\" cargo test --offline --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test record_key_byte_map_reset -- --ignored --exact record_key_byte_map_reset_matches_compact",
+    "python3 scripts/check-compact-capability-register.py",
+    "python3 scripts/check-branding.py"
+  ]
+}

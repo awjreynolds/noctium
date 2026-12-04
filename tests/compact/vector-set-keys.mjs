@@ -32,7 +32,8 @@ try {
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtimeUrl = pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href;
   const contractUrl = pathToFileURL(join(generated, 'contract/index.js')).href;
-  const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(runtimeUrl);
+  const { createCircuitContext, createConstructorContext, dummyContractAddress,
+    FIELD_MODULUS, MAX_FIELD } = await import(runtimeUrl);
   const { Contract, ledger } = await import(contractUrl);
 
   const contract = new Contract({});
@@ -82,6 +83,54 @@ try {
   assert.equal(afterReset.member(vector(first, third)), false);
   assert.equal(afterReset.member(vector(second, first)), false);
 
+  const [palindromeUpdate, populatedPalindrome] = await run('update', initial, first, first, third);
+  assert.deepEqual(palindromeUpdate, [true, true, true, 2n]);
+  assert.equal(ledger(populatedPalindrome).vectorKeys.size(), 2n);
+  assert.equal(ledger(populatedPalindrome).vectorKeys.member(vector(first, first)), true);
+  assert.equal(ledger(populatedPalindrome).vectorKeys.member(vector(first, third)), true);
+
+  const [palindromeRemove, afterPalindromeRemove] = await run('remove', populatedPalindrome, first, first, third);
+  assert.deepEqual(palindromeRemove, [false, true, false, 1n]);
+  assert.equal(ledger(afterPalindromeRemove).vectorKeys.member(vector(first, first)), false);
+  assert.equal(ledger(afterPalindromeRemove).vectorKeys.member(vector(first, third)), true);
+  assert.equal(ledger(populatedPalindrome).vectorKeys.member(vector(first, first)), true);
+
+  const [repeatedRemove, afterRepeatedRemove] = await run('remove', afterPalindromeRemove, first, first, third);
+  assert.deepEqual(repeatedRemove, [false, true, false, 1n]);
+  assert.equal(ledger(afterRepeatedRemove).vectorKeys.size(), 1n);
+  assert.equal(ledger(afterRepeatedRemove).vectorKeys.member(vector(first, third)), true);
+  await assert.rejects(run('update', afterRepeatedRemove, first, -1n, third), /argument 2/i);
+
+  const modulus = BigInt(FIELD_MODULUS);
+  const maximum = modulus - 1n;
+  assert.equal(maximum, BigInt(MAX_FIELD));
+  const [boundaryUpdate, populatedBoundary] = await run('update', initial, 0n, maximum, 0n);
+  assert.deepEqual(boundaryUpdate, [true, true, true, 3n]);
+  const beforeRejectedRemove = ledger(populatedBoundary).vectorKeys;
+  assert.equal(beforeRejectedRemove.size(), 3n);
+  assert.equal(beforeRejectedRemove.member(vector(0n, maximum)), true);
+  assert.equal(beforeRejectedRemove.member(vector(maximum, 0n)), true);
+  assert.equal(beforeRejectedRemove.member(vector(0n, 0n)), true);
+
+  let noncanonicalDiagnostic;
+  await assert.rejects(run('remove', populatedBoundary, 0n, modulus, 0n), error => {
+    noncanonicalDiagnostic = String(error);
+    return /type error: remove argument 2/.test(noncanonicalDiagnostic);
+  });
+  assert.equal(ledger(populatedBoundary).vectorKeys.size(), 3n);
+  assert.equal(ledger(populatedBoundary).vectorKeys.member(vector(0n, maximum)), true);
+  assert.equal(ledger(populatedBoundary).vectorKeys.member(vector(maximum, 0n)), true);
+  assert.equal(ledger(populatedBoundary).vectorKeys.member(vector(0n, 0n)), true);
+
+  const [boundaryRemove, afterBoundaryRemove] =
+    await run('remove', populatedBoundary, 0n, maximum, 0n);
+  assert.deepEqual(boundaryRemove, [false, true, true, 2n]);
+  const retainedBoundary = ledger(afterBoundaryRemove).vectorKeys;
+  assert.equal(retainedBoundary.size(), 2n);
+  assert.equal(retainedBoundary.member(vector(0n, maximum)), false);
+  assert.equal(retainedBoundary.member(vector(maximum, 0n)), true);
+  assert.equal(retainedBoundary.member(vector(0n, 0n)), true);
+
   console.log(JSON.stringify({
     fixture: 'VectorSetKeys',
     compact: compilerVersion,
@@ -91,6 +140,18 @@ try {
       update: [true, true, true, '3'],
       remove: [false, true, true, '2'],
       reset: ['0', true],
+      palindromeUpdate: [true, true, true, '2'],
+      palindromeRemove: [false, true, false, '1'],
+      palindromeRepeatedRemove: [false, true, false, '1'],
+      boundaryUpdate: [true, true, true, '3'],
+      boundaryRemove: [false, true, true, '2'],
+    },
+    boundary: {
+      modulus: modulus.toString(),
+      maximum: maximum.toString(),
+      keys: [['0', maximum.toString()], [maximum.toString(), '0'], ['0', '0']],
+      retainedAfterRemove: [[maximum.toString(), '0'], ['0', '0']],
+      noncanonicalDiagnostic,
     },
   }, null, 2));
 } finally {

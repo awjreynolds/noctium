@@ -2,14 +2,15 @@
 
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Plan, check,
+    check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
     zkir::IrSource,
+    Plan,
 };
-use serde_json::{Value as Json, json};
+use serde_json::{json, Value as Json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -151,6 +152,9 @@ fn mixed_sequence_conditional_preserves_selected_arm_and_tuple_widths() -> anyho
     for (choice, arm, first, second, input_maximum) in [
         (true, "vectorArm", "7", "199", "255"),
         (false, "tupleArm", "241", "513", "65535"),
+        (true, "vectorArm", "7", "255", "255"),
+        (false, "tupleArm", "7", "256", "65535"),
+        (false, "tupleArm", "7", "65535", "65535"),
     ] {
         let attempt = if choice { "a" } else { "b" }.repeat(64);
         let mut invocation = Session::from_json_with_invocation_target(
@@ -190,6 +194,36 @@ fn mixed_sequence_conditional_preserves_selected_arm_and_tuple_widths() -> anyho
             execution.returns_json(),
             BTreeMap::from([("result".into(), expected)])
         );
+    }
+    for (choice, arm, invalid, maximum) in [
+        (true, "vectorArm", "256", "255"),
+        (false, "tupleArm", "65536", "65535"),
+    ] {
+        let attempt = if choice { "c" } else { "d" }.repeat(64);
+        let mut invocation = Session::from_json_with_invocation_target(
+            control.clone(),
+            BTreeMap::from([("choice".into(), json!(choice))]),
+            source_context(&control, &attempt),
+            Some(&digest),
+            Some(InvocationTarget {
+                contract_address: "a".repeat(64),
+                entrypoint: "choose".into(),
+            }),
+        )?;
+        let pending = invocation.advance()?;
+        assert_eq!(pending["status"], "need_host");
+        assert_eq!(pending["request"]["name"], arm);
+        let value = json!({
+            "kind": if choice { "vector" } else { "tuple" },
+            "items": [uint("7", "255"), uint(invalid, maximum)],
+        });
+        assert!(invocation
+            .resume_typed(reply(&pending["request"], &attempt, value))
+            .is_err());
+        assert_eq!(invocation.advance()?, pending);
+        assert!(invocation
+            .private_completion(&binding["nativeRelation"])
+            .is_err());
     }
     Ok(())
 }

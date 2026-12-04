@@ -1,0 +1,49 @@
+{
+  "issue": 1923,
+  "baseRevision": "a1a87b95c8df16aedf554f852b9c1d473dd5c401",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/InactiveEitherMaybeTransientHash.lean": "09f6b8bbbbb28847995100e261f13f0a21ca11e45a795a50248cbd917c858ae5",
+    "tests/compact/InactiveEitherMaybeTransientHash.compact": "31064750df980fc84ca95622029ea36b16be9f843b7c09ddc974115f6f89f34f",
+    "tests/compact/inactive-either-maybe-transient-hash.mjs": "7d5ba05d456cc0b7c56d081261665211e47eec81221bab5ad441132b683fb936",
+    "runtime/tests/inactive_either_maybe_transient_hash.rs": "93f8c06e369dfa30b74d9465a496394ca3e606e68f71e6ee864741b3ec5d3986"
+  },
+  "selectedArtifactSha256": {
+    "InactiveEitherMaybeTransientHash.digest.impact.json": "8c1f8337ea44d4da8fb8e6ecd69e263fc1453abe01e3afb5734ebf7b2129e2d4",
+    "InactiveEitherMaybeTransientHash.digest.zkir": "611e234da94d8d9905aea9f19310dfa6d13ac716c0d417346427113a4c5578f5",
+    "InactiveEitherMaybeTransientHash.digest.witness.json": "9fbd1872793a2d7a8a137db2f6fde704e2ab820437b1ce703e100b5623e6a994",
+    "InactiveEitherMaybeTransientHash.digest.witness.control.json": "a599e9cd50ac392e83d9a6fb7075c2a7a111435940f86ddb922aa8a9f04d5535"
+  },
+  "case": {
+    "isLeft": true,
+    "left": false,
+    "rightIsSome": false,
+    "inactiveValues": [0, 17, 255],
+    "digests": [
+      "19584868895050131298296772012854336096394368780182814542264274115202489259739",
+      "31340569602648673116460048105597893991040094570635035070439033090037165333142",
+      "43144654258392424463911494820057113209035019984891679995849406473162262758164"
+    ],
+    "distinct": true,
+    "compactInactive256": "rejected",
+    "nativeInactive256": "rejected by typed witness input",
+    "implicitPrivateHashRelease": "rejected by Lean source guard",
+    "alteredDisclosedDigest": "rejected by original native relation"
+  },
+  "replayFromWorktreeRoot": [
+    "export NOCTIUM_MAIN_ROOT=\"$(cd ../../.. && pwd)\"",
+    "node tests/compact/inactive-either-maybe-transient-hash.mjs \"$NOCTIUM_MAIN_ROOT/build/experiments/1647-immediate-merge/compact-bin/compactc\" \"$NOCTIUM_MAIN_ROOT/build/experiments/1638/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
+    "LAKE_CACHE_DIR=$NOCTIUM_MAIN_ROOT/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake build noctium Noctium:shared",
+    "LAKE_CACHE_DIR=$NOCTIUM_MAIN_ROOT/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake env lean tests/InactiveEitherMaybeTransientHash.lean",
+    "LAKE_CACHE_DIR=$NOCTIUM_MAIN_ROOT/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lake env lean --run NoctiumMain.lean compile tests/InactiveEitherMaybeTransientHash.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1923-inactive-either-maybe-hash",
+    "PATH=$NOCTIUM_MAIN_ROOT/build/toolchains/cargo/bin:$PATH CARGO_HOME=$NOCTIUM_MAIN_ROOT/build/toolchains/cargo RUSTUP_HOME=$NOCTIUM_MAIN_ROOT/build/toolchains/rustup CARGO_TARGET_DIR=$NOCTIUM_MAIN_ROOT/runtime/target NOCTIUM_INACTIVE_EITHER_MAYBE_HASH_DIR=$PWD/build/experiments/1923-inactive-either-maybe-hash cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test inactive_either_maybe_transient_hash -- --ignored"
+  ]
+}

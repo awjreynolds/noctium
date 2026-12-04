@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "issue": 2076,
+  "baseRevision": "3b76ca2847676a6f458d9af7f402a7f9db5fb3f2",
+  "scope": "Defaulted Boolean Merkle leaf candidate roots through the C collection snapshot ABI",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "lean": "4.35.0 (eb6cafb7290e8bd5f2937522d8d804f58f02bafc)",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/compact/TypedMerkleLeaves.compact": "1a7cd5910d9f9939d4b8fcc87f9602318fcedf4e48c60ad1985d390bccd00788",
+    "tests/compact/typed-merkle-leaves.mjs": "94cb4a5892a7895a3ee6b01842ca89aaa7502beadb28267ffd0c8a687ba5c7a2",
+    "tests/TypedMerkleLeaves.lean": "9cd619eae1d21370ee4a3f2cda00bb85f345cbaec9c8f8af2752cb7f852f0123",
+    "runtime/tests/typed_merkle_leaves.rs": "2fa7b2ec69322418f8afe405ca4f2ddcb5d951fd240418322710df92af4693c5",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "compactOutputSha256": "e9455d9cb9d4e1f5bd9f6bcdfa6aa365bff7707ec74e023ed49225dfe0000b89",
+  "artifactSha256": {
+    "NativeTypedMerkleLeaves.setup.impact.json": "86cf845d8717ee699def1f061510d740e626a83d83486b27db96eaea8ba63bc6",
+    "NativeTypedMerkleLeaves.setup.zkir": "73b658eea8c09bfacfa5c57d1bac8edee93350a69f7a33d331db35ff3b196220",
+    "NativeTypedMerkleLeaves.append.impact.json": "4ab408a4a2eb1310180dda861fea38652fc6c58a6cfa07b164e9a1cca9228b6e",
+    "NativeTypedMerkleLeaves.append.zkir": "aa2d9c5b9d029f7d3c5bd7942733844083e5a66364b3c7b6755bf232c7933db3",
+    "NativeTypedMerkleLeaves.setIndex.impact.json": "c0e6dc09bb3d8b727661c9e590fc937da892211ff127f881a548560e8bfd1e65",
+    "NativeTypedMerkleLeaves.setIndex.zkir": "183608c4c36482f77baaaf248c17f5afb9f6c3469834c23cb64a4c9c25065899",
+    "NativeTypedMerkleLeaves.setDefault.impact.json": "e07862c5a9e1f4f90e8092c38cde12704c2c1091c9e49dd7c63b5af75544e7e3",
+    "NativeTypedMerkleLeaves.setDefault.zkir": "60fab916fc238dc79d3aba327f9dbdcdffa76c2d07f920adcf42995e1143956c"
+  },
+  "pathEvidence": {
+    "collection": "ordinary",
+    "index": "0",
+    "leaf": "false",
+    "candidateLeaf": "true",
+    "snapshotRoot": "16246533595274911424894714064505090489952840905827103507406487792312255667120",
+    "candidateRoot": "17043442761246653451561963191561449650744055284151181557094286140959269003621",
+    "stepsLeafToRoot": [
+      {
+        "sibling": "0",
+        "goesLeft": true
+      },
+      {
+        "sibling": "16269725032600942909660038356041045750696080929036521903437319435369768500842",
+        "goesLeft": true
+      }
+    ],
+    "rejections": [
+      {
+        "case": "index 4",
+        "nativeStatus": 1,
+        "resultToken": 0
+      },
+      {
+        "case": "wrong trusted state SHA256",
+        "nativeStatus": 1,
+        "resultToken": 0
+      }
+    ],
+    "taggedSnapshotUnchanged": true,
+    "successfulResultHandlesFreed": true
+  },
+  "checks": {
+    "compact": "Fresh pinned comparator passed, including index 4 rejection and candidate root reconstruction",
+    "lean": "Source check passed; selected emission wrote five native entrypoint relations",
+    "rust": "Focused C ABI test 1/1 and existing typed Boolean Merkle control 1/1 passed on fresh artifacts",
+    "register": "221 capability cases validated"
+  },
+  "replayEnvironment": "Run from the checkout root. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths. Put the Rustup Cargo shim on PATH and install Rust 1.100.0. Optional shared Lake and Cargo caches are inherited.",
+  "replayCommand": "bash -o pipefail -c 'jq -er \".replayBash[]\" tests/typed-merkle-bool-c-path-evidence.json | bash'",
+  "replayBash": [
+    "set -euo pipefail",
+    "receipt=tests/typed-merkle-bool-c-path-evidence.json",
+    ": \"${COMPACTC_0361:?Set pinned Compact compiler path}\" \"${COMPACT_RUNTIME_0210:?Set pinned Compact Runtime package path}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "check_pin() { local section=\"$1\" key=\"$2\" path=\"$3\" expected; expected=$(jq -er --arg section \"$section\" --arg key \"$key\" '.[$section][$key]' \"$receipt\"); printf '%s  %s\\n' \"$expected\" \"$path\" | shasum -a 256 -c; }",
+    "check_pin toolchain compactCompilerSha256 \"$COMPACTC_0361\"",
+    "check_pin toolchain compactRuntimePackageSha256 \"$COMPACT_RUNTIME_0210/package.json\"",
+    "for source in $(jq -r '.sourceSha256 | keys[]' \"$receipt\"); do check_pin sourceSha256 \"$source\" \"$source\"; done",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er .toolchain.compactCompiler \"$receipt\")\"",
+    "test \"$(jq -er .version \"$COMPACT_RUNTIME_0210/package.json\")\" = \"$(jq -er .toolchain.compactRuntime \"$receipt\")\"",
+    "lake env lean --version | grep -F 'eb6cafb7290e8bd5f2937522d8d804f58f02bafc'",
+    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
+    "mkdir -p \"$PWD/build/experiments\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2076-bool-merkle-path.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "\"$COMPACTC_0361\" --skip-zk tests/compact/TypedMerkleLeaves.compact \"$scratch/compact\"",
+    "mkdir -p \"$scratch/compact/node_modules/@midnight-ntwrk\"",
+    "ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
+    "NOCTIUM_COMPACT_RUNTIME_DIR=\"$COMPACT_RUNTIME_0210\" node tests/compact/typed-merkle-leaves.mjs \"$scratch/compact\" > \"$scratch/compact.json\"",
+    "printf '%s  %s\\n' \"$(jq -er .compactOutputSha256 \"$receipt\")\" \"$scratch/compact.json\" | shasum -a 256 -c",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/TypedMerkleLeaves.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/TypedMerkleLeaves.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "while IFS= read -r artifact; do check_pin artifactSha256 \"$artifact\" \"$scratch/native/$artifact\"; done < <(jq -r '.artifactSha256 | keys[]' \"$receipt\")",
+    "NOCTIUM_TYPED_MERKLE_DIR=\"$scratch/native\" NOCTIUM_TYPED_MERKLE_COMPACT=\"$scratch/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test typed_merkle_leaves -- --ignored --exact defaulted_bool_leaf_candidate_roots_match_compact_c_snapshot",
+    "NOCTIUM_TYPED_MERKLE_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test typed_merkle_leaves -- --ignored --exact typed_bool_merkle_leaves_match_compact_on_ordinary_and_historic_trees",
+    "PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-compact-capability-register.py"
+  ]
+}

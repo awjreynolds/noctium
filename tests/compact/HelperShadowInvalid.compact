@@ -1,0 +1,11 @@
+pragma language_version >= 0.28;
+import CompactStandardLibrary;
+
+pure circuit measure(value: Field): Field {
+  return value;
+}
+
+export pure circuit shadowed(): Field {
+  const measure = 0 as Field;
+  return measure(7 as Field);
+}

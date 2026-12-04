@@ -361,6 +361,44 @@ source, artifact, parameter, block, and transaction identities. This case
 covers a root depth-two tree after two appends; nested history and full reset
 have their own cases.
 
+The depth-32 sparse capacity case writes prehashed bytes at index `2^32 - 1`,
+then replaces that leaf with a different hash. The [paired Lean fixture](../../tests/HistoricMerkleCapacity32.lean),
+[Compact oracle](../../tests/compact/historic-merkle-capacity-32.mjs), and
+[native checker](../../runtime/tests/historic_merkle_capacity_32.rs) agree on
+the first root
+`19077718745605806572905452015122295515188945295115612528740143227908455995381`
+and replacement root
+`22174383597535431107094911161420349685232379322192533895252496450637060229853`.
+Both writes leave `firstFree` at `4294967296` and `isFull` true. History
+retains the empty, first, and replacement roots. Index `4294967296` rejects
+without changing state. The native relation rejects a changed bound root
+query, changed history membership result, and flipped public return. This
+case uses no funded node. The depth-two historic case above and the
+[ordinary depth-32 control](../../tests/compact/MerkleCapacity32.compact)
+cover the adjacent behavior. [Pinned state and artifact identities](historic-merkle-capacity-32-evidence.json).
+
+Run from a checkout with Compact 0.36.1 and its Runtime 0.21.0 package paths
+in `COMPACTC_0361` and `COMPACT_RUNTIME_0210`. The selected native profile is
+Ledger 9.1.0.1 / ZKIR 3.2.1, with Lean 4.35.0 and Rust 1.100.0.
+
+```sh
+node tests/compact/historic-merkle-capacity-32.mjs \
+  "$COMPACTC_0361" "$COMPACT_RUNTIME_0210"
+lake build noctium Noctium:shared
+mkdir -p build/experiments
+scratch=$(mktemp -d "$PWD/build/experiments/historic-merkle-capacity-32.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+.lake/build/bin/noctium compile tests/HistoricMerkleCapacity32.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --output "$scratch/native"
+shasum -a 256 "$scratch/native/"*
+NOCTIUM_HISTORIC_MERKLE_CAPACITY_32_ARTIFACTS="$scratch/native" \
+  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked \
+    --no-default-features --features zkir-321 --test historic_merkle_capacity_32 \
+    sparse_last_index_replacement_retains_history_and_rejects_capacity_index \
+    -- --ignored --exact
+```
+
 ## Store Merkle trees inside a map
 
 A typed map path selects an ordinary or historic tree. Create the parent maps

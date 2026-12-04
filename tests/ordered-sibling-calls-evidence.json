@@ -1,0 +1,69 @@
+{
+  "compilerBaseRevision": "15098d9a5e7a78226bda872143c8189483d22d81",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "callerAddress": "3333333333333333333333333333333333333333333333333333333333333333",
+  "calleeAddress": "1111111111111111111111111111111111111111111111111111111111111111",
+  "selector": "fcfb97461daaa759ba1eaf834206572f98e2a672faef174ccb558244d282e74d",
+  "compact": {
+    "initialTotal": "10",
+    "increments": [
+      "2",
+      "3"
+    ],
+    "observations": [
+      "12",
+      "15"
+    ],
+    "staleSecond": "13",
+    "orderedCommitmentsSample": [
+      "7321511a39d7a77761fb673d8127b71b75f0a4111189a025f56a0acbe6affb6567",
+      "737938f450c090ab4c8e924165a3e20eb77a028e7bc50a9f1ecf5d4d0b9d335f07"
+    ]
+  },
+  "native": {
+    "checkedCallOrder": [
+      "OrderedSiblingCaller.run",
+      "OrderedSiblingCallee.advance",
+      "OrderedSiblingCallee.advance"
+    ],
+    "stateTrace": [
+      "10",
+      "12",
+      "15"
+    ],
+    "commitments": [
+      "371ff29c994f354b4ed8acde67feeaac6c54f6200b2945b765585fd848ae384c",
+      "1729fedf71a6e861eb2d54c4de9c1e58fa1e2e2e80ff0871aa98f578ed287007"
+    ],
+    "rejected": [
+      "staleSecond13AgainstCommitted15",
+      "missingSecondCall",
+      "duplicateOpeningPayloadCommitment"
+    ],
+    "scope": "Checked in-process assembly with caller-supplied second initial context. No proof, funded call or finality claim.",
+    "hostPreflightFollowup": "An in-process parent committing 13 assembles with two callee calls each supplied total 10. This host-supplied-context limitation is expected. Sequential ledger Popeq replay protects the actual state edge at submission. A host preflight check for same-address state continuity is a separate candidate."
+  },
+  "artifactSha256": {
+    "leanSource": "33fce5d6653542b09b0e94fd6a269e8b565f84ee492e96f645fc6a2f41f2d426",
+    "compactCalleeSource": "fbc282d0708c0b916894d91a7eea1c715e171880e437a68fb3c3f0157a1210a1",
+    "compactCallerSource": "6651c3de6b2ad463d466116ee353bee25ac569e2b831615e63bd92c795a4c8da",
+    "compactRunner": "963f9eb7848a45bd87fe33c29e587af0e165f5c4b10abae8146caafd5f144597",
+    "calleePlan": "17b3608caab47175a0f832c7d899c574afdc2ab02e2833d969d6c65222c4b0e8",
+    "calleeCircuit": "980da1e999e09eb37fecdb04be436f8661f2aa4f56e2ef1e7c7d94293260e76f",
+    "callerPlan": "98a45d545500b480ce6233d19785d443bc165dfedd0ed65b576c16ca3d818365",
+    "callerCircuit": "35bd08d4072a3a25769f4f85f2cf5ccd7c0dff2ff2938e226191513e453bc154",
+    "metadata": "18b910cd4827272c3bea5ed19492fc0ac45eaad180306f9fee50f41cc6567830"
+  },
+  "compactGeneratedJsSha256": {
+    "callee": "e02cea0bbc01a7dc77c99dec046ab1b426d92678ab2dfe7fbb24e06bb4179dba",
+    "caller": "95a1c293d0aab6ced134efcb5bc354754fb99cbeb5c7370cd22cc76842d7457a"
+  }
+}

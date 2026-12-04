@@ -1,0 +1,49 @@
+{
+  "issue": 1912,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "lean": "Lean (version 4.35.0, arm64-apple-darwin24.6.0, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+  "rust": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "compact": {
+    "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "runtime": "0.21.0",
+    "sourceSha256": {"ZeroWidthListSize.compact": "3e93e8d65f44497ea191ba29c2612f0418bb80d6c42fcf0e95c75aa31883d239"},
+    "isEmpty": [true, false, true],
+    "emptyPopRead": "rejected"
+  },
+  "noctium": {
+    "sourceSha256": {"NativeZeroWidthListMaybe.lean": "e537dc8edbfbd17df4995a1fde4f24b86cd552aabe4d359482348aebe7201c84"},
+    "selectedProfileCompile": "lake exe noctium compile tests/NativeZeroWidthListMaybe.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
+    "emittedNativeEntrypoints": 3,
+    "artifactSha256": {
+      "NativeZeroWidthListMaybe.push.impact.json": "e6eb595fac989e0128a8a313d2bb05de29f638e9d1b52531820c1ac918ecca9d",
+      "NativeZeroWidthListMaybe.push.zkir": "55ff71a1502449d1651a5cac1614543899a7864d01e1a15f6d1c5e9ab97915b7",
+      "NativeZeroWidthListMaybe.pop.impact.json": "a40bc5787ae8d671124b2f366bb358f83f263826de6678000d41fabfb2cb7302",
+      "NativeZeroWidthListMaybe.pop.zkir": "a22c144ea6eaef37275ef95cdcb8e4b261da1285433eee2ecee18f44a6d4289f",
+      "NativeZeroWidthListMaybe.peek.impact.json": "162977a9f70f7a18200bfd3e0259eb31454f51950f86b9170ce564b167724b98",
+      "NativeZeroWidthListMaybe.peek.zkir": "7b1728c64fab6046715ad91c749d08fe40065e0c791082c77a57905110ce86ad",
+      "noctium.json": "54966380d0ff10c7a20e78925be79a60ee279053e22c47c2505c45d819c49f9d"
+    },
+    "cSnapshotAbiChecker": "runtime/tests/zero_width_list_size_abi.rs::root_bytes0_list_size_matches_compact_emptiness_and_rejects_bad_snapshot",
+    "observations": [
+      {"stage": "initial", "size": "0", "stateSha256": "8391437b1fb777a562bf859c7914404a92f8d841997bff4a69280520e4ed3546"},
+      {"stage": "pushed", "size": "1", "stateSha256": "798f6e851b41f4a2bace3cbe2c1628c076dde45dd8843e57168644faf2b74234"},
+      {"stage": "popped", "size": "0", "stateSha256": "8391437b1fb777a562bf859c7914404a92f8d841997bff4a69280520e4ed3546"}
+    ],
+    "malformedNullAfterExtraEmptyPop": {
+      "stateSha256": "54672ada66f13ea244ec7d37782687a94f5832d8b012806d7b8da29862280816",
+      "status": "INVALID_ARGUMENT",
+      "resultToken": 0
+    },
+    "changedTrustedDigest": {"status": "INVALID_ARGUMENT", "resultToken": 0},
+    "authenticatedSnapshotBytesUnchangedOnRead": true
+  },
+  "controls": {
+    "rootZeroWidthMaybe": "Pinned zero-width-list-maybe.mjs and native_zero_width_list_maybe.rs passed on fresh selected-profile artifacts",
+    "genericListEmptiness": "ListIsEmptyParity.lean and pinned list-isempty-parity.mjs passed"
+  },
+  "commands": [
+    "lake exe noctium compile tests/NativeZeroWidthListMaybe.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
+    "node tests/compact/zero-width-list-size.mjs <compactc-0.36.1> <compact-runtime-0.21.0> > <fresh-directory>/compact.json",
+    "NOCTIUM_ZERO_WIDTH_LIST_SIZE_DIR=<fresh-directory> cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test zero_width_list_size_abi -- --ignored --exact root_bytes0_list_size_matches_compact_emptiness_and_rejects_bad_snapshot --nocapture"
+  ]
+}

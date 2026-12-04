@@ -1,0 +1,77 @@
+{"witnesses":
+ [{"resultType": "Bool",
+   "privateKey": null,
+   "parameters":
+   [{"type": "Aggregate:t0", "name": "payload"},
+    {"type": "UIntRange<256>", "name": "amount"}],
+   "operation": "noctium.witness.CompositeWitnessArguments.inspect.v1",
+   "name": "CompositeWitnessArguments.inspect",
+   "capability": "CompositeWitnessArguments.inspect"}],
+ "types":
+ [{"schema":
+   {"typeFingerprint":
+    "NoctiumCompositeTypeV1;r32:CompositeWitnessArguments.LimitsNoctiumCompositeLayoutV1;1;R32:CompositeWitnessArguments.Limits3;f5:countsU255;f7:enabledsBf4:memob4;0;",
+    "schemaVersion": 1,
+    "layout":
+    {"kind": "struct",
+     "id": "CompositeWitnessArguments.Limits",
+     "fields":
+     [{"name": "count",
+       "layout":
+       {"leaf": {"maximum": "255", "kind": "uint"}, "kind": "scalar"}},
+      {"name": "enabled",
+       "layout": {"leaf": {"kind": "bool"}, "kind": "scalar"}},
+      {"name": "memo", "layout": {"length": 4, "kind": "bytes"}}]},
+    "counts": {"leaves": 6, "layoutNodes": 4, "expandedNodes": 8}},
+   "id": "t0"}],
+ "schemaVersion": 2,
+ "name": "noctium.witness-circuit.CompositeWitnessArguments.inspectLimits.v1",
+ "mode": "native",
+ "limits": {"maxSteps": 131072},
+ "kind": "host-control",
+ "inputs":
+ [{"visibility": "public", "type": "Aggregate:t0", "name": "payload"},
+  {"visibility": "public", "type": "UIntRange<256>", "name": "amount"}],
+ "functions":
+ [{"resultType": "Bool",
+   "parameters":
+   [{"type": "Aggregate:t0", "name": "payload"},
+    {"type": "UIntRange<256>", "name": "amount"}],
+   "name": "CompositeWitnessArguments.inspectLimits",
+   "id": "s0d0",
+   "body":
+   [{"value":
+     {"value":
+      {"tag": "witnessCall",
+       "span":
+       {"line": 50,
+        "file": "tests/CompositeWitnessArguments.lean",
+        "column": 3},
+       "site": "CompositeWitnessArguments.inspectLimits.call.s2.0",
+       "name": "CompositeWitnessArguments.inspect",
+       "arguments":
+       [{"tag": "reference",
+         "span":
+         {"line": 50,
+          "file": "tests/CompositeWitnessArguments.lean",
+          "column": 3},
+         "name": "payload"},
+        {"tag": "reference",
+         "span":
+         {"line": 50,
+          "file": "tests/CompositeWitnessArguments.lean",
+          "column": 3},
+         "name": "amount"}]},
+      "tag": "disclose",
+      "span":
+      {"line": 50,
+       "file": "tests/CompositeWitnessArguments.lean",
+       "column": 3}},
+     "tag": "return",
+     "span":
+     {"line": 47,
+      "file": "tests/CompositeWitnessArguments.lean",
+      "column": 1}}]}],
+ "entry": "s0d0",
+ "binding":
+ "{\"calls\":[{\"inputs\":[\"$helper14\"],\"name\":\"CompositeWitnessArguments.inspect\",\"ordinal\":\"0\",\"path\":[\"s0d0\"],\"resultType\":\"Bool\",\"site\":\"CompositeWitnessArguments.inspectLimits.call.s2.0\"}],\"circuitInputs\":[{\"name\":\"amount\",\"type\":\"UIntRange<256>\",\"visibility\":\"public\"},{\"name\":\"payload.count\",\"type\":\"Native\",\"visibility\":\"public\"},{\"name\":\"payload.enabled\",\"type\":\"Native\",\"visibility\":\"public\"},{\"name\":\"payload.memo.0\",\"type\":\"Native\",\"visibility\":\"public\"},{\"name\":\"payload.memo.1\",\"type\":\"Native\",\"visibility\":\"public\"},{\"name\":\"payload.memo.2\",\"type\":\"Native\",\"visibility\":\"public\"},{\"name\":\"payload.memo.3\",\"type\":\"Native\",\"visibility\":\"public\"},{\"name\":\"$helper14\",\"type\":\"Bool\",\"visibility\":\"private\"}],\"circuitName\":\"CompositeWitnessArguments.inspectLimits\",\"circuitOutputs\":[{\"name\":\"accepted\",\"type\":\"Bool\"}],\"inputBindings\":[{\"inputs\":[\"payload.count\",\"payload.enabled\",\"payload.memo.0\",\"payload.memo.1\",\"payload.memo.2\",\"payload.memo.3\"],\"name\":\"payload\",\"type\":\"Aggregate:t0\"},{\"inputs\":[\"amount\"],\"name\":\"amount\",\"type\":\"UIntRange<256>\"}],\"kind\":\"typed-witness-bindings\",\"nativeRelation\":{\"do_communications_commitment\":true,\"inputs\":[],\"instructions\":[{\"guard\":null,\"op\":\"public_input\",\"output\":\"%input_amount\",\"type\":\"Scalar<BLS12-381>\"},{\"bits\":8,\"op\":\"constrain_bits\",\"val\":\"%input_amount\"},{\"guard\":null,\"op\":\"public_input\",\"output\":\"%input_payload.count\",\"type\":\"Scalar<BLS12-381>\"},{\"guard\":null,\"op\":\"public_input\",\"output\":\"%input_payload.enabled\",\"type\":\"Scalar<BLS12-381>\"},{\"guard\":null,\"op\":\"public_input\",\"output\":\"%input_payload.memo.0\",\"type\":\"Scalar<BLS12-381>\"},{\"guard\":null,\"op\":\"public_input\",\"output\":\"%input_payload.memo.1\",\"type\":\"Scalar<BLS12-381>\"},{\"guard\":null,\"op\":\"public_input\",\"output\":\"%input_payload.memo.2\",\"type\":\"Scalar<BLS12-381>\"},{\"guard\":null,\"op\":\"public_input\",\"output\":\"%input_payload.memo.3\",\"type\":\"Scalar<BLS12-381>\"},{\"guard\":null,\"op\":\"private_input\",\"output\":\"%input_$helper14\",\"type\":\"Scalar<BLS12-381>\"},{\"op\":\"constrain_to_boolean\",\"val\":\"%input_$helper14\"},{\"a\":\"%input_payload.count\",\"b\":\"0x00\",\"bit\":\"0x01\",\"op\":\"cond_select\",\"output\":\"%v0\"},{\"bits\":8,\"op\":\"constrain_bits\",\"val\":\"%v0\"},{\"a\":\"%v0\",\"b\":\"%v0\",\"op\":\"test_eq\",\"output\":\"%v1\"},{\"cond\":\"%v1\",\"op\":\"assert\"},{\"a\":\"%input_payload.enabled\",\"b\":\"0x00\",\"bit\":\"0x01\",\"op\":\"cond_select\",\"output\":\"%v2\"},{\"bits\":1,\"op\":\"constrain_bits\",\"val\":\"%v2\"},{\"a\":\"%v2\",\"b\":\"%v2\",\"op\":\"test_eq\",\"output\":\"%v3\"},{\"cond\":\"%v3\",\"op\":\"assert\"},{\"a\":\"%input_payload.memo.0\",\"b\":\"0x00\",\"bit\":\"0x01\",\"op\":\"cond_select\",\"output\":\"%v4\"},{\"bits\":8,\"op\":\"constrain_bits\",\"val\":\"%v4\"},{\"a\":\"%v4\",\"b\":\"%v4\",\"op\":\"test_eq\",\"output\":\"%v5\"},{\"cond\":\"%v5\",\"op\":\"assert\"},{\"a\":\"%input_payload.memo.1\",\"b\":\"0x00\",\"bit\":\"0x01\",\"op\":\"cond_select\",\"output\":\"%v6\"},{\"bits\":8,\"op\":\"constrain_bits\",\"val\":\"%v6\"},{\"a\":\"%v6\",\"b\":\"%v6\",\"op\":\"test_eq\",\"output\":\"%v7\"},{\"cond\":\"%v7\",\"op\":\"assert\"},{\"a\":\"%input_payload.memo.2\",\"b\":\"0x00\",\"bit\":\"0x01\",\"op\":\"cond_select\",\"output\":\"%v8\"},{\"bits\":8,\"op\":\"constrain_bits\",\"val\":\"%v8\"},{\"a\":\"%v8\",\"b\":\"%v8\",\"op\":\"test_eq\",\"output\":\"%v9\"},{\"cond\":\"%v9\",\"op\":\"assert\"},{\"a\":\"%input_payload.memo.3\",\"b\":\"0x00\",\"bit\":\"0x01\",\"op\":\"cond_select\",\"output\":\"%v10\"},{\"bits\":8,\"op\":\"constrain_bits\",\"val\":\"%v10\"},{\"a\":\"%v10\",\"b\":\"%v10\",\"op\":\"test_eq\",\"output\":\"%v11\"},{\"cond\":\"%v11\",\"op\":\"assert\"},{\"guard\":\"0x01\",\"inputs\":[\"0x10\",\"0x01\",\"0x01\",\"0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73\",\"%input_amount\"],\"op\":\"impact\"},{\"guard\":\"0x01\",\"inputs\":[\"0x0c\",\"0x01\",\"0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73\",\"%input_amount\"],\"op\":\"impact\"},{\"guard\":\"0x01\",\"inputs\":[\"0x10\",\"0x01\",\"0x01\",\"0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73\",\"%input_payload.count\"],\"op\":\"impact\"},{\"guard\":\"0x01\",\"inputs\":[\"0x0c\",\"0x01\",\"0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73\",\"%input_payload.count\"],\"op\":\"impact\"},{\"guard\":\"0x01\",\"inputs\":[\"0x10\",\"0x01\",\"0x01\",\"0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73\",\"%input_payload.enabled\"],\"op\":\"impact\"},{\"guard\":\"0x01\",\"inputs\":[\"0x0c\",\"0x01\",\"0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73\",\"%input_payload.enabled\"],\"op\":\"impact\"},{\"guard\":\"0x01\",\"inputs\":[\"0x10\",\"0x01\",\"0x01\",\"0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73\",\"%input_payload.memo.0\"],\"op\":\"impact\"},{\"guard\":\"0x01\",\"inputs\":[\"0x0c\",\"0x01\",\"0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73\",\"%input_payload.memo.0\"],\"op\":\"impact\"},{\"guard\":\"0x01\",\"inputs\":[\"0x10\",\"0x01\",\"0x01\",\"0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73\",\"%input_payload.memo.1\"],\"op\":\"impact\"},{\"guard\":\"0x01\",\"inputs\":[\"0x0c\",\"0x01\",\"0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73\",\"%input_payload.memo.1\"],\"op\":\"impact\"},{\"guard\":\"0x01\",\"inputs\":[\"0x10\",\"0x01\",\"0x01\",\"0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73\",\"%input_payload.memo.2\"],\"op\":\"impact\"},{\"guard\":\"0x01\",\"inputs\":[\"0x0c\",\"0x01\",\"0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73\",\"%input_payload.memo.2\"],\"op\":\"impact\"},{\"guard\":\"0x01\",\"inputs\":[\"0x10\",\"0x01\",\"0x01\",\"0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73\",\"%input_payload.memo.3\"],\"op\":\"impact\"},{\"guard\":\"0x01\",\"inputs\":[\"0x0c\",\"0x01\",\"0xfffffffffefffffffe5bfeff02a4bd5305d8a10908d83933487d9d2953a7ed73\",\"%input_payload.memo.3\"],\"op\":\"impact\"},{\"op\":\"output\",\"vals\":[\"%input_$helper14\"]}],\"outputs\":[\"Scalar<BLS12-381>\"],\"version\":{\"major\":3,\"minor\":2}},\"schemaVersion\":1,\"signatures\":[{\"capability\":\"CompositeWitnessArguments.inspect\",\"name\":\"CompositeWitnessArguments.inspect\",\"operation\":\"noctium.witness.CompositeWitnessArguments.inspect.v1\",\"parameters\":[{\"name\":\"payload\",\"type\":\"Aggregate:t0\"},{\"name\":\"amount\",\"type\":\"UIntRange<256>\"}],\"privateKey\":null,\"resultType\":\"Bool\"}],\"sourceExport\":\"noctium.witness-circuit.CompositeWitnessArguments.inspectLimits.v1\",\"target\":{\"contractName\":\"CompositeWitnessArguments\",\"entrypoint\":\"inspectLimits\",\"kind\":\"entrypoint\",\"nativeCircuitFile\":\"CompositeWitnessArguments.inspectLimits.zkir\",\"targetProfile\":\"midnight-ledger-9-zkir-3.2.1\"},\"types\":[{\"id\":\"t0\",\"schema\":{\"counts\":{\"expandedNodes\":8,\"layoutNodes\":4,\"leaves\":6},\"layout\":{\"fields\":[{\"layout\":{\"kind\":\"scalar\",\"leaf\":{\"kind\":\"uint\",\"maximum\":\"255\"}},\"name\":\"count\"},{\"layout\":{\"kind\":\"scalar\",\"leaf\":{\"kind\":\"bool\"}},\"name\":\"enabled\"},{\"layout\":{\"kind\":\"bytes\",\"length\":4},\"name\":\"memo\"}],\"id\":\"CompositeWitnessArguments.Limits\",\"kind\":\"struct\"},\"schemaVersion\":1,\"typeFingerprint\":\"NoctiumCompositeTypeV1;r32:CompositeWitnessArguments.LimitsNoctiumCompositeLayoutV1;1;R32:CompositeWitnessArguments.Limits3;f5:countsU255;f7:enabledsBf4:memob4;0;\"}}]}\n"}

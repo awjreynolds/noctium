@@ -1,7 +1,7 @@
 #![cfg(feature = "zkir-321")]
 
 use anyhow::Result;
-use base_crypto::fab::AlignedValue;
+use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, ValueAtom};
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
@@ -16,6 +16,7 @@ use onchain_runtime::{
     vm_error::OnchainProgramError,
 };
 use serde_json::json;
+use serialize::Serializable;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 use storage::arena::Sp;
 use transient_crypto::{curve::Fr, fab::AlignmentExt};
@@ -89,6 +90,24 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
             assert_eq!(&**actual, expected);
         }
     };
+    let assert_raw_atom = |state: &ChargedState<Db>, bytes: [u8; 16]| {
+        let StateValue::Array(cells) = state.get_ref() else {
+            panic!("expected the contract state array");
+        };
+        let StateValue::Cell(cell) = cells.get(0).unwrap() else {
+            panic!("expected direct Cell");
+        };
+        assert_eq!(
+            cell.alignment,
+            Alignment::singleton(AlignmentAtom::Bytes { length: 16 })
+        );
+        assert_eq!(cell.value.0, vec![ValueAtom(bytes.to_vec())]);
+    };
+    let serialized_state = |state: &ChargedState<Db>| -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        state.get_ref().serialize(&mut bytes)?;
+        Ok(bytes)
+    };
     let initial = construct_state(&plan, &BTreeMap::new())?;
     assert_cells(&initial, 0, Fr::from(0u64));
     let explicit = create_state(
@@ -102,7 +121,73 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
 
     let address = ContractAddress::default();
     let mut state = initial;
-    for (previous, amount) in [(0u128, u128::MAX), (u128::MAX, 0u128)] {
+    let high_bit = 1u128 << 127;
+    for (previous, amount, raw) in [
+        (0u128, high_bit, high_bit.to_le_bytes()),
+        (high_bit, high_bit - 1, (high_bit - 1).to_le_bytes()),
+    ] {
+        let execution = prepare(
+            &plan,
+            &BTreeMap::from([
+                ("amount".into(), json!(amount.to_string())),
+                ("enabled".into(), json!(true)),
+            ]),
+            &state,
+            &INITIAL_PARAMETERS,
+            address,
+        )?;
+        check(&execution, &circuit)?;
+        assert_eq!(
+            execution.returns_json(),
+            BTreeMap::from([
+                ("previousAmount".into(), json!(previous.to_string())),
+                ("currentAmount".into(), json!(amount.to_string())),
+            ])
+        );
+        assert_cells(&execution.after.state, amount, Fr::from(0u64));
+        assert_raw_atom(&execution.after.state, raw);
+        state = execution.after.state;
+    }
+    let before_rejection = serialized_state(&state)?;
+    let rejected_high_bit = prepare(
+        &plan,
+        &BTreeMap::from([
+            (
+                "amount".into(),
+                json!("340282366920938463463374607431768211456"),
+            ),
+            ("enabled".into(), json!(false)),
+        ]),
+        &state,
+        &INITIAL_PARAMETERS,
+        address,
+    );
+    assert!(matches!(rejected_high_bit, Err(error)
+        if format!("{error:#}").contains("unsigned value outside declared type")));
+    assert_eq!(serialized_state(&state)?, before_rejection);
+    let retry = prepare(
+        &plan,
+        &BTreeMap::from([
+            ("amount".into(), json!("0")),
+            ("enabled".into(), json!(false)),
+        ]),
+        &state,
+        &INITIAL_PARAMETERS,
+        address,
+    )?;
+    check(&retry, &circuit)?;
+    assert_eq!(
+        retry.returns_json(),
+        BTreeMap::from([
+            ("previousAmount".into(), json!((high_bit - 1).to_string())),
+            ("currentAmount".into(), json!("0")),
+        ])
+    );
+    assert_eq!(serialized_state(&retry.after.state)?, before_rejection);
+    assert_cells(&retry.after.state, high_bit - 1, Fr::from(0u64));
+    assert_raw_atom(&retry.after.state, (high_bit - 1).to_le_bytes());
+    state = retry.after.state;
+    for (previous, amount) in [(high_bit - 1, u128::MAX), (u128::MAX, 0u128)] {
         let execution = prepare(
             &plan,
             &BTreeMap::from([
@@ -148,7 +233,10 @@ fn source_uint128_cell_uses_one_sixteen_byte_atom() -> Result<()> {
     let overflow = prepare(
         &plan,
         &BTreeMap::from([
-            ("amount".into(), json!("340282366920938463463374607431768211456")),
+            (
+                "amount".into(),
+                json!("340282366920938463463374607431768211456"),
+            ),
             ("enabled".into(), json!(true)),
         ]),
         &explicit,

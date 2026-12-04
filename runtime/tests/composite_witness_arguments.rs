@@ -3,19 +3,25 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Plan, check,
+    check,
     control::{InvocationTarget, Session, TypedResponse},
     create_state,
     host::{self, Capability, Context, Limits, Operation, Provider},
     prepare,
+    witness_execution::GeneratedBinding,
     zkir::IrSource,
+    Plan,
 };
-use serde_json::{Value as Json, json};
+use serde_json::{json, Value as Json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
 
 const LIMITS_FINGERPRINT: &str = "NoctiumCompositeTypeV1;r32:CompositeWitnessArguments.LimitsNoctiumCompositeLayoutV1;1;R32:CompositeWitnessArguments.Limits3;f5:countsU255;f7:enabledsBf4:memob4;0;";
+
+mod generated {
+    include!("fixtures/composite-witness-arguments/bindings/rust/CompositeWitnessArguments.inspectLimits.rs");
+}
 
 fn callback_context(control: &Json, attempt_id: &str) -> Context {
     let witness = &control["witnesses"][0];
@@ -111,6 +117,14 @@ fn composite_callback_arguments_preserve_order_and_bind_native_completion() -> R
             .expect("NOCTIUM_COMPOSITE_WITNESS_ARGUMENTS_DIR"),
     );
     let stem = "CompositeWitnessArguments.inspectLimits";
+    assert_eq!(
+        fs::read(directory.join(format!("{stem}.witness.control.json")))?,
+        include_bytes!("fixtures/composite-witness-arguments/CompositeWitnessArguments.inspectLimits.witness.control.json")
+    );
+    assert_eq!(
+        fs::read(directory.join(format!("bindings/rust/{stem}.rs")))?,
+        include_bytes!("fixtures/composite-witness-arguments/bindings/rust/CompositeWitnessArguments.inspectLimits.rs")
+    );
     let control: Json = serde_json::from_slice(&fs::read(
         directory.join(format!("{stem}.witness.control.json")),
     )?)?;
@@ -132,13 +146,11 @@ fn composite_callback_arguments_preserve_order_and_bind_native_completion() -> R
     assert_eq!(control["inputs"].as_array().unwrap().len(), 2);
     assert_eq!(control["inputs"][0]["name"], "payload");
     assert_eq!(control["inputs"][1]["name"], "amount");
-    assert!(
-        control["inputs"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|input| { input["visibility"] == "public" })
-    );
+    assert!(control["inputs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|input| { input["visibility"] == "public" }));
 
     let attempt_id = "c".repeat(64);
     let digest = hex::encode(Sha256::digest(
@@ -148,18 +160,38 @@ fn composite_callback_arguments_preserve_order_and_bind_native_completion() -> R
         .as_str()
         .expect("witness circuit entrypoint")
         .to_owned();
+    let source_inputs = generated::Inputs {
+        arg_payload: limits_payload(),
+        arg_amount: 5,
+    }
+    .into_source_inputs();
+    let invocation_target = InvocationTarget {
+        contract_address: "a".repeat(64),
+        entrypoint: target,
+    };
+    let mut short_memo = limits_payload();
+    short_memo["fields"][2]["value"]["values"] = json!([0, 1, 2]);
+    assert!(
+        Session::from_json_with_invocation_target(
+            control.clone(),
+            generated::Inputs {
+                arg_payload: short_memo,
+                arg_amount: 5,
+            }
+            .into_source_inputs(),
+            callback_context(&control, &attempt_id),
+            Some(&digest),
+            Some(invocation_target.clone()),
+        )
+        .is_err(),
+        "wrong-width memo is rejected at admission"
+    );
     let mut session = Session::from_json_with_invocation_target(
         control.clone(),
-        BTreeMap::from([
-            ("payload".into(), limits_payload()),
-            ("amount".into(), json!("5")),
-        ]),
+        source_inputs,
         callback_context(&control, &attempt_id),
         Some(&digest),
-        Some(InvocationTarget {
-            contract_address: "a".repeat(64),
-            entrypoint: target,
-        }),
+        Some(invocation_target),
     )?;
 
     let pending = session.advance()?;
@@ -181,13 +213,31 @@ fn composite_callback_arguments_preserve_order_and_bind_native_completion() -> R
         json!({"payload":limits_payload(),"amount":"5"})
     );
 
+    assert!(session
+        .resume_typed(typed_reply(&request, &attempt_id, json!("true"))?)
+        .is_err());
+    assert_eq!(session.advance()?, pending);
     assert!(
-        session
-            .resume_typed(typed_reply(&request, &attempt_id, json!("true"))?)
-            .is_err()
+        GeneratedBinding::reply(
+            &request,
+            &attempt_id,
+            (
+                "CompositeWitnessArguments.crossed",
+                "noctium.witness.CompositeWitnessArguments.inspect.v1",
+                "CompositeWitnessArguments.inspect",
+                "Bool",
+            ),
+            json!(true),
+        )
+        .is_err(),
+        "a crossed provider name is rejected before making a reply"
     );
     assert_eq!(session.advance()?, pending);
-    session.resume_typed(typed_reply(&request, &attempt_id, json!(true))?)?;
+    session.resume_typed(generated::reply_CompositeWitnessArguments_dinspect(
+        &request,
+        &attempt_id,
+        true,
+    )?)?;
     assert_eq!(session.advance()?["status"], "completed");
 
     let completion = session.private_completion(&binding["nativeRelation"])?;

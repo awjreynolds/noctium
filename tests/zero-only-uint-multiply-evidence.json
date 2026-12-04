@@ -1,0 +1,79 @@
+{
+  "issue": 1913,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "lean": "Lean (version 4.35.0, arm64-apple-darwin24.6.0, commit eb6cafb7290e8bd5f2937522d8d804f58f02bafc, Release)",
+  "rust": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "compact": {
+    "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "runtime": "0.21.0",
+    "sourceSha256": {
+      "ZeroOnlyUintMultiply.compact": "a998dd19ed3660ff811ab8468b80826c2b0c35ac9e495a302f2c46e1db908633",
+      "ZeroOnlyUintMultiplyInvalid.compact": "7cb8b4034b3a2ebd393208c399f3e677b4f8c78fdb5e8fafd00ac292c2ef276c"
+    },
+    "runnerSha256": "b7fc04e1b8071ce47987dfd9ff8bbdd8db5790a4c357eb2ea4457c8990356eda",
+    "maximumUint248": "452312848583266388373324160190187140051835877600158453279131187530910662655",
+    "zeroOnlyResultMaximum": 0,
+    "cases": [
+      {"value": "0", "zero": "0", "result": "0"},
+      {"value": "452312848583266388373324160190187140051835877600158453279131187530910662655", "zero": "0", "result": "0"}
+    ],
+    "widenedFieldResult": "1356938545749799165119972480570561420155507632800475359837393562592731987965",
+    "widenedFieldZero": "0",
+    "typedAdmission": {
+      "compareInput": ["452312848583266388373324160190187140051835877600158453279131187530910662656", "0"],
+      "compareDiagnostic": "CompactError: type error: compare argument 1 at ZeroOnlyUintMultiply.compact line 4 char 1; expected value of type Uint<0..452312848583266388373324160190187140051835877600158453279131187530910662656> but received 452312848583266388373324160190187140051835877600158453279131187530910662656n",
+      "widenInput": ["0", "4"],
+      "widenDiagnostic": "CompactError: type error: widen argument 2 at ZeroOnlyUintMultiply.compact line 8 char 1; expected value of type Uint<0..4> but received 4n"
+    },
+    "rejection": {
+      "suppliedTypes": ["Uint<248>", "Uint<2>"],
+      "diagnostic": "ZeroOnlyUintMultiplyInvalid.compact line 5 char 10: resulting value might exceed largest representable Uint value",
+      "outputDirectoryAbsent": true
+    }
+  },
+  "noctium": {
+    "sourceSha256": {
+      "ZeroOnlyUintMultiply.lean": "733b727110ce2e069cf2e7d6b79e9a97a2fb0f03527dc882d398ad6d7f96fcbf",
+      "ZeroOnlyUintMultiplyInvalid.lean": "4447a6930781697e317bbd460ae018d5b72daa8fbfc296d9fe53f5dc33747aa7"
+    },
+    "nativeTestSha256": "353da081574bbc25d261f3df48f622cf75e6716572535f2b8987b89f9aa09e91",
+    "selectedProfileCompile": "lake exe noctium compile tests/ZeroOnlyUintMultiply.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
+    "emittedNativeEntrypoints": 2,
+    "artifactSha256": {
+      "ZeroOnlyUintMultiply.compare.impact.json": "c36a22841775ba9df39497b008aba3bea2d8013a6a9f7875c5c4c5adcd0cb7d8",
+      "ZeroOnlyUintMultiply.compare.zkir": "c8fa4147cad5e34a118acf7bbea9cb9794698c3f841eaff295756ba721d9cbb0",
+      "ZeroOnlyUintMultiply.widen.impact.json": "8be6474df43ed1dba659760d888ff142d4fd1f83bbbeafebf8ff9dd538154bd9",
+      "ZeroOnlyUintMultiply.widen.zkir": "48cce891ce838f80bbd6090086cd0f914644903e47a020769d80f81539e8a99a",
+      "noctium.json": "ea175989adbbfea98f91934ba454c6d74b39b75fa62ee191c7df8193b548a10c"
+    },
+    "nativeChecker": "runtime/tests/zero_only_uint_multiply.rs::zero_only_product_retains_exact_bound_in_native_relation",
+    "zeroOnlyOutputType": "UIntRange<1>",
+    "zeroOnlyOutputMaximum": "0",
+    "changedPrivateZeroRejectedByOriginalRelation": true,
+    "widenedFieldResult": "1356938545749799165119972480570561420155507632800475359837393562592731987965",
+    "widenedFieldZero": "0",
+    "typedAdmission": {
+      "compareInput": ["452312848583266388373324160190187140051835877600158453279131187530910662656", "0"],
+      "compareDiagnostic": "invalid input 'value'",
+      "widenInput": ["0", "4"],
+      "widenDiagnostic": "invalid input 'factor'"
+    },
+    "rejection": {
+      "diagnostic": "tests/ZeroOnlyUintMultiplyInvalid.lean:8:40: unsigned type exceeds target maximum",
+      "outputDirectoryAbsent": true
+    }
+  },
+  "controls": {
+    "boundedArithmetic": "tests/compact/bounded-uint-arithmetic.mjs passed on Compact 0.36.1",
+    "maximumWidthBit": "tests/MaximumUintMultiplyBit.lean passed; selected-profile native proof control passed 1/1 with two verified proofs",
+    "officialK8SrsSha256": "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933"
+  },
+  "commands": [
+    "lake env lean tests/ZeroOnlyUintMultiply.lean",
+    "lake exe noctium compile tests/ZeroOnlyUintMultiply.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-directory>",
+    "node tests/compact/zero-only-uint-multiply.mjs <compactc-0.36.1> <compact-runtime-0.21.0> > <fresh-directory>/compact.json",
+    "lake exe noctium compile tests/ZeroOnlyUintMultiplyInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output <fresh-invalid-directory>",
+    "cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test zero_only_uint_multiply --no-run",
+    "NOCTIUM_ZERO_ONLY_UINT_MULTIPLY_DIR=<fresh-directory> <reported-test-executable> --ignored --exact zero_only_product_retains_exact_bound_in_native_relation"
+  ]
+}

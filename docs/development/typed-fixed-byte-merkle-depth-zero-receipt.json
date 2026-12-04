@@ -1,0 +1,49 @@
+{
+  "issue": 1975,
+  "baseRevision": "77bbe46769b5824dd2f9c1dc2ef42a5d66102bab",
+  "profile": {
+    "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/FixedByteMerklePath.lean": "91a9cfa56f31fa3a1be6eadd64f8b024d4f5d7566ebaa4a1ddb621a9b90530b0",
+    "tests/compact/FixedByteMerklePath.compact": "f7a2de0e8f1319ec5f6f651eb6d753f102e6526d5d3aba49c14020352692ef12",
+    "tests/compact/fixed-byte-merkle-path.mjs": "186ccb038c4271e317f04ddaa61e306c05a9cbe8e98986d05e0b4ebe5108c800",
+    "runtime/tests/merkle_path_types.rs": "5065d7fe8188ae9e469924067417504e90e32c098e4911e8d886b3f871d9a618"
+  },
+  "selectedNativeSha256": {
+    "FixedByteMerklePathZero.root.impact.json": "d510e804aa0d41d6686e16cfe8042d29ef901e1da905947741177d9434af64c1",
+    "FixedByteMerklePathZero.root.witness.control.json": "a950a4a4853dc425c289acb26bc733f3b4737b2a6102ab7445394a940ebe2540",
+    "FixedByteMerklePathZero.root.zkir": "08af80bb9a85bce5ec218328343347f864c84ebfbf7221e16109e5d41a3ba4f5"
+  },
+  "replay": [
+    "Run the following commands in one shell. Set COMPACTC_0361 to pinned Compact 0.36.1, COMPACT_RUNTIME_0210 to pinned Runtime 0.21.0, and use Rust 1.100.0. Populate the Cargo dependency cache for the offline replay and reuse CARGO_TARGET_DIR if available.",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Helpers.MerklePath",
+    "lake env lean tests/FixedByteMerklePath.lean",
+    "node tests/compact/fixed-byte-merkle-path.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "mkdir -p build/experiments && scratch=$(mktemp -d \"$PWD/build/experiments/1975-depth-zero.XXXXXX\") && trap 'rm -r \"$scratch\"' EXIT && lake env lean --run NoctiumMain.lean compile tests/FixedByteMerklePath.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "NOCTIUM_FIXED_BYTE_MERKLE_PATH_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test merkle_path_types typed_fixed_byte_leaf_hashes_once_at_depth_zero -- --ignored --exact",
+    "NOCTIUM_FIXED_BYTE_MERKLE_PATH_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test merkle_path_types fixed_byte_merkle_path_matches_compact_in_both_directions -- --ignored --exact",
+    "shasum -a 256 \"$scratch/native\"/FixedByteMerklePathZero.root.{impact.json,witness.control.json,zkir}"
+  ],
+  "observed": {
+    "leanSource": "passed",
+    "compactDepthZero": {
+      "018000ff": "87245037283889863152114458741197029242255010271027528819718202959415651015",
+      "018000fe": "282726604918136521278782807257617679969174669201878267096710299131781239910"
+    },
+    "nativeSelectedEmission": "0 standalone and 2 native entrypoint relations",
+    "nativeDepthZero": "1 passed, 0 failed; both roots match Compact",
+    "nativeDepthTwoControl": "1 passed, 0 failed",
+    "rejection": [
+      "three-byte leaf rejected by Compact and native typed admission",
+      "nonempty depth-zero path rejected by Compact and native typed admission",
+      "commitment to the other accepted root rejected under the original relation"
+    ],
+    "prehashedDepthZeroControl": "existing separate helper and focused test retained unchanged"
+  }
+}

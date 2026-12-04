@@ -82,6 +82,32 @@ noctium_contract NativeEmptyBytes where
   end
 end
 
+noctium_circuit zeroWidthConcat where
+  public empty0 : Bytes 0
+  public payload3 : Bytes 3
+  output emptyThenPayload : Bytes 3 := disclose(concatBytes(empty0, payload3))
+  output payloadThenEmpty : Bytes 3 := disclose(concatBytes(payload3, empty0))
+  output bothEmpty : Bytes 0 := disclose(concatBytes(empty0, empty0))
+end
+
+noctium_contract NativeZeroWidthConcat where
+  entry concatenate uses zeroWidthConcat where
+    return leftResult : Bytes 3 := emptyThenPayload
+    return rightResult : Bytes 3 := payloadThenEmpty
+    return emptyResult : Bytes 0 := bothEmpty
+  end
+end
+
+private def zeroConcatContext : EvalContext :=
+  {modulus := Field.modulus, poseidon2 := fun _ _ _ => pure 0}
+
+#guard match zeroWidthConcat.run zeroConcatContext
+    [("empty0", .bytes 0 []), ("payload3", .bytes 3 [0, 128, 255])] with
+  | .ok [("emptyThenPayload", .bytes 3 [0, 128, 255]),
+          ("payloadThenEmpty", .bytes 3 [0, 128, 255]),
+          ("bothEmpty", .bytes 0 [])] => _root_.Bool.true
+  | _ => _root_.Bool.false
+
 private def bytesSemanticContext : EvalContext :=
   {modulus := Field.modulus, poseidon2 := fun _ _ _ => pure 0}
 

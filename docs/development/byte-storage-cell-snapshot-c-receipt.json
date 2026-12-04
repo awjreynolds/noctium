@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "issue": 1987,
+  "baseRevision": "16e398f2e2734bfb10650a645c8c3c764d76970e",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "lean": "1bd1ea0bfccd1b26a19dce8702091e58c7f67967d1360361a64c720e93165451",
+    "compactSource": "a00f5b77d3b830f4da607664754f1bc7d30a034d868ca1eaa572ed8a7337cb24",
+    "compactRunner": "339cd247e1f3bf2178fd49ecb0f7358df4fd9d56001a89a758c73c90fc74fc7e",
+    "rustSnapshotTest": "9f589c624e9ebe2ecae83acc9bd0dfe8de9f1da6f7a76bebf5061b4bdc2c0337",
+    "compactResult": "3a2dd1f0f3055e82599cb14105101b976290f74f0def5aaf8d32f4dddcfffc8e",
+    "noctiumManifest": "1d8de0e12abba217250d8a55c7044e0ebdd051408a0757102259d349af585de3",
+    "updatePlan": "374553bcf1f27ffefe35dd5a6b0ed0ec57d13ec2819ef22edfe0368d3082b6a4",
+    "updateZkir": "fb2385b6463ffb96182c7d9c0a0f508335dfd21fe6555fd02e360d4819388a19",
+    "targetProfile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "compactOracle": {
+    "initial": [[], [0]],
+    "updated": [[], [7]],
+    "rejectedNonemptyBytes0": [0]
+  },
+  "cSnapshotChecks": {
+    "initialEmptyCell": {"kind": "bytes", "values": []},
+    "initialOneCell": {"kind": "bytes", "values": [0]},
+    "updatedEmptyCell": {"kind": "bytes", "values": []},
+    "updatedOneCell": {"kind": "bytes", "values": [7]},
+    "nullBytes0Rejected": true,
+    "widthOneBytes0Rejected": true,
+    "staleDigestRejected": true,
+    "snapshotBytesUnchangedOnRead": true,
+    "successStatus": 0,
+    "invalidStatus": 1,
+    "invalidResultToken": 0
+  },
+  "replaySetup": "Run from the checkout root. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to absolute pinned paths, put Rust 1.100.0 Cargo/rustc on PATH, and reuse project Lake/Cargo caches.",
+  "replayRun": "jq -r '.replay[]' docs/development/byte-storage-cell-snapshot-c-receipt.json | bash",
+  "replay": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package directory}\"",
+    "receipt=docs/development/byte-storage-cell-snapshot-c-receipt.json",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1987-byte-cell-c.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/BytesStorage.lean",
+    "node tests/compact/byte-storage-cells.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "lake env lean --run NoctiumMain.lean compile tests/BytesStorage.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "verify_hash() { local expected; expected=$(jq -er --arg key \"$1\" '.sha256[$key]' \"$receipt\"); printf '%s  %s\\n' \"$expected\" \"$2\" | shasum -a 256 -c; }",
+    "verify_hash lean tests/BytesStorage.lean",
+    "verify_hash compactSource tests/compact/ByteStorageCells.compact",
+    "verify_hash compactRunner tests/compact/byte-storage-cells.mjs",
+    "verify_hash rustSnapshotTest runtime/tests/byte_storage_cell_snapshot_abi.rs",
+    "verify_hash compactResult \"$scratch/compact.json\"",
+    "verify_hash noctiumManifest \"$scratch/native/noctium.json\"",
+    "verify_hash updatePlan \"$scratch/native/BytesStorage.update.impact.json\"",
+    "verify_hash updateZkir \"$scratch/native/BytesStorage.update.zkir\"",
+    "verify_hash targetProfile profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+    "NOCTIUM_BYTE_STORAGE_CELL_C_DIR=\"$scratch/native\" cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test byte_storage_cell_snapshot_abi bytes_zero_cell_is_distinct_from_one_byte_zero_in_c_snapshot -- --exact --ignored"
+  ],
+  "focusedRustResult": "1 passed, 0 failed",
+  "scope": "Selected-profile local C snapshot ABI, no funded submission or production change."
+}

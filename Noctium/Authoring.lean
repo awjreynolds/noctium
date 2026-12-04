@@ -2530,7 +2530,11 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
         | .vector .., .tuple .. | .tuple .., .vector .. =>
           conditionalCommonType left.type right.type
         | _, _ => none
-      unless (leftType.leastUpperBound? rightType).isSome || compactEnumMatch || mixedSequence.isSome do
+      let compatible := match leftType, rightType with
+        | .tuple _, .tuple _ =>
+          leftType.isSubtype rightType || rightType.isSubtype leftType
+        | _, _ => (leftType.leastUpperBound? rightType).isSome
+      unless compatible || compactEnumMatch || mixedSequence.isSome do
         let message := match leftType, rightType with
           | .enumeration _, .enumeration _ => "eq enum operands must have the same nominal type"
           | .structure _, .structure _ => "eq record operands must have the same nominal type"
@@ -2631,6 +2635,11 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       throwErrorAt stx "conditional branches require the same nominal Field type"
     unless yesValue.nominalUInt == noValue.nominalUInt do
       throwErrorAt stx "conditional branches require the same nominal UInt type"
+    match yesValue.type, noValue.type with
+    | .scalar .native, .scalar (.uint _)
+    | .scalar (.uint _), .scalar .native =>
+      throwErrorAt stx "mixed Field and UInt conditional arms require an explicit Field cast"
+    | _, _ => pure ()
     let some (type, rebuildSequences) := conditionalCommonType yesValue.type noValue.type
       | throwErrorAt stx "conditional branches require a common type"
     let (yesValue, noValue) ← if rebuildSequences then do

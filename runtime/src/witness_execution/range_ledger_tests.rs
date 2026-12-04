@@ -15,6 +15,20 @@ const BINDING: &[u8] = include_bytes!(
     "../../tests/fixtures/finite-range-witness/321/FiniteRangeWitness.update.witness.json"
 );
 
+fn range_context(attempt: &str) -> host::Context {
+    serde_json::from_value(json!({
+        "protocolVersion":1,"namespace":"noctium","baseRevision":"r0","attemptId":attempt,
+        "capabilities":[
+            {"id":"step","namespace":"noctium","keyPrefix":"loop/","operations":["noctium.range-step.v1"]},
+            {"id":"private","namespace":"noctium","keyPrefix":"loop/","operations":[host::STAGE]},
+            {"id":"commit","namespace":"noctium","keyPrefix":"loop/","operations":[host::CAS]}
+        ],
+        "operations":[{"operation":"noctium.range-step.v1","argumentSchema":{"index":"Native","before":"Native"},"resultSchema":"Native"}],
+        "providers":[{"input":"step","operation":"noctium.range-step.v1","capability":"step","arguments":{}}],
+        "commitCapability":"commit"
+    })).unwrap()
+}
+
 #[test]
 fn finite_range_orders_state_dependent_providers_and_private_stages() {
     let plan: Plan = serde_json::from_str(PLAN).unwrap();
@@ -25,17 +39,7 @@ fn finite_range_orders_state_dependent_providers_and_private_stages() {
         } else {
             "b".repeat(64)
         };
-        let context = serde_json::from_value(json!({
-            "protocolVersion":1,"namespace":"noctium","baseRevision":"r0","attemptId":attempt,
-            "capabilities":[
-                {"id":"step","namespace":"noctium","keyPrefix":"loop/","operations":["noctium.range-step.v1"]},
-                {"id":"private","namespace":"noctium","keyPrefix":"loop/","operations":[host::STAGE]},
-                {"id":"commit","namespace":"noctium","keyPrefix":"loop/","operations":[host::CAS]}
-            ],
-            "operations":[{"operation":"noctium.range-step.v1","argumentSchema":{"index":"Native","before":"Native"},"resultSchema":"Native"}],
-            "providers":[{"input":"step","operation":"noctium.range-step.v1","capability":"step","arguments":{}}],
-            "commitCapability":"commit"
-        })).unwrap();
+        let context = range_context(&attempt);
         let expected = if enabled { "6" } else { "0" };
         let (mut execution, plan, circuit) = source_execution(
             PLAN,
@@ -96,4 +100,75 @@ fn finite_range_orders_state_dependent_providers_and_private_stages() {
             create_state(&plan, &BTreeMap::from([("total".into(), json!(expected))])).unwrap()
         );
     }
+}
+
+#[test]
+#[ignore = "requires fresh FiniteRangeBoundaryControls artifacts"]
+fn finite_range_boundary_controls_prepare_and_check() -> anyhow::Result<()> {
+    let root = std::path::PathBuf::from(std::env::var("NOCTIUM_RANGE_BOUNDARY_DIR")?);
+    for (entry, calls, expected) in [
+        ("nonEmptyRange", &[(1u32, 0u32), (2, 1)][..], "3"),
+        ("equalRange", &[][..], "0"),
+    ] {
+        let stem = format!("FiniteRangeBoundaryControls.{entry}");
+        let impact = std::fs::read_to_string(root.join(format!("{stem}.impact.json")))?;
+        let circuit_bytes = std::fs::read(root.join(format!("{stem}.zkir")))?;
+        let control = root.join(format!("{stem}.witness.control.json"));
+        let binding = root.join(format!("{stem}.witness.json"));
+        let plan: Plan = serde_json::from_str(&impact)?;
+        assert_eq!(plan.target.as_deref(), Some("midnight-ledger-9-zkir-3.2.1"));
+        let initial = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))]))?;
+        let source_inputs = BTreeMap::from([
+            ("enabled".into(), json!(true)),
+            ("expected".into(), json!(expected)),
+        ]);
+        let (inputs, plan, circuit) = if calls.is_empty() {
+            assert!(!control.try_exists()?);
+            assert!(!binding.try_exists()?);
+            let circuit = crate::zkir::IrSource::load(circuit_bytes.as_slice())?;
+            (source_inputs, plan, circuit)
+        } else {
+            let attempt = "1".repeat(64);
+            let (mut execution, plan, circuit) = source_execution(
+                &impact,
+                &circuit_bytes,
+                &std::fs::read(control)?,
+                &std::fs::read(binding)?,
+                source_inputs,
+                &initial,
+                range_context(&attempt),
+            );
+            for (index, before) in calls {
+                let pending = execution.advance()?;
+                assert_eq!(pending["status"], "need_host");
+                let request = &pending["request"];
+                assert_eq!(request["name"], "step");
+                assert_eq!(
+                    execution.private_request()?["arguments"],
+                    json!({"index":index.to_string(),"before":before.to_string()})
+                );
+                execution.resume_typed(serde_json::from_value(json!({
+                    "protocolVersion":2,"requestId":request["requestId"],"attemptId":attempt,
+                    "operation":request["operation"],"capability":request["capability"],"schema":request["schema"],
+                    "outcome":"value","value":index.to_string()
+                }))?)?;
+            }
+            let completed = execution.advance()?;
+            assert_eq!(completed["status"], "completed");
+            assert_eq!(completed["result"], expected);
+            let relation = serde_json::from_slice(&circuit_bytes)?;
+            let inputs = complete_native_inputs(execution.session.as_mut().unwrap(), &relation);
+            (inputs, plan, circuit)
+        };
+        let native = advance_native(&plan, &circuit, &initial, &inputs);
+        assert_eq!(
+            native.returns_json(),
+            BTreeMap::from([("result".into(), json!(expected))])
+        );
+        assert_eq!(
+            native.after.state,
+            create_state(&plan, &BTreeMap::from([("total".into(), json!(expected))]))?
+        );
+    }
+    Ok(())
 }

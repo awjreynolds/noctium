@@ -68,6 +68,29 @@ try {
   assert.throws(() => digest([258n, 65536n], opening, 17n));
   assert.throws(() => digest(payload, opening.slice(1), 17n));
 
+  const modulus = 52435875175126190479447740508185965837690552500527637822603658699938581184513n;
+  const largest = modulus - 1n;
+  const boundaryPayload = [0n, 65535n];
+  const largestOpening = digest(boundaryPayload, opening, largest);
+  const zeroOpening = digest(boundaryPayload, opening, 0n);
+  assert.deepEqual(largestOpening, {
+    persistentHash: 'b7d1b3a1104cc86b1cea310793cf777002db0517281d135a02de079b0ea87c23',
+    persistentCommit: '1bb410c7e3dcf3ba851ca5295748d431eea269be0887a1b3dc10a72af0d40789',
+    transientHash: '2538072159632973745375691003529183003398085787384956362537841429492834088161',
+    transientCommit: '9370391202214571043256299419231838342693777424605635303991457618340579207321',
+  });
+  assert.equal(zeroOpening.transientCommit,
+    '32572793318610410082352366070513869561862787542181615427254181625584154665074');
+  assert.deepEqual(zeroOpening, { ...largestOpening, transientCommit: zeroOpening.transientCommit });
+  let modulusDiagnostic;
+  try {
+    digest(boundaryPayload, opening, modulus);
+    assert.fail('noncanonical transient opening must reject at digest argument 3');
+  } catch (error) {
+    assert.match(String(error), /digest argument 3.*expected value of type Field/s);
+    modulusDiagnostic = String(error).split(' but received ')[0];
+  }
+
   console.log(JSON.stringify({
     compiler: compilerVersion,
     runtime: runtime.versionString,
@@ -75,6 +98,11 @@ try {
     persistentOpenings: [[...opening], [...changedOpening]],
     transientOpenings: ['17', '18'],
     outputs: { forward, reverse, changedPersistent, changedTransient },
+    boundary: {
+      modulus: modulus.toString(), largest: largest.toString(),
+      payload: boundaryPayload.map(String), persistentOpening: [...opening],
+      largestOpening, zeroOpening, modulusDiagnostic,
+    },
   }, null, 2));
 } finally {
   rmSync(scratch, { recursive: true, force: true });

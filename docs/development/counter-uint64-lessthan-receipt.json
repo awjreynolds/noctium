@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "issue": 2111,
+  "baseRevision": "8c3aa65ab4fc89bcdc99c83bfd6eda2639ce4c5a",
+  "capability": "C-ADT-COUNTER-LESSTHAN",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "lean": "4.35.0",
+    "rust": "1.100.0 (0ef1bc386 2026-11-09)",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1",
+    "host": "Darwin arm64"
+  },
+  "sourceSha256": {
+    "tests/CounterCompare.lean": "d4d246e78802b8df9d41b2932f6735ac8bbc8ce75d36d6e2cfc92590d86e98a9",
+    "tests/compact/CounterCompare.compact": "cd8194919f4d3e665fa0adff86da13174e362c11befc571f06bd037ac2ead3cf",
+    "tests/compact/counter-compare.mjs": "f252be8ba05a9c2a2f3f625cf1d02dc0928441833417ba995ac48c4ec52cf480",
+    "runtime/tests/counter_compare.rs": "699ca918c1c3fea592598783d30f0a8849edfd794656e6b9bd6bd24944c2b390",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
+    "runtime/Cargo.toml": "7eb9c3a8b76a84bcee00b636e59e1d50a6ff8402328886d0e250a5e6f7da7909"
+  },
+  "artifactSha256": {
+    "compact.json": "7bce03db3b632ee8ffc21e0d75643f675784603a69e5d98c54ef5f5d3982d384",
+    "CounterCompare.inspect.impact.json": "13e717408e96daf89e2e302915a344757191f38786ee032675f66ac657edd790",
+    "CounterCompare.inspect.zkir": "83119136e1cf117c0513eac10e17b360a5476ab565c8bc2cfb25220c411bcd77",
+    "CounterCompare.inspectNested.impact.json": "5521f622334f5a92988686dece42dd66f91fedb08dd4d55b52c5e139796ae2de",
+    "CounterCompare.inspectNested.zkir": "5e48a83f1544f2450106f0c7bcb2ee2245fa55939d0299a201555816b9bd4809",
+    "CounterCompare.seedNested.impact.json": "8b9973d0ba3bc52844579e700034855f652c35d0c4eca7611e3908379cce57ab",
+    "CounterCompare.seedNested.zkir": "613255e6bd7f03bbd3446072d86b65439121db26447638005cad8155ea77bddd",
+    "noctium.json": "898cb45eac9132796a65d02400b497d50338c0166c01fe065d4ce70f822f445a"
+  },
+  "boundary": [
+    {
+      "seed": "18446744073709551315",
+      "after": "18446744073709551615",
+      "threshold": "18446744073709551615",
+      "below": false
+    },
+    {
+      "seed": "18446744073709551314",
+      "after": "18446744073709551614",
+      "threshold": "18446744073709551615",
+      "below": true
+    }
+  ],
+  "rejections": {
+    "threshold": "18446744073709551616",
+    "compactRoot": "CompactError: type error: inspect argument 1 (argument 2 as invoked from Typescript) at CounterCompare.compact line 7 char 1; expected value of type Uint<0..18446744073709551616> but received 18446744073709551616n",
+    "compactDisabledNested": "CompactError: type error: inspectNested argument 3 (argument 4 as invoked from Typescript) at CounterCompare.compact line 22 char 1; expected value of type Uint<0..18446744073709551616> but received 18446744073709551616n",
+    "native": "invalid input 'threshold': unsigned value outside declared type",
+    "absentOwner": true,
+    "statePreserved": true
+  },
+  "retainedControls": {
+    "thresholds": [
+      {
+        "threshold": "301",
+        "expected": true
+      },
+      {
+        "threshold": "300",
+        "expected": false
+      },
+      {
+        "threshold": "299",
+        "expected": false
+      },
+      {
+        "threshold": "18446744073709551615",
+        "expected": true
+      }
+    ],
+    "standaloneReadAfterIncrement": 300,
+    "nestedReadAfterSeed": 300,
+    "inactiveMissingPath": false,
+    "activeMissingPathRejected": true
+  },
+  "outcomes": {
+    "compact": "MAX-300 plus 300 read MAX and compared false below MAX; MAX-301 plus 300 read MAX-1 and compared true. Root and disabled absent-owner nested threshold 2^64 rejected at argument 1 and 3 before mutation.",
+    "native": "Exact checked endpoint values and strict comparisons passed; root and disabled absent-owner nested threshold 2^64 rejected at named input admission. Existing comparison, guards, malformed state and read-after-write checks passed.",
+    "focusedRustTests": "1 passed",
+    "capabilityRegister": "validated"
+  },
+  "replaySetup": "Run from the checkout root on macOS ARM64 with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and the Rustup Cargo shims on PATH. Optional Lake, Cargo and Rustup cache settings are inherited. The replay removes its owned scratch directory.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replayCommands | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replayCommands[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/counter-uint64-lessthan-receipt.json",
+  "replayCommands": [
+    "set -euo pipefail",
+    "receipt=docs/development/counter-uint64-lessthan-receipt.json",
+    ": \"${COMPACTC_0361:?set absolute pinned Compact compiler path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute pinned Compact Runtime package path}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "printf '%s  %s\\n' \"$(jq -er .toolchain.compactCompilerSha256 \"$receipt\")\" \"$COMPACTC_0361\" | shasum -a 256 -c",
+    "printf '%s  %s\\n' \"$(jq -er .toolchain.compactRuntimePackageSha256 \"$receipt\")\" \"$COMPACT_RUNTIME_0210/package.json\" | shasum -a 256 -c",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er .toolchain.compactCompiler \"$receipt\")\"",
+    "jq -e --arg version \"$(jq -er .toolchain.compactRuntime \"$receipt\")\" '.name == \"@midnight-ntwrk/compact-runtime\" and .version == $version' \"$COMPACT_RUNTIME_0210/package.json\" >/dev/null",
+    "lake env lean --version | grep -F \"Lean (version $(jq -er .toolchain.lean \"$receipt\"),\" >/dev/null",
+    "test \"$(rustc +1.100.0 --version)\" = \"rustc $(jq -er .toolchain.rust \"$receipt\")\"",
+    "test \"$(uname -s)\" = Darwin && test \"$(uname -m)\" = arm64",
+    "jq -e --arg receipt \"$receipt\" 'any(.features[]; .id == \"C-ADT-COUNTER-LESSTHAN\" and .equivalence == \"verified\" and (.observedEvidence as $evidence | all([\"tests/compact/CounterCompare.compact\", \"tests/compact/counter-compare.mjs\", \"runtime/tests/counter_compare.rs\", $receipt][]; . as $path | any($evidence[]; . == $path))))' docs/compatibility/compact-feature-matrix.json >/dev/null",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2111-counter-uint64-lessthan.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/counter-compare.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "jq -e '.boundary == [{\"seed\":\"18446744073709551315\",\"after\":\"18446744073709551615\",\"threshold\":\"18446744073709551615\",\"below\":false},{\"seed\":\"18446744073709551314\",\"after\":\"18446744073709551614\",\"threshold\":\"18446744073709551615\",\"below\":true}] and .invalidThreshold.value == \"18446744073709551616\" and .invalidThreshold.statePreserved == true' \"$scratch/compact.json\" >/dev/null",
+    "lake build noctium Noctium:shared",
+    "lake env lean tests/CounterCompare.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/CounterCompare.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "test \"$(find \"$scratch/native\" -maxdepth 1 -name '*.zkir' | wc -l | tr -d ' ')\" = 3",
+    "jq -e '.target == \"midnight-ledger-9-zkir-3.2.1\" and (.circuit.inputs | any(.[]; .name == \"threshold\" and .type == \"UIntRange<18446744073709551616>\")) and .returns[0].type == \"Bool\"' \"$scratch/native/CounterCompare.inspect.impact.json\" >/dev/null",
+    "jq -e '.target == \"midnight-ledger-9-zkir-3.2.1\" and (.circuit.inputs | any(.[]; .name == \"threshold\" and .type == \"UIntRange<18446744073709551616>\")) and .returns[0].type == \"Bool\"' \"$scratch/native/CounterCompare.inspectNested.impact.json\" >/dev/null",
+    "cp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
+    "jq -er --arg directory \"$scratch/native\" '.artifactSha256 | to_entries[] | \"\\(.value)  \\($directory)/\\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "NOCTIUM_COUNTER_COMPARE_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test counter_compare -- --ignored --exact counter_comparison_checks_bounds_nested_guards_and_read_after_write",
+    "rustfmt +1.100.0 --check runtime/tests/counter_compare.rs",
+    "python3 -B scripts/check-compact-capability-register.py",
+    "python3 -B scripts/check-branding.py",
+    "git diff --check"
+  ]
+}

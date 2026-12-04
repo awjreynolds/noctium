@@ -3,10 +3,11 @@
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    check, create_state, field_decimal, merkle::merkle_tree_at, prepare, zkir::IrSource, Db, Plan,
+    Db, Plan, check, create_state, field_decimal, merkle::merkle_tree_at, prepare, zkir::IrSource,
 };
-use onchain_runtime::state::ChargedState;
-use serde_json::{json, Value as Json};
+use onchain_runtime::state::{ChargedState, ContractState};
+use serde_json::{Value as Json, json};
+use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs::File, path::PathBuf};
 
 type Fixture = (Plan, IrSource);
@@ -121,6 +122,26 @@ fn foreign_curve_merkle_appends_match_compact_nonzero_leaf_vectors() {
         let path = snapshot.prehashed_path(0, digest).unwrap();
         assert_eq!(path.leaf_hash(), &digest, "{tree_name} leaf digest");
         assert_eq!(field_decimal(path.root()), vector["root"].as_str().unwrap());
+    }
+
+    if let Some(export) = env::var_os("NOCTIUM_FOREIGN_MERKLE_SWIFT_EXPORT_DIR") {
+        let export = PathBuf::from(export);
+        assert!(
+            export.is_absolute(),
+            "Swift fixture export path must be absolute"
+        );
+        std::fs::create_dir_all(&export).unwrap();
+        let source = PathBuf::from(env::var_os("NOCTIUM_FOREIGN_MERKLE_DIR").unwrap());
+        std::fs::copy(
+            source.join("ForeignMerkleLeaves.append.impact.json"),
+            export.join("plan.impact.json"),
+        )
+        .unwrap();
+        let mut contract = ContractState::<Db>::default();
+        contract.data = appended.clone();
+        let mut tagged_state = Vec::new();
+        tagged_serialize(&contract, &mut tagged_state).unwrap();
+        std::fs::write(export.join("append.state"), tagged_state).unwrap();
     }
 
     let mut full = appended;

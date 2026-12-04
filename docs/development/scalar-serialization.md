@@ -23,7 +23,7 @@ The typed operations lower through the existing scalar and byte instructions. Ev
 
 The pinned Compact 0.36.1 compiler and 0.21.0 runtime produced the reference values for Bool, bounded UInt, Bytes, Native, and a secp256k1 scalar. The Rust test checked the same five byte encodings, accepted foreign scalar reduction at the modulus, and rejected invalid Boolean, integer and Native frames. The pinned ZKIR checker rejected an altered private Native frame with the same residue and public result. Lean also rejected an undersized output, a point target, and an undisclosed private release.
 
-Noctium compiled Jubjub scalar and zero-width cases. Compact 0.36.1 raised an internal compiler error for the attempted Jubjub reference circuit. Jubjub differential qualification remains open.
+Noctium compiled Jubjub scalar and zero-width cases. The [retained minimal Jubjub wrapper](jubjub-scalar-serialize-probe.md) reproduces Compact 0.36.1's `check-types/Linlined` internal error for `serialize<JubjubScalar, 32>`, with no fresh compiler artifacts. A scalar control compiles, and the selected native typed encode/decode passes for scalar 7. Jubjub differential qualification remains open.
 
 The authenticated native codec bundle used K11 and 1,483 rows on Ledger 9.1.0.1 and ZKIR 3.2.1.
 

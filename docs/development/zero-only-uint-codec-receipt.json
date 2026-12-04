@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "issue": 1894,
+  "qualification": "Zero-only unsigned exact and padded codec in selected Ledger 9 native relations",
+  "compilerRevision": "cd7d7500b50084c1758fe001b8e6f9807bb0290b",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "lean": "8a0d2f17f7fc378ab97e05daa95d36d2a1165b8020602dff004bf2ce0ba4e6b9",
+    "compact": "f9ce6bc17ed3f047ec3a33d63d979dbaa32709ccc83fc6240ce8aa885ffa5080",
+    "profile": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "compactRunner": "de488ff73784dbcf1f3a20ad179c3c89dca37cf16ec370ec7be2576338fc6c93",
+    "compactOracle": "85eff9d44080bb332c0734a99eb3fca21808f6374cd59576a79d274470885adc",
+    "nativeTest": "6a75b4edf27c082a50c56cb4baf80b46023f3da8e74d18f12526343b77b2ff61"
+  },
+  "compactGeneratedSha256": {
+    "contractInfo": "727c5ed9c9a59c023cba40bdbefe4c27d73b72eef5bde14a32a640fae88f3691",
+    "callableDeclaration": "f5439d55a4c45b42e4cbd424c82ee3d1ad7b3b652854b0529542f2dcace97849"
+  },
+  "artifactSha256": {
+    "inspect": "a985d1c1dcaec26d35666e60db245cfb4984c2b7c44f5d939941d15f4dbf992e",
+    "decodePadded": "421acd5f737ebe008c6a46ec1a3ab941876cf02f038b37bf330a77e1d71ec5ba",
+    "metadata": "2b9ddb0c3b7337ebf211219432a8247d375a0158ec1c094ec3da8fe5795c2905",
+    "inspectRelation": "5f4bbf9ccc9cf310c0fb115dd61eed28f2f9624ddc74478ec37305fcd52f08ce",
+    "decodePaddedRelation": "59a0ab3f7b4d78277a4650eeb3b856ffdd85bc437753d13ccc8044232c854312"
+  },
+  "result": {
+    "exclusiveBound": 1,
+    "exact": [],
+    "exactDecoded": "0",
+    "padded": [
+      0,
+      0
+    ],
+    "paddedDecoded": "0",
+    "nonzeroTrailingBytes": [
+      9,
+      7
+    ],
+    "nonzeroTrailingDecoded": "0",
+    "value1": "typed input rejection",
+    "bool": "typed input rejection"
+  },
+  "commandEnvironment": {
+    "MAIN_CHECKOUT": "absolute path to canonical checkout",
+    "COMPACTC_0361": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
+    "COMPACT_RUNTIME_0210": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
+    "CARGO_HOME": "$MAIN_CHECKOUT/build/toolchains/cargo",
+    "CARGO_TARGET_DIR": "$MAIN_CHECKOUT/runtime/target"
+  },
+  "checks": [
+    "lake env lean tests/ZeroOnlyUintCodec.lean",
+    "lake env lean examples/ScalarSerialization.lean",
+    "lake env lean tests/ZeroWidthCastControl.lean",
+    "node tests/compact/zero-only-uint-codec.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" | diff -u tests/zero-only-uint-codec-evidence.json -",
+    "node tests/compact/nominal-scalar-serialization.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "node tests/compact/zero-width-casts.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+    "lake env lean --run NoctiumMain.lean compile tests/ZeroOnlyUintCodec.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/1894-zero-only-uint-codec/native",
+    "PATH=$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin:$PATH CARGO_HOME=$MAIN_CHECKOUT/build/toolchains/cargo CARGO_TARGET_DIR=$MAIN_CHECKOUT/runtime/target NOCTIUM_ZERO_ONLY_UINT_CODEC_DIR=$PWD/build/experiments/1894-zero-only-uint-codec/native cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test zero_only_uint_codec -- --ignored",
+    "python3 scripts/check-compact-capability-register.py",
+    "python3 scripts/check-branding.py"
+  ]
+}

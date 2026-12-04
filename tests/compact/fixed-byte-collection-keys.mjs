@@ -133,6 +133,17 @@ try {
     pageState = nextState;
   }
 
+  const wideMap = ledger(pageState).bytes33_values;
+  for (const [suffix, value] of [[1, 11], [128, 80], [255, 255]]) {
+    assert.equal(wideMap.member(pageKey(suffix)), true);
+    assert.equal(wideMap.lookup(pageKey(suffix)), BigInt(value));
+    const [read] = await run('readBytes33', pageState, pageKey(suffix));
+    assert.equal(read, BigInt(value));
+  }
+  assert.equal(wideMap.member(pageKey(254)), false);
+  assert.throws(() => wideMap.lookup(pageKey(254)));
+  await assert.rejects(run('readBytes33', pageState, pageKey(254)));
+
   await assert.rejects(run('insertBytes33', pageState, Uint8Array.from(prefix), 1n));
   const bytes33PageIterator = [...ledger(pageState).bytes33_values];
   const bytes33PageEntries = bytes33PageIterator

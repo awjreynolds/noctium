@@ -1,8 +1,10 @@
 #![cfg(feature = "zkir-321")]
 
 use anyhow::{Context, Result};
+use base_crypto::fab::AlignedValue;
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{Expr, Instruction, Plan, check, construct_state, prepare, zkir::IrSource};
+use noctium_runtime::{Db, Expr, Instruction, Plan, check, construct_state, prepare, zkir::IrSource};
+use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
 
@@ -16,6 +18,20 @@ fn load(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
         serde_json::from_reader(File::open(directory.join(format!("{stem}.impact.json")))?)?,
         IrSource::load(File::open(directory.join(format!("{stem}.zkir")))?)?,
     ))
+}
+
+fn owner_and_child_sizes(state: &ChargedState<Db>, owner: u8) -> (usize, usize) {
+    let StateValue::Array(slots) = state.get_ref() else {
+        panic!("expected constructor state array")
+    };
+    let StateValue::Map(owners) = slots.get(0).unwrap() else {
+        panic!("expected owner Map")
+    };
+    let child = owners.get(&AlignedValue::from([owner; 32])).unwrap();
+    let StateValue::Map(children) = &*child else {
+        panic!("expected child Map")
+    };
+    (owners.size(), children.size())
 }
 
 #[test]
@@ -46,18 +62,20 @@ fn nested_map_constructor_initializes_selected_owner_and_rejects_bad_evidence() 
     );
     assert_eq!(
         actions[1]["owner"],
-        json!({"tag":"reference", "name":"sibling"})
+        json!({"tag":"reference", "name":"owner"})
     );
     assert_eq!(
         actions[2]["owner"],
-        json!({"tag":"reference", "name":"owner"})
+        json!({"tag":"reference", "name":"sibling"})
     );
-    assert_eq!(actions[2]["key"], json!({"tag":"reference", "name":"key"}));
+    assert_eq!(actions[1]["key"], json!({"tag":"reference", "name":"key"}));
     assert_eq!(
-        actions[2]["value"],
+        actions[1]["value"],
         json!({"tag":"reference", "name":"value"})
     );
     let initial = construct_state(&inspect, &args)?;
+    assert_eq!(owner_and_child_sizes(&initial, 1), (2, 1));
+    assert_eq!(owner_and_child_sizes(&initial, 2), (2, 0));
     let parameters = &ledger::structure::INITIAL_PARAMETERS;
     let address = ContractAddress::default();
     let selected_inputs =
@@ -88,6 +106,18 @@ fn nested_map_constructor_initializes_selected_owner_and_rejects_bad_evidence() 
         BTreeMap::from([("found".into(), json!(false))])
     );
     assert_eq!(sibling.after.state, initial);
+
+    let mut aliased_args = args.clone();
+    aliased_args.insert("sibling".into(), bytes32(1));
+    let aliased = construct_state(&inspect, &aliased_args)?;
+    assert_eq!(owner_and_child_sizes(&aliased, 1), (1, 0));
+    let absent = prepare(&contains, &selected_inputs, &aliased, parameters, address)?;
+    assert_eq!(check(&absent, &contains_relation)?, absent.activity_schedule);
+    assert_eq!(
+        absent.returns_json(),
+        BTreeMap::from([("found".into(), json!(false))])
+    );
+    assert!(prepare(&inspect, &selected_inputs, &aliased, parameters, address).is_err());
 
     let mut wrong_owner = args.clone();
     wrong_owner.insert(

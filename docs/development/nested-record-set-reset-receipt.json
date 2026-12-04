@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "issue": 1860,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "compilerBaseRevision": "8a6ac63e",
+  "toolchains": {
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "lean": "dfd764c2873c621c21a86b2d2bc0fcbe93ca241a8360def43b960c6cb37dbba4",
+    "compact": "30381aa9222aae11bc8d7225d68be19c377f4082fcf494376e0f565c8cfafef0",
+    "compactRunner": "3313052d4f07eee06413b2b41cecfa92766fcdf28d78fcecd68c2445581ce69a",
+    "nativeChecker": "be290285871610792d30ae44c229b284424fc62ff025a62b74ad020094100e5e"
+  },
+  "generatedSha256": {
+    "compactResult": "eb20752730b947c0bba2108d37db6316dad4a457429c24d9e22a6d56c515bfa9",
+    "noctiumManifest": "972fd14008c375ce56555032ad3d04cdac61c5edd357141d7e9db67fa18e5e50",
+    "initOwnerPlan": "459ba8973cea322944d618f3369e0f8909a8eea9b0031626c5ba4f0c8bea4147",
+    "initOwnerZkir": "5741430da4fc6e47323f818822a0d3fd074621fba047110f0b38d96d249e7573",
+    "seedPlan": "0a5c4cc392a81ab6fd19816237b17d6ee93b3026f866cdedfb3eb2d4192c856c",
+    "seedZkir": "871a9669c282b6e64f11c9dc6a86ed59f7d9050850b87de11e3e04f728d2b669",
+    "resetSelectedPlan": "3609cd185ef34bc65ea6f021b8f4e2ef79ca12787faea3fb0c465284d42cac1f",
+    "resetSelectedZkir": "5285fb975e230743335967b6922c41c4435e0488d92e8d6645d33945692d770c"
+  },
+  "reproduction": "From the repository root, run the command entries in checks in order in the same shell. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to the absolute paths to the pinned compiler executable and runtime package directory.",
+  "checks": {
+    "setup": "set -eu\nmkdir -p build/experiments\nscratch=$(mktemp -d \"$PWD/build/experiments/1860-native.XXXXXX\")",
+    "leanBuild": "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lean": "lake env lean tests/NestedRecordSetReset.lean",
+    "selectedProfileEmission": "lake env lean --run NoctiumMain.lean compile tests/NestedRecordSetReset.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "compactRunner": "node tests/compact/nested-record-set-reset.mjs \"${COMPACTC_0361:?Set COMPACTC_0361 to the pinned Compact executable}\" \"${COMPACT_RUNTIME_0210:?Set COMPACT_RUNTIME_0210 to the pinned Compact Runtime package directory}\" > \"$scratch/native/compact.json\"",
+    "nativeChecker": "NOCTIUM_NESTED_RECORD_SET_RESET_DIR=\"$scratch/native\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test nested_record_set_reset selected_record_set_reset_preserves_sibling_and_binds_count -- --ignored --exact",
+    "register": "python3 scripts/check-compact-capability-register.py",
+    "disabledResetPreservesOwnersAndCounts": true,
+    "activeResetClearsSelectedOnly": true,
+    "selectedOwnerRemainsInitialized": true,
+    "laterSelectedInsertionAccepted": true,
+    "wrongWidthOwnerRejected": true,
+    "forgedSelectedCountRejected": true
+  },
+  "observed": {
+    "seeded": { "owners": "2", "a": ["false:513", "true:513"], "b": ["true:514"], "countA": "2", "countB": "1" },
+    "disabledA": ["true", "2"],
+    "disabledB": ["true", "1"],
+    "cleared": { "owners": "2", "initializedA": true, "a": [], "b": ["true:514"], "countA": "0", "countB": "1" },
+    "reinserted": { "owners": "2", "initializedA": true, "a": ["true:515"], "b": ["true:514"], "countA": "1", "countB": "1" }
+  },
+  "scope": "Selected-profile local checker and pinned Compact replay. No funded submission."
+}

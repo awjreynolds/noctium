@@ -1,0 +1,17 @@
+pragma language_version 0.28;
+import CompactStandardLibrary;
+
+circuit step(acc: Boolean, flag: Boolean): Boolean {
+  return acc != flag;
+}
+
+circuit step(acc: Field, flag: Boolean): Field {
+  return (10 as Field) * acc + (flag ? (1 as Field) : (2 as Field));
+}
+
+export circuit compare(firstFlag: Boolean, secondFlag: Boolean): [Boolean, Field] {
+  const flags = [firstFlag, secondFlag];
+  const foldedBool = fold((acc, flag) => step(acc, flag), true, flags);
+  const foldedField = fold((acc, flag) => step(acc, flag), 3 as Field, flags);
+  return [disclose(foldedBool), disclose(foldedField)];
+}

@@ -1,0 +1,75 @@
+{
+  "issue": 1954,
+  "parent": 1553,
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "tools": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "TypedOctetCast.lean": "225e5243c81c5a9ee5de987843c04652d8733512ad07842aac3239acded0f3c3",
+    "TypedOctetCastControlSource.lean": "eede2437a7b326932819abc8138106198064697a1b951f217991123d4894f934",
+    "typed-octet-cast.mjs": "5351285854ebc966f9f9543740dab9695e7e4cd94b4c444a3b478cf043b23149",
+    "typed_octet_control_smoke.c": "5c4b278e7781de305b75063b838cc2a131d8d586882fdd801daa51d194fa95d3"
+  },
+  "artifactSha256": {
+    "typedOctetCastHost.control.json": "552e4bc4c48fea577304b4b43da62a7c666fd4bc00c32a15ba383c0500aad358",
+    "TypedOctetCast.inspect.impact.json": "a89145bf41a36a2b4d3d62e4e41b48faa7d533cc0059e4ef6460a4e2b9f5cb5f",
+    "TypedOctetCast.inspect.zkir": "7892c145fb7806fa789ea04d558bf3975cade45ed01a34a2a4e6cb2cd031dc99",
+    "TypedOctetCast.inspect.witness.control.json": "c453050565f6ca8c664e01a13b2cb2a33328fc0d56ed52fbd9ef1eb246d1a63c"
+  },
+  "comparison": {
+    "input": {"kind": "bytes", "values": [0, 128, 255]},
+    "result": {
+      "kind": "struct",
+      "id": "typedOctetCast.Output",
+      "octets": {"kind": "vector", "length": 3, "element": "UInt8", "values": ["0", "128", "255"]},
+      "numeric": {"kind": "tuple", "elements": ["Field", "UInt16", "UInt8"], "values": ["0", "128", "255"]},
+      "roundTrip": {"kind": "bytes", "values": [0, 128, 255]}
+    },
+    "shortInput": "Pinned Compact rejects Bytes2 [0,128] with no proof trace. C Control begin returns INVALID_ARGUMENT and session 0; advance returns INVALID_HANDLE and result token 0.",
+    "narrowElement": "Pinned Compact still rejects cast from Bytes<3> to Vector<3, Uint<4>> at line 5 char 10 with exit 255 and no output directory.",
+    "nativeRelation": "The existing selected-profile Rust control matches accepted typed results and rejects an altered numeric return."
+  },
+  "checks": {
+    "compactControl": "passed",
+    "leanEmitter": "passed",
+    "cControlSmoke": "passed with clang -std=c11 -Wall -Wextra -Werror",
+    "nativeFocused": "1/1 passed",
+    "register": "221 cases validated"
+  },
+  "reproduction": "Set the two Compact paths, then run the commands in one Bash session from the repository root. The script removes its scratch directory on exit.",
+  "commandEnvironment": {
+    "COMPACTC_0361": "Absolute path to the pinned Compact 0.36.1 executable",
+    "COMPACT_RUNTIME_0210": "Absolute path to the pinned Compact Runtime 0.21.0 package",
+    "LAKE_CACHE_DIR": "Inherit the host Lake artifact cache when configured",
+    "CARGO_HOME": "Inherit the host Cargo dependency cache when configured",
+    "CARGO_TARGET_DIR": "Inherit the host Cargo build cache or use runtime/target"
+  },
+  "commands": [
+    "set -euo pipefail",
+    "mkdir -p \"$PWD/build/experiments\" \"${CARGO_TARGET_DIR:-runtime/target}\"",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/1954-typed-octet-control.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "CARGO_TARGET_DIR=$(cd \"${CARGO_TARGET_DIR:-runtime/target}\" && pwd)",
+    "export CARGO_TARGET_DIR",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean -o \"$scratch/TypedOctetCast.olean\" tests/TypedOctetCast.lean",
+    "lake env sh -c 'LEAN_PATH=\"$1${LEAN_PATH:+:$LEAN_PATH}\" lean --run tests/TypedOctetCastControlSource.lean' sh \"$scratch\" > \"$scratch/typedOctetCastHost.control.json\"",
+    "node tests/compact/typed-octet-cast.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "lake env lean --run NoctiumMain.lean compile tests/TypedOctetCast.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "cp \"$scratch/compact.json\" \"$scratch/native/compact.json\"",
+    "NOCTIUM_TYPED_OCTET_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test typed_octet_cast -- --ignored --exact typed_octet_projection_and_packing_match_compact",
+    "cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib",
+    "libdir=\"$CARGO_TARGET_DIR/debug\"",
+    "clang -std=c11 -Wall -Wextra -Werror runtime/tests/typed_octet_control_smoke.c -L \"$libdir\" -lnoctium_runtime \"-Wl,-rpath,$libdir\" -o \"$scratch/typed-octet-control-smoke\"",
+    "\"$scratch/typed-octet-control-smoke\" \"$scratch/typedOctetCastHost.control.json\"",
+    "shasum -a 256 tests/TypedOctetCast.lean tests/TypedOctetCastControlSource.lean tests/compact/typed-octet-cast.mjs runtime/tests/typed_octet_control_smoke.c",
+    "shasum -a 256 \"$scratch/typedOctetCastHost.control.json\" \"$scratch/native/TypedOctetCast.inspect.impact.json\" \"$scratch/native/TypedOctetCast.inspect.zkir\" \"$scratch/native/TypedOctetCast.inspect.witness.control.json\"",
+    "python3 scripts/check-compact-capability-register.py"
+  ]
+}

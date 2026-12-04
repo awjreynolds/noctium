@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "issue": 2010,
+  "registerIds": [
+    "C-ADT-MAP-INSERT",
+    "C-ADT-MAP-REMOVE"
+  ],
+  "baseRevision": "7865e7a07ae60a948d06f2ccf7149006cde92064",
+  "scope": "Equal Vector<2, Field> root Map keys through overwrite, strict lookup and removal",
+  "profile": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "tests/VectorMapKeys.lean": "2f7d6c8f9dec5249e55e81c45936dd83ff4576f1906e002e8764db7d46f61162",
+    "tests/compact/VectorMapKeys.compact": "afe4c1f2a0a8bfd232c3b9281955630afae1f9510e246d197fcdc4a4cf728fe9",
+    "tests/compact/vector-map-keys.mjs": "7ff695258c87c4a6d0da71ff6f98a87347fe76f60160d1cee0b212023b5cc7d2",
+    "runtime/tests/vector_map_keys.rs": "ab4f14ee08cb5694c6454828a53f290e0147a1c6fddc131be40d545d017a8987"
+  },
+  "selectedNativeSha256": {
+    "VectorMapKeys.lookup.impact.json": "a17e031a1d8f795dc435dedd07545946174f46811cdd0462daa3bf0d66d71d77",
+    "VectorMapKeys.lookup.zkir": "bb7550ffcd62eaff858dc5db9768796bb221c9d36f9e6e53e11b26a7e16c6ca9",
+    "VectorMapKeys.member.impact.json": "fc44b99096596fef4e9c8f6dfce5eabd8d9878daea0f215b975097d25a93e79e",
+    "VectorMapKeys.member.zkir": "ddccb4f1dbcc1ed4a1056fa05e9471a39723559cefd6ff39b119dc40a5fa1803",
+    "VectorMapKeys.remove.impact.json": "6eea460a29cdd7fe0d6288adf9dd61152dd400afb22ae51ead75f7911688ffd2",
+    "VectorMapKeys.remove.zkir": "171a0a0df7576931c67c11db2da95297ecc83c6de322ca04db95f842e73678c4",
+    "VectorMapKeys.size.impact.json": "b598d203d99c5fb6a52c36d52123cc99943eeb69a619b4fcb9080100d2a26a42",
+    "VectorMapKeys.size.zkir": "e4154b81e3ca6dde1a922aa2fd330b2cc16355613ec47d3f3071c67ece78dbfe",
+    "VectorMapKeys.strictLookup.impact.json": "4bb9a16b845166918f3016c524558f5406ebc351c1761e3888c5eae4a469fb68",
+    "VectorMapKeys.strictLookup.zkir": "b7a2fb94e40fbf54dbafb31c84c6e96a0496760cc2df6c95d61351df9d78ea2c",
+    "VectorMapKeys.update.impact.json": "c7623c7c834d4ad048b92e81bbf96fb6d539df3c2f4910ef64330c7098d506d0",
+    "VectorMapKeys.update.zkir": "dacafafd6a390d4545b87787e6ecb07d39602be0b48285e1c4e7322c55cd271f"
+  },
+  "results": {
+    "distinctKeyControl": {
+      "keys": [
+        [
+          "11",
+          "22"
+        ],
+        [
+          "11",
+          "23"
+        ]
+      ],
+      "update": [
+        true,
+        true,
+        "2"
+      ],
+      "lookup": [
+        "202",
+        "303",
+        "0"
+      ],
+      "remove": [
+        false,
+        true,
+        "0",
+        "1"
+      ],
+      "remainingKey": [
+        "11",
+        "23",
+        "303"
+      ]
+    },
+    "equalKeys": {
+      "keys": [
+        [
+          "11",
+          "22"
+        ],
+        [
+          "11",
+          "22"
+        ]
+      ],
+      "update": [
+        true,
+        true,
+        "1"
+      ],
+      "lookup": [
+        "202",
+        "202",
+        "0"
+      ],
+      "strictPopulated": "202",
+      "strictMissing": "Compact expected a cell, received null; native prepare rejected absent [22,22]",
+      "strictPopulatedAfterRejection": "202",
+      "remove": [
+        false,
+        false,
+        "0",
+        "0"
+      ],
+      "remainingSize": "0",
+      "strictRemovedKey": "Compact expected a cell, received null. Native prepare rejected removed [11,22].",
+      "strictOriginalAfterRemoval": "202"
+    },
+    "native": "Fresh selected-profile artifacts emitted six entrypoint relations; focused Rust prepare/check passed 1/1",
+    "limits": "Local selected-profile state and relation checks. No funded transaction, proof or deployment claim."
+  },
+  "replay": [
+    "Run commands from the checkout root in one shell. Set COMPACTC and COMPACT_RUNTIME_DIR to absolute paths for pinned Compact 0.36.1 and Runtime 0.21.0. Put rustup's Cargo and rustc shims on PATH and install Rust 1.100.0. Lake and Cargo use the caller's cache settings.",
+    "set -eu",
+    "test \"$(\"$COMPACTC\" --version)\" = \"0.36.1 (7fa3a117c 2026-11-11)\"",
+    "test \"$(node -p 'require(process.argv[1]).version' \"$COMPACT_RUNTIME_DIR/package.json\")\" = \"0.21.0\"",
+    "lake env lean --version",
+    "rustc +1.100.0 --version",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2010-equal-vector-map-keys.XXXXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/VectorMapKeys.lean",
+    "node tests/compact/vector-map-keys.mjs \"$COMPACTC\" \"$COMPACT_RUNTIME_DIR\"",
+    "lake env lean --run NoctiumMain.lean compile tests/VectorMapKeys.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
+    "NOCTIUM_VECTOR_MAP_KEYS_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test vector_map_keys -- --ignored --exact vector_map_keys_preserve_order_overwrite_and_missing_lookup",
+    "python3 scripts/check-compact-capability-register.py",
+    "python3 scripts/check-branding.py",
+    "shasum -a 256 profiles/midnight-ledger-9-zkir-3.2.1-target.json tests/VectorMapKeys.lean tests/compact/VectorMapKeys.compact tests/compact/vector-map-keys.mjs runtime/tests/vector_map_keys.rs \"$scratch\"/native/VectorMapKeys.*"
+  ]
+}

@@ -1,11 +1,13 @@
 #![cfg(feature = "zkir-321")]
 
 use base_crypto::fab::AlignedValue;
-use noctium_runtime::{Db, Plan, check, create_state, field_value, prepare, zkir::IrSource};
+use noctium_runtime::{
+    canonical_field, check, create_state, field_value, prepare, zkir::IrSource, Db, Plan, MODULUS,
+};
+use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
-use serde_json::{Value as Json, json};
+use serde_json::{json, Value as Json};
 use std::{collections::BTreeMap, path::Path};
-use transient_crypto::curve::Fr;
 
 fn vector_set_artifacts() -> std::path::PathBuf {
     std::env::var_os("NOCTIUM_VECTOR_SET_KEYS_DIR")
@@ -29,12 +31,21 @@ fn update_inputs() -> BTreeMap<String, Json> {
     ])
 }
 
-fn vector_key(first: u64, second: u64) -> AlignedValue {
-    let leaves = [field_value(Fr::from(first)), field_value(Fr::from(second))];
+fn palindrome_inputs() -> BTreeMap<String, Json> {
+    let mut inputs = update_inputs();
+    inputs.insert("second".into(), json!("11"));
+    inputs
+}
+
+fn vector_key(first: &str, second: &str) -> AlignedValue {
+    let leaves = [
+        field_value(canonical_field(first).unwrap()),
+        field_value(canonical_field(second).unwrap()),
+    ];
     AlignedValue::concat(leaves.iter())
 }
 
-fn assert_vector_set(state: &ChargedState<Db>, expected: &[(u64, u64)]) {
+fn assert_vector_set(state: &ChargedState<Db>, expected: &[(&str, &str)]) {
     let StateValue::Array(slots) = state.get_ref() else {
         panic!("expected contract state array");
     };
@@ -43,7 +54,7 @@ fn assert_vector_set(state: &ChargedState<Db>, expected: &[(u64, u64)]) {
     };
     assert_eq!(set.size(), expected.len());
     for (first, second) in expected {
-        assert!(set.get(&vector_key(*first, *second)).is_some());
+        assert!(set.get(&vector_key(first, second)).is_some());
     }
 }
 
@@ -75,7 +86,7 @@ fn root_vector_set_preserves_order_duplicates_removal_and_reset() -> anyhow::Res
     assert_eq!(inserted_returns["containsC"], json!(true));
     assert_eq!(inserted_returns["keyCount"], json!("3"));
     state = inserted.after.state;
-    assert_vector_set(&state, &[(11, 22), (11, 23), (22, 11)]);
+    assert_vector_set(&state, &[("11", "22"), ("11", "23"), ("22", "11")]);
 
     let removed = prepare(&remove, &update_inputs(), &state, parameters, address)?;
     assert_eq!(check(&removed, &remove_circuit)?, removed.activity_schedule);
@@ -85,7 +96,7 @@ fn root_vector_set_preserves_order_duplicates_removal_and_reset() -> anyhow::Res
     assert_eq!(removed_returns["containsC"], json!(true));
     assert_eq!(removed_returns["keyCount"], json!("2"));
     state = removed.after.state;
-    assert_vector_set(&state, &[(11, 23), (22, 11)]);
+    assert_vector_set(&state, &[("11", "23"), ("22", "11")]);
 
     let reset_result = prepare(&reset, &BTreeMap::new(), &state, parameters, address)?;
     assert_eq!(
@@ -97,6 +108,163 @@ fn root_vector_set_preserves_order_duplicates_removal_and_reset() -> anyhow::Res
     assert_eq!(reset_returns["isEmpty"], json!(true));
     state = reset_result.after.state;
     assert_vector_set(&state, &[]);
+
+    let palindrome = palindrome_inputs();
+    let palindrome_inserted = prepare(&update, &palindrome, &state, parameters, address)?;
+    assert_eq!(
+        check(&palindrome_inserted, &update_circuit)?,
+        palindrome_inserted.activity_schedule
+    );
+    assert_eq!(
+        palindrome_inserted.returns_json(),
+        BTreeMap::from([
+            ("containsA".into(), json!(true)),
+            ("containsB".into(), json!(true)),
+            ("containsC".into(), json!(true)),
+            ("keyCount".into(), json!("2")),
+        ])
+    );
+    let populated = palindrome_inserted.after.state;
+    assert_vector_set(&populated, &[("11", "11"), ("11", "23")]);
+
+    let palindrome_removed = prepare(&remove, &palindrome, &populated, parameters, address)?;
+    assert_eq!(
+        check(&palindrome_removed, &remove_circuit)?,
+        palindrome_removed.activity_schedule
+    );
+    let palindrome_removed_returns = palindrome_removed.returns_json();
+    let after_remove = palindrome_removed.after.state;
+    assert_eq!(
+        palindrome_removed_returns,
+        BTreeMap::from([
+            ("containsA".into(), json!(false)),
+            ("containsB".into(), json!(true)),
+            ("containsC".into(), json!(false)),
+            ("keyCount".into(), json!("1")),
+        ])
+    );
+    assert_vector_set(&after_remove, &[("11", "23")]);
+    assert_vector_set(&populated, &[("11", "11"), ("11", "23")]);
+
+    let repeated = prepare(&remove, &palindrome, &after_remove, parameters, address)?;
+    assert_eq!(
+        check(&repeated, &remove_circuit)?,
+        repeated.activity_schedule
+    );
+    assert_eq!(repeated.returns_json(), palindrome_removed_returns);
+    assert_eq!(repeated.after.state, after_remove);
+
+    let mut negative = palindrome;
+    negative.insert("second".into(), json!("-1"));
+    let rejected = prepare(&update, &negative, &after_remove, parameters, address)
+        .err()
+        .expect("negative Field argument rejected before effects");
+    assert!(
+        format!("{rejected:#}").contains("Native input must be a canonical decimal string"),
+        "{rejected:#}"
+    );
+    assert_vector_set(&after_remove, &[("11", "23")]);
+
+    let maximum = (MODULUS.parse::<BigUint>()? - BigUint::from(1u8)).to_string();
+    let boundary_inputs = BTreeMap::from([
+        ("first".into(), json!("0")),
+        ("second".into(), json!(maximum)),
+        ("third".into(), json!("0")),
+    ]);
+    let oracle = std::env::var_os("NOCTIUM_VECTOR_SET_KEYS_COMPACT")
+        .map(|path| -> anyhow::Result<Json> { Ok(serde_json::from_slice(&std::fs::read(path)?)?) })
+        .transpose()?;
+    if let Some(oracle) = &oracle {
+        assert_eq!(oracle["compact"], "0.36.1 (7fa3a117c 2026-11-11)");
+        assert_eq!(oracle["runtime"], "0.21.0");
+        assert_eq!(oracle["boundary"]["modulus"], MODULUS);
+        assert_eq!(oracle["boundary"]["maximum"], maximum);
+        assert_eq!(
+            oracle["boundary"]["keys"],
+            json!([["0", maximum], [maximum, "0"], ["0", "0"]])
+        );
+        assert_eq!(
+            oracle["boundary"]["retainedAfterRemove"],
+            json!([[maximum, "0"], ["0", "0"]])
+        );
+        assert_eq!(
+            oracle["outputs"]["boundaryUpdate"],
+            json!([true, true, true, "3"])
+        );
+        assert_eq!(
+            oracle["outputs"]["boundaryRemove"],
+            json!([false, true, true, "2"])
+        );
+        assert!(oracle["boundary"]["noncanonicalDiagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("remove argument 2"));
+    }
+
+    let boundary_inserted = prepare(&update, &boundary_inputs, &state, parameters, address)?;
+    assert_eq!(
+        check(&boundary_inserted, &update_circuit)?,
+        boundary_inserted.activity_schedule
+    );
+    assert_eq!(
+        boundary_inserted.returns_json(),
+        BTreeMap::from([
+            ("containsA".into(), json!(true)),
+            ("containsB".into(), json!(true)),
+            ("containsC".into(), json!(true)),
+            ("keyCount".into(), json!("3")),
+        ])
+    );
+    let populated_boundary = boundary_inserted.after.state;
+    assert_vector_set(
+        &populated_boundary,
+        &[("0", &maximum), (&maximum, "0"), ("0", "0")],
+    );
+
+    let mut noncanonical_inputs = boundary_inputs.clone();
+    noncanonical_inputs.insert("second".into(), json!(MODULUS));
+    let error = prepare(
+        &remove,
+        &noncanonical_inputs,
+        &populated_boundary,
+        parameters,
+        address,
+    )
+    .err()
+    .expect("noncanonical second Field rejected before removal");
+    assert_eq!(
+        format!("{error:#}"),
+        "invalid input 'second': Native input out of range"
+    );
+    assert_vector_set(
+        &populated_boundary,
+        &[("0", &maximum), (&maximum, "0"), ("0", "0")],
+    );
+
+    let boundary_removed = prepare(
+        &remove,
+        &boundary_inputs,
+        &populated_boundary,
+        parameters,
+        address,
+    )?;
+    assert_eq!(
+        check(&boundary_removed, &remove_circuit)?,
+        boundary_removed.activity_schedule
+    );
+    assert_eq!(
+        boundary_removed.returns_json(),
+        BTreeMap::from([
+            ("containsA".into(), json!(false)),
+            ("containsB".into(), json!(true)),
+            ("containsC".into(), json!(true)),
+            ("keyCount".into(), json!("2")),
+        ])
+    );
+    assert_vector_set(
+        &boundary_removed.after.state,
+        &[(&maximum, "0"), ("0", "0")],
+    );
 
     Ok(())
 }

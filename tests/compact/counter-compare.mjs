@@ -31,7 +31,8 @@ try {
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
   const runtimeUrl = pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href;
   const contractUrl = pathToFileURL(join(generated, 'contract/index.js')).href;
-  const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(runtimeUrl);
+  const runtime = await import(runtimeUrl);
+  const { createCircuitContext, createConstructorContext, dummyContractAddress } = runtime;
   const { Contract, ledger } = await import(contractUrl);
   const contract = new Contract({});
   const walletKey = '00'.repeat(32);
@@ -68,6 +69,57 @@ try {
   assert.deepEqual(inactive, [false]);
   assert.equal(ledger(unchanged).epochs.member(owner), false);
   await assert.rejects(() => run('inspectNested', initial, owner, spender, 301n, true));
+
+  const maximum = (1n << 64n) - 1n;
+  const uint64 = new runtime.CompactTypeUnsignedInteger(maximum, 8);
+  const counter = value => runtime.StateValue.newCell({
+    value: uint64.toValue(value), alignment: uint64.alignment(),
+  });
+  const seededRoot = value => new runtime.ChargedState(runtime.StateValue.newArray()
+    .arrayPush(counter(value))
+    .arrayPush(runtime.StateValue.newMap(new runtime.StateMap())));
+  const boundary = [];
+  for (const [seed, after, expected] of [
+    [maximum - 300n, maximum, false],
+    [maximum - 301n, maximum - 1n, true],
+  ]) {
+    const [result, state] = await run('inspect', seededRoot(seed), maximum);
+    assert.deepEqual(result, [after, expected]);
+    assert.equal(ledger(state).total, after);
+    boundary.push({seed: seed.toString(), after: after.toString(), threshold: maximum.toString(), below: expected});
+  }
+
+  const normalize = value => {
+    if (typeof value === 'bigint') return value.toString();
+    if (value instanceof Uint8Array) return Array.from(value);
+    if (Array.isArray(value)) return value.map(normalize);
+    if (value instanceof Map) return [...value.entries()].map(([key, entry]) => [normalize(key), normalize(entry)]);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, normalize(entry)]));
+    }
+    return value;
+  };
+  const stateFrame = state => JSON.stringify(normalize(state.state.encode()));
+  const beforeInvalid = stateFrame(initial);
+  const outside = maximum + 1n;
+  let rootDiagnostic;
+  await assert.rejects(() => run('inspect', initial, outside), error => {
+    rootDiagnostic = String(error);
+    return true;
+  });
+  assert.equal(rootDiagnostic,
+    `CompactError: type error: inspect argument 1 (argument 2 as invoked from Typescript) at CounterCompare.compact line 7 char 1; expected value of type Uint<0..${outside}> but received ${outside}n`);
+  assert.equal(stateFrame(initial), beforeInvalid);
+  let nestedDiagnostic;
+  await assert.rejects(() => run('inspectNested', initial, owner, spender, outside, false), error => {
+    nestedDiagnostic = String(error);
+    return true;
+  });
+  assert.equal(nestedDiagnostic,
+    `CompactError: type error: inspectNested argument 3 (argument 4 as invoked from Typescript) at CounterCompare.compact line 22 char 1; expected value of type Uint<0..${outside}> but received ${outside}n`);
+  assert.equal(stateFrame(initial), beforeInvalid);
+  assert.equal(ledger(initial).total, 0n);
+  assert.equal(ledger(initial).epochs.member(owner), false);
   console.log(JSON.stringify({
     fixture: 'CounterCompare', compact: compilerVersion,
     thresholds: thresholds.map(([threshold, expected]) => ({ threshold: threshold.toString(), expected })),
@@ -75,6 +127,11 @@ try {
     nestedReadAfterSeed: 300,
     inactiveMissingPath: false,
     activeMissingPathRejected: true,
+    boundary,
+    invalidThreshold: {
+      value: outside.toString(), rootDiagnostic, disabledNestedDiagnostic: nestedDiagnostic,
+      absentOwner: true, statePreserved: true,
+    },
   }));
 } finally {
   rmSync(scratch, { recursive: true, force: true });

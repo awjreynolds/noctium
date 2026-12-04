@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "issue": 2145,
+  "capability": "C-ADT-SET-MEMBER",
+  "baseRevision": "b8a3179d250a8c6558c6b15614db4115ec679d0f",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchain": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactCompilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactRuntime": "0.21.0",
+    "compactRuntimePackageJsonSha256": "6c756ee3b5e51ac414d3c0482817a45dcfa0537d63ba785f6e0957a444ec3c33",
+    "compactRuntimeEntrypointSha256": "f59514c653cc7f267b44e898a11aa0f81f7fbc7418011cb3513ae4b7119ca10f",
+    "node": "v24.14.1",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sourceSha256": {
+    "tests/compact/record-set-snapshot-membership.mjs": "38e77d9e1848e63bc9f1c2fe03220208934356dbeab9a00251de21e1747224f7",
+    "runtime/tests/memo_set_snapshot_membership_abi.rs": "b82d51f20b46f24c7456f54b9faa3f1e13b31ce9123e9a9e0201f6ee467c33b5",
+    "tests/compact/NativeCollectionPages.compact": "f3854779d48e0cd2e3f9289937ff7264e590ea06fbaaa4507abb722afd105a40",
+    "tests/compact/native-collection-pages.mjs": "2bb1e5c09bd032194d44e65ff29a416237ed8b1915c0187fb639eb162d918c72",
+    "tests/fixtures/native-collection-pages/manifest.json": "3de4ada1aede5fe80791c4374f0ca223f29ff68c1b1377a26e611e427cbbf69f",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/RecordSet/plan.impact.json": "f45e249323b93d109ae17751351b7b0fda9144296eb50fcc42868de50186a683",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/RecordSet/empty.state": "32b1f32bb88d3ccec220f59514a6c005774500d164d408124344d83ff3344121",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/RecordSet/populated.state": "3b6d63714e6e870537461285913b10015d83c83748cb058486362e2d860360f9",
+    "sdk/swift/Tests/NoctiumTests/Fixtures/RecordSet/removed.state": "7b98adbec9d607a70f093a71c0e3133ae1e08925355d102a08e0546d3540f637",
+    "runtime/src/collection_ffi.rs": "35b7a78ce2f3bee9239638a045231803b7fdb9f242a14233352f528b35c3eba4",
+    "runtime/src/native_ffi.rs": "57f7f1f07df401cfc0c807ed8c37f0417fd7ad32c0d3b49d4d6f4c6aca683d65",
+    "runtime/src/artifacts.rs": "5fb52cf41cdd634a255e382388e1dbddc38a553bb74a2618497bd925f1544015",
+    "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
+    "runtime/rust-toolchain.toml": "928f2ced7ea12731b9a5551f06f6088f9994577f32322b008a37007be103082e",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+  },
+  "selectedOracleSha256": "6669b06ad5ba1f7736f3e7ec7c27cbdfa2005450f491c42e735f94eac62f26fb",
+  "observations": {
+    "keys": [
+      {
+        "active": false,
+        "amount": "513"
+      },
+      {
+        "active": true,
+        "amount": "513"
+      },
+      {
+        "active": true,
+        "amount": "514"
+      },
+      {
+        "active": false,
+        "amount": "514"
+      }
+    ],
+    "empty": [
+      false,
+      false,
+      false,
+      false
+    ],
+    "populated": [
+      true,
+      true,
+      true,
+      false
+    ],
+    "removed": [
+      false,
+      true,
+      true,
+      false
+    ],
+    "compactRejection": "updateRecordMember rejects amount 65536 at Uint<16> argument admission.",
+    "nativeRejection": "Amount 65536 and a wrong trusted state digest return INVALID_ARGUMENT (1) and clear the seeded result token to zero.",
+    "nativeSuccess": "Each success returns exact ABI v1 setMember Boolean and frees its result handle.",
+    "immutability": "Plan and all three SDK snapshot byte arrays remain unchanged after the C probes.",
+    "rustTest": "memo_membership_distinguishes_removed_record_and_retained_fields: 1 passed, 0 failed",
+    "scope": "Public C snapshot membership and fresh Compact source oracle. No fixture, compiler, runtime library, SDK, proof, wallet, or production change."
+  },
+  "replayEnvironment": "Run from the checkout root on macOS ARM64 with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths. Put the Rustup Cargo shim on PATH. The replay inherits caller Cargo and Rustup caches and removes its owned scratch.",
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replay | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replay[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/memo-set-snapshot-membership-c-receipt.json",
+  "replay": [
+    "set -euo pipefail",
+    "receipt=docs/development/memo-set-snapshot-membership-c-receipt.json",
+    "test -n \"$COMPACTC_0361\" && test -n \"$COMPACT_RUNTIME_0210\"",
+    "case \"$COMPACTC_0361\" in /*) ;; *) exit 1 ;; esac",
+    "case \"$COMPACT_RUNTIME_0210\" in /*) ;; *) exit 1 ;; esac",
+    "test \"$(uname -s -m)\" = \"Darwin arm64\"",
+    "jq -er '.sourceSha256 | to_entries[] | \"\\(.value)  \\(.key)\"' \"$receipt\" | shasum -a 256 -c",
+    "printf '%s  %s\\n' \"$(jq -er .toolchain.compactCompilerSha256 \"$receipt\")\" \"$COMPACTC_0361\" | shasum -a 256 -c",
+    "test \"$(\"$COMPACTC_0361\" --version)\" = \"$(jq -er .toolchain.compactCompiler \"$receipt\")\"",
+    "printf '%s  %s\\n' \"$(jq -er .toolchain.compactRuntimePackageJsonSha256 \"$receipt\")\" \"$COMPACT_RUNTIME_0210/package.json\" | shasum -a 256 -c",
+    "printf '%s  %s\\n' \"$(jq -er .toolchain.compactRuntimeEntrypointSha256 \"$receipt\")\" \"$COMPACT_RUNTIME_0210/dist/index.js\" | shasum -a 256 -c",
+    "jq -e --arg version \"$(jq -er .toolchain.compactRuntime \"$receipt\")\" '.name == \"@midnight-ntwrk/compact-runtime\" and .version == $version' \"$COMPACT_RUNTIME_0210/package.json\" >/dev/null",
+    "test \"$(node --version)\" = \"$(jq -er .toolchain.node \"$receipt\")\"",
+    "rustc +1.100.0 --version | grep -F \"rustc $(jq -er .toolchain.rust \"$receipt\") \"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2145-memo-set-membership-replay.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "\"$COMPACTC_0361\" --skip-zk tests/compact/NativeCollectionPages.compact \"$scratch/compact\"",
+    "mkdir -p \"$scratch/compact/node_modules/@midnight-ntwrk\"",
+    "ln -s \"$COMPACT_RUNTIME_0210\" \"$scratch/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
+    "NOCTIUM_COMPACT_RUNTIME_DIR=\"$COMPACT_RUNTIME_0210\" node tests/compact/record-set-snapshot-membership.mjs \"$scratch/compact\" > \"$scratch/compact.json\"",
+    "printf '%s  %s\\n' \"$(jq -er .selectedOracleSha256 \"$receipt\")\" \"$scratch/compact.json\" | shasum -a 256 -c",
+    "jq -e --slurpfile expected \"$receipt\" '.runtime == $expected[0].toolchain.compactRuntime and .keys == $expected[0].observations.keys and .empty == $expected[0].observations.empty and .populated == $expected[0].observations.populated and .removed == $expected[0].observations.removed and .invalidAmountRejected == true' \"$scratch/compact.json\" >/dev/null",
+    "cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test memo_set_snapshot_membership_abi -- --exact memo_membership_distinguishes_removed_record_and_retained_fields",
+    "python3 -B scripts/check-compact-capability-register.py"
+  ]
+}

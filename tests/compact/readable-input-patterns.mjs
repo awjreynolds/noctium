@@ -35,20 +35,29 @@ try {
   const contract = new Contract({});
   const wallet = '00'.repeat(32);
   const { currentContractState } = await contract.initialState(createConstructorContext(null, wallet));
-  const { result } = await contract.circuits.summarize(createCircuitContext({
+  const modulus = 52435875175126190479447740508185965837690552500527637822603658699938581184513n;
+  const packet = (discarded, omitted) => ({
+    reading: { count: 17n, active: true },
+    measures: [9n, discarded],
+    omitted,
+  });
+  const summarize = (value) => contract.circuits.summarize(createCircuitContext({
     circuitId: 'summarize',
     contractAddress: dummyContractAddress(),
     coinPublicKeyOrZswapState: wallet,
     contractState: currentContractState.data,
     privateState: null,
-  }), {
-    reading: { count: 17n, active: true },
-    measures: [9n, false],
-    omitted: 5n,
-  });
+  }), value);
 
-  assert.deepEqual(result, [26n, true]);
-  console.log(JSON.stringify({ result: [result[0].toString(), result[1]] }));
+  for (const accepted of [packet(false, 0n), packet(true, modulus - 1n)]) {
+    const { result } = await summarize(accepted);
+    assert.deepEqual(result, [26n, true]);
+  }
+  for (const malformed of [packet(2, 0n), packet(false, modulus)]) {
+    await assert.rejects(summarize(malformed),
+      /type error: summarize argument 1 .*expected value of type struct Packet</);
+  }
+  console.log(JSON.stringify({ accepted: 2, rejected: 2, result: ['26', true] }));
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

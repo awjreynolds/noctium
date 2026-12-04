@@ -2,11 +2,13 @@
 
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom};
 use noctium_runtime::{
-    Db, Plan, Value, check, create_state, field_decimal, field_value, merkle::merkle_tree_at,
-    prepare, zkir::IrSource,
+    canonical_field, check, create_state, field_decimal, field_value, merkle::merkle_tree_at,
+    prepare, zkir::IrSource, Db, Plan, Value, MODULUS,
 };
+use num_bigint::BigUint;
 use onchain_runtime::state::{ChargedState, StateValue};
-use serde_json::{Value as Json, json};
+use serde_json::{json, Value as Json};
+use serialize::Serializable;
 use std::{
     collections::BTreeMap,
     env,
@@ -263,16 +265,14 @@ fn native_map_default_inserts_replaces_and_initializes_typed_values() {
         &cleared.after.state,
     );
     assert_eq!(missing_parent_skipped.after.state, cleared.after.state);
-    assert!(
-        prepare(
-            &missing_parent,
-            &inputs(&missing_parent, 3, 0, true),
-            &cleared.after.state,
-            &ledger::structure::INITIAL_PARAMETERS,
-            coin_structure::contract::ContractAddress::default(),
-        )
-        .is_err()
-    );
+    assert!(prepare(
+        &missing_parent,
+        &inputs(&missing_parent, 3, 0, true),
+        &cleared.after.state,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )
+    .is_err());
 
     let inactive = run(
         &defaults,
@@ -401,4 +401,174 @@ fn native_map_default_inserts_replaces_and_initializes_typed_values() {
         ("0".into(), 0, BTreeMap::from([("0".into(), ())]))
     );
     assert_eq!(check_zero(&reset.after.state), true);
+}
+
+#[test]
+#[ignore = "requires fresh NativeMapDefault outputs and pinned Compact boundary JSON"]
+fn native_map_default_keeps_largest_field_key_distinct_from_zero() -> anyhow::Result<()> {
+    let directory = artifacts();
+    let oracle: Json = serde_json::from_reader(std::fs::File::open(std::env::var(
+        "NOCTIUM_NATIVE_MAP_DEFAULT_COMPACT",
+    )?)?)?;
+    let modulus = MODULUS.parse::<BigUint>()?;
+    let largest = (&modulus - 1u8).to_string();
+    assert_eq!(oracle["modulus"], MODULUS);
+    assert_eq!(oracle["largest"], largest);
+    assert_eq!(
+        oracle["prior"],
+        json!({"size":"2","zero":"29","largest":"19"})
+    );
+    assert_eq!(
+        oracle["default"],
+        json!({
+            "result":["true","2","0"], "size":"2", "zero":"29", "largest":"0"
+        })
+    );
+    assert!(oracle["rejected"]["modulusDiagnostic"]
+        .as_str()
+        .unwrap()
+        .contains("insertDefault argument 1"));
+    assert_eq!(oracle["rejected"]["originalStatePreserved"], true);
+    assert!(canonical_field(MODULUS).is_err());
+    let largest_field = canonical_field(&largest)?;
+    assert_eq!(field_decimal(largest_field), largest);
+    assert_ne!(largest_field, Fr::from(0u64));
+
+    let relation_count = std::fs::read_dir(&directory)?
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "zkir"))
+        .count();
+    assert_eq!(relation_count, 9);
+    let (seed, seed_circuit) = fixture(&directory, "seed");
+    let (default, default_circuit) = fixture(&directory, "defaultValue");
+    let state_bytes = |state: &ChargedState<Db>| -> anyhow::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        state.get_ref().serialize(&mut bytes)?;
+        Ok(bytes)
+    };
+    let input = |plan: &Plan, key: &str, amount: &str| {
+        let mut values = inputs(plan, 0, 0, true);
+        values.insert("key".into(), json!(key));
+        values.insert("amount".into(), json!(amount));
+        values
+    };
+    let execute = |plan: &Plan,
+                   circuit: &IrSource,
+                   key: &str,
+                   amount: &str,
+                   state: &ChargedState<Db>|
+     -> anyhow::Result<noctium_runtime::Execution> {
+        let execution = prepare(
+            plan,
+            &input(plan, key, amount),
+            state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )?;
+        check(&execution, circuit)?;
+        Ok(execution)
+    };
+    let raw_value = |state: &ChargedState<Db>, plan: &Plan, key: Fr| -> Fr {
+        let StateValue::Map(values) = state_slot(state, plan, "values") else {
+            panic!("expected scalar Map")
+        };
+        assert_eq!(values.size(), 2);
+        let stored = values
+            .get(&field_value(key))
+            .expect("exact raw Field key exists");
+        let StateValue::Cell(cell) = &*stored else {
+            panic!("expected scalar Map cell")
+        };
+        field(cell)
+    };
+
+    let initial = empty_state(&seed);
+    let zero_seed = execute(&seed, &seed_circuit, "0", "29", &initial)?;
+    assert_eq!(
+        zero_seed.returns_json(),
+        BTreeMap::from([
+            ("hasEntry".into(), json!(true)),
+            ("entries".into(), json!("1")),
+            ("stored".into(), json!("29")),
+        ])
+    );
+    let largest_seed = execute(&seed, &seed_circuit, &largest, "19", &zero_seed.after.state)?;
+    assert_eq!(
+        largest_seed.returns_json(),
+        BTreeMap::from([
+            ("hasEntry".into(), json!(true)),
+            ("entries".into(), json!("2")),
+            ("stored".into(), json!("19")),
+        ])
+    );
+    let prior_bytes = state_bytes(&largest_seed.after.state)?;
+    assert_eq!(
+        raw_value(&largest_seed.after.state, &seed, Fr::from(0u64)),
+        Fr::from(29u64)
+    );
+    assert_eq!(
+        raw_value(&largest_seed.after.state, &seed, largest_field),
+        Fr::from(19u64)
+    );
+
+    let mut defaulted = execute(
+        &default,
+        &default_circuit,
+        &largest,
+        "0",
+        &largest_seed.after.state,
+    )?;
+    assert_eq!(
+        defaulted.returns_json(),
+        BTreeMap::from([
+            ("hasEntry".into(), json!(true)),
+            ("entries".into(), json!("2")),
+            ("stored".into(), json!("0")),
+        ])
+    );
+    assert_eq!(
+        raw_value(&defaulted.after.state, &default, Fr::from(0u64)),
+        Fr::from(29u64)
+    );
+    assert_eq!(
+        raw_value(&defaulted.after.state, &default, largest_field),
+        Fr::from(0u64)
+    );
+    assert_eq!(
+        raw_value(&largest_seed.after.state, &seed, largest_field),
+        Fr::from(19u64)
+    );
+    assert_eq!(state_bytes(&largest_seed.after.state)?, prior_bytes);
+
+    let rejected = prepare(
+        &default,
+        &input(&default, MODULUS, "0"),
+        &largest_seed.after.state,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    );
+    let rejection = rejected
+        .err()
+        .expect("noncanonical Field modulus must reject");
+    assert_eq!(format!("{rejection:#}"), "invalid input 'key': Native input out of range");
+    assert_eq!(state_bytes(&largest_seed.after.state)?, prior_bytes);
+    assert_eq!(
+        raw_value(&largest_seed.after.state, &seed, Fr::from(0u64)),
+        Fr::from(29u64)
+    );
+    assert_eq!(
+        raw_value(&largest_seed.after.state, &seed, largest_field),
+        Fr::from(19u64)
+    );
+
+    let key_index = defaulted
+        .preimage
+        .private_transcript
+        .iter()
+        .position(|value| *value == largest_field)
+        .expect("accepted private key witness");
+    defaulted.preimage.private_transcript[key_index] = Fr::from(0u64);
+    assert_eq!(defaulted.returns_json()["stored"], "0");
+    assert!(check(&defaulted, &default_circuit).is_err());
+    Ok(())
 }

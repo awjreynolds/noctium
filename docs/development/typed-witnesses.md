@@ -183,6 +183,22 @@ NOCTIUM_COMPOSITE_EITHER_INPUT_DIR="$scratch/native" \
   --no-default-features --features zkir-321 --test composite_either_input -- --ignored
 ```
 
+## Nested Either returns through C++
+
+`NestedEitherReturn.choose` returns either an optional UInt8 or Bytes4. A
+host-only typed control emitter keeps the return structure for the linked
+C++ control API. The focused C++ test begins a session, advances it, copies
+and frees the result token, and frees the session for each of three inputs.
+The full ABI v1 result matches the pinned Compact cases: left None carries
+`false` and `0` with four zero bytes, left Some carries `true` and `255`
+with four zero bytes, and the right arm carries bytes `[1,2,3,4]` with
+an inactive left None. A three-byte memo and UInt8 `256` each reject at
+`noctium_control_begin` with a zero session token.
+
+[Emitter](../../tests/NestedEitherCppControl.lean) ·
+[C++ test](../../runtime/tests/nested_either_control_cpp.cpp) ·
+[Pinned comparison and exact commands](nested-either-cpp-control-receipt.json)
+
 ## Nested Maybe returns
 
 The paired `Maybe<Maybe<UInt8>>` case uses `some` and `none` at both

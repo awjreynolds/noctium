@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "issue": 1986,
+  "baseRevision": "124c5f3a0cde7b78ccd00927985ba01124bb1b30",
+  "scope": "One host-only SelectedRecordAssertion witness plan through public WitnessSession on packaged macOS ARM64 Swift. No proof, funded run, device execution or transaction emission.",
+  "toolchains": {
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "swift": "6.4.2",
+    "xcode": "27.2 (27B52)",
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "target": "aarch64-apple-darwin",
+    "profile": "midnight-ledger-9-zkir-3.2.1"
+  },
+  "sha256": {
+    "leanSource": "988dba02a4cf2252fb8f7bdcbe2123d9753be44a68d65cc873daeb83cf0ff4b0",
+    "hostControl": "203939d3f4fc4a7397dd69449bf5f1aeaa75d5f4b2910d69debbd5cb0ff70380",
+    "compactSource": "7d244f05fac4cd57ec5dfa1ad11b9fbf6b27618543f70a421c252e5a53db5798",
+    "compactComparator": "266795ac7c5fbb6c1463fa8699b98cb0b2162b076aeee19a8d42d4ac46065057",
+    "swiftTest": "b8b0b71ec13bf7558ff279fdb346cb164030ea3a12c2efa0c7def414bf0dd478",
+    "packagedStaticLibrary": "5b8d1f98487651d9e9eccbf34308fe964dcf325d30c4d4d94c7df303d1aebbda",
+    "sourceObservation": "e4904e6c7f339d7eff9bfa2700e73f1cdb5e6d9262b16c7c73c7403ddf775922"
+  },
+  "emissionBoundary": "Emit authored diagnostics from source with the existing observations path. The test recipe passes those exact diagnostics and source program to Control.compileTypedWithLimits and checks its host plan against the packaged fixture. This emits no native artifacts and does not change compiler or source behavior.",
+  "cases": [
+    {
+      "inputs": {
+        "choice": true,
+        "firstAllowed": true,
+        "secondAllowed": false
+      },
+      "requests": [
+        "SelectedRecordAssertion.markLeft"
+      ],
+      "result": "7"
+    },
+    {
+      "inputs": {
+        "choice": false,
+        "firstAllowed": false,
+        "secondAllowed": true
+      },
+      "requests": [
+        "SelectedRecordAssertion.markRight"
+      ],
+      "result": "9"
+    },
+    {
+      "inputs": {
+        "choice": true,
+        "firstAllowed": false,
+        "secondAllowed": true
+      },
+      "status": "failed",
+      "message": "left record denied",
+      "requests": [],
+      "result": null
+    },
+    {
+      "inputs": {
+        "choice": false,
+        "firstAllowed": true,
+        "secondAllowed": false
+      },
+      "status": "failed",
+      "message": "right record denied",
+      "requests": [],
+      "result": null
+    }
+  ],
+  "commands": {
+    "run": "jq -r '.commands.replayBash[]' docs/development/swift-selected-record-assertion-receipt.json | bash",
+    "replayBash": [
+      "set -euo pipefail",
+      ": \"${COMPACTC_0361:?Set the absolute path to Compact 0.36.1}\"",
+      ": \"${COMPACT_RUNTIME_0210:?Set the absolute path to installed Compact Runtime 0.21.0}\"",
+      "\"$COMPACTC_0361\" --version | grep -F '0.36.1 (7fa3a117c '",
+      "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
+      "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
+      "swift --version",
+      "xcodebuild -version",
+      "mkdir -p build/experiments",
+      "scratch=$(mktemp -d \"$PWD/build/experiments/1986-selected-record-assertion.XXXXXX\")",
+      "trap 'rm -rf -- \"$scratch\"' EXIT",
+      "lake build Noctium.Frontend Noctium.Cli Noctium.Compiler",
+      "lake env lean --run NoctiumMain.lean compile tests/SelectedRecordAssertion.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit observations --output \"$scratch/observations\"",
+      "lake env lean -o \"$scratch/SelectedRecordAssertion.olean\" tests/SelectedRecordAssertion.lean",
+      "lake env lean tests/ReadableIteration.lean",
+      "cat > \"$scratch/HostPlan.lean\" <<'LEAN'",
+      "import SelectedRecordAssertion",
+      "",
+      "open Lean Noctium",
+      "",
+      "private def diagnostics (observation : Json) : Except String (List (SourceSpan \u00d7 String)) := do",
+      "  let rows \u2190 (\u2190 observation.getObjVal? \"assertionDiagnostics\").getArr?",
+      "  rows.toList.mapM fun row => do",
+      "    let span \u2190 row.getObjVal? \"span\"",
+      "    let file \u2190 span.getObjValAs? String \"file\"",
+      "    let line \u2190 span.getObjValAs? Nat \"line\"",
+      "    let column \u2190 span.getObjValAs? Nat \"column\"",
+      "    let message \u2190 row.getObjValAs? String \"message\"",
+      "    pure (({file, line, column} : SourceSpan), message)",
+      "",
+      "def main (args : List String) : IO Unit := do",
+      "  let [observationPath] := args | throw (IO.userError \"pass the emitted observation JSON\")",
+      "  let observation \u2190 IO.FS.readFile observationPath",
+      "  let diagnostics \u2190 IO.ofExcept (Json.parse observation >>= diagnostics)",
+      "  let program := SelectedRecordAssertion.compare.__program",
+      "  match Control.compileTypedWithLimits {} program",
+      "      \"noctium.witness-circuit.SelectedRecordAssertion.compare.v1\" 1048576 diagnostics with",
+      "  | .ok plan => IO.println plan.pretty",
+      "  | .error diagnostic => throw (IO.userError diagnostic.message)",
+      "LEAN",
+      "observation=\"$scratch/observations/SelectedRecordAssertion.compare.observations.json\"",
+      "lake env env LEAN_PATH=\"$scratch:$PWD/.lake/build/lib/lean\" lean --run \"$scratch/HostPlan.lean\" \"$observation\" > \"$scratch/compareHost.control.json\"",
+      "jq -e '.mode == \"host\" and .binding == null and ([.. | objects | select(.tag? == \"assert\") | .message] == [\"left record denied\", \"right record denied\"])' \"$scratch/compareHost.control.json\"",
+      "cmp \"$scratch/compareHost.control.json\" sdk/swift/Tests/NoctiumTests/Fixtures/SelectedRecordAssertion/compareHost.control.json",
+      "node tests/compact/selected-record-assertion.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
+      "export CLANG_MODULE_CACHE_PATH=\"$scratch/clang-cache\"",
+      "export SWIFTPM_MODULECACHE_OVERRIDE=\"$scratch/swift-cache\"",
+      "export XDG_CACHE_HOME=\"$scratch/cache\"",
+      "bash sdk/swift/package.sh \"$scratch/package\" aarch64-apple-darwin",
+      "swift test --disable-sandbox --package-path \"$scratch/package\" --filter SelectedRecordAssertionTests",
+      "shasum -a 256 tests/SelectedRecordAssertion.lean \"$observation\" \"$scratch/compareHost.control.json\" tests/compact/SelectedRecordAssertion.compact tests/compact/selected-record-assertion.mjs sdk/swift/Tests/NoctiumTests/SelectedRecordAssertionTests.swift",
+      "find \"$scratch/package\" -name libnoctium_runtime.a -exec shasum -a 256 {} \\;"
+    ]
+  },
+  "environment": {
+    "prerequisites": "Run from the checkout root with the listed pinned toolchains, installed Compact Runtime dependencies, Node and jq. Use absolute COMPACTC_0361 and COMPACT_RUNTIME_0210 paths. Existing Cargo and Lake cache settings remain in effect. Swift and Clang module caches are local to the fresh replay directory."
+  },
+  "results": {
+    "leanBuild": "52 jobs passed",
+    "leanSource": "passed",
+    "leanNeighbor": "passed",
+    "hostControl": "byte-identical host fixture with both exact authored diagnostics, null binding and no native emission",
+    "fixtureIdentity": "byte-identical",
+    "compact": "two selected callbacks and results matched, both selected assertions rejected before effects",
+    "package": "macOS ARM64 XCFramework built with Rust 1.100.0",
+    "swift": "one XCTest passed, zero failures"
+  }
+}

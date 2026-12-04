@@ -3,8 +3,8 @@
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Instruction, Plan, PreparationCursor, PreparationStep, check, create_state,
-    prepare_with_context, zkir::IrSource,
+    check, create_state, prepare_with_context, zkir::IrSource, Instruction, Plan,
+    PreparationCursor, PreparationStep,
 };
 use onchain_runtime::context::QueryContext;
 use serde_json::json;
@@ -124,5 +124,98 @@ fn standalone_mints_bind_uint64_amount_and_the_correct_namespace() -> anyhow::Re
     };
     assert!(check(&prepare(&wrong_namespace, 17, true, true)?, &circuit).is_err());
     assert!(prepare(&plan, u64::MAX, true, true).is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires fresh separated NativeStandaloneMints artifacts in NOCTIUM_STANDALONE_MINTS_DIR"]
+fn late_unshielded_mint_overflow_preserves_the_initial_context() -> anyhow::Result<()> {
+    let directory = PathBuf::from(
+        std::env::var_os("NOCTIUM_STANDALONE_MINTS_DIR").expect("NOCTIUM_STANDALONE_MINTS_DIR"),
+    );
+    let plan: Plan = serde_json::from_reader(fs::File::open(
+        directory.join("NativeStandaloneMints.recordSeparated.impact.json"),
+    )?)?;
+    let circuit = IrSource::load(fs::File::open(
+        directory.join("NativeStandaloneMints.recordSeparated.zkir"),
+    )?)?;
+    let state = create_state(&plan, &BTreeMap::new())?;
+    let params = &ledger::structure::INITIAL_PARAMETERS;
+    let domain = HashOutput(std::array::from_fn(|index| (index + 1) as u8));
+    let address = ContractAddress::default();
+    let initial_context = QueryContext::new(state.clone(), address);
+    let inputs = |shielded_amount: u64, unshielded_amount: u64, add_final_unshielded| {
+        BTreeMap::from([
+            ("domain".into(), json!({"kind":"bytes", "values":domain.0})),
+            ("shieldedAmount".into(), json!(shielded_amount.to_string())),
+            (
+                "unshieldedAmount".into(),
+                json!(unshielded_amount.to_string()),
+            ),
+            ("addFinalUnshielded".into(), json!(add_final_unshielded)),
+        ])
+    };
+    let prepare = |shielded_amount, unshielded_amount, add_final_unshielded| {
+        prepare_with_context(
+            &plan,
+            &inputs(shielded_amount, unshielded_amount, add_final_unshielded),
+            initial_context.clone(),
+            params,
+        )
+    };
+
+    for (
+        shielded_amount,
+        unshielded_amount,
+        add_final_unshielded,
+        expected_shielded,
+        expected_unshielded,
+    ) in [
+        (2, u64::MAX - 1, true, 2, u64::MAX),
+        (u64::MAX, 3, false, u64::MAX, 3),
+        (2, u64::MAX, false, 2, u64::MAX),
+    ] {
+        let execution = prepare(shielded_amount, unshielded_amount, add_final_unshielded)?;
+        assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
+        let effects = &execution.after.effects;
+        assert_eq!(
+            effects.shielded_mints.get(&domain).map(|value| *value),
+            Some(expected_shielded)
+        );
+        assert_eq!(
+            effects.unshielded_mints.get(&domain).map(|value| *value),
+            Some(expected_unshielded)
+        );
+        assert_eq!(effects.shielded_mints.size(), 1);
+        assert_eq!(effects.unshielded_mints.size(), 1);
+        assert_eq!(effects.unshielded_inputs.size(), 0);
+        assert_eq!(effects.unshielded_outputs.size(), 0);
+        assert_eq!(effects.claimed_unshielded_spends.size(), 0);
+    }
+
+    let overflow = prepare(2, u64::MAX, true)
+        .err()
+        .ok_or_else(|| anyhow::anyhow!("the final unshielded +1 did not overflow"))?
+        .to_string();
+    assert_eq!(
+        overflow,
+        "native state transcript rejected (spent nullifier or state mismatch)"
+    );
+    assert_eq!(initial_context.effects.shielded_mints.size(), 0);
+    assert_eq!(initial_context.effects.unshielded_mints.size(), 0);
+
+    let disabled = prepare(2, u64::MAX, false)?;
+    assert_eq!(check(&disabled, &circuit)?, disabled.activity_schedule);
+    let effects = &disabled.after.effects;
+    assert_eq!(
+        effects.shielded_mints.get(&domain).map(|value| *value),
+        Some(2)
+    );
+    assert_eq!(
+        effects.unshielded_mints.get(&domain).map(|value| *value),
+        Some(u64::MAX)
+    );
+    assert_eq!(initial_context.effects.shielded_mints.size(), 0);
+    assert_eq!(initial_context.effects.unshielded_mints.size(), 0);
     Ok(())
 }

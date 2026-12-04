@@ -85,7 +85,10 @@ fn two_receives_accumulate_by_color_and_bind_public_amounts() -> anyhow::Result<
     let second = plan_json["operations"].as_array().unwrap().last().unwrap();
     assert_eq!(second["op"], "guarded");
     assert_eq!(second["guard"]["name"], "secondEnabled");
-    assert_eq!(second["operation"]["amount"]["body"]["name"], "secondAmount");
+    assert_eq!(
+        second["operation"]["amount"]["body"]["name"],
+        "secondAmount"
+    );
     let plan: Plan = serde_json::from_value(plan_json)?;
     let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let params = &ledger::structure::INITIAL_PARAMETERS;
@@ -159,6 +162,120 @@ fn two_receives_accumulate_by_color_and_bind_public_amounts() -> anyhow::Result<
             );
         }
         Err(_) => {}
+    }
+
+    let wide_rows = oracle["wideRows"].as_array().unwrap();
+    assert_eq!(wide_rows.len(), 2);
+    let max = u128::MAX.to_string();
+    let color_one = "01".repeat(32);
+    let color_two = "02".repeat(32);
+    assert_eq!(wide_rows[0]["name"], "full width with second disabled");
+    assert_eq!(
+        wide_rows[1]["name"],
+        "full width with distinct second color"
+    );
+    for (index, row) in wide_rows.iter().enumerate() {
+        assert_eq!(row["firstColor"], color_one);
+        assert_eq!(row["firstAmount"], max);
+        assert_eq!(
+            row["secondColor"],
+            if index == 0 {
+                color_one.as_str()
+            } else {
+                color_two.as_str()
+            }
+        );
+        assert_eq!(row["secondAmount"], if index == 0 { "0" } else { "1" });
+        assert_eq!(row["secondEnabled"], index == 1);
+        let state = create_state(&plan, &BTreeMap::new())?;
+        let context = QueryContext::new(state, ContractAddress::default());
+        let execution = prepare_with_context(&plan, &inputs(row)?, context.clone(), params)?;
+        assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
+        let effects = context
+            .query(
+                &execution.program,
+                None,
+                &params.cost_model.runtime_cost_model,
+            )?
+            .context
+            .effects;
+        let expected = row["inputEffects"].as_array().unwrap();
+        assert_eq!(effects.unshielded_inputs.iter().count(), expected.len());
+        assert_eq!(effects.unshielded_outputs.iter().count(), 0);
+        assert_eq!(effects.claimed_unshielded_spends.iter().count(), 0);
+        for item in expected {
+            assert_eq!(item[0], "unshielded");
+            let token =
+                TokenType::Unshielded(UnshieldedTokenType(color(item[1].as_str().unwrap())?));
+            let amount: u128 = item[2].as_str().unwrap().parse()?;
+            assert_eq!(
+                effects.unshielded_inputs.get(&token).map(|value| *value),
+                Some(amount)
+            );
+        }
+    }
+
+    let rejected = &oracle["rejectedSameColorZero"];
+    assert_eq!(rejected["firstColor"], color_one);
+    assert_eq!(rejected["secondColor"], color_one);
+    assert_eq!(rejected["firstAmount"], max);
+    assert_eq!(rejected["secondAmount"], "0");
+    assert_eq!(rejected["secondEnabled"], true);
+    assert_eq!(
+        rejected["error"],
+        "failed to decode for built-in type u64 after successful typecheck"
+    );
+    assert_eq!(rejected["inputEffectsAfterRejection"], json!([]));
+    assert_eq!(
+        rejected["recoveredInputEffects"],
+        wide_rows[1]["inputEffects"]
+    );
+    let state = create_state(&plan, &BTreeMap::new())?;
+    let context = QueryContext::new(state, ContractAddress::default());
+    match prepare_with_context(&plan, &inputs(rejected)?, context.clone(), params) {
+        Ok(execution) => {
+            assert!(
+                context
+                    .query(
+                        &execution.program,
+                        None,
+                        &params.cost_model.runtime_cost_model
+                    )
+                    .is_err()
+            );
+        }
+        Err(_) => {}
+    }
+    assert_eq!(context.effects.unshielded_inputs.iter().count(), 0);
+    assert_eq!(context.effects.unshielded_outputs.iter().count(), 0);
+    assert_eq!(context.effects.claimed_unshielded_spends.iter().count(), 0);
+    let recovered = prepare_with_context(&plan, &inputs(&wide_rows[1])?, context.clone(), params)?;
+    assert_eq!(check(&recovered, &circuit)?, recovered.activity_schedule);
+    let recovered_effects = context
+        .query(
+            &recovered.program,
+            None,
+            &params.cost_model.runtime_cost_model,
+        )?
+        .context
+        .effects;
+    assert_eq!(recovered_effects.unshielded_inputs.iter().count(), 2);
+    assert_eq!(recovered_effects.unshielded_outputs.iter().count(), 0);
+    assert_eq!(
+        recovered_effects.claimed_unshielded_spends.iter().count(),
+        0
+    );
+    for item in rejected["recoveredInputEffects"].as_array().unwrap() {
+        assert_eq!(item[0], "unshielded");
+        let token = TokenType::Unshielded(UnshieldedTokenType(color(item[1].as_str().unwrap())?));
+        let amount: u128 = item[2].as_str().unwrap().parse()?;
+        assert_eq!(
+            recovered_effects
+                .unshielded_inputs
+                .get(&token)
+                .map(|value| *value),
+            Some(amount)
+        );
     }
     Ok(())
 }

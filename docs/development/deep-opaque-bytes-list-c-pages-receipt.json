@@ -1,0 +1,80 @@
+{
+  "issue": 1988,
+  "scope": "Portable C snapshot page replay for a source-emitted Bytes32 to Bytes32 to List OpaqueBytes",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "ledger": "9.1.0.1",
+  "lean": "4.35.0",
+  "rust": "1.100.0",
+  "compact": {
+    "compiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compilerSha256": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "runtime": "0.21.0",
+    "runtimePackageSha256": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+    "source": "tests/compact/DeepOpaqueBytesList.compact",
+    "sourceSha256": "4b668a51ae0ae4d5179d5fc651ba25457fa3f6c9b76fcffe219663b66e5d63c3",
+    "oracleRunner": "tests/compact/deep-opaque-bytes-list.mjs",
+    "oracleRunnerSha256": "8b85f975fbc6d264e841ae8195fc84c253459b6a7606c6575d84d6a9f496ffc7",
+    "oracleOutputSha256": "1e20493e540aa2c867baa01c5ca333b99cf62657fea5ad9e8fa7de8683e67261"
+  },
+  "noctium": {
+    "baseRevision": "124c5f3a0cde7b78ccd00927985ba01124bb1b30",
+    "source": "tests/DeepOpaqueBytesList.lean",
+    "sourceSha256": "31c87bcecde7487d47dbfbdc1f6b2551c73706d3aac0b7b356767b0bb5a12a9b",
+    "pagePlan": "DeepOpaqueBytesList.inspect.impact.json",
+    "pagePlanSha256": "b68c8e063aaea4689981242400e2227617fda916f2c8df94f15e6c68cf4a3539",
+    "test": "runtime/tests/deep_opaque_bytes_list.rs",
+    "testSha256": "7f63a8fc2a3e2928d497f81635fc685791045d87abd4b08a03ca653cde323a6d"
+  },
+  "pageRequest": {
+    "abiVersion": 1,
+    "name": "payloads",
+    "keys": [
+      "Bytes<32> owner filled with 0x61",
+      "Bytes<32> group filled with 0x62 or 0x63"
+    ],
+    "limit": 1,
+    "planAndTaggedStateSha256": "computed from exact page plan and tagged snapshot bytes for each stage"
+  },
+  "selectedPages": {
+    "afterClear": [{"offset": 0, "entries": [], "nextOffset": null}],
+    "afterEmptyPush": [
+      {"offset": 0, "entries": [{"kind": "opaqueBytes", "values": []}], "nextOffset": null},
+      {"offset": 1, "entries": [], "nextOffset": null}
+    ],
+    "afterBinaryPush": [
+      {"offset": 0, "entries": [{"kind": "opaqueBytes", "values": [0, 255]}], "nextOffset": 1},
+      {"offset": 1, "entries": [{"kind": "opaqueBytes", "values": []}], "nextOffset": null},
+      {"offset": 2, "entries": [], "nextOffset": null}
+    ],
+    "afterFirstPop": [
+      {"offset": 0, "entries": [{"kind": "opaqueBytes", "values": []}], "nextOffset": null},
+      {"offset": 1, "entries": [], "nextOffset": null}
+    ],
+    "afterFinalPop": [{"offset": 0, "entries": [], "nextOffset": null}]
+  },
+  "siblingPagesAtEveryStage": [
+    {"offset": 0, "entries": [{"kind": "opaqueBytes", "values": [128, 0, 254]}], "nextOffset": null},
+    {"offset": 1, "entries": [], "nextOffset": null}
+  ],
+  "rejections": {
+    "missingOwner": "INVALID_ARGUMENT (1), token 0",
+    "missingGroup": "INVALID_ARGUMENT (1), token 0",
+    "groupWith31Bytes": "INVALID_ARGUMENT (1), token 0"
+  },
+  "successResultToken": "nonzero, length/copy/free return OK (0)",
+  "snapshotBytesUnchangedAfterPages": true,
+  "replayCommands": [
+    "mkdir -p build/experiments/1988-deep-opaque-list/native",
+    "node tests/compact/deep-opaque-bytes-list.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > build/experiments/1988-deep-opaque-list/compact.json",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Backend.Impact Noctium.Backend.Zkir",
+    "lake env lean tests/DeepOpaqueBytesList.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/DeepOpaqueBytesList.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1988-deep-opaque-list/native",
+    "NOCTIUM_DEEP_OPAQUE_BYTES_LIST_DIR=\"$PWD/build/experiments/1988-deep-opaque-list/native\" NOCTIUM_DEEP_OPAQUE_BYTES_LIST_COMPACT=\"$PWD/build/experiments/1988-deep-opaque-list/compact.json\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test deep_opaque_bytes_list -- --ignored"
+  ],
+  "checks": {
+    "leanFixture": "pass",
+    "sourceEmission": "4 native entrypoint relations",
+    "compactOracle": "pass",
+    "focusedRustTest": "1 passed, 0 failed"
+  }
+}

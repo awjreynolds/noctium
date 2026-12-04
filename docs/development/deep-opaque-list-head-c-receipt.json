@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "issue": 2051,
+  "baseRevision": "69b90276348fd0c4f22ab0eddf3e4b89c55a44af",
+  "scope": "Two-parent OpaqueString List heads through the authenticated C snapshot ABI",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "toolchains": {
+    "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
+    "compactRuntime": "0.21.0",
+    "lean": "4.35.0",
+    "rust": "1.100.0",
+    "ledger": "9.1.0.1",
+    "zkir": "3.2.1"
+  },
+  "sha256": {
+    "leanSource": "65b918c7b8ed75f5b2d36e1d58f7e5bf95dd4a4d2eace3a7dd3b8e9612a3368e",
+    "compactSource": "2fdc01980613a365d3788fc7e5b5f116750733c18cf00294f1c02a4ad87cde9c",
+    "compactRunner": "4b273eac00c40e50fa88c1514cece7c76d49a555cb603e20d96f3f66611b114a",
+    "nativeTest": "73b5948630cefa50353a90e0490cb662870ed32d7d897cbc173c271181d798d7",
+    "compactOutput": "56ada720b2238af2217ff1fdaeb6adfe80f89da352190ab5a4f90051e92ada37",
+    "clearDeepPlan": "3da53f317017f61a40c0a4edde221c722ad4dbab5e3a164ef385e9d8ca46952d",
+    "clearDeepZkir": "e6b8c3d5f0d4f688590d1e7777f3239a97a29cc03d0d39f47350e4611c85edfa",
+    "pushDeepPlan": "db7180f1283e8e4c5fff9096869b74359b5ee686deb9935a596eb89f3e0dd8d1",
+    "pushDeepZkir": "d398c023557a1605f5703cc07f9f87a46887d7ba09ed6236a613fd6cd52db961",
+    "inspectDeepPlan": "66029353d07117fba343d2f845e3e03b6937d2bda2bd65fc3e2733ee257cb76d",
+    "inspectDeepZkir": "879cc672f57e4955bace9522fb202d8b81b261bd079b42119ee06ff39c56dca6",
+    "popDeepPlan": "b7f3a2a30270a105dd74e07b3afeef35e64a1546eef61e54e9c5a59ea19fa8e5",
+    "popDeepZkir": "f3034d912fe529186b79f21202c8757b62e6dbef7d531adfb2e461671e4789d9"
+  },
+  "observed": {
+    "owner": "0x51 repeated 32 bytes",
+    "groupA": "0x52 repeated 32 bytes",
+    "groupB": "0x53 repeated 32 bytes",
+    "afterClear": {
+      "groupA": null,
+      "groupB": null
+    },
+    "afterPush": {
+      "groupA": "deep-second",
+      "groupB": "group-b"
+    },
+    "afterPop": {
+      "groupA": "A\u0000夜\u0000B",
+      "groupB": "group-b"
+    },
+    "afterFinalPop": {
+      "groupA": null,
+      "groupB": "group-b"
+    },
+    "rejections": "missing owner 0x54, missing group 0x55, and 31-byte owner key return INVALID_ARGUMENT with zero result token; tagged snapshot bytes unchanged"
+  },
+  "checks": {
+    "selectedEmission": "8 native entrypoint relations",
+    "compactComparator": "passed, exact pinned oracle digest",
+    "focusedRust": "1 passed, 0 failed"
+  },
+  "replayRun": "bash -o pipefail -c 'jq -ers \"$1\" \"$2\" | bash' bash 'if length == 1 and (.[0] | type == \"object\") and (.[0].replay | type == \"array\" and length > 0 and all(.[]; type == \"string\" and length > 0)) then .[0].replay[] else error(\"expected one receipt with a nonempty replay string array\") end' docs/development/deep-opaque-list-head-c-receipt.json",
+  "replay": [
+    "set -euo pipefail",
+    ": \"${COMPACTC_0361:?set absolute pinned Compact compiler path}\"",
+    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
+    ": \"${CARGO_TARGET_DIR:?set shared Cargo target directory}\"",
+    "[[ \"$COMPACTC_0361\" == /* && \"$COMPACT_RUNTIME_0210\" == /* ]]",
+    "receipt=docs/development/deep-opaque-list-head-c-receipt.json",
+    "check_pin() { local digest; digest=$(jq -er --arg key \"$1\" '.sha256[$key] | select(type == \"string\" and length == 64 and test(\"^[0-9a-f]{64}$\"))' \"$receipt\"); printf \"%s  %s\\n\" \"$digest\" \"$2\" | shasum -a 256 -c; }",
+    "check_pin leanSource tests/NestedOpaqueLists.lean",
+    "check_pin compactSource tests/compact/NestedOpaqueLists.compact",
+    "check_pin compactRunner tests/compact/nested-opaque-lists.mjs",
+    "check_pin nativeTest runtime/tests/nested_opaque_lists.rs",
+    "\"$COMPACTC_0361\" --version | grep -Fx \"$(jq -er .toolchains.compactCompiler \"$receipt\")\"",
+    "jq -e '.name == \"@midnight-ntwrk/compact-runtime\" and .version == \"0.21.0\"' \"$COMPACT_RUNTIME_0210/package.json\" > /dev/null",
+    "lake env lean --version | grep -F \"4.35.0\"",
+    "rustc +1.100.0 --version | grep -F \"rustc 1.100.0 \"",
+    "mkdir -p build/experiments",
+    "scratch=$(mktemp -d \"$PWD/build/experiments/2051-deep-opaque-list-head.XXXXXX\")",
+    "trap 'rm -rf -- \"$scratch\"' EXIT",
+    "node tests/compact/nested-opaque-lists.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
+    "check_pin compactOutput \"$scratch/compact.json\"",
+    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
+    "lake env lean tests/NestedOpaqueLists.lean",
+    "lake env lean --run NoctiumMain.lean compile tests/NestedOpaqueLists.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
+    "[[ $(find \"$scratch/native\" -type f -name \"*.zkir\" | wc -l | tr -d \" \") == 8 ]]",
+    "check_pin clearDeepPlan \"$scratch/native/NestedOpaqueLists.clearDeep.impact.json\"",
+    "check_pin clearDeepZkir \"$scratch/native/NestedOpaqueLists.clearDeep.zkir\"",
+    "check_pin pushDeepPlan \"$scratch/native/NestedOpaqueLists.pushDeep.impact.json\"",
+    "check_pin pushDeepZkir \"$scratch/native/NestedOpaqueLists.pushDeep.zkir\"",
+    "check_pin inspectDeepPlan \"$scratch/native/NestedOpaqueLists.inspectDeep.impact.json\"",
+    "check_pin inspectDeepZkir \"$scratch/native/NestedOpaqueLists.inspectDeep.zkir\"",
+    "check_pin popDeepPlan \"$scratch/native/NestedOpaqueLists.popDeep.impact.json\"",
+    "check_pin popDeepZkir \"$scratch/native/NestedOpaqueLists.popDeep.zkir\"",
+    "NOCTIUM_NESTED_OPAQUE_LISTS_DIR=\"$scratch/native\" NOCTIUM_NESTED_OPAQUE_LISTS_COMPACT=\"$scratch/compact.json\" cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test nested_opaque_lists nested_opaque_string_lists_match_compact_and_preserve_map_siblings -- --ignored --exact",
+    "python3 -B scripts/check-compact-capability-register.py",
+    "python3 -B tests/test_compact_capability_register.py"
+  ]
+}
