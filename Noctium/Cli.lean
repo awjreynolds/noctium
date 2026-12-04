@@ -18,6 +18,22 @@ Ordinary builds with the pinned ZKIR 3.2.1 profile deduplicate range checks and 
 Use --dedup-range-checks to also reuse identical comparisons.\n\
 The selectable ZKIR 3.2.1 profile qualifies a selected native subset only."
 
+def checkUsage : String := "Usage: noctium check <file> [--target <manifest>]\n\
+Options:\n\
+  --target <manifest>  Target profile (default: profiles/midnight-ledger-9.json)\n\
+  -h, --help           Show check help"
+
+def compileUsage : String := "Usage: noctium compile <file> [--target <manifest>] [--emit <role>]... [--bindings rust]\n\
+                       [--dedup-range-checks | --ledger-read-bound <Contract.entrypoint>] [--output <new-or-empty-directory>]\n\
+Options:\n\
+  --target <manifest>             Target profile (default: profiles/midnight-ledger-9.json)\n\
+  --emit <role>                   Emit ledger, standalone, witness, control, specialization, or observations\n\
+  --bindings rust                 Generate Rust bindings\n\
+  --dedup-range-checks            Reuse identical comparisons\n\
+  --ledger-read-bound <entrypoint> Select one Contract.entrypoint ledger read bound\n\
+  --output <directory>            New or empty output directory (default: build/noctium)\n\
+  -h, --help                      Show compile help"
+
 structure Options where
   input : String
   target : String := "profiles/midnight-ledger-9.json"
@@ -151,6 +167,18 @@ def run (args : List String) : IO UInt32 := do
   | ["profiles"] =>
     IO.println "midnight-ledger-9 profiles/midnight-ledger-9.json source-baseline-unqualified"
     IO.println "midnight-ledger-9-zkir-3.2.1 profiles/midnight-ledger-9-zkir-3.2.1-target.json selected-native-subset-qualified"
+    return 0
+  | ["check", "-h"] =>
+    IO.println checkUsage
+    return 0
+  | ["check", "--help"] =>
+    IO.println checkUsage
+    return 0
+  | ["compile", "-h"] =>
+    IO.println compileUsage
+    return 0
+  | ["compile", "--help"] =>
+    IO.println compileUsage
     return 0
   | command :: input :: rest =>
     if command != "check" && command != "compile" then
