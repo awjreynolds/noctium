@@ -23,7 +23,20 @@ if [[ -z "$runtime" ]]; then
 fi
 
 rust_bin=$(printenv RUST_TOOLCHAIN_BIN || true)
-if [[ -z "$rust_bin" ]]; then
+rustc_cmd=
+cargo_cmd=$(printenv CARGO || true)
+if [[ -n "$rust_bin" ]]; then
+  rustc_cmd="$rust_bin/rustc"
+  if [[ -z "$cargo_cmd" ]]; then
+    cargo_cmd="$rust_bin/cargo"
+  fi
+else
+  rustc_cmd=$(command -v rustc || true)
+  if [[ -z "$cargo_cmd" ]]; then
+    cargo_cmd=$(command -v cargo || true)
+  fi
+fi
+if [[ -z "$rustc_cmd" || -z "$cargo_cmd" ]]; then
   toolchains="$main_checkout/build/toolchains/rustup/toolchains"
   rust_toolchain=
   if [[ -d "$toolchains" ]]; then
@@ -32,19 +45,21 @@ if [[ -z "$rust_bin" ]]; then
   fi
   if [[ -n "$rust_toolchain" ]]; then
     rust_bin="$rust_toolchain/bin"
+    rustc_cmd="$rust_bin/rustc"
+    if [[ -z "$cargo_cmd" ]]; then
+      cargo_cmd="$rust_bin/cargo"
+    fi
   fi
 fi
-cargo_cmd=$(printenv CARGO || true)
-if [[ -z "$cargo_cmd" ]]; then
-  cargo_cmd="$rust_bin/cargo"
-fi
-if [[ -z "$rust_bin" || ! -x "$cargo_cmd" || ! -x "$rust_bin/rustc" ]]; then
+if [[ -z "$rustc_cmd" || -z "$cargo_cmd" || ! -x "$cargo_cmd" || ! -x "$rustc_cmd" ]]; then
   printf '%s\n' 'Pinned Rust 1.100.0 Cargo and rustc are required.' >&2
   exit 1
 fi
 
-export PATH="$rust_bin:$PATH"
-export RUSTC="$rust_bin/rustc"
+if [[ -n "$rust_bin" ]]; then
+  export PATH="$rust_bin:$PATH"
+fi
+export RUSTC="$rustc_cmd"
 CARGO_HOME=$(printenv CARGO_HOME || true)
 if [[ -z "$CARGO_HOME" ]]; then
   CARGO_HOME="$main_checkout/build/toolchains/cargo"
@@ -80,8 +95,10 @@ case "$lean_version" in
     exit 1
     ;;
 esac
-if ! "$cargo_cmd" --version | grep -Fq 'cargo 1.100.0' ||
-  ! "$RUSTC" --version | grep -Fq 'rustc 1.100.0'; then
+if ! cargo_version=$("$cargo_cmd" --version) ||
+  [[ ! "$cargo_version" =~ ^cargo[[:blank:]]+1\.100\.0([[:blank:]]|$) ]] ||
+  ! rustc_version=$("$RUSTC" --version) ||
+  [[ ! "$rustc_version" =~ ^rustc[[:blank:]]+1\.100\.0([[:blank:]]|$) ]]; then
   printf '%s\n' 'The selected Rust toolchain is not 1.100.0.' >&2
   exit 1
 fi
