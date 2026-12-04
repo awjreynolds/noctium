@@ -5094,6 +5094,7 @@
         "tests/NestedOpaqueLists.lean",
         "tests/compact/nested-opaque-lists.mjs",
         "runtime/tests/nested_opaque_lists.rs",
+        "docs/development/deep-opaque-list-head-c-receipt.json",
         "tests/JubjubListMaybe.lean",
         "runtime/tests/jubjub_list_maybe.rs",
         "tests/FixedByteListMaybe.lean",
@@ -5226,6 +5227,22 @@
               "tests/ForeignScalarListMaybe.lean",
               "runtime/tests/foreign_scalar_list_maybe.rs"
             ]
+          }
+        },
+        {
+          "id": "LIST-HEAD-TWO-PARENT-OPAQUE-STRING-C-SNAPSHOT",
+          "context": "c-snapshot-head",
+          "input": "Read deepTexts List<OpaqueString> heads beneath owner 0x51 and groups 0x52 and 0x53 after clear, pushes and pops. Probe absent owner 0x54, absent group 0x55 and a 31-byte parent key.",
+          "expected": "C listHead returns null for both cleared groups, deep-second for group 0x52 after pushes, A with embedded NULs and 夜 after one pop and null after final pop. Group 0x53 retains group-b. Invalid paths return INVALID_ARGUMENT with zero token.",
+          "result": "Pinned Compact 0.36.1 and Runtime 0.21.0 match fresh selected-profile Ledger 9.1.0.1/ZKIR 3.2.1 native relations. The C getter returns exact typed OpaqueString heads from authenticated tagged snapshots, leaves those snapshots unchanged, and rejects all three invalid paths.",
+          "status": "executed-pinned-compact-and-noctium",
+          "scope": "Two-parent Bytes32 Map of OpaqueString Lists through the C snapshot ABI.",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK", "LEDGER"],
+          "evidenceByKind": {
+            "SEM": ["tests/compact/NestedOpaqueLists.compact", "tests/compact/nested-opaque-lists.mjs"],
+            "ZK": ["tests/NestedOpaqueLists.lean", "runtime/tests/nested_opaque_lists.rs"],
+            "LEDGER": ["runtime/tests/nested_opaque_lists.rs", "docs/development/deep-opaque-list-head-c-receipt.json"]
           }
         },
         {
