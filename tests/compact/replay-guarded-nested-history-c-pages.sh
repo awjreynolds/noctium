@@ -18,7 +18,6 @@ cd "$repo_root"
 [[ $compactc == /* && $runtime == /* ]]
 [[ $("$compactc" --version) == '0.36.1 (7fa3a117c 2026-11-11)' ]]
 [[ $(node -p "require(process.argv[1]).version" "$runtime/package.json") == 0.21.0 ]]
-[[ $(lake env lean --version) == 'Lean (version 4.35.0,'* ]]
 [[ $(cargo +1.100.0 --version) == 'cargo 1.100.0'* ]]
 
 verify_pins() {
@@ -75,6 +74,7 @@ for pass in first second; do
   printf 'Replay pass: %s\n' "$pass"
   verify_pins "$receipt" "$source" -
   cd "$source"
+  [[ $(lake env lean --version) == 'Lean (version 4.35.0,'* ]]
   lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
   lake env lean tests/GuardedNestedHistory.lean
   node tests/compact/guarded-nested-history.mjs "$compactc" "$runtime" > "$fresh/compact.json"
