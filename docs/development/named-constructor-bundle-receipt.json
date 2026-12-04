@@ -49,12 +49,23 @@
     "changedProjection": "index 3 changed to 4; assembly rejects plan_mismatch before state evaluation",
     "changedPackagedPlan": "verification rejects digest_mismatch against trusted manifest"
   },
+  "replayEnvironment": {
+    "COMPACTC_0361": "Optional absolute path to the pinned Compact 0.36.1 compiler",
+    "COMPACT_RUNTIME_0210": "Optional absolute path to the pinned Compact Runtime 0.21.0 package",
+    "PATH": "The replay uses the shared checkout's pinned Rust 1.100.0 and caches unless the caller supplies tool and cache paths. Run the script from this checkout."
+  },
   "checks": [
-    "lake env lean tests/NamedCompositeConstructor.lean",
-    "node tests/compact/named-composite-constructor.mjs $COMPACTC_0361 $COMPACT_RUNTIME_0210 | diff -u tests/fixtures/named-composite-constructor-bundle-reference.json -",
-    "lake env lean --run NoctiumMain.lean compile tests/NamedCompositeConstructor.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1834-named-constructor-bundle/native",
-    "NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR=$PWD/build/experiments/1834-named-constructor-bundle/native cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test named_composite_constructor -- --ignored",
-    "NOCTIUM_NAMED_COMPOSITE_CONSTRUCTOR_DIR=$PWD/build/experiments/1834-named-constructor-bundle cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test artifacts named_constructor_projections_bind_inspect_bundle -- --ignored --exact",
-    "python3 scripts/check-compact-capability-register.py"
-  ]
+    "bash tests/compact/replay-named-constructor-bundle.sh"
+  ],
+  "replayVerification": {
+    "compilerBaseRevision": "da8ca5606fed6fe63d6ed7efd8dfe7309e680566",
+    "passes": 2,
+    "sourcePinsMatchedPerPass": 5,
+    "compactOracleMatchedPerPass": true,
+    "compactGeneratedPinsMatchedPerPass": 2,
+    "artifactPinsMatchedPerPass": 3,
+    "tamperControl": "An all-zero inspect relation digest failed by naming NamedCompositeConstructor.inspect.zkir before either native test in both passes.",
+    "nativeControls": "named_composite_constructor_preserves_one_checked_argument and named_constructor_projections_bind_inspect_bundle each passed 1/1 in both passes, preserving the manifest, seven Compact rejections and mutation checks.",
+    "observedDifference": "None. Fresh Compact output and native artifact digests matched the retained oracle and pins."
+  }
 }
