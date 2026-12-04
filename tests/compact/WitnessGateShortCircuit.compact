@@ -1,0 +1,9 @@
+pragma language_version >= 0.28;
+import CompactStandardLibrary;
+
+witness chooseGate(seed: Uint<8>): Boolean;
+witness readGate(seed: Uint<8>): Boolean;
+
+export circuit evaluate(seed: Uint<8>): Boolean {
+  return disclose(chooseGate(seed)) && disclose(readGate(seed));
+}
