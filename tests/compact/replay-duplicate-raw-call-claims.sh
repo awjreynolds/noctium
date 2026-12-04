@@ -21,14 +21,14 @@ cd "$repo_root"
 [[ $(cargo +1.100.0 --version) == 'cargo 1.100.0'* ]]
 
 verify_evidence() {
-  python3 - "$1" "$repo_root" "$2" "$3" <<'PY'
+  python3 - "$1" "$repo_root" "$2" <<'PY'
 import hashlib
 import json
 from pathlib import Path
 import sys
 
 receipt = json.loads(Path(sys.argv[1]).read_text())
-root, compact_output, native = map(Path, sys.argv[2:])
+root, native = map(Path, sys.argv[2:])
 inputs = {
     'leanSource': 'tests/NativeCallClaims.lean',
     'compactSource': 'tests/compact/DuplicateRawCallClaims.compact',
@@ -53,20 +53,13 @@ def check(path, expected):
 
 for name, relative in inputs.items():
     check(root / relative, receipt['sha256'][name])
-if compact_output != Path('-'):
-    try:
-        observed = json.loads(compact_output.read_text())
-    except (OSError, ValueError) as error:
-        raise SystemExit(f'Compact oracle unreadable: {error}') from error
-    if observed != receipt['oracle']:
-        raise SystemExit('Compact oracle mismatch: full JSON differs from receipt /oracle')
 if native != Path('-'):
     for name, relative in outputs.items():
         check(native / relative, receipt['sha256'][name])
 PY
 }
 
-verify_evidence "$receipt" - -
+verify_evidence "$receipt" -
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
 mkdir -p build/experiments
 scratch=$(mktemp -d "$repo_root/build/experiments/2209-duplicate-raw-claims.XXXXXXXX")
@@ -77,12 +70,17 @@ for pass in first second; do
   native="$fresh/native"
   mkdir "$fresh"
   printf 'Replay pass: %s\n' "$pass"
-  lake env lean tests/NativeCallClaims.lean
   node tests/compact/duplicate-raw-call-claims.mjs "$compactc" "$runtime" > "$fresh/oracle.json"
+  if ! jq -es --slurpfile expected "$receipt" \
+    'length == 1 and .[0] == $expected[0].oracle' "$fresh/oracle.json" > /dev/null; then
+    printf '%s\n' 'Compact oracle mismatch: expected one JSON value matching receipt /oracle.' >&2
+    exit 1
+  fi
+  lake env lean tests/NativeCallClaims.lean
   lake env lean --run NoctiumMain.lean compile tests/NativeCallClaims.lean \
     --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
     --emit ledger --emit witness --output "$native"
-  verify_evidence "$receipt" "$fresh/oracle.json" "$native"
+  verify_evidence "$receipt" "$native"
 
   tampered="$fresh/tampered-receipt.json"
   python3 - "$receipt" "$tampered" <<'PY'
@@ -93,7 +91,7 @@ receipt = json.loads(Path(sys.argv[1]).read_text())
 receipt['sha256']['nativeRelation'] = '0' * 64
 Path(sys.argv[2]).write_text(json.dumps(receipt))
 PY
-  if verify_evidence "$tampered" "$fresh/oracle.json" "$native" > "$fresh/tampered.stdout" 2> "$fresh/tampered.stderr"; then
+  if verify_evidence "$tampered" "$native" > "$fresh/tampered.stdout" 2> "$fresh/tampered.stderr"; then
     printf '%s\n' 'Changed duplicate relation digest passed verification.' >&2
     exit 1
   fi
