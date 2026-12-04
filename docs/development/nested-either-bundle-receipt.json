@@ -52,6 +52,11 @@
     "verifiedWitnessSession": "completed",
     "bundleKeysAndProvenance": "synthetic test inputs"
   },
+  "replay": {
+    "revision": "ce926d671083f8b53628c38803621c99d195ba80",
+    "command": "bash tests/compact/replay-nested-either-bundle.sh",
+    "passes": 2
+  },
   "checks": [
     "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
     "lake env lean tests/CompositeEitherInput.lean",
