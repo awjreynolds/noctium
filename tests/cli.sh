@@ -122,8 +122,14 @@ noctium_contract Collision where
 end
 LEAN
 expect_failure "$cli" compile "$scratch/collision.lean" --output "$scratch/collision-output"
-grep -F 'artifact filenames collide' "$scratch/stdout" > /dev/null
+grep -F "generated artifact filenames collide: 'Collision.claim.zkir' (ledger and standalone)" "$scratch/stdout" > /dev/null
 test ! -e "$scratch/collision-output"
+
+sed 's/noctium_contract Collision where/noctium_contract CollisionOther where/' \
+  "$scratch/collision.lean" > "$scratch/collision-control.lean"
+"$cli" compile "$scratch/collision-control.lean" --output "$scratch/collision-control-output"
+test -f "$scratch/collision-control-output/Collision.claim.zkir"
+test -f "$scratch/collision-control-output/CollisionOther.claim.zkir"
 
 mkdir -p "$scratch/imports"
 cat > "$scratch/imports/ImportedCircuitLibrary.lean" <<'LEAN'
