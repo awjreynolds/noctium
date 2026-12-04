@@ -74,7 +74,7 @@ if compact_output != Path('-'):
         observed = json.loads(compact_output.read_text())
     except (OSError, ValueError) as error:
         raise SystemExit(f'Compact observation unreadable: {error}') from error
-    if observed != expected:
+    if json.dumps(observed, sort_keys=True) != json.dumps(expected, sort_keys=True):
         raise SystemExit('Compact observation mismatch: full JSON differs from compactResult')
 if native != Path('-'):
     for relative, expected in selected.items():
@@ -95,6 +95,8 @@ for pass in first second; do
   invalid="$fresh/invalid"
   mkdir "$fresh"
   printf 'Replay pass: %s\n' "$pass"
+  node tests/compact/helper-shadow.mjs "$compactc" "$runtime" > "$fresh/compact.json"
+  verify_evidence "$receipt" "$fresh/compact.json" -
   lake env lean tests/HelperShadow.lean
   lake env lean tests/ReadableLinkedHelpers.lean
   lake env lean --run NoctiumMain.lean compile tests/HelperShadow.lean \
@@ -108,11 +110,10 @@ for pass in first second; do
   fi
   grep -Fq "helper 'measure' is hidden by a value binding" "$fresh/reject.log"
   test ! -e "$invalid"
-  node tests/compact/helper-shadow.mjs "$compactc" "$runtime" > "$fresh/compact.json"
   lake env lean --run NoctiumMain.lean compile tests/ReadableLinkedHelpers.lean \
     --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
     --emit ledger --emit witness --output "$linked"
-  verify_evidence "$receipt" "$fresh/compact.json" "$native"
+  verify_evidence "$receipt" - "$native"
 
   tampered="$fresh/tampered-receipt.json"
   python3 - "$receipt" "$tampered" <<'PY'
