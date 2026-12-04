@@ -2,9 +2,11 @@ use noctium_runtime::artifacts::{
     self, ContractBundleSet, Manifest, Recipe, Role, Selection, VerifiedBundle,
 };
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     path::{Path, PathBuf},
+    process::Command,
     sync::atomic::{AtomicU64, Ordering},
 };
 
@@ -171,6 +173,75 @@ impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.root);
     }
+}
+
+#[test]
+fn bundle_cli_reports_verified_manifest_digest_with_and_without_pin() {
+    let fixture = Fixture::new();
+    let recipe = fixture.recipe();
+    let recipe_json = json!({
+        "schemaVersion": recipe.schema_version,
+        "compilerRevision": recipe.compiler_revision,
+        "files": recipe.files.iter().map(|selection| json!({
+            "role": selection.role,
+            "name": selection.name,
+            "input": selection.input,
+        })).collect::<Vec<_>>(),
+    });
+    let recipe_path = fixture.path("recipe.json");
+    fs::write(&recipe_path, serde_json::to_vec(&recipe_json).unwrap()).unwrap();
+    let bundle_path = fixture.path("cli-bundle");
+    let cli = env!("CARGO_BIN_EXE_noctium-bundle");
+    let assembled = Command::new(cli)
+        .arg("assemble")
+        .arg(&recipe_path)
+        .arg(&bundle_path)
+        .output()
+        .unwrap();
+    assert!(
+        assembled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&assembled.stderr)
+    );
+    let assembled: Value = serde_json::from_slice(&assembled.stdout).unwrap();
+    assert_eq!(assembled["status"], "assembled");
+
+    let manifest_data = fs::read(bundle_path.join("manifest.json")).unwrap();
+    let manifest: Manifest = serde_json::from_slice(&manifest_data).unwrap();
+    assert_eq!(artifacts::manifest_bytes(&manifest).unwrap(), manifest_data);
+    let independent_digest = hex::encode(Sha256::digest(&manifest_data));
+    assert_eq!(assembled["manifestSha256"], independent_digest);
+
+    for pin in [None, Some(independent_digest.as_str())] {
+        let mut command = Command::new(cli);
+        command.arg("verify").arg(&bundle_path);
+        if let Some(pin) = pin {
+            command.arg(pin);
+        }
+        let verified = command.output().unwrap();
+        assert!(
+            verified.status.success(),
+            "{}",
+            String::from_utf8_lossy(&verified.stderr)
+        );
+        let verified: Value = serde_json::from_slice(&verified.stdout).unwrap();
+        assert_eq!(verified["status"], "verified");
+        assert_eq!(verified["manifestSha256"], independent_digest);
+        assert_eq!(verified["entries"], manifest.entries.len());
+        assert_eq!(verified["externalManifestDigestChecked"], pin.is_some());
+        assert_eq!(verified["semanticCorrespondenceProved"], false);
+    }
+
+    let wrong = Command::new(cli)
+        .arg("verify")
+        .arg(&bundle_path)
+        .arg("0".repeat(64))
+        .output()
+        .unwrap();
+    assert!(!wrong.status.success());
+    assert!(wrong.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&wrong.stderr).unwrap();
+    assert_eq!(error["error"]["code"], "manifest_digest_mismatch");
 }
 
 fn witness_recipe(fixture: &Fixture) -> Recipe {
