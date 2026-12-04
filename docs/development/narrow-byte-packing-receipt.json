@@ -54,6 +54,11 @@
     "CARGO_HOME": "$MAIN_CHECKOUT/build/toolchains/cargo",
     "CARGO_TARGET_DIR": "$MAIN_CHECKOUT/runtime/target"
   },
+  "replay": {
+    "revision": "7272976b7868b5eb5e06d813e3c48af4d51afc87",
+    "command": "COMPACTC_0361=/absolute/path/to/compactc COMPACT_RUNTIME_0210=/absolute/path/to/compact-runtime bash tests/compact/replay-narrow-byte-packing.sh",
+    "passes": 2
+  },
   "checks": [
     "# Run these checks in order from the repository root in one Bash session.",
     "set -euo pipefail",
