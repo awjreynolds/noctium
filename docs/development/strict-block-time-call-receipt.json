@@ -2,6 +2,8 @@
   "issue": 1770,
   "baseRevision": "d698006a1cc5bbc6267516b89d2f939f3a7af1b8",
   "profile": "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+  "leanVersion": "4.35.0",
+  "rustVersion": "1.100.0",
   "compactCompiler": "0.36.1 (7fa3a117c 2026-11-11)",
   "compactRuntime": "0.21.0",
   "context": {
@@ -60,17 +62,32 @@
     "noctium.json": "9dc990e9d2eb3dd1d3b2d1a5c5d7ff21d9a24d26f3402d6a5254261dcd6de28a"
   },
   "commands": [
-    "lake env lean tests/StrictBlockTimeCall.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/StrictBlockTimeCall.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1770-block-time-call/native",
-    "$COMPACTC_0361 --skip-zk tests/compact/StrictBlockTimeCall.compact build/experiments/1770-block-time-call/compact",
-    "NOCTIUM_COMPACT_RUNTIME_DIR=$COMPACT_RUNTIME_0210 node tests/compact/strict-block-time-call.mjs build/experiments/1770-block-time-call/compact",
-    "lake env lean tests/NativeBlockTime.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/NativeBlockTime.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/1770-block-time-call/control-native",
-    "$COMPACTC_0361 --skip-zk tests/compact/BlockTime.compact build/experiments/1770-block-time-call/control-compact",
-    "NOCTIUM_COMPACT_RUNTIME_DIR=$COMPACT_RUNTIME_0210 node tests/compact/block-time.mjs build/experiments/1770-block-time-call/control-compact",
-    "NOCTIUM_STRICT_BLOCK_TIME_CALL_DIR=$PWD/build/experiments/1770-block-time-call/native cargo test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test native_strict_block_time_call strict_callee_result_binds_checked_claim_and_shared_clock -- --ignored --exact",
-    "NOCTIUM_BLOCK_TIME_DIR=$PWD/build/experiments/1770-block-time-call/control-native cargo test --manifest-path runtime/Cargo.toml --locked --offline --no-default-features --features zkir-321 --test native_block_time strict_and_inclusive_block_time_reads_bind_the_native_result -- --ignored --exact"
+    "bash tests/compact/replay-strict-block-time-call.sh"
   ],
+  "replayRecipe": {
+    "issue": 2181,
+    "baseRevision": "2db102b531362df77574463a9511570ab8c04d17",
+    "leanCachePreparation": "lake build noctium Noctium:shared",
+    "scratchRoot": "build/experiments/2181-strict-block-time-replay.XXXXXX",
+    "passes": 2,
+    "runtimeResolution": "Before wiring, both generated contract modules must fail to resolve @midnight-ntwrk/compact-runtime from their ancestor paths.",
+    "runtimeLinks": [
+      "mkdir -p \"$fresh/compact/node_modules/@midnight-ntwrk\"",
+      "ln -s \"$COMPACT_RUNTIME_0210\" \"$fresh/compact/node_modules/@midnight-ntwrk/compact-runtime\"",
+      "mkdir -p \"$fresh/control-compact/node_modules/@midnight-ntwrk\"",
+      "ln -s \"$COMPACT_RUNTIME_0210\" \"$fresh/control-compact/node_modules/@midnight-ntwrk/compact-runtime\""
+    ],
+    "receiptNegativeCase": "Copy this receipt, change selectedArtifactsSha256.StrictTimeCallee.observe.zkir, and require the artifact pin check to fail before either native Cargo test."
+  },
+  "observedReplay": {
+    "passes": 2,
+    "sourcePinsPerPass": 3,
+    "nativeArtifactPinsPerPass": 5,
+    "runtimeUnavailableBeforeWiringForBothTrees": true,
+    "tamperedCalleeCircuitDigest": "rejected before native verification in each pass",
+    "checkedIntentTest": "1 passed, 0 failed per pass",
+    "existingNativeBlockTimeControl": "1 passed, 0 failed per pass"
+  },
   "observedNativeResults": {
     "checkedIntentTest": "1 passed, 0 failed",
     "existingNativeBlockTimeControl": "1 passed, 0 failed",
