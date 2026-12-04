@@ -4995,7 +4995,7 @@
       "layer": "language-ledger",
       "surface": "Map.resetToDefault",
       "noctiumStatus": "equivalent",
-      "notes": "Root and nested Map resets match Compact 0.36.1 and finalize on Ledger 9.1.0.1 with exact state. Root reset empties a populated Map. Nested reset retains the selected entry as an empty inner Map and preserves siblings. An active reset initializes an absent selected entry, while an inactive reset preserves state. Funded development ledger execution returned both root record-key Maps to their exact constructor state. This row covers the circuit method.",
+      "notes": "Root and nested Map resets match Compact 0.36.1 and finalize on Ledger 9.1.0.1 with exact state. Root reset empties a populated Map. Nested reset retains the selected entry as an empty inner Map and preserves siblings. An active reset initializes an absent selected entry, while an inactive reset preserves state. A paired Bytes32 owner to record-key child Map replay seeds two selected records with Bytes1/Bytes33 key and value fields plus a complete sibling record. Pinned Compact and fresh selected native relations agree: active reset retains the selected owner with an empty child, preserves the sibling, rejects a strict cleared-key read before reinsertion, and accepts reinsertion. Disabled reset preserves exact tagged state bytes, and active reset creates an empty missing-owner child. Funded development ledger execution returned both root record-key Maps to their exact constructor state. This row covers the circuit method.",
       "source": [
         "adt"
       ],
@@ -5020,7 +5020,12 @@
         "tests/compact/native-map-reset.mjs",
         "runtime/src/localnet.rs",
         "docs/development/native-map-reset-localnet-receipt.json",
-        "docs/development/nested-map-reset-localnet-receipt.json"
+        "docs/development/nested-map-reset-localnet-receipt.json",
+        "tests/RecordKeyByteMapReset.lean",
+        "tests/compact/RecordKeyByteMapReset.compact",
+        "tests/compact/record-key-byte-map-reset.mjs",
+        "runtime/tests/record_key_byte_map_reset.rs",
+        "docs/development/record-key-byte-map-reset-receipt.json"
       ],
       "equivalence": "verified"
     },
