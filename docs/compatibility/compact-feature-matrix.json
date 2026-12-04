@@ -2003,7 +2003,7 @@
       "layer": "language",
       "surface": "Bindings, patterns and lexical scope",
       "noctiumStatus": "subset",
-      "notes": "Readable witness lets infer Unit in statements and nested expressions. Unused bindings retain callback evaluation, and a Unit alias adds no callback or private field. Readable statements and circuit inputs destructure records by name and tuples, fixed vectors and bytes by position. Nested patterns evaluate the source once and preserve private origins. The native nested cases match Compact 0.36.1. A parameter pattern binds aliases to one named ABI input and supports several returned values. Each readable conditional arm supports branch-local lets and destructuring that shadow outer names. Initializers resolve the previous binding. Same-block duplicates reject and the continuation sees the original value. Pinned Compact and native cases agree on the selected provider, checked arm values and shared continuation. The Compact fixture saves the outer value under an alias before declaring the inner name. Finite and fixed-sequence loop binders may also shadow an enclosing value. The sequence source resolves first, same-block duplicates reject, and exit restores the parent binding. Emitted control plans and pinned Compact loop cases check order and the restored values. A selected finite-range relation now binds the shadowed indices 1 and 2 and the restored outer index 7 to ordered witness replies 12, 13 and 18; a wrong second reply stops before the third call, and a changed bound witness fails the native checker. A named fixed-byte constructor argument can bind positional aliases while retaining one native argument. The matched Compact constructor indexes the same bytes. Both initialize 17 and 99 from [17, 42, 99]. Bad arity, duplicate bindings and non-byte patterns reject in Noctium. Broader constructor pattern coverage remains open. A named record constructor argument binds selected nested record and tuple leaves while preserving one typed argument in the plan and manifest. Pinned Compact 0.36.1 and native replay initialize the same UInt8, Bool and UInt16 Cells. Both reject malformed and out-of-range used and unused values. The Lean checker rejects an unknown pattern field. In the selected circuit import case, the chosen alias resolves to the public source member, and the private sibling stays out of the generated interface in both tools.",
+      "notes": "Readable witness lets infer Unit in statements and nested expressions. Unused bindings retain callback evaluation, and a Unit alias adds no callback or private field. Readable statements and circuit inputs destructure records by name and tuples, fixed vectors and bytes by position. Nested patterns evaluate the source once and preserve private origins. The native nested cases match Compact 0.36.1. A parameter pattern binds aliases to one named ABI input and supports several returned values. Each readable conditional arm supports branch-local lets and destructuring that shadow outer names. Initializers resolve the previous binding. Same-block duplicates reject and the continuation sees the original value. Pinned Compact and native cases agree on the selected provider, checked arm values and shared continuation. The Compact fixture saves the outer value under an alias before declaring the inner name. Finite and fixed-sequence loop binders may also shadow an enclosing value. The sequence source resolves first, same-block duplicates reject, and exit restores the parent binding. Emitted control plans and pinned Compact loop cases check order and the restored values. A selected finite-range relation now binds the shadowed indices 1 and 2 and the restored outer index 7 to ordered witness replies 12, 13 and 18; a wrong second reply stops before the third call, and a changed bound witness fails the native checker. The selected fixed-sequence relation evaluates the source with outer 7 to obtain [4, 5], visits (4, 7) then (5, 7), and returns the restored outer 7. A zero second reply rejects before private completion in Compact and native Control; replacing the bound second native witness with zero fails the original relation while the public result remains 7. A named fixed-byte constructor argument can bind positional aliases while retaining one native argument. The matched Compact constructor indexes the same bytes. Both initialize 17 and 99 from [17, 42, 99]. Bad arity, duplicate bindings and non-byte patterns reject in Noctium. Broader constructor pattern coverage remains open. A named record constructor argument binds selected nested record and tuple leaves while preserving one typed argument in the plan and manifest. Pinned Compact 0.36.1 and native replay initialize the same UInt8, Bool and UInt16 Cells. Both reject malformed and out-of-range used and unused values. The Lean checker rejects an unknown pattern field. In the selected circuit import case, the chosen alias resolves to the public source member, and the private sibling stays out of the generated interface in both tools.",
       "source": [
         "reference"
       ],
@@ -2048,9 +2048,14 @@
         "tests/compact/FiniteRangeShadowReplay.compact",
         "tests/compact/finite-range-shadow-replay.mjs",
         "runtime/tests/finite_range_shadow_replay.rs",
-        "tests/finite-range-shadow-replay-evidence.json"
+        "tests/finite-range-shadow-replay-evidence.json",
+        "tests/FixedSequenceShadowReplay.lean",
+        "tests/compact/FixedSequenceShadowReplay.compact",
+        "tests/compact/fixed-sequence-shadow-replay.mjs",
+        "runtime/tests/fixed_sequence_shadow_replay.rs",
+        "tests/fixed-sequence-shadow-replay-evidence.json"
       ],
-      "conformanceContexts": ["named-helper-local-shadow", "finite-range-lexical-shadow"],
+      "conformanceContexts": ["named-helper-local-shadow", "finite-range-lexical-shadow", "fixed-sequence-lexical-shadow"],
       "conformanceCases": [
         {
           "id": "SCOPE-HELPER-VALUE-SHADOW",
@@ -2081,6 +2086,21 @@
             "ZK": ["runtime/tests/finite_range_shadow_replay.rs", "tests/finite-range-shadow-replay-evidence.json"]
           },
           "result": "Compact and native Control call visit in the same order and return 7. Reply 14 for index 2 fails before the restored outer callback and yields no native private completion. The fresh selected relation accepts 12, 13 and 18 and rejects a bound second witness of 14 with the original public result."
+        },
+        {
+          "id": "SCOPE-FIXED-SEQUENCE-SHADOW-REPLAY",
+          "context": "fixed-sequence-lexical-shadow",
+          "scope": "One outer Field value 7 and fixed sequence [4, 5] from a source evaluated with that outer value",
+          "input": "Source receives 7; visit (4,7), then (5,7), using replies 11 and 12",
+          "expected": "Both engines return restored outer Field 7. A zero second reply stops before private completion. The selected native relation rejects replacing the bound second witness 12 with zero while retaining public result 7.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/FixedSequenceShadowReplay.lean", "tests/compact/FixedSequenceShadowReplay.compact", "tests/compact/fixed-sequence-shadow-replay.mjs", "tests/fixed-sequence-shadow-replay-evidence.json"],
+            "ZK": ["runtime/tests/fixed_sequence_shadow_replay.rs", "tests/fixed-sequence-shadow-replay-evidence.json"]
+          },
+          "result": "Compact and native Control evaluate the source with 7, visit (4,7) then (5,7), and return restored outer 7. A zero second reply fails before native private completion. The fresh selected relation accepts [4,5,11,12] and rejects a bound second witness of zero while retaining public result 7."
         }
       ],
       "equivalence": "unverified",
