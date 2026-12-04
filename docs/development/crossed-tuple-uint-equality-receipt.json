@@ -36,38 +36,19 @@
   },
   "nativeRejection": "The original relation rejects an altered bound Boolean in both orders and at both tested values.",
   "commandEnvironment": {
-    "shell": "Run the checks in order in one Bash shell from the repository root.",
-    "COMPACTC_0361": "Absolute path to the pinned Compact 0.36.1 executable at 7fa3a117c",
-    "COMPACT_RUNTIME_0210": "Absolute path to the pinned Compact Runtime 0.21.0 package directory",
-    "LAKE_CACHE_DIR": "Inherit the host Lake cache settings when configured",
-    "CARGO_HOME": "Inherit the host Cargo cache when configured",
-    "CARGO_TARGET_DIR": "Inherit the host Cargo target cache when configured"
+    "shell": "Run the replay script from any directory in this checkout. It archives the immutable merge into two independent owned scratch directories.",
+    "COMPACTC_0361": "Optional absolute path to the pinned Compact 0.36.1 executable at 7fa3a117c",
+    "COMPACT_RUNTIME_0210": "Optional absolute path to the pinned Compact Runtime 0.21.0 package directory",
+    "RUSTUP_HOME": "Optional caller Rustup directory with Rust 1.100.0",
+    "LAKE_CACHE_DIR": "Optional caller Lake artifact cache directory",
+    "CARGO_HOME": "Optional caller Cargo directory",
+    "CARGO_TARGET_DIR": "Optional caller Cargo target cache directory"
   },
   "checks": [
-    "set -eu",
-    "# Exact replay on the observed workstation; substitute verified tool paths on another host.",
-    "MAIN_CHECKOUT=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")",
-    "COMPACTC_0361=$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
-    "COMPACT_RUNTIME_0210=$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-runtime/package",
-    "RUST_BIN=$MAIN_CHECKOUT/build/toolchains/rustup/toolchains/1.100.0-aarch64-apple-darwin/bin",
-    "export PATH=$RUST_BIN:$PATH CARGO_HOME=$MAIN_CHECKOUT/build/toolchains/cargo CARGO_TARGET_DIR=$MAIN_CHECKOUT/runtime/target",
-    "export LAKE_CACHE_DIR=$MAIN_CHECKOUT/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
-    "mkdir -p \"$PWD/build/experiments\"",
-    "scratch=$(mktemp -d \"$PWD/build/experiments/1899-crossed-tuple-uint-equality.XXXXXX\")",
-    "trap 'rm -rf -- \"$scratch\"' EXIT",
-    "lake build noctium Noctium:shared",
-    "lake env lean tests/CrossedTupleUIntEquality.lean",
-    "lake env lean tests/StructuralEqualityWidening.lean",
-    "lake env lean tests/VectorTupleEquality.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/CrossedTupleUIntEquality.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
-    "node tests/compact/crossed-tuple-uint-equality.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
-    "node tests/compact/vector-tuple-equality.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\"",
-    "NOCTIUM_CROSSED_TUPLE_UINT_DIR=\"$scratch/native\" cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test crossed_tuple_uint_equality -- --ignored --exact compatible_tuple_orders_match_native_relation",
-    "python3 scripts/check-compact-capability-register.py",
-    "python3 scripts/check-branding.py"
+    "bash tests/compact/replay-crossed-tuple-uint-equality.sh"
   ],
   "observedHostReplay": {
-    "scope": "Apple ARM64 replay setup. The primary checks include this setup and run with the pinned direct Cargo binary.",
+    "scope": "Historical Apple ARM64 replay setup from #1899. The current check is the replay script above.",
     "commandEnvironment": {
       "MAIN_CHECKOUT": "Parent of the absolute Git common directory",
       "COMPACTC_0361": "$MAIN_CHECKOUT/build/experiments/1647-immediate-merge/compact-bin/compactc",
@@ -86,5 +67,14 @@
       "export LAKE_CACHE_DIR=$MAIN_CHECKOUT/.lake/artifact-cache LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true"
     ],
     "nativeCheck": "NOCTIUM_CROSSED_TUPLE_UINT_DIR=\"$scratch/native\" cargo test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test crossed_tuple_uint_equality -- --ignored --exact compatible_tuple_orders_match_native_relation"
+  },
+  "replayVerification": {
+    "historicalReplayRevision": "91cb3bb2f4f9fa17758156b0e593e70fae4d25c7",
+    "passes": 2,
+    "sourcePinsMatchedPerPass": 6,
+    "artifactPinsMatchedPerPass": 4,
+    "tamperControl": "An all-zero narrowFirstRelation digest failed by naming CrossedTupleUIntEquality.narrowFirst.zkir before the native test in both passes.",
+    "nativeControl": "compatible_tuple_orders_match_native_relation passed 1/1 in each pass.",
+    "observedDifference": "None. Fresh plan and relation digests matched all four retained values."
   }
 }
