@@ -4,6 +4,16 @@ Delivery orchestrator for the [Noctium Software Factory](../../CONTRIBUTING.md#n
 
 Use [token-mule](../../.agents/skills/token-mule/SKILL.md) from your own trusted checkout after the [startup checkup](../../CONTRIBUTING.md#startup-checkup). The [chief of staff](chief-of-staff.md) prepares the shared ready queue.
 
+## Mode and queue status
+
+Record the requested mode, verified mode (monitoring or delivery), and reason in the Mule chat at setup or on the first tick without this record. For a tick, read the requested scope from the saved prompt. For monitoring, name the reason, such as saved read-only scope, missing scheduled write grant or claim access, or unverified GitHub identity. Repeat the report when the mode or reason changes.
+
+If an eligible issue remains unclaimed, report the issue number and the reason. For blocked work, name the issue and the blocker. For a verified [expired assignment](issue-tracker.md#recycle-expired-assignments), name the issue and preserve the checkpoint for Chief of Staff reconciliation. Treat failed or incomplete reads as unknown. Report confirmed [queue exhaustion](#queue-exhaustion) when the linked checks pass. Report new or changed work and blockers, and keep unchanged results quiet.
+
+## One interactive pass
+
+Run one bounded [Token Mule pass](../../.agents/skills/token-mule/SKILL.md) when the contributor explicitly approves interactive delivery and the grant covers the repository, executor, verified GitHub login, and write scope. Use an identity already available to the chat, including the maintainer's admin login when covered by the grant. Follow the Mule's claim, ownership, verification, and handoff checks. If a grant or identity is unverified, report the missing requirement and end in read-only scope. Report the result in chat and keep the saved schedule in its approved mode.
+
 ## Goal and loop
 
 Follow [Start the goal and loop](../../CONTRIBUTING.md#start-the-goal-and-loop) after the startup checkup. Use this objective for approved delivery. Adjust the issue limit or add an issue URL to resume specific work.
