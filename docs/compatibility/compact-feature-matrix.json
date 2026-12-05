@@ -2015,6 +2015,24 @@
         "LEDGER",
         "HOST"
       ],
+      "conformanceContexts": ["same-name-imported-view-selection"],
+      "conformanceCases": [
+        {
+          "id": "IMPORT-VIEW-SAME-NAME-OFFSET",
+          "context": "same-name-imported-view-selection",
+          "scope": "Two separate imported Shared modules expose an offset circuit under the same public name; the consumer selects Left$offset and Right$offset through distinct views",
+          "input": "Field 7 to both chooseLeft and chooseRight, with left offset 3 and right offset 5, using Compact 0.36.1 (7fa3a117c), Runtime 0.21.0, Lean 4.35.0, and Ledger 9.1.0.1 / ZKIR 3.2.1",
+          "expected": "Both tools return 10 on the left and 12 on the right. Duplicate offset exports in one imported scope reject before output. Changing only the left offset to 4 returns 11 on the left, preserves the right return and relation identity, and fails the original native relations.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": ["tests/compact/ImportViewNameResolution.compact", "tests/compact/import-views/left/Shared.compact", "tests/compact/import-views/right/Shared.compact", "tests/compact/import-view-name-resolution.mjs", "tests/modules/ImportViewLeft.lean", "tests/modules/ImportViewRight.lean", "tests/modules/ImportViewNameResolution.lean", "tests/modules/import-view-name-resolution.sh"],
+            "ZK": ["tests/modules/import-view-name-resolution.sh", "runtime/tests/import_view_name_resolution.rs"]
+          },
+          "result": "The retained #1898 replay at merge 69906ec302bba33ab89c4f4a79d1cc9c2b642a61 binds Compact source SHA-256 ee64b962936d1b30bfe47aa3d7768c780c37ec0596cd7181e1d37b115cfd67d1, 27431c17876c7d88a1cec76f704666eb8d814327810c54f6cf764bb0178b4bd7 and 6f1ce13ffb4da584e1d3004bcf1f94d77447cfa7b2e341e138966b71c65e3474, plus Lean left and right source SHA-256 db526bd975290dd939cefdb138cfe7dc19531f056623bc1ad1ec3ea8a59103e3 and 3e804419e153bbc4e1feb534527e84fcfd5244763bc8633c5cb35c9fb01d655a. The generated Compact JS SHA-256 is 30d2242bf038188b8e06a03a42bbf885ff3d1f671b4a5e740322466f6d3ad94c. Pinned Compact selects separate signatures and generated calls, returns 10 and 12, and rejects the duplicate export before output. Native preparation and relation checks return 10 and 12. The left-only perturbation returns 11, changes its entry ZKIR from 266693017467329f8f247e82b0860ab97bf62951973b929f7bb4a304fbd381b1 to 85aabccbba8e3f84b53be591b9c306a8c49baef8e2a33bb22b4432573a00db93, preserves right entry ZKIR de037bac187624274aae592a1c550a92136eabc04e3aea98ab4d8d7d7f74186d and return 12, and fails the original relations. Imported native artifact source provenance remains unqualified."
+        }
+      ],
       "equivalence": "unverified",
       "implementationUpdate": {
         "checkedOn": "2026-11-21",
