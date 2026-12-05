@@ -69,6 +69,22 @@ class CompactCapabilityRegisterTests(unittest.TestCase):
         self.assertIn(f"missing evidence file for {case['id']}: {reference}",
                       result.stdout + result.stderr)
 
+    def test_uint_sub_underflow_missing_oracle_is_rejected(self):
+        matrix = deepcopy(self.original)
+        case = next(case for row in matrix["features"]
+                    for case in row.get("conformanceCases", [])
+                    if case["id"] == "UINT-SUB-UNDERFLOW")
+        del case["oracle"]
+        self.write_matrix(matrix)
+
+        result = self.run_checker(self.matrix_path)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(
+            (result.stdout + result.stderr).strip(),
+            "Compact capability register check failed: "
+            "oracle missing or invalid for UINT-SUB-UNDERFLOW",
+        )
+
 
     def list_head_case(self, matrix, case_id):
         row = next(row for row in matrix["features"] if row["id"] == "C-ADT-LIST-HEAD")
