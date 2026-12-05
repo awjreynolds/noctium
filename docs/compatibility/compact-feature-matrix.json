@@ -1902,6 +1902,38 @@
         "runtime/tests/nested_generic_forwarding.rs",
         "tests/nested-generic-forwarding-evidence.json"
       ],
+      "conformanceContexts": ["nested-generic-type-and-natural-forwarding"],
+      "conformanceCases": [
+        {
+          "id": "NESTED-GENERIC-TYPE-NAT-FORWARD",
+          "context": "nested-generic-type-and-natural-forwarding",
+          "scope": "One wrapper forwards a type and natural bound to a nested helper in separate Field/UIntRange<16> and Bool/UIntRange<64> operations",
+          "input": "Field 19 with bound 11, and Bool true with bound 47; the paired Compact inputs use Uint<0..16> and Uint<0..64>",
+          "expected": "Typed tuple returns (19, 11) and (true, 47), with inclusive maxima 15 and 63. Swapped type and natural arguments reject before output; bounds 16 and 64 reject at native input; changing a bound result rejects at the native checker.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/NestedGenericForwarding.lean",
+              "tests/NestedGenericForwardingInvalid.lean",
+              "tests/compact/NestedGenericForwarding.compact",
+              "tests/compact/NestedGenericForwardingInvalid.compact",
+              "tests/compact/nested-generic-forwarding.mjs",
+              "tests/nested-generic-forwarding-evidence.json"
+            ],
+            "ZK": [
+              "runtime/tests/nested_generic_forwarding.rs",
+              "tests/nested-generic-forwarding-evidence.json"
+            ]
+          },
+          "result": "Pinned Compact and Noctium return the two typed tuples with matching input and output bounds. The retained receipt binds the six checked source hashes, the selected fieldForward and boolForward specialization sidecars, and seven native artifact hashes under Ledger 9.1.0.1 / ZKIR 3.2.1. The paired source fixtures reject swapped generic kinds before artifacts. Native input admission rejects bound plus one, and the checker rejects a changed bound result."
+        }
+      ],
       "equivalence": "unverified",
       "implementationUpdate": {
         "checkedOn": "2026-11-17",
