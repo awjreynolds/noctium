@@ -6228,7 +6228,47 @@
         "docs/development/historic-merkle-capacity-32-evidence.json",
         "tests/historic-merkle-readmit-evidence.json"
       ],
-      "equivalence": "unverified"
+      "equivalence": "unverified",
+      "conformanceContexts": [
+        "root-depth-two-post-clear-read"
+      ],
+      "conformanceCases": [
+        {
+          "id": "HISTORIC-ROOT-POST-CLEAR-BOUND-READS",
+          "context": "root-depth-two-post-clear-read",
+          "scope": "Two standalone read-only membership calls after the funded two-append root history clear on Ledger 9.1.0.1 / ZKIR 3.2.1",
+          "input": "Check the current root 6931440650487741251506177490939322727222034237805487103764299892108796170176, then the evicted first root 17029979906787068148615464077443109129720490673751283300379954364685288014954",
+          "expected": "Pinned Compact and native execution return true then false without changing finalized state. Flipped public results fail the native relation; receipts swapped between the two calls fail finality binding.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "LEDGER"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/HistoricMerkle.lean",
+              "tests/compact/HistoricMerkle.compact",
+              "tests/compact/historic-merkle.mjs",
+              "docs/development/historic-merkle-clear-localnet-receipt.json"
+            ],
+            "ZK": [
+              "runtime/src/localnet/historic_merkle_clear_test.rs",
+              "docs/development/historic-merkle-clear-localnet-receipt.json"
+            ],
+            "LEDGER": [
+              "runtime/src/localnet/historic_merkle_clear_test.rs",
+              "docs/development/historic-merkle-clear-localnet-receipt.json"
+            ]
+          },
+          "result": "The retained #1786 receipt binds the pinned Compact runner at merge 18ae1937 and selected checkRootOnly plan 8a64eb822ad36c69e3d94a6cba0b18b845003b5a86b2d405e8fe481b1e9b9b18 and circuit 0261c58505793a15ba80905bb9cdc60b8fb392f5707b0bb0501389932bf2d21d. The true and false reads finalized at blocks 60773 and 60776. Both preserved state SHA-256 213469c34d89409bcaa5545ce69c162dffb0256be3c21ba9dd3790dc7d77a65f. The native checker rejected altered results, and the receipt binding rejected both substitutions."
+        }
+      ]
     },
     {
       "id": "C-ADT-HISTORICMERKLETREE-INSERT",
@@ -6444,7 +6484,47 @@
         "runtime/src/localnet/historic_merkle_clear_test.rs",
         "docs/development/historic-merkle-clear-localnet-receipt.json"
       ],
-      "equivalence": "unverified"
+      "equivalence": "unverified",
+      "conformanceContexts": [
+        "root-depth-two-finalized-history-clear"
+      ],
+      "conformanceCases": [
+        {
+          "id": "HISTORIC-ROOT-TWO-APPEND-HISTORY-CLEAR",
+          "context": "root-depth-two-finalized-history-clear",
+          "scope": "One root depth-two Historic Merkle tree after two finalized appends and a funded history-only clear on Ledger 9.1.0.1 / ZKIR 3.2.1",
+          "input": "Append hash [1; 32], append Field 256, then clear root history",
+          "expected": "Retain current root 6931440650487741251506177490939322727222034237805487103764299892108796170176 and cursor 2; retain only that root in history and evict the initial and first roots.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "LEDGER"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/HistoricMerkle.lean",
+              "tests/compact/HistoricMerkle.compact",
+              "tests/compact/historic-merkle.mjs",
+              "docs/development/historic-merkle-clear-localnet-receipt.json"
+            ],
+            "ZK": [
+              "runtime/src/localnet/historic_merkle_clear_test.rs",
+              "docs/development/historic-merkle-clear-localnet-receipt.json"
+            ],
+            "LEDGER": [
+              "runtime/src/localnet/historic_merkle_clear_test.rs",
+              "docs/development/historic-merkle-clear-localnet-receipt.json"
+            ]
+          },
+          "result": "The pinned Compact replay and native relation agree on the retained root, cursor and single-root history. The clear finalized at block 60770 with state SHA-256 213469c34d89409bcaa5545ce69c162dffb0256be3c21ba9dd3790dc7d77a65f. The retained #1786 receipt pins Lean source 24c0fb5ededb16dbb88191fbc63d77d43cd5e3b20f85b36bfb02d4c6d9dbc13c, Compact source 9676097790545fb2531e767b78e7c9a4a388deb9b2e8a0e9b0edcd5bd67799d9, oracle runner efb458acf6e1aad7ddd30e5dc2e54178e54e784805251bcd6177cf06e20940f3 at merge 18ae1937, and native ZKIR binary 79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc. The selected clearHistory plan is 8b2626c45114518d4438a29582093ec64c68055f0e2058ae569d0194913e5e03 and circuit is 5f0c74d6a8b8148974fde49e0d2d6e4011612b5c4313c1916d408691fe406a2a."
+        }
+      ]
     },
     {
       "id": "C-ADT-HISTORICMERKLETREE-RESETTODEFAULT",
