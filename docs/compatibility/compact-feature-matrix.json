@@ -6988,6 +6988,47 @@
         "runtime/tests/zswap_coin_public_key_echo.rs",
         "docs/development/zswap-coin-public-key-echo-receipt.json"
       ],
+      "conformanceContexts": [
+        "zswap-coin-public-key-direct-echo"
+      ],
+      "conformanceCases": [
+        {
+          "id": "ZSWAPCOINPUBLICKEY-DIRECT-ECHO",
+          "context": "zswap-coin-public-key-direct-echo",
+          "scope": "Pure exported echoKey accepts and returns one public ZswapCoinPublicKey record with a 32-byte field through the pinned Compact runner and native typed Control Session, prepare, and relation check",
+          "input": "Two synthetic 32-byte keys, 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20 and fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0",
+          "expected": "Each exact key returns unchanged with the single bytes field. A 31-byte key rejects in Compact and native admission. Native admission rejects the same-width ContractAddress nominal ID.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "ABI"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/ZswapCoinPublicKeyEcho.lean",
+              "tests/compact/ZswapCoinPublicKeyEcho.compact",
+              "tests/compact/zswap-coin-public-key-echo.mjs",
+              "docs/development/zswap-coin-public-key-echo-receipt.json"
+            ],
+            "ZK": [
+              "runtime/tests/zswap_coin_public_key_echo.rs",
+              "docs/development/zswap-coin-public-key-echo-receipt.json"
+            ],
+            "ABI": [
+              "tests/compact/zswap-coin-public-key-echo.mjs",
+              "runtime/tests/zswap_coin_public_key_echo.rs",
+              "docs/development/zswap-coin-public-key-echo-receipt.json"
+            ]
+          },
+          "result": "The retained #2156 receipt binds four unchanged source SHA-256 pins, the Compact 0.36.1 compiler and Runtime 0.21.0 package pins, the Ledger 9 / ZKIR 3.2.1 target and Cargo lock pins, and six generated artifact hashes. The pinned Compact runner and native test echo both exact keys. The native control has one public Aggregate:t0 input whose nominal ID is Noctium.Midnight.ZswapCoinPublicKey, one bytes field and 32 flattened byte inputs; its return keeps the same nominal layout. Both typed completions pass prepare and relation checks. Compact rejects 31 bytes, while native admission rejects 31 bytes and the same-width ContractAddress nominal ID."
+        }
+      ],
       "equivalence": "unverified"
     },
     {
