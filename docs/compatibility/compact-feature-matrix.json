@@ -1902,6 +1902,38 @@
         "runtime/tests/nested_generic_forwarding.rs",
         "tests/nested-generic-forwarding-evidence.json"
       ],
+      "conformanceContexts": ["nested-generic-type-and-natural-forwarding"],
+      "conformanceCases": [
+        {
+          "id": "NESTED-GENERIC-TYPE-NAT-FORWARD",
+          "context": "nested-generic-type-and-natural-forwarding",
+          "scope": "One wrapper forwards a type and natural bound to a nested helper in separate Field/UIntRange<16> and Bool/UIntRange<64> operations",
+          "input": "Field 19 with bound 11, and Bool true with bound 47; the paired Compact inputs use Uint<0..16> and Uint<0..64>",
+          "expected": "Typed tuple returns (19, 11) and (true, 47), with inclusive maxima 15 and 63. Swapped type and natural arguments reject before output; bounds 16 and 64 reject at native input; changing a bound result rejects at the native checker.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": ["SEM", "ZK"],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/NestedGenericForwarding.lean",
+              "tests/NestedGenericForwardingInvalid.lean",
+              "tests/compact/NestedGenericForwarding.compact",
+              "tests/compact/NestedGenericForwardingInvalid.compact",
+              "tests/compact/nested-generic-forwarding.mjs",
+              "tests/nested-generic-forwarding-evidence.json"
+            ],
+            "ZK": [
+              "runtime/tests/nested_generic_forwarding.rs",
+              "tests/nested-generic-forwarding-evidence.json"
+            ]
+          },
+          "result": "Pinned Compact and Noctium return the two typed tuples with matching input and output bounds. The retained receipt binds the six checked source hashes, the selected fieldForward and boolForward specialization sidecars, and seven native artifact hashes under Ledger 9.1.0.1 / ZKIR 3.2.1. The paired source fixtures reject swapped generic kinds before artifacts. Native input admission rejects bound plus one, and the checker rejects a changed bound result."
+        }
+      ],
       "equivalence": "unverified",
       "implementationUpdate": {
         "checkedOn": "2026-11-17",
@@ -3504,6 +3536,85 @@
         "tests/fixtures/guarded-two-checkpoints-funded/native-zkir.json",
         "docs/development/guarded-two-checkpoints-funded.md",
         "docs/development/guarded-two-checkpoints-localnet-receipt.json"
+      ],
+      "conformanceContexts": [
+        "guarded-two-checkpoints-finalized"
+      ],
+      "conformanceCases": [
+        {
+          "id": "GUARDED-TWO-CHECKPOINTS-BOTH-ACTIVE",
+          "context": "guarded-two-checkpoints-finalized",
+          "scope": "GuardedTwoCheckpoints.apply with both checkpoint guards enabled, three ordered writes, and two active markers on the owned Ledger 9 development node",
+          "input": "firstEnabled=true and secondEnabled=true, with separately seeded zero state",
+          "expected": "Pinned Compact and Lean return 3 and end at firstMark=1, middleMark=2, lastMark=3. Native execution preserves write, marker, write, marker, write order, with markers at transcript positions 29 and 41. A changed marker or return rejects before signing.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "LEDGER"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/GuardedTwoCheckpoints.lean",
+              "tests/compact/GuardedTwoCheckpoints.compact",
+              "tests/compact/guarded-two-checkpoints.mjs"
+            ],
+            "ZK": [
+              "runtime/tests/native_guarded_two_checkpoints.rs",
+              "tests/fixtures/guarded-two-checkpoints-funded/recipe.json",
+              "tests/fixtures/guarded-two-checkpoints-funded/native-zkir.json",
+              "docs/development/guarded-two-checkpoints-localnet-receipt.json"
+            ],
+            "LEDGER": [
+              "runtime/src/localnet/guarded_two_checkpoints_funded_test.rs",
+              "docs/development/guarded-two-checkpoints-funded.md",
+              "docs/development/guarded-two-checkpoints-localnet-receipt.json"
+            ]
+          },
+          "result": "The pinned Compact 0.36.1 / Runtime 0.21.0 runner matches the paired Lean fixture and offline native relation. The retained receipt binds Lean source SHA-256 e0029ec01011616f8cf65a4b389effa1893fe965a05d7fdbe77265d07155068f, plan d95ed9f29f1a2dc8ebba03e91cae9398108b19cb0c419de5b3467fe461c3035a, circuit ac2ce4adbed995e87983d70ee026585538a6284d3e660b94f825c943192f4b7f, manifest 434a3407fc3f9cfc635ad842de8a330109f98156e9038394587eaf3b650d9e30, verifier key 4b7890f6a827a598019e0982744fdf8faaf647bd6426cb5d913a3a87f048077b, and K7 parameters e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d. The selected ZKIR 3.2.1 binary digest is 79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc. The call finalized at block 64643 with two markers, return 3, and state SHA-256 c687e91d6bb6e60e20aeb3268772db64f0a34fa2d053199ade4b9367b17f3a6d. Native checks rejected changed marker and return before signing."
+        },
+        {
+          "id": "GUARDED-TWO-CHECKPOINTS-SECOND-DISABLED",
+          "context": "guarded-two-checkpoints-finalized",
+          "scope": "GuardedTwoCheckpoints.apply with only the first checkpoint guard enabled, three ordered writes, and one active marker on the owned Ledger 9 development node",
+          "input": "firstEnabled=true and secondEnabled=false, with a separate deployment seeded to zero state",
+          "expected": "Pinned Compact and Lean return 3 and end at firstMark=1, middleMark=2, lastMark=3. Native execution preserves write, marker, write, write order, with one marker at transcript position 29. A changed marker or return rejects before signing.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "LEDGER"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/GuardedTwoCheckpoints.lean",
+              "tests/compact/GuardedTwoCheckpoints.compact",
+              "tests/compact/guarded-two-checkpoints.mjs"
+            ],
+            "ZK": [
+              "runtime/tests/native_guarded_two_checkpoints.rs",
+              "tests/fixtures/guarded-two-checkpoints-funded/recipe.json",
+              "tests/fixtures/guarded-two-checkpoints-funded/native-zkir.json",
+              "docs/development/guarded-two-checkpoints-localnet-receipt.json"
+            ],
+            "LEDGER": [
+              "runtime/src/localnet/guarded_two_checkpoints_funded_test.rs",
+              "docs/development/guarded-two-checkpoints-funded.md",
+              "docs/development/guarded-two-checkpoints-localnet-receipt.json"
+            ]
+          },
+          "result": "The same pinned Compact runner and native bundle bind the disabled second guard and omit only its checkpoint marker. The retained call finalized at block 64649 with one marker, return 3, and state SHA-256 c687e91d6bb6e60e20aeb3268772db64f0a34fa2d053199ade4b9367b17f3a6d. Its receipt binds the same source, plan, circuit, manifest, verifier and K7 parameter identities as the both-active case, plus its distinct deployment, call, transaction and finalized block hashes. Native checks rejected changed marker and return before signing."
+        }
       ],
       "equivalence": "unverified"
     },
