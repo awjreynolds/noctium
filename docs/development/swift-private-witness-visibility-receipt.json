@@ -34,24 +34,7 @@
     "CNoctium.xcframework/macos-arm64/libnoctium_runtime.a": "5b8d1f98487651d9e9eccbf34308fe964dcf325d30c4d4d94c7df303d1aebbda"
   },
   "replay": [
-    "Run these commands in one shell from the repository root. Set COMPACTC_0361 and COMPACT_RUNTIME_0210 to the pinned compiler and runtime package. Use the shared checkout's pinned Rust installation and caches when working from a worktree.",
-    "set -euo pipefail",
-    "NOCTIUM_SHARED_ROOT=$(dirname \"$(git rev-parse --git-common-dir)\")",
-    "export CARGO_HOME=${CARGO_HOME:-$NOCTIUM_SHARED_ROOT/build/toolchains/cargo} RUSTUP_HOME=${RUSTUP_HOME:-$NOCTIUM_SHARED_ROOT/build/toolchains/rustup} CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$NOCTIUM_SHARED_ROOT/runtime/target}",
-    "export PATH=\"$CARGO_HOME/bin:$PATH\" LAKE_CACHE_DIR=${LAKE_CACHE_DIR:-$NOCTIUM_SHARED_ROOT/.lake/artifact-cache} LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true",
-    ": \"${COMPACTC_0361:?set pinned Compact compiler}\" \"${COMPACT_RUNTIME_0210:?set pinned Compact runtime package}\"",
-    "mkdir -p build/experiments && scratch=$(mktemp -d \"$PWD/build/experiments/1997-swift-visibility.XXXXXX\") && trap 'rm -rf -- \"$scratch\"' EXIT",
-    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
-    "lake env lean tests/WitnessVisibility.lean",
-    "lake env lean --run NoctiumMain.lean compile tests/WitnessVisibility.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$scratch/native\"",
-    "node tests/compact/witness-visibility.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/native/compact.json\"",
-    "lake env lean -o \"$scratch/WitnessVisibility.olean\" tests/WitnessVisibility.lean",
-    "lake env env LEAN_PATH=\"$scratch:$PWD/.lake/build/lib/lean\" lean --run tests/WitnessVisibilityHostControl.lean > \"$scratch/native/WitnessVisibility.selectedByte.host.control.json\"",
-    "NOCTIUM_WITNESS_VISIBILITY_COMPACT=\"$scratch/native/compact.json\" NOCTIUM_WITNESS_VISIBILITY_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test witness_visibility public_scalar_private_bytes_and_selected_release_match_native_relation -- --ignored --exact",
-    "bash sdk/swift/package.sh \"$scratch/package\" aarch64-apple-darwin",
-    "mkdir -p \"$scratch/clang-cache\" \"$scratch/swiftpm-cache\"",
-    "CLANG_MODULE_CACHE_PATH=\"$scratch/clang-cache\" SWIFTPM_MODULECACHE_OVERRIDE=\"$scratch/clang-cache\" XDG_CACHE_HOME=\"$scratch/swiftpm-cache\" NOCTIUM_WITNESS_VISIBILITY_DIR=\"$scratch/native\" swift test --disable-sandbox --package-path \"$scratch/package\" --filter WitnessVisibilitySessionTests",
-    "shasum -a 256 \"$scratch/native\"/WitnessVisibility.selectedByte.{impact.json,zkir,witness.control.json,host.control.json} \"$scratch/native/compact.json\" \"$scratch/package/CNoctium.xcframework/macos-arm64/libnoctium_runtime.a\""
+    "bash tests/compact/replay-swift-private-witness-visibility.sh"
   ],
   "observed": {
     "nativeEmission": "0 standalone and 1 native entrypoint relation",
@@ -59,5 +42,14 @@
     "swift": "1 passed, 0 failed; exact public pending and request fields contain callback metadata and ordered argument names/types only; privateRequest shares the pending request ID and contains exactly amount 9 and [11,22,33,44]; [55,66,77] rejects with native status 4 and byte-identical pending/private results; [55,66,77,88] completes with only abiVersion, status and scalar result 77",
     "nativeControl": "1 passed, 0 failed; original relation accepts selected byte 77 and rejects altered private transcript byte 78",
     "qualificationLimit": "Synthetic host-only Control session; no proof, deployment, real keys, SRS, funded run or device run"
+  },
+  "freshLocalArchive": {
+    "sourceRevision": "d7942fbc49c6690f55f9a1e124f6dd9db1f5ab53",
+    "profile": "macOS 26.7.3 arm64, Xcode 27.2, Swift 6.4.2, Rust 1.100.0, ZKIR 3.2.1",
+    "path": "CNoctium.xcframework/macos-arm64/libnoctium_runtime.a",
+    "sha256": "59a268616e3de1754a26dc25b3fcd6c72ff0a4eea977ddf1109ea72b775de83c",
+    "bytes": 220453184,
+    "freshScratchRuns": 2,
+    "scope": "Local package identity observed in both runs. The original packagedArtifactSha256 remains historical host evidence."
   }
 }
