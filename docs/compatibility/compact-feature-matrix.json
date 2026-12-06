@@ -7156,6 +7156,52 @@
         "tests/fixtures/shielded-send-result/compact-0.36.1.json",
         "runtime/tests/shielded_send_result.rs"
       ],
+      "conformanceContexts": ["shielded-send-result-retained-return-codec"],
+      "conformanceCases": [
+        {
+          "id": "SHIELDEDSENDRESULT-RETAINED-RETURN-CODEC",
+          "context": "shielded-send-result-retained-return-codec",
+          "scope": "Retained #1693 public synthetic send result: nine constructed Compact returns and matching native Ledger 9 return relations for self contract, other contract, and wallet recipients at amounts 0, 2, and 5; official K12 proofs cover the three self returns only",
+          "input": "One seeded coin with nonce 02 repeated 32 bytes, color 01 repeated 32 bytes, and value 5. Send to self (zero contract address), other contract (04 repeated 32 bytes), or wallet (03 repeated 32 bytes) at amounts 0, 2, and 5. The three amount-6 calls are overspend rejection controls.",
+          "expected": "The nine exact sent coins, recipient-specific claims, and change records equal tests/fixtures/shielded-send-result/compact-0.36.1.json. Every sent coin retains nonce 92411b27a7fe195f0f94f46bab957487031cb2702b4e6015adebe924fe246500 and color 01 repeated 32 bytes, with value 0, 2, or 5. Amounts 0 and 2 have present change with nonce 0283a70d7732a940d63ebf3957495f2549236d165e604aa67a59d7eb746f4b00 and values 5 and 3. Amount 5 has absent change with zero nonce, color, and value. Each amount-6 call rejects before claims or staged outputs.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "ABI"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/compact/ShieldedSendResult.compact",
+              "tests/compact/shielded-send-result.mjs",
+              "tests/fixtures/shielded-send-result/compact-0.36.1.json",
+              "tests/ShieldedSendResult.lean"
+            ],
+            "ZK": [
+              "tests/ShieldedSendResult.lean",
+              "runtime/tests/shielded_send_result.rs",
+              "tests/fixtures/shielded-send-result/compact-0.36.1.json"
+            ],
+            "ABI": [
+              "tests/ShieldedSendResult.lean",
+              "tests/fixtures/shielded-send-result/compact-0.36.1.json",
+              "runtime/tests/shielded_send_result.rs"
+            ],
+            "PROVENANCE": [
+              "tests/compact/ShieldedSendResult.compact",
+              "tests/fixtures/shielded-send-result/compact-0.36.1.json",
+              "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+              "runtime/tests/shielded_send_result.rs"
+            ]
+          },
+          "result": "Merged PR #1693 at 33926a6137630b5f55293277c8518ede5e8365b5 recorded Compact 0.36.1 (7fa3a117c) compiler SHA-256 15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537 and Runtime 0.21.0. Compact source SHA-256 a70a2f1ca2206cfb77163d9c99c6b14774b4abc2bd320a2a1eca426c65d14d9e, oracle SHA-256 839acc6b69eef69b88188aa9662e9097ad5579234194e8f3b53c9548df3aed24, Lean fixture SHA-256 054572e6edef0b06f29864fb57619795ad4c8a9c8c60233f21c195225e5083cc, native test SHA-256 008b418737c7a5d6837b388edcb4d50fed1b374525e0c0da4c764fe04fba6ae3, and Ledger 9.1.0.1 / ZKIR 3.2.1 target profile SHA-256 02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093 match the retained inputs. The retained Impact SHA-256 0a8fd982c8cce011e2b4c02a19d8dd4a86d414b204b3f60c953c937950998cd2 and ZKIR SHA-256 df7c34633291503a935213e3fb80cd181f4845c4140aa61a428b92612e364466 identify the selected artifacts. The retained native check matched nine ordered 161-byte return frames and verified official K12 proofs for self amounts 0, 2, and 5 using SRS SHA-256 ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8. A malformed nested Maybe tag failed typed admission; changed sent and change return proof bindings failed verification. The constructed absent change uses a zero coin; structural decoding of supplied inactive payloads and settlement remain outside this case."
+        }
+      ],
       "equivalence": "unverified"
     },
     {
