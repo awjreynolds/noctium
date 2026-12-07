@@ -7021,6 +7021,46 @@
         "tests/UnqualifiedShieldedCoinInfoEcho.lean",
         "runtime/tests/shielded_coin_info_pair_abi.rs"
       ],
+      "conformanceContexts": [
+        "paired-public-coin-codec-echo"
+      ],
+      "conformanceCases": [
+        {
+          "id": "SHIELDEDCOININFO-PAIRED-PUBLIC-ECHO",
+          "context": "paired-public-coin-codec-echo",
+          "scope": "Unqualified ShieldedCoinInfo result in the retained #1623 and #1712 paired Compact and native public echoes.",
+          "input": "Use nonce bytes 01 through 20 in ascending hexadecimal order and color bytes ff through e0 in descending hexadecimal order. Exercise Uint<128> amounts 0 and 340282366920938463463374607431768211455.",
+          "expected": "The ordered result contains nonce, color and value. Both byte arrays and both tested amounts match exactly. The native check validates the corresponding relation and the three-field logical result. Compact callable admission rejects amount overflow. Noctium host session admission rejects a qualified coin in the unqualified slot, a 31-byte nonce and amount overflow.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "ABI"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/compact/ShieldedCoinInfo.compact",
+              "tests/compact/shielded-coin-info.mjs",
+              "tests/UnqualifiedShieldedCoinInfoEcho.lean"
+            ],
+            "ZK": [
+              "tests/UnqualifiedShieldedCoinInfoEcho.lean",
+              "runtime/tests/shielded_coin_info_pair_abi.rs",
+              "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+            ],
+            "ABI": [
+              "tests/compact/shielded-coin-info.mjs",
+              "runtime/tests/shielded_coin_info_pair_abi.rs"
+            ]
+          },
+          "result": "All evidence paths refer to revision 0f1373dc895a6ba92349f765bbe527530e380273. Compact 0.36.1 (7fa3a117c) with Runtime 0.21.0 used source SHA-256 189d08fb514b27ebe7789f11507fdfbdf4c9632195c09d8e6455df9db706f281 and oracle output SHA-256 c6396446e358b5b2ca3a3649d779a07a0de8e6e712684946c347911f1a0870ea. The paired native check uses the midnight-ledger-9-zkir-3.2.1 profile (Ledger 9.1.0.1, ZKIR revision 7a51b3385bbf4bce3604df87a7c70867c9ab43c0). The unqualified Lean source SHA-256 is a81ccd03c2d153bee2d76658f800f8439d58297637cdc74f1ac7562e053ba79f. The selected plan SHA-256 is 53b931617124d6a35bac09b08d2e9fd1b838669180055aa52e3e6e40defca953 and relation SHA-256 is ff802cedab2c4cfbbc53add35a9597582cbd5f715ed7f5b11826fb13cbab9f77. The native plan checks 65 ordered input leaves ending at coin.value."
+        }
+      ],
       "equivalence": "unverified"
     },
     {
@@ -7052,6 +7092,46 @@
         "runtime/tests/qualified_shielded_coin_info_abi.rs",
         "tests/UnqualifiedShieldedCoinInfoEcho.lean",
         "runtime/tests/shielded_coin_info_pair_abi.rs"
+      ],
+      "conformanceContexts": [
+        "paired-public-coin-codec-echo"
+      ],
+      "conformanceCases": [
+        {
+          "id": "QUALIFIEDSHIELDEDCOININFO-PAIRED-PUBLIC-ECHO",
+          "context": "paired-public-coin-codec-echo",
+          "scope": "QualifiedShieldedCoinInfo result in the retained #1623 and #1712 paired Compact and native public echoes.",
+          "input": "Use nonce bytes 01 through 20 in ascending hexadecimal order and color bytes ff through e0 in descending hexadecimal order. Exercise Uint<128> amounts 0 and 340282366920938463463374607431768211455. Pair amount 0 with index 0 and the maximum amount with Uint<64> index 18446744073709551615.",
+          "expected": "The ordered result contains nonce, color, value and mt_index. Both byte arrays and both amount and index pairs match exactly. The native check validates the corresponding relation and four-field logical result. Compact callable admission rejects amount and index overflow. Noctium host session admission rejects a 31-byte color, amount overflow and index overflow.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "ABI"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/compact/ShieldedCoinInfo.compact",
+              "tests/compact/shielded-coin-info.mjs",
+              "tests/QualifiedShieldedCoinInfo.lean"
+            ],
+            "ZK": [
+              "tests/QualifiedShieldedCoinInfo.lean",
+              "runtime/tests/shielded_coin_info_pair_abi.rs",
+              "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+            ],
+            "ABI": [
+              "tests/compact/shielded-coin-info.mjs",
+              "runtime/tests/shielded_coin_info_pair_abi.rs"
+            ]
+          },
+          "result": "All evidence paths refer to revision 0f1373dc895a6ba92349f765bbe527530e380273. Compact 0.36.1 (7fa3a117c) with Runtime 0.21.0 used source SHA-256 189d08fb514b27ebe7789f11507fdfbdf4c9632195c09d8e6455df9db706f281 and oracle output SHA-256 c6396446e358b5b2ca3a3649d779a07a0de8e6e712684946c347911f1a0870ea. The paired native check uses the midnight-ledger-9-zkir-3.2.1 profile (Ledger 9.1.0.1, ZKIR revision 7a51b3385bbf4bce3604df87a7c70867c9ab43c0). The qualified Lean source SHA-256 is 675adc855be6647736f6774a4a71666ac7559646ce322c02c748fffe0549ee70. The selected plan SHA-256 is 4b74b4d88fe8122439638b242e855a80311c8a9ac4b8822992bfdba84e8f1070 and relation SHA-256 is 9a15f5efef81338ee9f3eb5b24308638b3988393600135d127f07cdf5bc258fd. The native plan checks 66 ordered input leaves ending at coin.mt_index."
+        }
       ],
       "equivalence": "unverified"
     },
