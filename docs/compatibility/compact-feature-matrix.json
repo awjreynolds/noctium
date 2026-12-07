@@ -4067,6 +4067,46 @@
         "docs/development/nested-fixed-bytes40-cell-localnet-receipt.json",
         "docs/development/constructors.md"
       ],
+      "conformanceContexts": [
+        "flat-native-record-cell-guarded-reset"
+      ],
+      "conformanceCases": [
+        {
+          "id": "FLAT-NATIVE-RECORD-CELL-GUARDED-RESET",
+          "context": "flat-native-record-cell-guarded-reset",
+          "scope": "Retained #1071 and #1076 evidence for FlatRecordCellReset.guardedClear on a two-Native-field record Cell beside an independent marker, using Ledger 9.1.0.1 / ZKIR 3.2.1.",
+          "input": "Seed issued and spent counters to 5 and 42 and the adjacent marker to 37. Invoke guardedClear with false and true. For native rejection controls, mark the target Cell sealed or change the record schema leaf count from two to three.",
+          "expected": "The false guard preserves counters (5, 42) and marker 37. The true guard stores typed defaults (0, 0) and preserves marker 37. The selected native relation agrees with both prepared states. Native preparation rejects the sealed Cell and mismatched record schema. The finalized false call preserves the exact deployed state bytes, and the true call matches the prepared typed reset state.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "LEDGER"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/FlatRecordCellReset.lean",
+              "tests/compact/FlatRecordCellReset.compact",
+              "tests/compact/flat-record-cell-reset.mjs"
+            ],
+            "ZK": [
+              "runtime/tests/flat_record_cell.rs",
+              "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+              "docs/development/flat-record-cell-reset-localnet-receipt.json"
+            ],
+            "LEDGER": [
+              "runtime/src/localnet.rs",
+              "docs/development/flat-record-cell-reset-localnet-receipt.json"
+            ]
+          },
+          "result": "All evidence paths refer to revision 27d01972aff6a985010e44ab170817ff820ef1d4. Compact 0.36.1 (7fa3a117c) with Runtime 0.21.0 matched the guarded outcomes. The native test reset_flat_record_cell_preserves_the_adjacent_slot_and_inactive_state checked both outputs with the guardedClear relation and rejected sealed and changed-schema plans during preparation. The retained development test flat_record_cell_reset_finalizes_guarded_record_defaults deployed at 84802. The false call finalized at 84805 and preserved the exact 2954-byte deployed state with SHA-256 c700f9e02e5a3f85a418bcfdc76098d4b1a4bc275baedb06f9f5ceee5367a06e. The true call finalized at 84808 and matched the prepared 2952-byte state with typed zero fields and marker 37, SHA-256 77cd161ddc86ffa69232506ae9632fe3ed1263ebb3d8d9292fdb1e29316731d6. The receipt pins source compiler b69a6147b759e1e9de77e2e0a3a11fca1a855a6b, Ledger 9.1.0.1 at a2b30128ca4b660b73a068e29b56b48ede8c9a74 and ZKIR 3.2.1 at 7a51b3385bbf4bce3604df87a7c70867c9ab43c0. The guardedClear K6 relation has 48 rows. Its plan, relation and operation manifest SHA-256 values are 82e6f7dcc9dec6fa98b9264c06a8037d7190e43f15a64c94ebc5a22b7cca27d8, ad167c1206240f3f5787943d60b5d28b873f6e33b5438f0bc4f733fa422650da and 49bc7942be9ea53f9826dcf479f7dda6e14cdff3cc16d26329c350e1c14f2c36. The installed clear entrypoint was not called. Its pinned plan, relation and manifest SHA-256 values are 09215b80731e91b3eafc4d0a792ef40324b9d488fb25b7e8b2039b1fc7c94136, f2d1b0f600160393201dd94bfd0a0f6dd17898dffa65575f1584fee5e93192b6 and 96b03a1bf1776dc178df75262546e4967cedd757f63d95d397f474f9bf64e722."
+        }
+      ],
       "equivalence": "unverified"
     },
     {
