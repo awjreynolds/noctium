@@ -2818,6 +2818,54 @@
         "scripts/localnet/check-standard-helper-events-indexer.mjs",
         "docs/development/standard-events.md"
       ],
+      "conformanceContexts": [
+        "guarded-helper-spend-development-indexer"
+      ],
+      "conformanceCases": [
+        {
+          "id": "EVENT-EMIT-GUARDED-HELPER-SPEND-DELIVERY",
+          "context": "guarded-helper-spend-development-indexer",
+          "scope": "Retained #1624/#1711 offline consumer replay and #1781/#1797 indexer v4.4.101 observation of logHelperSpend on the pinned Ledger 9.1.0.1 / ZKIR 3.2.1 development profile.",
+          "input": "Call logHelperSpend with its guard enabled and disabled and the 32-byte nullifier 0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20. Read the exact finalized emitter, transaction and block identities at the consumer.",
+          "expected": "Compact and the checked native relation produce v1 event tags [8,0,9] when active and [8,9] when inactive. Tags 8 and 9 have empty payloads. Tag 0 carries the exact 32-byte nullifier. Compact and native preparation reject 31- and 33-byte inputs. The native relation rejects a substituted public event transcript. The offline replay rejects changed payload, transaction ID, block hash, height and log order. The development indexer returns no records for the substituted emitter, transaction or block filters. The consumer rejects a substituted receipt block and changed typed or raw nullifier bytes.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "LEDGER",
+            "HOST"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "examples/StandardEvents.lean",
+              "tests/compact/StandardHelperEvents.compact",
+              "tests/compact/standard-helper-events.mjs",
+              "tests/standard-helper-event-localnet-evidence.json"
+            ],
+            "ZK": [
+              "runtime/tests/standard_events.rs",
+              "tests/standard-helper-event-localnet-evidence.json",
+              "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+            ],
+            "LEDGER": [
+              "tests/standard-helper-event-localnet-evidence.json",
+              "tests/standard-helper-event-indexer-evidence.json"
+            ],
+            "HOST": [
+              "tests/standard-helper-event-delivery.json",
+              "scripts/check-standard-helper-event-delivery.py",
+              "tests/standard-helper-event-indexer-evidence.json",
+              "scripts/localnet/check-standard-helper-events-indexer.mjs"
+            ]
+          },
+          "result": "The offline delivery fixture and replay refer to revision 406b700e9d184c9fc5e945cbe7469100d143d04c. The retained native receipt SHA-256 is 0442451270af5d8fa3f3cc94ad9b386781d698a1d1823818bb6e6e3e99010faf and delivery fixture SHA-256 is 5e12a7ca42665b439a343b35664d9b66c0291c07d3038ded5e47284ff9cd7cb4. The offline calls finalized at 64918 and 64921. The indexer observations refer to revision 66dda810311b6d41f611c1d52e64deff6a91381a and fixture SHA-256 eb6df06c6bcb89b4d2d39d293cc68eaff92be4b2326509a0736cf8487fd9a4ff. Development deployment finalized at 58611 with emitter dc41f57ea329a0fd30141fbbd81b0692728510300a4dacc65faa79e28963ddbe. The active call finalized at 58614, transaction 48327122a9d5683f61afc1f152221355370571d564b7d1a1abc0d630bdbc7185, block 0ea2d60c888980c58ee42ffa08114b8b3ce820172abc79c1b71add0f80808069. The inactive call finalized at 58617, transaction c207b3ce8d271c23f233fad1d86a88355200d5deb2c57f5f12263ab95ba1252c, block 119e1e460f37c8bdb92656390bcde4946ca8daf4e50456a8204e02d8e2a7f657. The five raw indexer records matched the v1 receipt events, exact identities and order. The tag 0 payload SHA-256 was ae216c2ef5247a3782c135efa279a3e4cdc61094270f5d2be58c6204b7a612c9. The indexer image was midnightntwrk/indexer-standalone@sha256:119f35db548ba1c390845f215bb1e928e73038bef7c315825aee0461bd54499d. The node image was midnightntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a on genesis 823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d with protocol version 2001100. The helper plan and relation SHA-256 values were 758fe1b56a51c6735bf583c40d86070354dcdc706c48f4a16d5bcf89be9413f9 and 882d353ba864bbb2e71542f16c200b170db682492c2c63303de8fbe8822ab3b1. The indexer run pinned compiler db539ac23302259e8d74ecaf978a5d549d9cf1f2, Lean source SHA-256 1c49d8de7bffb1d439c0996f666ba4bcaafa56c60674655cf640f2b5c2705447, Compact source revision 7fa3a117c5e7efe9d2c51da04263e5f0b3509144, Compact source SHA-256 027efc34a08f95203fa08e6cd6e0165d5ca27052216851f96e896908b85510b7 and oracle runner SHA-256 5d336d85aefb12d9fb4385caf5784905b37524c684bc528fc59f434642c511ce. The selected profile was midnight-ledger-9-zkir-3.2.1. The native toolchain SHA-256 was 79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc and the helper bundle manifest SHA-256 was 41d734ea8341949454f3b6b586ed1f744683fc82daedcc8a6e9028aa930beb0a."
+        }
+      ],
       "equivalence": "unverified"
     },
     {
