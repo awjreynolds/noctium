@@ -7,7 +7,7 @@
 | [orchestrator-loop](../../.agents/skills/orchestrator-loop/SKILL.md) | `0.8.0` |
 | [implementer](../../.agents/skills/implementer/SKILL.md) | `0.7.0` |
 | [implementer-loop](../../.agents/skills/implementer-loop/SKILL.md) | `0.7.0` |
-| [verify](../../.agents/skills/verify/SKILL.md) | `0.4.0` |
+| [verify-fix-merge](../../.agents/skills/verify-fix-merge/SKILL.md) | `0.3.1` |
 
 The optional bundles have the baselines below. [Review new external bundle versions](security-review.md#external-capabilities) before enabling them.
 
