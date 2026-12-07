@@ -48,7 +48,7 @@ Record full worker slots as capacity and a reached issue cap as a delivery limit
 Use this when you want review only or your access supports review without delivery.
 
 ```text
-Review Noctium PR <URL> using verify-fix-merge in read-only scope.
+Review Noctium PR <URL> using verify in read-only scope.
 Check the issue, diff and acceptance evidence. Return findings and checks
 in chat. Post a GitHub review only if I separately authorize posting.
 ```

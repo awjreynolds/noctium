@@ -23,7 +23,7 @@ FACTORY_MARKDOWN = frozenset({
     "docs/agents/decision-brief.md",
     "docs/agents/implementer.md",
     "docs/agents/issue-tracker.md",
-    "docs/agents/pr-verifier-fixer.md",
+    "docs/agents/verify.md",
     "docs/agents/security-review.md",
     "docs/agents/versions.md",
     ".agents/skills/orchestrator-loop/SKILL.md",
@@ -31,11 +31,11 @@ FACTORY_MARKDOWN = frozenset({
     ".agents/skills/factory-setup/SKILL.md",
     ".agents/skills/implementer-loop/SKILL.md",
     ".agents/skills/implementer/SKILL.md",
-    ".agents/skills/verify-fix-merge/SKILL.md",
+    ".agents/skills/verify/SKILL.md",
 })
 SKILLS = (
     "orchestrator-loop", "orchestrator", "factory-setup",
-    "implementer-loop", "implementer", "verify-fix-merge",
+    "implementer-loop", "implementer", "verify",
 )
 SKILL_LINKS = {f".claude/skills/{name}": f"../../.agents/skills/{name}" for name in SKILLS}
 SHA = re.compile(r"[0-9a-fA-F]{40}\Z")

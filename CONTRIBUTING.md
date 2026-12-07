@@ -37,7 +37,7 @@ The factory turns roadmap goals into reviewed changes.
 - [Orchestrator](docs/agents/orchestrator.md). Owns handed-off PRs through review, fixes, authorized merge, and issue closure. Keeps the ready queue supplied with verified, claimable work.
 - [Implementer](docs/agents/implementer.md). Claims or resumes a ready issue, tests the change and hands a review-ready PR to the Orchestrator. A contributor running their own Implementer for another team's project is muling. They use their own T3 project, GitHub identity and writable branch or fork.
 
-[Verify, fix and merge](docs/agents/pr-verifier-fixer.md) is a bounded review assignment. It checks a PR against its ticket, coordinates fixes, and follows the change through an authorized merge and issue closure.
+[Verify](docs/agents/verify.md) is the workflow for reviewing one PR against its issue and evidence. The Orchestrator delegates the review, routes fixes to an Implementer and merges the verified head within its grant.
 
 Use a roadmap issue to set shared product direction. Use the role page to start one backlog pass, delivery run or review on your chosen agent.
 

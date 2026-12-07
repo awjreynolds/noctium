@@ -13,9 +13,9 @@ The maintainer sets product direction and delegates delivery. The Orchestrator i
 
 ## Routine delivery
 
-The Orchestrator checks readiness against the approved scope, reproducible acceptance checks and native dependencies. The Implementer checks its own diff and evidence before handoff. Verify Fix Merge checks standards, ticket acceptance and required CI. It calls for independent review for a distinct high-risk boundary, disputed evidence, or a required assurance review. Within a standing grant, the Orchestrator merges the verified head and checks ticket closure.
+The Orchestrator checks readiness against the approved scope, reproducible acceptance checks and native dependencies. The Implementer checks its own diff and evidence before handoff. The Verify workflow checks standards, ticket acceptance and required CI. It calls for independent review for a distinct high-risk boundary, disputed evidence, or a required assurance review. Within a standing grant, the Orchestrator merges the verified head and checks ticket closure.
 
-Link decisions blocking implementation as [issue prerequisites](issue-tracker.md#review-and-claim-implementation-issues). Recheck applicable approvals at the [merge gate](../../.agents/skills/verify-fix-merge/SKILL.md). The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) holds the release qualification work. The current GitHub workflows run checks and collect evidence.
+Link decisions blocking implementation as [issue prerequisites](issue-tracker.md#review-and-claim-implementation-issues). Recheck applicable approvals at the [merge gate](../../.agents/skills/verify/SKILL.md). The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) holds the release qualification work. The current GitHub workflows run checks and collect evidence.
 
 ## Escalation
 
