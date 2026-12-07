@@ -2924,7 +2924,7 @@
         ],
         "fullEquivalence": "unverified"
       },
-      "conformanceContexts": ["exported-interface"],
+      "conformanceContexts": ["exported-interface", "exported-unit-maybe-return-tags"],
       "conformanceCases": [
         {
           "id": "ARTIFACT-MANIFEST-NAMED-CONSTRUCTOR",
@@ -2955,6 +2955,21 @@
             "PROVENANCE": ["runtime/tests/artifacts.rs", "docs/development/nested-either-bundle-receipt.json"]
           },
           "result": "The pinned Compact and authenticated Noctium interfaces match the ordered is_left, left, right.is_some and right.value leaves. The comparator rejects swapped Boolean roles, and the verifier rejects the sibling echo binding and control before session use."
+        },
+        {
+          "id": "ARTIFACT-MANIFEST-UNIT-MAYBE-TAGS",
+          "context": "exported-unit-maybe-return-tags",
+          "scope": "Retained #1921 and #1953 digest authentication of ReadableUnitBindings.update export metadata in the Ledger 9.1.0.1 / ZKIR 3.2.1 profile. The selected bundle uses synthetic prover and verifier payloads.",
+          "input": "Compare pinned Compact contract-info and Noctium export metadata for the update result. Authenticate the synthetic bundle and then substitute the absent Unit tag source for the present Unit tag source in metadata only.",
+          "expected": "Compact reports the ordered logical result Field, Maybe<Unit>, Maybe<Unit>. Noctium records a true tag from result.presentUnit.is_some and a false tag from result.absentUnit.is_some. Both Unit payloads have zero physical leaves. The physical leaves are exactly Field 10, Bool 1, Bool 0. The metadata-only substitution fails during assembly as plan_mismatch before bundle use and emits no bundle directory.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["ABI", "PROVENANCE"],
+          "evidenceByKind": {
+            "ABI": ["tests/compact/ReadableUnitBindings.compact", "tests/compact/readable-unit-bindings.mjs", "tests/ReadableUnitBindings.lean", "runtime/tests/readable_unit_bindings.rs", "runtime/tests/artifacts.rs"],
+            "PROVENANCE": ["runtime/tests/artifacts.rs", "profiles/midnight-ledger-9-zkir-3.2.1-target.json", "tests/unit-maybe-export-metadata-evidence.json"]
+          },
+          "result": "All evidence paths refer to revision a1a1dc838233788446858095bac5e28521d5b359. The replay used Compact 0.36.1 (7fa3a117c), Runtime 0.21.0, Lean 4.35.0 and Rust 1.100.0 with target midnight-ledger-9-zkir-3.2.1. The Compact and Lean source SHA-256 values are 3f013d085121889a7ed3186b0dbeb4d6017ead5a572719b2239a38144860db75 and 562d371c305bd7516e44e8ac2c65aa1677d558af74c3c4f7535e639eda2b6eb9. Contract-info and Noctium metadata SHA-256 values are 2bb6ddcf52519d91b69014d4ccb25b17144034899998aacccf94937e26e4e9ac and bea4f94235ddc5795ac7ca6b70c3283f2b3d042e5cd5aff0ba51e7ee4a7c5565. The plan, relation, witness binding and witness control SHA-256 values are 75019450e999ea25a720404236b37ddf11d16bc617c4a411205e14db02a57b74, 00ca0b7b30839ff477c05c2fd1ff4569ebe5b8629084c383072e098b9218c201, 2a66bce5d9b79ac3517895b8df7799e5a300fbde5c4a3190b46b47731a550712 and a10a3da30a39bd239f78b40f6df69c2f3f079024c458abeb02bc682950f8e1e9. The offline test authenticated the synthetic bundle against manifest SHA-256 1cec90e710a846a5d2d263bd48626e7790d6f68dd982a84c81a36fb44cddadb7. Substituting the tag source produced plan_mismatch before bundle use and emitted no bundle directory."
         }
       ]
     },
