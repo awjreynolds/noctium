@@ -134,7 +134,7 @@ In [T3 Code](https://t3.codes/docs/project-settings#scheduled-tasks-and-webhooks
 
 In Codex Desktop, use the chat's [scheduled task](https://learn.chatgpt.com/docs/automations#schedule-a-task-inside-a-chat). Keep the app open and host powered on when the task uses local files. In Claude Code, use `/loop` in the role's session and [renew the loop when it expires](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry), or use an approved persistent scheduler. Use one pass per invocation on other hosts.
 
-When adopting the renamed roles, pause the existing role schedule before switching its checkout to the approved revision. Update the existing task prompt to `orchestrator-loop` or `implementer-loop` and preserve its scope, thread and checkpoints. Confirm the new prompt and mode on the first tick before leaving recurrence active. An existing monitoring schedule stays in monitoring unless the scheduled delivery grant is separately authorized.
+When adopting the renamed roles, pause every affected schedule using the shared checkout before switching to the approved revision. Let active passes finish or stop at a recorded checkpoint. Update each existing task prompt to `orchestrator-loop` or `implementer-loop` in place and preserve its scope, thread and checkpoints. Run one tick per task and confirm its mode before resuming recurrence. An existing monitoring schedule stays in monitoring unless the scheduled delivery grant is separately authorized.
 
 ## Work in parallel
 

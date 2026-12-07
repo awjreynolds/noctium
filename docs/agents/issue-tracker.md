@@ -48,13 +48,13 @@ Use these outcomes to choose the route. A repository role is a hint about creden
 
 | Observed state | Action |
 | --- | --- |
-| Approved self-assignment and delivery route | Claim directly with [add assignees](https://docs.github.com/en/rest/issues/assignees#add-assignees-to-an-issue), adding only your verified login. Record an attempt in the local checkpoint before the write. Read back the issue and verify sole ownership and the current assignment event. Proceed in the same pass once scope is confirmed. Use the first authorized claim to verify uncertain tool support. |
+| Approved self-assignment and delivery route | Claim directly with [add assignees](https://docs.github.com/en/rest/issues/assignees#add-assignees-to-an-issue), adding only your verified login. Record the attempt and its event boundary before the write. Read back the issue and verify sole ownership and the event created by the attempt. Proceed in the same pass once scope is confirmed. Use the first authorized claim to verify uncertain tool support. |
 | Self-assignment unavailable or definitively denied | With an approved delivery and comment route, [request assignment](#request-an-assignment). Otherwise report the eligible issue, the missing capability and any assigned work you are authorized to resume. A successful HTTP response without the requested assignee on fresh readback does not authorize edits. Check issue history before treating it as a failed claim. |
 | Claim outcome unknown after a timeout, rate limit or incomplete read | Keep the attempt checkpoint. Refresh the issue and assignment history when reads recover. Resume a confirmed assignment or retry after verifying the issue is eligible and the previous attempt did not assign it. Wait for a verified outcome before posting a fallback request or editing. |
 | Competing owner or ambiguous assignment | Pause work on the issue. Remove only an assignment this pass added, after confirming its event and permission to remove it. Route unresolved conflicts to the Orchestrator. Continue with another independent eligible issue when capacity allows. |
 | Missing grant or unverified identity | Report the eligible issue and the specific access gap in monitoring scope. |
 
-The local checkpoint contains the issue, login and attempt time. On restart, compare it to current ownership, the latest unmatched assignment event and any linked PR before starting another attempt. Keep the trusted policy revision and source base distinct in the work record.
+Before the write, record the issue, verified login, attempt time and last observed issue event ID in the local checkpoint. Record an empty history when confirmed. After the write or on restart, read the current issue, linked PRs and all assignment and removal events since that boundary. Attribute the claim only when a single new self-assignment event by the verified login matches the attempt and remains current. A later removal or reassignment supersedes that attempt, even when the current login matches. Preserve ambiguous assignments and route them for reconciliation. Retry only when complete reads verify the earlier attempt made no assignment and the issue is still eligible. Keep the trusted policy revision and source base distinct in the work record.
 
 When handling a request, the Orchestrator verifies the contributor's login and eligibility, refreshes readiness and ownership, adds only the agreed assignee and confirms sole ownership. Apply the same unknown and conflict checks. The contributor starts after fresh GitHub readback confirms the assignment.
 
@@ -117,8 +117,9 @@ when the variants need different lowering or ledger behavior.
 
 Use the issue and branch for work in progress. Once the change is ready for
 review and the required local checks pass, the Implementer opens one linked PR or
-updates the existing PR for that change with its authorized publishing tool. The parent executor publishes for a local subagent when the parent's grant covers it. Use a draft PR only when the human
-contributor requests early feedback or integration on that change.
+updates the existing PR with its authorized publishing tool. The parent executor
+publishes for a local subagent when its grant covers it. Use a draft PR only when
+the human contributor requests early feedback or integration on that change.
 
 The Implementer hands off the review-ready PR with the tested head, acceptance
 evidence, CI state, and next action. Keep the assignment and worktree checkpoint
