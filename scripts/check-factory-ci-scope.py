@@ -19,23 +19,23 @@ import subprocess
 FACTORY_MARKDOWN = frozenset({
     "AGENTS.md",
     "CONTRIBUTING.md",
-    "docs/agents/chief-of-staff.md",
+    "docs/agents/orchestrator.md",
     "docs/agents/decision-brief.md",
-    "docs/agents/delivery-orchestrator.md",
+    "docs/agents/implementer.md",
     "docs/agents/issue-tracker.md",
     "docs/agents/pr-verifier-fixer.md",
     "docs/agents/security-review.md",
     "docs/agents/versions.md",
-    ".agents/skills/chief-of-staff-loop/SKILL.md",
-    ".agents/skills/chief-of-staff/SKILL.md",
+    ".agents/skills/orchestrator-loop/SKILL.md",
+    ".agents/skills/orchestrator/SKILL.md",
     ".agents/skills/factory-setup/SKILL.md",
-    ".agents/skills/token-mule-loop/SKILL.md",
-    ".agents/skills/token-mule/SKILL.md",
+    ".agents/skills/implementer-loop/SKILL.md",
+    ".agents/skills/implementer/SKILL.md",
     ".agents/skills/verify-fix-merge/SKILL.md",
 })
 SKILLS = (
-    "chief-of-staff-loop", "chief-of-staff", "factory-setup",
-    "token-mule-loop", "token-mule", "verify-fix-merge",
+    "orchestrator-loop", "orchestrator", "factory-setup",
+    "implementer-loop", "implementer", "verify-fix-merge",
 )
 SKILL_LINKS = {f".claude/skills/{name}": f"../../.agents/skills/{name}" for name in SKILLS}
 SHA = re.compile(r"[0-9a-fA-F]{40}\Z")

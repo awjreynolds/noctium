@@ -1,6 +1,6 @@
-# Noctium PR verification
+# Noctium Verify, Fix, and Merge
 
-Use [verify-fix-merge](../../.agents/skills/verify-fix-merge/SKILL.md) for one PR. The chief of staff also delegates this skill for review-ready PRs. Start from trusted canonical main.
+Use [verify-fix-merge](../../.agents/skills/verify-fix-merge/SKILL.md) for one PR. The Orchestrator delegates the read-only verification step, routes any fixes to an Implementer, and merges the verified head within its grant. Start from trusted canonical main.
 
 ```text
 Use verify-fix-merge on Noctium PR <URL>.

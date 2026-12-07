@@ -1,3 +1,3 @@
-# Noctium chief of staff
+# Noctium Orchestrator
 
-Use the [Chief of staff guide](chief-of-staff.md) from [trusted canonical main](security-review.md#review-updates).
+Use the [Orchestrator guide](orchestrator.md) from [trusted canonical main](security-review.md#review-updates).
