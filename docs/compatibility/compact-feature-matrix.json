@@ -3796,6 +3796,47 @@
         "docs/development/shielded-spend-localnet-receipt.json",
         "docs/development/compact-shielded-coin-map.md"
       ],
+      "conformanceContexts": [
+        "retained-two-input-raw-nullifier-merge"
+      ],
+      "conformanceCases": [
+        {
+          "id": "KERNEL-CLAIMZSWAPNULLIFIER-RETAINED-TWO-INPUT-RAW-MERGE",
+          "context": "retained-two-input-raw-nullifier-merge",
+          "scope": "Retained #1640 and #1698 evidence for the paired raw Bytes32 nullifier probe and one finalized funded two-input merge on the development Ledger 9.1.0.1 / ZKIR 3.2.1 profile.",
+          "input": "Probe the guarded claim with 0x41 and 0x42, 0x41 twice, and 0x41 and 0x42 with the guard inactive. Each byte denotes a 32-byte digest filled with that byte. The substitution control uses 0x43 in place of 0x42. The funded merge consumes finalized coins worth 5 and 7 with an unrelated coin worth 11 still booked.",
+          "expected": "The active distinct probe claims two exact digests, one with 32 bytes of 0x41 and one with 32 bytes of 0x42. The repeated probe claims the 0x41 digest once. The inactive probe claims nothing. All probes leave the shielded spend and receive sets empty. The native checker accepts the changed digest under its own statement and rejects its substitution into the original statement. The funded merge spends both input nullifiers, books the 12-unit output at index 40, and leaves the 11-unit coin at index 39 unspent. The binder refuses the changed nullifier and replay before submission.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "LEDGER"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/compact/RawMergeNullifiers.compact",
+              "tests/compact/raw-merge-nullifiers.mjs",
+              "tests/FundedRawShieldedMerge.lean"
+            ],
+            "ZK": [
+              "tests/FundedRawShieldedMerge.lean",
+              "runtime/tests/native_raw_merge_nullifiers.rs",
+              "docs/development/funded-raw-shielded-merge-localnet-receipt.json",
+              "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+            ],
+            "LEDGER": [
+              "runtime/src/localnet/shielded_merge.rs",
+              "docs/development/funded-raw-shielded-merge-localnet-receipt.json"
+            ]
+          },
+          "result": "Merged evidence at 977d22cf986258828519455b0830210de5d4e4f3 records Compact 0.36.1 (7fa3a117c), Runtime 0.21.0, and the matching native probe sets and substituted-statement refusal. The recovered development receipt identifies transaction f894adebb9700d6365bd30b6e9af64b85aa34626a7b3dab874a8d8f394629f86 at block 52658 with finalized block hash 0x3fcd4e388548fb5bc8ca8400cd2429d443464221d24c5375b8d355fad24c55c8. The spent input nullifiers are f00dbd8e508bba9a05b7108e5dd36ccfb13f701e240c8d8ca5470f6b0dc32536 and b3b51dbfcd748372e4b2e5a1476be61da0fd4e2a8411f022cf97e3cd254b250b. The 12-unit output booked at index 40, and the unrelated 11-unit coin at index 39 remained unspent. The receipt records both changed-nullifier and replay refusals before submission. It pins Noctium compiler 6cde142bf6fabe69c5f7921464ce251b24404f0e, Lean source SHA-256 d41257c8f3d6e7edf96b5736abebcbd849248567b77f6f1a6c86a20d6e08c522, selected ZKIR SHA-256 e9d14b53b55b2972ed6cf1e4e64bd517e8e6a48b295e153a5dda92f2d1cf6ddd (K15, 19771 rows), native ZKIR source 7a51b338 and executable SHA-256 0acb4a68adea80f679fd3f2b10626d73a1f4b8267934656fea21f8ac80871fa8. The bundle manifest SHA-256 values are d0b405aa4d9bd1e7096557a76689f81a75778584a27821652c735ef10465c929 for mint, 343e90d77ef62e5c03f5c44c392820fbc8e477e01aee376a35b18e2113c39f0e for mergeRaw, and d31df6214ac644b4c60a5a1cffaee394d4212607b9392211e10794cb021e00ee for probeRaw. The target is midnight-ledger-9-zkir-3.2.1, with ledger parameters SHA-256 6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679 and development runtime spec version 2001100 at genesis 0x823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d."
+        }
+      ],
       "equivalence": "unverified"
     },
     {
