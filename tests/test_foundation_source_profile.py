@@ -137,6 +137,17 @@ class FoundationSourceProfileTests(unittest.TestCase):
         self.assertEqual(PROFILE.render_json(evidence), PROFILE.render_json(repeated))
         self.assertEqual(PROFILE.render_text(evidence), PROFILE.render_text(repeated))
 
+    def test_rejects_bounded_scalars_report_with_superseded_model_pin(self):
+        reports, artifacts = self.inputs()
+        report_path = reports["BoundedScalars.apply"]
+        report = json.loads(report_path.read_text())
+        report["trustedModelSha256"] = "f570ba99a309ae2dd26d532a01ed38e98e2336c910e0fe634398cab0ae33c25e"
+        report_path.write_bytes(encoded(report))
+        with self.assertRaisesRegex(
+            ValueError, r"BoundedScalars\.apply: .*fixture_model_pin_mismatch"
+        ):
+            PROFILE.run_profile(reports, artifacts)
+
     def test_rejects_crossed_duplicate_observer_pin_and_artifact_evidence(self):
         reports, artifacts = self.inputs()
         private_path = reports["PrivateClaim.claim"]
