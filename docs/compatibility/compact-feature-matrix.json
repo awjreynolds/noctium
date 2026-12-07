@@ -8249,6 +8249,49 @@
         "runtime/tests/jubjub_scalar_typed_admission.rs",
         "runtime/tests/fixtures/jubjub-scalar-typed-admission/receipt.json"
       ],
+      "conformanceContexts": [
+        "direct-jubjub-scalar-typed-identity"
+      ],
+      "conformanceCases": [
+        {
+          "id": "JUBJUBSCALAR-DIRECT-TYPED-IDENTITY",
+          "context": "direct-jubjub-scalar-typed-identity",
+          "scope": "Retained #2172 comparison of direct JubjubScalar typed identity and admission in the selected Ledger 9.1.0.1 / ZKIR 3.2.1 profile.",
+          "input": "Use typed scalar 37, the subgroup order q = 6554484396890773809930967563523245729705921265872317281365359162392183254199, and q+7 = 6554484396890773809930967563523245729705921265872317281365359162392183254206. In a native control, replace the admitted public scalar result transcript value 37 with 38.",
+          "expected": "Compact returns scalar 37. Noctium prepares the typed input, writes scalar 37 to the expected state and accepts the unchanged selected relation. Compact rejects q and q+7 at argument validation. Noctium rejects both as out of range during typed preparation. The selected native ZKIR check rejects the altered public result binding from 37 to 38.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "ABI"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/compact/GenericJubjubModule.compact",
+              "tests/compact/jubjub-scalar-typed-admission.mjs",
+              "tests/modules/JubjubGenericIdentity.lean",
+              "runtime/tests/fixtures/jubjub-scalar-typed-admission/receipt.json"
+            ],
+            "ZK": [
+              "tests/modules/JubjubGenericIdentity.lean",
+              "runtime/tests/jubjub_scalar_typed_admission.rs",
+              "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+              "runtime/tests/fixtures/jubjub-scalar-typed-admission/receipt.json"
+            ],
+            "ABI": [
+              "tests/compact/jubjub-scalar-typed-admission.mjs",
+              "runtime/tests/jubjub_scalar_typed_admission.rs",
+              "runtime/tests/fixtures/jubjub-scalar-typed-admission/receipt.json"
+            ]
+          },
+          "result": "All evidence paths refer to 28acc986e43b2d902ce367ff46631eb238b4cfec. The retained replay used Compact 0.36.1 (7fa3a117c 2026-11-11) with compiler SHA-256 7163339074b2c2fb499711f101b2d00688b604b44962d25de7868513b22bdd48, Runtime 0.21.0 with package SHA-256 f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c, Lean 4.35.0 and Rust 1.100.0. The Compact and Lean source SHA-256 values are 258cadbd95614914a4f0ff446a95286ac6acb55a12d2fd475b87f4ae39734905 and cd6570f65643bd43d2719bc37f7ff1f4f10f12427206fe5323268db07017e50d. The midnight-ledger-9-zkir-3.2.1 profile SHA-256 is 02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093. The selected scalarIdentity plan and relation SHA-256 values are 07a99159ebb452db050119558bd7fac32decca393ad18bc6e4374936252cf022 and 07cb62f6333a415a9c97fd3f718bf3a71f95688c14da44b4c76b96a10c98fced. The focused native test passed with both admission refusals and the altered result binding refusal."
+        }
+      ],
       "equivalence": "unverified"
     },
     {
