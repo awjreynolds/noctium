@@ -1,6 +1,6 @@
 # Noctium PR verification
 
-Use [verify-fix-merge](../../.agents/skills/verify-fix-merge/SKILL.md) for one PR. The chief of staff also delegates this skill for review-ready PRs. Start from trusted canonical main.
+Use [verify-fix-merge](../../.agents/skills/verify-fix-merge/SKILL.md) for one PR. The Orchestrator also delegates this skill for review-ready PRs. Start from trusted canonical main.
 
 ```text
 Use verify-fix-merge on Noctium PR <URL>.

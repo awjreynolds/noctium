@@ -44,7 +44,7 @@ class FactoryCiScopeTests(unittest.TestCase):
             link.parent.mkdir(parents=True, exist_ok=True)
             link.symlink_to(f"../../.agents/skills/{name}")
         write(self.repo, "AGENTS.md", "# Agents\n")
-        write(self.repo, "docs/agents/chief-of-staff.md", "# Chief\n")
+        write(self.repo, "docs/agents/orchestrator.md", "# Orchestrator\n")
         write(self.repo, "src/code.py", "print('base')\n")
         self.base = self.commit("base")
 
@@ -64,10 +64,10 @@ class FactoryCiScopeTests(unittest.TestCase):
 
     def test_exact_factory_markdown_and_verified_links(self):
         write(self.repo, "AGENTS.md", "# New agents\n")
-        write(self.repo, ".agents/skills/token-mule/SKILL.md", "# New mule\n")
+        write(self.repo, ".agents/skills/implementer/SKILL.md", "# New Implementer\n")
         result = self.classify(self.base, self.commit("factory docs"))
         self.assertEqual(result["classification"], "factory-only")
-        self.assertEqual(result["paths"], [".agents/skills/token-mule/SKILL.md", "AGENTS.md"])
+        self.assertEqual(result["paths"], [".agents/skills/implementer/SKILL.md", "AGENTS.md"])
 
     def test_executable_settings_and_mixed_changes_are_full_ci(self):
         for kind in ("executable", "settings", "mixed"):
@@ -86,7 +86,7 @@ class FactoryCiScopeTests(unittest.TestCase):
                     self.assertEqual(result["paths"], ["AGENTS.md", "src/code.py"])
 
     def test_renamed_markdown_and_external_skill_link_are_full_ci(self):
-        old = self.repo / "docs/agents/chief-of-staff.md"
+        old = self.repo / "docs/agents/orchestrator.md"
         new = self.repo / "docs/agents/decision-brief.md"
         old.rename(new)
         renamed = self.classify(self.base, self.commit("rename"))
@@ -94,7 +94,7 @@ class FactoryCiScopeTests(unittest.TestCase):
         self.assertIn("R100", renamed["reason"])
 
         self.assertEqual(command(["git", "reset", "--hard", self.base], self.repo).returncode, 0)
-        link = self.repo / ".claude/skills/token-mule"
+        link = self.repo / ".claude/skills/implementer"
         link.unlink()
         link.symlink_to("/tmp/outside")
         external = self.classify(self.base, self.commit("external link"))
@@ -146,7 +146,8 @@ class FactoryCiScopeTests(unittest.TestCase):
                                       "--head", FACTORY_HEAD], ROOT).stdout)
         compiler = json.loads(command([sys.executable, str(SCRIPT), "--base", COMPILER_BASE,
                                        "--head", COMPILER_HEAD], ROOT).stdout)
-        self.assertEqual(factory["classification"], "factory-only")
+        self.assertEqual(factory["classification"], "full-ci")
+        self.assertIn("path outside exact factory allowlist", factory["reason"])
         self.assertEqual(len(factory["paths"]), 21)
         self.assertEqual(compiler["classification"], "full-ci")
         self.assertEqual(compiler["paths"], ["scripts/query-capability.py", "tests/test_query_capability.py"])

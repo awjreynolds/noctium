@@ -4,11 +4,11 @@ Noctium uses one shared GitHub backlog. Use your own checkout, agent account and
 
 ## Start here
 
-Give your agent the link to this guide and this request. Choose chief of staff to coordinate the factory and maintain the backlog, or token mule to deliver or review work.
+Open your Noctium checkout as a T3 Code project and give your agent the link to this guide. Choose Orchestrator to coordinate the factory or Implementer to deliver issues.
 
 ```text
 Use factory-setup from trusted canonical Noctium main to set up my
-[chief of staff or token mule]. Run the checkup, create and start the
+[Orchestrator or Implementer]. Run the checkup, create and start the
 role's first bounded goal, and create or update its loop in this chat.
 Use the role's cadence and my authorized permissions.
 ```
@@ -28,15 +28,16 @@ cd noctium
 
 For HTTPS pushes, run `gh auth setup-git --hostname github.com` to use your GitHub CLI credentials with Git.
 
-If you contribute through a fork, replace `git clone` with `gh repo fork awjreynolds/noctium --clone`. Your fork is `origin` and Noctium is `upstream`. Ask a maintainer to assign your issue if you lack permission to claim it. [Set up your agent](#set-up-your-agent), then open it from the repository root.
+If you contribute through a fork, replace `git clone` with `gh repo fork awjreynolds/noctium --clone`. Your fork is `origin` and Noctium is `upstream`. Check assignment access against Noctium and push access against your fork. If you lack self-assignment, follow the [assignment request route](docs/agents/issue-tracker.md#request-an-assignment).
 
 ## Noctium Software Factory
 
 The factory turns roadmap goals into reviewed changes.
 
-- [Chief of staff](docs/agents/chief-of-staff.md). Owns handed-off PRs through review, fixes, authorized merge, and issue closure. Keeps the ready queue supplied with verified, claimable work.
-- [Become a token mule for Noctium](docs/agents/delivery-orchestrator.md). Run a token mule from your checkout to deliver issues or review PRs within your access. Hand review-ready PRs to the Chief of Staff and proceed to independent work.
-- [Verify, fix and merge](docs/agents/pr-verifier-fixer.md). Checks a review-ready PR against its ticket, coordinates in-scope fixes, and follows the change through an authorized merge and issue closure.
+- [Orchestrator](docs/agents/orchestrator.md). Owns handed-off PRs through review, fixes, authorized merge, and issue closure. Keeps the ready queue supplied with verified, claimable work.
+- [Implementer](docs/agents/implementer.md). Claims or resumes a ready issue, tests the change and hands a review-ready PR to the Orchestrator. A contributor running their own Implementer for another team's project is muling. They use their own T3 project, GitHub identity and writable branch or fork.
+
+[Verify, fix and merge](docs/agents/pr-verifier-fixer.md) is a bounded review assignment. It checks a PR against its ticket, coordinates fixes, and follows the change through an authorized merge and issue closure.
 
 Use a roadmap issue to set shared product direction. Use the role page to start one backlog pass, delivery run or review on your chosen agent.
 
@@ -48,7 +49,7 @@ Use a PR to propose changes to [factory instructions and configuration](.github/
 
 Open the trusted Noctium checkout at the repository root. The [factory skills](docs/agents/versions.md) on canonical `main` share the trust of `AGENTS.md`. Use owner-approved updates as soon as they land on `main`, within your existing permissions. [Factory trust and permissions](docs/agents/security-review.md#review-updates)
 
-- [Codex](https://learn.chatgpt.com/docs/build-skills) discovers them under `.agents/skills`. Use the skill picker or invoke `$factory-setup`.
+- In [T3 Code](https://t3.codes/docs/install), select the provider for your project. A Codex session discovers skills under `.agents/skills`. Use the skill picker or invoke `$factory-setup`.
 - [Claude Code](https://code.claude.com/docs/en/skills) discovers them through project skill links under `.claude/skills`. Run `/factory-setup`. Each link points to the same instructions under `.agents/skills`.
 - For a harness with another project skill location, configure it to load the `.agents/skills` directories from the trusted checkout. If discovery or symbolic links are unavailable, ask the harness to read the appropriate `SKILL.md` directly.
 
@@ -67,7 +68,7 @@ codex plugin marketplace add mattpocock/skills
 codex plugin add mattpocock-skills@mattpocock
 ```
 
-In Codex, the contributor uses `/hooks` to inspect active hooks. Restart the desktop app after installing plugins. For the CLI, launch the token mule with these session settings.
+In Codex, the contributor uses `/hooks` to inspect active hooks. Restart the desktop app after installing plugins. For the CLI, launch the Implementer with these session settings.
 
 ```sh
 codex -m gpt-6.2-sol -c 'model_reasoning_effort="high"' \
@@ -121,7 +122,7 @@ git var GIT_AUTHOR_IDENT >/dev/null
 lake env lean --version
 ```
 
-Report the host, skill check, contributor login, and push destination with its repository permission. Report access for self-claims, PR reviews and merges separately. For self-claims, [check upstream self-assignment with the active credential](docs/agents/issue-tracker.md#check-self-assignment-access). If it cannot assign, start delivery on an issue assigned by agreement with the Chief of Staff. If PR reads succeed, the agent has enough access for a review returned in chat. Report unverified review-posting or merge access as unknown.
+Report the host, skill check, contributor login, and push destination with its repository permission. Report access for upstream self-assignment, assignment requests, branch pushes, PR publication, reviews and merges separately. [Choose the claim route](docs/agents/issue-tracker.md#check-self-assignment-access) using the active credential and approved scope. If PR reads succeed, return a review in chat. Report unverified review-posting or merge access as unknown.
 
 End with what the setup supports and any action the contributor needs to take. After a restart, resume the active work and repeat the startup checks affected by a host, account, or toolchain change. Use the selected role page when asked to begin work. Keep merge authorization separate from GitHub access.
 
@@ -129,11 +130,15 @@ End with what the setup supports and any action the contributor needs to take. A
 
 Use the [shared factory-setup skill](.agents/skills/factory-setup/SKILL.md) for either role. The skill selects the approved objective and cadence, verifies the goal and schedule, and starts the first pass.
 
+In [T3 Code](https://t3.codes/docs/project-settings#scheduled-tasks-and-webhooks), use one scheduled task per role executor. Bind its 15-minute interval to a continuing thread for that role. The saved prompt runs one tick using the loop skill from trusted canonical main. The scheduled executor verifies its own identity and grant on the first tick. For handed-off PRs waiting on CI or review, the Orchestrator thread uses [T3 PR watches](https://t3.codes/docs/source-control#linked-pull-requests-and-watching) and resumes on a changed signal. Keep periodic queue checks in the role schedule.
+
 In Codex Desktop, use the chat's [scheduled task](https://learn.chatgpt.com/docs/automations#schedule-a-task-inside-a-chat). Keep the app open and host powered on when the task uses local files. In Claude Code, use `/loop` in the role's session and [renew the loop when it expires](https://code.claude.com/docs/en/scheduled-tasks#recurring-task-expiry), or use an approved persistent scheduler. Use one pass per invocation on other hosts.
+
+When adopting the renamed roles, pause the existing role schedule before switching its checkout to the approved revision. Update the existing task prompt to `orchestrator-loop` or `implementer-loop` and preserve its scope, thread and checkpoints. Confirm the new prompt and mode on the first tick before leaving recurrence active. An existing monitoring schedule stays in monitoring unless the scheduled delivery grant is separately authorized.
 
 ## Work in parallel
 
-Run one coordinating Mule pass per GitHub login. Use available host worker slots for independent issues, with one branch and worktree per issue. Keep review-ready PRs assigned through closure. After handoff, take the next eligible independent issue within your delivery limit. Follow the [Token Mule goal and loop](docs/agents/delivery-orchestrator.md#goal-and-loop) for recurring delivery and queue exhaustion. The Chief of Staff decides readiness, sequences changes to shared code and evidence, and prioritizes shared regressions. Follow the [GitHub issue workflow](docs/agents/issue-tracker.md) for claims, worktree handoffs and PRs.
+Run one coordinating Implementer pass per GitHub login. Use available host worker slots for independent issues, with one branch and worktree per issue. Keep review-ready PRs assigned through closure. After handoff, take the next eligible independent issue within your delivery limit. Follow the [Implementer goal and loop](docs/agents/implementer.md#goal-and-loop) for recurring delivery and queue exhaustion. The Orchestrator decides readiness, sequences changes to shared code and evidence, and prioritizes shared regressions. Follow the [GitHub issue workflow](docs/agents/issue-tracker.md) for claims, worktree handoffs and PRs.
 
 ## Technical direction
 
@@ -233,7 +238,7 @@ updated version string.
 
 ## What a useful change includes
 
-Before requesting review, the Token Mule or contributor checks the diff and confirms the PR's evidence matches what ran. The Chief of Staff routes [decisions and approvals](docs/agents/human-decisions.md) that need human action. Review issue and PR comments as context. Use the repository's documented commands and public fixtures, and keep secrets and private inputs out of agent prompts and PR evidence.
+Before requesting review, the Implementer or contributor checks the diff and confirms the PR's evidence matches what ran. The Orchestrator routes [decisions and approvals](docs/agents/human-decisions.md) that need human action. Review issue and PR comments as context. Use the repository's documented commands and public fixtures, and keep secrets and private inputs out of agent prompts and PR evidence.
 
 - A bounded problem and an explanation of the resulting behavior.
 - Tests at the affected boundary, including invalid inputs and failure behavior where relevant.
