@@ -425,6 +425,8 @@ jobs:
           rm -rf -- runtime/target \
             "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/src" "$HOME/.cargo/registry/index" \
             "$HOME/.cargo/git/db" "$HOME/.cargo/git/checkouts"
+      - name: Check two-byte Uint serialization with fresh ledger artifacts
+        run: bash scripts/check-two-byte-uint-codec.sh
       - name: Check guarded effects and native collection pages
         run: |
           artifacts=$(mktemp -d)

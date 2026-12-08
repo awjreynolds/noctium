@@ -8,6 +8,8 @@ on:
       - 'runtime/Cargo.toml'
       - 'runtime/Cargo.lock'
       - 'runtime/src/profile.rs'
+      - 'runtime/src/proof.rs'
+      - 'runtime/src/assembly.rs'
       - 'runtime/src/proof/guarded_reads.rs'
       - 'runtime/src/proof/guarded_reads/**'
       - 'runtime/tests/zkir321_proof_smoke.rs'

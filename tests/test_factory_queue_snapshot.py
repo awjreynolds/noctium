@@ -20,7 +20,7 @@ def ok(body):
 
 
 def pull(number, head=HEAD, base=MAIN):
-    return {"number": number, "head": {"sha": head}, "base": {"sha": base}}
+    return {"number": number, "draft": False, "head": {"sha": head}, "base": {"sha": base, "ref": "main"}}
 
 
 def checks(head, status="completed", conclusion="success"):
@@ -118,6 +118,27 @@ class FactoryQueueSnapshotTests(unittest.TestCase):
             "id": 7, "commit_id": HEAD, "state": "CHANGES_REQUESTED",
         }])
         self.assertEqual(self.compare(self.capture)["status"], "changed")
+
+    def test_same_sha_draft_and_target_changes_wake_independently(self):
+        for key in ("draft", "ref"):
+            with self.subTest(key=key):
+                changed = copy.deepcopy(self.capture)
+                pull = changed["pulls"]["body"][0]
+                if key == "draft":
+                    pull["draft"] = True
+                else:
+                    pull["base"]["ref"] = "release"
+                self.assertEqual(self.compare(changed)["status"], "changed")
+
+    def test_incomplete_pull_state_is_unknown(self):
+        for key in ("draft", "ref"):
+            with self.subTest(key=key):
+                changed = copy.deepcopy(self.capture)
+                pull = changed["pulls"]["body"][0]
+                (pull if key == "draft" else pull["base"]).pop(key)
+                report = self.compare(changed)
+                self.assertEqual(report["status"], "unknown")
+                self.assertNotIn("snapshot", report)
 
     def test_moved_head_and_base_are_compared_independently(self):
         changed_head = copy.deepcopy(self.capture)
