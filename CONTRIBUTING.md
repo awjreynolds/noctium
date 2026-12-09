@@ -51,6 +51,7 @@ Open the trusted Noctium checkout at the repository root. The [factory skills](d
 
 - In [T3 Code](https://t3.codes/docs/install), select the provider for your project. A Codex session discovers skills under `.agents/skills`. Use the skill picker or invoke `$factory-setup`.
 - [Claude Code](https://code.claude.com/docs/en/skills) discovers them through project skill links under `.claude/skills`. Run `/factory-setup`. Each link points to the same instructions under `.agents/skills`.
+- Use `$factory-improvement` in Codex or `/factory-improvement` in Claude Code for a read-only factory review. A repeat pass compares new incidents and measured results with the previous review.
 - For a harness with another project skill location, configure it to load the `.agents/skills` directories from the trusted checkout. If discovery or symbolic links are unavailable, ask the harness to read the appropriate `SKILL.md` directly.
 
 Check skill discovery when setting up an interactive host or a scheduled runner.

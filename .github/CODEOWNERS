@@ -2,6 +2,7 @@
 /.github/ @awjreynolds
 /CONTRIBUTING.md @awjreynolds
 /docs/agents/ @awjreynolds
+/scripts/check-factory-skills.rb @awjreynolds
 /scripts/check-factory-ci-scope.py @awjreynolds
 /scripts/factory-queue-snapshot.py @awjreynolds
 /tests/test_factory_ci_scope.py @awjreynolds

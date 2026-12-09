@@ -1,0 +1,36 @@
+name: Factory checks
+
+on:
+  push:
+    branches: [main]
+    paths: &factory-paths
+      - 'AGENTS.md'
+      - 'CONTRIBUTING.md'
+      - '.agents/skills/**'
+      - '.claude/skills/**'
+      - '.github/workflows/factory-checks.yml'
+      - 'docs/agents/**'
+      - 'scripts/check-factory-skills.rb'
+      - 'scripts/factory-queue-snapshot.py'
+      - 'scripts/check-factory-ci-scope.py'
+      - 'tests/test_factory_*.py'
+  pull_request:
+    paths: *factory-paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  factory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify skill discovery and version registration
+        run: ruby scripts/check-factory-skills.rb
+      - name: Replay queue and CI scope cases
+        run: python3 -B -m unittest discover -s tests -p 'test_factory_*.py'

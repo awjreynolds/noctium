@@ -12,6 +12,7 @@ complete. Use these keys for the canonical repository:
   issues         issues?state=open (pull request entries are ignored)
   blockers/<id>  issues/<id>/dependencies/blocked_by
 
+Pull records require the draft flag and base branch ref as well as head and base SHAs.
 Run with --previous to compare against a complete report from the last tick.
 Request counts are logical reads of this complete capture, not HTTP traffic.
 Candidates use captured labels, assignees, and native blockers only. Claims
@@ -87,6 +88,10 @@ def pull_requests(capture):
         number = field(pull, "number", int)
         head = field(pull["head"], "sha", str)
         base = field(pull["base"], "sha", str)
+        base_ref = field(pull["base"], "ref", str)
+        if not base_ref:
+            raise ValueError("empty base ref")
+        draft = field(pull, "draft", bool)
         if head not in checks_by_head:
             checks_by_head[head] = exact_head_checks(capture, head)
         reviews = [
@@ -97,6 +102,8 @@ def pull_requests(capture):
             "number": number,
             "head": head,
             "base": base,
+            "base_ref": base_ref,
+            "draft": draft,
             "checks": checks_by_head[head],
             "reviews": sorted(reviews, key=lambda review: review[0]),
         })
