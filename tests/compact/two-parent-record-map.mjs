@@ -73,7 +73,9 @@ try {
     [false, false]);
   assert.deepEqual(stateBytes(state), beforeInactive);
 
+  const beforeDefault = stateBytes(state);
   assert.deepEqual(await invoke('defaultMemo', first, group, true, 513n, true), [false, true]);
+  assert.notDeepEqual(stateBytes(state), beforeDefault, 'accepted default insert must change ledger bytes');
   assert.deepEqual(bucket(first, group).lookup(key), { accepted: false, code: 0n });
   assert.deepEqual(await invoke('inspect', first, group, true, 513n), [true, false, 0n]);
   const beforeOverwrite = stateBytes(state);
@@ -87,12 +89,23 @@ try {
 
   const beforeInvalid = stateBytes(state);
   await assert.rejects(() => invoke('inspect', first, group, true, 514n));
-  await assert.rejects(() => invoke('defaultMemo', absent, group, true, 513n, true));
-  await assert.rejects(() => invoke('defaultMemo', first, missingGroup, true, 513n, true));
-  for (const [ownerKey, groupKey, parentExists] of [
-    [absent, group, () => ledger(state).memos.member(absent)],
-    [first, missingGroup, () => ledger(state).memos.lookup(first).member(missingGroup)],
-  ]) {
+  const missingParents = [
+    [absent, group, () => ledger(state).memos.member(absent), /tried to idx, only map, array, and bmt are supported/],
+    [first, missingGroup, () => ledger(state).memos.lookup(first).member(missingGroup),
+      /attempted to check membership, only map is supported/],
+  ];
+  for (const [ownerKey, groupKey, parentExists, diagnostic] of missingParents) {
+    const beforeRejected = stateBytes(state);
+    const submitted = contextFor('defaultMemo');
+    await assert.rejects(async () =>
+      contract.circuits.defaultMemo(submitted, ownerKey, groupKey, true, 513n, true), diagnostic);
+    assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejected);
+    assert.deepEqual(stateBytes(state), beforeRejected);
+    assert.equal(parentExists(), false);
+    assert.deepEqual(bucket(first, siblingGroup).lookup(key), sibling);
+    assert.deepEqual(bucket(other, group).lookup(key), otherOwner);
+  }
+  for (const [ownerKey, groupKey, parentExists] of missingParents) {
     const beforeRejected = stateBytes(state);
     const submitted = contextFor('upsert');
     await assert.rejects(async () =>
