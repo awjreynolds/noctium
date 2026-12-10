@@ -25,12 +25,13 @@ the source contract and registered theorem unchanged.
 The registered policy and proof names are
 `Noctium.BoundedScalarsVerification.policy`, `functional` and `privacy`
 under the same namespace. The [Foundation source profile](../../profiles/foundation-source-v1.json)
-pins the `bounded-scalars-source-audit-v1` report kind and its reviewed model
-SHA-256 `f570ba99a309ae2dd26d532a01ed38e98e2336c910e0fe634398cab0ae33c25e`.
+pins the `bounded-scalars-source-audit-v1` report kind and model SHA-256
+`6dd2a58d3395eb55fc74644ac1b449a85e8d9f46c1804b0d7de01f7f89f0eee0`.
 The registered functional theorem covers canonical source inputs and states.
 The source privacy theorem compares successful outcomes under the pinned
 precondition, with equal public input, initial state and evaluation context.
-The public ledger update releases the sum already supplied as `expected`.
+The public ledger update repeats the sum already supplied as `expected`.
+The policy declares no declassification releases.
 
 The native replay uses the pinned Ledger 9.1.0.1 and ZKIR 3.2.1 profile with
 locally initialized state and synthetic operands. The native evidence covers
@@ -67,11 +68,26 @@ Run from the repository root with pinned Lean and Rust toolchains.
 ```
 
 The separate [Foundation profile replay](../../scripts/proofs/replay-foundation-source-profile.sh)
-checks the pinned source reports and their artifact associations. The reviewed
-BoundedScalars model digest matches its original source revision. The current
-model export fails the digest check, and the current proof export fails
-against the original model. Both failures reproduce on the base revision.
+checks the pinned source reports and their artifact associations. On audited
+main `50a8401061a53c1dfcb5091e6ffbf0f0d8524404`, the export from the existing
+roots produced the new digest above. The original reviewed revision
+`5e843ebdfcfcc3b5656d842d7ccafa0eb375a2e7` reproduced SHA-256
+`f570ba99a309ae2dd26d532a01ed38e98e2336c910e0fe634398cab0ae33c25e`.
+The original pin rejected the current bytes. The original model paired with
+the current proofs rejected the changed private declaration
+`_private.Noctium.Types.Composite.0.Noctium.Types.layoutType._f`.
+[Original audit report](../../tests/bounded-scalars-audit-evidence.json) ·
 [Pin regression #1414](https://github.com/awjreynolds/noctium/issues/1414)
+
+Parsed Lean exports contain 111 changed shared declarations, 31 additions
+and three removals. The dependency changes include opaque composite layouts,
+byte limits and extraction of the existing return evaluator into
+`Entrypoint.evalReturns`. `BoundedScalars.apply` has no entrypoint returns.
+The policy, subject, fixed evaluation context and five specification
+declarations compare equal. Both theorem types match. The privacy obligation
+and observer definitions retain their types and bodies, and the kernel checks
+report the same role records, specification and privacy scope for both
+matching model and proof pairs.
 
 The [state-guard replay](native-unsigned-scalars.md#repeated-call-state-guard)
 covers a valid sum rejected after a nonzero write.
