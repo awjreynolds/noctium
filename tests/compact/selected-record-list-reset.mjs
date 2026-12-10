@@ -44,6 +44,11 @@ try {
     state = call.context.callContext.currentQueryContext.state;
     return call.result;
   };
+  const stateBytes = data => {
+    const contractState = new runtime.ContractState();
+    contractState.data = data;
+    return Buffer.from(contractState.serialize());
+  };
 
   await invoke('seed', owner, sibling);
   const before = await invoke('inspect', owner, sibling);
@@ -52,17 +57,24 @@ try {
   assert.equal(ledger(state).records.lookup(owner).length(), 2n);
   assert.equal(ledger(state).records.lookup(sibling).length(), 1n);
 
+  const beforeReset = stateBytes(state);
   await invoke('resetSelected', owner);
+  assert.notDeepEqual(stateBytes(state), beforeReset, 'enabled reset must change ledger bytes');
   const after = await invoke('inspect', owner, sibling);
   assert.deepEqual(after, [true, 0n, false, 0n, false, 0n,
     false, 1n, true, 1025n, true, 31n]);
   assert.equal(ledger(state).records.lookup(owner).length(), 0n);
   assert.equal(ledger(state).records.lookup(sibling).length(), 1n);
 
+  const beforeSkippedReset = stateBytes(state);
   await invoke('inactiveReset', missing, false);
+  assert.deepEqual(stateBytes(state), beforeSkippedReset);
+  assert.equal(ledger(state).records.member(missing), false);
   assert.deepEqual(await invoke('inspect', owner, sibling), after);
   await assert.rejects(() => invoke('queryMissing', missing),
     error => error?.isCompactError === true);
+  assert.deepEqual(stateBytes(state), beforeSkippedReset);
+  assert.equal(ledger(state).records.member(missing), false);
   console.log(JSON.stringify({compiler, runtime: runtimePackage.version,
     sourceSha256: createHash('sha256').update(readFileSync(source)).digest('hex'),
     before: {selectedEmpty: false, selectedCount: 2, selectedHead: [65535, false, 23],
