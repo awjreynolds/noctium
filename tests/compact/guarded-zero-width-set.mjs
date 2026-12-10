@@ -31,7 +31,7 @@ try {
 
   const runtimeUrl = pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href;
   const contractUrl = pathToFileURL(join(generated, 'contract/index.js')).href;
-  const { CompactTypeBytes, createCircuitContext, createConstructorContext, dummyContractAddress } =
+  const { CompactTypeBytes, ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } =
     await import(runtimeUrl);
   const { Contract, ledger } = await import(contractUrl);
   const contract = new Contract({});
@@ -57,13 +57,18 @@ try {
       empty: set.isEmpty(),
     };
   };
+  const stateBytes = (state) => {
+    const copy = new ContractState();
+    copy.data = state;
+    return Buffer.from(copy.serialize());
+  };
+  const updateContext = (state) => createCircuitContext({
+    circuitId: 'update', contractAddress: dummyContractAddress(),
+    coinPublicKeyOrZswapState: walletKey,
+    contractState: state, privateState: null,
+  });
   const invoke = async (state, memberValue, adding) => {
-    const context = createCircuitContext({
-      circuitId: 'update', contractAddress: dummyContractAddress(),
-      coinPublicKeyOrZswapState: walletKey,
-      contractState: state, privateState: null,
-    });
-    const call = await contract.circuits.update(context, memberValue, adding);
+    const call = await contract.circuits.update(updateContext(state), memberValue, adding);
     return [call.result, call.context.callContext.currentQueryContext.state];
   };
 
@@ -75,20 +80,30 @@ try {
     ['reinsert', true, [true, 1n]],
   ]) {
     const before = snapshot(state);
+    const beforeBytes = stateBytes(state);
     const [result, after] = await invoke(state, value, adding);
     assert.deepEqual(result, expected, name);
-    state = after;
     const expectedSnapshot = adding
       ? { members: [[]], size: '1', empty: false }
       : { members: [], size: '0', empty: true };
-    assert.deepEqual(snapshot(state), expectedSnapshot, `${name} exact empty member`);
-    if (name === 'skip' || name === 'reinsert') {
-      assert.deepEqual(snapshot(state), before, `${name} must preserve Set contents`);
+    assert.deepEqual(snapshot(after), expectedSnapshot, `${name} exact empty member`);
+    if (name === 'insert') {
+      assert.notDeepEqual(stateBytes(after), beforeBytes, 'first insertion must change ledger bytes');
+    } else {
+      assert.deepEqual(snapshot(after), before, `${name} must preserve Set contents`);
+      assert.deepEqual(stateBytes(state), beforeBytes, `${name} changed the predecessor state`);
+      assert.deepEqual(stateBytes(after), beforeBytes, `${name} returned different ledger bytes`);
     }
-    steps.push({ name, adding, result: [result[0], result[1].toString()], snapshot: snapshot(state) });
+    steps.push({ name, adding, result: [result[0], result[1].toString()], snapshot: snapshot(after) });
+    state = after;
   }
   const beforeInvalid = snapshot(state);
-  await assert.rejects(invoke(state, oneByte, true));
+  const beforeInvalidBytes = stateBytes(state);
+  const submitted = updateContext(state);
+  await assert.rejects(async () => contract.circuits.update(submitted, oneByte, true));
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeInvalidBytes,
+    'wrong-width rejection changed the submitted query state');
+  assert.deepEqual(stateBytes(state), beforeInvalidBytes, 'wrong-width rejection changed the predecessor state');
   assert.deepEqual(snapshot(state), beforeInvalid, 'wrong-width member rejects before state write');
   console.log(JSON.stringify({ compact: compilerVersion, runtime: runtimePackage.version,
     steps, oneByte: 'rejected-before-write' }));
