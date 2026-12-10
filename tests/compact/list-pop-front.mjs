@@ -49,6 +49,11 @@ try {
     const call = await contract.circuits[name](context, ...args);
     return [call.result, call.context.callContext.currentQueryContext.state];
   };
+  const stateBytes = (state) => {
+    const contractState = new runtime.ContractState();
+    contractState.data = state;
+    return Buffer.from(contractState.serialize());
+  };
   const expectStandalone = async (state, length, present, value) => {
     const [result] = await invoke('inspectStandalone', state);
     assert.deepEqual(result, [length, present, value]);
@@ -70,17 +75,28 @@ try {
   };
 
   const [, initializedRoot] = await invoke('initializeStandalone', currentContractState.data);
-  const initialRootSummary = ledgerFields(initializedRoot)[0].toString(false);
   const initialNestedSummary = ledgerFields(initializedRoot)[1].toString(false);
+  const beforeSkippedStandalone = stateBytes(initializedRoot);
   const [, inactiveRoot] = await invoke('popStandalone', initializedRoot, false);
-  assert.equal(inactiveRoot.state.toString(false), initializedRoot.state.toString(false));
+  assert.deepEqual(stateBytes(inactiveRoot), beforeSkippedStandalone,
+    'skipped standalone pop changed the returned query state');
+  assert.deepEqual(stateBytes(initializedRoot), beforeSkippedStandalone,
+    'skipped standalone pop changed the predecessor');
   await expectStandalone(inactiveRoot, 0n, false, 0n);
+
+  const beforeSkippedNested = stateBytes(initializedRoot);
   const [, inactiveAbsentNested] = await invoke('popNested', initializedRoot, owner, false);
-  assert.equal(inactiveAbsentNested.state.toString(false), initializedRoot.state.toString(false));
+  assert.deepEqual(stateBytes(inactiveAbsentNested), beforeSkippedNested,
+    'skipped nested pop changed the returned query state');
+  assert.deepEqual(stateBytes(initializedRoot), beforeSkippedNested,
+    'skipped nested pop changed the predecessor');
   const [absent] = await invoke('hasNested', inactiveAbsentNested, owner);
   assert.equal(absent, false);
 
+  const beforeActiveStandalone = stateBytes(initializedRoot);
   const [, activeEmptyRoot] = await invoke('popStandalone', initializedRoot, true);
+  assert.notDeepEqual(stateBytes(activeEmptyRoot), beforeActiveStandalone,
+    'active empty standalone pop must change the ledger encoding');
   const [rootAfterPop, nestedAfterRootPop] = ledgerFields(activeEmptyRoot);
   assert.equal(rootAfterPop.type(), 'null');
   assert.equal(nestedAfterRootPop.toString(false), initialNestedSummary);
