@@ -31,13 +31,20 @@ try {
   const {Contract, ledger} = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
   const contract = new Contract({});
   const walletKey = '00'.repeat(32);
+  const maximumAmount = 65_535n;
   const cases = [
     {enabled: true, amount: 0n, expected: [0n, 0n, 0n]},
     {enabled: true, amount: 7n, expected: [0n, 7n, 7n]},
-    {enabled: true, amount: 65_535n, expected: [0n, 65_535n, 65_535n]},
-    {enabled: false, amount: 65_535n, expected: [0n, 0n, 0n]},
+    {enabled: true, amount: maximumAmount, expected: [0n, maximumAmount, maximumAmount]},
+    {enabled: false, amount: maximumAmount, expected: [0n, 0n, 0n]},
   ];
+  const stateBytes = state => {
+    const snapshot = new runtime.ContractState();
+    snapshot.data = state;
+    return Buffer.from(snapshot.serialize());
+  };
 
+  const maximumAmountEncodings = new Map();
   for (const {enabled, amount, expected} of cases) {
     const initial = await contract.initialState(
       runtime.createConstructorContext(null, walletKey), enabled, amount,
@@ -48,12 +55,21 @@ try {
     assert.equal(initialized.snapshotAfter, expected[1]);
     assert.equal(initialized.total, expected[2]);
 
+    const beforeRead = stateBytes(state);
+    if (amount === maximumAmount) {
+      maximumAmountEncodings.set(enabled, beforeRead);
+    }
     const readBack = await contract.circuits.readBack(runtime.createCircuitContext({
       circuitId: 'readBack', contractAddress: runtime.dummyContractAddress(),
       coinPublicKeyOrZswapState: walletKey, contractState: state, privateState: null,
     }));
     assert.deepEqual(readBack.result, expected);
+    assert.deepEqual(stateBytes(state), beforeRead, 'readBack changed the predecessor state');
+    assert.deepEqual(stateBytes(readBack.context.callContext.currentQueryContext.state), beforeRead,
+      'readBack returned different ledger bytes');
   }
+  assert.notDeepEqual(maximumAmountEncodings.get(true), maximumAmountEncodings.get(false),
+    'the constructor guard must change ledger bytes at the maximum amount');
 
   console.log(`Compact ${compilerVersion} preserved Counter reads around a guarded constructor increment`);
 } finally {
