@@ -32,8 +32,10 @@ try {
 
   const runtimeUrl = pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href;
   const contractUrl = pathToFileURL(join(generated, 'contract/index.js')).href;
-  const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(runtimeUrl);
-  const { Contract } = await import(contractUrl);
+  const {
+    ContractState, createCircuitContext, createConstructorContext, dummyContractAddress,
+  } = await import(runtimeUrl);
+  const { Contract, ledger } = await import(contractUrl);
   const contract = new Contract({});
   const wallet = '00'.repeat(32);
   const { currentContractState } = await contract.initialState(createConstructorContext(null, wallet));
@@ -43,14 +45,21 @@ try {
   const siblingValue = Uint8Array.of(0x80, 0x00, 0xfe);
   const emptyValue = new Uint8Array();
   const binaryValue = Uint8Array.of(0x00, 0xff);
-  const invoke = (state, entrypoint, ...args) => contract.circuits[entrypoint](createCircuitContext({
+  const contextFor = (state, entrypoint) => createCircuitContext({
     circuitId: entrypoint,
     contractAddress: dummyContractAddress(),
     coinPublicKeyOrZswapState: wallet,
     contractState: state,
     privateState: null,
-  }), ...args);
+  });
+  const invoke = (state, entrypoint, ...args) =>
+    contract.circuits[entrypoint](contextFor(state, entrypoint), ...args);
   const nextState = ({ context }) => context.callContext.currentQueryContext.state;
+  const stateBytes = data => {
+    const contractState = new ContractState();
+    contractState.data = data;
+    return Buffer.from(contractState.serialize());
+  };
   const inspect = async (state, key) => (await invoke(state, 'inspect', key)).result;
   const jsonMaybe = maybe => ({ is_some: maybe.is_some, value: [...maybe.value] });
   const observe = async state => ({
@@ -70,7 +79,16 @@ try {
   assert.deepEqual(afterClear, { owner: absent, sibling: siblingSome },
     'clear initializes an empty owner list and sibling data remains readable');
 
+  const beforeMissingRead = stateBytes(state);
+  const submitted = contextFor(state, 'inspect');
+  await assert.rejects(async () => contract.circuits.inspect(submitted, missingOwner),
+    'strict inspect rejects a missing owner beside a populated sibling');
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeMissingRead);
+  assert.deepEqual(stateBytes(state), beforeMissingRead);
+  assert.equal(ledger(state).payloads.member(missingOwner), false);
+
   state = nextState(await invoke(state, 'push', owner, emptyValue));
+  assert.notDeepEqual(stateBytes(state), beforeMissingRead, 'an empty-byte push must change ledger bytes');
   const afterEmptyPush = await observe(state);
   assert.deepEqual(afterEmptyPush, {
     owner: { is_some: true, value: [] },
