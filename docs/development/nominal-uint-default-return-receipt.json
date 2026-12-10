@@ -30,7 +30,13 @@
     "native": "typed zero passes original relation; typed one is rejected",
     "productionFix": "Low-level nominal circuit defaults resolve a top-level nominal UInt alias. A ContractRef default still rejects when its interface name matches a nominal value binding."
   },
-  "replaySetup": "Run from this checkout. COMPACTC_0361 and COMPACT_RUNTIME_0210 may name absolute pinned Compact 0.36.1 and Runtime 0.21.0 paths. The script otherwise uses retained tools, pinned Rust 1.100.0, and shared caches.",
+  "replayToolSha256": {
+    "compactLauncher": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
+    "compactBinary": "7163339074b2c2fb499711f101b2d00688b604b44962d25de7868513b22bdd48",
+    "compactRuntimeArchive": "1b078b5810ce4141efa11990df7e86268fab5e9e2706089fb487715d5c4f1128"
+  },
+  "compactRuntimeArchiveUrl": "https://registry.npmjs.org/@midnight-ntwrk/compact-runtime/-/compact-runtime-0.21.0.tgz",
+  "replaySetup": "Run from this checkout. Set COMPACTC_0361 to the absolute Compact 0.36.1 macOS arm64 launcher path beside compactc.bin, COMPACT_RUNTIME_0210 to the absolute installed Runtime 0.21.0 package path with Node dependencies available, and COMPACT_RUNTIME_ARCHIVE_0210 to the absolute path to the official archive. The launcher verifies the installed package against the archive before running fixtures. Lean 4.35.0, Rust 1.100.0, and shared caches are used.",
   "replayRun": "bash tests/compact/replay-nominal-uint-default-return.sh",
   "replayVerification": {
     "compilerBaseRevision": "186a5681c21a406cf3d9a71e8ab9e54cd2bd33f4",
