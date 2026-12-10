@@ -106,8 +106,10 @@ if compact_result != Path('-'):
 PY
 }
 
+compact_dir=$(cd -- "${compactc%/*}/" && pwd -P)
+compact_binary="$compact_dir/compactc.bin"
 check_tool_pin compactLauncher "$compactc"
-check_tool_pin compactBinary "${compactc%/*}/compactc.bin"
+check_tool_pin compactBinary "$compact_binary"
 check_tool_pin compactRuntimeArchive "$runtime_archive"
 
 mkdir -p "$repo_root/build/experiments"
@@ -119,11 +121,13 @@ if ! diff -qr "$scratch/package" "$runtime"; then
   exit 1
 fi
 
-[[ $("$compactc" --version) == "$(jq -er .toolchain.compactCompiler "$receipt")" ]]
+# Preserve the launcher environment while calling the verified binary directly.
+[[ $(PATH="$compact_dir:$PATH" "$compact_binary" --version) == "$(jq -er .toolchain.compactCompiler "$receipt")" ]]
 jq -e --arg version "$(jq -er .toolchain.compactRuntime "$receipt")" \
   '.name == "@midnight-ntwrk/compact-runtime" and .version == $version' "$runtime/package.json" >/dev/null
 [[ $(cargo +1.100.0 --version) == 'cargo 1.100.0'* ]]
 
+node_executable=$(command -v node)
 for pass in first second; do
   fresh="$scratch/$pass"
   source="$fresh/source"
@@ -137,8 +141,8 @@ for pass in first second; do
   [[ $(lake env lean --version) == 'Lean (version 4.35.0,'* ]]
   lake build noctium Noctium:shared
   lake env lean tests/ConstructorBytePattern.lean
-  "$compactc" --skip-zk tests/compact/ConstructorBytePattern.compact "$compact_generated"
-  node tests/compact/constructor-byte-bundle.mjs "$compactc" "$runtime" > "$fresh/compact.json"
+  PATH="$compact_dir:$PATH" "$compact_binary" --skip-zk tests/compact/ConstructorBytePattern.compact "$compact_generated"
+  PATH="$compact_dir:$PATH" "$node_executable" tests/compact/constructor-byte-bundle.mjs "$compact_binary" "$runtime" > "$fresh/compact.json"
   lake env lean --run NoctiumMain.lean compile tests/ConstructorBytePattern.lean \
     --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
     --emit ledger --output "$native"

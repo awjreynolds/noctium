@@ -60,7 +60,7 @@
   "replay": {
     "revision": "84ddc434a43d59123d1ed7227a246e13a56d2ac5",
     "command": "bash tests/compact/replay-constructor-byte-bundle.sh",
-    "setup": "Run from the checkout root. Set COMPACTC_0361 to the absolute path to the macOS arm64 Compact launcher beside compactc.bin. Set COMPACT_RUNTIME_0210 to the absolute path to the installed Runtime package with Node dependencies available, and COMPACT_RUNTIME_ARCHIVE_0210 to the absolute path to the official archive. The launcher verifies the installed package against the archive before replaying the archived source snapshot.",
+    "setup": "Run from the checkout root. Set COMPACTC_0361 to the absolute path to the macOS arm64 Compact launcher beside compactc.bin. The replay executes the verified sibling binary directly. Set COMPACT_RUNTIME_0210 to the absolute path to the installed Runtime package with Node dependencies available, and COMPACT_RUNTIME_ARCHIVE_0210 to the absolute path to the official archive. The launcher verifies the installed package against the archive before replaying the archived source snapshot.",
     "compactRuntimeArchiveUrl": "https://registry.npmjs.org/@midnight-ntwrk/compact-runtime/-/compact-runtime-0.21.0.tgz",
     "toolSha256": {
       "compactLauncher": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
