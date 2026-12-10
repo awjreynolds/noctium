@@ -18,7 +18,7 @@ check_pin() {
   printf '%s  %s\n' "$expected" "$3" | shasum -a 256 -c
 }
 
-compact_dir=$(cd -- "${COMPACTC_0361%/*}/" && pwd -P)
+compact_dir=$(cd -P -- "${COMPACTC_0361%/*}/" && pwd -P)
 compact_binary="$compact_dir/compactc.bin"
 check_pin toolchains compactCompilerSha256 "$COMPACTC_0361"
 check_pin toolchains compactCompilerBinarySha256 "$compact_binary"
