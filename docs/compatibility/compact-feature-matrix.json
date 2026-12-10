@@ -3158,10 +3158,27 @@
         "tests/UnknownRecordField.lean",
         "tests/compact/UnknownRecordField.compact",
         "tests/compact/unknown-record-field.mjs",
-        "tests/unknown-record-field-evidence.json"
+        "tests/unknown-record-field-evidence.json",
+        "tests/compact/missing-record-field.mjs",
+        "tests/missing-record-field-evidence.json"
       ],
-      "conformanceContexts": ["function-argument", "mutual-helper-recursion", "import-visibility", "zero-width-numeric-cast", "fixed-byte-index", "unknown-record-field"],
+      "conformanceContexts": ["function-argument", "mutual-helper-recursion", "import-visibility", "zero-width-numeric-cast", "fixed-byte-index", "unknown-record-field", "missing-record-field"],
       "conformanceCases": [
+        {
+          "id": "DIAGNOSTIC-MISSING-RECORD-FIELD",
+          "context": "missing-record-field",
+          "scope": "Selected output and the first missing-field diagnostic for a named Reading initializer without spread",
+          "input": "Compile the complete Reading initializer, omit field c, and repeat the omission after inserting one blank line before the initializer.",
+          "expected": "Both compilers emit the selected complete-record artifacts and reject each omitted-field variant before producing executable output.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {"outcome": "executed", "compiler": "0.36.1", "runtime": "0.21.0"},
+          "requiredEvidence": ["SEM", "ABI"],
+          "evidenceByKind": {
+            "SEM": ["tests/UnknownRecordField.lean", "tests/compact/UnknownRecordField.compact", "tests/compact/missing-record-field.mjs", "tests/missing-record-field-evidence.json"],
+            "ABI": ["tests/compact/missing-record-field.mjs", "tests/missing-record-field-evidence.json"]
+          },
+          "result": "Compact reports the missing element c at 14:19 and Noctium reports the missing record field c at 27:17. A blank line before the initializer moves the reported spans to 15:19 and 28:17. Neither rejection creates an output directory."
+        },
         {
           "id": "DIAGNOSTIC-UNKNOWN-RECORD-FIELD",
           "context": "unknown-record-field",

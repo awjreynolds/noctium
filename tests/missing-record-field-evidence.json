@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "issue": 2325,
+  "baseRevision": "92e0d81d2de998c7ae07961f12d9a24976df511d",
+  "scope": "First named record-field omission diagnostic and executable output boundary, including a one-line shift",
+  "profile": "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+  "reference": "https://github.com/LFDT-Minokawa/compact/blob/7fa3a117c5e7efe9d2c51da04263e5f0b3509144/doc/compact-reference.mdx#L2619-L2641",
+  "replaySetup": "Run from the repository root on macOS ARM64. Put the pinned Lean toolchain on PATH. Set COMPACT_BINARY to the absolute Compact 0.36.1 compactc.bin path and COMPACT_RUNTIME_0210 to the absolute installed Runtime 0.21.0 package directory. The runner verifies the binary and Runtime files before invoking Compact.",
+  "replayRun": "node tests/compact/missing-record-field.mjs \"$COMPACT_BINARY\" \"$COMPACT_RUNTIME_0210\"",
+  "locationComparison": "Compact uses the Reading construction at column 19 and Noctium reports the record initializer at column 17. Both source lines advance by one after the blank line.",
+  "evidence": {
+    "versions": {
+      "compact": "0.36.1 (7fa3a117c 2026-11-11)",
+      "runtime": "0.21.0",
+      "lean": "4.35.0",
+      "ledger": "9.1.0.1",
+      "zkir": "3.2.1"
+    },
+    "toolSha256": {
+      "compactBinary": "7163339074b2c2fb499711f101b2d00688b604b44962d25de7868513b22bdd48",
+      "runtimePackage": "f4d286ae68ad1d88b631db52f4c78b390a4e3c8732722be2f79e224c0183525c",
+      "runtimeEntry": "f59514c653cc7f267b44e898a11aa0f81f7fbc7418011cb3513ae4b7119ca10f"
+    },
+    "sourceSha256": {
+      "tests/compact/UnknownRecordField.compact": "c923bafe757100dec49003cbcf16850ed889a7fc04e386bdf61d6f3d2935884f",
+      "tests/UnknownRecordField.lean": "52ee9db49d640dc22e599c7a76058f70c5c04daad938c8e2954f4308f0fa8725",
+      "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+      "tests/compact/missing-record-field.mjs": "866a99d69a1d7ebea034f8e1579a04e86092d3491c9da6a8551f450bd889e437"
+    },
+    "acceptedArtifactSha256": {
+      "compact": {
+        "contract/index.js": "f6ede4d7b06904aab94465ec2fbea18360ace5c581de9ef9722763b40da82c35",
+        "compiler/contract-info.json": "3d25a17560aae9f99139006fe2a23be3d62124f83b28c8d27ad4fc5c61618f15"
+      },
+      "noctium": {
+        "noctium.json": "499448b8f7c10a5f56e3859e8a5aa58b17dd54baec9fee3c006717c7dacc0825",
+        "UnknownRecordField.inspect.impact.json": "21e45cf893b6ae71fb310478cc6194ff33b094ccf96e2dc329363cb41739db06",
+        "UnknownRecordField.inspect.zkir": "bd8e2069d325198a41337b222ca7a7d321495aa86881f0707f60e58c6ed30362",
+        "UnknownRecordField.inspect.witness.json": "34cde785e2c638386824c65b3e1b255c96462f1751f43c8751206ae8b276b74f",
+        "UnknownRecordField.inspect.witness.control.json": "6b48441ce284d622559a48fd9adf750fded9ecf72dad04fd05114dd60aa419e3"
+      }
+    },
+    "observed": {
+      "omitted": {
+        "compact": {
+          "firstDiagnostic": "value for element c is missing in creation syntax for struct Reading<a: Uint<8>, b: Boolean, c: Field>",
+          "span": {
+            "line": 14,
+            "column": 19
+          },
+          "exitCode": 255,
+          "executableArtifactsAbsent": true,
+          "sourceSha256": "fcda9bd4784dd562d0643b73941ce20fa6a46614a22758bffcbfdc19b9908465"
+        },
+        "noctium": {
+          "firstDiagnostic": "missing record field 'c'",
+          "span": {
+            "line": 27,
+            "column": 17
+          },
+          "exitCode": 1,
+          "executableArtifactsAbsent": true,
+          "sourceSha256": "4cdf7fda977a4fb9a348d9da206e6dab3222caa0312185b9b3a1ff8a5a9dbfc8"
+        }
+      },
+      "shifted": {
+        "compact": {
+          "firstDiagnostic": "value for element c is missing in creation syntax for struct Reading<a: Uint<8>, b: Boolean, c: Field>",
+          "span": {
+            "line": 15,
+            "column": 19
+          },
+          "exitCode": 255,
+          "executableArtifactsAbsent": true,
+          "sourceSha256": "bd9381d7b7bfd0b4e9880e3430f869c82a37b5fcd18c546db186b9fc6a877b40"
+        },
+        "noctium": {
+          "firstDiagnostic": "missing record field 'c'",
+          "span": {
+            "line": 28,
+            "column": 17
+          },
+          "exitCode": 1,
+          "executableArtifactsAbsent": true,
+          "sourceSha256": "2123dce05ac17b48f3b7eb8447de10589959e643a6a7854937688aceecbe8b42"
+        }
+      }
+    }
+  }
+}
