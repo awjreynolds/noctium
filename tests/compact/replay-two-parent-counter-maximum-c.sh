@@ -19,7 +19,7 @@ verify_input() {
   printf '%s  %s\n' "$expected" "$2" | shasum -a 256 -c
 }
 
-compact_dir=$(cd -- "${COMPACTC%/*}/" && pwd -P)
+compact_dir=$(cd -P -- "${COMPACTC%/*}/" && pwd -P)
 compact_binary="$compact_dir/compactc.bin"
 verify_input compactCompilerLauncher "$COMPACTC"
 verify_input compactCompilerBinary "$compact_binary"
