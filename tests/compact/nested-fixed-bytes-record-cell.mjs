@@ -35,17 +35,23 @@ try {
     runtime.createConstructorContext(null, wallet));
   let state = currentContractState.data;
 
+  const contextFor = circuitId => runtime.createCircuitContext({
+    circuitId,
+    contractAddress: runtime.dummyContractAddress(),
+    coinPublicKeyOrZswapState: wallet,
+    contractState: state,
+    privateState: null,
+  });
   async function invoke(circuitId, ...args) {
-    const call = await contract.circuits[circuitId](runtime.createCircuitContext({
-      circuitId,
-      contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: wallet,
-      contractState: state,
-      privateState: null,
-    }), ...args);
+    const call = await contract.circuits[circuitId](contextFor(circuitId), ...args);
     state = call.context.callContext.currentQueryContext.state;
     return call.result;
   }
+  const stateBytes = data => {
+    const contractState = new runtime.ContractState();
+    contractState.data = data;
+    return Buffer.from(contractState.serialize());
+  };
 
   const zeroPayload = new Uint8Array(40);
   const zeroRecord = {
@@ -61,10 +67,17 @@ try {
   ]);
   const marker = 0x123456789abcdefn;
   const counter = 18_446_744_073_709_551_615n;
-  await assert.rejects(invoke('writeRecord', new Uint8Array(39), marker, counter));
+  const beforeWrite = stateBytes(state);
+  const submitted = contextFor('writeRecord');
+  await assert.rejects(async () => contract.circuits.writeRecord(
+    submitted, new Uint8Array(39), marker, counter,
+  ), /type error: writeRecord argument 1 .*expected value of type Bytes<40>/);
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeWrite);
+  assert.deepEqual(stateBytes(state), beforeWrite);
   assert.deepEqual(ledger(state).record, zeroRecord, 'wrong byte length left the cell unchanged');
 
   await invoke('writeRecord', payload, marker, counter);
+  assert.notDeepEqual(stateBytes(state), beforeWrite, 'valid write must change ledger bytes');
   assert.deepEqual(await invoke('inspect'), [payload, marker, counter]);
   assert.deepEqual(ledger(state).record, {
     nested: { payload, marker },
