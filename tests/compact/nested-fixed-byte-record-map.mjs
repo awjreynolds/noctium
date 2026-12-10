@@ -26,7 +26,7 @@ try {
   const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
-  const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
+  const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
     pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href,
   );
   const { Contract, ledger } = await import(
@@ -41,15 +41,21 @@ try {
   const firstId = new Uint8Array(33).fill(3);
   const lateId = new Uint8Array(firstId);
   lateId[32] = 4;
+  const contextFor = (state, name) => createCircuitContext({
+    circuitId: name,
+    contractAddress: dummyContractAddress(),
+    coinPublicKeyOrZswapState: wallet,
+    contractState: state,
+    privateState: null,
+  });
   const invoke = async (state, name, ...args) => {
-    const { result, context } = await contract.circuits[name](createCircuitContext({
-      circuitId: name,
-      contractAddress: dummyContractAddress(),
-      coinPublicKeyOrZswapState: wallet,
-      contractState: state,
-      privateState: null,
-    }), ...args);
+    const { result, context } = await contract.circuits[name](contextFor(state, name), ...args);
     return [result, context.callContext.currentQueryContext.state];
+  };
+  const stateBytes = state => {
+    const contractState = new ContractState();
+    contractState.data = state;
+    return Buffer.from(contractState.serialize());
   };
   const exerciseArgs = (owner, values) => [
     owner, tag, firstId, lateId,
@@ -86,9 +92,11 @@ try {
   const [exerciseOne, afterOne] = await invoke(
     state, 'exercise', ...exerciseArgs(ownerOne, valuesOne),
   );
+  const beforeSecondOwner = stateBytes(afterOne);
   const [exerciseTwo, afterTwo] = await invoke(
     afterOne, 'exercise', ...exerciseArgs(ownerTwo, valuesTwo),
   );
+  assert.notDeepEqual(stateBytes(afterTwo), beforeSecondOwner, 'the second owner must change ledger bytes');
   const key = id => ({ tag, id });
   const scalarLedger = ledger(afterTwo).scalars;
   const recordLedger = ledger(afterTwo).records;
@@ -111,11 +119,15 @@ try {
   assert.equal(scalarLedger.size(), 2n);
   assert.equal(recordLedger.size(), 2n);
   const wrongWidth = new Uint8Array(firstId.slice(0, 32));
-  await assert.rejects(() => invoke(
-    afterTwo, 'exercise', ownerOne, tag, wrongWidth, lateId,
+  const beforeRejected = stateBytes(afterTwo);
+  const submitted = contextFor(afterTwo, 'exercise');
+  await assert.rejects(async () => contract.circuits.exercise(
+    submitted, ownerOne, tag, wrongWidth, lateId,
     valuesOne.firstScalar, valuesOne.lateScalar,
     valuesOne.firstAccepted, valuesOne.firstCode, valuesOne.lateAccepted, valuesOne.lateCode,
-  ));
+  ), /type error: exercise argument 3 .*expected value of type Bytes<33>/);
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejected);
+  assert.deepEqual(stateBytes(afterTwo), beforeRejected);
 
   const result = {
     fixture: 'NestedFixedByteRecordMap',
