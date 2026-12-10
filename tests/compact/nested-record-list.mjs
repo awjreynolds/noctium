@@ -35,7 +35,7 @@ try {
 
   const runtimeUrl = pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href;
   const contractUrl = pathToFileURL(join(generated, 'contract/index.js')).href;
-  const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(runtimeUrl);
+  const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } = await import(runtimeUrl);
   const { Contract } = await import(contractUrl);
   const contract = new Contract({});
   const walletKey = '00'.repeat(32);
@@ -43,16 +43,21 @@ try {
     createConstructorContext(null, walletKey),
   );
 
+  const context = (name, state) => createCircuitContext({
+    circuitId: name,
+    contractAddress: dummyContractAddress(),
+    coinPublicKeyOrZswapState: walletKey,
+    contractState: state,
+    privateState: null,
+  });
   const invoke = async (name, state, ...args) => {
-    const context = createCircuitContext({
-      circuitId: name,
-      contractAddress: dummyContractAddress(),
-      coinPublicKeyOrZswapState: walletKey,
-      contractState: state,
-      privateState: null,
-    });
-    const call = await contract.circuits[name](context, ...args);
+    const call = await contract.circuits[name](context(name, state), ...args);
     return [call.result, call.context.callContext.currentQueryContext.state];
+  };
+  const stateBytes = state => {
+    const contractState = new ContractState();
+    contractState.data = state;
+    return Buffer.from(contractState.serialize());
   };
 
   const absent = {
@@ -77,9 +82,23 @@ try {
   const [olderUIntHead] = await invoke('head', uintState);
   assert.deepEqual(olderUIntHead, { is_some: true, value: firstUInt },
     'one pop should reveal the first Uint<16> nested record');
-  await assert.rejects(() => invoke('push', uintState, {
+
+  const beforeRejectedPush = stateBytes(uintState);
+  const rejectedContext = context('push', uintState);
+  await assert.rejects(() => contract.circuits.push(rejectedContext, {
     memo: { first: 65_536n, active: true }, tag: 17n,
   }));
+  assert.deepEqual(stateBytes(uintState), beforeRejectedPush, 'rejected push changed the predecessor');
+  assert.deepEqual(stateBytes(rejectedContext.callContext.currentQueryContext.state), beforeRejectedPush,
+    'rejected push changed the failed query state');
+  const [preservedUIntHead] = await invoke('head', uintState);
+  assert.deepEqual(preservedUIntHead, { is_some: true, value: firstUInt },
+    'rejected push should leave the older Uint<16> nested record at the head');
+
+  const [, retriedState] = await invoke('push', uintState, secondUInt);
+  const [retriedUIntHead] = await invoke('head', retriedState);
+  assert.deepEqual(retriedUIntHead, { is_some: true, value: secondUInt },
+    'retry should put the valid Uint<16> nested record at the head');
 
   let nativeState = currentContractState.data;
   const firstNative = { memo: { first: 11n, active: true }, tag: 101n };
