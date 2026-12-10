@@ -30,22 +30,35 @@ try {
     runtime.createConstructorContext(null, wallet), 241n, 513n, true);
   let state = currentContractState.data;
 
+  const contextFor = circuitId => runtime.createCircuitContext({
+    circuitId,
+    contractAddress: runtime.dummyContractAddress(),
+    coinPublicKeyOrZswapState: wallet,
+    contractState: state,
+    privateState: null,
+  });
   async function invoke(circuitId, ...args) {
-    const call = await contract.circuits[circuitId](runtime.createCircuitContext({
-      circuitId,
-      contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: wallet,
-      contractState: state,
-      privateState: null,
-    }), ...args);
+    const call = await contract.circuits[circuitId](contextFor(circuitId), ...args);
     state = call.context.callContext.currentQueryContext.state;
     return call.result;
   }
+  const stateBytes = data => {
+    const contractState = new runtime.ContractState();
+    contractState.data = data;
+    return Buffer.from(contractState.serialize());
+  };
 
   assert.deepEqual(await invoke('inspect'), [241n, 513n, true]);
+  const beforeReplace = stateBytes(state);
   await invoke('replacePosition', 19n, 97n, false);
+  assert.notDeepEqual(stateBytes(state), beforeReplace, 'valid replacement must change ledger bytes');
   assert.deepEqual(await invoke('inspect'), [19n, 97n, false]);
-  await assert.rejects(invoke('replacePosition', 19n, 65536n, false));
+  const beforeRejected = stateBytes(state);
+  const submitted = contextFor('replacePosition');
+  await assert.rejects(async () => contract.circuits.replacePosition(submitted, 19n, 65536n, false),
+    /type error: replacePosition argument 2 .*expected value of type Uint<0\.\.65536> but received 65536n/);
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejected);
+  assert.deepEqual(stateBytes(state), beforeRejected);
   assert.deepEqual(ledger(state).position, { total: 19n, details: { count: 97n, active: false } });
   console.log('Compact nested record Cell matched both values and rejected UInt16 overflow.');
 } finally {
