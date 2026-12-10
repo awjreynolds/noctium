@@ -66,11 +66,23 @@ try {
     contractState: state,
     privateState: null,
   });
+  const stateBytes = state => {
+    const snapshot = new runtime.ContractState();
+    snapshot.data = state;
+    return Buffer.from(snapshot.serialize());
+  };
 
   assert.deepEqual(read(initialState), initial);
   for (const enabled of [false, true]) {
+    const before = stateBytes(initialState);
     const call = await contract.circuits.clearMemos(context(initialState), enabled);
     const afterState = call.context.callContext.currentQueryContext.state;
+    if (enabled) {
+      assert.notDeepEqual(stateBytes(afterState), before, 'enabled reset must change ledger bytes');
+    } else {
+      assert.deepEqual(stateBytes(initialState), before, 'skipped reset changed the predecessor state');
+      assert.deepEqual(stateBytes(afterState), before, 'skipped reset returned different ledger bytes');
+    }
     const expectedState = enabled ? defaults : initial;
     assert.deepEqual(read(afterState), expectedState);
     assert.deepEqual(
