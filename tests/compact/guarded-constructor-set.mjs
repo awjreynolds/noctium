@@ -33,24 +33,40 @@ try {
   const walletKey = '00'.repeat(32);
   const owner = new Uint8Array(32).fill(19);
   const otherOwner = new Uint8Array(32).fill(23);
+  const stateBytes = state => {
+    const snapshot = new runtime.ContractState();
+    snapshot.data = state;
+    return Buffer.from(snapshot.serialize());
+  };
 
+  const constructorEncodings = [];
   for (const enabled of [true, false]) {
     const initial = await contract.initialState(
       runtime.createConstructorContext(null, walletKey), owner, enabled,
     );
     const state = initial.currentContractState.data;
+    constructorEncodings.push(stateBytes(state));
     const privileged = ledger(state).privileged;
     assert.equal(privileged.member(owner), enabled);
     assert.equal(privileged.member(otherOwner), false);
     assert.equal(privileged.size(), enabled ? 1n : 0n);
 
-    const inspect = async (target) => (await contract.circuits.inspect(runtime.createCircuitContext({
-      circuitId: 'inspect', contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: walletKey, contractState: state, privateState: null,
-    }), target)).result;
+    const inspect = async (target) => {
+      const before = stateBytes(state);
+      const call = await contract.circuits.inspect(runtime.createCircuitContext({
+        circuitId: 'inspect', contractAddress: runtime.dummyContractAddress(),
+        coinPublicKeyOrZswapState: walletKey, contractState: state, privateState: null,
+      }), target);
+      assert.deepEqual(stateBytes(state), before, 'inspect changed the predecessor state');
+      assert.deepEqual(stateBytes(call.context.callContext.currentQueryContext.state), before,
+        'inspect returned different ledger bytes');
+      return call.result;
+    };
     assert.equal(await inspect(owner), enabled);
     assert.equal(await inspect(otherOwner), false);
   }
+  const [enabledEncoding, disabledEncoding] = constructorEncodings;
+  assert.notDeepEqual(enabledEncoding, disabledEncoding, 'the constructor guard must change ledger bytes');
 
   console.log(`Compact ${compilerVersion} conditionally seeded the privileged Set`);
 } finally {
