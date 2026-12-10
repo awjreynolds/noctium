@@ -41,6 +41,11 @@ try {
     const { result, context: next } = await contract.circuits[name](context(name, state), ...args);
     return { result, state: next.callContext.currentQueryContext.state };
   };
+  const stateBytes = state => {
+    const copy = new runtime.ContractState();
+    copy.data = state;
+    return Buffer.from(copy.serialize());
+  };
   const snapshot = state => {
     const buckets = ledger(state).buckets;
     const values = owner => [...buckets.lookup(owner)]
@@ -84,9 +89,22 @@ try {
     owners: '2', initializedA: true, a: ['true:515'], b: ['true:514'],
     countA: '1', countB: '1',
   });
-  await assert.rejects(() => call(reinserted.state, 'resetSelected',
-    new Uint8Array(31).fill(0x11), true, true, 515n));
+  const beforeRejected = stateBytes(reinserted.state);
+  const submitted = context('resetSelected', reinserted.state);
+  await assert.rejects(
+    async () => contract.circuits.resetSelected(submitted, new Uint8Array(31).fill(0x11), true, true, 515n),
+    /type error: resetSelected argument 1 .*expected value of type Bytes<32>/,
+  );
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejected,
+    'wrong-width reset changed the submitted query state');
+  assert.deepEqual(stateBytes(reinserted.state), beforeRejected, 'wrong-width reset changed the predecessor');
   assert.deepEqual(snapshot(reinserted.state), finalSnapshot);
+
+  const validReset = await call(reinserted.state, 'resetSelected', ownerA, true, true, 515n);
+  assert.deepEqual(validReset.result, [false, 0n]);
+  assert.notDeepEqual(stateBytes(validReset.state), beforeRejected, 'valid reset must change ledger bytes');
+  assert.deepEqual(snapshot(validReset.state), clearedSnapshot);
+
   console.log(JSON.stringify({ compiler, runtime: runtime.versionString,
     seeded, disabledA: ['true', '2'], disabledB: ['true', '1'],
     cleared: clearedSnapshot, clearedResult: ['false', '0'],
