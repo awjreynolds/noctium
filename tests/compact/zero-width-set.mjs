@@ -31,7 +31,7 @@ try {
 
   const runtimeUrl = pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href;
   const contractUrl = pathToFileURL(join(generated, 'contract/index.js')).href;
-  const { CompactTypeBytes, createCircuitContext, createConstructorContext, dummyContractAddress } =
+  const { CompactTypeBytes, ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } =
     await import(runtimeUrl);
   const { Contract, ledger } = await import(contractUrl);
   const contract = new Contract({});
@@ -57,14 +57,34 @@ try {
       empty: set.isEmpty(),
     };
   };
+  const contextFor = (name, state) => createCircuitContext({
+    circuitId: name, contractAddress: dummyContractAddress(),
+    coinPublicKeyOrZswapState: walletKey,
+    contractState: state, privateState: null,
+  });
   const invoke = async (name, state, memberValue) => {
-    const context = createCircuitContext({
-      circuitId: name, contractAddress: dummyContractAddress(),
-      coinPublicKeyOrZswapState: walletKey,
-      contractState: state, privateState: null,
-    });
-    const call = await contract.circuits[name](context, memberValue);
+    const call = await contract.circuits[name](contextFor(name, state), memberValue);
     return [call.result, call.context.callContext.currentQueryContext.state];
+  };
+  const stateBytes = (state) => {
+    const copy = new ContractState();
+    copy.data = state;
+    return Buffer.from(copy.serialize());
+  };
+  const removePopulatedMember = async (state) => {
+    const before = stateBytes(state);
+    const submitted = contextFor('deleteMember', state);
+    await assert.rejects(
+      async () => contract.circuits.deleteMember(submitted, oneByte),
+      /type error: deleteMember argument 1 .*expected value of type Bytes<0>/,
+    );
+    assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), before,
+      'rejected deletion changed the submitted query state');
+    assert.deepEqual(stateBytes(state), before, 'rejected deletion changed the populated predecessor');
+
+    const [result, after] = await invoke('deleteMember', state, value);
+    assert.notDeepEqual(stateBytes(after), before, 'valid deletion must change ledger bytes');
+    return [result, after];
   };
 
   let state = currentContractState.data;
@@ -80,7 +100,9 @@ try {
     ['absentRemove', 'deleteMember', [false, 0n]],
   ]) {
     const before = snapshot(state);
-    const [result, after] = await invoke(circuit, state, value);
+    const [result, after] = name === 'remove'
+      ? await removePopulatedMember(state)
+      : await invoke(circuit, state, value);
     assert.deepEqual(result, expected, name);
     state = after;
     const expectedSnapshot = expected[0]
