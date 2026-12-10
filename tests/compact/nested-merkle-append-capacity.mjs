@@ -49,16 +49,18 @@ try {
     alignment: CompactTypeField.alignment(),
     value: CompactTypeField.toValue(leaf),
   }).value);
-  const invoke = async (state, entry, path, ...args) => contract.circuits[entry](createCircuitContext({
+  const contextFor = (state, entry) => createCircuitContext({
     circuitId: entry, contractAddress: dummyContractAddress(), coinPublicKeyOrZswapState: wallet,
     contractState: state, privateState: null,
-  }), ...path, ...args);
+  });
+  const invoke = async (state, entry, path, ...args) =>
+    contract.circuits[entry](contextFor(state, entry), ...path, ...args);
   const nextState = ({ context }) => context.callContext.currentQueryContext.state;
   const apply = async (...args) => nextState(await invoke(...args));
   const stateBytes = data => {
     const snapshot = new ContractState();
     snapshot.data = data;
-    return snapshot.serialize();
+    return Buffer.from(snapshot.serialize());
   };
   const snapshot = async (state, path) => {
     const tree = ledger(state).trees.lookup(path[0]).lookup(path[1]);
@@ -88,15 +90,26 @@ try {
   state = typed;
   snapshots.push(await snapshot(state, selected));
   for (const leaf of leaves.slice(1)) {
+    const beforeAppend = stateBytes(state);
     state = await apply(state, 'appendHash', selected, prehash(leaf));
+    if (leaf === leaves.at(-1)) {
+      assert.notDeepEqual(stateBytes(state), beforeAppend, 'fourth prehashed append must change the ledger encoding');
+    }
     snapshots.push(await snapshot(state, selected));
     assert.deepEqual(await snapshot(state, neighbor), neighborBefore);
   }
   assert.deepEqual(snapshots.map(({ cursor, full }) => [cursor, full]),
     [['0', false], ['1', false], ['2', false], ['3', false], ['4', true]]);
   assert.equal(new Set(snapshots.map(({ root }) => root)).size, 5);
-  await assert.rejects(() => invoke(state, 'appendField', selected, 65536n), /exceeded structure bounds/);
-  await assert.rejects(() => invoke(state, 'appendHash', selected, prehash(65536n)), /exceeded structure bounds/);
+  for (const [entry, leaf] of [['appendField', 65536n], ['appendHash', prehash(65536n)]]) {
+    const atCapacity = stateBytes(state);
+    const rejectedContext = contextFor(state, entry);
+    await assert.rejects(async () => contract.circuits[entry](rejectedContext, ...selected, leaf),
+      /exceeded structure bounds/);
+    assert.deepEqual(stateBytes(rejectedContext.callContext.currentQueryContext.state), atCapacity,
+      `${entry} rejection changed the submitted query state`);
+    assert.deepEqual(stateBytes(state), atCapacity, `${entry} rejection changed the predecessor state`);
+  }
   assert.deepEqual(await snapshot(state, selected), snapshots[4]);
   assert.deepEqual(await snapshot(state, neighbor), neighborBefore);
 
