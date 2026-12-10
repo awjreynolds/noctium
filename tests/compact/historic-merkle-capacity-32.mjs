@@ -55,11 +55,18 @@ try {
     history: [...ledger(state).claims.history()].map(digest => digest.field.toString()).sort(),
     stateSha256: createHash('sha256').update(state.toString()).digest('hex'),
   });
+  const stateBytes = (data) => {
+    const contractState = new runtime.ContractState();
+    contractState.data = data;
+    return Buffer.from(contractState.serialize());
+  };
   const checkRoot = async (rootField, expected) => {
-    const before = snapshot().stateSha256;
+    const before = stateBytes(state);
     const call = await invoke('checkRoot', {field: BigInt(rootField)});
     assert.equal(call.result, expected);
-    assert.equal(snapshot().stateSha256, before);
+    assert.deepEqual(stateBytes(call.context.callContext.currentQueryContext.state), before,
+      'root probe changed the returned query state');
+    assert.deepEqual(stateBytes(state), before, 'root probe changed the predecessor state');
   };
 
   const before = snapshot();
@@ -84,9 +91,11 @@ try {
   assert.equal((await invoke('fullStatus')).result, true);
   await checkRoot(first.root, true);
 
+  const beforeReplacement = stateBytes(state);
   const secondCall = await invoke('writeHashIndex', capacity - 1n, replacementHash);
   assert.equal(secondCall.result, true);
   state = secondCall.context.callContext.currentQueryContext.state;
+  assert.notDeepEqual(stateBytes(state), beforeReplacement, 'leaf replacement must change the ledger encoding');
   const replacement = snapshot();
   assert.equal(replacement.root, '22174383597535431107094911161420349685232379322192533895252496450637060229853');
   assert.equal(replacement.firstFree, capacity.toString());
@@ -99,6 +108,9 @@ try {
   assert.ok(replacement.history.includes(replacement.root));
   assert.deepEqual(replacement.history, ['0', first.root, replacement.root]);
   assert.equal(replacement.stateSha256, '95b5da90f6d308dc9180f8268b0c5fee0a42134665d808373db485f3665eaca9');
+  const absentRoot = '1';
+  assert.ok(!replacement.history.includes(absentRoot), 'negative probe digest must be absent from history');
+  await checkRoot(absentRoot, false);
 
   const beforeInvalid = snapshot();
   await assert.rejects(() => invoke('writeHashIndex', capacity, firstHash));
