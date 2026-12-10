@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 const [generatedDirectory] = process.argv.slice(2);
 const runtimeDirectory = process.env.NOCTIUM_COMPACT_RUNTIME_DIR;
 assert.ok(generatedDirectory && runtimeDirectory, 'pass the generated directory and set NOCTIUM_COMPACT_RUNTIME_DIR');
-const { createCircuitContext, createConstructorContext, dummyContractAddress, leafHash: runtimeLeafHash } = await import(
+const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress, leafHash: runtimeLeafHash } = await import(
   pathToFileURL(resolve(runtimeDirectory, 'dist/index.js')).href,
 );
 const { Contract, ledger } = await import(
@@ -19,17 +19,34 @@ const leaf = { tag: new Uint8Array([12, 0, 0]), approved: true, count: 258n };
 const { currentContractState } = await contract.initialState(createConstructorContext(null, walletKey));
 let state = currentContractState.data;
 
+const contextFor = (entrypoint, predecessor) => createCircuitContext({
+  circuitId: entrypoint,
+  contractAddress: dummyContractAddress(),
+  coinPublicKeyOrZswapState: walletKey,
+  contractState: predecessor,
+  privateState: null,
+});
+
 const invoke = async (entrypoint, ...args) => {
-  const context = createCircuitContext({
-    circuitId: entrypoint,
-    contractAddress: dummyContractAddress(),
-    coinPublicKeyOrZswapState: walletKey,
-    contractState: state,
-    privateState: null,
-  });
-  const call = await contract.circuits[entrypoint](context, ...args);
+  const call = await contract.circuits[entrypoint](contextFor(entrypoint, state), ...args);
   state = call.context.callContext.currentQueryContext.state;
   return call.result;
+};
+
+const stateBytes = (data) => {
+  const snapshot = new ContractState();
+  snapshot.data = data;
+  return Buffer.from(snapshot.serialize());
+};
+
+const assertRejectedWritePreservesLedger = async (entrypoint) => {
+  const predecessor = state;
+  const before = stateBytes(predecessor);
+  const submitted = contextFor(entrypoint, predecessor);
+  await assert.rejects(async () => contract.circuits[entrypoint](submitted, 4n, leaf), /exceeded structure bounds/);
+  assert.deepEqual(stateBytes(predecessor), before, `${entrypoint} changed the predecessor ledger`);
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), before,
+    `${entrypoint} changed the submitted ledger`);
 };
 
 const ordinarySnapshot = () => {
@@ -49,22 +66,26 @@ const ordinary = [];
 assert.deepEqual(ordinarySnapshot(), { root: '0', firstFree: '0' });
 await invoke('appendOrdinary', leaf);
 ordinary.push(ordinarySnapshot());
+const beforeOrdinaryWrite = stateBytes(state);
 await invoke('writeOrdinary', 3n, leaf);
+assert.notDeepEqual(stateBytes(state), beforeOrdinaryWrite, 'accepted ordinary write must change the ledger');
 ordinary.push(ordinarySnapshot());
 await invoke('defaultOrdinary', 0n);
 ordinary.push(ordinarySnapshot());
-await assert.rejects(async () => invoke('writeOrdinary', 4n, leaf));
+await assertRejectedWritePreservesLedger('writeOrdinary');
 assert.deepEqual(ordinarySnapshot(), ordinary[2]);
 
 const historic = [];
 assert.deepEqual(historySnapshot(), { root: '0', firstFree: '0', history: ['0'] });
 await invoke('appendHistoric', leaf);
 historic.push(historySnapshot());
+const beforeHistoricWrite = stateBytes(state);
 await invoke('writeHistoric', 3n, leaf);
+assert.notDeepEqual(stateBytes(state), beforeHistoricWrite, 'accepted historic write must change the ledger');
 historic.push(historySnapshot());
 await invoke('defaultHistoric', 0n);
 historic.push(historySnapshot());
-await assert.rejects(async () => invoke('writeHistoric', 4n, leaf));
+await assertRejectedWritePreservesLedger('writeHistoric');
 assert.deepEqual(historySnapshot(), historic[2]);
 
 assert.deepEqual(ordinary.map(({ firstFree }) => firstFree), ['1', '4', '4']);
