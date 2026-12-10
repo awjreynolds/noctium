@@ -33,10 +33,11 @@ try {
   const key = '00'.repeat(32);
   const { currentContractState } = await contract.initialState(runtime.createConstructorContext(null, key));
   let state = currentContractState.data;
-  const invoke = (name, ...args) => contract.circuits[name](runtime.createCircuitContext({
+  const contextFor = name => runtime.createCircuitContext({
     circuitId: name, contractAddress: runtime.dummyContractAddress(),
     coinPublicKeyOrZswapState: key, contractState: state, privateState: null,
-  }), ...args);
+  });
+  const invoke = (name, ...args) => contract.circuits[name](contextFor(name), ...args);
   const apply = async (name, ...args) => {
     state = (await invoke(name, ...args)).context.callContext.currentQueryContext.state;
   };
@@ -45,9 +46,9 @@ try {
     cursor: ledger(state).claims.firstFree().toString(),
     history: [...ledger(state).claims.history()].map(({ field }) => field.toString()).sort(),
   });
-  const stateBytes = () => {
+  const stateBytes = data => {
     const contractState = new runtime.ContractState();
-    contractState.data = state;
+    contractState.data = data;
     return Buffer.from(contractState.serialize());
   };
   const fullness = async (expected) => {
@@ -68,7 +69,9 @@ try {
   ];
   const retained = ['0'];
   for (const [index, [name, args, root]] of steps.entries()) {
+    const beforeAppend = stateBytes(state);
     await apply(name, ...args);
+    assert.notDeepEqual(stateBytes(state), beforeAppend, 'accepted append must change ledger bytes');
     retained.push(root);
     assert.deepEqual(snapshot(), {
       root, cursor: String(index + 1), history: [...retained].sort(),
@@ -79,10 +82,16 @@ try {
     }
   }
 
-  const fullBytes = stateBytes();
-  await assert.rejects(async () => invoke('appendTyped', new Uint8Array([5, 6, 7, 8])));
-  await assert.rejects(async () => invoke('appendHash', new Uint8Array(32).fill(4)));
-  assert.deepEqual(stateBytes(), fullBytes);
+  const fullBytes = stateBytes(state);
+  for (const [name, value] of [
+    ['appendTyped', new Uint8Array([5, 6, 7, 8])],
+    ['appendHash', new Uint8Array(32).fill(4)],
+  ]) {
+    const submitted = contextFor(name);
+    await assert.rejects(async () => contract.circuits[name](submitted, value));
+    assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), fullBytes);
+    assert.deepEqual(stateBytes(state), fullBytes);
+  }
   console.log(JSON.stringify(steps.map(([name, , root], index) => ({
     name, root, cursor: index + 1, full: index === 3,
   }))));
