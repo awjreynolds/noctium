@@ -62,6 +62,14 @@ try {
     const [result] = await invoke('inspectNested', state, owner);
     assert.deepEqual(result, [length, present, value]);
   };
+  const expectRejectedRead = async (name, state, ...args) => {
+    const before = stateBytes(state);
+    const submitted = contextFor(name, state);
+    await assert.rejects(async () => contract.circuits[name](submitted, ...args), /tried to idx/);
+    assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), before,
+      `${name} rejection changed the submitted query state`);
+    assert.deepEqual(stateBytes(state), before, `${name} rejection changed the predecessor`);
+  };
   const ledgerFields = (state) => {
     const fields = state.state.asArray();
     assert.ok(fields, 'expected a two-field contract state array');
@@ -100,7 +108,7 @@ try {
   const [rootAfterPop, nestedAfterRootPop] = ledgerFields(activeEmptyRoot);
   assert.equal(rootAfterPop.type(), 'null');
   assert.equal(nestedAfterRootPop.toString(false), initialNestedSummary);
-  await assert.rejects(invoke('inspectStandalone', activeEmptyRoot), /tried to idx/);
+  await expectRejectedRead('inspectStandalone', activeEmptyRoot);
 
   const [, initializedEmpty] = await invoke('initializeNested', initializedRoot, owner);
   assert.deepEqual(nestedEntries(initializedEmpty), ['array']);
@@ -113,7 +121,7 @@ try {
   const [rootAfterNestedPop] = ledgerFields(activeEmptyNested);
   assert.equal(rootAfterNestedPop.toString(false), rootBeforeNestedPop);
   assert.deepEqual(nestedEntries(activeEmptyNested), ['null']);
-  await assert.rejects(invoke('inspectNested', activeEmptyNested, owner), /tried to idx/);
+  await expectRejectedRead('inspectNested', activeEmptyNested, owner);
   const beforeRejectedNested = stateBytes(initializedRoot);
   const submitted = contextFor('popNested', initializedRoot);
   await assert.rejects(async () => contract.circuits.popNested(submitted, owner, true), /tried to idx/);
