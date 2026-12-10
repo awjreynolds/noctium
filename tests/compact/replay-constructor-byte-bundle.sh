@@ -5,8 +5,9 @@ repo_root=$(git rev-parse --show-toplevel)
 main_checkout=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 receipt="$repo_root/docs/development/constructor-byte-bundle-receipt.json"
 revision=84ddc434a43d59123d1ed7227a246e13a56d2ac5
-compactc=${COMPACTC_0361:-$main_checkout/build/experiments/1647-immediate-merge/compact-bin/compactc}
-runtime=${COMPACT_RUNTIME_0210:-$main_checkout/build/experiments/1638/compact/node_modules/@midnight-ntwrk/compact-runtime}
+compactc=${COMPACTC_0361:?Set the absolute path to the Compact 0.36.1 launcher}
+runtime=${COMPACT_RUNTIME_0210:?Set the absolute path to the installed Compact Runtime 0.21.0 package}
+runtime_archive=${COMPACT_RUNTIME_ARCHIVE_0210:?Set the absolute path to the official Compact Runtime 0.21.0 archive}
 export CARGO_HOME=${CARGO_HOME:-$main_checkout/build/toolchains/cargo}
 export RUSTUP_HOME=${RUSTUP_HOME:-$main_checkout/build/toolchains/rustup}
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$main_checkout/runtime/target}
@@ -15,10 +16,16 @@ export LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true
 export PATH="$CARGO_HOME/bin:$PATH"
 cd "$repo_root"
 
-[[ $compactc == /* && $runtime == /* ]]
-[[ $("$compactc" --version) == '0.36.1 (7fa3a117c 2026-11-11)' ]]
-[[ $(node -p "require(process.argv[1]).version" "$runtime/package.json") == 0.21.0 ]]
-[[ $(cargo +1.100.0 --version) == 'cargo 1.100.0'* ]]
+if [[ $compactc != /* || $runtime != /* || $runtime_archive != /* ]]; then
+  printf '%s\n' 'Use absolute paths for the Compact launcher, Runtime package and Runtime archive.' >&2
+  exit 1
+fi
+
+check_tool_pin() {
+  local expected
+  expected=$(jq -er --arg key "$1" '.replay.toolSha256[$key]' "$receipt")
+  printf '%s  %s\n' "$expected" "$2" | shasum -a 256 -c
+}
 
 verify_pins() {
   python3 - "$1" "$2" "$3" "$4" "$5" <<'PY'
@@ -99,10 +106,28 @@ if compact_result != Path('-'):
 PY
 }
 
+compact_dir=$(cd -P -- "${compactc%/*}/" && pwd -P)
+compact_binary="$compact_dir/compactc.bin"
+check_tool_pin compactLauncher "$compactc"
+check_tool_pin compactBinary "$compact_binary"
+check_tool_pin compactRuntimeArchive "$runtime_archive"
+
 mkdir -p "$repo_root/build/experiments"
 scratch=$(mktemp -d "$repo_root/build/experiments/2237-constructor-byte-bundle.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
+tar -xzf "$runtime_archive" -C "$scratch"
+if ! diff -qr "$scratch/package" "$runtime"; then
+  printf 'Compact Runtime package differs from the pinned archive: %s\n' "$runtime" >&2
+  exit 1
+fi
 
+# Preserve the launcher environment while calling the verified binary directly.
+[[ $(PATH="$compact_dir:$PATH" "$compact_binary" --version) == "$(jq -er .toolchain.compactCompiler "$receipt")" ]]
+jq -e --arg version "$(jq -er .toolchain.compactRuntime "$receipt")" \
+  '.name == "@midnight-ntwrk/compact-runtime" and .version == $version' "$runtime/package.json" >/dev/null
+[[ $(cargo +1.100.0 --version) == 'cargo 1.100.0'* ]]
+
+node_executable=$(command -v node)
 for pass in first second; do
   fresh="$scratch/$pass"
   source="$fresh/source"
@@ -116,8 +141,8 @@ for pass in first second; do
   [[ $(lake env lean --version) == 'Lean (version 4.35.0,'* ]]
   lake build noctium Noctium:shared
   lake env lean tests/ConstructorBytePattern.lean
-  "$compactc" --skip-zk tests/compact/ConstructorBytePattern.compact "$compact_generated"
-  node tests/compact/constructor-byte-bundle.mjs "$compactc" "$runtime" > "$fresh/compact.json"
+  PATH="$compact_dir:$PATH" "$compact_binary" --skip-zk tests/compact/ConstructorBytePattern.compact "$compact_generated"
+  PATH="$compact_dir:$PATH" "$node_executable" tests/compact/constructor-byte-bundle.mjs "$compact_binary" "$runtime" > "$fresh/compact.json"
   lake env lean --run NoctiumMain.lean compile tests/ConstructorBytePattern.lean \
     --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
     --emit ledger --output "$native"
