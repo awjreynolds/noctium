@@ -39,12 +39,12 @@ try {
   const zero = new Uint8Array(128);
   const { currentContractState } = await contract.initialState(runtime.createConstructorContext(null, wallet));
   let state = currentContractState.data;
+  const contextFor = name => runtime.createCircuitContext({
+    circuitId: name, contractAddress: runtime.dummyContractAddress(),
+    coinPublicKeyOrZswapState: wallet, contractState: state, privateState: null,
+  });
   const invoke = async (name, ...args) => {
-    const context = runtime.createCircuitContext({
-      circuitId: name, contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: wallet, contractState: state, privateState: null,
-    });
-    const call = await contract.circuits[name](context, ...args);
+    const call = await contract.circuits[name](contextFor(name), ...args);
     state = call.context.callContext.currentQueryContext.state;
     return call.result;
   };
@@ -84,10 +84,14 @@ try {
   await assert.rejects(() => invoke('inspect', owner),
     error => error?.isCompactError === true);
   assert.equal(stateFrame(state), predecessor);
-  await assert.rejects(() => invoke('push', owner, laterValue),
+  const submitted = contextFor('push');
+  await assert.rejects(async () => contract.circuits.push(submitted, owner, laterValue),
     error => error?.isCompactError === true);
+  assert.equal(stateFrame(submitted.callContext.currentQueryContext.state), predecessor,
+    'rejected later push changed submitted query state');
   assert.equal(stateFrame(state), predecessor, 'rejected later push changed predecessor');
   const afterSeparatePop = await invoke('resetAndPush', owner, sibling, laterValue);
+  assert.notEqual(stateFrame(state), predecessor, 'reset and push must change ledger encoding');
   assert.deepEqual(afterSeparatePop, [1n, true, laterValue, 1n, true, earlierSibling]);
   assert.deepEqual(await invoke('inspect', owner), [1n, true, laterValue]);
   assert.deepEqual(await invoke('inspect', sibling), [1n, true, earlierSibling]);
