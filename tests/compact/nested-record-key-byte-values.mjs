@@ -27,7 +27,7 @@ try {
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
 
-  const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
+  const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
     pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href,
   );
   const { Contract, ledger } = await import(
@@ -50,15 +50,31 @@ try {
   const otherOwnerProfile = { label: new Uint8Array([21]), digest: digest(6) };
   const replacementProfile = { label: new Uint8Array([13]), digest: digest(7) };
 
+  const stateBytes = state => {
+    const snapshot = new ContractState();
+    snapshot.data = state;
+    return Buffer.from(snapshot.serialize());
+  };
+  const contextFor = (state, name) => createCircuitContext({
+    circuitId: name,
+    contractAddress: dummyContractAddress(),
+    coinPublicKeyOrZswapState: wallet,
+    contractState: state,
+    privateState: null,
+  });
   const invoke = async (state, name, ...args) => {
-    const { result, context } = await contract.circuits[name](createCircuitContext({
-      circuitId: name,
-      contractAddress: dummyContractAddress(),
-      coinPublicKeyOrZswapState: wallet,
-      contractState: state,
-      privateState: null,
-    }), ...args);
+    const { result, context } = await contract.circuits[name](contextFor(state, name), ...args);
     return [result, context.callContext.currentQueryContext.state];
+  };
+  const rejectStoreWithoutWrite = async (state, id, digest, field) => {
+    const before = stateBytes(state);
+    const submitted = contextFor(state, 'store');
+    await assert.rejects(async () => contract.circuits.store(
+      submitted, ownerA, tag, id, firstProfile.label, digest,
+    ));
+    assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), before,
+      `wrong-width ${field} changed the submitted query state`);
+    assert.deepEqual(stateBytes(state), before, `wrong-width ${field} changed the predecessor state`);
   };
   const recordKey = id => ({ tag, id });
   const jsonBytes = value => ({ kind: 'bytes', values: Array.from(value) });
@@ -92,17 +108,15 @@ try {
   assert.deepEqual(initialOtherOwner, jsonProfile(otherOwnerProfile));
 
   const malformedId = firstId.slice(0, 32);
-  await assert.rejects(() => invoke(
-    state, 'store', ownerA, tag, malformedId, firstProfile.label, firstProfile.digest,
-  ));
+  await rejectStoreWithoutWrite(state, malformedId, firstProfile.digest, 'ID');
   const malformedDigest = firstProfile.digest.slice(0, 32);
-  await assert.rejects(() => invoke(
-    state, 'store', ownerA, tag, firstId, firstProfile.label, malformedDigest,
-  ));
+  await rejectStoreWithoutWrite(state, firstId, malformedDigest, 'digest');
 
+  const beforeOverwrite = stateBytes(state);
   [, state] = await invoke(
     state, 'store', ownerA, tag, firstId, replacementProfile.label, replacementProfile.digest,
   );
+  assert.notDeepEqual(stateBytes(state), beforeOverwrite, 'overwrite must change ledger bytes');
   const overwritten = await lookup(state, ownerA, firstId);
   assert.deepEqual(overwritten, jsonProfile(replacementProfile));
 
