@@ -47,10 +47,19 @@ try {
     const tree = ledger(state).ordinary.lookup(who);
     return { root: tree.root().field.toString(), cursor: tree.firstFree().toString() };
   };
-  const stateBytes = () => {
+  const stateBytes = (queryState) => {
     const contractState = new runtime.ContractState();
-    contractState.data = state;
+    contractState.data = queryState;
     return Buffer.from(contractState.serialize());
+  };
+  const inspect = async (root, expected) => {
+    const predecessor = state;
+    const before = stateBytes(predecessor);
+    const inspection = await invoke('inspect', owner, { field: BigInt(root) });
+    assert.deepEqual(inspection.result, expected);
+    assert.deepEqual(stateBytes(predecessor), before, 'inspect mutated its predecessor state');
+    assert.deepEqual(stateBytes(inspection.context.callContext.currentQueryContext.state), before,
+      'inspect returned different ledger bytes');
   };
 
   await apply('setup', owner);
@@ -61,7 +70,7 @@ try {
     cursor: '1',
   };
   assert.deepEqual(snapshot(adjacent), adjacentBefore);
-  const initialBytes = stateBytes();
+  const initialBytes = stateBytes(state);
   const steps = [
     ['sparseHash', [owner, 3n, hash],
       '10452680645904796123390721677728708388797954792558339208556227626794351905918'],
@@ -73,26 +82,27 @@ try {
   let previousRoot = '0';
   for (const [name, args, root] of steps) {
     await apply(name, ...args);
+    if (name === 'sparseHash') {
+      assert.notDeepEqual(stateBytes(state), initialBytes, 'sparse write must change ledger bytes');
+    }
     assert.deepEqual(snapshot(owner), { root, cursor: '4' });
     assert.deepEqual(snapshot(adjacent), adjacentBefore);
-    assert.deepEqual((await invoke('inspect', owner, { field: BigInt(root) })).result, [true, true]);
-    assert.deepEqual((await invoke('inspect', owner, { field: BigInt(previousRoot) })).result,
-      [false, true]);
+    await inspect(root, [true, true]);
+    await inspect(previousRoot, [false, true]);
     previousRoot = root;
   }
 
-  const beforeInvalid = stateBytes();
+  const beforeInvalid = stateBytes(state);
   await assert.rejects(async () => invoke('sparseHash', owner, 4n, hash));
-  assert.deepEqual(stateBytes(), beforeInvalid);
+  assert.deepEqual(stateBytes(state), beforeInvalid);
   assert.deepEqual(snapshot(adjacent), adjacentBefore);
 
   await apply('fullReset', owner);
   assert.deepEqual(snapshot(owner), { root: '0', cursor: '0' });
   assert.deepEqual(snapshot(adjacent), adjacentBefore);
-  assert.deepEqual(stateBytes(), initialBytes);
-  assert.deepEqual((await invoke('inspect', owner, { field: 0n })).result, [true, false]);
-  assert.deepEqual((await invoke('inspect', owner, { field: BigInt(previousRoot) })).result,
-    [false, false]);
+  assert.deepEqual(stateBytes(state), initialBytes);
+  await inspect('0', [true, false]);
+  await inspect(previousRoot, [false, false]);
   console.log(JSON.stringify({ steps: steps.map(([name, , root]) => ({ name, root })),
     adjacent: adjacentBefore, reset: snapshot(owner) }));
 } finally {
