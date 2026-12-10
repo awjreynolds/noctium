@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -27,11 +27,14 @@ try {
   const compile = spawnSync(compactc, ['--skip-zk', source, generated], { encoding: 'utf8' });
   assert.equal(compile.status, 0, `Compact compilation failed:\n${compile.stderr || compile.stdout}`);
 
-  const rejected = spawnSync(compactc, ['--skip-zk', indirectSource, join(scratch, 'indirect')], { encoding: 'utf8' });
+  const rejectedOutput = join(scratch, 'indirect');
+  const rejected = spawnSync(compactc, ['--skip-zk', indirectSource, rejectedOutput], { encoding: 'utf8' });
   assert.notEqual(rejected.status, 0, 'expected Compact to reject a local binding of a Map lookup returning a List');
   assert.match(rejected.stderr || rejected.stdout,
     /incomplete chain of ledger indirects: final result must be a regular type, but received ADT type\s+List<Field>/i,
     `expected the pinned indirect-ADT diagnostic, got:\n${rejected.stderr || rejected.stdout}`);
+  assert.ok(!existsSync(join(rejectedOutput, 'contract', 'index.js')),
+    'rejected indirect ADT binding emitted contract/index.js');
 
   const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
   mkdirSync(dirname(runtimeLink), { recursive: true });
