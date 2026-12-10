@@ -47,15 +47,15 @@ try {
   const initial = currentContractState.data;
   const keyA = [11n, 22n];
   const keyB = [11n, 23n];
+  const contextFor = (name, state) => runtime.createCircuitContext({
+    circuitId: name,
+    contractAddress: runtime.dummyContractAddress(),
+    coinPublicKeyOrZswapState: walletKey,
+    contractState: state,
+    privateState: null,
+  });
   const run = async (name, state, ...args) => {
-    const context = runtime.createCircuitContext({
-      circuitId: name,
-      contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: walletKey,
-      contractState: state,
-      privateState: null,
-    });
-    const call = await contract.circuits[name](context, ...args);
+    const call = await contract.circuits[name](contextFor(name, state), ...args);
     return [call.result, call.context.callContext.currentQueryContext.state];
   };
   const assertReceipt = (actual, amount, active) => {
@@ -85,7 +85,10 @@ try {
     return Buffer.from(contractState.serialize());
   };
   const originalBytes = serializeState(state);
-  await assert.rejects(run('remove', state, 11n, 22n, 22n), /expected a cell, received null/);
+  const submitted = contextFor('remove', state);
+  await assert.rejects(async () => contract.circuits.remove(submitted, 11n, 22n, 22n),
+    /expected a cell, received null/);
+  assert.deepEqual(serializeState(submitted.callContext.currentQueryContext.state), originalBytes);
   assert.deepEqual(serializeState(state), originalBytes);
   receipts = ledger(state).receipts;
   assert.equal(receipts.size(), 2n);
@@ -93,6 +96,7 @@ try {
   assertReceipt(receipts.lookup(keyB), 303, true);
 
   const [removeResult, afterRemove] = await run('remove', state, 11n, 22n, 23n);
+  assert.notDeepEqual(serializeState(afterRemove), originalBytes, 'removal must change ledger bytes');
   assert.deepEqual(removeResult, [false, true, 303n, true, 1n]);
   receipts = ledger(afterRemove).receipts;
   assert.equal(receipts.size(), 1n);
