@@ -65,7 +65,7 @@ if native != Path('-'):
 PY
 }
 
-compact_dir=$(cd -- "${compactc%/*}/" && pwd -P)
+compact_dir=$(cd -P -- "${compactc%/*}/" && pwd -P)
 compact_binary="$compact_dir/compactc.bin"
 check_tool_pin compactLauncher "$compactc"
 check_tool_pin compactBinary "$compact_binary"
