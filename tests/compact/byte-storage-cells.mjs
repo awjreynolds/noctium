@@ -33,20 +33,25 @@ try {
   const wallet = '00'.repeat(32);
   const { currentContractState } = await contract.initialState(
     runtime.createConstructorContext(null, wallet));
+  const contextFor = (name, state) => runtime.createCircuitContext({
+    circuitId: name,
+    contractAddress: runtime.dummyContractAddress(),
+    coinPublicKeyOrZswapState: wallet,
+    contractState: state,
+    privateState: null,
+  });
   const invoke = async (name, state, ...args) => {
-    const context = runtime.createCircuitContext({
-      circuitId: name,
-      contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: wallet,
-      contractState: state,
-      privateState: null,
-    });
-    const call = await contract.circuits[name](context, ...args);
+    const call = await contract.circuits[name](contextFor(name, state), ...args);
     return [call.result, call.context.callContext.currentQueryContext.state];
   };
   const values = state => [
     [...ledger(state).emptyCell], [...ledger(state).oneCell],
   ];
+  const stateBytes = state => {
+    const snapshot = new runtime.ContractState();
+    snapshot.data = state;
+    return Buffer.from(snapshot.serialize());
+  };
   const initial = currentContractState.data;
   assert.deepEqual(values(initial), [[], [0]]);
   const [initialRead] = await invoke('inspect', initial);
@@ -57,8 +62,22 @@ try {
   assert.deepEqual(values(updated), [[], [7]]);
   const [inspected] = await invoke('inspect', updated);
   assert.deepEqual(inspected.map(value => [...value]), [[], [7]]);
-  await assert.rejects(() => invoke('update', initial,
-    Uint8Array.of(0), Uint8Array.of(7)), /argument|length|Bytes<0>/i);
+  const beforeRejected = stateBytes(updated);
+  const submitted = contextFor('update', updated);
+  await assert.rejects(
+    async () => contract.circuits.update(submitted, Uint8Array.of(0), Uint8Array.of(9)),
+    /type error: update argument 1 .*expected value of type Bytes<0>/,
+  );
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejected,
+    'wrong-width update changed the submitted query state');
+  assert.deepEqual(stateBytes(updated), beforeRejected, 'wrong-width update changed the predecessor state');
+  assert.deepEqual(values(updated), [[], [7]]);
+
+  const [controlResult, controlState] = await invoke('update', updated,
+    Uint8Array.of(), Uint8Array.of(9));
+  assert.deepEqual(controlResult.map(value => [...value]), [[], [9]]);
+  assert.deepEqual(values(controlState), [[], [9]]);
+  assert.notDeepEqual(stateBytes(controlState), beforeRejected, 'valid update must change ledger bytes');
   assert.deepEqual(values(initial), [[], [0]]);
 
   console.log(JSON.stringify({
