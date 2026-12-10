@@ -90,7 +90,9 @@ try {
   assert.equal(await hasRoot(initial.root), true);
   assert.equal(await hasRoot(afterFirst.root), true);
 
+  const beforeSecondAppend = stateBytes(state);
   await invoke('appendLeaf', 1);
+  assert.notDeepEqual(stateBytes(state), beforeSecondAppend, 'second append must change ledger bytes');
   const afterSecond = snapshot();
   assert.equal(afterSecond.firstFree, '2');
   assert.notEqual(afterSecond.root, afterFirst.root);
@@ -105,13 +107,18 @@ try {
   const unrelatedRoot = '123456789';
   assert.equal(await hasRoot(unrelatedRoot), false);
 
-  const beforeRejectedAppend = stateBytes(state);
-  const submitted = contextFor('appendLeaf');
-  await assert.rejects(async () => contract.circuits.appendLeaf(submitted, 2));
-  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejectedAppend,
-    'rejected append changed the submitted query state');
-  assert.deepEqual(stateBytes(state), beforeRejectedAppend, 'rejected append changed the predecessor state');
-  assert.deepEqual(snapshot(), afterSecond);
+  for (const ordinal of [-1, 2]) {
+    const beforeRejectedAppend = stateBytes(state);
+    const submitted = contextFor('appendLeaf');
+    const diagnostic = new RegExp(
+      `^type error: appendLeaf argument 1 .*expected value of type Enum<Leaf, First, Second> but received ${ordinal}$`,
+    );
+    await assert.rejects(async () => contract.circuits.appendLeaf(submitted, ordinal), { message: diagnostic });
+    assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejectedAppend,
+      `ordinal ${ordinal} changed the submitted query state`);
+    assert.deepEqual(stateBytes(state), beforeRejectedAppend, `ordinal ${ordinal} changed the predecessor state`);
+    assert.deepEqual(snapshot(), afterSecond);
+  }
 
   console.log(JSON.stringify({
     fixture: 'EnumHistoricMerkleLeaf',
