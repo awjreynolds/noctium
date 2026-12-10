@@ -26,7 +26,7 @@ try {
   const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
-  const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
+  const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
     pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href,
   );
   const { Contract, ledger } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
@@ -48,12 +48,20 @@ try {
   );
   assert.deepEqual(initResult, []);
   const initial = initContext.callContext.currentQueryContext.state;
-  const run = async (state, adding, removing, selectedOwner = owner) => {
-    const { result, context } = await contract.circuits.update(createCircuitContext({
-      circuitId: 'update', contractAddress: dummyContractAddress(),
-      coinPublicKeyOrZswapState: wallet, contractState: state, privateState: null,
-    }), selectedOwner, amount, adding, removing);
+  const updateContext = state => createCircuitContext({
+    circuitId: 'update', contractAddress: dummyContractAddress(),
+    coinPublicKeyOrZswapState: wallet, contractState: state, privateState: null,
+  });
+  const run = async (state, adding, removing) => {
+    const { result, context } = await contract.circuits.update(
+      updateContext(state), owner, amount, adding, removing,
+    );
     return [result, context.callContext.currentQueryContext.state];
+  };
+  const stateBytes = data => {
+    const contractState = new ContractState();
+    contractState.data = data;
+    return Buffer.from(contractState.serialize());
   };
 
   assert.equal(ledger(initial).buckets.lookup(owner).size(), 0n);
@@ -62,14 +70,22 @@ try {
   assert.equal(ledger(afterAdd).buckets.lookup(owner).member({ amount }), true);
   assert.equal(ledger(afterAdd).buckets.lookup(owner).size(), 1n);
 
+  const beforeRejected = stateBytes(afterAdd);
+  const submitted = updateContext(afterAdd);
+  await assert.rejects(async () => contract.circuits.update(submitted, missedOwner, amount, false, false));
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejected);
+  assert.deepEqual(stateBytes(afterAdd), beforeRejected);
+  const bucketsAfterReject = ledger(afterAdd).buckets;
+  assert.equal(bucketsAfterReject.member(missedOwner), false);
+  const retainedBucket = bucketsAfterReject.lookup(owner);
+  assert.equal(retainedBucket.member({ amount }), true);
+  assert.equal(retainedBucket.size(), 1n);
+
   const [removed, afterRemove] = await run(afterAdd, false, true);
+  assert.notDeepEqual(stateBytes(afterRemove), beforeRejected, 'valid removal must change ledger bytes');
   assert.deepEqual(removed, [true, true, false]);
   assert.equal(ledger(afterRemove).buckets.lookup(owner).member({ amount }), false);
   assert.equal(ledger(afterRemove).buckets.lookup(owner).size(), 0n);
-
-  await assert.rejects(async () => {
-    await run(initial, false, false, missedOwner);
-  });
 
   const invalidSource = join(scratch, 'wrong-alias.compact');
   writeFileSync(invalidSource, readFileSync(source, 'utf8') + `
