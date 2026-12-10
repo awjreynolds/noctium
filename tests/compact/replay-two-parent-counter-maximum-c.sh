@@ -19,8 +19,10 @@ verify_input() {
   printf '%s  %s\n' "$expected" "$2" | shasum -a 256 -c
 }
 
+compact_dir=$(cd -- "${COMPACTC%/*}/" && pwd -P)
+compact_binary="$compact_dir/compactc.bin"
 verify_input compactCompilerLauncher "$COMPACTC"
-verify_input compactCompilerBinary "${COMPACTC%/*}/compactc.bin"
+verify_input compactCompilerBinary "$compact_binary"
 verify_input compactRuntimeArchive "$NOCTIUM_COMPACT_RUNTIME_ARCHIVE"
 verify_input targetProfile "$target_profile"
 verify_input cargoLock runtime/Cargo.lock
@@ -32,7 +34,8 @@ trap 'rm -rf -- "$scratch"' EXIT
 tar -xzf "$NOCTIUM_COMPACT_RUNTIME_ARCHIVE" -C "$scratch"
 diff -qr "$scratch/package" "$NOCTIUM_COMPACT_RUNTIME_DIR"
 
-test "$("$COMPACTC" --version)" = "$(jq -er .profile.compactCompiler "$receipt")"
+# Preserve the launcher environment while calling the verified binary directly.
+test "$(PATH="$compact_dir:$PATH" "$compact_binary" --version)" = "$(jq -er .profile.compactCompiler "$receipt")"
 jq -e --arg version "$(jq -er .profile.compactRuntime "$receipt")" \
   '.name == "@midnight-ntwrk/compact-runtime" and .version == $version' \
   "$NOCTIUM_COMPACT_RUNTIME_DIR/package.json" >/dev/null
@@ -42,7 +45,7 @@ lake env lean tests/CounterAmounts.lean
 lake env lean --run NoctiumMain.lean compile tests/CounterAmounts.lean \
   --target "$target_profile" --emit ledger --output "$scratch/lean"
 
-"$COMPACTC" --skip-zk tests/compact/CounterAmounts.compact "$scratch/compact"
+PATH="$compact_dir:$PATH" "$compact_binary" --skip-zk tests/compact/CounterAmounts.compact "$scratch/compact"
 mkdir -p "$scratch/compact/node_modules/@midnight-ntwrk"
 ln -s "$NOCTIUM_COMPACT_RUNTIME_DIR" "$scratch/compact/node_modules/@midnight-ntwrk/compact-runtime"
 node tests/compact/counter-amounts.mjs "$scratch/compact" > "$scratch/compact-oracle.json"

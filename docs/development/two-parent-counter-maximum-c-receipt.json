@@ -72,7 +72,7 @@
     "taggedBytesPreservedByReads": true,
     "focusedRustTest": "1 passed; 0 failed"
   },
-  "replayEnvironment": "Run from the checkout root. Set COMPACTC to the absolute path to the macOS arm64 Compact 0.36.1 launcher beside compactc.bin. Set NOCTIUM_COMPACT_RUNTIME_DIR to the absolute path to the installed Compact Runtime package with its Node dependencies available. Set NOCTIUM_COMPACT_RUNTIME_ARCHIVE to the absolute path to the official archive below. Put the Rustup Cargo shim on PATH. Optional Lake and Cargo cache settings are inherited.",
+  "replayEnvironment": "Run from the checkout root. Set COMPACTC to the absolute path to the macOS arm64 Compact 0.36.1 launcher beside compactc.bin. The replay executes the verified sibling binary directly. Set NOCTIUM_COMPACT_RUNTIME_DIR to the absolute path to the installed Compact Runtime package with its Node dependencies available. Set NOCTIUM_COMPACT_RUNTIME_ARCHIVE to the absolute path to the official archive below. Put the Rustup Cargo shim on PATH. Optional Lake and Cargo cache settings are inherited.",
   "replayCommand": "bash tests/compact/replay-two-parent-counter-maximum-c.sh",
   "replayInputSha256": {
     "compactCompilerLauncher": "15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537",
