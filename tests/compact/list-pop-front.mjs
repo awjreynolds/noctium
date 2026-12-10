@@ -38,15 +38,15 @@ try {
   const secondMemo = Uint8Array.from({ length: 128 }, (_, index) => index + 128);
   const zeroMemo = new Uint8Array(128);
   const { currentContractState } = await contract.initialState(runtime.createConstructorContext(null, walletKey));
+  const contextFor = (name, state) => runtime.createCircuitContext({
+    circuitId: name,
+    contractAddress: runtime.dummyContractAddress(),
+    coinPublicKeyOrZswapState: walletKey,
+    contractState: state,
+    privateState: null,
+  });
   const invoke = async (name, state, ...args) => {
-    const context = runtime.createCircuitContext({
-      circuitId: name,
-      contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: walletKey,
-      contractState: state,
-      privateState: null,
-    });
-    const call = await contract.circuits[name](context, ...args);
+    const call = await contract.circuits[name](contextFor(name, state), ...args);
     return [call.result, call.context.callContext.currentQueryContext.state];
   };
   const stateBytes = (state) => {
@@ -106,12 +106,23 @@ try {
   assert.deepEqual(nestedEntries(initializedEmpty), ['array']);
   await expectNested(initializedEmpty, 0n, false, zeroMemo);
   const rootBeforeNestedPop = ledgerFields(initializedEmpty)[0].toString(false);
+  const beforeActiveNested = stateBytes(initializedEmpty);
   const [, activeEmptyNested] = await invoke('popNested', initializedEmpty, owner, true);
+  assert.notDeepEqual(stateBytes(activeEmptyNested), beforeActiveNested,
+    'active empty nested pop must change the ledger encoding');
   const [rootAfterNestedPop] = ledgerFields(activeEmptyNested);
   assert.equal(rootAfterNestedPop.toString(false), rootBeforeNestedPop);
   assert.deepEqual(nestedEntries(activeEmptyNested), ['null']);
   await assert.rejects(invoke('inspectNested', activeEmptyNested, owner), /tried to idx/);
-  await assert.rejects(invoke('popNested', initializedRoot, owner, true), /tried to idx/);
+  const beforeRejectedNested = stateBytes(initializedRoot);
+  const submitted = contextFor('popNested', initializedRoot);
+  await assert.rejects(async () => contract.circuits.popNested(submitted, owner, true), /tried to idx/);
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejectedNested,
+    'absent-owner pop changed the submitted query state');
+  assert.deepEqual(stateBytes(initializedRoot), beforeRejectedNested,
+    'absent-owner pop changed the predecessor');
+  const [ownerAfterRejection] = await invoke('hasNested', initializedRoot, owner);
+  assert.equal(ownerAfterRejection, false);
 
   let [, populated] = await invoke('pushBoth', initializedEmpty, owner, 5n, firstMemo);
   [, populated] = await invoke('pushBoth', populated, owner, 300n, secondMemo);
