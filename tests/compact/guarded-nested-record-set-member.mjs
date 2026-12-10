@@ -37,19 +37,42 @@ try {
     coinPublicKeyOrZswapState: wallet, contractState: state, privateState: null,
   });
   const { currentContractState } = await contract.initialState(runtime.createConstructorContext(null, wallet));
-  const inspect = async (state, owner, active, amount, enabled) =>
-    contract.circuits.inspect(context('inspect', state), owner, active, amount, enabled);
+  const stateBytes = (state) => {
+    const snapshot = new runtime.ContractState();
+    snapshot.data = state;
+    return Buffer.from(snapshot.serialize());
+  };
+  const inspect = async (state, owner, active, amount, enabled) => {
+    const before = stateBytes(state);
+    const observed = await contract.circuits.inspect(context('inspect', state), owner, active, amount, enabled);
+    assert.deepEqual(stateBytes(state), before, 'inspect changed the predecessor state');
+    assert.deepEqual(stateBytes(observed.context.callContext.currentQueryContext.state), before,
+      'inspect returned different ledger bytes');
+    return observed;
+  };
+  const rejectMissingOwner = async (state) => {
+    const before = stateBytes(state);
+    const submitted = context('inspect', state);
+    await assert.rejects(async () => contract.circuits.inspect(submitted, missing, true, 513n, true));
+    assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), before,
+      'rejected inspect changed the submitted query state');
+    assert.deepEqual(stateBytes(state), before, 'rejected inspect changed the predecessor state');
+  };
   const seed = async (state, owner, active, amount) =>
     contract.circuits.seed(context('seed', state), owner, active, amount);
   let state = currentContractState.data;
   assert.equal((await inspect(state, missing, true, 513n, false)).result, false);
-  await assert.rejects(() => inspect(state, missing, true, 513n, true));
+  await rejectMissingOwner(state);
+  const beforeFirstSeed = stateBytes(state);
   for (const [owner, active, amount] of [
     [ownerA, true, 513n], [ownerB, true, 513n], [ownerB, false, 514n],
   ]) {
     const next = await seed(state, owner, active, amount);
     assert.deepEqual(next.result, []);
     state = next.context.callContext.currentQueryContext.state;
+    if (owner === ownerA) {
+      assert.notDeepEqual(stateBytes(state), beforeFirstSeed, 'first seed must change ledger bytes');
+    }
   }
   const recordList = (owner, value = state) => [...ledger(value).buckets.lookup(owner)]
     .map((record) => `${record.active}:${record.amount}`).sort();
@@ -73,7 +96,7 @@ try {
   const skipped = await inspect(state, missing, true, 513n, false);
   assert.equal(skipped.result, false);
   assert.deepEqual(snapshot(skipped.context.callContext.currentQueryContext.state), expected);
-  await assert.rejects(() => inspect(state, missing, true, 513n, true));
+  await rejectMissingOwner(state);
   assert.deepEqual(snapshot(state), expected);
   console.log(JSON.stringify({ fixture: 'guarded-nested-record-set-member',
     presentA: true, absentAWithSiblingPresent: false, presentB: true,
