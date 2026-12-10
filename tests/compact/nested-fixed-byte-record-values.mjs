@@ -144,7 +144,12 @@ try {
     ownerBLabel: bytes(ownerBProfile.label),
     ownerBDigest: bytes(ownerBProfile.digest),
   });
-  await assert.rejects(() => invoke(afterExercise, 'lookupAbsent', ownerA, firstKey));
+  const beforeLookup = stateBytes(afterExercise);
+  const submittedLookup = contextFor(afterExercise, 'lookupAbsent');
+  await assert.rejects(async () => contract.circuits.lookupAbsent(submittedLookup, ownerA, firstKey),
+    /expected a cell, received null/);
+  assert.deepEqual(stateBytes(submittedLookup.callContext.currentQueryContext.state), beforeLookup);
+  assert.deepEqual(stateBytes(afterExercise), beforeLookup);
   const [afterRejectedLookup] = await invoke(afterExercise, 'inspect', ownerA, ownerB, firstKey, siblingKey);
   assert.deepEqual(normalize(inspectNames, afterRejectedLookup), normalize(inspectNames, absentCheck));
 
