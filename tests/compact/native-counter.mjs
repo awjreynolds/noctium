@@ -29,7 +29,7 @@ try {
 
   const runtimeUrl = pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href;
   const contractUrl = pathToFileURL(join(generated, 'contract/index.js')).href;
-  const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(runtimeUrl);
+  const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } = await import(runtimeUrl);
   const { Contract, ledger } = await import(contractUrl);
   const contract = new Contract({});
   const walletKey = '00'.repeat(32);
@@ -48,6 +48,11 @@ try {
     });
     const call = await contract.circuits[name](context, ...args);
     return [call.result, call.context.callContext.currentQueryContext.state];
+  };
+  const stateBytes = (state) => {
+    const contractState = new ContractState();
+    contractState.data = state;
+    return Buffer.from(contractState.serialize());
   };
 
   const initial = currentContractState.data;
@@ -121,13 +126,22 @@ try {
   );
   assert.deepEqual(readMissingLeaf, [0n, 0n]);
 
+  const [, seeded] = await invoke('bump', state, owner, spender);
+  assert.equal(ledger(seeded).total, 3n, 'missing-parent reset starts with a nonzero root Counter');
+  const missingParent = new Uint8Array(32).fill(10);
+  const beforeReset = stateBytes(seeded);
   await assert.rejects(
-    invoke('resetCounters', state, new Uint8Array(32).fill(10), absentSpender),
+    invoke('resetCounters', seeded, missingParent, absentSpender),
     /invalid operation for type: attempted to ins, only array, map, and bmt are supported/,
     'resetToDefault rejects a missing intermediate map parent',
   );
-  assert.equal(ledger(state).epochs.member(new Uint8Array(32).fill(10)), false,
+  assert.equal(ledger(seeded).epochs.member(missingParent), false,
     'failed missing-parent reset leaves the input state unchanged');
+  assert.deepEqual(stateBytes(seeded), beforeReset, 'failed missing-parent reset changed the predecessor');
+
+  const [resetResult, afterReset] = await invoke('resetCounters', seeded, owner, spender);
+  assert.deepEqual(resetResult, [0n, 0n], 'reset with both keys present returns zero counters');
+  assert.notDeepEqual(stateBytes(afterReset), beforeReset, 'successful reset must change the ledger encoding');
 
   console.log(`Compact ${compilerVersion} passed NativeCounter transitions, reads, reset, absent-leaf insertion, and missing-parent rejection`);
 } finally {
