@@ -36,26 +36,43 @@ try {
   assert.equal(values.lookup(owner).size(), 1n);
   assert.equal(values.lookup(sibling).size(), 0n);
   assert.equal(values.lookup(owner).lookup(513n), 77n);
-  const context = (name, contractState = state) => runtime.createCircuitContext({
+  const context = (name, contractState) => runtime.createCircuitContext({
     circuitId: name, contractAddress: runtime.dummyContractAddress(),
     coinPublicKeyOrZswapState: wallet, contractState, privateState: null,
   });
-  assert.deepEqual((await contract.circuits.inspect(context('inspect'), owner, 513n)).result,
-    [true, 77n]);
-  assert.equal((await contract.circuits.member(context('member'), sibling, 513n)).result, false);
+  const stateBytes = predecessor => {
+    const snapshot = new runtime.ContractState();
+    snapshot.data = predecessor;
+    return Buffer.from(snapshot.serialize());
+  };
+  const read = async (name, predecessor, ownerKey) => {
+    const before = stateBytes(predecessor);
+    const call = await contract.circuits[name](context(name, predecessor), ownerKey, 513n);
+    assert.deepEqual(stateBytes(predecessor), before, `${name} changed the predecessor state`);
+    assert.deepEqual(stateBytes(call.context.callContext.currentQueryContext.state), before,
+      `${name} returned different ledger bytes`);
+    return call.result;
+  };
+  assert.deepEqual(await read('inspect', state, owner), [true, 77n]);
+  assert.equal(await read('member', state, sibling), false);
 
   const aliased = await contract.initialState(
     runtime.createConstructorContext(null, wallet), owner, owner, 513n, 77n);
   const aliasedState = aliased.currentContractState.data;
+  assert.notDeepEqual(stateBytes(state), stateBytes(aliasedState),
+    'distinct and aliased owners must produce different ledger bytes');
   const aliasedValues = ledger(aliasedState).values;
   assert.equal(aliasedValues.size(), 1n);
   assert.equal(aliasedValues.lookup(owner).size(), 0n);
   assert.equal(aliasedValues.lookup(owner).member(513n), false);
   assert.throws(() => aliasedValues.lookup(owner).lookup(513n));
-  assert.equal((await contract.circuits.member(
-    context('member', aliasedState), owner, 513n)).result, false);
-  await assert.rejects(contract.circuits.inspect(
-    context('inspect', aliasedState), owner, 513n));
+  assert.equal(await read('member', aliasedState, owner), false);
+  const beforeRejected = stateBytes(aliasedState);
+  const submitted = context('inspect', aliasedState);
+  await assert.rejects(async () => contract.circuits.inspect(submitted, owner, 513n));
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejected,
+    'rejected inspect changed the submitted query state');
+  assert.deepEqual(stateBytes(aliasedState), beforeRejected, 'rejected inspect changed the predecessor state');
   let wrongWidthRejected = false;
   try {
     await contract.initialState(runtime.createConstructorContext(null, wallet),
