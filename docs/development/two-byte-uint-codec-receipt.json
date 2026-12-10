@@ -12,7 +12,9 @@
     "lean": "4.35.0",
     "rust": "1.100.0",
     "ledger": "9.1.0.1",
-    "zkir": "3.2.1"
+    "zkir": "3.2.1",
+    "compactCompilerBinarySha256": "7163339074b2c2fb499711f101b2d00688b604b44962d25de7868513b22bdd48",
+    "compactRuntimeArchiveSha256": "1b078b5810ce4141efa11990df7e86268fab5e9e2706089fb487715d5c4f1128"
   },
   "sha256": {
     "leanSource": "dd7d2ae7094337f6465f0d977961498053b81f35a677f965cac54ca17a532694",
@@ -36,47 +38,13 @@
     "noctiumOneByte": "serialize requires a byte length from 2 through 1024, no target outputs",
     "changedAcceptedOutput": "255 in place of 256 fails the original encode relation"
   },
-  "replaySetup": "Run from the checkout root with absolute pinned COMPACTC_0361 and COMPACT_RUNTIME_0210 paths and the Rustup Cargo shim on PATH. Optional Lake, Cargo and Rustup cache settings are inherited.",
-  "replayRun": "jq -r '.replay[]' docs/development/two-byte-uint-codec-receipt.json | bash",
-  "replay": [
-    "set -euo pipefail",
-    ": \"${COMPACTC_0361:?set absolute Compact 0.36.1 executable path}\"",
-    ": \"${COMPACT_RUNTIME_0210:?set absolute Compact Runtime 0.21.0 package path}\"",
-    "\"$COMPACTC_0361\" --version | grep -F '0.36.1 (7fa3a117c '",
-    "jq -e '.version == \"0.21.0\"' \"$COMPACT_RUNTIME_0210/package.json\" > /dev/null",
-    "lake env lean --version | grep -F 'Lean (version 4.35.0,'",
-    "rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '",
-    "mkdir -p build/experiments",
-    "scratch=$(mktemp -d \"$PWD/build/experiments/2029-two-byte-uint-codec.XXXXXX\")",
-    "trap 'rm -rf -- \"$scratch\"' EXIT",
-    "node tests/compact/two-byte-uint-codec.mjs \"$COMPACTC_0361\" \"$COMPACT_RUNTIME_0210\" > \"$scratch/compact.json\"",
-    "cmp tests/two-byte-uint-codec-evidence.json \"$scratch/compact.json\"",
-    "lake build Noctium.Cli Noctium.Compiler Noctium.Frontend",
-    "lake env lean tests/TwoByteUintCodec.lean",
-    "if lake env lean --run NoctiumMain.lean compile tests/TwoByteUintCodecInvalid.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/invalid\" > \"$scratch/invalid.log\" 2>&1; then echo 'one-byte Noctium source accepted' >&2; exit 1; fi",
-    "grep -F 'serialize requires a byte length from 2 through 1024' \"$scratch/invalid.log\"",
-    "test ! -e \"$scratch/invalid\"",
-    "lake env lean --run NoctiumMain.lean compile tests/TwoByteUintCodec.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$scratch/native\"",
-    "receipt=docs/development/two-byte-uint-codec-receipt.json",
-    "check_pin() { local digest; digest=$(jq -er --arg key \"$1\" '.sha256[$key]' \"$receipt\"); printf '%s  %s\\n' \"$digest\" \"$2\" | shasum -a 256 -c; }",
-    "check_pin leanSource tests/TwoByteUintCodec.lean",
-    "check_pin leanInvalidSource tests/TwoByteUintCodecInvalid.lean",
-    "check_pin compactSource tests/compact/TwoByteUintCodec.compact",
-    "check_pin compactRunner tests/compact/two-byte-uint-codec.mjs",
-    "check_pin compactOracle \"$scratch/compact.json\"",
-    "check_pin rustTest runtime/tests/two_byte_uint_codec.rs",
-    "check_pin encodePlan \"$scratch/native/TwoByteUintCodec.encode.impact.json\"",
-    "check_pin encodeZkir \"$scratch/native/TwoByteUintCodec.encode.zkir\"",
-    "check_pin decodePlan \"$scratch/native/TwoByteUintCodec.decode.impact.json\"",
-    "check_pin decodeZkir \"$scratch/native/TwoByteUintCodec.decode.zkir\"",
-    "NOCTIUM_TWO_BYTE_UINT_CODEC_DIR=\"$scratch/native\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test two_byte_uint_codec two_byte_uint_codec_matches_compact_and_checks_bounds -- --ignored --exact",
-    "python3 -B scripts/check-compact-capability-register.py",
-    "python3 -B tests/test_compact_capability_register.py"
-  ],
+  "replaySetup": "Run from the checkout root. Set COMPACTC_0361 to the absolute path to the macOS arm64 Compact launcher beside compactc.bin. Set COMPACT_RUNTIME_0210 to the absolute path to the installed Compact Runtime package with its Node dependencies available. Set COMPACT_RUNTIME_ARCHIVE_0210 to the absolute path to the official archive below. Put the Rustup Cargo shim on PATH. Optional Lake, Cargo and Rustup cache settings are inherited.",
+  "replayRun": "bash tests/compact/replay-two-byte-uint-codec.sh",
   "checks": {
     "leanBuild": "52 jobs passed",
     "selectedEmission": "2 native entrypoint relations",
     "compactComparator": "passed",
     "focusedRust": "1 passed, 0 failed"
-  }
+  },
+  "compactRuntimeArchiveUrl": "https://registry.npmjs.org/@midnight-ntwrk/compact-runtime/-/compact-runtime-0.21.0.tgz"
 }
