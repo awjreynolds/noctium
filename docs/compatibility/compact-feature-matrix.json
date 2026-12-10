@@ -8894,6 +8894,49 @@
         "runtime/tests/curve25519_typed_admission.rs",
         "runtime/tests/fixtures/curve25519-typed-admission/receipt.json"
       ],
+      "conformanceContexts": [
+        "direct-curve25519-base-typed-identity"
+      ],
+      "conformanceCases": [
+        {
+          "id": "CURVE25519BASE-DIRECT-TYPED-IDENTITY",
+          "context": "direct-curve25519-base-typed-identity",
+          "scope": "Retained #2171 comparison of direct curve25519BaseIdentity typed admission and circuit output on Ledger 9.1.0.1 / ZKIR 3.2.1.",
+          "input": "Supply Base 5 and the base modulus p = 57896044618658097711785492504343953926634992332820282019728792003956564819949. For the admitted input, alter the public communication binding by changing its randomness.",
+          "expected": "Compact returns 5. The Noctium generic wrapper produces typed circuit output 5 in the result environment. Both hosts reject p at typed admission, with the Noctium codec and runtime preparation each refusing it. The native relation rejects the altered public communication binding for 5.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "ABI"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/compact/GenericForeignCurveModule.compact",
+              "tests/compact/curve25519-typed-admission.mjs",
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "runtime/tests/fixtures/curve25519-typed-admission/receipt.json"
+            ],
+            "ZK": [
+              "tests/modules/ForeignCurveGenericIdentity.lean",
+              "runtime/tests/curve25519_typed_admission.rs",
+              "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+              "runtime/tests/fixtures/curve25519-typed-admission/receipt.json"
+            ],
+            "ABI": [
+              "tests/compact/curve25519-typed-admission.mjs",
+              "runtime/tests/curve25519_typed_admission.rs",
+              "runtime/tests/fixtures/curve25519-typed-admission/receipt.json"
+            ]
+          },
+          "result": "All evidence paths refer to 9d4e8101027558ed585333e5440c0e58ee3f13ba. Compact 0.36.1 at 7fa3a117c5e7efe9d2c51da04263e5f0b3509144 and Runtime 0.21.0 match the admitted value at this boundary. The focused native check passed with Lean 4.35.0 emission and target midnight-ledger-9-zkir-3.2.1. The Lean and Compact source SHA-256 values are d72d92273de15b62834cdfc2286cc2afb0859c918f86d2258e73b5d5d3cc0f7a and 6504635e6b4e9d8188879a090bcd6d766d910ad070499e9a8144d446d5cdd0f9. The selected plan and relation SHA-256 values are d367942c4b8d04e91879ea193645b34ca8e0c43623e3d1d1561fa1ba11d852bb and 9f6c91714236eddec2c2250c17046b4320e9effed6d34c7bdb9eacb935554b06. Target profile SHA-256 is 02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093. The native relation accepts the original statement and rejects altered commitment randomness as a communication mismatch. The typed circuit result is recorded through the output environment, and the wrapper exposes an empty contract-return map."
+        }
+      ],
       "equivalence": "unverified"
     },
     {
