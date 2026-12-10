@@ -55,6 +55,18 @@ try {
     const call = await contract.circuits[name](context, ...args);
     return [call.result, call.context.callContext.currentQueryContext.state];
   };
+  const stateBytes = state => {
+    const snapshot = new runtime.ContractState();
+    snapshot.data = state;
+    return Buffer.from(snapshot.serialize());
+  };
+  const runWithoutWrite = async (name, state, ...args) => {
+    const before = stateBytes(state);
+    const [result, returnedState] = await run(name, state, ...args);
+    assert.deepEqual(stateBytes(state), before, `${name} changed the predecessor state`);
+    assert.deepEqual(stateBytes(returnedState), before, `${name} returned different ledger bytes`);
+    return [result, returnedState];
+  };
   const readCell = state => ledger(state).cell_value;
   const expected = (issued, spent, tag) => ({
     issued: BigInt(issued), spent: BigInt(spent), tag: Uint8Array.from(tag),
@@ -66,24 +78,26 @@ try {
   let state = currentContractState.data;
   assert.deepEqual(readCell(state), expected(5, 42, initialTag));
 
-  let [inspected] = await run('inspect', state);
+  let [inspected] = await runWithoutWrite('inspect', state);
   assert.deepEqual(inspected, expected(5, 42, initialTag));
 
-  let [disabledResult, afterDisabled] = await run(
+  const [disabledResult, afterDisabled] = await runWithoutWrite(
     'update', state, false, expected(11, 13, disabledTag),
   );
   assert.deepEqual(disabledResult, expected(5, 42, initialTag));
   assert.deepEqual(readCell(afterDisabled), expected(5, 42, initialTag));
   state = afterDisabled;
 
-  let [updatedResult, afterUpdate] = await run(
+  const beforeUpdate = stateBytes(state);
+  const [updatedResult, afterUpdate] = await run(
     'update', state, true, expected(8, 99, enabledTag),
   );
+  assert.notDeepEqual(stateBytes(afterUpdate), beforeUpdate, 'enabled update must change ledger bytes');
   assert.deepEqual(updatedResult, expected(8, 99, enabledTag));
   assert.deepEqual(readCell(afterUpdate), expected(8, 99, enabledTag));
   state = afterUpdate;
 
-  [inspected, state] = await run('inspect', state);
+  [inspected, state] = await runWithoutWrite('inspect', state);
   assert.deepEqual(inspected, expected(8, 99, enabledTag));
   assert.deepEqual(readCell(state), expected(8, 99, enabledTag));
 
