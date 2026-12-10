@@ -93,6 +93,12 @@ lake build noctium Noctium:shared
 node tests/compact/mutual-helper-recursion.mjs COMPACTC_0_36_1 COMPACT_RUNTIME_0_21_0
 ```
 
+Each replay creates and removes its own directory under `build/experiments/`.
+The runner reads the tracked receipt and compares the six source digests,
+the accepted Impact and ZKIR digests, and both compilers' exit statuses and
+diagnostics. Diagnostic comparisons ignore the fixture directory prefix and
+retain the reported line, column, and message.
+
 Parameters and results have declared types. Statements support typed local
 bindings, discarded expressions, assertions and returns. Falling through, or
 returning without a value, produces unit. A scalar result therefore requires a
