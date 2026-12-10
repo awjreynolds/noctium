@@ -26,7 +26,7 @@ try {
   const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
-  const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
+  const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
     pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href,
   );
   const { Contract, ledger } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
@@ -41,22 +41,27 @@ try {
     createConstructorContext(null, wallet),
   );
   const initial = currentContractState.data;
-  const run = async (state, suppliedFirst = firstId, suppliedLate = lateId) => {
-    const { result, context } = await contract.circuits.update(createCircuitContext({
-      circuitId: 'update',
-      contractAddress: dummyContractAddress(),
-      coinPublicKeyOrZswapState: wallet,
-      contractState: state,
-      privateState: null,
-    }), tag, suppliedFirst, suppliedLate);
-    return [result, context.callContext.currentQueryContext.state];
+  const updateContext = (state) => createCircuitContext({
+    circuitId: 'update',
+    contractAddress: dummyContractAddress(),
+    coinPublicKeyOrZswapState: wallet,
+    contractState: state,
+    privateState: null,
+  });
+  const stateBytes = (state) => {
+    const snapshot = new ContractState();
+    snapshot.data = state;
+    return Buffer.from(snapshot.serialize());
   };
 
   const initialSet = ledger(initial).members;
   assert.equal(initialSet.size(), 0n);
   assert.equal(initialSet.isEmpty(), true);
 
-  const [result, state] = await run(initial);
+  const beforeUpdate = stateBytes(initial);
+  const { result, context } = await contract.circuits.update(updateContext(initial), tag, firstId, lateId);
+  const state = context.callContext.currentQueryContext.state;
+  assert.notDeepEqual(stateBytes(state), beforeUpdate, 'valid update must change ledger bytes');
   assert.deepEqual(result, [true, true, false, true, 1n]);
   const members = ledger(state).members;
   const record = (id) => ({ tag, id });
@@ -64,7 +69,15 @@ try {
   assert.equal(members.member(record(firstId)), false);
   assert.equal(members.member(record(lateId)), true);
 
-  await assert.rejects(() => run(initial, firstId.slice(0, 32), lateId));
+  const beforeRejected = stateBytes(state);
+  const submitted = updateContext(state);
+  await assert.rejects(
+    async () => contract.circuits.update(submitted, tag, firstId.slice(0, 32), lateId),
+    /type error: update argument 2 .*expected value of type Bytes<33>/,
+  );
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejected,
+    'wrong-width key changed the submitted query state');
+  assert.deepEqual(stateBytes(state), beforeRejected, 'wrong-width key changed the predecessor state');
 
   console.log(JSON.stringify({
     fixture: 'RootFixedByteRecordSet',
