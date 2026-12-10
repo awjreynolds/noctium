@@ -56,8 +56,16 @@ try {
     const call = await contract.circuits[name](context(name, state), ...args);
     return [call.result, call.context.callContext.currentQueryContext.state];
   };
+  const stateBytes = state => {
+    const contractState = new runtime.ContractState();
+    contractState.data = state;
+    return Buffer.from(contractState.serialize());
+  };
   const observe = async (stage, state) => {
-    const [isEmpty] = await invoke('read', state);
+    const beforeRead = stateBytes(state);
+    const [isEmpty, queryState] = await invoke('read', state);
+    assert.deepEqual(stateBytes(queryState), beforeRead, `${stage}: read changed the returned query state`);
+    assert.deepEqual(stateBytes(state), beforeRead, `${stage}: read changed the predecessor state`);
     const size = ledger(state).flags.size();
     assert.equal(isEmpty, size === 0n, `${stage}: circuit isEmpty must match generated Map size`);
     return { stage, size: size.toString(), isEmpty };
