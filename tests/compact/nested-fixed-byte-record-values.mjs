@@ -26,7 +26,7 @@ try {
   const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
-  const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
+  const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
     pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href,
   );
   const { Contract, ledger } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
@@ -50,15 +50,21 @@ try {
     ownerBProfile.label, ownerBProfile.digest,
     replacementProfile.label, replacementProfile.digest,
   ];
+  const contextFor = (state, name) => createCircuitContext({
+    circuitId: name,
+    contractAddress: dummyContractAddress(),
+    coinPublicKeyOrZswapState: wallet,
+    contractState: state,
+    privateState: null,
+  });
   const invoke = async (state, name, ...args) => {
-    const { result, context } = await contract.circuits[name](createCircuitContext({
-      circuitId: name,
-      contractAddress: dummyContractAddress(),
-      coinPublicKeyOrZswapState: wallet,
-      contractState: state,
-      privateState: null,
-    }), ...args);
+    const { result, context } = await contract.circuits[name](contextFor(state, name), ...args);
     return [result, context.callContext.currentQueryContext.state];
+  };
+  const stateBytes = state => {
+    const contractState = new ContractState();
+    contractState.data = state;
+    return Buffer.from(contractState.serialize());
   };
   const bytes = value => ({ kind: 'bytes', values: Array.from(value) });
   const byteOutputNames = new Set([
@@ -87,7 +93,9 @@ try {
   [, state] = await invoke(state, 'initializeOwner', ownerA);
   [, state] = await invoke(state, 'initializeOwner', ownerB);
   const initial = state;
-  const [exerciseResult, afterExercise] = await invoke(state, 'exercise', ...exerciseArgs);
+  const beforeExercise = stateBytes(initial);
+  const [exerciseResult, afterExercise] = await invoke(initial, 'exercise', ...exerciseArgs);
+  assert.notDeepEqual(stateBytes(afterExercise), beforeExercise, 'valid exercise must change ledger bytes');
   const outputs = normalize(exerciseNames, exerciseResult);
   assert.deepEqual(outputs, {
     firstBefore: false,
@@ -119,7 +127,12 @@ try {
 
   const wrongDigestWidth = [...exerciseArgs];
   wrongDigestWidth[5] = firstProfile.digest.slice(0, 32);
-  await assert.rejects(() => invoke(initial, 'exercise', ...wrongDigestWidth));
+  const beforeRejected = stateBytes(initial);
+  const submitted = contextFor(initial, 'exercise');
+  await assert.rejects(async () => contract.circuits.exercise(submitted, ...wrongDigestWidth),
+    /type error: exercise argument 6 .*expected value of type Bytes<33>/);
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejected);
+  assert.deepEqual(stateBytes(initial), beforeRejected);
 
   const [absentCheck] = await invoke(afterExercise, 'inspect', ownerA, ownerB, firstKey, siblingKey);
   assert.deepEqual(normalize(inspectNames, absentCheck), {
