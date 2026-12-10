@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createCircuitContext, createConstructorContext, dummyContractAddress} from '@midnight-ntwrk/compact-runtime';
+import {ContractState, createCircuitContext, createConstructorContext, dummyContractAddress} from '@midnight-ntwrk/compact-runtime';
 import {Contract, ledger} from './compact/contract/index.js';
 
 const contract = new Contract({});
@@ -10,6 +10,11 @@ const invoke = (entry, ...args) => contract.circuits[entry](createCircuitContext
   circuitId: entry, contractAddress: dummyContractAddress(), coinPublicKeyOrZswapState: wallet,
   contractState: state, privateState: null,
 }), ...args);
+const stateBytes = (data) => {
+  const contractState = new ContractState();
+  contractState.data = data;
+  return Buffer.from(contractState.serialize());
+};
 assert.equal((await invoke('checkCurrent', true, {field: 0n})).result, true);
 assert.equal((await invoke('checkCurrent', true, {field: 1n})).result, false);
 assert.equal((await invoke('checkCurrent', false, {field: 0n})).result, false);
@@ -20,12 +25,18 @@ for (let index = 0; index <= 4; index++) {
   assert.equal((await invoke('fullStatus')).result, index === 4);
   roots.push(tree.root().field.toString());
   if (index < 4) {
+    const beforeAppend = stateBytes(state);
     const append = await invoke('append', new Uint8Array(32).fill(index + 1));
     assert.equal(append.result, index === 3);
     state = append.context.callContext.currentQueryContext.state;
+    if (index === 3) {
+      assert.notDeepEqual(stateBytes(state), beforeAppend, 'fourth append must change the ledger encoding');
+    }
   }
 }
+const atCapacity = stateBytes(state);
 await assert.rejects(async () => invoke('append', new Uint8Array(32).fill(5)));
+assert.deepEqual(stateBytes(state), atCapacity, 'rejected fifth append changed the predecessor ledger state');
 const reset = await invoke('resetAndCheck');
 assert.equal(reset.result, false);
 const cleared = ledger(reset.context.callContext.currentQueryContext.state).claims;
