@@ -9525,6 +9525,48 @@
         "runtime/src/localnet/shielded_receive.rs",
         "docs/development/shielded-wallet-mint-localnet-receipt.json"
       ],
+      "conformanceContexts": [
+        "grouped-shielded-mint-native-return"
+      ],
+      "conformanceCases": [
+        {
+          "id": "MINTSHIELDEDTOKEN-GROUPED-NATIVE-RETURN",
+          "context": "grouped-shielded-mint-native-return",
+          "scope": "Retained #2167 comparison of ShieldedMintStructuredReturn.mint and the paired Compact mint on the selected Ledger 9.1.0.1 / ZKIR 3.2.1 native relation.",
+          "input": "Use domain byte 03 and nonce byte 02, each repeated 32 times. Run the nine combinations of self contract 09, other contract 05 and wallet 09 with amounts 0, 5 and 18446744073709551615. Each address byte is repeated 32 times.",
+          "expected": "Each case returns one logical ShieldedCoinInfo with ordered nonce Bytes32, color Bytes32 and value UInt128 fields. The grouped nonce is the seed nonce, color is d738bf22926853c0b8fd6ba18ba4225c55bec03cc154212d85b83e4df2b18cde, and the value is the exact input amount widened to UInt128. The selected return view has three logical fields and 65 physical fields. The K14 native relation rejects candidates prepared with a different executing address or a substituted grouped nonce byte.",
+          "status": "executed-pinned-compact-and-noctium",
+          "oracle": {
+            "outcome": "executed",
+            "compiler": "0.36.1",
+            "runtime": "0.21.0"
+          },
+          "requiredEvidence": [
+            "SEM",
+            "ZK",
+            "ABI"
+          ],
+          "evidenceByKind": {
+            "SEM": [
+              "tests/compact/ShieldedMintRecipient.compact",
+              "tests/compact/shielded-mint-recipient.mjs",
+              "tests/ShieldedMintStructuredReturn.lean",
+              "tests/shielded-mint-structured-return-evidence.json"
+            ],
+            "ZK": [
+              "tests/ShieldedMintStructuredReturn.lean",
+              "runtime/tests/shielded_mint_structured_return.rs",
+              "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+              "tests/shielded-mint-structured-return-evidence.json"
+            ],
+            "ABI": [
+              "runtime/tests/shielded_mint_structured_return.rs",
+              "tests/shielded-mint-structured-return-evidence.json"
+            ]
+          },
+          "result": "All evidence paths refer to 317847a3c2c925e177ad87b05c129df3e4f21800. The pinned Compact 0.36.1 (7fa3a117c) and Runtime 0.21.0 comparison passed nine cases. The paired native test mint_grouped_coin_binds_executing_address checked the grouped return and its selected mint and recipient effects at target midnight-ledger-9-zkir-3.2.1. Only the self contract had an automatic receive. The replay used Lean 4.35.0 and Rust 1.100.0. The source and profile SHA-256 pins are ShieldedMintStructuredReturn.lean 29764f1463890ca089a9a0b84986e6bfa41f657ae7c6040d8cea2505a31ba079, shielded_mint_structured_return.rs 73167641fe9c988ea512e9677e7e399edff97cf6b25abb05aeac964b5b8ee421, ShieldedMintRecipient.compact 3221ec4c3a45d3314b54af7ff2c761044a33e7a78977aac00e4a397aea4670c9, shielded-mint-recipient.mjs 28fb99cdbdcdada9538aab338c9ac4c1a6531feb029893ad73d29f90c2379a30, midnight-ledger-9-zkir-3.2.1-target.json 02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093. The Compact compiler, runtime manifest and runtime library SHA-256 values are 15646793d3ff7f36cd81aa63419163e29d9893538bb4a6911a21012e8735b537, 6c756ee3b5e51ac414d3c0482817a45dcfa0537d63ba785f6e0957a444ec3c33 and f59514c653cc7f267b44e898a11aa0f81f7fbc7418011cb3513ae4b7119ca10f. The Compact output SHA-256 is 374a72763551ebc472909a3c1a7d0d099805864a4aa9f7118dca07a23b0355f3. The artifact SHA-256 pins are ShieldedMintStructuredReturn.mint.impact.json ad4dc60cff7b17404116eb8ff2c6bb1613d7229f60a1ea1df24189e2dbc3ccca, ShieldedMintStructuredReturn.mint.zkir 1a66d3e1c389f747b1b9a0cb30b607938f4be53f7cc71c4a56dd623cb3fa66f8, ShieldedMintStructuredReturn.mint.witness.control.json c16f222cda6e54ccc41c3d05a8a77c018a5451b1bcf285fc1d9b36040c6abe56, ShieldedMintStructuredReturn.mint.witness.json 0c15bd34c2f099e2b6c7da0f836f55e686c8cf571768b2d7b83d41ad65c8cbae, noctium.json 4d30786d2fd7f611b6fc4802a74d1636f1ea144b1ff1f5a17d277d4295ef05ed. The selected grouped return view SHA-256 is b66906a7e973cd9e48d9d0ca175f4aa2e57bce895a72dd2220251ceecfef2f08."
+        }
+      ],
       "equivalence": "unverified"
     },
     {
