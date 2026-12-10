@@ -121,7 +121,13 @@ try {
   assert.deepEqual(overwritten, jsonProfile(replacementProfile));
 
   [, state] = await invoke(state, 'remove', ownerA, tag, firstId);
-  await assert.rejects(() => invoke(state, 'lookup', ownerA, tag, firstId));
+  const beforeLookup = stateBytes(state);
+  const submittedLookup = contextFor(state, 'lookup');
+  await assert.rejects(async () => contract.circuits.lookup(submittedLookup, ownerA, tag, firstId),
+    /expected a cell, received null/);
+  assert.deepEqual(stateBytes(state), beforeLookup, 'rejected lookup changed the predecessor ledger');
+  assert.deepEqual(stateBytes(submittedLookup.callContext.currentQueryContext.state), beforeLookup,
+    'rejected lookup changed the submitted ledger');
   const survivingSibling = await lookup(state, ownerA, siblingId);
   const survivingOtherOwner = await lookup(state, ownerB, firstId);
   assert.deepEqual(survivingSibling, jsonProfile(siblingProfile));
