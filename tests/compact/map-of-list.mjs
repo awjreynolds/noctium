@@ -72,6 +72,10 @@ try {
   await expectList(state, ownerA, [11n, 5n]);
   await expectList(state, ownerB, [99n]);
 
+  [, state] = await invoke('pop', state, ownerA);
+  await expectList(state, ownerA, [5n]);
+  await expectList(state, ownerB, [99n]);
+
   console.log('Compact 0.36.1 Map<Field, List<Field>> pushFront, length, head, and popFront passed; local ADT binding was rejected');
 } finally {
   rmSync(scratch, { recursive: true, force: true });
