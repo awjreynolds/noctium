@@ -45,7 +45,6 @@ try {
   const { currentContractState } = await contract.initialState(
     runtime.createConstructorContext(null, wallet),
   );
-  let state = currentContractState.data;
   const context = (circuitId, contractState) => runtime.createCircuitContext({
     circuitId,
     contractAddress: runtime.dummyContractAddress(),
@@ -53,23 +52,33 @@ try {
     contractState,
     privateState: null,
   });
-  const invoke = async (name, ...args) => {
-    const call = await contract.circuits[name](context(name, state), ...args);
-    state = call.context.callContext.currentQueryContext.state;
-    return call.result;
+  const stateBytes = state => {
+    const contractState = new runtime.ContractState();
+    contractState.data = state;
+    return Buffer.from(contractState.serialize());
   };
-  await invoke('seed', owner, emptySpender, populatedSpender);
-  assert.equal(ledger(state).oneEmptyByte.length(), 1n);
-  assert.equal(ledger(state).memos.lookup(owner).lookup(emptySpender).length(), 0n);
-  assert.equal(ledger(state).memos.lookup(owner).lookup(populatedSpender).length(), 1n);
+  const seed = await contract.circuits.seed(
+    context('seed', currentContractState.data), owner, emptySpender, populatedSpender);
+  const seededState = seed.context.callContext.currentQueryContext.state;
+  assert.equal(ledger(seededState).oneEmptyByte.length(), 1n);
+  assert.equal(ledger(seededState).memos.lookup(owner).lookup(emptySpender).length(), 0n);
+  assert.equal(ledger(seededState).memos.lookup(owner).lookup(populatedSpender).length(), 1n);
+  const seededBytes = stateBytes(seededState);
   const args = [owner, emptySpender, populatedSpender, missingOwner, missingSpender];
-  const read = await invoke('inspect', ...args, false);
-  assert.deepEqual(read, [true, false, true, false, false]);
+  const read = await contract.circuits.inspect(context('inspect', seededState), ...args, false);
+  assert.deepEqual(read.result, [true, false, true, false, false]);
+  assert.deepEqual(stateBytes(read.context.callContext.currentQueryContext.state), seededBytes,
+    'inactive inspection changed the returned query state');
+  assert.deepEqual(stateBytes(seededState), seededBytes, 'inactive inspection changed the seeded state');
 
+  const rejectedContext = context('inspect', seededState);
   await assert.rejects(
-    () => invoke('inspect', ...args, true),
+    () => contract.circuits.inspect(rejectedContext, ...args, true),
     error => error?.isCompactError === true && error.message.includes('tried to idx'),
   );
+  assert.deepEqual(stateBytes(rejectedContext.callContext.currentQueryContext.state), seededBytes,
+    'rejected inspection changed the failed context query state');
+  assert.deepEqual(stateBytes(seededState), seededBytes, 'rejected inspection changed the seeded state');
   console.log(JSON.stringify({
     fixture: 'ListIsEmptyParity',
     compiler: compilerVersion,
