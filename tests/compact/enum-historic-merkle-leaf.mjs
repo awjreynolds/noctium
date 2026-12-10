@@ -42,15 +42,20 @@ try {
   const { currentContractState } = await contract.initialState(runtime.createConstructorContext(null, walletKey));
   let state = currentContractState.data;
 
+  const stateBytes = (queryState) => {
+    const snapshot = new runtime.ContractState();
+    snapshot.data = queryState;
+    return Buffer.from(snapshot.serialize());
+  };
+  const contextFor = (entrypoint) => runtime.createCircuitContext({
+    circuitId: entrypoint,
+    contractAddress: runtime.dummyContractAddress(),
+    coinPublicKeyOrZswapState: walletKey,
+    contractState: state,
+    privateState: null,
+  });
   const invoke = async (entrypoint, ...args) => {
-    const context = runtime.createCircuitContext({
-      circuitId: entrypoint,
-      contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: walletKey,
-      contractState: state,
-      privateState: null,
-    });
-    const call = await contract.circuits[entrypoint](context, ...args);
+    const call = await contract.circuits[entrypoint](contextFor(entrypoint), ...args);
     state = call.context.callContext.currentQueryContext.state;
     return call.result;
   };
@@ -62,13 +67,22 @@ try {
       history: [...tree.history()].map(({ field }) => field.toString()).sort(),
     };
   };
-  const hasRoot = (root) => invoke('checkRoot', { field: BigInt(root) });
+  const hasRoot = async (root) => {
+    const predecessor = state;
+    const before = stateBytes(predecessor);
+    const present = await invoke('checkRoot', { field: BigInt(root) });
+    assert.deepEqual(stateBytes(predecessor), before, 'checkRoot changed the predecessor state');
+    assert.deepEqual(stateBytes(state), before, 'checkRoot returned different ledger bytes');
+    return present;
+  };
 
   const initial = snapshot();
   assert.deepEqual(initial, { root: '0', firstFree: '0', history: ['0'] });
   assert.equal(await hasRoot(initial.root), true);
 
+  const beforeFirstAppend = stateBytes(state);
   await invoke('appendLeaf', 0);
+  assert.notDeepEqual(stateBytes(state), beforeFirstAppend, 'first append must change ledger bytes');
   const afterFirst = snapshot();
   assert.equal(afterFirst.firstFree, '1');
   assert.notEqual(afterFirst.root, initial.root);
@@ -91,7 +105,12 @@ try {
   const unrelatedRoot = '123456789';
   assert.equal(await hasRoot(unrelatedRoot), false);
 
-  await assert.rejects(async () => invoke('appendLeaf', 2));
+  const beforeRejectedAppend = stateBytes(state);
+  const submitted = contextFor('appendLeaf');
+  await assert.rejects(async () => contract.circuits.appendLeaf(submitted, 2));
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejectedAppend,
+    'rejected append changed the submitted query state');
+  assert.deepEqual(stateBytes(state), beforeRejectedAppend, 'rejected append changed the predecessor state');
   assert.deepEqual(snapshot(), afterSecond);
 
   console.log(JSON.stringify({
