@@ -33,24 +33,38 @@ try {
   const walletKey = '00'.repeat(32);
 
   for (const enabled of [false, true]) {
-    const initial = await contract.initialState(
-      runtime.createConstructorContext(null, walletKey), enabled, 1234n, 42n,
-    );
-    const state = initial.currentContractState.data;
-    const expectedAmount = enabled ? 1234n : 0n;
-    const expectedItems = enabled ? [42n] : [];
-    assert.equal(ledger(state).total, expectedAmount);
-    assert.deepEqual([...ledger(state).items], expectedItems);
+    const encodings = [];
+    for (const [amount, item] of [[1234n, 42n], [4321n, 43n]]) {
+      const initial = await contract.initialState(
+        runtime.createConstructorContext(null, walletKey), enabled, amount, item,
+      );
+      const state = initial.currentContractState.data;
+      const snapshot = new runtime.ContractState();
+      snapshot.data = state;
+      encodings.push(Buffer.from(snapshot.serialize()));
 
-    const readBack = await contract.circuits.readBack(runtime.createCircuitContext({
-      circuitId: 'readBack', contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: walletKey, contractState: state, privateState: null,
-    }));
-    assert.deepEqual(readBack.result, [
-      expectedAmount,
-      enabled ? 1n : 0n,
-      {is_some: enabled, value: enabled ? 42n : 0n},
-    ]);
+      const expectedAmount = enabled ? amount : 0n;
+      const expectedItems = enabled ? [item] : [];
+      assert.equal(ledger(state).total, expectedAmount);
+      assert.deepEqual([...ledger(state).items], expectedItems);
+
+      const readBack = await contract.circuits.readBack(runtime.createCircuitContext({
+        circuitId: 'readBack', contractAddress: runtime.dummyContractAddress(),
+        coinPublicKeyOrZswapState: walletKey, contractState: state, privateState: null,
+      }));
+      assert.deepEqual(readBack.result, [
+        expectedAmount,
+        enabled ? 1n : 0n,
+        {is_some: enabled, value: enabled ? item : 0n},
+      ]);
+    }
+
+    const [original, alternate] = encodings;
+    if (enabled) {
+      assert.notDeepEqual(original, alternate, 'enabled constructor operands must change ledger bytes');
+    } else {
+      assert.deepEqual(original, alternate, 'disabled constructor operands must preserve ledger bytes');
+    }
   }
 
   console.log(`Compact ${compilerVersion} guarded the sealed Counter and List constructor writes`);
