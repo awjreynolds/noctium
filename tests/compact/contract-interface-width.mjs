@@ -30,6 +30,20 @@ const nativeArgs = (source, output) => ['exe', 'noctium', 'compile', source,
   '--target', 'profiles/midnight-ledger-9-zkir-3.2.1-target.json',
   '--emit', 'ledger', '--output', output];
 
+function withoutCompactLauncher(entry) {
+  const launcherEnd = entry.command.lastIndexOf(' --skip-zk ');
+  assert.ok(launcherEnd > 0, 'expected a Compact launcher followed by --skip-zk');
+  return { ...entry, command: entry.command.slice(launcherEnd + 1) };
+}
+
+function comparableEvidence(evidence) {
+  return {
+    ...evidence,
+    compactControl: withoutCompactLauncher(evidence.compactControl),
+    compactDiagnostics: evidence.compactDiagnostics.map(withoutCompactLauncher),
+  };
+}
+
 assert.equal(existsSync(join(root, scratch)), false, `${scratch} is owned by another run`);
 mkdirSync(join(root, scratch), { recursive: true });
 try {
@@ -109,7 +123,7 @@ try {
     return { case: name, command: `lake env lean ${sourcePath}`,
       status: result.status, diagnostic: result.output, sourceSha256: sha256(sourcePath) };
   });
-  writeFileSync(join(root, 'tests/contract-interface-width-evidence.json'), `${JSON.stringify({
+  const evidence = {
     compactVersion, runtimeVersion: '0.21.0', leanVersion: '4.35.0',
     target: 'profiles/midnight-ledger-9-zkir-3.2.1-target.json',
     compactControl: {
@@ -127,8 +141,12 @@ try {
     },
     compactDiagnostics, noctiumDiagnostics,
     conclusion: 'Both pinned compilers admit extra implementation entries and reject conversion between differently named wider and narrower typed references. The pinned reference describes width subtyping, while the pinned compiler enforces nominal identity for values.',
-  }, null, 2)}\n`);
-  console.log('Pinned width controls and nine focused rejection cases passed');
+  };
+  const retainedEvidence = JSON.parse(readFileSync(
+    join(root, 'tests/contract-interface-width-evidence.json'), 'utf8'));
+  assert.deepEqual(comparableEvidence(evidence), comparableEvidence(retainedEvidence),
+    'contract interface width evidence mismatch');
+  console.log('Pinned width controls and nine focused rejection cases matched the retained evidence');
 } finally {
   rmSync(join(root, scratch), { recursive: true, force: true });
 }
