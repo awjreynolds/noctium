@@ -38,16 +38,14 @@ try {
   const wallet = '00'.repeat(32);
   const initial = await contract.initialState(runtime.createConstructorContext(null, wallet));
   let state = initial.currentContractState.data;
-  const invoke = async (entry, ...args) => {
-    const context = runtime.createCircuitContext({
-      circuitId: entry,
-      contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: wallet,
-      contractState: state,
-      privateState: null,
-    });
-    return contract.circuits[entry](context, ...args);
-  };
+  const contextFor = (entry, predecessor) => runtime.createCircuitContext({
+    circuitId: entry,
+    contractAddress: runtime.dummyContractAddress(),
+    coinPublicKeyOrZswapState: wallet,
+    contractState: predecessor,
+    privateState: null,
+  });
+  const invoke = async (entry, ...args) => contract.circuits[entry](contextFor(entry, state), ...args);
   const snapshot = () => ({
     root: ledger(state).claims.root().field.toString(),
     firstFree: ledger(state).claims.firstFree().toString(),
@@ -113,7 +111,14 @@ try {
   await checkRoot(absentRoot, false);
 
   const beforeInvalid = snapshot();
-  await assert.rejects(() => invoke('writeHashIndex', capacity, firstHash));
+  const predecessor = state;
+  const beforeInvalidBytes = stateBytes(predecessor);
+  const submitted = contextFor('writeHashIndex', predecessor);
+  await assert.rejects(async () => contract.circuits.writeHashIndex(submitted, capacity, firstHash),
+    /exceeded structure bounds/);
+  assert.deepEqual(stateBytes(predecessor), beforeInvalidBytes, 'rejected write changed the predecessor ledger');
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeInvalidBytes,
+    'rejected write changed the submitted ledger');
   assert.deepEqual(snapshot(), beforeInvalid);
 
   console.log(JSON.stringify({
