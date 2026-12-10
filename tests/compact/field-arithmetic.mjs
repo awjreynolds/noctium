@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
-import {mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
@@ -31,6 +31,8 @@ function rejectsFieldOperation(name, expression, resultType, message) {
   const result = compile(sourcePath, target);
   assert.notEqual(result.status, 0, `${name} unexpectedly compiled`);
   assert.match(result.stderr || result.stdout, message, `${name} did not fail at the expected boundary`);
+  assert.ok(!existsSync(join(target, 'contract', 'index.js')),
+    `${name} emitted contract/index.js despite rejection`);
 }
 
 const modulus = 52435875175126190479447740508185965837690552500527637822603658699938581184513n;
