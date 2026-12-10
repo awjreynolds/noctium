@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  createCircuitContext, createConstructorContext, dummyContractAddress,
+  ContractState, createCircuitContext, createConstructorContext, dummyContractAddress,
 } from '@midnight-ntwrk/compact-runtime';
 import { Contract, ledger } from './compact/contract/index.js';
 
@@ -9,10 +9,16 @@ const walletKey = '00'.repeat(32);
 const { currentContractState } = await contract.initialState(createConstructorContext(null, walletKey));
 let state = currentContractState.data;
 const owner = (byte) => new Uint8Array(32).fill(byte);
-const invoke = (entrypoint, ...args) => contract.circuits[entrypoint](createCircuitContext({
+const contextFor = (entrypoint, predecessor) => createCircuitContext({
   circuitId: entrypoint, contractAddress: dummyContractAddress(),
-  coinPublicKeyOrZswapState: walletKey, contractState: state, privateState: null,
-}), ...args);
+  coinPublicKeyOrZswapState: walletKey, contractState: predecessor, privateState: null,
+});
+const invoke = (entrypoint, ...args) => contract.circuits[entrypoint](contextFor(entrypoint, state), ...args);
+const stateBytes = data => {
+  const serialized = new ContractState();
+  serialized.data = data;
+  return Buffer.from(serialized.serialize());
+};
 const apply = async (entrypoint, ...args) => {
   state = (await invoke(entrypoint, ...args)).context.callContext.currentQueryContext.state;
 };
@@ -74,13 +80,23 @@ const wrongArchivesPath = archivesTree().pathForLeaf(0n, 999n);
 const wrongArchivesRoot = await pathDigest(wrongArchivesPath);
 assert.notEqual(wrongArchivesRoot, BigInt(afterAppend.archives.root));
 
+const beforeIndexed = stateBytes(state);
 await apply('setIndex', ...a, owner(3), 0n, 3n);
+assert.notDeepEqual(stateBytes(state), beforeIndexed, 'the accepted indexed update must change the ledger');
 const afterIndexed = snapshot(a);
 assert.deepEqual([afterIndexed.ordinary.firstFree, afterIndexed.archives.firstFree], ['3', '4']);
 await check(a, BigInt(afterAppend.archives.root), [false, true, false, true]);
 await check(a, BigInt(afterIndexed.ordinary.root), [true, false, false, true]);
-await assert.rejects(async () => invoke('setIndex', ...a, owner(4), 1n, 4n));
+const predecessor = state;
+const beforeRejected = stateBytes(predecessor);
+const submitted = contextFor('setIndex', predecessor);
+await assert.rejects(async () => contract.circuits.setIndex(submitted, ...a, owner(4), 1n, 4n),
+  /exceeded structure bounds/);
+assert.deepEqual(stateBytes(predecessor), beforeRejected, 'the rejected update changed the predecessor ledger');
+assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejected,
+  'the rejected update changed the submitted ledger');
 assert.deepEqual(snapshot(a), afterIndexed);
+assert.deepEqual([snapshot(sibling), snapshot(other)], siblings);
 
 const ordinaryTree = () => ledger(state).ordinary.lookup(a[0]).lookup(a[1]);
 const ordinaryPath = ordinaryTree().findPathForLeaf(0n);
