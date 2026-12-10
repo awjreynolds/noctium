@@ -109,6 +109,23 @@ try {
   assert.deepEqual(retriedUIntHead, { is_some: true, value: secondUInt },
     'retry should put the valid Uint<16> nested record at the head');
 
+  const zeroUInt = { ...secondUInt, memo: { ...secondUInt.memo, first: 0n } };
+  const negativeUInt = { ...zeroUInt, memo: { ...zeroUInt.memo, first: -1n } };
+  const beforeLowerBound = stateBytes(retriedState);
+  const lowerBoundContext = context('push', retriedState);
+  await assert.rejects(async () => contract.circuits.push(lowerBoundContext, negativeUInt),
+    { message: /^type error: push argument 1\b/ });
+  assert.deepEqual(stateBytes(retriedState), beforeLowerBound, 'negative push changed the predecessor');
+  assert.deepEqual(stateBytes(lowerBoundContext.callContext.currentQueryContext.state), beforeLowerBound,
+    'negative push changed the submitted query state');
+  assert.deepEqual(await readHead('head', retriedState), retriedUIntHead,
+    'negative push must preserve the populated List head');
+
+  const [, zeroState] = await invoke('push', retriedState, zeroUInt);
+  assert.notDeepEqual(stateBytes(zeroState), beforeLowerBound, 'zero push must change ledger bytes');
+  assert.deepEqual(await readHead('head', zeroState), { is_some: true, value: zeroUInt },
+    'zero push must put the exact nested record at the head');
+
   let nativeState = currentContractState.data;
   const firstNative = { memo: { first: 11n, active: true }, tag: 101n };
   const secondNative = { memo: { first: 22n, active: false }, tag: 202n };
