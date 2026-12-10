@@ -4,7 +4,7 @@
 | --- | --- |
 | [factory-setup](../../.agents/skills/factory-setup/SKILL.md) | `0.7.0` |
 | [orchestrator](../../.agents/skills/orchestrator/SKILL.md) | `0.10.0` |
-| [orchestrator-loop](../../.agents/skills/orchestrator-loop/SKILL.md) | `0.8.0` |
+| [orchestrator-loop](../../.agents/skills/orchestrator-loop/SKILL.md) | `0.8.1` |
 | [implementer](../../.agents/skills/implementer/SKILL.md) | `0.7.0` |
 | [implementer-loop](../../.agents/skills/implementer-loop/SKILL.md) | `0.7.0` |
 | [verify-fix-merge](../../.agents/skills/verify-fix-merge/SKILL.md) | `0.3.1` |
