@@ -71,7 +71,11 @@ assert.deepEqual(stateBytes(initial), beforeRejectedInspection, 'rejected inspec
 let [result, state] = await transition(initial, 1n, tagA, true);
 assert.deepEqual(result, [true, true, 1n, 1n, false]);
 assert.deepEqual(await inspect(state, 1n, true), [false, false, false]);
-[result, state] = await transition(state, 1n, tagA, true);
+const beforeDuplicate = state;
+const beforeDuplicateBytes = stateBytes(beforeDuplicate);
+[result, state] = await transition(beforeDuplicate, 1n, tagA, true);
+assert.deepEqual(stateBytes(state), beforeDuplicateBytes, 'duplicate insert changed the returned query state');
+assert.deepEqual(stateBytes(beforeDuplicate), beforeDuplicateBytes, 'duplicate insert changed the predecessor state');
 assert.deepEqual(result, [true, true, 1n, 1n, false]);
 const afterDuplicate = {
   registered: members(ledger(state).registered),
@@ -95,7 +99,12 @@ const afterRemove = snapshot(state);
 assert.deepEqual(afterRemove.registered, [bytesHex(tagB)]);
 assert.deepEqual(afterRemove.groupOne, []);
 assert.deepEqual(afterRemove.groupTwo, [bytesHex(tagB)]);
-[result, state] = await transition(state, 1n, tagA, false, true);
+const beforeRepeatRemove = state;
+const beforeRepeatRemoveBytes = stateBytes(beforeRepeatRemove);
+[result, state] = await transition(beforeRepeatRemove, 1n, tagA, false, true);
+assert.deepEqual(stateBytes(state), beforeRepeatRemoveBytes, 'absent removal changed the returned query state');
+assert.deepEqual(stateBytes(beforeRepeatRemove), beforeRepeatRemoveBytes,
+  'absent removal changed the predecessor state');
 assert.deepEqual(result, [false, false, 1n, 0n, false]);
 assert.deepEqual(snapshot(state), afterRemove);
 [result, state] = await transition(state, 1n, tagA, false, false, true);
