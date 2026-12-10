@@ -18,8 +18,10 @@ check_pin() {
   printf '%s  %s\n' "$expected" "$3" | shasum -a 256 -c
 }
 
+compact_dir=$(cd -- "${COMPACTC_0361%/*}/" && pwd -P)
+compact_binary="$compact_dir/compactc.bin"
 check_pin toolchains compactCompilerSha256 "$COMPACTC_0361"
-check_pin toolchains compactCompilerBinarySha256 "${COMPACTC_0361%/*}/compactc.bin"
+check_pin toolchains compactCompilerBinarySha256 "$compact_binary"
 check_pin toolchains compactRuntimeArchiveSha256 "$COMPACT_RUNTIME_ARCHIVE_0210"
 check_pin toolchains compactRuntimePackageSha256 "$COMPACT_RUNTIME_0210/package.json"
 
@@ -36,14 +38,16 @@ trap 'rm -rf -- "$scratch"' EXIT
 tar -xzf "$COMPACT_RUNTIME_ARCHIVE_0210" -C "$scratch"
 diff -qr "$scratch/package" "$COMPACT_RUNTIME_0210"
 
-test "$("$COMPACTC_0361" --version)" = "$(jq -er .toolchains.compactCompiler "$receipt")"
+# Preserve the launcher environment while calling the verified binary directly.
+test "$(PATH="$compact_dir:$PATH" "$compact_binary" --version)" = "$(jq -er .toolchains.compactCompiler "$receipt")"
 jq -e --arg version "$(jq -er .toolchains.compactRuntime "$receipt")" \
   '.name == "@midnight-ntwrk/compact-runtime" and .version == $version' \
   "$COMPACT_RUNTIME_0210/package.json" >/dev/null
 lake env lean --version | grep -F 'Lean (version 4.35.0,'
 rustc +1.100.0 --version | grep -F 'rustc 1.100.0 '
 
-node tests/compact/two-byte-uint-codec.mjs "$COMPACTC_0361" "$COMPACT_RUNTIME_0210" > "$scratch/compact.json"
+node_executable=$(command -v node)
+PATH="$compact_dir:$PATH" "$node_executable" tests/compact/two-byte-uint-codec.mjs "$compact_binary" "$COMPACT_RUNTIME_0210" > "$scratch/compact.json"
 check_pin sha256 compactOracle "$scratch/compact.json"
 cmp tests/two-byte-uint-codec-evidence.json "$scratch/compact.json"
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend

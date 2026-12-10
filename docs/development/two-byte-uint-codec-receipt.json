@@ -38,7 +38,7 @@
     "noctiumOneByte": "serialize requires a byte length from 2 through 1024, no target outputs",
     "changedAcceptedOutput": "255 in place of 256 fails the original encode relation"
   },
-  "replaySetup": "Run from the checkout root. Set COMPACTC_0361 to the absolute path to the macOS arm64 Compact launcher beside compactc.bin. Set COMPACT_RUNTIME_0210 to the absolute path to the installed Compact Runtime package with its Node dependencies available. Set COMPACT_RUNTIME_ARCHIVE_0210 to the absolute path to the official archive below. Put the Rustup Cargo shim on PATH. Optional Lake, Cargo and Rustup cache settings are inherited.",
+  "replaySetup": "Run from the checkout root. Set COMPACTC_0361 to the absolute path to the macOS arm64 Compact launcher beside compactc.bin. The replay executes the verified sibling binary directly. Set COMPACT_RUNTIME_0210 to the absolute path to the installed Compact Runtime package with its Node dependencies available. Set COMPACT_RUNTIME_ARCHIVE_0210 to the absolute path to the official archive below. Put the Rustup Cargo shim on PATH. Optional Lake, Cargo and Rustup cache settings are inherited.",
   "replayRun": "bash tests/compact/replay-two-byte-uint-codec.sh",
   "checks": {
     "leanBuild": "52 jobs passed",
