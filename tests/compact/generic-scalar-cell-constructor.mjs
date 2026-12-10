@@ -62,12 +62,18 @@ try {
     assert.deepEqual(result.result, expected);
   }
 
+  const contextFor = (circuitId, state) => runtime.createCircuitContext({
+    circuitId, contractAddress: runtime.dummyContractAddress(),
+    coinPublicKeyOrZswapState: walletKey, contractState: state, privateState: null,
+  });
   const run = async (circuitId, state, ...args) => {
-    const result = await contract.circuits[circuitId](runtime.createCircuitContext({
-      circuitId, contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: walletKey, contractState: state, privateState: null,
-    }), ...args);
+    const result = await contract.circuits[circuitId](contextFor(circuitId, state), ...args);
     return [result.result, result.context.callContext.currentQueryContext.state];
+  };
+  const stateBytes = data => {
+    const contractState = new runtime.ContractState();
+    contractState.data = data;
+    return Buffer.from(contractState.serialize());
   };
 
   let currentState = state;
@@ -87,15 +93,19 @@ try {
     ['updateFlag', false, false, expectedState(8, false, 42)],
     ['updateCount', 65_535n, 65_535n, expectedState(8, false, 65_535)],
   ]) {
+    const beforeUpdate = stateBytes(currentState);
     const [result, after] = await run(circuitId, currentState, true, next);
+    assert.notDeepEqual(stateBytes(after), beforeUpdate, `${circuitId} must change ledger bytes`);
     assert.equal(result, expected);
     assert.deepEqual(readLedger(after), expectedStateAfter);
     currentState = after;
   }
 
-  await assert.rejects(
-    () => run('updateCount', currentState, true, 65_536n),
-  );
+  const beforeRejected = stateBytes(currentState);
+  const submitted = contextFor('updateCount', currentState);
+  await assert.rejects(async () => contract.circuits.updateCount(submitted, true, 65_536n));
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejected);
+  assert.deepEqual(stateBytes(currentState), beforeRejected);
   for (const [circuitId, expected] of [
     ['readField', 8n],
     ['readFlag', false],
