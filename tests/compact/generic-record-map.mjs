@@ -50,6 +50,11 @@ try {
     }), ...args);
     return [call.result, call.context.callContext.currentQueryContext.state];
   };
+  const stateBytes = data => {
+    const contractState = new runtime.ContractState();
+    contractState.data = data;
+    return Buffer.from(contractState.serialize());
+  };
   const readFieldMap = state => ledger(state).fieldReceiptMap_values;
   const readByteMap = state => ledger(state).byteReceiptMap_values;
   const readRecordKeyReceiptMap = state => ledger(state).recordKeyReceiptMap_values;
@@ -137,9 +142,12 @@ try {
   assert.equal(recordKeyEntries.lookup(recordKeyA), 101n);
   assert.equal(recordKeyEntries.lookup(recordKeyB), 303n);
 
+  const beforeDisabledReceipt = stateBytes(afterRecordKeyDisabled);
   const [, afterRecordKeyReceiptDisabled] = await run(
     'putRecordKeyReceipt', afterRecordKeyDisabled, false, receiptKeyA, receipt(999, false),
   );
+  assert.deepEqual(stateBytes(afterRecordKeyDisabled), beforeDisabledReceipt);
+  assert.deepEqual(stateBytes(afterRecordKeyReceiptDisabled), beforeDisabledReceipt);
   recordKeyReceiptEntries = readRecordKeyReceiptMap(afterRecordKeyReceiptDisabled);
   assert.equal(recordKeyReceiptEntries.size(), 2n);
   assert.deepEqual(recordKeyReceiptEntries.lookup(receiptKeyA), receipt(101, true));
@@ -173,9 +181,12 @@ try {
   assert.equal((await run('lookupRecordKey', afterRecordKeyOverwrite, recordKeyA))[0], 202n);
   assert.equal((await run('lookupRecordKey', afterRecordKeyOverwrite, recordKeyB))[0], 303n);
 
+  const beforeEnabledReceipt = stateBytes(afterRecordKeyReceiptDisabled);
   const [, afterRecordKeyReceiptOverwrite] = await run(
     'putRecordKeyReceipt', afterRecordKeyReceiptDisabled, true, receiptKeyA, receipt(202, false),
   );
+  assert.notDeepEqual(stateBytes(afterRecordKeyReceiptOverwrite), beforeEnabledReceipt,
+    'enabled receipt overwrite must change ledger bytes');
   recordKeyReceiptEntries = readRecordKeyReceiptMap(afterRecordKeyReceiptOverwrite);
   assert.equal(recordKeyReceiptEntries.size(), 2n);
   assert.deepEqual(recordKeyReceiptEntries.lookup(receiptKeyA), receipt(202, false));
