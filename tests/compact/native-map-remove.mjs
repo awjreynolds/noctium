@@ -31,20 +31,25 @@ try {
 
   const runtimeUrl = pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href;
   const contractUrl = pathToFileURL(join(generated, 'contract/index.js')).href;
-  const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(runtimeUrl);
+  const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } = await import(runtimeUrl);
   const { Contract, ledger } = await import(contractUrl);
   const contract = new Contract({});
   const walletKey = '00'.repeat(32);
   const { currentContractState } = await contract.initialState(createConstructorContext(null, walletKey));
+  const removeContext = (state) => createCircuitContext({
+    circuitId: 'remove',
+    contractAddress: dummyContractAddress(),
+    coinPublicKeyOrZswapState: walletKey,
+    contractState: state,
+    privateState: null,
+  });
+  const stateBytes = (state) => {
+    const contractState = new ContractState();
+    contractState.data = state;
+    return Buffer.from(contractState.serialize());
+  };
   const invoke = async (state, owner, spender, enabled) => {
-    const context = createCircuitContext({
-      circuitId: 'remove',
-      contractAddress: dummyContractAddress(),
-      coinPublicKeyOrZswapState: walletKey,
-      contractState: state,
-      privateState: null,
-    });
-    const result = await contract.circuits.remove(context, owner, spender, enabled);
+    const result = await contract.circuits.remove(removeContext(state), owner, spender, enabled);
     return result.context.callContext.currentQueryContext.state;
   };
   const invokeOwner = async (state, owner, enabled) => {
@@ -92,14 +97,25 @@ try {
   assert.equal(escrow.lookup(ownerB).member(target), true, 'remove preserves the same child under another parent');
 
   const afterFirstRemove = state;
+  const beforeRepeat = stateBytes(afterFirstRemove);
   state = await invoke(state, ownerA, target, true);
+  assert.deepEqual(stateBytes(state), beforeRepeat, 'repeated child removal changed the returned query state');
+  assert.deepEqual(stateBytes(afterFirstRemove), beforeRepeat, 'repeated child removal changed the predecessor');
   assert.equal(ledger(state).escrow.lookup(ownerA).member(target), false,
     'removing an absent child is a no-op');
   assert.deepEqual([...ledger(state).escrow.lookup(ownerA)], [...ledger(afterFirstRemove).escrow.lookup(ownerA)]);
 
-  await assert.rejects(() => invoke(state, missingOwner, target, true),
+  const beforeMissingParent = stateBytes(state);
+  const rejectedContext = removeContext(state);
+  await assert.rejects(() => contract.circuits.remove(rejectedContext, missingOwner, target, true),
     'active lookup of an absent parent rejects');
+  assert.deepEqual(stateBytes(rejectedContext.callContext.currentQueryContext.state), beforeMissingParent,
+    'active missing-parent rejection changed the failed query state');
+  assert.deepEqual(stateBytes(state), beforeMissingParent, 'active missing-parent rejection changed the predecessor');
   const inactiveState = await invoke(state, missingOwner, target, false);
+  assert.deepEqual(stateBytes(inactiveState), beforeMissingParent,
+    'inactive missing-parent removal changed the returned query state');
+  assert.deepEqual(stateBytes(state), beforeMissingParent, 'inactive missing-parent removal changed the predecessor');
   escrow = ledger(inactiveState).escrow;
   assert.equal(escrow.size(), ledger(state).escrow.size(), 'inactive removal leaves parent count unchanged');
   assert.equal(escrow.member(ownerA), true);
