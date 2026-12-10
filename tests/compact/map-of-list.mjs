@@ -41,22 +41,28 @@ try {
   symlinkSync(absoluteRuntimeDirectory, runtimeLink, 'dir');
 
   const runtime = await import(pathToFileURL(join(absoluteRuntimeDirectory, 'dist/index.js')).href);
-  const { Contract } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
+  const { Contract, ledger } = await import(pathToFileURL(join(generated, 'contract/index.js')).href);
   const contract = new Contract({});
   const walletKey = '00'.repeat(32);
   const ownerA = 1n;
   const ownerB = 2n;
+  const missingOwner = 3n;
   const { currentContractState } = await contract.initialState(runtime.createConstructorContext(null, walletKey));
+  const contextFor = (name, state) => runtime.createCircuitContext({
+    circuitId: name,
+    contractAddress: runtime.dummyContractAddress(),
+    coinPublicKeyOrZswapState: walletKey,
+    contractState: state,
+    privateState: null,
+  });
   const invoke = async (name, state, ...args) => {
-    const context = runtime.createCircuitContext({
-      circuitId: name,
-      contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: walletKey,
-      contractState: state,
-      privateState: null,
-    });
-    const call = await contract.circuits[name](context, ...args);
+    const call = await contract.circuits[name](contextFor(name, state), ...args);
     return [call.result, call.context.callContext.currentQueryContext.state];
+  };
+  const stateBytes = data => {
+    const contractState = new runtime.ContractState();
+    contractState.data = data;
+    return Buffer.from(contractState.serialize());
   };
   const expectList = async (state, owner, expected) => {
     const [result] = await invoke('inspect', state, owner);
@@ -71,7 +77,16 @@ try {
   await expectList(state, ownerA, [22n, 11n, 5n]);
   await expectList(state, ownerB, [99n]);
 
+  const beforePop = stateBytes(state);
+  const submitted = contextFor('pop', state);
+  await assert.rejects(async () => contract.circuits.pop(submitted, missingOwner),
+    error => error?.isCompactError === true && /tried to idx/.test(error.message));
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforePop);
+  assert.deepEqual(stateBytes(state), beforePop);
+  assert.equal(ledger(state).buckets.member(missingOwner), false);
+
   [, state] = await invoke('pop', state, ownerA);
+  assert.notDeepEqual(stateBytes(state), beforePop, 'valid pop must change ledger bytes');
   await expectList(state, ownerA, [11n, 5n]);
   await expectList(state, ownerB, [99n]);
 
