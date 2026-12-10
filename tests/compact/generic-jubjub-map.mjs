@@ -42,15 +42,21 @@ try {
   const {currentContractState} = await contract.initialState(
     runtime.createConstructorContext(null, walletKey),
   );
+  const contextFor = (circuitId, state) => runtime.createCircuitContext({
+    circuitId,
+    contractAddress: runtime.dummyContractAddress(),
+    coinPublicKeyOrZswapState: walletKey,
+    contractState: state,
+    privateState: null,
+  });
   const run = async (circuitId, state, ...args) => {
-    const call = await contract.circuits[circuitId](runtime.createCircuitContext({
-      circuitId,
-      contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: walletKey,
-      contractState: state,
-      privateState: null,
-    }), ...args);
+    const call = await contract.circuits[circuitId](contextFor(circuitId, state), ...args);
     return [call.result, call.context.callContext.currentQueryContext.state];
+  };
+  const stateBytes = data => {
+    const contractState = new runtime.ContractState();
+    contractState.data = data;
+    return Buffer.from(contractState.serialize());
   };
 
   const readScalarMap = state => ledger(state).scalar_values;
@@ -103,14 +109,34 @@ try {
   assert.equal((await run('scalar_lookup', state, scalarKeyA))[0], scalarValueOverwrite);
   assert.equal((await run('scalar_lookup', state, scalarKeyB))[0], scalarValueB);
 
+  const beforeLookup = stateBytes(state);
+  const submitted = contextFor('point_lookup', state);
+  await assert.rejects(async () => contract.circuits.point_lookup(submitted, missingPointKey),
+    /expected a cell, received null/);
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeLookup);
+  assert.deepEqual(stateBytes(state), beforeLookup);
+  pointEntries = readPointMap(state);
+  assert.equal(pointEntries.member(missingPointKey), false);
+  assert.equal(pointEntries.size(), 2n);
+  assert.deepEqual(pointEntries.lookup(pointKeyA), pointValueA);
+  assert.deepEqual(pointEntries.lookup(pointKeyB), pointValueB);
+  scalarEntries = readScalarMap(state);
+  assert.equal(scalarEntries.size(), 2n);
+  assert.equal(scalarEntries.lookup(scalarKeyA), scalarValueOverwrite);
+  assert.equal(scalarEntries.lookup(scalarKeyB), scalarValueB);
+
   [, state] = await run('point_put', state, pointKeyA, pointValueOverwrite);
+  assert.notDeepEqual(stateBytes(state), beforeLookup, 'valid point overwrite must change ledger bytes');
   pointEntries = readPointMap(state);
   assert.equal(pointEntries.size(), 2n);
   assert.deepEqual(pointEntries.lookup(pointKeyA), pointValueOverwrite);
   assert.deepEqual(pointEntries.lookup(pointKeyB), pointValueB);
   assert.deepEqual((await run('point_lookup', state, pointKeyA))[0], pointValueOverwrite);
   assert.deepEqual((await run('point_lookup', state, pointKeyB))[0], pointValueB);
-  await assert.rejects(() => run('point_lookup', state, missingPointKey));
+  scalarEntries = readScalarMap(state);
+  assert.equal(scalarEntries.size(), 2n);
+  assert.equal(scalarEntries.lookup(scalarKeyA), scalarValueOverwrite);
+  assert.equal(scalarEntries.lookup(scalarKeyB), scalarValueB);
 
   console.log(JSON.stringify({
     fixture: 'GenericJubjubMap',
