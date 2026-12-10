@@ -59,13 +59,32 @@ try {
     circuitId, contractAddress: runtime.dummyContractAddress(),
     coinPublicKeyOrZswapState: wallet, contractState, privateState: null,
   });
+  const stateBytes = state => {
+    const snapshot = new runtime.ContractState();
+    snapshot.data = state;
+    return Buffer.from(snapshot.serialize());
+  };
   assert.equal(ledger(currentContractState.data).total, 0n);
+  const beforeStore = stateBytes(currentContractState.data);
   const stored = await contract.circuits.storeSum(context('storeSum', currentContractState.data), 255n, 255n);
   const updated = stored.context.callContext.currentQueryContext.state;
+  assert.notDeepEqual(stateBytes(updated), beforeStore, 'valid store must change ledger bytes');
   const readBack = await contract.circuits.readSum(context('readSum', updated));
   assert.equal(stored.result, 510n);
   assert.equal(ledger(updated).total, 510n);
   assert.equal(readBack.result, 510n);
+
+  for (const [argument, left, right] of [[1, 256n, 255n], [2, 255n, 256n]]) {
+    const before = stateBytes(updated);
+    const submitted = context('storeSum', updated);
+    const diagnostic = new RegExp(
+      `type error: storeSum argument ${argument} .*expected value of type Uint<0\\.\\.256> but received 256n`,
+    );
+    await assert.rejects(async () => contract.circuits.storeSum(submitted, left, right), diagnostic);
+    assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), before,
+      `rejected argument ${argument} changed the submitted query state`);
+    assert.deepEqual(stateBytes(updated), before, `rejected argument ${argument} changed the predecessor state`);
+  }
 
   const narrowCompact = narrowCell(compactSource, 'ledger total: Uint<0..511>',
     'ledger total: Uint<0..510>', 'NarrowedBoundedUintCell.compact');
