@@ -65,24 +65,38 @@ try {
     const call = await contract.circuits[name](context);
     return [call.result, call.context.callContext.currentQueryContext.state];
   };
+  const stateBytes = (state) => {
+    const snapshot = new runtime.ContractState();
+    snapshot.data = state;
+    return Buffer.from(snapshot.serialize());
+  };
+  const readHead = async (state) => {
+    const before = stateBytes(state);
+    const [result, returnedState] = await invoke('head', state);
+    assert.deepEqual(stateBytes(state), before, 'head changed the predecessor state');
+    assert.deepEqual(stateBytes(returnedState), before, 'head returned different ledger bytes');
+    return result;
+  };
 
-  const [initialHead] = await invoke('head', state);
+  const initialHead = await readHead(state);
   assert.deepEqual(initialHead, { is_some: true, value: ownerSecond });
 
+  const beforeFirstPop = stateBytes(state);
   [, state] = await invoke('pop', state);
+  assert.notDeepEqual(stateBytes(state), beforeFirstPop, 'first pop must change ledger bytes');
   assert.deepEqual([...ledger(state).history], [ownerFirst]);
-  const [nextHead] = await invoke('head', state);
+  const nextHead = await readHead(state);
   assert.deepEqual(nextHead, { is_some: true, value: ownerFirst });
 
   [, state] = await invoke('pop', state);
   assert.deepEqual([...ledger(state).history], []);
-  const [emptyHead] = await invoke('head', state);
+  const emptyHead = await readHead(state);
   assert.deepEqual(emptyHead, absent);
 
   const stateWithThird = await initialState(true);
   const ownerThird = { owner: 99n, active: false };
   assert.deepEqual([...ledger(stateWithThird).history], [ownerThird, ownerSecond, ownerFirst]);
-  const [thirdHead] = await invoke('head', stateWithThird);
+  const thirdHead = await readHead(stateWithThird);
   assert.deepEqual(thirdHead, { is_some: true, value: ownerThird });
 
   console.log(JSON.stringify({
