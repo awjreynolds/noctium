@@ -1,21 +1,23 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
   'usage: node tests/compact/mutual-helper-recursion.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
-const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
-assert.match(version, /^0\.36\.1 \(7fa3a117c/);
-const runtime = resolve(runtimePath);
-assert.equal(JSON.parse(readFileSync(join(runtime, 'package.json'), 'utf8')).version, '0.21.0');
-
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const experiment = 'build/experiments/mutual-helper-recursion';
-const scratch = join(root, experiment);
+const baseline = JSON.parse(readFileSync(join(root, 'tests/mutual-helper-recursion-diagnostics.json'), 'utf8'));
+const version = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
+assert.equal(version, baseline.compactVersion, 'Compact compiler version');
+const runtime = resolve(runtimePath);
+assert.equal(JSON.parse(readFileSync(join(runtime, 'package.json'), 'utf8')).version,
+  baseline.runtimeVersion, 'Compact Runtime version');
+
+const target = 'profiles/midnight-ledger-9-zkir-3.2.1-target.json';
+assert.equal(target, baseline.target, 'target profile');
 const compactSource = 'tests/compact/MutualHelperRecursion.compact';
 const leanSource = 'tests/MutualHelperRecursion.lean';
 const compactText = readFileSync(join(root, compactSource), 'utf8');
@@ -32,11 +34,15 @@ const run = (command, args) => {
   return { status: result.status, output: result.stdout + result.stderr };
 };
 const nativeArgs = (source, output) => ['exe', 'noctium', 'compile', source,
-  '--target', 'profiles/midnight-ledger-9-zkir-3.2.1-target.json',
-  '--emit', 'ledger', '--output', output];
+  '--target', target, '--emit', 'ledger', '--output', output];
+const normalizeDiagnostic = (output, source) => output.trim()
+  .replaceAll(join(root, source), basename(source))
+  .replaceAll(source, basename(source));
 
-assert.equal(existsSync(scratch), false, `${experiment} is owned by another run`);
-mkdirSync(scratch, { recursive: true });
+const experiments = join(root, 'build/experiments');
+mkdirSync(experiments, { recursive: true });
+const scratch = mkdtempSync(join(experiments, 'mutual-helper-recursion.'));
+const experiment = relative(root, scratch);
 try {
   const compactOut = `${experiment}/compact-control`;
   const compactControl = run(compactc, ['--skip-zk', compactSource, compactOut]);
@@ -45,26 +51,34 @@ try {
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtime, runtimeLink, 'dir');
   const { pureCircuits } = await import(pathToFileURL(join(root, compactOut, 'contract/index.js')).href);
-  assert.equal(pureCircuits.run(2n), 3n);
 
   const nativeOut = `${experiment}/native-control`;
   const nativeControl = run('lake', nativeArgs(leanSource, nativeOut));
   assert.equal(nativeControl.status, 0, nativeControl.output);
   const zkir = `${nativeOut}/MutualHelperRecursion.run.zkir`;
   const impact = `${nativeOut}/MutualHelperRecursion.run.impact.json`;
-  assert.ok(existsSync(join(root, zkir)) && existsSync(join(root, impact)));
+  const acyclic = {
+    input: '2',
+    output: String(pureCircuits.run(2n)),
+    compactSourceSha256: hash(compactSource),
+    noctiumSourceSha256: hash(leanSource),
+    impactSha256: hash(impact),
+    zkirSha256: hash(zkir),
+  };
+  for (const [field, value] of Object.entries(acyclic)) {
+    assert.equal(value, baseline.acyclic[field], `acyclic ${field}`);
+  }
 
   const compactCycle = compactText.replace(compactMutation, 'return first(value);');
   const leanCycle = leanText.replace(leanMutation, '.call "first" [.ref "value"]')
     .split('private def helperContext')[0];
   const cases = [
-    { name: 'original', compact: compactCycle, lean: leanCycle, compactLine: 7, leanLine: 17 },
+    { name: 'original', compact: compactCycle, lean: leanCycle },
     { name: 'shifted', compact: compactCycle.replace('circuit second', '\ncircuit second'),
-      lean: leanCycle.replace('    {id := ⟨0, 1⟩', '\n    {id := ⟨0, 1⟩'),
-      compactLine: 8, leanLine: 18 },
+      lean: leanCycle.replace('    {id := ⟨0, 1⟩', '\n    {id := ⟨0, 1⟩') },
   ];
-  const diagnostics = [];
-  for (const item of cases) {
+  assert.deepEqual(cases.map(({ name }) => name), baseline.diagnostics.map(({ case: name }) => name));
+  for (const [index, item] of cases.entries()) {
     const compactFile = `${experiment}/${item.name}.compact`;
     const leanFile = `${experiment}/${item.name}.lean`;
     const compactRejectedOut = `${experiment}/${item.name}-compact-out`;
@@ -77,41 +91,26 @@ try {
     assert.notEqual(nativeRejected.status, 0);
     assert.equal(existsSync(join(root, compactRejectedOut, 'contract/index.js')), false);
     assert.equal(existsSync(join(root, nativeRejectedOut, 'MutualHelperRecursion.run.zkir')), false);
-    assert.match(compactRejected.output,
-      new RegExp(`Exception: ${item.name}\\.compact line 3 char 1:\\s+recursion involving first and second at line ${item.compactLine} char 1`));
-    assert.match(nativeRejected.output,
-      new RegExp(`${item.name}\\.lean:${item.leanLine}:0: error: :1:1: reachable recursive helper call cycle`));
-    diagnostics.push({
-      case: item.name,
-      compactCommand: `${compactc} --skip-zk ${compactFile} ${compactRejectedOut}`,
+    const expected = baseline.diagnostics[index];
+    const observed = {
       compactStatus: compactRejected.status,
-      compactDiagnostic: compactRejected.output.trim(),
       compactSourceSha256: hash(compactFile),
-      noctiumCommand: `lake ${nativeArgs(leanFile, nativeRejectedOut).join(' ')}`,
       noctiumStatus: nativeRejected.status,
-      noctiumDiagnostic: nativeRejected.output.trim(),
       noctiumSourceSha256: hash(leanFile),
       executableOutputAbsent: true,
-    });
+    };
+    for (const [field, value] of Object.entries(observed)) {
+      assert.equal(value, expected[field], `${item.name} ${field}`);
+    }
+    const retainedDirectory = 'build/experiments/mutual-helper-recursion';
+    assert.equal(normalizeDiagnostic(compactRejected.output, compactFile),
+      normalizeDiagnostic(expected.compactDiagnostic, `${retainedDirectory}/${item.name}.compact`),
+      `${item.name} Compact diagnostic`);
+    assert.equal(normalizeDiagnostic(nativeRejected.output, leanFile),
+      normalizeDiagnostic(expected.noctiumDiagnostic, `${retainedDirectory}/${item.name}.lean`),
+      `${item.name} Noctium diagnostic`);
   }
-  const evidence = {
-    compactVersion: version,
-    runtimeVersion: '0.21.0',
-    target: 'profiles/midnight-ledger-9-zkir-3.2.1-target.json',
-    acyclic: {
-      input: '2', output: '3',
-      compactSourceSha256: hash(compactSource),
-      noctiumSourceSha256: hash(leanSource),
-      impactSha256: hash(impact), zkirSha256: hash(zkir),
-      compactCommand: `${compactc} --skip-zk ${compactSource} ${compactOut}`,
-      noctiumCommand: `lake ${nativeArgs(leanSource, nativeOut).join(' ')}`,
-    },
-    diagnostics,
-    locationObservation: 'Compact reports both helper declaration lines. Noctium reports the export macro line and the default helper span :1:1.',
-  };
-  writeFileSync(join(root, 'tests/mutual-helper-recursion-diagnostics.json'),
-    `${JSON.stringify(evidence, null, 2)}\n`);
-  console.log('Acyclic helpers returned 3; both compilers rejected the original and shifted cycle before executable output');
+  console.log('Retained source, artifact and diagnostic evidence matched. Acyclic helpers returned 3.');
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
