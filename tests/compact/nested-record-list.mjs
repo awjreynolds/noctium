@@ -59,6 +59,13 @@ try {
     contractState.data = state;
     return Buffer.from(contractState.serialize());
   };
+  const readHead = async (name, state) => {
+    const before = stateBytes(state);
+    const [result, returnedState] = await invoke(name, state);
+    assert.deepEqual(stateBytes(state), before, `${name} changed the predecessor state`);
+    assert.deepEqual(stateBytes(returnedState), before, `${name} returned different ledger bytes`);
+    return result;
+  };
 
   const absent = {
     is_some: false,
@@ -66,20 +73,22 @@ try {
   };
 
   let uintState = currentContractState.data;
-  const [initialUIntHead] = await invoke('head', uintState);
+  const initialUIntHead = await readHead('head', uintState);
   assert.deepEqual(initialUIntHead, absent,
     'empty Uint<16> list head should return a typed zero');
 
   const firstUInt = { memo: { first: 513n, active: true }, tag: 17n };
   const secondUInt = { memo: { first: 65_535n, active: false }, tag: 23n };
+  const beforeFirstPush = stateBytes(uintState);
   [, uintState] = await invoke('push', uintState, firstUInt);
+  assert.notDeepEqual(stateBytes(uintState), beforeFirstPush, 'first UInt16 push must change ledger bytes');
   [, uintState] = await invoke('push', uintState, secondUInt);
-  const [newestUIntHead] = await invoke('head', uintState);
+  const newestUIntHead = await readHead('head', uintState);
   assert.deepEqual(newestUIntHead, { is_some: true, value: secondUInt },
     'head should return the newest Uint<16> nested record');
 
   [, uintState] = await invoke('pop', uintState);
-  const [olderUIntHead] = await invoke('head', uintState);
+  const olderUIntHead = await readHead('head', uintState);
   assert.deepEqual(olderUIntHead, { is_some: true, value: firstUInt },
     'one pop should reveal the first Uint<16> nested record');
 
@@ -91,31 +100,31 @@ try {
   assert.deepEqual(stateBytes(uintState), beforeRejectedPush, 'rejected push changed the predecessor');
   assert.deepEqual(stateBytes(rejectedContext.callContext.currentQueryContext.state), beforeRejectedPush,
     'rejected push changed the failed query state');
-  const [preservedUIntHead] = await invoke('head', uintState);
+  const preservedUIntHead = await readHead('head', uintState);
   assert.deepEqual(preservedUIntHead, { is_some: true, value: firstUInt },
     'rejected push should leave the older Uint<16> nested record at the head');
 
   const [, retriedState] = await invoke('push', uintState, secondUInt);
-  const [retriedUIntHead] = await invoke('head', retriedState);
+  const retriedUIntHead = await readHead('head', retriedState);
   assert.deepEqual(retriedUIntHead, { is_some: true, value: secondUInt },
     'retry should put the valid Uint<16> nested record at the head');
 
   let nativeState = currentContractState.data;
   const firstNative = { memo: { first: 11n, active: true }, tag: 101n };
   const secondNative = { memo: { first: 22n, active: false }, tag: 202n };
-  const [initialNativeHead] = await invoke('headNative', nativeState);
+  const initialNativeHead = await readHead('headNative', nativeState);
   assert.deepEqual(initialNativeHead, absent, 'empty Native list head should be None');
   [, nativeState] = await invoke('pushNative', nativeState, firstNative);
   [, nativeState] = await invoke('pushNative', nativeState, secondNative);
-  const [newestNativeHead] = await invoke('headNative', nativeState);
+  const newestNativeHead = await readHead('headNative', nativeState);
   assert.deepEqual(newestNativeHead, { is_some: true, value: secondNative },
     'Native and Bool nested records should retain their existing list behavior');
   [, nativeState] = await invoke('popNative', nativeState);
-  const [olderNativeHead] = await invoke('headNative', nativeState);
+  const olderNativeHead = await readHead('headNative', nativeState);
   assert.deepEqual(olderNativeHead, { is_some: true, value: firstNative },
     'one Native list pop should reveal the first nested record');
   [, nativeState] = await invoke('popNative', nativeState);
-  const [emptyNativeHead] = await invoke('headNative', nativeState);
+  const emptyNativeHead = await readHead('headNative', nativeState);
   assert.deepEqual(emptyNativeHead, absent,
     'Native list head should be None after both records are popped');
 
