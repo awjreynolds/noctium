@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 
 const [compactc] = process.argv.slice(2);
 assert.ok(compactc, 'usage: node tests/compact/empty-range-purity.mjs <compactc-0.36.1>');
@@ -28,11 +28,16 @@ try {
   const ordinary = compile('EmptyRangeWitnessHelper.compact', 'ordinary');
   assert.equal(ordinary.status, 0,
     `ordinary helper should compile:\n${ordinary.stderr || ordinary.stdout}`);
+  const ordinaryExecutable = join(scratch, 'ordinary', 'contract', 'index.js');
+  assert.ok(statSync(ordinaryExecutable, { throwIfNoEntry: false })?.isFile(),
+    'ordinary helper should emit ordinary/contract/index.js');
 
   const pure = compile('EmptyRangePureWitnessHelper.compact', 'pure');
   assert.notEqual(pure.status, 0, 'pure helper with a witness call should be rejected');
   assert.match(pure.stderr || pure.stdout,
     /readSecretInEmptyRange is marked pure but is actually impure because it calls witness\s+secret/);
+  assert.ok(!existsSync(join(scratch, 'pure', 'contract', 'index.js')),
+    'rejected pure helper should not emit pure/contract/index.js');
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
