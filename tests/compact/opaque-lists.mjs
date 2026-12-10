@@ -24,7 +24,7 @@ try {
   const runtimeLink = join(generated, 'node_modules/@midnight-ntwrk/compact-runtime');
   mkdirSync(dirname(runtimeLink), { recursive: true });
   symlinkSync(runtimeDirectory, runtimeLink, 'dir');
-  const { createCircuitContext, createConstructorContext, dummyContractAddress } =
+  const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } =
     await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')).href);
   const { Contract, ledger } =
     await import(pathToFileURL(join(generated, 'contract/index.js')).href);
@@ -32,11 +32,18 @@ try {
   const contract = new Contract({});
   const walletKey = '00'.repeat(32);
   const { currentContractState } = await contract.initialState(createConstructorContext(null, walletKey));
-  const invoke = (entrypoint, state, ...args) => contract.circuits[entrypoint](createCircuitContext({
+  const contextFor = (entrypoint, state) => createCircuitContext({
     circuitId: entrypoint, contractAddress: dummyContractAddress(),
     coinPublicKeyOrZswapState: walletKey, contractState: state, privateState: null,
-  }), ...args);
+  });
+  const invoke = (entrypoint, state, ...args) =>
+    contract.circuits[entrypoint](contextFor(entrypoint, state), ...args);
   const nextState = ({ context }) => context.callContext.currentQueryContext.state;
+  const stateBytes = data => {
+    const contractState = new ContractState();
+    contractState.data = data;
+    return Buffer.from(contractState.serialize());
+  };
   const inspect = async state => (await invoke('inspect', state)).result.map(({is_some, value}) =>
     [is_some, value]);
   const textBytes = value => Buffer.from(value, 'utf8').toString('hex');
@@ -56,7 +63,23 @@ try {
   const initial = currentContractState.data;
   assert.deepEqual(await inspect(initial), absent);
   let state = nextState(await invoke('push', initial, first.text, first.bytes));
+  const afterFirstPush = {texts: [textBytes(first.text)], blobs: [byteHex(first.bytes)]};
+  assert.deepEqual(snapshot(state), afterFirstPush);
+  for (const [text, bytes] of [
+    ['trailing\0', second.bytes],
+    [second.text, Uint8Array.from([1, 2, 0])],
+  ]) {
+    const beforeRejected = stateBytes(state);
+    const submitted = contextFor('push', state);
+    await assert.rejects(async () => contract.circuits.push(submitted, text, bytes), /not in normal form/);
+    assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejected);
+    assert.deepEqual(stateBytes(state), beforeRejected);
+    assert.deepEqual(snapshot(state), afterFirstPush);
+  }
+
+  const beforeSecondPush = stateBytes(state);
   state = nextState(await invoke('push', state, second.text, second.bytes));
+  assert.notDeepEqual(stateBytes(state), beforeSecondPush, 'valid second push must change ledger bytes');
   const afterTwoPushes = snapshot(state);
   assert.deepEqual(afterTwoPushes, {
     texts: [textBytes(second.text), textBytes(first.text)],
@@ -79,9 +102,6 @@ try {
   const afterEmptyPop = state.state.asArray().map(cell => cell.type());
   assert.deepEqual(afterEmptyPop, ['null', 'null']);
   await assert.rejects(() => inspect(state));
-
-  await assert.rejects(() => invoke('push', initial, 'trailing\0', second.bytes), /not in normal form/);
-  await assert.rejects(() => invoke('push', initial, second.text, Uint8Array.from([1, 2, 0])), /not in normal form/);
 
   console.log(JSON.stringify({
     compact: compilerVersion,
