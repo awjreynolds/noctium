@@ -60,7 +60,19 @@ try {
   });
   await assert.rejects(invalid.circuits.ordered(context(), 7n));
   assert.deepEqual(rejectedCalls, ['7'], 'bad first Field reply stops before the second request');
-  console.log('discarded witness order: observe(7), observe(8), typed Uint8 result 7; bad first reply stops at one request');
+
+  const rejectedSecondCalls = [];
+  const invalidSecond = new Contract({
+    observe: ({ privateState }, value) => {
+      rejectedSecondCalls.push(value.toString());
+      return [privateState, rejectedSecondCalls.length === 1 ? 27n : -1n];
+    },
+  });
+  await assert.rejects(invalidSecond.circuits.ordered(context(), 7n),
+    'bad second Field reply must reject the circuit');
+  assert.deepEqual(rejectedSecondCalls, ['7', '8'], 'bad second Field reply follows both requests in order');
+
+  console.log('discarded witness order: observe(7), observe(8), typed Uint8 result 7; invalid replies reject after their request');
 } finally {
   rmSync(generated, { recursive: true, force: true });
 }
