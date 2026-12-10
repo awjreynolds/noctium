@@ -36,10 +36,11 @@ try {
   const hash = new Uint8Array(32).fill(1);
   const { currentContractState } = await contract.initialState(runtime.createConstructorContext(null, key));
   let state = currentContractState.data;
-  const invoke = (name, ...args) => contract.circuits[name](runtime.createCircuitContext({
+  const contextFor = name => runtime.createCircuitContext({
     circuitId: name, contractAddress: runtime.dummyContractAddress(),
     coinPublicKeyOrZswapState: key, contractState: state, privateState: null,
-  }), ...args);
+  });
+  const invoke = (name, ...args) => contract.circuits[name](contextFor(name), ...args);
   const apply = async (name, ...args) => {
     state = (await invoke(name, ...args)).context.callContext.currentQueryContext.state;
   };
@@ -93,8 +94,13 @@ try {
   }
 
   const beforeInvalid = stateBytes(state);
-  await assert.rejects(async () => invoke('sparseHash', owner, 4n, hash));
+  const ownerBeforeInvalid = snapshot(owner);
+  const submitted = contextFor('sparseHash');
+  await assert.rejects(async () => contract.circuits.sparseHash(submitted, owner, 4n, hash),
+    /structure bounds/);
+  assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeInvalid);
   assert.deepEqual(stateBytes(state), beforeInvalid);
+  assert.deepEqual(snapshot(owner), ownerBeforeInvalid);
   assert.deepEqual(snapshot(adjacent), adjacentBefore);
 
   await apply('fullReset', owner);
