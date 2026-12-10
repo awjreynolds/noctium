@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 const [generatedDirectory] = process.argv.slice(2);
 const runtimeDirectory = process.env.NOCTIUM_COMPACT_RUNTIME_DIR;
 assert.ok(generatedDirectory && runtimeDirectory, 'pass compiler output and set NOCTIUM_COMPACT_RUNTIME_DIR');
-const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
+const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
   pathToFileURL(resolve(runtimeDirectory, 'dist/index.js')).href,
 );
 const { Contract, ledger } = await import(
@@ -27,10 +27,23 @@ const transition = async (state, bucket, tag, adding = false, removing = false, 
   const {result, context} = await invoke(state, bucket, tag, adding, removing, clearing);
   return [result, context.callContext.currentQueryContext.state];
 };
-const inspect = async (state, bucket, enabled) => (await contract.circuits.inspect(createCircuitContext({
+const inspectionContext = (state) => createCircuitContext({
   circuitId: 'inspect', contractAddress: dummyContractAddress(),
   coinPublicKeyOrZswapState: walletKey, contractState: state, privateState: null,
-}), bucket, enabled)).result;
+});
+const stateBytes = (state) => {
+  const contractState = new ContractState();
+  contractState.data = state;
+  return Buffer.from(contractState.serialize());
+};
+const inspect = async (state, bucket, enabled) => {
+  const before = stateBytes(state);
+  const { result, context } = await contract.circuits.inspect(inspectionContext(state), bucket, enabled);
+  assert.deepEqual(stateBytes(context.callContext.currentQueryContext.state), before,
+    'inspection changed the returned query state');
+  assert.deepEqual(stateBytes(state), before, 'inspection changed the predecessor state');
+  return result;
+};
 const members = (set) => [...set].map(bytesHex).sort((left, right) => left.localeCompare(right));
 const snapshot = (state) => {
   const view = ledger(state);
@@ -49,7 +62,12 @@ const snapshot = (state) => {
 assert.deepEqual(members(ledger(initial).registered), []);
 assert.equal(ledger(initial).groups.member(1n), false);
 assert.deepEqual(await inspect(initial, 1n, false), [true, true, false]);
-await assert.rejects(() => inspect(initial, 1n, true));
+const beforeRejectedInspection = stateBytes(initial);
+const rejectedContext = inspectionContext(initial);
+await assert.rejects(() => contract.circuits.inspect(rejectedContext, 1n, true));
+assert.deepEqual(stateBytes(rejectedContext.callContext.currentQueryContext.state), beforeRejectedInspection,
+  'rejected inspection changed the failed query state');
+assert.deepEqual(stateBytes(initial), beforeRejectedInspection, 'rejected inspection changed the predecessor state');
 let [result, state] = await transition(initial, 1n, tagA, true);
 assert.deepEqual(result, [true, true, 1n, 1n, false]);
 assert.deepEqual(await inspect(state, 1n, true), [false, false, false]);
