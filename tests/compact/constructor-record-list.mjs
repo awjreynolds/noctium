@@ -41,40 +41,49 @@ try {
 
   const contract = new Contract({});
   const walletKey = '00'.repeat(32);
-  const { currentContractState } = await contract.initialState(
-    runtime.createConstructorContext(null, walletKey), 11n, 22n, false,
-  );
-  let state = currentContractState.data;
+  const initialState = async (includeThird) => {
+    const { currentContractState } = await contract.initialState(
+      runtime.createConstructorContext(null, walletKey), 11n, 22n, includeThird,
+    );
+    return currentContractState.data;
+  };
+  let state = await initialState(false);
   const ownerFirst = { owner: 11n, active: false };
   const ownerSecond = { owner: 22n, active: true };
   const absent = { is_some: false, value: { owner: 0n, active: false } };
 
   assert.deepEqual([...ledger(state).history], [ownerSecond, ownerFirst]);
 
-  const invoke = async name => {
+  const invoke = async (name, contractState) => {
     const context = runtime.createCircuitContext({
       circuitId: name,
       contractAddress: runtime.dummyContractAddress(),
       coinPublicKeyOrZswapState: walletKey,
-      contractState: state,
+      contractState,
       privateState: null,
     });
     const call = await contract.circuits[name](context);
     return [call.result, call.context.callContext.currentQueryContext.state];
   };
 
-  const [initialHead] = await invoke('head');
+  const [initialHead] = await invoke('head', state);
   assert.deepEqual(initialHead, { is_some: true, value: ownerSecond });
 
-  [, state] = await invoke('pop');
+  [, state] = await invoke('pop', state);
   assert.deepEqual([...ledger(state).history], [ownerFirst]);
-  const [nextHead] = await invoke('head');
+  const [nextHead] = await invoke('head', state);
   assert.deepEqual(nextHead, { is_some: true, value: ownerFirst });
 
-  [, state] = await invoke('pop');
+  [, state] = await invoke('pop', state);
   assert.deepEqual([...ledger(state).history], []);
-  const [emptyHead] = await invoke('head');
+  const [emptyHead] = await invoke('head', state);
   assert.deepEqual(emptyHead, absent);
+
+  const stateWithThird = await initialState(true);
+  const ownerThird = { owner: 99n, active: false };
+  assert.deepEqual([...ledger(stateWithThird).history], [ownerThird, ownerSecond, ownerFirst]);
+  const [thirdHead] = await invoke('head', stateWithThird);
+  assert.deepEqual(thirdHead, { is_some: true, value: ownerThird });
 
   console.log(JSON.stringify({
     fixture: 'ConstructorRecordList',
