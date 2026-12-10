@@ -80,13 +80,22 @@ try {
 
   for (const missing of [missingOwner, missingBucket]) {
     await assert.rejects(() => invoke(state, 'appendField', missing, leaves[0]));
-    await assert.rejects(() => invoke(state, 'appendHash', missing, prehash(leaves[0])));
+    const beforeRejected = stateBytes(state);
+    const submitted = contextFor(state, 'appendHash');
+    await assert.rejects(async () => contract.circuits.appendHash(submitted, ...missing, prehash(leaves[0])),
+      /tried to idx/);
+    assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeRejected);
+    assert.deepEqual(stateBytes(state), beforeRejected);
     await assert.rejects(() => invoke(state, 'fullStatus', missing));
   }
 
+  const beforeAppend = stateBytes(state);
   const typed = await apply(state, 'appendField', selected, leaves[0]);
   const prehashed = await apply(state, 'appendHash', selected, prehash(leaves[0]));
-  assert.deepEqual(stateBytes(typed), stateBytes(prehashed), 'canonical prehash matches the typed append');
+  const prehashedBytes = stateBytes(prehashed);
+  assert.notDeepEqual(prehashedBytes, beforeAppend, 'accepted prehashed append must change ledger bytes');
+  assert.deepEqual(stateBytes(typed), prehashedBytes, 'canonical prehash matches the typed append');
+  assert.deepEqual(await snapshot(prehashed, neighbor), neighborBefore);
   state = typed;
   snapshots.push(await snapshot(state, selected));
   for (const leaf of leaves.slice(1)) {
