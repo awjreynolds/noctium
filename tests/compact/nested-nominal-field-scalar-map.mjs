@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 
 const [compactc, runtimePath] = process.argv.slice(2);
 assert.ok(compactc && runtimePath,
@@ -59,10 +59,13 @@ try {
   ];
   for (const [name, circuit, diagnostic] of rejectedCases) {
     const wrongSource = join(scratch, `${name}.compact`);
+    const rejectedOutput = join(scratch, name);
     writeFileSync(wrongSource, validSource + `\n${circuit}\n`);
-    const rejected = spawnSync(compactc, ['--skip-zk', wrongSource, join(scratch, name)], { encoding: 'utf8' });
+    const rejected = spawnSync(compactc, ['--skip-zk', wrongSource, rejectedOutput], { encoding: 'utf8' });
     assert.notEqual(rejected.status, 0, `${name} unexpectedly compiled`);
     assert.match(rejected.stderr + rejected.stdout, diagnostic, name);
+    assert.equal(lstatSync(join(rejectedOutput, 'contract/index.js'), { throwIfNoEntry: false }),
+      undefined, `${name} unexpectedly emitted contract/index.js`);
   }
 
   console.log(JSON.stringify({
