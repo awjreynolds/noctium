@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -16,9 +16,9 @@ assert.equal(runtimePackage.version, '0.21.0', 'expected pinned Compact runtime 
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const source = join(projectRoot, 'tests/compact/ListPopFront.compact');
-const scratch = join(projectRoot, 'build/experiments/749-compact');
-rmSync(scratch, { recursive: true, force: true });
-mkdirSync(scratch, { recursive: true });
+const experiments = join(projectRoot, 'build/experiments');
+mkdirSync(experiments, { recursive: true });
+const scratch = mkdtempSync(join(experiments, '749-compact-'));
 
 try {
   const generated = join(scratch, 'generated');
