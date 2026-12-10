@@ -58,23 +58,32 @@ try {
     assert.equal(cell.value[0].length, 16);
     return Buffer.from(cell.value[0]).toString('hex');
   };
-  const serializedState = () => {
+  const serializedState = data => {
     const contractState = new runtime.ContractState();
-    contractState.data = state;
+    contractState.data = data;
     return Buffer.from(contractState.serialize());
   };
   assert.deepEqual(cells(), { totalSupply: 0n, ordinary: 0n });
 
+  const updateContext = () => runtime.createCircuitContext({
+    circuitId: 'update',
+    contractAddress: runtime.dummyContractAddress(),
+    coinPublicKeyOrZswapState: wallet,
+    contractState: state,
+    privateState: null,
+  });
   async function update(amount, enabled) {
-    const result = await contract.circuits.update(runtime.createCircuitContext({
-      circuitId: 'update',
-      contractAddress: runtime.dummyContractAddress(),
-      coinPublicKeyOrZswapState: wallet,
-      contractState: state,
-      privateState: null,
-    }), amount, enabled);
+    const result = await contract.circuits.update(updateContext(), amount, enabled);
     state = result.context.callContext.currentQueryContext.state;
     return result.result;
+  }
+  async function expectOverflowRejected(enabled) {
+    const before = serializedState(state);
+    const submitted = updateContext();
+    await assert.rejects(async () => contract.circuits.update(submitted, overflow, enabled),
+      /update argument 1/);
+    assert.deepEqual(serializedState(submitted.callContext.currentQueryContext.state), before);
+    assert.deepEqual(serializedState(state), before);
   }
 
   assert.deepEqual(await update(highBit, true), [0n, highBit]);
@@ -83,17 +92,18 @@ try {
   assert.deepEqual(await update(belowHighBit, true), [highBit, belowHighBit]);
   assert.deepEqual(cells(), { totalSupply: belowHighBit, ordinary: 0n });
   assert.equal(rawCell(), 'ffffffffffffffffffffffffffffff7f');
-  const beforeRejection = serializedState();
-  await assert.rejects(update(overflow, false), /update argument 1/);
-  assert.deepEqual(serializedState(), beforeRejection);
+  await expectOverflowRejected(false);
   assert.deepEqual(cells(), { totalSupply: belowHighBit, ordinary: 0n });
+  const beforeInactive = serializedState(state);
   assert.deepEqual(await update(0n, false), [belowHighBit, 0n]);
-  assert.deepEqual(serializedState(), beforeRejection);
+  assert.deepEqual(serializedState(state), beforeInactive);
   assert.equal(rawCell(), 'ffffffffffffffffffffffffffffff7f');
 
+  const beforeMaximum = serializedState(state);
   assert.deepEqual(await update(maximum, true), [belowHighBit, maximum]);
+  assert.notDeepEqual(serializedState(state), beforeMaximum, 'maximum update must change ledger bytes');
   assert.deepEqual(cells(), { totalSupply: maximum, ordinary: 0n });
-  await assert.rejects(update(overflow, true));
+  await expectOverflowRejected(true);
   assert.deepEqual(cells(), { totalSupply: maximum, ordinary: 0n });
   assert.deepEqual(await update(0n, false), [maximum, 0n]);
   assert.deepEqual(cells(), { totalSupply: maximum, ordinary: 0n });
