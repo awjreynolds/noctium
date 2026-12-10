@@ -8,7 +8,7 @@ const runtimeDirectory = process.env.NOCTIUM_COMPACT_RUNTIME_DIR;
 assert.ok(generatedDirectory && runtimeDirectory, 'pass compiled Compact output and runtime 0.21.0');
 const runtimePackage = JSON.parse(readFileSync(resolve(runtimeDirectory, 'package.json'), 'utf8'));
 assert.equal(runtimePackage.version, '0.21.0');
-const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
+const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } = await import(
   pathToFileURL(resolve(runtimeDirectory, 'dist/index.js')).href,
 );
 const { Contract, ledger } = await import(
@@ -18,21 +18,35 @@ const { Contract, ledger } = await import(
 const contract = new Contract({});
 const key = '00'.repeat(32);
 const { currentContractState } = await contract.initialState(createConstructorContext(null, key));
+const predecessor = currentContractState.data;
 const context = (time) => createCircuitContext({
   circuitId: 'apply', contractAddress: dummyContractAddress(),
-  coinPublicKeyOrZswapState: key, contractState: currentContractState.data,
+  coinPublicKeyOrZswapState: key, contractState: predecessor,
   privateState: null, time,
 });
+const stateBytes = (data) => {
+  const snapshot = new ContractState();
+  snapshot.data = data;
+  return Buffer.from(snapshot.serialize());
+};
 
+const beforeAccepted = stateBytes(predecessor);
 const { result, context: after } = await contract.circuits.apply(context(9), 10n);
 assert.equal(result, 128n);
-const completed = ledger(after.callContext.currentQueryContext.state);
+const acceptedState = after.callContext.currentQueryContext.state;
+assert.notDeepEqual(stateBytes(acceptedState), beforeAccepted, 'accepted checkpoint call must change the ledger');
+const completed = ledger(acceptedState);
 assert.equal(completed.firstMark, 1n);
 assert.equal(completed.secondMark, 128n);
 const transcript = after.callProofDataTrace.at(-1).publicTranscript;
 assert.equal(transcript.filter((value) => value === 'ckpt').length, 1);
 
-await assert.rejects(contract.circuits.apply(context(11), 10n), /checkpoint cutoff expired/);
+const beforeExpired = stateBytes(predecessor);
+const submitted = context(11);
+await assert.rejects(async () => contract.circuits.apply(submitted, 10n), /checkpoint cutoff expired/);
+assert.deepEqual(stateBytes(predecessor), beforeExpired, 'expired checkpoint call changed the predecessor ledger');
+assert.deepEqual(stateBytes(submitted.callContext.currentQueryContext.state), beforeExpired,
+  'expired checkpoint call changed the submitted ledger');
 console.log(JSON.stringify({
   compiler: 'Compact 0.36.1', runtime: runtimePackage.version,
   beforeCutoff: { firstMark: '1', secondMark: '128', checkpointCount: 1 },
