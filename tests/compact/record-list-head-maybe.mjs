@@ -34,7 +34,7 @@ try {
 
   const runtimeUrl = pathToFileURL(join(absoluteRuntimeDirectory, 'dist/index.js')).href;
   const contractUrl = pathToFileURL(join(generated, 'contract/index.js')).href;
-  const { createCircuitContext, createConstructorContext, dummyContractAddress } = await import(runtimeUrl);
+  const { ContractState, createCircuitContext, createConstructorContext, dummyContractAddress } = await import(runtimeUrl);
   const { Contract, ledger } = await import(contractUrl);
 
   const contract = new Contract({});
@@ -51,15 +51,30 @@ try {
     const call = await contract.circuits[name](context);
     return [call.result, call.context.callContext.currentQueryContext.state];
   };
+  const stateBytes = (state) => {
+    const snapshot = new ContractState();
+    snapshot.data = state;
+    return Buffer.from(snapshot.serialize());
+  };
+  const peek = async (state) => {
+    const before = stateBytes(state);
+    const [result, returnedState] = await invoke('peek', state);
+    assert.deepEqual(stateBytes(state), before, 'peek changed the predecessor state');
+    assert.deepEqual(stateBytes(returnedState), before, 'peek returned different ledger bytes');
+    return result;
+  };
 
-  const [empty] = await invoke('peek', currentContractState.data);
+  const initialState = currentContractState.data;
+  const empty = await peek(initialState);
   assert.deepEqual(Object.keys(empty), ['is_some', 'value']);
   assert.deepEqual(empty, { is_some: false, value: { first: 0n, second: 0n } });
 
-  const [, seededState] = await invoke('seed', currentContractState.data);
+  const beforeSeed = stateBytes(initialState);
+  const [, seededState] = await invoke('seed', initialState);
+  assert.notDeepEqual(stateBytes(seededState), beforeSeed, 'seed must change ledger bytes');
   const seededMemo = { first: 17n, second: 23n };
   assert.deepEqual([...ledger(seededState).inbox], [seededMemo]);
-  const [present] = await invoke('peek', seededState);
+  const present = await peek(seededState);
   assert.deepEqual(Object.keys(present), ['is_some', 'value']);
   assert.deepEqual(present, { is_some: true, value: seededMemo });
 
