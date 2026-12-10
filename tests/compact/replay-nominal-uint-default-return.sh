@@ -65,8 +65,10 @@ if native != Path('-'):
 PY
 }
 
+compact_dir=$(cd -- "${compactc%/*}/" && pwd -P)
+compact_binary="$compact_dir/compactc.bin"
 check_tool_pin compactLauncher "$compactc"
-check_tool_pin compactBinary "${compactc%/*}/compactc.bin"
+check_tool_pin compactBinary "$compact_binary"
 check_tool_pin compactRuntimeArchive "$runtime_archive"
 verify_pins -
 
@@ -79,20 +81,22 @@ if ! diff -qr "$scratch/package" "$runtime"; then
   exit 1
 fi
 
-[[ $("$compactc" --version) == "$(jq -er .profile.compactCompiler "$receipt")" ]]
+# Preserve the launcher environment while calling the verified binary directly.
+[[ $(PATH="$compact_dir:$PATH" "$compact_binary" --version) == "$(jq -er .profile.compactCompiler "$receipt")" ]]
 jq -e --arg version "$(jq -er .profile.compactRuntime "$receipt")" \
   '.name == "@midnight-ntwrk/compact-runtime" and .version == $version' "$runtime/package.json" >/dev/null
 [[ $(lake env lean --version) == 'Lean (version 4.35.0,'* ]]
 [[ $(cargo +1.100.0 --version) == 'cargo 1.100.0'* ]]
 lake build Noctium.Frontend Noctium.Cli Noctium.Compiler
 
+node_executable=$(command -v node)
 for pass in first second; do
   fresh="$scratch/$pass"
   native="$fresh/native"
   mkdir "$fresh"
   printf 'Replay pass: %s\n' "$pass"
   lake env lean tests/NominalUInt.lean
-  node tests/compact/nominal-uint.mjs "$compactc" "$runtime"
+  PATH="$compact_dir:$PATH" "$node_executable" tests/compact/nominal-uint.mjs "$compact_binary" "$runtime"
 
   cat > "$fresh/BadDefault.lean" <<'LEAN'
 import Noctium.Frontend

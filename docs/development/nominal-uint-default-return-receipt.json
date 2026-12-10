@@ -36,7 +36,7 @@
     "compactRuntimeArchive": "1b078b5810ce4141efa11990df7e86268fab5e9e2706089fb487715d5c4f1128"
   },
   "compactRuntimeArchiveUrl": "https://registry.npmjs.org/@midnight-ntwrk/compact-runtime/-/compact-runtime-0.21.0.tgz",
-  "replaySetup": "Run from this checkout. Set COMPACTC_0361 to the absolute Compact 0.36.1 macOS arm64 launcher path beside compactc.bin, COMPACT_RUNTIME_0210 to the absolute installed Runtime 0.21.0 package path with Node dependencies available, and COMPACT_RUNTIME_ARCHIVE_0210 to the absolute path to the official archive. The launcher verifies the installed package against the archive before running fixtures. Lean 4.35.0, Rust 1.100.0, and shared caches are used.",
+  "replaySetup": "Run from this checkout. Set COMPACTC_0361 to the absolute Compact 0.36.1 macOS arm64 launcher path beside compactc.bin, COMPACT_RUNTIME_0210 to the absolute installed Runtime 0.21.0 package path with Node dependencies available, and COMPACT_RUNTIME_ARCHIVE_0210 to the absolute path to the official archive. The replay executes the verified sibling binary directly and verifies the installed package against the archive before running fixtures. Lean 4.35.0, Rust 1.100.0, and shared caches are used.",
   "replayRun": "bash tests/compact/replay-nominal-uint-default-return.sh",
   "replayVerification": {
     "compilerBaseRevision": "186a5681c21a406cf3d9a71e8ab9e54cd2bd33f4",
