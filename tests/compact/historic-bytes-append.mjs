@@ -4,9 +4,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const [compactc, runtimeDirectory] = process.argv.slice(2);
-assert.ok(compactc && runtimeDirectory,
+const [compactc, runtimeArgument] = process.argv.slice(2);
+assert.ok(compactc && runtimeArgument,
   'usage: node tests/compact/historic-bytes-append.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+const runtimeDirectory = resolve(runtimeArgument);
 assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim(),
   /^0\.36\.1 \(7fa3a117c/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
