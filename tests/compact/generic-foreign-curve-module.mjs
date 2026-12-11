@@ -4,9 +4,10 @@ import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync} from 'node:fs';
 
-const [compactc, runtimeDirectory] = process.argv.slice(2);
-assert.ok(compactc && runtimeDirectory,
+const [compactc, runtimeArgument] = process.argv.slice(2);
+assert.ok(compactc && runtimeArgument,
   'usage: node tests/compact/generic-foreign-curve-module.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+const runtimeDirectory = resolve(runtimeArgument);
 const compilerVersion = execFileSync(compactc, ['--version', '--verbose'], {encoding: 'utf8'}).trim();
 assert.match(compilerVersion, /^release:\s+0\.36\.1$/m);
 assert.match(compilerVersion, /^commit-hash:\s+7fa3a117c5e7efe9d2c51da04263e5f0b3509144$/m);
