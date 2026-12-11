@@ -4,9 +4,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 
-const [compactc, runtimeDirectory] = process.argv.slice(2);
-assert.ok(compactc && runtimeDirectory,
+const [compactc, runtimePath] = process.argv.slice(2);
+assert.ok(compactc && runtimePath,
   'usage: node tests/compact/paired-sequence-fold.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+const runtimeDirectory = resolve(runtimePath);
 assert.match(execFileSync(compactc, ['--version'], { encoding: 'utf8' }), /^0\.36\.1 \(7fa3a117c/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
 assert.equal(runtimePackage.name, '@midnight-ntwrk/compact-runtime');
