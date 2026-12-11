@@ -4,9 +4,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const [compactc, runtimeDirectory] = process.argv.slice(2);
-assert.ok(compactc && runtimeDirectory,
+const [compactc, runtimePath] = process.argv.slice(2);
+assert.ok(compactc && runtimePath,
   'usage: node tests/compact/vector-tuple-equality.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+const runtimeDirectory = resolve(runtimePath);
 const compiler = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
 assert.match(compiler, /^0\.36\.1 \(7fa3a117c/);
 const runtime = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
