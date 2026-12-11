@@ -4,14 +4,15 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 
-const [compactc, runtimeDirectory] = process.argv.slice(2);
-assert.ok(compactc && runtimeDirectory,
+const [compactc, runtimeArgument] = process.argv.slice(2);
+assert.ok(compactc && runtimeArgument,
   'usage: node tests/compact/hash-domain-conversions.mjs <compactc-0.36.1> <compact-runtime-0.21.0>');
+const runtimeDirectory = resolve(runtimeArgument);
 const compilerVersion = execFileSync(compactc, ['--version'], { encoding: 'utf8' }).trim();
 assert.match(compilerVersion, /^0\.36\.1 \(7fa3a117c/);
 const runtimePackage = JSON.parse(readFileSync(join(runtimeDirectory, 'package.json'), 'utf8'));
 assert.equal(runtimePackage.version, '0.21.0');
-const runtime = await import(pathToFileURL(join(resolve(runtimeDirectory), 'dist/index.js')));
+const runtime = await import(pathToFileURL(join(runtimeDirectory, 'dist/index.js')));
 assert.equal(runtime.versionString, '0.21.0');
 
 const modulus = 52435875175126190479447740508185965837690552500527637822603658699938581184513n;
