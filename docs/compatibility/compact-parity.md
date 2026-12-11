@@ -1,10 +1,12 @@
-# Compact parity delivery
+# Archived Compact parity plan
 
-For each supported Compact capability, show equivalent observable behavior in Noctium. Compare typed inputs and results, admitted and rejected executions, and the state, events, calls and failures visible at the applicable boundary. The [Compact register](compact-feature-matrix.json) owns case IDs, source references, required evidence, observed evidence and status. The [four-week plan](https://github.com/awjreynolds/noctium/issues/1365) owns the current implementation slices. Use the [contributor workflow](../../CONTRIBUTING.md) to find and claim available work.
+This plan records the earlier pinned comparison strategy. The user retired Compact-only delivery work on 2026-12-11. Its programme issue #1549 and work packages are closed as not planned. Do not use the workstreams or ticket-creation instructions below to create or claim implementation work. The active queue is the [compiler-proof plan](https://github.com/awjreynolds/noctium/issues/1365), with release gates in [#94](https://github.com/awjreynolds/noctium/issues/94). Existing fixtures and observations remain available when a specific Noctium discrepancy needs an external oracle.
+
+The former plan compared each supported Compact capability with Noctium's observable behavior. The [Compact register](compact-feature-matrix.json) retains case IDs, source references and recorded evidence. The instructions below document that retired method. They do not define current acceptance or ready work.
 
 Use Compact 0.36.1, language 0.28.0, source revision `7fa3a117c5e7efe9d2c51da04263e5f0b3509144` and Compact Runtime 0.21.0 where the oracle needs the runtime. Use the selected Noctium Ledger 9.1.0.1 and ZKIR 3.2.1 profile. Record each tool and artifact identity. Compact is an external comparison tool for fixtures. Lean and Rust remain the Noctium implementation.
 
-## Workstreams
+## Former workstreams
 
 Assign each row to one package by matching the selectors below from top to bottom. Counts describe the register at `c4bf8ec4`. Of 220 Compact reference rows, 70 already have verified scope and 150 still need work. Retain the verified cases as regressions. The register also contains one Noctium extension.
 
@@ -25,7 +27,7 @@ Assign each row to one package by matching the selectors below from top to botto
 | `C-ARTIFACT-ZKIR`, `C-ARTIFACT-MANIFEST`, `C-ARTIFACT-LEDGER`, `C-DIAGNOSTIC` and `C-SDK-MAINTENANCE` | 5 | Check profile and artifact identity, public bindings, exact state and transcript outcomes, stale and mismatched artifacts, and supported authority or verifier maintenance. Compare rejection at the relevant boundary and retain stable diagnostics where a consumer relies on them. | [Proof profiles #95](https://github.com/awjreynolds/noctium/issues/95), [native certificates #97](https://github.com/awjreynolds/noctium/issues/97), [releases #101](https://github.com/awjreynolds/noctium/issues/101) |
 | `C-NATIVE-POSEIDON` | 1 | Qualify the domain-tagged primitive against its native specification. | [Native capability #25](https://github.com/awjreynolds/noctium/issues/25), [native inventory](zkir-feature-matrix.json) |
 
-## Turn a gap into an implementation issue
+## Former ticket-creation procedure (retired)
 
 1. Audit the pinned grammar, compiler type rules, standard-library overloads, ledger ADTs and generated interfaces against the register. Link discoveries to an existing case or give uncovered behavior a stable case ID under [conformance #35](https://github.com/awjreynolds/noctium/issues/35). Read the row's pinned source and current evidence. Choose one operation, overload and observable boundary. Name the Compact oracle and one existing Noctium fixture or entry point.
 2. Describe the accepted result, relevant rejection or inactive case, exact state and observation scope, and how both checks run. Use synthetic values. Reuse Lean fixtures, Compact fixtures under `tests/compact/`, and the affected native or SDK tests.
@@ -99,7 +101,7 @@ This run covers empty absence with zero and present 37 after a push to the
 list. It records source checks, the Compact runtime observation and native
 relation emission. [List fixture and native checker scope](../development/native-lists.md)
 
-## Qualification order
+## Former qualification order
 
 1. **Meaning and ABI.** Check language and standard-library cases and record the positive and rejection expectations. Carry them into explicit ledger paths and cross-contract scenarios. Compare values, encodings and canonical order where the profile specifies them.
 2. **Ledger and host.** Check compiled constraints and public input bindings, then exercise accepted and rejected operations on the pinned isolated ledger where required. Compare ordered state effects, events, calls, receipts, rollback and host failure behavior. Use the same public fixtures to qualify supported hosts.

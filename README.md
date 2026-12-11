@@ -121,7 +121,7 @@ Three runs per compiler on an Apple M3 Max. The ports use different ABIs, state 
 
 ## Direction and contributions
 
-The destination is [full native ZKIR v3 and Midnight ledger capability coverage](docs/compatibility/GOAL.md). Compact feature equivalence is a minimum comparison, not the scope limit.
+The active work is to [prove Noctium's Lean-to-native compiler](docs/compatibility/GOAL.md) on actual source and emitted artifacts, then extend the proved fragment toward full native ZKIR v3 and Midnight ledger coverage. Compact comparisons are retained for diagnosis of specific discrepancies.
 
 Rust, C/C++, Swift and Kotlin Android have localnet evidence for the original private claim and [typed source-witness](docs/development/typed-witness-qualification.md) workflows. The [Swift SDK](docs/development/swift-witness-sdk.md) generated local proofs, finalized calls, and recovered and committed private state on Apple Silicon macOS and the iOS simulator. The [Kotlin Android SDK](docs/development/android-witness-sdk.md) proved and finalized both workloads on an arm64 emulator and recovered private state for the typed witness. The [TypeScript/WASM SDK](docs/development/web-witness-sdk.md) authenticates the bundle, executes the Lean witness and generates and verifies the K7 typed-witness call proof in Chrome. Physical-device qualification, browser transactions and browser recovery remain goals.
 
