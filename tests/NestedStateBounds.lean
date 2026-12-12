@@ -1,0 +1,34 @@
+import Noctium.Frontend
+open scoped Noctium
+
+noctium_circuit nestedStateBounds where
+  public owner : Bytes32
+  public bucket : Native
+end
+
+/-- error: unsupported Noctium type -/
+#guard_msgs in
+noctium_contract RejectNestedKernel where
+  tree ledgerMap : Bytes32 => Kernel
+  entry inspect uses nestedStateBounds where
+    member ledgerMap[owner] as present
+  end
+end
+
+/-- error: nested map read must select a scalar or composite value -/
+#guard_msgs in
+noctium_contract RejectIncompletePath where
+  tree ledgerMap : Bytes32 => Native => Native
+  entry inspect uses nestedStateBounds where
+    read ledgerMap[owner] as selected
+  end
+end
+
+/-- error: nested map path continues through a Counter value -/
+#guard_msgs in
+noctium_contract RejectPathPastCounter where
+  tree ledgerMap : Bytes32 => Counter
+  entry inspect uses nestedStateBounds where
+    read ledgerMap[owner][bucket] as selected
+  end
+end
