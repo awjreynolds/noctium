@@ -4,18 +4,16 @@ use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
-    check,
+    Expr, Plan, check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
     prepare,
     zkir::IrSource,
-    Plan,
 };
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
-use transient_crypto::curve::Fr;
 
 fn wire_session(control: &Json, inputs: BTreeMap<String, Json>) -> Result<Session> {
     let binding_text = control["binding"].as_str().expect("witness binding");
@@ -110,43 +108,61 @@ fn nested_either_returns_match_compact_and_bind_both_tags() -> Result<()> {
             expected(either_id, is_left, is_some, value, memo)
         );
         assert_eq!(execution.preimage.public_transcript_outputs.len(), 4);
+
+        // Flip only the returned field. A changed public transcript would test
+        // different inputs and leave the binding of the inactive arm untested.
+        let changes = [
+            (0, u64::from(!is_left)),
+            (1, u64::from(!(is_left && is_some))),
+            (2, 17),
+            (3, 9),
+        ];
+        for (index, replacement) in changes {
+            let mut changed = plan.clone();
+            let field = &plan.return_views[0].fields[index];
+            changed
+                .returns
+                .iter_mut()
+                .find(|output| output.name == *field)
+                .expect("selected return leaf")
+                .expression = Expr::Constant {
+                value: replacement.to_string(),
+            };
+            let altered = prepare(
+                &changed,
+                &native_inputs,
+                &state,
+                &INITIAL_PARAMETERS,
+                ContractAddress::default(),
+            )?;
+            assert_eq!(
+                altered.preimage.public_transcript_outputs,
+                execution.preimage.public_transcript_outputs
+            );
+            assert_ne!(altered.returns_json(), execution.returns_json());
+            assert_ne!(
+                altered.preimage.communications_commitment.unwrap().0,
+                execution.preimage.communications_commitment.unwrap().0
+            );
+            assert!(
+                check(&altered, &circuit).is_err(),
+                "accepted changed {field} when isLeft={is_left}, isSome={is_some}"
+            );
+        }
     }
 
-    let native_inputs = |is_left, is_some| -> Result<BTreeMap<String, Json>> {
-        let mut session = wire_session(&control, inputs(is_left, is_some, "255", &[1, 2, 3, 4]))?;
-        assert_eq!(session.advance()?["status"], "completed");
-        let completion = session.private_completion(&binding["nativeRelation"])?;
-        Ok(serde_json::from_value(completion["inputs"].clone())?)
-    };
-    let left_none = native_inputs(true, false)?;
-    let mut changed_outer = prepare(
-        &plan,
-        &left_none,
-        &state,
-        &INITIAL_PARAMETERS,
-        ContractAddress::default(),
-    )?;
-    changed_outer.preimage.public_transcript_outputs[0] = Fr::from(0u64);
-    assert!(check(&changed_outer, &circuit).is_err());
-    let mut changed_inner = prepare(
-        &plan,
-        &left_none,
-        &state,
-        &INITIAL_PARAMETERS,
-        ContractAddress::default(),
-    )?;
-    changed_inner.preimage.public_transcript_outputs[1] = Fr::from(1u64);
-    assert!(check(&changed_inner, &circuit).is_err());
-    let mut changed_payload = prepare(
-        &plan,
-        &native_inputs(false, true)?,
-        &state,
-        &INITIAL_PARAMETERS,
-        ContractAddress::default(),
-    )?;
-    changed_payload.preimage.public_transcript_outputs[3] = Fr::from(9u64);
-    assert!(check(&changed_payload, &circuit).is_err());
-
+    for memo in [
+        json!({"kind":"bytes","values":[1,2,3]}),
+        json!({"kind":"bytes","values":[1,2,3,4,5]}),
+        json!({"kind":"opaqueBytes","values":[1,2,3,4]}),
+    ] {
+        let mut source = inputs(false, true, "255", &[1, 2, 3, 4]);
+        source.insert("memo".into(), memo.clone());
+        assert!(
+            wire_session(&control, source).is_err(),
+            "accepted right arm {memo}"
+        );
+    }
     let malformed = wire_session(&control, inputs(true, true, "256", &[1, 2, 3, 4]));
     match malformed {
         Err(_) => {}
