@@ -69,6 +69,12 @@ fn prepared_balance_reads_bind_exact_amount_or_predicate_truth() -> anyhow::Resu
     assert!(context(&state, Some(18), Some(23)).query(&below.program, None, cost).is_ok());
     assert!(context(&state, Some(20), Some(23)).query(&below.program, None, cost).is_err());
 
+    let before_18 = checked(prepare(&plan, &state, Some(17), Some(23), true, 18, true, false)?)?;
+    assert_eq!(before_18.returns_json()["belowLimit"], true);
+    assert!(context(&state, Some(18), Some(23)).query(&before_18.program, None, cost).is_err());
+    let at_18 = checked(prepare(&plan, &state, Some(18), Some(23), true, 18, true, false)?)?;
+    assert_eq!(at_18.returns_json()["belowLimit"], false);
+
     let above = checked(prepare(&plan, &state, Some(17), Some(23), false, 20, true, false)?)?;
     assert_eq!(above.returns_json()["aboveLimit"], json!(true));
     assert!(context(&state, Some(18), Some(24)).query(&above.program, None, cost).is_ok());

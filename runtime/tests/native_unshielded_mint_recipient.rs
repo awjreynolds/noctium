@@ -159,6 +159,52 @@ fn recipient_mint_returns_color_and_credits_only_contract_self() -> anyhow::Resu
         );
     }
 
+    // Reconcile the two checked effects at the funded issuer and recipient.
+    // The recipient must be the address in the issuer's spend key, even
+    // when a different destination produces a valid issuer call in isolation.
+    let receipt: Json = serde_json::from_str(include_str!(
+        "../../docs/development/native-unshielded-other-contract-mint-localnet-receipt.json"
+    ))?;
+    let address = |role: &str| {
+        let raw = hex::decode(receipt[role]["contractAddress"].as_str().unwrap()).unwrap();
+        ContractAddress(HashOutput(raw.try_into().unwrap()))
+    };
+    let issuer = address("issuer");
+    let destination = address("recipient");
+    let funded_color = issuer.custom_unshielded_token_type(domain);
+    let funded_token = TokenType::Unshielded(funded_color);
+    assert_eq!(hex::encode(domain.0), receipt["mint"]["domain"]);
+    assert_eq!(hex::encode(funded_color.0.0), receipt["mint"]["color"]);
+    assert_eq!(receipt["mint"]["amount"], amount.to_string());
+    let credit = prepare_with_context(
+        &receive_plan,
+        &BTreeMap::from([
+            ("color".into(), bytes(&funded_color.0.0)),
+            ("amount".into(), json!(amount.to_string())),
+            ("enabled".into(), json!(true)),
+        ]),
+        QueryContext::new(create_state(&receive_plan, &BTreeMap::new())?, destination),
+        params,
+    )?;
+    check(&credit, &receive_circuit)?;
+    let accepted = *credit.after.effects.unshielded_inputs.get(&funded_token).unwrap();
+    assert_eq!(accepted, u128::from(amount));
+    assert_eq!(receipt["recipient"]["finalBalance"], accepted.to_string());
+    assert_eq!(receipt["issuer"]["finalBalance"], "0");
+    for (target, matches) in [(destination, true), (ContractAddress(HashOutput([41; 32])), false)] {
+        let mint = prepare_with_context(
+            &plan, &inputs(true, &target.0.0, true),
+            QueryContext::new(create_state(&plan, &BTreeMap::new())?, issuer), params,
+        )?;
+        check(&mint, &circuit)?;
+        let effects = mint.after.effects;
+        assert_eq!(effects.unshielded_inputs.size(), 0);
+        assert_eq!(effects.claimed_unshielded_spends.size(), 1);
+        let key = ClaimedUnshieldedSpendsKey(funded_token, PublicAddress::Contract(destination));
+        assert_eq!(effects.claimed_unshielded_spends.get(&key).as_deref(), matches.then_some(&accepted));
+    }
+    assert_eq!(receipt["mismatchedDestinationRejected"], true);
+
     let mut forged = prepare_with_context(
         &plan,
         &inputs(true, &own.0.0, true),
