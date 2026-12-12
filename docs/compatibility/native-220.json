@@ -1681,7 +1681,7 @@
         "subjectSha256": "3f70bef63a076a35dc71d0093dec7fe7a8b90d7c5bcb7ee32a7ed2407e122743",
         "positive": "The constructor binds false tags and two zero Bytes32 values with an unrelated nonzero deployer argument. Live inspection reads absent, contract and user contexts correctly. Typed caller takes priority over a conflicting legacy address. Matching parent passes the active guard and disabled guard skips the check. Same-owner spends derive the user. The exact absent-caller plan, circuit and regenerated verifier match the retained deployment receipt.",
         "negative": "Duplicate, shadowed, forward or mistyped constructor bindings reject. An extra caller argument fails constructor schema validation. Wrong contract, user including same bytes, and absent caller fail the active guard. Grandparent substitution, changed caller transcript or sender context reject.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -1723,7 +1723,7 @@
           "tests/NativeCallerComposition.lean": "0d671f6a968bd636743cf12027c5ea1b58f6459915f9de6b5f8e38a5103054ec",
           "tests/NativeUserCaller.lean": "579f7a03545187285a9b65a6db02f6aba1228a075c34a4c6af5e2d9f7f27e131",
           "tests/immediate-caller-forest-evidence.json": "3191f96c92715a53d826649fa343d5a521214a1ad62d6fbf6fafa7903f7d2e37",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -1813,7 +1813,7 @@
         "subjectSha256": "3c6849ce9e4a8f661fa191f756199753425f2f9cc358c1184a9b71de4edac05f",
         "positive": "Two distinct active target claims bind three ordered calls. Disabling the second yields two. Equal raw claim payloads preserve separate sequence numbers with both, one or neither enabled.",
         "negative": "Two equal claims from separate parents cannot claim a single child. Duplicate sibling commitment and opening, missing child, swapped target, wrong selector, argument and expected balance reject.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -1893,7 +1893,7 @@
           "tests/compact/ordered-sibling-calls.mjs": "963f9eb7848a45bd87fe33c29e587af0e165f5c4b10abae8146caafd5f144597",
           "tests/ordered-interface-calls-evidence.json": "7a1f498eff968d5842a46c82852c768cb911c6953f77c8afeed60b76a6addbfc",
           "tests/ordered-sibling-calls-evidence.json": "09d1389da389be38165e96440d7860e1beb451101aa707992e2e57e97aed1ef2",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -2349,7 +2349,7 @@
         "subjectSha256": "ad7db626810b7396927ba539f134faa312abb0a141cac5dcb10591e10e4c332b",
         "positive": "Fresh caller A and callee B plans, circuits and metadata match the distinct caller/self receipt. B reads itself as 0x22 repeated 32 times and caller A as 0x11 repeated 32 times. Both states stay unchanged. An active write registers self and a disabled write preserves state.",
         "negative": "Changing execution address, swapped returned addresses, changed public output, wrong parent or target context reject.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -2371,7 +2371,7 @@
           "tests/GuardedKernelCallerComposition.lean": "338eff253320f876f7daa412c813eb8c7c44bd029fcf4791c4dbb400415c257a",
           "tests/NativeContractAddress.lean": "9a51e44907683b434e23c421cf39826f74152222b2c87c701c9ee9351fe31f7d",
           "tests/NativeKernelContext.lean": "eabb32af180fb5dcb4415233a9b0297e48452d73679c93812872bd27a14de13e",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -4981,7 +4981,7 @@
         "subjectSha256": "df3cc937dffa0e95afc863e84f515ba4df8080dbb1272912daead0e546762619",
         "positive": "Checked grouped calls with two enabled claims yield three calls, skipping the second yields two. Same-address siblings read 10 then 12 and return 12 then 15. In A to B to C, B observes A and C observes B. Block 74 recorded unchanged caller state and target total 7 on the exact selected typed record-key pair.",
         "negative": "Direct and indirect address reentry, missing or reused child, wrong selector, result or immediate parent, and omitted or mismatched shared verifier reject. A stale second reply of 13 fails ledger VM replay with ReadMismatch against 12. Matching a stale parent expectation of 13 still fails checked assembly with stale contract state. Source eligibility rejects direct and transitive witness calls.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -5023,7 +5023,7 @@
           "tests/compact/ordered-sibling-calls.mjs": "963f9eb7848a45bd87fe33c29e587af0e165f5c4b10abae8146caafd5f144597",
           "tests/ordered-interface-calls-evidence.json": "7a1f498eff968d5842a46c82852c768cb911c6953f77c8afeed60b76a6addbfc",
           "tests/ordered-sibling-calls-evidence.json": "09d1389da389be38165e96440d7860e1beb451101aa707992e2e57e97aed1ef2",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -5053,7 +5053,7 @@
         "subjectSha256": "4e2562a230a9cf7147c15af38d1c3e1b96aa63ba0d85dad49cc9a571b7ab6c6a",
         "positive": "WidthImplementation registers update(UInt8) with an extra entry. IndependentTarget accepts an unrelated witness export. Typed references route direct, stored and record-key calls. Fresh operation plans and circuits plus the seed plan equal the exact block 74 record-key artifacts. The retained caller stayed unchanged and the selected target stored 7. Both 256-field directions pass the source probe.",
         "negative": "Missing, repeated or mismatched entries, grouping, arity, result and nominal UInt or contract names reject. Direct and transitive callbacks and private host operations reject. Probe rejects duplicate operation, label and field, 257 fields in either direction, a marked pure interface method and a standalone pure implementation. Runtime rejects substituted arguments, result, target and selector. Shared-module validation rejects missing or rotated shared verifier keys.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -5078,7 +5078,7 @@
           "tests/compact/ordered-interface-calls.mjs": "95db7c2b46883a5f5153ed5ef0643347d2831e6ff83a8ecc4ffa061415b15d2d",
           "tests/contract-interface-width-evidence.json": "ae8041b1cb34a160b296ab3da53177ebe6c822bee44440ab40936df5e2acc51b",
           "tests/ordered-interface-calls-evidence.json": "7a1f498eff968d5842a46c82852c768cb911c6953f77c8afeed60b76a6addbfc",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -5108,7 +5108,7 @@
         "subjectSha256": "a15180f2911019925478996679d5f40855cbc70991fceb2fc04fa2c2ee11dc43",
         "positive": "Index 2 returns 99. All five valid record artifact hashes match the retained receipt.",
         "negative": "The unknown field moves from 31:4 to 32:4 and index 3 moves from 8:45 to 9:45. Neither rejected variant publishes files. The previous ABI test returns INVALID_ARGUMENT and zero handles.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -5129,7 +5129,7 @@
           "tests/compact/unknown-record-field.mjs": "99497208dd758877d0cf26da4778641b9541e661f44abed35d4f2c8a4c86c020",
           "tests/language-outcomes.py": "3de305600ce3e9d8f827cbce9e1d0d007ea07864ce6f08b10bb5529bbd34b38f",
           "tests/unknown-record-field-evidence.json": "910153151287512a93a851e0eddea62f47838d70b096c976392aa9fafda54fb9",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -5223,7 +5223,7 @@
         "subjectSha256": "c4d251f6ca956f763b17e65e0fcb8d6497cc6bbcd042d0507f02744ba237fc65",
         "positive": "Generic specialization resolves transparent aliases. Compiled Amount arithmetic returns 2 for 1 + 1 and 255 for 255 + 0. The nominal Vector<3,Uint16> helper preserves identity at its call and returns the original element order through explicit casts. Field arguments and results retain Native encoding.",
         "negative": "Lean rejects raw and unrelated alias arguments, crossed comparisons, 255 + 1 and narrowing 256 to Amount. The vector relation rejects index 3, the wrong expected element and reordering. Input 65536 exceeds Uint16.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -5253,7 +5253,7 @@
           "tests/NominalAggregateAlias.lean": "882b0469320102f2ac7f6dc62315d9882ac941f6adaaae8ed026e9aa4044fc26",
           "tests/NominalField.lean": "01071c77ab8a5da96189db90ed64344f61bb8405cf94fcb7d4fec118eee5d0cc",
           "tests/NominalUInt.lean": "1d1a515279b108bebad162d9604c0aad3728fc1570a0b2094c943192d0ab5450",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -5376,13 +5376,14 @@
         "subjectSha256": "37ede2893f3f7a34c2dc379143904c190b21947335a913e7c7b2759f4bae0d41",
         "positive": "Native checks preserve empty values and the bytes at widths 31, 32 and 33. Public round trips at 1025, 1055, 4096 and 4097 check 31-byte limb order and the final partial limb. Private 1055 and 4097 also round-trip. UTF-8 é yields c3a9 and c3a90000.",
         "negative": "Wrong widths, invalid byte operations and changed packed returns fail. The retained UTF-8 replay rejects both a one-byte literal and a one-byte destination. Symbolic length 16777216 succeeds and 16777217 fails. Packed input 63489 and output 7937 exceed the respective limits.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
           "Noctium/Frontend/Core.lean": "031630b59b0c6b520a73220309641a42d0684c18a7a899b7bf6f537c1b3f6678",
           "Noctium/IR.lean": "51566680f83ea20926aade0b112c6a2c9cc1a9db0750eff3f79260c4fd77187c",
           "Noctium/Types/Composite.lean": "daef01c82e69c0462f314d90ca24a0e8dbf525e128d6d05f328492ec87f347f8",
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1",
           "docs/development/utf8-byte-literals-receipt.json": "1effc08f585c7f2d1c7ae81504384431a000b3019c153afdad074d6f26630717",
           "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
           "runtime/Cargo.lock": "dacd00d473fb3aa37eb3a69ebe0cd725e3c123f337a7cdfe584b973f14861244",
@@ -5394,7 +5395,9 @@
           "runtime/tests/fixtures/native-bytes/321/NativeBytes.inspect.zkir": "de9f0851dffeb04c4e791a954eb563a0c43d6036030ee7ba3e3eeacef0438609",
           "runtime/tests/fixtures/native-bytes/321/NativeEmptyBytes.inspect.impact.json": "56d3cc97903235c0d7f03660d9a5ce226273eb4ff7d5d6b9046b4c15de14fe7d",
           "runtime/tests/fixtures/native-bytes/321/NativeEmptyBytes.inspect.zkir": "ecf65b0e6095311b4d0ae5c9a195f5a8a42043a304b8290d7753e6a13e3b3f8c",
-          "runtime/tests/native_bytes.rs": "655632511229810d7bba2422d2c40b7480bd3eecc5dad67d3e472739979212ae",
+          "runtime/tests/fixtures/native-bytes/321/NativeZeroWidthConcat.concatenate.impact.json": "525e370ce5046242e95dd47ddb6d703cc53d8eba4a24ed3fa62966544744a0bb",
+          "runtime/tests/fixtures/native-bytes/321/NativeZeroWidthConcat.concatenate.zkir": "08d38295a1406efd8bea07a1303750527f7931816fc353eb5d39a02dc97a9fb7",
+          "runtime/tests/native_bytes.rs": "75856484b501a61ba5a2403897ddf08bdd83172693f523827087249a9f9a39f2",
           "tests/CompositeTypes.lean": "12c0c2e8b0fb3b3c367e3d57ae891be9a9bf60b7ab9554f3a314eae100c2c474",
           "tests/NativeByteIndexing.lean": "e5475924f04131958fa2d5c770d49b62333ba57c164eca66cd003caedb79a9d0",
           "tests/NativeBytes.lean": "b4fe99ad4b6d015518793fc381cca379d25ea1bf491b9deab56027adba85a8e0",
@@ -5403,8 +5406,7 @@
           "tests/Utf8ByteLiterals.lean": "54368bc5e0b1efb0b0e2b3ded7099c6738384dd41b85775b990e26277f4acb57",
           "tests/WidePublicBytes.lean": "fbee4ca4f68c6ed3740c61ebe20df566d643847e82c6536f790d35f611d56da6",
           "tests/native-bytes-concat-evidence.json": "11d94323f490fa00e4d8055b3603a5bc0f222830fe9411372288462ed9d20ad1",
-          "tests/utf8-byte-literals-evidence.json": "66d0652cd087154ddb72e506432e6ec455ba0516d34f84dbc6a9afb83be72d04",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "tests/utf8-byte-literals-evidence.json": "66d0652cd087154ddb72e506432e6ec455ba0516d34f84dbc6a9afb83be72d04"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -5437,7 +5439,7 @@
         "subjectSha256": "414096ff7077b18517ccb1887310408d8e825bf664a67cef2f87984ef98ed652",
         "positive": "Fresh typed projections and repacking retain [0,128,255]. UInt16 accepts 65535 with zero padding. Checked narrowing succeeds for tuple (128,255).",
         "negative": "Bytes0, nonzero excess bytes, an oversized octet and 256 in either tuple position reject. Field and UInt ordinal 3 both fail.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -5476,7 +5478,7 @@
           "tests/compact/TypedOctetCastInvalid.compact": "107627e2467521db49db840ed1fba747ab0a31c6e7aa944709f494b0c5756387",
           "tests/language-outcomes.py": "3de305600ce3e9d8f827cbce9e1d0d007ea07864ce6f08b10bb5529bbd34b38f",
           "tests/typed-octet-cast-evidence.json": "2058d13d3d87a66ffba8e147d9ba39bc23d01dc453c3f9e5274357f0ad10b4cd",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -5506,7 +5508,7 @@
         "subjectSha256": "62f7960a92e68bbd128d970ac6550da1d0ed344361c4a09f1ba09344735bd041",
         "positive": "The discarded witness calls still request 7 and 8 in order. The early-return plan and relation match both embedded files, binding the earlier results 17 and 7 to fresh compilation.",
         "negative": "A malformed first reply leaves the original request pending. The checker rejects a modified output.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -5530,7 +5532,7 @@
           "tests/DiscardedWitnessOrder.lean": "40729536580c816fb11554b59c21e14e512346503829b99b64b5d831f25abaaa",
           "tests/HelperEarlyReturn.lean": "a7d35d1296bd78c35fdbd28fd5694ddb42b72d62e9d2a413dbde3d1a02e1cb37",
           "tests/ReadableLazyConditional.lean": "c4ede0614357b47dc1bbdf37042c6096ef402933ddc9288bd847bfa92e709699",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -5560,7 +5562,7 @@
         "subjectSha256": "45b6f32e58b1f9f22444b41b7581a3729aaa673ee6809dca8a6bdd06984e8dd6",
         "positive": "The tuple contains zero and false. Pending is first. Opaque values are empty, fixed bytes and nominal UInt are zero, and native and foreign points are identities. The nested default preserves two empty members with no extra fields.",
         "negative": "A Count return initialized from Amount rejects before publication, as does an unsupported ContractRef default in the source guard. Altering the nested count or supplying nonempty zero-width members fails.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -5596,7 +5598,7 @@
           "tests/ReadableDefaults.lean": "717117d9b90b45f0b608cb52301f7a383cb6814ca4b1ad57fa2c2ef45295ac00",
           "tests/ZeroWidthRecordDefault.lean": "d95103352d89b8b1e5f5036c65f2ec88a356837770859ed844f730a97688d96d",
           "tests/language-outcomes.py": "3de305600ce3e9d8f827cbce9e1d0d007ea07864ce6f08b10bb5529bbd34b38f",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -5625,7 +5627,7 @@
         "subjectSha256": "d39313352ac35c25103ddfed381d78807e491c4ac94b4523fe9ac3ca2f4622bd",
         "positive": "Default Pending and ordinal 2 Done are checked. Cross-module comparison works for equal local names and ordered members. Explicit conversion retains the destination wire ID.",
         "negative": "Unknown, reordered and changed members fail at source. Wrong nominal wire input, ordinal 3 and narrowing 2 to a bit reject.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -5646,7 +5648,7 @@
           "runtime/tests/named_enum_members.rs": "f4306af44ce8bc47aead5d5709cf6b7bfc8c34d87d307cf86cf7a5604bf15051",
           "tests/CheckedEnumCasts.lean": "cae65249ba4b17a4b9b3e882bf2687ef1bb1cb40f7270f68d970f9f7b5e02237",
           "tests/NamedEnumMembers.lean": "74d3d80247226072a56ad3bebb783ec3234225b410a50836d7f78de3b61481a6",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -5674,7 +5676,7 @@
         "subjectSha256": "da32970c55635bf4d8a24ccb61cfcdfed928efb1eb9f4d9a0caea28f5db1b4e9",
         "positive": "At p − 1, adding 1 returns 0 and squaring returns 1. Both source frontends agree on mixed Field and Uint arithmetic in both operand orders. Explicitly widened equality succeeds.",
         "negative": "Forged private operands fail the relation. ScalarJoins rejects implicit mixed equality in both orders. Native field decoding rejects the modulus p in the FieldKeccak input checks.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -5694,7 +5696,7 @@
           "tests/FieldArithmetic.lean": "2703d3a3194fb5f5136ac29cbceeba74805c0b6bfa76ce53bb1c9e4b82dfb023",
           "tests/FieldKeccak.lean": "0c222c76a6d8da8b8d0df6639a355d0a207947eac6057eda992b6ec1c3d17e2d",
           "tests/ScalarJoins.lean": "93e3bc5576d6ef3413c822d9039c7d57d4b33d1a4507edf8470f2eb0eecc6d6e",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -5725,7 +5727,7 @@
         "subjectSha256": "5f15a845312af639d531460d786f5009068190e0e851294e178be4414612c31f",
         "positive": "The unary helper resolves with one argument. Fresh Impact and ZKIR bytes match the early-return fixtures. The prior linked helper run distinguishes 207 from 702.",
         "negative": "Zero and two arguments both reject for the unary declaration. Prior source checks reject missing returns, ambiguous overloads and recursion. The bound early-return relation rejects forged 18.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -5752,7 +5754,7 @@
           "tests/ReadableLinkedHelpers.lean": "e502a6cd996d1e8bf5ab7413661fb6763165485607d72c4e0b17caa9ce539028",
           "tests/compact/MutualHelperRecursion.compact": "720941a04f79f1994d8d9c68bfe2b02ffd15cb401b7ef32b56a4f837e4b989c5",
           "tests/mutual-helper-recursion-diagnostics.json": "d98fa66797b3639848ac7efbc9ba54ef61302b2adbe78e7c7228b488a3b9b5fd",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -5784,7 +5786,7 @@
         "subjectSha256": "45235ec732301149e7e0e051112f94d7a1ec72a51a9219783bf1d7c8f9721720",
         "positive": "Nested type and Nat forwarding gives (19,11) and (true,47) with inclusive maxima 15 and 63. The calls at 7 and 8 retain separate sites and return 34.",
         "negative": "Bounds 16 and 64 and altered returned fields fail. Swapping type and Nat arguments rejects before output.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -5812,7 +5814,7 @@
           "tests/compact/nested-generic-forwarding.mjs": "43d976e1a5a4f448402ad8bec3681f9245e77416632f3590b3adbd6cc2b16715",
           "tests/language-outcomes.py": "3de305600ce3e9d8f827cbce9e1d0d007ea07864ce6f08b10bb5529bbd34b38f",
           "tests/nested-generic-forwarding-evidence.json": "18e04a56fb678bc8ed0454bdb2e2de1b273ca43d9261aad8c8c1e4da28646485",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -5843,7 +5845,7 @@
         "subjectSha256": "b5cba590e7cbc9b5f5fdab17d164c81572529483a336d7904320e8f2c9c94bef",
         "positive": "ReadableFiniteRange records calls at 1 and 2 for [1,3) and no call for [2,2). Native checks bind 32 and 1025 distinct replies in index order. The general 1025-iteration range reaches the final local and assertion.",
         "negative": "Reversed and runtime bounds and a nested return inside empty ranges fail. Swapped replies and changed replies at indices 19 and 512 fail. A two-request session stops before request three. The session admits 1201 requests and rejects 1202.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -5875,7 +5877,7 @@
           "tests/ReadableFiniteRange.lean": "c524d1cefc61bdd69a6f20981f433f4dd14c60a00fe5d1052215ec040e5a371f",
           "tests/StaticAssertionRanges.lean": "c0092ef3c125df0ad639aac3dbe4f4830a4bb733b03a6b79a3ad357ffe0bf0cc",
           "tests/readable-container-loop-final-assertion-receipt.json": "42f32f9fcada3f9bab6d67099d4ca01b78777c9e9e2ee8db4c882c68268c2d02",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -5907,7 +5909,7 @@
         "subjectSha256": "298dac33c9dfd6c31248d19544443f1e4d441a89f0bec640c9a87fc3189f0fe9",
         "positive": "Elements pair by index as (1,10) and (2,20) and return 33. Empty tuple inputs preserve seed 9 with no element operator request. Statement-body outputs are 12, 13 and 25. Direct fold yields 324 from seed 3. The staged witness executes all nine ordered calls. The native proof verifies against the checked statement.",
         "negative": "The selected assertion and a changed private transcript fail. Source checks reject wrong item and accumulator types, unequal lengths and an ambiguous named overload.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -5936,7 +5938,7 @@
           "tests/Iteration.lean": "d9d60331d6221020d4549d759bd0d24eace946d2008d6c62f4e26c2084b8139a",
           "tests/IterationWitness.lean": "e2215a8a0dd5c5f0c07cf5eaf6a3d6560fcb8faab717e6e78d8a29551bf712c9",
           "tests/ReadableIteration.lean": "feb3114b03310ca118fb6b1fe45f0b09f317b1f5f6a4a06ac124045d680a86fe",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -5968,7 +5970,7 @@
         "subjectSha256": "92ddd899e175e13bc3772148d11488505f5381afc06af13d133e7bf50971fb08",
         "positive": "A split-file unqualified circuit compiles to Impact constant 7. Distinct files export offset as 10 and 12. Editing only the left body gives 11 and 12. A separate selected import changes 20 to 21 and keeps the source identity.",
         "negative": "Missing files, cycles, ambiguous names, hidden selections and duplicate exports reject before publication. Replaying the changed result on old or unrelated circuit bytes fails.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -5998,7 +6000,7 @@
           "tests/modules/SelectedCircuitLibrary.lean": "81cae9b05f9c41b3370a3cc7ddc8c7d1e202643f8f0062023d75bee050728b8c",
           "tests/modules/import-view-name-resolution.sh": "813d2c207567644b493d006899d25a6753d5ed6fe35ee3b9fe2b8cb33d106736",
           "tests/modules/selected-circuit-visibility.sh": "abef13e4d548264bf1fd7cbb2aabbea1fa70ac0cfe8c45ef6540f9817dd5f327",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -6027,7 +6029,7 @@
         "subjectSha256": "b5158c6d3ce54bfbb7a0e842da7d9f7c5f39f7b0aed4f24b6b4aef8b4ea7de99",
         "positive": "The string map stores and reads empty text, an interior NUL, precomposed é and decomposed e plus combining acute with their exact original bytes. The previous Cell run checks binary and text separately.",
         "negative": "Malformed UTF-8, swapped opaque tags, trailing NUL and a changed public Compress field fail without changing the original state.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -6044,7 +6046,7 @@
           "runtime/tests/opaque_string_map.rs": "17ea237522379e2e708bbd4473607d4c963adcaf4ae6b0966976012585fc09c1",
           "tests/OpaqueCells.lean": "d7e988b4364be01412103f612b836e1f94f479ee90768ccc4bfea5212431de6e",
           "tests/OpaqueStringMap.lean": "849a52a0cb997789590cc6cea6c992a0c7c324eccbf84a490a57b0f0fd3ac5a4",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -6121,7 +6123,7 @@
         "subjectSha256": "c517045b81c6d78a4ab901387198d0e78c53d4b28088796e4d5e796ca553a46c",
         "positive": "The prior run verified K6, exact outputs 8 and 256, and unchanged state. Fresh controls cover the outstanding helper dependency.",
         "negative": "The original false assertion, input 256 and proof commitment mutation fail. Unreachable impure syntax rejects before pruning.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -6142,7 +6144,7 @@
           "tests/Helpers.lean": "c015e620253ced506da68490f6139d87797b5f11d9b173cc89770e5e3639f029",
           "tests/LanguageOutcomes.lean": "dd66938b19d780253c3ccadb8df6aa6465cea0e2b494b1fdfbdb210ef96a071a",
           "tests/PureHelpers.lean": "47174531daef450f6bc82751b35be7b67392969fd62f102f1b11d45a8b5b3a7f",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -6225,7 +6227,7 @@
         "subjectSha256": "ac6b64618d74353d653e0d169ecd2030ce9fa2f9dcf1e9d820a695fef1fa37aa",
         "positive": "True calls only the left provider and selects 7. False calls only the right provider and selects 9. An inactive assertion or narrowing cast does not run. A statement continuation runs once.",
         "negative": "Wrong active expectations and an active out-of-range cast fail. Source guards reject a non-Boolean condition, crossed tuple bounds, unequal vector lengths and incompatible aliases.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -6244,7 +6246,7 @@
           "tests/MixedSequenceJoin.lean": "a3fbe246fe2af5807a7b5cfb445c620a780bcbc1b67afae54c8bcdeb17e00a3e",
           "tests/ReadableLazyConditional.lean": "c4ede0614357b47dc1bbdf37042c6096ef402933ddc9288bd847bfa92e709699",
           "tests/ScalarJoins.lean": "93e3bc5576d6ef3413c822d9039c7d57d4b33d1a4507edf8470f2eb0eecc6d6e",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -6274,7 +6276,7 @@
         "subjectSha256": "a1a1cdfe485bf16360023bf54ded2f766e780a2a4103672350998a39283205b4",
         "positive": "The provider order follows declaration order for reordered names. The spread produces (13,17,true). Independently modifying each nested leaf makes equality false.",
         "negative": "Changing count to 18 produces the altered logical record but fails the original relation. Source guards reject missing, repeated, unknown and incompatible fields and private release.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -6299,7 +6301,7 @@
           "tests/ReadableRecordConstruction.lean": "de88516d9613020f132c852c37dc88baf148b9301ebd9709af3695e1451f9cb7",
           "tests/compact/PartiallyPositionalRecord.compact": "6b489763879eef29efab39b4f765b90564bd5b1b64a70a246e625293220079d6",
           "tests/compact/PartiallyPositionalRecordDuplicate.compact": "5097d1370e7646ff6ff507834927700259c8653f7ef95853030a536f42420b4b",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -6328,7 +6330,7 @@
         "subjectSha256": "63d768f6bcf9d8f3cf1a26d5774d461b4ff24fc8eba37b471f32e3081e769453",
         "positive": "Two UInt8 values sum to maximum 510 at return, argument and cell-write boundaries. Native execution checks the write and readback. Maxima 6 and 9 join at 9 with both selected results checked. A same-name implementation with update and extra satisfies the update interface. Compatible tuple and vector assignment preserves order.",
         "negative": "Maximum 509, a tighter join return, unequal arity, missing methods, incompatible signatures and different contract names fail. Inactive 7 or 10 fails its declared maximum of 6 or 9. A changed selected return fails the native relation.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -6356,7 +6358,7 @@
           "tests/compact/NonbinaryUintConditional.compact": "654f32a6e0ebae25210495ae6774de804a3c2e6cb52589ca166a879b104da3b1",
           "tests/compact/NonbinaryUintConditionalInvalid.compact": "da8e3c8ef74bc24162c0ba0bdeb15866c03914c11137357e7b5641b47dcf649a",
           "tests/contract-interface-width-evidence.json": "ae8041b1cb34a160b296ab3da53177ebe6c822bee44440ab40936df5e2acc51b",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -6387,7 +6389,7 @@
         "subjectSha256": "6cf55558a4ed479e3965de5f558fc1222ce27c78df56d3bd387be62866656d00",
         "positive": "The nested spread preserves item order. Unit retains its argument position, invokes the producer once, and uses no field. Only seed 17 and reply 22 occupy fields.",
         "negative": "A malformed Unit reply leaves the request pending. The previous tuple run rejects 256, a changed return and a modified commitment. Pattern arity rejects in the shared scope run.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -6417,7 +6419,7 @@
           "tests/compact/OrdinaryTupleInputs.compact": "0128fc46250cc763a4ff7ad419a465284474e276fea8ca9f1ed052c341c204c2",
           "tests/compact/OrdinaryTupleInputsInvalid.compact": "094b2fa06c867dbe71d7a3a20befa7c66fb92a4b275b73da625cd96bfb225174",
           "tests/ordinary-tuple-index-boundary-evidence.json": "f31563f50fdfc3db208773755a2a576d9e7d26f22d245d35745190461539f6f9",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -6447,7 +6449,7 @@
         "subjectSha256": "ca15f94d94864f0f0281c5fa7f0f5f4af23bcf5837f344bb1a5abe31ea5ee858",
         "positive": "Fresh examples/BoundedScalars.lean yields 510 for 255 + 255. Exact zero multiplication retains UIntRange<1> for zero and the 248-bit maximum.",
         "negative": "Expected 509 fails and a second positive write fails after the first. A nonzero private operand for the zero-only type and excessive factors fail.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -6473,7 +6475,7 @@
           "tests/compact/ZeroOnlyUintMultiplyInvalid.compact": "7cb8b4034b3a2ebd393208c399f3e677b4f8c78fdb5e8fafd00ac292c2ef276c",
           "tests/compact/zero-only-uint-multiply.mjs": "b7fc04e1b8071ce47987dfd9ff8bbdd8db5790a4c357eb2ea4457c8990356eda",
           "tests/zero-only-uint-multiply-evidence.json": "0d3ec3ae0f9c5844c075fadb7ed929441f3f5b4d8e0c2f6f96ed1bbb02450443",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -6502,7 +6504,7 @@
         "subjectSha256": "fc091e235dfa0991193b1bf903988824dc908db1e8c868c7f508e653e52270e5",
         "positive": "The terminal slice at [2,2) has type Vector<0,UInt8>. The vector [7,255] equals the widened tuple in both orders and differs from [7,256]. Conversion at calls and assignment preserves order. Physical vectors round-trip at 1025 and 4096 leaves.",
         "negative": "Unequal lengths, incompatible Boolean elements, alias erasure, missing items and out-of-bounds index 3 fail. Symbolic layout admits 16777216 elements and rejects 16777217. Materialization rejects 4097 leaves before expansion.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -6525,7 +6527,7 @@
           "tests/SequenceAssignment.lean": "1acd471b74e7a7f806d7b361dab5168b33389c14e8543f4201150a04203d47c3",
           "tests/VectorTupleEquality.lean": "245dbd5fb7e6767919e760e344646cf62a8dc868ba01c8df1f34a5c345f7f389",
           "tests/end-vector-slice-evidence.json": "fc1a0916ea5c1f8d12ab15d2ecd3fc473a0ff635e58e1932b0c1b53622578e19",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -6557,7 +6559,7 @@
         "subjectSha256": "6b80476c26af36c7527cff112305674a3a8051979baa31b72618e9607ac960e8",
         "positive": "The released guard selects Paused, ShieldedSpend, Unpaused or just Paused and Unpaused. The 32-byte nullifier is exact. The private-leaf circuit returns only three digests under assumeFreshOpening and no public input transcript.",
         "negative": "A bare hash, undisclosed event guard or payload, constant effect under private control, malformed opening, aliased opening, repeated opening, dependent payload and altered native event tape fail. A second output with no matching authorization fails.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -6578,7 +6580,7 @@
           "tests/component-disclosure-cli.sh": "cc2cc974c431d5245a5b894c3546e7ae50a6268ddeee7ddac441acb28b3011c1",
           "tests/disclosure-cli.sh": "c78d3796270a176eb4726dcfbb8293a6dea216a853f01c9775b5d14e314317fb",
           "tests/disclosure/authorized-event-guard.lean": "7879072fb9f827fe71b49c12e8b1cdd4e25d96b35a2493319ad6557edd384215",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -6611,7 +6613,7 @@
         "subjectSha256": "ac063bd072a2db2f50253c311c815d2d50c32344820381abc7d05d03ee2c3a2b",
         "positive": "No public caller inputs, nine private inputs and one output. Provider receives UInt8 9 then Bytes4 [11,22,33,44]. Reply [55,66,77,88] releases only 77. Separate constructor provider runs once when enabled and zero times otherwise. Constructor readback equals 77 or 0. Public and private tuple projections preserve leaf order.",
         "negative": "Implicit private release, three-byte retry, a substituted private byte 78 under the original binding and tuple index 2 fail. The exact pending request survives correction. A bad constructor reply or a late write failure returns no deployment or journal.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -6637,7 +6639,7 @@
           "tests/WitnessSource.lean": "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
           "tests/WitnessVisibility.lean": "35b37b2d74e977eec9eee00c8e12ba22fbf4e5f60741a903b7ef51b30651f89b",
           "tests/ordinary-tuple-index-boundary-evidence.json": "f31563f50fdfc3db208773755a2a576d9e7d26f22d245d35745190461539f6f9",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -6668,7 +6670,7 @@
         "subjectSha256": "1047e6a71253bfe901c8b5124d5c7472adbcdc48ecb4d73ecac8bc3d0fb8dae1",
         "positive": "The current host reads (2,true), stages (3,false), optionally supersedes with (7,true) and returns the latest record. Fresh advance artifacts match the retained 12-entry manifest and K12 parameters. Rebuilt tagged contract states at counts 1 and 2 are 1724 bytes and match the receipts at heights 55358 and 55361. Initial, amount-only and accepted synthetic private state digests match. The retained finality receipt records an idempotent compare-and-swap.",
         "negative": "Cancellation revokes staged state and retry reads the original seed. Stale final record, private transcript changes, mismatched descriptors, premature or conflicting commits and private buffer overflow reject. The retained cancellation digest equals initialized state.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -6691,7 +6693,7 @@
           "runtime/tests/private_record_stage_localnet.rs": "90e097c4db7f8cef9e34801d3a219c617a3bb34f767be51c2142363653ac1bc0",
           "runtime/tests/witness_control.rs": "a4c6158d67978f3aa2ecc9dfce71b0ffea4ab1517c01aaf346e5327536e3b041",
           "tests/PrivateStateMixed.lean": "f357930b9a2d7f08d4218c27bdc13d954a171bd15e4d198303fb26b12869849f",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -6720,7 +6722,7 @@
         "subjectSha256": "9fcaffb6fa4b3b111f3ca4dca2e28ff9651e82eff209daae484a86a564aefb84",
         "positive": "Five repeated callbacks bind separately to helper inputs 3,6,9,12,15. A record result binds inputs 7 and 8. Unit arguments preserve position, private byte requests retain parameter order and inactive initialization skips its provider. The 1025- and 1200-visit cases preserve callback order.",
         "negative": "Malformed, crossed, stale, reordered or failed provider responses reject. A corrected response progresses from the same pending request. Budget 1202 and a third call under budget 2 reject. Altering any checked scalar result or changing a record leaf or its encoding fails the freshly emitted relation.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -6753,7 +6755,7 @@
           "tests/ReadableUnitBindings.lean": "562d371c305bd7516e44e8ac2c65aa1677d558af74c3c4f7535e639eda2b6eb9",
           "tests/WitnessSource.lean": "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
           "tests/WitnessVisibility.lean": "35b37b2d74e977eec9eee00c8e12ba22fbf4e5f60741a903b7ef51b30651f89b",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -6910,7 +6912,7 @@
         "subjectSha256": "69ee8cc379473cf9f09baa714e1b99d01e110c501141c80b9dfb54f36a3d5f54",
         "positive": "The native constructor initializes owner 1, inserts key 513 with value 77 and initializes sibling 2. The two child sizes are 1 and 0. Reusing owner 1 for the sibling clears the child. Public named payload returns 17, true and 23. Guarded insert retains 0 or writes 19, preserves count 7. The byte pattern binds positions 0 and 2. Constructor-only helper returns marker 514 from seed 513 and stores entry 513. Imported and namespace-local module helpers initialize the same canonical sealed slot. The private callback runs once when enabled and zero times otherwise. Deployment reads 77 or 0. No CAS before acceptance. Accepted attempt checks journal and acknowledgment. Historical RecordConstructor.inspect at blocks 17 and 20 matched prediction with identical state digest. Both selected artifact hashes reproduced. The public opaque name retains embedded NUL and UTF-8 bytes, empty input remains empty.",
         "negative": "Rejected 31-byte owner, malformed value, missing parent, changed owner path, wrong aggregate identity, invalid and overflowing unused fields. Rejected duplicate constructors, non-Unit helper, wrong nominal witness signature, stale binding, duplicate witness name, stale response and unbound late write. No deployment or journal escaped a late failure. Rejected attempt discarded journal. Incorrect acknowledgment digest failed. Trailing NUL, unknown and missing argument, decimals 256 and forged sealed write rejected.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -6938,7 +6940,7 @@
           "tests/NestedMapConstructor.lean": "5b24343da24e57c8bf921c38a5e35cd71db7790eac2dee52e8f32508ace8bc9f",
           "tests/RecordConstructor.lean": "64c85006e4e7a26c3f0de858dfc0c4ad1c56ca6e56a87c5ac2e85695ccbeab73",
           "tests/modules/ConstructorHelper.lean": "4d7efc6f284d4b57e9a6938357b62d20f4de752dcaca66cc41516b82bd63fb4a",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -6968,7 +6970,7 @@
         "subjectSha256": "f8f7cb250884c550342ab8187badfdfcdda124e1896be25cbf962890bcdff491",
         "positive": "Checked both tree types at owner 7, bucket 1. SetupAndAppend moved both cursors to 1. Index 3 moved ordinary to 3 and historic to 4. Replacing at capacity kept both cursors, clear retained only the current historic root and reset returned root/cursor pairs to zero. All four neighboring trees at (7,2) and (8,1) were unchanged. Disabled unresolved Map and Set accesses preserved serialized state. The retained call at height 7 accepted predicted state 883ceb0d32726f2b11940698c61f1f6e1a5cf3d721b997f9f659934cdb44aab3. Current and rebuilt historical relations passed the same native checks.",
         "negative": "Lean rejects Kernel as a Map child, traversal past a Counter, incomplete Map read and private key use without disclosure. Native active missing owner or branch, missing-tree reset, position 4 and altered read transcript reject. Tampering with either collection size return fails circuit checking.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -6988,7 +6990,7 @@
           "tests/Issue69NestedCounter.lean": "2e59007d98b1a709fa02578d99e1feda923c61fa9c79bf5a7da2edd61359af3b",
           "tests/MapSetTransitions.lean": "4cec980901fca8311541ccd4583ceb3615a6d3f686d63e55759ab3543a34e7cd",
           "tests/NestedMerkle.lean": "fcefcf14020b6bd92a96b728632f6a736e4fd3a7c04bf0f16380c8e20e14e829",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -7019,7 +7021,7 @@
         "subjectSha256": "15b7584b168d3fa92dfe66b9dabaa80eaf99e9927acfc6f28ec2da4ad8160f44",
         "positive": "Public reads preserve zero Native, false Bool and empty opaque defaults. Constructor-only helper seeds marker 514. The deployed Bytes40 has bytes 1 through 35 then five zeros, marker 81985529216486895 and count 18446744073709551615. A neighboring write of 37 preserved every serialized byte. Fresh SHA-256 matched the deployed slot digest 381bfaa97dd0e3b73738dcc16e344e8d053bcbf10ee88d8ba4dde44eb82a6c8c. Retained heights 55627 and 55630 match source, selected Impact and circuit.",
         "negative": "Direct, indirect and statically false exported writes reject in Lean. Unreachable constructor setters do not prevent valid read-only exports. Duplicate initializer rejects. Native forged PushFields and Insert into sealed slot rejects at prepare. Reads and the permitted adjacent write preserve the original slot.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -7042,7 +7044,7 @@
           "tests/Initialization.lean": "630245a8a571bdc55d8d868eade169adfd0f604bf9dbc1850917d105a8c3a3fd",
           "tests/SealedNestedBytes40Cell.lean": "bf9841432f8d6a4d6ccec962521dba189b834c8b7cdeb46da8c50c66559b4f3d",
           "tests/modules/ConstructorHelper.lean": "4d7efc6f284d4b57e9a6938357b62d20f4de752dcaca66cc41516b82bd63fb4a",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -8904,7 +8906,7 @@
         "subjectSha256": "0ba56c463941e904b55fb474868e6b38f5679d1f6fb7dd001dac9567aa0217dd",
         "positive": "The same asset bytes select unshielded 17 or shielded 23 by namespace. Self, absent, contract and user results follow native context. Disabled reads return typed defaults and preserve state. User scope derives from checked owner inputs.",
         "negative": "Changed caller, output, wrong parent, expected balance and incorrect execution context reject.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
@@ -8931,7 +8933,7 @@
           "tests/NativeContractAddress.lean": "9a51e44907683b434e23c421cf39826f74152222b2c87c701c9ee9351fe31f7d",
           "tests/NativeKernelContext.lean": "eabb32af180fb5dcb4415233a9b0297e48452d73679c93812872bd27a14de13e",
           "tests/compact/kernel-context.mjs": "a8af521ff9fc78d11fba9c8a4c14bfc27dbf0ae0acd75d0b8243862e789a9189",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -9996,7 +9998,7 @@
         "subjectSha256": "133c50efc30acb681f311d81eea947e585684cde661fc0207933caf6235d9185",
         "positive": "Counts 5 and 6 match pinned persistentCommitResult. Fresh checks cover Field, UIntRange 7, empty, two-lane root vector, mixed tuple and curve cases. Only the persistent commitment changes with the 32-byte opening. The Bool scalar digest equals SHA-256 over its opening and one byte.",
         "negative": "A 31-byte opening fails. Count 7, a missing second vector lane and a substituted digest fail. Ordinary hashes retain disclosure obligations.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -10017,7 +10019,7 @@
           "tests/MixedFabCommitments.lean": "5043ddb12e4b91ba2346a09a30444fc67556654dd4281be8d1952bc90197a2ad",
           "tests/RootFabVectorHashCommit.lean": "c67ad0b3e05df25cdbe4550a77725fc122c69e9220a283da700ff955bad671a1",
           "tests/disclosure-cli.sh": "c78d3796270a176eb4726dcfbb8293a6dea216a853f01c9775b5d14e314317fb",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",
@@ -11990,7 +11992,7 @@
         "subjectSha256": "cd7c0df395fae7fa93e30c989c4e981f8581cd50560244c69bcb072e75b83c22",
         "positive": "Counts 5 and 6 match pinned transientCommitResult. Fresh checks cover Field, UIntRange 7, empty, two-lane root vector, mixed tuple and curve cases. The transient opening accepts p-1. Against zero, only the transient commitment changes for [0,65535], with all four outputs equal to the retained vectors.",
         "negative": "The modulus p fails canonical admission. Replacing the p-1 private witness with zero fails the existing relation. Count 7, a missing second vector lane and a substituted digest fail. Ordinary hashes retain disclosure obligations.",
-        "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+        "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
         "files": {
           "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
           "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
@@ -12012,7 +12014,7 @@
           "tests/RootFabVectorHashCommit.lean": "c67ad0b3e05df25cdbe4550a77725fc122c69e9220a283da700ff955bad671a1",
           "tests/disclosure-cli.sh": "c78d3796270a176eb4726dcfbb8293a6dea216a853f01c9775b5d14e314317fb",
           "tests/root-fab-vector-transient-commit-max-opening-receipt.json": "685b91aae8f7436fbbaa349fe4c2202e11d3f13e670da7806f1f4d81487bc859",
-          "docs/compatibility/native-language.json": "aac3f1eedcca96b7a94072723aa950a9076f6c06e765cab50dddb4cc5704c4a9"
+          "docs/compatibility/native-language.json": "9541630bc63a12db61f5d6197bd3ab75a544e6395dd3dcc6f98e61369d499be1"
         },
         "record": "docs/compatibility/native-language.json",
         "review": "Independent review matched the named checks and input identities to the frozen outcomes.",

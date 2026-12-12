@@ -1,5 +1,5 @@
 {
-  "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+  "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
   "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
   "sharedInputs": {
     "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
@@ -193,6 +193,10 @@
         "general_bytes_preserve_chunk_boundaries_types_and_committed_returns",
         "public_bytes_1025_1055_and_4096_preserve_limb_order_and_tail",
         "generic_fixed_bytes_execute_operations_and_reject_bad_bounds"
+      ],
+      "controls": [
+        "Run the native_bytes target with --ignored and only NOCTIUM_WIDE_PUBLIC_BYTES_ARTIFACTS set. Both cases must run. The zero-width case checks the two included artifact hashes against the retained receipt.",
+        "With NOCTIUM_ZERO_WIDTH_CONCAT_DIR set, require fresh plan, circuit and compact.json. A missing directory fails. Appending one newline to the circuit fails the digest check."
       ]
     },
     "C-LANG-CAST": {
