@@ -74,9 +74,13 @@ fn check_mutations(plan_json: &str, circuit_bytes: &[u8], inputs: Json, mutation
 
 #[test]
 fn official_call_checker_rejects_each_dishonest_scalar_witness() {
+    check_scalar(SCALAR_PLAN, SCALAR_CIRCUIT);
+}
+
+fn check_scalar(plan: &str, circuit: &[u8]) {
     check_mutations(
-        SCALAR_PLAN,
-        SCALAR_CIRCUIT,
+        plan,
+        circuit,
         json!({
             "expected":"14", "seed":"7", "$helper3":"1", "$helper6":"1",
             "$helper9":"14", "$helper12":"1", "$helper15":"14"
@@ -94,9 +98,13 @@ fn official_call_checker_rejects_each_dishonest_scalar_witness() {
 
 #[test]
 fn official_call_checker_rejects_dishonest_nominal_result_and_encodings() {
+    check_pair(PAIR_PLAN, PAIR_CIRCUIT);
+}
+
+fn check_pair(plan: &str, circuit: &[u8]) {
     check_mutations(
-        PAIR_PLAN,
-        PAIR_CIRCUIT,
+        plan,
+        circuit,
         json!({
             "expected":"14", "request.amount":"7", "request.okay":"1",
             "$helper7":"14", "$helper8":"1"
@@ -110,4 +118,50 @@ fn official_call_checker_rejects_dishonest_nominal_result_and_encodings() {
             ("request.okay", 2),
         ],
     );
+}
+
+#[cfg(feature = "zkir-321")]
+#[test]
+#[ignore = "requires freshly emitted WitnessSource ledger and witness artifacts"]
+fn emitted_callbacks_bind_the_checked_scalar_and_nominal_inputs() -> anyhow::Result<()> {
+    use std::{env, fs, path::PathBuf};
+
+    let root = PathBuf::from(env::var("NOCTIUM_AGGREGATE_ARGUMENT_ARTIFACTS")?);
+    for (name, expected, verify) in [
+        (
+            "ScalarWitness",
+            json!([
+                ["$helper3"],
+                ["$helper6"],
+                ["$helper9"],
+                ["$helper12"],
+                ["$helper15"]
+            ]),
+            check_scalar as fn(&str, &[u8]),
+        ),
+        ("PairWitness", json!([["$helper7", "$helper8"]]), check_pair),
+    ] {
+        let read =
+            |suffix: &str| fs::read(root.join(format!("TypedWitness.{name}.claim.{suffix}")));
+        let circuit = read("zkir")?;
+        let control: Json = serde_json::from_slice(&read("witness.control.json")?)?;
+        let binding: Json = serde_json::from_str(control["binding"].as_str().unwrap())?;
+        assert_eq!(
+            binding,
+            serde_json::from_slice::<Json>(&read("witness.json")?)?
+        );
+        assert_eq!(
+            binding["nativeRelation"],
+            serde_json::from_slice::<Json>(&circuit)?
+        );
+        let names: Vec<_> = binding["calls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|call| &call["inputs"])
+            .collect();
+        assert_eq!(json!(names), expected);
+        verify(std::str::from_utf8(&read("impact.json")?)?, &circuit);
+    }
+    Ok(())
 }
