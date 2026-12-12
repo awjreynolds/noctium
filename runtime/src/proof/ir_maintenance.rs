@@ -202,6 +202,9 @@ pub(crate) fn build_ir_update(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "zkir-321")]
+    mod sequence;
+
     use super::*;
     use crate::{client, funding, host};
     use ledger::{

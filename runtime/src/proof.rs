@@ -984,7 +984,7 @@ impl WitnessContractTarget {
         ))
     }
 
-    #[cfg(all(test, feature = "zkir-321", feature = "localnet"))]
+    #[cfg(all(test, feature = "zkir-321"))]
     pub(crate) fn prepare_unlocked_verifier_fixture_call(
         &self,
         current: &CurrentStateContext,
