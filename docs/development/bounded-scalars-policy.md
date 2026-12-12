@@ -149,3 +149,29 @@ matching model and proof pairs.
 
 The [state-guard replay](native-unsigned-scalars.md#repeated-call-state-guard)
 covers a valid sum rejected after a nonzero write.
+
+## Operation report
+
+Run from the repository root with the toolchains above. Each invocation
+requires a fresh directory. The report driver runs the same ledger emission,
+byte certificate and two Rust cases as the focused replay. It exports the
+source and operation models from the compiled modules, checks the reviewed
+pins and replays all four roles in fresh kernels. The artifact checker
+selects the entry from the manifest and verifies the exact plan, ZKIR and
+profile digests. The [negative controls](../../tests/test_bounded_scalars_report.py)
+challenge the observer, roles, manifest and native identity before publication.
+
+```sh
+for run in 1 2; do
+  python3 scripts/proofs/report-bounded-scalars.py \
+    --output-dir "build/experiments/bounded-report-$run" || exit 1
+done
+cmp build/experiments/bounded-report-{1,2}/report.json
+cmp build/experiments/bounded-report-{1,2}/report.md
+```
+
+The JSON and Markdown reports distinguish the successful local native checker
+from a native proof. The missing gates cover native proving, host integration,
+finalized ledger execution and whole-compiler verification. See [#101](https://github.com/awjreynolds/noctium/issues/101)
+for release qualification. A saved report records the run. Reproduce the
+checks from trusted source before relying on the result.
