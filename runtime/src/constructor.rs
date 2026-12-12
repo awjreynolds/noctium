@@ -318,7 +318,9 @@ fn cell_type(decl: &StateDecl) -> Result<&str> {
 }
 
 fn scalar_zero(ty: &str) -> Result<Json> {
-    Ok(match ScalarType::parse(ty)? {
+    let ty = ScalarType::parse(ty)?;
+    crate::validate_storage_scalar_type(&ty)?;
+    Ok(match ty {
         ScalarType::Native | ScalarType::UInt(_) => json!("0"),
         ScalarType::Bool => json!(false),
         ScalarType::Bytes32 => json!({"kind":"bytes", "values":vec![0u8;32]}),
@@ -1644,4 +1646,36 @@ pub(crate) fn check_sealed_state(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod bounded_byte_defaults {
+    use super::*;
+
+    #[test]
+    fn storage_width_precedes_default_and_inactive_read_materialization() {
+        for length in [1024, 1025, 16_777_216] {
+            let ty = format!("Bytes<{length}>");
+            for kind in [json!({"cell": ty}), json!({"tree": {"scalar": ty}})] {
+                let decl = StateDecl {
+                    name: "payload".into(),
+                    kind,
+                    sealed: false,
+                    cell_alignment: None,
+                };
+                let value = default_value(&decl);
+                if length == 1024 {
+                    assert_eq!(value.unwrap()["values"].as_array().unwrap().len(), length);
+                } else {
+                    assert_eq!(value.unwrap_err().to_string(), "ledger byte type exceeds the storage limit");
+                }
+            }
+            let inactive = crate::inactive_read_value(&ty);
+            if length == 1024 {
+                assert!(matches!(inactive, Ok(Value::Bytes(bytes)) if bytes.len() == length));
+            } else {
+                assert!(inactive.is_err_and(|error| error.to_string() == "ledger byte type exceeds the storage limit"));
+            }
+        }
+    }
 }

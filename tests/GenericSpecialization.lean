@@ -159,7 +159,7 @@ private def missingRangeNaturalProgram : GProgram := {
 #guard messageContains (specialize missingRangeNaturalProgram "entry")
   "runtime generic argument 'N'"
 
-private def excessiveRangeProgram : GProgram := {
+private def countedRangeProgram (count : Nat) : GProgram := {
   declarations := [{
     id := ⟨0, 0⟩
     name := "range"
@@ -167,10 +167,15 @@ private def excessiveRangeProgram : GProgram := {
     result := .unit
     body := [.forRange "index" (.literal 0) (.parameter "N") [], .return none]
   }]
-  exports := [genericExport "entry" ⟨0, 0⟩ [.natural (.literal 1025)]]
+  exports := [genericExport "entry" ⟨0, 0⟩ [.natural (.literal count)]]
 }
 
-#guard messageContains (specialize excessiveRangeProgram "entry") "finite range length"
+#guard match specialize (countedRangeProgram 1025) "entry" with
+  | .ok result => hasGenericRange result.program "entry" 0 1025 &&
+      (Helpers.compile result.program result.exportName).isOk
+  | .error _ => false
+#guard messageContains (specialize (countedRangeProgram 16_777_216) "entry") "expanded source nodes"
+#guard messageContains (specialize (countedRangeProgram 16_777_217) "entry") "finite range length"
 
 private def genericRangeIndexEscapeProgram : GProgram := {
   declarations := [{

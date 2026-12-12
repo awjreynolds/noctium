@@ -200,6 +200,7 @@ scoped syntax "public" ident ":" noctium_witness_input_type ("as" noctium_bind_p
 scoped syntax "private" ident ":" noctium_witness_input_type ("as" noctium_bind_pattern)? :
   noctium_witness_statement
 scoped syntax "let" ident (":" nltype)? ":=" nlexpr : noctium_witness_statement
+scoped syntax "let" ident ":" "Payload" ident ":=" nlexpr : noctium_witness_statement
 scoped syntax "let" "[" noctium_bind_pattern,* "]" ":=" nlexpr : noctium_witness_statement
 scoped syntax "let" "{" noctium_bind_field,* "}" ":=" nlexpr : noctium_witness_statement
 scoped syntax "read" "private" ident "as" ident : noctium_witness_statement
@@ -253,6 +254,10 @@ private def loweredNominalUIntFields (value : Lowered) : List (List String × No
   match value.type, value.nominalUInt with
   | .scalar (.uint _), some nominalUInt => [([], nominalUInt)]
   | _, _ => value.nominalUIntFields
+
+private def indexedNominalUIntFields (fields : List Lowered) :=
+  fields.zipIdx.flatMap fun (field, index) =>
+    prefixNominalUIntFields (toString index) (loweredNominalUIntFields field)
 
 private def selectNominalUIntFields (fields : List (List String × NominalUIntType))
     (segment : String) (child : ResultType) :
@@ -1322,32 +1327,12 @@ private partial def inlineAssertions (stx : TSyntax `nlexpr) : List String :=
 
 private def commonType := sourceScalarJoin "readable witness expression type mismatch"
 
-/-- Compact equality and conditionals compare entire arms in one direction.
-Fixed vectors act as tuples, and UInt is unrelated to Field. Keep this local
-to the source language so eager selection and IR subtyping stay unchanged. -/
-private partial def conditionalAggregateSubtype :
-    Types.CompositeType → Types.CompositeType → _root_.Bool
-  | .tuple source, .tuple target =>
-    source.length == target.length &&
-      (source.zip target).all fun (source, target) =>
-        conditionalAggregateSubtype source target
-  | .vector sourceLength source, .vector targetLength target =>
-    sourceLength == targetLength && conditionalAggregateSubtype source target
-  | .vector length element, .tuple items =>
-    length == items.length && length ≤ Types.defaultLimits.maxVectorLength &&
-      items.all (conditionalAggregateSubtype element)
-  | .tuple items, .vector length element =>
-    length == items.length && length ≤ Types.defaultLimits.maxVectorLength &&
-      items.all (fun item => conditionalAggregateSubtype item element)
-  | .scalar (.uint _), .scalar .native => _root_.Bool.false
-  | source, target => source.isSubtype target
-
 private def conditionalCommonType (left right : ResultType) : Option (ResultType × _root_.Bool) := do
   match left, right with
   | .composite source, .composite target =>
     let common ←
-      if conditionalAggregateSubtype source target then some target
-      else if conditionalAggregateSubtype target source then some source
+      if Helpers.sequenceSubtype source target then some target
+      else if Helpers.sequenceSubtype target source then some source
       else none
     -- Only mixed tuple/vector layouts need rebuilding before lowering.
     pure (.composite common, (source.leastUpperBound? target).isNone)
@@ -1474,6 +1459,11 @@ private def checkedPayloadLayout (site : Syntax) (payload : Types.CompositeType)
   | .ok compiled => pure compiled
   | .error diagnostic => throwErrorAt site diagnostic.message
 
+-- Payload parameters have structural codecs with no nominal UInt leaf labels.
+private def checkPayloadArgument (site : Syntax) (value : Lowered) : ExprM Unit := do
+  unless value.nominalUIntFields.isEmpty do
+    throwErrorAt site "Payload arguments cannot erase nominal UInt fields"
+
 private def coerceAggregateReference (site : Syntax) (reference : Helpers.Term)
     (source target : Types.CompositeType) : ExprM Helpers.Term := do
   if source == target then return reference
@@ -1488,29 +1478,46 @@ private def coerceAggregateReference (site : Syntax) (reference : Helpers.Term)
   let targetTypes := Helpers.sourceLeafTypes targetLayout.checked.value
   unless sourceLeaves.length == sourceTypes.length &&
       sourceLeaves.length == targetTypes.length do
-    throwErrorAt site "conditional sequence conversion leaf count mismatch"
+    throwErrorAt site "sequence conversion leaf count mismatch"
   let leaves ← ((sourceLeaves.zip sourceTypes).zip targetTypes).mapM
       fun ((term, sourceTy), targetTy) => do
     if sourceTy == targetTy then pure term
     else
       let some joined := Types.scalarLeastUpperBound? sourceTy targetTy
-        | throwErrorAt site "conditional sequence elements have incompatible types"
+        | throwErrorAt site "sequence elements have incompatible types"
       unless joined == targetTy do
-        throwErrorAt site "conditional sequence conversion would narrow an element"
+        throwErrorAt site "sequence conversion would narrow an element"
       pure (.cast targetTy term)
   pure (.composite target leaves)
 
-private def coerceConditionalAggregate (callPrefix : String) (env : SurfaceEnv)
+-- Convert only references after staging all arguments in source order. Staging
+-- one argument in isolation would move its effects ahead of earlier siblings.
+private def lowerCallArguments (site : Syntax) (callPrefix : String) (env : SurfaceEnv)
+    (values : List Lowered) (targets : List ResultType) (allowDirect : _root_.Bool := _root_.Bool.false) :
+    ExprM (List Statement × List Helpers.Term × List (String × ResultType)) := do
+  for value in values do
+    if let .composite _ := value.type then checkPayloadArgument site value
+  if allowDirect && (values.zip targets).all (fun (value, target) =>
+      value.before.isEmpty && value.type == target) then
+    return ([], values.map (·.term), [])
+  let span ← liftM (spanValue site)
+  let (before, references, staged) ← stageIterationValues callPrefix env span values
+  let arguments ← ((values.zip references).zip targets).mapM fun ((value, reference), target) => do
+    match value.type, target with
+    | .composite source, .composite target => coerceAggregateReference site reference source target
+    | _, _ => pure reference
+  pure (before, arguments, staged)
+
+private def coerceAggregate (callPrefix : String) (env : SurfaceEnv)
     (site : Syntax) (value : Lowered) (target : Types.CompositeType) : ExprM Lowered := do
   let .composite source := value.type
-    | throwErrorAt site "conditional sequence conversion requires an aggregate"
+    | throwErrorAt site "sequence conversion requires an aggregate"
   if source == target then return value
   let span ← liftM (spanValue site)
-  -- A call or other effect in an arm must run once, even when its aggregate
-  -- needs several projections to build the canonical tuple.
+  -- Stage an effectful source once before projecting its elements.
   let (before, references, _) ← stageIterationValues callPrefix env span [value]
   let [reference] := references
-    | throwErrorAt site "conditional aggregate staging failed"
+    | throwErrorAt site "aggregate staging failed"
   let term ← coerceAggregateReference site reference source target
   let result := mergeLowered (.composite target) term [value]
   pure {result with before, nominalUIntFields := value.nominalUIntFields}
@@ -1553,7 +1560,10 @@ private def zeroScalarTerm (site : Syntax) (type : Ty) : ExprM Helpers.Term := d
   match type with
   | .native | .bool | .uint _ => zeroSourceLeaf site type
   | .bytes 32 => pure (.bytes32Literal (List.replicate 32 0))
-  | .bytes length => pure (.bytes (.bytesLiteral length (List.replicate length 0)) [])
+  | .bytes length => do
+    if length > maxByteLiteralLength then
+      throwErrorAt site "byte default exceeds the materialization budget"
+    pure (.bytes (.bytesLiteral length (List.replicate length 0)) [])
   | .opaqueBytes => pure .opaqueBytesEmpty
   | .opaqueString => pure .opaqueStringEmpty
   | .jubjubScalar => pure (.curve .scalarFromNative [.native 0])
@@ -1742,6 +1752,8 @@ private def sequenceItems (site : Syntax) (type : ResultType) (source : Helpers.
     let stop := stop?.getD length
     unless start ≤ stop && stop ≤ length do
       throwErrorAt site "slice requires start ≤ stop ≤ sequence length"
+    if stop - start > Types.defaultLimits.maxExpandedNodes then
+      throwErrorAt site "sequence projection exceeds the materialization budget"
     pure (stop - start)
   match type with
   | .unit => do
@@ -2153,7 +2165,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       for ((spread, source, value), reference) in arguments.zip references do
         let segments ← byteSegments source spread {value with term := reference}
         length := length + (segments.map Prod.fst).sum
-        if length > Types.defaultLimits.maxVectorLength then
+        if length > maxByteSequenceOperationLength then
           throwErrorAt source "packBytes exceeds the fixed byte-string length limit"
         parts := segments :: parts
       let (_, term) := joinByteSegments parts.reverse.flatten
@@ -2176,8 +2188,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
         if stx.raw.getKind == ``readableVector then vectorPayload stx none layouts
         else pure (.tuple layouts)
     let term ← checkedSequenceTerm stx payload fields
-    let nominalUIntFields := fields.zipIdx.flatMap fun (field, index) =>
-      prefixNominalUIntFields (toString index) (loweredNominalUIntFields field)
+    let nominalUIntFields := indexedNominalUIntFields fields
     pure {mergeLowered (.composite payload) term values with before, nominalUIntFields}
   | `(nlexpr| uint($n:num)) => do
     match ScalarPolicy.validate (.uint n.getNat) with
@@ -2623,6 +2634,8 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       throwErrorAt stx "conditional branches require the same nominal Field type"
     unless yesValue.nominalUInt == noValue.nominalUInt do
       throwErrorAt stx "conditional branches require the same nominal UInt type"
+    unless yesValue.nominalUIntFields == noValue.nominalUIntFields do
+      throwErrorAt stx "conditional branches require the same nominal UInt fields"
     match yesValue.type, noValue.type with
     | .scalar .native, .scalar (.uint _)
     | .scalar (.uint _), .scalar .native =>
@@ -2635,8 +2648,8 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     let (yesValue, noValue) ← if rebuildSequences then do
       let .composite target := type
         | throwErrorAt stx "conditional sequence join requires an aggregate result"
-      let yesValue ← coerceConditionalAggregate callPrefix env stx yesValue target
-      let noValue ← coerceConditionalAggregate callPrefix env stx noValue target
+      let yesValue ← coerceAggregate callPrefix env stx yesValue target
+      let noValue ← coerceAggregate callPrefix env stx noValue target
       pure (yesValue, noValue)
     else pure (yesValue, noValue)
     let yesTerm ← lowerConditionalArm yes programName env yesValue
@@ -2720,6 +2733,8 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     let bytes := literal.getString.toUTF8.data.toList.map UInt8.toNat
     if bytes.length > length then
       throwErrorAt stx s!"byte string literal exceeds its declared length {length}"
+    if length > maxByteLiteralLength then
+      throwErrorAt stx "byte literal exceeds the materialization budget"
     let values := bytes ++ List.replicate (length - bytes.length) 0
     let operation := Noctium.Helpers.BytesOp.bytesLiteral length values
     match operation.signature 0 with
@@ -2862,7 +2877,8 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       | .composite (.vector _ element) => Types.CompositeType.vector length element
       | _ => .tuple (fields.map Lowered.layoutType)
     let term ← checkedSequenceTerm stx payload fields
-    pure {value with type := .composite payload, term, before}
+    pure {value with
+      type := .composite payload, term, before, nominalUIntFields := indexedNominalUIntFields fields}
   | `(nlexpr| concatBytes($left, $right)) => do
     let left ← lowerExpr programName callPrefix env left
     let right ← lowerExpr programName callPrefix env right
@@ -3043,8 +3059,8 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     lowerCurve programName callPrefix env stx .fromCoordinates [x, y]
   | `(nlexpr| hashToCurve([$values,*])) => do
     let arguments := values.getElems.toList
-    if arguments.length > Types.defaultLimits.maxVectorLength then
-      throwErrorAt stx s!"hashToCurve input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+    if arguments.length > Types.maxCryptoOperands then
+      throwErrorAt stx s!"hashToCurve input count exceeds the maximum of {Types.maxCryptoOperands}"
     lowerCurve programName callPrefix env stx (.hashToCurve arguments.length) arguments
   | `(nlexpr| foreignNeg($value)) => lowerForeignUnary programName callPrefix env stx "neg" value
   | `(nlexpr| foreignInv($value)) => lowerForeignUnary programName callPrefix env stx "inv" value
@@ -3121,13 +3137,14 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
   | `(nlexpr| invoke($function:ident, [$args:nlexpr,*])) => do
     let values ← args.getElems.toList.mapM (lowerExpr programName callPrefix env)
     let span ← liftM (spanValue stx)
-    let (before, arguments, staged) ← stageIterationValues callPrefix env span values
     let program ← iterationProgram stx programName (values.flatMap (·.signatures))
-    let helperEnv := iterationEnvironment env staged (← get).iterationParameters
-    let signature ← match Helpers.resolveWithLimits {} program 0 function.getId.toString
-        (values.map (·.type)) span with
+    let signature ← match Helpers.resolveWithPartialTypes {} program 0 function.getId.toString
+        (values.map fun value => some value.type) span (convertSequences := _root_.Bool.true) with
       | .ok signature => pure signature
       | .error diagnostic => throwErrorAt function diagnostic.message
+    let (before, arguments, staged) ← lowerCallArguments stx callPrefix env values
+      (signature.parameters.map signature.parameterType)
+    let helperEnv := iterationEnvironment env staged (← get).iterationParameters
     let term := Helpers.Term.call signature.name arguments
     let type ← match Helpers.inferWithLimits {} program 0 helperEnv span term with
       | .ok value => pure value.ty
@@ -3169,7 +3186,9 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
         | .composite parameterType => do
           let value ← lowerExpr programName callPrefix env argument
             (some (.composite parameterType))
-          unless value.type == .composite parameterType do
+          let .composite source := value.type
+            | throwErrorAt argument "witness callback aggregate argument must use the declared Payload codec"
+          unless Helpers.sequenceSubtype source parameterType do
             throwErrorAt argument "witness callback aggregate argument must use the declared Payload codec"
           pure value
         | .unit => do
@@ -3178,17 +3197,20 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
             throwErrorAt argument "witness callback argument type mismatch"
           pure value
       loweredArgs := loweredArgs ++ [value]
+    let (before, arguments, _) ← lowerCallArguments stx callPrefix env loweredArgs
+      (signature.parameters.map (·.type)) (allowDirect := _root_.Bool.true)
     let callNo ← get
     modify fun state => {state with nextCall := state.nextCall + 1}
     let site := s!"{programName}.call.{callPrefix}.{callNo.nextCall}"
     validIdentity stx site
-    let term := .witnessCall site signatureName (loweredArgs.map (·.term))
+    let term := .witnessCall site signatureName arguments
     let result := signature.result
     let resultNominal ← match signature.resultNominal with
       | none => pure none
       | some name => some <$> nominalUIntByName name
     pure
       { mergeLowered result term loweredArgs with
+        before,
         nominalUInt := resultNominal,
         nominalField := signature.resultNominalField,
         signatures := uniqueWitnesses (signature :: loweredArgs.flatMap (·.signatures)),
@@ -3215,8 +3237,8 @@ where
   lowerCurve (programName callPrefix : String) (env : SurfaceEnv) (stx : Syntax)
       (operation : Noctium.Helpers.CurveOp) (arguments : List (TSyntax `nlexpr)) : ExprM Lowered := do
     if let .hashToCurve arity := operation then
-      if arity > Types.defaultLimits.maxVectorLength then
-        throwErrorAt stx s!"hashToCurve input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+      if arity > Types.maxCryptoOperands then
+        throwErrorAt stx s!"hashToCurve input count exceeds the maximum of {Types.maxCryptoOperands}"
       unless arity == arguments.length do
         throwErrorAt stx "hashToCurve argument count mismatch"
     let (expected, result) := operation.signature
@@ -3943,7 +3965,12 @@ private def ReadableBody.lower (body : ReadableBody) (programName path : String)
     | some type =>
       match ← lowerExpectedIterationRef body.env type source with
       | some value => pure value
-      | none => lowerExpr programName ("s" ++ path) body.env source (some type)
+      | none => do
+        let lowered ← lowerExpr programName ("s" ++ path) body.env source (some type)
+        if let (.composite actual, .composite target) := (lowered.type, type) then
+          if Helpers.sequenceSubtype actual target then
+            return ← coerceAggregate ("s" ++ path) body.env source lowered target
+        pure lowered
     | none => lowerExpr programName ("s" ++ path) body.env source (allowShapeOnly := allowShapeOnly)
   let (value, state) ← action.run
     {exprState with
@@ -3993,7 +4020,9 @@ private def checkPrivateFieldCodec (fieldPath : TSyntax `ident) (field : Private
     unless codecTerms.any (·.raw.getId == codec) do
       throwErrorAt fieldPath s!"add codec '{privateToUserName codec}' to the circuit's using clause"
 
-private abbrev PatternBinding := TSyntax `ident × ResultType × (Helpers.Term → Helpers.Term)
+private abbrev PatternNominals := Option NominalUIntType × List (List String × NominalUIntType)
+private abbrev PatternBinding :=
+  TSyntax `ident × ResultType × (Helpers.Term → Helpers.Term) × PatternNominals
 
 private structure ScopedPatternBinding where
   id : TSyntax `ident
@@ -4014,11 +4043,17 @@ private def bindReadableName (body : ReadableBody) (id : TSyntax `ident) :
 
 private partial def patternBindings (composites : Types.CompositeEnv)
     (pattern : TSyntax `noctium_bind_pattern) (type : ResultType)
-    (select : Helpers.Term → Helpers.Term) : CommandElabM (List PatternBinding) := do
+    (select : Helpers.Term → Helpers.Term) (nominals : PatternNominals := (none, [])) :
+    CommandElabM (List PatternBinding) := do
   match pattern with
-  | `(noctium_bind_pattern| $id:ident) => pure [(id, type, select)]
+  | `(noctium_bind_pattern| $id:ident) => pure [(id, type, select, nominals)]
   | `(noctium_bind_pattern| _) => pure []
   | `(noctium_bind_pattern| [$items,*]) => do
+    match type with
+    | .composite (.vector length _) | .composite (.bytes length) | .scalar (.bytes length) =>
+      unless length == items.getElems.size do
+        throwErrorAt pattern s!"positional pattern requires {length} positions"
+    | _ => pure ()
     let (types, project) : List Types.CompositeType × (Nat → Helpers.Term → Helpers.Term) ←
       match type with
       | .unit => pure ([], fun _ value => value)
@@ -4033,7 +4068,9 @@ private partial def patternBindings (composites : Types.CompositeEnv)
     unless items.getElems.size == types.length do
       throwErrorAt pattern s!"positional pattern requires {types.length} positions"
     (items.getElems.toList.zip types).zipIdx.flatMapM fun ((item, child), index) =>
-      patternBindings composites item (Helpers.resultTypeOfComposite child) (project index ∘ select)
+      let childType := Helpers.resultTypeOfComposite child
+      patternBindings composites item childType (project index ∘ select)
+        (selectNominalUIntFields nominals.2 (toString index) childType)
   | `(noctium_bind_pattern| {$fields,*}) => do
     let .composite (.structure id) := type | throwErrorAt pattern "record pattern requires a nominal record value"
     let mut seen : List String := []
@@ -4049,9 +4086,10 @@ private partial def patternBindings (composites : Types.CompositeEnv)
         | .ok child => pure (Helpers.resultTypeOfComposite child)
         | .error diagnostic => throwErrorAt name diagnostic.message
       let projectChild := fun value => Helpers.Term.project (select value) projection
+      let childNominals := selectNominalUIntFields nominals.2 key child
       let selected ← match nested with
-        | none => pure [(name, child, projectChild)]
-        | some binding => patternBindings composites binding child projectChild
+        | none => pure [(name, child, projectChild, childNominals)]
+        | some binding => patternBindings composites binding child projectChild childNominals
       seen := seen ++ [key]
       bindings := bindings ++ selected
     pure bindings
@@ -4061,10 +4099,10 @@ private def scopePatternBindings (initial : ReadableBody) (bindings : List Patte
     CommandElabM (ReadableBody × List ScopedPatternBinding) := do
   let mut body := initial
   let mut scopedBindings := []
-  for (id, type, project) in bindings do
+  for (id, type, project, nominalUInt, fields) in bindings do
     let (updated, internalName) ← bindReadableName body id
     body := {updated with env :=
-      (id.getId.toString, type, .ref internalName, (none, none), []) :: updated.env}
+      (id.getId.toString, type, .ref internalName, (nominalUInt, none), fields) :: updated.env}
     scopedBindings := scopedBindings ++ [{id, internalName, type, project}]
   pure (body, scopedBindings)
 
@@ -4079,6 +4117,7 @@ private def lowerReadablePattern (programName path : String) (exprState : Author
     (source : TSyntax `nlexpr) : CommandElabM ReadableBody := do
   let (value, body) ← body.lower programName path exprState source
   let bindings ← patternBindings body.composites pattern value.type id
+    (value.nominalUInt, value.nominalUIntFields)
   let (body, bindings) ← scopePatternBindings body bindings
   let span ← spanValue statement
   let ((before, terms, _), state) ← (stageIterationValues ("s" ++ path) body.env span [value]).run
@@ -4149,6 +4188,17 @@ private partial def lowerReadableStatement (programName path : String)
     let .unit := value.type | throwErrorAt statement "standalone witness statements must call a Unit witness"
     let body := body.observe value args.getElems.toList (typedReplies := _root_.Bool.false)
     pure {body with statements := body.statements ++ value.before ++ [.evaluate value.term]}
+  | `(noctium_witness_statement| let $id:ident : Payload $codecName:ident := $source:nlexpr) => do
+    let (codec, _) ← (selectedCodec codecName).run' exprState
+    let (body, internalName) ← bindReadableName body id
+    let target := ResultType.composite codec.payload
+    let (value, body) ← body.lower programName path exprState source (some target)
+    unless value.type == target do
+      throwErrorAt source "assignment requires a compatible Payload type"
+    let body := body.observe value [source]
+    pure {body with
+      env := (id.getId.toString, target, .ref internalName, (none, none), value.nominalUIntFields) :: body.env
+      statements := body.statements ++ value.before ++ [.bind internalName target (.at (← spanValue statement) value.term)]}
   | `(noctium_witness_statement| let $id:ident $[: $type:nltype]? := $source:nlexpr) => do
     let valueName := id.getId.toString
     let (body, internalName) ← bindReadableName body id
@@ -4584,6 +4634,11 @@ private partial def lowerReadableStatement (programName path : String)
       body := body ++ item.value.before ++ [.return (some (.at item.span item.value.term))]
     | _ =>
       outputType := .composite compositeType
+      let outputEnv := {sourceBody.composites with
+        structures := compositeEnv.structures ++ sourceBody.composites.structures}
+      match Types.checkedExpansion Types.defaultLimits outputEnv compositeType declarationSpan with
+      | .error diagnostic => throwErrorAt stx diagnostic.message
+      | .ok _ => pure ()
       let mut outputReferences := []
       for item in authoredOutputs do
         let bindingName := s!"__noctium_output_{item.ordinal}_{item.name}"

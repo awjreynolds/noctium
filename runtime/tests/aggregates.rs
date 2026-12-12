@@ -524,3 +524,27 @@ fn c_abi_has_owned_copy_free_null_and_stale_token_behavior() {
         }
     }
 }
+
+#[test]
+fn vectors_materialize_through_the_physical_leaf_budget() {
+    for length in [1025usize, 4096, 4097, 16_777_216, 16_777_217] {
+        let checked = Schema::from_json(&schema(
+            json!({"kind":"vector","length":length,"element":boolean()}),
+            &format!("NoctiumCompositeTypeV1;v{length};sBNoctiumCompositeLayoutV1;0;0;"),
+            (length, length + 1, 2),
+        ));
+        if length > noctium_runtime::aggregates::MAX_LEAVES {
+            assert!(checked.is_err());
+            continue;
+        }
+        let checked = checked.unwrap();
+        let mut value = json!({"kind":"vector","items":(0..length)
+            .map(|index| json!({"kind":"bool","value":index % 3 == 0}))
+            .collect::<Vec<_>>()});
+        let wire = checked.encode_json_value(&serde_json::to_vec(&value).unwrap()).unwrap();
+        let decoded = checked.decode_wire(&wire).unwrap();
+        assert_eq!(serde_json::from_slice::<Json>(&decoded).unwrap(), value);
+        value["items"].as_array_mut().unwrap().pop();
+        assert!(checked.encode_json_value(&serde_json::to_vec(&value).unwrap()).is_err());
+    }
+}

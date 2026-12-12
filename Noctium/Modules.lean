@@ -1539,7 +1539,7 @@ private def lowerRecordInput (span : SourceSpan) (environment : Types.CompositeE
     (type : Types.CompositeType) (fields : List (String × Ty))
     (stateKind name : String) (disclosed : Bool) :
     Except Diagnostic (List LedgerFieldExpr × StateInputCheck) := do
-  let checked ← (Types.checkedLayout Types.defaultLimits environment type span).mapError
+  let checked ← (Types.checkedExpansion Types.defaultLimits environment type span).mapError
     fun diagnostic => {span, message := diagnostic.message}
   let .structure _ members := checked.value
     | fail span s!"module record {stateKind} input requires a named structure"
@@ -1583,7 +1583,7 @@ private def resolveModuleMapKey (span : SourceSpan) (keyType : Ty) (key : Module
     | .bytes length => do
       let environment : Types.CompositeEnv := {}
       let type : Types.CompositeType := .bytes length
-      let checked ← (Types.checkedLayout Types.defaultLimits environment type span).mapError
+      let checked ← (Types.checkedExpansion Types.defaultLimits environment type span).mapError
         fun diagnostic => {span, message := diagnostic.message}
       let leafNames := Helpers.sourceLeafPaths checked.value name
       let octets : List (Expr .native) := leafNames.map Expr.ref

@@ -91,7 +91,7 @@ private def unavailableHashToCurveContext : EvalContext := {
   | .error "target lacks qualified Jubjub support" => _root_.Bool.true
   | _ => _root_.Bool.false
 #guard match (Expr.hashToCurve
-    (List.replicate (Types.defaultLimits.maxVectorLength + 1) (.native 0))).validate
+    (List.replicate (Types.maxCryptoOperands + 1) (.native 0))).validate
     Capabilities.source [] with
   | .error _ => _root_.Bool.true
   | .ok _ => _root_.Bool.false
@@ -140,8 +140,8 @@ private def hashToCurveProducerFact (names : List String)
 #guard !(hashToCurveProducerState ["%point"] [.jubjubPoint] |>.isOk)
 #guard !(hashToCurveProducerState ["%left"] [.native] [("extra", toJson Bool.true)] |>.isOk)
 #guard !(hashToCurveProducerState
-  ((List.range (Types.defaultLimits.maxVectorLength + 1)).map fun index => s!"%field{index}")
-  (List.replicate (Types.defaultLimits.maxVectorLength + 1) .native) |>.isOk)
+  ((List.range (Types.maxCryptoOperands + 1)).map fun index => s!"%field{index}")
+  (List.replicate (Types.maxCryptoOperands + 1) .native) |>.isOk)
 #guard match hashToCurveProducerFact ["%left", "%right"] [.native, .native] with
   | some fact => fact.valueType == .jubjubPoint && fact.term == hashToCurveTerm [
       .input "%left", .input "%right"]
