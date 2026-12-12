@@ -331,23 +331,43 @@ fn general_bytes_preserve_chunk_boundaries_types_and_committed_returns() {
 }
 
 #[test]
-#[ignore = "requires fresh NativeZeroWidthConcat artifacts and compact.json in NOCTIUM_ZERO_WIDTH_CONCAT_DIR"]
+#[ignore = "replay the pinned pair or use fresh NOCTIUM_ZERO_WIDTH_CONCAT_DIR artifacts"]
 fn zero_width_concat_matches_compact_and_binds_nonempty_return() -> anyhow::Result<()> {
-    let directory = std::path::PathBuf::from(std::env::var("NOCTIUM_ZERO_WIDTH_CONCAT_DIR")?);
-    let oracle: Json = serde_json::from_slice(&std::fs::read(directory.join("compact.json"))?)?;
-    assert!(oracle["compiler"].as_str().unwrap().starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
-    assert_eq!(oracle["resultTypes"], json!([3, 3, 0]));
-    assert_eq!(oracle["accepted"], json!([[0, 128, 255], [0, 128, 255], []]));
-    assert_eq!(oracle["nonemptyBytes0Rejected"], true);
+    let receipt: Json = serde_json::from_str(include_str!(
+        "../../tests/native-bytes-concat-evidence.json"
+    ))?;
+    let expected = &receipt["compact"];
+    assert_eq!(expected["resultTypes"], json!(["Bytes<3>", "Bytes<3>", "Bytes<0>"]));
+    assert_eq!(expected["accepted"], json!([[0, 128, 255], [0, 128, 255], []]));
+    assert_eq!(expected["nonemptyBytes0Rejected"], true);
 
     let stem = "NativeZeroWidthConcat.concatenate";
-    let plan: Plan = serde_json::from_slice(&std::fs::read(
-        directory.join(format!("{stem}.impact.json")),
-    )?)?;
-    let relation = IrSource::load(
-        std::fs::File::open(directory.join(format!("{stem}.zkir")))?,
-    )?;
+    let (impact, zkir) = if let Some(path) = std::env::var_os("NOCTIUM_ZERO_WIDTH_CONCAT_DIR") {
+        let directory = std::path::PathBuf::from(path);
+        let oracle: Json = serde_json::from_slice(&std::fs::read(directory.join("compact.json"))?)?;
+        assert_eq!(oracle["compiler"], receipt["toolchain"]["compactCompiler"]);
+        assert_eq!(oracle["runtime"], receipt["toolchain"]["compactRuntime"]);
+        assert_eq!(oracle["resultTypes"], json!([3, 3, 0]));
+        assert_eq!(oracle["accepted"], expected["accepted"]);
+        assert_eq!(oracle["nonemptyBytes0Rejected"], expected["nonemptyBytes0Rejected"]);
+        (
+            std::fs::read(directory.join(format!("{stem}.impact.json")))?,
+            std::fs::read(directory.join(format!("{stem}.zkir")))?,
+        )
+    } else {
+        (
+            include_bytes!("fixtures/native-bytes/321/NativeZeroWidthConcat.concatenate.impact.json").to_vec(),
+            include_bytes!("fixtures/native-bytes/321/NativeZeroWidthConcat.concatenate.zkir").to_vec(),
+        )
+    };
+    for (suffix, bytes) in [("impact.json", &impact), ("zkir", &zkir)] {
+        assert_eq!(
+            noctium_runtime::artifacts::digest(bytes),
+            receipt["noctium"]["selectedArtifactSha256"][format!("{stem}.{suffix}")]
+        );
+    }
+    let plan: Plan = serde_json::from_slice(&impact)?;
+    let relation = IrSource::load(zkir.as_slice())?;
     assert_eq!(plan.circuit.inputs.len(), 2);
     assert_eq!(plan.circuit.inputs[0].name, "empty0");
     assert_eq!(plan.circuit.inputs[0].ty, "Bytes<0>");
