@@ -597,6 +597,29 @@ private def freshNames (used : List String) (stems : List String) : List String 
     reserved := reserved ++ [name]
   return names
 
+/-- Iteration infers a common element type before resolving the callback.
+Stage a checked aggregate coercion when a projected tuple item would otherwise
+require an implicit UInt-to-Native conversion at the ordinary call boundary.
+The wrapper has already evaluated each sequence exactly once. -/
+private def stageSequenceJoins (used : List String)
+    (sequences : List (String × SequenceDescriptor)) :
+    List Statement × List (String × SequenceDescriptor) := Id.run do
+  let mut reserved := used
+  let mut bindings := []
+  let mut inputs := []
+  for (name, descriptor) in sequences do
+    if let (.composite (.tuple items), some (.composite element)) :=
+        (descriptor.sourceType, descriptor.elementType) then
+      if items.any (fun item => !sequenceSubtype item element) then
+        let joined := freshText reserved (name ++ "_joined")
+        let type := ResultType.composite (.tuple (List.replicate items.length element))
+        bindings := Statement.bind joined type (.ref name) :: bindings
+        inputs := (joined, descriptor) :: inputs
+        reserved := joined :: reserved
+        continue
+    inputs := (name, descriptor) :: inputs
+  return (bindings.reverse, inputs.reverse)
+
 private def makeWrapper (limits : Limits) (program : Program) (scope : Nat)
     (span : SourceSpan) (used : List String) (parameters : List (String × ResultType))
     (result : ResultType) (body : List Statement) : Except Diagnostic (Program × String) := do
@@ -680,9 +703,11 @@ def mapWithLimits (limits : Limits) (program : Program) (scope : Nat)
   let wrapperParameters := (sequenceNames.zip typedSequences).map fun (name, typed) =>
     (name, typed.sourceType)
   let wrapperParameters := wrapperParameters ++ compiled.captures
+  let (joins, inputs) := stageSequenceJoins (reserved ++ resultNames)
+    (sequenceNames.zip typedSequences)
   let operationCalls ← (List.range length).mapM fun index => do
     let some name := compiled.name | failAt span "unresolved operator cannot be called"
-    let elements := (sequenceNames.zip typedSequences).map fun (name, descriptor) =>
+    let elements := inputs.map fun (name, descriptor) =>
       projectSequence (.ref name) descriptor index
     pure (Term.call name (compiled.captures.map (fun capture => Term.ref capture.1) ++ elements))
   let bindings := resultNames.zip operationCalls |>.map fun (name, value) =>
@@ -690,7 +715,7 @@ def mapWithLimits (limits : Limits) (program : Program) (scope : Nat)
   let leaves ← (List.range length).mapM fun index =>
     flattenResult span compiled.result compiledResultType.checked.value (.ref resultNames[index]!)
   let leaves := leaves.flatten
-  let wrapperBody := bindings ++ [
+  let wrapperBody := joins ++ bindings ++ [
     .return (some (.composite vectorType leaves))]
   let (compiledProgram, wrapperName) ← makeWrapper limits compiled.program scope span
     (appendMany [used, sequenceNames, resultNames]) wrapperParameters
@@ -744,12 +769,14 @@ def foldWithLimits (limits : Limits) (program : Program) (scope : Nat)
   let sequenceParameters := (sequenceNames.zip typedSequences).map fun (name, descriptor) =>
     (name, descriptor.sourceType)
   let wrapperParameters := [(initialName, initialType)] ++ sequenceParameters ++ compiled.captures
-  let mut body := [Statement.bind accumulatorNames.head! accumulatorType (.ref initialName)]
+  let (joins, inputs) := stageSequenceJoins (used ++ [initialName] ++ sequenceNames ++ accumulatorNames)
+    (sequenceNames.zip typedSequences)
+  let mut body := Statement.bind accumulatorNames.head! accumulatorType (.ref initialName) :: joins
   for index in List.range length do
     let some name := compiled.name | failAt span "unresolved operator cannot be called"
     let accumulator := accumulatorNames[index]!
     let nextAccumulator := accumulatorNames[index + 1]!
-    let elementTerms := (sequenceNames.zip typedSequences).map fun (name, descriptor) =>
+    let elementTerms := inputs.map fun (name, descriptor) =>
       projectSequence (.ref name) descriptor index
     let call := Term.call name
       (compiled.captures.map (fun capture => Term.ref capture.1) ++
