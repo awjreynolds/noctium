@@ -169,6 +169,16 @@ impl VerifiedBundle {
             .map(Vec::as_slice)
             .ok_or_else(|| error("missing_role", "verified payload is absent"))
     }
+    pub(crate) fn exported_operations(&self) -> Result<impl Iterator<Item = String>> {
+        let plan: Value = json(self.file(Role::Plan)?)?;
+        let metadata: Value = json(self.file(Role::Metadata)?)?;
+        let name = plan["contractName"]
+            .as_str()
+            .ok_or_else(|| error("plan_mismatch", "selected plan lacks a contract name"))?;
+        let contract = selected_contract_metadata(&metadata, name)?;
+        Ok(entrypoint_artifacts(contract)?.into_keys())
+    }
+
     pub fn source(&self, name: &str) -> Result<&[u8]> {
         let entry = self
             .manifest
@@ -224,9 +234,15 @@ pub struct ContractBundleSet {
     operations: BTreeMap<String, VerifiedBundle>,
 }
 
+struct ValidatedOperations {
+    contract_name: String,
+    source_authority: Vec<SourceAuthority>,
+    operation_names: Vec<String>,
+    expected_operations: BTreeMap<String, EntrypointArtifacts>,
+}
+
 impl ContractBundleSet {
-    /// Join all exported entrypoints from one source contract without copying retained payloads.
-    pub fn new(bundles: Vec<VerifiedBundle>) -> Result<Self> {
+    fn validate_operations(bundles: &[&VerifiedBundle]) -> Result<ValidatedOperations> {
         require(
             !bundles.is_empty() && bundles.len() <= MAX_ENTRIES,
             "limit_exceeded",
@@ -243,7 +259,7 @@ impl ContractBundleSet {
         let mut base_manifest: Option<&Manifest> = None;
         let mut retained_bytes = 0u64;
 
-        for bundle in &bundles {
+        for &bundle in bundles {
             let manifest = bundle.manifest();
             let pin = bundle.authenticated_manifest_sha256().ok_or_else(|| {
                 error(
@@ -408,7 +424,35 @@ impl ContractBundleSet {
             }
         }
 
-        let expected_operations = expected_operations.expect("nonempty bundle set");
+        Ok(ValidatedOperations {
+            contract_name: contract_name.expect("nonempty bundle set"),
+            source_authority: source_authority.expect("nonempty bundle set"),
+            operation_names,
+            expected_operations: expected_operations.expect("nonempty bundle set"),
+        })
+    }
+
+    /// Authenticate a partial deployment without giving it a complete contract identity.
+    /// The caller checks coverage of the installed operations against the live snapshot.
+    pub(crate) fn authenticated_subset<'a>(
+        bundles: &[&'a VerifiedBundle],
+    ) -> Result<BTreeMap<String, &'a VerifiedBundle>> {
+        let checked = Self::validate_operations(bundles)?;
+        Ok(checked
+            .operation_names
+            .into_iter()
+            .zip(bundles.iter().copied())
+            .collect())
+    }
+
+    /// Join all exported entrypoints from one source contract without copying retained payloads.
+    pub fn new(bundles: Vec<VerifiedBundle>) -> Result<Self> {
+        let ValidatedOperations {
+            contract_name,
+            source_authority,
+            operation_names,
+            expected_operations,
+        } = Self::validate_operations(&bundles.iter().collect::<Vec<_>>())?;
         let actual_operations: BTreeSet<_> = operation_names.iter().map(String::as_str).collect();
         let expected_names: BTreeSet<_> = expected_operations.keys().map(String::as_str).collect();
         require(
@@ -433,8 +477,8 @@ impl ContractBundleSet {
             ledger_revision: &first.manifest.ledger_revision,
             zkir_revision: &first.manifest.zkir_revision,
             compiler: &first.manifest.compiler,
-            contract_name: contract_name.as_deref().expect("nonempty bundle set"),
-            source_authority: source_authority.as_deref().expect("nonempty bundle set"),
+            contract_name: &contract_name,
+            source_authority: &source_authority,
             metadata_sha256: &role_entry(first.manifest(), Role::Metadata)?.sha256,
             operations: operations
                 .iter()
@@ -448,7 +492,7 @@ impl ContractBundleSet {
         })?);
 
         Ok(Self {
-            contract_name: contract_name.expect("nonempty bundle set"),
+            contract_name,
             identity,
             operations,
         })
