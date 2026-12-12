@@ -36,41 +36,88 @@ The policy declares no declassification releases.
 The native replay uses the pinned Ledger 9.1.0.1 and ZKIR 3.2.1 profile with
 locally initialized state and synthetic operands. The native evidence covers
 Impact preparation, the ZKIR checker and the decoded state for these vectors.
-Universal source-to-native agreement, proof creation, finalized ledger
-execution and privacy of rejected calls require separate evidence.
+Proof creation, finalized ledger execution and privacy of rejected calls
+require separate evidence.
+
+## Optimized operation proofs
+
+The [operation theorems](../../proofs/BoundedScalarsOperation.lean) use the
+registered source entry and the production 3.2.1 ledger emission with
+`rangeAndAssertions`. Run the [certificate](../../proofs/BoundedScalarsIdentity.lean)
+on the exact plan and circuit. Its acceptance is an explicit premise of both
+theorems. The checker re-emits the selected entry, compares the complete plan,
+parses the bytes and matches the [35 decoded instructions](../../Noctium/Verification/BoundedScalarsRelation.lean).
+The [Impact proof](../../Noctium/Verification/BoundedScalarsImpact.lean)
+evaluates all eight operations and checks the aligned reads and final slot.
+
+* `Noctium.BoundedScalarsOperation.completeness` constructs a satisfying
+  assignment for every successful source execution in the stated bounds.
+  The transcript agrees with the decoded plan and the write stores the source result.
+* `Noctium.BoundedScalarsOperation.soundness` takes an arbitrary satisfying
+  assignment with public stream `[expected, old]` and private stream `[left, right]`.
+  The constraints imply the sum and zero read. The registered source execution
+  succeeds with the same postcondition, ordered observations and successor.
+  Both roles check the empty committed return.
+
+The host supplies canonical bounded values and the actual initial cell. A
+different observed cell fails the VM comparison. The kernel checks the Lean
+models under `propext`, `Classical.choice` and `Quot.sound`. The certificate
+run trusts the executable, file I/O and source build. The caller authenticates
+the source, imports, toolchain and hashes independently. Agreement of the
+Rust parser, field implementation, prover, verifier and deployed ledger with
+the models stays external. These roles cover only this operation and profile.
+
+| Reviewed input | SHA-256 |
+| --- | --- |
+| examples/BoundedScalars.lean | e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e |
+| proofs/BoundedScalarsVerification.lean | 6bb2fd1d52b8fe7aed49a0f431867741817fdd84001b6f5f5fa16e341b279496 |
+| Target profile | 02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093 |
+| BoundedScalars.apply.zkir | 42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364 |
+| BoundedScalars.apply.impact.json | e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c |
 
 ## Reproduce
 
-Run from the repository root with pinned Lean and Rust toolchains.
+Run the [focused replay](../../tests/scalars/replay-bounded-scalars.sh) from the
+repository root with Lean 4.35.0 and Rust 1.100.0.
 
 ```sh
-(
-  set -eu
-  mkdir -p build/experiments
-  scratch=$(mktemp -d "$PWD/build/experiments/bounded-scalars-policy.XXXXXX")
-  trap 'rm -rf "$scratch"' EXIT
-  mkdir -p "$scratch/imports/examples" "$scratch/imports/proofs"
-  export LEAN_PATH="$scratch/imports"
-  lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification
-  lake env lean -D Elab.async=false -o "$LEAN_PATH/examples/BoundedScalars.olean" \
-    examples/BoundedScalars.lean
-  lake env lean -D Elab.async=false -o "$LEAN_PATH/proofs/BoundedScalarsVerification.olean" \
-    proofs/BoundedScalarsVerification.lean
-  lake env lean tests/scalars/BoundedScalarsPolicy.lean
-  lake env lean --run NoctiumMain.lean compile examples/BoundedScalars.lean \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-    --emit ledger --output "$scratch/native"
-  NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR="$scratch/native" \
-    cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
-      --no-default-features --features zkir-321 --test bounded_scalars_replay \
-      -- --ignored --nocapture
-)
+bash tests/scalars/replay-bounded-scalars.sh
+```
+
+The script builds the [policy checks](../../tests/scalars/BoundedScalarsPolicy.lean)
+and runs the independent [source sequence](../../tests/scalars/BoundedScalarsReplay.lean)
+with isolated imports. One ledger-only compilation supplies both
+[native tests](../../runtime/tests/bounded_scalars_replay.rs). Before executing
+them, the script checks the manifest association and compares the profile,
+Impact and ZKIR digests with the [retained operation record](../../tests/bounded-scalars-audit-evidence.json).
+Both named tests must pass. The repeated-call case accepts totals 0, 0 and 2,
+then rejects a sum of 3 and leaves the last accepted total at 2.
+
+The [identity fixture](../../tests/scalars/BoundedScalarsIdentity.lean)
+checks a fixed assignment against swapped private streams. The replay
+challenges the assertion, zero check, visibility, private names, state write,
+profile, header, file bytes and file roles.
+
+Use fresh output directories for the [kernel audit](../../scripts/proofs/check-bounded-scalars-operation.py).
+Export the roots from the reviewed revision. Verify against the independent
+digest below before accepting candidate proofs. The role audit rejects a
+wrong pin, missing, swapped or weakened roles and a transitive forbidden axiom.
+The executable certificate and native checks above remain separate.
+
+```sh
+python3 scripts/proofs/check-bounded-scalars-operation.py --export-model-only \
+  --output-dir build/experiments/bounded-model
+python3 scripts/proofs/check-bounded-scalars-operation.py \
+  --trusted-model-export build/experiments/bounded-model/baseline-model.ndjson \
+  --trusted-model-sha256 1fc0ab327a5ad05c31842395d7bd174273d1716b9539b65d489ad25829056b51 \
+  --output-dir build/experiments/bounded-replay
 ```
 
 The separate [Foundation profile replay](../../scripts/proofs/replay-foundation-source-profile.sh)
 checks the pinned source reports and their artifact associations. On audited
 main `50a8401061a53c1dfcb5091e6ffbf0f0d8524404`, the export from the existing
-roots produced the new digest above. The original reviewed revision
+roots produced the Foundation source digest
+`6dd2a58d3395eb55fc74644ac1b449a85e8d9f46c1804b0d7de01f7f89f0eee0`. The original reviewed revision
 `5e843ebdfcfcc3b5656d842d7ccafa0eb375a2e7` reproduced SHA-256
 `f570ba99a309ae2dd26d532a01ed38e98e2336c910e0fe634398cab0ae33c25e`.
 The original pin rejected the current bytes. The original model paired with
