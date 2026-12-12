@@ -3,22 +3,35 @@
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
-use ledger::structure::INITIAL_PARAMETERS;
+use ledger::{
+    construct::{PreTranscript, partition_transcripts},
+    structure::{
+        ContractAction, ContractCall, INITIAL_PARAMETERS, LedgerState, ProofPreimageVersioned,
+        StandardTransaction,
+    },
+};
 use noctium_runtime::{
     Db, Execution, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
     check, create_state, prepare,
+    proof::{
+        CompositionDraft, CompositionMaterial, Error, IndependentComposition, PreparedComposition,
+        TrustedParameters,
+    },
     zkir::IrSource,
 };
 use onchain_runtime::{
     context::QueryContext,
-    state::{ChargedState, EntryPointBuf},
+    error::TranscriptRejected,
+    state::{ChargedState, ContractState, EntryPointBuf},
+    vm_error::OnchainProgramError,
 };
 use rand::rngs::OsRng;
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
-use transient_crypto::curve::Fr;
+use storage::arena::Sp;
+use transient_crypto::{curve::Fr, proofs::KeyLocation};
 
 fn load(root: &PathBuf, stem: &str) -> Result<(Plan, IrSource)> {
     let plan = serde_json::from_reader(fs::File::open(root.join(format!("{stem}.impact.json")))?)?;
@@ -187,6 +200,30 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
     )?;
     check(&stale, &callee_relation)?;
     assert_eq!(stale.returns_json()["result"], "13");
+    // Replay the stale transcript in the ledger VM on the actual successor.
+    // The read must fail before any second write takes effect.
+    let successor = QueryContext::new(first.after.state.clone(), callee_address);
+    assert!(matches!(
+        successor.query(
+            &stale.program,
+            None,
+            &INITIAL_PARAMETERS.cost_model.runtime_cost_model
+        ),
+        Err(TranscriptRejected::Execution(
+            OnchainProgramError::ReadMismatch { .. }
+        ))
+    ));
+    assert_eq!(
+        successor
+            .query(
+                &second.program,
+                None,
+                &INITIAL_PARAMETERS.cost_model.runtime_cost_model
+            )?
+            .context
+            .state,
+        second.after.state
+    );
 
     let parent = prepare(
         &parent_plan,
@@ -279,7 +316,20 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
     assert!(calls[0].calls(calls[2]));
     assert!(!calls[1].calls(calls[2]));
 
-    let stale_calls = [
+    // Both claims match in this case. The second invocation still starts at 10,
+    // although executing the first invocation has already stored 12.
+    let mut inputs = parent_inputs(callee_address);
+    inputs.insert("secondExpected".into(), json!("13"));
+    let stale_parent = prepare(
+        &parent_plan,
+        &inputs,
+        &parent_state,
+        &INITIAL_PARAMETERS,
+        parent_address,
+    )?;
+    check(&stale_parent, &parent_relation)?;
+    assert_eq!(stale_parent.returns_json()["secondObserved"], "13");
+    let mut stale_calls = [
         call(
             &parent,
             &parent_relation,
@@ -308,6 +358,153 @@ fn same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_dupli
     assert!(
         assemble_checked_calls(&stale_calls, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng)
             .is_err()
+    );
+    stale_calls[0].execution = &stale_parent;
+    let stale_error =
+        assemble_checked_calls(&stale_calls, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng)
+            .err()
+            .expect("matching both commitments must not authorize stale state");
+    assert_eq!(
+        stale_error.to_string(),
+        "native call starts from stale contract state"
+    );
+    // Direct intent import bypasses host offer assembly. Partition each real
+    // execution using its supplied context and bind both stale commitments.
+    let mut snapshot = LedgerState::<Db>::new("local");
+    let mut deployed = ContractState::default();
+    deployed.data = seed.clone();
+    snapshot.contract = snapshot.contract.insert(callee_address, deployed);
+    // Keep every checked offer and commitment fixed, changing only the
+    // snapshot's initial total. Both draft construction and import must replay.
+    let offers = matched
+        .iter()
+        .map(|call| call.composition_offer(&INITIAL_PARAMETERS))
+        .collect::<Result<Vec<_>>>()?;
+    let coordinator =
+        IndependentComposition::freeze(&offers, &snapshot, 1_800_000_000, &mut OsRng)?;
+    let draft = coordinator.draft();
+    let bytes = draft.public_bytes()?;
+    let restored = CompositionDraft::from_public_bytes(&bytes, &snapshot)?;
+    assert_eq!(restored.public_bytes()?, bytes);
+    let mut changed = snapshot.clone();
+    let mut wrong_seed = changed.index(callee_address).unwrap();
+    wrong_seed.data = create_state(
+        &callee_plan,
+        &BTreeMap::from([("total".into(), json!("11"))]),
+    )?;
+    changed.contract = changed.contract.insert(callee_address, wrong_seed);
+    assert_eq!(
+        CompositionDraft::from_offers(&offers, &changed, draft.binding_commitment(), draft.ttl())
+            .err(),
+        Some(Error::BindingMismatch)
+    );
+    assert_eq!(
+        CompositionDraft::from_public_bytes(&bytes, &changed).err(),
+        Some(Error::BindingMismatch)
+    );
+    assert_eq!(
+        IndependentComposition::freeze(&offers, &changed, draft.ttl(), &mut OsRng).err(),
+        Some(Error::BindingMismatch)
+    );
+
+    // The empty bundle selection marks the boundary before proving. Correct
+    // state reaches artifact selection, stale state must fail earlier. This
+    // synthetic k=1 encoding is used only to construct the request.
+    let mut encoding = 1u32.to_le_bytes().to_vec();
+    for size in [96, 96, 96, 96, 192, 192] {
+        let mut infinity = vec![0; size];
+        infinity[0] = 0x40;
+        encoding.extend(infinity);
+    }
+    let parameters =
+        TrustedParameters::from_bytes(&encoding, 1, &hex::encode(Sha256::digest(&encoding)))?;
+    let selections = [0; 3].map(|_| CompositionMaterial {
+        bundle: &[],
+        parameters: &parameters,
+    });
+    let responses = [0; 3].map(|_| Vec::new());
+    for (ledger, expected) in [
+        (&snapshot, Error::InvalidArtifacts),
+        (&changed, Error::BindingMismatch),
+    ] {
+        assert_eq!(
+            PreparedComposition::from_intent(intent.clone(), ledger, &selections).err(),
+            Some(expected),
+        );
+        assert_eq!(
+            futures::executor::block_on(restored.prove_call(
+                1,
+                &matched[1],
+                ledger,
+                &selections[1],
+                OsRng
+            ))
+            .err(),
+            Some(expected),
+        );
+        assert_eq!(
+            coordinator.attach(&responses, ledger, &selections).err(),
+            Some(expected)
+        );
+    }
+
+    let transcripts = stale_calls
+        .iter()
+        .map(|call| {
+            Ok(PreTranscript {
+                context: call.initial_context.clone(),
+                program: call.execution.program.clone(),
+                comm_comm: Some(call.composition_offer(&INITIAL_PARAMETERS)?.commitment()),
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let partition = partition_transcripts(&transcripts, &INITIAL_PARAMETERS).unwrap();
+    let mut imported = intent.clone();
+    imported.actions = stale_calls
+        .iter()
+        .zip(&transcripts)
+        .zip(partition)
+        .map(|((call, transcript), (guaranteed, fallible))| {
+            let commitment = transcript.comm_comm.unwrap();
+            let mut proof = call.execution.preimage.clone();
+            proof.key_location = KeyLocation(
+                format!(
+                    "{}:{}",
+                    hex::encode(call.initial_context.address.0.0),
+                    proof.key_location.0
+                )
+                .into(),
+            );
+            proof.communications_commitment =
+                Some((commitment, call.communication_commitment_rand));
+            assert_eq!(
+                proof.check(call.circuit).unwrap(),
+                call.execution.activity_schedule
+            );
+            ContractAction::Call(Sp::new(ContractCall::new(
+                call.initial_context.address,
+                call.entry_point.clone(),
+                guaranteed,
+                fallible,
+                commitment,
+                ProofPreimageVersioned::V2(proof.into()),
+            )))
+        })
+        .collect();
+    let imported_calls = imported.calls().collect::<Vec<_>>();
+    assert!(imported_calls[0].calls(imported_calls[1]));
+    assert!(imported_calls[0].calls(imported_calls[2]));
+    StandardTransaction::new(
+        "local",
+        [(1, imported.clone())].into_iter().collect(),
+        None,
+        Default::default(),
+    )
+    .sequencing_check()
+    .unwrap();
+    assert_eq!(
+        PreparedComposition::from_intent(imported, &snapshot, &selections).err(),
+        Some(Error::BindingMismatch)
     );
     assert!(
         assemble_checked_calls(

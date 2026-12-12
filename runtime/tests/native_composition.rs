@@ -621,6 +621,98 @@ fn native_intent_assembles_a_call_forest_and_rejects_unmatched_claims() {
     assert!(assemble(&[forged, callee()]).is_err());
 }
 
+#[test]
+#[ignore = "requires fresh ImmediateCallerForest artifacts in NOCTIUM_IMMEDIATE_CALLER_FOREST_DIR"]
+fn address_reentry_rejects_distinct_call_indices() -> anyhow::Result<()> {
+    use coin_structure::coin::PublicAddress;
+    use noctium_runtime::{prepare_with_context, proof::IndependentComposition};
+
+    let directory = PathBuf::from(env::var("NOCTIUM_IMMEDIATE_CALLER_FOREST_DIR")?);
+    let load = |stem: &str| -> anyhow::Result<(Plan, IrSource)> {
+        let plan =
+            serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
+        let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+        Ok((plan, circuit))
+    };
+    let (root_plan, root_ir) = load("ForestRoot.start")?;
+    let (middle_plan, middle_ir) = load("ForestMiddle.forward")?;
+    let (leaf_plan, leaf_ir) = load("ForestLeaf.inspect")?;
+    let a = ContractAddress(HashOutput([11; 32]));
+    let b = ContractAddress(HashOutput([22; 32]));
+    let c = ContractAddress(HashOutput([33; 32]));
+    let initial = BTreeMap::from([("seen".into(), bytes32(c.0))]);
+    for (middle, leaf) in [(b, c), (a, c), (b, a)] {
+        let root_context = QueryContext::new(create_state(&root_plan, &BTreeMap::new())?, a);
+        let mut middle_context = QueryContext::new(create_state(&middle_plan, &initial)?, middle);
+        middle_context.call_context.caller = Some(PublicAddress::Contract(a));
+        let mut leaf_context = QueryContext::new(create_state(&leaf_plan, &initial)?, leaf);
+        leaf_context.call_context.caller = Some(PublicAddress::Contract(middle));
+        let leaf_inputs = BTreeMap::from([("enabled".into(), json!(true))]);
+        let mut middle_inputs = leaf_inputs.clone();
+        middle_inputs.extend([
+            ("targetC".into(), bytes32(leaf.0)),
+            ("openingBC".into(), json!("202")),
+            ("expectedC".into(), bytes32(middle.0)),
+        ]);
+        let mut root_inputs = middle_inputs.clone();
+        root_inputs.extend([
+            ("targetB".into(), bytes32(middle.0)),
+            ("openingAB".into(), json!("101")),
+            ("expectedB".into(), bytes32(a.0)),
+        ]);
+        let executions = [
+            (&root_plan, &root_inputs, root_context, &root_ir, 73u64),
+            (
+                &middle_plan,
+                &middle_inputs,
+                middle_context,
+                &middle_ir,
+                101,
+            ),
+            (&leaf_plan, &leaf_inputs, leaf_context, &leaf_ir, 202),
+        ]
+        .map(|(plan, inputs, context, circuit, opening)| {
+            let execution =
+                prepare_with_context(plan, inputs, context.clone(), &INITIAL_PARAMETERS).unwrap();
+            (execution, context, circuit, &plan.entrypoint, opening)
+        });
+        let calls = executions
+            .each_ref()
+            .map(
+                |(execution, context, circuit, entry, opening)| CheckedNativeCall {
+                    execution,
+                    circuit,
+                    initial_context: context.clone(),
+                    entry_point: EntryPointBuf(entry.as_bytes().to_vec()),
+                    communication_commitment_rand: Fr::from(*opening),
+                },
+            );
+        let offers = calls
+            .iter()
+            .map(|call| call.composition_offer(&INITIAL_PARAMETERS))
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        let mut ledger = LedgerState::<Db>::new("local");
+        ledger.parameters = storage::arena::Sp::new(INITIAL_PARAMETERS.clone());
+        let assembly =
+            assemble_checked_calls(&calls, &INITIAL_PARAMETERS, 1_800_000_000, &mut OsRng);
+        let draft = IndependentComposition::freeze(&offers, &ledger, 1_800_000_000, &mut OsRng);
+        if middle == a || leaf == a {
+            assert_eq!(
+                assembly.err().expect("reentry must reject").to_string(),
+                "contract call reenters an ancestor address"
+            );
+            assert_eq!(
+                draft.err(),
+                Some(noctium_runtime::proof::Error::InvalidIntent)
+            );
+        } else {
+            assert_eq!(assembly?.calls().count(), 3);
+            assert_eq!(draft.unwrap().draft().calls().len(), 3);
+        }
+    }
+    Ok(())
+}
+
 struct Operation {
     bundle: VerifiedBundle,
     plan: Plan,
