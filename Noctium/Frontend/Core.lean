@@ -13,6 +13,7 @@ import Noctium.EntryPointHash
 import Noctium.Authoring.QuoteCircuit
 import Noctium.Wire
 import Noctium.ShieldedBurn
+import Noctium.Midnight.ShieldedSendResult
 import Lean
 
 namespace Noctium
@@ -582,6 +583,13 @@ scoped syntax "claimContractCall" "(" nlexpr "," nlexpr "," nlexpr ")" : nlupdat
 scoped syntax "claimContractCall" "(" nlexpr "," nlexpr ")" : nlupdate
 scoped syntax "claimShielded" "(" ident "," nlexpr ")" : nlupdate
 scoped syntax "mintShielded" "(" nlexpr "," nlexpr ")" : nlupdate
+scoped syntax "receiveShielded" "(" nlexpr "," nlexpr "," nlexpr ")" : nlupdate
+scoped syntax "sendShielded" "(" ident "," nlexpr "," nlexpr "," nlexpr "," nlexpr ")" "as" ident : nlupdate
+scoped syntax "sendImmediateShielded" "(" nlexpr "," nlexpr "," nlexpr "," nlexpr "," nlexpr
+  "," nlexpr ")" "as" ident : nlupdate
+scoped syntax "mergeShieldedFromMap" "(" ident "," nlexpr "," nlexpr ")" "as" ident : nlupdate
+scoped syntax "mergeShieldedImmediateFromMap" "(" ident "," nlexpr "," nlexpr "," nlexpr
+  "," nlexpr ")" "as" ident : nlupdate
 scoped syntax "receiveShieldedToMap" "(" nlpath "," nlexpr "," nlexpr "," nlexpr ")" : nlupdate
 scoped syntax "insertShieldedCoinSet" "(" nlpath "," nlexpr "," nlexpr "," nlexpr ")" : nlupdate
 scoped syntax "insertShieldedCoinSet" "(" nlpath "," nlexpr "," nlexpr "," nlexpr "," nlexpr "," nlexpr ")" : nlupdate
@@ -4317,10 +4325,79 @@ private def elaborateEvent (env : Bindings) (event : TSyntax `ident)
   let payload ← concatenateEventFields encoded
   `(Noctium.Effect.emitEvent $kindTerm $payload)
 
+private structure ShieldedCoinTerms where
+  nonce : TSyntax `term
+  color : TSyntax `term
+  amount : TSyntax `term
+
+/-- Group the same expressions used in the ledger claims into the public
+return. Each Bytes32 occupies two FAB chunks, ordered high chunk first. -/
+private def shieldedReturn (state : EntryEffects) (label : TSyntax `ident) (span : TSyntax `term)
+    (coin : ShieldedCoinTerms) (change : Option (TSyntax `term × ShieldedCoinTerms) := none) :
+    CommandElabM EntryEffects := do
+  let name := label.getId.toString
+  ensureFresh state.env label
+  let mut values : Array (TSyntax `term) := #[]
+  let mut packed : Array (TSyntax `term) := #[]
+  let mut offset := 0
+  let mut coins := [(coin, none)]
+  if let some (present, payload) := change then
+    values := values.push (← `(Noctium.Expr.cast Noctium.Ty.native $present))
+    coins := (payload, some present) :: coins
+    offset := 1
+  for (item, gate) in coins do
+    let mask (value : TSyntax `term) := match gate with
+      | none => pure value
+      | some active => `(Noctium.Expr.select $active $value (Noctium.Expr.native 0))
+    for bytes in [item.nonce, item.color] do
+      let first := stringTerm s!"{name}_{values.size}"
+      let second := stringTerm s!"{name}_{values.size + 1}"
+      packed := packed.push (← `(Noctium.PackedBytesReturnField.mk $(natTerm offset)
+        32 [$first, $second] [1, 31]))
+      for i in [0, 1] do
+        values := values.push (← mask (← `(Noctium.Expr.bytesField $bytes $(natTerm i))))
+      offset := offset + 32
+    let amount := item.amount
+    values := values.push (← mask (← `(Noctium.Expr.cast Noctium.Ty.native $amount)))
+    offset := offset + 1
+  let mut fields := #[]
+  let mut outputs := state.returns
+  for value in values do
+    let physical := s!"{name}_{fields.size}"
+    if state.env.any (·.1 == physical) then
+      throwErrorAt label s!"shielded return field '{physical}' collides with an input or read binding"
+    let field := stringTerm physical
+    fields := fields.push field
+    outputs := outputs.push (← `(Noctium.Output.mk $field Noctium.Ty.native $value $span))
+  let (environment, type) ← if change.isSome then do
+      pure (← `(Noctium.Midnight.ShieldedSendResult.environment), ← `(Noctium.Midnight.ShieldedSendResult.type))
+    else do
+      pure (← `(Noctium.Midnight.ShieldedCoinInfo.environment), ← `(Noctium.Midnight.ShieldedCoinInfo.type))
+  let view ← `({
+    name := $(stringTerm name)
+    environment := $environment
+    type := $type
+    fields := [$fields,*]
+    packedBytesFields := [$packed,*]
+    : Noctium.ReturnView })
+  pure {state with returns := outputs, returnViews := state.returnViews.push view}
+
+private def shieldedAddress (state : EntryEffects) (span guard : TSyntax `term) :
+    CommandElabM (EntryEffects × TSyntax `term) := do
+  let (name, nextLocal) := chooseBranchLocalName state.env state.usedLocalNames state.nextLocal
+  let addressRead ← `(Noctium.Effect.readContractAddress $(stringTerm name))
+  let state := {state with
+    nextLocal
+    usedLocalNames := name :: state.usedLocalNames
+    terms := state.terms.push addressRead
+    spans := state.spans.push span
+    guards := state.guards.push guard}
+  pure (state, ← `(@Noctium.Expr.ref (Noctium.Ty.bytes 32) $(stringTerm name)))
+
 private def elaborateShieldedMerge (schema : List (String × StateKind)) (depth : Nat)
     (state : EntryEffects) (update : TSyntax `nlupdate) (storage : TSyntax `ident)
     (nonceA nonceB : TSyntax `nlexpr) (incoming : Option (TSyntax `nlexpr × TSyntax `nlexpr))
-    (guard span : TSyntax `term) : CommandElabM EntryEffects := do
+    (guard span : TSyntax `term) (result : Option (TSyntax `ident) := none) : CommandElabM EntryEffects := do
   let mut state := state
   let priorTerms := state.terms.size
   unless depth == 0 do
@@ -4387,8 +4464,7 @@ private def elaborateShieldedMerge (schema : List (String × StateKind)) (depth 
   let selfAddress ← `(@Noctium.Expr.ref (Noctium.Ty.bytes 32) $(stringTerm addressName))
 
   let mergedNonce ← `(Noctium.Wire.shieldedOutputNonce $nonceARecord)
-  let mergedAmount ← `(Noctium.Expr.cast (Noctium.Ty.uint (2 ^ 128 - 1))
-    (Noctium.Expr.uadd $amountA $amountB))
+  let mergedAmount ← `(Noctium.Wire.shieldedMergedAmount $amountA $amountB)
   let memberKey ← `(Noctium.PathKey.mk (Noctium.Ty.bytes 32) $mergedNonce)
   let memberKeys ← pathKeysTerm [memberKey]
   let memberName := s!"noctium_merge_member_{state.terms.size}"
@@ -4423,16 +4499,65 @@ private def elaborateShieldedMerge (schema : List (String × StateKind)) (depth 
   let noGuard ← `(none)
   let terms := state.terms.push receiveTerm
   let extra := terms.size - priorTerms - 1
+  if let some label := result then
+    state ← shieldedReturn state label span ⟨mergedNonce, colorA, mergedAmount⟩
   return {state with
     terms := terms
     spans := state.spans ++ Array.replicate extra span
     guards := state.guards ++ Array.replicate extra noGuard}
 
+private def checkedShieldedTag (state : EntryEffects) (tag recipient : TSyntax `nlexpr) :
+    CommandElabM (TSyntax `term) := do
+  if (nominalBytes32OfExpression state recipient).isSome then
+    let some contract := boolLiteralValue? tag
+      | throwErrorAt tag "a nominal shielded recipient requires a literal recipient tag"
+    checkNominalBytes32Argument state recipient
+      (if contract then .contractAddress else .zswapCoinPublicKey) "sendShielded"
+  checkedExpression state.env tag .bool
+
+/-- Finish either kind of spend in Compact order. A self payment claims
+receipt of the output already staged here. Change is a second output only
+when the checked subtraction has a nonzero result. -/
+private def finishShieldedSend (state : EntryEffects) (label : TSyntax `ident)
+    (span nonce color inputAmount payment index tag recipient selfAddress : TSyntax `term)
+    (removal : Option (TSyntax `term)) : CommandElabM EntryEffects := do
+  let immediate ← if removal.isSome then `(_root_.Bool.false) else `(_root_.Bool.true)
+  let spend ← `(Noctium.Effect.shielded (Noctium.ShieldedAction.input $index $immediate)
+    $nonce $color $inputAmount $selfAddress)
+  let sentNonce ← `(Noctium.Wire.shieldedOutputNonce $nonce)
+  let sentEffect ← `(Noctium.Effect.shielded (Noctium.ShieldedAction.output $tag)
+    $sentNonce $color $payment $recipient)
+  let toSelf ← `(Noctium.Expr.select $tag
+    (Noctium.Expr.select
+      (Noctium.Expr.eq (Noctium.Expr.bytesField $recipient 0) (Noctium.Expr.bytesField $selfAddress 0))
+      (Noctium.Expr.eq (Noctium.Expr.bytesField $recipient 1) (Noctium.Expr.bytesField $selfAddress 1))
+      (Noctium.Expr.bool _root_.Bool.false))
+    (Noctium.Expr.bool _root_.Bool.false))
+  let receipt ← `(Noctium.Effect.claimShielded Noctium.ShieldedClaimKind.receive
+    (Noctium.Wire.shieldedActionDigest (Noctium.ShieldedAction.output $tag)
+      $sentNonce $color $payment $recipient))
+  let changeNonce ← `(Noctium.Wire.shieldedChangeNonce $nonce)
+  let changeAmount ← `(Noctium.Expr.usub $inputAmount $payment)
+  let present ← `(Noctium.Expr.eq (Noctium.Expr.eq $changeAmount (Noctium.Expr.uint (2 ^ 128 - 1) 0))
+    (Noctium.Expr.bool _root_.Bool.false))
+  let change ← `(Noctium.Effect.shielded (Noctium.ShieldedAction.output (Noctium.Expr.bool _root_.Bool.true))
+    $changeNonce $color $changeAmount $selfAddress)
+  let changeReceipt ← `(Noctium.Effect.claimShielded Noctium.ShieldedClaimKind.receive
+    (Noctium.Wire.shieldedActionDigest Noctium.ShieldedAction.receive
+      $changeNonce $color $changeAmount $selfAddress))
+  let unguarded := state.terms.push spend ++ removal.toList.toArray ++ #[sentEffect]
+  let terms := unguarded ++ #[receipt, change, changeReceipt]
+  let guards := state.guards ++ Array.replicate (unguarded.size - state.guards.size) (← `(none)) ++
+    #[← `(some $toSelf), ← `(some $present), ← `(some $present)]
+  let spans := state.spans ++ Array.replicate (terms.size - state.spans.size) span
+  shieldedReturn {state with terms, guards, spans} label span ⟨sentNonce, color, payment⟩
+    (some (present, ⟨changeNonce, color, changeAmount⟩))
+
 private def elaborateShieldedSend (schema : List (String × StateKind))
     (depth : Nat) (state : EntryEffects) (update : TSyntax `nlupdate)
     (storage : TSyntax `ident) (nonce sendAmount recipient : TSyntax `nlexpr)
-    (isContract : _root_.Bool) (guard : TSyntax `term) (span : TSyntax `term) :
-    CommandElabM EntryEffects := do
+    (isContract : _root_.Bool) (guard : TSyntax `term) (span : TSyntax `term)
+    (tagged : Option (TSyntax `nlexpr × TSyntax `ident) := none) : CommandElabM EntryEffects := do
   let mut state := state
   unless depth == 0 do
     throwErrorAt update "sendShieldedFromMap must be unguarded"
@@ -4450,7 +4575,8 @@ private def elaborateShieldedSend (schema : List (String × StateKind))
   unless fields.map Prod.fst == ["nonce", "color", "value", "mtIndex"] do
     throwErrorAt storage "sendShieldedFromMap requires the exact shielded coin field order"
   let sendAmountValue ← checkedExpression state.env sendAmount (.uint (2 ^ 128 - 1))
-  if isContract then
+  if tagged.isSome then pure ()
+  else if isContract then
     let some actual := nominalBytes32OfExpression state recipient
       | throwErrorAt recipient "sendShieldedToContractFromMap requires ContractAddress"
     unless actual == .contractAddress do
@@ -4462,15 +4588,7 @@ private def elaborateShieldedSend (schema : List (String × StateKind))
   let coinName := s!"noctium_send_coin_{state.terms.size}"
   let coin := mkIdent (Name.mkSimple coinName)
   state ← elaborateTreeRead storage coin [nonce] treeSchema depth state
-  let nonceFieldName := coinName ++ "_nonce"
-  let colorFieldName := coinName ++ "_color"
-  let amountFieldName := coinName ++ "_value"
-  let nonceField := mkIdent (Name.mkSimple nonceFieldName)
-  let colorField := mkIdent (Name.mkSimple colorFieldName)
-  let amountField := mkIdent (Name.mkSimple amountFieldName)
-  let nonceFieldSyntax ← `(nlexpr| $nonceField:ident)
-  let colorFieldSyntax ← `(nlexpr| $colorField:ident)
-  let amountFieldSyntax ← `(nlexpr| $amountField:ident)
+  let (nonceFieldSyntax, colorFieldSyntax, amountFieldSyntax) ← readShieldedCoinFields coinName
   let nonceRecord ← checkedExpression state.env nonceFieldSyntax (.bytes 32)
   let color ← checkedExpression state.env colorFieldSyntax (.bytes 32)
   let inputAmount ← checkedExpression state.env amountFieldSyntax (.uint (2 ^ 128 - 1))
@@ -4485,15 +4603,19 @@ private def elaborateShieldedSend (schema : List (String × StateKind))
   state := {state with terms := state.terms.push sendAddressTerm}
   state ← bindReadName state sendAddressName sendAddressName (.bytes 32)
   let sendSelfAddress ← `(@Noctium.Expr.ref (Noctium.Ty.bytes 32) $(stringTerm sendAddressName))
+  let (path, _) ← lowerTreePath state.env treeSchema [nonce]
+  let keys ← pathKeysTerm path
+  let removeTerm ← `(Noctium.Effect.removePath $(stringTerm storage.getId.toString) $keys)
+  if let some (tag, label) := tagged then
+    let tag ← checkedShieldedTag state tag recipient
+    let index ← `(@Noctium.Expr.ref (Noctium.Ty.uint (2 ^ 64 - 1)) $(stringTerm (coinName ++ "_mtIndex")))
+    return ← finishShieldedSend state label span nonceRecord color inputAmount sendAmountValue
+      index tag recipientValue sendSelfAddress (some removeTerm)
   let recipientKindTerm ← if isContract then `(_root_.Bool.true) else `(_root_.Bool.false)
   let sendTerm ← `(Noctium.Effect.sendShieldedFromMap
     $(stringTerm storage.getId.toString) $nonceRecord $color $inputAmount
     $sendAmountValue $recipientValue $sendSelfAddress $recipientKindTerm)
-  state := {state with terms := state.terms.push sendTerm}
-  let (path, _) ← lowerTreePath state.env treeSchema [nonce]
-  let keys ← pathKeysTerm path
-  let removeTerm ← `(Noctium.Effect.removePath $(stringTerm storage.getId.toString) $keys)
-  state := {state with terms := state.terms.push removeTerm}
+  state := {state with terms := state.terms.push sendTerm |>.push removeTerm}
 
   let changeNonce ← `(Noctium.Wire.shieldedChangeNonce $nonceRecord)
   let changeAmount ← `(Noctium.Expr.usub $inputAmount $sendAmountValue)
@@ -4796,6 +4918,13 @@ private def elaborateEffect (schema : List (String × StateKind))
         terms := state.terms.push pushTerm
         spans := state.spans.push span
         guards := state.guards.push noGuard}
+    | `(nlupdate| receiveShielded($nonce:nlexpr, $color:nlexpr, $amount:nlexpr)) => do
+      let nonce ← checkedExpression state.env nonce (.bytes 32)
+      let color ← checkedExpression state.env color (.bytes 32)
+      let amount ← checkedExpression state.env amount (.uint (2 ^ 128 - 1))
+      let (updated, address) ← shieldedAddress state span guard
+      let receive ← `(Noctium.Effect.shielded Noctium.ShieldedAction.receive $nonce $color $amount $address)
+      state := {updated with terms := updated.terms.push receive}
     | `(nlupdate| receiveShieldedToMap($mapPath:nlpath, $nonce:nlexpr,
         $color:nlexpr, $amount:nlexpr)) => do
       unless depth == 0 do
@@ -4906,12 +5035,37 @@ private def elaborateEffect (schema : List (String × StateKind))
         terms := state.terms.push removeTerm
         spans := state.spans.push span |>.push span |>.push span |>.push span
         guards := state.guards.push noGuard |>.push noGuard |>.push noGuard |>.push noGuard}
+    | `(nlupdate| mergeShieldedFromMap($storage:ident, $nonceA:nlexpr, $nonceB:nlexpr) as $label:ident) =>
+      state ← elaborateShieldedMerge schema depth state update storage nonceA nonceB none guard span (some label)
+    | `(nlupdate| mergeShieldedImmediateFromMap($storage:ident, $nonceA:nlexpr, $nonceB:nlexpr,
+          $color:nlexpr, $amount:nlexpr) as $label:ident) =>
+      state ← elaborateShieldedMerge schema depth state update storage nonceA nonceB
+        (some (color, amount)) guard span (some label)
     | `(nlupdate| mergeShieldedFromMap($storage:ident, $nonceA:nlexpr, $nonceB:nlexpr)) =>
       state ← elaborateShieldedMerge schema depth state update storage nonceA nonceB none guard span
     | `(nlupdate| mergeShieldedImmediateFromMap($storage:ident, $nonceA:nlexpr, $nonceB:nlexpr,
           $color:nlexpr, $amount:nlexpr)) =>
       state ← elaborateShieldedMerge schema depth state update storage nonceA nonceB
         (some (color, amount)) guard span
+    | `(nlupdate| sendShielded($storage:ident, $nonce:nlexpr, $sendAmount:nlexpr,
+          $tag:nlexpr, $recipient:nlexpr) as $label:ident) =>
+      state ← elaborateShieldedSend schema depth state update storage nonce sendAmount
+        recipient _root_.Bool.false guard span (some (tag, label))
+    | `(nlupdate| sendImmediateShielded($nonce:nlexpr, $color:nlexpr, $amount:nlexpr,
+          $sendAmount:nlexpr, $tag:nlexpr, $recipient:nlexpr) as $label:ident) => do
+      unless depth == 0 do throwErrorAt update "sendImmediateShielded must be unguarded"
+      match guard with
+      | `(term| none) => pure ()
+      | _ => throwErrorAt update "sendImmediateShielded must be unguarded"
+      let nonce ← checkedExpression state.env nonce (.bytes 32)
+      let color ← checkedExpression state.env color (.bytes 32)
+      let amount ← checkedExpression state.env amount (.uint (2 ^ 128 - 1))
+      let payment ← checkedExpression state.env sendAmount (.uint (2 ^ 128 - 1))
+      let tag ← checkedShieldedTag state tag recipient
+      let recipient ← checkedExpression state.env recipient (.bytes 32)
+      let (updated, address) ← shieldedAddress state span guard
+      let index ← `(Noctium.Expr.uint (2 ^ 64 - 1) 0)
+      state ← finishShieldedSend updated label span nonce color amount payment index tag recipient address none
     | `(nlupdate| sendShieldedFromMap($storage:ident, $nonce:nlexpr,
         $sendAmount:nlexpr, $recipient:nlexpr)) =>
       state ← elaborateShieldedSend schema depth state update storage nonce sendAmount

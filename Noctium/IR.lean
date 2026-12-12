@@ -1322,6 +1322,24 @@ def ShieldedClaimKind.slot : ShieldedClaimKind → Nat
   | .receive => 1
   | .spend => 2
 
+/-- A staged coin and its ledger claim share one preimage. Index zero is
+reserved for an immediate input. A receipt alone never writes a collection. -/
+inductive ShieldedAction where
+  | receive
+  | input (mtIndex : Expr (.uint (2 ^ 64 - 1))) (immediate : Bool)
+  | output (isContract : Expr .bool)
+  deriving Repr
+
+def ShieldedAction.kind : ShieldedAction → ShieldedClaimKind
+  | .receive => .receive
+  | .input .. => .nullifier
+  | .output .. => .spend
+
+def ShieldedAction.name : ShieldedAction → String
+  | .receive => "receiveShielded"
+  | .input .. => "spendShieldedInput"
+  | .output .. => "outputShielded"
+
 /-- The existing qualified coin reset is the only ordinary effect that may
 write a qualified record without a booked coin. -/
 def LedgerValueType.cellWriteEffectFields (environment : Types.CompositeEnv)
@@ -1505,6 +1523,8 @@ inductive Effect where
   | setInsertRecord (state : String) (keys : List PathKey) (values : List LedgerFieldExpr)
   | removeRecordSet (state : String) (keys : List PathKey) (values : List LedgerFieldExpr)
   | removePath (state : String) (keys : List PathKey)
+  | shielded (action : ShieldedAction) (nonce color : Expr (.bytes 32))
+      (amount : Expr (.uint (2 ^ 128 - 1))) (address : Expr (.bytes 32))
   deriving Repr
 
 structure Entrypoint where
@@ -2957,6 +2977,19 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     entryPointHash.validate caps env
     commitment.validate caps env
     pure []
+  | .shielded action nonce color amount address => do
+    nonce.validate caps env
+    color.validate caps env
+    amount.validate caps env
+    address.validate caps env
+    match action with
+    | .receive => pure ()
+    | .input index immediate =>
+      index.validate caps env
+      if immediate then
+        let .uint _ 0 := index | throw "immediate shielded input requires index zero"
+    | .output isContract => isContract.validate caps env
+    pure []
   | .claimShielded _ digest => do
     digest.validate caps env
     pure []
@@ -3536,7 +3569,8 @@ def Entrypoint.validateEffectGuard (caps : Capabilities) (e : Entrypoint)
     | .ok _ => pure ()
     match effect with
     | .readCell .. | .readMap .. | .readMember .. | .writeCell .. | .writeMap .. |
-        .claimContractCall .. | .claimShielded .. | .requireContractCaller .. | .checkpoint | .emitEvent .. |
+        .claimContractCall .. | .claimShielded .. | .shielded .receive .. | .shielded (.output ..) .. |
+        .requireContractCaller .. | .checkpoint | .emitEvent .. |
         .readContractAddress .. | .readTokenBalance .. | .mintShielded .. | .mintUnshielded .. |
         .incUnshieldedInputs .. | .incUnshieldedOutputs .. | .claimUnshieldedCoinSpend .. |
         .readPath .. | .memberPath .. | .memberRecordSet .. | .readRecordMap .. |

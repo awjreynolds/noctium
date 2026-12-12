@@ -1,6 +1,7 @@
 import Init.Data.Nat.PowMod
 import Noctium.Disclosure
 import Noctium.Merkle
+import Noctium.Wire
 
 namespace Noctium
 
@@ -1525,6 +1526,8 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
       throw "reference evaluator does not execute cross-contract claims"
     | .claimShielded kind digest =>
       next ← claimShielded ctx env next kind digest
+    | .shielded action nonce color amount address =>
+      next ← claimShielded ctx env next action.kind (Wire.shieldedActionDigest action nonce color amount address)
     | .receiveShieldedToMap .. =>
       throw "reference evaluator cannot determine the native shielded receive index"
     | .insertShieldedCoinMap .. | .insertShieldedCoinRecordMap .. | .insertShieldedCoinSet .. | .insertShieldedCoinSetTo .. =>
@@ -1960,7 +1963,7 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
             .merkleTreeIsFullAt .. | .merkleTreeCheckRootAt .. |
             .merkleTreeInsertHashAt .. | .merkleTreeInsertHashIndexAt .. |
             .merkleTreeResetAt .. | .merkleTreeResetHistoryAt .. |
-            .claimContractCall .. | .claimShielded .. | .mintShielded .. | .mintUnshielded .. |
+            .claimContractCall .. | .claimShielded .. | .shielded .. | .mintShielded .. | .mintUnshielded .. |
             .incUnshieldedInputs .. | .incUnshieldedOutputs .. | .claimUnshieldedCoinSpend .. |
             .requireContractCaller .. | .checkpoint | .blockTimeCompare .. |
             .emitEvent .. | .readCaller .. => pure ()
@@ -2001,6 +2004,8 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
           throw "reference evaluator does not execute cross-contract claims"
         | .claimShielded kind digest =>
           next ← claimShielded ctx env next kind digest
+        | .shielded action nonce color amount address =>
+          next ← claimShielded ctx env next action.kind (Wire.shieldedActionDigest action nonce color amount address)
         | .receiveShieldedToMap .. =>
           throw "reference evaluator cannot determine the native shielded receive index"
         | .insertShieldedCoinMap .. | .insertShieldedCoinRecordMap .. | .insertShieldedCoinSet .. | .insertShieldedCoinSetTo .. =>
@@ -2278,7 +2283,7 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
             | .compare .. => Value.bool false
           env := (destination, value) :: env
         | .writeCell .. | .writeMap .. | .writeRecordMap .. | .writeRecordMapComposite .. |
-            .require .. | .claimContractCall .. | .claimShielded .. |
+            .require .. | .claimContractCall .. | .claimShielded .. | .shielded .. |
             .requireContractCaller .. | .checkpoint | .mintShielded .. |
             .mintUnshielded .. | .incUnshieldedInputs .. | .incUnshieldedOutputs .. |
             .claimUnshieldedCoinSpend .. | .emitEvent .. |

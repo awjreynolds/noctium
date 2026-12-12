@@ -220,4 +220,41 @@ def shieldedIndexedNonce (index : Expr (.uint (2 ^ 128 - 1)))
 def shieldedChangeNonce (nonce : Expr (.bytes 32)) : Expr (.bytes 32) :=
   evolveShieldedNonce true nonce
 
+/-- The source sum is UInt128. The ledger books the result in a UInt64
+amount slot, then exposes the coin with its original UInt128 field type. -/
+def shieldedMergedAmount (first second : Expr (.uint (2 ^ 128 - 1))) :
+    Expr (.uint (2 ^ 128 - 1)) :=
+  let sum := Expr.cast (.uint (2 ^ 128 - 1)) (.uadd first second)
+  .cast (.uint (2 ^ 128 - 1)) (.cast (.uint (2 ^ 64 - 1)) sum)
+
+private def shieldedDigestWithTag (domainBytes : String) (recipientTag : Expr (.bytes 1))
+    (nonce color : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 128 - 1)))
+    (address : Expr (.bytes 32)) : Expr (.bytes 32) :=
+  let domain : Expr (.bytes 21) := .bytesLiteral 21 (domainBytes.toList.map Char.toNat)
+  let amountBytes : Expr (.bytes 16) :=
+    .sliceBytes (.toBytes32 (.cast .native amount)) 0 16
+  let preimage : Expr (.bytes 134) :=
+    .concatBytes domain (.concatBytes nonce (.concatBytes color
+      (.concatBytes amountBytes (.concatBytes recipientTag address))))
+  .sha256 preimage
+
+def shieldedCoinDigest (domainBytes : String) (tag : Nat) (nonce color : Expr (.bytes 32))
+    (amount : Expr (.uint (2 ^ 128 - 1))) (address : Expr (.bytes 32)) : Expr (.bytes 32) :=
+  shieldedDigestWithTag domainBytes (.bytesLiteral 1 [tag]) nonce color amount address
+
+def shieldedCoinDigestForRecipient (domainBytes : String)
+    (nonce color : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 128 - 1)))
+    (isContract : Expr .bool) (recipient : Expr (.bytes 32)) : Expr (.bytes 32) :=
+  let tagNative : Expr .native := .select isContract (.native 0) (.native 1)
+  let recipientTag : Expr (.bytes 1) := .sliceBytes (.toBytes32 tagNative) 0 1
+  shieldedDigestWithTag domainBytes recipientTag nonce color amount recipient
+
+/-- Bind the exact ledger claim to the staged coin and its address tag. -/
+def shieldedActionDigest (action : ShieldedAction) (nonce color : Expr (.bytes 32))
+    (amount : Expr (.uint (2 ^ 128 - 1))) (address : Expr (.bytes 32)) : Expr (.bytes 32) :=
+  match action with
+  | .receive => shieldedCoinDigest "midnight:zswap-cc[v1]" 0 nonce color amount address
+  | .input .. => shieldedCoinDigest "midnight:zswap-cn[v1]" 0 nonce color amount address
+  | .output tag => shieldedCoinDigestForRecipient "midnight:zswap-cc[v1]" nonce color amount tag address
+
 end Noctium.Wire
