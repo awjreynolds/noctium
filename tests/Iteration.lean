@@ -420,6 +420,24 @@ private def crossedTupleMapFoldRun : Except String EvalEnv := do
   | .ok values => values.lookup "result" == some (.native 4)
   | .error _ => false
 
+-- Fold must join the original pairs itself. Starting at 3, append 2*left + right
+-- for (1, 0) and (1, 2) in order, giving 32 and then 324.
+private def directCrossedTupleFoldRun : Except String EvalEnv := do
+  let step := Operator.anonymous [{name := "acc"}, {name := "pair"}] none [
+    .return (some (.binary .add
+      (.binary .mul (.ref "acc") (.native 10))
+      (.binary .add
+        (.binary .mul (.project (.ref "pair") (.tupleIndex 0)) (.native 2))
+        (.project (.ref "pair") (.tupleIndex 1)))))]
+  let (program, term) ← (Iteration.foldWithLimits {} unitMainProgram 0 [] {}
+    (.native 3) [crossedTupleSequence] step).mapError (·.message)
+  let circuit ← (Helpers.compile (installMainReturn program (.scalar .native) term) "main").mapError (·.message)
+  circuit.run iterationContext []
+
+#guard match directCrossedTupleFoldRun with
+  | .ok values => values.lookup "result" == some (.native 324)
+  | .error _ => false
+
 private def crossedTupleBranches : Operator := .anonymous [{name := "pair"}] none [
   .branch (.eq (.project (.ref "pair") (.tupleIndex 0)) (.native 0))
     [.return (some (.composite
