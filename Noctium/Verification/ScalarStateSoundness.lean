@@ -19,7 +19,8 @@ private theorem bind_ok {α β : Type} {first : Except ε α}
       ∃ value, first = .ok value ∧ next value = .ok result := by
   cases first <;> simp [Bind.bind, Except.bind]
 
-private theorem lower_disclosure (state : List StateDecl) (entry : Entrypoint)
+/-- A successfully lowered Impact plan passed source disclosure checking. -/
+theorem lower_disclosure (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (accepted : Impact.lower state entry = .ok plan) :
     Disclosure.entrypoint entry = .ok () := by
   obtain ⟨_, _, lowered, _, _⟩ :=

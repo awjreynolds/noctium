@@ -529,6 +529,50 @@ def buildSourceCall (ctx : EvalContext) (hash : Hash) (state : List StateDecl)
   let checked ← build hash seed bytes expected transcript
   pure ⟨expected, seed, transcript, checked⟩
 
+/-- The accepted artifact preserves the source seed on the named inputs and reads. -/
+theorem Checked.source_input_frame (state : List StateDecl)
+    (ep : Entrypoint) (plan : Impact.Plan) (rewrites : Zkir.Rewrites)
+    (inputs : Assignment) (records : List (Impact.Read × Scalar))
+    (lowered : Impact.lower state (Passes.pruneEntrypoint ep) = .ok plan)
+    (effects : ∀ effect ∈ ep.effects, ScalarGuardedPlanAdmission.ScalarEffect state effect)
+    (inputTypes : ∀ input ∈ ep.circuit.inputs, Nonempty (ScalarType input.ty))
+    {hash : Hash} {bytes : ArtifactBytes.Bytes} {expected : Json} {transcript : Inputs}
+    (emitted : Zkir.lowerEntrypoint state ep rewrites = .ok expected)
+    (built : Checked hash (seedReadValues inputs records) bytes expected transcript) :
+    ∀ name ∈ ep.circuit.inputs.map (·.name) ++
+        (plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)).map (·.name),
+      built.assignment ("%input_" ++ name) = seedReadValues inputs records ("%input_" ++ name) := by
+  let pruned := Passes.pruneEntrypoint ep
+  let reads := plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)
+  obtain ⟨_, shape, _, shapeAccepted, _, _⟩ :=
+    Zkir.lowerEntrypoint_validation_and_instructions_with_rewrites state ep rewrites expected emitted
+  obtain ⟨scalarSchema, sourceLanes⟩ := lowered_scalar_descriptor_scope
+    state pruned plan shape lowered shapeAccepted effects inputTypes
+  obtain ⟨rawRows, raw, _⟩ := GuardedZkirArtifact.decodeView_rows built.pinned
+  obtain ⟨_, lanes, _, _, _⟩ := lowered_scalar_scope state ep rewrites shape
+    expected built.view rawRows emitted shapeAccepted scalarSchema built.pinned raw
+  intro name present
+  exact built.inputFrame _ (by rw [lanes]; exact sourceLanes name present)
+
+/-- The built assignment decodes the same ordered ledger values as the source seed. -/
+theorem Checked.seed_decodeReads_eq (state : List StateDecl)
+    (ep : Entrypoint) (plan : Impact.Plan) (rewrites : Zkir.Rewrites)
+    (inputs : Assignment) (records : List (Impact.Read × Scalar))
+    (lowered : Impact.lower state (Passes.pruneEntrypoint ep) = .ok plan)
+    (effects : ∀ effect ∈ ep.effects, ScalarGuardedPlanAdmission.ScalarEffect state effect)
+    (inputTypes : ∀ input ∈ ep.circuit.inputs, Nonempty (ScalarType input.ty))
+    {hash : Hash} {bytes : ArtifactBytes.Bytes} {expected : Json} {transcript : Inputs}
+    (emitted : Zkir.lowerEntrypoint state ep rewrites = .ok expected)
+    (built : Checked hash (seedReadValues inputs records) bytes expected transcript) :
+    let reads := plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)
+    GenericStateInputValues.decodeReads reads built.assignment =
+      GenericStateInputValues.decodeReads reads (seedReadValues inputs records) := by
+  intro reads
+  exact GenericStateInputValues.decodeReads_agree_on reads _ built.assignment
+    (fun descriptor present => built.source_input_frame state ep plan rewrites inputs records
+      lowered effects inputTypes emitted descriptor.name
+        (List.mem_append_right _ (List.mem_map_of_mem present)))
+
 /-- The accepted source and artifact schedules preserve the named circuit
 inputs and the exact ordered post-public ledger reads. -/
 theorem Checked.source_read_values (state : List StateDecl)
@@ -551,17 +595,8 @@ theorem Checked.source_read_values (state : List StateDecl)
       readValues.map Prod.fst = records.map (fun record => record.1.name) := by
   let pruned := Passes.pruneEntrypoint ep
   let reads := plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)
-  obtain ⟨_, shape, _, shapeAccepted, _, _⟩ :=
-    Zkir.lowerEntrypoint_validation_and_instructions_with_rewrites state ep rewrites expected emitted
-  obtain ⟨scalarSchema, sourceLanes⟩ := lowered_scalar_descriptor_scope
-    state pruned plan shape lowered shapeAccepted effects inputTypes
-  obtain ⟨rawRows, raw, _⟩ := GuardedZkirArtifact.decodeView_rows built.pinned
-  obtain ⟨_, lanes, _, _, _⟩ := lowered_scalar_scope state ep rewrites shape
-    expected built.view rawRows emitted shapeAccepted scalarSchema built.pinned raw
-  have frame (name : String) (present : name ∈ ep.circuit.inputs.map (·.name) ++
-      reads.map (·.name)) :
-      built.assignment ("%input_" ++ name) = seedReadValues inputs records ("%input_" ++ name) :=
-    built.inputFrame _ (by rw [lanes]; exact sourceLanes name present)
+  have frame := built.source_input_frame state ep plan rewrites inputs records lowered effects
+    inputTypes emitted
   obtain ⟨_, _, preserved, readValues, decoded, order, _⟩ :=
     ScalarSourceReadWitness.lower_source_read_witness state pruned plan ctx inputs initial final
       records lowered effects recorded

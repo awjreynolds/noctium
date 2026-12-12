@@ -3,6 +3,8 @@ import Noctium.Verification.GuardedReturnTypeFrame
 import Noctium.Verification.GuardedVmReadTranscript
 import Noctium.Verification.GuardedZkirStateSoundness
 import Noctium.Verification.ScalarReturnSoundness
+import Noctium.Verification.ScalarStateSoundness
+import Noctium.Verification.GenericStateLedgerAllocation
 
 namespace Noctium.Verification.GuardedCallArtifacts
 
@@ -73,13 +75,13 @@ post-state. Successful Impact statement construction supplies the metadata
 header used to project the same public instance from ZKIR. Admitted scalar
 returns use the same final source environment and checked output row. -/
 theorem lower_checked_guarded_call_artifacts
-    (state : List StateDecl) (sourceEntry : Entrypoint) (rewrites : Zkir.Rewrites)
+    (state : List StateDecl) (sourceEntry : Entrypoint)
     (expected : Native.Expected) (plan : Impact.Plan)
     (ctx : EvalContext) (hash : Hash) (implementation : HashAgreement ctx hash)
     (values : EvalEnv) (assignment : Assignment)
     (zkirBytes : ArtifactBytes.Bytes) (json : Json) (rows : List GuardedScalarRows.Row)
     (initial : LedgerState) (slots : List NativeState.Slot) (final : NativeState.Machine)
-    (emitted : Zkir.lowerEntrypoint state sourceEntry rewrites = .ok json)
+    (emitted : Zkir.lowerEntrypoint state sourceEntry = .ok json)
     (artifact : GuardedZkirArtifact.check zkirBytes json = .ok rows)
     (ordinary : ∀ row ∈ rows, ordinaryHolds hash assignment row)
     (planAccepted : Impact.lower state (Passes.pruneEntrypoint sourceEntry) = .ok plan)
@@ -92,9 +94,7 @@ theorem lower_checked_guarded_call_artifacts
       ScalarExpression condition)
     (guardAdmission : plan.guards.all
       (fun guard => (ScalarExpressionAdmission.certify guard).isSome) = _root_.Bool.true)
-    (encoded : GenericStateEncoding.encodeState state initial = some slots)
-    (distinct : state.Pairwise (fun left right => left.name ≠ right.name))
-    (stateBound : state.length < Field.modulus)
+    (admittedState : GenericStateEncoding.AdmittedState state initial slots)
     (checked : runCheckedCandidates ctx sourceEntry plan values assignment slots = some final)
     (profile : TargetProfile) (contractName : Name) (ctor : Option Constructor)
     (standaloneFile : _root_.Bool) (impactBytes : ArtifactBytes.Bytes) (budget : Nat)
@@ -105,7 +105,11 @@ theorem lower_checked_guarded_call_artifacts
       (Compiler.nativePlanJson profile contractName state ctor (Passes.pruneEntrypoint sourceEntry)
         plan standaloneFile) = _root_.Bool.true) :
     let ep := Passes.pruneEntrypoint sourceEntry
+    let body := ((Zkir.lowerEntrypointBody ep plan).run {}).2
     (GuardedZkirArtifact.decodeBytes zkirBytes).map GuardedZkirArtifact.View.rows = .ok rows ∧
+    body.next ≤ body.outputDefinitions ∧
+    body.outputDefinitions ≤ body.instructions.size * Native.maxVectorLength ∧
+    body.instructions.size ≤ Native.maxInstructions ∧
     ∃ (result candidates : EvalEnv) (operations : List NativeState.Op)
         (observations : List Observation),
       let complete := (result ++ values) ++ candidates
@@ -144,19 +148,20 @@ theorem lower_checked_guarded_call_artifacts
             Nonempty (ScalarType returnValue.ty) ∧ ScalarExpression returnValue.value) →
           ∃ returned,
             sourceEntry.evalReturns ctx finalEnv = .ok returned ∧
+            sourceEntry.run ctx values initial = .ok (result ++ returned, finalState) ∧
             GuardedOutputRows.emittedReturnValues assignment rows =
               returned.map (fun binding => scalar (valueNumber binding.2))) := by
   let ep := Passes.pruneEntrypoint sourceEntry
   obtain ⟨exactRows, result, candidates, operations, observations, executed, decoded,
     evaluated, vmRun, _, _, consumed⟩ :=
     GuardedVmReadTranscript.lower_checked_guarded_statement_consumes
-      state sourceEntry rewrites expected plan ctx hash implementation values assignment
+      state sourceEntry .disabled expected plan ctx hash implementation values assignment
       zkirBytes json rows slots final emitted artifact ordinary planAccepted expectedAccepted
       inputs admitted effects guardsAdmitted guardAdmission checked
   obtain ⟨_, schema, compatible, plainReads, distinctReads, scalarReads, frame, framedResult, framedCandidates,
     normalized, framedExecuted, framedDecoded, baseTyped, typedPlan, fresh, aliases, _⟩ :=
     GuardedScalarCandidateSchedule.lower_checked_guarded_source_frame
-      state sourceEntry rewrites expected plan ctx hash implementation values assignment
+      state sourceEntry .disabled expected plan ctx hash implementation values assignment
       zkirBytes json rows emitted artifact ordinary planAccepted expectedAccepted inputs admitted effects
   have sameResult : framedResult = result := Except.ok.inj
     ((show sourceEntry.circuit.run ctx values = .ok framedResult by
@@ -179,13 +184,20 @@ theorem lower_checked_guarded_call_artifacts
   obtain ⟨_, _, artifactAgreement, finalTypes, finalEnv, finalState, finalSlots, finalReads,
     sourceRun, finalEncoded, layout, agree, validated, returns⟩ :=
     GuardedZkirStateSoundness.lowerEntrypoint_checked_guarded_state
-      state sourceEntry rewrites ctx hash implementation assignment zkirBytes json rows plan expected
+      state sourceEntry .disabled ctx hash implementation assignment zkirBytes json rows plan expected
       frame (result ++ values) candidates initial slots operations final emitted artifact ordinary
       planAccepted expectedAccepted schema normalized baseTyped scope plainReads fresh distinctReads
-      aliases readGuards guardAdmission decoded scalarEffects operands compatible encoded distinct
-      stateBound evaluated vmRun observations consumed profile contractName ctor standaloneFile
+      aliases readGuards guardAdmission decoded scalarEffects operands compatible
+      admittedState.encoded admittedState.distinctDeclarations admittedState.slotBound evaluated
+      vmRun observations consumed profile contractName ctor standaloneFile
       impactBytes budget keyWidth statementAdmitted statementMatched
-  refine ⟨exactRows, result, candidates, operations, observations, executed, decoded, evaluated,
+  obtain ⟨boundedPlan, bounded, names, definitions, rowLimit⟩ :=
+    GenericStateLedgerAllocation.lowerEntrypoint_allocation_bounds
+      state sourceEntry json emitted
+  have equalPlan := Except.ok.inj (bounded.symm.trans planAccepted)
+  subst boundedPlan
+  refine ⟨exactRows, names, definitions, rowLimit, result, candidates, operations, observations,
+    executed, decoded, evaluated,
     vmRun, consumed, ?_, finalTypes, finalEnv, finalState, finalSlots, sourceRun, finalEncoded,
     congrArg NativeState.Machine.stack layout, agree, returns, ?_⟩
   · obtain ⟨minimum, agreement⟩ := artifactAgreement
@@ -205,14 +217,24 @@ theorem lower_checked_guarded_call_artifacts
       subst other
       exact schema
     obtain ⟨rowExpected, rowAccepted, assertions, bounds, _, outputMeaning⟩ :=
-      GuardedOutputRows.lowerEntrypoint_guardedOutputValues rewrites emitted artifact schemaFor ordinary
+      GuardedOutputRows.lowerEntrypoint_guardedOutputValues .disabled emitted artifact schemaFor ordinary
     have sameExpected := Except.ok.inj (rowAccepted.symm.trans expectedAccepted)
     subst rowExpected
     obtain ⟨returned, evaluatedReturns, returnMeaning⟩ := expected_returns_after_checked_call
       state sourceEntry expected plan ctx hash implementation assignment frame
       finalEnv ((result ++ values) ++ candidates) finalTypes planAccepted expectedAccepted
       normalized scalarReads typedFinal agree returns admittedReturns assertions bounds
-    refine ⟨returned, evaluatedReturns, ?_⟩
+    have disclosure : Disclosure.entrypoint sourceEntry = .ok () := by
+      rw [← Passes.pruneEntrypoint_disclosure]
+      exact ScalarStateSoundness.lower_disclosure state ep plan planAccepted
+    have sourceEffects :
+        runEffectsWithGuardsAndEnv ctx sourceEntry.effects sourceEntry.effectGuards
+          (result ++ values) initial = .ok (finalEnv, finalState) := sourceRun
+    have runAccepted : sourceEntry.run ctx values initial = .ok (result ++ returned, finalState) := by
+      unfold Entrypoint.run
+      simp only [disclosure, executed, Bind.bind, Except.bind, Pure.pure, Except.pure,
+        admittedState.unshielded_frame, sourceEffects, evaluatedReturns]
+    refine ⟨returned, evaluatedReturns, runAccepted, ?_⟩
     apply (List.map_inj_right (f := some) (fun _ _ => Option.some.inj)).mp
     simpa only [List.map_map, Function.comp_def] using outputMeaning.symm.trans returnMeaning
 
