@@ -243,7 +243,7 @@ fn byte_alignment_length(alignment: &str) -> Result<Option<usize>> {
     );
     let length = length.parse::<usize>()?;
     ensure!(
-        length <= scalars::MAX_BYTES_LENGTH && length != 32,
+        length <= scalars::MAX_BYTE_SEQUENCE_OPERATION_LENGTH && length != 32,
         "byte alignment length outside the source limit"
     );
     Ok(Some(length))
@@ -251,7 +251,7 @@ fn byte_alignment_length(alignment: &str) -> Result<Option<usize>> {
 
 pub(crate) fn byte_projection_bindings(name: &str, length: usize) -> Result<Vec<(String, String)>> {
     ensure!(
-        length <= scalars::MAX_BYTES_LENGTH,
+        length <= scalars::MAX_BYTE_SEQUENCE_OPERATION_LENGTH,
         "byte length exceeds compiler limit"
     );
     let chunks = length.div_ceil(31);
@@ -282,6 +282,14 @@ fn evaluated_bytes(value: &Expr, length: usize, env: &Environment) -> Result<Vec
     };
     ensure!(bytes.len() == length, "byte operand length mismatch");
     Ok(bytes)
+}
+
+fn evaluated_sequence_bytes(value: &Expr, length: usize, env: &Environment) -> Result<Vec<u8>> {
+    ensure!(
+        length <= scalars::MAX_BYTE_SEQUENCE_OPERATION_LENGTH,
+        "byte sequence exceeds native operand budget"
+    );
+    evaluated_bytes(value, length, env)
 }
 
 fn evaluated_operation_bytes(value: &Expr, length: usize, env: &Environment) -> Result<Vec<u8>> {
@@ -1318,7 +1326,7 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             Value::Bytes(bytes)
         }
         Expr::ReverseBytes { length, value } => {
-            let mut bytes = evaluated_operation_bytes(value, *length, env)?;
+            let mut bytes = evaluated_sequence_bytes(value, *length, env)?;
             bytes.reverse();
             Value::Bytes(bytes)
         }
@@ -1408,7 +1416,7 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                 start <= end && *end <= *length,
                 "byte slice bounds are invalid"
             );
-            let bytes = evaluated_operation_bytes(value, *length, env)?;
+            let bytes = evaluated_sequence_bytes(value, *length, env)?;
             Value::Bytes(bytes[*start..*end].to_vec())
         }
         Expr::ConcatBytes {
@@ -1420,7 +1428,7 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             ensure!(
                 left_length
                     .checked_add(*right_length)
-                    .is_some_and(|length| length <= scalars::MAX_BYTE_OPERATION_LENGTH),
+                    .is_some_and(|length| length <= scalars::MAX_BYTE_SEQUENCE_OPERATION_LENGTH),
                 "concatenated byte length exceeds compiler limit"
             );
             let mut bytes = evaluated_bytes(left, *left_length, env)?;
@@ -5473,7 +5481,9 @@ pub(crate) fn key_alignment(ty: &ScalarType) -> Cow<'static, str> {
     }
 }
 fn inactive_read_value(ty: &str) -> Result<Value> {
-    Ok(match ScalarType::parse(ty)? {
+    let ty = ScalarType::parse(ty)?;
+    validate_storage_scalar_type(&ty)?;
+    Ok(match ty {
         ScalarType::Native => Value::Native(Fr::from(0u64)),
         ScalarType::Bool => Value::Bool(false),
         ScalarType::UInt(maximum) => Value::UInt {
@@ -5688,13 +5698,11 @@ fn validate_circuit_input_byte_scope(input: &Input) -> Result<()> {
         "unsupported input visibility"
     );
     let ty = ScalarType::parse(&input.ty)?;
-    if input.visibility == "private" {
-        ensure!(
-            ty.bytes_length()
-                .is_none_or(|length| length <= scalars::MAX_LEGACY_BYTE_INPUT_LENGTH),
-            "private byte input exceeds the native input limit"
-        );
-    }
+    ensure!(
+        ty.bytes_length()
+            .is_none_or(|length| length <= scalars::MAX_PACKED_INPUT_LENGTH),
+        "fixed byte input exceeds the native input limit"
+    );
     Ok(())
 }
 
@@ -5931,7 +5939,7 @@ fn validate_return_views_specs<'a>(
             "invalid or colliding composite return view"
         );
         let schema_bytes = serde_json::to_vec(&view.schema)?;
-        let schema = Schema::from_json_with_wide_bytes(&schema_bytes)?;
+        let schema = Schema::from_json(&schema_bytes)?;
         let leaf_types = schema.leaf_types()?;
         let byte_ranges = schema.byte_leaf_ranges()?;
         let mut reduction = 0usize;
@@ -7256,7 +7264,7 @@ fn reconstruct_return_views(
         .iter()
         .map(|view| {
             let schema_bytes = serde_json::to_vec(&view.schema)?;
-            let schema = Schema::from_json_with_wide_bytes(&schema_bytes)?;
+            let schema = Schema::from_json(&schema_bytes)?;
             let leaf_types = schema.leaf_types()?;
             let byte_ranges = schema.byte_leaf_ranges()?;
             let packed = view
@@ -11998,6 +12006,9 @@ impl PreparationCursor {
             })
         {
             match &env[&input.name] {
+                Value::Bytes(bytes) if bytes.len() > scalars::MAX_LEGACY_BYTE_INPUT_LENGTH => {
+                    aligned_bytes(&env[&input.name])?.value_only_field_repr(&mut private_transcript)
+                }
                 Value::Bytes(bytes) => {
                     private_transcript.extend(bytes.iter().map(|byte| Fr::from(*byte as u64)))
                 }

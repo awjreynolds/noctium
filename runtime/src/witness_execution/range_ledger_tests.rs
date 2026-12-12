@@ -170,5 +170,29 @@ fn finite_range_boundary_controls_prepare_and_check() -> anyhow::Result<()> {
             create_state(&plan, &BTreeMap::from([("total".into(), json!(expected))]))?
         );
     }
+
+    // The 1025th calculated local is 1025. Omitting the final block would
+    // accept both inputs, and extending the range would reject both.
+    let stem = "FiniteRangeBoundaryControls.checkRange";
+    let plan: Plan =
+        serde_json::from_slice(&std::fs::read(root.join(format!("{stem}.impact.json")))?)?;
+    let circuit =
+        crate::zkir::IrSource::load(std::fs::File::open(root.join(format!("{stem}.zkir")))?)?;
+    let initial = create_state(&plan, &BTreeMap::from([("total".into(), json!("0"))]))?;
+    let input = |value: u64| BTreeMap::from([("forbidden".into(), json!(value.to_string()))]);
+    let accepted = advance_native(&plan, &circuit, &initial, &input(1026));
+    assert_eq!(accepted.returns_json()["result"], "1026");
+    assert_eq!(
+        accepted.after.state,
+        create_state(&plan, &BTreeMap::from([("total".into(), json!("1026"))]))?
+    );
+    let rejected = crate::prepare(
+        &plan,
+        &input(1025),
+        &initial,
+        &ledger::structure::INITIAL_PARAMETERS,
+        Default::default(),
+    )?;
+    assert!(crate::check(&rejected, &circuit).is_err());
     Ok(())
 }

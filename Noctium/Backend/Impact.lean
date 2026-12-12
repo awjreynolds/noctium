@@ -1221,7 +1221,7 @@ private def Plan.validateBeforeGuards (entry : Entrypoint) : Except String Unit 
   unless entry.returnViews.length ≤ maxEntrypointReturnFields do
     throw "entrypoint logical return view limit exceeded"
   for view in entry.returnViews do
-    let compiled ← (Types.compileType view.environment view.type Types.publicBytesLimits).mapError (·.message)
+    let compiled ← (Types.compileType view.environment view.type Types.defaultLimits).mapError (·.message)
     unless view.physicalFieldCount compiled.checked.expandedLeaves ≤ maxEntrypointReturnFields do
       throw "entrypoint return field limit exceeded"
     unless view.fields.length == view.physicalFieldCount compiled.checked.expandedLeaves do
@@ -2038,7 +2038,7 @@ private def totalizePathKeys (condition : Expr .bool) (keys : List PathKey) : Li
       let guardName := freshActivityName (avoid ++ expressionNames condition ++ expressionNames value)
       let guardedValue := Noctium.GuardedExpression.totalize (.ref guardName) value
       .mk (.bytes length) (.letE guardName condition (.select (.ref guardName) guardedValue
-        (.bytesLiteral length (List.replicate length 0))))
+        (Noctium.GuardedExpression.zeroValue (.bytes length))))
     | .mk (.foreign kind) value =>
       .mk (.foreign kind) (totalizeActivityKey condition avoid (.foreign kind) value)
     | .mk ty value =>

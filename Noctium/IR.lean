@@ -5,12 +5,21 @@ namespace Noctium
 
 def maxBytesLength : Nat := Types.defaultLimits.maxBytesLength
 
-/-- Public fixed-byte transport is bounded by the existing composite leaf
-budget. Expressions, private values and storage keep `maxBytesLength`. -/
 def maxPublicBytesLength : Nat := Types.maxPublicBytesLength
 
-/-- Byte transforms and crypto preimages keep the established 1024-byte source cap. -/
+/-- Numeric codecs, ledger values and cryptographic preimages have their own bounds. -/
 def maxByteOperationLength : Nat := 1024
+
+/-- Bound materialization by the distinct native input and instruction budgets. -/
+def nativeInputLimit : Nat := 2048
+def nativeOperandLimit : Nat := 4096
+def maxByteSequenceOperationLength : Nat := 31 * nativeOperandLimit
+
+/-- A literal materializes one node per byte, including implicit padding. -/
+def maxByteLiteralLength : Nat := Types.defaultLimits.maxExpandedNodes
+
+/-- Keep existing private bytewise bindings. Wider values use high-first FAB chunks. -/
+def maxBytewiseInputLength : Nat := 34 * 31
 
 /-- Number of canonical 31-byte Native chunks needed for a fixed byte value. -/
 def bytesChunkCount (length : Nat) : Nat := (length + 30) / 31
@@ -228,7 +237,7 @@ def fabHashEncodedFieldCount (fields : List (String × Types.Layout)) : Nat :=
     | _ => 1) 0
 
 /-- Native ZKIR operand arrays share this checked FAB preimage budget. -/
-def fabHashNativeOperandLimit : Nat := 4096
+def fabHashNativeOperandLimit : Nat := nativeOperandLimit
 
 private def fabHashUnsignedByteWidth (maximum : Nat) : Nat := Id.run do
   for width in List.range 32 do
@@ -333,7 +342,7 @@ private def validateFabHashLayoutUsing (fieldLimit : Nat)
     (layoutFields : Types.Layout → Except String (List (String × Types.Layout)))
     (environment : Types.CompositeEnv) (type : Types.CompositeType)
     (values : List (Sigma Expr)) : Except String Types.Layout := do
-  let checked ← (Types.checkedLayout Types.defaultLimits environment type).mapError (·.message)
+  let checked ← (Types.checkedExpansion Types.defaultLimits environment type).mapError (·.message)
   let fields ← layoutFields checked.value
   let emptyRootVector := match checked.value with
     | .vector 0 _ => true
@@ -366,12 +375,12 @@ def validateFabCommitLayout (environment : Types.CompositeEnv) (type : Types.Com
 
 def validateTransientFabHashFields (environment : Types.CompositeEnv) (type : Types.CompositeType)
     (values : List (Sigma Expr)) : Except String (List (String × Types.Layout)) := do
-  let checked ← (Types.checkedLayout Types.defaultLimits environment type).mapError (·.message)
+  let checked ← (Types.checkedExpansion Types.defaultLimits environment type).mapError (·.message)
   let fields ← transientFabHashLayoutFields checked.value
   unless values.length == fields.length do
     throw "transient FAB value count differs from its layout"
-  unless fabHashEncodedFieldCount fields ≤ Types.defaultLimits.maxVectorLength do
-    throw s!"transient_hash input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+  unless fabHashEncodedFieldCount fields ≤ Types.maxCryptoOperands do
+    throw s!"transient_hash input count exceeds the maximum of {Types.maxCryptoOperands}"
   validateFabHashFields fields values
   pure fields
 
@@ -389,10 +398,13 @@ def Input.byteProjectionIdentifiers (name : String) (length : Nat) : List String
   else
     (List.range ((length + 30) / 31)).map fun index => s!"_noctium_bytes_{name}_{index}"
 
+def Input.packedBytes (input : Input) (length : Nat) : Bool :=
+  input.visibility == .«public» || length > maxBytewiseInputLength
+
 def Input.nativeIdentifiers (input : Input) : List String :=
   match input.ty with
   | .bytes length =>
-    if input.visibility == .«public» then
+    if input.packedBytes length then
       (Input.byteProjectionIdentifiers input.name length).map fun name => "%input_" ++ name
     else (List.range length).map fun index =>
       s!"%input_{input.name}_byte_{index}"
@@ -633,7 +645,7 @@ def LedgerValueType.removalPath (schema : LedgerValueType) (keys : List PathKey)
 
 private def checkedNativeRecord (environment : Types.CompositeEnv)
     (type : Types.CompositeType) : Except String (Types.CheckedLayout Types.defaultLimits) := do
-  let checked ← (Types.checkedLayout Types.defaultLimits environment type).mapError (·.message)
+  let checked ← (Types.checkedExpansion Types.defaultLimits environment type).mapError (·.message)
   unless checked.expandedLeaves > 0 && checked.value.nativeFieldOnly do
     throw "ledger composite values must contain one or more Native fields only"
   pure checked
@@ -691,7 +703,7 @@ def LedgerValueType.recordFields (environment : Types.CompositeEnv)
           | _ => field}
       else existing
     let normalized : Types.CompositeEnv := {environment with structures}
-    let checked ← (Types.checkedLayout Types.defaultLimits normalized type).mapError (·.message)
+    let checked ← (Types.checkedExpansion Types.defaultLimits normalized type).mapError (·.message)
     unless checked.value.nativeFieldOnly && checked.expandedLeaves == fields.length do
       throw "mixed ledger record layout does not match its flat field declaration"
     pure fields
@@ -750,7 +762,7 @@ private def flatTypedRecordFields (environment : Types.CompositeEnv)
       {existing with fields := existing.fields.map fun field =>
         {field with type := .scalar .native}}
     else existing}
-  let checked ← (Types.checkedLayout Types.defaultLimits normalized type).mapError (·.message)
+  let checked ← (Types.checkedExpansion Types.defaultLimits normalized type).mapError (·.message)
   unless checked.value.nativeFieldOnly && checked.expandedLeaves == fields.length do
     throw "typed ledger record layout does not match its flat field declaration"
   pure fields
@@ -768,7 +780,7 @@ private def nestedCellRecordFieldPaths (environment : Types.CompositeEnv)
       | _ => false) do
     throw "nested root Cell record path requires a nested structure"
   let schemaEnvironment := LedgerValueType.cellRecordSchemaEnvironment environment
-  let checked ← (Types.checkedLayout Types.defaultLimits schemaEnvironment type).mapError (·.message)
+  let checked ← (Types.checkedExpansion Types.defaultLimits schemaEnvironment type).mapError (·.message)
   let scalarTy (field : Types.Field) : Except String Ty := do
     match field.type with
     | .scalar .native => pure .native
@@ -928,7 +940,7 @@ def LedgerValueType.listElementFieldPaths (environment : Types.CompositeEnv)
       | _ => false
     if !isNested then flatPaths
     else do
-      let checked ← (Types.checkedLayout Types.defaultLimits environment type).mapError (·.message)
+      let checked ← (Types.checkedExpansion Types.defaultLimits environment type).mapError (·.message)
       let scalarTy (fieldType : Types.CompositeType) : Except String Ty := do
         match fieldType with
         | .scalar .native => pure Ty.native
@@ -1094,7 +1106,7 @@ then return its scalar leaf types in expanded declaration order. -/
 def checkedAggregateLeafTypes (environment : Types.CompositeEnv)
     (type : Types.CompositeType) :
     Except String (Types.CheckedLayout Types.defaultLimits × List Ty) := do
-  let checked ← (Types.checkedLayout Types.defaultLimits environment type).mapError (·.message)
+  let checked ← (Types.checkedExpansion Types.defaultLimits environment type).mapError (·.message)
   match checked.value with
   | .structure _ _ => pure ()
   | _ => throw "constructor aggregate parameter must be a named record"
@@ -1585,15 +1597,15 @@ def Ty.validate (caps : Capabilities) (ty : Ty) : Except String Unit := do
     ScalarPolicy.validate ty.scalarKind
     unless maximum < caps.nativeModulus do throw "unsigned type exceeds native representation"
 
-/-- Public return values use packed fixed-byte fields, so their logical byte
-width follows the public transport bound. Private inputs and byte operations
-continue to use `Ty.validate` and `maxByteOperationLength`. -/
 def Ty.validatePublicReturn (caps : Capabilities) (ty : Ty) : Except String Unit :=
-  match ty with
-  | .bytes length =>
-    if length ≤ maxPublicBytesLength then .ok ()
-    else .error s!"byte string length exceeds the maximum of {maxPublicBytesLength}"
-  | _ => ty.validate caps
+  ty.validate caps
+
+private def Ty.validateTransport (caps : Capabilities) (ty : Ty)
+    (fieldBudget : Nat) : Except String Unit := do
+  ty.validate caps
+  if let .bytes length := ty then
+    unless bytesChunkCount length ≤ fieldBudget do
+      throw "fixed byte transport exceeds the native field budget"
 
 mutual
 def Expr.validate (caps : Capabilities) (env : TypeEnv) : Expr ty → Except String Unit
@@ -1623,25 +1635,24 @@ def Expr.validate (caps : Capabilities) (env : TypeEnv) : Expr ty → Except Str
   | .opaqueStringProjection value => value.validate caps env
   | .opaqueBytesEmpty | .opaqueStringEmpty => pure ()
   | .bytesLiteral length values => do
-    unless length ≤ maxBytesLength do
-      throw s!"byte string length exceeds the maximum of {maxBytesLength}"
+    unless length ≤ maxByteLiteralLength do throw "byte literal exceeds the materialization budget"
     unless values.length == length && values.all (· ≤ 255) do
       throw "byte literal must contain exactly its declared number of byte values"
   | .reverseBytes (length := length) value => do
     unless caps.bytes32Conversions do throw "target lacks qualified fixed-byte support"
-    unless length ≤ maxByteOperationLength do
-      throw s!"byte string length exceeds the maximum of {maxByteOperationLength}"
+    unless length ≤ maxByteSequenceOperationLength do
+      throw s!"byte string length exceeds the maximum of {maxByteSequenceOperationLength}"
     value.validate caps env
   | .sliceBytes (length := length) value start stop => do
     unless caps.bytes32Conversions do throw "target lacks qualified fixed-byte support"
-    unless length ≤ maxByteOperationLength do
-      throw s!"byte string length exceeds the maximum of {maxByteOperationLength}"
+    unless length ≤ maxByteSequenceOperationLength do
+      throw s!"byte string length exceeds the maximum of {maxByteSequenceOperationLength}"
     unless start ≤ stop && stop ≤ length do throw "byte slice bounds are out of range"
     value.validate caps env
   | .concatBytes (leftLength := leftLength) (rightLength := rightLength) left right => do
     unless caps.bytes32Conversions do throw "target lacks qualified fixed-byte support"
-    unless leftLength + rightLength ≤ maxByteOperationLength do
-      throw s!"byte string length exceeds the maximum of {maxByteOperationLength}"
+    unless leftLength + rightLength ≤ maxByteSequenceOperationLength do
+      throw s!"byte string length exceeds the maximum of {maxByteSequenceOperationLength}"
     left.validate caps env
     right.validate caps env
   | .sha256 (length := length) value => do
@@ -1709,7 +1720,7 @@ def Expr.validate (caps : Capabilities) (env : TypeEnv) : Expr ty → Except Str
     unless caps.poseidon2 do throw "target lacks qualified FAB transient-commit support"
     let layout ← validateFabCommitLayout compositeEnv type values
     let fields ← fabCommitHashLayoutFields layout
-    unless fabHashEncodedFieldCount fields + 1 ≤ Types.defaultLimits.maxVectorLength do
+    unless fabHashEncodedFieldCount fields + 1 ≤ Types.maxCryptoOperands do
       throw "mixed FAB transient commitment exceeds the native field-vector budget"
     opening.validate caps env
     validateFabHashValues caps env values
@@ -1765,16 +1776,16 @@ def Expr.validate (caps : Capabilities) (env : TypeEnv) : Expr ty → Except Str
   | .hashToCurve values => do
     unless caps.hashToCurve do throw "target lacks qualified hash_to_curve support"
     unless caps.jubjub do throw "target lacks qualified Jubjub support"
-    unless values.length ≤ Types.defaultLimits.maxVectorLength do
-      throw s!"hash_to_curve input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+    unless values.length ≤ Types.maxCryptoOperands do
+      throw s!"hash_to_curve input count exceeds the maximum of {Types.maxCryptoOperands}"
     for value in values do value.validate caps env
   | .hashToCurveFab compositeEnv type values => do
     unless caps.hashToCurve do throw "target lacks qualified hash_to_curve support"
     unless caps.jubjub do throw "target lacks qualified Jubjub support"
     let layout ← validateFabHashLayout compositeEnv type values
     let fields ← fabHashLayoutFields layout
-    unless fabHashEncodedFieldCount fields ≤ Types.defaultLimits.maxVectorLength do
-      throw s!"hash_to_curve input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+    unless fabHashEncodedFieldCount fields ≤ Types.maxCryptoOperands do
+      throw s!"hash_to_curve input count exceeds the maximum of {Types.maxCryptoOperands}"
     validateFabHashValues caps env values
   | .foreignBase curve value => do
     unless caps.foreignValues do throw "target lacks typed foreign-curve value support"
@@ -1875,8 +1886,8 @@ def Expr.validate (caps : Capabilities) (env : TypeEnv) : Expr ty → Except Str
     b.validate caps env
   | .transientHash values => do
     unless caps.poseidon2 do throw "target lacks qualified Poseidon support"
-    unless values.length ≤ Types.defaultLimits.maxVectorLength do
-      throw s!"transient_hash input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+    unless values.length ≤ Types.maxCryptoOperands do
+      throw s!"transient_hash input count exceeds the maximum of {Types.maxCryptoOperands}"
     for value in values do value.validate caps env
 termination_by value => sizeOf value
 decreasing_by
@@ -2578,11 +2589,7 @@ def Circuit.validate (caps : Capabilities) (c : Circuit) : Except Diagnostic Uni
     throw {span := c.span, message := "duplicate circuit input"}
   let env := c.inputs.map fun i => (i.name, i.ty)
   for input in c.inputs do
-    let validation : Except String Unit := match input.ty, input.visibility with
-      | .bytes length, .public =>
-        if length ≤ maxPublicBytesLength then .ok ()
-        else .error s!"byte string length exceeds the maximum of {maxPublicBytesLength}"
-      | _, _ => input.ty.validate caps
+    let validation := input.ty.validateTransport caps nativeInputLimit
     match validation with
     | .error message => throw {span := input.span, message}
     | .ok _ => pure ()
@@ -3564,7 +3571,7 @@ def Entrypoint.validateEffectSuffix (caps : Capabilities) (e : Entrypoint)
       throw {span := e.span, message := s!"logical return '{view.name}' conflicts with a physical return field"}
     unless uniqueNames view.fields do
       throw {span := e.span, message := s!"duplicate physical field in logical return '{view.name}'"}
-    let checked ← match Types.checkedLayout Types.publicBytesLimits view.environment view.type e.span with
+    let checked ← match Types.checkedExpansion Types.defaultLimits view.environment view.type e.span with
       | .ok checked => pure checked
       | .error diagnostic => throw {span := e.span, message := diagnostic.message}
     let byteRanges := layoutByteRanges checked.value

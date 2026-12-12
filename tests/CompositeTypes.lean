@@ -42,7 +42,7 @@ private def errorSpan (result : Except LayoutDiagnostic α) : Option SourceSpan 
   | .ok _ => none
   | .error error => some error.span
 
-private def checkedIsOk (result : Except LayoutDiagnostic (CheckedLayout limits)) : Bool :=
+private def checkedIsOk (result : Except LayoutDiagnostic (SymbolicLayout limits)) : Bool :=
   match result with
   | .error _ => false
   | .ok _ => true
@@ -150,18 +150,25 @@ private def originalVariantOrder : CompositeEnv := {
 }
 #guard (originalVariantOrder.fingerprint != changedVariantOrder.fingerprint)
 
--- TYC-LENGTH: limits reject before an expanded layout is built and report the source span.
-#guard ((errorResult nestedEnvironment (.vector 1025 (.scalar .native))).isSome)
-#guard errorSpan (layout defaultLimits nestedEnvironment (.vector 1025 (.scalar .native)) point) == some point
+-- Symbolic preflight retains one element node, even at the reference limit.
+#guard [0, 1, 1024, 1025, 1054, 1055, 4096, 4097, 16_777_216].all fun length =>
+  checkedSummary defaultLimits {} (.vector length (.scalar .native)) ==
+    some (length + 1, 2, length + 1, 2) &&
+  checkedSummary defaultLimits {} (.bytes length) == some (length + 1, 1, length + 1, 1)
+#guard errorSpan (layout defaultLimits {} (.vector 16_777_217 (.scalar .native)) point) == some point
+#guard errorSpan (layout defaultLimits {} (.bytes 16_777_217) point) == some point
 #guard ((errorResult nestedEnvironment (.vector 3 (.scalar .native))
     {defaultLimits with maxVectorLength := 2}).isSome)
-#guard ((errorResult nestedEnvironment (.vector 4 (.scalar .native))
-    {defaultLimits with maxExpandedLeaves := 3}).isSome)
-#guard ((errorResult nestedEnvironment (.vector 2 (.scalar .native))
-    {defaultLimits with maxExpandedNodes := 2}).isSome)
-#guard ((layoutResult nestedEnvironment (.vector 1024 (.scalar .bool))).map Layout.leafCount == some 1024)
-#guard ((layoutResult nestedEnvironment (.bytes 1054)).map Layout.leafCount == some 1054)
-#guard ((errorResult nestedEnvironment (.bytes 1055)).isSome)
+#guard isError (checkedExpansion {defaultLimits with maxExpandedLeaves := 3} {}
+  (.vector 4 (.scalar .native)))
+#guard isError (checkedExpansion {defaultLimits with maxExpandedNodes := 2} {}
+  (.vector 2 (.scalar .native)))
+#guard (checkedExpansion defaultLimits {} (.vector 4096 (.scalar .native))).isOk
+#guard isError (checkedExpansion defaultLimits {} (.vector 4097 (.scalar .native)))
+#guard isError (checkedExpansion defaultLimits {} (.vector 16_777_216 .unit))
+#guard isError (checkedExpansion defaultLimits {} (.bytes 16_777_216))
+#guard isError (checkedExpansion defaultLimits {} (.vector 0 (.bytes 16_777_216)))
+#guard (checkedLayout defaultLimits {} (.vector 0 (.bytes 16_777_216))).isOk
 #guard ((errorResult nestedEnvironment (.scalar (.uint (ScalarPolicy.maxUint + 1)))).isSome)
 #guard isError (layout {defaultLimits with maxExpandedLeaves := 1_000_000}
   nestedEnvironment .unit)

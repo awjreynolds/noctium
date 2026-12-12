@@ -1387,6 +1387,9 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     pure (target, ← `(Noctium.Expr.cast $(← tyTerm target) $value))
   | `(nlexpr| default($target:nltype)) =>
     let target ← readTy target
+    if let .bytes length := target then
+      if length > maxByteLiteralLength then
+        throwErrorAt stx "byte default exceeds the materialization budget"
     pure (target, ← `(Noctium.GuardedExpression.zeroValue $(← tyTerm target)))
   | `(nlexpr| disclose($value)) =>
     let (ty, value) ← expression env value
@@ -1504,8 +1507,10 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
           pure (.bool, ← `(Noctium.Expr.letE $(stringTerm leftName) $a
             (Noctium.Expr.letE $(stringTerm rightName) $b (Noctium.Expr.bool Bool.true))))
         else do
+          unless bytesChunkCount length ≤ nativeOperandLimit do
+            throwErrorAt stx "byte equality exceeds the native operand budget"
           let mut equal ← `(Noctium.Expr.bool Bool.true)
-          for chunk in List.range ((length + 30) / 31) do
+          for chunk in List.range (bytesChunkCount length) do
             let aField ← `(Noctium.Expr.bytesField $a $(natTerm chunk))
             let bField ← `(Noctium.Expr.bytesField $b $(natTerm chunk))
             let chunkEqual ← `(Noctium.Expr.eq $aField $bField)
@@ -1679,6 +1684,8 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     let bytes := literal.getString.toUTF8.data.toList.map UInt8.toNat
     if bytes.length > length then
       throwErrorAt literal s!"byte string literal exceeds its declared length {length}"
+    if length > maxByteLiteralLength then
+      throwErrorAt stx "byte literal exceeds the materialization budget"
     let values ← natListTerm (bytes ++ List.replicate (length - bytes.length) 0)
     pure (.bytes length, ← `(Noctium.Expr.bytesLiteral $(natTerm length) $values))
   | `(nlexpr| copyValue($value)) => do
@@ -1707,8 +1714,8 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     let (.bytes leftLength, .bytes rightLength) := (leftTy, rightTy)
       | throwErrorAt stx "concatBytes requires two Bytes expressions"
     let length := leftLength + rightLength
-    if length > Noctium.maxByteOperationLength then
-      throwErrorAt stx s!"concatenated byte string length exceeds the maximum of {Noctium.maxByteOperationLength}"
+    if length > Noctium.maxByteSequenceOperationLength then
+      throwErrorAt stx s!"concatenated byte string length exceeds the maximum of {Noctium.maxByteSequenceOperationLength}"
     pure (.bytes length, ← `(Noctium.Expr.concatBytes $left $right))
   | `(nlexpr| reverseBytes32($value)) => do
     let value ← expected env value (.bytes 32)
@@ -1767,7 +1774,7 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     let environmentTerm : TSyntax `term := ⟨mkIdent environmentName⟩
     let typeTerm : TSyntax `term := ⟨mkIdent typeName⟩
     let sourceValues := values.getElems.toList
-    unless sourceValues.length ≤ Types.defaultLimits.maxVectorLength do
+    unless sourceValues.length ≤ Types.maxCryptoOperands do
       throwErrorAt stx "transientHashFab accepts at most 1024 logical leaf values"
     let encodedValues ← sourceValues.mapM fun sourceValue => do
       let (actualType, value) ← expression env sourceValue
@@ -1840,8 +1847,8 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     commitmentHash env interface opening inputs.getElems outputs.getElems stx
   | `(nlexpr| transientHashNativeVector([$values,*])) => do
     let sourceValues := values.getElems.toList
-    unless sourceValues.length ≤ Types.defaultLimits.maxVectorLength do
-      throwErrorAt stx s!"transient hash input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+    unless sourceValues.length ≤ Types.maxCryptoOperands do
+      throwErrorAt stx s!"transient hash input count exceeds the maximum of {Types.maxCryptoOperands}"
     let values ← sourceValues.mapM fun value => do
       let (valueTy, expression) ← expression env value
       unless valueTy == .native do
@@ -2034,8 +2041,8 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     pure (target, ← `(Noctium.Expr.foreignFromBytes $kindTerm $value))
   | `(nlexpr| hashToCurve([$values,*])) => do
     let sourceValues := values.getElems.toList
-    unless sourceValues.length ≤ Types.defaultLimits.maxVectorLength do
-      throwErrorAt stx s!"hashToCurve input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+    unless sourceValues.length ≤ Types.maxCryptoOperands do
+      throwErrorAt stx s!"hashToCurve input count exceeds the maximum of {Types.maxCryptoOperands}"
     let values ← sourceValues.mapM fun value => expected env value .native
     let valueList ← nativeExprListTerm values
     pure (.jubjubPoint, ← `(Noctium.Expr.hashToCurve $valueList))
@@ -2697,7 +2704,7 @@ private unsafe def checkGeneratedContract (name : Name)
         let interfaceRefs := sourceRefs.find? fun refs =>
           refs.contract == name && refs.operation == entrypoint.name
         let resultViews ← entrypoint.returnViews.mapM fun view => do
-          let checked ← match Types.checkedLayout Types.publicBytesLimits view.environment view.type entrypoint.span with
+          let checked ← match Types.checkedExpansion Types.defaultLimits view.environment view.type entrypoint.span with
             | .ok checked => pure checked
             | .error diagnostic => throwError diagnostic.message
           pure (view.name, view.fields.zip (Helpers.callViewLeafTypes checked.value))
@@ -2769,7 +2776,7 @@ private unsafe def checkGeneratedContract (name : Name)
             pure sourceType
           let tupleType : Types.CompositeType :=
             .tuple (fieldSourceTypes.map fun field => .scalar field.type)
-          let checkedLayout ← match Types.checkedLayout Types.defaultLimits {} tupleType with
+          let checkedLayout ← match Types.checkedExpansion Types.defaultLimits {} tupleType with
             | .ok checked => pure checked
             | .error diagnostic => throwErrorAt ty diagnostic.message
           let paths := Helpers.sourceLeafPaths checkedLayout.value id.getId.toString
@@ -5719,6 +5726,8 @@ private def elaborateMaybeReturn (contractName : String) (label : TSyntax `ident
       | .bool => `(Noctium.Expr.bool Bool.false)
       | .uint maximum => `(Noctium.Expr.uint $(natTerm maximum) 0)
       | .bytes length => do
+        if length > maxByteLiteralLength then
+          throwErrorAt statement "byte default exceeds the materialization budget"
         let zeros ← natListTerm (List.replicate length 0)
         `(Noctium.Expr.bytesLiteral $(natTerm length) $zeros)
       | .opaqueBytes => `(Noctium.Expr.opaqueBytesEmpty)
@@ -8026,7 +8035,7 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
     let some exported := program.exports.find? (·.name == exportName)
       | throwErrorAt name "unknown witness entrypoint"
     let aggregateInputs ← (exported.compositeInputs.filter (·.visibility == .private)).mapM fun input => do
-      let checked ← match Types.checkedLayout {} program.composites input.type input.span with
+      let checked ← match Types.checkedExpansion {} program.composites input.type input.span with
         | .ok checked => pure checked
         | .error diagnostic => throwError diagnostic.message
       let fields := (Helpers.sourceLeafPaths checked.value input.name).zip

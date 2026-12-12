@@ -163,8 +163,18 @@ private def traceContext : Noctium.EvalContext := {
   | .error diagnostic => diagnostic.message == "helper assertion failed"
   | .ok _ => _root_.Bool.false
 
-#guard match prepareProgramWithLimits {} (assertionProgram 1200 [.evaluate (.native 1)]) with
+#guard (prepareProgramWithLimits {} (assertionProgram 1200 [.evaluate (.native 1)])).isOk
+
+-- Check the source boundary independently from the cost of expansion. A
+-- zero-trip outer loop still validates its inner bounds without making copies.
+#guard (prepareProgramWithLimits {} (assertionProgram 0 [
+  .forRange "inner" 1 16_777_217 [.evaluate (.ref "inner")]])).isOk
+#guard match prepareProgramWithLimits {} (assertionProgram 0 [
+    .forRange "inner" 1 16_777_218 [.assert varyingCondition]]) with
   | .error diagnostic => diagnostic.message == "helper resource limit exceeded: finite range length"
+  | .ok _ => _root_.Bool.false
+#guard match prepareProgramWithLimits {} (assertionProgram 16_777_216 [.evaluate (.native 1)]) with
+  | .error diagnostic => diagnostic.message == "helper resource limit exceeded: expanded source nodes"
   | .ok _ => _root_.Bool.false
 
 #guard match prepareProgramWithLimits {}

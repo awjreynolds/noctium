@@ -77,7 +77,7 @@ fn compare(directory: &Path, entrypoint: &str, second: u16, attempt: usize) -> R
         serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
     let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     let initial = create_state(&plan, &BTreeMap::new())?;
-    let (left, right) = if entrypoint == "vectorFirst" {
+    let (left, right) = if entrypoint != "tupleFirst" {
         (vector([7, 255]), tuple(second))
     } else {
         (tuple(second), vector([7, 255]))
@@ -97,6 +97,13 @@ fn compare(directory: &Path, entrypoint: &str, second: u16, attempt: usize) -> R
         ContractAddress::default(),
     )?;
     check(&execution, &circuit)?;
+    if entrypoint == "assigned" {
+        use transient_crypto::curve::Fr;
+        assert_eq!(
+            execution.preimage.private_transcript,
+            [7u64, 255, 7, u64::from(second)].map(Fr::from)
+        );
+    }
     assert_eq!(execution.returns_json()["same"], json!(expected));
 
     let mut flipped_plan = plan.clone();
@@ -133,6 +140,8 @@ fn fixed_vector_and_tuple_equality_matches_native_relation() -> Result<()> {
         ("vectorFirst", 256),
         ("tupleFirst", 255),
         ("tupleFirst", 256),
+        ("assigned", 255),
+        ("assigned", 256),
     ]
     .into_iter()
     .enumerate()

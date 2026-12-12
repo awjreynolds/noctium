@@ -13,6 +13,7 @@ noctium_witness_circuit witnessLoop16 where
   output checked : Native := 0
 end
 
+-- The C control smoke test supplies zero for every host-only reply.
 noctium_witness_circuit witnessLoop32 where
   for index in 0 ..< 32 do
     let value : Native := witness visitValue(cast(UInt 8, index))
@@ -21,10 +22,19 @@ noctium_witness_circuit witnessLoop32 where
   output checked : Native := 0
 end
 
+-- Distinct replies make any permutation observable in native execution.
+noctium_witness_circuit indexedVisits32 where
+  for index in 0 ..< 32 do
+    let value : Native := witness visitValue(cast(UInt 8, index))
+    prove eq(value, index)
+  end
+  output checked : Native := 0
+end
+
 noctium_witness_circuit witnessLoop1025 where
   for index in 0 ..< 1025 do
     let value : Native := witness visitValue16(cast(UInt 16, index))
-    prove eq(value, 0)
+    prove eq(value, index)
   end
   output checked : Native := 0
 end
@@ -33,7 +43,7 @@ noctium_contract FiniteWitnessLoopDepth where
   entry witnessLoop16 uses witnessLoop16 where
     return result : Native := checked
   end
-  entry witnessLoop32 uses witnessLoop32 where
+  entry witnessLoop32 uses indexedVisits32 where
     return result : Native := checked
   end
   entry witnessLoop1025 uses witnessLoop1025 where

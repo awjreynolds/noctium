@@ -327,8 +327,8 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
     intro length value ih caps types ctx left right valid agreement
     cases supported : caps.bytes32Conversions
     · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
-    · have lengthOk : length ≤ maxByteOperationLength := by
-        by_cases bound : length ≤ maxByteOperationLength
+    · have lengthOk : length ≤ maxByteSequenceOperationLength := by
+        by_cases bound : length ≤ maxByteSequenceOperationLength
         · exact bound
         · simp [Expr.validate, supported, bound, Bind.bind, Except.bind, throw] at valid
       cases child : value.validate caps types with
@@ -341,8 +341,8 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
     intro length value start stop ih caps types ctx left right valid agreement
     cases supported : caps.bytes32Conversions
     · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
-    · have lengthOk : length ≤ maxByteOperationLength := by
-        by_cases bound : length ≤ maxByteOperationLength
+    · have lengthOk : length ≤ maxByteSequenceOperationLength := by
+        by_cases bound : length ≤ maxByteSequenceOperationLength
         · exact bound
         · simp [Expr.validate, supported, bound, Bind.bind, Except.bind, throw] at valid
       have startOk : start ≤ stop := by
@@ -363,8 +363,8 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
     intro leftLength rightLength left right ihLeft ihRight caps types ctx leftEnv rightEnv valid agreement
     cases supported : caps.bytes32Conversions
     · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
-    · have lengthOk : leftLength + rightLength ≤ maxByteOperationLength := by
-        by_cases bound : leftLength + rightLength ≤ maxByteOperationLength
+    · have lengthOk : leftLength + rightLength ≤ maxByteSequenceOperationLength := by
+        by_cases bound : leftLength + rightLength ≤ maxByteSequenceOperationLength
         · exact bound
         · simp [Expr.validate, supported, bound, Bind.bind, Except.bind, throw] at valid
       cases first : left.validate caps types with
@@ -1212,11 +1212,11 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
     · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
     · cases jubjubSupported : caps.jubjub
       · simp [Expr.validate, supported, jubjubSupported, Bind.bind, Except.bind, throw] at valid
-      · have upperBound : values.length ≤ Types.defaultLimits.maxVectorLength := by
-          by_cases bound : values.length ≤ Types.defaultLimits.maxVectorLength
+      · have upperBound : values.length ≤ Types.maxCryptoOperands := by
+          by_cases bound : values.length ≤ Types.maxCryptoOperands
           · exact bound
           · simp [Expr.validate, supported, jubjubSupported, bound, Bind.bind, Except.bind, throw] at valid
-        have noTooLong : ¬ Types.defaultLimits.maxVectorLength < values.length := by omega
+        have noTooLong : ¬ Types.maxCryptoOperands < values.length := by omega
         have validationLoop : Except.bind
             (forIn values PUnit.unit (fun (value : Expr Ty.native) (_ : PUnit) => do
               value.validate caps types
@@ -1252,11 +1252,11 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
     intro values ihValues caps types ctx left right valid agreement
     cases supported : caps.poseidon2
     · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
-    · have upperBound : values.length ≤ Types.defaultLimits.maxVectorLength := by
-        by_cases bound : values.length ≤ Types.defaultLimits.maxVectorLength
+    · have upperBound : values.length ≤ Types.maxCryptoOperands := by
+        by_cases bound : values.length ≤ Types.maxCryptoOperands
         · exact bound
         · simp [Expr.validate, supported, bound, Bind.bind, Except.bind, throw] at valid
-      have noTooLong : ¬ Types.defaultLimits.maxVectorLength < values.length := by omega
+      have noTooLong : ¬ Types.maxCryptoOperands < values.length := by omega
       have validationLoop : Except.bind
           (forIn values PUnit.unit (fun (value : Expr Ty.native) (_ : PUnit) => do
             value.validate caps types
@@ -1301,8 +1301,8 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
           cases fieldResult : fabHashLayoutFields checkedLayout with
           | error message => simp [fieldResult] at valid
           | ok fields =>
-            have fieldBound : fabHashEncodedFieldCount fields ≤ Types.defaultLimits.maxVectorLength := by
-              by_cases bound : fabHashEncodedFieldCount fields ≤ Types.defaultLimits.maxVectorLength
+            have fieldBound : fabHashEncodedFieldCount fields ≤ Types.maxCryptoOperands := by
+              by_cases bound : fabHashEncodedFieldCount fields ≤ Types.maxCryptoOperands
               · exact bound
               · simp [fieldResult, bound, Bind.bind, Except.bind] at valid
             have valuesValid := validateFabHashValues_members caps types values (by
@@ -1425,13 +1425,13 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
         | ok layouts =>
           cases openingResult : opening.validate caps types with
           | error message =>
-            by_cases bound : fabHashEncodedFieldCount layouts + 1 ≤ Types.defaultLimits.maxVectorLength
+            by_cases bound : fabHashEncodedFieldCount layouts + 1 ≤ Types.maxCryptoOperands
             · simp [Expr.validate, supported, schema, fields, openingResult, bound, Bind.bind, Except.bind] at valid
             · simp [Expr.validate, supported, schema, fields, openingResult, bound, Bind.bind, Except.bind] at valid
           | ok openingValue =>
             have openingValid : opening.validate caps types = .ok () := openingResult
             have valuesValid := validateFabHashValues_members caps types values (by
-              by_cases bound : fabHashEncodedFieldCount layouts + 1 ≤ Types.defaultLimits.maxVectorLength
+              by_cases bound : fabHashEncodedFieldCount layouts + 1 ≤ Types.maxCryptoOperands
               · simpa [Expr.validate, supported, schema, fields, openingResult, bound, Bind.bind, Except.bind] using valid
               · simp [Expr.validate, supported, schema, fields, openingResult, bound, Bind.bind, Except.bind] at valid)
             have openingSame := ihOpening caps types ctx left right openingValid agreement

@@ -149,9 +149,15 @@ private def chunkNames (count : Nat) : List String :=
     (packBytes64 (chunkNames 34)) with
   | .ok state => (state.definitions.lookup "%chunk33").map Fact.maximum == some (2 ^ 16 - 1)
   | .error _ => false
+#guard (validateInstruction expected
+  (packingState {packedBytes with valueType := .bytes 1055})
+  (packBytes64 (chunkNames 35))).isOk
 #guard rejected (validateInstruction expected
   (packingState {packedBytes with valueType := .bytes 1055})
-  (packBytes64 (chunkNames 35)))
+  (packBytes64 (chunkNames 34)))
+#guard rejected (validateInstruction expected
+  (packingState {packedBytes with valueType := .bytes 16777216})
+  (packBytes64 []))
 #guard rejected (validateInstruction expected
   (packingState {packedBytes with valueType := .native})
   (packBytes64 ["%low", "%middle", "%high"]))

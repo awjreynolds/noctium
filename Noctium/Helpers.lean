@@ -198,7 +198,7 @@ def BytesOp.signature (operation : BytesOp) (argumentCount : Nat) : Except Strin
   match operation with
   | .bytesLiteral length values =>
     unless argumentCount == 0 do throw "bytes literal does not accept arguments"
-    unless length ≤ maxBytesLength do throw "byte literal length exceeds the source limit"
+    unless length ≤ maxByteLiteralLength do throw "byte literal exceeds the materialization budget"
     unless values.length == length && values.all (· ≤ 255) do
       throw "byte literal must contain exactly its declared number of octets"
     pure ([], .bytes length)
@@ -217,7 +217,7 @@ def BytesOp.signature (operation : BytesOp) (argumentCount : Nat) : Except Strin
       throw "persistentHashNativeVector requires 1 to 32 Native arguments"
     pure (List.replicate argumentCount .native, .bytes 32)
   | .transientHashNativeVector =>
-    unless argumentCount ≤ Types.defaultLimits.maxVectorLength do
+    unless argumentCount ≤ Types.maxCryptoOperands do
       throw "transientHashNativeVector field count is outside the source limit"
     pure (List.replicate argumentCount .native, .native)
   | .persistentHashPoint =>
@@ -261,18 +261,18 @@ def BytesOp.signature (operation : BytesOp) (argumentCount : Nat) : Except Strin
     pure ([.bytes 32], .bytes 32)
   | .reverseBytes length =>
     unless argumentCount == 1 do throw "reverseBytes requires one byte-string argument"
-    unless length ≤ maxByteOperationLength do throw "reverseBytes length exceeds the source limit"
+    unless length ≤ maxByteSequenceOperationLength do throw "reverseBytes length exceeds the source limit"
     pure ([.bytes length], .bytes length)
   | .sliceBytes length start stop =>
     unless argumentCount == 1 do throw "sliceBytes requires one byte-string argument"
-    unless length ≤ maxByteOperationLength do throw "sliceBytes length exceeds the source limit"
+    unless length ≤ maxByteSequenceOperationLength do throw "sliceBytes length exceeds the source limit"
     unless start ≤ stop && stop ≤ length do throw "sliceBytes bounds are outside the source byte string"
     pure ([.bytes length], .bytes (stop - start))
   | .concatBytes leftLength rightLength =>
     unless argumentCount == 2 do throw "concatBytes requires two byte-string arguments"
-    unless leftLength ≤ maxByteOperationLength &&
-        rightLength ≤ maxByteOperationLength &&
-        leftLength + rightLength ≤ maxByteOperationLength do
+    unless leftLength ≤ maxByteSequenceOperationLength &&
+        rightLength ≤ maxByteSequenceOperationLength &&
+        leftLength + rightLength ≤ maxByteSequenceOperationLength do
       throw "concatBytes result exceeds the source byte limit"
     pure ([.bytes leftLength, .bytes rightLength], .bytes (leftLength + rightLength))
   | .foreignToBytes kind => do
@@ -554,7 +554,7 @@ structure Limits where
   deriving Repr
 
 private def curveArgumentLimit (limits : Limits) : CurveOp → Nat
-  | .hashToCurve _ => Types.defaultLimits.maxVectorLength
+  | .hashToCurve _ => Types.maxCryptoOperands
   | _ => limits.maxParameters
 
 private def resource (span : SourceSpan) (kind : String) : Except Diagnostic α :=
@@ -565,7 +565,7 @@ private def maxForRangeEndpoint : Nat := 2 ^ 248 - 1
 private def validateCurveArity (span : SourceSpan) (operation : CurveOp) (arguments : List Term) :
     Except Diagnostic Unit := do
   if let .hashToCurve arity := operation then
-    if arity > Types.defaultLimits.maxVectorLength then resource span "hashToCurve field count"
+    if arity > Types.maxCryptoOperands then resource span "hashToCurve field count"
     unless arity == arguments.length do fail span "hashToCurve argument count mismatch"
   if let .foreignEncodedField kind index := operation then
     unless index < kind.encodedFieldCount do
@@ -628,10 +628,6 @@ private def flatUnitWitnessCallName (program : Program) (index : String) :
     if flatReferenceName source == some index && flatReferenceName argument == some alias &&
         flatUnitWitnessProvider program name then some name else none
   | _ => none
-
-private def flatUnitWitnessCallSequence (program : Program) (index : String)
-    (body : List Statement) : Bool :=
-  (flatUnitWitnessCallName program index body).isSome
 
 private partial def stripTermAt : Term → Term
   | .at _ value => stripTermAt value
@@ -741,10 +737,6 @@ private def flatFieldWitnessAssertion (program : Program) (index : String) :
     | _ => none
   | _ => none
 
-private def flatFieldWitnessAssertionSequence (program : Program) (index : String)
-    (body : List Statement) : Bool :=
-  (flatFieldWitnessAssertion program index body).isSome
-
 private def flatGeneratedIndexArgument (program : Program) (name : String)
     (argument : Term) : Option Nat := Id.run do
   let some signature := program.witnesses.find? (·.name == name) | return none
@@ -793,12 +785,23 @@ def isGeneratedWitnessAssertion (program : Program) (statement : Statement) : Bo
   | .assert condition => (flatGeneratedWitnessAssertionInfo program condition).isSome
   | _ => false
 
--- A range iteration expands to an unconditional lexical block whose first
--- statement binds the literal Native index. These siblings stay sequential,
--- so charge each statement once plus the lowerer's three control frames per
--- block. Node and execution budgets still count every copy.
+private partial def rejectLoopReturns (span : SourceSpan) (fuel : Nat)
+    (body : List Statement) : Except Diagnostic Unit := go fuel body
+where
+  go : Nat → List Statement → Except Diagnostic Unit
+    | _, [] => pure ()
+    | 0, _ :: _ => resource span "finite range return scan"
+    | fuel + 1, statement :: rest => match statement with
+      | .return _ => fail span "return cannot escape a finite range body"
+      | .branch _ yes no => go fuel (yes ++ no ++ rest)
+      | .forRange _ _ _ nested => go fuel (nested ++ rest)
+      | _ => go fuel rest
+
+-- Generated iterations are unconditional lexical blocks. A user-written
+-- lookalike with an early return must keep its original continuation.
 private def expandedRangeIterationBlock : Statement → Bool
-  | .branch (.bool true) (.bind _ (.scalar .native) (.native _) :: _) [] => true
+  | .branch (.bool true) (.bind _ (.scalar .native) (.native _) :: body) [] =>
+    (rejectLoopReturns {} ({} : Limits).maxSourceNodes body).isOk
   | _ => false
 
 private partial def statementTreeCount : List Statement → Nat
@@ -807,27 +810,25 @@ private partial def statementTreeCount : List Statement → Nat
   | .forRange _ _ _ body :: rest => 1 + statementTreeCount body + statementTreeCount rest
   | _ :: rest => 1 + statementTreeCount rest
 
-private partial def expandedRangeIterationStatements : List Statement → Nat
-  | [] => 0
-  | statement :: rest =>
-    if expandedRangeIterationBlock statement then
-      statementTreeCount [statement] + expandedRangeIterationStatements rest
-    else
-      let nested := match statement with
-        | .branch _ yes no => expandedRangeIterationStatements yes + expandedRangeIterationStatements no
-        | .forRange _ _ _ body => expandedRangeIterationStatements body
-        | _ => 0
-      nested + expandedRangeIterationStatements rest
-
-private partial def expandedRangeIterationBlocks : List Statement → Nat
-  | [] => 0
-  | statement :: rest =>
+-- The lowerer processes consecutive iterations in a loop and closes each
+-- block before starting its sibling. Charge the deepest member of each run.
+-- Source, expanded-node and execution budgets still count every copy.
+private partial def iterationDepthSavings (body : List Statement) : Nat := Id.run do
+  let mut savings := 0
+  let mut deepest := 0
+  for statement in body do
     let nested := match statement with
-      | .branch _ yes no => expandedRangeIterationBlocks yes + expandedRangeIterationBlocks no
-      | .forRange _ _ _ body => expandedRangeIterationBlocks body
+      | .branch _ yes no => iterationDepthSavings yes + iterationDepthSavings no
+      | .forRange _ _ _ children => iterationDepthSavings children
       | _ => 0
-    (if expandedRangeIterationBlock statement then 1 else 0) + nested +
-      expandedRangeIterationBlocks rest
+    savings := savings + nested
+    if expandedRangeIterationBlock statement then
+      let cost := statementTreeCount [statement] - nested
+      savings := savings + min deepest cost
+      deepest := max deepest cost
+    else
+      deepest := 0
+  return savings
 
 private def validateRangeBounds (span : SourceSpan) (index : String) (start stop : Nat) :
     Except Diagnostic Nat := do
@@ -835,21 +836,9 @@ private def validateRangeBounds (span : SourceSpan) (index : String) (start stop
   if start > maxForRangeEndpoint || stop > maxForRangeEndpoint then
     resource span "finite range endpoint"
   if start > stop then fail span "finite range start exceeds its stop"
-  pure (stop - start)
-
-private def validateForRange (span : SourceSpan) (index : String) (start stop : Nat) :
-    Except Diagnostic Nat := do
-  let count ← validateRangeBounds span index start stop
-  if count > Types.defaultLimits.maxVectorLength then
-    resource span "finite range length"
+  let count := stop - start
+  if count > Types.maxSequenceLength then resource span "finite range length"
   pure count
-
-private def validateSourceLoopRange (program : Program) (span : SourceSpan) (index : String)
-    (start stop : Nat) (body : List Statement) : Except Diagnostic Nat :=
-  if flatStaticAssertionSequence body || flatUnitWitnessCallSequence program index body ||
-      flatFieldWitnessAssertionSequence program index body then
-    validateRangeBounds span index start stop
-  else validateForRange span index start stop
 
 private def flatGeneratedWitnessCall (program : Program) (statement : Statement) :
     Option (String × String × Nat) :=
@@ -1016,7 +1005,7 @@ private inductive SourceNode where
   | statement (value : Statement)
 
 /-- Branch bodies share the source budget, including inactive and post-return syntax. -/
-private def scanBody (limits : Limits) (program : Program) (span : SourceSpan) (available : Nat)
+private def scanBody (limits : Limits) (span : SourceSpan) (available : Nat)
     (body : List Statement) : Except Diagnostic (Nat × Nat × Nat) :=
   if body.length > available then resource span "source nodes"
   else go available 0 0 0 (body.map fun value => (SourceNode.statement value, 0))
@@ -1035,7 +1024,7 @@ where
               if yes.length + no.length > fuel then resource span "source nodes"
               pure ((yes ++ no).map SourceNode.statement)
             | .forRange index start stop body => do
-              discard (validateSourceLoopRange program span index start stop body)
+              discard (validateRangeBounds span index start stop)
               if body.length > fuel then resource span "source nodes"
               pure (body.map SourceNode.statement)
             | _ => pure []
@@ -1109,15 +1098,11 @@ where
             pure (site :: sites)
         go fuel (children.map SourceNode.term ++ rest) sites
 
-private def checkedCompositeWithLimits (program : Program) (span : SourceSpan)
-    (type : Types.CompositeType) (limits : Types.Limits) : Except Diagnostic Types.CompiledType :=
-  match Types.compileType program.composites type limits with
-  | .ok compiled => pure compiled
-  | .error diagnostic => fail (if diagnostic.span.file.isEmpty then span else diagnostic.span) diagnostic.message
-
 private def checkedComposite (program : Program) (span : SourceSpan)
     (type : Types.CompositeType) : Except Diagnostic Types.CompiledType :=
-  checkedCompositeWithLimits program span type Types.defaultLimits
+  match Types.compileType program.composites type with
+  | .ok compiled => pure compiled
+  | .error diagnostic => fail (if diagnostic.span.file.isEmpty then span else diagnostic.span) diagnostic.message
 
 /-- Select a child type using the same checked layout as projection lowering. -/
 def projectedType (composites : Types.CompositeEnv) (span : SourceSpan)
@@ -1342,16 +1327,15 @@ private def sourcePreflight (limits : Limits) (program : Program) :
     for parameter in declaration.parameters do
       validateResultType program declaration.span (declaration.parameterType parameter)
     validateResultType program declaration.span declaration.result
-    let (nodes, statements, depth) ← scanBody limits program declaration.span available declaration.body
+    let (nodes, statements, depth) ← scanBody limits declaration.span available declaration.body
     discard (witnessSites declaration.body limits.maxSourceNodes)
     available := available - nodes
     let repeatedWitnessDepthSavings := flatWitnessCallDepthSavings program declaration.body
-    let iterationStatements := expandedRangeIterationStatements declaration.body
-    let iterationBlocks := expandedRangeIterationBlocks declaration.body
+    let iterationSavings := iterationDepthSavings declaration.body
     sizes := (declaration.id, {
       nodes := 3 * (nodes + declaration.parameters.length + 2)
-      depth := 3 * (statements - repeatedWitnessDepthSavings - iterationStatements + depth +
-        declaration.parameters.length + 2) + iterationStatements + 3 * iterationBlocks}) :: sizes
+      depth := 3 * (statements - repeatedWitnessDepthSavings - iterationSavings + depth +
+        declaration.parameters.length + 2)}) :: sizes
   pure sizes
 
 private partial def bodyHasForRange : List Statement → Bool
@@ -1404,7 +1388,7 @@ where
       | .statement statement =>
         match statement with
         | .forRange index start stop body => do
-          let iterations ← validateSourceLoopRange program {} index start stop body
+          let iterations ← validateRangeBounds {} index start stop
           let copies := saturatedMultiply cap multiplier iterations
           let count := saturatedSourceAdd cap count (saturatedMultiply cap copies 4)
           let children := body.map fun child => (SourceNode.statement child, copies)
@@ -1532,15 +1516,15 @@ private partial def expandRangeStatement (program : Program) (statement : Statem
       return [.forRange index start stop body]
     if let some name := flatUnitWitnessCallName program index body then
       let mut reversed := []
-      for offset in List.range (stop - start) do
+      for value in [start:stop] do
         let site ← freshLoopWitnessSite
-        reversed := .evaluate (.witnessCall site name [.native (start + offset)]) :: reversed
+        reversed := .evaluate (.witnessCall site name [.native value]) :: reversed
       return reversed.reverse
     if let some (alias, name, argument, witnessValue, condition) :=
         flatFieldWitnessAssertion program index body then
       let mut reversed := []
-      for offset in List.range (stop - start) do
-        let indexLiteral := .native (start + offset)
+      for value in [start:stop] do
+        let indexLiteral := .native value
         let site ← freshLoopWitnessSite
         let witnessArgument := replaceFlatLoopIndex index indexLiteral argument
         let call := preserveFlatCallSpans witnessValue
@@ -1550,10 +1534,10 @@ private partial def expandRangeStatement (program : Program) (statement : Statem
         reversed := .assert condition :: reversed
       return reversed.reverse
     let mut reversed := []
-    for offset in List.range (stop - start) do
+    for value in [start:stop] do
       let body ← expandRangeBody program body
       let body ← freshenStatementsWitnessSites body
-      let indexValue := Statement.bind index (.scalar .native) (.native (start + offset))
+      let indexValue := Statement.bind index (.scalar .native) (.native value)
       reversed := .branch (.bool true) (indexValue :: body) [] :: reversed
     return reversed.reverse
   | statement => return [statement]
@@ -1564,18 +1548,6 @@ private partial def expandRangeBody (program : Program) (body : List Statement) 
     expanded := expanded ++ (← expandRangeStatement program statement)
   pure expanded
 end
-
-private partial def rejectLoopReturns (span : SourceSpan) (fuel : Nat)
-    (body : List Statement) : Except Diagnostic Unit := go fuel body
-where
-  go : Nat → List Statement → Except Diagnostic Unit
-    | _, [] => pure ()
-    | 0, _ :: _ => resource span "finite range return scan"
-    | fuel + 1, statement :: rest => match statement with
-      | .return _ => fail span "return cannot escape a finite range body"
-      | .branch _ yes no => go fuel (yes ++ no ++ rest)
-      | .forRange _ _ _ nested => go fuel (nested ++ rest)
-      | _ => go fuel rest
 
 /-- Change declaration bodies while preserving program metadata and declaration
 identity. This bridge lets source transformations reuse the checked resolver. -/
@@ -1630,14 +1602,38 @@ private def compatible (arguments : List ResultType) (declaration : Declaration)
     (arguments.zip declaration.parameters).all fun (actual, parameter) =>
       subtype actual (declaration.parameterType parameter)
 
-private def helperCandidate (scope : Nat) (name : String)
+/-- Vector and tuple representations are interchangeable when lengths and
+ordered element types agree. Nominal records still require the same identity. -/
+partial def sequenceSubtype :
+    Types.CompositeType → Types.CompositeType → Bool
+  | .scalar (.uint _), .scalar .native => false
+  | .tuple source, .tuple target =>
+    source.length == target.length &&
+      (source.zip target).all fun (source, target) =>
+        sequenceSubtype source target
+  | .vector sourceLength source, .vector targetLength target =>
+    sourceLength == targetLength && sequenceSubtype source target
+  | .vector length element, .tuple items =>
+    length == items.length && length ≤ Types.defaultLimits.maxVectorLength &&
+      items.all (sequenceSubtype element)
+  | .tuple items, .vector length element =>
+    length == items.length && length ≤ Types.defaultLimits.maxVectorLength &&
+      items.all (fun item => sequenceSubtype item element)
+  | source, target => source.isSubtype target
+
+private def helperCandidate (convertSequences : Bool) (scope : Nat) (name : String)
     (arguments : List (Option ResultType)) (declaration : Declaration) : Bool :=
   declaration.id.scope == scope && declaration.name == name &&
     arguments.length == declaration.parameters.length &&
     (arguments.zip declaration.parameters).all fun (actual, parameter) =>
       match actual with
       | none => true
-      | some actual => subtype actual (declaration.parameterType parameter)
+      | some actual =>
+        let target := declaration.parameterType parameter
+        match actual, target with
+        | .composite source, .composite target =>
+          (convertSequences || source.isSubtype target) && sequenceSubtype source target
+        | _, _ => subtype actual target
 
 private def selectCandidates (span : SourceSpan) (name : String) :
     List Declaration → Except Diagnostic (Option Declaration)
@@ -1682,7 +1678,8 @@ private theorem overloadFailure_mapDeclarationBodies
 /-- Search one lexical group at a time. An ambiguous inner group never falls back. -/
 private def resolveUncheckedPartial (program : Program) (scope : Nat) (name : String)
     (arguments : List (Option ResultType))
-    (span : SourceSpan := {}) : Except Diagnostic Declaration := go (program.scopes.length + 1) scope []
+    (span : SourceSpan := {}) (convertSequences : Bool := false) :
+    Except Diagnostic Declaration := go (program.scopes.length + 1) scope []
 where
   go : Nat → Nat → List Nat → Except Diagnostic Declaration
     | 0, _, _ => fail span "helper lexical scope cycle"
@@ -1691,7 +1688,7 @@ where
         | fail span "unknown helper lexical scope"
       if group.values.contains name then fail span s!"helper '{name}' is hidden by a value binding"
       else
-        let candidates := program.declarations.filter (helperCandidate scope name arguments)
+        let candidates := program.declarations.filter (helperCandidate convertSequences scope name arguments)
         match selectCandidates span name candidates with
         | .error diagnostic => .error diagnostic
         | .ok (some declaration) => .ok declaration
@@ -1712,15 +1709,16 @@ def resolveWithLimits (limits : Limits) (program : Program) (scope : Nat) (name 
   resolveUnchecked program scope name arguments span
 
 /-- Resolve a helper when some argument types are not known yet. An omitted
-type matches any parameter, while known arguments keep ordinary subtype checks. -/
+type matches any parameter. Readable invocations also allow sequence conversions
+and rebuild the staged arguments before ordinary inference checks the call. -/
 def resolveWithPartialTypes (limits : Limits) (program : Program) (scope : Nat) (name : String)
-    (arguments : List (Option ResultType)) (span : SourceSpan := {}) :
+    (arguments : List (Option ResultType)) (span : SourceSpan := {}) (convertSequences : Bool := false) :
     Except Diagnostic Declaration := do
   discard (sourcePreflight limits program)
   spanMetadata span
   textMetadata name
   if arguments.length > limits.maxParameters then resource span "call arguments"
-  resolveUncheckedPartial program scope name arguments span
+  resolveUncheckedPartial program scope name arguments span convertSequences
 
 def resolve (program : Program) (scope : Nat) (name : String) (arguments : List ResultType)
     (span : SourceSpan := {}) : Except Diagnostic Declaration :=
@@ -1728,8 +1726,8 @@ def resolve (program : Program) (scope : Nat) (name : String) (arguments : List 
 
 private theorem helperCandidate_mapDeclarationBody (transform : List Statement → List Statement)
     (scope : Nat) (name : String) (arguments : List (Option ResultType)) (declaration : Declaration) :
-    helperCandidate scope name arguments (mapDeclarationBody transform declaration) =
-      helperCandidate scope name arguments declaration := by
+    helperCandidate false scope name arguments (mapDeclarationBody transform declaration) =
+      helperCandidate false scope name arguments declaration := by
   cases declaration
   rfl
 
@@ -1737,8 +1735,8 @@ private theorem filterHelperCandidates_mapDeclarationBody
     (transform : List Statement → List Statement) (scope : Nat) (name : String)
     (arguments : List (Option ResultType)) (declarations : List Declaration) :
     (declarations.map (mapDeclarationBody transform)).filter
-        (helperCandidate scope name arguments) =
-      (declarations.filter (helperCandidate scope name arguments)).map
+        (helperCandidate false scope name arguments) =
+      (declarations.filter (helperCandidate false scope name arguments)).map
         (mapDeclarationBody transform) := by
   induction declarations with
   | nil => rfl
@@ -1761,9 +1759,9 @@ private theorem resolveUncheckedPartial_go_mapDeclarationBodies
     (transform : List Statement → List Statement) (program : Program)
     (name : String) (arguments : List (Option ResultType)) (span : SourceSpan) :
     ∀ fuel scope searchedScopes,
-      resolveUncheckedPartial.go (mapDeclarationBodies transform program) name arguments span
+      resolveUncheckedPartial.go (mapDeclarationBodies transform program) name arguments span false
           fuel scope searchedScopes =
-        (resolveUncheckedPartial.go program name arguments span fuel scope searchedScopes).map
+        (resolveUncheckedPartial.go program name arguments span false fuel scope searchedScopes).map
           (mapDeclarationBody transform) := by
   intro fuel
   induction fuel with
@@ -1791,7 +1789,7 @@ private theorem resolveUncheckedPartial_go_mapDeclarationBodies
               rw [mapDeclarationBodies_declarations]
               rw [hcandidates]
               rw [selectCandidates_mapDeclarationBody]
-              let candidates := program.declarations.filter (helperCandidate scope name arguments)
+              let candidates := program.declarations.filter (helperCandidate false scope name arguments)
               cases hselection : selectCandidates span name candidates with
               | error error => simp [hselection, candidates, fail, Except.map]
               | ok selected =>
@@ -2314,7 +2312,7 @@ private def checkBody (limits : Limits) (program : Program) (declaration : Decla
           result := {result with returned := result.returned || (yes.returned && no.returned)}
           pure {ty := some .unit, calls := condition.calls ++ yes.calls ++ no.calls, effects := (condition.effects ++ yes.effects ++ no.effects).eraseDups, guarded := true}
         | .forRange index start stop loopBody => do
-          discard (validateSourceLoopRange program span index start stop loopBody)
+          discard (validateRangeBounds span index start stop)
           rejectLoopReturns span limits.maxSourceNodes loopBody
           let loopNominals := {nominals with uints := (index, none) :: nominals.uints}
           let loopNominals := {loopNominals with fields := (index, none) :: nominals.fields}
@@ -2969,7 +2967,7 @@ private partial def expressionIsTotal (env : TypeEnv) : Expr ty → Bool
   | .native _ | .bool _ | .uint _ _ | .opaqueBytesEmpty | .opaqueStringEmpty => true
   | .foreignPoint curve point => Foreign.pointValid curve point
   | .bytesLiteral length values =>
-    length ≤ maxBytesLength && values.length == length && values.all (· ≤ 255)
+    length ≤ maxByteLiteralLength && values.length == length && values.all (· ≤ 255)
   | .bytes32Literal values => values.length == 32 && values.all (· ≤ 255)
   | .bytesAt (length := length) value index => index < length && expressionIsTotal env value
   | .ref name => env.lookup name == some ty
@@ -3220,7 +3218,9 @@ private def liftD (value : Except Diagnostic α) : LowerM α := liftM value
 
 private def scalarEquality : {ty : Ty} → Expr ty → Expr ty → LowerM (Expr .bool)
   | .bytes length, left, right => do
-    let equalities := (List.range ((length + 30) / 31)).map fun chunk =>
+    unless bytesChunkCount length ≤ nativeOperandLimit do
+      liftD (resource {} "byte equality operand count")
+    let equalities := (List.range (bytesChunkCount length)).map fun chunk =>
       Expr.eq (Expr.bytesField left chunk) (Expr.bytesField right chunk)
     match equalities with
     | [] => do
@@ -3497,6 +3497,9 @@ mutual
       let state ← get
       if state.guardActive then
         for (inputName, type) in inputs.zip leafTypes do
+          if let .bytes length := type then
+            unless length ≤ maxByteLiteralLength do
+              liftD (fail span "byte default exceeds the materialization budget")
           let zero := GuardedExpression.zeroValue type
           let equal ← scalarEquality (.ref inputName) zero
           modify fun state => {state with witnessConstraints := state.witnessConstraints ++
@@ -3851,6 +3854,28 @@ mutual
       let lowered ← lowerBodyWith program declaration env suffix continuation
       -- Keep assertions flat so a long range does not nest the exported result.
       pure {lowered with constraints := reversedConstraints.reverse ++ lowered.constraints}
+    else if let (first :: rest, suffix) := body.span expandedRangeIterationBlock then do
+      let entryState ← get
+      let mut reversedConstraints : List (Expr .bool) := []
+      for (statement, iteration) in (first :: rest).zipIdx do
+        if iteration > 0 then spendLower declaration.span
+        let .branch _ block _ := statement
+          | liftD (fail declaration.span "invalid expanded range block")
+        let result ← lowerBody program declaration env block
+        modify fun state => {state with
+          guard := entryState.guard, guardActive := entryState.guardActive,
+          localBindings := entryState.localBindings}
+        -- Close strict evaluations and assertions here, without wrapping later
+        -- iterations or the return expression in this block's local bindings.
+        if entryState.ledgerMode then
+          evaluateLedgerTerm declaration.span result
+        else
+          reversedConstraints := result.constraints.reverse ++ reversedConstraints
+          unless expressionIsTotal (← get).types result.scalar.value do
+            let name ← fresh
+            reversedConstraints := .letE name result.scalar.value (.bool true) :: reversedConstraints
+      let lowered ← lowerBodyWith program declaration env suffix continuation
+      pure {lowered with constraints := reversedConstraints.reverse ++ lowered.constraints}
     else match body with
     | [] => continuation env
     | .return value :: _ =>
@@ -4036,17 +4061,16 @@ mutual
       | .forRange index start stop loopBody => do
         unless flatStaticAssertionSequence loopBody do
           liftD (fail declaration.span "unprepared finite range reached helper lowering")
-        let iterations ← liftD
-          (validateSourceLoopRange program declaration.span index start stop loopBody)
+        discard (liftD (validateRangeBounds declaration.span index start stop))
         let originalLocalBindings := (← get).localBindings
         let mut reversedIndexBindings : List (String × Lowered) := []
         let mut reversedConstraints : List (Expr .bool) := []
-        for offset in List.range iterations do
+        for value in [start:stop] do
           -- Match the work charged by an expanded branch and its index binding.
           spendLower declaration.span
           spendLower declaration.span
           spendLower declaration.span
-          let indexValue := scalarValue (Expr.native (start + offset))
+          let indexValue := scalarValue (Expr.native value)
           let localName ← freshTyped .native
           recordLocal localName indexValue.scalar
           reversedIndexBindings := (localName, indexValue) :: reversedIndexBindings
@@ -4255,9 +4279,7 @@ private def compileEntrypointForState (allowWitnesses : Bool) (limits : Limits) 
     | _ => none
   let compositeReturnInfo ← match declaration.result with
     | .composite type => do
-      let layoutLimits := if exported.packedByteReturnPaths.isEmpty then
-          Types.defaultLimits else Types.publicBytesLimits
-      let compiled ← checkedCompositeWithLimits program exported.span type layoutLimits
+      let compiled ← checkedComposite program exported.span type
       discard (Types.schemaJson compiled |>.mapError fun message =>
         {span := exported.span, message})
       unless uniqueNames (exported.packedByteReturnPaths.map (String.intercalate ".")) do
@@ -4565,14 +4587,13 @@ mutual
     | .forRange index start stop loopBody :: rest => do
       unless flatStaticAssertionSequence loopBody do
         liftM (fail declaration.span "unprepared finite range reached helper trace")
-      let iterations ← liftM
-        (validateSourceLoopRange program declaration.span index start stop loopBody)
-      for offset in List.range iterations do
+      discard (liftM (validateRangeBounds declaration.span index start stop))
+      for value in [start:stop] do
         spendTrace declaration.span
         spendTrace declaration.span
         spendTrace declaration.span
         let indexValue ← traceTerm program ctx declaration.id.scope env declaration.span
-          (.native (start + offset))
+          (.native value)
         let indexValue ← traceCast declaration.span indexValue (.scalar .native)
         let loopEnv := (index, indexValue) :: env
         for loopStatement in loopBody do
