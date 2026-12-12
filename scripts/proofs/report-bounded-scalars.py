@@ -106,7 +106,9 @@ def render(report: dict) -> str:
     lines.append("Kernel axioms  " + ", ".join(report["preservation"]["axioms"]))
     lines.extend(f"{key}  {value}" for key, value in report["gates"].items())
     lines.extend(["", "Public stream [expected, old]. Private stream [left, right]. No committed return.",
-                  *report["observations"], *report["privacy"].values(), "", "Assumptions and limits",
+                  *report["observations"], "", "Source privacy",
+                  *(f"{key}  {value}" for key, value in report["privacy"].items()),
+                  "", "Assumptions and limits",
                   *report["assumptions"], "", "SHA-256"])
     for name, digest in {**report["sourceFiles"], **report["sha256"]}.items():
         lines.append(f"{digest}  {name}")
