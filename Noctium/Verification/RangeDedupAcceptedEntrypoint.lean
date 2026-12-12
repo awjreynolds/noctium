@@ -4,6 +4,7 @@ import Noctium.Verification.ScalarCallHeaderProjection
 import Noctium.Verification.ScalarCallInstructionProjection
 import Noctium.Verification.ScalarValidationProjection
 import Noctium.Verification.ScalarValidationRawSeedMeaning
+import Noctium.Verification.ScalarCellZkirByteBinding
 
 namespace Noctium.Verification.RangeDedupAcceptedEntrypoint
 
@@ -330,5 +331,73 @@ theorem lowerEntrypoint_comparison_preserves_scalarCall_kernel
     (seedMeaning (fun _ => zero) (fun _ => zero)).2 inputSchema
     (supportsMeaning_of_checkedScalarOpcodeProfile rows sourceDecoded profile)
     sourceDecoded runDecoded driver.instructionTrace
+
+/-- Bind the accepted-array comparison proof to the exact serialized ledger
+files and the strict byte decoder. The producer establishes operand bounds
+from the accepted prefix, including retained constraints on raw arguments. -/
+theorem lowerEntrypoint_comparison_preserves_scalarCall_bytes
+    {state : List StateDecl} {ep : Entrypoint}
+    {rangeJson comparisonJson : Json} {rangeCall comparisonCall : ScalarCall}
+    {rangeBytes comparisonBytes : ArtifactBytes.Bytes} {rows : Array Json}
+    (rangeAccepted : Zkir.lowerEntrypoint state ep .rangeAndAssertions = .ok rangeJson)
+    (comparisonAccepted : Zkir.lowerEntrypoint state ep .includingComparisons = .ok comparisonJson)
+    (rangeEmission : rangeBytes = (rangeJson.pretty ++ "\n").toUTF8.data.toList)
+    (comparisonEmission : comparisonBytes = (comparisonJson.pretty ++ "\n").toUTF8.data.toList)
+    (rangeDecoded : decodeScalarCall rangeJson = .ok rangeCall)
+    (comparisonDecoded : decodeScalarCall comparisonJson = .ok comparisonCall)
+    (rangeParsed : ScalarCellZkirByteBinding.decodeScalarCallBytes rangeBytes = .ok rangeCall)
+    (comparisonParsed :
+      ScalarCellZkirByteBinding.decodeScalarCallBytes comparisonBytes = .ok comparisonCall)
+    (rowsParsed : Native.arrayField rangeJson "instructions" = .ok rows)
+    (profile : checkedScalarOpcodeProfile rows.toList.zipIdx rangeCall.body.instructions = true)
+    (schema : ∀ expected,
+      Native.expectedEntrypoint state (Passes.pruneEntrypoint ep) = .ok expected →
+        ∀ requirement ∈ expected.rawInputs ++ expected.inputs, requirement.ty.isForeign = false) :
+    rangeBytes = (rangeJson.pretty ++ "\n").toUTF8.data.toList ∧
+    comparisonBytes = (comparisonJson.pretty ++ "\n").toUTF8.data.toList ∧
+    ArtifactBytes.parse rangeBytes = .ok (ArtifactBytes.tree rangeBytes) ∧
+    ArtifactBytes.parse comparisonBytes = .ok (ArtifactBytes.tree comparisonBytes) ∧
+    Native.arrayField comparisonJson "instructions" =
+      .ok (RangeDedup.reuseComparisons rows) ∧
+    rangeCall.arguments = comparisonCall.arguments ∧
+    (∀ hash streams assignment groups returns,
+      Satisfies hash rangeCall.body streams assignment groups returns ↔
+        Satisfies hash comparisonCall.body streams assignment groups returns) ∧
+    (∀ hash streams assignment groups returns,
+      Satisfies hash rangeCall.body streams assignment groups returns →
+      ∀ raw index, (raw, index) ∈ rows.toList.zipIdx →
+        ∀ left right width destination,
+          Native.stringField raw "op" = .ok "less_than" →
+          decodeInstruction raw = .ok (.lessThan left right width destination) →
+          (left.read assignment).val < 2 ^ width ∧ (right.read assignment).val < 2 ^ width) := by
+  obtain ⟨arguments, sameKernel⟩ := lowerEntrypoint_comparison_preserves_scalarCall_kernel
+    rangeAccepted comparisonAccepted rangeDecoded comparisonDecoded rowsParsed profile schema
+  obtain ⟨_, expected, producerSourceRows, _, schedule, valid, _, original, rewritten⟩ :=
+    Zkir.lowerEntrypoint_comparison_instructions_reuse_range_instructions state ep
+      rangeJson comparisonJson rangeAccepted comparisonAccepted
+  have sourceRowsEqual := Except.ok.inj (original.symm.trans rowsParsed)
+  subst producerSourceRows
+  refine ⟨rangeEmission, comparisonEmission, (ScalarCellZkirByteBinding.checked_tree rangeParsed).1,
+    (ScalarCellZkirByteBinding.checked_tree comparisonParsed).1, rewritten, arguments, sameKernel, ?_⟩
+  intro hash streams assignment groups returns source raw index present left right width destination
+    opcode decoded
+  obtain ⟨producerRows, _, seed, _, driver⟩ := ScalarValidationProjection.validate_driver_result valid
+  have rowsEqual := Except.ok.inj (driver.instructionsParsed.symm.trans rowsParsed)
+  subst producerRows
+  have rawSchema : ∀ requirement ∈ expected.rawInputs, requirement.ty.isForeign = false :=
+    fun requirement present => schema expected schedule requirement (List.mem_append_left _ present)
+  have inputSchema : ∀ requirement ∈ expected.inputs, requirement.ty.isForeign = false :=
+    fun requirement present => schema expected schedule requirement (List.mem_append_right _ present)
+  obtain ⟨initialMeaning, definitions⟩ := seedRawInputs_meaning_and_nativeDefinitions
+    (hash := hash) (witness := assignment) rawSchema (fun _ _ => rfl) driver.seededRawInputs
+  have sourceDecoded := scalarCall_decoded_rows .rangeAndAssertions
+    rangeAccepted rangeDecoded rowsParsed
+  have steps := checkedScalarOpcodeProfile_acceptedMeaningSteps
+    (by simpa only [List.zipIdx_map_fst] using sourceDecoded) profile source.instructions
+  obtain ⟨_, _, visits⟩ := accepted_loop_meaning_at_steps
+    (expected := {expected with assertions := expected.assertions.eraseDups})
+    initialMeaning definitions inputSchema (fun _ _ => rfl) steps driver.instructionTrace
+  obtain ⟨_, _, before, _, accepted, _, _⟩ := visits raw index present
+  exact accepted_lessThan_witnessBounds before opcode decoded accepted
 
 end Noctium.Verification.RangeDedupAcceptedEntrypoint

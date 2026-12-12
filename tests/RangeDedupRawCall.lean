@@ -1,6 +1,6 @@
 import Noctium.Compiler
-import Noctium.Verification.NativeRelationJson
-import Noctium.Verification.ScalarValidationOpcodeProfile
+import Noctium.Verification.RangeDedupAcceptedEntrypoint
+import Noctium.Verification.GuardedScalarWitnessCheck
 
 open Lean Noctium Noctium.Backend Noctium.Verification
 open NativeRelationJson ScalarValidationOpcodeProfile
@@ -79,3 +79,36 @@ private def rawCallRewriteChecks (entryName : String) (expectedArguments : List 
 #guard (rawCallRewriteChecks "convert" ["%input_amount"] 2).toOption == some _root_.Bool.true
 #guard (rawCallRewriteChecks "convertTyped" ["%input_enabled", "%input_amount"] 3).toOption ==
   some _root_.Bool.true
+
+
+open NativeRelation
+
+private def validAssignment : Assignment
+  | "%input_amount" => scalar 17
+  | "%input_enabled" | "%v0" | "%v1" => one
+  | _ => zero
+
+-- The changed destination remains nonzero, so the assertion still holds.
+-- The emitted Copy must enforce equality with %v0.
+private def wrongCopy : Assignment := fun name =>
+  if name == "%v1" then scalar 2 else validAssignment name
+
+private def serializedWitnessChecks (rewrites : Zkir.Rewrites)
+    (assignment : Assignment) : Except String _root_.Bool := do
+  let some ep := RangeDedupRawCall.entrypoints.find? (·.name == "convertTyped")
+    | throw "missing typed comparison entrypoint"
+  let (json, call, _, _) ← decodeCallArtifact ep rewrites
+  let bytes := (json.pretty ++ "\n").toUTF8.data.toList
+  let parsed ← ScalarCellZkirByteBinding.decodeScalarCallBytes bytes
+  if parsed != call then throw "the emitted bytes decode to a different call"
+  let rows := parsed.body.instructions.map GuardedScalarRows.Row.strict
+  pure (GuardedScalarWitnessCheck.check (fun _ => zero) assignment rows)
+
+#guard (serializedWitnessChecks .rangeAndAssertions validAssignment).toOption ==
+  some _root_.Bool.true
+#guard (serializedWitnessChecks .includingComparisons validAssignment).toOption ==
+  some _root_.Bool.true
+#guard (serializedWitnessChecks .rangeAndAssertions wrongCopy).toOption ==
+  some _root_.Bool.false
+#guard (serializedWitnessChecks .includingComparisons wrongCopy).toOption ==
+  some _root_.Bool.false
