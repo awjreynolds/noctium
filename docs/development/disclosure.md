@@ -26,6 +26,41 @@ end
 
 The analysis keeps active control origins separate from payload origins through `checkSink` and the entrypoint control-context argument. Structured guards accumulate their predicate origins. Each public effect checks the inherited control alongside its own guard, including effects with no local condition.
 
+## Commitments with private openings
+
+The [pinned disclosure rule](https://github.com/LFDT-Minokawa/compact/blob/7fa3a117c5e7efe9d2c51da04263e5f0b3509144/doc/explicit-disclosure.mdx#L150-L153)
+assumes sufficient randomness for commitments. Noctium makes this premise
+explicit. A bare commitment retains the private origins of the opening and payload.
+At an ordinary circuit output, use `assumeFreshOpening` only when the caller
+supplies a fresh, secret opening sampled independently of the payload.
+Use 32 random bytes for `persistentCommitFab` or a uniformly sampled canonical
+Native field element for `transientCommitFab`. Never reuse an opening across
+calls. The compiler checks the declaration and use of the opening. Entropy,
+independence and freshness across calls are caller obligations.
+
+```lean
+private def fieldLayout : Noctium.Types.CompositeType := .scalar .native
+private def environment : Noctium.Types.CompositeEnv := {}
+
+noctium_circuit privateCommitment where
+  private value : Native
+  private opening : Bytes32
+  output digest : Bytes32 := assumeFreshOpening(
+    persistentCommitFab(environment, fieldLayout, opening, [value]))
+end
+```
+
+The annotation accepts only a direct FAB commitment with a dedicated private
+opening of the exact type. Within the circuit, the opening name occurs only
+in its declaration and this commitment. Each payload leaf must directly name
+a circuit input. Aliases, constants, computed openings and conditional payloads
+fail this check. The frontend authorizes the digest with the existing typed
+`disclose` annotation. Every other use of the payload and each control
+predicate still needs its own authorization. Ordinary hashes receive no
+exemption. [Disclosure cases](../../tests/disclosure/fresh-opening.lean)
+cover these restrictions. [Native commitment checks](../../runtime/tests/bounded_fab_hash_commit.rs)
+use deterministic test vectors to exercise binding and input rejection.
+
 ## Public sinks and origin fixtures
 
 All circuit outputs and entrypoint returns are public sinks. The exhaustive `Disclosure.describeEffect` registry classifies ledger effects by public transcript family, guard policy, selectors, payloads and result bindings. The checker validates public activity, paths and payloads before adding any read results to the public environment. Proof-only predicates keep their private origins.

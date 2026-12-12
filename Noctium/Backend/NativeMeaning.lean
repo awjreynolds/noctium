@@ -611,7 +611,7 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
     pure {normalized with term := foreignUnaryTerm "to_bytes" kind normalized.term}
   | .foreignFromBytes (length := length) kind value => do
     let normalized ← normalize env value
-    unless length ≤ Types.defaultLimits.maxVectorLength do throw "foreign byte input exceeds source bound"
+    unless length ≤ maxByteOperationLength do throw "foreign byte input exceeds source bound"
     if let .point _ := kind then
       unless length == kind.byteLength do throw "foreign point decoding requires the curve's exact byte length"
     let chunks ← bytesChunksTerm length normalized.term
@@ -771,7 +771,7 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
     let fields ← fabHashLayoutFields compiled
     let normalizedValues ← normalizeFabValues env values
     let payload ← alignedFabPayload fields normalizedValues
-    unless payload.operands.length ≤ Types.defaultLimits.maxVectorLength do
+    unless payload.operands.length ≤ Types.maxCryptoOperands do
       throw "hashToCurveFab exceeds the source field-vector bound"
     pure (Normalized.mk (hashToCurveTerm payload.operands) payload.bounds payload.assertions)
   | .persistentCommitFab compositeEnv compositeType opening values => do
@@ -792,7 +792,7 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
   | .transientCommitFab compositeEnv compositeType opening values => do
     let compiled ← validateFabCommitLayout compositeEnv compositeType values
     let fields ← fabCommitHashLayoutFields compiled
-    unless fabHashEncodedFieldCount fields + 1 ≤ Types.defaultLimits.maxVectorLength do
+    unless fabHashEncodedFieldCount fields + 1 ≤ Types.maxCryptoOperands do
       throw "mixed FAB transient commitment exceeds the native field-vector budget"
     let opening ← normalize env opening
     let normalizedValues ← normalizeFabValues env values
@@ -858,7 +858,7 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
     let term : Term := .unary "jubjub_scalar_to_native" normalized.term
     pure {term, bounds := normalized.bounds, assertions := normalized.assertions}
   | .hashToCurve values => do
-    unless values.length ≤ Types.defaultLimits.maxVectorLength do
+    unless values.length ≤ Types.maxCryptoOperands do
       throw "hashToCurve exceeds the source field-vector bound"
     let normalized ← values.mapM (normalize env)
     pure {
@@ -867,7 +867,7 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
       assertions := (normalized.map (·.assertions)).flatten
     }
   | .transientHash values => do
-    unless values.length ≤ Types.defaultLimits.maxVectorLength do
+    unless values.length ≤ transientHashInputLimit values do
       throw "transientHash exceeds the source field-vector bound"
     let normalized ← values.mapM (normalize env)
     let terms := normalized.map (·.term)
@@ -1021,7 +1021,7 @@ private def byteChunkRequirements (input : Input) (length : Nat) (identifiers : 
 def Input.requirements (input : Input) : List InputRequirement :=
   match input.ty with
   | .bytes length =>
-    if input.visibility == .«public» then byteChunkRequirements input length input.nativeIdentifiers
+    if input.packedBytes length then byteChunkRequirements input length input.nativeIdentifiers
     else (List.range length).map (InputRequirement.byte input)
   | .jubjubScalar => [jubjubScalarInputRequirement input]
   | .jubjubPoint => input.nativeIdentifiers.map fun identifier =>
@@ -1038,7 +1038,7 @@ def Input.callArgumentRequirements (input : Input) : List InputRequirement :=
 def Input.sourceTerm (input : Input) : Term :=
   match input.ty with
   | .bytes length =>
-    if input.visibility == .«public» then
+    if input.packedBytes length then
       bytesFromChunksTerm length (input.nativeIdentifiers.reverse.map Term.input)
     else .bytes (input.nativeIdentifiers.map Term.input)
   | .jubjubScalar => .unary "jubjub_scalar_from_native" (.input ("%input_" ++ input.name))

@@ -37,7 +37,9 @@ def main() -> int:
     parser.add_argument("--trusted-model-sha256", required=True)
     parser.add_argument("--soundness-proof", required=True)
     parser.add_argument("--completeness-proof", required=True)
-    parser.add_argument("--guarded-ledger", action="store_true")
+    roles = parser.add_mutually_exclusive_group()
+    for mode in ("--guarded-ledger", "--bounded-scalars"):
+        roles.add_argument(mode, dest="mode", action="store_const", const=mode)
     args = parser.parse_args()
     try:
         if not re.fullmatch("[0-9a-f]{64}", args.trusted_model_sha256):
@@ -61,7 +63,7 @@ def main() -> int:
                  "scripts/proofs/AuditGenericStateExport.lean",
                  str(model_path), str(proof_path),
                  args.soundness_proof, args.completeness_proof,
-                 *(["--guarded-ledger"] if args.guarded_ledger else [])],
+                 *([args.mode] if args.mode else [])],
                 cwd=ROOT, env=environment, capture_output=True,
                 text=True, timeout=300, check=False,
             )
@@ -84,6 +86,8 @@ def main() -> int:
             "compilerBuildAuthenticated": False,
         })
         result.pop("externalModelPinRequired", None)
+        if args.mode == "--bounded-scalars":
+            result["compiledContractVerified"] = False
         print(json.dumps(result, sort_keys=True))
         return 0
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:

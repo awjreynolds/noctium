@@ -6,9 +6,8 @@ namespace Noctium.Backend.Native
 open Lean
 
 def maxInstructions : Nat := 8192
--- Keep the bytewise Source Bytes1054 ABI within a bounded aggregate input budget.
-def maxInputs : Nat := 2048
-def maxVectorLength : Nat := Noctium.fabHashNativeOperandLimit
+def maxInputs : Nat := Noctium.nativeInputLimit
+def maxVectorLength : Nat := Noctium.nativeOperandLimit
 def maxSymbolicNodes : Nat := 65536
 def maxSymbolicDepth : Nat := 256
 
@@ -241,7 +240,7 @@ private theorem ensure_ok {condition : Bool} {message : String} :
 
 private def defineByteChunks (state : State) (input : Fact) (length : Nat)
     (outputs : Array Json) : Except String State := do
-  ensure (0 < length && length ≤ Noctium.maxBytesLength)
+  ensure (0 < length && length ≤ Noctium.maxByteSequenceOperationLength)
     "byte encoding length is unsupported"
   ensure (outputs.size == bytesChunkCount length) "byte encode chunk count mismatch"
   let mut state := state
@@ -252,24 +251,12 @@ private def defineByteChunks (state : State) (input : Fact) (length : Nat)
     state ← define state name fact
   pure state
 
-private theorem publicBytesChunkCount_le_maxVectorLength {length : Nat}
-    (lengthBound : length ≤ Noctium.maxPublicBytesLength) :
-    bytesChunkCount length ≤ maxVectorLength := by
-  have chunks_le_133 : bytesChunkCount length ≤ 133 := by
-    have lengthBound' : length ≤ 4096 := by
-      simpa [Noctium.maxPublicBytesLength, Types.maxPublicBytesLength,
-        Types.defaultLimits] using lengthBound
-    unfold bytesChunkCount
-    omega
-  have chunks_fit_native : 133 ≤ maxVectorLength := by
-    decide
-  exact Nat.le_trans chunks_le_133 chunks_fit_native
-
 private theorem bytesChunkCount_le_maxVectorLength {length : Nat}
-    (lengthBound : length ≤ Noctium.maxBytesLength) :
+    (lengthBound : length ≤ Noctium.maxByteSequenceOperationLength) :
     bytesChunkCount length ≤ maxVectorLength := by
-  have byteLimit : Noctium.maxBytesLength ≤ Noctium.maxPublicBytesLength := by decide
-  exact publicBytesChunkCount_le_maxVectorLength (Nat.le_trans lengthBound byteLimit)
+  unfold Noctium.maxByteSequenceOperationLength at lengthBound
+  unfold bytesChunkCount maxVectorLength
+  omega
 
 private theorem foreignEncodedFieldCount_le_maxVectorLength (kind : Foreign.Kind) :
     kind.encodedFieldCount ≤ maxVectorLength := by
@@ -349,7 +336,7 @@ private def fixedByteHashLength (alignment : Json) : Except String Nat := do
   let atom := atoms[0]!
   let value ← atom.getObjVal? "value"
   let length ← natField value "length"
-  ensure (length ≤ Types.defaultLimits.maxVectorLength)
+  ensure (length ≤ Noctium.maxByteOperationLength)
     "byte hash preimage length is unsupported"
   let canonical := Json.arr #[Json.mkObj [
     ("tag", toJson ("atom" : String)),
@@ -412,7 +399,7 @@ private def fabAlignmentDescriptor (atom : Json) : Except String String := do
   | "bytes" => do
     fields value ["tag", "length"]
     let length ← natField value "length"
-    ensure (length ≤ Types.defaultLimits.maxVectorLength)
+    ensure (length ≤ Noctium.maxByteOperationLength)
       "mixed FAB byte atom width is unsupported"
     pure s!"bytes:{length}"
   | _ => throw "mixed FAB alignment has an unsupported atom"
@@ -809,7 +796,7 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
   | "reverse" => do
     let bytes ← argument state instruction "bytes"
     let some length := byteLength? bytes.valueType | throw "reverse requires typed bytes"
-    ensure (0 < length && length ≤ Types.defaultLimits.maxVectorLength) "reverse byte length is unsupported"
+    ensure (0 < length && length ≤ Noctium.maxByteSequenceOperationLength) "reverse byte length is unsupported"
     let fact ← combine (reverseBytesTerm length bytes.term) 0 [bytes]
     defineResult state instruction {fact with valueType := byteValueType length}
   | "slice" => do
@@ -817,7 +804,7 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
     let some length := byteLength? bytes.valueType | throw "slice requires typed bytes"
     let start ← natField instruction "start"
     let count ← natField instruction "len"
-    ensure (0 < count && start + count ≤ length && length ≤ Types.defaultLimits.maxVectorLength)
+    ensure (0 < count && start + count ≤ length && length ≤ Noctium.maxByteSequenceOperationLength)
       "native slice requires a nonempty in-bounds byte range"
     let fact ← combine (sliceBytesTerm length start (start + count) bytes.term) 0 [bytes]
     defineResult state instruction {fact with valueType := byteValueType count}
@@ -826,14 +813,14 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
     let [left, right] := values | throw "source concat requires exactly two byte operands"
     let some leftLength := byteLength? left.valueType | throw "concat requires typed bytes"
     let some rightLength := byteLength? right.valueType | throw "concat requires typed bytes"
-    ensure (0 < leftLength && 0 < rightLength && leftLength + rightLength ≤ Types.defaultLimits.maxVectorLength)
+    ensure (0 < leftLength && 0 < rightLength && leftLength + rightLength ≤ Noctium.maxByteSequenceOperationLength)
       "concat byte length is unsupported"
     let fact ← combine (concatBytesTerm leftLength rightLength left.term right.term) 0 values
     defineResult state instruction {fact with valueType := byteValueType (leftLength + rightLength)}
   | "bytes_from_natives" => do
     let values ← nativeArguments state instruction "inputs"
     let length ← natField instruction "len"
-    ensure (0 < length && length ≤ Noctium.maxBytesLength)
+    ensure (0 < length && length ≤ Noctium.maxByteSequenceOperationLength)
       "bytes_from_natives length is unsupported"
     ensure (values.length == bytesChunkCount length) "bytes_from_natives chunk count mismatch"
     for (value, index) in values.zipIdx do
@@ -850,7 +837,7 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
     let typeName ← stringField instruction "type"
     if let some kind := Foreign.kinds.find? (·.nativeName == typeName) then do
       let some length := byteLength? bytes.valueType | throw "foreign from_bytes requires typed bytes"
-      ensure (0 < length && length ≤ Types.defaultLimits.maxVectorLength)
+      ensure (0 < length && length ≤ Noctium.maxByteOperationLength)
         "foreign from_bytes length is unsupported"
       if let .point _ := kind then
         ensure (length == kind.byteLength) "foreign point decoding requires the curve's exact byte length"
@@ -858,7 +845,7 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
       defineResult state instruction {fact with valueType := .foreign kind, foreignValid := true}
     else do
       let some length := byteLength? bytes.valueType | throw "from_bytes requires typed bytes"
-      ensure (0 < length && length ≤ Types.defaultLimits.maxVectorLength)
+      ensure (0 < length && length ≤ Noctium.maxByteOperationLength)
         "from_bytes length is unsupported"
       let (valueType, term, maximum) ←
         if typeName == "Point<Jubjub>" then do
@@ -874,7 +861,7 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
     defineResult state instruction {fact with valueType := .jubjubScalar}
   | "hash_to_curve" => do
     let values ← nativeArguments state instruction "inputs"
-    ensure (values.length ≤ Types.defaultLimits.maxVectorLength)
+    ensure (values.length ≤ Types.maxCryptoOperands)
       "hash_to_curve exceeds the source field-vector bound"
     let fact ← combine (hashToCurveTerm (values.map (·.term))) (Field.modulus - 1) values
     defineResult state instruction {fact with valueType := .jubjubPoint}
@@ -938,9 +925,14 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
       define state yName y
   | "transient_hash" =>
     let values ← nativeArguments state instruction "inputs"
-    ensure (values.length ≤ Types.defaultLimits.maxVectorLength)
-      "transient_hash exceeds the source field-vector bound"
     let terms := values.map (·.term)
+    let limit := match terms with
+      | .unary "jubjub_x" r :: .unary "jubjub_y" r' ::
+          .unary "jubjub_x" key :: .unary "jubjub_y" key' :: _ =>
+        if r == r' && key == key' then maxSchnorrMessageFields + 4
+        else Types.maxCryptoOperands
+      | _ => Types.maxCryptoOperands
+    ensure (values.length ≤ limit) "transient_hash exceeds the source field-vector bound"
     let fact ← match conditionalSwapHash? terms with
       | some term => combine term (Field.modulus - 1) (values.take 1)
       | none => combine (.hash terms) (Field.modulus - 1) values

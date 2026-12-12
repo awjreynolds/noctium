@@ -20,27 +20,12 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::{curve::Fr, proofs::{ParamsVerifier, Zkir}};
 
 const ENTRY: &str = "ShieldedSendResultFixture.inspect";
-const RESULT_ID: &str = "Noctium.Midnight.ShieldedSendResult";
-const MAYBE_ID: &str = "Noctium.Midnight.MaybeShieldedCoinInfo";
-const COIN_ID: &str = "Noctium.Midnight.ShieldedCoinInfo";
-const UINT128_MAX: &str = "340282366920938463463374607431768211455";
+#[path = "common/shielded_results.rs"]
+mod shielded_results;
+use shielded_results::{UINT128_MAX, oracle, result_value};
+
 const OFFICIAL_K12_SRS_SHA256: &str =
     "ef08eb3fcf62df8f72c515cffa027e681808b530cb016eea104115545ef6d5c8";
-
-fn oracle() -> Result<Json> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests");
-    let fixture: Json = serde_json::from_slice(&fs::read(
-        root.join("fixtures/shielded-send-result/compact-0.36.1.json"),
-    )?)?;
-    assert_eq!(
-        fixture["sourceSha256"],
-        hex::encode(Sha256::digest(fs::read(
-            root.join("compact/ShieldedSendResult.compact")
-        )?))
-    );
-    assert_eq!(fixture["cases"].as_array().unwrap().len(), 9);
-    Ok(fixture)
-}
 
 #[test]
 fn native_coin_descriptors_and_claims_match_compact_send_results() -> Result<()> {
@@ -103,38 +88,6 @@ fn native_coin_descriptors_and_claims_match_compact_send_results() -> Result<()>
     }
     assert!(source.value.checked_sub(6).is_none());
     Ok(())
-}
-
-fn bytes(hex_value: &str) -> Json {
-    json!({"kind":"bytes", "values":hex::decode(hex_value).unwrap()})
-}
-
-fn coin(value: &Json) -> Json {
-    json!({
-        "kind":"struct", "id":COIN_ID, "fields":[
-            {"name":"nonce", "value":bytes(value["nonce"].as_str().unwrap())},
-            {"name":"color", "value":bytes(value["color"].as_str().unwrap())},
-            {"name":"value", "value":{
-                "kind":"uint", "maximum":UINT128_MAX, "value":value["value"]
-            }}
-        ]
-    })
-}
-
-fn result_value(result: &Json) -> Json {
-    json!({
-        "kind":"struct", "id":RESULT_ID, "fields":[
-            {"name":"change", "value":{
-                "kind":"struct", "id":MAYBE_ID, "fields":[
-                    {"name":"is_some", "value":{
-                        "kind":"bool", "value":result["change"]["is_some"]
-                    }},
-                    {"name":"value", "value":coin(&result["change"]["value"])}
-                ]
-            }},
-            {"name":"sent", "value":coin(&result["sent"])}
-        ]
-    })
 }
 
 fn frame_coin(value: &Json, frame: &mut Vec<u8>) {
@@ -288,6 +241,35 @@ fn compact_send_results_roundtrip_the_native_return_abi() -> Result<()> {
         assert!(check(&execution, &relation).is_err());
     }
     assert_eq!(proof_count, 3);
+
+    // A caller-supplied absent change keeps the bytes under its false tag.
+    // Only the spend constructor produces the canonical zero payload.
+    let mut raw = oracle["cases"][0]["result"].clone();
+    raw["change"]["is_some"] = json!(false);
+    raw["change"]["value"]["value"] = json!(UINT128_MAX);
+    raw["sent"]["value"] = json!(UINT128_MAX);
+    let supplied = result_value(&raw);
+    let mut wire = session(&control, supplied.clone())?;
+    assert_eq!(wire.advance()?["status"], "completed");
+    let completion = wire.private_completion(&binding["nativeRelation"])?;
+    let inputs = serde_json::from_value(completion["inputs"].clone())?;
+    let execution = prepare(
+        &plan, &inputs, &initial, &ledger::structure::INITIAL_PARAMETERS, ContractAddress::default(),
+    )?;
+    check(&execution, &relation)?;
+    assert_eq!(execution.returns_json()["serializedResult"], expected_frame(&raw));
+
+    let mut wrong_coin = supplied.clone();
+    wrong_coin["fields"][1]["value"]["id"] = json!("Noctium.Midnight.QualifiedShieldedCoinInfo");
+    let mut missing = supplied.clone();
+    missing["fields"][0]["value"]["fields"].as_array_mut().unwrap().pop();
+    let mut reordered = supplied.clone();
+    reordered["fields"].as_array_mut().unwrap().swap(0, 1);
+    let mut wrong_result = supplied;
+    wrong_result["id"] = json!("Other.ShieldedSendResult");
+    for malformed in [wrong_coin, wrong_result, missing, reordered] {
+        assert!(session(&control, malformed).is_err());
+    }
 
     let mut malformed = result_value(&oracle["cases"][0]["result"]);
     malformed["fields"][0]["value"]["fields"][0]["value"] = json!({

@@ -34,7 +34,7 @@ noctium_contract ShieldedCoinImmediateMerge where
 
   entry merge uses immediateMergeInputs where
     mintShielded(domain, 7)
-    mergeShieldedImmediateFromMap(pot, disclose(nonceA), disclose(nonceB), disclose(colorB), 7)
+    mergeShieldedImmediateFromMap(pot, disclose(nonceA), disclose(nonceB), disclose(colorB), 7) as result
   end
 end
 
@@ -64,3 +64,10 @@ private def immediateMintEntry : Entrypoint :=
       sourceSlot == outputSlot && merge.fieldGroups.length == 24
     | _ => Bool.false
   | .error _ => Bool.false
+
+#guard match immediateMergeEntry.returnViews with
+  | [view] =>
+    view.name == "result" && view.type == Midnight.ShieldedCoinInfo.type &&
+    view.fields.length == 5 && view.packedBytesFields.map (·.leafOffset) == [0, 32] &&
+    immediateMergeEntry.returns.map (·.name) == view.fields
+  | _ => Bool.false

@@ -39,6 +39,13 @@ noctium_witness_circuit tupleFirst using tupleWire, vectorWire where
   output equalValue : Bool := disclose(eq(left, right))
 end
 
+noctium_witness_circuit assigned using vectorWire, tupleWire where
+  private left : Payload vectorWire
+  private right : Payload tupleWire
+  let widened : Payload tupleWire := left
+  output equalValue : Bool := disclose(eq(widened, right))
+end
+
 #guard (Noctium.Witness.compile vectorFirst.__program
   "noctium.witness-circuit.VectorTupleEquality.vectorFirst.v1").isOk
 #guard (Noctium.Witness.compile tupleFirst.__program
@@ -90,6 +97,9 @@ noctium_contract VectorTupleEquality where
     return same : Bool := equalValue
   end
   entry tupleFirst uses VectorTupleEquality.tupleFirst where
+    return same : Bool := equalValue
+  end
+  entry assigned uses VectorTupleEquality.assigned where
     return same : Bool := equalValue
   end
 end

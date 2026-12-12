@@ -859,6 +859,16 @@ impl Runtime {
             drop(write);
         }
     }
+    pub(crate) fn finish_constructor(&mut self, address: String) -> Result<()> {
+        require(
+            self.pending.is_none() && self.lifecycle.phase() == Phase::Open,
+            Error::State,
+        )?;
+        self.execution_finished(true)?;
+        self.target = address;
+        Ok(())
+    }
+
     pub fn execution_finished(&mut self, success: bool) -> Result<()> {
         let effect = self
             .lifecycle

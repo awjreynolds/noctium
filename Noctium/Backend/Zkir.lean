@@ -2693,11 +2693,11 @@ def lowerByteInput (input : Input) (raw : Bool := false) : LowerM Unit := do
       lowerInputRequirements op true requirements
       insertByteAlias input.name
         {values := (requirements.map (·.identifier)).reverse, packed := true}
-  | false, .bytes _ => do
+  | false, .bytes length => do
     let requirements := Native.Input.requirements input
     lowerInputRequirements op false requirements
     let values := requirements.map (·.identifier)
-    let packed := input.visibility == .«public»
+    let packed := input.packedBytes length
     insertByteAlias input.name {values := if packed then values.reverse else values, packed}
   | _, .foreign kind => do
     let output := "%input_" ++ input.name
@@ -2761,9 +2761,9 @@ theorem lowerByteInput_preservesOutputCapacityFrame (input : Input) (raw : Bool)
       | false =>
         let requirements := Native.Input.requirements source
         let value : ByteOperands :=
-          {values := if visibility == .«public» then
+          {values := if source.packedBytes length then
               (requirements.map (·.identifier)).reverse else requirements.map (·.identifier),
-            packed := visibility == .«public»}
+            packed := source.packedBytes length}
         have h := bind_preservesOutputCapacityFrame
           (lowerInputRequirements op false requirements)
           (fun _ => insertByteAlias name value)
@@ -3275,8 +3275,8 @@ def lowerExpr : Expr ty → LowerM String
         | .error message =>
           rejectLowering message
           pure []
-      unless fabHashEncodedFieldCount fields ≤ Types.defaultLimits.maxVectorLength do
-        rejectLowering s!"hash_to_curve input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+      unless fabHashEncodedFieldCount fields ≤ Types.maxCryptoOperands do
+        rejectLowering s!"hash_to_curve input count exceeds the maximum of {Types.maxCryptoOperands}"
       let operands ← lowerFabHashFields fields values
       let key : ExpressionKey := ("hash_to_curve", operands, none)
       if let some existing := (← get).expressions.lookup key then return existing
@@ -3316,7 +3316,7 @@ def lowerExpr : Expr ty → LowerM String
         | .error message =>
           rejectLowering message
           pure []
-      unless fabHashEncodedFieldCount fields + 1 ≤ Types.defaultLimits.maxVectorLength do
+      unless fabHashEncodedFieldCount fields + 1 ≤ Types.maxCryptoOperands do
         rejectLowering "mixed FAB transient commitment exceeds the native field-vector budget"
       let opening ← lowerExpr opening
       let payload ← lowerFabHashFields fields values

@@ -157,14 +157,15 @@ example : (Expr.reverseBytes (Expr.reverseBytes ascendingBytes64)).eval
   | .ok _ => _root_.Bool.false
 #guard match (Expr.concatBytes (.bytesLiteral 1024 (List.replicate 1024 0))
     (.bytesLiteral 1 [0])).validate Capabilities.source [] with
-  | .error _ => _root_.Bool.true
-  | .ok _ => _root_.Bool.false
+  | .error _ => _root_.Bool.false
+  | .ok _ => _root_.Bool.true
 #guard match (Ty.bytes 1054).validate Capabilities.source with
   | .ok _ => _root_.Bool.true
   | .error _ => _root_.Bool.false
-#guard match (Ty.bytes 1055).validate Capabilities.source with
-  | .error _ => _root_.Bool.true
-  | .ok _ => _root_.Bool.false
+#guard ((Ty.bytes 1055).validate Capabilities.source).isOk
+#guard !((Expr.bytesAt (.ref "wide" : Expr (.bytes 4097)) 4097).validate
+  Capabilities.source [("wide", .bytes 4097)]).isOk
+#guard !((Expr.bytesLiteral 4097 [0]).validate Capabilities.source []).isOk
 #guard match ({name := "bytes31MapKey", state := [
     {name := "lookup", kind := .map (.bytes 31) .native}]} : Contract).validate Capabilities.source with
   | .ok _ => _root_.Bool.true
@@ -188,3 +189,26 @@ noctium_circuit invalidByteSliceBounds where
   private payload : Bytes 64
   output invalid : Bytes 2 := sliceBytes(payload, 63, 65)
 end
+
+-- A well-shaped oversized literal must fail both source routes before expansion.
+private def overBudgetLength := Noctium.maxByteLiteralLength + 1
+private def overBudgetBytes := List.replicate overBudgetLength 0
+private def overBudgetLiteral := Expr.bytesLiteral overBudgetLength overBudgetBytes
+
+#guard overBudgetLength == 16385
+#guard !(overBudgetLiteral.validate Capabilities.source []).isOk
+#guard !(overBudgetLiteral.eval bytesSemanticContext []).isOk
+#guard !((Helpers.BytesOp.bytesLiteral overBudgetLength overBudgetBytes).signature 0).isOk
+
+private def inactiveByteRead (length : Nat) :=
+  runEffectsWithGuardsAndEnv bytesSemanticContext [.readCell "payload" "read" (.bytes length)]
+    [some (.bool Bool.false)] [] {}
+
+#guard match inactiveByteRead 1024 with
+  | .ok ([("read", .bytes 1024 values)], _) => values == List.replicate 1024 0
+  | _ => Bool.false
+#guard !(inactiveByteRead 1025).isOk
+#guard !(inactiveByteRead 16777216).isOk
+#guard !(runEffectsWithGuardsAndEnv bytesSemanticContext
+  [.readCompositePath "payload" "record" [] (.bytes 16777216) [("field", .bytes 16777216)]]
+  [some (.bool Bool.false)] [] {}).isOk

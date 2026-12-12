@@ -68,13 +68,13 @@ structure CompiledType where
   type : CompositeType
   limits : Limits
   checked : CheckedLayout limits
-  checkedByCompiler : checkedLayout limits environment type = .ok checked
+  checkedByCompiler : checkedExpansion limits environment type = .ok checked
   fingerprint : String
   fingerprintMatches : fingerprint = type.fingerprint environment
 
 def compileType (environment : CompositeEnv) (type : CompositeType)
     (limits : Limits := defaultLimits) : Except LayoutDiagnostic CompiledType := do
-  match result : checkedLayout limits environment type with
+  match result : checkedExpansion limits environment type with
   | .error diagnostic => throw diagnostic
   | .ok checked =>
     let size := fingerprintSize environment type

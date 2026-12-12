@@ -2,24 +2,86 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-experiments="$repo_root/build/experiments"
-mkdir -p "$experiments"
-scratch="$(mktemp -d "$experiments/bounded-scalars-replay.XXXXXX")"
+cd "$repo_root"
+mkdir -p build/experiments
+scratch="$(mktemp -d "$repo_root/build/experiments/bounded-scalars-replay.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 
-generated="$scratch/generated"
-mkdir -p "$generated"
+# Keep local fixture modules ahead of any older copies in Lake's build tree.
+unset LEAN_PATH
+lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification \
+  Noctium.Verification.ScalarNormalization Noctium.Verification.SourceEffects \
+  Noctium.Verification.BoundedScalarsImpact Noctium.Verification.BoundedScalarsRelation \
+  Noctium.Verification.ArtifactCertificate
+imports="$scratch/imports"
+mkdir -p "$imports/examples" "$imports/proofs"
+lake_path="$(lake env printenv LEAN_PATH)"
+export LEAN_PATH="$imports:$lake_path"
+lean -D Elab.async=false -o "$imports/examples/BoundedScalars.olean" examples/BoundedScalars.lean
+lean -D Elab.async=false -o "$imports/proofs/BoundedScalarsVerification.olean" \
+  proofs/BoundedScalarsVerification.lean
+lean tests/scalars/BoundedScalarsPolicy.lean
 
-cd "$repo_root"
-lake exe noctium compile examples/BoundedScalars.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --output "$generated"
-lake env lean --root=examples -o .lake/build/lib/lean/BoundedScalars.olean \
-  examples/BoundedScalars.lean
-lake env lean --run tests/scalars/BoundedScalarsReplay.lean > "$scratch/source-evidence.json"
-cat "$scratch/source-evidence.json"
+# The independent sequence observer imports BoundedScalars without the examples prefix.
+lean --root=examples -o "$imports/BoundedScalars.olean" examples/BoundedScalars.lean
+lean --run tests/scalars/BoundedScalarsReplay.lean
+
+generated="$scratch/generated"
+if [[ $# -ne 0 ]]; then
+  [[ $# -eq 2 && "$1" == --report-inputs && -d "$2" ]] || exit 2
+  generated="$2/artifacts"
+  mkdir "$generated"
+fi
+target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
+lean --run NoctiumMain.lean compile examples/BoundedScalars.lean \
+  --target "$target" --emit ledger --output "$generated"
+
+lean -D Elab.async=false -o "$imports/proofs/BoundedScalarsIdentity.olean" \
+  proofs/BoundedScalarsIdentity.lean
+lean -D Elab.async=false -o "$imports/proofs/BoundedScalarsOperation.olean" \
+  proofs/BoundedScalarsOperation.lean
+lean --run tests/scalars/BoundedScalarsIdentity.lean "$generated"
+
+# The report driver checks these exports against independent, reviewed pins.
+if [[ $# -eq 2 ]]; then
+  PATH="$(lake env printenv PATH)"
+  export PATH
+  leanexport proofs.BoundedScalarsVerification -- \
+    Noctium.Verification.FunctionalObligation Noctium.Verification.PrivacyObligation \
+    Noctium.BoundedScalarsVerification.policy propext Classical.choice Quot.sound \
+    > "$2/source-model.ndjson"
+  leanexport proofs.BoundedScalarsOperation -- \
+    Noctium.BoundedScalarsOperation.soundness Noctium.BoundedScalarsOperation.completeness \
+    propext Classical.choice Quot.sound > "$2/operation-model.ndjson"
+fi
+
+python3 - "$generated" "$target" <<'PY'
+import json
+from pathlib import Path
+import runpy
+import sys
+
+checker = runpy.run_path("scripts/proofs/check-source-operation-artifacts.py")
+expected = json.loads(Path("tests/bounded-scalars-audit-evidence.json").read_text())["operationArtifacts"]
+actual = checker["bind_operation"](Path(sys.argv[1]), Path(sys.argv[2]),
+                                   expected["targetProfile"]["sha256"], "BoundedScalars", "apply")
+print(json.dumps(actual, sort_keys=True))
+if actual != expected:
+    raise SystemExit("BoundedScalars.apply differs from the retained operation record")
+PY
 
 CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$repo_root/runtime/target}" \
 NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR="$generated" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
     --no-default-features --features zkir-321 --test bounded_scalars_replay \
-    -- --ignored --nocapture
+    -- --ignored --show-output --color never --format pretty | tee "$scratch/native.log"
+
+for name in \
+  bounded_scalar_255_plus_255_is_checked_and_wrong_public_sum_is_rejected \
+  zero_sum_replay_then_positive_write_and_state_rejection_match_native_321
+do
+  grep -Fxq "test $name ... ok" "$scratch/native.log" || {
+    echo "Missing passing native test: $name" >&2
+    exit 1
+  }
+done

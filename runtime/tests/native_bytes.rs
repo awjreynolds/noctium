@@ -118,10 +118,45 @@ fn public_bytes_1025_1055_and_4096_preserve_limb_order_and_tail() -> anyhow::Res
         ("roundTrip", 1025),
         ("roundTrip1055", 1055),
         ("roundTrip4096", 4096),
+        ("roundTrip4097", 4097),
     ] {
         assert_wide_public_round_trip(&output, entry, length)?;
     }
-    let oversized_literal = Expr::BytesLiteral { length: 1055, values: vec![0; 1055] };
+    for (entry, length) in [("private1055", 1055), ("private4097", 4097)] {
+        let (plan, circuit, _) = wide_fixture(&output, entry)?;
+        let state = create_state(&plan, &BTreeMap::new())?;
+        let params = &ledger::structure::INITIAL_PARAMETERS;
+        let address = coin_structure::contract::ContractAddress::default();
+        let payload = patterned_bytes(length);
+        let mut inputs = BTreeMap::from([("payload".into(), bytes(&payload))]);
+        let mut prepared = prepare(&plan, &inputs, &state, params, address)?;
+        check(&prepared, &circuit)?;
+        assert_eq!(prepared.returns_json()["result"], bytes(&payload));
+        assert_eq!(prepared.preimage.private_transcript, expected_limbs(&payload));
+        prepared.preimage.private_transcript[0] = prepared.preimage.private_transcript[0] + Fr::from(1u64);
+        assert!(check(&prepared, &circuit).is_err());
+        inputs.insert("payload".into(), bytes(&payload[1..]));
+        assert!(prepare(&plan, &inputs, &state, params, address).is_err());
+    }
+
+    let (plan, circuit, _) = wide_fixture(&output, "split4097")?;
+    let state = create_state(&plan, &BTreeMap::new())?;
+    let payload = patterned_bytes(4097);
+    let execution = prepare(
+        &plan,
+        &BTreeMap::from([("payload".into(), bytes(&payload))]),
+        &state,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )?;
+    check(&execution, &circuit)?;
+    assert_eq!(execution.returns_json()["result"], bytes(&payload));
+    assert_eq!(execution.returns_json()["lastByte"], json!("90"));
+    assert_eq!(execution.returns_json()["empty"], bytes(&[]));
+
+    let literal = Expr::BytesLiteral { length: 1055, values: vec![0; 1055] };
+    assert!(noctium_runtime::evaluate(&literal, &BTreeMap::new()).is_ok());
+    let oversized_literal = Expr::BytesLiteral { length: 16_777_217, values: vec![] };
     assert!(noctium_runtime::evaluate(&oversized_literal, &BTreeMap::new()).is_err());
     Ok(())
 }
@@ -247,7 +282,7 @@ fn general_bytes_preserve_chunk_boundaries_types_and_committed_returns() {
     assert!(prepare(&plan, &last_inputs, &initial, params, address).is_err());
 
     let registry = Registry::default();
-    for length in [0, 1, 31, 32, 33, 62, 63, 64, 1024, 1025, 1054, 1055, 4096] {
+    for length in [0, 1, 31, 32, 33, 62, 63, 64, 1024, 1025, 1054, 1055, 4096, 4097] {
         let token = format!("Bytes<{length}>");
         let value = vec![255; length];
         assert_eq!(
@@ -263,10 +298,11 @@ fn general_bytes_preserve_chunk_boundaries_types_and_committed_returns() {
         );
     }
     assert_eq!(ScalarType::parse("Bytes<32>").unwrap(), ScalarType::Bytes32);
-    for token in ["Bytes<4097>", "Bytes<01>", "Bytes<-1>", "Bytes<>"] {
+    assert_eq!(ScalarType::parse("Bytes<16777216>").unwrap(), ScalarType::Bytes(1 << 24));
+    for token in ["Bytes<16777217>", "Bytes<01>", "Bytes<-1>", "Bytes<>"] {
         assert!(ScalarType::parse(token).is_err());
     }
-    assert!(Value::Bytes(vec![0; 4097]).validate().is_err());
+
 
     let empty_plan: Plan = serde_json::from_str(include_str!(
         "fixtures/native-bytes/321/NativeEmptyBytes.inspect.impact.json"
@@ -297,10 +333,7 @@ fn general_bytes_preserve_chunk_boundaries_types_and_committed_returns() {
 #[test]
 #[ignore = "requires fresh NativeZeroWidthConcat artifacts and compact.json in NOCTIUM_ZERO_WIDTH_CONCAT_DIR"]
 fn zero_width_concat_matches_compact_and_binds_nonempty_return() -> anyhow::Result<()> {
-    let Some(directory) = std::env::var_os("NOCTIUM_ZERO_WIDTH_CONCAT_DIR") else {
-        return Ok(());
-    };
-    let directory = std::path::PathBuf::from(directory);
+    let directory = std::path::PathBuf::from(std::env::var("NOCTIUM_ZERO_WIDTH_CONCAT_DIR")?);
     let oracle: Json = serde_json::from_slice(&std::fs::read(directory.join("compact.json"))?)?;
     assert!(oracle["compiler"].as_str().unwrap().starts_with("0.36.1 (7fa3a117c"));
     assert_eq!(oracle["runtime"], "0.21.0");

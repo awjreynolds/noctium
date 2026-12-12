@@ -8,7 +8,7 @@ use zeroize::Zeroize;
 pub const MAX_TRANSPORT_BYTES: usize = 1_048_576;
 pub const MAX_LEAVES: usize = 4096;
 pub const MAX_NODES: usize = 16384;
-pub const MAX_SEQUENCE: usize = 1024;
+pub const MAX_SEQUENCE: usize = crate::scalars::MAX_BYTES_LENGTH;
 pub(crate) const MAX_FAB_OPERANDS: usize = 4096;
 pub const MAX_DECLARATIONS: usize = 1024;
 // Each checked layout/value node has fewer than sixteen JSON metadata nodes.
@@ -875,14 +875,6 @@ fn register_declaration(
 }
 impl Schema {
     pub fn from_json(bytes: &[u8]) -> Result<Self> {
-        Self::from_json_with_byte_limit(bytes, MAX_SEQUENCE)
-    }
-
-    pub(crate) fn from_json_with_wide_bytes(bytes: &[u8]) -> Result<Self> {
-        Self::from_json_with_byte_limit(bytes, crate::scalars::MAX_BYTES_LENGTH)
-    }
-
-    fn from_json_with_byte_limit(bytes: &[u8], max_byte_length: usize) -> Result<Self> {
         let tree = JsonTree::parse(bytes)?;
         tree.exact(
             tree.root,
@@ -1040,7 +1032,7 @@ impl Schema {
                 "bytes" => {
                     let length = tree.natural(raw, "length")?;
                     ensure!(
-                        length <= max_byte_length,
+                        length <= MAX_SEQUENCE,
                         "aggregate byte length exceeds target limit"
                     );
                     (
@@ -1244,13 +1236,13 @@ impl Schema {
         Ok(fields)
     }
 
-    /// Flatten a FAB commitment payload, which also permits a single Native
-    /// scalar root. Other root layouts retain the aggregate hash policy.
+    /// Commitments also admit a single checked FAB leaf at the root.
     pub(crate) fn fab_commit_fields(&self, operand_limit: usize) -> Result<Vec<FabHashField>> {
-        if matches!(&self.nodes[self.root], LayoutNode::Scalar(Leaf::Native)) {
-            return self.collect_fab_hash_fields(operand_limit);
+        match &self.nodes[self.root] {
+            LayoutNode::Scalar(_) | LayoutNode::Bytes { .. } | LayoutNode::Curve(_)
+            | LayoutNode::Enum { .. } => self.collect_fab_hash_fields(operand_limit),
+            _ => self.fab_hash_nested_fields(operand_limit),
         }
-        self.fab_hash_nested_fields(operand_limit)
     }
 
     /// Flatten a checked layout for transient hashing in struct, tuple, and
@@ -1504,7 +1496,7 @@ impl Schema {
         let mut append = |width: usize| -> Result<()> {
             let end = preimage.len() + width;
             ensure!(
-                end <= MAX_SEQUENCE,
+                end <= crate::scalars::MAX_BYTE_OPERATION_LENGTH,
                 "Merkle leaf preimage exceeds the source byte limit"
             );
             let leaf = leaves

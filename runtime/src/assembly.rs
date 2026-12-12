@@ -13,7 +13,7 @@ use coin_structure::coin::{Commitment, PublicAddress};
 use ledger::{
     construct::{ContractCallPrototype, PreTranscript, partition_transcripts},
     structure::{
-        ContractAction, ContractCall, ContractDeploy, Intent, LedgerParameters,
+        ContractAction, ContractCall, ContractDeploy, Intent, LedgerParameters, ProofKind,
         ProofPreimageMarker, ProofPreimageVersioned, Signature, StandardTransaction,
     },
 };
@@ -142,22 +142,71 @@ impl CheckedNativeCall<'_> {
     }
 }
 
+/// Ledger partitioning tracks call indices. A separate address check is needed:
+/// two different invocations of the same contract have distinct commitments.
+pub(crate) fn composition_parents<P: ProofKind<Db>>(
+    calls: &[&ContractCall<P, Db>],
+) -> Result<Vec<Option<usize>>> {
+    let mut commitments = BTreeMap::new();
+    for (index, call) in calls.iter().enumerate() {
+        ensure!(
+            commitments
+                .insert(call.communication_commitment, index)
+                .is_none(),
+            "native intent requires unique communication commitments"
+        );
+    }
+    let mut parents = vec![None; calls.len()];
+    for (index, call) in calls.iter().enumerate() {
+        for claim in call
+            .guaranteed_transcript
+            .iter()
+            .chain(call.fallible_transcript.iter())
+            .flat_map(|transcript| transcript.effects.claimed_contract_calls.iter())
+        {
+            let (_, address, entry_hash, commitment) = (*claim).deref().into_inner();
+            let child = commitments
+                .get(&commitment)
+                .copied()
+                .filter(|&child| {
+                    child > index
+                        && calls[child].address == address
+                        && calls[child].entry_point.ep_hash() == entry_hash
+                })
+                .context("contract claim has no matching later call in this intent")?;
+            ensure!(
+                parents[child].replace(index).is_none(),
+                "contract call has multiple claims"
+            );
+            // Every parent precedes its child, so this path is already complete.
+            // Walking only this path permits later siblings to reuse the address.
+            let mut ancestor = Some(index);
+            while let Some(parent) = ancestor {
+                ensure!(
+                    calls[parent].address != address,
+                    "contract call reenters an ancestor address"
+                );
+                ancestor = parents[parent];
+            }
+        }
+    }
+    Ok(parents)
+}
+
+pub(crate) struct CompositionForest {
+    pub calls: Vec<ContractCall<(), Db>>,
+    pub parents: Vec<Option<usize>>,
+}
+
 pub(crate) fn partition_composition(
     offers: &[CompositionOffer],
     parameters: &LedgerParameters,
-) -> Result<Vec<ContractCall<(), Db>>> {
+) -> Result<CompositionForest> {
     ensure!(!offers.is_empty(), "expected at least one native call");
-    let mut commitments = BTreeMap::new();
     let pre_transcripts: Vec<_> = offers
         .iter()
         .map(|offer| offer.pre_transcript.clone())
         .collect();
-    for (i, offer) in offers.iter().enumerate() {
-        ensure!(
-            commitments.insert(offer.commitment(), i).is_none(),
-            "native intent requires unique communication commitments"
-        );
-    }
     let partitions = partition_transcripts(&pre_transcripts, parameters)
         .map_err(|_| anyhow!("official native call forest partition failed"))?;
     ensure!(
@@ -165,43 +214,14 @@ pub(crate) fn partition_composition(
         "invalid native partition count"
     );
 
-    let mut claimed = BTreeMap::new();
     let mut actions = Vec::with_capacity(offers.len());
-    for (i, (offer, (mut guaranteed, fallible))) in offers.iter().zip(partitions).enumerate() {
+    for (offer, (mut guaranteed, fallible)) in offers.iter().zip(partitions) {
         let context = &offer.pre_transcript.context;
-        if let Some(coin_structure::coin::PublicAddress::Contract(parent)) =
-            context.call_context.caller
-        {
-            ensure!(
-                claimed.get(&i) == Some(&parent),
-                "supplied caller context does not match the contract call forest"
-            );
-        }
         if guaranteed.is_none() && fallible.is_none() {
             guaranteed = Some(empty_transcript(
                 context,
                 &parameters.cost_model.runtime_cost_model,
             )?);
-        }
-        for claim in guaranteed
-            .iter()
-            .chain(fallible.iter())
-            .flat_map(|transcript| transcript.effects.claimed_contract_calls.iter())
-        {
-            let (_, address, entry_hash, commitment) = (*claim).deref().into_inner();
-            let callee = commitments
-                .get(&commitment)
-                .copied()
-                .filter(|&callee| {
-                    callee > i
-                        && offers[callee].pre_transcript.context.address == address
-                        && offers[callee].entry_point.ep_hash() == entry_hash
-                })
-                .context("contract claim has no matching later call in this intent")?;
-            ensure!(
-                claimed.insert(callee, context.address).is_none(),
-                "contract call has multiple claims"
-            );
         }
         actions.push(ContractCall {
             address: context.address,
@@ -212,7 +232,41 @@ pub(crate) fn partition_composition(
             proof: (),
         });
     }
-    Ok(actions)
+    let parents = composition_parents(&actions.iter().collect::<Vec<_>>())?;
+    let mut previous = BTreeMap::new();
+    for (offer, &parent) in offers.iter().zip(&parents) {
+        let context = &offer.pre_transcript.context;
+        match (context.call_context.caller, parent) {
+            (Some(PublicAddress::Contract(caller)), Some(index))
+                if caller == actions[index].address => {}
+            (Some(PublicAddress::Contract(_)), _) | (Some(PublicAddress::User(_)), Some(_)) => {
+                return Err(anyhow!(
+                    "supplied caller context does not match the contract call forest"
+                ));
+            }
+            _ => {}
+        }
+        // The partitioner replays each supplied context in isolation. Compare
+        // every repeated address to the previous call's actual state transition.
+        if let Some(before) = previous.insert(context.address, &offer.pre_transcript) {
+            let after = before
+                .context
+                .query(
+                    &before.program,
+                    None,
+                    &parameters.cost_model.runtime_cost_model,
+                )
+                .map_err(|_| anyhow!("previous native call failed state replay"))?;
+            ensure!(
+                context.state == after.context.state,
+                "native call starts from stale contract state"
+            );
+        }
+    }
+    Ok(CompositionForest {
+        calls: actions,
+        parents,
+    })
 }
 
 /// Build one private, unbalanced intent from prepared calls in ledger execution
@@ -229,7 +283,7 @@ pub fn assemble_checked_calls(
         .iter()
         .map(|call| call.composition_offer(parameters))
         .collect::<Result<Vec<_>>>()?;
-    let public = partition_composition(&offers, parameters)?;
+    let public = partition_composition(&offers, parameters)?.calls;
     let mut intent = NativeIntent::empty(rng, Timestamp::from_secs(ttl));
     for ((call, offer), action) in calls.iter().zip(&offers).zip(&public) {
         let expected = call.composition_preimage(offer);
@@ -556,6 +610,47 @@ fn checked_operation_names(
     Ok(operation_map)
 }
 
+fn deployment_with_operations(
+    data: onchain_runtime::state::ChargedState<Db>,
+    operations: BTreeMap<String, ContractOperation>,
+    rng: &mut (impl Rng + CryptoRng),
+) -> ContractDeploy<Db> {
+    let mut initial = ContractState::<Db> {
+        data,
+        ..Default::default()
+    };
+    for (name, operation) in operations {
+        initial.operations = initial
+            .operations
+            .insert(EntryPointBuf(name.into_bytes()), operation);
+    }
+    ContractDeploy::new(rng, initial)
+}
+
+/// Initialize a trusted compiler plan with private callbacks. This prepares the
+/// native deployment offline. The host binds its transaction and drives the
+/// regular persistence, submission, acceptance and CAS lifecycle afterwards.
+pub fn prepare_constructor_deployment(
+    plan: &Plan,
+    arguments: &BTreeMap<String, Json>,
+    expected_operations: &[String],
+    operations: Vec<(String, ContractOperation)>,
+    host: crate::constructor::ConstructorHost<'_>,
+    rng: &mut (impl Rng + CryptoRng),
+) -> Result<(ContractDeploy<Db>, crate::host::Runtime)> {
+    let operations = checked_operation_names(expected_operations, operations)?;
+    ensure!(
+        operations.contains_key(&plan.entrypoint),
+        "selected operation missing from contract"
+    );
+    let (data, session) = crate::constructor::initialize(plan, arguments, Some(host))?;
+    let deployment = deployment_with_operations(data, operations, rng);
+    let runtime = session
+        .ok_or_else(|| anyhow!("missing constructor session"))?
+        .finish_constructor(hex::encode(deployment.address().0.0))?;
+    Ok((deployment, runtime))
+}
+
 /// Retain one deployment with all validated operation bindings for the source contract.
 pub(crate) fn prepare_operation_map_deployment_target(
     plan: &Plan,
@@ -578,14 +673,8 @@ pub(crate) fn prepare_operation_map_deployment_target(
         "selected operation missing from contract"
     );
 
-    let mut initial = ContractState::<Db>::default();
-    initial.data = crate::constructor::deployment_state(plan, state)?;
-    for (name, operation) in operations {
-        initial.operations = initial
-            .operations
-            .insert(EntryPointBuf(name.into_bytes()), operation);
-    }
-    let deployment = ContractDeploy::new(rng, initial);
+    let data = crate::constructor::deployment_state(plan, state)?;
+    let deployment = deployment_with_operations(data, operations, rng);
     let address = hex::encode(deployment.address().0.0);
     let intent = NativeIntent::empty(rng, Timestamp::from_secs(ttl)).add_deploy(deployment);
     Ok(PreparedOperationMapDeployment {

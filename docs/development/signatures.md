@@ -80,36 +80,44 @@ rejects separately. The named provider rejects a wrong nominal record, and
 the native checker rejects a flipped public Boolean.
 [Source](../../tests/JubjubSchnorrIdentity.lean) · [Compact reference](../../tests/compact/JubjubSchnorrIdentity.compact) · [Comparator](../../tests/compact/jubjub-schnorr-identity.mjs) · [Native check](../../runtime/tests/jubjub_schnorr_identity.rs)
 
-The maximum-length Schnorr comparison uses the ordered fields 1 through
-1020, signing key 3 and nonce 5. Compact 0.36.1 with Runtime 0.21.0 and a
-fresh Ledger 9 / ZKIR 3.2.1 native relation return true. Changing only field
-1020 from 1020 to 1021 returns false under the same signature. The Rust
-check derives the signature independently and rejects a changed return
-communication commitment. Noctium rejects 1021 message fields during source
-elaboration because the four point coordinates bring the challenge input to
-1025 fields. The pinned Compact compiler admits the corresponding 1021-field
-source with `--skip-zk`. This comparison records source admission separately
-from native execution at that length.
-[Source](../../tests/JubjubSchnorr1020.lean) · [Compact reference](../../tests/compact/JubjubSchnorr1020.compact) · [Comparator](../../tests/compact/jubjub-schnorr-1020.mjs) · [Native check](../../runtime/tests/jubjub_schnorr_1020.rs) · [Receipt](jubjub-schnorr-1020-receipt.json)
+## Signature message limits
 
-Generate the Noctium length-negative source from the checked 1020-field
-fixture. The extra private input and final vector element make the challenge
-1025 fields long.
+Both authoring paths accept up to 1024 Native fields for Jubjub Schnorr
+and 1024 bytes for Ed25519. These are local limits for the selected target.
+The generic vector and byte operations retain their existing limits.
+
+The [Schnorr reference](../../tests/fixtures/jubjub-schnorr-1020-reference.json)
+uses fields 1 through 1020, signing key 3 and nonce 5. The pinned Compact
+compiler also admits 1021 message fields with `--skip-zk`.
+The [historical receipt](jubjub-schnorr-1020-receipt.json) records the
+earlier Noctium limit. The current native test derives the response
+independently for 1020, 1021 and 1024 fields. Changing the last field
+invalidates each signature. The readable fixture fixes the ordered prefix
+and takes the last field as an input. The separate helper limits of 64
+parameters and 256 levels of expanded depth still apply.
+
+The [Ed25519 vectors](../../tests/fixtures/ed25519-maximum-message.json)
+supply exact signatures for 960 and 961 bytes. The 1024-byte case uses
+a synthetic signature with the Ed25519 base point as both R and A.
+Changing one bit of the last byte invalidates each signature.
+
+[SignatureBounds.lean](../../tests/SignatureBounds.lean) checks both
+frontends and rejects messages of 1025 fields or bytes. The
+[native tests](../../runtime/tests/signature_bounds.rs) execute the
+readable control plans and check both routes against fresh ZKIR.
+They also reject invalid representations, identity keys and a substituted
+Boolean result. Run the focused checks from the repository root.
 
 ```sh
-python3 - <<'PY'
-from pathlib import Path
-source = Path('tests/JubjubSchnorr1020.lean').read_text()
-declaration = '  output valid : Bool := disclose(jubjubSchnorrVerify('
-tail = 'message1019], announcement, response, key))'
-assert source.count(declaration) == source.count(tail) == 1
-source = source.replace(declaration, '  private message1020 : Native\n' + declaration)
-source = source.replace(tail, 'message1019, message1020], announcement, response, key))')
-scratch = Path('build/experiments/1784-jubjub-schnorr-1020')
-scratch.mkdir(parents=True, exist_ok=True)
-(scratch / 'JubjubSchnorr1021.lean').write_text(source)
-PY
-lake env lean build/experiments/1784-jubjub-schnorr-1020/JubjubSchnorr1021.lean
+lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
+mkdir -p build/experiments
+out=$(mktemp -d "$PWD/build/experiments/signature-bounds.XXXXXXXX")
+lake env lean --run NoctiumMain.lean compile tests/SignatureBounds.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --output "$out/native"
+NOCTIUM_SIGNATURE_BOUNDS_DIR="$out/native" cargo +1.100.0 test --locked \
+  --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 \
+  --test signature_bounds -- --ignored
 ```
 
 The dedicated RFC 8032 test 2 compares the one-byte message `0x72`, exact
@@ -126,9 +134,9 @@ ECDSA interprets the supplied 32-byte digest as a big-endian integer and reduces
 
 Noctium aborts for identity public keys, zero `s`, or an identity point at coordinate extraction. A completed verification with zero `r` returns false. The two pinned Compact 0.36.1 vectors return false for zero `r` and fail inversion for zero `s`.
 
-Jubjub Schnorr hashes exactly `[R.x, R.y, key.x, key.y] ++ messageFields`. It reduces both the resulting Native challenge and Native response modulo the Jubjub scalar order, then checks `[response]G = R + [challenge]key`. The total preimage is limited to 1024 Native fields, leaving 1020 message fields. Identity public keys abort. Identity announcements are permitted. A mismatched equation returns false. A pairwise hash chain or byte-message encoding defines a different protocol.
+Jubjub Schnorr hashes exactly `[R.x, R.y, key.x, key.y] ++ messageFields`. It reduces both the resulting Native challenge and Native response modulo the Jubjub scalar order, then checks `[response]G = R + [challenge]key`. The 1024-field message vector and the four affine coordinates share one native hash instruction with up to 1028 operands. Identity public keys abort. Identity announcements are permitted. A mismatched equation returns false. A pairwise hash chain or byte-message encoding defines a different protocol.
 
-Ed25519 checks `[S]G = R + [SHA512(encode(R) || encode(key) || message)]key`, reducing the SHA-512 output into the scalar field. The point encodings are canonical compressed Edwards encodings. Message length is zero through 960 bytes, because the existing hash input limit includes the 64-byte R/key prefix. No implicit prehash changes the signed message. Typed points require prime-subgroup validity and typed S requires canonical scalar encoding. Identity public keys abort. An ordinary equation mismatch returns false. Import a signature's S through canonical typed input decoding. Reducing arbitrary signature bytes modulo the order loses the original encoding check.
+Ed25519 checks `[S]G = R + [SHA512(encode(R) || encode(key) || message)]key`, reducing the SHA-512 output into the scalar field. The point encodings are canonical compressed Edwards encodings. The target accepts messages of zero through 1024 bytes. Above 960 bytes the compiler gives one SHA-512 instruction three ordered fixed-byte atoms for R, the key and the message. Their binary encoding concatenates the bytes directly without padding, length tags or a message prehash. Typed points require prime-subgroup validity and typed S requires canonical scalar encoding. Identity public keys abort. An ordinary equation mismatch returns false. Import a signature's S through canonical typed input decoding. Reducing arbitrary signature bytes modulo the order loses the original encoding check.
 
 Ethereum address derivation applies Keccak-256 to the two 32-byte big-endian affine coordinates `x || y`, without a SEC1 prefix, then returns the final 20 bytes. Identity keys abort.
 

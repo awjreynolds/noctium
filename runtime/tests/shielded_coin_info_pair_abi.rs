@@ -165,6 +165,37 @@ fn shielded_coin_codecs_keep_distinct_shapes_and_bounds() -> Result<()> {
         check_case(&qualified, indexed.clone())?;
         assert!(session(&unqualified.control, indexed).is_err());
     }
+    let mut wrong_id = coin(&nonce, &color, "0", None);
+    wrong_id["id"] = json!("Noctium.Midnight.QualifiedShieldedCoinInfo");
+    let mut reordered = coin(&nonce, &color, "0", None);
+    reordered["fields"].as_array_mut().unwrap().swap(0, 1);
+    let mut extra_index = coin(&nonce, &color, "0", Some("0"));
+    extra_index["id"] = json!("Noctium.Midnight.ShieldedCoinInfo");
+    for malformed in [
+        wrong_id,
+        reordered,
+        extra_index,
+        coin(&nonce, &color[..31], "0", None),
+    ] {
+        assert!(session(&unqualified.control, malformed).is_err());
+    }
+    let mut wrong_qualified_id = coin(&nonce, &color, "0", Some("0"));
+    wrong_qualified_id["id"] = json!("Noctium.Midnight.ShieldedCoinInfo");
+    let mut reordered_qualified = coin(&nonce, &color, "0", Some("0"));
+    reordered_qualified["fields"]
+        .as_array_mut()
+        .unwrap()
+        .swap(0, 1);
+    let mut missing_index = coin(&nonce, &color, "0", None);
+    missing_index["id"] = json!("Noctium.Midnight.QualifiedShieldedCoinInfo");
+    for malformed in [
+        wrong_qualified_id,
+        reordered_qualified,
+        missing_index,
+        coin(&nonce[..31], &color, "0", Some("0")),
+    ] {
+        assert!(session(&qualified.control, malformed).is_err());
+    }
     assert!(session(&unqualified.control, coin(&nonce[..31], &color, "0", None)).is_err());
     assert!(
         session(

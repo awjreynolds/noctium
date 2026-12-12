@@ -250,6 +250,15 @@ def describeEffect : Effect → LedgerEffectDescriptor
       [.selector "address" "contract-call claim address" address,
        .selector "entryPointHash" "contract-call claim entrypoint hash" entryPointHash,
        .payload "commitment" "contract-call claim commitment" commitment] []
+  | .shielded action nonce color amount address =>
+    let sink := s!"public shielded {action.kind.name} claim"
+    let extra : List LedgerOperand := match action with
+      | .receive => []
+      | .input index _ => [.selector "mtIndex" sink index]
+      | .output tag => [.selector "isContract" sink tag]
+    .publicEffect action.name .asset .publicActivity sink
+      ([.selector "nonce" sink nonce, .selector "color" sink color,
+        .payload "amount" sink amount, .selector "address" sink address] ++ extra) []
   | .claimShielded kind digest =>
     let sink := s!"public shielded {kind.name} claim"
     .publicEffect "claimShielded" .asset .publicActivity sink
@@ -270,6 +279,12 @@ def describeEffect : Effect → LedgerEffectDescriptor
       [.path sink keys, .selector "key" sink key, .selector "nonce" sink nonce,
        .selector "color" sink color, .payload "amount" sink amount, .selector "isContract" sink isContract,
        .selector "recipient" sink recipient] []
+  | .insertShieldedCoinRecordMap state fields nonce color amount isContract recipient keys =>
+    let sink := "public qualified shielded coin Map insertion"
+    .publicEffect "insertShieldedCoinMap" .stateWrite .publicActivity sink
+      ([.path sink keys] ++ recordKeyOperands sink state fields ++
+        [.selector "nonce" sink nonce, .selector "color" sink color, .payload "amount" sink amount,
+         .selector "isContract" sink isContract, .selector "recipient" sink recipient]) []
   | .insertShieldedCoinSet _ nonce color amount selfAddress keys =>
     let sink := "public qualified shielded coin Set insertion"
     .publicEffect "insertShieldedCoinSet" .stateWrite .publicActivity sink
