@@ -78,6 +78,121 @@ fn scalar_fab_commitments_match_compact() -> anyhow::Result<()> {
     Ok(())
 }
 
+#[test]
+#[ignore = "requires fresh compiler outputs in NOCTIUM_BOUNDED_FAB_HASH_COMMIT_DIR"]
+fn private_leaf_commitments_bind_only_the_three_digests() -> anyhow::Result<()> {
+    use noctium_runtime::{Expr, MODULUS};
+    use num_bigint::BigUint;
+
+    let directory = artifacts();
+    let plan: Plan = serde_json::from_reader(fs::File::open(
+        directory.join("BoundedFabHashCommit.leafCommit.impact.json"),
+    )?)?;
+    let circuit = IrSource::load(fs::File::open(
+        directory.join("BoundedFabHashCommit.leafCommit.zkir"),
+    )?)?;
+    let initial = create_state(&plan, &BTreeMap::new())?;
+    let prepare_call = |plan: &Plan, inputs: &BTreeMap<String, Json>| {
+        prepare(
+            plan,
+            inputs,
+            &initial,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+    };
+    // Fixed vectors exercise the relation. Freshness is a caller obligation.
+    let opening: Vec<u8> = (1..=32).collect();
+    let mut inputs = direct_inputs(5, &opening, 17);
+    inputs.insert("flag".into(), json!(true));
+    inputs.insert("flagOpening".into(), bytes(&[23; 32]));
+    let execution = prepare_call(&plan, &inputs)?;
+    check(&execution, &circuit)?;
+    assert!(execution.preimage.public_transcript_inputs.is_empty());
+    assert!(execution.preimage.public_transcript_outputs.is_empty());
+    let digests = execution.returns_json();
+    assert_eq!(digests.len(), 3);
+    // A single UInt has the same encoding as the retained one-field record.
+    assert_eq!(
+        digests["persistentCommitResult"],
+        bytes(
+            &Sha256::new()
+                .chain_update(&opening)
+                .chain_update([5])
+                .finalize()
+        )
+    );
+    assert_eq!(
+        digests["transientCommitResult"],
+        json!("32897551855539531353075362223083106206342642377093571727659772813750899550245")
+    );
+    assert_eq!(
+        digests["flagResult"],
+        bytes(
+            &Sha256::new()
+                .chain_update([23; 32])
+                .chain_update([1])
+                .finalize()
+        )
+    );
+
+    for (index, output) in plan.returns.iter().enumerate() {
+        let mut altered = plan.clone();
+        altered.returns[index].expression = if output.ty == "Bytes<32>" {
+            Expr::BytesLiteral {
+                length: 32,
+                values: vec![0; 32],
+            }
+        } else {
+            Expr::Constant { value: "0".into() }
+        };
+        let wrong = prepare_call(&altered, &inputs)?;
+        assert!(check(&wrong, &circuit).is_err());
+    }
+
+    let mut changed = inputs.clone();
+    changed.insert("persistentOpening".into(), bytes(&[7; 32]));
+    let persistent = prepare_call(&plan, &changed)?;
+    check(&persistent, &circuit)?;
+    let after = persistent.returns_json();
+    assert_ne!(
+        after["persistentCommitResult"],
+        digests["persistentCommitResult"]
+    );
+    assert_eq!(
+        after["transientCommitResult"],
+        digests["transientCommitResult"]
+    );
+    assert_eq!(after["flagResult"], digests["flagResult"]);
+
+    let maximum = (MODULUS.parse::<BigUint>()? - 1u8).to_string();
+    let mut changed = inputs.clone();
+    changed.insert("transientOpening".into(), json!(maximum));
+    let transient = prepare_call(&plan, &changed)?;
+    check(&transient, &circuit)?;
+    let after = transient.returns_json();
+    assert_eq!(
+        after["persistentCommitResult"],
+        digests["persistentCommitResult"]
+    );
+    assert_ne!(
+        after["transientCommitResult"],
+        digests["transientCommitResult"]
+    );
+    assert_eq!(after["flagResult"], digests["flagResult"]);
+
+    for (name, value) in [
+        ("transientOpening", json!(MODULUS)),
+        ("persistentOpening", bytes(&[3; 31])),
+        ("count", json!("7")),
+    ] {
+        let mut bad = inputs.clone();
+        bad.insert(name.into(), value);
+        assert!(prepare_call(&plan, &bad).is_err());
+    }
+    Ok(())
+}
+
 fn readable_payload(count: u8) -> Json {
     json!({
         "kind":"struct",

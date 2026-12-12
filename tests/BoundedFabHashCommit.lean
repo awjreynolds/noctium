@@ -20,11 +20,11 @@ noctium_circuit boundedFabHashInputs where
   private transientOpening : Native
   output persistentDigest : Bytes32 := disclose(persistentHashFab(
     boundedFabHashEnvironment, boundedFabHashPayloadType, [count]))
-  output persistentCommitDigest : Bytes32 := disclose(persistentCommitFab(
+  output persistentCommitDigest : Bytes32 := assumeFreshOpening(persistentCommitFab(
     boundedFabHashEnvironment, boundedFabHashPayloadType, persistentOpening, [count]))
   output transientDigest : Native := disclose(transientHashFab(
     boundedFabHashEnvironment, boundedFabHashPayloadType, [count]))
-  output transientCommitDigest : Native := disclose(transientCommitFab(
+  output transientCommitDigest : Native := assumeFreshOpening(transientCommitFab(
     boundedFabHashEnvironment, boundedFabHashPayloadType, transientOpening, [count]))
 end
 
@@ -34,7 +34,9 @@ private def scalarFabCommitPayload : Sigma Expr := ⟨.native, .native 41⟩
 private def emptyFabCommitType : CompositeType := .vector 0 (.scalar .native)
 
 #guard (validateFabCommitLayout scalarFabCommitEnvironment (.scalar .bool)
-  [⟨.bool, .bool Bool.true⟩]).isOk == Bool.false
+  [⟨.bool, .bool Bool.true⟩]).isOk
+#guard (validateFabCommitLayout scalarFabCommitEnvironment (.scalar .bool)
+  [scalarFabCommitPayload]).isOk == Bool.false
 #guard (validateFabCommitLayout scalarFabCommitEnvironment scalarFabCommitType
   [scalarFabCommitPayload, scalarFabCommitPayload]).isOk == Bool.false
 #guard (validateFabHashLayout scalarFabCommitEnvironment scalarFabCommitType
@@ -46,18 +48,35 @@ noctium_circuit scalarFabCommitInputs where
   private payload : Native
   private persistentOpening : Bytes32
   private transientOpening : Native
-  output persistentCommitDigest : Bytes32 := disclose(persistentCommitFab(
+  output persistentCommitDigest : Bytes32 := assumeFreshOpening(persistentCommitFab(
     scalarFabCommitEnvironment, scalarFabCommitType, persistentOpening, [payload]))
-  output transientCommitDigest : Native := disclose(transientCommitFab(
+  output transientCommitDigest : Native := assumeFreshOpening(transientCommitFab(
     scalarFabCommitEnvironment, scalarFabCommitType, transientOpening, [payload]))
+end
+
+private def countType : CompositeType := .scalar (.uint 6)
+private def flagType : CompositeType := .scalar .bool
+
+noctium_circuit leafCommitInputs where
+  private count : UIntRange 7
+  private flag : Bool
+  private persistentOpening : Bytes32
+  private transientOpening : Native
+  private flagOpening : Bytes32
+  output persistentCommitDigest : Bytes32 := assumeFreshOpening(persistentCommitFab(
+    scalarFabCommitEnvironment, countType, persistentOpening, [count]))
+  output transientCommitDigest : Native := assumeFreshOpening(transientCommitFab(
+    scalarFabCommitEnvironment, countType, transientOpening, [count]))
+  output flagDigest : Bytes32 := assumeFreshOpening(persistentCommitFab(
+    scalarFabCommitEnvironment, flagType, flagOpening, [flag]))
 end
 
 noctium_circuit emptyFabCommitInputs where
   private persistentOpening : Bytes32
   private transientOpening : Native
-  output persistentCommitDigest : Bytes32 := disclose(persistentCommitFab(
+  output persistentCommitDigest : Bytes32 := assumeFreshOpening(persistentCommitFab(
     scalarFabCommitEnvironment, emptyFabCommitType, persistentOpening, []))
-  output transientCommitDigest : Native := disclose(transientCommitFab(
+  output transientCommitDigest : Native := assumeFreshOpening(transientCommitFab(
     scalarFabCommitEnvironment, emptyFabCommitType, transientOpening, []))
 end
 
@@ -95,6 +114,11 @@ noctium_contract BoundedFabHashCommit where
   entry scalarCommit uses scalarFabCommitInputs where
     return persistentCommitResult : Bytes32 := persistentCommitDigest
     return transientCommitResult : Native := transientCommitDigest
+  end
+  entry leafCommit uses leafCommitInputs where
+    return persistentCommitResult : Bytes32 := persistentCommitDigest
+    return transientCommitResult : Native := transientCommitDigest
+    return flagResult : Bytes32 := flagDigest
   end
   entry emptyCommit uses emptyFabCommitInputs where
     return persistentCommitResult : Bytes32 := persistentCommitDigest
