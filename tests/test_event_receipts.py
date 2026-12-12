@@ -1,0 +1,131 @@
+"""Compare pinned event bytes and identities offline, without a live indexer."""
+import hashlib
+import json
+import os
+import unittest
+from copy import deepcopy
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ARTIFACTS = os.environ.get("NOCTIUM_EVENT_BOUNDARIES_DIR")
+
+
+def read(name):
+    return json.loads((ROOT / "tests" / f"{name}.json").read_bytes())
+
+
+def digest(path):
+    return hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+
+
+class EventReceipts(unittest.TestCase):
+    def check_confirmation(self, receipt):
+        self.assertEqual(receipt["height"], receipt["finalizedHeight"])
+        self.assertEqual(receipt["blockHash"], receipt["finalizedHash"])
+        for key in ("blockHash", "transactionId"):
+            self.assertRegex(receipt[key], "^[0-9a-f]{64}$")
+
+    def test_ordered_catalog_and_flag_bytes(self):
+        catalog = read("standard-event-catalog-localnet-evidence")
+        flags = read("standard-event-flag-branches-localnet-evidence")
+        for name, receipt in (("catalog", catalog), ("flag-branches", flags)):
+            reference = receipt["compactReference"]
+            # Compare the pinned input and data, independent of the historical runner.
+            self.assertEqual(digest(reference["source"]), reference["sourceSha256"])
+            expected = reference.get("referenceSha256", reference.get("payloadReferenceSha256"))
+            self.assertEqual(digest(f"tests/standard-event-{name}-compact.json"), expected)
+            self.assertTrue(receipt["stateUnchanged"])
+        self.check_confirmation(catalog["call"])
+        self.assertEqual(catalog["logs"], read("standard-event-catalog-compact")["events"])
+        self.assertEqual([log["tag"] for log in catalog["logs"]], list(range(11)))
+        cases = read("standard-event-flag-branches-compact")["cases"]
+        self.assertEqual(len(cases), 4)
+        self.assertEqual(len({call["contractAddress"] for call in flags["calls"]}), 1)
+        for call, case in zip(flags["calls"], cases, strict=True):
+            self.check_confirmation(call["confirmation"])
+            self.assertEqual({key: call[key] for key in ("present", "route", "events")}, case)
+
+    def check_indexer(self, fixture):
+        reference = read("standard-helper-event-localnet-evidence")
+        address = fixture["receipts"]["contractAddress"]
+        kinds = {0: "ShieldedSpendEvent", 8: "PausedEvent", 9: "UnpausedEvent"}
+        for name in ("active", "inactive"):
+            receipt = fixture["receipts"][name]
+            expected = reference["receipts"][name]["events"]
+            self.assertEqual(receipt["events"], expected)
+            previous = 0
+            self.assertEqual(len(fixture["indexerEvents"][name]), len(expected))
+            for record, event in zip(fixture["indexerEvents"][name], expected, strict=True):
+                self.assertGreater(record["id"], previous)
+                previous = record["id"]
+                tag = event["tag"]
+                self.assertEqual(record["__typename"], kinds[tag])
+                self.assertEqual(record["version"], 1)
+                self.assertEqual(record["contractAddress"], address)
+                self.assertEqual(record["transaction"], {
+                    "hash": receipt["transactionId"],
+                    "block": {"hash": receipt["blockHash"], "height": receipt["height"]},
+                })
+                payload = bytes.fromhex(record.get("nullifier", ""))
+                self.assertEqual(len(payload), event["payloadLength"])
+                self.assertEqual(hashlib.sha256(payload).hexdigest(), event["payloadSha256"])
+                if tag == 0:
+                    self.assertEqual(payload.hex(), fixture["expectedNullifier"])
+                # Exact retained v14 wire frames for a 32-byte cell and an empty cell.
+                cell = (bytes.fromhex("906001") + payload + bytes.fromhex("2001")
+                        if tag == 0 else bytes.fromhex("084000"))
+                wire = (b"midnight:event[v14]:" + bytes.fromhex("0800") + cell
+                        + bytes.fromhex("04005d01" + receipt["transactionId"])
+                        + bytes.fromhex("0000010003" + address + "38")
+                        + b"logHelperSpend" + bytes([4, tag, event["version"]]))
+                self.assertEqual(bytes.fromhex(record["raw"]), wire)
+
+    def test_raw_helper_records_and_substitutions(self):
+        fixture = read("standard-helper-event-indexer-evidence")
+        self.check_indexer(fixture)
+        for field in ("raw", "contractAddress", "transaction", "block", "height", "nullifier", "order"):
+            with self.subTest(field=field):
+                changed = deepcopy(fixture)
+                records = changed["indexerEvents"]["active"]
+                spend = records[1]
+                if field == "order":
+                    records.reverse()
+                elif field == "transaction":
+                    spend["transaction"]["hash"] = "00" * 32
+                elif field == "block":
+                    spend["transaction"]["block"]["hash"] = "00" * 32
+                elif field == "height":
+                    spend["transaction"]["block"]["height"] += 1
+                else:
+                    spend[field] = "ff" + spend[field][2:]
+                with self.assertRaises(AssertionError):
+                    self.check_indexer(changed)
+
+    @unittest.skipUnless(ARTIFACTS, "requires fresh ledger-only event artifacts")
+    def test_current_source_plan_and_relation(self):
+        directory = Path(ARTIFACTS)
+        for name, operation in (
+            ("standard-event-catalog-localnet", "logCatalog"),
+            ("standard-helper-event-localnet", "logHelperSpend"),
+            ("standard-helper-event-indexer", "logHelperSpend"),
+        ):
+            receipt = read(name + "-evidence")
+            self.assertEqual(digest("examples/StandardEvents.lean"), receipt["compiler"]["sourceSha256"])
+            stem = directory / "StandardEvents" / ("StandardEvents.Token." + operation)
+            for suffix, key in ((".impact.json", "impactPlanSha256"), (".zkir", "circuitSha256")):
+                self.assertEqual(digest(str(stem) + suffix), receipt["artifacts"][key])
+        flags = read("standard-event-flag-branches-localnet-evidence")
+        entries = {entry["role"]: entry for entry in flags["artifactEntries"]}
+        for role in ("source", "plan", "circuit"):
+            entry = entries[role]
+            base = ROOT if role == "source" else directory / "StandardEventFlagBranches"
+            self.assertEqual(digest(base / entry["name"]), entry["sha256"])
+        expected = read("event-assertion-rollback-evidence")["sha256"]
+        self.assertEqual(digest("tests/EventAssertionRollback.lean"), expected["leanSource"])
+        for suffix, key in (("impact.json", "impact"), ("zkir", "zkir")):
+            path = directory / "EventAssertionRollback" / f"EventAssertionRollback.pauseThenAssert.{suffix}"
+            self.assertEqual(digest(path), expected[key])
+
+
+if __name__ == "__main__":
+    unittest.main()
