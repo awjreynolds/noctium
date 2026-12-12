@@ -140,6 +140,7 @@ initialize contractRegistry : SimplePersistentEnvExtension Name (Array Name) ←
 private structure CallInterface where
   contract : Name
   operation : String
+  sourceExport? : Option (Name × String) := none
   argumentFields : List (String × Ty)
   argumentContractRefs : List (String × Name) := []
   argumentNominalUInts : List (String × NominalUIntType) := []
@@ -155,6 +156,7 @@ private structure CallInterface where
 private structure CallInterfaceSourceRefs where
   contract : Name
   operation : String
+  sourceExport? : Option (Name × String) := none
   argumentContractRefs : List (String × Name) := []
   resultContractRefs : List (String × Name) := []
   argumentNominalUInts : List (String × NominalUIntType) := []
@@ -2734,6 +2736,7 @@ private unsafe def checkGeneratedContract (name : Name)
           pure (view.name, view.fields.zip (Helpers.callViewLeafTypes checked.value))
         modifyEnv fun env => callInterfaceRegistry.addEntry env {
           contract := name, operation := entrypoint.name
+          sourceExport? := interfaceRefs.bind (·.sourceExport?)
           argumentFields := entrypoint.callArguments.map fun input => (input.name, input.ty)
           argumentContractRefs := (interfaceRefs.map (·.argumentContractRefs)).getD [] |>.filterMap
             fun (field, interface) =>
@@ -7001,6 +7004,21 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
   let valueTerm ← `(Noctium.LedgerValueType.recordSet $environmentTerm $typeTerm)
   return some (valueSchema, valueTerm, sourceFields)
 
+/-- Use the same resolved circuit for the source checks and the emitted entry.
+Registry insertion order does not reflect namespace shadowing. -/
+private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
+  let name ← try liftCoreM <| resolveGlobalConstNoOverload circuit
+    catch _ => throwErrorAt circuit "entrypoint requires a registered Noctium circuit"
+  let some info := (circuitRegistry.getState (← getEnv)).find? (·.declName == name)
+    | throwErrorAt circuit "entrypoint requires a registered Noctium circuit"
+  unless info.stateNominalFieldCells.isEmpty do
+    throwErrorAt circuit "use 'entry from' to bind a structured nominal Field Cell circuit to its contract"
+  unless info.stateNominalFieldMapKeys.isEmpty && info.stateNominalFieldMapValues.isEmpty do
+    throwErrorAt circuit "use 'entry from' to bind a structured nominal Field Map circuit to its contract"
+  unless info.stateNominalUIntCells.isEmpty && info.stateNominalUIntMaps.isEmpty do
+    throwErrorAt circuit "use 'entry from' to bind a structured nominal UInt circuit to its contract"
+  return info
+
 @[command_elab contractCommand] unsafe def elabContract : CommandElab := fun stx => do
   match stx with
   | `(noctium_contract $name:ident where $states:nlstate* $entries:nlentry* end) =>
@@ -7636,16 +7654,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
           throwErrorAt argumentKeyword "expected 'arguments' before the call input list"
         if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
         entryNames := id.getId :: entryNames
-        let registry := circuitRegistry.getState (← getEnv)
-        let fullName := (← getCurrNamespace) ++ circuit.getId
-        let some info := registry.find? (fun i => i.declName == fullName || i.declName == circuit.getId)
-          | throwErrorAt circuit "entrypoint requires a registered Noctium circuit"
-        unless info.stateNominalFieldCells.isEmpty do
-          throwErrorAt circuit "use 'entry from' to bind a structured nominal Field Cell circuit to its contract"
-        unless info.stateNominalFieldMapKeys.isEmpty && info.stateNominalFieldMapValues.isEmpty do
-          throwErrorAt circuit "use 'entry from' to bind a structured nominal Field Map circuit to its contract"
-        unless info.stateNominalUIntCells.isEmpty && info.stateNominalUIntMaps.isEmpty do
-          throwErrorAt circuit "use 'entry from' to bind a structured nominal UInt circuit to its contract"
+        let info ← entryCircuit circuit
         unless args.getElems.size ≤ 256 && uniqueNames (args.getElems.toList.map (·.getId.toString)) do
           throwErrorAt id "invalid logical call argument list"
         let mut callInputTerms : Array (TSyntax `term) := #[]
@@ -7693,6 +7702,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
         interfaceSourceRefs := interfaceSourceRefs ++ [{
           contract := (← getCurrNamespace) ++ name.getId
           operation := id.getId.toString
+          sourceExport? := info.sourceProgram? <|> info.stateProgram?
           argumentContractRefs := info.contractRefBindings
           resultContractRefs := lowered.returnContractRefs
           argumentNominalUInts := info.nominalUIntInputs
@@ -7700,7 +7710,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
           argumentNominalFields := info.nominalFieldInputs
           resultNominalFields := lowered.returnNominalFields
         }]
-        let circuitTerm := mkIdent info.declName
+        let circuitTerm := mkCIdentFrom circuit info.declName
         let entryName := stringTerm id.getId.toString
         let entrySpan ← spanTerm entryStx
         entryTerms := entryTerms.push (← `(Noctium.Entrypoint.mk $entryName $circuitTerm
@@ -7709,16 +7719,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
       | `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>
         if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
         entryNames := id.getId :: entryNames
-        let registry := circuitRegistry.getState (← getEnv)
-        let fullName := (← getCurrNamespace) ++ circuit.getId
-        let some info := registry.find? (fun i => i.declName == fullName || i.declName == circuit.getId)
-          | throwErrorAt circuit "entrypoint requires a registered Noctium circuit"
-        unless info.stateNominalFieldCells.isEmpty do
-          throwErrorAt circuit "use 'entry from' to bind a structured nominal Field Cell circuit to its contract"
-        unless info.stateNominalFieldMapKeys.isEmpty && info.stateNominalFieldMapValues.isEmpty do
-          throwErrorAt circuit "use 'entry from' to bind a structured nominal Field Map circuit to its contract"
-        unless info.stateNominalUIntCells.isEmpty && info.stateNominalUIntMaps.isEmpty do
-          throwErrorAt circuit "use 'entry from' to bind a structured nominal UInt circuit to its contract"
+        let info ← entryCircuit circuit
         let env ← addReferences [] (info.inputs ++ info.outputs)
         let env ← addLogicalReferences env info.logicalOutputs
         let reserved := statements.toList.flatMap (fun statement => syntaxIdentifiers statement.raw) ++
@@ -7748,6 +7749,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
         interfaceSourceRefs := interfaceSourceRefs ++ [{
           contract := (← getCurrNamespace) ++ name.getId
           operation := id.getId.toString
+          sourceExport? := info.sourceProgram? <|> info.stateProgram?
           argumentContractRefs := info.contractRefBindings
           resultContractRefs := lowered.returnContractRefs
           argumentNominalUInts := info.nominalUIntInputs
@@ -7755,7 +7757,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
           argumentNominalFields := info.nominalFieldInputs
           resultNominalFields := lowered.returnNominalFields
         }]
-        let circuitTerm := mkIdent info.declName
+        let circuitTerm := mkCIdentFrom circuit info.declName
         entryTerms := entryTerms.push (← `({ name := $(stringTerm id.getId.toString), circuit := $circuitTerm, effects := [$lowered.terms,*], returns := [$lowered.returns,*], returnViews := [$lowered.returnViews,*], span := $(← spanTerm entryStx), effectSpans := [$lowered.spans,*], effectGuards := [$lowered.guards,*] : Noctium.Entrypoint }))
       | `(nlentry| entry $id:ident from $source:ident entry $exportName:str end) =>
         if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
@@ -7792,7 +7794,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
         let fullCircuitName := (← getCurrNamespace) ++ localCircuitName
         let circuitId := mkIdent localCircuitName
         let circuitName := stringTerm fullCircuitName.toString
-        let sourceTerm := mkIdent sourceName
+        let sourceTerm := mkCIdent sourceName
         let quoteNominal (nominal : NominalUIntType) : CommandElabM (TSyntax `term) :=
           `(({name := $(stringTerm nominal.name), maximum := $(natTerm nominal.maximum)}
             : Noctium.NominalUIntType))
@@ -7837,7 +7839,12 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
           stateNominalUIntMaps := entryNominalUIntMaps
           stateNominalFieldMapKeys := entryNominalFieldMapKeys
           stateNominalFieldMapValues := entryNominalFieldMapValues}
-        let circuitTerm := mkIdent fullCircuitName
+        interfaceSourceRefs := interfaceSourceRefs ++ [{
+          contract := (← getCurrNamespace) ++ name.getId
+          operation := id.getId.toString
+          sourceExport? := some (sourceName, exportName.getString)
+        }]
+        let circuitTerm := mkCIdent fullCircuitName
         entryTerms := entryTerms.push (← `(
           match Noctium.Witness.compileStateEntrypoint $taggedProgram $exportName [$stateTerms,*] with
           | .ok compiledEntry => {compiledEntry with name := $(stringTerm id.getId.toString), circuit := $circuitTerm}
@@ -7891,7 +7898,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
     modifyEnv fun env => methods.foldl callInterfaceRegistry.addEntry env
   | _ => throwUnsupportedSyntax
 
-@[command_elab implementsCommand] def elabContractImplementation : CommandElab := fun stx => do
+@[command_elab implementsCommand] unsafe def elabContractImplementation : CommandElab := fun stx => do
   match stx with
   | `(noctium_implements $contract:ident implements $interface:ident) => do
     let contractName ← liftCoreM <| resolveGlobalConstNoOverload contract
@@ -7916,6 +7923,16 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
         | throwErrorAt contract s!"contract '{contractName}' has no entry '{expected.operation}' required by '{interfaceName}'"
       unless sameCallInterfaceShape expected actual do
         throwErrorAt contract s!"entry '{expected.operation}' does not match interface '{interfaceName}'"
+      -- Analyze only the requested export and its reachable helpers. A provider in
+      -- an unrelated entry or a private argument alone does not disqualify a method.
+      if let some (source, exportName) := actual.sourceExport? then
+        let program ← evalConstCheck Helpers.Program ``Helpers.Program source
+        let some selected := program.exports.find? (·.name == exportName)
+          | throwErrorAt contract s!"missing source export '{exportName}'"
+        match Witness.needsLedgerHost {program with exports := [selected]} with
+        | .error diagnostic => failDisclosure diagnostic
+        | .ok Bool.true => throwErrorAt contract s!"entry '{expected.operation}' depends on a witness or private state"
+        | .ok Bool.false => pure ()
     modifyEnv fun env => interfaceImplementationRegistry.addEntry env {
       contract := contractName
       interface := interfaceName
@@ -7941,7 +7958,7 @@ open scoped Noctium
       | .ok value => pure value
       | .error diagnostic => failDisclosure diagnostic *> throwError "helper compilation failed"
     let fullName := (← getCurrNamespace) ++ name.getId
-    let sourceTerm := mkIdent sourceName
+    let sourceTerm := mkCIdent sourceName
     elabCommand (← `(def $name : Noctium.Circuit :=
       match Noctium.Helpers.compile $sourceTerm $exportName with
       | .ok value => {value with name := $(stringTerm fullName.toString)}
@@ -7982,13 +7999,13 @@ open scoped Noctium
     let programName := fullName ++ `specializedProgram
     if (← getEnv).contains programName then
       throwErrorAt name "generated specialized program name collides with an existing declaration"
-    let sourceTerm := mkIdent sourceName
+    let sourceTerm := mkCIdent sourceName
     let programIdent := mkIdent programName
     elabCommand (← `(def $programIdent : Noctium.Helpers.Program :=
       match Noctium.Helpers.Specialization.specialize $sourceTerm $exportName with
       | .ok result => result.program
       | .error _ => {}))
-    let programTerm := mkIdent programName
+    let programTerm := mkCIdent programName
     elabCommand (← `(def $name : Noctium.Circuit :=
       match Noctium.Helpers.compile $programTerm $exportName with
       | .ok value => {value with name := $(stringTerm fullName.toString)}
@@ -8030,7 +8047,7 @@ open scoped Noctium
     match Control.compile program exportName.getString with
     | .error diagnostic => throwErrorAt stx diagnostic.message
     | .ok _ => pure ()
-    let sourceTerm := mkIdent sourceName
+    let sourceTerm := mkCIdent sourceName
     elabCommand (← `(def $name : Lean.Json :=
       match Noctium.Control.compile $sourceTerm $exportName with
       | .ok value => value
@@ -8061,7 +8078,7 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
       | .error diagnostic => failDisclosure diagnostic *> throwError "typed witness compilation failed"
     let (logicalOutputs, aggregateOutputs, nominalBytes32Outputs, nominalUIntOutputs) ←
       describeOutputs program compiled
-    let sourceTerm := mkIdent sourceName
+    let sourceTerm := mkCIdent sourceName
     let fullNameTerm := stringTerm fullName.toString
     let exportNameTerm := stringTerm exportName
     let outputNameTerm := stringTerm outputName
@@ -8136,7 +8153,7 @@ unsafe def registerWitnessCircuit (name : Syntax) (sourceName : Name) (exportNam
     if (← getEnv).contains programName then
       throwErrorAt name "generated specialized program name collides with an existing declaration"
     let programIdent := mkIdent (name.getId.eraseMacroScopes ++ `specializedProgram)
-    let sourceIdent := mkIdent sourceName
+    let sourceIdent := mkCIdent sourceName
     let envBefore ← getEnv
     try
       elabCommand (← `(def $programIdent : Noctium.Helpers.Program :=
@@ -8269,7 +8286,7 @@ private def moduleRegistryTerm : CommandElabM (TSyntax `term) := do
   let infos := moduleSourceRegistry.getState (← getEnv)
   let entries ← infos.toList.toArray.mapM fun info => do
     let sourceName ← nameTerm info.sourceName
-    let definition := mkIdent info.definitionName
+    let definition := mkCIdent info.definitionName
     `( ({sourceName := $sourceName, definition := $definition : Noctium.Modules.Registered}) )
   let modules ← `(([$entries,*] : List Noctium.Modules.Registered))
   `({modules := $modules : Noctium.Modules.Registry})
@@ -8278,14 +8295,14 @@ private def moduleSourceProgramsTerm (specialized : Modules.SpecializedModule) :
     CommandElabM (TSyntax `term) := do
   let entries ← specialized.batches.toArray.mapM fun (sourceName, _) => do
     let sourceNameTerm ← nameTerm sourceName
-    let source := mkIdent sourceName
+    let source := mkCIdent sourceName
     `(($sourceNameTerm, $source))
   `(([$entries,*] : List (Lean.Name × Noctium.Helpers.Specialization.Program)))
 
 private def moduleSpecializeTerm (buildInfo : ModuleBuildInfo)
     (specialized : Modules.SpecializedModule) : CommandElabM (TSyntax `term) := do
   let registry ← moduleRegistryTerm
-  let request := mkIdent buildInfo.requestName
+  let request := mkCIdent buildInfo.requestName
   let sources ← moduleSourceProgramsTerm specialized
   `(Noctium.Modules.specializeRequestWithSources {} {} $registry $request $sources)
 
@@ -8301,7 +8318,7 @@ private def moduleProgramBodyTerm (specializeTerm : TSyntax `term) (sourceName :
 
 private def moduleCircuitBodyTerm (source : Modules.ModuleCircuitSource)
     (programName : Name) : CommandElabM (TSyntax `term) := do
-  let program := mkIdent programName
+  let program := mkCIdent programName
   let outputName := stringTerm source.outputName
   match source.kind with
   | .witness =>
@@ -8358,7 +8375,7 @@ scoped syntax (name := moduleTypeCommand) "noctium_module_type" ident "from" ide
         throwErrorAt binding
           s!"imported type '{memberName}' refers to unknown nominal Field type '{identity}'"
     let registryTerm ← moduleRegistryTerm
-    let requestTerm := mkIdent requestName
+    let requestTerm := mkCIdent requestName
     elabCommand (← `(def $binding : Noctium.Modules.TypeInfo :=
       match Noctium.Modules.importedType $registryTerm $requestTerm $viewName $memberName with
       | .ok info => info
@@ -8410,7 +8427,7 @@ scoped syntax (name := moduleContractCommand) "noctium_module_contract" ident
           circuitName := Name.str .anonymous circuitInfo.source.outputName
           sourceName := circuitInfo.programName
           exportName := circuitInfo.source.outputName}
-    let circuitTerms := builtModule.circuits.toArray.map fun circuitInfo => mkIdent circuitInfo.declarationName
+    let circuitTerms := builtModule.circuits.toArray.map fun circuitInfo => mkCIdent circuitInfo.declarationName
     let contractNameText := stringTerm fullName.toString
     let contractIdent := mkIdent fullName
     let contractBody ← `(match ($specializeTerm) with
@@ -8420,7 +8437,14 @@ scoped syntax (name := moduleContractCommand) "noctium_module_contract" ident
         | .error _ => {name := $contractNameText : Noctium.Contract}
       | .error _ => {name := $contractNameText : Noctium.Contract})
     elabCommand (← `(def $contractIdent : Noctium.Contract := $contractBody))
-    unsafe checkGeneratedContract fullName
+    let refs ← builtModule.contract.entrypoints.mapM fun ep => do
+      let some info := builtModule.circuits.find? (·.source.outputName == ep.circuit.name)
+        | throwErrorAt name "module entry has no source circuit"
+      pure ({
+        contract := fullName
+        operation := ep.name
+        sourceExport? := some (info.programName, info.source.outputName)} : CallInterfaceSourceRefs)
+    unsafe checkGeneratedContract fullName refs
     modifyEnv fun env => contractRegistry.addEntry env fullName
     modifyEnv fun env => moduleBuildRegistry.addEntry env buildInfo
   | _ => throwUnsupportedSyntax
