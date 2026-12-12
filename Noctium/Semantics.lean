@@ -971,8 +971,8 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
     if value >= ctx.modulus then throw "hash oracle returned noncanonical value"
     pure value
   | .transientHash values => do
-    if values.length > Types.defaultLimits.maxVectorLength then
-      throw s!"transient_hash input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+    if values.length > transientHashInputLimit values then
+      throw s!"transient_hash input count exceeds the maximum of {transientHashInputLimit values}"
     let mut inputs := []
     for value in values do
       let field ← value.eval ctx env

@@ -1128,15 +1128,19 @@ private partial def syntaxIdentifiers : Syntax → List String
   | .node _ _ children => children.toList.flatMap syntaxIdentifiers
   | _ => []
 
-private def freshLazyBooleanName (env : Bindings) (stx : TSyntax `nlexpr) : String := Id.run do
+private def freshExpressionName (env : Bindings) (stx : TSyntax `nlexpr)
+    (stem : String) : String := Id.run do
   let usedNames := env.map (fun binding => binding.1) ++ syntaxIdentifiers stx.raw
-  let baseName := s!"$lazyBool{stx.raw.getPos?.getD 0}"
+  let baseName := s!"${stem}{stx.raw.getPos?.getD 0}"
   let mut candidate := baseName
   let mut suffix := 0
   while usedNames.contains candidate do
     candidate := s!"{baseName}_local{suffix}"
     suffix := suffix + 1
   return candidate
+
+private def freshLazyBooleanName (env : Bindings) (stx : TSyntax `nlexpr) : String :=
+  freshExpressionName env stx "lazyBool"
 
 private def callExpressions (role : String) (ordered : List (String × Ty))
     (groups : List (String × List (String × Ty)))
@@ -1651,20 +1655,29 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     pure (.bool, ← `(Noctium.Crypto.secp256r1EcdsaVerify $msgHash $r $s $pk))
   | `(nlexpr| jubjubSchnorrVerify([$message,*], $announcement, $response, $pk)) => do
     let sourceMessages := message.getElems.toList
-    unless sourceMessages.length + 4 ≤ 1024 do
-      throwErrorAt stx "jubjubSchnorrVerify challenge input exceeds 1024 Native fields"
+    unless sourceMessages.length ≤ maxSchnorrMessageFields do
+      throwErrorAt stx s!"jubjubSchnorrVerify message exceeds {maxSchnorrMessageFields} Native fields"
     let messages ← sourceMessages.mapM fun value => expected env value .native
     let messageList ← nativeExprListTerm messages
     let announcement ← expected env announcement .jubjubPoint
     let response ← expected env response .native
     let pk ← expected env pk .jubjubPoint
+    if sourceMessages.length + 4 > Types.defaultLimits.maxVectorLength then
+      -- Bind both points once so each coordinate pair has a checked identity,
+      -- including when the caller supplies a compound point expression.
+      let rName := stringTerm (freshExpressionName env stx "schnorrR")
+      let keyName := stringTerm (freshExpressionName env stx "schnorrKey")
+      return (.bool, ← `(Noctium.Expr.letE $rName $announcement
+        (Noctium.Expr.letE $keyName $pk
+          (Noctium.Crypto.jubjubSchnorrVerify $messageList
+            (Noctium.Expr.ref $rName) $response (Noctium.Expr.ref $keyName)))))
     pure (.bool, ← `(Noctium.Crypto.jubjubSchnorrVerify $messageList $announcement $response $pk))
   | `(nlexpr| ed25519Verify($message, $r, $s, $pk)) => do
     let (messageTy, message) ← expression env message
     let .bytes length := messageTy
       | throwErrorAt stx "ed25519Verify requires a Bytes message"
-    unless length + 64 ≤ 1024 do
-      throwErrorAt stx "ed25519Verify input exceeds 1024 bytes"
+    unless length ≤ Crypto.maxEd25519MessageBytes do
+      throwErrorAt stx s!"ed25519Verify message exceeds {Crypto.maxEd25519MessageBytes} bytes"
     let r ← expected env r (.foreign (.point .curve25519))
     let s ← expected env s (.foreign (.scalar .curve25519))
     let pk ← expected env pk (.foreign (.point .curve25519))

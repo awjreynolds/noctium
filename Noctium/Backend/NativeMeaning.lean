@@ -867,7 +867,7 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
       assertions := (normalized.map (·.assertions)).flatten
     }
   | .transientHash values => do
-    unless values.length ≤ Types.defaultLimits.maxVectorLength do
+    unless values.length ≤ transientHashInputLimit values do
       throw "transientHash exceeds the source field-vector bound"
     let normalized ← values.mapM (normalize env)
     let terms := normalized.map (·.term)

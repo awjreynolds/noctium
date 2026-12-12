@@ -93,8 +93,14 @@ private partial def readableSignatureTerm : Expr ty → Except String Helpers.Te
     return .curve .add [← readableSignatureTerm left, ← readableSignatureTerm right]
   | .jubjubFromCoordinates x y =>
     return .curve .fromCoordinates [← readableSignatureTerm x, ← readableSignatureTerm y]
-  | .transientHash values =>
-    return .bytes .transientHashNativeVector (← values.mapM readableSignatureTerm)
+  | .transientHash (.jubjubCoordinate r 0 :: .jubjubCoordinate _ 1 ::
+      .jubjubCoordinate key 0 :: .jubjubCoordinate _ 1 :: message) =>
+    return .bytes .jubjubSchnorrChallenge
+      ((← readableSignatureTerm r) :: (← readableSignatureTerm key) ::
+        (← message.mapM readableSignatureTerm))
+  | .sha512Fab _ layout values =>
+    return .bytes (.fabDigest .sha512 layout (values.map Sigma.fst))
+      (← values.mapM fun value => readableSignatureTerm value.2)
   | .concatBytes (leftLength := leftLength) (rightLength := rightLength) left right =>
     return .bytes (.concatBytes leftLength rightLength)
       [← readableSignatureTerm left, ← readableSignatureTerm right]
@@ -147,10 +153,7 @@ end Secp256r1EcdsaSignature
 private def jubjubSchnorrChecks (msg : List (Expr .native))
     (announcement : Expr .jubjubPoint) (response : Expr .native)
     (pk : Expr .jubjubPoint) : List (Expr .bool) × Expr .bool := Id.run do
-  let challengeInputs : List (Expr .native) :=
-    [Expr.jubjubCoordinate announcement 0, Expr.jubjubCoordinate announcement 1,
-      Expr.jubjubCoordinate pk 0, Expr.jubjubCoordinate pk 1] ++ msg
-  let challenge := Expr.jubjubScalarFromNative (.transientHash challengeInputs)
+  let challenge := Expr.jubjubScalarFromNative (Expr.jubjubSchnorrChallenge announcement pk msg)
   let lhs := Expr.jubjubMulGenerator (Expr.jubjubScalarFromNative response)
   let rhs := Expr.jubjubAdd announcement (Expr.jubjubMul pk challenge)
   let identity := Expr.jubjubFromCoordinates (.native 0) (.native 1)
@@ -163,10 +166,10 @@ def jubjubSchnorrVerify (msg : List (Expr .native))
   let (checks, equation) := jubjubSchnorrChecks msg announcement response pk
   return checks.foldr (fun check result => .assertE check result) equation
 
-def readableJubjubSchnorrChecks (messages : List String)
+def readableJubjubSchnorrChecks (messages : List (Expr .native))
     (announcement response key : String) : Except String (List Helpers.Term × Helpers.Term) := do
   let (checks, equation) := jubjubSchnorrChecks
-    (messages.map Expr.ref) (.ref announcement) (.ref response) (.ref key)
+    messages (.ref announcement) (.ref response) (.ref key)
   return (← checks.mapM readableSignatureTerm, ← readableSignatureTerm equation)
 
 namespace JubjubSchnorrSignature
@@ -180,14 +183,23 @@ def verify (msg : List (Expr .native)) (signature : JubjubSchnorrSignature)
 
 end JubjubSchnorrSignature
 
+/-- The target accepts each compressed point and the message as separate
+fixed-byte atoms in a single SHA-512 preimage. -/
+def maxEd25519MessageBytes : Nat := min maxBytesLength maxByteOperationLength
+
 private def ed25519Checks {length : Nat} (msg : Expr (.bytes length))
     (r : Expr (.foreign (.point .curve25519)))
     (s : Expr (.foreign (.scalar .curve25519)))
     (pk : Expr (.foreign (.point .curve25519))) : List (Expr .bool) × Expr .bool := Id.run do
   let encodedR : Expr (.bytes 32) := .foreignToBytes r
   let encodedPk : Expr (.bytes 32) := .foreignToBytes pk
-  let preimage := Expr.concatBytes (Expr.concatBytes encodedR encodedPk) msg
-  let challengeBytes := Expr.sha512 preimage
+  let challengeBytes : Expr (.bytes 64) :=
+    if 64 + length ≤ maxByteOperationLength then
+      .sha512 (.concatBytes (.concatBytes encodedR encodedPk) msg)
+    else
+      -- FAB fixed-byte atoms concatenate in order without length tags or padding.
+      .sha512Fab {} (.tuple [.bytes 32, .bytes 32, .bytes length])
+        [⟨_, encodedR⟩, ⟨_, encodedPk⟩, ⟨_, msg⟩]
   let challenge : Expr (.foreign (.scalar .curve25519)) :=
     .foreignFromBytes (.scalar .curve25519) challengeBytes
   let lhs : Expr (.foreign (.point .curve25519)) :=

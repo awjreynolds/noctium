@@ -47,6 +47,7 @@ pub const LEDGER_REVISION: &str = "a2b30128ca4b660b73a068e29b56b48ede8c9a74";
 pub const ZKIR_REVISION: &str = profile::REVISION;
 pub const MAX_HASH_TO_CURVE_FIELDS: usize = 1024;
 pub const MAX_TRANSIENT_HASH_FIELDS: usize = 1024;
+pub(crate) const MAX_SCHNORR_MESSAGE_FIELDS: usize = aggregates::MAX_SEQUENCE;
 pub const MODULUS: &str =
     "52435875175126190479447740508185965837690552500527637822603658699938581184513";
 pub type Db = InMemoryDB;
@@ -1025,6 +1026,21 @@ fn transient_hash_fab(
     Ok(Value::Native(transient_hash(&fields)))
 }
 
+// Only the ordered affine coordinates of R and the public key receive the
+// four extra operand slots. A plain transient hash keeps its original bound.
+fn valid_transient_hash_size(values: &[TransientHashOperand]) -> bool {
+    use TransientHashOperand::Expression;
+    values.len() <= MAX_TRANSIENT_HASH_FIELDS
+        || (values.len() <= MAX_SCHNORR_MESSAGE_FIELDS + 4
+            && matches!(values, [
+                Expression(Expr::JubjubCoordinate { point: r, index: 0 }),
+                Expression(Expr::JubjubCoordinate { point: r_y, index: 1 }),
+                Expression(Expr::JubjubCoordinate { point: key, index: 0 }),
+                Expression(Expr::JubjubCoordinate { point: key_y, index: 1 }),
+                ..
+            ] if r == r_y && key == key_y))
+}
+
 pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
     let result = match expr {
         Expr::Uint { maximum, value } => scalars::unsigned_literal(maximum, value)?,
@@ -1250,7 +1266,7 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
         Expr::TransientHashFab { schema, values } => transient_hash_fab(schema, values, env)?,
         Expr::TransientHash { values } => {
             ensure!(
-                values.len() <= MAX_TRANSIENT_HASH_FIELDS,
+                valid_transient_hash_size(values),
                 "transient hash field vector exceeds compiler limit"
             );
             let fields = values
