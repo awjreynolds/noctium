@@ -5,6 +5,8 @@ cli="$PWD/.lake/build/bin/noctium"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
+lake env lean tests/disclosure/fresh-opening.lean
+
 reject() {
   local name="$1"
   local fragment="$2"

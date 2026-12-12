@@ -14,6 +14,13 @@ noctium_witness_circuit revealSelected where
   output released : UInt 8 := disclose(byteAt(returned, 2))
 end
 
+noctium_witness_circuit revealFromPrivateInputs where
+  private amount : UInt 8
+  private secret : Bytes 4
+  let returned := witness selectBytes(amount, secret)
+  output released : UInt 8 := disclose(byteAt(returned, 2))
+end
+
 /- error: undisclosed private parameter 'secret' -/
 #guard_msgs (substring := true) in
 noctium_witness_circuit rejectsImplicitRelease where
@@ -35,6 +42,9 @@ end WitnessVisibility
 
 noctium_contract WitnessVisibility where
   entry selectedByte uses WitnessVisibility.revealSelected where
+    return releasedResult : UInt 8 := released
+  end
+  entry privateSelectedByte uses WitnessVisibility.revealFromPrivateInputs where
     return releasedResult : UInt 8 := released
   end
 end

@@ -335,6 +335,7 @@ scoped syntax "uint(" num ")" : nlexpr
 scoped syntax "cast(" nltype "," nlexpr ")" : nlexpr
 scoped syntax "default(" nltype ")" : nlexpr
 scoped syntax "disclose(" nlexpr ")" : nlexpr
+scoped syntax "assumeFreshOpening(" nlexpr ")" : nlexpr
 scoped syntax "boolAnd(" nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "boolOr(" nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "boolNot(" nlexpr ")" : nlexpr
@@ -2721,6 +2722,38 @@ private unsafe def checkGeneratedContract (name : Name)
           resultViews
         }
 
+/-- This assumption authorizes one digest at an ordinary circuit output.
+The caller supplies fresh, independent randomness. Require a dedicated
+private input and direct payload inputs so aliases and control expressions
+cannot hide another use of the opening or gain release through the wrapper. -/
+private def authorizeCommitmentOutput (value : TSyntax `nlexpr)
+    (inputs publicInputs : List (String × Ty)) (sourceNames : List String) :
+    CommandElabM (TSyntax `nlexpr) := do
+  let `(nlexpr| assumeFreshOpening($commitment)) := value | return value
+  let (opening, payloads, requiredType) ← match commitment with
+    | `(nlexpr| persistentCommitFab($_:ident, $_:ident, $opening, [$values,*])) =>
+      pure (opening, values.getElems, Ty.bytes 32)
+    | `(nlexpr| transientCommitFab($_:ident, $_:ident, $opening, [$values,*])) =>
+      pure (opening, values.getElems, Ty.native)
+    | _ => throwErrorAt commitment "assumeFreshOpening requires a persistent or transient FAB commitment"
+  let `(nlexpr| $id:ident) := opening
+    | throwErrorAt opening "fresh opening requires a direct private input"
+  let name := id.getId.toString
+  unless (inputs.lookup name).isSome && (publicInputs.lookup name).isNone do
+    throwErrorAt opening "fresh opening requires a direct private input"
+  -- Avoid implicit UInt-to-Native widening of a low-entropy opening.
+  unless inputs.lookup name == some requiredType do
+    throwErrorAt opening "fresh opening requires the exact opening type without coercion"
+  -- Exactly the declaration and this opening, including later statements.
+  unless sourceNames.count name == 2 do
+    throwErrorAt opening "fresh opening must have a single use in the circuit"
+  for payload in payloads do
+    let `(nlexpr| $field:ident) := payload
+      | throwErrorAt payload "fresh commitment payload requires direct circuit inputs"
+    unless (inputs.lookup field.getId.toString).isSome do
+      throwErrorAt payload "fresh commitment payload requires direct circuit inputs"
+  withRef value `(nlexpr| disclose($commitment))
+
 @[command_elab circuitCommand] def elabCircuit : CommandElab := fun stx => do
   match stx with
   | `(noctium_circuit $name:ident where $stmts:nlcstmt* end) =>
@@ -2880,6 +2913,7 @@ private unsafe def checkGeneratedContract (name : Name)
         let sourceType ← readCircuitSourceType ty _root_.Bool.true _root_.Bool.true
         let t := sourceType.type
         let tt ← tyTerm t
+        let value ← authorizeCommitmentOutput value inputInfo publicInputInfo sourceNames
         let value ← resolveCircuitTupleProjections tupleInputs value
         if let some nominalEnum := sourceType.nominalEnum then
           unless nominalEnumForSourceExpression nominalEnumEnv value == some nominalEnum do

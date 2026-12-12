@@ -214,11 +214,12 @@ def fabHashLayoutFields (layout : Types.Layout) : Except String (List (String ×
   | _ => throw "mixed FAB hashing requires a structure, tuple or root vector"
   flattenFabHashLayoutFields (layout.nodeCount + 1) "" layout
 
-/-- Commitments also accept a single Native FAB value. Keep this separate from
-general FAB hashing so the scalar route does not widen the other hash APIs. -/
+/-- Commitments accept a single checked FAB leaf in addition to aggregates.
+The ordinary hash root policy stays separate. -/
 def fabCommitHashLayoutFields (layout : Types.Layout) : Except String (List (String × Types.Layout)) := do
   match layout with
-  | .scalar .nativeField => pure [("payload", layout)]
+  | .scalar .nativeField | .scalar .booleanField | .scalar (.boundedUnsignedField _)
+  | .bytes _ .byteField | .curve _ | .enumeration .. => pure [("payload", layout)]
   | _ => fabHashLayoutFields layout
 
 def fabHashEncodedFieldCount (fields : List (String × Types.Layout)) : Nat :=
@@ -358,7 +359,7 @@ def validateFabHashLayout (environment : Types.CompositeEnv) (type : Types.Compo
   validateFabHashLayoutWithLimit Types.defaultLimits.maxExpandedNodes environment type values
 
 /-- Validate the mixed-FAB subset accepted by persistent and transient
-commitments, including their one-Field scalar overload. -/
+commitments, including single-leaf roots. -/
 def validateFabCommitLayout (environment : Types.CompositeEnv) (type : Types.CompositeType)
     (values : List (Sigma Expr)) : Except String Types.Layout :=
   validateFabHashLayoutUsing Types.defaultLimits.maxExpandedNodes

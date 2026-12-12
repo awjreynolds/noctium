@@ -1244,13 +1244,13 @@ impl Schema {
         Ok(fields)
     }
 
-    /// Flatten a FAB commitment payload, which also permits a single Native
-    /// scalar root. Other root layouts retain the aggregate hash policy.
+    /// Commitments also admit a single checked FAB leaf at the root.
     pub(crate) fn fab_commit_fields(&self, operand_limit: usize) -> Result<Vec<FabHashField>> {
-        if matches!(&self.nodes[self.root], LayoutNode::Scalar(Leaf::Native)) {
-            return self.collect_fab_hash_fields(operand_limit);
+        match &self.nodes[self.root] {
+            LayoutNode::Scalar(_) | LayoutNode::Bytes { .. } | LayoutNode::Curve(_)
+            | LayoutNode::Enum { .. } => self.collect_fab_hash_fields(operand_limit),
+            _ => self.fab_hash_nested_fields(operand_limit),
         }
-        self.fab_hash_nested_fields(operand_limit)
     }
 
     /// Flatten a checked layout for transient hashing in struct, tuple, and
