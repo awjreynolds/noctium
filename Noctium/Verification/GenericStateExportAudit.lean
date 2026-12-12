@@ -10,9 +10,9 @@ private def soundnessAnchor : Name :=
 private def completenessAnchor : Name :=
   `Noctium.Verification.GenericStateConverseCompleteness.accepted_entrypoint_run_complete
 
--- The issue-66 export cap is fixed here and mirrored by the Python byte gate.
--- Qualification records the measured role export size before release.
-private def maxExportBytes : UInt64 := 128 * 1024 * 1024
+-- Bound each current role export independently. The two-role replay
+-- measured 232 MB. Keep the Python byte gates in sync with this limit.
+private def maxExportBytes : UInt64 := 256 * 1024 * 1024
 
 private def load (path : System.FilePath) : IO LeanExport.ExportedEnv := do
   unless (← path.metadata).byteSize ≤ maxExportBytes do

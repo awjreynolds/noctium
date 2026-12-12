@@ -270,6 +270,36 @@ theorem lower_field_guards (state : List StateDecl) (entry : Entrypoint) (plan :
     exact fieldGuardsFor_replicate inputPlan.operations none
   rw [publicGuards]
 
+/-- An all-none source guard schedule makes every operation of the accepted
+scalar plan unconditional, including the public-input prefix. -/
+theorem lower_operationGuards_all_none (state : List StateDecl) (entry : Entrypoint)
+    (plan : Impact.Plan) (lowered : Impact.lower state entry = .ok plan)
+    (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
+    (alwaysActive : entry.effectGuards.all Option.isNone = true) :
+    operationGuards plan = List.replicate plan.operations.length none := by
+  obtain ⟨_, inputPlan, _, inputAccepted, trace⟩ :=
+    GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan lowered
+  have empty := Impact.publicInputPlan_activity_guards entry.circuit.inputs {} inputPlan inputAccepted
+  have initial : operationGuards inputPlan = List.replicate inputPlan.operations.length none := by
+    simp [operationGuards, empty]
+  have propagate {items : List (Effect × Nat)} {before result : Impact.Plan} {offsets : List Nat}
+      (trace : Impact.GuardedEffectTrace state entry.effectGuards items before result offsets)
+      (scope : GuardedScalarReadEffects entry.effectGuards items)
+      (previous : operationGuards before = List.replicate before.operations.length none) :
+      operationGuards result = List.replicate result.operations.length none := by
+    induction trace with
+    | nil => exact previous
+    | @cons item rest before middle result offsets first tail ih =>
+      have aligned : (operationGuards before).length = before.operations.length := by
+        rw [previous, List.length_replicate]
+      obtain ⟨chunk, ops, guards⟩ := appendActivity_chunk state item.1
+        (entry.effectGuards[item.2]?.getD none) (scope item (by simp)) before middle aligned first
+      apply ih (fun next member => scope next (List.mem_cons_of_mem _ member))
+      rw [guards, previous, ops, List.length_append,
+        GuardedEffectEvaluation.all_none_guard_at entry.effectGuards alwaysActive,
+        List.replicate_append_replicate]
+  exact propagate trace scope initial
+
 /-- The same production chunk trace supplies native operations and their exact
 ordered source field-group conditions. The admitted effect scope discharges
 the older per-effect prefix premise. -/

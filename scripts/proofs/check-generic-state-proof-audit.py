@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOUNDNESS = "Noctium.Verification.GenericStateAcceptedSoundness.accepted_entrypoint_run_sound"
 COMPLETENESS = "Noctium.Verification.GenericStateConverseCompleteness.accepted_entrypoint_run_complete"
 FIXTURE = "GenericStateAuditFixtures"
-LIMIT = 128 * 1024 * 1024
+LIMIT = 256 * 1024 * 1024
 
 
 def command(args: list[str], env: dict[str, str] | None = None) -> str:

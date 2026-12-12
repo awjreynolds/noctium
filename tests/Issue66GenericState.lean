@@ -14,16 +14,16 @@ noctium_circuit issue66Empty where
 end
 
 noctium_contract Issue66MixedState where
-  cell counter : Native
+  cell «counter» : Native
   cell flag : Bool
   cell quota : UInt 5
   cell untouched : Native
   map claims : UInt 5 => Bool
   map receipts : Native => Native
   entry apply uses issue66Empty where
-    read counter as before
-    write counter := 2
-    read counter as afterWrite
+    read «counter» as before
+    write «counter» := 2
+    read «counter» as afterWrite
     require eq(afterWrite, 2)
     read quota as available
     require eq(available, 3)
@@ -79,7 +79,7 @@ private def issue66Before : LedgerState := {
 #guard match Backend.Zkir.lowerEntrypoint Issue66MixedState.state issue66Entry with
   | .error _ => Bool.false
   | .ok json =>
-    match NativeRelationJson.decode json with
+    match NativeRelationJson.decodeScalarCall json with
     | .ok _ => Bool.true
     | .error _ => Bool.false
 
@@ -103,18 +103,17 @@ private def issue66ExpectedReads : List Cell := [
   field zero, field (scalar 2), field (scalar 3), field (scalar 4),
   field one, boolean Bool.false, boolean Bool.false, field (scalar 9)]
 
-private def issue66NativeRun (witness : Assignment) :
+private def issue66NativeRun (assignment : Assignment) :
     Option Machine :=
   match Backend.Impact.lower Issue66MixedState.state issue66Entry with
   | .error _ => none
   | .ok plan =>
     let reads := plan.reads.drop
-      ((issue66Entry.circuit.inputs.filter (·.visibility == .«public»)).length)
-    let env := GenericStateInputValues.decodeReads reads witness
-    match GenericStateOps.evalPlan issue66Context env plan with
-    | .error _ => none
-    | .ok operations => run operations
-        (GenericStateEncoding.initial issue66InitialSlots)
+      (Backend.Impact.publicInputReadCount issue66Entry.circuit.inputs)
+    do
+      let env ← (GenericStateInputValues.decodeReads reads assignment).toOption
+      let operations ← (GenericStateOps.evalPlan issue66Context env plan).toOption
+      run operations (GenericStateEncoding.initial issue66InitialSlots)
 
 #guard decide (issue66NativeRun issue66Witness =
   some ⟨[.vector issue66FinalSlots], issue66ExpectedReads⟩)
@@ -122,14 +121,15 @@ private def issue66NativeRun (witness : Assignment) :
 #guard decide (issue66NativeRun (fun name =>
   if name == "%input_afterWrite" then scalar 8 else issue66Witness name) = none)
 
-private def issue66GuardsHold (witness : Assignment) : _root_.Bool :=
+private def issue66GuardsHold (assignment : Assignment) : _root_.Bool :=
   match Backend.Impact.lower Issue66MixedState.state issue66Entry with
   | .error _ => Bool.false
   | .ok plan =>
     let reads := plan.reads.drop
-      ((issue66Entry.circuit.inputs.filter (·.visibility == .«public»)).length)
-    let env := GenericStateInputValues.decodeReads reads witness
-    plan.guards.all fun guard =>
+      (Backend.Impact.publicInputReadCount issue66Entry.circuit.inputs)
+    match GenericStateInputValues.decodeReads reads assignment with
+    | .error _ => Bool.false
+    | .ok env => plan.guards.all fun guard =>
       match guard.eval issue66Context env with
       | .ok Bool.true => Bool.true
       | _ => Bool.false
@@ -149,12 +149,11 @@ private def issue66NativeRunMutated (change : List Op → List Op) :
   | .error _ => none
   | .ok plan =>
     let reads := plan.reads.drop
-      ((issue66Entry.circuit.inputs.filter (·.visibility == .«public»)).length)
-    let env := GenericStateInputValues.decodeReads reads issue66Witness
-    match GenericStateOps.evalPlan issue66Context env plan with
-    | .error _ => none
-    | .ok operations => run (change operations)
-        (GenericStateEncoding.initial issue66InitialSlots)
+      (Backend.Impact.publicInputReadCount issue66Entry.circuit.inputs)
+    do
+      let env ← (GenericStateInputValues.decodeReads reads issue66Witness).toOption
+      let operations ← (GenericStateOps.evalPlan issue66Context env plan).toOption
+      run (change operations) (GenericStateEncoding.initial issue66InitialSlots)
 
 private def issue66ExpectedMachine : Option Machine :=
   some ⟨[.vector issue66FinalSlots], issue66ExpectedReads⟩

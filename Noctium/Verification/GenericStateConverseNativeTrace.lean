@@ -41,7 +41,9 @@ theorem source_call_native_trace (state : List StateDecl)
       GenericStateInputValues.decodeReads reads (seedReadValues inputs records) = .ok readValues ∧
       GenericStateCheckedSchedule.CheckedPlan ctx (Passes.pruneEntrypoint sourceEntry)
         plan values (seedReadValues inputs records) slots ⟨[.vector finalSlots], finalReads⟩ ∧
-      GenericStateEncoding.encodeState state next = some finalSlots := by
+      GenericStateEncoding.encodeState state next = some finalSlots ∧
+      (sourceEntry.effectGuards.all Option.isNone = _root_.Bool.true →
+        ∀ assertion ∈ plan.guards, assertion.eval ctx ((outputs ++ values) ++ readValues) = .ok _root_.Bool.true) := by
   let ep := Passes.pruneEntrypoint sourceEntry
   obtain ⟨outputs, finalEnv, returned, records, readValues, circuit, returns, resultShape,
     recorded, metadata, preserved, decoded, _⟩ :=
@@ -90,7 +92,7 @@ theorem source_call_native_trace (state : List StateDecl)
     change item.1 ∈ ep.effects
     rw [← List.zipIdx_map_fst 0 ep.effects]
     exact List.mem_map_of_mem present
-  obtain ⟨groups, finalSlots, finalReads, evaluated, trace, encoded, _⟩ :=
+  obtain ⟨groups, finalSlots, finalReads, evaluated, trace, encoded, _, assertions⟩ :=
     GenericStateConverseEffectFold.source_effects_native ctx state ep ep.effects.zipIdx
       (initialEffectTypeEnv ep) finalTypes _ (finalEnv, next)
       (Impact.publicInputReadCount ep.circuit.inputs) records ((outputs ++ values) ++ readValues)
@@ -101,8 +103,15 @@ theorem source_call_native_trace (state : List StateDecl)
     values (seedReadValues inputs records) outputs readValues slots
     ⟨[.vector finalSlots], finalReads⟩ offsets inputPlan chunks publicNative groups publicCells
     scope prunedRun decoded prefixAccepted compiled prefixEval evaluated prefixRun trace
-  exact ⟨outputs, finalEnv, returned, records, readValues, finalSlots, finalReads,
-    circuit, returns, resultShape, recorded, metadata, canonical, preserved, decoded, checked, encoded⟩
+  refine ⟨outputs, finalEnv, returned, records, readValues, finalSlots, finalReads,
+    circuit, returns, resultShape, recorded, metadata, canonical, preserved, decoded,
+    checked, encoded, ?_⟩
+  intro alwaysActive
+  apply assertions alwaysActive
+  · exact (GenericStateAdmissionPrefix.publicInputPlan_readCount ep.circuit.inputs
+      inputPlan prefixAccepted).symm
+  · rw [Impact.publicInputPlan_guards ep.circuit.inputs {} inputPlan prefixAccepted]
+    simp
 
 private theorem admitted_unshielded_frame (state : List StateDecl)
     (initial : LedgerState) (slots : List Slot)
@@ -175,7 +184,7 @@ theorem source_call_build_reduces_to_artifact (state : List StateDecl)
     Zkir.lowerEntrypoint_validation_and_instructions_with_rewrites state sourceEntry
       rewrites artifact loweredArtifact
   obtain ⟨outputs, finalEnv, _, records, readValues, finalSlots, finalReads,
-    circuit, _, _, recorded, metadata, _, preserved, decoded, checked, encoded⟩ :=
+    circuit, _, _, recorded, metadata, _, preserved, decoded, checked, encoded, _⟩ :=
     source_call_native_trace state sourceEntry plan ctx values result base initial next slots
       baseAdmitted admittedState lowered effects modulus success
   have prunedRun : ep.circuit.run ctx values = .ok outputs := by

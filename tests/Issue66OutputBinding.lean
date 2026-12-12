@@ -16,10 +16,10 @@ noctium_circuit issue66OutputCircuit where
 end
 
 noctium_contract Issue66OutputState where
-  cell counter : Native
+  cell «counter» : Native
   entry apply uses issue66OutputCircuit where
-    write counter := selected
-    read counter as observed
+    write «counter» := selected
+    read «counter» as observed
     require eq(observed, selected)
   end
 end
@@ -49,7 +49,7 @@ private def issue66OutputBefore : LedgerState :=
 
 #guard match Backend.Zkir.lowerEntrypoint Issue66OutputState.state issue66OutputEntry with
   | .ok json =>
-    match NativeRelationJson.decode json with
+    match NativeRelationJson.decodeScalarCall json with
     | .ok _ => Bool.true
     | .error _ => Bool.false
   | .error _ => Bool.false
@@ -58,18 +58,17 @@ private def issue66OutputWitness (name : String) : Scalar :=
   if name == "%input_supplied" then scalar 4 else
   if name == "%input_observed" then scalar 5 else zero
 
-private def issue66OutputNativeRun (witness : Assignment) : Option Machine :=
+private def issue66OutputNativeRun (assignment : Assignment) : Option Machine :=
   match Backend.Impact.lower Issue66OutputState.state issue66OutputEntry with
   | .error _ => none
   | .ok plan =>
     let reads := plan.reads.drop
-      ((issue66OutputEntry.circuit.inputs.filter (·.visibility == .«public»)).length)
-    let env := [("selected", Value.native 5), ("supplied", Value.native 4)] ++
-      GenericStateInputValues.decodeReads reads witness
-    match GenericStateOps.evalPlan issue66OutputContext env plan with
-    | .error _ => none
-    | .ok operations => run operations
-        (GenericStateEncoding.initial [.cell (field zero)])
+      (Backend.Impact.publicInputReadCount issue66OutputEntry.circuit.inputs)
+    do
+      let candidates ← (GenericStateInputValues.decodeReads reads assignment).toOption
+      let env := [("selected", Value.native 5), ("supplied", Value.native 4)] ++ candidates
+      let operations ← (GenericStateOps.evalPlan issue66OutputContext env plan).toOption
+      run operations (GenericStateEncoding.initial [.cell (field zero)])
 
 #guard decide (issue66OutputNativeRun issue66OutputWitness =
   some ⟨[.vector [.cell (field (scalar 5))]],

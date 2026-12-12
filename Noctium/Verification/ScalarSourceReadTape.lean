@@ -403,6 +403,25 @@ theorem sourceReadInputs_cons_inversion (ctx : EvalContext)
     entriesShape, headMetadata, headCanonical, headValue⟩
   simpa using later
 
+/-- The recorded absence lane is the compiler's exact generated Boolean name
+at the live read ordinal. Its source value is false. -/
+theorem sourceReadInputs_cons_absence (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (name : String) (keyTy : Ty)
+    (key : Expr keyTy) (index ordinal : Nat) (rest : List (Effect × Nat))
+    (before after : SourceEffects.Frame) (entries : List (Impact.Read × Scalar))
+    (unguarded : guards[index]?.getD none = none)
+    (success : sourceReadInputs ctx guards ((.requireAbsent name keyTy key, index) :: rest)
+      ordinal before = .ok (entries, after)) :
+    ({name := "_noctium_absence_" ++ toString ordinal, ty := .bool}, zero) ∈ entries := by
+  obtain ⟨_, head, tail, _, recorded, _, shape⟩ :=
+    sourceReadInputs_cons ctx guards (.requireAbsent name keyTy key, index) rest
+      ordinal before after entries success
+  have exactHead : head =
+      [({name := "_noctium_absence_" ++ toString ordinal, ty := .bool}, zero)] := by
+    simpa [effectEntries, unguarded] using recorded.symm
+  rw [shape, exactHead]
+  simp
+
 /-- Successful scalar source recording follows the guarded source fold,
 matches the compiler's generated read metadata and retains canonical typed
 values for every record. -/

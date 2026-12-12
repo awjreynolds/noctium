@@ -17,7 +17,8 @@ private theorem scalarInputRequirement_unguarded (input : Input)
       simp only [Input.requirements, List.mem_singleton] at member <;>
       cases member <;> rfl
 
-private theorem scalarSourceRequirements_unguarded (entry : Entrypoint)
+/-- Admitted unguarded scalar descriptors carry no activity guard. -/
+theorem scalarSourceRequirements_unguarded (entry : Entrypoint)
     (plan : Impact.Plan)
     (scalarInputs : ∀ input ∈ entry.circuit.inputs, Nonempty (ScalarType input.ty))
     (scalarReads : ∀ read ∈
