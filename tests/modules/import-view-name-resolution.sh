@@ -6,7 +6,7 @@ scratch=${1:?pass an empty output directory under build/experiments}
 test ! -e "$scratch"
 mkdir -p "$scratch/base" "$scratch/changed" "$scratch/duplicate"
 scratch=$(cd "$scratch" && pwd)
-shared="$(dirname "$(git rev-parse --git-common-dir)")/.lake/build/lib/lean"
+shared="$PWD/.lake/build/lib/lean"
 test -d "$shared/Noctium"
 lean_lib="$(lean --print-prefix)/lib/lean"
 lean --version | grep -F 'Lean (version 4.35.0,' >/dev/null

@@ -10,7 +10,6 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 #[ignore = "requires fresh selected circuit import artifacts in NOCTIUM_SELECTED_CIRCUIT_DIR"]
 fn selected_import_keeps_identity_and_source_change_updates_native_result() -> Result<()> {
     let root = PathBuf::from(std::env::var("NOCTIUM_SELECTED_CIRCUIT_DIR")?);
-    let identities: Json = serde_json::from_reader(fs::File::open(root.join("identity.json"))?)?;
     let compact: Json = serde_json::from_reader(fs::File::open(root.join("compact-oracle.json"))?)?;
     assert!(
         compact["compact"]
@@ -20,6 +19,21 @@ fn selected_import_keeps_identity_and_source_change_updates_native_result() -> R
     );
     assert_eq!(compact["runtime"], "0.21.0");
     assert_eq!(compact["hiddenAccess"], "rejected-before-output");
+    assert_eq!(compact["base"]["selected"], json!(["run"]));
+    assert_eq!(compact["changed"]["selected"], json!(["run"]));
+    assert_eq!(compact["base"]["result"], "20");
+    assert_eq!(compact["changed"]["result"], "21");
+    check_selected_imports(root)
+}
+
+#[test]
+#[ignore = "requires both selected import variants in NOCTIUM_SELECTED_CIRCUIT_DIR"]
+fn selected_import_binds_each_library_body() -> Result<()> {
+    check_selected_imports(PathBuf::from(std::env::var("NOCTIUM_SELECTED_CIRCUIT_DIR")?))
+}
+
+fn check_selected_imports(root: PathBuf) -> Result<()> {
+    let identities: Json = serde_json::from_reader(fs::File::open(root.join("identity.json"))?)?;
     assert_ne!(
         identities["base"]["sourceSha256"],
         identities["changed"]["sourceSha256"]
@@ -35,13 +49,10 @@ fn selected_import_keeps_identity_and_source_change_updates_native_result() -> R
     assert_eq!(identities["base"]["sourceScope"], "0");
     assert_eq!(identities["base"]["sourceOrdinal"], "0");
     assert_eq!(identities["base"]["nativeCircuitQualified"], false);
-    assert_eq!(compact["base"]["selected"], json!(["run"]));
-    assert_eq!(compact["changed"]["selected"], json!(["run"]));
 
     let mut circuits = Vec::new();
     let mut executions = Vec::new();
     for (variant, expected) in [("base", "20"), ("changed", "21")] {
-        assert_eq!(compact[variant]["result"], expected);
         let native = root.join(variant).join("native");
         let stem = "ImportedCircuitVisibilityContract.run";
         let plan: Plan =

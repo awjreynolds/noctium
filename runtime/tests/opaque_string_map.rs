@@ -103,7 +103,12 @@ fn opaque_string_map_round_trips_canonical_utf8() {
     )
     .expect("empty string map state creates");
 
-    for (key, text) in [([0x11; 32], ""), ([0x22; 32], "é\0λ")] {
+    for (key, text) in [
+        ([0x11; 32], ""),
+        ([0x22; 32], "é\0λ"),
+        ([0x66; 32], "é"),
+        ([0x77; 32], "e\u{301}"),
+    ] {
         let before = state.clone();
         let stored = prepare(
             &store_plan,
