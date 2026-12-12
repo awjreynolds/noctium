@@ -324,7 +324,7 @@ scoped syntax num : nlexpr
 scoped syntax "true" : nlexpr
 scoped syntax "false" : nlexpr
 scoped syntax "let" ident ":=" nlexpr "in" nlexpr : nlexpr
-scoped syntax (name := ordinaryTupleProjection) "tupleAt(" ident "," num ")" : nlexpr
+scoped syntax (name := ordinaryTupleProjectionSyntax) "tupleAt(" ident "," num ")" : nlexpr
 scoped syntax "assertThen(" nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "assertUnit(" nlexpr ")" : nlexpr
 scoped syntax "assertUnit(" nlexpr "," str ")" : nlexpr
