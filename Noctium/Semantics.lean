@@ -1559,7 +1559,7 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
     | .emitEvent kind payload =>
       next := {next with events := next.events ++ [(kind, ← payload.eval ctx env)]}
     | .requireContractCaller address =>
-      unless ctx.contractCaller == some (← address.eval ctx env) do throw "required contract caller mismatch"
+      unless contractCallerAddress ctx == some (← address.eval ctx env) do throw "required contract caller mismatch"
     | .readCaller destinations =>
       env := (← callerValues destinations ctx.caller) ++ env
     | .readTokenBalance destination color isUnshielded query =>
@@ -2035,7 +2035,7 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
         | .emitEvent kind payload =>
           next := {next with events := next.events ++ [(kind, ← payload.eval ctx env)]}
         | .requireContractCaller address =>
-          unless ctx.contractCaller == some (← address.eval ctx env) do throw "required contract caller mismatch"
+          unless contractCallerAddress ctx == some (← address.eval ctx env) do throw "required contract caller mismatch"
         | .readCaller destinations =>
           env := (← callerValues destinations ctx.caller) ++ env
         | .readTokenBalance destination color isUnshielded query =>
