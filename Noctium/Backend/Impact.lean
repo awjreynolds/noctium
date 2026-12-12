@@ -254,6 +254,8 @@ inductive Op where
   | blockTimeCompare (destination : String) (before : Bool)
       (deadline : Expr (.uint (2 ^ 64 - 1)))
   | emitEvent (kind : EventKind) (payload : Expr (.bytes kind.payloadSize))
+  | shielded (action : ShieldedAction) (nonce color : Expr (.bytes 32))
+      (amount : Expr (.uint (2 ^ 128 - 1))) (address : Expr (.bytes 32))
 
 private def claimContractCallFieldGroups
     (address entryPointHash : Expr (.bytes 32)) (commitment : Scalar) : List (List Scalar) :=
@@ -304,29 +306,7 @@ private def mintFieldGroups (slot : Nat) (domain : Expr (.bytes 32))
   accumulateTokenFields slot (Aligned.bytes32 domain).fields
     ([.native 0x10, .native 1] ++ (Aligned.counter amount).fields)
 
-private def shieldedCoinDigest (domainBytes : String) (tag : Nat) (nonce color : Expr (.bytes 32))
-    (amount : Expr (.uint (2 ^ 128 - 1))) (address : Expr (.bytes 32)) : Expr (.bytes 32) :=
-  let domain : Expr (.bytes 21) := .bytesLiteral 21 (domainBytes.toList.map Char.toNat)
-  let amountBytes : Expr (.bytes 16) :=
-    .sliceBytes (.toBytes32 (.cast .native amount)) 0 16
-  let recipientTag : Expr (.bytes 1) := .bytesLiteral 1 [tag]
-  let preimage : Expr (.bytes 134) :=
-    .concatBytes domain (.concatBytes nonce (.concatBytes color
-      (.concatBytes amountBytes (.concatBytes recipientTag address))))
-  .sha256 preimage
-
-private def shieldedCoinDigestForRecipient (domainBytes : String)
-    (nonce color : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 128 - 1)))
-    (isContract : Expr .bool) (recipient : Expr (.bytes 32)) : Expr (.bytes 32) :=
-  let domain : Expr (.bytes 21) := .bytesLiteral 21 (domainBytes.toList.map Char.toNat)
-  let amountBytes : Expr (.bytes 16) :=
-    .sliceBytes (.toBytes32 (.cast .native amount)) 0 16
-  let tagNative : Expr .native := .select isContract (.native 0) (.native 1)
-  let recipientTag : Expr (.bytes 1) := .sliceBytes (.toBytes32 tagNative) 0 1
-  let preimage : Expr (.bytes 134) :=
-    .concatBytes domain (.concatBytes nonce (.concatBytes color
-      (.concatBytes amountBytes (.concatBytes recipientTag recipient))))
-  .sha256 preimage
+open Noctium.Wire (shieldedCoinDigest shieldedCoinDigestForRecipient)
 
 private def spendShieldedOp (nonce color : Expr (.bytes 32))
     (amount : Expr (.uint (2 ^ 128 - 1))) (recipient selfAddress : Expr (.bytes 32)) : Op :=
@@ -342,8 +322,7 @@ private def mergeShieldedOp (nonceA colorA : Expr (.bytes 32))
     (selfAddress : Expr (.bytes 32)) (stagedInput : Bool) : Op :=
   let outputNonce := Wire.shieldedOutputNonce nonceA
   let outputColor := colorA
-  let outputAmount : Expr (.uint (2 ^ 128 - 1)) :=
-    .cast (.uint (2 ^ 128 - 1)) (.uadd amountA amountB)
+  let outputAmount := Wire.shieldedMergedAmount amountA amountB
   let nullifierA :=
     shieldedCoinDigest "midnight:zswap-cn[v1]" 0 nonceA colorA amountA selfAddress
   let nullifierB :=
@@ -915,6 +894,8 @@ def Op.fields : Op → List Scalar
   | .claimContractCall address entryPointHash commitment =>
       (claimContractCallFieldGroups address entryPointHash commitment).flatten
   | .claimShielded kind digest => (shieldedClaimFieldGroups kind.slot digest).flatten
+  | .shielded action nonce color amount address =>
+      (shieldedClaimFieldGroups action.kind.slot (Wire.shieldedActionDigest action nonce color amount address)).flatten
   | .insertShieldedCoinSet slot nonce color amount commitment keys =>
       (shieldedCoinSetFieldGroups slot keys nonce color amount commitment).flatten
   | .insertShieldedCoinSetTo slot nonce color amount _isContract _recipient commitment keys =>
@@ -1048,6 +1029,8 @@ def Op.fieldGroups : Op → List (List Scalar)
   | .claimContractCall address entryPointHash commitment =>
       claimContractCallFieldGroups address entryPointHash commitment
   | .claimShielded kind digest => shieldedClaimFieldGroups kind.slot digest
+  | .shielded action nonce color amount address =>
+      shieldedClaimFieldGroups action.kind.slot (Wire.shieldedActionDigest action nonce color amount address)
   | .insertShieldedCoinSet slot nonce color amount commitment keys =>
       shieldedCoinSetFieldGroups slot keys nonce color amount commitment
   | .insertShieldedCoinSetTo slot nonce color amount _isContract _recipient commitment keys =>
@@ -2155,6 +2138,8 @@ def appendEffect (state : List StateDecl) (effect : Effect)
       .claimContractCall address entryPointHash commitment]}
   | .claimShielded kind digest =>
     pure {plan with operations := plan.operations ++ [.claimShielded kind digest]}
+  | .shielded action nonce color amount address =>
+    pure {plan with operations := plan.operations ++ [.shielded action nonce color amount address]}
   | .receiveShieldedToMap stateName nonce color amount selfAddress pathKeys =>
     pure {plan with operations := plan.operations ++ [
       ← receiveShieldedToMapOp state stateName pathKeys nonce color amount selfAddress]}
@@ -2555,6 +2540,16 @@ def appendEffectWithActivity (state : List StateDecl) (effect : Effect)
         (totalizeActivityValue condition avoid address)
         (totalizeActivityValue condition avoid entryPointHash)
         (totalizeActivityValue condition avoid commitment))
+    | some condition, .shielded action nonce color amount address =>
+      let action := match action with
+        | .output tag => ShieldedAction.output (totalizeActivityValue condition (expressionNames tag) tag)
+        | .input index false => .input (totalizeActivityValue condition (expressionNames index) index) false
+        | _ => action
+      pure (.shielded action
+        (totalizeActivityValue condition (expressionNames nonce) nonce)
+        (totalizeActivityValue condition (expressionNames color) color)
+        (totalizeActivityValue condition (expressionNames amount) amount)
+        (totalizeActivityValue condition (expressionNames address) address))
     | some condition, .claimShielded kind digest =>
       pure (.claimShielded kind
         (totalizeActivityValue condition (expressionNames digest) digest))
@@ -2800,6 +2795,7 @@ def appendEffectWithActivity (state : List StateDecl) (effect : Effect)
       some condition, .merkleTreeInsertHashAt .. | some condition, .merkleTreeInsertHashIndexAt .. |
       some condition, .merkleTreeResetAt .. | some condition, .merkleTreeResetHistoryAt .. |
       some condition, .claimContractCall .. | some condition, .claimShielded .. |
+      some condition, .shielded .. |
       some condition, .mintShielded .. |
       some condition, .relayShieldedImmediate .. |
       some condition, .mintUnshielded .. | some condition, .incUnshieldedInputs .. |
@@ -3594,6 +3590,8 @@ private def previousEffectStep (state : List StateDecl) (effect : Effect)
       .claimContractCall address entryPointHash commitment]}
   | .claimShielded kind digest =>
     plan := {plan with operations := plan.operations ++ [.claimShielded kind digest]}
+  | .shielded action nonce color amount address =>
+    plan := {plan with operations := plan.operations ++ [.shielded action nonce color amount address]}
   | .receiveShieldedToMap stateName nonce color amount selfAddress pathKeys =>
     plan := {plan with operations := plan.operations ++ [
       ← receiveShieldedToMapOp state stateName pathKeys nonce color amount selfAddress]}
@@ -4266,6 +4264,7 @@ def Op.toJson (ctx : EvalContext) (env : EvalEnv) : Op → Except String Lean.Js
         (if keys.isEmpty then [] else [("keys", Lean.Json.arr keys.toArray)]) ++
         [("values", Lean.toJson values)]))])
   | .claimContractCall .. => throw "claimContractCall uses its dedicated native-plan operation JSON"
+  | .shielded .. => throw "staged shielded coins use their dedicated native-plan operation JSON"
   | .claimShielded .. => throw "claimShielded uses its dedicated native-plan operation JSON"
   | .receiveShieldedToMap .. => throw "shielded coin receive uses its dedicated native-plan operation JSON"
   | .insertShieldedCoinMap .. => throw "qualified shielded coin Map insertion uses its dedicated native-plan operation JSON"

@@ -32,7 +32,7 @@ noctium_contract ShieldedCoinMerge where
   end
 
   entry merge uses mergeShieldedInputs arguments [nonceA, nonceB] where
-    mergeShieldedFromMap(pot, disclose(nonceA), disclose(nonceB))
+    mergeShieldedFromMap(pot, disclose(nonceA), disclose(nonceB)) as result
   end
 end
 
@@ -106,3 +106,22 @@ private def mergePlanJson : Except String Lean.Json := do
             (operation.getObjVal? "outputCommitment").isOk
       | _ => _root_.Bool.false
   | .error _ => _root_.Bool.false
+
+#guard match mergeEntry.returnViews with
+  | [view] =>
+    view.name == "result" && view.type == Midnight.ShieldedCoinInfo.type &&
+    view.fields.length == 5 && view.packedBytesFields.map (·.leafOffset) == [0, 32] &&
+    mergeEntry.returns.map (·.name) == view.fields
+  | _ => Bool.false
+
+private def mergedValue (a b : Nat) : Except String Nat :=
+  let ctx : EvalContext := {
+    modulus := Field.modulus
+    poseidon2 := fun _ _ _ => .error "unused by shielded merge arithmetic"
+  }
+  (Wire.shieldedMergedAmount (.uint (2 ^ 128 - 1) a) (.uint (2 ^ 128 - 1) b)).eval ctx []
+
+#guard (mergedValue 5 7).toOption == some 12
+#guard (mergedValue (2 ^ 64 - 8) 7).toOption == some (2 ^ 64 - 1)
+#guard (mergedValue (2 ^ 64 - 7) 7).isOk == Bool.false
+#guard (mergedValue (2 ^ 128 - 1) 1).isOk == Bool.false
