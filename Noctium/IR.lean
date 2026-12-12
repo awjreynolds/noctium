@@ -172,6 +172,27 @@ inductive Expr : Ty → Type where
       (opening : Expr .native) (values : List (Sigma Expr)) : Expr .native
   deriving Repr
 
+/-- Native ZKIR operand arrays share this checked FAB preimage budget. -/
+def fabHashNativeOperandLimit : Nat := 4096
+
+/-- A Schnorr challenge hashes two affine points followed by the source vector.
+The native operand budget includes four coordinates in addition to the message. -/
+def maxSchnorrMessageFields : Nat :=
+  min Types.defaultLimits.maxVectorLength (fabHashNativeOperandLimit - 4)
+
+def Expr.jubjubSchnorrChallenge (announcement key : Expr .jubjubPoint)
+    (message : List (Expr .native)) : Expr .native :=
+  .transientHash ([.jubjubCoordinate announcement 0, .jubjubCoordinate announcement 1,
+    .jubjubCoordinate key 0, .jubjubCoordinate key 1] ++ message)
+
+/-- Keep the ordinary hash bound for vectors without the affine prefix. -/
+def transientHashInputLimit : List (Expr .native) → Nat
+  | .jubjubCoordinate (.ref r) 0 :: .jubjubCoordinate (.ref ry) 1 ::
+      .jubjubCoordinate (.ref key) 0 :: .jubjubCoordinate (.ref keyY) 1 :: _ =>
+    if r == ry && key == keyY then maxSchnorrMessageFields + 4
+    else Types.defaultLimits.maxVectorLength
+  | _ => Types.defaultLimits.maxVectorLength
+
 def Expr.foreignIdentity (curve : Foreign.Curve) : Expr (.foreign (.point curve)) :=
   .foreignPoint curve .identity
 
@@ -214,11 +235,12 @@ def fabHashLayoutFields (layout : Types.Layout) : Except String (List (String ×
   | _ => throw "mixed FAB hashing requires a structure, tuple or root vector"
   flattenFabHashLayoutFields (layout.nodeCount + 1) "" layout
 
-/-- Commitments also accept a single Native FAB value. Keep this separate from
-general FAB hashing so the scalar route does not widen the other hash APIs. -/
+/-- Commitments accept a single checked FAB leaf in addition to aggregates.
+The ordinary hash root policy stays separate. -/
 def fabCommitHashLayoutFields (layout : Types.Layout) : Except String (List (String × Types.Layout)) := do
   match layout with
-  | .scalar .nativeField => pure [("payload", layout)]
+  | .scalar .nativeField | .scalar .booleanField | .scalar (.boundedUnsignedField _)
+  | .bytes _ .byteField | .curve _ | .enumeration .. => pure [("payload", layout)]
   | _ => fabHashLayoutFields layout
 
 def fabHashEncodedFieldCount (fields : List (String × Types.Layout)) : Nat :=
@@ -226,9 +248,6 @@ def fabHashEncodedFieldCount (fields : List (String × Types.Layout)) : Nat :=
     | .bytes length .byteField => (length + 30) / 31
     | .curve type => type.nativeCallFieldCount
     | _ => 1) 0
-
-/-- Native ZKIR operand arrays share this checked FAB preimage budget. -/
-def fabHashNativeOperandLimit : Nat := 4096
 
 private def fabHashUnsignedByteWidth (maximum : Nat) : Nat := Id.run do
   for width in List.range 32 do
@@ -358,7 +377,7 @@ def validateFabHashLayout (environment : Types.CompositeEnv) (type : Types.Compo
   validateFabHashLayoutWithLimit Types.defaultLimits.maxExpandedNodes environment type values
 
 /-- Validate the mixed-FAB subset accepted by persistent and transient
-commitments, including their one-Field scalar overload. -/
+commitments, including single-leaf roots. -/
 def validateFabCommitLayout (environment : Types.CompositeEnv) (type : Types.CompositeType)
     (values : List (Sigma Expr)) : Except String Types.Layout :=
   validateFabHashLayoutUsing Types.defaultLimits.maxExpandedNodes
@@ -1025,8 +1044,7 @@ def StateKind.validateCollectionPath (kind : StateKind) (keys : List PathKey) :
   let some schema := kind.pathSchema | throw "path must select a Map or Set"
   let selected ← schema.resolvePath keys
   let nestedShieldedCoinSet := match selected with
-    | .shieldedCoinSet .. => 1 ≤ keys.length && keys.length ≤ 14 &&
-        keys.all (fun key => key.ty == .bytes 32)
+    | .shieldedCoinSet .. => 1 ≤ keys.length && keys.length ≤ 14
     | _ => false
   unless selected.isCollection || nestedShieldedCoinSet do
     throw "path must select a Map or Set"
@@ -1345,22 +1363,27 @@ inductive Effect where
       (keys : List PathKey)
   /-- Insert a coin whose self-recipient commitment is already booked in the
   current transaction into a root qualified-record Set or one selected under
-  up to fourteen Bytes32-keyed Map parents. The runtime gets its index from context. -/
+  up to fourteen Map parents. The runtime gets its index from context. -/
   | insertShieldedCoinSet (state : String) (nonce color : Expr (.bytes 32))
       (amount : Expr (.uint (2 ^ 128 - 1))) (selfAddress : Expr (.bytes 32))
       (keys : List PathKey)
   /-- Insert a transaction-booked coin for an explicit wallet or contract
   recipient into a root qualified-record Set or one selected under up to fourteen
-  Bytes32-keyed Map parents. The runtime gets its index from context. -/
+  Map parents. The runtime gets its index from context. -/
   | insertShieldedCoinSetTo (state : String) (nonce color : Expr (.bytes 32))
       (amount : Expr (.uint (2 ^ 128 - 1))) (isContract : Expr .bool)
       (recipient : Expr (.bytes 32)) (keys : List PathKey)
-  /-- Insert a transaction-booked coin under an explicit Bytes32 key in a
-  root Map or one-level nested Bytes32-keyed Map with the fixed qualified
-  coin record value. -/
-  | insertShieldedCoinMap (state : String) (key nonce color : Expr (.bytes 32))
+  /-- Insert a transaction-booked coin under the declared Map key type.
+  The selected Map supports up to fourteen parent Maps. -/
+  | insertShieldedCoinMap (state : String) {keyTy : Ty} (key : Expr keyTy)
+      (nonce color : Expr (.bytes 32))
       (amount : Expr (.uint (2 ^ 128 - 1))) (isContract : Expr .bool)
       (recipient : Expr (.bytes 32)) (keys : List PathKey)
+  /-- Record-key form of the same booked insertion. The key fields are
+  validated in declaration order against the selected Map schema. -/
+  | insertShieldedCoinRecordMap (state : String) (fields : List LedgerFieldExpr)
+      (nonce color : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 128 - 1)))
+      (isContract : Expr .bool) (recipient : Expr (.bytes 32)) (keys : List PathKey)
   /-- Store a coin whose self-recipient commitment is already booked in the
   current transaction. The runtime obtains its Ledger index from context. -/
   | writeShieldedCoinCell (state : String) (nonce color : Expr (.bytes 32))
@@ -1372,13 +1395,13 @@ inductive Effect where
       (amount : Expr (.uint (2 ^ 128 - 1))) (isContract : Expr .bool)
       (recipient : Expr (.bytes 32))
   /-- Push a transaction-booked self-recipient shielded coin to a root List
-  or a List under up to thirteen Bytes32-keyed Maps. The backend obtains the coin's current
+  or a List under up to thirteen Maps. The backend obtains the coin's current
   transaction index from ledger context. -/
   | pushFrontCoin (state : String) (nonce color : Expr (.bytes 32))
       (amount : Expr (.uint (2 ^ 128 - 1))) (selfAddress : Expr (.bytes 32))
       (keys : List PathKey)
   /-- Push a transaction-booked coin for an explicit wallet or contract
-  recipient to a qualified coin List under up to thirteen Bytes32-keyed Maps. The
+  recipient to a qualified coin List under up to thirteen Maps. The
   runtime gets its index from the current transaction context. -/
   | pushFrontCoinTo (state : String) (nonce color : Expr (.bytes 32))
       (amount : Expr (.uint (2 ^ 128 - 1))) (isContract : Expr .bool)
@@ -1875,8 +1898,8 @@ def Expr.validate (caps : Capabilities) (env : TypeEnv) : Expr ty → Except Str
     b.validate caps env
   | .transientHash values => do
     unless caps.poseidon2 do throw "target lacks qualified Poseidon support"
-    unless values.length ≤ Types.defaultLimits.maxVectorLength do
-      throw s!"transient_hash input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+    unless values.length ≤ transientHashInputLimit values do
+      throw s!"transient_hash input count exceeds the maximum of {transientHashInputLimit values}"
     for value in values do value.validate caps env
 termination_by value => sizeOf value
 decreasing_by
@@ -1937,6 +1960,24 @@ private def validateCellStateScalar (caps : Capabilities) (ty : Ty) : Except Str
   else
     validateStateScalar caps ty
 
+/-- Opaque keys use Compress only on paths ending in a booked coin collection. -/
+def LedgerValueType.hasQualifiedCoinLeaf : LedgerValueType → Bool
+  | .map _ child => child.hasQualifiedCoinLeaf
+  | .composite environment type | .recordMapComposite _ _ environment type
+  | .shieldedCoinSet environment type | .list environment type =>
+    (LedgerValueType.shieldedCoinRecordFields environment type).isOk
+  | _ => false
+
+/-- Booked insertions rebuild the parent Maps individually, so the key does
+not consume a second index in the parent path. -/
+def LedgerValueType.bookedRecordMapKeyFields (schema : LedgerValueType) (depth : Nat) :
+    Except String (List (String × Ty)) := do
+  if depth > 14 then throw "qualified coin Map parent path exceeds fourteen Maps"
+  let .recordMapComposite env ty coinEnv coinTy := schema
+    | throw "expected a record-key Map with qualified coin values"
+  discard (LedgerValueType.shieldedCoinRecordFields coinEnv coinTy)
+  LedgerValueType.recordMapKeyFields env ty
+
 def LedgerValueType.validate (caps : Capabilities) (schema : LedgerValueType) : Except String Unit :=
   match schema with
   | .map (.bytes 32) (.scalar .opaqueString) => Ty.validate caps .opaqueString
@@ -1956,7 +1997,8 @@ where
         throw "MerkleTree depth must be between 2 and 32"
     | _, .scalar ty => validateStateScalar caps ty
     | mapDepth, .map keyTy value => do
-      validateStateScalar caps keyTy
+      if keyTy.isOpaqueString && value.hasQualifiedCoinLeaf then keyTy.validate caps
+      else validateStateScalar caps keyTy
       nested (mapDepth + 1) value
     | _, .set keyTy => do
       validateStateScalar caps keyTy
@@ -1968,9 +2010,11 @@ where
       let fields ← LedgerValueType.recordMapKeyFieldsAtDepth environment type mapDepth
       for (_, ty) in fields do validateStateScalar caps ty
       validateStateScalar caps valueTy
-    | mapDepth, .recordMapComposite keyEnvironment keyType valueEnvironment valueType => do
-      let keyFields ← LedgerValueType.recordMapKeyFieldsAtDepth keyEnvironment keyType mapDepth
-      let valueFields ← LedgerValueType.mapRecordWriteFields valueEnvironment valueType
+    | mapDepth, schema@(.recordMapComposite keyEnvironment keyType valueEnvironment valueType) => do
+      let keyFields ← if schema.hasQualifiedCoinLeaf then
+        schema.bookedRecordMapKeyFields mapDepth
+      else LedgerValueType.recordMapKeyFieldsAtDepth keyEnvironment keyType mapDepth
+      let valueFields ← LedgerValueType.mapRecordFields valueEnvironment valueType
       for (_, ty) in keyFields ++ valueFields do validateStateScalar caps ty
     | _, .shieldedCoinSet environment type => do
       let fields ← LedgerValueType.shieldedCoinRecordFields environment type
@@ -2089,9 +2133,7 @@ private def resolveListState (decls : List StateDecl) (state : String)
 private def validateQualifiedCoinSetTarget (decls : List StateDecl) (state : String)
     (keys : List PathKey) : Except String Unit := do
   unless keys.length ≤ 14 do
-    throw "insertShieldedCoinSet supports at most fourteen Bytes32 Map parents"
-  unless keys.all (fun key => key.ty == .bytes 32) do
-    throw "qualified coin Set parent keys must be Bytes32"
+    throw "insertShieldedCoinSet supports at most fourteen Map parents"
   let some declaration := decls.find? (·.name == state)
     | throw s!"unknown qualified shielded coin Set '{state}'"
   let .tree schema := declaration.kind
@@ -2107,20 +2149,16 @@ private def validateQualifiedCoinSetTarget (decls : List StateDecl) (state : Str
   discard (LedgerValueType.shieldedCoinRecordFields environment recordType)
 
 private def validateQualifiedCoinMapTarget (decls : List StateDecl) (state : String)
-    (keys : List PathKey) : Except String Unit := do
+    (keyTy : Ty) (keys : List PathKey) : Except String Unit := do
   if keys.length > 14 then
     throw "qualified coin Map parent path exceeds fourteen Maps"
-  let selected ← if keys.isEmpty then do
-    let some declaration := decls.find? (·.name == state)
-      | throw s!"unknown qualified shielded coin Map '{state}'"
-    let .tree schema := declaration.kind
-      | throw s!"qualified coin insertion requires a recursive tree '{state}'"
-    pure schema
-  else resolveTreeState decls state keys
-  unless keys.all (fun key => key.ty == .bytes 32) do
-    throw s!"qualified coin Map parent keys must be Bytes32 in '{state}'"
-  let .map (.bytes 32) (.composite environment recordType) := selected
-    | throw s!"qualified coin insertion requires a Bytes32-keyed Map with a qualified coin record value '{state}'"
+  let some declaration := decls.find? (·.name == state)
+    | throw s!"unknown qualified shielded coin Map '{state}'"
+  let .tree schema := declaration.kind
+    | throw s!"qualified coin insertion requires a recursive tree '{state}'"
+  let .map expected (.composite environment recordType) ← schema.resolvePath keys
+    | throw s!"qualified coin insertion requires a Map with a qualified coin record value '{state}'"
+  unless expected == keyTy do throw s!"qualified coin Map key type mismatch in '{state}'"
   discard (LedgerValueType.shieldedCoinRecordFields environment recordType)
 
 private def validateCounterEffect (decls : List StateDecl) (state : String)
@@ -2551,6 +2589,7 @@ private def Effect.writeTarget : Effect → Option String
     .removeRecordMap state .. | .insertPath state .. | .writePath state .. |
     .receiveShieldedToMap state .. | .insertShieldedCoinSet state .. |
     .insertShieldedCoinSetTo state .. | .insertShieldedCoinMap state .. |
+    .insertShieldedCoinRecordMap state .. |
     .sendShieldedFromMap state .. |
     .writeShieldedCoinCell state .. | .writeShieldedCoinCellTo state .. |
     .pushFrontCoin state .. | .pushFrontCoinTo state .. |
@@ -2979,8 +3018,8 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
       | throw s!"unknown qualified shielded coin List '{state}'"
     let .tree treeSchema := declaration.kind
       | throw s!"qualified shielded coin push requires a root List or nested List '{state}'"
-    unless keys.length ≤ 13 && keys.all (fun key => key.ty == .bytes 32) do
-      throw s!"qualified shielded coin push supports a List under at most 13 Bytes32-keyed Maps '{state}'"
+    unless keys.length ≤ 13 do
+      throw s!"qualified shielded coin push supports a List under at most 13 Maps '{state}'"
     let (compositeEnv, recordType, _) ← treeSchema.listPath keys
     discard (LedgerValueType.shieldedCoinRecordFields compositeEnv recordType)
     nonce.validate caps env
@@ -2995,8 +3034,8 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
       | throw s!"unknown qualified shielded coin List '{state}'"
     let .tree treeSchema := declaration.kind
       | throw s!"qualified shielded coin push requires a root List or nested List '{state}'"
-    unless keys.length ≤ 13 && keys.all (fun key => key.ty == .bytes 32) do
-      throw s!"qualified shielded coin push supports a List under at most 13 Bytes32-keyed Maps '{state}'"
+    unless keys.length ≤ 13 do
+      throw s!"qualified shielded coin push supports a List under at most 13 Maps '{state}'"
     let (compositeEnv, recordType, _) ← treeSchema.listPath keys
     discard (LedgerValueType.shieldedCoinRecordFields compositeEnv recordType)
     nonce.validate caps env
@@ -3024,11 +3063,29 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     isContract.validate caps env
     recipient.validate caps env
     pure []
-  | .insertShieldedCoinMap state key nonce color amount isContract recipient keys => do
+  | @Effect.insertShieldedCoinMap state keyTy key nonce color amount isContract recipient keys => do
     if !caps.stateMaps then throw "target lacks state maps"
-    validateQualifiedCoinMapTarget decls state keys
+    validateQualifiedCoinMapTarget decls state keyTy keys
     for pathKey in keys do pathKey.validate caps env
     key.validate caps env
+    nonce.validate caps env
+    color.validate caps env
+    amount.validate caps env
+    isContract.validate caps env
+    recipient.validate caps env
+    pure []
+  | .insertShieldedCoinRecordMap state fields nonce color amount isContract recipient keys => do
+    if !caps.stateMaps then throw "target lacks state maps"
+    let some declaration := decls.find? (·.name == state)
+      | throw s!"unknown qualified shielded coin Map '{state}'"
+    let .tree schema := declaration.kind
+      | throw s!"qualified coin insertion requires a recursive tree '{state}'"
+    let expected ← (← schema.resolvePath keys).bookedRecordMapKeyFields keys.length
+    unless expected.map Prod.snd == fields.map LedgerFieldExpr.ty do
+      throw "record Map key field type mismatch"
+    for pathKey in keys do pathKey.validate caps env
+    for field in fields do match field with
+      | .mk ty expression => ty.validate caps; expression.validate caps env
     nonce.validate caps env
     color.validate caps env
     amount.validate caps env

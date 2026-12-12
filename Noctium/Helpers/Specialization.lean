@@ -144,6 +144,9 @@ structure Program where
   base : Helpers.Program := {}
   structures : List Structure := []
   aliases : List Alias := []
+  /-- Distinct aggregate identities, specialized by the same arguments as generic structs.
+  The existing `aliases` collection stays transparent. -/
+  nominalAliases : List Alias := []
   declarations : List Declaration := []
   exports : List Export := []
   deriving Repr
@@ -221,6 +224,7 @@ private structure State where
   aliasCache : List ((Types.DeclId × List SpecializationArgument) × Types.CompositeType) := []
   nominalIds : List (Types.DeclId × (Types.DeclId × List SpecializationArgument)) := []
   declarations : List Helpers.Declaration := []
+  aliasConstructors : List ((Nat × Types.CompositeType × Types.CompositeType) × String) := []
   structures : List Types.StructDecl := []
   declarationCosts : List (DeclarationId × Nat) := []
   structureCosts : List (Types.DeclId × Nat) := []
@@ -248,13 +252,23 @@ private def findStructure (program : Program) (id : Types.DeclId) : Option Struc
   program.structures.find? (·.id == id)
 
 private def findAlias (program : Program) (id : Types.DeclId) : Option Alias :=
-  program.aliases.find? (·.id == id)
+  (program.aliases ++ program.nominalAliases).find? (·.id == id)
 
 private def resultType (type : Types.CompositeType) : Helpers.ResultType :=
   match type with
   | .unit => .unit
   | .scalar ty => .scalar ty
   | other => .composite other
+
+/-- Only identities allocated for a nominal alias get implicit primitive projections.
+Ordinary one-field structures keep their original behavior. -/
+private def State.aliasValue? (state : State) (type : Types.CompositeType) : Option Types.CompositeType := do
+  let .structure id := type | none
+  let (original, _) ← state.nominalIds.lookup id
+  guard (state.source.nominalAliases.any (·.id == original))
+  let generated ← state.structures.find? (·.id == id)
+  let [field] := generated.fields | none
+  pure field.type
 
 private def canonicalType : Types.CompositeType → String
   | .unit => "unit"
@@ -433,6 +447,15 @@ mutual
           let (keyArguments, typeEnv, naturalEnv) ← bindArguments limits declaration.span
             declaration.parameters arguments types naturals
           let state ← get
+          if source.nominalAliases.any (·.id == id) then
+            let wrapper : Structure := {
+              id, parameters := declaration.parameters,
+              fields := [("value", declaration.value)], span := declaration.span}
+            let type ← instantiateStructure limits wrapper keyArguments typeEnv naturalEnv
+            let some underlying := (← get).aliasValue? type | liftM (fail span "invalid nominal aggregate")
+            let .composite _ := resultType underlying
+              | liftM (fail span "nominal aggregate aliases require a composite type")
+            return type
           let cacheKey := (id, keyArguments)
           if let some value := state.aliasCache.lookup cacheKey then
             pure value
@@ -658,7 +681,7 @@ private def preflight (limits : Limits) (program : Program) :
       limits.maxNaturalValue > ScalarPolicy.maxUint then
     resource {} "requested limits exceed hard policy"
   if program.declarations.length > 256 then resource {} "generic declarations"
-  if program.structures.length + program.aliases.length > Types.defaultLimits.maxDeclarations then
+  if program.structures.length + program.aliases.length + program.nominalAliases.length > Types.defaultLimits.maxDeclarations then
     resource {} "generic type declarations"
   if program.exports.length > ({} : Helpers.Limits).maxExports then resource {} "generic exports"
   if !program.base.declarations.isEmpty || !program.base.exports.isEmpty then
@@ -679,7 +702,8 @@ private def preflight (limits : Limits) (program : Program) :
   unless uniqueNames ((program.declarations.map (fun declaration =>
       s!"{declaration.id.scope}:{declaration.id.ordinal}"))) do
     fail {} "duplicate generic declaration identity"
-  let genericTypeIds := program.structures.map (·.id) ++ program.aliases.map (·.id)
+  let genericTypeIds := program.structures.map (·.id) ++
+    (program.aliases ++ program.nominalAliases).map (·.id)
   let baseTypeIds := program.base.composites.structures.map (·.id) ++
     program.base.composites.enumerations.map (·.id)
   unless uniqueNames (genericTypeIds ++ baseTypeIds) do
@@ -723,13 +747,14 @@ private def preflight (limits : Limits) (program : Program) :
     let used ← scanNodes limits declaration.span remaining initial
     remaining := remaining - used
     structureCosts := (declaration.id, used) :: structureCosts
-  for declaration in program.aliases do
+  for declaration in program.aliases ++ program.nominalAliases do
     spanLimit declaration.span
     unless Types.validDeclId declaration.id do
       fail declaration.span s!"invalid generic alias identity '{declaration.id}'"
     textLimit declaration.span declaration.id
     validateParameters limits declaration.span declaration.parameters
     let used ← scanNodes limits declaration.span remaining [.typeExpr declaration.value]
+    structureCosts := (declaration.id, used) :: structureCosts
     remaining := remaining - used
   for entry in program.exports do
     spanLimit entry.span
@@ -762,6 +787,122 @@ private def helperParameter (_span : SourceSpan) (name : String)
   | .scalar ty => pure (⟨name, ty⟩, none)
   | composite => pure (⟨name, .native⟩, some (name, composite))
 
+private def allocateHelper (scope : Nat) (span : SourceSpan) :
+    SpecializeM (DeclarationId × String) := do
+  let state ← get
+  let mut ordinal := state.nextOrdinal
+  let mut generatedName := s!"__noctium_generated_{scope}_{ordinal}"
+  while state.usedNames.contains generatedName do
+    ordinal := ordinal + 1
+    generatedName := s!"__noctium_generated_{scope}_{ordinal}"
+  if ordinal > 18446744073709551615 then
+    liftM (resource span "generated declaration identity")
+  let target : DeclarationId := ⟨scope, ordinal⟩
+  if state.declarations.any (·.id == target) ||
+      state.source.declarations.any (·.id == target) then
+    liftM (fail span "Noctium generated helper identity collision")
+  modify fun state => {state with nextOrdinal := ordinal + 1, usedNames := generatedName :: state.usedNames}
+  pure (target, generatedName)
+
+private def State.compositeEnv (state : State) : Types.CompositeEnv :=
+  {state.source.base.composites with structures := state.source.base.composites.structures ++ state.structures}
+
+private def operandType (declaration : Declaration) (values : List (String × Helpers.ResultType))
+    (value : Helpers.Term) : SpecializeM Helpers.ResultType := do
+  let state ← get
+  let program := {state.source.base with composites := state.compositeEnv, declarations := state.declarations}
+  let info ← liftM (Helpers.infer program declaration.id.scope values declaration.span value)
+  pure info.ty
+
+/-- Remove only the outer alias chain for a primitive or explicit cast. Preserve
+nominal element types inside the resulting vector, tuple or structure. -/
+private def State.dealias (state : State) (type : Types.CompositeType) : Types.CompositeType × Nat :=
+  go state.structures.length type 0
+where
+  go : Nat → Types.CompositeType → Nat → Types.CompositeType × Nat
+    | 0, type, depth => (type, depth)
+    | fuel + 1, type, depth =>
+      match state.aliasValue? type with
+      | none => (type, depth)
+      | some next => go fuel next (depth + 1)
+
+private def unwrap (depth : Nat) (value : Helpers.Term) : Helpers.Term :=
+  depth.repeat (fun term => Helpers.Term.project term (.field "value")) value
+
+private def primitiveOperand (declaration : Declaration) (values : List (String × Helpers.ResultType))
+    (value : Helpers.Term) : SpecializeM Helpers.Term := do
+  let state ← get
+  if state.source.nominalAliases.isEmpty then return value
+  let .composite type ← operandType declaration values value | return value
+  pure (unwrap (state.dealias type).2 value)
+
+/-- Rebuild a checked aggregate in canonical order from a single bound operand.
+Charge the expanded projection paths, including repeated vector elements. -/
+private partial def castLeaves (limits : Limits) (span : SourceSpan) (value : Helpers.Term)
+    (depth : Nat) (layout : Types.Layout) : SpecializeM (List Helpers.Term) := do
+  let child (projection : Types.Projection) (layout : Types.Layout) :=
+    castLeaves limits span (.project value projection) (depth + 1) layout
+  match layout with
+  | .unit => pure []
+  | .tuple items => return (← items.zipIdx.mapM fun (item, i) => child (.tupleIndex i) item).flatten
+  | .structure _ fields => return (← fields.mapM fun (name, item) => child (.field name) item).flatten
+  | .vector length item => return (← (List.range length).mapM fun i => child (.vectorIndex i) item).flatten
+  | .bytes length _ =>
+    chargeExpanded limits span ((depth + 2) * length)
+    pure ((List.range length).map fun i => .cast .native (.project value (.byteIndex i)))
+  | .enumeration _ _ _ 0 _ _ =>
+    chargeExpanded limits span (depth + 1)
+    pure [.project value .enumTag]
+  | .enumeration .. => liftM (fail span "nominal aggregate cast does not support enum payloads")
+  | .scalar _ | .opaque _ | .curve _ =>
+    chargeExpanded limits span depth
+    pure [value]
+
+/-- Compact treats tuples and vectors positionally. UInt widens only to UInt
+here. Scalar conversion to Field is not an aggregate subtype conversion. -/
+private partial def aggregateCastSubtype : Types.CompositeType → Types.CompositeType → Bool
+  | .tuple left, .tuple right =>
+    left.length == right.length && (left.zip right).all fun (a, b) => aggregateCastSubtype a b
+  | .vector n left, .vector m right => n == m && aggregateCastSubtype left right
+  | .vector n element, .tuple items => n == items.length && items.all (aggregateCastSubtype element)
+  | .tuple items, .vector n element => n == items.length && items.all (aggregateCastSubtype · element)
+  | .scalar (.uint left), .scalar (.uint right) => left ≤ right
+  | left, right => left == right
+
+private def aggregateCast (limits : Limits) (declaration : Declaration)
+    (values : List (String × Helpers.ResultType)) (target : Types.CompositeType)
+    (value : Helpers.Term) : SpecializeM Helpers.Term := do
+  let span := declaration.span
+  let state ← get
+  let .composite source ← operandType declaration values value
+    | liftM (fail span "nominal aggregate cast requires an aggregate operand")
+  if source == target then return value
+  let (source, depth) := state.dealias source
+  let value := unwrap depth value
+  if source == target then return value
+  let (underlying, _) := state.dealias target
+  unless aggregateCastSubtype source underlying do
+    liftM (fail span "nominal aggregate cast type mismatch")
+  let scope := declaration.id.scope
+  let key := (scope, source, target)
+  if let some name := state.aliasConstructors.lookup key then return .call name [value]
+  if state.declarations.length + state.activeDeclarations.length >= limits.maxSpecializations then
+    liftM (resource span "specialization count")
+  let checked ← liftM (Types.checkedLayout Types.defaultLimits state.compositeEnv source |>.mapError
+    fun diagnostic => {span, message := diagnostic.message : Diagnostic})
+  chargeExpanded limits span (2 + checked.expandedNodes)
+  let leaves ← castLeaves limits span (.ref "source") 1 checked.value
+  -- Bind even nontrivial arguments once, before any projection or reconstruction.
+  let (id, name) ← allocateHelper scope span
+  let constructor : Helpers.Declaration := {
+    id, name, span, parameters := [⟨"source", .native⟩],
+    compositeParameters := [("source", source)], result := .composite target,
+    body := [.return (some (.composite target leaves))]}
+  modify fun state => {state with
+    declarations := constructor :: state.declarations,
+    aliasConstructors := (key, name) :: state.aliasConstructors}
+  pure (.call name [value])
+
 mutual
   private partial def specializeDeclaration (limits : Limits) (span : SourceSpan)
       (declaration : Declaration) (arguments : List Argument)
@@ -781,7 +922,7 @@ mutual
     -- Count pending instances as reservations. A parent clone remains active
     -- while its body specializes children, so completed-only counts would let
     -- a deeply nested graph exceed the configured limit before unwinding.
-    if state.instances.length + state.activeDeclarations.length >= limits.maxSpecializations then
+    if state.declarations.length + state.activeDeclarations.length >= limits.maxSpecializations then
       liftM (resource span "specialization count")
     if state.activeDeclarations.length >= limits.maxSpecializationDepth then
       liftM (resource span "specialization call depth")
@@ -789,24 +930,12 @@ mutual
     chargeExpanded limits span cloneCost
     spendStep span
     let state ← get
-    let mut ordinal := state.nextOrdinal
-    let mut generatedName := s!"__noctium_generated_{declaration.id.scope}_{ordinal}"
-    while state.usedNames.contains generatedName do
-      ordinal := ordinal + 1
-      generatedName := s!"__noctium_generated_{declaration.id.scope}_{ordinal}"
-    if ordinal > 18446744073709551615 then
-      liftM (resource declaration.span "generated declaration identity")
-    let target : DeclarationId := ⟨declaration.id.scope, ordinal⟩
-    if state.declarations.any (·.id == target) ||
-        state.source.declarations.any (·.id == target) then
-      liftM (fail declaration.span "Noctium generated helper identity collision")
+    let (target, generatedName) ← allocateHelper declaration.id.scope declaration.span
     let specialized : Instance := {key, target, name := generatedName}
     let callerGeneratedNames := state.activeGeneratedNames
     modify fun state => {state with
       activeDeclarations := declaration.id :: state.activeDeclarations
-      activeGeneratedNames := generatedName :: state.activeGeneratedNames
-      nextOrdinal := ordinal + 1
-      usedNames := generatedName :: state.usedNames}
+      activeGeneratedNames := generatedName :: state.activeGeneratedNames}
     let mut parameters := []
     let mut compositeParameters := []
     let mut valueEnvironment : List (String × Helpers.ResultType) := []
@@ -919,8 +1048,10 @@ mutual
         convertTerm limits declaration types naturals values right
     | .cast target value => do
       let target ← normalizeType limits declaration.span types naturals target
-      let .scalar target := target | liftM (fail declaration.span "generic scalar cast target is composite")
-      .cast target <$> convertTerm limits declaration types naturals values value
+      let value ← convertTerm limits declaration types naturals values value
+      match target with
+      | .scalar ty => pure (.cast ty value)
+      | _ => aggregateCast limits declaration values target value
     | .disclose span value => .disclose span <$> convertTerm limits declaration types naturals values value
     | .select condition yes no =>
       .select <$> convertTerm limits declaration types naturals values condition <*>
@@ -962,13 +1093,20 @@ mutual
       pure (.call specialized.name values)
     | .composite type leaves => do
       let type ← normalizeType limits declaration.span types naturals type
+      let state ← get
+      if !state.source.nominalAliases.isEmpty &&
+          (state.compositeEnv.reachable type).structures.any (fun item =>
+            (state.aliasValue? (.structure item.id)).isSome) then
+        liftM (fail declaration.span "nominal aggregate construction requires an explicit cast")
       let leaves ← leaves.mapM (convertTerm limits declaration types naturals values)
       pure (.composite type leaves)
-    | .project value projection =>
-      .project <$> convertTerm limits declaration types naturals values value <*> pure projection
-    | .index value index =>
-      .index <$> convertTerm limits declaration types naturals values value <*>
-        convertTerm limits declaration types naturals values index
+    | .project value projection => do
+      let value ← convertTerm limits declaration types naturals values value
+      pure (.project (← primitiveOperand declaration values value) projection)
+    | .index value index => do
+      let value ← convertTerm limits declaration types naturals values value
+      let parent ← primitiveOperand declaration values value
+      pure (.index parent (← convertTerm limits declaration types naturals values index))
     | .effect kind label value =>
       .effect kind label <$> convertTerm limits declaration types naturals values value
     | .at span value => .at span <$> convertTerm limits declaration types naturals values value
@@ -1002,10 +1140,7 @@ def specializeTypeWithEnvironment (limits : Limits) (source : Program)
     nextOrdinal := initialOrdinal source
     remainingSteps := limits.maxExpandedNodes}
   let (value, state) ← (normalizeType limits {} types naturals value).run initial
-  let expandedEnvironment : Types.CompositeEnv := {
-    structures := source.base.composites.structures ++ state.structures
-    enumerations := source.base.composites.enumerations}
-  let environment := Types.CompositeEnv.reachable expandedEnvironment value
+  let environment := state.compositeEnv.reachable value
   match value with
   | .scalar .opaqueBytes | .scalar .opaqueString => pure {value, environment}
   | _ =>
@@ -1086,13 +1221,11 @@ def specializeRequestsWithLimits (limits : Limits) (source : Program)
           entry.packedByteReturnPaths, entry.span⟩]
     pure generatedExports
   let (generatedExports, state) ← action.run initial
-  let concreteComposites : Types.CompositeEnv :=
-    ⟨source.base.composites.structures ++ state.structures, source.base.composites.enumerations⟩
   let concrete : Helpers.Program := {
     source.base with
     declarations := state.declarations
     exports := generatedExports
-    composites := concreteComposites}
+    composites := state.compositeEnv}
   let analysisLimits : Helpers.Limits := {maxExpandedNodes := limits.maxExpandedNodes}
   match Helpers.analyzeWithLimits analysisLimits concrete with
   | .error diagnostic => .error diagnostic

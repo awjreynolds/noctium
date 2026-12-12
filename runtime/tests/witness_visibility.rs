@@ -81,24 +81,21 @@ fn reply(request: &Json, attempt_id: &str, value: Json) -> Result<TypedResponse>
 #[test]
 #[ignore = "requires fresh WitnessVisibility artifacts in NOCTIUM_WITNESS_VISIBILITY_DIR"]
 fn public_scalar_private_bytes_and_selected_release_match_native_relation() -> Result<()> {
-    let oracle: Json = serde_json::from_reader(fs::File::open(std::env::var(
-        "NOCTIUM_WITNESS_VISIBILITY_COMPACT",
-    )?)?)?;
-    assert!(
-        oracle["compact"]
-            .as_str()
-            .unwrap()
-            .starts_with("0.36.1 (7fa3a117c")
-    );
-    assert_eq!(oracle["runtime"], "0.21.0");
-    assert_eq!(oracle["amount"], "9");
-    assert_eq!(oracle["secret"], json!([11, 22, 33, 44]));
-    assert_eq!(oracle["providerResult"], json!([55, 66, 77, 88]));
-    assert_eq!(oracle["released"], "77");
-    assert_eq!(oracle["publicTranscriptLength"], 0);
-    assert_eq!(oracle["implicitRelease"], "rejected");
+    check_release("selectedByte", true)
+}
+
+#[test]
+#[ignore = "requires fresh WitnessVisibility artifacts in NOCTIUM_WITNESS_VISIBILITY_DIR"]
+fn private_arguments_and_provider_release_only_selected_byte() -> Result<()> {
+    check_release("privateSelectedByte", false)
+}
+
+fn check_release(entrypoint: &str, public_amount: bool) -> Result<()> {
+    // Retained 0.36.1 observation in docs/development/swift-private-witness-visibility-receipt.json.
+    // The private route has no public argument transcript.
     let directory = PathBuf::from(std::env::var("NOCTIUM_WITNESS_VISIBILITY_DIR")?);
-    let stem = "WitnessVisibility.selectedByte";
+    let stem = format!("WitnessVisibility.{entrypoint}");
+    let visibility = if public_amount { "public" } else { "private" };
     let control: Json = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.witness.control.json")),
     )?)?;
@@ -106,7 +103,7 @@ fn public_scalar_private_bytes_and_selected_release_match_native_relation() -> R
     assert_eq!(
         control["inputs"],
         json!([
-            {"name":"amount","type":"UIntRange<256>","visibility":"public"},
+            {"name":"amount","type":"UIntRange<256>","visibility":visibility},
             {"name":"secret","type":"Bytes<4>","visibility":"private"}
         ])
     );
@@ -134,7 +131,7 @@ fn public_scalar_private_bytes_and_selected_release_match_native_relation() -> R
         Some(&digest),
         Some(InvocationTarget {
             contract_address: "a".repeat(64),
-            entrypoint: "selectedByte".into(),
+            entrypoint: entrypoint.into(),
         }),
     )?;
     let pending = session.advance()?;
@@ -163,28 +160,37 @@ fn public_scalar_private_bytes_and_selected_release_match_native_relation() -> R
     )?)?;
     assert_eq!(session.advance()?["status"], "completed");
 
-    let completion = session.private_completion(&binding["nativeRelation"])?;
+    let relation: Json =
+        serde_json::from_reader(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
+    assert_eq!(binding["nativeRelation"], relation);
+    let mut altered = relation.clone();
+    altered["instructions"][0]["op"] = json!(if public_amount {
+        "private_input"
+    } else {
+        "public_input"
+    });
+    assert!(session.private_completion(&altered).is_err());
+    let completion = session.private_completion(&relation)?;
     let native_inputs: BTreeMap<String, Json> =
         serde_json::from_value(completion["inputs"].clone())?;
     let plan: Plan = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.impact.json")),
     )?)?;
     let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
-    let relation = serde_json::to_value(&circuit)?;
     let instructions = relation["instructions"].as_array().unwrap();
     assert_eq!(
         instructions
             .iter()
             .filter(|row| row["op"] == "public_input")
             .count(),
-        1
+        usize::from(public_amount)
     );
     assert_eq!(
         instructions
             .iter()
             .filter(|row| row["op"] == "private_input")
             .count(),
-        8
+        9 - usize::from(public_amount)
     );
     assert_eq!(
         instructions
@@ -202,16 +208,27 @@ fn public_scalar_private_bytes_and_selected_release_match_native_relation() -> R
         ContractAddress::default(),
     )?;
     check(&execution, &circuit)?;
-    assert_eq!(execution.returns_json()["releasedResult"], json!("77"));
     assert_eq!(
-        execution.preimage.public_transcript_outputs,
-        vec![Fr::from(9u64)]
+        execution.returns_json(),
+        BTreeMap::from([("releasedResult".into(), json!("77"))])
     );
+    let mut private = vec![11u64, 22, 33, 44, 55, 66, 77, 88];
+    if public_amount {
+        assert_eq!(
+            execution.preimage.public_transcript_outputs,
+            vec![Fr::from(9u64)]
+        );
+    } else {
+        assert!(execution.preimage.public_transcript_inputs.is_empty());
+        assert!(execution.preimage.public_transcript_outputs.is_empty());
+        private.insert(0, 9);
+    }
     assert_eq!(
         execution.preimage.private_transcript,
-        [11u64, 22, 33, 44, 55, 66, 77, 88].map(Fr::from)
+        private.iter().copied().map(Fr::from).collect::<Vec<_>>()
     );
-    execution.preimage.private_transcript[6] = Fr::from(78u64);
+    // Keep the original return commitment while altering byte 2 of the provider reply.
+    execution.preimage.private_transcript[private.len() - 2] = Fr::from(78u64);
     assert!(check(&execution, &circuit).is_err());
     Ok(())
 }

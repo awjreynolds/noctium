@@ -971,8 +971,8 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
     if value >= ctx.modulus then throw "hash oracle returned noncanonical value"
     pure value
   | .transientHash values => do
-    if values.length > Types.defaultLimits.maxVectorLength then
-      throw s!"transient_hash input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+    if values.length > transientHashInputLimit values then
+      throw s!"transient_hash input count exceeds the maximum of {transientHashInputLimit values}"
     let mut inputs := []
     for value in values do
       let field ← value.eval ctx env
@@ -1527,7 +1527,7 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
       next ← claimShielded ctx env next kind digest
     | .receiveShieldedToMap .. =>
       throw "reference evaluator cannot determine the native shielded receive index"
-    | .insertShieldedCoinMap .. | .insertShieldedCoinSet .. | .insertShieldedCoinSetTo .. =>
+    | .insertShieldedCoinMap .. | .insertShieldedCoinRecordMap .. | .insertShieldedCoinSet .. | .insertShieldedCoinSetTo .. =>
       throw "reference evaluator cannot determine the booked shielded coin index"
     | .writeShieldedCoinCell .. =>
       throw "reference evaluator cannot determine the booked shielded coin index"
@@ -1559,7 +1559,7 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
     | .emitEvent kind payload =>
       next := {next with events := next.events ++ [(kind, ← payload.eval ctx env)]}
     | .requireContractCaller address =>
-      unless ctx.contractCaller == some (← address.eval ctx env) do throw "required contract caller mismatch"
+      unless contractCallerAddress ctx == some (← address.eval ctx env) do throw "required contract caller mismatch"
     | .readCaller destinations =>
       env := (← callerValues destinations ctx.caller) ++ env
     | .readTokenBalance destination color isUnshielded query =>
@@ -2003,7 +2003,7 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
           next ← claimShielded ctx env next kind digest
         | .receiveShieldedToMap .. =>
           throw "reference evaluator cannot determine the native shielded receive index"
-        | .insertShieldedCoinMap .. | .insertShieldedCoinSet .. | .insertShieldedCoinSetTo .. =>
+        | .insertShieldedCoinMap .. | .insertShieldedCoinRecordMap .. | .insertShieldedCoinSet .. | .insertShieldedCoinSetTo .. =>
           throw "reference evaluator cannot determine the booked shielded coin index"
         | .writeShieldedCoinCell .. =>
           throw "reference evaluator cannot determine the booked shielded coin index"
@@ -2035,7 +2035,7 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
         | .emitEvent kind payload =>
           next := {next with events := next.events ++ [(kind, ← payload.eval ctx env)]}
         | .requireContractCaller address =>
-          unless ctx.contractCaller == some (← address.eval ctx env) do throw "required contract caller mismatch"
+          unless contractCallerAddress ctx == some (← address.eval ctx env) do throw "required contract caller mismatch"
         | .readCaller destinations =>
           env := (← callerValues destinations ctx.caller) ++ env
         | .readTokenBalance destination color isUnshielded query =>
@@ -2284,7 +2284,7 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
             .claimUnshieldedCoinSpend .. | .emitEvent .. |
             .insertPath .. | .writePath .. |
             .writeCompositePath .. | .emptyMapPath .. | .listPushFront .. | .pushFrontCoin .. |
-            .insertShieldedCoinMap .. | .insertShieldedCoinSetTo .. | .writeShieldedCoinCellTo .. |
+            .insertShieldedCoinMap .. | .insertShieldedCoinRecordMap .. | .insertShieldedCoinSetTo .. | .writeShieldedCoinCellTo .. |
             .pushFrontCoinTo .. |
             .listPopFront .. | .listReset .. | .setInsert .. | .setInsertRecord .. |
             .removeRecordMap .. | .removeRecordSet .. | .removePath .. => pure ()

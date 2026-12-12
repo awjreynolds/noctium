@@ -139,7 +139,7 @@ private def deepBookedCoinSetInsertTo : Entrypoint :=
 #guard (Backend.Zkir.lowerPrunedEntrypoint DeepBookedCoinSetBoundary.state
   deepBookedCoinSetInsertTo).isOk
 
-/-- error: insertShieldedCoinSet supports at most fourteen Bytes32 Map parents -/
+/-- error: insertShieldedCoinSet supports at most fourteen Map parents -/
 #guard_msgs (substring := true) in
 noctium_contract TooDeepBookedCoinSetBoundary where
   tree coinSets :

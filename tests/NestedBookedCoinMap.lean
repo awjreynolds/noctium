@@ -114,5 +114,5 @@ private def nestedBookedCoinMapWrongValueState : List StateDecl :=
 #guard match nestedBookedCoinMapStore.validate
     Capabilities.source nestedBookedCoinMapWrongValueState with
   | .error diagnostic =>
-      diagnostic.message.contains "Bytes32-keyed Map with a qualified coin record value"
+      diagnostic.message.contains "Map with a qualified coin record value"
   | .ok _ => Bool.false

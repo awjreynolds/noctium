@@ -587,7 +587,7 @@ fn record_map_slot(plan: &Plan, name: &str) -> Result<(usize, crate::CheckedReco
         .filter(|value| value.len() == 1)
         .and_then(|value| value.get("composite"))
         .ok_or_else(|| anyhow!("constructor record Map value must be a record"))?;
-    Ok((slot, crate::checked_typed_record_schema(record)?))
+    Ok((slot, crate::checked_ordinary_map_value_schema(record)?))
 }
 
 enum RecordKeyMapValueSchema {
@@ -635,7 +635,7 @@ fn record_key_map_slot(
     let value_schema = if let Some(value_type) = value.get("scalar").and_then(Json::as_str) {
         RecordKeyMapValueSchema::Scalar(ScalarType::parse(value_type)?)
     } else if let Some(record) = value.get("composite") {
-        RecordKeyMapValueSchema::Record(crate::checked_typed_record_schema(record)?)
+        RecordKeyMapValueSchema::Record(crate::checked_ordinary_map_value_schema(record)?)
     } else {
         bail!("constructor record-key Map value must be scalar or record")
     };

@@ -144,10 +144,10 @@ noctium_circuit mismatchedSignatureCurve where
   output valid : Bool := disclose(secp256k1EcdsaVerify(digest, r, s, key))
 end
 
-/-- error: ed25519Verify input exceeds 1024 bytes -/
+/-- error: ed25519Verify message exceeds 1024 bytes -/
 #guard_msgs in
 noctium_circuit oversizedEd25519Message where
-  private message : Bytes 961
+  private message : Bytes 1025
   private r : Curve25519Point
   private s : Curve25519Scalar
   private key : Curve25519Point

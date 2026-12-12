@@ -141,6 +141,10 @@ where
     | 0 => []
     | fuel + 1 => n % 256 :: go (n / 256) fuel
 
+inductive BookedCoinKey where
+  | scalar (key : Aligned)
+  | record (schema : Lean.Json) (values : List LedgerFieldExpr)
+
 inductive Op where
   | dup
   | index (slot : Nat) (pushPath : Bool := false)
@@ -203,7 +207,7 @@ inductive Op where
   | receiveShieldedToMap (slot : Nat) (nonce color : Expr (.bytes 32))
       (amount : Expr (.uint (2 ^ 128 - 1))) (commitment : Expr (.bytes 32))
       (keys : List Aligned)
-  | insertShieldedCoinMap (slot : Nat) (key nonce color : Expr (.bytes 32))
+  | insertShieldedCoinMap (slot : Nat) (key : BookedCoinKey) (nonce color : Expr (.bytes 32))
       (amount : Expr (.uint (2 ^ 128 - 1))) (isContract : Expr .bool)
       (recipient commitment : Expr (.bytes 32)) (keys : List Aligned)
   | insertShieldedCoinSet (slot : Nat) (nonce color : Expr (.bytes 32))
@@ -408,7 +412,7 @@ private def shieldedCoinMapIndexPathFields (slot : Nat) (cached : Bool)
   [.native ((if cached then 0x60 else 0x50) + parents.length),
     .native 1, .native 1, .native slot] ++ parents.flatMap Aligned.fields
 
-private def pushAlignedBytes32Fields (value : Aligned) : List Scalar :=
+private def pushAlignedFields (value : Aligned) : List Scalar :=
   [.native 0x10, .native 1] ++ value.fields
 
 private def shieldedCoinMapParentRebuildFieldGroups (slot : Nat)
@@ -416,7 +420,7 @@ private def shieldedCoinMapParentRebuildFieldGroups (slot : Nat)
   keys.reverse.zipIdx.flatMap fun (nextParent, reverseIndex) =>
     let parents := keys.take (keys.length - reverseIndex - 1)
     [[.native 0x31], shieldedCoinMapIndexPathFields slot true parents,
-      pushAlignedBytes32Fields nextParent,
+      pushAlignedFields nextParent,
       [.native 0x40], [.native 0x41], [.native 0xa1]]
 
 private def shieldedCoinSetFieldGroups (slot : Nat) (keys : List Aligned)
@@ -452,12 +456,15 @@ private def shieldedCoinSetFieldGroups (slot : Nat) (keys : List Aligned)
       [.native 0x40], [.native 0xa1]]
 
 private def shieldedCoinMapInsertFieldGroups (slot : Nat) (keys : List Aligned)
-    (key nonce color : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 128 - 1)))
+    (key : BookedCoinKey) (nonce color : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 128 - 1)))
     (commitment : Expr (.bytes 32)) : List (List Scalar) := Id.run do
+  let keyPush := match key with
+    | .scalar value => pushAlignedFields value
+    | .record _ fields => [.native 0x10, .native 1] ++ ledgerFieldSequence fields
   if keys.length ≤ 5 then
     return [[.native (0x70 + keys.length), .native 1, .native 1, .native slot] ++
         keys.flatMap Aligned.fields,
-      [.native 0x10, .native 1] ++ (Aligned.bytes32 key).fields,
+      keyPush,
       [.native (0x35 + keys.length * 2)],
       [.native 0x10, .native 1] ++ (Aligned.bytes32 commitment).fields,
       [.native 0x61, .native 1, .native 1, .native 1, .native (Field.modulus - 1)],
@@ -466,12 +473,12 @@ private def shieldedCoinMapInsertFieldGroups (slot : Nat) (keys : List Aligned)
 
   let parentGroups := shieldedCoinMapParentRebuildFieldGroups slot keys
   let groups :=
-    [[.native 0x32], pushAlignedBytes32Fields (.bytes32 commitment),
+    [[.native 0x32], pushAlignedFields (.bytes32 commitment),
       [.native 0x61, .native 1, .native 1, .native 1, .native (Field.modulus - 1)],
       shieldedCoinPushFields nonce color amount,
       [.native 0x40], [.native 0x17, .native 91],
       [.native 0x31], shieldedCoinMapIndexPathFields slot false keys,
-      pushAlignedBytes32Fields (.bytes32 key),
+      keyPush,
       [.native 0x40], [.native 0x41], [.native 0x91]] ++
       parentGroups ++
       [[.native 0x10, .native 1, .native 1, .native 1, .native slot],
@@ -482,7 +489,7 @@ private def receiveShieldedFieldGroups (slot : Nat) (nonce color : Expr (.bytes 
     (amount : Expr (.uint (2 ^ 128 - 1))) (commitment : Expr (.bytes 32))
     (keys : List Aligned) : List (List Scalar) :=
   shieldedClaimFieldGroups 1 commitment ++
-    shieldedCoinMapInsertFieldGroups slot keys nonce nonce color amount commitment
+    shieldedCoinMapInsertFieldGroups slot keys (.scalar (.bytes32 nonce)) nonce color amount commitment
 
 private def listIndexFields (index : Nat) : List Scalar :=
   [.native 0x50, .native 1, .native 1, .native index]
@@ -526,18 +533,7 @@ private def listPushFrontCoinFieldGroups (slot : Nat) (keys : List Aligned)
     , [.native (0xa0 + keys.length + 2)]
     ]
   else
-    let cachedIndexPath (parents : List Aligned) : List Scalar :=
-      [.native (0x60 + parents.length), .native 1, .native 1, .native slot] ++
-        parents.flatMap Aligned.fields
-    let pushAlignedBytes32 (value : Aligned) : List Scalar :=
-      [.native 0x10, .native 1] ++ value.fields
-    let insertParentGroups (nextParent : Aligned) (parents : List Aligned) :
-        List (List Scalar) :=
-      [[.native 0x31], cachedIndexPath parents, pushAlignedBytes32 nextParent,
-        [.native 0x40], [.native 0x41], [.native 0xa1]]
-    let parentGroups := keys.reverse.zipIdx.flatMap fun (nextParent, reverseIndex) =>
-      let parents := keys.take (keys.length - reverseIndex - 1)
-      insertParentGroups nextParent parents
+    let parentGroups := shieldedCoinMapParentRebuildFieldGroups slot keys
     [ [.native 0x32]
     , [.native 0x10, .native 1] ++ (Aligned.bytes32 commitment).fields
     , [.native 0x61, .native 1, .native 1, .native 1, .native (Field.modulus - 1)]
@@ -1652,8 +1648,6 @@ private def resolveListState (state : List StateDecl) (name : String)
 private def validateQualifiedCoinListKeys (keys : List PathKey) : Except String Unit := do
   unless keys.length ≤ 13 do
     throw "qualified shielded coin List supports at most thirteen parent Maps"
-  unless keys.all (fun key => key.ty == .bytes 32) do
-    throw "qualified shielded coin List parent keys must be Bytes32"
 
 private def pushFrontCoinOp (state : List StateDecl) (name : String)
     (keys : List PathKey)
@@ -1689,41 +1683,60 @@ private def pushFrontCoinToOp (state : List StateDecl) (name : String)
   pure (.listPushFrontCoinTo slot keys schema nonce color amount isContract recipient commitment)
 
 private def shieldedCoinMapPath (state : List StateDecl) (name : String)
-    (keys : List PathKey) : Except String (Nat × List Aligned) := do
+    (keyTy : Ty) (keys : List PathKey) : Except String (Nat × List Aligned) := do
   let slot ← stateSlot state name
   if slot > 255 then throw "shielded coin map index exceeds native u8 range"
   if keys.length > 14 then
     throw "qualified coin Map parent path exceeds fourteen Maps"
   let selected ← resolveTreeState state name keys
-  unless keys.all (fun parent => parent.ty == .bytes 32) do
-    throw "qualified coin Map parent keys must be Bytes32"
-  let .map (.bytes 32) (.composite environment recordType) := selected
-    | throw "path does not select a Bytes32-keyed qualified coin Map"
+  let .map expected (.composite environment recordType) := selected
+    | throw "path does not select a qualified coin Map"
+  unless expected == keyTy do throw "qualified coin Map key type mismatch"
   discard (LedgerValueType.shieldedCoinRecordFields environment recordType)
   pure (slot, ← nativePathKeys keys)
 
 private def insertShieldedCoinMapOp (state : List StateDecl) (name : String)
-    (path : List PathKey) (key nonce color : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 128 - 1)))
+    (path : List PathKey) {keyTy : Ty} (key : Expr keyTy)
+    (nonce color : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 128 - 1)))
     (isContract : Expr .bool) (recipient : Expr (.bytes 32)) : Except String Op := do
-  let (slot, keys) ← shieldedCoinMapPath state name path
+  let (slot, keys) ← shieldedCoinMapPath state name keyTy path
+  let key ← nativeAligned keyTy key
   let commitment := shieldedCoinDigestForRecipient
     "midnight:zswap-cc[v1]" nonce color amount isContract recipient
-  pure (.insertShieldedCoinMap slot key nonce color amount isContract recipient commitment keys)
+  pure (.insertShieldedCoinMap slot (.scalar key) nonce color amount isContract recipient commitment keys)
+
+private def insertShieldedCoinRecordMapOp (state : List StateDecl) (name : String)
+    (path : List PathKey) (values : List LedgerFieldExpr)
+    (nonce color : Expr (.bytes 32)) (amount : Expr (.uint (2 ^ 128 - 1)))
+    (isContract : Expr .bool) (recipient : Expr (.bytes 32)) : Except String Op := do
+  let slot ← stateSlot state name
+  if slot > 255 then throw "shielded coin map index exceeds native u8 range"
+  let selected ← resolveTreeState state name path
+  let fields ← selected.bookedRecordMapKeyFields path.length
+  unless fields.map Prod.snd == values.map LedgerFieldExpr.ty do
+    throw "record Map key field type mismatch"
+  let .recordMapComposite environment type _ _ := selected
+    | throw "expected a record-key Map with qualified coin values"
+  let schema ← recordSchemaForFields environment type fields
+  let commitment := shieldedCoinDigestForRecipient
+    "midnight:zswap-cc[v1]" nonce color amount isContract recipient
+  pure (.insertShieldedCoinMap slot (.record schema values) nonce color amount
+    isContract recipient commitment (← nativePathKeys path))
 
 private def receiveShieldedToMapOp (state : List StateDecl) (name : String)
     (path : List PathKey) (nonce color : Expr (.bytes 32))
     (amount : Expr (.uint (2 ^ 128 - 1))) (selfAddress : Expr (.bytes 32)) : Except String Op := do
   unless path.length ≤ 1 do
     throw "shielded coin receive supports at most one Bytes32 parent Map key"
-  let (slot, keys) ← shieldedCoinMapPath state name path
+  unless path.all (fun parent => parent.ty == .bytes 32) do
+    throw "qualified coin Map parent keys must be Bytes32"
+  let (slot, keys) ← shieldedCoinMapPath state name (.bytes 32) path
   let commitment := shieldedCoinDigest "midnight:zswap-cc[v1]" 0 nonce color amount selfAddress
   pure (.receiveShieldedToMap slot nonce color amount commitment keys)
 
 private def validateQualifiedCoinSetKeys (keys : List PathKey) : Except String Unit := do
   unless keys.length ≤ 14 do
-    throw "insertShieldedCoinSet supports at most fourteen Bytes32 Map parents"
-  unless keys.all (fun key => key.ty == .bytes 32) do
-    throw "qualified coin Set parent keys must be Bytes32"
+    throw "insertShieldedCoinSet supports at most fourteen Map parents"
 
 private def shieldedCoinSetPath (state : List StateDecl) (name : String)
     (keys : List PathKey) : Except String (Nat × List Aligned) := do
@@ -2147,6 +2160,9 @@ def appendEffect (state : List StateDecl) (effect : Effect)
       ← receiveShieldedToMapOp state stateName pathKeys nonce color amount selfAddress]}
   | .insertShieldedCoinMap stateName key nonce color amount isContract recipient keys => do
     let operation ← insertShieldedCoinMapOp state stateName keys key nonce color amount isContract recipient
+    pure {plan with operations := plan.operations ++ [operation]}
+  | .insertShieldedCoinRecordMap stateName key nonce color amount isContract recipient keys => do
+    let operation ← insertShieldedCoinRecordMapOp state stateName keys key nonce color amount isContract recipient
     pure {plan with operations := plan.operations ++ [operation]}
   | .insertShieldedCoinSet stateName nonce color amount selfAddress keys => do
     let operation ← insertShieldedCoinSetOp state stateName keys nonce color amount selfAddress
@@ -3583,6 +3599,9 @@ private def previousEffectStep (state : List StateDecl) (effect : Effect)
       ← receiveShieldedToMapOp state stateName pathKeys nonce color amount selfAddress]}
   | .insertShieldedCoinMap stateName key nonce color amount isContract recipient keys => do
     let operation ← insertShieldedCoinMapOp state stateName keys key nonce color amount isContract recipient
+    plan := {plan with operations := plan.operations ++ [operation]}
+  | .insertShieldedCoinRecordMap stateName key nonce color amount isContract recipient keys => do
+    let operation ← insertShieldedCoinRecordMapOp state stateName keys key nonce color amount isContract recipient
     plan := {plan with operations := plan.operations ++ [operation]}
   | .insertShieldedCoinSet stateName nonce color amount selfAddress keys => do
     let operation ← insertShieldedCoinSetOp state stateName keys nonce color amount selfAddress
