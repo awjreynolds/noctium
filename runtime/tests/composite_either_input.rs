@@ -3,7 +3,7 @@
 use anyhow::Result;
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    Plan, check,
+    Expr, Instruction, Plan, check,
     control::{InvocationTarget, Session},
     create_state,
     host::{self, Capability, Context, Limits},
@@ -156,6 +156,26 @@ fn readable_composite_either_input_preserves_both_arms_and_discloses_tag() -> Re
         let expected_after =
             create_state(&plan, &BTreeMap::from([("seen".into(), json!(is_left))]))?;
         assert_eq!(execution.after.state.get_ref(), expected_after.get_ref());
+
+        // The state write is constrained separately from the echoed Either.
+        let mut changed = plan.clone();
+        let Some(Instruction::Push { expression, .. }) = changed
+            .operations
+            .iter_mut()
+            .find(|op| matches!(op, Instruction::Push { storage: true, .. }))
+        else {
+            panic!("missing seen write")
+        };
+        *expression = Expr::Constant {
+            value: u64::from(!is_left).to_string(),
+        };
+        let altered = prepare(&changed, &inputs, &initial, params, address)?;
+        assert_ne!(altered.after.state.get_ref(), expected_after.get_ref());
+        assert_eq!(altered.returns_json(), execution.returns_json());
+        assert!(
+            check(&altered, &circuit).is_err(),
+            "accepted a flipped ledger tag"
+        );
     }
 
     let mut malformed_tag = either(&either_id, false, left.clone(), right.clone());
