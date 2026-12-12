@@ -31,8 +31,25 @@ fn balance(state: &ChargedState<Db>) -> String {
 
 #[test]
 fn helper_body_reads_and_writes_guarded_native_cell_state() {
-    let plan: Plan = serde_json::from_str(PLAN).expect("source ledger plan parses");
-    let circuit = IrSource::load(CIRCUIT).expect("source ZKIR parses");
+    let (plan, circuit) = if let Some(directory) = std::env::var_os("NOCTIUM_STRUCTURED_CELLS_DIR")
+    {
+        let artifact = |extension: &str| {
+            std::fs::File::open(
+                std::path::Path::new(&directory)
+                    .join(format!("StructuredCells.update.{extension}")),
+            )
+            .unwrap()
+        };
+        (
+            serde_json::from_reader(artifact("impact.json")).unwrap(),
+            IrSource::load(artifact("zkir")).unwrap(),
+        )
+    } else {
+        (
+            serde_json::from_str::<Plan>(PLAN).expect("source ledger plan parses"),
+            IrSource::load(CIRCUIT).expect("source ZKIR parses"),
+        )
+    };
     let initial = create_state(&plan, &BTreeMap::from([("balance".into(), json!("3"))]))
         .expect("initial balance state parses");
     let params = &ledger::structure::INITIAL_PARAMETERS;

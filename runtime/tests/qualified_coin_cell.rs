@@ -2,7 +2,7 @@
 
 use base_crypto::{fab::AlignedValue, hash::HashOutput};
 use coin_structure::{
-    coin::{Info as ShieldedCoinInfo, Nonce, ShieldedTokenType},
+    coin::{Info as ShieldedCoinInfo, Nonce, PublicKey, ShieldedTokenType},
     contract::ContractAddress,
     transfer::Recipient,
 };
@@ -74,6 +74,33 @@ fn write_qualified_cell_uses_the_current_transaction_index() -> anyhow::Result<(
             .count(),
         0
     );
+
+    // A wallet and a contract with identical address bytes are distinct recipients.
+    // Keep the previously qualified slot populated so a failed booking cannot clear it.
+    let populated = execution.after.state;
+    let mut wrong_tag = QueryContext::new(populated.clone(), own);
+    wrong_tag.call_context.com_indices = wrong_tag
+        .call_context
+        .com_indices
+        .insert(coin.commitment(&Recipient::User(PublicKey(own.0))), 43);
+    for context in [QueryContext::new(populated.clone(), own), wrong_tag] {
+        let error = prepare_with_context(&plan, &inputs, context.clone(), params)
+            .err()
+            .expect("only a matching contract booking may replace the populated coin");
+        assert!(
+            error
+                .to_string()
+                .contains("absent from the current transaction")
+        );
+        assert_eq!(context.state.get_ref(), populated.get_ref());
+        let StateValue::Array(slots) = context.state.get_ref() else {
+            panic!("missing populated state");
+        };
+        let StateValue::Cell(stored) = &*slots.get(0).expect("qualified coin Cell") else {
+            panic!("expected populated coin Cell");
+        };
+        assert_eq!(&**stored, &AlignedValue::from(coin.qualify(42)));
+    }
 
     for recipient in [None, Some(other)] {
         let context = context_with_booking(recipient);

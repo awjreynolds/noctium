@@ -7,6 +7,24 @@ use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 
 fn fixture(operation: &str) -> (Plan, IrSource) {
+    if let Some(directory) = std::env::var_os("NOCTIUM_COUNTER_SNAPSHOT_SOURCE_DIR") {
+        let entry = match operation {
+            "decrement" => "reduce",
+            "reset" => "resetCounters",
+            "read" => "readCounters",
+            name => name,
+        };
+        let artifact = |extension: &str| {
+            std::fs::File::open(
+                std::path::Path::new(&directory).join(format!("NativeCounter.{entry}.{extension}")),
+            )
+            .unwrap()
+        };
+        return (
+            serde_json::from_reader(artifact("impact.json")).unwrap(),
+            IrSource::load(artifact("zkir")).unwrap(),
+        );
+    }
     let (plan, circuit): (&str, &[u8]) = match operation {
         "bump" => (
             include_str!("fixtures/native-counter/321/NativeCounter.bump.impact.json"),
@@ -145,12 +163,39 @@ fn native_counter_codec_updates_reads_guards_and_checked_arithmetic() {
         ])
     );
     assert_eq!(observed.after.state, seeded.after.state);
+    assert!(prepare(&read, &inputs(&read, true), &initial, params, address).is_err());
+    let mut absent = inputs(&read, true);
+    absent.insert(
+        "spender".into(),
+        json!({"kind":"bytes", "values":vec![2u8; 32]}),
+    );
+    assert!(prepare(&read, &absent, &seeded.after.state, params, address).is_err());
     let reset_absent =
         prepare(&reset, &missing_leaf, &seeded.after.state, params, address).unwrap();
     check(&reset_absent, &reset_circuit).unwrap();
     total(&reset_absent.after.state, 0);
     epoch(&reset_absent.after.state, 1, 1);
     epoch(&reset_absent.after.state, 2, 0);
+    let read_zero = prepare(&read, &absent, &reset_absent.after.state, params, address).unwrap();
+    check(&read_zero, &read_circuit).unwrap();
+    assert_eq!(read_zero.after.state, reset_absent.after.state);
+    assert_eq!(
+        read_zero.returns_json(),
+        BTreeMap::from([
+            ("totalValue".into(), json!("0")),
+            ("epochValue".into(), json!("0")),
+        ])
+    );
+    if std::env::var_os("NOCTIUM_COUNTER_SNAPSHOT_SOURCE_DIR").is_some() {
+        let (read_total, relation) = fixture("readTotal");
+        let zero = prepare(&read_total, &BTreeMap::new(), &initial, params, address).unwrap();
+        check(&zero, &relation).unwrap();
+        assert_eq!(zero.after.state, initial);
+        assert_eq!(
+            zero.returns_json(),
+            BTreeMap::from([("totalValue".into(), json!("0"))])
+        );
+    }
     let (decrement, _) = fixture("decrement");
     assert!(
         prepare(
