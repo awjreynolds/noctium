@@ -230,6 +230,12 @@ private def sourceLedgerFieldExprJson (value : LedgerFieldExpr) : Json :=
   match value with
   | .mk _ expression => expressionJson expression
 
+private def bookedCoinKeyJson : Backend.Impact.BookedCoinKey → Json
+  | .scalar key => alignedExpressionJson key
+  | .record schema values => Json.mkObj [
+      ("alignment", toJson ("record" : String)), ("schema", schema),
+      ("expressions", toJson (values.map ledgerFieldExprJson))]
+
 private def operationJsonBare : Backend.Impact.Op → Json
   | .dup => Json.mkObj [("op", toJson ("dup" : String))]
   | .index slot pushPath => Json.mkObj [("op", toJson ("index" : String)),
@@ -367,7 +373,7 @@ private def operationJsonBare : Backend.Impact.Op → Json
         [("keys", toJson (keys.map fun key => Json.mkObj (alignedJson key)))]))
   | .insertShieldedCoinMap slot key nonce color amount isContract recipient commitment keys => Json.mkObj ([
       ("op", toJson ("insertShieldedCoinMap" : String)), ("slot", toJson slot),
-      ("key", nativeExpressionJson key), ("nonce", nativeExpressionJson nonce),
+      ("key", bookedCoinKeyJson key), ("nonce", nativeExpressionJson nonce),
       ("color", nativeExpressionJson color), ("amount", nativeExpressionJson amount),
       ("isContract", nativeExpressionJson isContract), ("recipient", nativeExpressionJson recipient),
       ("commitment", nativeExpressionJson commitment)] ++
@@ -534,6 +540,14 @@ private def effectJson : Effect → Json
   | .insertShieldedCoinMap state key nonce color amount isContract recipient keys => Json.mkObj ([
       ("op", toJson ("insertShieldedCoinMap" : String)), ("state", toJson state),
       ("key", expressionJson key), ("nonce", expressionJson nonce), ("color", expressionJson color),
+      ("amount", expressionJson amount), ("isContract", expressionJson isContract),
+      ("recipient", expressionJson recipient)] ++
+      (if keys.isEmpty then [] else [
+        ("keys", toJson (keys.map fun key => match key with
+          | .mk _ value => expressionJson value))]))
+  | .insertShieldedCoinRecordMap state fields nonce color amount isContract recipient keys => Json.mkObj ([
+      ("op", toJson ("insertShieldedCoinMap" : String)), ("state", toJson state),
+      ("key", toJson (fields.map sourceLedgerFieldExprJson)), ("nonce", expressionJson nonce), ("color", expressionJson color),
       ("amount", expressionJson amount), ("isContract", expressionJson isContract),
       ("recipient", expressionJson recipient)] ++
       (if keys.isEmpty then [] else [

@@ -2550,7 +2550,7 @@ pub(crate) fn prepare_relay_destination_composition<'target, 'state>(
             parameters: relay_parameters,
         },
         CompositionMaterial {
-            bundle: destination_target.bundle()?,
+            bundle: &destination_target.inner.bundles,
             parameters: destination_parameters,
         },
     ];

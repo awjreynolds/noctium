@@ -1,20 +1,25 @@
 use super::{
-    Abort, ContractAction, ContractCall, Error, Material, NativeIntent, ProofKind, ProofMarker,
-    ProofPreimageVersioned, ProofRequest, ProofService, ProofVersioned, ProvedIntent,
-    ProvedNativeIntent, Result, SelectedProof, ServiceError, TrustedParameters, VerifiedBundle,
-    preview_call_activity, prove_intent, verify_service_response,
+    Abort, ContractAction, ContractBundleSet, ContractCall, ContractState, EntryPointBuf, Error,
+    Material, NativeIntent, ProofKind, ProofMarker, ProofPreimageVersioned, ProofRequest,
+    ProofService, ProofVersioned, ProvedIntent, ProvedNativeIntent, Result, Role, SelectedProof,
+    ServiceError, TrustedParameters, VerifiedBundle, preview_call_activity, prove_intent,
+    verify_service_response,
 };
 use crate::{
     Db,
-    assembly::{CheckedNativeCall, CompositionOffer, partition_composition},
+    assembly::{CheckedNativeCall, CompositionOffer, composition_parents, partition_composition},
     composition_wire::{self, MAX_DRAFT_BYTES, MAX_DRAFT_CALLS, PublicContext, PublicDraft},
 };
 use base_crypto::time::Timestamp;
 use futures::Future;
-use ledger::structure::{Intent, LedgerState, Signature, StandardTransaction};
+use ledger::structure::{Intent, LedgerState, StandardTransaction};
+use onchain_runtime::context::QueryContext;
 use rand::{CryptoRng, Rng, SeedableRng, rngs::StdRng};
 use sha2::{Digest, Sha256};
-use std::{cell::RefCell, collections::BTreeSet};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+};
 use storage::arena::Sp;
 use transient_crypto::{
     commitment::{Pedersen, PedersenRandomness},
@@ -22,9 +27,37 @@ use transient_crypto::{
     proofs::{KeyLocation, Zkir},
 };
 
+/// A single selection, a complete module, or the authenticated operations
+/// installed together from one module. The selected key is always mandatory.
+pub trait CompositionSource: Sync {
+    fn resolve(&self, entry: &str) -> Result<BTreeMap<String, &VerifiedBundle>>;
+}
+
+impl CompositionSource for VerifiedBundle {
+    fn resolve(&self, entry: &str) -> Result<BTreeMap<String, &VerifiedBundle>> {
+        // Material::retained and the installed verifier check bind this name.
+        Ok(BTreeMap::from([(entry.to_owned(), self)]))
+    }
+}
+
+impl CompositionSource for ContractBundleSet {
+    fn resolve(&self, _entry: &str) -> Result<BTreeMap<String, &VerifiedBundle>> {
+        Ok(self
+            .iter()
+            .map(|(name, bundle)| (name.to_owned(), bundle))
+            .collect())
+    }
+}
+
+impl<const N: usize> CompositionSource for [&VerifiedBundle; N] {
+    fn resolve(&self, _entry: &str) -> Result<BTreeMap<String, &VerifiedBundle>> {
+        ContractBundleSet::authenticated_subset(self).map_err(|_| Error::InvalidArtifacts)
+    }
+}
+
 /// Authenticated artifacts and trusted SRS for one call in intent order.
 pub struct CompositionMaterial<'a> {
-    pub bundle: &'a VerifiedBundle,
+    pub bundle: &'a dyn CompositionSource,
     pub parameters: &'a TrustedParameters,
 }
 
@@ -43,6 +76,75 @@ pub struct PreparedComposition<'a> {
 }
 
 impl<'a> PreparedComposition<'a> {
+    /// Replay repeated addresses in ledger order from the snapshot's data
+    /// and balances. LedgerState supplies neither a prospective block nor
+    /// booked commitments, so their default context must satisfy this replay.
+    fn replay_repeated_calls(
+        public: &Intent<(), (), Pedersen, Db>,
+        snapshot: &LedgerState<Db>,
+    ) -> Result<()> {
+        let mut seen = BTreeSet::new();
+        let mut repeated = BTreeMap::new();
+        for call in public.calls() {
+            if !seen.insert(call.address) && !repeated.contains_key(&call.address) {
+                repeated.insert(
+                    call.address,
+                    snapshot.index(call.address).ok_or(Error::BindingMismatch)?,
+                );
+            }
+        }
+        if repeated.is_empty() {
+            return Ok(());
+        }
+        // LedgerState::apply_actions executes all guaranteed sections first.
+        for guaranteed in [true, false] {
+            for call in public.calls() {
+                let Some(state) = repeated.get_mut(&call.address) else {
+                    continue;
+                };
+                let Some(transcript) = (if guaranteed {
+                    &call.guaranteed_transcript
+                } else {
+                    &call.fallible_transcript
+                }) else {
+                    continue;
+                };
+                let mut context = QueryContext::new(state.data.clone(), call.address);
+                context.call_context = call.clone().context(
+                    &Default::default(),
+                    public,
+                    state.clone(),
+                    &Default::default(),
+                );
+                let result = context
+                    .run_transcript(
+                        transcript,
+                        &snapshot.parameters.cost_model.runtime_cost_model,
+                    )
+                    .map_err(|_| Error::BindingMismatch)?;
+                if result.context.effects != transcript.effects {
+                    return Err(Error::BindingMismatch);
+                }
+                state.data = result.context.state;
+                for (token, amount) in transcript.effects.unshielded_inputs.clone() {
+                    let current = state.balance.get(&token).map(|value| *value).unwrap_or(0);
+                    state.balance = state.balance.insert(
+                        token,
+                        current.checked_add(amount).ok_or(Error::BindingMismatch)?,
+                    );
+                }
+                for (token, amount) in transcript.effects.unshielded_outputs.clone() {
+                    let current = state.balance.get(&token).map(|value| *value).unwrap_or(0);
+                    state.balance = state.balance.insert(
+                        token,
+                        current.checked_sub(amount).ok_or(Error::BindingMismatch)?,
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Use a host-authenticated snapshot for key and ledger parameter agreement.
     /// Pass one material selection per call, in the same order as the intent.
     pub fn from_intent(
@@ -59,19 +161,29 @@ impl<'a> PreparedComposition<'a> {
             return Err(Error::InvalidIntent);
         }
         let mut calls = Vec::with_capacity(material.len());
-        let mut commitments = BTreeSet::new();
-        for (action, selection) in intent.actions.iter_deref().zip(material) {
-            let ContractAction::Call(call) = action else {
-                return Err(Error::InvalidIntent);
-            };
+        // Callers may supply an intent directly, bypassing offer assembly.
+        let native_calls = intent.calls().collect::<Vec<_>>();
+        if native_calls.len() != material.len() {
+            return Err(Error::InvalidIntent);
+        }
+        let parents = composition_parents(&native_calls).map_err(|_| Error::InvalidIntent)?;
+        StandardTransaction::new(
+            &snapshot.network_id,
+            [(1, intent.clone())].into_iter().collect(),
+            None,
+            Default::default(),
+        )
+        .sequencing_check()
+        .map_err(|_| Error::InvalidIntent)?;
+        Self::replay_repeated_calls(&intent.erase_proofs().erase_signatures(), snapshot)?;
+        for ((call, selection), parent) in native_calls.into_iter().zip(material).zip(parents) {
             let ProofPreimageVersioned::V2(preimage) = &call.proof else {
                 return Err(Error::InvalidIntent);
             };
-            let material = material_for_call(call, snapshot, selection)?;
+            let material = material_for_call(call, snapshot, selection, parent.is_some())?;
             let parameters = selection.parameters;
             if preimage.key_location.0.as_ref()
                 != format!("{}:{}", hex::encode(call.address.0.0), material.entrypoint)
-                || !commitments.insert(call.communication_commitment)
             {
                 return Err(Error::BindingMismatch);
             }
@@ -179,12 +291,48 @@ impl<'a> PreparedComposition<'a> {
     }
 }
 
+/// Key agreement covers the intersection of the resolved module and the chain.
+/// The selected operation is mandatory, even if no other exports are installed.
+fn verify_callee_exports(
+    module: &BTreeMap<String, &VerifiedBundle>,
+    deployed: &ContractState<Db>,
+    entry: &str,
+) -> Result<()> {
+    let selected = module.get(entry).ok_or(Error::BindingMismatch)?;
+    let exports = selected
+        .exported_operations()
+        .map_err(|_| Error::InvalidArtifacts)?;
+    for name in exports {
+        if name == entry {
+            continue;
+        }
+        let Some(installed) = deployed
+            .operations
+            .get(&EntryPointBuf(name.as_bytes().to_vec()))
+        else {
+            continue;
+        };
+        let bundle = module.get(&name).ok_or(Error::BindingMismatch)?;
+        let expected = bundle
+            .file(Role::VerifierKey)
+            .map_err(|_| Error::InvalidArtifacts)?;
+        if installed.latest() != Some(&super::decode(expected)?) {
+            return Err(Error::BindingMismatch);
+        }
+    }
+    Ok(())
+}
+
 fn material_for_call<P: ProofKind<Db>>(
     call: &ContractCall<P, Db>,
     snapshot: &LedgerState<Db>,
     selection: &CompositionMaterial<'_>,
+    is_callee: bool,
 ) -> Result<Material> {
-    let material = Material::retained(selection.bundle)?;
+    let entry = std::str::from_utf8(&call.entry_point.0).map_err(|_| Error::InvalidIntent)?;
+    let module = selection.bundle.resolve(entry)?;
+    let selected = module.get(entry).ok_or(Error::BindingMismatch)?;
+    let material = Material::retained(selected)?;
     let mut retained_parameters = material.parameters.clone();
     // Fee prices change per block. Funding uses the live snapshot's prices.
     retained_parameters.fee_prices = snapshot.parameters.fee_prices.clone();
@@ -206,6 +354,9 @@ fn material_for_call<P: ProofKind<Db>>(
     {
         return Err(Error::BindingMismatch);
     }
+    if is_callee {
+        verify_callee_exports(&module, &deployed, entry)?;
+    }
     Ok(material)
 }
 
@@ -215,8 +366,8 @@ fn material_for_call<P: ProofKind<Db>>(
 pub struct CompositionDraft {
     offers: Vec<CompositionOffer>,
     calls: Vec<ContractCall<(), Db>>,
-    binding: Pedersen,
-    ttl: u64,
+    parents: Vec<Option<usize>>,
+    public: Intent<(), (), Pedersen, Db>,
     network_id: String,
 }
 
@@ -235,6 +386,7 @@ impl CompositionDraft {
             .map_err(|_| Error::InvalidIntent)?;
         let cost = &snapshot.parameters.cost_model.runtime_cost_model;
         let calls = partitioned
+            .calls
             .iter()
             .zip(offers)
             .map(|(call, offer)| {
@@ -242,7 +394,7 @@ impl CompositionDraft {
                     .map(|preview| preview.call)
             })
             .collect::<Result<Vec<_>>>()?;
-        let public: Intent<Signature, (), Pedersen, Db> = Intent {
+        let public: Intent<(), (), Pedersen, Db> = Intent {
             guaranteed_unshielded_offer: None,
             fallible_unshielded_offer: None,
             actions: calls
@@ -257,19 +409,30 @@ impl CompositionDraft {
         StandardTransaction {
             network_id: snapshot.network_id.clone(),
             binding_randomness: Default::default(),
-            intents: [(1, public)].into_iter().collect(),
+            intents: [(1, public.clone())].into_iter().collect(),
             guaranteed_coins: None,
             fallible_coins: Default::default(),
         }
         .sequencing_check()
         .map_err(|_| Error::InvalidIntent)?;
-        Ok(Self {
+        let draft = Self {
             offers: offers.to_vec(),
             calls,
-            binding,
-            ttl,
+            parents: partitioned.parents,
+            public,
             network_id: snapshot.network_id.clone(),
-        })
+        };
+        draft.check_snapshot(snapshot)?;
+        Ok(draft)
+    }
+
+    // Recheck the exact partitioned calls whenever the host supplies a snapshot.
+    // A coherent sequence of offers can still start from an obsolete ledger state.
+    fn check_snapshot(&self, snapshot: &LedgerState<Db>) -> Result<()> {
+        if self.network_id != snapshot.network_id {
+            return Err(Error::BindingMismatch);
+        }
+        PreparedComposition::replay_repeated_calls(&self.public, snapshot)
     }
 
     fn calls_sha256(&self) -> Result<[u8; 32]> {
@@ -294,8 +457,8 @@ impl CompositionDraft {
             &PublicDraft {
                 profile: crate::profile::NAME.into(),
                 network_id: self.network_id.clone(),
-                ttl: self.ttl,
-                binding: self.binding,
+                ttl: self.ttl(),
+                binding: self.binding_commitment(),
                 offers,
                 calls_sha256: self.calls_sha256()?,
             },
@@ -334,11 +497,11 @@ impl CompositionDraft {
     }
 
     pub fn binding_commitment(&self) -> Pedersen {
-        self.binding
+        self.public.binding_commitment
     }
 
     pub fn ttl(&self) -> u64 {
-        self.ttl
+        self.public.ttl.to_secs()
     }
 
     /// Produce only the requested slot's proof, using this owner's private execution locally.
@@ -351,6 +514,7 @@ impl CompositionDraft {
         rng: impl Rng + CryptoRng,
     ) -> Result<Vec<u8>> {
         let expected = self.offers.get(index).ok_or(Error::InvalidIntent)?;
+        self.check_snapshot(snapshot)?;
         let call = &self.calls[index];
         let own = own_call
             .composition_offer(&snapshot.parameters)
@@ -368,9 +532,9 @@ impl CompositionDraft {
         {
             return Err(Error::BindingMismatch);
         }
-        let material = material_for_call(call, snapshot, selection)?;
+        let material = material_for_call(call, snapshot, selection, self.parents[index].is_some())?;
         let statement = call
-            .public_inputs(self.binding)
+            .public_inputs(self.binding_commitment())
             .map_err(|_| Error::InvalidIntent)?;
         let mut preimage = own_call.composition_preimage(&own);
         preimage.binding_input = statement[0];
@@ -437,11 +601,24 @@ impl IndependentComposition {
         if responses.len() != self.draft.calls.len() || responses.len() != selected.len() {
             return Err(Error::InvalidResponse);
         }
+        self.draft.check_snapshot(snapshot)?;
         let mut actions = Vec::with_capacity(responses.len());
-        for ((call, response), selection) in self.draft.calls.iter().zip(responses).zip(selected) {
-            let material = material_for_call(call, snapshot, selection)?;
+        for (index, ((call, response), selection)) in self
+            .draft
+            .calls
+            .iter()
+            .zip(responses)
+            .zip(selected)
+            .enumerate()
+        {
+            let material = material_for_call(
+                call,
+                snapshot,
+                selection,
+                self.draft.parents[index].is_some(),
+            )?;
             let statement = call
-                .public_inputs(self.draft.binding)
+                .public_inputs(self.draft.binding_commitment())
                 .map_err(|_| Error::InvalidIntent)?;
             let proof = verify_service_response(
                 &material.verifier,
@@ -466,9 +643,83 @@ impl IndependentComposition {
             fallible_unshielded_offer: None,
             actions: actions.into(),
             dust_actions: None,
-            ttl: Timestamp::from_secs(self.draft.ttl),
+            ttl: self.draft.public.ttl,
             binding_commitment: self.opening,
         };
         ProvedIntent::checked_encoding(intent, None)
     }
+}
+
+#[cfg(all(test, feature = "zkir-321"))]
+#[test]
+#[ignore = "requires pinned NativeTaggedAccumulation bundles in NOCTIUM_COMPOSITION_SHARED_BUNDLES"]
+fn shared_export_keys_match_authenticated_module() {
+    use crate::artifacts::verify;
+    use onchain_runtime::state::ContractOperation;
+    use std::path::PathBuf;
+
+    let root = PathBuf::from(std::env::var_os("NOCTIUM_COMPOSITION_SHARED_BUNDLES").unwrap());
+    let bundles = [
+        (
+            "inputsOnly",
+            "b4fc91197336fef9a985edd261b06ca2cce458369cd4efbc0f36776456de18a9",
+        ),
+        (
+            "outputsOnly",
+            "111786dda2ee4e02c203c7fbd979aebf521e55e99515ab795b3fa4fd45fb876c",
+        ),
+        (
+            "settle",
+            "2ef6da1a7f54959d3ae3cb3ea52f0108c8e13999c33e5187710386092ca9a058",
+        ),
+    ]
+    .map(|(name, pin)| verify(&root.join(name), Some(pin)).unwrap());
+    let module = ContractBundleSet::new(bundles.into()).unwrap();
+    let operation = |name| {
+        let bytes = module
+            .operation(name)
+            .unwrap()
+            .file(Role::VerifierKey)
+            .unwrap();
+        ContractOperation::new(Some(super::decode(bytes).unwrap()), None)
+    };
+    let entry = "inputsOnly";
+    let selected = module.operation(entry).unwrap();
+    let mut state = ContractState::<Db>::default();
+    state.operations = state
+        .operations
+        .insert(EntryPointBuf(entry.as_bytes().to_vec()), operation(entry));
+    // An extra installed operation absent from the module is outside the intersection.
+    state.operations = state
+        .operations
+        .insert(EntryPointBuf(b"other".to_vec()), operation("settle"));
+    let single = selected.resolve(entry).unwrap();
+    verify_callee_exports(&single, &state, entry).unwrap();
+    let sibling = EntryPointBuf(b"outputsOnly".to_vec());
+    state.operations = state
+        .operations
+        .insert(sibling.clone(), operation("outputsOnly"));
+    let all = module.resolve(entry).unwrap();
+    verify_callee_exports(&all, &state, entry).unwrap();
+    // Only two of the three exported operations are installed.
+    let sibling_bundle = module.operation("outputsOnly").unwrap();
+    let installed = [sibling_bundle, selected];
+    let subset = installed.resolve(entry).unwrap();
+    assert_eq!(subset.len(), 2);
+    assert!(!subset.contains_key("settle"));
+    verify_callee_exports(&subset, &state, entry).unwrap();
+    assert!(matches!(
+        [selected, selected].resolve(entry),
+        Err(Error::InvalidArtifacts)
+    ));
+    assert_eq!(
+        verify_callee_exports(&single, &state, entry),
+        Err(Error::BindingMismatch)
+    );
+    // A rotation of an uncalled shared key must reject the otherwise valid selection.
+    state.operations = state.operations.insert(sibling, operation("settle"));
+    assert_eq!(
+        verify_callee_exports(&subset, &state, entry),
+        Err(Error::BindingMismatch)
+    );
 }

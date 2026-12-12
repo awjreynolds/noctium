@@ -270,6 +270,12 @@ def describeEffect : Effect → LedgerEffectDescriptor
       [.path sink keys, .selector "key" sink key, .selector "nonce" sink nonce,
        .selector "color" sink color, .payload "amount" sink amount, .selector "isContract" sink isContract,
        .selector "recipient" sink recipient] []
+  | .insertShieldedCoinRecordMap state fields nonce color amount isContract recipient keys =>
+    let sink := "public qualified shielded coin Map insertion"
+    .publicEffect "insertShieldedCoinMap" .stateWrite .publicActivity sink
+      ([.path sink keys] ++ recordKeyOperands sink state fields ++
+        [.selector "nonce" sink nonce, .selector "color" sink color, .payload "amount" sink amount,
+         .selector "isContract" sink isContract, .selector "recipient" sink recipient]) []
   | .insertShieldedCoinSet _ nonce color amount selfAddress keys =>
     let sink := "public qualified shielded coin Set insertion"
     .publicEffect "insertShieldedCoinSet" .stateWrite .publicActivity sink

@@ -1,19 +1,23 @@
 #![cfg(feature = "zkir-321")]
 
+use base_crypto::fab::AlignedValue;
 use noctium_runtime::{
-    Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
+    Plan, check, create_state, field_value, prepare, proof::TrustedParameters, zkir::IrSource,
 };
 use rand::rngs::OsRng;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
+use transient_crypto::curve::Fr;
 use transient_crypto::proofs::{ParamsVerifier, Zkir};
 
-const BURN_RELATION_K: u8 = 8;
+const BURN_RELATION_K: u8 = 9;
+// The production rangeAndAssertions pass retains one assertion for the
+// repeated zero-byte equality in the two address arms.
 const BURN_RELATION_SHA256: &str =
-    "5a57137147fe937b2b125c81994efe2d275f97dd8616a9a10fc0f3bb09d309c1";
-const OFFICIAL_K8_SRS_SHA256: &str =
-    "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933";
+    "d0748b15895a10817a6a73a1eab36e8556d0c3c2a28f338d576801bd524159e0";
+const OFFICIAL_K9_SRS_SHA256: &str =
+    "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
 
 #[test]
 #[ignore = "requires fresh ShieldedBurnAddress.lean outputs"]
@@ -63,10 +67,10 @@ fn burn_returns_both_typed_address_arms_without_ledger_effects() -> anyhow::Resu
     assert!(execution.guaranteed.is_none() && execution.fallible.is_none());
 
     let parameter_path = env::var_os("NOCTIUM_BURN_ADDRESS_PROOF_PARAMETERS")
-        .expect("set NOCTIUM_BURN_ADDRESS_PROOF_PARAMETERS to the pinned official k8 SRS");
+        .expect("set NOCTIUM_BURN_ADDRESS_PROOF_PARAMETERS to the pinned official k9 SRS");
     let parameter_bytes = fs::read(parameter_path)?;
     let parameters =
-        TrustedParameters::from_bytes(&parameter_bytes, BURN_RELATION_K, OFFICIAL_K8_SRS_SHA256)?;
+        TrustedParameters::from_bytes(&parameter_bytes, BURN_RELATION_K, OFFICIAL_K9_SRS_SHA256)?;
     let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
     let (prover_key, verifier_key) = futures::executor::block_on(circuit.keygen(&parameters))?;
     let (proof, statement, activity) = futures::executor::block_on(circuit.prove(
@@ -77,21 +81,31 @@ fn burn_returns_both_typed_address_arms_without_ledger_effects() -> anyhow::Resu
     ))?;
     assert_eq!(activity, execution.activity_schedule);
     verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
-    let (return_commitment, _) = execution
+    let (return_commitment, randomness) = execution
         .preimage
         .communications_commitment
         .expect("the logical return is bound by the communication commitment");
     assert_eq!(statement.get(1), Some(&return_commitment));
-    let mut changed_return_commitment = statement;
-    changed_return_commitment[1] = return_commitment + transient_crypto::curve::Fr::from(1u64);
-    assert!(
-        verifier_key
-            .verify(
-                &verifier_parameters,
-                &proof,
-                changed_return_commitment.iter().copied(),
-            )
-            .is_err()
-    );
+    // Each zero address occupies two fields. Keep all four fields and the
+    // opening fixed so only the wallet/contract tag distinguishes the results.
+    assert!(execution.preimage.inputs.is_empty());
+    let burn_commitment = |wallet: bool| {
+        let fields = [u8::from(wallet), 0, 0, 0, 0].map(|v| field_value(Fr::from(v)));
+        onchain_runtime::communication_commitment(
+            AlignedValue::concat(&[]),
+            AlignedValue::concat(&fields),
+            randomness,
+        )
+    };
+    assert_eq!(return_commitment, burn_commitment(true));
+    let mut changed = statement;
+    for forged in [burn_commitment(false), return_commitment + Fr::from(1u64)] {
+        changed[1] = forged;
+        assert!(
+            verifier_key
+                .verify(&verifier_parameters, &proof, changed.iter().copied())
+                .is_err()
+        );
+    }
     Ok(())
 }

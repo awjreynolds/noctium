@@ -27,6 +27,11 @@ lean --root=examples -o "$imports/BoundedScalars.olean" examples/BoundedScalars.
 lean --run tests/scalars/BoundedScalarsReplay.lean
 
 generated="$scratch/generated"
+if [[ $# -ne 0 ]]; then
+  [[ $# -eq 2 && "$1" == --report-inputs && -d "$2" ]] || exit 2
+  generated="$2/artifacts"
+  mkdir "$generated"
+fi
 target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
 lean --run NoctiumMain.lean compile examples/BoundedScalars.lean \
   --target "$target" --emit ledger --output "$generated"
@@ -36,6 +41,19 @@ lean -D Elab.async=false -o "$imports/proofs/BoundedScalarsIdentity.olean" \
 lean -D Elab.async=false -o "$imports/proofs/BoundedScalarsOperation.olean" \
   proofs/BoundedScalarsOperation.lean
 lean --run tests/scalars/BoundedScalarsIdentity.lean "$generated"
+
+# The report driver checks these exports against independent, reviewed pins.
+if [[ $# -eq 2 ]]; then
+  PATH="$(lake env printenv PATH)"
+  export PATH
+  leanexport proofs.BoundedScalarsVerification -- \
+    Noctium.Verification.FunctionalObligation Noctium.Verification.PrivacyObligation \
+    Noctium.BoundedScalarsVerification.policy propext Classical.choice Quot.sound \
+    > "$2/source-model.ndjson"
+  leanexport proofs.BoundedScalarsOperation -- \
+    Noctium.BoundedScalarsOperation.soundness Noctium.BoundedScalarsOperation.completeness \
+    propext Classical.choice Quot.sound > "$2/operation-model.ndjson"
+fi
 
 python3 - "$generated" "$target" <<'PY'
 import json

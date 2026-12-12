@@ -79,10 +79,10 @@ noctium_circuit ordinaryMixed where
   output productFieldFirstOutput : Native := disclose(mul(fieldValue, amount))
   output productUIntFirstOutput : Native := disclose(mul(amount, fieldValue))
   output withZeroOutput : Native := disclose(add(fieldValue, zero))
-  output equalFieldFirstOutput : Bool := disclose(eq(fieldValue, amount))
-  output equalUIntFirstOutput : Bool := disclose(eq(amount, fieldValue))
-  output notEqualFieldFirstOutput : Bool := disclose(boolNot(eq(fieldValue, amount)))
-  output notEqualUIntFirstOutput : Bool := disclose(boolNot(eq(amount, fieldValue)))
+  output equalFieldFirstOutput : Bool := disclose(eq(fieldValue, cast(Native, amount)))
+  output equalUIntFirstOutput : Bool := disclose(eq(cast(Native, amount), fieldValue))
+  output notEqualFieldFirstOutput : Bool := disclose(boolNot(eq(fieldValue, cast(Native, amount))))
+  output notEqualUIntFirstOutput : Bool := disclose(boolNot(eq(cast(Native, amount), fieldValue)))
 end
 
 noctium_witness_circuit readableMixed where
@@ -96,10 +96,10 @@ noctium_witness_circuit readableMixed where
   output productFieldFirstOutput : Native := disclose(mul(fieldValue, amount))
   output productUIntFirstOutput : Native := disclose(mul(amount, fieldValue))
   output withZeroOutput : Native := disclose(add(fieldValue, zero))
-  output equalFieldFirstOutput : Bool := disclose(eq(fieldValue, amount))
-  output equalUIntFirstOutput : Bool := disclose(eq(amount, fieldValue))
-  output notEqualFieldFirstOutput : Bool := disclose(boolNot(eq(fieldValue, amount)))
-  output notEqualUIntFirstOutput : Bool := disclose(boolNot(eq(amount, fieldValue)))
+  output equalFieldFirstOutput : Bool := disclose(eq(fieldValue, cast(Native, amount)))
+  output equalUIntFirstOutput : Bool := disclose(eq(cast(Native, amount), fieldValue))
+  output notEqualFieldFirstOutput : Bool := disclose(boolNot(eq(fieldValue, cast(Native, amount))))
+  output notEqualUIntFirstOutput : Bool := disclose(boolNot(eq(cast(Native, amount), fieldValue)))
 end
 
 noctium_contract MixedFieldArithmetic where

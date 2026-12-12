@@ -129,3 +129,36 @@ private def protectedEntry : Noctium.Entrypoint :=
   effects := protectedEntry.effects.map fun effect => match effect with
     | .requireContractCaller _ => .requireContractCaller (.ref "secretAddress")
     | _ => effect}).isOk
+
+private def parentAddress : List Nat := List.replicate 32 21
+private def otherAddress : List Nat := List.replicate 32 23
+
+-- Exercise the ordinary fold, the active guard, and the skipped guard
+-- against the same entrypoint and ledger values as native_composition.
+private def checkCaller (caller : Option CallerAddress) (legacy : Option (List Nat))
+    (allowed : _root_.Bool) : _root_.Bool :=
+  let ctx : EvalContext := {
+    modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused",
+    caller, contractCaller := legacy
+  }
+  let check (ep : Noctium.Entrypoint) (enforce accept : _root_.Bool) :=
+    let initial : LedgerState := {cells := [
+      ("permitted", .bytes 32 parentAddress), ("enforce", .bool enforce), ("balance", .native 10)]}
+    match ep.run ctx [("amount", .native 3)] initial with
+    | .ok (outputs, state) =>
+      accept && outputs == [("result", .native 13)] &&
+        state.cells.lookup "balance" == some (.native 13)
+    | .error message => !accept && message == "required contract caller mismatch"
+  check {protectedEntry with effectGuards := []} Bool.true allowed &&
+    check protectedEntry Bool.true allowed &&
+    check protectedEntry Bool.false Bool.true
+
+#guard checkCaller (some (.contract parentAddress)) none Bool.true
+#guard checkCaller (some (.contract parentAddress)) (some otherAddress) Bool.true
+#guard checkCaller (some (.contract otherAddress)) none Bool.false
+#guard checkCaller (some (.contract otherAddress)) (some parentAddress) Bool.false
+#guard checkCaller (some (.user parentAddress)) none Bool.false
+#guard checkCaller (some (.user parentAddress)) (some parentAddress) Bool.false
+#guard checkCaller none none Bool.false
+#guard checkCaller none (some parentAddress) Bool.true
+#guard checkCaller none (some otherAddress) Bool.false

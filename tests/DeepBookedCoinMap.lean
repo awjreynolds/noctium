@@ -79,7 +79,7 @@ private def deepBookedCoinMapStore : Entrypoint := deepBookedCoinMapEntry "store
       | _ => Bool.false
   | .error _ => Bool.false
 
-private def deepBookedCoinMapWrongParentKey : Entrypoint :=
+private def deepBookedCoinMapNativeParentKey : Entrypoint :=
   {deepBookedCoinMapStore with effects := deepBookedCoinMapStore.effects.map fun effect =>
     match effect with
       | .insertShieldedCoinMap state key nonce color amount isContract recipient _ =>
@@ -87,7 +87,7 @@ private def deepBookedCoinMapWrongParentKey : Entrypoint :=
             [.mk .native (.native 1), .mk (.bytes 32) (.ref "group")]
       | _ => effect}
 
-#guard match deepBookedCoinMapWrongParentKey.validate
+#guard match deepBookedCoinMapNativeParentKey.validate
     Capabilities.source DeepBookedCoinMap.state with
   | .error diagnostic => diagnostic.message.contains "nested map key type mismatch"
   | .ok _ => Bool.false
@@ -99,18 +99,17 @@ private def deepBookedCoinMapNativeParentState : List StateDecl :=
         {declaration with kind := .tree (.map .native nested)}
     | _ => declaration
 
-private def deepBookedCoinMapNativeParentKey : Entrypoint :=
-  {deepBookedCoinMapStore with effects := deepBookedCoinMapStore.effects.map fun effect =>
-    match effect with
-      | .insertShieldedCoinMap state key nonce color amount isContract recipient _ =>
-          .insertShieldedCoinMap state key nonce color amount isContract recipient
-            [.mk .native (.native 1), .mk (.bytes 32) (.ref "group")]
-      | _ => effect}
+#guard (deepBookedCoinMapNativeParentKey.validate Capabilities.source
+  deepBookedCoinMapNativeParentState).isOk
 
-#guard match deepBookedCoinMapNativeParentKey.validate
-    Capabilities.source deepBookedCoinMapNativeParentState with
-  | .error diagnostic => diagnostic.message.contains "parent keys must be Bytes32"
-  | .ok _ => Bool.false
+#guard match Backend.Impact.lower deepBookedCoinMapNativeParentState
+    deepBookedCoinMapNativeParentKey with
+  | .ok plan => plan.operations.any fun op =>
+    match op with
+    | .insertShieldedCoinMap 0 _ _ _ _ _ _ _ [.field _, .bytes32 _] =>
+        (op.fieldGroups.map List.length).take 2 == [11, 6]
+    | _ => Bool.false
+  | .error _ => Bool.false
 
 private def deepBookedCoinMapWrongCoinLayout : List StateDecl :=
   DeepBookedCoinMap.state.map fun declaration =>

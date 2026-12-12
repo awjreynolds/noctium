@@ -1320,16 +1320,11 @@ private partial def inlineAssertions (stx : TSyntax `nlexpr) : List String :=
     inlineAssertions initial ++ sequences.getElems.toList.flatMap inlineAssertions ++ inlineAssertions body
   | _ => []
 
-private def commonType (stx : Syntax) (left right : Ty) : CommandElabM Ty := do
-  if left == right then return left
-  match left, right with
-  | .uint m, .uint n => pure (.uint (max m n))
-  | .native, .uint _ | .uint _, .native => pure .native
-  | _, _ => throwErrorAt stx "readable witness expression type mismatch"
+private def commonType := sourceScalarJoin "readable witness expression type mismatch"
 
-/-- Compact treats fixed vectors as tuple-like sequences in conditional arms.
-Keep this relation local to readable conditional authoring so the checked IR's
-general subtyping relation remains same-shape. -/
+/-- Compact equality and conditionals compare entire arms in one direction.
+Fixed vectors act as tuples, and UInt is unrelated to Field. Keep this local
+to the source language so eager selection and IR subtyping stay unchanged. -/
 private partial def conditionalAggregateSubtype :
     Types.CompositeType → Types.CompositeType → _root_.Bool
   | .tuple source, .tuple target =>
@@ -1344,19 +1339,19 @@ private partial def conditionalAggregateSubtype :
   | .tuple items, .vector length element =>
     length == items.length && length ≤ Types.defaultLimits.maxVectorLength &&
       items.all (fun item => conditionalAggregateSubtype item element)
+  | .scalar (.uint _), .scalar .native => _root_.Bool.false
   | source, target => source.isSubtype target
 
-private def conditionalCommonType (left right : ResultType) : Option (ResultType × _root_.Bool) :=
-  match Helpers.commonType left right with
-  | some common => some (common, _root_.Bool.false)
-  | none => match left, right with
-    | .composite left, .composite right =>
-      if conditionalAggregateSubtype left right then
-        some (.composite right, _root_.Bool.true)
-      else if conditionalAggregateSubtype right left then
-        some (.composite left, _root_.Bool.true)
+private def conditionalCommonType (left right : ResultType) : Option (ResultType × _root_.Bool) := do
+  match left, right with
+  | .composite source, .composite target =>
+    let common ←
+      if conditionalAggregateSubtype source target then some target
+      else if conditionalAggregateSubtype target source then some source
       else none
-    | _, _ => none
+    -- Only mixed tuple/vector layouts need rebuilding before lowering.
+    pure (.composite common, (source.leastUpperBound? target).isNone)
+  | _, _ => pure (← Helpers.commonType left right, _root_.Bool.false)
 
 private def coerce (stx : Syntax) (value : Lowered) (target : Ty) : CommandElabM Lowered := do
   if value.nominalField.isSome then
@@ -2526,29 +2521,22 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     match left.type, right.type with
     | .composite leftType, .composite rightType => do
       let compactEnumMatch ← compactFieldlessEnumCompatible stx leftType rightType
-      let mixedSequence := match leftType, rightType with
-        | .vector .., .tuple .. | .tuple .., .vector .. =>
-          conditionalCommonType left.type right.type
-        | _, _ => none
-      let compatible := match leftType, rightType with
-        | .tuple _, .tuple _ =>
-          leftType.isSubtype rightType || rightType.isSubtype leftType
-        | _, _ => (leftType.leastUpperBound? rightType).isSome
-      unless compatible || compactEnumMatch || mixedSequence.isSome do
+      let common := conditionalCommonType left.type right.type
+      unless compactEnumMatch || common.isSome do
         let message := match leftType, rightType with
           | .enumeration _, .enumeration _ => "eq enum operands must have the same nominal type"
           | .structure _, .structure _ => "eq record operands must have the same nominal type"
           | _, _ => "eq aggregate operands must have compatible checked types"
         throwErrorAt stx message
+      unless left.nominalUIntFields == right.nominalUIntFields do
+        throwErrorAt stx "eq aggregate operands must have compatible checked types"
       modify fun state => {state with requiresOutputViews := _root_.Bool.true}
       if compactEnumMatch then
         let leftTag : Helpers.Term := .project left.term .enumTag
         let rightTag : Helpers.Term := .project right.term .enumTag
         pure (mergeLowered (.scalar .bool) (.eq leftTag rightTag) [left, right])
-      else match mixedSequence with
+      else match common with
         | some (.composite target, _root_.Bool.true) => do
-          unless left.nominalUIntFields == right.nominalUIntFields do
-            throwErrorAt stx "eq aggregate operands must have compatible checked types"
           let span ← liftM (spanValue stx)
           -- Evaluate both operands in source order before projecting either one.
           let (before, references, _) ← stageIterationValues callPrefix env span [left, right]
@@ -2642,9 +2630,9 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     | _, _ => pure ()
     let some (type, rebuildSequences) := conditionalCommonType yesValue.type noValue.type
       | throwErrorAt stx "conditional branches require a common type"
+    unless yesValue.nominalUIntFields == noValue.nominalUIntFields do
+      throwErrorAt stx "conditional branches require the same nominal UInt fields"
     let (yesValue, noValue) ← if rebuildSequences then do
-      unless yesValue.nominalUIntFields == noValue.nominalUIntFields do
-        throwErrorAt stx "conditional branches require the same nominal UInt fields"
       let .composite target := type
         | throwErrorAt stx "conditional sequence join requires an aggregate result"
       let yesValue ← coerceConditionalAggregate callPrefix env stx yesValue target
@@ -2659,7 +2647,7 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
       before := predicate.before,
       nominalUInt := yesValue.nominalUInt,
       nominalField := yesValue.nominalField,
-      nominalUIntFields := if rebuildSequences then yesValue.nominalUIntFields else []}
+      nominalUIntFields := yesValue.nominalUIntFields}
   | `(nlexpr| select($condition, $yes, $no)) => do
     let condition ← lowerExpr programName callPrefix env condition
     let condition ← coerce stx condition .bool
@@ -3275,8 +3263,8 @@ where
 
   lowerJubjubSchnorr (programName callPrefix : String) (env : SurfaceEnv) (stx : TSyntax `nlexpr)
       (messages : List (TSyntax `nlexpr)) (announcement response key : TSyntax `nlexpr) : ExprM Lowered := do
-    unless messages.length + 4 ≤ 1024 do
-      throwErrorAt stx "jubjubSchnorrVerify challenge input exceeds 1024 Native fields"
+    unless messages.length ≤ maxSchnorrMessageFields do
+      throwErrorAt stx s!"jubjubSchnorrVerify message exceeds {maxSchnorrMessageFields} Native fields"
     let operand (source : TSyntax `nlexpr) (expected : Ty) : ExprM (Lowered × String) := do
       let value ← lowerExpr programName callPrefix env source
       unless value.type == .scalar expected do
@@ -3287,17 +3275,22 @@ where
     let (announcement, announcementName) ← operand announcement .jubjubPoint
     let (response, responseName) ← operand response .native
     let (key, keyName) ← operand key .jubjubPoint
-    let messageNames := messages.map Prod.snd
+    -- Literals and immutable references already represent single evaluations.
+    -- Stage effectful operands in source order without adding one binding per field.
+    let staged := messages.map fun (value, name) =>
+      match value.term with
+      | .native number => (Expr.native number, value.before)
+      | .ref reference => (Expr.ref (ty := .native) reference, value.before)
+      | _ => (Expr.ref (ty := .native) name, value.before ++ [.bind name value.type value.term])
     let (checks, equation) ← match Crypto.readableJubjubSchnorrChecks
-        messageNames announcementName responseName keyName with
+        (staged.map Prod.fst) announcementName responseName keyName with
       | .ok formula => pure formula
       | .error message => throwErrorAt stx message
     let span ← liftM (spanValue stx)
-    let bindings := messages ++ [(announcement, announcementName), (response, responseName),
-      (key, keyName)]
-    let result := mergeLowered (.scalar .bool) equation (bindings.map Prod.fst)
+    let bindings := [(announcement, announcementName), (response, responseName), (key, keyName)]
+    let result := mergeLowered (.scalar .bool) equation ((messages ++ bindings).map Prod.fst)
     pure {result with
-      before := (bindings.flatMap fun (value, name) =>
+      before := (staged.flatMap Prod.snd) ++ (bindings.flatMap fun (value, name) =>
         value.before ++ [.bind name value.type value.term]) ++
         (checks.map fun check => .assert (.at span check))
       generatedValidity := s!"non-identity Jubjub key for {renderExpr stx}" ::
@@ -3314,8 +3307,8 @@ where
     let messageValue ← lowerExpr programName callPrefix env message
     let .scalar (.bytes length) := messageValue.type
       | throwErrorAt message "ed25519Verify requires a Bytes message"
-    unless length + 64 ≤ 1024 do
-      throwErrorAt stx "ed25519Verify input exceeds 1024 bytes"
+    unless length ≤ Crypto.maxEd25519MessageBytes do
+      throwErrorAt stx s!"ed25519Verify message exceeds {Crypto.maxEd25519MessageBytes} bytes"
     let messageName ← freshIterationRef s!"ed25519-argument-{callPrefix}"
     let (r, rName) ← operand r (.foreign (.point .curve25519))
     let (s, sName) ← operand s (.foreign (.scalar .curve25519))
@@ -3630,6 +3623,7 @@ private partial def termTerm : Noctium.Helpers.Term → CommandElabM (TSyntax `t
       | .persistentHashNative => `(Noctium.Helpers.BytesOp.persistentHashNative)
       | .persistentHashNativeVector => `(Noctium.Helpers.BytesOp.persistentHashNativeVector)
       | .transientHashNativeVector => `(Noctium.Helpers.BytesOp.transientHashNativeVector)
+      | .jubjubSchnorrChallenge => `(Noctium.Helpers.BytesOp.jubjubSchnorrChallenge)
       | .persistentHashPoint => `(Noctium.Helpers.BytesOp.persistentHashPoint)
       | .sha256 length => `(Noctium.Helpers.BytesOp.sha256 $(natTerm length))
       | .sha512 length => `(Noctium.Helpers.BytesOp.sha512 $(natTerm length))

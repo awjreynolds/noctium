@@ -921,6 +921,26 @@ fn bytes_operation(
                 },
             )
         }
+        "jubjubSchnorrChallenge" => {
+            use crate::TransientHashOperand::Expression;
+            ensure!(
+                (2..=crate::MAX_SCHNORR_MESSAGE_FIELDS + 2).contains(&count),
+                "invalid Jubjub Schnorr challenge arity"
+            );
+            let mut parameters = vec![JubjubPoint, JubjubPoint];
+            parameters.resize(count, Native);
+            let mut values = Vec::with_capacity(count + 2);
+            for point in 0..2 {
+                for index in 0..2 {
+                    values.push(Expression(crate::Expr::JubjubCoordinate {
+                        point: argument(point),
+                        index,
+                    }));
+                }
+            }
+            values.extend((2..count).map(|index| Expression(*argument(index))));
+            (parameters, Native, crate::Expr::TransientHash { values })
+        }
         "transientHashNativeVector" => {
             return curve_operation(&format!("transientHashNativeVector:{count}"));
         }
@@ -977,6 +997,7 @@ fn evaluate_operation(
     if let crate::Expr::TransientHash {
         values: expressions,
     } = &expression
+        && parameters.first() != Some(&ScalarType::JubjubPoint)
     {
         ensure!(
             result == ScalarType::Native
@@ -8556,6 +8577,25 @@ mod completed_invocation_tests {
             );
             assert!(Plan::parse(&plan, None).is_err(), "accepted {operation}");
         }
+    }
+
+    #[test]
+    fn schnorr_challenge_reserves_exactly_two_affine_points() {
+        let challenge = |count| super::bytes_operation("jubjubSchnorrChallenge", count);
+        assert!(challenge(1).is_err());
+        assert!(challenge(2).is_ok());
+        let bound = crate::MAX_SCHNORR_MESSAGE_FIELDS;
+        assert!(challenge(bound + 3).is_err());
+        let (_, _, crate::Expr::TransientHash { mut values }) = challenge(bound + 2).unwrap() else {
+            panic!("expected a single transient hash");
+        };
+        assert_eq!(values.len(), bound + 4);
+        assert!(crate::valid_transient_hash_size(&values));
+        values.swap(1, 3);
+        assert!(!crate::valid_transient_hash_size(&values));
+        values.swap(1, 3);
+        values.push(values[4].clone());
+        assert!(!crate::valid_transient_hash_size(&values));
     }
 
     #[test]

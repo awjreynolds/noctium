@@ -144,6 +144,7 @@ inductive BytesOp where
   | persistentHashNative
   | persistentHashNativeVector
   | transientHashNativeVector
+  | jubjubSchnorrChallenge
   | persistentHashPoint
   | sha256 (length : Nat)
   | sha512 (length : Nat)
@@ -171,6 +172,7 @@ def BytesOp.operationName : BytesOp → String
   | .persistentHashNative => "persistentHashNative"
   | .persistentHashNativeVector => "persistentHashNativeVector"
   | .transientHashNativeVector => "transientHashNativeVector"
+  | .jubjubSchnorrChallenge => "jubjubSchnorrChallenge"
   | .persistentHashPoint => "persistentHashPoint"
   | .sha256 length => s!"sha256:{length}"
   | .sha512 length => s!"sha512:{length}"
@@ -216,6 +218,10 @@ def BytesOp.signature (operation : BytesOp) (argumentCount : Nat) : Except Strin
     unless argumentCount ≥ 1 && argumentCount ≤ 32 do
       throw "persistentHashNativeVector requires 1 to 32 Native arguments"
     pure (List.replicate argumentCount .native, .bytes 32)
+  | .jubjubSchnorrChallenge =>
+    unless 2 ≤ argumentCount && argumentCount ≤ maxSchnorrMessageFields + 2 do
+      throw "invalid Jubjub Schnorr challenge arity"
+    pure (.jubjubPoint :: .jubjubPoint :: List.replicate (argumentCount - 2) .native, .native)
   | .transientHashNativeVector =>
     unless argumentCount ≤ Types.defaultLimits.maxVectorLength do
       throw "transientHashNativeVector field count is outside the source limit"
@@ -552,6 +558,10 @@ structure Limits where
   maxExpandedDepth : Nat := 256
   maxExecutionSteps : Nat := 131072
   deriving Repr
+
+private def byteArgumentLimit (limits : Limits) : BytesOp → Nat
+  | .jubjubSchnorrChallenge => maxSchnorrMessageFields + 2
+  | _ => limits.maxParameters
 
 private def curveArgumentLimit (limits : Limits) : CurveOp → Nat
   | .hashToCurve _ => Types.defaultLimits.maxVectorLength
@@ -1005,8 +1015,8 @@ where
           validateCurveArity span operation arguments
           if arguments.length > curveArgumentLimit limits operation then resource span "curve arguments"
           pure arguments
-        | .bytes _ arguments => do
-          if arguments.length > limits.maxParameters then resource span "byte operation arguments"
+        | .bytes operation arguments => do
+          if arguments.length > byteArgumentLimit limits operation then resource span "byte operation arguments"
           pure arguments
         | _ => pure []
       go fuel (used + 1) (max deepest depth) (children.map (·, depth + 1) ++ rest)
@@ -1058,8 +1068,8 @@ where
               validateCurveArity span operation arguments
               if arguments.length > curveArgumentLimit limits operation then resource span "curve arguments"
               pure arguments
-            | .bytes _ arguments => do
-              if arguments.length > limits.maxParameters then resource span "byte operation arguments"
+            | .bytes operation arguments => do
+              if arguments.length > byteArgumentLimit limits operation then resource span "byte operation arguments"
               pure arguments
             | _ => pure []
           pure (terms.map SourceNode.term, statements)
@@ -3610,6 +3620,11 @@ mutual
         | .persistentHashNativeVector, values => do
           let values ← values.mapM fun value => liftD (typedExpr span .native value)
           pure (scalarValue (Expr.persistentHashNativeVector values))
+        | .jubjubSchnorrChallenge, announcement :: key :: message => do
+          let announcement ← liftD (typedExpr span .jubjubPoint announcement)
+          let key ← liftD (typedExpr span .jubjubPoint key)
+          let message ← message.mapM fun value => liftD (typedExpr span .native value)
+          pure (scalarValue (Expr.jubjubSchnorrChallenge announcement key message))
         | .transientHashNativeVector, values => do
           let values ← values.mapM fun value => liftD (typedExpr span .native value)
           pure (scalarValue (Expr.transientHash values))

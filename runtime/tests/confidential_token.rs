@@ -1968,7 +1968,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
                         &call,
                         &snapshot.state,
                         &CompositionMaterial {
-                            bundle: &mint.bundle,
+                            bundle: &[&mint.bundle, &register.bundle],
                             parameters: &mint.parameters,
                         },
                         rand::rngs::OsRng,
@@ -2231,7 +2231,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
                 parameters: &caller.parameters,
             },
             CompositionMaterial {
-                bundle: &mint.bundle,
+                bundle: &[&mint.bundle, &register.bundle],
                 parameters: &mint.parameters,
             },
         ];

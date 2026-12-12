@@ -66,7 +66,7 @@ private def bookedCoinMapWrongKey : List StateDecl :=
     | _ => declaration
 
 #guard match bookedCoinMapEntry.validate Capabilities.source bookedCoinMapWrongKey with
-  | .error diagnostic => diagnostic.message.contains "Bytes32-keyed Map with a qualified coin record value"
+  | .error diagnostic => diagnostic.message.contains "qualified coin Map key type mismatch"
   | .ok _ => Bool.false
 
 private def bookedCoinMapGuarded : Entrypoint :=

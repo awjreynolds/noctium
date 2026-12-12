@@ -26,7 +26,7 @@ The registered policy and proof names are
 `Noctium.BoundedScalarsVerification.policy`, `functional` and `privacy`
 under the same namespace. The [Foundation source profile](../../profiles/foundation-source-v1.json)
 pins the `bounded-scalars-source-audit-v1` report kind and model SHA-256
-`6dd2a58d3395eb55fc74644ac1b449a85e8d9f46c1804b0d7de01f7f89f0eee0`.
+`fd5d1531ef526cc4100c69723e0e9af3563adaaa60988b673fc9e626f42464f3`.
 The registered functional theorem covers canonical source inputs and states.
 The source privacy theorem compares successful outcomes under the pinned
 precondition, with equal public input, initial state and evaluation context.
@@ -109,9 +109,20 @@ python3 scripts/proofs/check-bounded-scalars-operation.py --export-model-only \
   --output-dir build/experiments/bounded-model
 python3 scripts/proofs/check-bounded-scalars-operation.py \
   --trusted-model-export build/experiments/bounded-model/baseline-model.ndjson \
-  --trusted-model-sha256 1fc0ab327a5ad05c31842395d7bd174273d1716b9539b65d489ad25829056b51 \
+  --trusted-model-sha256 508b575e894de7933e40fd5705c163e37177038fdbc5c2bfe520fd58ef7d5cc0 \
   --output-dir build/experiments/bounded-replay
 ```
+
+The model review at 5cf28a7c51832519ac1cb78a5c4bcab7d059a9d0 compared
+the BoundedScalars source and operation exports and the PrivateClaim source
+export with the models on 58049d7e. The shared evaluator changed for typed
+callers, commitment layouts, Schnorr input bounds and booked coin Map keys.
+Neither example uses those paths. The comparison resolved indices, binder
+names and generated matchers. Both policies and theorem statements matched.
+The operation proof uses a renumbered equation for the same effect.
+PrivateClaim has an extra case for record keys. Both kinds of booked Map
+write stay outside its evaluator. The three allowed axioms stayed unchanged.
+The previous PrivateClaim pin rejected the changed model before review.
 
 The separate [Foundation profile replay](../../scripts/proofs/replay-foundation-source-profile.sh)
 checks the pinned source reports and their artifact associations. On audited
@@ -138,3 +149,29 @@ matching model and proof pairs.
 
 The [state-guard replay](native-unsigned-scalars.md#repeated-call-state-guard)
 covers a valid sum rejected after a nonzero write.
+
+## Operation report
+
+Run from the repository root with the toolchains above. Each invocation
+requires a fresh directory. The report driver runs the same ledger emission,
+byte certificate and two Rust cases as the focused replay. It exports the
+source and operation models from the compiled modules, checks the reviewed
+pins and replays all four roles in fresh kernels. The artifact checker
+selects the entry from the manifest and verifies the exact plan, ZKIR and
+profile digests. The [negative controls](../../tests/test_bounded_scalars_report.py)
+challenge the observer, roles, manifest and native identity before publication.
+
+```sh
+for run in 1 2; do
+  python3 scripts/proofs/report-bounded-scalars.py \
+    --output-dir "build/experiments/bounded-report-$run" || exit 1
+done
+cmp build/experiments/bounded-report-{1,2}/report.json
+cmp build/experiments/bounded-report-{1,2}/report.md
+```
+
+The JSON and Markdown reports distinguish the successful local native checker
+from a native proof. The missing gates cover native proving, host integration,
+finalized ledger execution and whole-compiler verification. See [#101](https://github.com/awjreynolds/noctium/issues/101)
+for release qualification. A saved report records the run. Reproduce the
+checks from trusted source before relying on the result.
