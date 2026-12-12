@@ -25,11 +25,11 @@ The private one-time claim on the isolated localnet is the regression workload a
 
 The [220-row acceptance table](native-220.json) and [proof, architecture and delivery gates](native-220.md) define the current milestone under [the roadmap](https://github.com/awjreynolds/noctium/issues/1365). The six release goals above extend beyond this milestone.
 
-## Compiler-proof priority, 2026-12-11
+## Compiler proof for BoundedScalars.apply
 
-Complete the [current proof queue](https://github.com/awjreynolds/noctium/issues/1365) before widening the admitted source fragment. Start with the maintained scalar ledger witness and native relation roles. Use the actual `BoundedScalars.apply` source as the next operation pilot after the private claim. Reuse its checked source policy, reachability and rejection evidence. Prove source completeness and native soundness for arbitrary satisfying assignments against the current production lowering. Bind the checked propositions to the decoded ZKIR and Impact bytes, public inputs, state effects, native keys and selected finalized operation under explicit profile and external assumptions.
+The [source policy](../../proofs/BoundedScalarsVerification.lean) and [operation proofs](../../proofs/BoundedScalarsOperation.lean) cover the actual production entrypoint. The [replay instructions](../development/bounded-scalars-policy.md) connect source completeness and native soundness for arbitrary satisfying assignments to the decoded ZKIR and Impact artifacts. The [guard bridge](../../Noctium/Verification/ScalarCellArtifactExecution.lean) handles the three unguarded effects. Its [fixture](../../tests/scalars/BoundedScalarsArtifactGuards.lean) rejects shortened and active guard lists.
 
-The [all-none guard bridge](../../Noctium/Verification/ScalarCellArtifactExecution.lean) accepts the three unguarded effects on this entrypoint. The [fixture](../../tests/scalars/BoundedScalarsArtifactGuards.lean) rejects a shortened list and an active guard. The operation still needs both proof directions on the optimized production bytes and independent replay of the exact propositions.
+The [report](../../scripts/proofs/report-bounded-scalars.py) separates the kernel and native checker results from proof generation, host execution and finalized ledger evidence. The [roadmap](https://github.com/awjreynolds/noctium/issues/1365) and [assurance goals](https://github.com/awjreynolds/noctium/issues/94) cover broader claims.
 
 Do not create delivery tickets whose result only expands Compact fixtures, replay assertions, tool pins, Runtime path handling, register rows or parity counts. Keep retained comparisons as historical reference evidence. The earlier 2026-11-17 POC breadth priority produced useful native capabilities and the confidential-token port, but no longer sets the active queue. Full native coverage and release assurance remain long-term gates.
 

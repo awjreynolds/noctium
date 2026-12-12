@@ -1,0 +1,2106 @@
+{
+  "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+  "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+  "sharedInputs": {
+    "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
+    "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
+    "Noctium/Backend/NativeMeaning.lean": "0856c361f63dee751b79d54999f414b61ae69d0fad0aae4ab7df9a5ce7a0a65e",
+    "Noctium/Backend/NativeProducer.lean": "820a4e47e37b20af211296e24c625473c4406240d6850dc7ec941aa8b2bec6cd",
+    "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
+    "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
+    "Noctium/Crypto/Signatures.lean": "6f20f2500862c33546108d77c6b185cfa486b2d4bf691d064b8f95c6bec415a2",
+    "Noctium/Disclosure.lean": "82c08b8810ff26aa8a59b0154ccea1499a9b89ed5f52b2153481616f6665db08",
+    "Noctium/Frontend/Core.lean": "031630b59b0c6b520a73220309641a42d0684c18a7a899b7bf6f537c1b3f6678",
+    "Noctium/GuardedExpression.lean": "b11a9bbfe9686428f8efff8b4ec9e696f0db3f7e48e0ad046b011112e683409d",
+    "Noctium/Helpers.lean": "86daf2a4f35091cd0124dffeacdf6a78405ce33c6439aafc13d851be036a5b1a",
+    "Noctium/Helpers/Iteration.lean": "b9713052ef2cd3f1f5f8a27a37da7f698aee5e80520099917769cc276047b46a",
+    "Noctium/Helpers/Specialization.lean": "3562b6b20774119963bc8ece64424fdbfe4e9b873fbdbca0a007b6265e7d8470",
+    "Noctium/Helpers/Wire.lean": "a164bc3a28611edfd32e141305546a88eed96702aa91d8ecc4c3bda5f66019f9",
+    "Noctium/IR.lean": "51566680f83ea20926aade0b112c6a2c9cc1a9db0750eff3f79260c4fd77187c",
+    "Noctium/Modules.lean": "b287ece028737e721a8e3c753cfa199ee14c4de39e87df3414751921483769ba",
+    "Noctium/Semantics.lean": "74deb5415e893ce566d0b46b6864d42eb65e27eaaedefc49e8e50ae58542dcda",
+    "Noctium/Types/Composite.lean": "daef01c82e69c0462f314d90ca24a0e8dbf525e128d6d05f328492ec87f347f8",
+    "Noctium/Types/Values.lean": "ca3977c5bafc856b8f4bd11fab3790f0221bdd4e36c6b5696b8ad591c182e440",
+    "Noctium/Wire.lean": "29f8d07b801fe01eff8abee657bb42f7b27b0c0b35c2c57978f52a4cbc97c2fb",
+    "Noctium/Witness.lean": "2eefbeb1519bf122b24e4c7900cefc847e5f1d17e73b5e78b32b5f24bbbb8bb5",
+    "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
+    "runtime/include/noctium_runtime.h": "9adb028a54398dd7bccc35fae814616829d940ff58c29690bb74e400c2c8787d",
+    "runtime/src/aggregates.rs": "d636a2404d187b65c7cda5daa2e2156c87a16cb874a3765152424ab0e067561e",
+    "runtime/src/artifacts.rs": "f18284c1532deb7cb6f59a08d0315338e70fe9d179f1e40d55bcfc4b6557252e",
+    "runtime/src/assembly.rs": "62e14e723f2cc5676d366cd9f9c8aebd46cd7f1f17eb8cea960957c6af14f3af",
+    "runtime/src/collection_ffi.rs": "35b7a78ce2f3bee9239638a045231803b7fdb9f242a14233352f528b35c3eba4",
+    "runtime/src/constructor.rs": "26d06d9cbc55d5b201be721c69cb720b48d1ab1ae401fbbf717b207b6ddc3aa2",
+    "runtime/src/control.rs": "ded7dc075313da1984756d51976d19812fe3735fde101dd4571e20f13e3c09e1",
+    "runtime/src/host.rs": "61dc672821b193a7db9c3cf0b7c6fe58abfbaafcc38c5cf98bb3c6cac7f807ad",
+    "runtime/src/lib.rs": "fc7be67398c05b50d08f213fc5df2c4d7654fed7cc7a9556a2c55c7761b5d0e5",
+    "runtime/src/localnet/shielded_merge.rs": "cc3694c507b8f7c3cbbc5f39f438537dc763ebb00310eba5209e22498fe044bb",
+    "runtime/src/merkle.rs": "8b18a36496820f7feb1e71f6e59f9fd560ebc81f639c7d6bbd230aeeb53d0769",
+    "runtime/src/proof.rs": "139e80fef7d32eb3f7dde41a4d165607ec155efa4a5146cc4390d78650a84ce1",
+    "runtime/src/proof/ir_maintenance.rs": "4a83163a9efd7d929d8be6e608f688afcd0d5f14e6b9a9501506207a75e39b67",
+    "runtime/src/scalars.rs": "a23c3a0191d84acb99a08aa670f867b871454f269eca101322c920093aa301de",
+    "runtime/src/shielded.rs": "94a65c91c82c99f6c618a605fe36396d8d8572a03d131e2f38ec840d91f58312",
+    "runtime/src/witness_execution/range_ledger_tests.rs": "3e14723fbfa3266fc975b5770e7ebb66af3c77a5e6ab4013b7aee1ef9349cc95"
+  },
+  "observations": {
+    "C-STDLIB-CONSTRUCTJUBJUBPOINT": {
+      "subjectSha256": "3f19aa543da77f6bcaa35cd467f88db44431a7384c954e8dd037292568676d95",
+      "positive": "G, 2G, the inverse of 2G and (0,1) round-trip x then y. A K6 construction proof verifies.",
+      "negative": "Off-curve (0,0), order two (0,p−1) and changed proof commitment reject. Off-domain behavior is undefined in the reference.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "jubjub_construction_generates_and_binds_native_proof",
+        "jubjub_group_point_construction_checks_subgroup_membership",
+        "jubjub_group_point_projection_accepts_generator_and_identity",
+        "jubjub_projection_generates_and_binds_native_proof",
+        "native_jubjub_group_operations_match_compact_group_parity",
+        "non_generator_jubjub_roundtrips_and_scalar_boundaries_match_compact"
+      ],
+      "fixtures": [
+        "JubjubGroupParity"
+      ]
+    },
+    "C-STDLIB-CONTRACTADDRESS": {
+      "subjectSha256": "a3a782beec1490bd6d27f8324fa363369e75b311647ea2b23f1c6a28b45b18ca",
+      "positive": "Contract identifiers retain 32 bytes of 01 with both tags. Inactive user bytes of 02 survive echo. Constructing a contract clears the user arm.",
+      "negative": "Under both tags and equal or distinct payloads, a wrong declaration in either arm or 31 bytes in either arm rejects. Each rejection leaves the exact request pending. A corrected reply succeeds. Flipping private tag field zero fails the original native relation.",
+      "passed": true,
+      "suite": "address",
+      "checks": [
+        "public_address_callback_preserves_tag_and_both_arms",
+        "constructed_public_addresses_zero_the_inactive_arm",
+        "public_address_control_smoke"
+      ],
+      "historicalInputsSha256": {
+        "1625-public-address-provider/compact.json": "f5edfbf0fbee423a4c3421df3187ecf19675289c1b78f3e8d490ae605ff0afa5"
+      },
+      "leanAssertions": [
+        "PublicAddressValue checks both echoed tags, zero inactive arms for both constructors, and rejects a user in the contract arm, a non-Boolean tag and byte 256."
+      ],
+      "fixtures": [
+        "PublicAddressProvider",
+        "PublicAddressProviderDefault",
+        "PublicAddressValue",
+        "PublicAddressControlSource"
+      ]
+    },
+    "C-STDLIB-CURVE25519BASE": {
+      "subjectSha256": "1317b685ddbbf1a23d92c92f753cac12ed6bd2c55ecc46641f02c2ee10cfdcae",
+      "positive": "The fresh identity matches the receipt and admits 5. Base arithmetic returns 7/5 modulo p. The codec checks canonical limbs.",
+      "negative": "The first noncanonical value p and tampered communication fail. Zero inverse rejects.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "fresh_curve25519_operations_storage_and_guard_match_native",
+        "curve25519_native_codecs_cover_fields_points_and_checked_boundaries",
+        "direct_curve25519_typed_admission_matches_compact_and_binds_results"
+      ],
+      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/modules/ForeignCurveGenericIdentity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/ForeignCurveGenericIdentity\" && NOCTIUM_CURVE25519_TYPED_ADMISSION_DIR=\"$d/ForeignCurveGenericIdentity\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_typed_admission -- --ignored && cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_codec --test curve25519)",
+      "fixtures": [
+        "ForeignCurveGenericIdentity",
+        "Curve25519"
+      ]
+    },
+    "C-STDLIB-CURVE25519POINT": {
+      "subjectSha256": "0a2c3b1f7f11e6ff29df2fc1a4e19f5b5f2f16da22865678d12cedc0b3269ca4",
+      "positive": "The pinned typed identity admits G. Fresh curve arithmetic reconstructs 6G, preserves typed point storage and checks compressed decoding.",
+      "negative": "Order-two input, malformed encoding, altered commitment and active invalid decoding fail.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "fresh_curve25519_operations_storage_and_guard_match_native",
+        "curve25519_native_codecs_cover_fields_points_and_checked_boundaries",
+        "direct_curve25519_typed_admission_matches_compact_and_binds_results"
+      ],
+      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/modules/ForeignCurveGenericIdentity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/ForeignCurveGenericIdentity\" && NOCTIUM_CURVE25519_TYPED_ADMISSION_DIR=\"$d/ForeignCurveGenericIdentity\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_typed_admission -- --ignored && cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_codec --test curve25519)",
+      "fixtures": [
+        "ForeignCurveGenericIdentity",
+        "Curve25519"
+      ]
+    },
+    "C-STDLIB-CURVE25519POINTX": {
+      "subjectSha256": "76008f2da5e1946eb0d3431397df0b038bc5c627ebf4b0b239fa2154dd7f61bc",
+      "positive": "The typed x return matches the generator coordinate and identity value 0. The K11 proof verifies.",
+      "negative": "The codec rejects torsion and noncanonical encodings. An altered statement commitment fails K11 verification.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "curve25519_native_codecs_cover_fields_points_and_checked_boundaries",
+        "curve25519_point_projection_generates_and_binds_a_native_proof",
+        "curve25519_point_projection_matches_compact_coordinates"
+      ],
+      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/Curve25519ProjectionParity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/Curve25519ProjectionParity\" && NOCTIUM_CURVE25519_PROJECTION_PROOF_PARAMETERS=\"${K11_SRS:?official K11 parameters}\" NOCTIUM_CURVE25519_PROJECTION_PROOF_PARAMETERS_SHA256=9901589d7956ff58be0d85569b2f455b77b58c3758026ffb5bbe4807000b96d1 NOCTIUM_CURVE25519_PROJECTION_DIR=\"$d/Curve25519ProjectionParity\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_projection -- --ignored && cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_codec)",
+      "fixtures": [
+        "Curve25519ProjectionParity"
+      ]
+    },
+    "C-STDLIB-CURVE25519POINTY": {
+      "subjectSha256": "3da6590ca66297e8ca5e53ee56ae0856ab05433145da1e5e2eb93bca66ee4365",
+      "positive": "The typed y return matches the generator coordinate and identity value 1. The K11 proof verifies.",
+      "negative": "The codec rejects torsion and noncanonical encodings. An altered statement commitment fails K11 verification.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "curve25519_native_codecs_cover_fields_points_and_checked_boundaries",
+        "curve25519_point_projection_generates_and_binds_a_native_proof",
+        "curve25519_point_projection_matches_compact_coordinates"
+      ],
+      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/Curve25519ProjectionParity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/Curve25519ProjectionParity\" && NOCTIUM_CURVE25519_PROJECTION_PROOF_PARAMETERS=\"${K11_SRS:?official K11 parameters}\" NOCTIUM_CURVE25519_PROJECTION_PROOF_PARAMETERS_SHA256=9901589d7956ff58be0d85569b2f455b77b58c3758026ffb5bbe4807000b96d1 NOCTIUM_CURVE25519_PROJECTION_DIR=\"$d/Curve25519ProjectionParity\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_projection -- --ignored && cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_codec)",
+      "fixtures": [
+        "Curve25519ProjectionParity"
+      ]
+    },
+    "C-STDLIB-CURVE25519SCALAR": {
+      "subjectSha256": "299bc9def79f76caa308d5642c87b6a861ade5d849a0cf32482245fc5cce257c",
+      "positive": "Identity admits 6. (q−1)+1 gives zero and (q−1)² gives one. Each byte position in a 64-byte input contributes 256^i mod q.",
+      "negative": "Typed q, short reduction, altered bound result and a mixed Base/Scalar addition reject.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "curve25519_native_codecs_cover_fields_points_and_checked_boundaries",
+        "full_bytes64_reduces_to_curve25519_scalar_and_binds_native_result",
+        "curve25519_scalar_modulus_arithmetic_matches_compact_and_binds_output",
+        "direct_curve25519_typed_admission_matches_compact_and_binds_results"
+      ],
+      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/modules/ForeignCurveGenericIdentity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/ForeignCurveGenericIdentity\" && NOCTIUM_CURVE25519_TYPED_ADMISSION_DIR=\"$d/ForeignCurveGenericIdentity\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_typed_admission -- --ignored && cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_codec --test curve25519 && cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test curve25519_scalar_arithmetic --test curve25519_reduce_64)",
+      "fixtures": [
+        "ForeignCurveGenericIdentity",
+        "Curve25519ScalarArithmetic",
+        "Curve25519Reduce64"
+      ]
+    },
+    "C-STDLIB-DEGRADETOTRANSIENT": {
+      "subjectSha256": "35feed672cdc5fa0bea477e07d4fa4a8b98b09fe9dff00dd771e44fb611ca872",
+      "positive": "Both 0 and 255 in byte 31 yield the integer 2^248 minus 1 when the retained bytes are 255. Changing byte 0 alone from 255 to 254 lowers the checked integer by one.",
+      "negative": "The runtime rejects 31-byte and 33-byte digests. Both valid retained-byte cases pass the emitted relation.",
+      "passed": true,
+      "suite": "hashes",
+      "checks": [
+        "hash_domain_conversions_match_compact_boundaries"
+      ]
+    },
+    "C-STDLIB-DESERIALIZE": {
+      "subjectSha256": "987e53d40ffa9a57c8a201444c49cfb1f35f3e61f2d6f8fa444a8e45111cb704",
+      "positive": "The absent frame [0,17,255] retains payload 17. The two record readings decode as true/258 then false/513. Enum ordinals 255 and 256 and P256 base versus scalar reduction at q and q+1 match the retained observations.",
+      "negative": "Tag 2, short and long frames, ordinal 257 and 65535, and a noncanonical Native modulus frame reject. Substitution of 18 for 17 fails the original relation.",
+      "passed": true,
+      "suite": "hashes",
+      "checks": [
+        "padded_maybe_uint8_matches_compact_and_rejects_changed_binding",
+        "framed_record_vector_matches_compact_and_rejects_changed_binding",
+        "scalar_serialization_matches_pinned_reference_and_native_checks",
+        "selected_enum_boundary_matches_compact_and_rejects_bad_ordinals",
+        "p256_wire_roles_reduce_at_scalar_modulus_and_bind_outputs",
+        "native_jubjub_scalar_typed_encode_decode_keeps_exact_wire"
+      ]
+    },
+    "C-STDLIB-ECADD": {
+      "subjectSha256": "60dbba5a8ba3a1cc5a5bbb4e1cc58502da8a1a91b666399d89860c04e7caa98e",
+      "positive": "All four curves return the expected typed sums for P+0, 0+G, doubling, G+2G and G+(−G).",
+      "negative": "Wrong-curve second operands fail. Replacing resultAdded with G instead of 2G fails the original relation and original commitment.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "curve_group_results_bind_independent_boundary_vectors"
+      ],
+      "fixtures": [
+        "CurveGroupParity"
+      ]
+    },
+    "C-STDLIB-ECMUL": {
+      "subjectSha256": "234a2368c7ae4c818b472ba0d3a9a9ad90168566ddf1fc4241e2b83ad8e029a0",
+      "positive": "All four curves map P in {0,G,2G} at scalars 0,1,2,q−1 to 0,P,2P,−P. The non-generator case distinguishes multiplication from generator multiplication.",
+      "negative": "Each curve rejects q, a wrong-curve scalar and a resultMultiplied substitution in the original relation and commitment.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "curve_group_results_bind_independent_boundary_vectors"
+      ],
+      "fixtures": [
+        "CurveGroupParity"
+      ]
+    },
+    "C-STDLIB-ECMULGENERATOR": {
+      "subjectSha256": "56e9b83bc61a56cba0470e6ac1a31418ab95ecc753b953cbb93651840c874208",
+      "positive": "Scalars 0,1,2,q−1 map to identity,G,2G,−G independent of the supplied point on all four curves.",
+      "negative": "Each curve rejects q, a wrong-curve scalar and a resultGenerated substitution in the original relation and commitment.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "curve_group_results_bind_independent_boundary_vectors"
+      ],
+      "fixtures": [
+        "CurveGroupParity"
+      ]
+    },
+    "C-STDLIB-ECNEG": {
+      "subjectSha256": "22952da6f337dc5c6dd4f962296bd314eae49d1e76442311f428bac6fc088e49",
+      "positive": "For Jubjub, negation of G and 2G maps (x,y) to (−x mod p,y), negation fixes identity and G+(−G) cancels.",
+      "negative": "Invalid points fail admission. Replacing −G with G under the original relation and commitment fails.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "curve_group_results_bind_independent_boundary_vectors",
+        "jubjub_construction_generates_and_binds_native_proof",
+        "jubjub_group_point_construction_checks_subgroup_membership",
+        "jubjub_group_point_projection_accepts_generator_and_identity",
+        "jubjub_projection_generates_and_binds_native_proof",
+        "native_jubjub_group_operations_match_compact_group_parity",
+        "non_generator_jubjub_roundtrips_and_scalar_boundaries_match_compact"
+      ],
+      "fixtures": [
+        "CurveGroupParity",
+        "JubjubGroupParity"
+      ]
+    },
+    "C-STDLIB-ED25519SIGNATURE": {
+      "subjectSha256": "7f037e26c5fe7ed4fa513ca63f7f258540350bf0e2405927c76d2411367d7247",
+      "positive": "Ed25519Signature echoes the named Curve25519 point and scalar unchanged. Explicit foreignToBytes on the ordered members yields the exact 32-byte compressed point followed by 32-byte little-endian S.",
+      "negative": "A different declaration, wrong-curve point, missing scalar, scalar equal to q and modified return commitment each fail.",
+      "passed": true,
+      "suite": "signatures",
+      "checks": [
+        "portable_signature_records_roundtrip_and_reject_wrong_identity"
+      ],
+      "fixtures": [
+        "SignaturePayloads"
+      ]
+    },
+    "C-STDLIB-ED25519VERIFY": {
+      "subjectSha256": "e3bd8509bb3109e22f482127b40e5ca0d5727eef066d4924d6ce565128c3569b",
+      "positive": "RFC 8032 vectors for empty and one-byte messages pass. Both authoring paths check retained 960 and 961 byte messages and an independent 1024 byte synthetic case using one unmodified SHA-512 preimage. Ordered widths are [1024], [32,32,961], [32,32,1024].",
+      "negative": "Changed bytes yield false. Identity public key, malformed R, noncanonical S, truncated input and altered Bool fail. Both frontends reject 1025 bytes.",
+      "passed": true,
+      "suite": "signatures",
+      "checks": [
+        "rfc8032_one_byte_matches_native_signature_and_challenge",
+        "ed25519_full_messages_across_the_old_preimage_limit",
+        "readable_schnorr_and_ed25519_callbacks_match_vectors",
+        "fresh_signature_helpers_bind_known_vectors_and_key_preconditions",
+        "signature_helpers_match_known_vectors_and_reject_invalid_preconditions"
+      ],
+      "leanAssertions": [
+        "tests/SignatureBounds.lean:113",
+        "tests/SignatureBounds.lean:146"
+      ],
+      "fixtures": [
+        "Ed25519OneByte",
+        "SignatureBounds",
+        "ReadableSignatures",
+        "SignatureChecks"
+      ]
+    },
+    "C-STDLIB-HASHTOCURVE": {
+      "subjectSha256": "5ad3087569087b08ce4a09546ac907d8e7409801ed6d4bcefd3c7d8972b35364",
+      "positive": "Counters 257 and 258 give both pinned coordinates. Direct and hosted operands preserve Bytes32 splitting and field order. The zero-byte field keeps its place but contributes no leaf. Nested curves and 1024 Native inputs match the native primitive.",
+      "negative": "The runtime rejects a 31-byte substitution, one byte for Bytes0, a provider count of 65536, altered private inputs and 1025 fields. Lean admits 1024 and rejects 1025.",
+      "passed": true,
+      "suite": "hashes",
+      "checks": [
+        "hash_to_curve_checks_the_field_count_before_evaluation",
+        "native_hash_to_curve_binds_ordered_fields_and_typed_results",
+        "hash_to_curve_fab_matches_compact_and_native_relation",
+        "typed_witness_hash_to_curve_matches_compact",
+        "zero_width_byte_fab_hash_matches_compact_and_rejects_changes",
+        "curve_fab_hashes_match_compact_oracles_and_bind_return_commitment",
+        "readable_curve_fab_hash_matches_host_and_native_relation"
+      ]
+    },
+    "C-STDLIB-INV": {
+      "subjectSha256": "ceb80b63737a3073da03ef40df16a9dfa23a52a72aa0181117250b1689700af6",
+      "positive": "For all six roles, inverse equals x^(m−2) modulo m and m−1 is self-inverse. The K14 proof verifies.",
+      "negative": "Each role rejects its modulus, a cross-role value and a point. Active inverse of zero fails. Substitution between negation and inverse fails for each bound output. Altered statement fails proof verification.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "typed_foreign_field_negation_and_inverse_match_pinned_native_relations"
+      ],
+      "fixtures": [
+        "ForeignFieldNegInv"
+      ]
+    },
+    "C-STDLIB-JUBJUBPOINT": {
+      "subjectSha256": "a3a33a8122ca1d490498ec7f574fbdc07217897d6d0deb347b4221d4a9a1c011",
+      "positive": "Typed G, 2G, inverse and identity round-trip. Equality distinguishes G from −G and from 2G. Equality to default holds for identity and the returned default is exactly (0,1).",
+      "negative": "An off-curve point and the order-two pair fail admission. Coordinate substitution fails the original commitment.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "jubjub_construction_generates_and_binds_native_proof",
+        "jubjub_group_point_construction_checks_subgroup_membership",
+        "jubjub_group_point_projection_accepts_generator_and_identity",
+        "jubjub_projection_generates_and_binds_native_proof",
+        "native_jubjub_group_operations_match_compact_group_parity",
+        "non_generator_jubjub_roundtrips_and_scalar_boundaries_match_compact",
+        "jubjub_equality_distinguishes_inverse_and_default"
+      ],
+      "fixtures": [
+        "JubjubGroupParity",
+        "JubjubPointEquality"
+      ]
+    },
+    "C-STDLIB-JUBJUBPOINTX": {
+      "subjectSha256": "82fdf51ddefb724471bd040ea9a039b662a8b154710b2b029dd669e756fe0918",
+      "positive": "Named resultX matches G, 2G, its inverse and identity (0). The K6 projection proof verifies.",
+      "negative": "Off-curve input and replacing resultX by its other coordinate fail. The K6 proof rejects an altered commitment.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "jubjub_construction_generates_and_binds_native_proof",
+        "jubjub_group_point_construction_checks_subgroup_membership",
+        "jubjub_group_point_projection_accepts_generator_and_identity",
+        "jubjub_projection_generates_and_binds_native_proof",
+        "native_jubjub_group_operations_match_compact_group_parity",
+        "non_generator_jubjub_roundtrips_and_scalar_boundaries_match_compact"
+      ],
+      "fixtures": [
+        "JubjubGroupParity"
+      ]
+    },
+    "C-STDLIB-JUBJUBPOINTY": {
+      "subjectSha256": "c0e8100492bd17817196fd9f7e81aa075f19e06f0366bf3784e4f443f03c73fa",
+      "positive": "Named resultY matches G, 2G, its inverse and identity (1). The K6 projection proof verifies.",
+      "negative": "Off-curve input and replacing resultY by its other coordinate fail. The K6 proof rejects an altered commitment.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "jubjub_construction_generates_and_binds_native_proof",
+        "jubjub_group_point_construction_checks_subgroup_membership",
+        "jubjub_group_point_projection_accepts_generator_and_identity",
+        "jubjub_projection_generates_and_binds_native_proof",
+        "native_jubjub_group_operations_match_compact_group_parity",
+        "non_generator_jubjub_roundtrips_and_scalar_boundaries_match_compact"
+      ],
+      "fixtures": [
+        "JubjubGroupParity"
+      ]
+    },
+    "C-STDLIB-JUBJUBSCHNORRSIGNATURE": {
+      "subjectSha256": "a5e1850a32284c867a62698592edbcdd06d63c980dcaf411e4651a1c9f3aed5a",
+      "positive": "JubjubSchnorrSignature transports the named announcement and Native response for nonce five and the identity announcement. Both typed results match the exact input.",
+      "negative": "Wrong nominal identity, foreign point in the announcement slot, omitted response and changed commitment fail.",
+      "passed": true,
+      "suite": "signatures",
+      "checks": [
+        "portable_signature_records_roundtrip_and_reject_wrong_identity"
+      ],
+      "fixtures": [
+        "SignaturePayloads"
+      ]
+    },
+    "C-STDLIB-JUBJUBSCHNORRVERIFY": {
+      "subjectSha256": "275fcb002912f0984d9c338cb25cdda423d5824ebeee8114e2c347bcea763f81",
+      "positive": "Nonce five and identity announcements verify. Both authored paths match an independent transient_hash over R.x, R.y, key.x, key.y followed by 1020, 1021 or 1024 fields. The source guards confirm one hash per challenge.",
+      "negative": "Changing the final field returns false. Identity key, malformed point, wrong response type and substituted result fail. A callback missing its response leaves the same request pending, then a valid reply succeeds. Both frontends reject 1025 fields.",
+      "passed": true,
+      "suite": "signatures",
+      "checks": [
+        "schnorr_single_challenge_across_the_old_preimage_limit",
+        "readable_schnorr_and_ed25519_callbacks_match_vectors",
+        "fresh_signature_helpers_bind_known_vectors_and_key_preconditions",
+        "signature_helpers_match_known_vectors_and_reject_invalid_preconditions"
+      ],
+      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/JubjubSchnorr1020.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --output \"$d/JubjubSchnorr1020/native\" && NOCTIUM_SCHNORR_1020_DIR=\"$d/JubjubSchnorr1020\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test jubjub_schnorr_1020 -- --ignored && lake env lean --run NoctiumMain.lean compile tests/ReadableSignatures.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --output \"$d/ReadableSignatures\" && NOCTIUM_READABLE_SIGNATURES_DIR=\"$d/ReadableSignatures\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test signature_helpers readable_schnorr_and_ed25519_callbacks_match_vectors -- --ignored --exact)",
+      "leanAssertions": [
+        "tests/SignatureBounds.lean:105",
+        "tests/SignatureBounds.lean:122",
+        "tests/SignatureBounds.lean:142"
+      ],
+      "fixtures": [
+        "SignatureBounds",
+        "ReadableSignatures",
+        "SignatureChecks"
+      ]
+    },
+    "C-STDLIB-KECCAK256": {
+      "subjectSha256": "14c5a3cd7b2a1e962067bb41df47424e80bf799c50732185fd8eb3edbe1bc6e5",
+      "positive": "Field, 96-byte Secp256k1 encodings and both mixed-record counters match the reference digests. The 135- and 136-byte cases match Keccak256 before and after changing the final byte. Record and fixed-byte ZKIR use keccak256.",
+      "negative": "Invalid points, the field modulus, short inputs, incorrect record identity, another accepted point digest under the original binding and SHA3 substitution reject. Lean admits length 1024 and rejects 1025.",
+      "passed": true,
+      "suite": "hashes",
+      "checks": [
+        "field_keccak_matches_compact_boundaries_and_rejects_the_modulus",
+        "typed_secp256k1_keccak_matches_compact_fab_encoding_and_binds_output",
+        "typed_secp256k1_identity_and_generator_match_fresh_relation",
+        "typed_point_keccak_runs_through_the_witness_plan",
+        "sha512_fab_matches_compact_and_native_relation",
+        "typed_fab_digests_use_the_provider_record_in_host_and_native_execution",
+        "boundary_hashes_match_compact_and_standard_digests",
+        "source_hashes_bind_full_preimages_and_typed_digest_results",
+        "native_hashes_accept_empty_fab_preimages"
+      ]
+    },
+    "C-STDLIB-MERKLETREEDIGEST": {
+      "subjectSha256": "92f3efcced8c441173a28f1cd99b2bcb3fdaec3d402845650b53504c4fac48c1",
+      "positive": "Depth two returns the pinned digest 23615363679718302500648733510038242834016166715802047945282536128750549339216 with nominal MerkleTreeDigest.",
+      "negative": "A wrong digest type, the modulus, noncanonical 017 and a substituted root commitment reject. The K9 proof verifies only against the original statement.",
+      "passed": true,
+      "suite": "hashes",
+      "checks": [
+        "nested_merkle_path_preserves_entry_order_and_checks_provider_shape",
+        "merkle_provider_checks_the_path_identity_and_native_sibling_field",
+        "merkle_path_entry_generates_and_binds_native_proof",
+        "fixed_byte_merkle_path_matches_compact_in_both_directions"
+      ]
+    },
+    "C-STDLIB-MERKLETREEPATH": {
+      "subjectSha256": "e7b09eedecfd6055c9e5e218d7f253d46e31c1a39ca0a20df58f82c12b96863f",
+      "positive": "The ordered private input starts 01 80 00 ff, then sibling 17 and direction, then 29 and the opposite direction. Reversing directions gives the other pinned root. The shielded role fixture validates an independent private depth-20 path.",
+      "negative": "Short leaves, a missing path entry, a nonempty depth-zero path and a substituted path ID reject. The depth-20 case rejects invalid authorization.",
+      "passed": true,
+      "suite": "hashes",
+      "checks": [
+        "fixed_byte_merkle_path_matches_compact_in_both_directions",
+        "typed_fixed_byte_leaf_hashes_once_at_depth_zero",
+        "nested_merkle_path_preserves_entry_order_and_checks_provider_shape",
+        "merkle_provider_checks_the_path_identity_and_native_sibling_field",
+        "shielded_role_gate_checks_a_private_depth_20_path_and_rejects_invalid_authorization"
+      ]
+    },
+    "C-STDLIB-MERKLETREEPATHENTRY": {
+      "subjectSha256": "c312605af1512e9b964ce21b75fe1adbd548e7c3f27003e0f236e7c22263eee6",
+      "positive": "The private transcript orders siblings 17 then 29 with true then false. Reversing the ordered pair directions changes the pinned fold.",
+      "negative": "The typed provider rejects 2 as a direction, substituted entry and sibling digest types, and a truncated path. The emitted relation rejects direction 2 at private input 33.",
+      "passed": true,
+      "suite": "hashes",
+      "checks": [
+        "nested_merkle_path_preserves_entry_order_and_checks_provider_shape",
+        "merkle_path_entry_generates_and_binds_native_proof",
+        "fixed_byte_merkle_path_matches_compact_in_both_directions",
+        "no_leaf_hash_root_matches_compact_at_depth_zero_and_three"
+      ]
+    },
+    "C-STDLIB-MERKLETREEPATHROOT": {
+      "subjectSha256": "09dab68d38ad68936570d58ae4a1b068338830b902a74cb6982fd8a8c3cfb15d",
+      "positive": "Depth-zero leaves 018000ff and 018000fe produce distinct pinned roots after the single domain-separated leaf hash. Fixed-byte depth two and the mixed-record case also match.",
+      "negative": "Short leaf and path frames, a wrong record leaf ID, nonempty depth-zero paths and switched bound outputs reject. The Lean source rejects missing disclosure.",
+      "passed": true,
+      "suite": "hashes",
+      "checks": [
+        "typed_fixed_byte_leaf_hashes_once_at_depth_zero",
+        "fixed_byte_merkle_path_matches_compact_in_both_directions",
+        "typed_merkle_path_hashes_the_canonical_leaf_and_matches_compact"
+      ]
+    },
+    "C-STDLIB-MERKLETREEPATHROOTNOLEAFHASH": {
+      "subjectSha256": "3c47652f9c0ccb6213ccb62af870ac9105eb6a9026ece89073485d597146717b",
+      "positive": "The 32-byte leaf reduces directly at depth zero. Ordered mixed directions at depths two and three return the exact nominal digests. Fresh K9 proof generation and verification pass.",
+      "negative": "The provider rejects the wrong path, entry and digest identities, invalid field values, direction 2 and length mismatches. The relation rejects a forged direction. The verifier rejects the changed return commitment.",
+      "passed": true,
+      "suite": "hashes",
+      "checks": [
+        "nested_merkle_path_preserves_entry_order_and_checks_provider_shape",
+        "no_leaf_hash_root_matches_compact_at_depth_zero_and_three",
+        "merkle_path_entry_generates_and_binds_native_proof",
+        "merkle_provider_checks_the_path_identity_and_native_sibling_field"
+      ]
+    },
+    "C-STDLIB-NEG": {
+      "subjectSha256": "71c1f58d7f031857b0a59e78ad6b81756b4dacf4afedcbed21f5601d407a013e",
+      "positive": "For each Base and Scalar role across the three foreign curves, x maps to m−x, zero maps to zero and m−1 maps to one. The K14 proof verifies.",
+      "negative": "Each role rejects its modulus, a cross-role value and a point. Active inverse of zero fails. Substitution between negation and inverse fails for each bound output. Altered statement fails proof verification.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "typed_foreign_field_negation_and_inverse_match_pinned_native_relations"
+      ],
+      "fixtures": [
+        "ForeignFieldNegInv"
+      ]
+    },
+    "C-STDLIB-PERSISTENTHASH": {
+      "subjectSha256": "7d0ea980cdd0a4fddee368ba8bb46f9797c8b95356f71c0eb714dc8635d2478a",
+      "positive": "Counts 5 and 6 give pinned persistent digests regardless of opening. Empty bytes, wide chunks crossing 31 bytes, ordered vectors, curves and a named provider record all pass.",
+      "negative": "Count 7, malformed Bytes width, wrong vector arity, altered outputs and implicit release of the private digest fail. The helper rejects opaque Compress in a tuple. The mixed-layout operation rejects a scalar root independently of its operand shape.",
+      "passed": true,
+      "suite": "hashes",
+      "checks": [
+        "bounded_fab_hash_commit_matches_compact_and_rejects_out_of_range_count",
+        "mixed_fab_persistent_hash_matches_compact_and_native_relation",
+        "empty_fab_bytes_preserve_hashes_and_assertions",
+        "wide_fab_bytes_match_compact_and_bind_native_chunks",
+        "root_fab_vectors_match_compact_digests",
+        "wide_fab_vectors_match_compact_digests",
+        "curve_fab_hashes_match_compact_oracles_and_bind_return_commitment",
+        "named_persistent_fab_hash_matches_direct_hash_with_a_private_provider",
+        "source_persistent_hash_matches_known_account_vectors_and_binds_ledger_keys"
+      ]
+    },
+    "C-STDLIB-PUBLICADDRESS": {
+      "subjectSha256": "7a29b4ed8400bbd7a89bacfc7db952d8891adf74996f6207017e2628168669bf",
+      "positive": "Fresh provider replies preserve both 32-byte arms for true and false tags. Constructors return true with zero right, false with zero left. The C control retry smoke also passes.",
+      "negative": "Under both tags and equal or distinct payloads, a wrong declaration in either arm or 31 bytes in either arm rejects. Each rejection leaves the exact request pending. A corrected reply succeeds. Flipping private tag field zero fails the original native relation.",
+      "passed": true,
+      "suite": "address",
+      "checks": [
+        "public_address_callback_preserves_tag_and_both_arms",
+        "constructed_public_addresses_zero_the_inactive_arm",
+        "public_address_control_smoke"
+      ],
+      "historicalInputsSha256": {
+        "1625-public-address-provider/compact.json": "f5edfbf0fbee423a4c3421df3187ecf19675289c1b78f3e8d490ae605ff0afa5"
+      },
+      "leanAssertions": [
+        "PublicAddressValue checks both echoed tags, zero inactive arms for both constructors, and rejects a user in the contract arm, a non-Boolean tag and byte 256."
+      ],
+      "fixtures": [
+        "PublicAddressProvider",
+        "PublicAddressProviderDefault",
+        "PublicAddressValue",
+        "PublicAddressControlSource"
+      ]
+    },
+    "C-STDLIB-SECP256K1BASE": {
+      "subjectSha256": "9f97ebac81c873329a6662d288400e7a0caffd3ef29a17d5b92245c8b8c9574e",
+      "positive": "Zero and p−1 round-trip. G and 2G match the exact kX and kY little-endian Base bytes.",
+      "negative": "Typed p, 31 bytes, the other curve’s Base label and the same curve’s Scalar label all reject before selection.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "typed_foreign_inputs_constants_selection_and_results_match_native",
+        "native_secp_points_scalars_and_affine_coordinates_match_compact",
+        "non_generator_secp_projection_and_scalar_boundaries_match_compact",
+        "secp_projections_generate_and_bind_native_proof"
+      ],
+      "fixtures": [
+        "ForeignTransport",
+        "SecpProjections"
+      ]
+    },
+    "C-STDLIB-SECP256K1ECDSASIGNATURE": {
+      "subjectSha256": "c2992fe9344225839a62c1acfab0d86fed948d185372c52b6269b8b877cccce6",
+      "positive": "Secp256k1EcdsaSignature echoes its named record. The native encode result equals the full 64-byte r then s little-endian frame. Swapping unequal r and s changes the frame and preserves the new record order.",
+      "negative": "Another curve’s nominal ID, a substituted scalar from the other curve, omitted s and s equal to the group order all fail typed admission. Changing the return commitment fails the relation.",
+      "passed": true,
+      "suite": "signatures",
+      "checks": [
+        "portable_signature_records_roundtrip_and_reject_wrong_identity"
+      ],
+      "fixtures": [
+        "SignaturePayloads"
+      ]
+    },
+    "C-STDLIB-SECP256K1ECDSAVERIFY": {
+      "subjectSha256": "8414abc05ae693105880fb56f9a3f790ed1fa9ee4521f66f5486a85e31d53f6f",
+      "positive": "Secp256k1 known vector and n-s both return true. The retained generator corpus gives true for zero and the order, false for order plus one and the reversed order. Both default and paired emissions passed the same typed callback checks.",
+      "negative": "A one-bit digest change and zero r return false. Zero s fails the callback and prevents private completion. Identity key fails. Changing the first private field under an unchanged true result fails native checking.",
+      "passed": true,
+      "suite": "signatures",
+      "checks": [
+        "readable_ecdsa_callbacks_match_vectors_and_handle_invalid_scalars",
+        "fresh_signature_helpers_bind_known_vectors_and_key_preconditions",
+        "signature_helpers_match_known_vectors_and_reject_invalid_preconditions"
+      ],
+      "fixtures": [
+        "ReadableECDSA",
+        "ReadableECDSAPair",
+        "SignatureChecks"
+      ]
+    },
+    "C-STDLIB-SECP256K1ETHEREUMADDRESS": {
+      "subjectSha256": "f53e152a752eea0195e0e1819574265773fb27a8a4855444452eb6617c2b6d53",
+      "positive": "The fresh standalone entry returns 7e5f4552091a69125d5dfcb7b8c2659029395bdf for G. Both ordinary and witness routes match Keccak-256(x||y)[12:] for 122G using two 32-byte big-endian coordinates.",
+      "negative": "Dropping the leading zero of Y or applying SHA3 padding gives a different address. Identity, noncanonical X, malformed SEC1 provider replies and changed transcript fields reject.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "fixed_width_keccak_differs_from_truncation_and_sha3"
+      ],
+      "fixtures": [
+        "EthereumAddressZeroPrefix",
+        "ReadableEthereumAddress"
+      ]
+    },
+    "C-STDLIB-SECP256K1POINT": {
+      "subjectSha256": "adbf5d85fa38ffa8390134699bcefb2eca7b4452c07d81a4ee59a4b8583cfc45",
+      "positive": "G and 2G preserve compressed big-endian X and prefix 2 plus Y parity. Direct identity transport preserves all 33 zero bytes.",
+      "negative": "Bad SEC1 prefix, canonical off-curve X and the other curve’s identity label reject. Identity affine projection fails.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "typed_foreign_inputs_constants_selection_and_results_match_native",
+        "native_secp_points_scalars_and_affine_coordinates_match_compact",
+        "non_generator_secp_projection_and_scalar_boundaries_match_compact",
+        "secp_projections_generate_and_bind_native_proof"
+      ],
+      "fixtures": [
+        "ForeignTransport",
+        "SecpProjections"
+      ]
+    },
+    "C-STDLIB-SECP256K1POINTX": {
+      "subjectSha256": "d3a692165a55b58de0732fc0a3825fa624945cfd7a46eccf6d66e0309f969e39",
+      "positive": "The complete kX return for G and 2G matches pinned reference bytes. X reverses the 32 bytes after the compressed prefix. The K12 proof verifies.",
+      "negative": "Identity and cross-curve substitution fail admission for projection. Replacing kX with its other coordinate fails the original relation and commitment. The K12 proof rejects an altered statement.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "native_secp_points_scalars_and_affine_coordinates_match_compact",
+        "non_generator_secp_projection_and_scalar_boundaries_match_compact",
+        "secp_projections_generate_and_bind_native_proof"
+      ],
+      "fixtures": [
+        "SecpProjections"
+      ]
+    },
+    "C-STDLIB-SECP256K1POINTY": {
+      "subjectSha256": "982c315859e9fbd6c62c3dd319f7870eebc38bf27b2df3509b45fb3952bd5e2b",
+      "positive": "The complete kY return for G and 2G matches pinned reference bytes. The low bit of Y matches the compressed prefix parity. The K12 proof verifies.",
+      "negative": "Identity and cross-curve substitution fail admission for projection. Replacing kY with its other coordinate fails the original relation and commitment. The K12 proof rejects an altered statement.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "native_secp_points_scalars_and_affine_coordinates_match_compact",
+        "non_generator_secp_projection_and_scalar_boundaries_match_compact",
+        "secp_projections_generate_and_bind_native_proof"
+      ],
+      "fixtures": [
+        "SecpProjections"
+      ]
+    },
+    "C-STDLIB-SECP256K1SCALAR": {
+      "subjectSha256": "474c4b05cd96538df5c58dd67049716211970e77a00aa0a7b308a0c5700ac23d",
+      "positive": "Zero and n−1 round-trip. The kScalarResult return matches 5 and n−1.",
+      "negative": "Typed n, 31 bytes, the other curve’s Scalar label and the same curve’s Base label reject before selection.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "typed_foreign_inputs_constants_selection_and_results_match_native",
+        "native_secp_points_scalars_and_affine_coordinates_match_compact",
+        "non_generator_secp_projection_and_scalar_boundaries_match_compact",
+        "secp_projections_generate_and_bind_native_proof"
+      ],
+      "fixtures": [
+        "ForeignTransport",
+        "SecpProjections"
+      ]
+    },
+    "C-STDLIB-SECP256R1BASE": {
+      "subjectSha256": "720fdfc9594fe92ae43b4e8a634f4c2754b0f67de36383b256e84601aad5adbd",
+      "positive": "Zero and p−1 round-trip. G and −2G match the exact rX and rY little-endian Base bytes.",
+      "negative": "Typed p, 31 bytes, the other curve’s Base label and the same curve’s Scalar label all reject before selection.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "typed_foreign_inputs_constants_selection_and_results_match_native",
+        "native_secp_points_scalars_and_affine_coordinates_match_compact",
+        "non_generator_secp_projection_and_scalar_boundaries_match_compact",
+        "secp_projections_generate_and_bind_native_proof"
+      ],
+      "fixtures": [
+        "ForeignTransport",
+        "SecpProjections"
+      ]
+    },
+    "C-STDLIB-SECP256R1ECDSASIGNATURE": {
+      "subjectSha256": "823617b97ca320ce9b3e61ea8333af5924f556a47a5fe49fde2535e83b6e7a63",
+      "positive": "Secp256r1EcdsaSignature echoes its named record. The native encode result equals the full 64-byte r then s little-endian frame. Swapping unequal r and s changes the frame and preserves the new record order.",
+      "negative": "Another curve’s nominal ID, a substituted scalar from the other curve, omitted s and s equal to the group order all fail typed admission. Changing the return commitment fails the relation.",
+      "passed": true,
+      "suite": "signatures",
+      "checks": [
+        "portable_signature_records_roundtrip_and_reject_wrong_identity"
+      ],
+      "fixtures": [
+        "SignaturePayloads"
+      ]
+    },
+    "C-STDLIB-SECP256R1ECDSAVERIFY": {
+      "subjectSha256": "a491ba10cf7b41f40198b25fe6e2ec997d6f08c084fc186f67ec1f62b6a2fb88",
+      "positive": "Secp256r1 known vector and n-s both return true. The retained generator corpus gives true for zero and the order, false for order plus one and the reversed order. Both default and paired emissions passed the same typed callback checks.",
+      "negative": "A one-bit digest change and zero r return false. Zero s fails the callback and prevents private completion. Identity key fails. Changing the first private field under an unchanged true result fails native checking.",
+      "passed": true,
+      "suite": "signatures",
+      "checks": [
+        "readable_ecdsa_callbacks_match_vectors_and_handle_invalid_scalars",
+        "fresh_signature_helpers_bind_known_vectors_and_key_preconditions",
+        "signature_helpers_match_known_vectors_and_reject_invalid_preconditions"
+      ],
+      "fixtures": [
+        "ReadableECDSA",
+        "ReadableECDSAPair",
+        "SignatureChecks"
+      ]
+    },
+    "C-STDLIB-SECP256R1POINT": {
+      "subjectSha256": "3da5df62633aa941088ebb6478e9fc11b9a6bf2ed277d807061dff8cb99d418d",
+      "positive": "G and −2G preserve compressed big-endian X and prefix 2 plus Y parity. Direct identity transport preserves all 33 zero bytes.",
+      "negative": "Bad SEC1 prefix, canonical off-curve X and the other curve’s identity label reject. Identity affine projection fails.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "typed_foreign_inputs_constants_selection_and_results_match_native",
+        "native_secp_points_scalars_and_affine_coordinates_match_compact",
+        "non_generator_secp_projection_and_scalar_boundaries_match_compact",
+        "secp_projections_generate_and_bind_native_proof"
+      ],
+      "fixtures": [
+        "ForeignTransport",
+        "SecpProjections"
+      ]
+    },
+    "C-STDLIB-SECP256R1POINTX": {
+      "subjectSha256": "bae0c5a8026cfdf4e99d3ac6e8a19f2a63a73d556628f6ed2de494790c3c8dd4",
+      "positive": "The complete rX return for G and −2G matches pinned reference bytes. X reverses the 32 bytes after the compressed prefix. The K12 proof verifies.",
+      "negative": "Identity and cross-curve substitution fail admission for projection. Replacing rX with its other coordinate fails the original relation and commitment. The K12 proof rejects an altered statement.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "native_secp_points_scalars_and_affine_coordinates_match_compact",
+        "non_generator_secp_projection_and_scalar_boundaries_match_compact",
+        "secp_projections_generate_and_bind_native_proof"
+      ],
+      "fixtures": [
+        "SecpProjections"
+      ]
+    },
+    "C-STDLIB-SECP256R1POINTY": {
+      "subjectSha256": "b4e440c166627dfa37154887bc395fb6d39a4025707f304971196934d1371e24",
+      "positive": "The complete rY return for G and −2G matches pinned reference bytes. The low bit of Y matches the compressed prefix parity. The K12 proof verifies.",
+      "negative": "Identity and cross-curve substitution fail admission for projection. Replacing rY with its other coordinate fails the original relation and commitment. The K12 proof rejects an altered statement.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "native_secp_points_scalars_and_affine_coordinates_match_compact",
+        "non_generator_secp_projection_and_scalar_boundaries_match_compact",
+        "secp_projections_generate_and_bind_native_proof"
+      ],
+      "fixtures": [
+        "SecpProjections"
+      ]
+    },
+    "C-STDLIB-SECP256R1SCALAR": {
+      "subjectSha256": "18f499c70d020c112cf42ee0585c2c9e41117b8223af8a58ce8939d00bbe7fdd",
+      "positive": "Zero and n−1 round-trip. The rScalarResult return matches 7 and n−1.",
+      "negative": "Typed n, 31 bytes, the other curve’s Scalar label and the same curve’s Base label reject before selection.",
+      "passed": true,
+      "suite": "curves",
+      "checks": [
+        "typed_foreign_inputs_constants_selection_and_results_match_native",
+        "native_secp_points_scalars_and_affine_coordinates_match_compact",
+        "non_generator_secp_projection_and_scalar_boundaries_match_compact",
+        "secp_projections_generate_and_bind_native_proof"
+      ],
+      "fixtures": [
+        "ForeignTransport",
+        "SecpProjections"
+      ]
+    },
+    "C-STDLIB-SERIALIZE": {
+      "subjectSha256": "a8c3a2e81bb3d5a71f930f6b0b39804c29f178a72ee1726680e00003bebf1b71",
+      "positive": "The two readings encode as [1,2,1,0,1,2,0]. Ordinal 256 in a 257-member enum encodes as [0,1]. Maybe UInt16 and Either Bool (Maybe UInt16) require three and five bytes. Native JubjubScalar 7 gives 07 and 31 zero bytes, then decodes to 7.",
+      "negative": "Short frames and opaque byte or string payloads fail admission. Invalid fields, substituted enum results and altered public bindings fail.",
+      "passed": true,
+      "suite": "hashes",
+      "checks": [
+        "padded_maybe_uint8_matches_compact_and_rejects_changed_binding",
+        "framed_record_vector_matches_compact_and_rejects_changed_binding",
+        "scalar_serialization_matches_pinned_reference_and_native_checks",
+        "selected_enum_boundary_matches_compact_and_rejects_bad_ordinals",
+        "native_jubjub_scalar_typed_encode_decode_keeps_exact_wire",
+        "p256_wire_roles_reduce_at_scalar_modulus_and_bind_outputs"
+      ]
+    },
+    "C-STDLIB-SHA512": {
+      "subjectSha256": "0547b90fadf85c5e3a4560f33404d9d117f17f6246fcc6c39ecdb588a0dd7582",
+      "positive": "The direct and hosted records preserve Bytes32, Bool, UInt16 and Native order. The 111- and 112-byte payloads and final-byte changes match both retained digests and SHA-512. Record and fixed-byte ZKIR use sha512.",
+      "negative": "Short inputs and the wrong nominal record reject. Rebinding the earlier digest after changing the final byte fails the relation. Lean rejects private SHA-512 release without disclosure and length 1025.",
+      "passed": true,
+      "suite": "hashes",
+      "checks": [
+        "sha512_fab_matches_compact_and_native_relation",
+        "typed_fab_digests_use_the_provider_record_in_host_and_native_execution",
+        "boundary_hashes_match_compact_and_standard_digests",
+        "source_hashes_bind_full_preimages_and_typed_digest_results",
+        "native_hashes_accept_empty_fab_preimages"
+      ]
+    },
+    "C-STDLIB-TOKENTYPE": {
+      "subjectSha256": "261bbdd3fd03d0597026302f6f528e161ef32c4c9475fb2582a610b9bd65903e",
+      "positive": "All four explicit ordered domain and issuer cases match the pinned 32-byte colors. Native color remains zero. A fresh K13 proof verifies for domain 00 repeated 32 times and address ff repeated 32 times.",
+      "negative": "The same proof fails with domain 01 or address fe, changing one argument at a time. Both arguments reject 31 bytes, 33 bytes, byte 256 and a UserAddress record. Typed encoding rejects a UserAddress as the issuing contract.",
+      "passed": true,
+      "suite": "address",
+      "checks": [
+        "explicit_token_color_arguments_and_results_match_compact",
+        "token_color_proof_binds_the_exact_public_arguments",
+        "native_token_and_contract_colors_match_compact"
+      ],
+      "leanAssertions": [
+        "typedTokenIssuer compiles using ContractAddress.codec. wrongTokenIssuer fails the same codec on UserAddress."
+      ],
+      "fixtures": [
+        "NativeTokenColors",
+        "TypedTokenAddress"
+      ]
+    },
+    "C-STDLIB-TRANSIENTHASH": {
+      "subjectSha256": "fca45c32e4dabeb1e966bdba56c77483aaf5428b844a4b09d409d53a564aba0d",
+      "positive": "The same active Either value with inactive payloads 0, 17 and 255 gives three distinct retained digests and requires no provider. Both emission modes pass.",
+      "negative": "Inactive 256, an altered public digest, and release of a private hash without disclosure reject.",
+      "passed": true,
+      "suite": "hashes",
+      "checks": [
+        "inactive_either_maybe_fields_bind_transient_hash",
+        "nested_transient_hash_matches_compact_and_native_relation",
+        "curve_fab_hashes_match_compact_oracles_and_bind_return_commitment",
+        "readable_curve_fab_hash_matches_host_and_native_relation"
+      ]
+    },
+    "C-STDLIB-UPGRADEFROMTRANSIENT": {
+      "subjectSha256": "aac4c79d65bd6b9190b20d818412786c58c451cb863f1b14e28e09681c42cb3f",
+      "positive": "Zero and the field modulus minus one encode as low 31 little-endian bytes and a zero final byte.",
+      "negative": "The modulus and decimal 01 reject. Replacing the encoded return with 32 zero bytes under the same private field changes the disclosed result and fails the original circuit.",
+      "passed": true,
+      "suite": "hashes",
+      "checks": [
+        "hash_domain_conversions_match_compact_boundaries"
+      ]
+    },
+    "C-STDLIB-USERADDRESS": {
+      "subjectSha256": "36decdda61efa6a4be25da0b7c85df6f43d8e14545d9c9340ef1368a24493e21",
+      "positive": "User identifiers retain 32 bytes of 02 with both tags. When both arms carry 32 bytes of 01, the right identity stays UserAddress and the left stays ContractAddress. Constructing a user clears the contract arm.",
+      "negative": "Under both tags and equal or distinct payloads, a wrong declaration in either arm or 31 bytes in either arm rejects. Each rejection leaves the exact request pending. A corrected reply succeeds. Flipping private tag field zero fails the original native relation.",
+      "passed": true,
+      "suite": "address",
+      "checks": [
+        "public_address_callback_preserves_tag_and_both_arms",
+        "constructed_public_addresses_zero_the_inactive_arm",
+        "public_address_control_smoke"
+      ],
+      "historicalInputsSha256": {
+        "1625-public-address-provider/compact.json": "f5edfbf0fbee423a4c3421df3187ecf19675289c1b78f3e8d490ae605ff0afa5"
+      },
+      "leanAssertions": [
+        "PublicAddressValue checks both echoed tags, zero inactive arms for both constructors, and rejects a user in the contract arm, a non-Boolean tag and byte 256."
+      ],
+      "fixtures": [
+        "PublicAddressProvider",
+        "PublicAddressProviderDefault",
+        "PublicAddressValue",
+        "PublicAddressControlSource"
+      ]
+    },
+    "C-STDLIB-ZSWAPCOINPUBLICKEY": {
+      "subjectSha256": "31434f231a56449bd8234a4fd5d180bb3272e2d6758c395cc03695ef6cb37749",
+      "positive": "The receipt’s two distinct nominal 32-byte keys echo unmodified. Wallet witness values also fill separate private transcripts and the expected post-state.",
+      "negative": "Crossed private and public transcripts fail native checking. The wallet rejects null, a short key and a wrong ID before accepting correction. Echo admission rejects a contract identity and a short key.",
+      "passed": true,
+      "suite": "address",
+      "checks": [
+        "nominal_wallet_echo_matches_the_retained_artifacts_and_keys",
+        "named_wallet_key_witness_returns_nominal_bytes_and_rejects_wrong_shapes"
+      ],
+      "fixtures": [
+        "ZswapCoinPublicKeyEcho",
+        "OwnPublicKeyWitness"
+      ]
+    }
+  },
+  "suites": {
+    "address": {
+      "investigationBase": "d22e659b314d572cb6afb2e4b75d05fa7d6b4e49",
+      "distinctChecks": 8,
+      "fixtures": {
+        "NativeTokenColors": {
+          "source": "tests/NativeTokenColors.lean",
+          "sourceSha256": "bb0f3cbe4c495e52e46d74893f151d360fbaa2427553e382c4cf360861dbc527",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NativeTokenColors.derive.impact.json": "43db905ccc9e38febff192790f066efca71c32fe3ef21261cbba32237d8f51b7",
+            "NativeTokenColors.derive.zkir": "a0f1be371592052c7f4054d404e72707aec0c497316430efa5744ffe19ada476",
+            "NativeTokenColors.deriveFor.impact.json": "a031b135903b7a182ca166606fb124ab07102b33542c3dcdf42df72e593eb047",
+            "NativeTokenColors.deriveFor.zkir": "5f6c09dda1a7c10ac708261f6bf54c6847aed57ed59ffaa9fd8b8baad8ca97dc",
+            "noctium.json": "916932e1799d659d9446c88d12fa44f49f98f89e452771dfe4ad64eed294e50d",
+            "NativeTokenColors.deriveFor.bzkir": "1764afd4e7cbc51d7200f5ade153083f180ed1248048e9504228e8ce146c7933"
+          }
+        },
+        "OwnPublicKeyWitness": {
+          "source": "tests/OwnPublicKeyWitness.lean",
+          "sourceSha256": "2d2530dd6226070d0879df30d23e5b27c161244cd8ef87b6214faf31cee56c55",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "OwnPublicKeyWitnessFixture.OwnPublicKeyWitness.capture.impact.json": "5168546cded83e30ddeaab8ce8279922f4afb7ec79d337741f0f655672b8896d",
+            "OwnPublicKeyWitnessFixture.OwnPublicKeyWitness.capture.witness.control.json": "1995619f7baadf8df05dd21a4b7c121f37afe19cef82c7dc76ba576e5d83f300",
+            "OwnPublicKeyWitnessFixture.OwnPublicKeyWitness.capture.witness.json": "bac5d51b254dc82ce66e665965bfefa8f4143a5d1bb45acbb4b6d7ed4f81a244",
+            "OwnPublicKeyWitnessFixture.OwnPublicKeyWitness.capture.zkir": "98ea84dd615ce8c023ded06c76e8bf7ca6d6a81312023ca69db88995253e505f",
+            "noctium.json": "9ea62285e9702978e251037883d4ea2131c8bfecadce8d4b70117c37375b1a6f"
+          }
+        },
+        "PublicAddressControlSource": {
+          "source": "tests/PublicAddressControlSource.lean",
+          "sourceSha256": "45c6c4ae3172523de0e24fa7fe792cd15ecfa21b675396d0c22baeb57df6564f",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "publicAddressProviderHost.control.json": "de389a56c8bb6288db3fb495f94b217ae374ca98bfd68ec7ecaca2f28e82466d"
+          }
+        },
+        "PublicAddressProvider": {
+          "source": "tests/PublicAddressProvider.lean",
+          "sourceSha256": "c38fa4242b1fcde015f1e2fa1410eb5159f9c2e5d5aba83e7b01b183796cd972",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "PublicAddressProvider.PublicAddressProvider.fetch.impact.json": "aec25d59d0e0df1321654024e1b90eabbfff2cbfb6753a962f907b2dca6734c7",
+            "PublicAddressProvider.PublicAddressProvider.fetch.witness.control.json": "3bf8cadd9eac191b72de36694c6ece21b0006604c713771597f170e6561d2b60",
+            "PublicAddressProvider.PublicAddressProvider.fetch.witness.json": "f2516a484834da3a526afaabe8a0e3ae2d97517a0ad22ee2615d1e7f3e324163",
+            "PublicAddressProvider.PublicAddressProvider.fetch.zkir": "8b26d620dd2edc8296f8e7e80dce843d3a411ca3f0d32d09b3c1a99e34499e1b",
+            "noctium.json": "a2aacc8492c27e42522decf0e93b2c04f2f6491868987a5738ca5c2d5cc243f1"
+          }
+        },
+        "PublicAddressProviderDefault": {
+          "source": "tests/PublicAddressProvider.lean",
+          "sourceSha256": "c38fa4242b1fcde015f1e2fa1410eb5159f9c2e5d5aba83e7b01b183796cd972",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "PublicAddressProvider.PublicAddressProvider.fetch.impact.json": "7e65a7081a9a84a1c4243ea5aafd046d580872e24ca4d6746d7c55481eab1762",
+            "PublicAddressProvider.PublicAddressProvider.fetch.witness.control.json": "3bf8cadd9eac191b72de36694c6ece21b0006604c713771597f170e6561d2b60",
+            "PublicAddressProvider.PublicAddressProvider.fetch.witness.json": "f2516a484834da3a526afaabe8a0e3ae2d97517a0ad22ee2615d1e7f3e324163",
+            "PublicAddressProvider.PublicAddressProvider.fetch.zkir": "8b26d620dd2edc8296f8e7e80dce843d3a411ca3f0d32d09b3c1a99e34499e1b",
+            "PublicAddressProvider.fromProvider.observations.json": "90f6a3792c2900b8afa17752b3eb1038d44844a366b6c7e4492ef36bf5d66d71",
+            "PublicAddressProvider.fromProvider.witness.control.json": "9477c90ba2be24333fbbc908278a20e67921d59ec630c34023d8967474ddb51e",
+            "PublicAddressProvider.fromProvider.witness.json": "2386c5ff7870d6744ba64991785fcf41ce164beebad3fa71bba17d890edcdbfd",
+            "PublicAddressProvider.fromProvider.zkir": "ae0e33710f695cc97c14d18133a356bf5a0594a70ef3e4eac296b4db9b0121ab",
+            "noctium.json": "8581946b6348b3feb46af63f09d43cee37cd01fbc2800ec8b9e4000c1dc4825c"
+          }
+        },
+        "PublicAddressValue": {
+          "source": "tests/PublicAddressValue.lean",
+          "sourceSha256": "feac641c9d8c00dadbde13db96b9e0004269cad608bfb7672bec67fc0fd0f03c",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "PublicAddressValue.Transport.asContract.impact.json": "322a28b6232ca3474e6fa2ebaf0e0a003072e1e9575439e8a1f11075f67973ca",
+            "PublicAddressValue.Transport.asContract.witness.control.json": "b9583739bb5cb366becc460bc2a01afbf244475837bab38614909726d3a635a2",
+            "PublicAddressValue.Transport.asContract.witness.json": "36e0143552537defe02801be8fc2d6423e81fbbc22728dd06a0e1a1815ee2819",
+            "PublicAddressValue.Transport.asContract.zkir": "39eaddca4e8a6721517447dc257d72dcaa305e8418d79442c8ff200a98d50961",
+            "PublicAddressValue.Transport.asUser.impact.json": "731f75bbda6afd91f0301da3d56079c5c58296998a94fadd7d1416f3d3a930ac",
+            "PublicAddressValue.Transport.asUser.witness.control.json": "366a778bf5d58553f428280eac415c81dcc6fcbda07ad6e6c064e8c3b7bac97c",
+            "PublicAddressValue.Transport.asUser.witness.json": "8fe5750e25aca56e888e671d3916d99394a205228b78355cee88e1d21d245595",
+            "PublicAddressValue.Transport.asUser.zkir": "2c376c35c5c4f9de93aa862b41784aff35eeb55251abd64541bc70aa28c04bb8",
+            "PublicAddressValue.Transport.echo.impact.json": "c3eaeec5f37b8c3390965fcb2b2d7461ca97c8d48e22183179cb97c274c54783",
+            "PublicAddressValue.Transport.echo.witness.control.json": "9eafffd803696270b2982808952e7411e9acf6578dab845638a445d8f75754c5",
+            "PublicAddressValue.Transport.echo.witness.json": "4d1db7775e37e3243484108ada83bef9b72c1c58e2afa402baa0cda6eef39638",
+            "PublicAddressValue.Transport.echo.zkir": "87c843cdf3d999977cbbec2ea0a69b4eb25c5377a0507f5a83b9ac1fafc97c1a",
+            "noctium.json": "e89dc62a85490fdf771fa85b6c78757d89817d472aca2dcff3343c21966f1e0b"
+          }
+        },
+        "TypedTokenAddress": {
+          "source": "tests/TypedTokenAddress.lean",
+          "sourceSha256": "9f12308592a2a62a85dfd4c95ffb0068f3cdd580f997b056da32b20a88096cce",
+          "check": "lake env lean tests/TypedTokenAddress.lean"
+        },
+        "ZswapCoinPublicKeyEcho": {
+          "source": "tests/ZswapCoinPublicKeyEcho.lean",
+          "sourceSha256": "f21298b99fa288304de18c66399625ca98036d35f985fc60b4cdd1a977528103",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.impact.json": "bc5d2ed32e26b799398820b25c74e743e2ebb6babcd18a68fa3c8feeb982c80b",
+            "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.witness.control.json": "2fec3db0b8a22e661201d60514890e326f8031d7ee88ddc6bc658f6f97df9021",
+            "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.witness.json": "718a3a0779e5545dc658dcda56ff6f56cd1812b015502cb72873d5feda9a799c",
+            "ZswapCoinPublicKeyEchoFixture.ZswapCoinPublicKeyEcho.echoKey.zkir": "0ffdaee94ee9d5cdaa236a5d67bb6c5892d9a247f4abcab02f33e5e16d2b4d34",
+            "noctium.json": "51165c709d5934a9f5118ffd15f388cc84c064ac910782f245b5050f36fb496c"
+          }
+        }
+      }
+    },
+    "curves": {
+      "investigationBase": "5b10941d4d83ef7886ce2c4b5c745c9f6d9f43bc",
+      "distinctChecks": 21,
+      "fixtures": {
+        "Curve25519": {
+          "source": "tests/Curve25519.lean",
+          "sourceSha256": "647235248867eb8e1cc689c83b5d4b34c30bd0d3f013174653a94cb3d9387616",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "Curve25519.inspect.impact.json": "c865e7e368da31c97c75d46d17d18923cf02445f968c85cacfa4aeba4c85f873",
+            "Curve25519.inspect.zkir": "9ffeea9ec6e6a493749cdd0c4df9e6f71e76056e598de9e06a0a5e370b6798f3",
+            "curve25519Operations.zkir": "a4c589a5b3729314cac6f8bd7914357fc2614445efb725a0788c43a88378a785",
+            "noctium.json": "2978a18c437e851134b7d6c1610ca2a80c6c520defdeb0cbfd97e708791a57e7"
+          }
+        },
+        "Curve25519ProjectionParity": {
+          "source": "tests/Curve25519ProjectionParity.lean",
+          "sourceSha256": "b14dd8a20f0626d3c683f73d0e8ec7213715d150a71031e4cff8e436c1b4c9b8",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "Curve25519ProjectionParity.project.impact.json": "5e0652a3c4ce71d27b01bc24bfcda95e84cf3b54ed29c8eea9eed52a138bdf4c",
+            "Curve25519ProjectionParity.project.zkir": "79c03708dd0d5347640304d9e2dfc46b69505b3f1e3e13733109f49433893ec4",
+            "curve25519ProjectionInputs.zkir": "b6b6e03d99b723a6f3fc65768e2c6a138e09b6e0a753ac508a4d79a6baaddeea",
+            "noctium.json": "e51b337defc15dda79b76a07caf1c906cd0f21ef5acfa5f421933d9f0f52251d"
+          }
+        },
+        "Curve25519Reduce64": {
+          "source": "tests/Curve25519Reduce64.lean",
+          "sourceSha256": "6f4524635f72d9720f0c83812f635caa8780da12b03f6ce7a252c17e6787e5b9",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "Curve25519Reduce64.reduce.impact.json": "c25279232c2edc3687834f4412f7637a3993c7562828dcec6e51f25d278c09b0",
+            "Curve25519Reduce64.reduce.zkir": "4cc26d522b2989663e7a43393aae3dba86a4e2a8a24a925a4789e442fd7b920e",
+            "noctium.json": "0fbd763258a74c460062440593d8753c4eeaa39758d4a1e7766b37aac79c97d1"
+          }
+        },
+        "Curve25519ScalarArithmetic": {
+          "source": "tests/Curve25519ScalarArithmetic.lean",
+          "sourceSha256": "8ef61fdbfc25e17269f9bdaeec672364ae530843264add4e6a8f1795fb3f996e",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "Curve25519ScalarArithmetic.arithmetic.impact.json": "96c822ab3a3c9ff53ab5202edb003d5e5884fef6819be494b6d0c062183627be",
+            "Curve25519ScalarArithmetic.arithmetic.zkir": "74db0d8b08543c17b951c950a8bfee052ad0781a8f46ea8cfce2a9f60cbf54af",
+            "noctium.json": "882dbc71d3e90776de00e8c5dd09354b8f2bb37c469ec149932d67f57dcd4abc"
+          }
+        },
+        "CurveGroupParity": {
+          "source": "tests/CurveGroupParity.lean",
+          "sourceSha256": "ca9267bc8068724259f44387848342d0811ddafa995169eeebeabb4d9cab5d94",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "CurveGroupParity.curve25519Group.impact.json": "aa21f37b7f9a0f974475453e988edd76e7ee1c2804aed420324a212a115378cb",
+            "CurveGroupParity.curve25519Group.zkir": "5465e83dd9c8b1a1e0ea19b95a4090722f360ae724c92f3e9a82c9f0d6b7639f",
+            "CurveGroupParity.jubjubGroup.impact.json": "2ece1f84bccff4288c138354cf5bfd441ab01bac8e8a64e23dcd7ee658207942",
+            "CurveGroupParity.jubjubGroup.zkir": "95ef18f97bc6ff5d0e0579c9271148c5a5bd5a1f799ee85f1c105fc1907f2fd1",
+            "CurveGroupParity.secp256k1Group.impact.json": "d48026c15fb36848bfe14938aa2700203a7c794b1e9843554d4c6ebe5f893415",
+            "CurveGroupParity.secp256k1Group.zkir": "e18b164208ed22e0520b8d2071b068ca98ae6f9c6a6594545d892fcfd355b39c",
+            "CurveGroupParity.secp256r1Group.impact.json": "65e8e491f6a9375796fd50916f14e7aa2b274b80d76ef57d5b06a543ac35087a",
+            "CurveGroupParity.secp256r1Group.zkir": "aeac9d029e6cd660833b3549169fa3cb6a2796b08e589bb136d2405bd46b5c93",
+            "curve25519GroupParity.zkir": "462018001c4ecf3a23d94c39f732b3fccc9bf8fa160f3717bb941851acb6d2c9",
+            "jubjubGroupParity.zkir": "3bf8d0eb1a32c52653d6abdbe6023b168b332f2728c6e9431703fd68fbe4f107",
+            "noctium.json": "40a8a9ef661059d650c4832d1b6e5697ad888be991fc6877bb64b8faffdef439",
+            "secp256k1GroupParity.zkir": "1f2bb0ab88cd81983d3b2df18c72795d3f7b93719cca23f27de2ba01cfcb4d40",
+            "secp256r1GroupParity.zkir": "61435e7044ca66c80b861392154ea0db3dbd983445322737c96a329213bf0c66"
+          }
+        },
+        "EthereumAddressZeroPrefix": {
+          "source": "tests/EthereumAddressZeroPrefix.lean",
+          "sourceSha256": "ea5484fc7e555c420275c624950d5e4dfe34a96cd8332227425c9c248af6fe28",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "EthereumAddressZeroPrefix.derive.impact.json": "f397111d5cf304ababd0a064999403f28781f683d7d4d3f8742371c5e03125c7",
+            "EthereumAddressZeroPrefix.derive.zkir": "e3c7e3da890780a666c10af745870eaf63cf62666462d3167d8796ba3fceed00",
+            "addressFromPoint.zkir": "ee546a42cc76d590a3c6d4ee883976207f21fa2b9654a3c700ca195f6723e0d8",
+            "noctium.json": "64e8535079df3a2dc97847c65cc9d3502fb2d540856038eeb9319d966ffdd7be"
+          }
+        },
+        "ForeignCurveGenericIdentity": {
+          "source": "tests/modules/ForeignCurveGenericIdentity.lean",
+          "sourceSha256": "d72d92273de15b62834cdfc2286cc2afb0859c918f86d2258e73b5d5d3cc0f7a",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ForeignCurveGenericIdentity.curve25519BaseIdentity.impact.json": "d367942c4b8d04e91879ea193645b34ca8e0c43623e3d1d1561fa1ba11d852bb",
+            "ForeignCurveGenericIdentity.curve25519BaseIdentity.zkir": "9f6c91714236eddec2c2250c17046b4320e9effed6d34c7bdb9eacb935554b06",
+            "ForeignCurveGenericIdentity.curve25519PointIdentity.impact.json": "f0667b7ffce2b40524917ea25071de6a55025676f7c5bdc591b47472e0b1ef4c",
+            "ForeignCurveGenericIdentity.curve25519PointIdentity.zkir": "9f8f572e502e9bc563a5eba42f817eaea2d5524004fd00d5d3cdc31a8f511af6",
+            "ForeignCurveGenericIdentity.curve25519ScalarIdentity.impact.json": "c02aa8b35c23ac397455ed9bd4ac6d5b94fe87f09e0f766212cb99cd5e311d4a",
+            "ForeignCurveGenericIdentity.curve25519ScalarIdentity.zkir": "14483034e1b7e53abc6d7dcec30438890ea48a659d1c87c3b932d1d7a119ca74",
+            "ForeignCurveGenericIdentity.secp256k1BaseIdentity.impact.json": "58a939c3dfe2b8d81b0f01ef3d15a959ffb349a0da7e905b3cc837ff761ede8f",
+            "ForeignCurveGenericIdentity.secp256k1BaseIdentity.zkir": "a403ae2b68086ea0b9adcb1c78134c596a8c7f38c84ddf48fcbf535681e6acba",
+            "ForeignCurveGenericIdentity.secp256k1PointIdentity.impact.json": "1b8fe0a44b5b37108b40818a2522d571f463087a3bf385d18412256716bae285",
+            "ForeignCurveGenericIdentity.secp256k1PointIdentity.zkir": "4c8ecb3f585c1717d00d91916ab7f440ec21aa971ee43244f2d6022f6f51b082",
+            "ForeignCurveGenericIdentity.secp256k1ScalarIdentity.impact.json": "28944ca876536d51c631cc15c02df8adc7b4f7091983baec2ef8589eddb658f9",
+            "ForeignCurveGenericIdentity.secp256k1ScalarIdentity.zkir": "8055d6941f15a4fce4d345d1aa7d4bf72cf27ccaf2bd2fb8a69b88e5f78e3bfc",
+            "ForeignCurveGenericIdentity.secp256r1BaseIdentity.impact.json": "0512420f563a7b66ee806aaa1601be32f521c722e13a7dbb57e8787635d21326",
+            "ForeignCurveGenericIdentity.secp256r1BaseIdentity.zkir": "6d1cd35ff72e005190c99b7d0f1807bf492b6fbe8ba5bdfb1563e85bc84703bc",
+            "ForeignCurveGenericIdentity.secp256r1PointIdentity.impact.json": "4367ab68f4b9b75f64317d35269841b167dd2094f49a5b8768cb2863f6af2c28",
+            "ForeignCurveGenericIdentity.secp256r1PointIdentity.zkir": "fcb54ff832d5db8462a16b7fee9672720364bbf7ce64907b6090f3a7390db927",
+            "ForeignCurveGenericIdentity.secp256r1ScalarIdentity.impact.json": "db439668709bd37bbb04f8386ab60c5bf3a4abe9af774160a1ea186199dfe7d1",
+            "ForeignCurveGenericIdentity.secp256r1ScalarIdentity.zkir": "66dbf9e8e5788c0e49227a23f1d1230a74d0b1241727c987e32045b9d20e58ce",
+            "noctium.json": "81efedcd1b296920b76c451bca3f7d226f5b33a2d7f2172bc7c1272cdb815c7e"
+          }
+        },
+        "ForeignFieldNegInv": {
+          "source": "tests/ForeignFieldNegInv.lean",
+          "sourceSha256": "e950f2002e90a493af32ea9ee23470efa84f04742db6d6fd6e70c82ffce1cb04",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ForeignFieldNegInv.checkFields.impact.json": "8dc1b588ad039ed504296782c81f7dda7f5d3740d378430f333dbcc567125f26",
+            "ForeignFieldNegInv.checkFields.zkir": "b9db6a86d4f8e13ae048b9f78f0a0a13d4a29b6f939fb797691d3f916acb8645",
+            "ForeignFieldNegInv.checkReadableFields.impact.json": "d05f70f30ad7bbcc1ab198c8103dae54faab1bdb2bd49574d60099df42608016",
+            "ForeignFieldNegInv.checkReadableFields.witness.control.json": "3ad84684896a7dfa4cd0b7429e07d9d8da487c99b7d6b37f7babc1d644e7bea6",
+            "ForeignFieldNegInv.checkReadableFields.witness.json": "0ba7e91bcefe0fadd16cc453bf3eca958c664e9aa602892c88ecfa3fb1c3a719",
+            "ForeignFieldNegInv.checkReadableFields.zkir": "59fc118d22a879d5c3d62a242e4ed8c74a971c0077b64b381ad08f82e4f5f9f1",
+            "foreignFieldNegInv.zkir": "a71e5fd30025e4b9b02a7fdc11234465e89b7184eef04e2cd64032e5aa7672f1",
+            "noctium.json": "9171d8c55cda941d17683854948f61c9bd96f9664bb63698cf491f0c8356d86d",
+            "readableForeignFieldNegInv.observations.json": "56d71fc6d217196b4b6283f8d7653b685828c73500dd3815000ccd2e5d0d48f9",
+            "readableForeignFieldNegInv.witness.control.json": "53b8cbb7cb304464950b4d6c1194fd38c69a00cb28de9c4678bed295d192165f",
+            "readableForeignFieldNegInv.witness.json": "d04cf03420bd576c6c8b586cb4662803bd43bba79e29289ca4751d259ac56599",
+            "readableForeignFieldNegInv.zkir": "6a21b3a73a663042ad98ea195cf6661d66c54c78aa97f8dbb0ae4f4d17aa1c28"
+          }
+        },
+        "ForeignTransport": {
+          "source": "tests/ForeignTransport.lean",
+          "sourceSha256": "99f322bee9f2ae8261b4eade81926d62df7617a1d6279004033b87db0a2913f1",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ForeignTransport.inspect.impact.json": "818a21fa3a4cd614533f60b2cb9d9fb9cc5bdfb6a47666ab6033c52f4f4bb5cb",
+            "ForeignTransport.inspect.zkir": "0229a16e660cfd2ae0cbab4965475311dbd48deaf7419c3b3e4a2e08f63b375c",
+            "foreignTransportInputs.zkir": "acbf9f0efcb5d7983bc4534b379f8fb312b1f00132e7b4dab412eb2e4f783925",
+            "noctium.json": "258b8e4086a7efe82dc529223a99c52bbbfa92d85c7ea0b0f8f12987f80f96a0"
+          }
+        },
+        "JubjubGroupParity": {
+          "source": "tests/JubjubGroupParity.lean",
+          "sourceSha256": "1569acf563fb6b94dac48e4e0a0117a934fecc3c84f6f9c49aff233e177937fb",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "JubjubGroupParity.construct.impact.json": "946ad05a37462db90f1d6f7d7454b23e2275c28c20d979e9a771983c63d35d34",
+            "JubjubGroupParity.construct.zkir": "cc672020d14bcffbbc526c9925a151c036baa9f751200c7b658beb400e9bb270",
+            "JubjubGroupParity.groupParity.impact.json": "003db15bf81574b59ba18edb301647f8bee3fea93273694415d933ea2bfcadc9",
+            "JubjubGroupParity.groupParity.zkir": "bba0612296341c7db61772c9ea6c066661e0bf4b38d17b39985f97ad56c5384c",
+            "JubjubGroupParity.project.impact.json": "9fe7a0864263680cf3f0b923fe8a31b5da9b5ce89775d68b2c74019c0a43a528",
+            "JubjubGroupParity.project.zkir": "153c6e451fc5eb9e8e87221b0ec9074c0af9c91d5b69b9c6a8238d81454a7a21",
+            "jubjubGroupParityInputs.zkir": "e5276abeb2111133083fecad42041f329a6a23e54c3b8e379069086ac243bf97",
+            "jubjubPointConstructInputs.zkir": "05044391137da0ad268f301cc17adb9f09a1a23b27cd2113456df8e16d549811",
+            "jubjubPointProjectionInputs.zkir": "5a187b6cc1363889065d52e1cf82d6f03bced9e188b9eb8557e70e607854121e",
+            "noctium.json": "f904ff201cc1ef68eb31b0140967b61b78e4b1e4a93d0834c770eddd6bafd604"
+          }
+        },
+        "JubjubPointEquality": {
+          "source": "tests/JubjubPointEquality.lean",
+          "sourceSha256": "c3dea5cbe4a123d768c63f1cb5fc7f121e6ae9ef4de4df6ba57ec0e334d49e7d",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "JubjubPointEquality.compare.impact.json": "14228cc535c70985b5e3f89e334e8b7ef64dfc21332492209151e768aec2dc13",
+            "JubjubPointEquality.compare.zkir": "4aaa4a5591539c137bd2f62b4f8ece15087fc1cbbe5a14dd5c11b116b62588af",
+            "noctium.json": "e576d02b1c6d46523abf6d44b75279d8412bb865da50816a516affbd4f055892",
+            "sameJubjubPoint.zkir": "9711441f75c9a8c5cb50fe9e4845cc4d976bfdd87b6f49f407db5f70f339bf76"
+          }
+        },
+        "ReadableEthereumAddress": {
+          "source": "tests/ReadableEthereumAddress.lean",
+          "sourceSha256": "fd45d3d86da0e693884ff3beb60b87239bd479e537b0c7e6b03b111dd2d53b52",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ReadableEthereumAddress.derive.impact.json": "25d4d06e3560f0704a4a77ae7e1b70987e5f04251c110910913430840be0669f",
+            "ReadableEthereumAddress.derive.witness.control.json": "75ea5cc217fa04e1761a9d613c76603ec01c2a0c208e5d1ddfb1db53a2c48932",
+            "ReadableEthereumAddress.derive.witness.json": "9ae10dc4924d8c56225eaa6c55a365d7f14b563ceb2916f2b13a513f316e8184",
+            "ReadableEthereumAddress.derive.zkir": "0b2237574e6ec212883ff36e93035f64e55bc5a5879aeaec5e30627a015a36b6",
+            "noctium.json": "2b1cf875890e7a51ecce2dadb1428d3ca1a02106be34e9ea5cd7d6953a990c81"
+          }
+        },
+        "SecpProjections": {
+          "source": "tests/SecpProjections.lean",
+          "sourceSha256": "8c888dc38f2d91bbed7a0e4e02734d553723d03e042e6fc97ac45b2174c05f65",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "SecpProjections.inspect.impact.json": "66c7a652587951e8ef175659074cfbe8a81e1e8e3e4541ae2de2f3c30ab0eb30",
+            "SecpProjections.inspect.zkir": "69ca97ac286d3e464e40f49265ef66f22e7aabfcd9085c34eaf8ca73ebb23c68",
+            "noctium.json": "6efc83261128b057c6b18ea05cb595ec4197c1afeaf9c53db34291b504c73d17",
+            "secpProjectionInputs.zkir": "16997a00a77d32a923dca019a3feedb87a66232b05a7dcc3d23b7496883fcb94"
+          }
+        }
+      }
+    },
+    "hashes": {
+      "investigationBase": "5b10941d4d83ef7886ce2c4b5c745c9f6d9f43bc",
+      "distinctChecks": 41,
+      "integration": "BoundedFabHashCommit has updated control files for two witnesses. The changed input checks and count rejection ran on the new emission.",
+      "fixtures": {
+        "BoundedFabHashCommit": {
+          "source": "tests/BoundedFabHashCommit.lean",
+          "sourceSha256": "6d7ef9ac3a564e8805b8ff1241d231776ac32c7501b90910ba99f4c5db786636",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "BoundedFabHashCommit.commit.impact.json": "2029bd15700038a391d04f568070ca8518c0ccae4e552cb2945a35a15b5f8d0d",
+            "BoundedFabHashCommit.commit.zkir": "56c202dd984a1caf70e31556fc31d0a238ab41e29320f997a054d34852070527",
+            "BoundedFabHashCommit.emptyCommit.impact.json": "635e862d2ef9e5acd4ab0c44a7338a32a5eba99f10041008225a3e257ccc2b59",
+            "BoundedFabHashCommit.emptyCommit.zkir": "773dec60b0f31320c7b7f27a31061c5d47b4747290a2be1908e507f91f06b5fe",
+            "BoundedFabHashCommit.hashPayload.observations.json": "ad7734d620e9c2fedb46eb9a6221728a4f2b655f7cf4e2b42d1737591aa33c03",
+            "BoundedFabHashCommit.hashPayload.witness.control.json": "09518d043659bb89ee011be84574c26dc6dd93780dd4309210ca2a9573f598fa",
+            "BoundedFabHashCommit.hashPayload.witness.json": "b66e3ca77fc6e6afb388d6536954e72b39bf1c467322b4c8e82e80ac053d6307",
+            "BoundedFabHashCommit.hashPayload.zkir": "b106e83c84f3b8b919641aafbdbd6d100128d28cf9e62609b33bae1410c7a3a5",
+            "BoundedFabHashCommit.leafCommit.impact.json": "85e98ce69fb4433bddb75244ab990619c1df1223edbf41d6902b48f8b25ead44",
+            "BoundedFabHashCommit.leafCommit.zkir": "f431187fa4ed07be41c8b9731ef312011b2f6ccb186cbebfd843fda585216c95",
+            "BoundedFabHashCommit.readable.impact.json": "6e10136af08000c563fb5fe1eb5a1e86db349b522f96486326111e090798f7ad",
+            "BoundedFabHashCommit.readable.witness.control.json": "005fa6dd80041c84a4595a1248e8e3fe833408dd4a237679e8993ec093c6e293",
+            "BoundedFabHashCommit.readable.witness.json": "16c48700dc0a7205dda2747d7d2c00b8420c9f076d741f5055ef00d41494af22",
+            "BoundedFabHashCommit.readable.zkir": "043fae04eab793ca165fb56e7419b6f8cf7e1ca03fbabc5f0713e04faeb7a746",
+            "BoundedFabHashCommit.scalarCommit.impact.json": "dc121609229a39edba660e3cf452f8fe159a3e4e57faf07b49ab7d00b16a5899",
+            "BoundedFabHashCommit.scalarCommit.zkir": "780b110dd3ef4eb13717386b61250e6c78bdb0aa24e88221182b275287293344",
+            "boundedFabHashInputs.zkir": "c386c76ab2b684d5de8589a6b66b010b723e4634ee3141d9059bf2f88acc4024",
+            "emptyFabCommitInputs.zkir": "67fdcac40188b48e632ea9ff4c5aaf73e8d0ee0dbc0b6dd966178517d3d16178",
+            "leafCommitInputs.zkir": "175e4000fd1000c5c00e6a803116defbd0bb0b3ddc98274ed24ebbccde221950",
+            "noctium.json": "5ef83b8b238610100db663b5ee5a6bd300257eca555287e8511b744d1cc16d5b",
+            "scalarFabCommitInputs.zkir": "aeb3ae79a95184ba4425e785a39a4464c47407ae7cb807456e5cb7cc6b9a1d82"
+          }
+        },
+        "ByteHashes": {
+          "source": "tests/ByteHashes.lean",
+          "sourceSha256": "a0224a176bec220c2bb05e2b457edf663dfa967cd10ba29b3442fa0265524cf0",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ByteHashes.inspect.impact.json": "260ebc12ac884068f77066898d829eafe964a12792228b12556deab9ac51fb6b",
+            "ByteHashes.inspect.zkir": "ac01858a357fa1a007ef6851720d041517f00a61bf1d954e9cc3ecc51d874b05",
+            "ByteHashesFixedWidths.hash31.impact.json": "3d5fc321dc3d956a09da43c4b025d3313642359a63308f3098ce8e1a22b84023",
+            "ByteHashesFixedWidths.hash31.zkir": "4a36c2a55006048c1a8c5e8f7b72edbee2e874c576302a89796c6b7377bb7df8",
+            "ByteHashesFixedWidths.hash32.impact.json": "d9fac31a8cc997c9221777275c30c89fbc1a9244d13bbda5b440925e6bcf9645",
+            "ByteHashesFixedWidths.hash32.zkir": "1765ea82023562579629975b21a5e559db5ee822f92d1da2ec99dec1ac43a4f0",
+            "ByteHashesFixedWidths.hash33.impact.json": "702579030bf62307c68ea577873473243be583e569fc119496e63c7219074fdd",
+            "ByteHashesFixedWidths.hash33.zkir": "a7345ba8ecbd084b2dc4597a281cf463c174d1a1dfb0ad824c8080b118ec87d2",
+            "ByteHashesFixedWidths.hashEmpty.impact.json": "c3bebb1ba051e3a3f682717625ac99d514c24769acf9ba52ffcb185298f0c003",
+            "ByteHashesFixedWidths.hashEmpty.zkir": "a7a10c32ad9a7bd579b93a9b4341d2aac1876db35333007df79743e8d965f961",
+            "byteHashInput31.zkir": "97c6dedf36098b479f78fe1e733e599589ca61824a3f9091a5cde61d75324e2c",
+            "byteHashInput32.zkir": "16925734bfcd5c6af0af1cdb3eec01b0d9c359b5b5189ab47f258efa4454ae11",
+            "byteHashInput33.zkir": "52992d6b70513531d9fa5a90ace42c42051a6cfc72564a4724904a58dc64b9bb",
+            "emptyByteHashInput.zkir": "028157eaac7d2905122561d5063698f3d561c3abde575148971c01efde8fa748",
+            "hashValues.zkir": "e588f01878dc653c5d14393267bdb8f714f44fe7c0490829df8fbdd3b80cda9c",
+            "noctium.json": "8d68ecb2e3b28e2589ed0bdae26656e78cb7414d1577e93845d48f5490a08c47",
+            "rawOneByteHash.zkir": "2e98b671eda9c0aaf1dbb6c14875a7f428f38d86b423a562cc3cc8670bbf8dd2"
+          }
+        },
+        "CurveFabHashes": {
+          "source": "tests/CurveFabHashes.lean",
+          "sourceSha256": "ed835891bf93309f0443c709fa864f3668ba649ec5afa5ab1c6b31e7de090e87",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "CurveFabHashes.hash.impact.json": "05b161708bfac1d738e4fa21fa2f1a0d135edc1f07a068fe517dbab15f038891",
+            "CurveFabHashes.hash.zkir": "75dd277c4c9af3fefbe1a0bcdd687be610efe920e69b8b55e1a1ed4fca84406d",
+            "curveFabHashInputs.zkir": "2931998afa0bdc9101aced1b362caa55dab7d03c819e2e26ff96cfbb08081591",
+            "noctium.json": "31534dc5f79d486722c532b9b5b30067d91c2e1cf2a42b4ee624db2ecbb15089"
+          }
+        },
+        "EmptyFabBytes": {
+          "source": "tests/EmptyFabBytes.lean",
+          "sourceSha256": "a87d8fab2da0b3e35fa1fd32e773fb212a029a6e7dec8d9bb61fa1d2cd84bbab",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "EmptyFabBytes.hash.impact.json": "414fd8b89ebfbff70b59cd8f5ea9f998c3afc43acc9d5c164d3e97542cab867b",
+            "EmptyFabBytes.hash.zkir": "b5a8ba51fcffa52286d0db611ea8ebcc63e75a233ebca95013c29ebb1d22a4bd",
+            "emptyFabBytesInputs.zkir": "fdfc9e631e48fbd2a43ba1dec3fa163a063711bed5fd1aad121df95a9ca80957",
+            "noctium.json": "269fd05031e13077aba279fd203320e5fb479f527656ebd0a27754e737133abb"
+          }
+        },
+        "EnumOrdinalBoundary": {
+          "source": "tests/EnumOrdinalBoundary.lean",
+          "sourceSha256": "e1f2731671d0ee6fd4fb4e789c1c45cfcb1b76a16d6a8082c220fa581624a69f",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "EnumOrdinalBoundary.EnumOrdinalBoundary.transcode.impact.json": "3715c6d1b94968d3c87be1068e2f08002613dab4066a9d6a7a3fd5576d1cb2d4",
+            "EnumOrdinalBoundary.EnumOrdinalBoundary.transcode.witness.control.json": "0bc9131b3a1ad141f7ad65a2f7f47dc2f593f3db06ac0a702736d7d0e94a5933",
+            "EnumOrdinalBoundary.EnumOrdinalBoundary.transcode.witness.json": "3e2e2a34647b61c581063223a8b0ca6241f4cac9f840f56b82c3a0d44724c4e1",
+            "EnumOrdinalBoundary.EnumOrdinalBoundary.transcode.zkir": "4fffea2201306bc2ae92d8c3bde567d89dabb8a36f0ae8078b8f75a2ebbb191a",
+            "EnumOrdinalBoundary.transcode.observations.json": "6620d3140a4cd7d3d39ef6323f66617b93c8e5e45b5bff054ac48a370161472a",
+            "EnumOrdinalBoundary.transcode.witness.control.json": "e13a143ce6700e573631ee9719aade46066f9b7dbc825d8acfd974a195a1ee5c",
+            "EnumOrdinalBoundary.transcode.witness.json": "4fefd66971e6fd8db8889f54812716c0d8516f0c176dc30c54574c5cd41e9012",
+            "EnumOrdinalBoundary.transcode.zkir": "bf342751889db57e44c060b6e6fed6b369db14d362ae0c916946131bdcdd3a4c",
+            "noctium.json": "3532421034b2a04e0aed08d890011603048347f0125fb6679e573724b704d0e3"
+          }
+        },
+        "FieldKeccak": {
+          "source": "tests/FieldKeccak.lean",
+          "sourceSha256": "0c222c76a6d8da8b8d0df6639a355d0a207947eac6057eda992b6ec1c3d17e2d",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "FieldKeccak.hash.impact.json": "fbb36e5f3f1768fbab78d897964204261e4da910d8a5ff4c706c33fed698b858",
+            "FieldKeccak.hash.zkir": "b9fd71949244d615b91b90af70b210fc192864e5292b3dfb0fc9f4abc390a475",
+            "FieldKeccak.hashReadable.impact.json": "9a9b93df45543cfb829f8499f725123e0b37942f67f2b0c74562b595069f4959",
+            "FieldKeccak.hashReadable.witness.control.json": "35db70a754fa0106ec09190d6992cfbac048a0ea00b794d6b9b9d66ef29f3196",
+            "FieldKeccak.hashReadable.witness.json": "0d9c96f51a0d8e5746d15a491368a775c766b34defd81870ae31498262f3487b",
+            "FieldKeccak.hashReadable.zkir": "b9fd71949244d615b91b90af70b210fc192864e5292b3dfb0fc9f4abc390a475",
+            "fieldKeccakInput.zkir": "c281d299582b464bdc03be5a11bfb00c320dce9119fd4b3345bcbd0e0586043f",
+            "fieldKeccakReadableInput.observations.json": "760d46fe33a326799987c9a778f492c38c62cf194be15de54b2af0cfac89cf0b",
+            "fieldKeccakReadableInput.witness.control.json": "b8dd8c9e45abe70333bcda30bb2d43497b677f9931e01dd89f8f63e30369f395",
+            "fieldKeccakReadableInput.witness.json": "1d39c5912d0653feeb8fa15b534bce911a19bb23f96ed652a62c6bdec926edb9",
+            "fieldKeccakReadableInput.zkir": "c281d299582b464bdc03be5a11bfb00c320dce9119fd4b3345bcbd0e0586043f",
+            "noctium.json": "c93d3d8374affdec27812a75dabd0f7d985328e1c2b8ea7f75c1eaeea4f595dc"
+          }
+        },
+        "FixedByteMerklePath": {
+          "source": "tests/FixedByteMerklePath.lean",
+          "sourceSha256": "91a9cfa56f31fa3a1be6eadd64f8b024d4f5d7566ebaa4a1ddb621a9b90530b0",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "FixedByteMerklePath.root.impact.json": "ffc24df5c0a961e179acac90830c0e22c17831ca94ab5b6df7e5a63fd7dcf614",
+            "FixedByteMerklePath.root.witness.control.json": "e221a0779892b6aee2434bdaccb5cdaf48088e3ff85fb01d9566116a430223d5",
+            "FixedByteMerklePath.root.witness.json": "e93d4cc611baccdc3468779f5ecbdd35992dd8acbf1413148766353b0863ad35",
+            "FixedByteMerklePath.root.zkir": "f0b400bc15f2fcee49620ad2ca2d1f52b95ba52d7ce76c718f908db7dd0a9527",
+            "FixedByteMerklePathZero.root.impact.json": "70d720e7ebc9f7e5c27c9dccffdaa49d1270182f37a75b86745d3a27f6970200",
+            "FixedByteMerklePathZero.root.witness.control.json": "a950a4a4853dc425c289acb26bc733f3b4737b2a6102ab7445394a940ebe2540",
+            "FixedByteMerklePathZero.root.witness.json": "6ee19a33457f8c54377db16d92c5ef0b90f5729066f996067ecf5f7a6bedc1be",
+            "FixedByteMerklePathZero.root.zkir": "08af80bb9a85bce5ec218328343347f864c84ebfbf7221e16109e5d41a3ba4f5",
+            "fixedByteMerklePathInputs.observations.json": "64dfcc44113c27fe7b4d60397988051b0b421f45cd6c13d55a4e36e629554852",
+            "fixedByteMerklePathInputs.witness.control.json": "92d81022f74afb3e61e22c469f555904edcfbe4996577498d39ac08bb6108ece",
+            "fixedByteMerklePathInputs.witness.json": "24dce893d1c885093e4ce189984f54f07611f45bf65817267895c039a8fba2c1",
+            "fixedByteMerklePathInputs.zkir": "08dd8de24f1db24bb07622955b45465c8f70c4a9d292f1f2b6010eb93ced2132",
+            "fixedByteMerklePathZeroInputs.observations.json": "6765febec7ff27b078cbdfa3f4e46f3702640815d2e81b383bbf76633923f0e8",
+            "fixedByteMerklePathZeroInputs.witness.control.json": "e6d1611c4671e226fc7efbfc817b2f2f0d2beda562efdfbb2bbafcf18aab327b",
+            "fixedByteMerklePathZeroInputs.witness.json": "b07beed174361361b91bc77aef6fba59f451b7ba4f084fa4f09b7255b522e6ec",
+            "fixedByteMerklePathZeroInputs.zkir": "38844000c079c519a77caf3f7a8d445cb615ef65e681e096e74b51b6d0f1318b",
+            "noctium.json": "31619d941e215693f29ecb78fdc86492d6db5ecb4ec470552af363f91e6d2fe3"
+          }
+        },
+        "FramedRecordVectorCodec": {
+          "source": "tests/FramedRecordVectorCodec.lean",
+          "sourceSha256": "d57eed6f50fc85a506e3b6026a0172ebce6234f57b30308d03a5dc0a76f025a6",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "FramedRecordVectorCodec.Codec.decodeReadings.impact.json": "d75374b6b788f365ff6a256121167e970ffe48636e588909cdd9591c4dd7e5ef",
+            "FramedRecordVectorCodec.Codec.decodeReadings.witness.control.json": "b43f230730a3276b93c264cd3b9ed2a3903a85b8ca35fda625eef25d61f3c5b2",
+            "FramedRecordVectorCodec.Codec.decodeReadings.witness.json": "6c57341fe43194d579c8111f6bf773858503bcbc00129aee7843b36c71bc1c14",
+            "FramedRecordVectorCodec.Codec.decodeReadings.zkir": "35c58510f7858cadbdd42de986ac95a48804d022ca9bb6fc9dbcb1e127877d3e",
+            "FramedRecordVectorCodec.Codec.encodeReadings.impact.json": "a243403cfcbb9880b93bf9cf44b130d068ae591dc0756ead526b6a60a5e7cef9",
+            "FramedRecordVectorCodec.Codec.encodeReadings.witness.control.json": "b8df771faf30df6592bbf8bb3e4d97d045ac075717d506fc7ed7502cdd0b3b0a",
+            "FramedRecordVectorCodec.Codec.encodeReadings.witness.json": "a8e652411241a89cdfc955da9fbbaa2aab00fe9ff4bd568eb8fa285eb9312ffc",
+            "FramedRecordVectorCodec.Codec.encodeReadings.zkir": "ab270ee15af148075d660768304648e7739185371d3c30d9981ee222c2433c37",
+            "FramedRecordVectorCodec.Codec.transcode.impact.json": "42f65fa17165172519457d0bac368138e3e4c34d24c7b5e3ee83fc89dfee21a3",
+            "FramedRecordVectorCodec.Codec.transcode.witness.control.json": "f835813ea712598f5643326fbd0fbc6ce8e6079ecfc2483509404ee09636ee9f",
+            "FramedRecordVectorCodec.Codec.transcode.witness.json": "aa6277cbb9bfb52f0fe99678375a396d8175af91b62af3574fbb6f25530aa609",
+            "FramedRecordVectorCodec.Codec.transcode.zkir": "c836f74469b79983031627459aba10fc22d2a5a2b6bc28afd0c7becd2a3545c7",
+            "FramedRecordVectorCodec.decodeReadings.observations.json": "b9f2d4fa86c0882135993e56640c88b09d4f07f57806c16eb3052cc92fe2055a",
+            "FramedRecordVectorCodec.decodeReadings.witness.control.json": "cf830f3eb5af061cdad7ad49ebef4cc905f6175e17148691efb10810d2b385ff",
+            "FramedRecordVectorCodec.decodeReadings.witness.json": "93aeca24ea63272f4ffebe314779db6dd6568730ff53f29964f9651b10672c84",
+            "FramedRecordVectorCodec.decodeReadings.zkir": "4e14af025d749f142db139a7ee98496ed8ae1685442451d13529c9badc502dee",
+            "FramedRecordVectorCodec.encodeReadings.observations.json": "5ee4ffa1f545f75a54f7767df13c65909cc3a3eed0ffb88643b2ff29b3affcf5",
+            "FramedRecordVectorCodec.encodeReadings.witness.control.json": "97e2909b6b5e8c8a5e204271e4571299eb0ac1e9c9b2b4c4d6ada28fe2c17732",
+            "FramedRecordVectorCodec.encodeReadings.witness.json": "5ecdd243dbac7b8def307c5cfa189c3091555e2530a6f5432078c5f17aaf4bb7",
+            "FramedRecordVectorCodec.encodeReadings.zkir": "827434e4844c34da5c0d9ec043119d07fbbd5951dc452c187548457210fffbb3",
+            "FramedRecordVectorCodec.transcode.observations.json": "a22cb4ff8728b0215503694ec67052adcf9d33b2d9a67e5c5d92910469d6592b",
+            "FramedRecordVectorCodec.transcode.witness.control.json": "6c12613379cbacafeaa985ea3f776891065b6160fb125d158b95327f6b1540c2",
+            "FramedRecordVectorCodec.transcode.witness.json": "a4d729da3b855f64e3863ba65c16716a0c8f687adb60b49cb71bb9f3cf356a0b",
+            "FramedRecordVectorCodec.transcode.zkir": "b9119d61f4e5a9e6636ab5812a211a22cec925d163d2362e3958cb16423fdfda",
+            "noctium.json": "1d37b6a3886773ea91efa2ce5072f5b2663bfda6b03877ac39b47c5cc65fdc04"
+          }
+        },
+        "HashDomainConversions": {
+          "source": "tests/HashDomainConversions.lean",
+          "sourceSha256": "5a9b9abb193fd129c92f36d8d40f547c29ff7e1f60ac5c4bd30295b8f6aa02da",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "HashDomainConversions.inspect.impact.json": "c63b404c2410b6335f0bb33092925ec17c03259cfc0e21f84bb2be718ec8c333",
+            "HashDomainConversions.inspect.zkir": "f646172f9c616046c92db320e558db27d111a3fcee013b571b4ca262c58b75be",
+            "hashDomainInputs.zkir": "4357bdbbb359fd1717f7b46d0f178210547a24bf21f77e0a82ab7b995dd4fc02",
+            "noctium.json": "3d753d949e6fabc94bc0f35f9d08bfc77d84d2b02ab3951fd31a3fb736dd3487"
+          }
+        },
+        "HashPaddingBoundaries": {
+          "source": "tests/HashPaddingBoundaries.lean",
+          "sourceSha256": "19f22e943597c11051e8e71a7913b45543197c283adafa30f80a20a089a114ae",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "HashPaddingBoundaries.keccak135.impact.json": "6b823d0e70cb07d5bb0b67929fc2f27fe6ea9124a11be6c5ab9ecfb6c1ab8860",
+            "HashPaddingBoundaries.keccak135.zkir": "2c32c57123986e454be421c67915da2ee5bbc679cf0353f7c58f8345137a2b94",
+            "HashPaddingBoundaries.keccak136.impact.json": "edd5183ad8ae7cd506737ec662943d22a160eb08d6b674a64b8198324c03978f",
+            "HashPaddingBoundaries.keccak136.zkir": "7f11a0ece260a94c6033084e5bde72426c6acf29b07b07b545ddeff39f9db25c",
+            "HashPaddingBoundaries.sha111.impact.json": "b872f8baf6a5d9f34d67b78b887f25d078a4eb8e3ead7a18df50dd4926896a63",
+            "HashPaddingBoundaries.sha111.zkir": "7bac8e5d94e88bc56229dcb06c48b2ef3ffcc018808463e3d478f1276b48fca9",
+            "HashPaddingBoundaries.sha112.impact.json": "eebbd1825920a233d6aeb97de0efcc3db41dacc6ce05dc4f177376ea3aef5836",
+            "HashPaddingBoundaries.sha112.zkir": "9524927a4804293ddb7e7a323c817755a33d730290da88cff5deac46f39bbf2a",
+            "keccakInput135.zkir": "1fd3811b27f5238f0fd065b3ab1952b4f0960eb32363e69acab8b6a09b8f7459",
+            "keccakInput136.zkir": "877ad3748b3b27a2c0d7350bf33626d3c0e0839f15a1a8413c3765c1788a0954",
+            "noctium.json": "fc7891afb872b206484a4dd8cd2576b2a84535c268a0237b164b324d1f38074f",
+            "shaInput111.zkir": "e3c56848edc9d315d735a9cabc09b1a6571b34b6b1222ce11e4e715c74e7d0ae",
+            "shaInput112.zkir": "0bb59af15f03456c61653b9ce3b53e32984e2fd9cfb6eded5fda09fdddbb87e0"
+          }
+        },
+        "HashToCurve": {
+          "source": "tests/HashToCurve.lean",
+          "sourceSha256": "fe532d0e13244adc38f00f06a8bec14a5b26329a0e7d431d43977485e3206964",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "HashToCurve.inspect.impact.json": "6d5019db92561631a10461df427049026555811b9a098816f164441243b4b21d",
+            "HashToCurve.inspect.zkir": "3439a416fdf4479c251825f86b7312e42582e981691606eb2dd745912bedd306",
+            "hashCurveInputs.zkir": "09070d56a6c40d5421c82a5908049342f46059dbc41418b64d148b0989f9d43f",
+            "noctium.json": "2be2ef6630c1828d0a23e61786857a3afc4991953e9cbfcd6a30770ba949a019"
+          }
+        },
+        "HelperPersistentFab": {
+          "source": "tests/HelperPersistentFab.lean",
+          "sourceSha256": "583e9c522aa25f089825883202625ab7c0a62ca5614fd0325f6d0d8b0c4c9021",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "HelperPersistentFab.PersistentFabHelper.hash.impact.json": "e00d7ad4e9a5cdfea354397adb4c82b4794cb030ab302f1bf5fbbbc1759cd08b",
+            "HelperPersistentFab.PersistentFabHelper.hash.witness.control.json": "b615f87e820a0dd22169cad1539a32c31f86a591bc8a1bdb854d9e3d68b46f9c",
+            "HelperPersistentFab.PersistentFabHelper.hash.witness.json": "3acd7c107f20f6011337f4421c99f4af9c859833cd4f960cb13eb51f11c8acf8",
+            "HelperPersistentFab.PersistentFabHelper.hash.zkir": "c9a53b084e5c9e1d8516a5a9a5937da9221f30e9c0326111a45e59e0ef015c39",
+            "HelperPersistentFab.compareNamedAndDirectFab.observations.json": "61ac8746b70eee5aed279055d707216ea7e4c0dc266bdc8b850618d93bd62b3d",
+            "HelperPersistentFab.compareNamedAndDirectFab.witness.control.json": "0b8948d336d6e317cd59940f2fda904983ca10ba25145315702791d383f21457",
+            "HelperPersistentFab.compareNamedAndDirectFab.witness.json": "845b656813ba3e7d99de4bbe3d9c573a24435b4aae60f892409f65c6b2bcdfc3",
+            "HelperPersistentFab.compareNamedAndDirectFab.zkir": "8469e504f42bc48657443f76e18df278f3264d2a1d633884dd6c69b0514a9146",
+            "noctium.json": "5b0458962b8bd386d35cc059ed89235a51649d7ccafc7ff2117ec23a7bd9c7f3"
+          }
+        },
+        "InactiveEitherMaybeTransientHash": {
+          "source": "tests/InactiveEitherMaybeTransientHash.lean",
+          "sourceSha256": "09f6b8bbbbb28847995100e261f13f0a21ca11e45a795a50248cbd917c858ae5",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "InactiveEitherMaybeTransientHash.digest.impact.json": "33ad9ee9424b99f8659e6e9a536ea8b9107572321b12ded655c31ef66a7dad6e",
+            "InactiveEitherMaybeTransientHash.digest.witness.control.json": "a599e9cd50ac392e83d9a6fb7075c2a7a111435940f86ddb922aa8a9f04d5535",
+            "InactiveEitherMaybeTransientHash.digest.witness.json": "9fbd1872793a2d7a8a137db2f6fde704e2ab820437b1ce703e100b5623e6a994",
+            "InactiveEitherMaybeTransientHash.digest.zkir": "611e234da94d8d9905aea9f19310dfa6d13ac716c0d417346427113a4c5578f5",
+            "InactiveEitherMaybeTransientHash.hashInactiveValue.observations.json": "e6cbcfbcb9b8e1ff429835f3d6f586b2cbbb27225020f778e8c8a077f035ffd4",
+            "InactiveEitherMaybeTransientHash.hashInactiveValue.witness.control.json": "d92706f7079d864422458bac51d99f1717b1fbb50d775204c196bcbb5b2d5217",
+            "InactiveEitherMaybeTransientHash.hashInactiveValue.witness.json": "07baf50e1fd96654ecf0b3eacfeb021749206351ad075fa8586614762247f91e",
+            "InactiveEitherMaybeTransientHash.hashInactiveValue.zkir": "9c055e6752aee91286fcb409952ea48fca3da05072e7476ed3811318f299ff13",
+            "noctium.json": "69962b3d109b7f69a7794ee6664156db0213e259ae177f224282375b5b0b5dd8"
+          }
+        },
+        "JubjubScalarSerializeProbe": {
+          "source": "tests/JubjubScalarSerializeProbe.lean",
+          "sourceSha256": "e3591d7bfae34dd054bd635e43047f1c1373f539b478c4c06e2c74518ea7436c",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "JubjubScalarSerializeProbe.roundTrip.impact.json": "cd82d4f013dc67996491e2fbfcfe00139521fcd0ddf20721c40b4af19aab9420",
+            "JubjubScalarSerializeProbe.roundTrip.zkir": "d9c87be393d41e218cdbd3c5de5f7ed522cdc08c06d88dbdd8dc05bce3f1e61d",
+            "jubjubScalarSerializeInputs.zkir": "d8d0e3bb483766ca14559876b202b4a23508a6cac2e3b540090ee37ecc5b4cba",
+            "noctium.json": "c512664a6678e8a64cbcb03bff426003633983b13dc66ce12ef196753b3ae009"
+          }
+        },
+        "MerklePathRootNoLeafHash": {
+          "source": "tests/MerklePathRootNoLeafHash.lean",
+          "sourceSha256": "2b760c491ee2116f35071a88c8bf9dfe63fc5179d35a66208a7991281a8a399d",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "MerklePathRootNoLeafHashSource.digest.impact.json": "f6527e6a9061d19ea4cfecae39f879864816fdef5dbc1c84b21d68e170b9d212",
+            "MerklePathRootNoLeafHashSource.digest.witness.control.json": "c3fa2fc771280fc2dac2a3146a79beafcbc7bd1bef36d282494d30c4fc4113be",
+            "MerklePathRootNoLeafHashSource.digest.witness.json": "3d0f26070c385987fc0ad9bb32a2ed23cef0032105201b06d8cb0c0c5bd90933",
+            "MerklePathRootNoLeafHashSource.digest.zkir": "654f463d8adad531e45220fe4f62e546b1c1c124d61b7b05f96d02106a9b3d7c",
+            "MerklePathRootNoLeafHashThreeSource.digestThree.impact.json": "c92ce76e8dbeb322eab8acc06216952fe0ca45f3c220b90c3e10efcf7045dc5f",
+            "MerklePathRootNoLeafHashThreeSource.digestThree.witness.control.json": "896cf6540726f05a94871ed87927e5a51072452e469afd377ed9fcb3f06ed53c",
+            "MerklePathRootNoLeafHashThreeSource.digestThree.witness.json": "efd973ab177348a583165d1ddfcddb5fa1ae82b6b357aa27b32b113880af1bf0",
+            "MerklePathRootNoLeafHashThreeSource.digestThree.zkir": "5f03b65802890fbeaa693052b61df36e9d0fb59ed1453de95ad4240983d6e2eb",
+            "MerklePathRootNoLeafHashZeroSource.digestZero.impact.json": "5de126ef77fae4e2e4a27bc5c354c40d760a864aefdd0b9680331d48d9c870e2",
+            "MerklePathRootNoLeafHashZeroSource.digestZero.witness.control.json": "fd58e85a4d3fa5d487bc24918f7a62bd65e5800f799556ce04eadc86823ba226",
+            "MerklePathRootNoLeafHashZeroSource.digestZero.witness.json": "01726892a568d8155f26f33699ae8c140d2f94cf05d1b5207b0ba18b9ad21f49",
+            "MerklePathRootNoLeafHashZeroSource.digestZero.zkir": "c6624b198838050ed7ba8cf0957a6bbe990c01c33ba34aa72dc7b24ebf082f2d",
+            "merklePathRootInputs.observations.json": "9992909ce3a105933315a37887b1d0460984b4ba79b50173242287fa2de7a61e",
+            "merklePathRootInputs.witness.control.json": "bb2495b55cc4fd64112200c2cf3e17f8c44e7d645014df05dca275dc4c63b314",
+            "merklePathRootInputs.witness.json": "88d6fab9f6c58ceea1ae08e855eaaf5014d3543a0552ce120eab5027fd8e17fd",
+            "merklePathRootInputs.zkir": "0ec4a0a3e1a7ca9c7630a2d8056cd8879b4e64c096673acfe945f1aca986c9c8",
+            "merklePathThreeRootInputs.observations.json": "4490ee5a0d9204df94d3cfd8d5a9ecedea3cb97b89d02c76366602151c398d02",
+            "merklePathThreeRootInputs.witness.control.json": "5f43b6159175374eab521bc1aad9dd12176a8ef4c361c1b9765b46e12578a948",
+            "merklePathThreeRootInputs.witness.json": "0e98844a5de0699a686a3bf33d3817aac2ff84ae2059dd45e3b1b0dbd88f2096",
+            "merklePathThreeRootInputs.zkir": "57c79aaaa522cde2d3c80dd9212a34f3fdd21cb003d1ef0f463c78508bbee430",
+            "merklePathZeroRootInputs.observations.json": "9db4cf0fcce30c8e5072d1cd7c7be62551d7a4954833d0e05cd8ddb263b5be03",
+            "merklePathZeroRootInputs.witness.control.json": "c2a1977026fddb3bbf0200ff352eb1bdb78a291c556defa0fefb1e9df8260dab",
+            "merklePathZeroRootInputs.witness.json": "bf0f14e49772975f2a7ae4b067f8219f610d06fa0d3a52d4c9606984b4b21e50",
+            "merklePathZeroRootInputs.zkir": "2d8415d275cfa933966d3e2620d512dcfd7aa509435f9d9f96317cf67170cbc8",
+            "noctium.json": "c45adb0fb5896efc3a53281878f1ebff4c74d2c0842986dd47d660e4fa82fd7c"
+          }
+        },
+        "MixedFabHashToCurve": {
+          "source": "tests/MixedFabHashToCurve.lean",
+          "sourceSha256": "35c51d7638c3e7885013f6fb2848b729cb95db0ba6e9bd8cb273601152e16337",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "MixedFabHashToCurve.hash.impact.json": "78e014b77591b8aa256c0f54e232a330a0c6a9dd4c99e773fd32106372c38b95",
+            "MixedFabHashToCurve.hash.zkir": "aa2e7e1cb3fc499f833d73a888471c89496cad5bd66d683c0068343485d2393e",
+            "MixedFabHashToCurve.hashFromWitness.impact.json": "72d5db68cae55882c7ef22c3029330ada4b25e98e80d612add2bdba1b007a07a",
+            "MixedFabHashToCurve.hashFromWitness.witness.control.json": "ca9f8726383a2323119048480de57d08055c44cc76f4e208cbf14829cb485bff",
+            "MixedFabHashToCurve.hashFromWitness.witness.json": "f52631c5663ec8f225dd5344e10fc12fe9d8f80d094be6c4144f9fded6b52bdd",
+            "MixedFabHashToCurve.hashFromWitness.zkir": "09d7dbcace8e32259e546bdf0fa60fcdce04ad77c084a26b6c7cd79aa6bd743b",
+            "mixedFabHashToCurveInputs.zkir": "1b989fd0779fe7a4aee98068f17390f10d2467b41364848d6e112a3d65505f3c",
+            "noctium.json": "601434288a2f6079192e827890b41247e0af3c45d55b4760b6cfa14a90e2f3e9",
+            "readableMixedFabHashToCurve.observations.json": "b58f06256a2f901970c5729b14c677c8ba3a22d447962c1a49323c47777fa872",
+            "readableMixedFabHashToCurve.witness.control.json": "d536db6e865cfa5fa8ca07a817cfa3b212f5a2c5d90c8f9fac3521b86f41a4b9",
+            "readableMixedFabHashToCurve.witness.json": "2c6a47ff3eae03711f4e89f93a9348efb277055e5261f7c778c4ee955d74cfd7",
+            "readableMixedFabHashToCurve.zkir": "16a2216956633cf07dc66f8847fd505d7f37feb547590a330d2d8b1989b33fef"
+          }
+        },
+        "MixedFabPersistentHash": {
+          "source": "tests/MixedFabPersistentHash.lean",
+          "sourceSha256": "92c53b4de95d981f7adda68df72d32b8c8fbe69aec434b7d13d3e03d102b909f",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "MixedFabPersistentHash.hash.impact.json": "99196d8b3ca70595531a6a9441a375bf7dc9fb015f5bf7e513b1018a12870db9",
+            "MixedFabPersistentHash.hash.zkir": "5aff25692ed34dfc599d023a9a34e7a9b82260a2dc4d33e96e7dc8f7f351d671",
+            "mixedFabPersistentHashInputs.zkir": "ecbd0f2dafd0e084e528ee041573b38e892d4e1454523b5f96ece9364f6a88fe",
+            "noctium.json": "995879acb65ac3ec73db1fe98d87519bafcaf16fbc8f4481870dc74cdb8df012"
+          }
+        },
+        "NestedTransientHash": {
+          "source": "tests/NestedTransientHash.lean",
+          "sourceSha256": "befc9929af2daba257fef4c403638e59e60b125eb67d1ed84763cda70548b5c0",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NestedTransientHash.digest.impact.json": "3eb7cd4e8c1f93138cfb68acbe7c3b4309f8bcc483de89964955d37347291e1f",
+            "NestedTransientHash.digest.zkir": "e5d314028de2022e4d06fea738cb068a463b2cd17b1b98e3249ca0cfcfbf6942",
+            "nestedTransientHashInputs.zkir": "67bc58a872d64d9734f06ab98dae4ce6cd817ab9e4b6fb7dacbf853f494a9047",
+            "noctium.json": "91e634792cd952f1c403eb351b27857d7d40fb9a8500001fc019c42dc1e65b71"
+          }
+        },
+        "P256WireRoles": {
+          "source": "tests/P256WireRoles.lean",
+          "sourceSha256": "1323383b1b1491d5bca3c1f33a3d9b7dbe0630bc81abd391ce2a09df27f967c9",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "P256WireRoles.roundTrip.impact.json": "c76f1d8b4d72653af86e9954294d6f4b7d7a5e34952efca51d283d880d2897ce",
+            "P256WireRoles.roundTrip.zkir": "921d14b1f7979287c98acbf7aeb0ba51683e7f5c9db5e8bc2279580fc242b227",
+            "noctium.json": "034a9e9a09d829472c778169c43e318eab0d9ddcff9d9539ec1682839d66fdcf",
+            "p256WireRolesInputs.zkir": "9ce18b63dbb398259afb11d12b5c9b5a2d1b7884dcfd3da4cc206c29e1bb7858"
+          }
+        },
+        "PaddedMaybeUInt8Codec": {
+          "source": "tests/PaddedMaybeUInt8Codec.lean",
+          "sourceSha256": "55b7319c85e490f57c4bdd94d374bad3aafbb89ea4b0fc1791f54eb43815dae4",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "PaddedMaybeUInt8Codec.Codec.decodeMaybe.impact.json": "f30da17e17623ddc702743eec37a2132b790c87b5ec8a1a5dfcbffb3934a39ce",
+            "PaddedMaybeUInt8Codec.Codec.decodeMaybe.witness.control.json": "4a558b8853c98b764dd4e1b788565a7f0f298e4028b6d6edaeaebdf6f7463e95",
+            "PaddedMaybeUInt8Codec.Codec.decodeMaybe.witness.json": "cb7f70ec4e8e9fd67f42f6171851cbb9bd15c031478b1d23fc39b59a6e0a6cff",
+            "PaddedMaybeUInt8Codec.Codec.decodeMaybe.zkir": "39582cccac076afca97e6e4d2818d940ad23039e9b4423fd611fc16bedc90e86",
+            "PaddedMaybeUInt8Codec.Codec.encodeMaybe.impact.json": "73bfd801fbeea655730dd74457b15a11e73127925106ff30c55c3c68edbc144b",
+            "PaddedMaybeUInt8Codec.Codec.encodeMaybe.witness.control.json": "9293c12912bc03775f860e3a8b32c5fdd57046d5eaa76aafbdf8a5419ccfee93",
+            "PaddedMaybeUInt8Codec.Codec.encodeMaybe.witness.json": "192bc43d59426a11caa1a1d58dd3e770ea4a137d997d2f474274c2e6de55e01a",
+            "PaddedMaybeUInt8Codec.Codec.encodeMaybe.zkir": "f1d48eb5e7ffd7e98832dc213f465ad9de7c937ceff888576b1b5b176b237af1",
+            "PaddedMaybeUInt8Codec.Codec.transcode.impact.json": "3b08026361ab2c4e4e32eb10f5860ce9664c28e0f0c04bd0c141d8ad6ae5fb18",
+            "PaddedMaybeUInt8Codec.Codec.transcode.witness.control.json": "4b7f6a6fd883bfe5fab8ed57b3193fb6d6d126c79512df6af30358423960e7b9",
+            "PaddedMaybeUInt8Codec.Codec.transcode.witness.json": "14ef31fadd0a2e051934bd6d49135c8cc41d180b8773a44d2a2979f85b97e5fd",
+            "PaddedMaybeUInt8Codec.Codec.transcode.zkir": "76a578fb8448491c7b1acd3ce982912dcbbce4b8ae6895ec77484c543500bfe6",
+            "PaddedMaybeUInt8Codec.decodeMaybe.observations.json": "70eebada269e9d2b3c5ad59c9b1f98c12b25cee6e0cf40ad5e0857f42484b43a",
+            "PaddedMaybeUInt8Codec.decodeMaybe.witness.control.json": "11facaf47487859284fa3c7fd760d7d981b7a1e166408eaf689fbbde6701fe5f",
+            "PaddedMaybeUInt8Codec.decodeMaybe.witness.json": "3a42a0f836bbb52ff655839a1a795d9b06466a1d0364f6346079a9a454f49ea4",
+            "PaddedMaybeUInt8Codec.decodeMaybe.zkir": "8b57aa87a68a0d9c0e5430ef1e7050a91af384ba9a4d1bf5729287a5a6683663",
+            "PaddedMaybeUInt8Codec.encodeMaybe.observations.json": "744022970a9867e23b6ea6c6cfee6d4e46fb4aa065115f3e5075d48c8202501e",
+            "PaddedMaybeUInt8Codec.encodeMaybe.witness.control.json": "0049c402cbbb32e4e46e0a2246edad0913eeb8282eef2056b89a81e6119db50b",
+            "PaddedMaybeUInt8Codec.encodeMaybe.witness.json": "998126eceb2a109b19ef0dc1035165f0e3e0cec9a0681cf9168612b055dc2eee",
+            "PaddedMaybeUInt8Codec.encodeMaybe.zkir": "6cb3f6f7ac9431f745942749daec4900be5112ca057f248d2c840ed620c67537",
+            "PaddedMaybeUInt8Codec.transcode.observations.json": "34893f184e6f32e2ec40901f1eddcd7bb055016bf20cfad649f6105371a7e370",
+            "PaddedMaybeUInt8Codec.transcode.witness.control.json": "5d1f31a492411501e920b32953a18c9e5dc2b34aeb3958237568ad5f3ff6528c",
+            "PaddedMaybeUInt8Codec.transcode.witness.json": "dbd4b9e7be34082b64972632917a183c7341273d501faf01c11e92fa89f4ccab",
+            "PaddedMaybeUInt8Codec.transcode.zkir": "7c293c45017d668c4c7e17de22d437e1ea304909462e81ae5865322ce238c081",
+            "noctium.json": "558e4966a4cec098444d1389015cb3609d54cc593f701019293c0ffc591822f8"
+          }
+        },
+        "ReadableCurveTransientHash": {
+          "source": "tests/ReadableCurveTransientHash.lean",
+          "sourceSha256": "0b28ac6c3fab2d07f0810610c27560279b49bbcf976f9ffbd88856aa1ea6e838",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ReadableCurveTransientHash.hash.impact.json": "d66d871854c4e9a0f7226757f35ab1228c9b5c823c8e19b0785d1fb6bd4a1a39",
+            "ReadableCurveTransientHash.hash.witness.control.json": "9ded2ddae37ea65b152a90f985cf937d4957b0ed1bebb35f2c87286ec905b17d",
+            "ReadableCurveTransientHash.hash.witness.json": "093a0e1eb8104141554eeb6f17c64b27563688b710f2ad715bcfdcecc983fd0d",
+            "ReadableCurveTransientHash.hash.zkir": "7ce7b0f7d3c46f7be3d1ba1ab67baa059d1634137b8d1a9d75adeb5d33f6e258",
+            "ReadableCurveTransientHash.hashCurvePayload.observations.json": "91a4f88391f42aea703624395626dc622eeddebbbb975c0977d517cb73c24596",
+            "ReadableCurveTransientHash.hashCurvePayload.witness.control.json": "e366cb4fba801527560f92b0e770a0db012b7f4bb6052bb1bc98c5849f32d0e0",
+            "ReadableCurveTransientHash.hashCurvePayload.witness.json": "624dad7cc174af702a7912052e07535db7daa1d2e10195d463e4b8db99cc79c3",
+            "ReadableCurveTransientHash.hashCurvePayload.zkir": "bd24eab8874cd36689de985ae6fb0710e6c0e8edaab072532ffa8eb73098b427",
+            "noctium.json": "f5f27ced926421b1ae51a57c78e92e8b176ceb9f32a92c534120244e7b22925b"
+          }
+        },
+        "RootFabVector": {
+          "source": "tests/RootFabVector.lean",
+          "sourceSha256": "5adc8796584e03325b2ef472556a2bcb0f414caaf8ff79c7e5d4a8834df3c8c8",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "RootFabVector.hashEmpty.impact.json": "970fae7ccf6e5e837f63563fafea6d15c3a556ce2fc74224cb656e773d3f2b76",
+            "RootFabVector.hashEmpty.zkir": "5a9bb3bee759ce864edaa4e8c47c548a381e3c8f3d06f6b847e8fddb52419c93",
+            "RootFabVector.hashValues.impact.json": "9f2aa200cf0b6a0180ca3aec2d0b884af63bc8d1476d16df3bdbfb97821fafae",
+            "RootFabVector.hashValues.zkir": "8f030c019b339505cd626c57700beb8113bf4b62ea5846dee147bc47c1e40cfb",
+            "noctium.json": "7502f0ddbb15270eeab0a09f03595944e5a1cc5eade66d43c0fd0fd6839a48b6",
+            "rootFabVectorEmptyInputs.zkir": "06c9bff132d330d22d018217b8c915429013ceab8cf4fd2860db9308e7f90266",
+            "rootFabVectorValuesInputs.zkir": "0d27110c671750a6d9fe466ee0730b8ed980b5dab603440824f90c203357d7b0"
+          }
+        },
+        "ScalarSerialization": {
+          "source": "examples/ScalarSerialization.lean",
+          "sourceSha256": "604ba9f699b581a4002d2d504421827dd1877c2a73d3797fd1c7d50d3c956e96",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ScalarSerialization.Codec.transcode.impact.json": "5d93f251f19bcc63bdc9ca9013b4831b63bf95fd03534c3aea4fbb741604b146",
+            "ScalarSerialization.Codec.transcode.zkir": "ec3dc785b58979c87ad9677d166f78ee0123efd390e16c1416917267aa314b76",
+            "ScalarSerialization.transcode.zkir": "1c7313fa161314cfd5b2086c0bbbbac82dc60443a4bade86b22f66990650d809",
+            "noctium.json": "fd8fd505b8c268a6d5048f21c6826977a474aacd8a8dda52a81d234c0a992ef4"
+          }
+        },
+        "Sha512Fab": {
+          "source": "tests/Sha512Fab.lean",
+          "sourceSha256": "858e8857d77c7b62bed82b4c7ea8096441b5f9ddb699770eeca459fb9ffe3a82",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "Sha512Fab.hash.impact.json": "7f1e38a31f1e7817daeea35e209274003804bd14d78c5b065cf2fc985daf2728",
+            "Sha512Fab.hash.zkir": "4672c4ab43e3fd071455d6ee1f5e4889c46d30c08a2f6e455acf9e7e81626ab5",
+            "Sha512Fab.hashHosted.impact.json": "984fd814fb66ecdf65355f39069cb593be4127f17b25a334539331d6d77a2dd5",
+            "Sha512Fab.hashHosted.witness.control.json": "94fd4fd6c5a546fe901468155756baed89afc6bbc7dc76d94a584986f5fe402b",
+            "Sha512Fab.hashHosted.witness.json": "5f774f639e8ccda23198bb73b51a830d921039d25c9fa04d8658301d8d8ef979",
+            "Sha512Fab.hashHosted.zkir": "a4d9cc832c7fab08ed22f31e872f102f6bdae0a67b3ff1299335441e263a1a58",
+            "hostedFabDigests.observations.json": "0134a96756f0fb453eeaf4af860277747bff30313a715d084540757cff08e1d8",
+            "hostedFabDigests.witness.control.json": "c56edb023c7804d9552bf37612ae62397939ad7108427e4496565624ed154d75",
+            "hostedFabDigests.witness.json": "f36d63d060969f5d2026b8cb478c42a146217b19fd3b9778357dbfc6c3046bcf",
+            "hostedFabDigests.zkir": "28845422b0f6f3031e773f6f4c357038c8302fe4c3783ecf4d99b616d6b00ef5",
+            "noctium.json": "26392f7bc1e3fba7a9c841698c0f6115dde7ae3f991f361c1fc067b07dda9cc6",
+            "sha512FabInputs.zkir": "4719a844391c734ab6a9b3ff045b625fadd21816e167005910b92121346a63ac"
+          }
+        },
+        "ShieldedRoleGate": {
+          "source": "examples/openzeppelin/ShieldedRoleGate.lean",
+          "sourceSha256": "ee3d8662af53b14fd1b4180a8f72506ad07f1dc087b75fb4406d23442d41c61b",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate.protectedAction.impact.json": "25769e7215e2deb27f4edb680eb21ea0aeefd0d4b83e518985d4d953ade3ea97",
+            "OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate.protectedAction.witness.control.json": "ad90f4056f032cd6e9d6d162f6ff0921e82f1479ca6f9cdcfaaba06a63fb0582",
+            "OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate.protectedAction.witness.json": "0705c3cb1fb06bf92d0f7526958d45763a94196db519cc850a517fa92dd5c5d3",
+            "OpenZeppelinPort.ShieldedRoleGate.ShieldedRoleGate.protectedAction.zkir": "039e4a27991bde2a9e3a40fd864e3a48b1084cdcfd8d7c2d1a4962940efe10ba",
+            "OpenZeppelinPort.ShieldedRoleGate.shieldedRoleGate.observations.json": "d7433f3f42e3146a45c6bcd40ce8a461dff0f99bcb4e63ef3c8b78d326def65e",
+            "OpenZeppelinPort.ShieldedRoleGate.shieldedRoleGate.witness.control.json": "823f58a79828670b96f1d21035bf6de56a4b6bb08e2f666417cb07b78b8e1499",
+            "OpenZeppelinPort.ShieldedRoleGate.shieldedRoleGate.witness.json": "93b00ad2e7194513d9fe2eecf2096e52f6fa7bf95f10e82c708f40872bfacce9",
+            "OpenZeppelinPort.ShieldedRoleGate.shieldedRoleGate.zkir": "027b085404e8f388e8f74f7be614457425e7380c5c757fccc4f6e6a1a3832559",
+            "noctium.json": "2f6062985bb1092b6d181376a4b3304932613cbb042b901ba754e0b603ce5b84"
+          }
+        },
+        "TypedMerklePathRoot": {
+          "source": "tests/TypedMerklePathRoot.lean",
+          "sourceSha256": "a9de61bf47f81777e3c81629c4f001773191d04bd70eda4cc63961ea3abb37ea",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "TypedMerklePathRootSource.root.impact.json": "4ce4478af32fa61b9a8e3f7dab6c09368dda6b33137b781b6915632354dfcd05",
+            "TypedMerklePathRootSource.root.witness.control.json": "74554920196f7ded90ffd7a8d48b67c9d48bb4063d295ecaa77e47db37ed38df",
+            "TypedMerklePathRootSource.root.witness.json": "c17919dd3949b2f3ccb5a5e20b04a8cf01997261aed96e95aade477571bc61a1",
+            "TypedMerklePathRootSource.root.zkir": "696210ef2d8f77d5cda5878c4b248121c7a56eb09e8321fe0318f66fc01d2a77",
+            "noctium.json": "0f6abe2e7aaa126a64a880f63c42e2ad65f202fd7ba9f00a6fab57c626d0d1ab",
+            "typedMerklePathRootInputs.observations.json": "a0c5b4fccad8b9e5f0e87db3b4c7347e2cd05b5dcdcca3ee567b6f2303a2fb3f",
+            "typedMerklePathRootInputs.witness.control.json": "b7075efbea78c34a7917040ab24e6702788018b1697066f8f54b58a22713af25",
+            "typedMerklePathRootInputs.witness.json": "1c16a3ff543e549979b01d43d775ec21f3f70112189a730f4cfaa06ce06254d6",
+            "typedMerklePathRootInputs.zkir": "316439b384c761d99026ac4cf143427240f484a812d9022aca13f6b6b2c2b725"
+          }
+        },
+        "TypedPointKeccak": {
+          "source": "tests/TypedPointKeccak.lean",
+          "sourceSha256": "b3d9d914d9a125d504d4da39df10735361efb8e4f075644c3483f032765db2eb",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "TypedPointKeccak.hash.impact.json": "3727de84534742efa580fd2289f05a23a2dca14800387cb81936cfba14da7718",
+            "TypedPointKeccak.hash.zkir": "9b7b253eb5aa033fedcb4d5dfe8974dad27c52bb6abef5c27e738214b4d0e4c7",
+            "TypedPointKeccak.hashHosted.impact.json": "da603cd498ab1ad3ad3814a5fa8d5ae2ef64157a16498f603903c447aeba4f14",
+            "TypedPointKeccak.hashHosted.witness.control.json": "abd5dacc22a0d922c9904ae931e5c090537461452ccf718f98879d3b39303d1c",
+            "TypedPointKeccak.hashHosted.witness.json": "454f3b9cbe12339600b1a0aa37eb3dcbde6885009950d45a9537f433c0d9eb8b",
+            "TypedPointKeccak.hashHosted.zkir": "7613062e7f74a658b2b12a925f0609d49573303d68417c1640428549808221e5",
+            "noctium.json": "d87b33dce8ec0b21ad959303f3cac141c85071fddbae1392581a8e8a5a490730",
+            "pointHash.zkir": "c8f9589dc0a0690b9148eacd3966bab70c438c761c74388384ac387e7963a14b",
+            "witnessedPointHash.observations.json": "945d8b59634497d69d130a9e9b753e305c4cc174e359726706b2e970ada84566",
+            "witnessedPointHash.witness.control.json": "73b5a8e71792cd13165b58609cbd572fb8b9db2ba5cd9875ad0831b5228d2493",
+            "witnessedPointHash.witness.json": "bbecc342d7e78723f26d11456956ca370a9abb8872946d9621a351e8759ed6cc",
+            "witnessedPointHash.zkir": "509e1b328d153da34d3c48242d334edb8bc9d9a352bde63b30efa40292d724ca"
+          }
+        },
+        "TypedWitnessResultCodec": {
+          "source": "tests/TypedWitnessResultCodec.lean",
+          "sourceSha256": "ff6151c7d559322927ab3c8068edb3bfa18d767bd9958438b7362aa3a12257af",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "TypedWitnessResultCodec.typedProviderResult.observations.json": "4305a0814ee2b700d99899c21edead7d86a3f17573b14de157b597c6029cb73a",
+            "TypedWitnessResultCodec.typedProviderResult.witness.control.json": "8d9f2f7e7e0deaaff1e00d4557cfb70638d94bb5b5456fb46abf90312e89fa97",
+            "TypedWitnessResultCodec.typedProviderResult.witness.json": "a83fc9cd00c4bd10d849ee10329a4fa22d6d1c5d27f7c8ff5fd364b45c4e2bdc",
+            "TypedWitnessResultCodec.typedProviderResult.zkir": "15d70d2d41cd46b17e854c2cadc552511cc0de135a98cb4764c2980b59a8bdaa",
+            "noctium.json": "8f4948c9bdc597f51bbdec1cc0e1a731bcb5ff306103b75990b5f861ae9787d0"
+          }
+        },
+        "WideFabBytes": {
+          "source": "tests/WideFabBytes.lean",
+          "sourceSha256": "4de77f476c599f97dccbbf0b0c4c15e2d984647627dad2d330fb3297124059a3",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "WideFabBytes.hash33.impact.json": "f04f375f3ff7035e47c9b2b3fc9c20066c2fe5e08efc2e8e8c74cc7c49e80f3e",
+            "WideFabBytes.hash33.zkir": "db839da5daa50a03cda87480396c9b68627a7478307728fbba2d218c9b944fea",
+            "WideFabBytes.hash63.impact.json": "0ccb2e4d56d202a7822b75b071eb0d6cda24159e14a9a93dd16907c3ab2a6a39",
+            "WideFabBytes.hash63.zkir": "f52380fb5c899dc1d14f5758153e4fd0776748f9a858ff68aee6df605bb92847",
+            "WideFabBytes.hash63Only.impact.json": "452bd97902bf227c2133073c2bd03f9b13a7f9bc521c07c98260a9cf7df77814",
+            "WideFabBytes.hash63Only.zkir": "690076098145a2ecbf11ce9cb5dd5b825531492b8e5c448b69f72953f3d9948e",
+            "noctium.json": "00a08dd535b51e733df3cc70419c753fb28fcd59bfb1f1a79dfe89679b35ebc7",
+            "wideFabBytes33Inputs.zkir": "91bc2c0912fa675fffca606b44ad83e2c404ca9eb72e022480ef6f4b72bb6fe0",
+            "wideFabBytes63Inputs.zkir": "bdc96826c364ed9a6828ea7af5db5767ecca1ad8a11a59b5f57681e604f43613",
+            "wideFabBytes63SingletonInputs.zkir": "84baa4e9af3ec90f22e26e57b0924aa2dc3be91cd53d883dc79e1f324b403d66"
+          }
+        },
+        "WideFabVectors": {
+          "source": "tests/WideFabVectors.lean",
+          "sourceSha256": "8a98d1aa177a3bc10a0c2728669975b867f791f7aa78810c272d6ccd5a337d3e",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "WideFabVectors.hash33.impact.json": "b3c27dc89c6d993d7edf6fa414b50d5af68ad889baa1181d17c01af9bba9632a",
+            "WideFabVectors.hash33.zkir": "80205416873756d8a136d95547a903f020dd04f4ba3220c741c0dc2f77523e91",
+            "WideFabVectors.hash64.impact.json": "16cd9a20436f2086ff023319187e11bb80a00b1a96cab65690c9f0572fad9ea6",
+            "WideFabVectors.hash64.zkir": "84e8b94b0e9925d45eb8f2f3807032c883125c82dc9fd66605fd6157fb90ce2f",
+            "noctium.json": "c86168474af5c467a1b49dfe662b891eec93953d16573a4303776240ab7069a8",
+            "wideFabVectors33Inputs.zkir": "7a42c1ad7c67dc37500ea4d9db443e3391227bd5edc45c1cc8183158a9482a8a",
+            "wideFabVectors64Inputs.zkir": "71b7fc9bc5106defb9094a6229312c0a9bf421d856b11cd6e55e90ffed964703"
+          }
+        },
+        "ZeroByteFabHashToCurve": {
+          "source": "tests/ZeroByteFabHashToCurve.lean",
+          "sourceSha256": "e39cbd51fd31be06fd609cc4d5d47ca366a7ebe128fca8f9ffabbceabedcdeee",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ZeroByteFabHashToCurve.hash.impact.json": "e195b672155daa1ac0980e8747bb03a9b40aab98fd9e57dbf610969491cf8508",
+            "ZeroByteFabHashToCurve.hash.zkir": "d61630eb868392caec2b7c42025c2c5c17517e8ed2dff66654955b8c147ad27e",
+            "noctium.json": "4a372f950725bb591fe94c5033ab96c740cfb2f75508c7995577db5bad40ca39",
+            "zeroByteFabCurveInputs.zkir": "99bb6056a6989bc67947d9185e76ed49b62e91705627dd1dea7131e3d26ed126"
+          }
+        },
+        "explicit": {
+          "source": "tests/InactiveEitherMaybeTransientHash.lean",
+          "sourceSha256": "09f6b8bbbbb28847995100e261f13f0a21ca11e45a795a50248cbd917c858ae5",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "InactiveEitherMaybeTransientHash.digest.impact.json": "8c1f8337ea44d4da8fb8e6ecd69e263fc1453abe01e3afb5734ebf7b2129e2d4",
+            "InactiveEitherMaybeTransientHash.digest.witness.control.json": "a599e9cd50ac392e83d9a6fb7075c2a7a111435940f86ddb922aa8a9f04d5535",
+            "InactiveEitherMaybeTransientHash.digest.witness.json": "9fbd1872793a2d7a8a137db2f6fde704e2ab820437b1ce703e100b5623e6a994",
+            "InactiveEitherMaybeTransientHash.digest.zkir": "611e234da94d8d9905aea9f19310dfa6d13ac716c0d417346427113a4c5578f5",
+            "noctium.json": "f7a11b4dbc92983c9cdb0a974c312e4a33fa5e2deded7167ba1de732d14b2b08"
+          }
+        },
+        "selected/EnumOrdinalBoundary": {
+          "source": "tests/EnumOrdinalBoundary.lean",
+          "sourceSha256": "e1f2731671d0ee6fd4fb4e789c1c45cfcb1b76a16d6a8082c220fa581624a69f",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "EnumOrdinalBoundary.EnumOrdinalBoundary.transcode.impact.json": "8d6b729160ec9ddc35529b0e708c83ece5c39ad2714f52d9e2562a9b005c2306",
+            "EnumOrdinalBoundary.EnumOrdinalBoundary.transcode.witness.control.json": "0bc9131b3a1ad141f7ad65a2f7f47dc2f593f3db06ac0a702736d7d0e94a5933",
+            "EnumOrdinalBoundary.EnumOrdinalBoundary.transcode.witness.json": "3e2e2a34647b61c581063223a8b0ca6241f4cac9f840f56b82c3a0d44724c4e1",
+            "EnumOrdinalBoundary.EnumOrdinalBoundary.transcode.zkir": "4fffea2201306bc2ae92d8c3bde567d89dabb8a36f0ae8078b8f75a2ebbb191a",
+            "noctium.json": "002944c957a08d06992bfcd8ec5414c0bedc4d428b47f25b569bc14dec515e64"
+          }
+        },
+        "selected/FixedByteMerklePath": {
+          "source": "tests/FixedByteMerklePath.lean",
+          "sourceSha256": "91a9cfa56f31fa3a1be6eadd64f8b024d4f5d7566ebaa4a1ddb621a9b90530b0",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "FixedByteMerklePath.root.impact.json": "481940d5a3d8bbc63db9d1ccc767c602bebcca60a9b268678f5c5b59e16ef412",
+            "FixedByteMerklePath.root.witness.control.json": "e221a0779892b6aee2434bdaccb5cdaf48088e3ff85fb01d9566116a430223d5",
+            "FixedByteMerklePath.root.witness.json": "e93d4cc611baccdc3468779f5ecbdd35992dd8acbf1413148766353b0863ad35",
+            "FixedByteMerklePath.root.zkir": "f0b400bc15f2fcee49620ad2ca2d1f52b95ba52d7ce76c718f908db7dd0a9527",
+            "FixedByteMerklePathZero.root.impact.json": "d510e804aa0d41d6686e16cfe8042d29ef901e1da905947741177d9434af64c1",
+            "FixedByteMerklePathZero.root.witness.control.json": "a950a4a4853dc425c289acb26bc733f3b4737b2a6102ab7445394a940ebe2540",
+            "FixedByteMerklePathZero.root.witness.json": "6ee19a33457f8c54377db16d92c5ef0b90f5729066f996067ecf5f7a6bedc1be",
+            "FixedByteMerklePathZero.root.zkir": "08af80bb9a85bce5ec218328343347f864c84ebfbf7221e16109e5d41a3ba4f5",
+            "noctium.json": "d9cae51161e2103db1959ef29d011752fa621809a077af8fdce1878a65b81875"
+          }
+        },
+        "selected/HashPaddingBoundaries": {
+          "source": "tests/HashPaddingBoundaries.lean",
+          "sourceSha256": "19f22e943597c11051e8e71a7913b45543197c283adafa30f80a20a089a114ae",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "HashPaddingBoundaries.keccak135.impact.json": "4552f39186394ba72cac682af021c4fb7672911c9d1d61a621d9024398c7f893",
+            "HashPaddingBoundaries.keccak135.zkir": "2c32c57123986e454be421c67915da2ee5bbc679cf0353f7c58f8345137a2b94",
+            "HashPaddingBoundaries.keccak136.impact.json": "e59a2b59cc94de829d799a244ab5df5a27c662f10f020fa4bf149b0eb7266967",
+            "HashPaddingBoundaries.keccak136.zkir": "7f11a0ece260a94c6033084e5bde72426c6acf29b07b07b545ddeff39f9db25c",
+            "HashPaddingBoundaries.sha111.impact.json": "425b8d5c4b551fa547b12768c743c915b9c3c5ff7a13c364d464351b247ccd29",
+            "HashPaddingBoundaries.sha111.zkir": "7bac8e5d94e88bc56229dcb06c48b2ef3ffcc018808463e3d478f1276b48fca9",
+            "HashPaddingBoundaries.sha112.impact.json": "dae848d39e326467c8385a81ae90f9f93730130f3137fa0d4a8c3186782109e2",
+            "HashPaddingBoundaries.sha112.zkir": "9524927a4804293ddb7e7a323c817755a33d730290da88cff5deac46f39bbf2a",
+            "noctium.json": "007a0e9eca976b0b065c2b7ac107bcf40768e41571ea9e7f2345cab3def2c6f9"
+          }
+        },
+        "selected/JubjubScalarSerializeProbe": {
+          "source": "tests/JubjubScalarSerializeProbe.lean",
+          "sourceSha256": "e3591d7bfae34dd054bd635e43047f1c1373f539b478c4c06e2c74518ea7436c",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "JubjubScalarSerializeProbe.roundTrip.impact.json": "1488c3d9854d40ad4ed91c4349103c5a720965692fe59dc96f40c9cff77ec18e",
+            "JubjubScalarSerializeProbe.roundTrip.zkir": "d9c87be393d41e218cdbd3c5de5f7ed522cdc08c06d88dbdd8dc05bce3f1e61d",
+            "noctium.json": "4961839ef2343300eb5dda7f8b1dcd8a8c46ea78ed8eec6b93b31a3e825e9e57"
+          }
+        },
+        "selected/P256WireRoles": {
+          "source": "tests/P256WireRoles.lean",
+          "sourceSha256": "1323383b1b1491d5bca3c1f33a3d9b7dbe0630bc81abd391ce2a09df27f967c9",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "P256WireRoles.roundTrip.impact.json": "4849b554065af664d0abe08a46b59685c57130cc1aadbcbc7c1239679acb89bb",
+            "P256WireRoles.roundTrip.zkir": "921d14b1f7979287c98acbf7aeb0ba51683e7f5c9db5e8bc2279580fc242b227",
+            "noctium.json": "d38ddb7d93d7d9eff99d05a3d7ee7441e67dcc6c034d7cf2f160cf01606b857d"
+          }
+        }
+      }
+    },
+    "signatures": {
+      "investigationBase": "11f2ca0f29832e26e4651037a85e8de10bba5a25",
+      "distinctChecks": 8,
+      "fixtures": {
+        "Ed25519OneByte": {
+          "source": "tests/Ed25519OneByte.lean",
+          "sourceSha256": "3023a7fc4cb8825ac5615a3facff6192712f848456531a102cd3810a105b3f2b",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "Ed25519OneByte.verify.impact.json": "04483f88acffc54a3bdff88ede11343b60643e67c28f707ebafb484146ba6a4f",
+            "Ed25519OneByte.verify.witness.control.json": "16181d5ca144bae0b81249182a230a5d75fc96e7f3817fba4b14d693e29055da",
+            "Ed25519OneByte.verify.witness.json": "474b451ac889175cacb9ed2d47b2da8fe3fa881ce18dbb55a7a740f120ede63f",
+            "Ed25519OneByte.verify.zkir": "30016a3fd1dff5ffa992ce17bd8470fc3656701cef2c2c1d91bdd9712904945d",
+            "checkOneByte.observations.json": "907037c0434ce943743a412633856cf5ae286507eb6ee6412b42f6e19641ac92",
+            "checkOneByte.witness.control.json": "1f166bd59c5bf2d2dd5c6938e191fd641038fc64ef80be62c508987ebeab18e3",
+            "checkOneByte.witness.json": "790a0770f388814976b3711c81e9c67e55c97734d0e7dbca1fa1d2c5bd9faa03",
+            "checkOneByte.zkir": "9be3b23e1045b9b45f3e444c7a86ce70aa0e7c1e4f76dd1feb9615846d84c225",
+            "noctium.json": "51cc934295e36401e2b75af148ac6f8f5c350fffe1af5a74cf744b75a1abec32"
+          }
+        },
+        "ReadableECDSA": {
+          "source": "tests/ReadableECDSA.lean",
+          "sourceSha256": "773e0b56a3bd773466fa034e955d0ec35ee7ef82f6ca7551227cdf98040eaab1",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ReadableECDSA.k1.impact.json": "1a3722047cbf72de46f2f40ddceeb9252b46578c4fd3003510b08d9a5c986c25",
+            "ReadableECDSA.k1.witness.control.json": "8e104415cbea8a0683dfbdcb1108b5a18617966ce4ee35ace442d2f94a997173",
+            "ReadableECDSA.k1.witness.json": "c8951d595c44fbdc6c550c04a768c9f3fc69753e66ca5eb696080c7cc5d68b6e",
+            "ReadableECDSA.k1.zkir": "807a3ad71edec157ebb3a93caa03c78dca1dbe7bbc026f37150378d903a73a8d",
+            "ReadableECDSA.r1.impact.json": "65934d95ced08cce98cf1fd6c4658ff8f0a6b0d8d0e4d4b37ae2d3038a5a0ea1",
+            "ReadableECDSA.r1.witness.control.json": "ab4a0e24a14474644f0be976bb92e08c379379815d877b417c94201f54173e56",
+            "ReadableECDSA.r1.witness.json": "8df162e0f682cbef8bde6341259fa9156ec20198fb26d8565cb843adf360c38f",
+            "ReadableECDSA.r1.zkir": "747dd3e4b5131a33a5ee555fb26f220af83d551b365b6138de0df794ce2f9059",
+            "noctium.json": "e347d6a9ae2b90cb65b1fd6faf1e588b07fbcdd32bdc3dcf598e23b4cb8ab606",
+            "readableK1.observations.json": "ab933976d0717f17419c11706cd08991ef75847add923b3c830696e7a9e7d33d",
+            "readableK1.witness.control.json": "4413233c9fc9a32c5b25b10fd430d688af27437693bef5f7569923144f062e16",
+            "readableK1.witness.json": "22cca746da24954dfb530bf08583890377466fe110458f0b04a7d617e7757c7b",
+            "readableK1.zkir": "05db3877cdde685bc86a21a337746e51d743f671d3de05ddee097fbf526abaf3",
+            "readableR1.observations.json": "f09264b16740ebeb69bee6230894b809b2f1861604b3aa3ce73e0204ce620f87",
+            "readableR1.witness.control.json": "37e23c426acaa926d53139d51172154930655b8b70b63c6aef54ddcd02905d5e",
+            "readableR1.witness.json": "702cf48b74b91bdddb231ebe7f3c6344d4ca5ba5133767a0253002323555a785",
+            "readableR1.zkir": "c0aa44ca2a47c764101353cb75daaf66a4eb96a36db6c48676866a5b78d143db"
+          }
+        },
+        "ReadableECDSAPair": {
+          "source": "tests/ReadableECDSA.lean",
+          "sourceSha256": "773e0b56a3bd773466fa034e955d0ec35ee7ef82f6ca7551227cdf98040eaab1",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ReadableECDSA.k1.impact.json": "69e04e7a4b3b801d8259da5171b7e7b9d6c9e41d200d1da922f634cd99ec626e",
+            "ReadableECDSA.k1.witness.control.json": "8e104415cbea8a0683dfbdcb1108b5a18617966ce4ee35ace442d2f94a997173",
+            "ReadableECDSA.k1.witness.json": "c8951d595c44fbdc6c550c04a768c9f3fc69753e66ca5eb696080c7cc5d68b6e",
+            "ReadableECDSA.k1.zkir": "807a3ad71edec157ebb3a93caa03c78dca1dbe7bbc026f37150378d903a73a8d",
+            "ReadableECDSA.r1.impact.json": "31cebcc0a027a073d4e3fae1b08595bfc7d48788b6c702975e9e5b62fb2bb966",
+            "ReadableECDSA.r1.witness.control.json": "ab4a0e24a14474644f0be976bb92e08c379379815d877b417c94201f54173e56",
+            "ReadableECDSA.r1.witness.json": "8df162e0f682cbef8bde6341259fa9156ec20198fb26d8565cb843adf360c38f",
+            "ReadableECDSA.r1.zkir": "747dd3e4b5131a33a5ee555fb26f220af83d551b365b6138de0df794ce2f9059",
+            "noctium.json": "7f9eaebc8b1a966c3cf3182cdc2f5114633717c318566360c15342d13d05268e"
+          }
+        },
+        "ReadableSignatures": {
+          "source": "tests/ReadableSignatures.lean",
+          "sourceSha256": "9846de114f47a44c910221887e29d1511e99df489aa7b0a8e084d945e4432528",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ReadableSignatures.ed25519.impact.json": "845a0ccfe57ee68aabc8e275af6264c096a769cb2dea742d2d7eef7c5332bd43",
+            "ReadableSignatures.ed25519.witness.control.json": "679bb0ecd7583ab7633c531cde26b1e876b3053aed15b0164e520f8867736e2c",
+            "ReadableSignatures.ed25519.witness.json": "f0ab289259cf03bbaa7c45bdbb7ebe1e326e2a680f96ab277ece4c25394edca8",
+            "ReadableSignatures.ed25519.zkir": "38c5f24576fe586be88c83d055c7f6f3bd3494a989f45be27097787d211e4108",
+            "ReadableSignatures.schnorr.impact.json": "493f2f5e57bda0e55657404ced83675f951a7825af23a24a69f13a35f5389964",
+            "ReadableSignatures.schnorr.witness.control.json": "986bfe90f45d3e9f4d01804404e7ef64dd08dd24804d9ccf44c6ff8bb6a949ce",
+            "ReadableSignatures.schnorr.witness.json": "361123dad07bde1e831c2c073d60ccaa20dfd1049fe79bb7c0585bf6ad9f19b4",
+            "ReadableSignatures.schnorr.zkir": "fe788ceeeef55e3ea831da015d5854087faf49255884f9f9fec0cda738801608",
+            "noctium.json": "d7fbd79f1fb7ea9774ed8b165a188fab43f8ea0b7041b1ee3d4b95dccf8117ce",
+            "readableEd25519.observations.json": "c15a6ca6508b1497016a1fbdbc7d759c21e4ee03154c4f01a53d29aa2c2b8e5a",
+            "readableEd25519.witness.control.json": "1f2b1026d9615f434dfdff67d61a2af8c20d71c563c0028e86150fc8395b61a2",
+            "readableEd25519.witness.json": "cc064e550c3c570674a47dd4168a713b20324a7aa34ebc3cc75f4c0d1ac77c4a",
+            "readableEd25519.zkir": "0e989d01fb658ab9f16e1bf2a3bee4de7f6f00969a57ed6ac02390effbe802fc",
+            "readableSchnorr.observations.json": "c04762fe94041734bdf31a612874000411adee77e2eb77b4f4f28ed285f04a83",
+            "readableSchnorr.witness.control.json": "1bae7fe10faa09c3e56dc68c0284a90d2f9cd5fc00a3dd60f7123c51d35b38b3",
+            "readableSchnorr.witness.json": "ddc4cae2c874f702e36b7af1d6bd848a5bb34c01edc81ace6a58827c0ca83a00",
+            "readableSchnorr.zkir": "ddd4f38129b9c0e96c7fcd44ab1810abdaccd3b41ad3c325f5cdd5e76a56798c"
+          }
+        },
+        "SignatureBounds": {
+          "source": "tests/SignatureBounds.lean",
+          "sourceSha256": "d436944530592bd53156a66fdcf239ae6dbdf1b236d0d9b70b13a1c5e2829baa",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "SignatureBounds.ed1024.impact.json": "8a98f9ca325a7869cbf5fecc6ac3f9a61ef3cf3f8f2affa1e7775512867e46f4",
+            "SignatureBounds.ed1024.zkir": "37c88248df8b1ddacd3b90fd3d29a1021fea93dc9d131156ee1d57d33aa878c0",
+            "SignatureBounds.ed960.impact.json": "c6ed2e3e5d5b3fca7650d5060633597458f232e081e032c44b275c9987f6384c",
+            "SignatureBounds.ed960.zkir": "92785985e1ea6e2ce0ea31c48984276420d8ff9de68b1facd90971cef9cfcea6",
+            "SignatureBounds.ed961.impact.json": "95903f4b4fe4ad83ed7bfbfca69442d9aabb7ef3db77214b20bea508489aad04",
+            "SignatureBounds.ed961.zkir": "e6f3982647ae80d18ad0de9e9add401d296c9c7d7690f28dc9301afb017ae137",
+            "SignatureBounds.schnorr1020.impact.json": "d11ecd939bda921094d16333ada26501ca8c98f723b1bf36d1ed4f32a19c36a2",
+            "SignatureBounds.schnorr1020.zkir": "e29ae0d8b3d12ce820a7719a756a3911572e4f469f0d8ff11aff4232200cb770",
+            "SignatureBounds.schnorr1021.impact.json": "7bcc911996479b560da016ef7f4f89b45e545041e45a6c074201a7b934f29aee",
+            "SignatureBounds.schnorr1021.zkir": "4fe22b9a2cec3a414ba074ce6b3b0d00816f1a90c39d21f727d0b0efbfe61ba9",
+            "SignatureBounds.schnorr1024.impact.json": "84a516f134fe0979803c3a866db43e8695def6cfe4bbef61b017a1d37d39d169",
+            "SignatureBounds.schnorr1024.zkir": "718ffeef659829c7b9a2aa81349bb91b8b826351327225cbb16322b147b6694f",
+            "SignatureBounds.witnessEd1024.impact.json": "a45e4b0fe6271741ac6aea38ae88b4fad8d2af8dd9a4f8b25b6718766595bed6",
+            "SignatureBounds.witnessEd1024.witness.control.json": "c74a15d59cb847183edb0830dc98fd1cba8f1b2b16d971fdac91c4c32e568071",
+            "SignatureBounds.witnessEd1024.witness.json": "fa990a02c05fe67ad8c4273e75d74bd989c1ed0513df73392cd235c658783d7b",
+            "SignatureBounds.witnessEd1024.zkir": "37c88248df8b1ddacd3b90fd3d29a1021fea93dc9d131156ee1d57d33aa878c0",
+            "SignatureBounds.witnessEd960.impact.json": "3fec8b8a7635de878a9354cb2a4635889c4ab0a22cf6e237c238e2110e7b17ce",
+            "SignatureBounds.witnessEd960.witness.control.json": "c64a13d028483a8efe9e88d13c576850a963f1e74dc1a115270fb6581e835efe",
+            "SignatureBounds.witnessEd960.witness.json": "16262be2ce1ab893f558acb26a49f1a1bd04ae8972bd739512c0bf02e6f85c23",
+            "SignatureBounds.witnessEd960.zkir": "92785985e1ea6e2ce0ea31c48984276420d8ff9de68b1facd90971cef9cfcea6",
+            "SignatureBounds.witnessEd961.impact.json": "23a0ae024cb3bd2cf57ab8f4eb3170610cf6f56f0a8e866483080620106aaf9c",
+            "SignatureBounds.witnessEd961.witness.control.json": "58230939cf434d41a89898e5847669778152062430537402815173982d9890d4",
+            "SignatureBounds.witnessEd961.witness.json": "d4e08db39247740bbf67674f83faa63dc990864ae59fc5fc31a32e11a5b72c84",
+            "SignatureBounds.witnessEd961.zkir": "e6f3982647ae80d18ad0de9e9add401d296c9c7d7690f28dc9301afb017ae137",
+            "SignatureBounds.witnessSchnorr1020.impact.json": "ff37a9b4c095e210d4a96df97d744da331911d56cf659b6aaced7be9e8b3220f",
+            "SignatureBounds.witnessSchnorr1020.witness.control.json": "3d722bcec1e3ba3b404f978106872d2877d064767726d7e4803745f7efdb037b",
+            "SignatureBounds.witnessSchnorr1020.witness.json": "5f46088e014a2b8955aa379c9788cad63273c50a1779ecc845ccd313481fba81",
+            "SignatureBounds.witnessSchnorr1020.zkir": "e29ae0d8b3d12ce820a7719a756a3911572e4f469f0d8ff11aff4232200cb770",
+            "SignatureBounds.witnessSchnorr1021.impact.json": "00d7be0ca1c289d062efa8dd062ce93a60386111527d6c0187a5356fe3a70952",
+            "SignatureBounds.witnessSchnorr1021.witness.control.json": "c2cefa75cd4af4663531c3aea09dc5659ba1f7001e15857181cbdb5fb4aca2d9",
+            "SignatureBounds.witnessSchnorr1021.witness.json": "bca8a340d0241242f9443dd88325a8c6ae082942f4571e42232790e0ed3541ee",
+            "SignatureBounds.witnessSchnorr1021.zkir": "4fe22b9a2cec3a414ba074ce6b3b0d00816f1a90c39d21f727d0b0efbfe61ba9",
+            "SignatureBounds.witnessSchnorr1024.impact.json": "f0881a84a528820d268995c1b4ca1cc8a41b2d053723b40c7d0adee1a66b5fe9",
+            "SignatureBounds.witnessSchnorr1024.witness.control.json": "80077f58706ce3433c363c080257241823a75a1f59c8294e923708ecf6e7d4ed",
+            "SignatureBounds.witnessSchnorr1024.witness.json": "a8596fbbc9e71ea31bbffac8aeea9abc6ee8cd6587e9a1c3021cde63415bdc15",
+            "SignatureBounds.witnessSchnorr1024.zkir": "718ffeef659829c7b9a2aa81349bb91b8b826351327225cbb16322b147b6694f",
+            "noctium.json": "a87e5f664b878dc1c22c261e814191b2317f37820d26125be079e270723f7b38",
+            "ordinary1020.zkir": "816138b1ce71d5d1f6a750f719488ff9c08585c9ac286a7690a1fed5e0778812",
+            "ordinary1021.zkir": "e20ad2fbaff672362e2b910755dab5d824152fb45de02ee642703281edbba7b1",
+            "ordinary1024.zkir": "f921205766f98050172c200983c75d607aafe9a80b9fdb22fdfb5da21a2a5af7",
+            "ordinary960.zkir": "e1093ef197d9b86f1c77930e5c10c39a11c201a7b2a91f0e409e9fc6be77805e",
+            "ordinary961.zkir": "4c600a8e4363cf11dea7e2d58a83cd129f17a0d1220efdc663d9a186ecc20897",
+            "ordinaryMaxBytes.zkir": "a2fe30eaa3173127d675ebf3113d8649c8acd0828b562d5803a25595b377aead",
+            "readable1020.observations.json": "d0d6f959129c6a15c00f5b1958ff0bf4cebf7299a246abdf2367f0459b7b3354",
+            "readable1020.witness.control.json": "f77d266976293bc438fb1788889c7a1cab29c5fcba3479952586747cb6164081",
+            "readable1020.witness.json": "1e1ccb2a486ea30fc41165720a9dade8ba9ba9775f9572a6911ff1f2d59b25be",
+            "readable1020.zkir": "816138b1ce71d5d1f6a750f719488ff9c08585c9ac286a7690a1fed5e0778812",
+            "readable1021.observations.json": "d56c3a5001806716ebce321a804017c923a74853fd99a1e8d303e6d89cc5306c",
+            "readable1021.witness.control.json": "51f450e63786e6ad6dcfb8872815a58b85260b2d713217cb2cdc13c499eca942",
+            "readable1021.witness.json": "ccd0dee2b85dcdb8940d275453a3668513208c1454721ed85c480a8f24bd7a0d",
+            "readable1021.zkir": "e20ad2fbaff672362e2b910755dab5d824152fb45de02ee642703281edbba7b1",
+            "readable1024.observations.json": "7810367b1cd1043e39faceb5ddd4c08e23fcd2e9c3da736a33fc88dbfefa626c",
+            "readable1024.witness.control.json": "d17ebf24bf63bef792bc834fd006c683ced40453a18dae8cd04c6baae3e98d6c",
+            "readable1024.witness.json": "3eae297f0c33318423bb1ef91cf373672ed3330abe94cdfad4aa54fc73097227",
+            "readable1024.zkir": "f921205766f98050172c200983c75d607aafe9a80b9fdb22fdfb5da21a2a5af7",
+            "readable960.observations.json": "38b1327963f59e0c0b60d0eadd4242089e56df401f46afd16a0eabfee442d63e",
+            "readable960.witness.control.json": "793431d2a634f2633b301df532f4f4909801511fe3e20d49d458aaafa1f7bdfd",
+            "readable960.witness.json": "f1e30e2e1c9810778e05db6c35f89f13e91b37411d5b7fe5c84245577348660b",
+            "readable960.zkir": "e1093ef197d9b86f1c77930e5c10c39a11c201a7b2a91f0e409e9fc6be77805e",
+            "readable961.observations.json": "6e5b545fc49480bbb41e447490a676d4d9a4a40497f6c44900a91a4283577314",
+            "readable961.witness.control.json": "985a3380a47bf35a227b70a8a80b97cce2326147cbe107878c2a188e2f89fbb6",
+            "readable961.witness.json": "09adf1a315b27a853896a1045c7d7c338c86c44750b37aadfb663c374207566f",
+            "readable961.zkir": "4c600a8e4363cf11dea7e2d58a83cd129f17a0d1220efdc663d9a186ecc20897",
+            "readableMaxBytes.observations.json": "fa515dcefc2464fb4d054a9aeeda45d24daa7410805357b84fbc484394d2fc4c",
+            "readableMaxBytes.witness.control.json": "b9fccba40daf89135fddd0242ed4923512931b7e66b25666e3281221df9d8e9c",
+            "readableMaxBytes.witness.json": "449cccdd2c01bb9ee581492104e30162418775647243658765484a09d33586b5",
+            "readableMaxBytes.zkir": "a2fe30eaa3173127d675ebf3113d8649c8acd0828b562d5803a25595b377aead"
+          }
+        },
+        "SignatureChecks": {
+          "source": "tests/SignatureChecks.lean",
+          "sourceSha256": "96b49dd1fa5a209d8a903bbbb3b881a4e2cb5d06ca12c42c853924224095d920",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "SignatureChecks.verify.impact.json": "9f4602b0964c2ba0c68a97c2f0a1a09c9ad60c429ad91128c4a3e1c38d54822b",
+            "SignatureChecks.verify.zkir": "0fe81e6c9cb33df4f379ce860b465d4cab00210b237ae10060ee4811b791f03f",
+            "noctium.json": "f0dadc76ef8041561995aff2fc41c33c139c16f69f875f83a80049cd5f6be760",
+            "signatureChecksValues.zkir": "65c5a686afaa402c913a57daf8c689bf1d234f948afaf32e0cd4a34107f85647"
+          }
+        },
+        "SignaturePayloads": {
+          "source": "tests/SignaturePayloads.lean",
+          "sourceSha256": "dfeebb390af9c193fcc272a0f4d6a6922030f798bb7a75ae37893715c4d56ff8",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "SignaturePayloads.echo.impact.json": "51ab9cbfcb02d4a456e31abfa180d77bfd60f94aab299111aee355cff4d9dadc",
+            "SignaturePayloads.echo.witness.control.json": "638f88e2bd15e6521627b7d342f7f87e8635ed9a0c74c4853031e3b982afcd1a",
+            "SignaturePayloads.echo.witness.json": "b8ceb7e7101cdf5cb9cc582d8c265e7e7ce3639e92fa0979961664361bec0ae5",
+            "SignaturePayloads.echo.zkir": "0cbdb070eba0fa327eb5edc6cbc06088377c0d1b3a44f437368167ceb93b2d1c",
+            "SignaturePayloads.frames.impact.json": "a250544060922988b4c6a9a41a1e365d2e58d5206885190d6fa76e1e53f866f4",
+            "SignaturePayloads.frames.witness.control.json": "8ebaba60c72bc52bf13446526162847c2d7767c655c8763103c0acb9e24ca662",
+            "SignaturePayloads.frames.witness.json": "a83e98a907c0781249fd0ad47c33a24ab3c1a2cfbacaa0fdac14ae032bb2fefe",
+            "SignaturePayloads.frames.zkir": "f0eb153fd3bc568728af5fb2c2e035ebd82cc9b33e210e5979e570b782b48df5",
+            "noctium.json": "df07e394c8fb3fa7c4aed578da75dc473630cf84fa98f3425ee355881dff540a",
+            "signatureFrames.observations.json": "31cce4c6012c37f860b7a117d1c1ed074d188aebdd9f24c8f77d4875f1de4341",
+            "signatureFrames.witness.control.json": "02f74e08ba277ffa78da5358af749693ecc999d66f14ef1908c9467a4ae5d962",
+            "signatureFrames.witness.json": "641bd00cee51c41afc13147ce4b6c38e0f3355421400b5e3cb901590ffb8a5cf",
+            "signatureFrames.zkir": "e6fb0efcbbb6278c20f225201e9c5f1f4ea12ed16e350bc5549b5f3ca444a810",
+            "signaturePayloads.observations.json": "9a122244495e9447bf5d78c226f238db0de686e9a78ba6556009224692dab3fb",
+            "signaturePayloads.witness.control.json": "74cc9d949bc77982602c71c5e5b3738e1e63eb1c3b3eb54684213274f8533ffe",
+            "signaturePayloads.witness.json": "77c43bbbe6019c26eabe23fb7526119aa00f04ae8a63a4e0329a58a931d2268a",
+            "signaturePayloads.zkir": "19e64fffd629a57a25fb373167ec032a5f710fe5f627f9c904f434e84ee5b1f0"
+          }
+        }
+      }
+    }
+  }
+}
