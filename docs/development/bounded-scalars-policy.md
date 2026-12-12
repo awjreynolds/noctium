@@ -26,7 +26,7 @@ The registered policy and proof names are
 `Noctium.BoundedScalarsVerification.policy`, `functional` and `privacy`
 under the same namespace. The [Foundation source profile](../../profiles/foundation-source-v1.json)
 pins the `bounded-scalars-source-audit-v1` report kind and model SHA-256
-`6dd2a58d3395eb55fc74644ac1b449a85e8d9f46c1804b0d7de01f7f89f0eee0`.
+`efa22cf9d8ab428e4e91157e02d310c6ef0accf28f40eb596dabf930112ae5df`.
 The registered functional theorem covers canonical source inputs and states.
 The source privacy theorem compares successful outcomes under the pinned
 precondition, with equal public input, initial state and evaluation context.
@@ -109,9 +109,18 @@ python3 scripts/proofs/check-bounded-scalars-operation.py --export-model-only \
   --output-dir build/experiments/bounded-model
 python3 scripts/proofs/check-bounded-scalars-operation.py \
   --trusted-model-export build/experiments/bounded-model/baseline-model.ndjson \
-  --trusted-model-sha256 1fc0ab327a5ad05c31842395d7bd174273d1716b9539b65d489ad25829056b51 \
+  --trusted-model-sha256 b6f49beef726b025d16537ca37c7c8f6e4057d5bca84ab475b70342155d1299b \
   --output-dir build/experiments/bounded-replay
 ```
+
+The model review at 85e2692777cc5a9b7e92c0721c720b9cae7138db compared
+the BoundedScalars source and operation exports and the PrivateClaim source
+export with the models on 58049d7e. The shared evaluator changed for typed
+callers, commitment root layouts and Schnorr input bounds. Neither example
+uses those paths. After resolving export references and binder names, both
+policies and the theorem statements and bodies matched. The three allowed
+axioms stayed unchanged. The previous PrivateClaim pin rejected the new
+model before review.
 
 The separate [Foundation profile replay](../../scripts/proofs/replay-foundation-source-profile.sh)
 checks the pinned source reports and their artifact associations. On audited
