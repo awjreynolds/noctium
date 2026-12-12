@@ -260,7 +260,7 @@ theorem accepted_bool_constant_pair_arguments {expected : Expected}
   simp [Bind.bind, Except.bind, Pure.pure, Except.pure, List.mapM_cons,
     List.mapM_nil, Backend.Native.ensure, leftText, rightText,
     leftOperand, rightOperand, typedBoolConstantFact,
-    Backend.Native.maxVectorLength, Noctium.fabHashNativeOperandLimit] <;>
+    Backend.Native.maxVectorLength, Noctium.nativeOperandLimit] <;>
     (simp [Backend.Native.ensure, Except.map] <;> rfl)
 
 /-- One accepted two-input `and` gate exposes the reducer fact and its Bool

@@ -1252,11 +1252,11 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
     intro values ihValues caps types ctx left right valid agreement
     cases supported : caps.poseidon2
     · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
-    · have upperBound : values.length ≤ Types.maxCryptoOperands := by
-        by_cases bound : values.length ≤ Types.maxCryptoOperands
+    · have upperBound : values.length ≤ transientHashInputLimit values := by
+        by_cases bound : values.length ≤ transientHashInputLimit values
         · exact bound
         · simp [Expr.validate, supported, bound, Bind.bind, Except.bind, throw] at valid
-      have noTooLong : ¬ Types.maxCryptoOperands < values.length := by omega
+      have noTooLong : ¬ transientHashInputLimit values < values.length := by omega
       have validationLoop : Except.bind
           (forIn values PUnit.unit (fun (value : Expr Ty.native) (_ : PUnit) => do
             value.validate caps types
