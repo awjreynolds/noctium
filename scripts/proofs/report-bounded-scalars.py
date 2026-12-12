@@ -100,22 +100,27 @@ def assemble(source: dict, preservation: dict, identity: dict) -> dict:
 
 def render(report: dict) -> str:
     target = report["targetProfile"]
-    lines = [report["operation"], f"Ledger {target['ledger']} / ZKIR {target['zkir']}", report["policy"]]
-    lines.extend(f"{role['proofDeclaration']} proves {role['proposition']}" for role in report["sourceRoles"])
-    lines.extend(report["preservation"][key] for key in ("completenessRole", "soundnessRole"))
-    lines.append("Kernel axioms  " + ", ".join(report["preservation"]["axioms"]))
-    lines.extend(f"{key}  {value}" for key, value in report["gates"].items())
-    lines.extend(["", "Public stream [expected, old]. Private stream [left, right]. No committed return.",
-                  *report["observations"], "", "Source privacy",
-                  *(f"{key}  {value}" for key, value in report["privacy"].items()),
-                  "", "Assumptions and limits",
-                  *report["assumptions"], "", "SHA-256"])
+    lines = [f"# {report['operation']}", "", f"Ledger {target['ledger']} / ZKIR {target['zkir']}", "",
+             "## Proof roles", "", f"Policy `{report['policy']}`", ""]
+    lines.extend(f"- `{role['proofDeclaration']}` proves `{role['proposition']}`"
+                 for role in report["sourceRoles"])
+    lines.extend(f"- `{report['preservation'][key]}`" for key in ("completenessRole", "soundnessRole"))
+    axioms = ", ".join(f"`{axiom}`" for axiom in report["preservation"]["axioms"])
+    lines.extend(["", f"Kernel axioms {axioms}", "", "## Evidence gates", ""])
+    lines.extend(f"- `{key}` {value}" for key, value in report["gates"].items())
+    lines.extend(["", "## Observations", "",
+                  "Public stream `[expected, old]`. Private stream `[left, right]`. No committed return.",
+                  "", *(f"- {observation}" for observation in report["observations"]),
+                  "", "## Source privacy", "",
+                  *(f"- `{key}` {value}" for key, value in report["privacy"].items()),
+                  "", "## Assumptions and limits", "",
+                  *(f"- {assumption}" for assumption in report["assumptions"]), "", "## SHA-256", ""])
     for name, digest in {**report["sourceFiles"], **report["sha256"]}.items():
-        lines.append(f"{digest}  {name}")
+        lines.append(f"- `{digest}` `{name}`")
     identity = report["identity"]
-    lines.append(f"{target['sha256']}  {target['path']}")
+    lines.append(f"- `{target['sha256']}` `{target['path']}`")
     for item in [identity["manifest"], *identity["artifacts"]]:
-        lines.append(f"{item['sha256']}  {item['file']}")
+        lines.append(f"- `{item['sha256']}` `{item['file']}`")
     return "\n".join(lines) + "\n"
 
 
@@ -148,7 +153,7 @@ def main() -> None:
         subprocess.run([sys.executable, "tests/test_bounded_scalars_report.py", "--artifacts", artifacts,
                         "--source", source_path, "--preservation", summary], cwd=ROOT, check=True)
         (output / "report.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
-        (output / "report.txt").write_text(render(report))
+        (output / "report.md").write_text(render(report))
 
 
 if __name__ == "__main__":

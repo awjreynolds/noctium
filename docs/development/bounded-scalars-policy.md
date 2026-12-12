@@ -156,10 +156,10 @@ for run in 1 2; do
     --output-dir "build/experiments/bounded-report-$run" || exit 1
 done
 cmp build/experiments/bounded-report-{1,2}/report.json
-cmp build/experiments/bounded-report-{1,2}/report.txt
+cmp build/experiments/bounded-report-{1,2}/report.md
 ```
 
-The JSON and text reports distinguish the successful local native checker
+The JSON and Markdown reports distinguish the successful local native checker
 from a native proof. The missing gates cover native proving, host integration,
 finalized ledger execution and whole-compiler verification. See [#101](https://github.com/awjreynolds/noctium/issues/101)
 for release qualification. A saved report records the run. Reproduce the
