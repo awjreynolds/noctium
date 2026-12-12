@@ -1,5 +1,5 @@
 import Noctium.Verification
-import Noctium.Verification.GuardedScalarWitness
+import Noctium.Verification.GenericStateLedgerWitness
 import Noctium.Verification.GenericStateConverseSource
 import Noctium.Verification.GenericStateConverseNativeTrace
 import Noctium.Verification.ScalarWitnessReturns
@@ -38,6 +38,15 @@ private def fixture (enabled wrongTranscript : _root_.Bool) :
   let bytes := json.compress.toUTF8.data.toList
   let call ← GuardedScalarWitness.buildSourceCall ctx (fun _ => zero) declarations
     update values initial bytes
+  let rows ← Native.arrayField json "instructions"
+  unless GenericStateLedgerWitness.checkProducerProfile (fun _ => zero) call.seed
+      call.checked.view rows do
+    throw "the source seed must pass the residual producer profile"
+  let invalidGuard : Assignment := fun name =>
+    if name == "%input_enabled" then scalar 2 else call.seed name
+  if GenericStateLedgerWitness.checkProducerProfile (fun _ => zero) invalidGuard
+      call.checked.view rows then
+    throw "the producer profile accepted a non-Boolean guard"
   if wrongTranscript then
     discard <| GuardedScalarWitness.build (fun _ => zero) call.seed bytes call.expected
       {call.transcript with transcriptOutputs := call.transcript.transcriptOutputs.drop 1}
@@ -75,6 +84,26 @@ private def rejectsChangedCopy : Except String _root_.Bool := do
 
 #guard rejectsChangedCopy.toOption == some _root_.Bool.true
 
+-- Removing a public binding changes the exact producer artifact in both branches.
+private def rejectsMissingPublicBinding (enabled : _root_.Bool) : Except String Unit := do
+  let json ← (Zkir.lowerEntrypoint declarations update).mapError Diagnostic.message
+  let rows ← Native.arrayField json "instructions"
+  let kept := rows.filter fun row => Native.opcode row != "public_input"
+  if kept.size == rows.size then
+    throw "public binding fixture did not emit a public input"
+  let fields ← json.getObj?
+  let bytes := (Lean.Json.obj (fields.insert "instructions" (.arr kept))).compress.toUTF8.data.toList
+  let values : EvalEnv := [("account", .native 17), ("enabled", .bool enabled)]
+  discard <| GuardedScalarWitness.buildSourceCall ctx (fun _ => zero) declarations
+    update values initial bytes
+
+#guard match rejectsMissingPublicBinding _root_.Bool.true with
+  | .error reason => reason == "guarded artifact JSON differs from the emitted program"
+  | .ok _ => _root_.Bool.false
+#guard match rejectsMissingPublicBinding _root_.Bool.false with
+  | .error reason => reason == "guarded artifact JSON differs from the emitted program"
+  | .ok _ => _root_.Bool.false
+
 -- The seed protects the names declared by the relation. A spelling alone
 -- does not make a temporary an input lane.
 private def copyFromArgument (destination : String) : Except String (Scalar × Scalar) := do
@@ -93,7 +122,9 @@ private def copyFromArgument (destination : String) : Except String (Scalar × S
 
 open Lean Elab Command in
 run_cmd do
-  for root in [`Noctium.Verification.GuardedScalarWitness.buildSourceCall,
+  for root in [`Noctium.Verification.GenericStateLedgerWitness.lowered_body_source_witness,
+      `Noctium.Verification.GuardedCallArtifacts.lower_checked_guarded_call_artifacts,
+      `Noctium.Verification.GuardedScalarWitness.buildSourceCall,
       `Noctium.Verification.GuardedScalarWitness.Checked.source_read_values,
       `Noctium.Verification.GenericStateConverseSource.source_assignment_of_entry_run,
       `Noctium.Verification.GenericStateConverseCheckedPlan.checked_of_constructed_trace,

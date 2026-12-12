@@ -10,6 +10,11 @@ private def soundnessAnchor : Name :=
 private def completenessAnchor : Name :=
   `Noctium.Verification.GenericStateConverseCompleteness.accepted_entrypoint_run_complete
 
+private def guardedSoundnessAnchor : Name :=
+  `Noctium.Verification.GuardedCallArtifacts.lower_checked_guarded_call_artifacts
+private def guardedCompletenessAnchor : Name :=
+  `Noctium.Verification.GenericStateLedgerWitness.lowered_body_source_witness
+
 -- Bound each current role export independently. The two-role replay
 -- measured 232 MB. Keep the Python byte gates in sync with this limit.
 private def maxExportBytes : UInt64 := 256 * 1024 * 1024
@@ -69,16 +74,21 @@ private def checkRole (environment : Environment) (proof anchor : Name)
 The caller must supply and pin the reviewed model bytes independently. -/
 def run (args : List String) : IO UInt32 := do
   try
-    let (modelPath, proofPath, soundnessName, completenessName) ←
+    let (modelPath, proofPath, soundnessName, completenessName, guarded) ←
       match args with
       | [model, proofs, soundness, completeness] =>
-        pure (model, proofs, soundness, completeness)
+        pure (model, proofs, soundness, completeness, false)
+      | [model, proofs, soundness, completeness, "--guarded-ledger"] =>
+        pure (model, proofs, soundness, completeness, true)
       | _ => throw (IO.userError
-        "usage: AuditGenericStateExport MODEL PROOFS SOUNDNESS_PROOF COMPLETENESS_PROOF")
+        "usage: AuditGenericStateExport MODEL PROOFS SOUNDNESS_PROOF COMPLETENESS_PROOF [--guarded-ledger]")
+    let (soundnessRole, completenessRole) :=
+      if guarded then (guardedSoundnessAnchor, guardedCompletenessAnchor)
+      else (soundnessAnchor, completenessAnchor)
     let model ← load modelPath
     let candidate ← load proofPath
     for name in Audit.approvedAxioms ++
-        [soundnessAnchor, completenessAnchor] do
+        [soundnessRole, completenessRole] do
       unless model.constMap.contains name do
         throw (IO.userError s!"missing_trusted_model_root: {name}")
     let soundnessProof ← parseName soundnessName
@@ -91,12 +101,14 @@ def run (args : List String) : IO UInt32 := do
       | .ok values => pure values
       | .error error => throw (IO.userError error)
     let environment ← replay constants
-    let soundness ← checkRole environment soundnessProof soundnessAnchor
+    let soundness ← checkRole environment soundnessProof soundnessRole
       "soundness"
     let completeness ← checkRole environment completenessProof
-      completenessAnchor "completeness"
+      completenessRole "completeness"
     IO.println (Json.mkObj [
       ("status", toJson ("generic-native-state-proofs-checked" : String)),
+      ("soundnessRole", toJson soundnessRole.toString),
+      ("completenessRole", toJson completenessRole.toString),
       ("soundnessProof", toJson soundnessName),
       ("completenessProof", toJson completenessName),
       ("axioms", toJson (((soundness ++ completeness).toList.eraseDups.mergeSort
