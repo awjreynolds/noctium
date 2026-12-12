@@ -1,0 +1,399 @@
+{
+  "revision": "ddbe9722c1b22664e7240b9d3db0472b8fd1e1af",
+  "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+  "observations": {
+    "C-ADT-HISTORICMERKLETREE-INSERT": {
+      "subjectSha256": "e04b8bc7624b404bf65cba3dbe4acf3fec47aaea238cc8acb29bfe1ad3cd8dea",
+      "positive": "Typed Bytes4 append yields the expected root and cursor 1, retaining the initial root. Three further digests fill the tree.",
+      "negative": "A fifth typed append rejects, and serialized state including history remains identical.",
+      "passed": true,
+      "runs": [
+        "C-ADT-HISTORICMERKLETREE-INSERT"
+      ]
+    },
+    "C-ADT-HISTORICMERKLETREE-INSERTHASHINDEX": {
+      "subjectSha256": "82f4c39749dd5250c05f37577620e0aa08676a35ebffefe511fb1e4dd3dee46e",
+      "positive": "Depth 32 writes and replaces index 4294967295. Both roots remain in history and cursor stays 4294967296. The retained capacity test uses the same Lean source.",
+      "negative": "Index 4294967296 rejects with identical state digest. Altered root and history checks fail.",
+      "passed": true,
+      "runs": [
+        "C-ADT-HISTORICMERKLETREE-INSERTHASHINDEX"
+      ]
+    },
+    "C-ADT-HISTORICMERKLETREE-ISFULL": {
+      "subjectSha256": "56675378df28a50ba2641984a7a58b454ba6e00e0a1f50c940de16f9ee5cba4b",
+      "positive": "Depth 2 append flags become true only at cursor 4. Depth 32 last-index replacement and nested depth 2 replacement stay full.",
+      "negative": "Altered public fullness fails the append checker. The separate depth-32 write rejects the capacity index.",
+      "passed": true,
+      "runs": [
+        "C-ADT-HISTORICMERKLETREE-INSERT",
+        "C-ADT-HISTORICMERKLETREE-INSERTHASHINDEX",
+        "C-ADT-HISTORICMERKLETREE-INSERTINDEX"
+      ]
+    },
+    "C-ADT-HISTORICMERKLETREE-RESETTODEFAULT": {
+      "subjectSha256": "20b9babf3d1f44e62ffb47dc655f12efd76ced5d95ca59c1be0051464edfba54",
+      "positive": "Nested reset restores exact initial bytes, root 0, cursor 0 and singleton history {0}. Sibling retains its own root and cursor.",
+      "negative": "The former nondefault root now fails membership and full status is false. The test separately verifies untouched sibling history.",
+      "passed": true,
+      "runs": [
+        "C-ADT-HISTORICMERKLETREE-INSERTINDEX"
+      ]
+    },
+    "C-ADT-KERNEL-BALANCE": {
+      "subjectSha256": "2bdbe95906d30a4c91444ab946571ff466b125894eeb23a4afc0f8e827c3ddc1",
+      "positive": "Equal colour bytes select 17 unshielded or 23 shielded. Missing gives zero. A lone wide exact read succeeds. Source-matched same-call observation gives 17 then 17 with deferred input 7.",
+      "negative": "The transition receipt rejects the exact read prepared at 17 after a second mint raises the balance to 18, preserves recipient state and records 18 on the fresh call.",
+      "passed": true,
+      "runs": [
+        "C-ADT-KERNEL-BALANCE"
+      ]
+    },
+    "C-ADT-KERNEL-CHECKPOINT": {
+      "subjectSha256": "8c7af82b38cf400d67d2b357b4d402212426f2c05b837b02535511fbe54ed0f2",
+      "positive": "Fresh artifact comparison and all four guard pairs check the selected markers among three writes and return 3. Two funded guard pairs use marker positions 29 and 41, or 29 only. The partial receipt at height 139 hashes its prefix prediction to the finalized state, distinct from the full prediction.",
+      "negative": "Changed marker and return fail. Partial recovery reports pending before broadcast and privateStoreUnchanged, with segment 1 false.",
+      "passed": true,
+      "runs": [
+        "C-ADT-KERNEL-CHECKPOINT"
+      ]
+    },
+    "C-ADT-KERNEL-INCUNSHIELDEDINPUTS": {
+      "subjectSha256": "9e84c11b31201e92ce164835ecf3ea5d2cd643a8ce27c6b2c086cf6767298b19",
+      "positive": "Checked native query yields 10 for selected 7 plus 3, leaves the opposite tag absent and accepts a single UInt128 maximum. Funded accumulation records inputs 30 and 24 against outputs 7 and 7, balances 23 and 17.",
+      "negative": "Both guards disabled produce no input. A second active addition to the wide input fails in the combined entrypoint. Retained funding mismatch leaves state untouched.",
+      "passed": true,
+      "runs": [
+        "C-ADT-KERNEL-CLAIMUNSHIELDEDCOINSPEND"
+      ]
+    },
+    "C-ADT-MAP-INSERTDEFAULT": {
+      "subjectSha256": "a5495ee42c38df78ad970e0b3f5f102ad816ee2a1bfb2b8d54ee6c473799701f",
+      "positive": "Missing key 1 becomes present at zero. Replacing 19 at key 2 leaves two entries and the neighboring zero. The fresh test checks nested defaults including counters and trees. Funded final values include key 2 at 23 unchanged.",
+      "negative": "Disabled missing-parent path preserves state and active missing-parent path rejects. The matching retained maximum-Field case rejects modulus and preserves the predecessor.",
+      "passed": true,
+      "runs": [
+        "C-ADT-MAP-INSERTDEFAULT"
+      ]
+    },
+    "C-ADT-MERKLETREE-CHECKROOT": {
+      "subjectSha256": "90106345ca9e65510377e42b10ecee5efa5724da32ee9fcc36ab65e6a2387a57",
+      "positive": "Empty and freshly appended root match. Same-call append and check returns true. Read preserves state. Source-matched standalone finalized check is valid and stateUnchanged.",
+      "negative": "Old or unrelated root and disabled check are false. Flipping the public result fails verification.",
+      "passed": true,
+      "runs": [
+        "C-ADT-MERKLETREE-CHECKROOT"
+      ]
+    },
+    "C-ADT-MERKLETREE-INSERTINDEX": {
+      "subjectSha256": "f8598eba765c2c99a43e31b921900a4cbd21cb081396bbcdc48ae2f9bc9e2b51",
+      "positive": "The ordinary sequence writes hash at 2 then Field at 0, keeping cursor 3. After hash at 3, lower Field writes retain cursor 4. The separate Bool run checks typed index 3 and disabled out-of-range write.",
+      "negative": "Typed Bool index 4 rejects. Disabled Bool write leaves state identical. Separate prehash test rejects 4 and UInt64 maximum and skips the latter when disabled.",
+      "passed": true,
+      "runs": [
+        "C-ADT-MERKLETREE-INSERT",
+        "C-ADT-MERKLETREE-INSERTINDEX"
+      ]
+    },
+    "C-ADT-MERKLETREE-ISFULL": {
+      "subjectSha256": "6a7e0f00127c0f6cf3c93a4a7b8a063806ded870568d25ea8872f17a45c2c7dd",
+      "positive": "Depth 2 flags are false at 0 through 3, true at 4. Independent indexed tests preserve full status on lower overwrite. The separate depth-32 last-index run also reports true.",
+      "negative": "Changing the bound public flag fails and fifth append rejects.",
+      "passed": true,
+      "runs": [
+        "C-ADT-MERKLETREE-CHECKROOT",
+        "C-ADT-MERKLETREE-INSERTHASHINDEX",
+        "C-ADT-MERKLETREE-INSERTINDEX"
+      ]
+    },
+    "C-ADT-MERKLETREE-RESETTODEFAULT": {
+      "subjectSha256": "83ac00e8572ec296d5605f0794c20926f6cdb241313adeb849005d332abe3a09",
+      "positive": "Reset after four appends restores initial state and false full flag. Independent nested test compares exact serialized state, cursor 0, and adjacent cursor 1. Current-source funded reset reports exact deployment bytes.",
+      "negative": "Funded reset records rejection of altered result and wrong populated state. Nested inspection no longer recognizes the old root.",
+      "passed": true,
+      "runs": [
+        "C-ADT-MERKLETREE-CHECKROOT",
+        "C-ADT-MERKLETREE-INSERTINDEXDEFAULT"
+      ]
+    },
+    "C-ADT-SET-MEMBER": {
+      "subjectSha256": "83152adb394e20a4e50b7753c9661ccd79a883f309bb4cfe5c3c119f2ddb3097",
+      "positive": "Fresh root and group membership move from true to false after removal, including absent keys. Source-matched fixed record cases distinguish adjacent members differing in one field.",
+      "negative": "Retained zero-width ABI rejects wrong-width key, non-Null marker and wrong digest with token zero. The fixed-record C case separately rejects malformed marker.",
+      "passed": true,
+      "runs": [
+        "C-ADT-SET-INSERT"
+      ]
+    },
+    "C-STDLIB-CURVE25519BASE": {
+      "subjectSha256": "353703572301fe4c872e6fae73eaed81204dc8ca96009e12597321ce22f06af2",
+      "positive": "Fresh Base identity plan and relation digests match their retained receipt. 5 passes the typed identity. Independent native codec checks cover canonical field limbs.",
+      "negative": "Direct p fails codec and typed ABI admission. Altering the public result binding fails the native relation.",
+      "passed": true,
+      "runs": [
+        "C-STDLIB-CURVE25519BASE"
+      ]
+    },
+    "C-STDLIB-CURVE25519POINT": {
+      "subjectSha256": "4a88ca3b4caa656186bd66b06f6bc9f2dbe0e4c6b587c572572eedfe4a5ca53b",
+      "positive": "Fresh Point identity plan and relation digests match their retained receipt. The compressed generator passes typed identity and the codec preserves identity and affine coordinates.",
+      "negative": "Order-two input fails typed admission. The codec also rejects noncanonical compression. Altering the public result binding fails the native relation.",
+      "passed": true,
+      "runs": [
+        "C-STDLIB-CURVE25519BASE"
+      ]
+    },
+    "C-STDLIB-CURVE25519POINTX": {
+      "subjectSha256": "edce99e10edb3a535ff6e3861fb0c65f6c6ea674d058b2645a13c688c3a93fbc",
+      "positive": "Fresh projection returns the generator’s fixed affine x and identity x=0 with unchanged state.",
+      "negative": "Modified result binding fails the relation. A separate codec test rejects torsion and noncanonical compressed points.",
+      "passed": true,
+      "runs": [
+        "C-STDLIB-CURVE25519POINTX"
+      ]
+    },
+    "C-STDLIB-CURVE25519POINTY": {
+      "subjectSha256": "e82d94ae5cd33b3d39d79117d58e1ce72454451f284a21c1c7180740a63ed61f",
+      "positive": "Fresh projection returns the generator’s fixed affine y and identity y=1 with unchanged state.",
+      "negative": "Modified result binding fails the relation. A separate codec test rejects torsion and noncanonical compressed points.",
+      "passed": true,
+      "runs": [
+        "C-STDLIB-CURVE25519POINTX"
+      ]
+    },
+    "C-STDLIB-JUBJUBSCALAR": {
+      "subjectSha256": "deb027f8b704521d772366f829e830af6e423585476896dd6f6edfca3c399f28",
+      "positive": "The fresh scalar identity pair matches both receipt digests. Direct typed 37 commits state 37. Explicit reduction maps q and q+7 to the expected generator multiples.",
+      "negative": "Typed q and q+7 reject before execution. Changing the bound 37 to 38 fails relation checking.",
+      "passed": true,
+      "runs": [
+        "C-STDLIB-CONSTRUCTJUBJUBPOINT",
+        "C-STDLIB-JUBJUBSCALAR"
+      ]
+    },
+    "C-STDLIB-MISC": {
+      "subjectSha256": "73bc9bfb3afea35e6b8c6d6681bbe9716939905097b34e35765bcfadab1cef8a",
+      "positive": "The fresh standard catalog verifies the full padded digest at position 10, version 1, tag 10. A second valid 256-byte memo produces a different checked log. The Compact catalog digest matches the retained finalized payload. The default test plan differs in bytes. Separate ledger-only emission at ddbe9722 reproduces the retained Impact and ZKIR hashes. Activity at block 83711 is historical.",
+      "negative": "A 255-byte memo and public transcript copied from the alternate valid call fail.",
+      "passed": true,
+      "runs": [
+        "C-STDLIB-MISC"
+      ]
+    },
+    "C-STDLIB-NATIVETOKEN": {
+      "subjectSha256": "7816702b8852b4814103c0d846ee51210c02b4a3daa4ad7f6fd8a2175ce92a58",
+      "positive": "Checked derive and deriveFor against pinned vectors. Native colour is always Bytes32 of zeros across domain and contract changes, including all-zeros and all-255 arguments. The comparison colour changes independently.",
+      "negative": "Contract addresses of length 31 and 33, or a byte value 256, fail admission.",
+      "passed": true,
+      "runs": [
+        "C-STDLIB-NATIVETOKEN"
+      ]
+    }
+  },
+  "runs": {
+    "C-ADT-HISTORICMERKLETREE-INSERT": {
+      "commandSha256": "43c08ae575301b1e25fb6182eb07cff64a601a2a91b658069925484fb31b332b",
+      "passedTests": [
+        "typed_bytes4_and_prehashed_history_match_compact_through_capacity"
+      ]
+    },
+    "C-ADT-HISTORICMERKLETREE-INSERTHASHINDEX": {
+      "commandSha256": "07b09bcfae98c6647d1fe4b81256349653e920ca28865064e1c4bd03f18229e8",
+      "passedTests": [
+        "sparse_last_index_replacement_retains_history_and_rejects_capacity_index"
+      ]
+    },
+    "C-ADT-HISTORICMERKLETREE-INSERTINDEX": {
+      "commandSha256": "5c1bc108f40792b57058cd4aa642fbb497c20512977b2b149a4330cbe602fe3b",
+      "passedTests": [
+        "selected_historic_indexed_transitions_match_compact_and_preserve_sibling"
+      ]
+    },
+    "C-ADT-KERNEL-BALANCE": {
+      "commandSha256": "900ebc39821752bce2d90bd2974e504ac61271e8a5fd3eac4fb9830bcb3a7cd5",
+      "passedTests": [
+        "tagged_token_balance_reads_bind_to_the_selected_ledger_namespace"
+      ]
+    },
+    "C-ADT-KERNEL-CHECKPOINT": {
+      "commandSha256": "beba5903cbdb479a3e030fc64256c8971e4455c133d4dfb346e2f6020dea6637",
+      "passedTests": [
+        "two_guarded_markers_bind_ordered_writes_and_return"
+      ]
+    },
+    "C-ADT-KERNEL-CLAIMUNSHIELDEDCOINSPEND": {
+      "commandSha256": "aa0469f5e2c186a55821df566de57ca204bf236dd2c0cbc897e30a3c9c72b86d",
+      "passedTests": [
+        "tagged_settlement_effects_bind_to_token_and_recipient"
+      ]
+    },
+    "C-ADT-MAP-INSERTDEFAULT": {
+      "commandSha256": "a0ad8fcbe5f0c2f2201334738ce5917c152540564a100235e02968adc8abc7e6",
+      "passedTests": [
+        "native_map_default_inserts_replaces_and_initializes_typed_values"
+      ]
+    },
+    "C-ADT-MERKLETREE-CHECKROOT": {
+      "commandSha256": "a3130d6a35542d81ed7b94d3ff3a8eb76fddc33523cf99e9a9dfa2912197f8f3",
+      "passedTests": [
+        "ordinary_merkle_appends_match_compact_and_reset_exactly"
+      ]
+    },
+    "C-ADT-MERKLETREE-INSERT": {
+      "commandSha256": "b957a340d2d46c3d7b00c2523247aa86ebf38209d47d0451f537f735d51992cd",
+      "passedTests": [
+        "typed_bool_merkle_leaves_match_compact_on_ordinary_and_historic_trees"
+      ]
+    },
+    "C-ADT-MERKLETREE-INSERTINDEX": {
+      "commandSha256": "74809eddbee1c9779b4b4d768ec5bc6a6c7e0685c26e62d5612e9b2d74b117cc",
+      "passedTests": [
+        "indexed_merkle_writes_match_compact_and_keep_the_highest_cursor"
+      ]
+    },
+    "C-ADT-MERKLETREE-INSERTHASHINDEX": {
+      "commandSha256": "d294a8880f97e4eb3a3f1948d3398e9d736082ac9816e5f84f451de117c5b7ee",
+      "passedTests": [
+        "sparse_last_index_matches_compact_and_rejects_capacity_index"
+      ]
+    },
+    "C-ADT-MERKLETREE-INSERTINDEXDEFAULT": {
+      "commandSha256": "4e05eaf4d8e9dc1122eee24701036df07902fa286b03cf927fed1ebf8b9d9edd",
+      "passedTests": [
+        "selected_ordinary_indexed_transitions_match_compact_and_preserve_adjacent_tree"
+      ]
+    },
+    "C-ADT-SET-INSERT": {
+      "commandSha256": "996c4dbcc6e6c353710b5998377d5bba77c9f4c67443b4ac2b0ce11f209a8849",
+      "passedTests": [
+        "native_sets_initialize_mutate_reset_and_preserve_siblings"
+      ]
+    },
+    "C-STDLIB-CONSTRUCTJUBJUBPOINT": {
+      "commandSha256": "5c7d9cffa3ab7cce98ae32ff4bd10a320094b76121cc33b8da9d46b6e9a8886b",
+      "passedTests": [
+        "native_jubjub_group_operations_match_compact_group_parity",
+        "jubjub_group_point_projection_accepts_generator_and_identity",
+        "jubjub_group_point_construction_checks_subgroup_membership",
+        "non_generator_jubjub_roundtrips_and_scalar_boundaries_match_compact"
+      ],
+      "artifacts": {
+        "JubjubGroupParity/JubjubGroupParity.construct.impact.json": "946ad05a37462db90f1d6f7d7454b23e2275c28c20d979e9a771983c63d35d34",
+        "JubjubGroupParity/JubjubGroupParity.construct.zkir": "cc672020d14bcffbbc526c9925a151c036baa9f751200c7b658beb400e9bb270",
+        "JubjubGroupParity/JubjubGroupParity.groupParity.impact.json": "003db15bf81574b59ba18edb301647f8bee3fea93273694415d933ea2bfcadc9",
+        "JubjubGroupParity/JubjubGroupParity.groupParity.zkir": "bba0612296341c7db61772c9ea6c066661e0bf4b38d17b39985f97ad56c5384c",
+        "JubjubGroupParity/JubjubGroupParity.project.impact.json": "9fe7a0864263680cf3f0b923fe8a31b5da9b5ce89775d68b2c74019c0a43a528",
+        "JubjubGroupParity/JubjubGroupParity.project.zkir": "153c6e451fc5eb9e8e87221b0ec9074c0af9c91d5b69b9c6a8238d81454a7a21",
+        "JubjubGroupParity/jubjubGroupParityInputs.zkir": "e5276abeb2111133083fecad42041f329a6a23e54c3b8e379069086ac243bf97",
+        "JubjubGroupParity/jubjubPointConstructInputs.zkir": "05044391137da0ad268f301cc17adb9f09a1a23b27cd2113456df8e16d549811",
+        "JubjubGroupParity/jubjubPointProjectionInputs.zkir": "5a187b6cc1363889065d52e1cf82d6f03bced9e188b9eb8557e70e607854121e",
+        "JubjubGroupParity/noctium.json": "f904ff201cc1ef68eb31b0140967b61b78e4b1e4a93d0834c770eddd6bafd604"
+      }
+    },
+    "C-STDLIB-CURVE25519BASE": {
+      "commandSha256": "201a66fa838fdb6b3c70fcabb94b939945511a6276931b48767e2c787192d863",
+      "passedTests": [
+        "direct_curve25519_typed_admission_matches_compact_and_binds_results",
+        "curve25519_source_operations_storage_and_guard_match_native",
+        "curve25519_native_codecs_cover_fields_points_and_checked_boundaries"
+      ],
+      "artifacts": {
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.curve25519BaseIdentity.impact.json": "d367942c4b8d04e91879ea193645b34ca8e0c43623e3d1d1561fa1ba11d852bb",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.curve25519BaseIdentity.zkir": "9f6c91714236eddec2c2250c17046b4320e9effed6d34c7bdb9eacb935554b06",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.curve25519PointIdentity.impact.json": "f0667b7ffce2b40524917ea25071de6a55025676f7c5bdc591b47472e0b1ef4c",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.curve25519PointIdentity.zkir": "9f8f572e502e9bc563a5eba42f817eaea2d5524004fd00d5d3cdc31a8f511af6",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.curve25519ScalarIdentity.impact.json": "c02aa8b35c23ac397455ed9bd4ac6d5b94fe87f09e0f766212cb99cd5e311d4a",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.curve25519ScalarIdentity.zkir": "14483034e1b7e53abc6d7dcec30438890ea48a659d1c87c3b932d1d7a119ca74",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.secp256k1BaseIdentity.impact.json": "58a939c3dfe2b8d81b0f01ef3d15a959ffb349a0da7e905b3cc837ff761ede8f",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.secp256k1BaseIdentity.zkir": "a403ae2b68086ea0b9adcb1c78134c596a8c7f38c84ddf48fcbf535681e6acba",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.secp256k1PointIdentity.impact.json": "1b8fe0a44b5b37108b40818a2522d571f463087a3bf385d18412256716bae285",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.secp256k1PointIdentity.zkir": "4c8ecb3f585c1717d00d91916ab7f440ec21aa971ee43244f2d6022f6f51b082",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.secp256k1ScalarIdentity.impact.json": "28944ca876536d51c631cc15c02df8adc7b4f7091983baec2ef8589eddb658f9",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.secp256k1ScalarIdentity.zkir": "8055d6941f15a4fce4d345d1aa7d4bf72cf27ccaf2bd2fb8a69b88e5f78e3bfc",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.secp256r1BaseIdentity.impact.json": "0512420f563a7b66ee806aaa1601be32f521c722e13a7dbb57e8787635d21326",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.secp256r1BaseIdentity.zkir": "6d1cd35ff72e005190c99b7d0f1807bf492b6fbe8ba5bdfb1563e85bc84703bc",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.secp256r1PointIdentity.impact.json": "4367ab68f4b9b75f64317d35269841b167dd2094f49a5b8768cb2863f6af2c28",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.secp256r1PointIdentity.zkir": "fcb54ff832d5db8462a16b7fee9672720364bbf7ce64907b6090f3a7390db927",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.secp256r1ScalarIdentity.impact.json": "db439668709bd37bbb04f8386ab60c5bf3a4abe9af774160a1ea186199dfe7d1",
+        "ForeignCurveGenericIdentity/ForeignCurveGenericIdentity.secp256r1ScalarIdentity.zkir": "66dbf9e8e5788c0e49227a23f1d1230a74d0b1241727c987e32045b9d20e58ce",
+        "ForeignCurveGenericIdentity/noctium.json": "81efedcd1b296920b76c451bca3f7d226f5b33a2d7f2172bc7c1272cdb815c7e"
+      }
+    },
+    "C-STDLIB-CURVE25519POINTX": {
+      "commandSha256": "6c2fe9c76dedbdf27049251c83d6c1d1116861e62f55a1b68b58b4b6f0b2a60a",
+      "passedTests": [
+        "curve25519_point_projection_matches_compact_coordinates",
+        "curve25519_point_projection_generates_and_binds_a_native_proof",
+        "curve25519_native_codecs_cover_fields_points_and_checked_boundaries"
+      ],
+      "artifacts": {
+        "Curve25519ProjectionParity/Curve25519ProjectionParity.project.impact.json": "92771280525c3cbb2f99e2f2b276a57432ca40ffb464c547502f974390d9ed55",
+        "Curve25519ProjectionParity/Curve25519ProjectionParity.project.zkir": "79c03708dd0d5347640304d9e2dfc46b69505b3f1e3e13733109f49433893ec4",
+        "Curve25519ProjectionParity/noctium.json": "f9965aef919d54f6f7bcdb120ca5dbbd02b6278576908a22061d325ffc45ba10"
+      }
+    },
+    "C-STDLIB-JUBJUBSCALAR": {
+      "commandSha256": "83f97da15ca44e484d35dffbb471da8d6ec12e460d3ecafca2083f1972fd6183",
+      "passedTests": [
+        "direct_typed_scalar_admission_matches_compact_and_binds_native_relation",
+        "native_explicit_field_reduction_matches_compact_generator_multiplication"
+      ],
+      "artifacts": {
+        "JubjubGenericIdentity/JubjubGenericIdentity.pointIdentity.impact.json": "df3b52fcd550b48687783174ff6b818cf079f4b6713a37755590af8dbe7e6046",
+        "JubjubGenericIdentity/JubjubGenericIdentity.pointIdentity.zkir": "73c1682df60f3a5c15f751e12a2fd869b0562c7cd8991c2873843bb5d9514d7a",
+        "JubjubGenericIdentity/JubjubGenericIdentity.scalarIdentity.impact.json": "07a99159ebb452db050119558bd7fac32decca393ad18bc6e4374936252cf022",
+        "JubjubGenericIdentity/JubjubGenericIdentity.scalarIdentity.zkir": "07cb62f6333a415a9c97fd3f718bf3a71f95688c14da44b4c76b96a10c98fced",
+        "JubjubGenericIdentity/noctium.json": "a61b8c7fe955adda8549bfc8aa16982841523bb333518e4cb9c527ab2b11b88e",
+        "JubjubScalarBoundary/JubjubScalarBoundary.multiply.impact.json": "8af9e5f187f4f4a3e2ec0e4ee79629f205062e7912c3fe236d15019067d51b80",
+        "JubjubScalarBoundary/JubjubScalarBoundary.multiply.zkir": "61a73de50bf6ebc76f68aa07b3f205e410b8d7873e426905e5c8007cac243d8e",
+        "JubjubScalarBoundary/noctium.json": "74ede57c7ed0f3cafb15c0715690691064aa906d19426d3a2f7d0c6df27ce093",
+        "JubjubScalarBoundary/scalarBoundary.zkir": "e9b50d102ed41d7b2c3ea634e89047a9b2aa6491649f5d4e7eb87491fe11e235"
+      }
+    },
+    "C-STDLIB-MISC": {
+      "commandSha256": "3c7408dbf1165feff072788d356d83b947f8be49b614fd52eb80b808f5d148f1",
+      "passedTests": [
+        "standard_event_catalog_matches_pinned_reference_payloads"
+      ],
+      "artifacts": {
+        "StandardEvents/StandardEvents.Token.logCatalog.impact.json": "29a5a73a60b4d5b9ff880c37aa5f140018fbefc00635ce31522475a76d6374cb",
+        "StandardEvents/StandardEvents.Token.logCatalog.zkir": "a18241e6ba1a7ee217dab473649880436759f1c317ab5c058fad33a85cf02a9f",
+        "StandardEvents/StandardEvents.Token.logHelperSpend.circuit.zkir": "61245c8ec8593f59ffa2f60495fea8a0f10f82a811cbb34ddfce0b4cae2a6ab6",
+        "StandardEvents/StandardEvents.Token.logHelperSpend.impact.json": "147b6a983fe6229b64c1c0670c932cf111440dc456578aa58e6cb866e1b8afe1",
+        "StandardEvents/StandardEvents.Token.logHelperSpend.zkir": "882d353ba864bbb2e71542f16c200b170db682492c2c63303de8fbe8822ab3b1",
+        "StandardEvents/StandardEvents.Token.logSpend.impact.json": "4907659ecad88c081f0fa40d64fe0a7f3395fda066a705010c0dbfc4c9ccbe39",
+        "StandardEvents/StandardEvents.Token.logSpend.zkir": "8fd617e067d949933f513d64263bcd757774e1c73e6a2a7f05e6b428c9945f8a",
+        "StandardEvents/StandardEvents.catalogInputs.zkir": "5a2050d945af0282205f28ad093e074edbe99cdaa0fa54387fe79d4236e385e5",
+        "StandardEvents/StandardEvents.spendInputs.zkir": "61245c8ec8593f59ffa2f60495fea8a0f10f82a811cbb34ddfce0b4cae2a6ab6",
+        "StandardEvents/noctium.json": "bb8bbba4bba9c4f6ed3107c8e8a7ca8ee0a56bdb44a52ce44f26b9af609413e3"
+      },
+      "ledgerEmission": {
+        "artifacts": {
+          "StandardEvents.Token.logCatalog.impact.json": "0e549cae36853afd40228c818b277d12b7e69c44a709a9072c96c4e8672b2353",
+          "StandardEvents.Token.logCatalog.zkir": "a18241e6ba1a7ee217dab473649880436759f1c317ab5c058fad33a85cf02a9f"
+        },
+        "command": "lake env lean --run NoctiumMain.lean compile examples/StandardEvents.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output build/experiments/checked-catalog"
+      }
+    },
+    "C-STDLIB-NATIVETOKEN": {
+      "commandSha256": "b849a4dcd5f38b73ef19eca37a61d4ed6739ed5f885b2f2d1e924af1e98dcc80",
+      "passedTests": [
+        "native_token_and_contract_colors_match_compact",
+        "explicit_token_color_arguments_and_results_match_compact"
+      ],
+      "artifacts": {
+        "NativeTokenColors/NativeTokenColors.derive.impact.json": "344bb7eef7b337471c88b8fa312b67f4b36c65fc3c8a3d2b3c7bc443b4a40317",
+        "NativeTokenColors/NativeTokenColors.derive.zkir": "a0f1be371592052c7f4054d404e72707aec0c497316430efa5744ffe19ada476",
+        "NativeTokenColors/NativeTokenColors.deriveFor.impact.json": "101e06a2baf811ff25c4f5f7dc7deb7f50d77edbf65216c0041502c028fe1a0a",
+        "NativeTokenColors/NativeTokenColors.deriveFor.zkir": "5f6c09dda1a7c10ac708261f6bf54c6847aed57ed59ffaa9fd8b8baad8ca97dc",
+        "NativeTokenColors/explicitTokenColorInputs.zkir": "73739ccb7dbdca2dc5424f21011f98a705781da0cecdeeb46f0f9eea4c859366",
+        "NativeTokenColors/noctium.json": "cab8a49287b0a7850f373e51ca6d40a334d681711bb047ab44b5262eb9a486a6",
+        "NativeTokenColors/readableTokenColors.observations.json": "b3065f3519c060eb5e4cf128d6292fcabb07cc442808f6cd06d8ad418b100079",
+        "NativeTokenColors/readableTokenColors.witness.control.json": "4e04034a5e4af2bf53da068d5774d147797de0724fb99dd4af5ba7939b476ee9",
+        "NativeTokenColors/readableTokenColors.witness.json": "a1a592456bf9cbedd5134021e2f84422c4feb1725f19b30938d152706d40d13c",
+        "NativeTokenColors/readableTokenColors.zkir": "0dac265c5dcecf9c634df2b994ec60019048915aaa93668af3572678fb7aeb42",
+        "NativeTokenColors/tokenColorInputs.zkir": "ffad05f104153dac4df17a2b81ba446f101b47796733317d940664c58282a683"
+      }
+    }
+  }
+}

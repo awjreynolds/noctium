@@ -1,0 +1,135 @@
+{
+  "revision": "0d295ab72a712183ddb3c3bfaf1e8d0938d5ab8b",
+  "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+  "observations": {
+    "C-LANG-ASSERT": {
+      "subjectSha256": "9e0ac10f87dd0e75dd85a86e2013bb7bba8b39fa8dd36354686a6397149b42ce",
+      "positive": "The five NamedProofUnit cases preserve state and produce no fields for Unit. Both true tuple gates yield only 7. An inactive false gate does not interrupt execution.",
+      "negative": "Two false predicates report outer tuple denied first. A false helper argument and an altered active public gate fail, and a failing nested assertion prevents continuation.",
+      "passed": true,
+      "runs": [
+        "C-LANG-ASSERT"
+      ]
+    },
+    "C-LANG-BOOL": {
+      "subjectSha256": "39524b15fba16870013b1b42245dbb7d9d7ad45a21bd5c8b8eb5d3e9476bcecd",
+      "positive": "All four Boolean pairs return the expected constants, negation, conjunction, disjunction, equality and inequality. The default is false and inactive UInt1 narrowing is skipped.",
+      "negative": "The source rejects a non-Boolean operand. Native preparation rejects numeric input in place of Bool and active invalid narrowing. The checker rejects a forged field 2.",
+      "passed": true,
+      "runs": [
+        "C-LANG-BOOL"
+      ]
+    },
+    "C-LANG-PRAGMA": {
+      "subjectSha256": "279f2fac7891ef7c9a83c38e715370a14f2e52ee665f22ba2c6762a95569d9cd",
+      "positive": "Exact, compatible range and absent source API declarations emit byte-identical ZKIR. A compatible transitive target requirement compiles.",
+      "negative": "The CLI rejects malformed and incompatible API requirements, an incompatible imported module, and an independent selected-target mismatch. Rejected compilation leaves no output directory.",
+      "passed": true,
+      "runs": [
+        "C-LANG-PRAGMA"
+      ]
+    },
+    "C-LANG-SCOPE": {
+      "subjectSha256": "0da3a8ed035f78072c8f659b4ed7ec0b878741271a2e1c989bed2cd4672b7f36",
+      "positive": "One packet request with seed 7 produces total 26 and flag true. The selected branch checks its local value, then the continuation observes the outer binding on both paths.",
+      "negative": "Elaboration rejects duplicate fields and names, unknown fields, wrong arity, escaped bindings and implicit disclosure of private projections.",
+      "passed": true,
+      "runs": [
+        "C-LANG-SCOPE"
+      ]
+    }
+  },
+  "runs": {
+    "C-LANG-ASSERT": {
+      "passedTests": [
+        "unit_helper_argument_assertion_rejects_false_and_binds_the_input",
+        "nested_unit_tuple_assertions_preserve_left_to_right_order",
+        "named_proof_unit_enforces_the_predicate_without_effects_or_returns",
+        "nested_unit_assertion_blocks_the_continuation_on_false",
+        "conditional_unit_assertions_check_only_the_selected_branch"
+      ],
+      "artifacts": {
+        "out/NamedProofUnit.checkConditionalUnit.impact.json": "e05e11055a0b04e85b23a585906b475323fd3ac2d42ec79e061785e9d6b3c1dd",
+        "out/NamedProofUnit.checkConditionalUnit.witness.control.json": "493003bd2471a92b534789f7ff76a60bf4bbe3002c50a1648a18334362a589fb",
+        "out/NamedProofUnit.checkConditionalUnit.witness.json": "95a67e6db19dfc1b9b95c181f01922be0bf709f53b5d37fd97a3241d752e844a",
+        "out/NamedProofUnit.checkConditionalUnit.zkir": "3ce62350e52d650d7251f64ee8162d71389f5aa29016f44b2f84ac1bc628a67f",
+        "out/NamedProofUnit.checkGate.impact.json": "bb09d06cce6ac85036f66531fa0a72e4b711e2baf614081c1f6bdb71feb2bb7a",
+        "out/NamedProofUnit.checkGate.witness.control.json": "5c57325e6d716813dbe030670f519b2ed1dcb83441b263522777b446c35a18f2",
+        "out/NamedProofUnit.checkGate.witness.json": "316481f58218a606f352f33eaad48d00b9dc3e6e66bc689ac76a96735b0cd0fa",
+        "out/NamedProofUnit.checkGate.zkir": "38d08cf2519c20bb180357e703c12d95e2aa2c37e5694fec6e4fe1d5c3dde60d",
+        "out/NamedProofUnit.checkNestedGate.impact.json": "036fb61e5c9be4a32b7cb132f85fc80fea0e61daef0c5e4188a6437d0bb46439",
+        "out/NamedProofUnit.checkNestedGate.witness.control.json": "62e2363f395a5c987b04621a47b7524b544c69d8d4844a86d2703a0369f92419",
+        "out/NamedProofUnit.checkNestedGate.witness.json": "c70f33130f90e2954ad13d30c2f1c16d680c3de05881128dfe1b52143105921f",
+        "out/NamedProofUnit.checkNestedGate.zkir": "e9c89fba0436bac7f9141fa08826bdfc5d0bb3d1e005c50a236e07aad4504705",
+        "out/NamedProofUnit.checkNestedUnitTuple.impact.json": "2874a12589cd8fdd642a83539161a89deb27acc9ab409a8d9f9daa08e4fdfcaf",
+        "out/NamedProofUnit.checkNestedUnitTuple.witness.control.json": "52eb5e25ee2ab7672b7832216eca10cec98c4281695e83275bae3d5c5be535d2",
+        "out/NamedProofUnit.checkNestedUnitTuple.witness.json": "fd389ac71b22b6f2d6d9a3cfa60687098efc42c37f7402407be58dcef456d0bb",
+        "out/NamedProofUnit.checkNestedUnitTuple.zkir": "cc482c02e990ef76def91d2eba54b5067fae4056e87575d738003459e4cfe604",
+        "out/NamedProofUnit.checkUnitHelperArgument.impact.json": "a805884c96c360761e43f37f8bffd9d8e53e6a2ab7fcee2b0d084a258ee17800",
+        "out/NamedProofUnit.checkUnitHelperArgument.witness.control.json": "c78c3c28e3e000b06eb24f4014791e79e80b1f192889640caa9548f7899b9a4f",
+        "out/NamedProofUnit.checkUnitHelperArgument.witness.json": "a24dd1d9e769a881e777ee99ed801160b5a42df065f1b56ddb6d399cbaa27f9b",
+        "out/NamedProofUnit.checkUnitHelperArgument.zkir": "9e2ac980be998d596a019eb2306a6b93e160032a13d4e65e21dfa8ebf23edc06",
+        "out/noctium.json": "85c954ed5b2e041bdccb7e9a8fb284a4cf6adc04a0ecf0c1362390f14745686e"
+      }
+    },
+    "C-LANG-BOOL": {
+      "passedTests": [
+        "pinned_boolean_values_operators_and_casts_match_native",
+        "lazy_boolean_gates_skip_inactive_uint1_narrowing"
+      ],
+      "artifacts": {
+        "out/BooleanParity.convert.impact.json": "b74a975d058378bf86beb07ad118f7d20a44057878758423c4c55ed04e55c25c",
+        "out/BooleanParity.convert.zkir": "5fa141b67232feed2abaca1531b0c0a89a39c1de608aee04212f95bdc722f4ef",
+        "out/BooleanParity.narrow.impact.json": "7517952484b1d6d415ea980169e8d4f70e16ef4c833ce0d531b109be5cce080d",
+        "out/BooleanParity.narrow.zkir": "ba8f8bbee8bd4481a09bc5b2e83914243e7231f5c8f17b24f6580b330673e581",
+        "out/BooleanParity.truthTable.impact.json": "aed80f55b2c5da9563b489fc4f56c327e38da9b8ec29f3861c2e3e317f936d0c",
+        "out/BooleanParity.truthTable.zkir": "31a5eec13aed17bc0996ad7e955d051139e3e262ee471f3771810fd365aec3ae",
+        "out/LazyBoolean.lazy.impact.json": "5afa8364ab937d74cdcad779c027ed39bda4dec51a094afb8efad49deb135ddb",
+        "out/LazyBoolean.lazy.zkir": "dd002a6c193e2860f462058b01b5e59154669a45719c489bbb00641633477a48",
+        "out/noctium.json": "5bd3c1cc35bafee47fb73d7da6179231f4d79c7e6aae1f8eb409b8e15bc076a1"
+      }
+    },
+    "C-LANG-PRAGMA": {
+      "exit": 0,
+      "logSha256": "c72a4b9e3e87ec1ab36e2fb54af4c5ad32ce7516227329985446a6337143c1e1"
+    },
+    "C-LANG-SCOPE": {
+      "passedTests": [
+        "readable_bind_patterns_summarize_typed_packet_without_a_provider",
+        "readable_bind_patterns_unpack_one_packet_and_check_the_native_returns",
+        "readable_branch_shadowing_keeps_outer_binding_and_checks_both_arms"
+      ],
+      "artifacts": {
+        "out/ReadableBindPatterns.summarize.impact.json": "1102951340684fa4dbbdecd34e9a186b0351806cdc2ccd7beee53d48c9dcec23",
+        "out/ReadableBindPatterns.summarize.witness.control.json": "ecf1be9525071e99cc24f437a0347ec572c6857fed5c36e44e1a95a2e94f5878",
+        "out/ReadableBindPatterns.summarize.witness.json": "5733019bc65442ef4446233a570ec37231951cba16fb9ceb6c5a1ed535f3a7f4",
+        "out/ReadableBindPatterns.summarize.zkir": "bab8005f2def61fcbfabb409bd02f215f46cf07a2aa93df7d442b44b8ce80e2c",
+        "out/ReadableBindPatterns.unpack.impact.json": "20911f800db8d1f3c31ebccfb7d7c3f6898ab9c703028fc05ca1ae1c63587423",
+        "out/ReadableBindPatterns.unpack.witness.control.json": "e63614e3c321b8e934223fcd8291712d8aa53b4a7deb8ee9fb5ffa8ef793e4df",
+        "out/ReadableBindPatterns.unpack.witness.json": "81a68f765a4fa7e6644977fb2a80827a388ff10fa1d47b86cbcd7966ecd39e24",
+        "out/ReadableBindPatterns.unpack.zkir": "1fadd92429259d643609cc29a48f5b4fe9d686a4884d7ef1baeff000ca0f7dce",
+        "out/ReadableBindPatterns.unpackViews.impact.json": "0b4c393feaef8f47a95be2f3458e70b05ef7ddb2e5fcdfdddcc046177062c085",
+        "out/ReadableBindPatterns.unpackViews.witness.control.json": "ea4315635916eabb77bab99f9d7e3d73bb258097ead81042a9c579fa0c52472a",
+        "out/ReadableBindPatterns.unpackViews.witness.json": "2b0e73a8d8978cdef83ba9a4af0f3d5710b57f3df08e085d6213fd3d3536180a",
+        "out/ReadableBindPatterns.unpackViews.zkir": "79c50340da0afa223643b9c0735fa6fa0bea02589b6d3f0d8b37b53812d2b389",
+        "out/ReadableLazyConditional.branchChoice.impact.json": "dfcbd0163d1ad10e5de67103f205086d42da2773898b35f60ea980e7aa51bb3e",
+        "out/ReadableLazyConditional.branchChoice.witness.control.json": "55593e179ae31064508b0010d00db95ffe8fc472ed0d0a396014bcbf7e155488",
+        "out/ReadableLazyConditional.branchChoice.witness.json": "2e5ff5e638f5748e27c124e440b2cf0b9f1550b8d092c684fb8fa47a407fde19",
+        "out/ReadableLazyConditional.branchChoice.zkir": "664b5894dd8503c2c56957e76a9f4cf8b1562ac30886191cc80ab12cf0f8e7cd",
+        "out/ReadableLazyConditional.branchShadowing.impact.json": "b1abb47214d4fb01e48fdd6bc19fb650aa49d7ce4756e865993517991e74be67",
+        "out/ReadableLazyConditional.branchShadowing.witness.control.json": "2fdc18a8efa0244076ab89020d3d35790d5bae8a4efcff8a540219599ab13ae7",
+        "out/ReadableLazyConditional.branchShadowing.witness.json": "595e31d48bd4c182a9a2a7c35f5e1de5b723b1d7e0cdd31a80c3085bc9c62398",
+        "out/ReadableLazyConditional.branchShadowing.zkir": "bec346b48c370085cc2767e98c2c058dda795a29071cca0aaf705518475f0f5c",
+        "out/ReadableLazyConditional.choose.impact.json": "ba247f4521f434f0c4e985143a24163b0426566ef8764ed394fc06e9d38edd0a",
+        "out/ReadableLazyConditional.choose.witness.control.json": "e5b5421780e1a604e380ca2fdbd1d3dd2aa580fdd55fdc686bd73f35944f66d3",
+        "out/ReadableLazyConditional.choose.witness.json": "adc34012d0caed46758d3e2bc2762414edce15286e4366bc0ac8e3c72bec3b1b",
+        "out/ReadableLazyConditional.choose.zkir": "67b5a42cc9bbbbde09fca174696bb8730a4aed1772bd34ce30207e2472cc9ddb",
+        "out/ReadableLazyConditional.shortCircuit.impact.json": "2e0dbf7759721d642839c3239c3652e5aae0bd89e75f835586f3a03fe1c6422a",
+        "out/ReadableLazyConditional.shortCircuit.witness.control.json": "ec8c6e8eed19a1c06f4effa15e5ef1cd080d4f4afb05ef1c49b75d90c6136ebc",
+        "out/ReadableLazyConditional.shortCircuit.witness.json": "0fd781e4e16e1999a73b0087f95b3dbf851f5ba315e127dd933076624eb1f2e8",
+        "out/ReadableLazyConditional.shortCircuit.zkir": "1e3db0f4936f4ece6cfb9c78c41f612641419a08b34ca0d2877bb146a43050c6",
+        "out/noctium.json": "1893be01f01a3aa39aa0db65d51fbfb4d9df61475629ef3a1cbd65abdfdd3a86"
+      }
+    }
+  }
+}

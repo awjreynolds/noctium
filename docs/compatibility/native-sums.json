@@ -1,0 +1,377 @@
+{
+  "revision": "cf17d14d45df771818c206db2cbf572bda7bc795",
+  "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+  "observations": {
+    "C-STDLIB-MAYBE": {
+      "subjectSha256": "eda403c0c758fe1a6b90c84b4050bc635d23d6f63a477eda6f9ae0bb0fde3812",
+      "positive": "Both tags preserve the supplied record including count 255 under false. The native post-state stores the same tag. Supplied nested values preserve (false,true,255) and (true,false,255). Some(identity) and None have distinct tags with identical P-256 payloads.",
+      "negative": "String tags, short Bytes4, count 256 and an invalid Boolean in an absent record fail. Substitution of the outer or nested same-shaped declaration fails with aggregate nominal type mismatch. Changing either constructed tag fails the original native relation.",
+      "passed": true,
+      "tests": [
+        "readable_composite_maybe_input_preserves_tag_payload_and_state",
+        "supplied_maybe_keeps_inactive_values_and_constructors_clear_them",
+        "checked_maybe_returns_preserve_bytes_points_and_default_identities",
+        "some_identity_and_none_keep_distinct_bound_tags",
+        "nominal_uint_maybe_constructors_keep_payload_identity_and_canonical_lanes",
+        "opaque_maybe_preserves_payloads_and_binds_their_compressed_fields",
+        "readable_unit_bindings_keep_expression_lets_and_order_host_calls"
+      ],
+      "leanAssertions": [
+        "NominalUIntMaybe.rejectsOther rejects a same-width alias. payloadIdentity checks distinct IDs on the present and absent returns.",
+        "OpaqueMaybe.hiddenOpaqueMaybe rejects a private payload without disclosure.",
+        "NestedMaybeUInt.runInspect checks outer None, Some(None), Some(Some(0)) and Some(Some(255))."
+      ]
+    },
+    "C-STDLIB-SOME": {
+      "subjectSha256": "fb5347d3c9824fa91cee1db5bae0dae085975cad1471573560a35586465f2276",
+      "positive": "Some(0) differs from None. Some(None) has lanes 1,0,0. One Unit callback yields only the true tag alongside a separately absent Unit. A NUL-bearing string and bytes [0,255,0,1] survive. Record, vector, zero-byte and identity cases retain typed payloads.",
+      "negative": "UInt8 256, a wrong opaque kind, a substituted opaque result and altered Unit or nested tags fail. The private opaque payload and nominal alias both fail Lean admission.",
+      "passed": true,
+      "tests": [
+        "supplied_maybe_keeps_inactive_values_and_constructors_clear_them",
+        "nominal_uint_maybe_constructors_keep_payload_identity_and_canonical_lanes",
+        "readable_unit_bindings_keep_expression_lets_and_order_host_calls",
+        "opaque_maybe_preserves_payloads_and_binds_their_compressed_fields",
+        "some_identity_and_none_keep_distinct_bound_tags",
+        "checked_maybe_returns_preserve_bytes_points_and_default_identities",
+        "readable_composite_maybe_input_binds_present_and_absent_payloads",
+        "maybe_vector_none_defaults_each_element",
+        "readable_scalar_maybe_returns_match_the_native_relation"
+      ],
+      "leanAssertions": [
+        "NominalUIntMaybe.rejectsOther rejects a same-width alias. payloadIdentity checks distinct IDs on the present and absent returns.",
+        "OpaqueMaybe.hiddenOpaqueMaybe rejects a private payload without disclosure.",
+        "NestedMaybeUInt.runInspect checks outer None, Some(None), Some(Some(0)) and Some(Some(255))."
+      ]
+    },
+    "C-STDLIB-NONE": {
+      "subjectSha256": "fa2608ca08b3846b92626261b9faf21f6ed9d6e5fd742bdc1fd3c9335d5ea552",
+      "positive": "Outer None clears both inner fields even with input true,255. Constructed absent payloads include zeros, Unit, Bytes0, empty opaque string and bytes, two false vector elements, record defaults and point identities.",
+      "negative": "An explicitly supplied absent record or nested Maybe keeps its nonzero inactive data. Replacing a constructed false tag with true fails. The same P-256 point under true remains distinguishable.",
+      "passed": true,
+      "tests": [
+        "supplied_maybe_keeps_inactive_values_and_constructors_clear_them",
+        "readable_scalar_maybe_returns_match_the_native_relation",
+        "maybe_vector_none_defaults_each_element",
+        "opaque_maybe_preserves_payloads_and_binds_their_compressed_fields",
+        "readable_unit_bindings_keep_expression_lets_and_order_host_calls",
+        "checked_maybe_returns_preserve_bytes_points_and_default_identities",
+        "some_identity_and_none_keep_distinct_bound_tags",
+        "readable_composite_maybe_input_preserves_tag_payload_and_state",
+        "readable_composite_maybe_input_binds_present_and_absent_payloads"
+      ],
+      "leanAssertions": [
+        "NominalUIntMaybe.rejectsOther rejects a same-width alias. payloadIdentity checks distinct IDs on the present and absent returns.",
+        "OpaqueMaybe.hiddenOpaqueMaybe rejects a private payload without disclosure.",
+        "NestedMaybeUInt.runInspect checks outer None, Some(None), Some(Some(0)) and Some(Some(255))."
+      ]
+    },
+    "C-STDLIB-EITHER": {
+      "subjectSha256": "4fa46a68e3c99646c03b61ddc7c0908f038ed980bca64486e0a184f284129567",
+      "positive": "Both tags preserve the supplied record, vector and nested Maybe data. The nested false tag retains 17. TypedSumControls.echo uses the declared Either layout to return both opaque fields, then constructs a separate Either with the inactive field empty. Both assignments store their own tag.",
+      "negative": "A flipped ledger write fails on the same composite echo relation with identical returns. Malformed tag, arm width, nested Boolean, inactive UInt8 256 and wrong opaque kind fail. Clearing the inactive supplied opaque field fails with the selected result unchanged.",
+      "passed": true,
+      "tests": [
+        "readable_composite_either_input_preserves_both_arms_and_discloses_tag",
+        "readable_either_input_preserves_a_nested_maybe_payload",
+        "nested_either_returns_match_compact_and_bind_both_tags",
+        "opaque_either_preserves_supplied_arms_and_defaults_the_unselected_arm"
+      ],
+      "leanAssertions": [
+        "EitherBranchConstruction.makeLeft and makeRight check record and vector lanes. rejectsWrongNominalArm and rejectsImplicitRelease check the source boundary.",
+        "NestedEitherReturn.choose.run checks Left None, Left Some(255) and Right Bytes4 in field order.",
+        "OpaqueEither.hiddenOpaqueEitherTag and hiddenOpaqueEitherPayload reject undisclosed controls and payloads."
+      ]
+    },
+    "C-STDLIB-LEFT": {
+      "subjectSha256": "7df1544e189e5aff4bf6f5c3571bc983943b80df766b91c40d13f7c24fbcee06",
+      "positive": "Left None returns true,false,0 and four zero bytes. Left Some(255) returns true,true,255 and four zero bytes. The scalar case exercises both declared UInt maxima.",
+      "negative": "Input 256 fails. In both left cases, replacing only the returned outer tag, inner tag, UInt8 leaf or first inactive byte changes the commitment and fails. Public inputs remain unchanged.",
+      "passed": true,
+      "tests": [
+        "nested_either_returns_match_compact_and_bind_both_tags",
+        "scalar_either_return_zeroes_the_inactive_side"
+      ],
+      "leanAssertions": [
+        "EitherBranchConstruction.makeLeft and makeRight check record and vector lanes. rejectsWrongNominalArm and rejectsImplicitRelease check the source boundary.",
+        "NestedEitherReturn.choose.run checks Left None, Left Some(255) and Right Bytes4 in field order."
+      ]
+    },
+    "C-STDLIB-RIGHT": {
+      "subjectSha256": "48b725ca10f5dea1891c17a3de423cb64fb158d205e5d7d91ddb7bb7cd00a7ba",
+      "positive": "Right [1,2,3,4] returns false, inactive Maybe(false,0) and all four bytes in order. Raw composite Either echoes preserve the supplied inactive fields.",
+      "negative": "A three-byte, five-byte or opaque four-byte memo fails. Changing only a returned right byte or either tag fails with the original public inputs.",
+      "passed": true,
+      "tests": [
+        "readable_composite_either_input_preserves_both_arms_and_discloses_tag",
+        "readable_either_input_preserves_a_nested_maybe_payload",
+        "nested_either_returns_match_compact_and_bind_both_tags"
+      ],
+      "leanAssertions": [
+        "EitherBranchConstruction.makeLeft and makeRight check record and vector lanes. rejectsWrongNominalArm and rejectsImplicitRelease check the source boundary.",
+        "NestedEitherReturn.choose.run checks Left None, Left Some(255) and Right Bytes4 in field order."
+      ]
+    }
+  },
+  "fixtures": {
+    "CompositeMaybeInput": {
+      "source": "tests/CompositeMaybeInput.lean",
+      "sha256": "ab4ed55e2310eac4c4cafda8690555a2cf7e5341877090e7c77619d97d7e319f",
+      "artifacts": {
+        "CompositeMaybeInput.echo.impact.json": "fc66b69a9edea471d64dbbba12cc37d2cb570f135e0aac418d712ac8f22ddaaf",
+        "CompositeMaybeInput.echo.witness.control.json": "da26e654d9ceba4ca672a4f6e5b6d8aacd938d9a17573072b848c9e2b217249a",
+        "CompositeMaybeInput.echo.witness.json": "8f03cebe81b31bf866226a70d4b3df30bb3dc6dc92eab999f688e4e5d7cc92fa",
+        "CompositeMaybeInput.echo.zkir": "7880e4c84511108155138bf56cca3e0ad350c860692207db5eb7465d395cde20",
+        "noctium.json": "33444eb0054d9321a265ea4544573f392d11a092e407544c634f1c3c9ec537c9"
+      },
+      "command": "lake env lean tests/CompositeMaybeInput.lean && lake env lean --run NoctiumMain.lean compile tests/CompositeMaybeInput.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/CompositeMaybeInput\""
+    },
+    "MaybeBytesCurves": {
+      "source": "tests/MaybeBytesCurves.lean",
+      "sha256": "a97f0a5244442d28180b18845af6ee61bdb075dd6b8ec942a9b42b9eedb0a388",
+      "artifacts": {
+        "MaybeBytesCurves.inspect.impact.json": "23293d9865e576c9a5e6e0da6528bf2fbf73a1ca39d6fd7256b737aa1c53648e",
+        "MaybeBytesCurves.inspect.witness.control.json": "e3df412650e8ab2a8b43cc13c46f8d7cf50524cebfa41f46aaf90561d9a5d985",
+        "MaybeBytesCurves.inspect.witness.json": "0e51de652c5570ba9f62f10ed4e809293a3b5abec56c38712b2ca6bece45f4c0",
+        "MaybeBytesCurves.inspect.zkir": "e2d8504ea01e027d30f6fd669fd247763a52adff9d3033af2e4e2e0094e6b234",
+        "noctium.json": "629cddd69f36eaa791450d2ed582203b6b0e73c83c951fb81258126eff7f21e6"
+      },
+      "command": "lake env lean tests/MaybeBytesCurves.lean && lake env lean --run NoctiumMain.lean compile tests/MaybeBytesCurves.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/MaybeBytesCurves\""
+    },
+    "NominalUIntMaybe": {
+      "source": "tests/NominalUIntMaybe.lean",
+      "sha256": "f39915daa8de5f09597100123b2b2cdca64b95c6ef1f30ead6b680988cf8bd13",
+      "artifacts": {
+        "NominalUIntMaybeFixture.NominalUIntMaybeNative.consume.impact.json": "28555ec6891b6bada59553d23738702ad7c2730ab86331fceaffc0a9500b7e31",
+        "NominalUIntMaybeFixture.NominalUIntMaybeNative.consume.witness.control.json": "7c7aa0dd76d0ad1aa905a0fc21353adfda6117a5f14858798a94bd90f041cd81",
+        "NominalUIntMaybeFixture.NominalUIntMaybeNative.consume.witness.json": "de33aed9397b0477ed56210fac8876cbab253212e5e1b379bda6b2d1e9f035f2",
+        "NominalUIntMaybeFixture.NominalUIntMaybeNative.consume.zkir": "8c46c3c75213902e57bb37c329b627b0faba172b3a11a832e4dc21bae4cf7698",
+        "noctium.json": "c5e197bd8a0639ce9669536231d30447d72281ff1903e95870e20cf9ce08b55d"
+      },
+      "command": "lake env lean tests/NominalUIntMaybe.lean && lake env lean --run NoctiumMain.lean compile tests/NominalUIntMaybe.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/NominalUIntMaybe\""
+    },
+    "ReadableUnitBindings": {
+      "source": "tests/ReadableUnitBindings.lean",
+      "sha256": "562d371c305bd7516e44e8ac2c65aa1677d558af74c3c4f7535e639eda2b6eb9",
+      "artifacts": {
+        "ReadableUnitBindings.passUnit.impact.json": "5ace62dace26b94e4f248f69050a00ddc8f1d54520b9ff41d15cce4a5b264566",
+        "ReadableUnitBindings.passUnit.witness.control.json": "0536aa23e6cfa01bf4e441fddba97bb9992878060dd2527119960c20b7f11fb4",
+        "ReadableUnitBindings.passUnit.witness.json": "9466c1c657db8d1d1aae7797d8852725e2f282146f507e742a4682891fb3ca30",
+        "ReadableUnitBindings.passUnit.zkir": "cac6b2ffce3f7c558ba5196b396b1f2a4ec39dd90862f8a30f0e78a74ea223a1",
+        "ReadableUnitBindings.update.impact.json": "75019450e999ea25a720404236b37ddf11d16bc617c4a411205e14db02a57b74",
+        "ReadableUnitBindings.update.witness.control.json": "a10a3da30a39bd239f78b40f6df69c2f3f079024c458abeb02bc682950f8e1e9",
+        "ReadableUnitBindings.update.witness.json": "2a66bce5d9b79ac3517895b8df7799e5a300fbde5c4a3190b46b47731a550712",
+        "ReadableUnitBindings.update.zkir": "00ca0b7b30839ff477c05c2fd1ff4569ebe5b8629084c383072e098b9218c201",
+        "noctium.json": "bea4f94235ddc5795ac7ca6b70c3283f2b3d042e5cd5aff0ba51e7ee4a7c5565"
+      },
+      "command": "lake env lean tests/ReadableUnitBindings.lean && lake env lean --run NoctiumMain.lean compile tests/ReadableUnitBindings.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/ReadableUnitBindings\""
+    },
+    "ScalarMaybeAuthoring": {
+      "source": "tests/ScalarMaybeAuthoring.lean",
+      "sha256": "60e6b1530331f5ad625085044ffdf5c6b427da59d66a056cca5460a7d2dc3115",
+      "artifacts": {
+        "ScalarMaybeAuthoringNative.consume.impact.json": "2c00131cbd5b2424bc239882031a66f60297b8fe04601b522c8f7c21379477dc",
+        "ScalarMaybeAuthoringNative.consume.witness.control.json": "96a7559532106aa201a86491eec4ed813845ff3e315af5731c32c11c80bc70e1",
+        "ScalarMaybeAuthoringNative.consume.witness.json": "20a632a115426548665e5e521d92ac182b2005fae774332f82513e30ae161566",
+        "ScalarMaybeAuthoringNative.consume.zkir": "3b36085d6ec8ad8761f99be7529ecf776576dda3be500965f3d334e54ec34a24",
+        "noctium.json": "b26625dc633d26bd2f974a718459bf6bf6c7d30df4efa0d5f83db43839ae140b"
+      },
+      "command": "lake env lean tests/ScalarMaybeAuthoring.lean && lake env lean --run NoctiumMain.lean compile tests/ScalarMaybeAuthoring.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/ScalarMaybeAuthoring\""
+    },
+    "NestedMaybeUInt": {
+      "source": "tests/NestedMaybeUInt.lean",
+      "sha256": "b23ccc1ab41752d49853944909524f4fc9868e1570f97a4e7865c382c0d5332d",
+      "artifacts": {
+        "NestedMaybeUInt.inspect.impact.json": "a1b1a5d545940da20923966f9bea01a04d3b3228724490888172db870e553fe7",
+        "NestedMaybeUInt.inspect.witness.control.json": "1338347d3ca94681cc4924b6deef3eb7225785b792ed880bd230cf33975f4842",
+        "NestedMaybeUInt.inspect.witness.json": "c59dfa5fff945f535172e923073a2efcd669c79b353173deb5564dd7ded9af27",
+        "NestedMaybeUInt.inspect.zkir": "b543bccb3e4edef807c6619ae6ecd10943054e176c8ea0d17714dd0d6c43392a",
+        "noctium.json": "f9de8074702b183004627aa3652a0f8e7f537c5e42fb031a4abf0f26e70799fd"
+      },
+      "command": "lake env lean tests/NestedMaybeUInt.lean && lake env lean --run NoctiumMain.lean compile tests/NestedMaybeUInt.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/NestedMaybeUInt\""
+    },
+    "OpaqueMaybe": {
+      "source": "tests/OpaqueMaybe.lean",
+      "sha256": "f8f0135dff263f63f85e40b0156ca2e1b9978d8f2afb7eabeeb5898150eb1cd5",
+      "artifacts": {
+        "OpaqueMaybe.inspect.impact.json": "6f682c044693eab1b04bcea47e72a13f682eb1f83aec66f7e64b9c146d010c00",
+        "OpaqueMaybe.inspect.witness.control.json": "ebffd6cca6201eb3cadb5f75f18830c0839ace05d8b84a7b096e2d4dd5200409",
+        "OpaqueMaybe.inspect.witness.json": "ee63952ed5341ec1517b5d1453a8b619be5f74f9dfd6d512ff68bdfb6416a39e",
+        "OpaqueMaybe.inspect.zkir": "a482de5e4b38db076a962e63caa603b17e65be7c0aefbe47b28adaa4078c758f",
+        "noctium.json": "0ad224372206432480f1e0542eb05be7cedef5d6ed03aaf0f0b62e6e20232153"
+      },
+      "command": "lake env lean tests/OpaqueMaybe.lean && lake env lean --run NoctiumMain.lean compile tests/OpaqueMaybe.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/OpaqueMaybe\""
+    },
+    "CompositeEitherInput": {
+      "source": "tests/CompositeEitherInput.lean",
+      "sha256": "2be9d3a5dcadd1f480d1b8d0a4134715fa73488e03354adc49b4b1eb5b4cbd93",
+      "artifacts": {
+        "CompositeEitherInput.echo.impact.json": "569158b5161f65666e3682267e75546dd26eb3b674321dc582cfbc5f99dc9724",
+        "CompositeEitherInput.echo.witness.control.json": "e720e59b354f24729d336518fcf82efe8ff1bb25890330204f5135e523dc198b",
+        "CompositeEitherInput.echo.witness.json": "d74bbfe3c05b280bcce012a51bfe72df24aa4d69b5436d11c1c47d4794c0e2b2",
+        "CompositeEitherInput.echo.zkir": "d7d1eaf4c4736bdb77e81e4567f29e6eb007a92bc66aeb2fe4966d40cc084f93",
+        "CompositeEitherInput.echoNested.impact.json": "dacce6942d1503507fa095845ee3b5a878468ee726a053f8c8cbbdc22ad4ac76",
+        "CompositeEitherInput.echoNested.witness.control.json": "171729e6bac88a30be74ce0c3cd284930875ceabfbac7aa0535d588bbd440652",
+        "CompositeEitherInput.echoNested.witness.json": "c499ef35bab24ec30a08b0adf743615d1494a5816d3a94b09b8838076c7e55f7",
+        "CompositeEitherInput.echoNested.zkir": "e914af1bd6f7270ea5f402bf20fd11ea429b461d9e5be85f2777ee3352705f7f",
+        "noctium.json": "8f2a997ab5c89bbf436a601f4e752bb10020fb91b747d409c6fcc61ca1d92329"
+      },
+      "command": "lake env lean tests/CompositeEitherInput.lean && lake env lean --run NoctiumMain.lean compile tests/CompositeEitherInput.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/CompositeEitherInput\""
+    },
+    "NestedEitherReturn": {
+      "source": "tests/NestedEitherReturn.lean",
+      "sha256": "3fdbec20b2cfcee3fae7808bc92fbd8d69e88e53c36089ef7711253cd5629114",
+      "artifacts": {
+        "NestedEitherReturn.Codec.choose.impact.json": "439f84bbd84492b390fc29ee079d33692cad7e9de5fe55b4be627f68c3d3be50",
+        "NestedEitherReturn.Codec.choose.witness.control.json": "4727522ed0d967bedc2d3ac3b0fd3cb36e0a86fbe71c78cb9163e445f748a38f",
+        "NestedEitherReturn.Codec.choose.witness.json": "b2c75a050f6eddd298df327101b014f0718d6c0bb86f2b3819627468c9dedf25",
+        "NestedEitherReturn.Codec.choose.zkir": "08b77f240ca1a4c04eb196c4310ce0f6f8b1aec88230a191789fc7a0858bc460",
+        "noctium.json": "636e6a37de74f5540e34489dfb3fa12c672a3cf4e43350daf11f55f34da77403"
+      },
+      "command": "lake env lean tests/NestedEitherReturn.lean && lake env lean --run NoctiumMain.lean compile tests/NestedEitherReturn.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/NestedEitherReturn\""
+    },
+    "NativeScalarEitherReturns": {
+      "source": "tests/NativeScalarEitherReturns.lean",
+      "sha256": "2bce7bea93071e477cd39fb1683734212b86f427752dc5ad75725999d4a07828",
+      "artifacts": {
+        "NativeScalarEitherReturns.canonicalize.impact.json": "bcb50c990c8780fe0316b6c78e076dc025152e0ddfaff7008e75390b4f4492c1",
+        "NativeScalarEitherReturns.canonicalize.zkir": "e97fee890334e79d07516c1e297d1106783c6fed9a5f470d56a3de175eec5a3f",
+        "noctium.json": "100db137715129bf594fceb38e758a963f4544d31017aadc18d62b4a1996830b"
+      },
+      "command": "lake env lean tests/NativeScalarEitherReturns.lean && lake env lean --run NoctiumMain.lean compile tests/NativeScalarEitherReturns.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/NativeScalarEitherReturns\""
+    },
+    "NestedMaybeInput": {
+      "source": "tests/NestedMaybeInput.lean",
+      "sha256": "76d2a636d98cfa33121ae576d62244a36cc1435e442ce4c86f572ba07fb92e77",
+      "artifacts": {
+        "NestedMaybeInput.echo.impact.json": "0eeea5c6945372b7abf4ba2b92084afd1bf43a2219171528689414d7b2dd6b34",
+        "NestedMaybeInput.echo.witness.control.json": "e9fdfbb59fb3a9ffbf3887dec3216f0dd3f098cef3f51e3e65503d31d1d087b3",
+        "NestedMaybeInput.echo.witness.json": "dc39f0e578ce38992c45902ef212d977f2c79f27c7b4f88855f4a27b766b7677",
+        "NestedMaybeInput.echo.zkir": "b93275232087bd7e3b19a5a034ddf55f91a9207d393996078ceb6a233e4109ab",
+        "noctium.json": "dc9b980972c4c3f45497b4605ca5c78188351518c97ba9224506b93dde539773"
+      },
+      "command": "lake env lean tests/NestedMaybeInput.lean && lake env lean --run NoctiumMain.lean compile tests/NestedMaybeInput.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/NestedMaybeInput\""
+    },
+    "TypedSumControls": {
+      "source": "tests/TypedSumControls.lean",
+      "sha256": "e9b30568dd2f6ace3a8f71a9b56442f43a4f0ecd540f7511622286dcb6788eed",
+      "artifacts": {
+        "TypedSumControls.echo.impact.json": "30952640950e9db7a2345b8338df6e58a4d79b54f049f9c44c3e62c36558233b",
+        "TypedSumControls.echo.witness.control.json": "ed53058e6dec11af0b49772301a9236bf49cca432777d68c5c78c6764c9d5351",
+        "TypedSumControls.echo.witness.json": "029997462c6f6c791013bd0b1e8bebcbb51223e22276364f9469ed38b90a35eb",
+        "TypedSumControls.echo.zkir": "340268050e4deecd76535d991200a615a96365f021e813a4ab51042974a4d8dc",
+        "TypedSumControls.options.impact.json": "2211a8f97223cadc41991c7e179b388fb848c9d6f6e0e43aefcf286a4657bfcd",
+        "TypedSumControls.options.witness.control.json": "b06de3696831a2ecc0a954362e4506a63e58f95bfa761edd83c37f2f0879e7ed",
+        "TypedSumControls.options.witness.json": "508b5bbb504a31797e8d9b4298a38b57fdf7031d197aee14dee870a774ff49d7",
+        "TypedSumControls.options.zkir": "2180a842965e02e017b8e82c60cec40f3ac7d5b405e9e57c6f79c45d47ff53b3",
+        "noctium.json": "51010b22cbc7b51022ec9c8dd404f63e0e24055b6230f4c673e1ae16b969b814"
+      },
+      "command": "lake env lean tests/TypedSumControls.lean && lake env lean --run NoctiumMain.lean compile tests/TypedSumControls.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/TypedSumControls\""
+    },
+    "P256MaybeIdentity": {
+      "source": "tests/P256MaybeIdentity.lean",
+      "sha256": "642039abd4282591a153f28889f1b740da1380ef7f5b8bdda18093e6b0777e9b",
+      "artifacts": {
+        "P256MaybeIdentity.inspect.impact.json": "19ee5f1188f6b57b8d029467dba5691f49f98afc63909ded6c02aaffd2e0173d",
+        "P256MaybeIdentity.inspect.witness.control.json": "ea8a8407da052daaea22ce82ea007e10c5bcea48d42c5feb09059bec0bc04be2",
+        "P256MaybeIdentity.inspect.witness.json": "fcab8e12bed17609c2c5dc918242253038c60f53774b9c79dce3aa5794bcd7f0",
+        "P256MaybeIdentity.inspect.zkir": "7b9b84f569a55f29dc9d854d9484d379fd0728fadbd0e1f786a16197df82b47c",
+        "noctium.json": "6ad80013c1826a45421050c3b0947181ddd2af1fe6975cdb15c14d59f440b04a"
+      },
+      "command": "lake env lean tests/P256MaybeIdentity.lean && lake env lean --run NoctiumMain.lean compile tests/P256MaybeIdentity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/P256MaybeIdentity\""
+    },
+    "CompositeMaybe": {
+      "source": "tests/CompositeMaybe.lean",
+      "sha256": "79afc7e1bff52e63d2ef223a99f9fab81a882131b2ed6416a1a43a070f3816b8",
+      "artifacts": {
+        "CompositeMaybe.options.impact.json": "f046d08becf252befe7ca3f5509d480071fb06cd68abb57f416f25b11d3550ce",
+        "CompositeMaybe.options.witness.control.json": "12ea8e75a6093404e49b8f391f194ce3dc82dc1c7d68c975ec6767fa9cdf85ca",
+        "CompositeMaybe.options.witness.json": "0bb904d53030948f51917b22e98913f9c729279a461de93ce658837af0414e3f",
+        "CompositeMaybe.options.zkir": "f4f8a7ad2ad0c136e7da20ef87351b102fb6e8465a243fa940d119ec37fcdc01",
+        "noctium.json": "d281b8cdf423279fdf41bb9cc6de3f9dcde07e8394186614ef92d3fc8667078a"
+      },
+      "command": "lake env lean tests/CompositeMaybe.lean && lake env lean --run NoctiumMain.lean compile tests/CompositeMaybe.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/CompositeMaybe\""
+    },
+    "OpaqueEither": {
+      "source": "tests/OpaqueEither.lean",
+      "sha256": "784fb86444b3d49d8285b53cf89207978c4e8915cb570b06fcc5c22b34b68fa1",
+      "artifacts": {
+        "OpaqueEither.inspect.impact.json": "af4cd6236506318737fc8539edbb90271d6f7be4aa9db50783d0c84af207b045",
+        "OpaqueEither.inspect.witness.control.json": "8b3dca62af07c4a0ba1432f4e6bcbf17d0688bc09ecf4dff6719211c6681c282",
+        "OpaqueEither.inspect.witness.json": "1b66f8c42dad337e32ad060fd80ea8c1cfdbb5f9356c2c4a7ffbc635d8fd1ebf",
+        "OpaqueEither.inspect.zkir": "8cefba3630555b9e1c7a7b3c9bd895e9e544f2d593f84214e4ef3e30a2a3ae6a",
+        "noctium.json": "70282205dd9bc01ac17aa6408090f08280303690b50a2988720bf905cb72de61"
+      },
+      "command": "lake env lean tests/OpaqueEither.lean && lake env lean --run NoctiumMain.lean compile tests/OpaqueEither.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/OpaqueEither\""
+    },
+    "EitherBranchConstruction": {
+      "source": "tests/EitherBranchConstruction.lean",
+      "sha256": "014ea04174a0561f4434d90c688404ea448cf90da6ef25c056d8a91936407069",
+      "artifacts": {
+        "EitherBranchConstruction.Codec.fetchLeft.impact.json": "2449f6489f8356fb9273d01ae44e4e0efed0b1ee5e8801e8d6aa5aefcea9f75d",
+        "EitherBranchConstruction.Codec.fetchLeft.witness.control.json": "10e00153bc949fa6e0fafb4b98477b43266bde1cb6bfa70d8ce0c20e497de163",
+        "EitherBranchConstruction.Codec.fetchLeft.witness.json": "9e740a01563f557773781d0be696e999e037200df0c046df8f60cfdca7cdd5c3",
+        "EitherBranchConstruction.Codec.fetchLeft.zkir": "54c4eae45cc91dc06f6809f753270b9a4bc6be390fef586abd6f0d928afaa517",
+        "EitherBranchConstruction.Codec.makeLeft.impact.json": "8d9adec3ef60e236208cc27f20277f78b65492034d3a2f5d69c8ddc3cc99ba20",
+        "EitherBranchConstruction.Codec.makeLeft.witness.control.json": "78a94fd600e5c2d2a52e64991cbc06ed2f41840c4f0354b3bb7751c5ee9207a0",
+        "EitherBranchConstruction.Codec.makeLeft.witness.json": "11a8fe81c4db2b7a846b18c34c5cfff8e9ada87d7abb918d45ad7af3ff09fb18",
+        "EitherBranchConstruction.Codec.makeLeft.zkir": "e97a0f0c294043abf70106f7a34568456e12cec3f14e2f1d11c69aa02c0f546c",
+        "EitherBranchConstruction.Codec.makeRight.impact.json": "5f4a48afa02be3704d5bca09b0a71dc36c7d4ad6b1ee962d2a0eab04fe3d91b1",
+        "EitherBranchConstruction.Codec.makeRight.witness.control.json": "5c79444dee4a5a5a26d5116b8b55fedf41856fd4d6ecc2b5f7df41f41768cf79",
+        "EitherBranchConstruction.Codec.makeRight.witness.json": "bedb61000cdc924265a4cf44dd44253ec94c7d5adad5dfcb05809a8f3f8611f2",
+        "EitherBranchConstruction.Codec.makeRight.zkir": "bcc17f0a7456a8433ab99d892683551a10776d9275055b6455f1846dc023d44e",
+        "noctium.json": "e30732dacf32d9f5028c5804dca811f49a8ce545abd82d0c6942376610ad9698"
+      },
+      "command": "lake env lean tests/EitherBranchConstruction.lean && lake env lean --run NoctiumMain.lean compile tests/EitherBranchConstruction.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/EitherBranchConstruction\""
+    }
+  },
+  "commands": {
+    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test composite_either_input -- --ignored --nocapture": [
+      "readable_either_input_preserves_a_nested_maybe_payload",
+      "readable_composite_either_input_preserves_both_arms_and_discloses_tag"
+    ],
+    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test composite_maybe readable_composite_maybe_input_binds_present_and_absent_payloads -- --ignored --nocapture": [
+      "readable_composite_maybe_input_binds_present_and_absent_payloads"
+    ],
+    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test composite_maybe_input -- --ignored --nocapture": [
+      "readable_composite_maybe_input_preserves_tag_payload_and_state"
+    ],
+    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test maybe_bytes_curves -- --ignored --nocapture": [
+      "checked_maybe_returns_preserve_bytes_points_and_default_identities"
+    ],
+    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test nested_either_return -- --ignored --nocapture": [
+      "nested_either_returns_match_compact_and_bind_both_tags"
+    ],
+    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test nominal_uint_maybe -- --ignored --nocapture": [
+      "nominal_uint_maybe_constructors_keep_payload_identity_and_canonical_lanes"
+    ],
+    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test opaque_maybe -- --ignored --nocapture": [
+      "opaque_maybe_preserves_payloads_and_binds_their_compressed_fields"
+    ],
+    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test p256_maybe_identity -- --ignored --nocapture": [
+      "some_identity_and_none_keep_distinct_bound_tags"
+    ],
+    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test readable_unit_bindings -- --ignored --nocapture": [
+      "readable_unit_witness_argument_keeps_its_logical_position",
+      "readable_unit_bindings_keep_expression_lets_and_order_host_calls"
+    ],
+    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test scalar_either_returns -- --ignored --nocapture": [
+      "scalar_either_return_zeroes_the_inactive_side"
+    ],
+    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test scalar_maybe_authoring -- --ignored --nocapture": [
+      "readable_scalar_maybe_returns_match_the_native_relation"
+    ],
+    "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test typed_sum_controls -- --ignored --nocapture": [
+      "maybe_vector_none_defaults_each_element",
+      "opaque_either_preserves_supplied_arms_and_defaults_the_unselected_arm",
+      "supplied_maybe_keeps_inactive_values_and_constructors_clear_them"
+    ]
+  },
+  "prepare": [
+    "mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/typed-sums.XXXXXXXX\")",
+    "lake build NoctiumMain",
+    "export NOCTIUM_COMPOSITE_MAYBE_INPUT_DIR=\"$d/CompositeMaybeInput\" NOCTIUM_MAYBE_BYTES_CURVES_DIR=\"$d/MaybeBytesCurves\" NOCTIUM_NOMINAL_UINT_MAYBE_DIR=\"$d/NominalUIntMaybe\" NOCTIUM_UNIT_BINDINGS_DIR=\"$d/ReadableUnitBindings\" NOCTIUM_SCALAR_MAYBE_AUTHORING_DIR=\"$d/ScalarMaybeAuthoring\" NOCTIUM_NESTED_MAYBE_UINT_DIR=\"$d/NestedMaybeUInt\" NOCTIUM_OPAQUE_MAYBE_DIR=\"$d/OpaqueMaybe\" NOCTIUM_COMPOSITE_EITHER_INPUT_DIR=\"$d/CompositeEitherInput\" NOCTIUM_NESTED_EITHER_RETURN_DIR=\"$d/NestedEitherReturn\" NOCTIUM_SCALAR_EITHER_RETURNS_DIR=\"$d/NativeScalarEitherReturns\" NOCTIUM_NESTED_MAYBE_INPUT_DIR=\"$d/NestedMaybeInput\" NOCTIUM_TYPED_SUM_CONTROLS_DIR=\"$d/TypedSumControls\" NOCTIUM_P256_MAYBE_DIR=\"$d/P256MaybeIdentity\" NOCTIUM_COMPOSITE_MAYBE_DIR=\"$d/CompositeMaybe\"",
+    "export NOCTIUM_P256_MAYBE_ORACLE=\"$d/p256-from-receipt.json\"",
+    "jq '{compact: .toolchain.compactCompiler, runtime: .toolchain.compactRuntime, generator, identityPoint: .identity, presentIdentity: .someIdentity, absentIdentity: .noneIdentity}' docs/development/p256-maybe-identity-receipt.json >\"$NOCTIUM_P256_MAYBE_ORACLE\""
+  ]
+}

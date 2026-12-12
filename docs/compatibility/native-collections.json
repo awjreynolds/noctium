@@ -1,0 +1,638 @@
+{
+  "revision": "0d295ab72a712183ddb3c3bfaf1e8d0938d5ab8b",
+  "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+  "observations": {
+    "C-ADT-LIST-HEAD": {
+      "subjectSha256": "bfe338ff19db4131815ced85e12c856fc0be9bbcd82dde63efc6217427ebfbcc",
+      "positive": "Fresh checked UInt8 absent/0 and present/37 plus typed Bytes0 absent, present [] and absent after pop. Both the tag and zero-width payload match the retained oracle. Authenticated snapshot head agrees at every stage.",
+      "negative": "An extra empty pop installs Null. Both checked head preparation and the C getter reject. The getter rejects the wrong state digest with token zero.",
+      "passed": true,
+      "tests": [
+        "list_head_returns_one_typed_maybe",
+        "native_zero_width_list_maybe_matches_compact_and_empty_pop_rejects_reads",
+        "root_bytes0_list_head_matches_compact_and_rejects_bad_snapshot"
+      ]
+    },
+    "C-ADT-LIST-ISEMPTY": {
+      "subjectSha256": "ba58546395a7f7d6ab780bf8b381a28e9fc4a855df65bad075aa4bc9cb2a52ae",
+      "positive": "Initial sentinel true, nonempty false, disabled unresolved outer key false. A present Bytes0 makes the List nonempty. Selected record reset produces true. Fresh seed and inspect files match the retained funded returns.",
+      "negative": "Active missing owner, Null and a three-slot node missing its count Cell reject on the isolated empty entry. The latter fails with invalid List length cell.",
+      "passed": true,
+      "tests": [
+        "guarded_list_reads_and_writes_respect_the_selected_path",
+        "native_scalar_lists_round_trip_defaults_pops_resets_and_alignment",
+        "selected_record_list_reset_matches_compact_and_rejects_missing_owner"
+      ]
+    },
+    "C-ADT-LIST-ITERATOR": {
+      "subjectSha256": "4214177d110b9689fba36f0c8ec61f650cb54a80a4e1409960fad94cfdb914e7",
+      "positive": "C ABI returns no entries on an initialized sentinel. Four fresh pushes page as [22,11] and [11,5] with nextOffset 2 then null, retaining both 11s across the boundary. After pop, offset 2 returns [5].",
+      "negative": "An actual stale empty-state digest on populated bytes and pre-pop digest on popped bytes, a missing outer key and a missing count reject with INVALID_ARGUMENT and zero token. Every failing request starts with token u64::MAX. Separate scalar case rejects an inconsistent count.",
+      "passed": true,
+      "tests": [
+        "list_pages_keep_duplicates_and_reject_a_stale_snapshot_digest",
+        "scalar_list_pages_validate_count_and_empty_sentinel",
+        "swift_record_list_fixture_replays_exact_native_pages",
+        "retained_collection_snapshot_pages_match_c_abi"
+      ]
+    },
+    "C-ADT-LIST-LENGTH": {
+      "subjectSha256": "008819370094bff070ef79052bffdd5979e9c0265c0214fc0d0bce52e6ff2fa2",
+      "positive": "UInt64 returns zero on initialized or disabled missing path. Push and pop include Bytes0 counts 1,2,1, reset 0. Exact [22,11,5] pop gives count 2 and sibling 1. Authenticated record sizes change 2 to 0 with sibling 1 and authenticated pages reflect every remaining tail element.",
+      "negative": "Active missing outer key and missing count cell fail independently. A changed count transcript 2 to 3 fails the checker. Authenticated size rejects inconsistent count, missing key and malformed UInt16 payload.",
+      "passed": true,
+      "tests": [
+        "guarded_list_reads_and_writes_respect_the_selected_path",
+        "native_scalar_lists_round_trip_defaults_pops_resets_and_alignment",
+        "native_map_of_list_chains_push_front_length_head_and_pop",
+        "selected_record_list_reset_matches_compact_and_rejects_missing_owner",
+        "list_pages_keep_duplicates_and_reject_a_stale_snapshot_digest",
+        "scalar_list_pages_validate_count_and_empty_sentinel"
+      ]
+    },
+    "C-ADT-LIST-POPFRONT": {
+      "subjectSha256": "7384ca43f1677128cc4c0946782a6bb4b97032be2e087adf8a7ba526190469f1",
+      "positive": "All six fresh NativeMapList files match the embedded circuit/plan pairs. Native nodes and per-node lengths verify [22,11,5] to [11,5] with sibling [99]. Disabled pop preserves the initial sentinel. Empty pop yields exactly the selected Null node.",
+      "negative": "Head fails after an empty pop. In one VM query the first pop clears [13] and the subsequent missing-owner pop fails. No successor is returned. Original tagged bytes match, and a retry with owner 7 clears both lists.",
+      "passed": true,
+      "tests": [
+        "native_map_of_list_chains_push_front_length_head_and_pop",
+        "guarded_list_reads_and_writes_respect_the_selected_path",
+        "native_scalar_lists_round_trip_defaults_pops_resets_and_alignment",
+        "pinned_ledger_empty_pop_writes_null_and_preserves_siblings",
+        "native_zero_width_list_maybe_matches_compact_and_empty_pop_rejects_reads",
+        "native_paired_pop_rejects_missing_owner_without_publishing_root_change"
+      ]
+    },
+    "C-ADT-LIST-PUSHFRONT": {
+      "subjectSha256": "8019d981db0444b14c8dd527c31290b7262f03d19b002736c266a9f045b79e40",
+      "positive": "Push 255 succeeds and reset then push restores exactly the populated state after Null. Other checks retain exact UInt8, Native, Bytes128, Bytes0 nodes, tails, siblings and Bytes128 alignment. Disabled missing-owner push leaves the predecessor unchanged. The selected record retains declared field order.",
+      "negative": "UInt8 256, Null target and active absent outer key each reject in preparation. A malformed Bytes128 alignment rejects on inspection.",
+      "passed": true,
+      "tests": [
+        "guarded_list_reads_and_writes_respect_the_selected_path",
+        "native_scalar_lists_round_trip_defaults_pops_resets_and_alignment",
+        "native_map_of_list_chains_push_front_length_head_and_pop",
+        "native_zero_width_list_maybe_matches_compact_and_empty_pop_rejects_reads",
+        "list_pages_keep_duplicates_and_reject_a_stale_snapshot_digest",
+        "native_list_records_preserve_order_paths_guards_and_empty_pop",
+        "selected_record_list_reset_matches_compact_and_rejects_missing_owner"
+      ]
+    },
+    "C-ADT-LIST-RESETTODEFAULT": {
+      "subjectSha256": "f982cba311216465ab1df3e50bcd326998aafb187c790203b4f695e8fbba3209",
+      "positive": "Disabled reset on a populated selection and on an absent path preserves state. Real reset on a populated node or Null restores the initialized sentinel. Push succeeds again. Record head becomes typed absent, length zero and sibling unchanged.",
+      "negative": "Active reset itself rejects a missing nonterminal owner, independently of queries.",
+      "passed": true,
+      "tests": [
+        "guarded_list_reads_and_writes_respect_the_selected_path",
+        "selected_record_list_reset_matches_compact_and_rejects_missing_owner",
+        "native_scalar_lists_round_trip_defaults_pops_resets_and_alignment"
+      ]
+    },
+    "C-ADT-MAP-INSERT": {
+      "subjectSha256": "cc944211d5f5bc54bf576b20696e7efb403d3cb4ccbbce8810aa3c981d9ac26f",
+      "positive": "Same-entry read yields 8 then 2 on overwrite. Subsequent lookup selects the new child. Record-valued overwrite preserves 22 and 99.",
+      "negative": "Inactive insertion with an unresolved ancestor preserves tagged bytes. Active missing parent and UInt8 key 256 reject.",
+      "passed": true,
+      "tests": [
+        "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
+        "checked_lookup_drives_nested_insert_and_reset_keeps_siblings",
+        "two_parent_record_default_overwrite_and_read_match_compact"
+      ]
+    },
+    "C-ADT-MAP-INSERTDEFAULT": {
+      "subjectSha256": "a5495ee42c38df78ad970e0b3f5f102ad816ee2a1bfb2b8d54ee6c473799701f",
+      "positive": "Default makes a missing key present at zero, replaces a nonzero value without changing the neighboring key count, and initializes nested typed collections. Largest Field key stays distinct from zero.",
+      "negative": "Disabled missing parent preserves state. Active missing parent and modulus reject.",
+      "passed": true,
+      "tests": [
+        "native_map_default_inserts_replaces_and_initializes_typed_values",
+        "native_map_default_keeps_largest_field_key_distinct_from_zero",
+        "two_parent_record_default_overwrite_and_read_match_compact"
+      ]
+    },
+    "C-ADT-MAP-ISEMPTY": {
+      "subjectSha256": "658b16d1aed2cc7fa561153e34b587ae998dc6086e37486db88666e8699576e0",
+      "positive": "Initial and cleared Maps return true, populated Maps return false. Selected reads preserve tagged state.",
+      "negative": "Disabled reads on empty or missing owners report false. Active missing owner rejects.",
+      "passed": true,
+      "tests": [
+        "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
+        "checked_lookup_drives_nested_insert_and_reset_keeps_siblings",
+        "record_key_maps_report_size_and_reset_to_constructor_state"
+      ]
+    },
+    "C-ADT-MAP-ITERATOR": {
+      "subjectSha256": "87360e480fd856e9cfbe7f1411241001860a165b43c422d7ce046bf619a5077c",
+      "positive": "Current C ABI pages over the checked nested Map contain keys 2 then 10 and values 0 then 8, reflecting overwrite. Empty and terminal pages have no entries or next offset.",
+      "negative": "Wrong parent type, stale plan or state hash, negative or excessive offset, zero or excessive limit return no token.",
+      "passed": true,
+      "tests": [
+        "checked_pages_bind_latest_entries_and_reject_invalid_requests_without_tokens",
+        "map_and_set_pages_are_typed_stable_and_bounded"
+      ]
+    },
+    "C-ADT-MAP-LOOKUP": {
+      "subjectSha256": "9471043cef900be6054955d20ed9bc4c7da7bbda7b8cf90070d86bc0340709a3",
+      "positive": "Item 9 changes destination 8 to 2. Calling follow with stale bucket 8 inserts into bucket 2. Independent typed-record lookup distinguishes (true,513), (false,513) and (true,514).",
+      "negative": "Strict missing key and missing owner reject. Authenticated snapshot lookup reports absence separately from zero and rejects malformed keys, paths and stale state.",
+      "passed": true,
+      "tests": [
+        "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
+        "checked_lookup_drives_nested_insert_and_reset_keeps_siblings",
+        "checked_pages_bind_latest_entries_and_reject_invalid_requests_without_tokens",
+        "record_map_keys_preserve_strict_lookup_and_distinct_members",
+        "map_lookup_returns_typed_root_values_and_null_for_missing_keys"
+      ]
+    },
+    "C-ADT-MAP-MEMBER": {
+      "subjectSha256": "b8a7e9f8f638de7e0d8f7c5cd35ede3e2df85f4ea8d1305d8dfc92f441d2092c",
+      "positive": "False before insertion, true at stored zero. Host found distinguishes missing (null) from present (0).",
+      "negative": "Disabled membership is false for populated and unresolved parents. Missing active parent and invalid key reject.",
+      "passed": true,
+      "tests": [
+        "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
+        "checked_pages_bind_latest_entries_and_reject_invalid_requests_without_tokens",
+        "record_map_keys_preserve_strict_lookup_and_distinct_members",
+        "two_parent_record_default_overwrite_and_read_match_compact"
+      ]
+    },
+    "C-ADT-MAP-REMOVE": {
+      "subjectSha256": "289aae4ce4dc39d42390a357b92f8b1a0451f7c5d4395db146cb2a38580d9204",
+      "positive": "Fresh and retained relations check each transition against the same plan. Removed record disappears, preserving full sibling records (20,21) and (30,31).",
+      "negative": "Repeat and disabled calls preserve exact bytes, active missing owner rejects.",
+      "passed": true,
+      "tests": [
+        "emitted_map_removal_and_retained_relation_check_the_same_transitions",
+        "map_remove_preserves_siblings_and_matches_native_missing_key_behavior"
+      ]
+    },
+    "C-ADT-MAP-RESETTODEFAULT": {
+      "subjectSha256": "0ef1c676ea7a0865fb8766e852f2f6f3e3095d78632edf2dcb8106e76c62ea61",
+      "positive": "Selected reset leaves its owner initialized. The funded input replay initializes owner 30, empties owner 10 and preserves owner 20 key 3 at 31. Root record-key maps return to their constructor state.",
+      "negative": "Disabled missing-owner reset creates no parent. Disabled populated reset preserves exact bytes.",
+      "passed": true,
+      "tests": [
+        "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
+        "checked_lookup_drives_nested_insert_and_reset_keeps_siblings",
+        "nested_map_reset_replays_retained_owner_inputs",
+        "record_key_maps_report_size_and_reset_to_constructor_state"
+      ]
+    },
+    "C-ADT-MAP-SIZE": {
+      "subjectSha256": "3130ebb7ef1c775ba537772e50cb3d0901046253ae238c91988b07efa7020669",
+      "positive": "Root and nested sequences count distinct keys: 0, 1, 1, 2, 0. Read-only checked calls preserve exact bytes.",
+      "negative": "Disabled selected count is zero. Missing active owner rejects and a substituted count 2 fails the original relation.",
+      "passed": true,
+      "tests": [
+        "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
+        "checked_lookup_drives_nested_insert_and_reset_keeps_siblings",
+        "record_key_maps_report_size_and_reset_to_constructor_state",
+        "map_and_set_pages_are_typed_stable_and_bounded"
+      ]
+    },
+    "C-ADT-SET-INSERT": {
+      "subjectSha256": "cfd7ce5aabae564247ceee0091811f8d8996050b82d2d43797b28d3f1eca2a08",
+      "positive": "Bytes32 and UInt8 cases check presence and duplicate insertion. Repeated insertion preserves exact bytes.",
+      "negative": "Disabled unresolved and empty-bucket insert preserves tagged bytes. Active missing path and key 256 reject. Lean rejects a hidden activity predicate.",
+      "passed": true,
+      "tests": [
+        "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
+        "checked_lookup_drives_nested_insert_and_reset_keeps_siblings",
+        "native_sets_initialize_mutate_reset_and_preserve_siblings",
+        "native_set_replays_five_retained_calls_and_preserves_read_only_bytes"
+      ]
+    },
+    "C-ADT-SET-ISEMPTY": {
+      "subjectSha256": "55290c8958bf171ace38c8654cee31af1d1cd9d92135ca44f887672d0c3ecf32",
+      "positive": "True for initialized empty and reset Sets, false after insertion. The funded read-only comparison replays the three Bool results with exact state preservation.",
+      "negative": "Disabled missing or empty parent gives false. Missing active path rejects.",
+      "passed": true,
+      "tests": [
+        "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
+        "checked_lookup_drives_nested_insert_and_reset_keeps_siblings",
+        "guarded_set_emptiness_does_not_reveal_cardinality",
+        "native_set_replays_five_retained_calls_and_preserves_read_only_bytes"
+      ]
+    },
+    "C-ADT-SET-ITERATOR": {
+      "subjectSha256": "168e7c599a36cff474a395f7be6081ded47e45a8ae8e636cf3890f184ad31e3a",
+      "positive": "Nested pages return distinct members 2 and 10 after inserting 10,2,10. Empty and terminal offsets end immediately. Typed record order is independently checked.",
+      "negative": "Malformed record or non-Null marker, bad bounds, malformed path and stale plan or state digest reject without a token.",
+      "passed": true,
+      "tests": [
+        "checked_pages_bind_latest_entries_and_reject_invalid_requests_without_tokens",
+        "map_and_set_pages_are_typed_stable_and_bounded",
+        "flat_record_set_pages_follow_declared_typed_order_after_removal"
+      ]
+    },
+    "C-ADT-SET-MEMBER": {
+      "subjectSha256": "83152adb394e20a4e50b7753c9661ccd79a883f309bb4cfe5c3c119f2ddb3097",
+      "positive": "Presence holds after insertion and clears after removal. Adjacent members 9 and 10 remain distinct. C ABI verifies membership independently.",
+      "negative": "Malformed UInt8 member, stale snapshot, invalid non-Null marker and missing active path reject.",
+      "passed": true,
+      "tests": [
+        "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
+        "checked_lookup_drives_nested_insert_and_reset_keeps_siblings",
+        "checked_pages_bind_latest_entries_and_reject_invalid_requests_without_tokens",
+        "native_sets_initialize_mutate_reset_and_preserve_siblings",
+        "native_set_replays_five_retained_calls_and_preserves_read_only_bytes",
+        "set_member_reports_root_membership_and_rejects_invalid_requests",
+        "set_member_decodes_checked_record_keys"
+      ]
+    },
+    "C-ADT-SET-REMOVE": {
+      "subjectSha256": "631db8dcf4642d0723becd1968b58c241414a3ce51c9f80ee924b5f8ddc3b98f",
+      "positive": "Removing one member retains its sibling and unrelated owner. Repeated removal preserves tagged bytes.",
+      "negative": "Inactive removal against missing and populated parents preserves exact state.",
+      "passed": true,
+      "tests": [
+        "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
+        "checked_lookup_drives_nested_insert_and_reset_keeps_siblings",
+        "native_sets_initialize_mutate_reset_and_preserve_siblings",
+        "native_set_replays_five_retained_calls_and_preserves_read_only_bytes"
+      ]
+    },
+    "C-ADT-SET-RESETTODEFAULT": {
+      "subjectSha256": "72d28341d5d30f1ed1764dc1d0e777147ee7e3af862aea176c36d469cd88cfe9",
+      "positive": "Reset leaves initialized empty selected Set, preserving the other bucket and unrelated owner. Root and selected Bytes32 reset results match retained calls.",
+      "negative": "Disabled reset on populated Set preserves exact bytes. Active missing required ancestor rejects.",
+      "passed": true,
+      "tests": [
+        "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
+        "checked_lookup_drives_nested_insert_and_reset_keeps_siblings",
+        "native_sets_initialize_mutate_reset_and_preserve_siblings",
+        "native_set_replays_five_retained_calls_and_preserves_read_only_bytes"
+      ]
+    },
+    "C-ADT-SET-SIZE": {
+      "subjectSha256": "7b84783f00734c2e3b2208ad0ed2420dc4d614891d130ccb461e309e12433304",
+      "positive": "Selected size follows 0, 1, 1, 0 through insertion, duplicate and removal. Other buckets are isolated.",
+      "negative": "Inactive read is zero. Substituted selected count fails the unchanged relation. Missing path and malformed operations reject.",
+      "passed": true,
+      "tests": [
+        "guarded_access_skips_missing_ancestors_and_preserves_exact_state",
+        "checked_lookup_drives_nested_insert_and_reset_keeps_siblings",
+        "native_sets_initialize_mutate_reset_and_preserve_siblings",
+        "native_set_replays_five_retained_calls_and_preserves_read_only_bytes",
+        "map_and_set_pages_are_typed_stable_and_bounded"
+      ]
+    }
+  },
+  "fixtures": {
+    "ListIsEmptyParity": {
+      "group": "list",
+      "source": "tests/ListIsEmptyParity.lean",
+      "sha256": "43634f29f3b39b8d3de08cee670ff5730be2626f1ffdb8acb92c85a3d92aa3d7",
+      "artifacts": {
+        "ListIsEmptyParity.inspect.impact.json": "49c7e30c8bf1e4f45d505dd3bb6022dcbc3b2ecd197ebbf7d77d8eaf462ce4c5",
+        "ListIsEmptyParity.inspect.zkir": "d30d6f7ac3470741981a26951d1b1dc3af1b4caf0799da2d05de2397ec83bc10",
+        "ListIsEmptyParity.seed.impact.json": "9bb8026c8473802269d77ef9e2d0cff1f250b95086c6fc8a7ab6a281900332c5",
+        "ListIsEmptyParity.seed.zkir": "c13e0408253d3b393ae30695294723798a1d346ea1b8f428806cc3ee40188ab2",
+        "noctium.json": "db5aa19c7a1638b5ca5e678554aeb9f5d27e5c0ee14ea57d5fe55cc28ebc9c6c"
+      },
+      "command": "lake env lean tests/ListIsEmptyParity.lean && lake env lean --run NoctiumMain.lean compile tests/ListIsEmptyParity.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/ListIsEmptyParity\""
+    },
+    "ListOutcomes": {
+      "group": "list",
+      "source": "tests/ListOutcomes.lean",
+      "sha256": "42873b273e5fad439b44a85ad7635619d007d397d9ea6866478c65d12abd9cd1",
+      "artifacts": {
+        "ListOutcomes.clear.impact.json": "719c0a4c05d5278798f31f5fb06027391ef5f1432636ed5f7229227a99116f30",
+        "ListOutcomes.clear.zkir": "033436ad46942ccf650753567e3d8b478f08496d3d399f1c022c007e9c1ce220",
+        "ListOutcomes.count.impact.json": "bc1d6f681beec37e5f5842db28a7550e5eec64b9de4656f3239fcd2008e1b4fe",
+        "ListOutcomes.count.zkir": "e57291968972e59651f30f6dd39cacdaf1b0a8d8d7a0dda471ca7b97b81f9249",
+        "ListOutcomes.empty.impact.json": "7387a03c58ec016a0f590912bf7091b96a7111997389353f89135a5083ab20b2",
+        "ListOutcomes.empty.zkir": "91d1f889361b29fe10632b4c1ba47299caa7f8ee12447bd51708a5ae77937d55",
+        "ListOutcomes.pop.impact.json": "6dca8f10b9a0c289020d5e46caa0770b8243be8beb9d380ace39d94ec483bfda",
+        "ListOutcomes.pop.zkir": "78e1135f332f4999b426397247eefcfd8d57277c8ac95d234ea0b12f7a483021",
+        "ListOutcomes.push.impact.json": "46f226999137ea9d1c385e5621b9d0bc34f029e1aae1317048b6613f53360c35",
+        "ListOutcomes.push.zkir": "7cd57ee3aa22a3fad04de07f79a6deab324ac886d78dbc08610ba6541934ef72",
+        "ListOutcomes.seed.impact.json": "8f4081b68bdbdfd399c182bee1657d8abfff077f645a6bbccafd5f0360344430",
+        "ListOutcomes.seed.zkir": "39577f093c0decda6f8dc5e9725d9f6345f9f3de11e74d269072e908409f10f0",
+        "noctium.json": "f26fe08cd39a983defd1160f694cf23fe6f7bd397e300a174b238acd76ec2944"
+      },
+      "command": "lake env lean tests/ListOutcomes.lean && lake env lean --run NoctiumMain.lean compile tests/ListOutcomes.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/ListOutcomes\""
+    },
+    "NativeList": {
+      "group": "list",
+      "source": "tests/NativeList.lean",
+      "sha256": "25ef64d8edeb5e9f0c4ac93e28f8937c10ac3ac7600fd32da2c14a4f419c1a95",
+      "artifacts": {
+        "NativeList.append.impact.json": "ea6d3ef83058bcd668c6afd09461490616a1ccc238bc304d3898c07fb7820a45",
+        "NativeList.append.zkir": "8f2bf07b0554800f027b299e43185b7887952082572de2dce345c87cc953d3d1",
+        "NativeList.clear.impact.json": "7f9f2f29c31f9bb391c3925faa8328f8d6869db6c1860b6f76f78a4ec104cabb",
+        "NativeList.clear.zkir": "9d3c83e7536f4b1bbd9bc814e64c9431d824f7efebdcfa8dd2685e3c289f0c9a",
+        "NativeList.guarded.impact.json": "494ca6bc0f66703c5530959f598aaeca9d12097a60de9ba21824120a84b0a278",
+        "NativeList.guarded.zkir": "7e085ac1deff63b18ac6928ce628d02daab61ca56e47d013119ff15febb568a2",
+        "NativeList.inspect.impact.json": "17266345ef215d8da0612b120b6303e7e034b23b325d7512febf6861d344ad5e",
+        "NativeList.inspect.zkir": "9b02258ef8c1b10c232ac3d3ba88ea83298870549d1b86ac28a99aab1768ed75",
+        "NativeList.pop.impact.json": "7e6ce10b96e5793f692772de4bf72851fe849eef1914e3ffe3a21ad8b878d2c0",
+        "NativeList.pop.zkir": "efab8cfa8e03e68564cafae9f81efbb439a1c661da2f8c075b6853d465aa8999",
+        "noctium.json": "db007018922dc1a1f0be07feaf7c3e6d997f3eb51e005ba2b04899a77873167a"
+      },
+      "command": "lake env lean tests/NativeList.lean && lake env lean --run NoctiumMain.lean compile tests/NativeList.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/NativeList\"",
+      "embedded": {
+        "NativeList.append.impact.json": "8a1985cb0440e094923d806418d2d2419c24949cd92b7360e26cf7a44472aa26",
+        "NativeList.append.zkir": "bc9f6217d843816d7ad0187ffcbf026ea6d0fbec5b4e9611b42dc625bbbee3f5",
+        "NativeList.clear.impact.json": "d7199a7a47571a974261e41e7d86cf9177e3a995cbca14689ca738ca50865e50",
+        "NativeList.clear.zkir": "936b0ec65989ffbe9a8b84776bdad0d721eea58bbb76b66d5a64e2f1ae1d3f06",
+        "NativeList.guarded.impact.json": "f7434532a71a5a5e35cd02bd08e7d9f00b832150a7c48447b1620ccfc120adc6",
+        "NativeList.guarded.zkir": "3347184347d8ae8d46c1681f431a12bb5668c9f285c8f1587ebd6f50bfaa2177",
+        "NativeList.inspect.impact.json": "a3cd91980ac7661f39ac68722414067c0f2554b8a71e94aa51be3d318e4836c0",
+        "NativeList.inspect.zkir": "b274b499ed4d815c003d5390db69bf46dea1ae2b4ed7b0221c09428c16888310",
+        "NativeList.pop.impact.json": "7e6ce10b96e5793f692772de4bf72851fe849eef1914e3ffe3a21ad8b878d2c0",
+        "NativeList.pop.zkir": "efab8cfa8e03e68564cafae9f81efbb439a1c661da2f8c075b6853d465aa8999"
+      },
+      "different": [
+        "NativeList.append.impact.json",
+        "NativeList.append.zkir",
+        "NativeList.clear.impact.json",
+        "NativeList.clear.zkir",
+        "NativeList.guarded.impact.json",
+        "NativeList.guarded.zkir",
+        "NativeList.inspect.impact.json",
+        "NativeList.inspect.zkir"
+      ]
+    },
+    "NativeMapList": {
+      "group": "list",
+      "source": "tests/NativeMapList.lean",
+      "sha256": "ba6d5877c2960dcc8d751ca43cc6d605045ab14e74fbdf40c831da0c03a4cb1c",
+      "artifacts": {
+        "NativeMapList.inspect.impact.json": "e557497d07e3372f0bcd45f228e2b8ac668391648b964f633140de1037fbad7e",
+        "NativeMapList.inspect.zkir": "d73b7e3c69d02f3f517c758de491af6fa24afa0a0243ad32de4d3abcbd93edc4",
+        "NativeMapList.pop.impact.json": "023ff4a0ecaecf227ab457b178c56356f6acb09dae75a591bdc5cd2e79aa3def",
+        "NativeMapList.pop.zkir": "c5a73c7e190ba02fcbcf72f45141aa96d69ba80200276e6750e12e9564899561",
+        "NativeMapList.push.impact.json": "816b0d4ed665894438c59fc3af3ead058e4a11af625153f32155e323983b792d",
+        "NativeMapList.push.zkir": "5fb6ddc17c8d75f347a83630f9890a8fa5f6b2d1aadb5296da02d8e2411b7941",
+        "noctium.json": "1f448b887150c1e5b4d790bf63b151988f0f647863959a6f1bbc707bf9955b7f"
+      },
+      "command": "lake env lean tests/NativeMapList.lean && lake env lean --run NoctiumMain.lean compile tests/NativeMapList.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/NativeMapList\"",
+      "embedded": {
+        "NativeMapList.inspect.impact.json": "e557497d07e3372f0bcd45f228e2b8ac668391648b964f633140de1037fbad7e",
+        "NativeMapList.inspect.zkir": "d73b7e3c69d02f3f517c758de491af6fa24afa0a0243ad32de4d3abcbd93edc4",
+        "NativeMapList.pop.impact.json": "023ff4a0ecaecf227ab457b178c56356f6acb09dae75a591bdc5cd2e79aa3def",
+        "NativeMapList.pop.zkir": "c5a73c7e190ba02fcbcf72f45141aa96d69ba80200276e6750e12e9564899561",
+        "NativeMapList.push.impact.json": "816b0d4ed665894438c59fc3af3ead058e4a11af625153f32155e323983b792d",
+        "NativeMapList.push.zkir": "5fb6ddc17c8d75f347a83630f9890a8fa5f6b2d1aadb5296da02d8e2411b7941"
+      },
+      "different": []
+    },
+    "NativeScalarList": {
+      "group": "list",
+      "source": "tests/NativeScalarList.lean",
+      "sha256": "8285f39f8e0ff7be19fff2b7da19851fa15e438ec78037ef3cdcd048ef56e95e",
+      "artifacts": {
+        "NativeScalarList.append.impact.json": "162e652284a23f67ab19998117d97932d779bb303d7629a49ad6c29b51d5e155",
+        "NativeScalarList.append.zkir": "23ebcc830003055b5d3a27a3ed4d1f0c6385406f64ae7a62b560cbc51878f9ca",
+        "NativeScalarList.clear.impact.json": "c810993e5fae294ccf7fe2d009e73f1769dd178e3fde39434edfebf01b65ced3",
+        "NativeScalarList.clear.zkir": "5a7ec236a2bed08e13f34eeac160163a4908a810784d0407537377d6343d459b",
+        "NativeScalarList.guardMissing.impact.json": "89925b5e5c32c92e561f7febb42cd99b14a36171b0441427e89ab760505c6617",
+        "NativeScalarList.guardMissing.zkir": "b29c1c0f4e5193885d913a0050308bbd2e5233fbac43b57d483b52a2696b0990",
+        "NativeScalarList.guardedPop.impact.json": "a8fc85cd28c58ad9a5dac467a8dac2c826ed3f47c0af0e780e8879788cb32902",
+        "NativeScalarList.guardedPop.zkir": "150e1b52150704cd2da03a33bc7d34dc78c49c81784ec1d109aac5041738d117",
+        "NativeScalarList.inspect.impact.json": "94209723f963dba9c960189424db568486e78349699022594a5d37b22bea90c9",
+        "NativeScalarList.inspect.zkir": "6f4d02d882b080f5a47d8a300b417d3d76263f21eb7a82bf693bec364851bb2c",
+        "NativeScalarList.pop.impact.json": "4a46be8dc499a079baee3fc97431becd8255c601b866d6dc9ce5214ed02ac66e",
+        "NativeScalarList.pop.zkir": "a1b774baf96d3930b48287340060abea60e5527c5e3fc8a8c03d0aaebcadde36",
+        "NativeScalarList.popNested.impact.json": "77647ff6abda2da95733672979c1e59ec9a691cad58aec81ba796f0b91793be4",
+        "NativeScalarList.popNested.zkir": "8e7260f5163d66c22f1d22dac9312d7f384fa5fa6ea07f5de57b90752cabd252",
+        "NativeScalarList.popRoot.impact.json": "be6a0d243494c507ffb00a8d3626f82b1e0ffa253ddf1875fc53c8e92ab91f5e",
+        "NativeScalarList.popRoot.zkir": "999d6923dfc102d97f332a92e446852bacfaa8427e9ccaed6b94d2b8a659e683",
+        "noctium.json": "8cb55947c2b47dd7b4574ddf6bffe432e0541b0f954503aff46e075ab9ce2a7a"
+      },
+      "command": "lake env lean tests/NativeScalarList.lean && lake env lean --run NoctiumMain.lean compile tests/NativeScalarList.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/NativeScalarList\""
+    },
+    "NativeScalarListMaybe": {
+      "group": "list",
+      "source": "tests/NativeScalarListMaybe.lean",
+      "sha256": "ab9ef34897c1b4d21cf37c949477139a2815c978e7880acd0f81c4c46a485351",
+      "artifacts": {
+        "NativeScalarListMaybe.canonicalize.impact.json": "e07bd5d04e5c77c4e9b37e543c43b95d0d4fd628919e3dba76dab904a263bef7",
+        "NativeScalarListMaybe.canonicalize.zkir": "ec7c2cbe157553666fed622d600bc7131aca452bb5e9181565b8d3f550a1c1f5",
+        "NativeScalarListMaybe.head.impact.json": "5b32d4802e5a618b8009a25cbe55845c9ee85987957aac415b2224f5d56805f0",
+        "NativeScalarListMaybe.head.zkir": "03d2b0daa08b61cc7575344121b5a0f4bca64cbfc8f0f1c16b20bb2191fe473f",
+        "NativeScalarListMaybe.push.impact.json": "85538f68d7c893b593104cf4ef362e163ca724af6fa57d931d9f243ad14cd74e",
+        "NativeScalarListMaybe.push.zkir": "0f721338b8ef4a945ea6326072e4d0991ec26253ee137af811e68d07dd3bcf07",
+        "noctium.json": "05a667c192ca2e1bbac2ef5360ad2f909677824a18690122811cfb94c5cd6f77"
+      },
+      "command": "lake env lean tests/NativeScalarListMaybe.lean && lake env lean --run NoctiumMain.lean compile tests/NativeScalarListMaybe.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/NativeScalarListMaybe\""
+    },
+    "NativeZeroWidthListMaybe": {
+      "group": "list",
+      "source": "tests/NativeZeroWidthListMaybe.lean",
+      "sha256": "e537dc8edbfbd17df4995a1fde4f24b86cd552aabe4d359482348aebe7201c84",
+      "artifacts": {
+        "NativeZeroWidthListMaybe.peek.impact.json": "162977a9f70f7a18200bfd3e0259eb31454f51950f86b9170ce564b167724b98",
+        "NativeZeroWidthListMaybe.peek.zkir": "7b1728c64fab6046715ad91c749d08fe40065e0c791082c77a57905110ce86ad",
+        "NativeZeroWidthListMaybe.pop.impact.json": "a40bc5787ae8d671124b2f366bb358f83f263826de6678000d41fabfb2cb7302",
+        "NativeZeroWidthListMaybe.pop.zkir": "a22c144ea6eaef37275ef95cdcb8e4b261da1285433eee2ecee18f44a6d4289f",
+        "NativeZeroWidthListMaybe.push.impact.json": "e6eb595fac989e0128a8a313d2bb05de29f638e9d1b52531820c1ac918ecca9d",
+        "NativeZeroWidthListMaybe.push.zkir": "55ff71a1502449d1651a5cac1614543899a7864d01e1a15f6d1c5e9ab97915b7",
+        "noctium.json": "54966380d0ff10c7a20e78925be79a60ee279053e22c47c2505c45d819c49f9d"
+      },
+      "command": "lake env lean tests/NativeZeroWidthListMaybe.lean && lake env lean --run NoctiumMain.lean compile tests/NativeZeroWidthListMaybe.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/NativeZeroWidthListMaybe\""
+    },
+    "SelectedListRecovery": {
+      "group": "list",
+      "source": "tests/SelectedListRecovery.lean",
+      "sha256": "0efa888c69cfe06c5774a8f6a473d87f35b87c1d6df6207591b43bc3466d7ae0",
+      "artifacts": {
+        "SelectedListRecovery.inspect.impact.json": "4ca33c26bf4e3a936a52f65e7ea8ae0a469a2b44a5855dc21d3acd13dccdddca",
+        "SelectedListRecovery.inspect.zkir": "ad6af2cc794f78012f69f4d9964e7a6c325fd45b0d71a43174ccd0235260ae85",
+        "SelectedListRecovery.popOnly.impact.json": "c1da92c4c6cc0e5fd9fc5ac7e70903d7569fbed381d224324eafbde74080720b",
+        "SelectedListRecovery.popOnly.zkir": "15c9ae84c3246692c0dd655ec226856798293415661b25e3794e87e2a6e25fb7",
+        "SelectedListRecovery.push.impact.json": "bbc82de3ebc79dbad2e80f0262c2178638cb83fb8915d343078c09bab9bb212c",
+        "SelectedListRecovery.push.zkir": "d1fd590f9fb2030411769a607fe6a057b870c1931c797b1e2cb001be3834f4a0",
+        "SelectedListRecovery.recover.impact.json": "9f4de01e0a3f97155737a509df829e1c0f61b26e97679b63accdaa296bf48df2",
+        "SelectedListRecovery.recover.zkir": "820a8f00138ea959ecd28889fa0461a4eed31635ff35d95c58da3317b00714f4",
+        "SelectedListRecovery.resetAndPush.impact.json": "3dc1e50b3672844ce1690f61592ff4c7aa443d292b355d5c83641a622c6c12f9",
+        "SelectedListRecovery.resetAndPush.zkir": "fa802deae914b49d1db9fde0cf31add46464f0c3642b11079f13f60792499efc",
+        "SelectedListRecovery.seed.impact.json": "ea415af61c4495a2c24bddbf0af556c0697546b3b3bfa240261394c0cfd846f8",
+        "SelectedListRecovery.seed.zkir": "f765918fd19f95c856f14abdd84cf5eb24830b841c4eaed96bb56732a288a77c",
+        "noctium.json": "4003a21bc005a3a9349fa5aa5ef2d3ea4f762c17a08df7d392ca131cd0d50f4b"
+      },
+      "command": "lake env lean tests/SelectedListRecovery.lean && lake env lean --run NoctiumMain.lean compile tests/SelectedListRecovery.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/SelectedListRecovery\""
+    },
+    "SelectedRecordListReset": {
+      "group": "list",
+      "source": "tests/SelectedRecordListReset.lean",
+      "sha256": "10857899e2f8950e3ad268720d23096750acdea754b03e1a5aebb79dd4e27f0a",
+      "artifacts": {
+        "SelectedRecordListReset.inactiveReset.impact.json": "791993708a4733be4caf20fff70583a9360e09bb60e15696f1a600bdefed5fd6",
+        "SelectedRecordListReset.inactiveReset.zkir": "74bcc32ddec07496384da7da3bef278a6802e379f4bf201de8648a26e82363b9",
+        "SelectedRecordListReset.inspect.impact.json": "23812d1c9d7c96594594417dced809262a8cecdcdd85608e18d61cf0ca76524a",
+        "SelectedRecordListReset.inspect.zkir": "ea44994fda5a5613fb072dd0a482636f4e145ce61a41196e0f286b925f675f6b",
+        "SelectedRecordListReset.queryMissing.impact.json": "87c102843b5524150c96e68b4cd1c75e3f81ae00493a28a03a58d0c3c8bfed72",
+        "SelectedRecordListReset.queryMissing.zkir": "934ff8572e2038937a4200e81e6c6c43a842e8945a210bd04ca91c7345808d2e",
+        "SelectedRecordListReset.resetSelected.impact.json": "88c516e0b0dae211365e4c19bfffe2dc8ebd7597b25f083a384cd34d6ecd93ac",
+        "SelectedRecordListReset.resetSelected.zkir": "e2731cf5236a9b0b939930808d7987ed230fad4b31a11d911239bb9496688c91",
+        "SelectedRecordListReset.seed.impact.json": "f97b3381cb21a289793d6b37618e0ee79dfa351246759a7f3c6af2e999931b53",
+        "SelectedRecordListReset.seed.zkir": "0b4a5480eded98b876996f797ce4a19dcca1c059a51519c60e9d6677d8ea428c",
+        "noctium.json": "8dea9330abcf570db1b5f9beed25431280d519d9c9cbd8fe12dc24857c337c43"
+      },
+      "command": "lake env lean tests/SelectedRecordListReset.lean && lake env lean --run NoctiumMain.lean compile tests/SelectedRecordListReset.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/SelectedRecordListReset\""
+    },
+    "MapSetTransitions": {
+      "group": "map-set",
+      "source": "tests/MapSetTransitions.lean",
+      "sha256": "4cec980901fca8311541ccd4583ceb3615a6d3f686d63e55759ab3543a34e7cd",
+      "artifacts": {
+        "MapSetTransitions.addMember.impact.json": "ffe7bfae6c87e7a604e9ecbdd495980561e27b6e927066d3f35e422088b1f347",
+        "MapSetTransitions.addMember.zkir": "a4bcf157d84fbd3ee8aceabb6ec736feb2d99a0750d9e528235371705e771a11",
+        "MapSetTransitions.clearMembers.impact.json": "1c343ed5d27d0263ce7019c199b25b361fc344ed1b575cfc60da8fcc3368669a",
+        "MapSetTransitions.clearMembers.zkir": "fdbfccaa03778f66824ea0d671e570a8c3dd1b1987844d4d226ba9371029212b",
+        "MapSetTransitions.clearRoutes.impact.json": "3606e236b7ba0e09f8efc027db2f25183293a45f2fc83e3222c108657842a36b",
+        "MapSetTransitions.clearRoutes.zkir": "fce58c83bdac7ff36bf9aa5c6b9164b5b01bc0696fa0aaf784412c041d232073",
+        "MapSetTransitions.countMembers.impact.json": "db5abc0ae7f8f0a1369b35d043adc23e6fb7fa76c782ae8bf1d74e65c3932dcf",
+        "MapSetTransitions.countMembers.zkir": "25bfcfcf307cb248a50fc1ee61ae99853462293fac831e9f53dfbbd61ef842a0",
+        "MapSetTransitions.countRoutes.impact.json": "edc422090507eda730b39dbf028955afb7fbe268dffeb8ed3be3af5b27b7b5bb",
+        "MapSetTransitions.countRoutes.zkir": "1664328e13e6aa2b70f81aa1471e2f49e8353cdd967111df8526df62b69a6229",
+        "MapSetTransitions.dropMember.impact.json": "285a7e43ed9450d668893f454e4dcfbd11133d5c879757bfdadf588312ac19b4",
+        "MapSetTransitions.dropMember.zkir": "4f985891460081de413b57d5f1af842568f4e8470190a72d1355831529b0a62d",
+        "MapSetTransitions.follow.impact.json": "c22face5a22e679116680335e90b06e1512d320fabb54c4017d84d1728de1528",
+        "MapSetTransitions.follow.zkir": "185a5ed22c3aa8f549ba8b7f2ef6de2b7a9ca1345c199039bd6654db7ccc359e",
+        "MapSetTransitions.hasMember.impact.json": "a647930bcbdde0d47f2197a3efb6b6ce689e07bc7da35c8d4d25fd1965650279",
+        "MapSetTransitions.hasMember.zkir": "31b08b37cba5bcb84d08e0de81a9c28f856156d8ee650510559aae4b410eed63",
+        "MapSetTransitions.hasRoute.impact.json": "d1e47954b3df2c9d5f2c012f2c2abe1a8844c7c62931a4c6c98877480dd28874",
+        "MapSetTransitions.hasRoute.zkir": "b2db3be68f05a96fc01b163a9f1afaf98a9c9b2852143523ab54a9ac80f253f3",
+        "MapSetTransitions.membersEmpty.impact.json": "a97c191ad33061a58fa0eb65e51962cc7bb959dc19a6d8c7809e43ed5df1ec9b",
+        "MapSetTransitions.membersEmpty.zkir": "c0d947110e28ba6a20766b1c15fc63cbbad7a2b9efd6c5ec65ba7ccc9a6b09ef",
+        "MapSetTransitions.openOwner.impact.json": "1036d05572e4bfa0018cc468044d8eeb6800866a40643e76873b5bdedf7587c4",
+        "MapSetTransitions.openOwner.zkir": "cf931060b0d7cb42f92262cfaa440e0566e3c39ad3629b7e2967d3783275a821",
+        "MapSetTransitions.put.impact.json": "3d5da4371a81523ef4df1aa74519a0c62319b1c629c73687fb3c0bfd6c40a82a",
+        "MapSetTransitions.put.zkir": "00c39829fd5814027f2603791ca37ce01ceea7dd8756c9026ee2259ce213173f",
+        "MapSetTransitions.routesEmpty.impact.json": "119355c0fc61659a58bdd0f8af88789a8c9eeeab5ca69f215a3e5f8bd77f83f8",
+        "MapSetTransitions.routesEmpty.zkir": "d94496b899fbf9448df2817150a5c8ddcfeb2fb065be34ca92e5a3ed3065dcf1",
+        "noctium.json": "0b1aadd161abdffbd47ebeb6da76393840c12fcd21b973f1acabdb954ac4b816"
+      },
+      "command": "lake env lean tests/MapSetTransitions.lean && lake env lean --run NoctiumMain.lean compile tests/MapSetTransitions.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/edges\""
+    },
+    "NativeSet": {
+      "group": "map-set",
+      "source": "tests/NativeSet.lean",
+      "sha256": "2b94ea46ed55086741563949a13836e33f96e42c774bcbc084da642a33e76536",
+      "artifacts": {
+        "NativeSet.inspect.impact.json": "3c891b84dc76df4574032c36243535d520d808a19b8e1ae0af7d205dd7afce11",
+        "NativeSet.inspect.zkir": "b5b510552c98ecb5c9b38cabeca83f6152d52d113c374ae5f4cf2d7247f2ded3",
+        "NativeSet.update.impact.json": "b8edaf501aa54d3db2e14d815d8fc5809287f4a86a390e4f9a10734c5d44ffbb",
+        "NativeSet.update.zkir": "09894e187e4b478c214429fe0bec5a666b4b7367d2fdd250220f9edb7a36abf9",
+        "noctium.json": "c7db916476c4a99cea329c6a75b69d7f267c51f796b8fa3347c86797eabb9d99"
+      },
+      "command": "lake env lean tests/NativeSet.lean && lake env lean --run NoctiumMain.lean compile tests/NativeSet.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/sets\""
+    },
+    "NativeMapRemove": {
+      "group": "map-set",
+      "source": "tests/NativeMapRemove.lean",
+      "sha256": "a3c53cc99d3df8fe39b381e72a0da27d9940369bc25bb98b6acbf0d80b7668e2",
+      "artifacts": {
+        "NativeMapRemove.remove.impact.json": "3c8b98991f77365ccf31a84089dd951c70fd8743decc780d7847f2b5b99140a5",
+        "NativeMapRemove.remove.zkir": "5abf268754b90de42cba7e1a814a9d3991446c0e8db0a2cf120396e01236cab5",
+        "NativeMapRemove.removeOwner.impact.json": "d1f4047322e810a4197457a03a179f95ef2ec58a67fc2b932926c9826736cea2",
+        "NativeMapRemove.removeOwner.zkir": "b215ee42b4b141aeeddd72160db5b6fe714003bed729da9b5967d2d2e13c1395",
+        "NativeMapRemove.seed.impact.json": "7e5f7a0f0e8a2b42086ac5125e51adf24bb9c8b163db5cbe51acb8c8840b6a2b",
+        "NativeMapRemove.seed.zkir": "9d075a4971614f335b9183db1c34c101331a7264fa607ba6c301204b803dba62",
+        "noctium.json": "d1cb3e593014ba50861e37a4d4974d701f5a6235a87e4129f23aec641244fcd3"
+      },
+      "command": "lake env lean tests/NativeMapRemove.lean && lake env lean --run NoctiumMain.lean compile tests/NativeMapRemove.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/remove\""
+    },
+    "NativeMapReset": {
+      "group": "map-set",
+      "source": "tests/NativeMapReset.lean",
+      "sha256": "6f16d07a8e3aa0c6b65fff1884f23b3933da1f94cd54c7e79dc2261642d6c388",
+      "artifacts": {
+        "NativeMapReset.clearMap.impact.json": "ea19ad7e599d57fbd1e4b585b6d85df69612482127c9ca56385766b009844b5d",
+        "NativeMapReset.clearMap.zkir": "f22d6c4bc6d6003e030f7d1562ac16d86f47d6b08aeb4a7f7070ee29cfb434a7",
+        "NativeMapReset.seed.impact.json": "2187bcc8f7213106263483e243f15bcbb75f6484e6f3b7ddcdf4335dbc6fd44d",
+        "NativeMapReset.seed.zkir": "8d39d42234752751a31543bdf6fc56cd4d43835898377f5887911c319e214dad",
+        "NativeNestedMapReset.clearInner.impact.json": "67ea8d1953e17d9fb8eedd49d01b5c659d407b6e3cc3c422a10b53fe727c2ae8",
+        "NativeNestedMapReset.clearInner.zkir": "60e430da4dce927b2f0bc242c0ee9ca5ca1ac3dac66379797ed93b91c991a0fa",
+        "NativeNestedMapReset.seedNested.impact.json": "8a3c8bdd3d60bf2547fb3d50f40308a3fc135922fb202ae6a17eef3398c941d2",
+        "NativeNestedMapReset.seedNested.zkir": "2f3bc666cb8db9687c76fe3210ace4e4244e5c6d1ef89459e972db8501309aa6",
+        "noctium.json": "a23e2720a32cfed0f56bdcbd436f894b11ebbcf5d8091420077d337a6aad71f3"
+      },
+      "command": "lake env lean tests/NativeMapReset.lean && lake env lean --run NoctiumMain.lean compile tests/NativeMapReset.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/reset\""
+    },
+    "NativeMapDefault": {
+      "group": "map-set",
+      "source": "tests/NativeMapDefault.lean",
+      "sha256": "86d3ee236e4719dffb1488eff0b9dff4d18a89339aa2ef27dd0975ec9f1227f9",
+      "artifacts": {
+        "NativeMapDefault.appendHistoric.impact.json": "46c6658a6e01d2891528f8b0f8cf62f64367c464409a4f017035cd9129532890",
+        "NativeMapDefault.appendHistoric.zkir": "513692ecdc1c28183a771f245d47326372fff7358e4eda9a3daa81f90849c072",
+        "NativeMapDefault.checkHistoricZero.impact.json": "3a68f6978c97858c8ecd360b5faefc429743312750011d68b60340d17b88983d",
+        "NativeMapDefault.checkHistoricZero.zkir": "5e55af81cf2d1a5104ff13593d7c1abb8cf09d19f7f14546c1d6499ecaf07b66",
+        "NativeMapDefault.clear.impact.json": "ae4b172ab0bcb79d4712f479c08ebdd369a5a3ab4c7f03959e9e039d3eea934b",
+        "NativeMapDefault.clear.zkir": "f22d6c4bc6d6003e030f7d1562ac16d86f47d6b08aeb4a7f7070ee29cfb434a7",
+        "NativeMapDefault.defaultHistoric.impact.json": "9b26a7aaa4fd89f3442fb4b9c973e5c9b344384ed0aec9a986d6aa5fff3660e8",
+        "NativeMapDefault.defaultHistoric.zkir": "f635abaf147548b5ab7843afa8779e66ee561f5b32f46e785b28dca63efdd095",
+        "NativeMapDefault.defaultValue.impact.json": "a10a77f312a70ce482ae5089723c452c9a6b7931c659e1aa1e3b180a6816ed87",
+        "NativeMapDefault.defaultValue.zkir": "36b95b48d6377e250ada5cd07fe73191b36b5e5dce26c0a46a5f47ab3a2a500a",
+        "NativeMapDefault.defaults.impact.json": "0be2cfebaa58444c622f6055b738fd610855af4648f7f4a5f7acdbd05d97d388",
+        "NativeMapDefault.defaults.zkir": "63cc6add4f5c732683026a4373ad3903a00fabfdb2a5018f91c491af03052c11",
+        "NativeMapDefault.missingParent.impact.json": "287f4c59f76ca3752196c13a74196f34bc46d323a8656406e95bd5be839442aa",
+        "NativeMapDefault.missingParent.zkir": "5909a84df8d54cf33c761e8c865ecda25f11bec171da82e5ba27c9b8f5eda881",
+        "NativeMapDefault.resetHistoric.impact.json": "eabb69ea9fe342560e49b348f7a74b454934f0528462f6ea3045c3f54e538e98",
+        "NativeMapDefault.resetHistoric.zkir": "2b8977f194d37df8b7fdf88ad025c4183e50c711b15e49ddf909fba41fc6e112",
+        "NativeMapDefault.seed.impact.json": "4548a7a115e9c8ef27de72c7eae9a9cc13ce6e1278f17f08dd12dc0fbae0a543",
+        "NativeMapDefault.seed.zkir": "97bab9a71298f915a2ea057c664008cc9d06aeaf61fc8343e11bd2218c11f52a",
+        "noctium.json": "f3962138dc821f5df0ce222f0699da71bd466f994dc311f185eeab3348f33838"
+      },
+      "command": "lake env lean tests/NativeMapDefault.lean && lake env lean --run NoctiumMain.lean compile tests/NativeMapDefault.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/NativeMapDefault\""
+    },
+    "RecordMapCollections": {
+      "group": "map-set",
+      "source": "tests/RecordMapCollections.lean",
+      "sha256": "c6a591d68cc0efe6499b66a2df9a98a5a1c8ac4509e9af671a87bd41506e1e4a",
+      "artifacts": {
+        "RecordMapCollections.update.impact.json": "efe15f652a0822de8a359aea4e9715a7dd852bef78b6eda4d304155f6261a456",
+        "RecordMapCollections.update.zkir": "9f37879ffd60063701d999f22c75b369eb192b0b0c34ff73a282d422a86555d1",
+        "noctium.json": "63217926dc2b1e421ad3daf07930876e40817656c9ec3d48d2af00fc324773b4"
+      },
+      "command": "lake env lean tests/RecordMapCollections.lean && lake env lean --run NoctiumMain.lean compile tests/RecordMapCollections.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/RecordMapCollections\""
+    },
+    "TwoParentRecordMap": {
+      "group": "map-set",
+      "source": "tests/TwoParentRecordMap.lean",
+      "sha256": "b712e16aad66a3cf452f978d174fc599d05681f27bf0345716451cdf8d4d58d5",
+      "artifacts": {
+        "TwoParentRecordMap.defaultMemo.impact.json": "d3776c519150a778d164a82409a7f63a829ccdbde9a34e688e8b5d95e931530c",
+        "TwoParentRecordMap.defaultMemo.zkir": "2a9b37b4db3986f0a42a80a307d642ef09eca198a6de1c899e95920e5f33f310",
+        "TwoParentRecordMap.inspect.impact.json": "8c3de21a0993babc69bdb1e9ef0cbe91be688cc9729c73b5a197d2a2b80a4723",
+        "TwoParentRecordMap.inspect.zkir": "1a308416e51151db2900a747f2484a386c9791fc97d41893f69761164be1768b",
+        "TwoParentRecordMap.setup.impact.json": "ae5c18f99198e7e754bef8bddf9adaddc5b83fe49b23598d651c475c51ec7407",
+        "TwoParentRecordMap.setup.zkir": "f32f3ea8a7c55ce3f50b643b61fd2dd9c7d9e3d600f987de2f9c69b8db143603",
+        "TwoParentRecordMap.upsert.impact.json": "f78d391e7e9bf5f81b1e07ed6583c7b290a1c12b793186e4460d6f41ef70b53a",
+        "TwoParentRecordMap.upsert.zkir": "ff24c3af182bd841ed660a831ccc395a2f206c5b0a5c4a176d18111681cd5594",
+        "noctium.json": "9bbb85b71f9b892fd84909f9b25e0aa9017282654f907ea45a71ce1a8cbd9541"
+      },
+      "command": "lake env lean tests/TwoParentRecordMap.lean && lake env lean --run NoctiumMain.lean compile tests/TwoParentRecordMap.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/TwoParentRecordMap\""
+    },
+    "TypedRecordMapKey": {
+      "group": "map-set",
+      "source": "tests/TypedRecordMapKey.lean",
+      "sha256": "0e42c4a66352e1b70e6e4c19030aab3c253702202dfdbe3fcd0beed821726f6a",
+      "artifacts": {
+        "RecordMapKeys.lookup.impact.json": "8967617f158c495df9dc15d40554428bd8146d580b3f415916f70ec11b99a8ff",
+        "RecordMapKeys.lookup.zkir": "d36c11b6a3b2dfa05b9dbaca7a9c884ee773f65ac3c7670016ea337b52c67176",
+        "RecordMapKeys.removeMemo.impact.json": "0208dd96a819024486d3fed790d71309c9674e65dd30d923735f8b2a148048d5",
+        "RecordMapKeys.removeMemo.zkir": "7a4cbd2661772d6707f57e02da758ef1c9d9143052262f0bbbc08620e51bf9e1",
+        "RecordMapKeys.update.impact.json": "771ec8567ccd60c3fd3c60414a675673dec78ab01113c1d55c19513ef4a42fd7",
+        "RecordMapKeys.update.zkir": "4e2e378a04186444289315359e5edd3c0f39b3d4afb54175bb2cb97e7db9346c",
+        "noctium.json": "0ce40cebb527023cd4f9cc5439db3463bde07456e8e32dce70287fc53ca70eb4"
+      },
+      "command": "lake env lean tests/TypedRecordMapKey.lean && lake env lean --run NoctiumMain.lean compile tests/TypedRecordMapKey.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/TypedRecordMapKey\""
+    }
+  },
+  "command": "cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test collection_reads --test list_outcomes --test map_set_transitions --test native_list --test native_map_default --test native_map_list --test native_map_remove --test native_scalar_list --test native_set --test native_zero_width_list_maybe --test scalar_list_maybe --test selected_record_list_reset --test structured_maps --test two_parent_record_map --test zero_width_list_size_abi -- --include-ignored --exact checked_lookup_drives_nested_insert_and_reset_keeps_siblings checked_pages_bind_latest_entries_and_reject_invalid_requests_without_tokens emitted_map_removal_and_retained_relation_check_the_same_transitions flat_record_set_pages_follow_declared_typed_order_after_removal guarded_access_skips_missing_ancestors_and_preserves_exact_state guarded_list_reads_and_writes_respect_the_selected_path guarded_set_emptiness_does_not_reveal_cardinality list_head_returns_one_typed_maybe list_pages_keep_duplicates_and_reject_a_stale_snapshot_digest map_and_set_pages_are_typed_stable_and_bounded map_lookup_returns_typed_root_values_and_null_for_missing_keys map_remove_preserves_siblings_and_matches_native_missing_key_behavior native_list_records_preserve_order_paths_guards_and_empty_pop native_map_default_inserts_replaces_and_initializes_typed_values native_map_default_keeps_largest_field_key_distinct_from_zero native_map_of_list_chains_push_front_length_head_and_pop native_paired_pop_rejects_missing_owner_without_publishing_root_change native_scalar_lists_round_trip_defaults_pops_resets_and_alignment native_set_replays_five_retained_calls_and_preserves_read_only_bytes native_sets_initialize_mutate_reset_and_preserve_siblings native_zero_width_list_maybe_matches_compact_and_empty_pop_rejects_reads nested_map_reset_replays_retained_owner_inputs pinned_ledger_empty_pop_writes_null_and_preserves_siblings record_key_maps_report_size_and_reset_to_constructor_state record_map_keys_preserve_strict_lookup_and_distinct_members retained_collection_snapshot_pages_match_c_abi root_bytes0_list_head_matches_compact_and_rejects_bad_snapshot scalar_list_pages_validate_count_and_empty_sentinel selected_record_list_reset_matches_compact_and_rejects_missing_owner set_member_decodes_checked_record_keys set_member_reports_root_membership_and_rejects_invalid_requests swift_record_list_fixture_replays_exact_native_pages two_parent_record_default_overwrite_and_read_match_compact",
+  "setup": [
+    "d=\"$work/list\"",
+    "cp tests/fixtures/zero-width-list-head-compact.json \"$d/NativeZeroWidthListMaybe/compact-head.json\"",
+    "export NOCTIUM_NATIVE_ZERO_WIDTH_LIST_MAYBE_DIR=\"$d/NativeZeroWidthListMaybe\" NOCTIUM_NATIVE_ZERO_WIDTH_LIST_MAYBE_COMPACT=\"$PWD/tests/fixtures/zero-width-list-head-compact.json\" NOCTIUM_ZERO_WIDTH_LIST_HEAD_DIR=\"$d/NativeZeroWidthListMaybe\" NOCTIUM_SELECTED_RECORD_LIST_RESET_DIR=\"$d/SelectedRecordListReset\" NOCTIUM_LIST_OUTCOMES_DIR=\"$d/ListOutcomes\" NOCTIUM_NATIVE_SCALAR_LIST_DIR=\"$d/NativeScalarList\" NOCTIUM_SCALAR_LIST_MAYBE_DIR=\"$d/NativeScalarListMaybe\"",
+    "d=\"$work/map-set\"",
+    "jq .observed tests/native-map-default-max-field-receipt.json > \"$d/default-observation.json\"",
+    "export NOCTIUM_MAP_SET_DIR=\"$d\" NOCTIUM_NATIVE_MAP_DEFAULT_COMPACT=\"$d/default-observation.json\" NOCTIUM_SET_DIR=\"$d/sets\" NOCTIUM_RECORD_MAP_KEYS_DIR=\"$d/TypedRecordMapKey\" NOCTIUM_RECORD_MAP_COLLECTIONS_DIR=\"$d/RecordMapCollections\" NOCTIUM_NATIVE_MAP_DEFAULT_DIR=\"$d/NativeMapDefault\" NOCTIUM_TWO_PARENT_RECORD_MAP_DIR=\"$d/TwoParentRecordMap\""
+  ]
+}
