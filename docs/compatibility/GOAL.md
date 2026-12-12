@@ -21,11 +21,15 @@ These six goals match the public capability graphic. Each goal requires implemen
 
 The private one-time claim on the isolated localnet is the regression workload and first assurance case. Public-network deployment requires separate qualification. Full coverage requires all six exit gates, with no open feature rows relabelled as delivered. Research-preview milestones remain useful without implying full coverage or unrestricted compilation of Lean programs.
 
+## Fixed native milestone
+
+The [220-row acceptance table](native-220.json) and [proof, architecture and delivery gates](native-220.md) define the current milestone under [the roadmap](https://github.com/awjreynolds/noctium/issues/1365). The six release goals above extend beyond this milestone.
+
 ## Compiler-proof priority, 2026-12-11
 
 Complete the [current proof queue](https://github.com/awjreynolds/noctium/issues/1365) before widening the admitted source fragment. Start with the maintained scalar ledger witness and native relation roles. Use the actual `BoundedScalars.apply` source as the next operation pilot after the private claim. Reuse its checked source policy, reachability and rejection evidence. Prove source completeness and native soundness for arbitrary satisfying assignments against the current production lowering. Bind the checked propositions to the decoded ZKIR and Impact bytes, public inputs, state effects, native keys and selected finalized operation under explicit profile and external assumptions.
 
-The existing exact-artifact scalar Cell theorem is conditional on an empty effect-guard list. `BoundedScalars.apply` has an all-`none` guard list. A proof must bridge or generalize this premise before using the theorem on that actual entrypoint. Tests must include accepted and rejected execution plus a deliberate altered constraint, binding or effect. Tests supplement the theorem and certificate.
+The [all-none guard bridge](../../Noctium/Verification/ScalarCellArtifactExecution.lean) accepts the three unguarded effects on this entrypoint. The [fixture](../../tests/scalars/BoundedScalarsArtifactGuards.lean) rejects a shortened list and an active guard. The operation still needs both proof directions on the optimized production bytes and independent replay of the exact propositions.
 
 Do not create delivery tickets whose result only expands Compact fixtures, replay assertions, tool pins, Runtime path handling, register rows or parity counts. Keep retained comparisons as historical reference evidence. The earlier 2026-11-17 POC breadth priority produced useful native capabilities and the confidential-token port, but no longer sets the active queue. Full native coverage and release assurance remain long-term gates.
 

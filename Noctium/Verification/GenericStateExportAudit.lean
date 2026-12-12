@@ -15,6 +15,11 @@ private def guardedSoundnessAnchor : Name :=
 private def guardedCompletenessAnchor : Name :=
   `Noctium.Verification.GenericStateLedgerWitness.lowered_body_source_witness
 
+private def boundedSoundnessAnchor : Name :=
+  `Noctium.BoundedScalarsOperation.soundness
+private def boundedCompletenessAnchor : Name :=
+  `Noctium.BoundedScalarsOperation.completeness
+
 -- Bound each current role export independently. The two-role replay
 -- measured 232 MB. Keep the Python byte gates in sync with this limit.
 private def maxExportBytes : UInt64 := 256 * 1024 * 1024
@@ -74,17 +79,16 @@ private def checkRole (environment : Environment) (proof anchor : Name)
 The caller must supply and pin the reviewed model bytes independently. -/
 def run (args : List String) : IO UInt32 := do
   try
-    let (modelPath, proofPath, soundnessName, completenessName, guarded) ←
+    let (modelPath, proofPath, soundnessName, completenessName, soundnessRole, completenessRole) ←
       match args with
       | [model, proofs, soundness, completeness] =>
-        pure (model, proofs, soundness, completeness, false)
+        pure (model, proofs, soundness, completeness, soundnessAnchor, completenessAnchor)
       | [model, proofs, soundness, completeness, "--guarded-ledger"] =>
-        pure (model, proofs, soundness, completeness, true)
+        pure (model, proofs, soundness, completeness, guardedSoundnessAnchor, guardedCompletenessAnchor)
+      | [model, proofs, soundness, completeness, "--bounded-scalars"] =>
+        pure (model, proofs, soundness, completeness, boundedSoundnessAnchor, boundedCompletenessAnchor)
       | _ => throw (IO.userError
-        "usage: AuditGenericStateExport MODEL PROOFS SOUNDNESS_PROOF COMPLETENESS_PROOF [--guarded-ledger]")
-    let (soundnessRole, completenessRole) :=
-      if guarded then (guardedSoundnessAnchor, guardedCompletenessAnchor)
-      else (soundnessAnchor, completenessAnchor)
+        "usage: AuditGenericStateExport MODEL PROOFS SOUNDNESS_PROOF COMPLETENESS_PROOF [--guarded-ledger | --bounded-scalars]")
     let model ← load modelPath
     let candidate ← load proofPath
     for name in Audit.approvedAxioms ++
