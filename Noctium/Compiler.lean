@@ -1024,12 +1024,20 @@ private def constructorActionJson (action : ConstructorAction) : Json :=
 
 private def constructorJsonChecked (ctor : Constructor) : Except String Json := do
   let parameters ← ctor.parameters.mapM constructorParameterJson
+  let witnessFields ← match ctor.witness with
+    | none => pure []
+    | some callback => do
+      let control ← Json.parse callback.control
+      unless (control.getObjVal? "mode").toOption == some (.str "native") do
+        throw "constructor witness requires a native control plan"
+      pure [("witness", Json.mkObj [("name", toJson callback.name),
+        ("type", toJson (NativeExpression.typeName callback.type)), ("control", control)])]
   pure (Json.mkObj ([
   ("parameters", toJson parameters),
   ("initializers", toJson (ctor.initializers.map fun initializer => Json.mkObj [
     ("state", toJson initializer.state),
     ("type", toJson (constructorTypeName initializer.type)),
-    ("value", constructorValueJson initializer.value)]))] ++
+    ("value", constructorValueJson initializer.value)]))] ++ witnessFields ++
   (if ctor.mapInserts.isEmpty then [] else [
     ("mapInserts", toJson (ctor.mapInserts.map constructorMapInsertJson))]) ++
   (if ctor.counterIncrements.isEmpty then [] else [

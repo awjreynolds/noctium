@@ -114,6 +114,7 @@ structure Member where
   sourceExport? : Option SourceExportRef := none
   stateKind? : Option StateKind := none
   stateSchema? : Option ModuleStateKind := none
+  sealed : Bool := false
   typeTemplate? : Option TypeTemplate := none
   typeInfo? : Option TypeInfo := none
   /-- A module member names a registered generic module definition. The
@@ -255,6 +256,8 @@ structure Request where
   sourceName : Name
   arguments : List SpecializationArgument
   constructorInputs : List ConstructorInputBinding := []
+  /-- Resolve a local or imported Unit operation for deployment only. -/
+  constructorHelper? : Option ExportTarget := none
   deriving Repr, Inhabited
 
 /-- The canonical specialization identity. Arguments are ordered, normalized,
@@ -348,6 +351,7 @@ structure ModuleContractPlan where
   entrypoints : List ResolvedEntrypoint
   circuits : List ModuleCircuitSource
   constructor? : Option Constructor := none
+  constructorHelper? : Option ResolvedEntrypoint := none
   deriving Repr
 
 structure ModuleSpecializationGroup where
@@ -608,7 +612,7 @@ private def validateDefinition (limits : Limits) (definition : Definition) :
       fail sourceMember.span s!"type member '{sourceMember.name}' has no checked type template"
     if sourceMember.typeTemplate?.isSome && sourceMember.kind != .type then
       fail sourceMember.span "type template is only valid on a type module member"
-    if (sourceMember.stateKind?.isSome || sourceMember.stateSchema?.isSome) &&
+    if (sourceMember.stateKind?.isSome || sourceMember.stateSchema?.isSome || sourceMember.sealed) &&
         sourceMember.kind != .state then
       fail sourceMember.span "state kind is only valid on a state module member"
     if sourceMember.stateKind?.isSome && sourceMember.stateSchema?.isSome then
@@ -1798,14 +1802,9 @@ private def resolveMapValueReturn (expansion : Expansion) (moduleInstance : Modu
     pure (outputs, view, read, state, keyChecks)
   | _ => fail returned.span "module lookup return requires a root Map"
 
-/-- Resolve a root-exported module entrypoint. Aliases affect only its visible
-name. Circuit and state references retain their original member identities. -/
-def Expansion.resolveEntrypoint (expansion : Expansion) (root : ModuleKey)
-    (exportName : String) : Except Diagnostic ResolvedEntrypoint := do
-  let some rootInstance := expansion.findInstance root
-    | fail {} "unknown root module specialization"
-  let some exported := rootInstance.exports.find? (·.name == exportName)
-    | fail rootInstance.span s!"module root does not export '{exportName}'"
+private def Expansion.resolveOperation (expansion : Expansion)
+    (exported : ExportedMember) : Except Diagnostic ResolvedEntrypoint := do
+  let exportName := exported.name
   unless exported.kind == .entrypoint do
     fail exported.span s!"module export '{exportName}' is not an entrypoint"
   let some origin := expansion.findInstance exported.identity.module
@@ -1858,11 +1857,22 @@ def Expansion.resolveEntrypoint (expansion : Expansion) (root : ModuleKey)
       entrypoint.opaqueCellHashReturns.map (·.span) ++ entrypoint.cellReturns.map (·.span) ++
       entrypoint.mapReturns.map (·.span)}
 
+/-- Resolve a root-exported module entrypoint. Aliases affect only its visible
+name. Circuit and state references retain their original member identities. -/
+def Expansion.resolveEntrypoint (expansion : Expansion) (root : ModuleKey)
+    (exportName : String) : Except Diagnostic ResolvedEntrypoint := do
+  let some rootInstance := expansion.findInstance root
+    | fail {} "unknown root module specialization"
+  let some exported := rootInstance.exports.find? (·.name == exportName)
+    | fail rootInstance.span s!"module root does not export '{exportName}'"
+  expansion.resolveOperation exported
+
 /-- Build canonical state declarations and entrypoint templates for one module
 root. The frontend attaches checked monomorphic circuit values before creating
 the ordinary `Contract` consumed by existing analysis and native lowering. -/
 def Expansion.contractPlan (expansion : Expansion) (root : ModuleKey)
-    (constructorInputs : List ConstructorInputBinding := []) :
+    (constructorInputs : List ConstructorInputBinding := [])
+    (constructorHelper : Option ExportTarget := none) :
     Except Diagnostic ModuleContractPlan := do
   if constructorInputs.length > 64 then resource {} "module constructor input count"
   let some rootInstance := expansion.findInstance root
@@ -1878,9 +1888,17 @@ def Expansion.contractPlan (expansion : Expansion) (root : ModuleKey)
       [← expansion.resolveEntrypoint root exported.name]
   resolvedEntrypoints := resolvedEntrypoints.mergeSort fun left right =>
     decide (left.name < right.name)
+  let constructorHelper? ← constructorHelper.mapM fun target => do
+    if constructor?.isSome then fail rootInstance.span "duplicate constructor declaration"
+    let identity ← resolveTargetInModule rootInstance.span root rootInstance.members rootInstance.imports target
+    if resolvedEntrypoints.any (·.identity == identity) then
+      fail rootInstance.span "constructor helper cannot also be a callable entrypoint"
+    expansion.resolveOperation {
+      name := "constructor", identity, kind := identity.kind, span := rootInstance.span}
+  let operations := resolvedEntrypoints ++ constructorHelper?.toList
   let exportedStates := rootInstance.exports.filter (·.kind == .state) |>.map (·.identity)
   let stateIdentities := (exportedStates ++
-    resolvedEntrypoints.flatMap (·.stateIdentities) ++ constructorStateIdentities).eraseDups
+    operations.flatMap (·.stateIdentities) ++ constructorStateIdentities).eraseDups
   let stateIdentities := stateIdentities.mergeSort fun left right =>
     decide ((expansion.stateFieldName left).getD "" <
       (expansion.stateFieldName right).getD "")
@@ -1892,8 +1910,8 @@ def Expansion.contractPlan (expansion : Expansion) (root : ModuleKey)
       | fail sourceMember.span s!"state member '{sourceMember.name}' has no declared type"
     let some fieldName := expansion.stateFieldName identity
       | fail sourceMember.span "module state declaration has no canonical field name"
-    states := states ++ [{name := fieldName, kind, span := sourceMember.span}]
-  let circuitIdentities := (resolvedEntrypoints.map (·.circuit)).eraseDups
+    states := states ++ [{name := fieldName, kind, sealed := sourceMember.sealed, span := sourceMember.span}]
+  let circuitIdentities := (operations.map (·.circuit)).eraseDups
   let circuitIdentities := circuitIdentities.mergeSort fun left right =>
     decide ((expansion.moduleMemberName left).getD "" <
       (expansion.moduleMemberName right).getD "")
@@ -1908,7 +1926,7 @@ def Expansion.contractPlan (expansion : Expansion) (root : ModuleKey)
     let some outputName := expansion.moduleMemberName identity
       | fail sourceMember.span "module circuit has no canonical generated name"
     circuits := circuits ++ [{identity, outputName, source, kind := identity.kind}]
-  pure {root, state := states, entrypoints := resolvedEntrypoints, circuits, constructor?}
+  pure {root, state := states, entrypoints := resolvedEntrypoints, circuits, constructor?, constructorHelper?}
 
 private partial def genericTypeOfConcrete : Types.CompositeType → Except String GenericType
   | .unit => pure .unit
@@ -1995,7 +2013,17 @@ private def ModuleContractPlan.checkStateInputs (plan : ModuleContractPlan)
         unless Types.CompositeType.fingerprint batch.program.composites input.type == layout do
           fail span s!"module record {stateKind} input '{name}' does not match the checked {stateKind} layout"
     pure {operation with stateInputChecks := []}
-  pure {plan with entrypoints}
+  let some helper := plan.constructorHelper? | return {plan with entrypoints}
+  let some source := plan.circuits.find? (·.identity == helper.circuit)
+    | fail helper.span "constructor helper source is missing"
+  let some batch := batches.lookup source.source.program
+    | fail helper.span "constructor helper specialization is missing"
+  unless source.kind == .circuit && helper.returns.isEmpty && helper.returnViews.isEmpty &&
+      helper.callInputs.isEmpty && helper.callInputViews.isEmpty && helper.stateInputChecks.isEmpty do
+    fail helper.span "module constructor requires a Unit circuit with public scalar inputs"
+  let ctor ← Helpers.compileConstructor batch.program source.outputName plan.state
+    helper.effects helper.effectGuards
+  pure {plan with entrypoints, constructor? := some ctor, constructorHelper? := none}
 
 /-- Specialize the exact grouped source requests from an already expanded
 contract plan. Each source group shares the issue46 helper and type caches. -/
@@ -2030,12 +2058,13 @@ def specializeRequestWithSources (moduleLimits : Limits)
   unless (sources.map (·.1)).eraseDups.length == sources.length do
     fail {} "duplicate source program identity in module request"
   let expansion ← expandWithLimits moduleLimits registry request.sourceName request.arguments
-  let plan ← expansion.contractPlan expansion.root request.constructorInputs
+  let plan ← expansion.contractPlan expansion.root request.constructorInputs request.constructorHelper?
   plan.specializeWithSources specializationLimits sources
 
 /-- Attach freshly compiled circuits to a checked module contract plan. -/
 def ModuleContractPlan.assembleContract (plan : ModuleContractPlan) (name : String)
     (circuits : List Circuit) : Except Diagnostic Contract := do
+  if plan.constructorHelper?.isSome then fail {} "unspecialized constructor helper"
   unless uniqueStrings (circuits.map (·.name)) do
     fail {} "duplicate compiled circuit name in module contract"
   let mut entrypoints : List Entrypoint := []
@@ -2057,7 +2086,8 @@ def ModuleContractPlan.assembleContract (plan : ModuleContractPlan) (name : Stri
       callInputViews := template.callInputViews
       span := template.span
       effectSpans := template.effectSpans}]
-  pure {name, state := plan.state, constructor := plan.constructor?, entrypoints}
+  let ctor := if plan.constructor?.isNone && plan.state.any (·.sealed) then some {} else plan.constructor?
+  pure {name, state := plan.state, constructor := ctor, entrypoints}
 
 def Expansion.resolveImport (expansion : Expansion) (module : ModuleKey)
     (viewName localName : String) : List ViewBinding := Id.run do

@@ -1,4 +1,4 @@
-//! Public constructor evaluation and immutable deployment cells.
+//! Constructor evaluation and immutable deployment cells.
 use crate::{
     Db, Expr, Plan, ScalarType, StateDecl, Value, aggregates::Schema, create_state, evaluate,
     input_value, scalars,
@@ -19,6 +19,8 @@ use storage::{
 pub struct Constructor {
     pub parameters: Vec<Parameter>,
     pub initializers: Vec<Initializer>,
+    #[serde(default, deserialize_with = "deserialize_present")]
+    pub witness: Option<ConstructorWitness>,
     #[serde(default)]
     pub actions: Vec<ConstructorAction>,
     #[serde(default, rename = "mapInserts")]
@@ -29,6 +31,91 @@ pub struct Constructor {
     pub counter_increments: Vec<CounterIncrement>,
     #[serde(default, rename = "listPushes")]
     pub list_pushes: Vec<ListPush>,
+}
+
+/// An explicitly disclosed scalar from the compiler's standalone control plan.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConstructorWitness {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub ty: String,
+    pub control: Json,
+}
+
+/// The caller authenticates the compiler plan and supplies its trusted binding digest.
+/// Providers receive request metadata and arguments, never the pending write journal.
+pub struct ConstructorHost<'a> {
+    pub context: crate::host::Context,
+    pub binding_sha256: &'a str,
+    pub provide: &'a mut dyn FnMut(&Json, &Json) -> Result<crate::control::TypedResponse>,
+}
+
+impl ConstructorWitness {
+    fn execute(
+        &self,
+        scalars: &BTreeMap<String, Value>,
+        host: ConstructorHost<'_>,
+    ) -> Result<(Value, crate::control::Session)> {
+        use crate::control::{InvocationTarget, Session};
+        let inputs = self.control["inputs"]
+            .as_array()
+            .ok_or_else(|| anyhow!("missing constructor witness inputs"))?;
+        ensure!(inputs.len() <= 64, "too many constructor witness inputs");
+        let mut values = BTreeMap::new();
+        for input in inputs {
+            let name = input["name"]
+                .as_str()
+                .ok_or_else(|| anyhow!("invalid constructor witness input"))?;
+            let value = scalars
+                .get(name)
+                .ok_or_else(|| anyhow!("unknown constructor witness input"))?;
+            let ty = input["type"]
+                .as_str()
+                .ok_or_else(|| anyhow!("invalid constructor witness type"))?;
+            ensure!(
+                input["visibility"] == "public"
+                    && ScalarType::parse(ty)? == value.scalar_type()
+                    && values
+                        .insert(name.to_owned(), value.public_json())
+                        .is_none(),
+                "constructor witness input mismatch"
+            );
+        }
+        let entrypoint = self.control["name"]
+            .as_str()
+            .ok_or_else(|| anyhow!("missing constructor witness name"))?;
+        // The address depends on the initialized state. Keep the session scoped to
+        // its trusted binding until the native deployment fixes the address.
+        let mut session = Session::from_json_with_invocation_target(
+            self.control.clone(),
+            values,
+            host.context,
+            Some(host.binding_sha256),
+            Some(InvocationTarget {
+                contract_address: host.binding_sha256.to_owned(),
+                entrypoint: entrypoint.to_owned(),
+            }),
+        )?;
+        session.validate_constructor(ScalarType::parse(&self.ty)?)?;
+        loop {
+            let status = session.advance_accounted()?;
+            match status["status"].as_str() {
+                Some("need_host") => {
+                    let private = session.private_request_accounted()?;
+                    let reply = (host.provide)(&status["request"], &private["arguments"])
+                        .map_err(|_| anyhow!("constructor witness provider failed"))?;
+                    session.resume_typed(reply)?;
+                }
+                Some("completed") => {
+                    let result = input_value(&self.ty, &status["result"])?;
+                    result.validate()?;
+                    return Ok((result, session));
+                }
+                _ => bail!("constructor witness execution failed"),
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -1301,6 +1388,14 @@ pub fn construct_state(
     plan: &Plan,
     arguments: &BTreeMap<String, Json>,
 ) -> Result<ChargedState<Db>> {
+    Ok(initialize(plan, arguments, None)?.0)
+}
+
+pub(crate) fn initialize(
+    plan: &Plan,
+    arguments: &BTreeMap<String, Json>,
+    host: Option<ConstructorHost<'_>>,
+) -> Result<(ChargedState<Db>, Option<crate::control::Session>)> {
     let constructor = plan
         .constructor
         .as_ref()
@@ -1453,6 +1548,7 @@ pub fn construct_state(
         config.insert(declaration.name.clone(), default_value(declaration)?);
     }
     let mut initialized = BTreeSet::new();
+    let mut cells = Vec::new();
     for initializer in &constructor.initializers {
         ensure!(
             initialized.insert(initializer.state.clone()),
@@ -1467,6 +1563,24 @@ pub fn construct_state(
             cell_type(declaration)? == initializer.ty,
             "constructor initializer type mismatch"
         );
+        cells.push((initializer, declaration));
+    }
+    validate_ordered_action_targets(plan, &constructor.actions, &mut initialized)?;
+    let session = match (&constructor.witness, host) {
+        (None, None) => None,
+        (Some(witness), Some(host)) => {
+            ensure!(
+                !witness.name.is_empty() && binding_names.insert(&witness.name),
+                "invalid or duplicate constructor witness binding"
+            );
+            let (result, session) = witness.execute(&scalars, host)?;
+            scalars.insert(witness.name.clone(), result);
+            Some(session)
+        }
+        (Some(_), None) => bail!("constructor requires a private witness host"),
+        (None, Some(_)) => bail!("constructor has no private witness"),
+    };
+    for (initializer, declaration) in cells {
         let value = match &initializer.value {
             InitialValue::ScalarExpression { expression } => {
                 ensure!(
@@ -1501,32 +1615,6 @@ pub fn construct_state(
         };
         config.insert(initializer.state.clone(), value);
     }
-    validate_ordered_action_targets(plan, &constructor.actions, &mut initialized)?;
-    for (slot, declaration) in plan.state.iter().enumerate() {
-        if declaration.sealed && declaration.kind.get("map").is_none() {
-            let collection_default = constructor_counter(declaration)
-                || flat_scalar_list_type(declaration)?.is_some()
-                || crate::ordinary_record_set_schema(plan, u32::try_from(slot)?).is_some()
-                || root_scalar_set_type(declaration)?.is_some();
-            if collection_default {
-                continue;
-            }
-            if declaration
-                .kind
-                .get("tree")
-                .and_then(|tree| tree.get("composite"))
-                .is_some()
-            {
-                record_cell_slot(plan, &declaration.name)?;
-            } else {
-                cell_type(declaration)?;
-            }
-            ensure!(
-                initialized.contains(declaration.name.as_str()),
-                "sealed cell lacks constructor initialization"
-            );
-        }
-    }
     let counter_totals = counter_totals(plan, &constructor.counter_increments, &scalars)?;
     for (state, total) in counter_totals {
         config.insert(state, json!(total.to_string()));
@@ -1538,7 +1626,8 @@ pub fn construct_state(
         apply_ordered_actions(plan, &constructor.actions, &scalars, state)?
     };
     let state = apply_list_pushes(plan, &constructor.list_pushes, &scalars, state)?;
-    apply_set_inserts(plan, &constructor.set_inserts, &scalars, state)
+    let state = apply_set_inserts(plan, &constructor.set_inserts, &scalars, state)?;
+    Ok((state, session))
 }
 
 /// Construct deployment state from constructor arguments or explicit state values.

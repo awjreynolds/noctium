@@ -470,6 +470,7 @@ scoped syntax "{" noctium_bind_field,* "}" : noctium_bind_pattern
 scoped syntax ident (":=" noctium_bind_pattern)? : noctium_bind_field
 scoped syntax ident ":" "Payload" ident "as" noctium_bind_pattern : nlconstructorparam
 declare_syntax_cat nlconstructorinit
+scoped syntax "let" ident ":" nltype ":=" "witness" ident : nlconstructorinit
 scoped syntax "initialize" ident ":=" nlexpr : nlconstructorinit
 scoped syntax "initialize" ident ":=" str : nlconstructorinit
 scoped syntax "initializeCounter" ident "from" ident : nlconstructorinit
@@ -485,6 +486,7 @@ scoped syntax "when" nlexpr "increment" ident "by" nlexpr : nlconstructorinit
 scoped syntax "pushFront" ident ":=" nlexpr : nlconstructorinit
 scoped syntax "when" nlexpr "pushFront" ident ":=" nlexpr : nlconstructorinit
 scoped syntax "constructor" "(" nlconstructorparam,* ")" "where" nlconstructorinit* "end" : nlstate
+scoped syntax "constructor" "from" ident "entry" str : nlstate
 scoped syntax "map" ident ":" nltype "=>" nltype : nlstate
 scoped syntax "map" ident ":" "Vector(" num "," nltype ")" "=>" nltype : nlstate
 scoped syntax "counter" ident : nlstate
@@ -545,6 +547,7 @@ scoped syntax "tree" ident ":" nltype "=>" "MerkleTree" nlmerklespec : nlstate
 scoped syntax "tree" ident ":" nltype "=>" "HistoricMerkleTree" nlmerklespec : nlstate
 scoped syntax "tree" ident ":" nltype "=>" nltype "=>" nltype "=>" nltype : nlstate
 scoped syntax "tree" ident ":" nltype "=>" nltype "=>" nltype : nlstate
+scoped syntax "sealed" "tree" ident ":" nltype "=>" nltype "=>" nltype : nlstate
 
 declare_syntax_cat nlleaves
 scoped syntax "fields(" nlexpr,* ")" : nlleaves
@@ -6166,6 +6169,52 @@ private def elaborateScalarListDecl (keys : List (TSyntax `nltype)) (elementTy :
     valueTerm ← `(Noctium.LedgerValueType.map $(← tyTerm keyTy) $valueTerm)
   pure (.tree valueSchema, ← `(Noctium.StateKind.tree $valueTerm))
 
+/-- Reuse registered typed witness control. The constructor supplies public
+parameters by name. Only the circuit's disclosed scalar output becomes a local. -/
+private unsafe def constructorWitnessTerm (source : TSyntax `ident)
+    (parameters : List (String × CircuitSourceType)) (name : String) (resultType : CircuitSourceType) :
+    CommandElabM (TSyntax `term) := do
+  let ty := resultType.type
+  let circuitName ← liftCoreM <| resolveGlobalConstNoOverload source
+  let some info := (witnessRegistry.getState (← getEnv)).find? (·.circuitName == circuitName)
+    | throwErrorAt source "constructor witness requires a registered witness circuit"
+  let program ← evalConstCheck Helpers.Program ``Helpers.Program info.sourceName
+  let some exported := program.exports.find? (·.name == info.exportName)
+    | throwErrorAt source "missing constructor witness export"
+  let some declaration := program.declarations.find? (·.id == exported.target)
+    | throwErrorAt source "missing constructor witness declaration"
+  let some registered := (circuitRegistry.getState (← getEnv)).find? (·.declName == circuitName)
+    | throwErrorAt source "missing typed constructor witness signature"
+  -- Authored UInt identity lives on the circuit, explicit programs attach
+  -- identity to their declaration. Neither label survives as a native Ty.
+  let resultUInt := registered.nominalUIntOutputs.head?.map Prod.snd <|> declaration.nominalUIntResult
+  unless declaration.result == .scalar ty && resultUInt == resultType.nominalUInt &&
+      registered.nominalBytes32Outputs.isEmpty && registered.contractRefBindings.isEmpty &&
+      registered.nominalEnumOutputs.isEmpty &&
+      declaration.nominalFieldResult == resultType.nominalField.map (·.name) &&
+      resultType.contractRef.isNone && resultType.nominalEnum.isNone do
+    throwErrorAt source "constructor witness result type mismatch"
+  unless exported.compositeInputs.isEmpty && exported.inputs.length == declaration.parameters.length do
+    throwErrorAt source "constructor witness requires matching public scalar parameters"
+  for (input, formal) in exported.inputs.zip declaration.parameters do
+    let some actual := parameters.lookup input.name
+      | throwErrorAt source "constructor witness requires matching public scalar parameters"
+    let inputUInt := registered.nominalUIntInputs.lookup input.name <|>
+      declaration.nominalUIntParameters.lookup formal.name
+    unless input.visibility == .«public» && actual.type == input.ty &&
+        inputUInt == actual.nominalUInt && (registered.nominalEnumInputs.lookup input.name).isNone &&
+        declaration.nominalFieldParameters.lookup formal.name == actual.nominalField.map (·.name) &&
+        actual.nominalEnum.isNone && actual.contractRef.isNone do
+      throwErrorAt source "constructor witness requires matching public scalar parameters"
+  let compiled ← match Witness.compile program info.exportName circuitName.toString info.outputName with
+    | .ok compiled => pure compiled
+    | .error diagnostic => throwErrorAt source diagnostic.message
+  let [result] := compiled.circuit.outputs
+    | throwErrorAt source "constructor witness must return one disclosed scalar"
+  unless result.ty == ty do throwErrorAt source "constructor witness result type mismatch"
+  `(some (Noctium.ConstructorWitness.mk $(stringTerm name) $(← tyTerm ty)
+    $(stringTerm compiled.plan.compress)))
+
 set_option maxHeartbeats 1000000 in
 private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     (schema : List (String × StateKind))
@@ -6182,6 +6231,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     match initializer with
     | `(nlconstructorinit| initializeCounter $_:ident from $_:ident) => _root_.Bool.true
     | _ => _root_.Bool.false
+  let mut publicScalars : List (String × CircuitSourceType) := []
   let mut parameterTerms : Array (TSyntax `term) := #[]
   let mut scalarBindings : Bindings := []
   let mut nominalUIntBindings : CircuitNominalEnv := []
@@ -6195,6 +6245,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
         let name := id.getId.toString
         let sourceType ← readCircuitSourceType sourceTy
         let ty := sourceType.type
+        if ty != .opaqueString then publicScalars := (name, sourceType) :: publicScalars
         nominalUIntBindings := bindCircuitNominal nominalUIntBindings name sourceType.nominalUInt
         contractRefs := bindContractRef contractRefs name sourceType.contractRef
         if ty == .opaqueString then
@@ -6223,7 +6274,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
         let projectionTerms := projectionTerms.toArray
         let projectionsTerm ←
           `(([$projectionTerms,*] : List Noctium.ConstructorProjection))
-        let codecTerm : TSyntax `term := ⟨mkIdent codecSource⟩
+        let codecTerm : TSyntax `term := ⟨mkCIdent codecSource⟩
         let environmentTerm ← `(Noctium.Helpers.Wire.Codec.composites $codecTerm)
         let payloadTerm ← `(Noctium.Helpers.Wire.Codec.payload $codecTerm)
         let typeTerm ← `(Noctium.ConstructorParameterType.aggregate
@@ -6238,6 +6289,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
         let name := id.getId.toString
         let sourceType ← readCircuitSourceType sourceTy _root_.Bool.true
         let ty := sourceType.type
+        if ty != .opaqueString then publicScalars := (name, sourceType) :: publicScalars
         nominalUIntBindings := bindCircuitNominal nominalUIntBindings name sourceType.nominalUInt
         if sourceType.nominalField.isSome then
           nominalFieldBindings := (name, sourceType.nominalField) :: nominalFieldBindings
@@ -6277,6 +6329,20 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
         let reference ← `(@Noctium.Expr.ref $(← tyTerm projection.type) $(stringTerm binding))
         scalarBindings := (binding, projection.type, reference) :: scalarBindings
     parameterTerms := parameterTerms.push (← `(Noctium.ConstructorParameter.mk $(stringTerm name) $typeTerm))
+  let mut witnessTerm ← `(none)
+  let mut remaining := initializers.toList
+  if let first :: rest := remaining then
+    if let `(nlconstructorinit| let $id:ident : $sourceTy:nltype := witness $circuit:ident) := first then
+      let name := id.getId.toString
+      if parameterNames.contains name then throwErrorAt id "duplicate constructor witness binding"
+      let resultType ← readCircuitSourceType sourceTy _root_.Bool.true
+      let ty := resultType.type
+      witnessTerm ← constructorWitnessTerm circuit publicScalars name resultType
+      nominalUIntBindings := bindCircuitNominal nominalUIntBindings name resultType.nominalUInt
+      nominalFieldBindings := (name, resultType.nominalField) :: nominalFieldBindings
+      let reference ← `(@Noctium.Expr.ref $(← tyTerm ty) $(stringTerm name))
+      scalarBindings := (name, ty, reference) :: scalarBindings
+      remaining := rest
   let mut initializerTerms : Array (TSyntax `term) := #[]
   let mut mapInsertTerms : Array (TSyntax `term) := #[]
   let mut orderedActionTerms : Array (TSyntax `term) := #[]
@@ -6294,7 +6360,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     | some (.tree (.set .native)) =>
       ((nominalCollections.lookup storage.getId.toString).getD {}).pathFieldKeys.head?.join.isSome
     | _ => _root_.Bool.false
-  for initializer in initializers do
+  for initializer in remaining do
     let hasUncheckedNominalField := match initializer with
       | `(nlconstructorinit| initialize $_:ident := $_:nlexpr)
       | `(nlconstructorinit| insert $_:ident[$_:nlleaves]) => _root_.Bool.false
@@ -6728,7 +6794,7 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
   let listPushes := listPushTerms
   let setInserts := setInsertTerms
   `(some (Noctium.Constructor.mk [$parameters,*] [$initializers,*] [$mapInserts,*]
-    [$counterIncrements,*] [$listPushes,*] [$setInserts,*] [$actions,*]))
+    [$counterIncrements,*] [$listPushes,*] [$setInserts,*] [$actions,*] $witnessTerm))
 
 private def checkMerkleLeafWidth (source : Syntax) (fields : List Ty) : CommandElabM Unit := do
   let widths ← fields.mapM fun ty =>
@@ -6955,6 +7021,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
     let mut constructorSyntax? : Option (TSyntax `nlstate) := none
     for state in states do
       match state with
+      | `(nlstate| constructor from $_:ident entry $_:str)
       | `(nlstate| constructor($_:nlconstructorparam,*) where $_:nlconstructorinit* end) =>
         if constructorSyntax?.isSome then throwErrorAt state "duplicate constructor declaration"
         constructorSyntax? := some state
@@ -7509,6 +7576,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
             nominalUIntLists := nominalUIntLists ++ [(id.getId.toString, nominalUInt)]
           let (kind, term) ← elaborateScalarListDecl [outer, inner] sourceType.type
           pure (id, kind, term)
+        | `(nlstate| sealed tree $id:ident : $outer:nltype => $inner:nltype => $value:nltype)
         | `(nlstate| tree $id:ident : $outer:nltype => $inner:nltype => $value:nltype) => do
           let outer ← readCollectionScalarSourceType outer _root_.Bool.true
           let inner ← readCollectionScalarSourceType inner _root_.Bool.true
@@ -7540,6 +7608,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
         | `(nlstate| sealed cell $_:ident : $_:nltype)
         | `(nlstate| sealed cell $_:ident : struct $_:ident { $_:nlcompositefield* })
         | `(nlstate| sealed map $_:ident : $_:nltype => $_:nltype)
+        | `(nlstate| sealed tree $_:ident : $_:nltype => $_:nltype => $_:nltype)
         | `(nlstate| sealed counter $_:ident)
         | `(nlstate| sealed set $_:ident : $_:nltype)
         | `(nlstate| sealed set $_:ident : struct $_:ident { $_:nlcompositefield* }) => Bool.true
@@ -7557,11 +7626,66 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
         | none => `(none)
       stateTerms := stateTerms.push (← `(Noctium.StateDecl.mk $(stringTerm id.getId.toString)
         $term $sealedTerm $(← spanTerm state) $cellAlignmentTerm))
+    let entryNominalUIntMaps := directNominalUIntMaps schema nominalCollections
+    let entryNominalFieldCells := nominalFieldCells.map fun (storage, field) => (storage, field.name)
+    let entryNominalFieldMapKeys := directNominalFieldMapLabels schema nominalCollections
+      (·.pathFieldKeys.head?.join)
+    let entryNominalFieldMapValues := directNominalFieldMapLabels schema nominalCollections
+      (·.scalarFieldValue)
+    let bindHelper := fun (sourceName : Name) (program : Helpers.Program) => do
+      let program := program.withNominalUIntState nominalUIntCells entryNominalUIntMaps
+      let program := program.withNominalFieldState entryNominalFieldCells
+      let program := program.withNominalFieldMapKeys entryNominalFieldMapKeys
+      let program := program.withNominalFieldMapValues entryNominalFieldMapValues
+      let sourceTerm := mkCIdent sourceName
+      let quoteNominal (nominal : NominalUIntType) : CommandElabM (TSyntax `term) :=
+        `(({name := $(stringTerm nominal.name), maximum := $(natTerm nominal.maximum)}
+          : Noctium.NominalUIntType))
+      let quoteOptionalNominal (nominal : Option NominalUIntType) :
+          CommandElabM (TSyntax `term) :=
+        match nominal with
+        | none => `(none)
+        | some label => do `(some $(← quoteNominal label))
+      let nominalUIntCellTerms ← nominalUIntCells.toArray.mapM fun (storage, nominal) => do
+        `(($(stringTerm storage), $(← quoteNominal nominal)))
+      let nominalUIntMapTerms ← entryNominalUIntMaps.toArray.mapM fun (storage, nominalMap) => do
+        let key ← quoteOptionalNominal nominalMap.key
+        let value ← quoteOptionalNominal nominalMap.value
+        `(($(stringTerm storage), ({key := $key, value := $value} : Noctium.NominalUIntMap)))
+      let nominalFieldCellTerms ← entryNominalFieldCells.toArray.mapM fun (storage, nominal) => do
+        `(($(stringTerm storage), $(stringTerm nominal)))
+      let nominalFieldMapKeyTerms ← entryNominalFieldMapKeys.toArray.mapM fun (storage, nominal) => do
+        `(($(stringTerm storage), $(stringTerm nominal)))
+      let nominalFieldMapValueTerms ← entryNominalFieldMapValues.toArray.mapM fun (storage, nominal) => do
+        `(($(stringTerm storage), $(stringTerm nominal)))
+      let taggedProgram ← `(Noctium.Helpers.Program.withNominalFieldMapValues
+        (Noctium.Helpers.Program.withNominalFieldMapKeys
+          (Noctium.Helpers.Program.withNominalFieldState
+            (Noctium.Helpers.Program.withNominalUIntState $sourceTerm
+              [$nominalUIntCellTerms,*] [$nominalUIntMapTerms,*])
+            [$nominalFieldCellTerms,*])
+          [$nominalFieldMapKeyTerms,*])
+        [$nominalFieldMapValueTerms,*])
+      pure (program, taggedProgram)
     let constructorTerm ← match constructorSyntax? with
-      | none => `(none)
-      | some ctor =>
-        elaborateConstructor ctor schema nominalUIntCells nominalFieldCells nominalUIntLists nominalCollections
-          contractRefState recordFieldTypes recordKeyFieldTypes
+      | none => if concreteSchema.any (·.sealed) then `(some ({} : Noctium.Constructor)) else `(none)
+      | some ctor => match ctor with
+        | `(nlstate| constructor from $source:ident entry $exportName:str) => do
+          let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
+          let program ← evalConstCheck Helpers.Program ``Helpers.Program sourceName
+          let (program, sourceTerm) ← bindHelper sourceName program
+          match Helpers.compileConstructor program exportName.getString concreteSchema with
+          | .error diagnostic => throwErrorAt source diagnostic.message
+          | .ok result =>
+            for init in result.initializers do
+              if (contractRefState.lookup init.state).isSome then
+                throwErrorAt source "structured helpers do not support typed contract reference cells"
+          `(match Noctium.Helpers.compileConstructor $sourceTerm $exportName [$stateTerms,*] with
+            | .ok ctor => some ctor
+            | .error diagnostic => panic! diagnostic.message)
+        | _ =>
+          elaborateConstructor ctor schema nominalUIntCells nominalFieldCells nominalUIntLists nominalCollections
+            contractRefState recordFieldTypes recordKeyFieldTypes
     let mut entryTerms : Array (TSyntax `term) := #[]
     let mut entryNames : List Name := []
     let mut interfaceSourceRefs : List CallInterfaceSourceRefs := []
@@ -7698,16 +7822,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
         entryNames := id.getId :: entryNames
         let sourceName ← liftCoreM <| resolveGlobalConstNoOverload source
         let program ← evalConstCheck Helpers.Program ``Helpers.Program sourceName
-        let entryNominalUIntMaps := directNominalUIntMaps schema nominalCollections
-        let entryNominalFieldCells := nominalFieldCells.map fun (storage, field) => (storage, field.name)
-        let entryNominalFieldMapKeys := directNominalFieldMapLabels schema nominalCollections
-          (·.pathFieldKeys.head?.join)
-        let entryNominalFieldMapValues := directNominalFieldMapLabels schema nominalCollections
-          (·.scalarFieldValue)
-        let program := program.withNominalUIntState nominalUIntCells entryNominalUIntMaps
-        let program := program.withNominalFieldState entryNominalFieldCells
-        let program := program.withNominalFieldMapKeys entryNominalFieldMapKeys
-        let program := program.withNominalFieldMapValues entryNominalFieldMapValues
+        let (program, taggedProgram) ← bindHelper sourceName program
         let value ← match Witness.compileStateEntrypoint program exportName.getString concreteSchema with
           | .ok value => pure value
           | .error diagnostic => failDisclosure diagnostic *> throwError "structured ledger compilation failed"
@@ -7728,35 +7843,6 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
         let fullCircuitName := (← getCurrNamespace) ++ localCircuitName
         let circuitId := mkIdent localCircuitName
         let circuitName := stringTerm fullCircuitName.toString
-        let sourceTerm := mkIdent sourceName
-        let quoteNominal (nominal : NominalUIntType) : CommandElabM (TSyntax `term) :=
-          `(({name := $(stringTerm nominal.name), maximum := $(natTerm nominal.maximum)}
-            : Noctium.NominalUIntType))
-        let quoteOptionalNominal (nominal : Option NominalUIntType) :
-            CommandElabM (TSyntax `term) :=
-          match nominal with
-          | none => `(none)
-          | some label => do `(some $(← quoteNominal label))
-        let nominalUIntCellTerms ← nominalUIntCells.toArray.mapM fun (storage, nominal) => do
-          `(($(stringTerm storage), $(← quoteNominal nominal)))
-        let nominalUIntMapTerms ← entryNominalUIntMaps.toArray.mapM fun (storage, nominalMap) => do
-          let key ← quoteOptionalNominal nominalMap.key
-          let value ← quoteOptionalNominal nominalMap.value
-          `(($(stringTerm storage), ({key := $key, value := $value} : Noctium.NominalUIntMap)))
-        let nominalFieldCellTerms ← entryNominalFieldCells.toArray.mapM fun (storage, nominal) => do
-          `(($(stringTerm storage), $(stringTerm nominal)))
-        let nominalFieldMapKeyTerms ← entryNominalFieldMapKeys.toArray.mapM fun (storage, nominal) => do
-          `(($(stringTerm storage), $(stringTerm nominal)))
-        let nominalFieldMapValueTerms ← entryNominalFieldMapValues.toArray.mapM fun (storage, nominal) => do
-          `(($(stringTerm storage), $(stringTerm nominal)))
-        let taggedProgram ← `(Noctium.Helpers.Program.withNominalFieldMapValues
-          (Noctium.Helpers.Program.withNominalFieldMapKeys
-            (Noctium.Helpers.Program.withNominalFieldState
-              (Noctium.Helpers.Program.withNominalUIntState $sourceTerm
-                [$nominalUIntCellTerms,*] [$nominalUIntMapTerms,*])
-              [$nominalFieldCellTerms,*])
-            [$nominalFieldMapKeyTerms,*])
-          [$nominalFieldMapValueTerms,*])
         elabCommand (← `(def $circuitId : Noctium.Circuit :=
           match Noctium.Witness.compileStateEntrypoint $taggedProgram $exportName [$stateTerms,*] with
           | .ok compiledEntry => {compiledEntry.circuit with name := $circuitName}
@@ -8127,7 +8213,7 @@ unsafe def rebuildModuleBuild (buildInfo : ModuleBuildInfo) : CommandElabM Modul
   let expansion ← match Modules.expand registry request.sourceName request.arguments with
     | .ok value => pure value
     | .error diagnostic => failDisclosure diagnostic *> throwError "module expansion failed"
-  let plan ← match expansion.contractPlan expansion.root request.constructorInputs with
+  let plan ← match expansion.contractPlan expansion.root request.constructorInputs request.constructorHelper? with
     | .ok value => pure value
     | .error diagnostic => failDisclosure diagnostic *> throwError "module contract planning failed"
   let groups ← match plan.specializationGroups with
@@ -8205,7 +8291,7 @@ private def moduleRegistryTerm : CommandElabM (TSyntax `term) := do
   let infos := moduleSourceRegistry.getState (← getEnv)
   let entries ← infos.toList.toArray.mapM fun info => do
     let sourceName ← nameTerm info.sourceName
-    let definition := mkIdent info.definitionName
+    let definition := mkCIdent info.definitionName
     `( ({sourceName := $sourceName, definition := $definition : Noctium.Modules.Registered}) )
   let modules ← `(([$entries,*] : List Noctium.Modules.Registered))
   `({modules := $modules : Noctium.Modules.Registry})
@@ -8214,14 +8300,14 @@ private def moduleSourceProgramsTerm (specialized : Modules.SpecializedModule) :
     CommandElabM (TSyntax `term) := do
   let entries ← specialized.batches.toArray.mapM fun (sourceName, _) => do
     let sourceNameTerm ← nameTerm sourceName
-    let source := mkIdent sourceName
+    let source := mkCIdent sourceName
     `(($sourceNameTerm, $source))
   `(([$entries,*] : List (Lean.Name × Noctium.Helpers.Specialization.Program)))
 
 private def moduleSpecializeTerm (buildInfo : ModuleBuildInfo)
     (specialized : Modules.SpecializedModule) : CommandElabM (TSyntax `term) := do
   let registry ← moduleRegistryTerm
-  let request := mkIdent buildInfo.requestName
+  let request := mkCIdent buildInfo.requestName
   let sources ← moduleSourceProgramsTerm specialized
   `(Noctium.Modules.specializeRequestWithSources {} {} $registry $request $sources)
 
@@ -8237,7 +8323,7 @@ private def moduleProgramBodyTerm (specializeTerm : TSyntax `term) (sourceName :
 
 private def moduleCircuitBodyTerm (source : Modules.ModuleCircuitSource)
     (programName : Name) : CommandElabM (TSyntax `term) := do
-  let program := mkIdent programName
+  let program := mkCIdent programName
   let outputName := stringTerm source.outputName
   match source.kind with
   | .witness =>
@@ -8294,7 +8380,7 @@ scoped syntax (name := moduleTypeCommand) "noctium_module_type" ident "from" ide
         throwErrorAt binding
           s!"imported type '{memberName}' refers to unknown nominal Field type '{identity}'"
     let registryTerm ← moduleRegistryTerm
-    let requestTerm := mkIdent requestName
+    let requestTerm := mkCIdent requestName
     elabCommand (← `(def $binding : Noctium.Modules.TypeInfo :=
       match Noctium.Modules.importedType $registryTerm $requestTerm $viewName $memberName with
       | .ok info => info
@@ -8320,13 +8406,13 @@ scoped syntax (name := moduleContractCommand) "noctium_module_contract" ident
     let builtModule ← rebuildModuleBuild buildInfo
     let specializeTerm ← moduleSpecializeTerm buildInfo builtModule.specialized
     for (sourceName, programName, _) in builtModule.programs do
-      let programIdent := mkIdent programName
+      let programIdent := mkIdent (`_root_ ++ programName)
       if (← getEnv).contains programName then
         throwErrorAt name "generated module program name collides with an existing declaration"
       let body ← moduleProgramBodyTerm specializeTerm sourceName
       elabCommand (← `(def $programIdent : Noctium.Helpers.Program := $body))
     for circuitInfo in builtModule.circuits do
-      let circuitIdent := mkIdent circuitInfo.declarationName
+      let circuitIdent := mkIdent (`_root_ ++ circuitInfo.declarationName)
       if (← getEnv).contains circuitInfo.declarationName then
         throwErrorAt name "generated module circuit name collides with an existing declaration"
       let body ← moduleCircuitBodyTerm circuitInfo.source circuitInfo.programName
@@ -8346,16 +8432,15 @@ scoped syntax (name := moduleContractCommand) "noctium_module_contract" ident
           circuitName := Name.str .anonymous circuitInfo.source.outputName
           sourceName := circuitInfo.programName
           exportName := circuitInfo.source.outputName}
-    let circuitTerms := builtModule.circuits.toArray.map fun circuitInfo => mkIdent circuitInfo.declarationName
+    let circuitTerms := builtModule.circuits.toArray.map fun circuitInfo => mkCIdent circuitInfo.declarationName
     let contractNameText := stringTerm fullName.toString
-    let contractIdent := mkIdent fullName
     let contractBody ← `(match ($specializeTerm) with
       | .ok specialized =>
         match specialized.plan.assembleContract $contractNameText [$circuitTerms,*] with
         | .ok contract => contract
         | .error _ => {name := $contractNameText : Noctium.Contract}
       | .error _ => {name := $contractNameText : Noctium.Contract})
-    elabCommand (← `(def $contractIdent : Noctium.Contract := $contractBody))
+    elabCommand (← `(def $name : Noctium.Contract := $contractBody))
     unsafe checkGeneratedContract fullName
     modifyEnv fun env => contractRegistry.addEntry env fullName
     modifyEnv fun env => moduleBuildRegistry.addEntry env buildInfo

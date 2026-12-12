@@ -1011,10 +1011,9 @@ def StateKind.pathSchema : StateKind → Option LedgerValueType
   | .tree schema => some schema
   | _ => none
 
-/-- Root collections supported as sealed constructor-owned state. Empty state is
-the default, so a constructor action is optional. -/
+/-- Collections with a native empty deployment value. -/
 def StateKind.isDefaultEmptyRoot : StateKind → Bool
-  | .tree .counter | .tree (.set _) | .tree (.recordSet _ _) | .tree (.recordMapKey _ _ _) |
+  | .tree .counter | .tree (.map ..) | .tree (.set _) | .tree (.recordSet _ _) | .tree (.recordMapKey _ _ _) |
       .tree (.recordMapComposite _ _ _ _) |
       .tree (.«list» _ (.scalar _)) => true
   | _ => false
@@ -1198,6 +1197,14 @@ inductive ConstructorAction where
   | initializeCellFromCounter (state counter : String)
   deriving Repr
 
+/-- A registered standalone witness circuit evaluated before public initialization.
+Only its disclosed scalar result extends the constructor environment. -/
+structure ConstructorWitness where
+  name : String
+  type : Ty
+  control : String
+  deriving Repr
+
 /-- Fresh-deployment inputs and cell values. This metadata never enters a circuit. -/
 structure Constructor where
   parameters : List ConstructorParameter := []
@@ -1207,6 +1214,7 @@ structure Constructor where
   listPushes : List ConstructorListPush := []
   setInserts : List ConstructorSetInsert := []
   actions : List ConstructorAction := []
+  witness : Option ConstructorWitness := none
   deriving Repr
 
 inductive EventFieldType where
@@ -2193,7 +2201,14 @@ private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
     match parameter.type with
     | .aggregate _ _ projections => projections.map fun projection => (projection.name, projection.type)
     | .scalar _ | .opaqueString => []
-  let scalarEnvironment := scalarParameterEnvironment ++ projectionEnvironment
+  if let some witness := constructor.witness then
+    unless Types.validFieldName witness.name && !(parameterNames ++ projectionNames).contains witness.name do
+      throw {span, message := "invalid or duplicate constructor witness binding"}
+    match witness.type.validate caps with
+    | .error message => throw {span, message}
+    | .ok _ => pure ()
+  let scalarEnvironment := scalarParameterEnvironment ++ projectionEnvironment ++
+    constructor.witness.toList.map fun witness => (witness.name, witness.type)
   let initializerNames := constructor.initializers.map (·.state)
   unless uniqueNames initializerNames do
     throw {span, message := "duplicate constructor state initializer"}
@@ -2539,11 +2554,6 @@ private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
       match guard.validate caps scalarEnvironment with
       | .error message => throw {span, message}
       | .ok _ => pure ()
-  for state in states do
-    let sealedMap := match state.kind with | .map .. => true | _ => false
-    if state.sealed && !sealedMap && !state.kind.isDefaultEmptyRoot &&
-        !(initializerNames.contains state.name || orderedInitializerNames.contains state.name) then
-      throw {span := state.span, message := s!"sealed state '{state.name}' must be initialized by the constructor"}
 
 private def Effect.writeTarget : Effect → Option String
   | .writeCell state _ _ | .writeMap state .. | .writeRecordMap state .. |
@@ -3770,14 +3780,8 @@ def Contract.validate (caps : Capabilities) (c : Contract) : Except Diagnostic U
     if let some depth := decl.kind.merkleTreeDepth? then
       unless 2 ≤ depth && depth ≤ 32 do
         throw {span := decl.span, message := "MerkleTree depth must be between 2 and 32"}
-  match c.constructor with
-  | some constructor => Constructor.validate caps c.state constructor c.span
-  | none =>
-    if c.state.any fun state =>
-        state.sealed && !(match state.kind with
-          | .map .. => true
-          | kind => kind.isDefaultEmptyRoot) then
-      throw {span := c.span, message := "sealed states require a constructor"}
+  if let some constructor := c.constructor then
+    Constructor.validate caps c.state constructor c.span
   for entry in c.entrypoints do entry.validate caps c.state
 
 end Noctium

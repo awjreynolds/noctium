@@ -556,6 +556,47 @@ fn checked_operation_names(
     Ok(operation_map)
 }
 
+fn deployment_with_operations(
+    data: onchain_runtime::state::ChargedState<Db>,
+    operations: BTreeMap<String, ContractOperation>,
+    rng: &mut (impl Rng + CryptoRng),
+) -> ContractDeploy<Db> {
+    let mut initial = ContractState::<Db> {
+        data,
+        ..Default::default()
+    };
+    for (name, operation) in operations {
+        initial.operations = initial
+            .operations
+            .insert(EntryPointBuf(name.into_bytes()), operation);
+    }
+    ContractDeploy::new(rng, initial)
+}
+
+/// Initialize a trusted compiler plan with private callbacks. This prepares the
+/// native deployment offline. The host binds its transaction and drives the
+/// regular persistence, submission, acceptance and CAS lifecycle afterwards.
+pub fn prepare_constructor_deployment(
+    plan: &Plan,
+    arguments: &BTreeMap<String, Json>,
+    expected_operations: &[String],
+    operations: Vec<(String, ContractOperation)>,
+    host: crate::constructor::ConstructorHost<'_>,
+    rng: &mut (impl Rng + CryptoRng),
+) -> Result<(ContractDeploy<Db>, crate::host::Runtime)> {
+    let operations = checked_operation_names(expected_operations, operations)?;
+    ensure!(
+        operations.contains_key(&plan.entrypoint),
+        "selected operation missing from contract"
+    );
+    let (data, session) = crate::constructor::initialize(plan, arguments, Some(host))?;
+    let deployment = deployment_with_operations(data, operations, rng);
+    let runtime = session
+        .ok_or_else(|| anyhow!("missing constructor session"))?
+        .finish_constructor(hex::encode(deployment.address().0.0))?;
+    Ok((deployment, runtime))
+}
+
 /// Retain one deployment with all validated operation bindings for the source contract.
 pub(crate) fn prepare_operation_map_deployment_target(
     plan: &Plan,
@@ -578,14 +619,8 @@ pub(crate) fn prepare_operation_map_deployment_target(
         "selected operation missing from contract"
     );
 
-    let mut initial = ContractState::<Db>::default();
-    initial.data = crate::constructor::deployment_state(plan, state)?;
-    for (name, operation) in operations {
-        initial.operations = initial
-            .operations
-            .insert(EntryPointBuf(name.into_bytes()), operation);
-    }
-    let deployment = ContractDeploy::new(rng, initial);
+    let data = crate::constructor::deployment_state(plan, state)?;
+    let deployment = deployment_with_operations(data, operations, rng);
     let address = hex::encode(deployment.address().0.0);
     let intent = NativeIntent::empty(rng, Timestamp::from_secs(ttl)).add_deploy(deployment);
     Ok(PreparedOperationMapDeployment {

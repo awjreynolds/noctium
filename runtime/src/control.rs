@@ -6318,6 +6318,39 @@ impl Session {
             vec![input_reservation, write_reservation],
         ))
     }
+    pub(crate) fn validate_constructor(&self, result: ScalarType) -> Result<()> {
+        ensure!(
+            self.plan
+                .binding
+                .as_ref()
+                .is_some_and(|binding| binding["target"]["kind"] == "standalone")
+                && self.plan.functions[&self.plan.entry].signature.result == Type::Scalar(result),
+            "constructor requires a standalone scalar witness with matching result type"
+        );
+        Ok(())
+    }
+
+    /// The deployment address first exists after the constructor has run. Never
+    /// rebind an entrypoint session or a session with incomplete source execution.
+    pub(crate) fn finish_constructor(mut self, address: String) -> Result<host::Runtime> {
+        let binding = self
+            .plan
+            .binding
+            .as_ref()
+            .ok_or_else(|| anyhow!("missing constructor binding"))?;
+        ensure!(
+            binding["target"]["kind"] == "standalone",
+            "invalid constructor target"
+        );
+        self.completed_native_inputs(&binding["nativeRelation"])?;
+        let mut runtime = self
+            .host
+            .take()
+            .ok_or_else(|| anyhow!("missing constructor host"))?;
+        runtime.finish_constructor(address)?;
+        Ok(runtime)
+    }
+
     pub(crate) fn take_completed_host_runtime(
         &mut self,
         actual_relation: &Json,

@@ -4188,7 +4188,8 @@ structure HostedEntrypoint where
   deriving Repr
 
 private def compileEntrypointForState (allowWitnesses : Bool) (limits : Limits) (program : Program)
-    (entryName : String) (ledger : List StateDecl) : Except Diagnostic HostedEntrypoint := do
+    (entryName : String) (ledger : List StateDecl) (constructorOnly := false) :
+    Except Diagnostic HostedEntrypoint := do
   let program ← prepareProgramWithLimits limits program
   let summaries ← analyzeWithLimits limits program
   for summary in summaries do
@@ -4201,6 +4202,13 @@ private def compileEntrypointForState (allowWitnesses : Bool) (limits : Limits) 
         fail declaration.span s!"native ledger helper capability unavailable: {repr effect}"
   let some exported := program.exports.find? (·.name == entryName)
     | fail {} "unknown helper entrypoint"
+  if constructorOnly then
+    let some summary := summaries.find? (·.id == exported.target)
+      | fail exported.span "missing constructor helper effect summary"
+    -- A constructor has no constraint relation for an assertion or an
+    -- unused fallible cast. Check the entire reachable body before lowering.
+    unless summary.effects.all (· == .ledgerWrite) do
+      fail exported.span "constructor helper supports only total expressions and ledger writes"
   let declaration ← lookup program exported.target exported.span
   let inputs ← aggregateInputs program exported
   unless uniqueNames (inputs.map (·.name)) do fail exported.span "aggregate input component names collide"
@@ -4360,16 +4368,45 @@ def compileEntrypointWithLimits (limits : Limits) (program : Program) (entryName
 def compileEntrypoint (program : Program) (entryName : String) : Except Diagnostic Entrypoint :=
   compileEntrypointWithLimits {} program entryName
 
-private def compileBoundEntrypointForWithLimits (allowWitnesses : Bool) (limits : Limits)
-    (program : Program) (entryName : String) (ledger : List StateDecl) :
-    Except Diagnostic HostedEntrypoint := do
+private def checkBoundLedger (program : Program) (ledger : List StateDecl) :
+    Except Diagnostic Unit := do
   checkLedgerSchema {} ledger
   for declared in program.ledger do
     let some actual := ledger.find? (·.name == declared.name)
       | fail declared.span s!"source ledger state '{declared.name}' is absent from its contract"
     unless actual.kind == declared.kind && actual.sealed == declared.sealed do
       fail declared.span s!"source ledger state '{declared.name}' does not match its contract declaration"
+
+private def writableHelperState (ledger : List StateDecl) : List StateDecl :=
+  ledger.map fun state => match state.kind with
+    | .cell .. | .map .. => {state with sealed := false}
+    | _ => state
+
+/-- Select a callable root before applying the seal. An unrelated constructor
+may share its source program. Resolve edges on the original statements so a
+false branch or empty loop still contributes every possible write. -/
+def bindLedgerEntrypoint (limits : Limits) (program : Program)
+    (entryName : String) (ledger : List StateDecl) : Except Diagnostic Program := do
+  checkBoundLedger program ledger
   let program := {program with ledger}
+  unless ledger.any (·.sealed) do return program
+  let typed := {program with ledger := writableHelperState ledger}
+  -- Validate the entire program, including duplicate and overloaded identities,
+  -- before pruning. The selected code is checked again with the original seals.
+  discard (analyzeWithLimits limits typed)
+  let some root := program.exports.find? (·.name == entryName)
+    | fail {} "unknown helper entrypoint"
+  let summaries ← typed.declarations.mapM (checkDeclarationUnchecked limits typed)
+  let reachable ← reachableDeclarations limits
+    (fun id => ((summaries.find? (·.id == id)).map (·.calls)).getD []) [root.target]
+  return {program with
+    declarations := program.declarations.filter (reachable.contains ·.id)
+    exports := [root]}
+
+private def compileBoundEntrypointForWithLimits (allowWitnesses : Bool) (limits : Limits)
+    (program : Program) (entryName : String) (ledger : List StateDecl) :
+    Except Diagnostic HostedEntrypoint := do
+  let program ← bindLedgerEntrypoint limits program entryName ledger
   compileEntrypointForState allowWitnesses limits program entryName ledger
 
 /-- Compile source ledger effects with their ordered typed provider calls. -/
@@ -4387,6 +4424,47 @@ schema before compiling source reads and writes. -/
 def compileEntrypointFor (program : Program) (entryName : String) (ledger : List StateDecl) :
     Except Diagnostic Entrypoint :=
   compileEntrypointForWithLimits {} program entryName ledger
+
+/-- A constructor invokes a Unit helper once, before the initialized state
+becomes visible. Check the original declaration identities and seals first.
+Only this lowering sees a writable view. No callable entrypoint is returned. -/
+def compileConstructor (program : Program) (entryName : String) (ledger : List StateDecl)
+    (moduleEffects : List Effect := []) (moduleGuards : List (Option (Expr .bool)) := []) :
+    Except Diagnostic Constructor := do
+  checkBoundLedger program ledger
+  let some root := program.exports.find? (·.name == entryName)
+    | fail {} "unknown constructor helper"
+  let declaration ← lookup program root.target root.span
+  unless declaration.result == .unit do fail root.span "constructor helper must return Unit"
+  unless root.compositeInputs.isEmpty && root.inputs.all (·.visibility == .public) do
+    fail root.span "constructor helper requires public scalar inputs"
+  let writable := writableHelperState ledger
+  let compiled ← compileEntrypointForState false {} {program with ledger := writable} entryName writable
+    (constructorOnly := true)
+  let entry := compiled.entrypoint
+  unless entry.circuit.constraints.isEmpty && entry.circuit.outputs.isEmpty &&
+      entry.returns.isEmpty && entry.returnViews.isEmpty do
+    fail root.span "constructor helper produced unexpected constraints or outputs"
+  let parameters := root.inputs.map fun input =>
+    {name := input.name, type := .scalar input.ty : ConstructorParameter}
+  let mut initializers := []
+  let mut actions := []
+  unless moduleGuards.isEmpty || moduleGuards.length == moduleEffects.length do
+    fail root.span "constructor helper guard count mismatch"
+  for (effect, index) in (entry.effects ++ moduleEffects).zipIdx do
+    let guard := if index < entry.effects.length then entry.effectGuardAt index
+      else (moduleGuards[index - entry.effects.length]?).getD none
+    match effect with
+    | .writeCell state ty value =>
+      unless actions.isEmpty do fail root.span "constructor Cell writes must precede Map actions"
+      if guard.isSome then fail root.span "constructor cell initialization must be unconditional"
+      initializers := {state, type := .scalar ty, value := .scalar value : ConstructorInitializer} ::
+        initializers
+    | .writeMap state keyTy valueType key value =>
+      actions := ConstructorAction.mapInsert {state, key := .mk keyTy key, valueType, value, guard} ::
+        actions
+    | _ => fail root.span "constructor helpers support scalar Cell and Map writes"
+  return {parameters, initializers := initializers.reverse, actions := actions.reverse}
 
 private abbrev TraceValue := Option ScalarPolicy.Value
 private abbrev TraceEnv := List (String × TraceValue)
