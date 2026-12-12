@@ -129,20 +129,26 @@ fn explicit_token_color_arguments_and_results_match_compact() {
         bytes(&[0; 31]),
         bytes(&[0; 33]),
         json!({"kind":"bytes","values":vec![256;32]}),
+        json!({"kind":"struct","id":"Noctium.Midnight.UserAddress",
+            "fields":[{"name":"bytes","value":bytes(&[0; 32])}]}),
     ] {
-        let inputs = BTreeMap::<String, Json>::from([
-            ("domain".into(), bytes(&[0; 32])),
-            ("contractAddress".into(), invalid),
-        ]);
-        assert!(
-            prepare_with_context(
-                &plan,
-                &inputs,
-                QueryContext::new(initial.clone(), address),
-                parameters,
-            )
-            .is_err()
-        );
+        for argument in ["domain", "contractAddress"] {
+            let mut inputs = BTreeMap::<String, Json>::from([
+                ("domain".into(), bytes(&[0; 32])),
+                ("contractAddress".into(), bytes(&[0; 32])),
+            ]);
+            inputs.insert(argument.into(), invalid.clone());
+            assert!(
+                prepare_with_context(
+                    &plan,
+                    &inputs,
+                    QueryContext::new(initial.clone(), address),
+                    parameters,
+                )
+                .is_err(),
+                "accepted invalid {argument}: {invalid}"
+            );
+        }
     }
 }
 
