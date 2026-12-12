@@ -401,7 +401,11 @@ fn counter_totals(
             constructor_counter(declaration),
             "constructor Counter increment requires a root Counter"
         );
-        if !counter_increment_enabled(increment.guard.as_ref(), environment)? {
+        if !constructor_guard_enabled(
+            increment.guard.as_ref(),
+            environment,
+            "constructor Counter increment",
+        )? {
             continue;
         }
         let amount = counter_increment_amount(&increment.amount, environment)?;
@@ -411,24 +415,6 @@ fn counter_totals(
             .ok_or_else(|| anyhow!("constructor Counter sum exceeds UInt64"))?;
     }
     Ok(totals)
-}
-
-fn counter_increment_enabled(
-    guard: Option<&Expr>,
-    environment: &BTreeMap<String, Value>,
-) -> Result<bool> {
-    let Some(guard) = guard else {
-        return Ok(true);
-    };
-    let guard = evaluate(guard, environment)?;
-    ensure!(
-        guard.scalar_type() == ScalarType::Bool,
-        "constructor Counter increment guard must be Bool"
-    );
-    let Value::Bool(guard) = guard else {
-        bail!("constructor Counter increment guard must be Bool")
-    };
-    Ok(guard)
 }
 
 fn counter_increment_amount(
@@ -929,7 +915,11 @@ fn apply_ordered_actions(
                 amount,
                 guard,
             } => {
-                if !counter_increment_enabled(guard.as_ref(), environment)? {
+                if !constructor_guard_enabled(
+                    guard.as_ref(),
+                    environment,
+                    "constructor Counter increment",
+                )? {
                     continue;
                 }
                 let amount = counter_increment_amount(amount, environment)?;
@@ -1039,7 +1029,8 @@ fn apply_ordered_actions(
                 fields,
                 guard,
             } => {
-                if !constructor_list_push_enabled(guard.as_ref(), environment)? {
+                if !constructor_guard_enabled(guard.as_ref(), environment, "constructor List push")?
+                {
                     continue;
                 }
                 let (slot, schema) = record_list_slot(plan, list_name)?;
@@ -1141,13 +1132,6 @@ fn constructor_counter_value(value: &StateValue<Db>) -> Result<u64> {
         bail!("constructor Counter state requires a UInt64 counter")
     };
     u64::try_from(number).map_err(|_| anyhow!("constructor Counter value exceeds UInt64"))
-}
-
-fn constructor_list_push_enabled(
-    guard: Option<&Expr>,
-    environment: &BTreeMap<String, Value>,
-) -> Result<bool> {
-    constructor_guard_enabled(guard, environment, "constructor List push")
 }
 
 fn constructor_guard_enabled(
@@ -1280,7 +1264,7 @@ fn apply_list_pushes(
             .ok_or_else(|| anyhow!("unknown constructor List state"))?;
         let element_type = flat_scalar_list_type(declaration)?
             .ok_or_else(|| anyhow!("constructor List push requires a flat scalar List"))?;
-        if !constructor_list_push_enabled(push.guard.as_ref(), environment)? {
+        if !constructor_guard_enabled(push.guard.as_ref(), environment, "constructor List push")? {
             continue;
         }
         let value = evaluate(&push.value, environment)?;
