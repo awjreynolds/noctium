@@ -88,7 +88,7 @@ noctium_circuit fourteenParentQualifiedCoinListInputs where
   private amount : UInt 128
 end
 
-/-- error: pushFrontCoin supports a qualified coin List under at most 13 Bytes32-keyed Maps -/
+/-- error: pushFrontCoin supports a qualified coin List under at most 13 Maps -/
 #guard_msgs (substring := true) in
 noctium_contract FourteenParentQualifiedCoinList where
   tree coinLists :

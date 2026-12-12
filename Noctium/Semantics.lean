@@ -1527,7 +1527,7 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
       next ← claimShielded ctx env next kind digest
     | .receiveShieldedToMap .. =>
       throw "reference evaluator cannot determine the native shielded receive index"
-    | .insertShieldedCoinMap .. | .insertShieldedCoinSet .. | .insertShieldedCoinSetTo .. =>
+    | .insertShieldedCoinMap .. | .insertShieldedCoinRecordMap .. | .insertShieldedCoinSet .. | .insertShieldedCoinSetTo .. =>
       throw "reference evaluator cannot determine the booked shielded coin index"
     | .writeShieldedCoinCell .. =>
       throw "reference evaluator cannot determine the booked shielded coin index"
@@ -2003,7 +2003,7 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
           next ← claimShielded ctx env next kind digest
         | .receiveShieldedToMap .. =>
           throw "reference evaluator cannot determine the native shielded receive index"
-        | .insertShieldedCoinMap .. | .insertShieldedCoinSet .. | .insertShieldedCoinSetTo .. =>
+        | .insertShieldedCoinMap .. | .insertShieldedCoinRecordMap .. | .insertShieldedCoinSet .. | .insertShieldedCoinSetTo .. =>
           throw "reference evaluator cannot determine the booked shielded coin index"
         | .writeShieldedCoinCell .. =>
           throw "reference evaluator cannot determine the booked shielded coin index"
@@ -2284,7 +2284,7 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
             .claimUnshieldedCoinSpend .. | .emitEvent .. |
             .insertPath .. | .writePath .. |
             .writeCompositePath .. | .emptyMapPath .. | .listPushFront .. | .pushFrontCoin .. |
-            .insertShieldedCoinMap .. | .insertShieldedCoinSetTo .. | .writeShieldedCoinCellTo .. |
+            .insertShieldedCoinMap .. | .insertShieldedCoinRecordMap .. | .insertShieldedCoinSetTo .. | .writeShieldedCoinCellTo .. |
             .pushFrontCoinTo .. |
             .listPopFront .. | .listReset .. | .setInsert .. | .setInsertRecord .. |
             .removeRecordMap .. | .removeRecordSet .. | .removePath .. => pure ()

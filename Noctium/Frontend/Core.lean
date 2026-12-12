@@ -583,6 +583,7 @@ scoped syntax "receiveShieldedToMap" "(" nlpath "," nlexpr "," nlexpr "," nlexpr
 scoped syntax "insertShieldedCoinSet" "(" nlpath "," nlexpr "," nlexpr "," nlexpr ")" : nlupdate
 scoped syntax "insertShieldedCoinSet" "(" nlpath "," nlexpr "," nlexpr "," nlexpr "," nlexpr "," nlexpr ")" : nlupdate
 scoped syntax "insertShieldedCoinMap" "(" nlpath "," nlexpr "," nlexpr "," nlexpr "," nlexpr "," nlexpr "," nlexpr ")" : nlupdate
+scoped syntax "insertShieldedCoinMap" "(" nlpath "," nlleaves "," nlexpr "," nlexpr "," nlexpr "," nlexpr "," nlexpr ")" : nlupdate
 scoped syntax "writeShieldedCoinCell" "(" ident "," nlexpr "," nlexpr "," nlexpr ")" : nlupdate
 scoped syntax "writeShieldedCoinCell" "(" ident "," nlexpr "," nlexpr "," nlexpr "," nlexpr "," nlexpr ")" : nlupdate
 scoped syntax "pushFrontCoin" "(" nlpath "," nlexpr "," nlexpr "," nlexpr ")" : nlupdate
@@ -2599,25 +2600,13 @@ private def lowerListPath (schema : List (String × StateKind)) (env : Bindings)
     | .error message => throwErrorAt path message
   pure (storage, ← pathKeysTerm keys, environment, type, fields)
 
-private partial def bytes32ParentMaps (schema : LedgerValueType)
-    (keys : List (TSyntax `nlexpr)) : _root_.Bool :=
-  match keys with
-  | [] => _root_.Bool.true
-  | _ :: rest =>
-    match schema with
-    | .map (.bytes 32) value => bytes32ParentMaps value rest
-    | _ => _root_.Bool.false
-
 private def lowerQualifiedCoinSetPath (schema : List (String × StateKind))
     (env : Bindings) (path : TSyntax `nlpath) :
     CommandElabM (TSyntax `ident × TSyntax `term) := do
   let (storage, sourceKeys) ← sourcePathParts path
   unless sourceKeys.length ≤ 14 do
-    throwErrorAt path "insertShieldedCoinSet supports at most fourteen Bytes32 Map parents"
+    throwErrorAt path "insertShieldedCoinSet supports at most fourteen Map parents"
   let treeSchema ← treeStateSchema schema storage
-  unless bytes32ParentMaps treeSchema sourceKeys do
-    throwErrorAt path
-      "insertShieldedCoinSet requires a qualified coin Set under Bytes32-keyed Map parents"
   let (keys, selected) ← lowerTreePath env treeSchema sourceKeys
   let (environment, recordType) ← match selected with
     | .shieldedCoinSet environment recordType => pure (environment, recordType)
@@ -2633,29 +2622,28 @@ private def lowerQualifiedCoinSetPath (schema : List (String × StateKind))
 
 private def lowerQualifiedCoinMapPath (schema : List (String × StateKind))
     (env : Bindings) (path : TSyntax `nlpath) :
-    CommandElabM (TSyntax `ident × TSyntax `term) := do
+    CommandElabM (TSyntax `ident × TSyntax `term × Ty) := do
   let (storage, sourceKeys) ← sourcePathParts path
+  unless sourceKeys.length ≤ 14 do
+    throwErrorAt path "qualified coin Map parent path exceeds fourteen Maps"
   let treeSchema ← treeStateSchema schema storage
   let (keys, selected) ← lowerTreePath env treeSchema sourceKeys
-  unless bytes32ParentMaps treeSchema sourceKeys do
-    throwErrorAt path "insertShieldedCoinMap requires Bytes32-keyed parent Maps"
-  let .map (.bytes 32) (.composite environment recordType) := selected
+  let .map keyTy (.composite environment recordType) := selected
     | throwErrorAt path
-        "insertShieldedCoinMap requires a Bytes32-keyed Map with the fixed qualified coin record value"
+        "insertShieldedCoinMap requires a Map with the fixed qualified coin record value"
   match LedgerValueType.shieldedCoinRecordFields environment recordType with
   | .ok _ => pure ()
   | .error message => throwErrorAt path message
-  pure (storage, ← pathKeysTerm keys)
+  pure (storage, ← pathKeysTerm keys, keyTy)
 
 private def lowerQualifiedCoinListPath (schema : List (String × StateKind))
     (env : Bindings) (path : TSyntax `nlpath) :
     CommandElabM (TSyntax `ident × TSyntax `term) := do
   let (storage, sourceKeys) ← sourcePathParts path
   let treeSchema ← treeStateSchema schema storage
-  let supportedShape := sourceKeys.length ≤ 13 && bytes32ParentMaps treeSchema sourceKeys
-  unless supportedShape do
+  unless sourceKeys.length ≤ 13 do
     throwErrorAt path
-      "pushFrontCoin supports a qualified coin List under at most 13 Bytes32-keyed Maps"
+      "pushFrontCoin supports a qualified coin List under at most 13 Maps"
   let (keys, selected) ← lowerTreePath env treeSchema sourceKeys
   let .«list» environment recordType := selected
     | throwErrorAt path "pushFrontCoin path must select a qualified coin List"
@@ -4564,6 +4552,31 @@ private def elaborateEffect (schema : List (String × StateKind))
         terms := state.terms.push relayTerm
         spans := state.spans.push span
         guards := state.guards.push noGuard}
+    | `(nlupdate| insertShieldedCoinMap($path:nlpath, $payload:nlleaves,
+        $nonce:nlexpr, $color:nlexpr, $amount:nlexpr,
+        $isContract:nlexpr, $recipient:nlexpr)) => do
+      unless depth == 0 do
+        throwErrorAt update "insertShieldedCoinMap must be unguarded"
+      match guard with
+      | `(term| none) => pure ()
+      | _ => throwErrorAt update "insertShieldedCoinMap must be unguarded"
+      let (storage, parents) ← sourcePathParts path
+      let treeSchema ← treeStateSchema schema storage
+      let (pathKeys, selected) ← lowerTreePath state.env treeSchema parents
+      let fields ← match selected.bookedRecordMapKeyFields parents.length with
+        | .ok fields => pure fields
+        | .error message => throwErrorAt path message
+      let key ← elaborateRecordMapKeyFields state storage payload fields
+      let keys ← pathKeysTerm pathKeys
+      let nonce ← checkedExpression state.env nonce (.bytes 32)
+      let color ← checkedExpression state.env color (.bytes 32)
+      let amount ← checkedExpression state.env amount (.uint (2 ^ 128 - 1))
+      let isContract ← checkedExpression state.env isContract .bool
+      let recipient ← checkedExpression state.env recipient (.bytes 32)
+      let insertTerm ← `(Noctium.Effect.insertShieldedCoinRecordMap
+        $(stringTerm storage.getId.toString) $key $nonce $color $amount
+        $isContract $recipient $keys)
+      state := {state with terms := state.terms.push insertTerm}
     | `(nlupdate| insertShieldedCoinMap($path:nlpath, $key:nlexpr,
         $nonce:nlexpr, $color:nlexpr, $amount:nlexpr,
         $isContract:nlexpr, $recipient:nlexpr)) => do
@@ -4572,15 +4585,16 @@ private def elaborateEffect (schema : List (String × StateKind))
       match guard with
       | `(term| none) => pure ()
       | _ => throwErrorAt update "insertShieldedCoinMap must be unguarded"
-      let (storage, keys) ← lowerQualifiedCoinMapPath schema state.env path
-      let key ← checkedExpression state.env key (.bytes 32)
+      let (storage, keys, keyTy) ← lowerQualifiedCoinMapPath schema state.env path
+      let key ← checkedExpression state.env key keyTy
       let nonce ← checkedExpression state.env nonce (.bytes 32)
       let color ← checkedExpression state.env color (.bytes 32)
       let amount ← checkedExpression state.env amount (.uint (2 ^ 128 - 1))
       let isContract ← checkedExpression state.env isContract .bool
       let recipient ← checkedExpression state.env recipient (.bytes 32)
-      let insertTerm ← `(Noctium.Effect.insertShieldedCoinMap
-        $(stringTerm storage.getId.toString) $key $nonce $color $amount $isContract $recipient $keys)
+      let insertTerm ← `(@Noctium.Effect.insertShieldedCoinMap
+        $(stringTerm storage.getId.toString) $(← tyTerm keyTy) $key $nonce $color $amount
+        $isContract $recipient $keys)
       state := {state with terms := state.terms.push insertTerm}
     | `(nlupdate| insertShieldedCoinSet($path:nlpath, $nonce:nlexpr,
         $color:nlexpr, $amount:nlexpr, $isContract:nlexpr, $recipient:nlexpr)) => do
@@ -6821,14 +6835,14 @@ private def nestedRecordSetSchema (keyTy : Ty)
     (environment : Types.CompositeEnv) (recordType : Types.CompositeType)
     (environmentTerm recordTypeTerm : TSyntax `term) (source : TSyntax `nlstate) :
     CommandElabM (LedgerValueType × TSyntax `term) := do
-  match keyTy, LedgerValueType.shieldedCoinRecordFields environment recordType with
-  | .bytes 32, .ok _ => do
+  match LedgerValueType.shieldedCoinRecordFields environment recordType with
+  | .ok _ => do
     let keyTerm ← tyTerm keyTy
     let schema := LedgerValueType.map keyTy (.shieldedCoinSet environment recordType)
     let term ← `(Noctium.LedgerValueType.map $keyTerm
       (Noctium.LedgerValueType.shieldedCoinSet $environmentTerm $recordTypeTerm))
     pure (schema, term)
-  | _, _ => do
+  | .error _ => do
     match LedgerValueType.recordSetKeyFields environment recordType with
     | .error message => throwErrorAt source message
     | .ok _ => pure ()
@@ -7044,7 +7058,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
           match LedgerValueType.recordMapKeyFields keyEnvironment keyType with
           | .error message => throwErrorAt state message
           | .ok _ => pure ()
-          match LedgerValueType.mapRecordWriteFields valueEnvironment valueType with
+          match LedgerValueType.mapRecordFields valueEnvironment valueType with
           | .error message => throwErrorAt state message
           | .ok _ => pure ()
           let valueSchema := LedgerValueType.recordMapComposite
@@ -7111,7 +7125,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
                 _root_.Bool.false _root_.Bool.true
           unless sourceValues.isEmpty do
             recordFieldTypes := (id.getId.toString, sourceValues) :: recordFieldTypes
-          match LedgerValueType.mapRecordWriteFields valueEnvironment valueType with
+          match LedgerValueType.mapRecordFields valueEnvironment valueType with
           | .ok _ => pure ()
           | .error message => throwErrorAt state message
           let valueSchema := LedgerValueType.recordMapComposite
@@ -7358,10 +7372,6 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
             elaborateTypedLedgerRecord contractName keyRecord keyFields state
           unless sourceKeys.isEmpty do
             recordKeyFieldTypes := (id.getId.toString, sourceKeys) :: recordKeyFieldTypes
-          match LedgerValueType.recordMapKeyFieldsAtDepth
-              keyEnvironment keyType parentTypes.length with
-          | .ok _ => pure ()
-          | .error message => throwErrorAt state message
           let (recordValueSchema, recordValueTerm) ← match valueDecl with
             | .scalar valueType => do
               let valueSource ← readCircuitSourceType valueType
@@ -7382,7 +7392,7 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
                     _root_.Bool.false _root_.Bool.true
               unless sourceValues.isEmpty do
                 recordFieldTypes := (id.getId.toString, sourceValues) :: recordFieldTypes
-              match LedgerValueType.mapRecordWriteFields valueEnvironment valueType with
+              match LedgerValueType.mapRecordFields valueEnvironment valueType with
               | .ok _ => pure ()
               | .error message => throwErrorAt state message
               let valueSchema := LedgerValueType.recordMapComposite
@@ -7390,6 +7400,12 @@ private def importedRecordSetSchema? (source : TSyntax `nltype) : CommandElabM
               let valueTerm ← `(Noctium.LedgerValueType.recordMapComposite
                 $keyEnvironmentTerm $keyTypeTerm $valueEnvironmentTerm $valueTypeTerm)
               pure (valueSchema, valueTerm)
+          let checkedKey := if recordValueSchema.hasQualifiedCoinLeaf then
+              recordValueSchema.bookedRecordMapKeyFields parentTypes.length
+            else LedgerValueType.recordMapKeyFieldsAtDepth keyEnvironment keyType parentTypes.length
+          match checkedKey with
+          | .ok _ => pure ()
+          | .error message => throwErrorAt state message
           let valueSchema := parentTypes.reverse.foldl
             (fun value keyType => LedgerValueType.map keyType value) recordValueSchema
           let mut valueTerm := recordValueTerm
