@@ -43,8 +43,16 @@ def check_scope(ids):
 
 
 def check_source(receipt):
-    if file_hash(receipt["source"]) != receipt["sourceSha256"]:
-        raise ValueError(f"stale source for {receipt['source']}")
+    sources, hashes = receipt["source"], receipt["sourceSha256"]
+    if isinstance(sources, str):
+        hashes = {sources: hashes}
+    elif (not isinstance(sources, list) or not sources or not isinstance(hashes, dict)
+          or not set(sources) <= hashes.keys()):
+        raise ValueError("incomplete receipt source hashes")
+    # Multi-source records also bind harnesses, public headers and the lockfile.
+    for name, expected in hashes.items():
+        if file_hash(name) != expected:
+            raise ValueError(f"stale source for {name}")
 
 
 def check_receipts(files):

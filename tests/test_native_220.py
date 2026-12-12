@@ -26,6 +26,17 @@ class NativeScope(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "digest mismatch"):
             gate["check_scope"](["C-NATIVE-POSEIDON", *ids[1:]])
 
+    def test_all_receipt_inputs(self):
+        receipt = json.loads((ROOT / "tests/public-address-control-retry-evidence.json").read_bytes())
+        gate["check_source"](receipt)
+        name = receipt["source"][-1]
+        receipt["sourceSha256"][name] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "stale source"):
+            gate["check_source"](receipt)
+        del receipt["sourceSha256"][name]
+        with self.assertRaisesRegex(ValueError, "incomplete receipt"):
+            gate["check_source"](receipt)
+
     def test_stale_source(self):
         name = "examples/BoundedScalars.lean"
         receipt = {"source": name, "sourceSha256": gate["file_hash"](name)}
