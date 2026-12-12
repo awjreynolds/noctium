@@ -3,10 +3,19 @@
 use noctium_runtime::{
     Db, Execution, Plan, check, create_state, field_decimal, prepare, zkir::IrSource,
 };
-use onchain_runtime::state::{ChargedState, StateValue};
+use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use serde_json::{Value, json};
+use serialize::tagged_serialize;
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::fab::AlignedValueExt;
+
+fn state_bytes(state: &ChargedState<Db>) -> Vec<u8> {
+    let mut contract = ContractState::<Db>::default();
+    contract.data = state.clone();
+    let mut bytes = Vec::new();
+    tagged_serialize(&contract, &mut bytes).unwrap();
+    bytes
+}
 
 fn fixture(contract: &str, entry: &str) -> (Plan, IrSource) {
     let artifacts = PathBuf::from(std::env::var_os("NOCTIUM_NATIVE_TEST_ARTIFACTS").unwrap());
@@ -84,10 +93,13 @@ fn ordinary_merkle_appends_match_compact_and_reset_exactly() {
     assert_eq!(full.returns_json()["fullStatus"], true);
     full.preimage.public_transcript_outputs[0] = 0u64.into();
     assert!(check(&full, &full_circuit).is_err());
+    let before_full_append = state_bytes(&state);
     let Err(error) = prepare(&append, &args(5), &state, params, address) else {
         panic!("the fifth append must fail")
     };
     assert!(error.to_string().contains("MerkleTree is full"));
+
+    assert_eq!(state_bytes(&state), before_full_append);
 
     let (check_current, check_circuit) = fixture("NativeMerkleTree", "checkCurrent");
     let read_root = |active, expected, state: &ChargedState<Db>| {
@@ -138,9 +150,15 @@ fn ordinary_merkle_appends_match_compact_and_reset_exactly() {
     assert_eq!(skipped.after.state, appended.after.state);
 
     let (reset, reset_circuit) = fixture("NativeMerkleTree", "resetAndCheck");
-    let reset_result = run(&reset, &reset_circuit, BTreeMap::new(), &state);
+    let mut reset_result = run(&reset, &reset_circuit, BTreeMap::new(), &state);
     assert_eq!(reset_result.returns_json()["resetStatus"], false);
     assert_eq!(reset_result.after.state, initial);
+    assert_eq!(
+        state_bytes(&reset_result.after.state),
+        state_bytes(&initial)
+    );
+    reset_result.preimage.public_transcript_outputs[0] = 1u64.into();
+    assert!(check(&reset_result, &reset_circuit).is_err());
 }
 
 #[test]
