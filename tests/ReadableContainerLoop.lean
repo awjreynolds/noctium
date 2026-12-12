@@ -38,7 +38,7 @@ noctium_witness_circuit readableContainerLoop where
   end
   for item in witness emptyContainer() do
     let next : Native := witness containerStep(item, 0)
-    prove eq(next, item)
+    prove eq(next, cast(Native, item))
   end
   read private ContainerWallet.last as finalValue
   prove eq(finalValue, expected)
@@ -122,7 +122,7 @@ noctium_witness_circuit emptyTupleLoops using emptyTupleWire where
   end
   for item : UInt 8 in items do
     let next : Native := witness containerStep(item, 0)
-    prove eq(next, item)
+    prove eq(next, cast(Native, item))
   end
   for inferred in items do
     let next := witness containerStep(inferred, 0)
@@ -170,11 +170,11 @@ noctium_witness_circuit mixedEmptyItemTypes using emptyTupleWire where
     let byte : UInt 8 := item
     for inner in bytes do
       let next := witness containerStep(item, inner)
-      prove eq(next, byte)
+      prove eq(next, cast(Native, byte))
     end
     for index in 0 ..< 1 do
       let next := witness emptyTupleFlag(item)
-      prove eq(next, index)
+      prove eq(next, cast(Native, index))
     end
     prove flag
   end
