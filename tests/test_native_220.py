@@ -1,0 +1,60 @@
+"""Exercise membership and stale evidence gates without changing the inventory."""
+import json
+from pathlib import Path
+import runpy
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+gate = runpy.run_path(str(ROOT / "scripts/check-native-220.py"))
+table = json.loads(gate["TABLE"].read_bytes())
+ids = [row["id"] for row in table["rows"]]
+
+
+class NativeScope(unittest.TestCase):
+    def test_inventory(self):
+        self.assertEqual(sum(gate["validate"](table).values()), 220)
+
+    def test_missing(self):
+        with self.assertRaisesRegex(ValueError, "expected 220"):
+            gate["check_scope"](ids[1:])
+
+    def test_duplicate_replaces_an_id(self):
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            gate["check_scope"]([ids[1], *ids[1:]])
+
+    def test_wrong_member(self):
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            gate["check_scope"](["C-NATIVE-POSEIDON", *ids[1:]])
+
+    def test_stale_source(self):
+        name = "examples/BoundedScalars.lean"
+        receipt = {"source": name, "sourceSha256": gate["file_hash"](name)}
+        gate["check_source"](receipt)
+        receipt["source"] = "tests/RecordConstructor.lean"
+        with self.assertRaisesRegex(ValueError, "stale source"):
+            gate["check_source"](receipt)
+
+    def test_omitted_receipt_list_does_not_hide_stale_evidence(self):
+        name = "docs/development/funded-raw-shielded-receive-localnet-receipt.json"
+        with self.assertRaisesRegex(ValueError, "stale source"):
+            gate["check_receipts"]({name: gate["file_hash"](name)})
+
+    def test_requirement_change_invalidates_binding(self):
+        row = table["rows"][0]
+        changed = dict(row, requiredWork="Skip the boundary")
+        self.assertNotEqual(gate["subject"](row), gate["subject"](changed))
+
+    def test_swapped_result(self):
+        first, second = table["rows"][:2]
+        wrong = dict(first, result={"subjectSha256": gate["subject"](second)})
+        with self.assertRaisesRegex(ValueError, "mismatched result"):
+            gate["check_result"](wrong)
+
+    def test_unverified_acceptance(self):
+        row = dict(table["rows"][0], result=None)
+        with self.assertRaisesRegex(ValueError, "missing or mismatched"):
+            gate["check_result"](row)
+
+
+if __name__ == "__main__":
+    unittest.main()
