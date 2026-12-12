@@ -48,7 +48,7 @@ The public soundness and completeness roles now have an independent immutable-so
 
 The final two-role export is 90,414,390 bytes with SHA-256 `28c25f37d4a5def604466d61252929139a87279cf0de302707dc59de66bab02a`. The independent audit passed in 549.623 seconds. It supplied the reviewed model export and explicit digest, checked the actual soundness and completeness theorem roles, replayed their data in a fresh Lean kernel, and found only `propext`, `Classical.choice`, and `Quot.sound`. All 11 adversarial cases were rejected. The qualified completeness result exposes the successful source read inputs and the equation binding its witness to the source-derived read assignment. From a successful original source call it constructs the decoded relation satisfaction and checked native trace, without assuming desired relation satisfaction, VM success, or a successor. Under its accepted-lowering, admission, and checked-plan premises, the soundness role establishes successful original source execution and its exact encoded native successor from an arbitrary satisfying assignment to the accepted relation.
 
-The generic-state export audit caps each input export at 128 MiB and each replay process at 300 seconds. These are input and time limits, not a hard memory bound. The separate native checker passed five cases on each profile and rejected eight binding mutations. Those checks generated no proof and submitted no ledger transaction. Public machine-readable results are in [`qualification-evidence.json`](../../tests/generic-state66-public/qualification-evidence.json).
+The historical qualification capped each input export at 128 MiB and each replay process at 300 seconds. These are input and time limits, not a hard memory bound. The separate native checker passed five cases on each profile and rejected eight binding mutations. Those checks generated no proof and submitted no ledger transaction. Public machine-readable results are in [`qualification-evidence.json`](../../tests/generic-state66-public/qualification-evidence.json).
 
 Reproduce the source and role audit from a fresh checkout of the pinned commit. Export the two roles from that source, then require the independently reviewed digest in the audit driver:
 
@@ -72,3 +72,19 @@ For the finite native-checker reproduction and profile-specific compilation step
 The proof result covers the current always-active scalar cells, typed map inserts and absence checks, over arbitrary admitted current state and spans. Map-value reads, general native guards, and aggregate ledger effects remain outside scope. The raw JSON parser, pretty printer, file I/O, compiler frontend, native primitive/Rust agreement, cryptography and chain trust remain separate evidence boundaries. The plan-tree certificate is exact at the Lean compiler's pure constructor. It does not alone authenticate an external file. Generic readMap and guarded control need later backend support. This does not establish whole-compiler verification or completion of goals G1–G6.
 
 The fixed PrivateClaim source and certificate identities, and the historical scalar64 model authority, remain separate from this generic qualification. Four scalar proof helpers became public for this package. The independently rebuilt current scalar companion export has SHA-256 `932c7eced5658b2b8e1055ce4636e855b568333cbed96ffa509466cfd5cf3754` and passes fresh scalar role/type/axiom checks. The historical scalar64 pin is unchanged and correctly rejects changed current declarations. This separate companion pin applies to source `675ac782`, without relabelling either historical authority.
+
+## Replay against current scalar lowering
+
+The two roles retain their declaration names. The current propositions bind the exact decoded scalar call, including its raw argument header, to the accepted Impact plan and ordered native groups. Completeness uses the source read tape and the current output-definition budget to construct the assignment. It proves relation satisfaction, the checked VM run, and the encoded successor. Its always-active scope includes admitted scalar cells, typed map inserts, and absence checks with no public returns. The source and native hash models remain linked by an explicit hash-agreement premise. The soundness role also checks admitted scalar return values against the decoded output row.
+
+The current two-role model export measured 232,348,735 bytes with Lean 4.35.0 at `eb6cafb7290e8bd5f2937522d8d804f58f02bafc` and LeanExport 3.1.0. The current audit therefore caps each export at 256 MiB. The kernel still checks the exact role propositions under the existing transitive axiom policy.
+
+```sh
+lake build Noctium.Verification.GenericStateProofRoles
+python3 scripts/proofs/check-generic-state-proof-audit.py \
+  --output-dir .lake/generic-state-replay
+lake env lean tests/Issue66GenericState.lean
+lake env lean tests/Issue66OutputBinding.lean
+```
+
+The command above generates a model from the checkout for the replay regression. For independent qualification, pass the reviewed export and its separate pin with `--trusted-model-export` and `--trusted-model-sha256`. The historical pin applies to the source above.

@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-MAX_EXPORT_BYTES = 128 * 1024 * 1024
+MAX_EXPORT_BYTES = 256 * 1024 * 1024
 
 
 def retained_file(path: Path) -> bytes:
