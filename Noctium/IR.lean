@@ -172,6 +172,27 @@ inductive Expr : Ty → Type where
       (opening : Expr .native) (values : List (Sigma Expr)) : Expr .native
   deriving Repr
 
+/-- Native ZKIR operand arrays share this checked FAB preimage budget. -/
+def fabHashNativeOperandLimit : Nat := 4096
+
+/-- A Schnorr challenge hashes two affine points followed by the source vector.
+The native operand budget includes four coordinates in addition to the message. -/
+def maxSchnorrMessageFields : Nat :=
+  min Types.defaultLimits.maxVectorLength (fabHashNativeOperandLimit - 4)
+
+def Expr.jubjubSchnorrChallenge (announcement key : Expr .jubjubPoint)
+    (message : List (Expr .native)) : Expr .native :=
+  .transientHash ([.jubjubCoordinate announcement 0, .jubjubCoordinate announcement 1,
+    .jubjubCoordinate key 0, .jubjubCoordinate key 1] ++ message)
+
+/-- Keep the ordinary hash bound for vectors without the affine prefix. -/
+def transientHashInputLimit : List (Expr .native) → Nat
+  | .jubjubCoordinate (.ref r) 0 :: .jubjubCoordinate (.ref ry) 1 ::
+      .jubjubCoordinate (.ref key) 0 :: .jubjubCoordinate (.ref keyY) 1 :: _ =>
+    if r == ry && key == keyY then maxSchnorrMessageFields + 4
+    else Types.defaultLimits.maxVectorLength
+  | _ => Types.defaultLimits.maxVectorLength
+
 def Expr.foreignIdentity (curve : Foreign.Curve) : Expr (.foreign (.point curve)) :=
   .foreignPoint curve .identity
 
@@ -227,9 +248,6 @@ def fabHashEncodedFieldCount (fields : List (String × Types.Layout)) : Nat :=
     | .bytes length .byteField => (length + 30) / 31
     | .curve type => type.nativeCallFieldCount
     | _ => 1) 0
-
-/-- Native ZKIR operand arrays share this checked FAB preimage budget. -/
-def fabHashNativeOperandLimit : Nat := 4096
 
 private def fabHashUnsignedByteWidth (maximum : Nat) : Nat := Id.run do
   for width in List.range 32 do
@@ -1876,8 +1894,8 @@ def Expr.validate (caps : Capabilities) (env : TypeEnv) : Expr ty → Except Str
     b.validate caps env
   | .transientHash values => do
     unless caps.poseidon2 do throw "target lacks qualified Poseidon support"
-    unless values.length ≤ Types.defaultLimits.maxVectorLength do
-      throw s!"transient_hash input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+    unless values.length ≤ transientHashInputLimit values do
+      throw s!"transient_hash input count exceeds the maximum of {transientHashInputLimit values}"
     for value in values do value.validate caps env
 termination_by value => sizeOf value
 decreasing_by

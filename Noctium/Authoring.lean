@@ -3263,8 +3263,8 @@ where
 
   lowerJubjubSchnorr (programName callPrefix : String) (env : SurfaceEnv) (stx : TSyntax `nlexpr)
       (messages : List (TSyntax `nlexpr)) (announcement response key : TSyntax `nlexpr) : ExprM Lowered := do
-    unless messages.length + 4 ≤ 1024 do
-      throwErrorAt stx "jubjubSchnorrVerify challenge input exceeds 1024 Native fields"
+    unless messages.length ≤ maxSchnorrMessageFields do
+      throwErrorAt stx s!"jubjubSchnorrVerify message exceeds {maxSchnorrMessageFields} Native fields"
     let operand (source : TSyntax `nlexpr) (expected : Ty) : ExprM (Lowered × String) := do
       let value ← lowerExpr programName callPrefix env source
       unless value.type == .scalar expected do
@@ -3275,17 +3275,22 @@ where
     let (announcement, announcementName) ← operand announcement .jubjubPoint
     let (response, responseName) ← operand response .native
     let (key, keyName) ← operand key .jubjubPoint
-    let messageNames := messages.map Prod.snd
+    -- Literals and immutable references already represent single evaluations.
+    -- Stage effectful operands in source order without adding one binding per field.
+    let staged := messages.map fun (value, name) =>
+      match value.term with
+      | .native number => (Expr.native number, value.before)
+      | .ref reference => (Expr.ref (ty := .native) reference, value.before)
+      | _ => (Expr.ref (ty := .native) name, value.before ++ [.bind name value.type value.term])
     let (checks, equation) ← match Crypto.readableJubjubSchnorrChecks
-        messageNames announcementName responseName keyName with
+        (staged.map Prod.fst) announcementName responseName keyName with
       | .ok formula => pure formula
       | .error message => throwErrorAt stx message
     let span ← liftM (spanValue stx)
-    let bindings := messages ++ [(announcement, announcementName), (response, responseName),
-      (key, keyName)]
-    let result := mergeLowered (.scalar .bool) equation (bindings.map Prod.fst)
+    let bindings := [(announcement, announcementName), (response, responseName), (key, keyName)]
+    let result := mergeLowered (.scalar .bool) equation ((messages ++ bindings).map Prod.fst)
     pure {result with
-      before := (bindings.flatMap fun (value, name) =>
+      before := (staged.flatMap Prod.snd) ++ (bindings.flatMap fun (value, name) =>
         value.before ++ [.bind name value.type value.term]) ++
         (checks.map fun check => .assert (.at span check))
       generatedValidity := s!"non-identity Jubjub key for {renderExpr stx}" ::
@@ -3302,8 +3307,8 @@ where
     let messageValue ← lowerExpr programName callPrefix env message
     let .scalar (.bytes length) := messageValue.type
       | throwErrorAt message "ed25519Verify requires a Bytes message"
-    unless length + 64 ≤ 1024 do
-      throwErrorAt stx "ed25519Verify input exceeds 1024 bytes"
+    unless length ≤ Crypto.maxEd25519MessageBytes do
+      throwErrorAt stx s!"ed25519Verify message exceeds {Crypto.maxEd25519MessageBytes} bytes"
     let messageName ← freshIterationRef s!"ed25519-argument-{callPrefix}"
     let (r, rName) ← operand r (.foreign (.point .curve25519))
     let (s, sName) ← operand s (.foreign (.scalar .curve25519))
@@ -3618,6 +3623,7 @@ private partial def termTerm : Noctium.Helpers.Term → CommandElabM (TSyntax `t
       | .persistentHashNative => `(Noctium.Helpers.BytesOp.persistentHashNative)
       | .persistentHashNativeVector => `(Noctium.Helpers.BytesOp.persistentHashNativeVector)
       | .transientHashNativeVector => `(Noctium.Helpers.BytesOp.transientHashNativeVector)
+      | .jubjubSchnorrChallenge => `(Noctium.Helpers.BytesOp.jubjubSchnorrChallenge)
       | .persistentHashPoint => `(Noctium.Helpers.BytesOp.persistentHashPoint)
       | .sha256 length => `(Noctium.Helpers.BytesOp.sha256 $(natTerm length))
       | .sha512 length => `(Noctium.Helpers.BytesOp.sha512 $(natTerm length))

@@ -938,9 +938,14 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
       define state yName y
   | "transient_hash" =>
     let values ← nativeArguments state instruction "inputs"
-    ensure (values.length ≤ Types.defaultLimits.maxVectorLength)
-      "transient_hash exceeds the source field-vector bound"
     let terms := values.map (·.term)
+    let limit := match terms with
+      | .unary "jubjub_x" r :: .unary "jubjub_y" r' ::
+          .unary "jubjub_x" key :: .unary "jubjub_y" key' :: _ =>
+        if r == r' && key == key' then maxSchnorrMessageFields + 4
+        else Types.defaultLimits.maxVectorLength
+      | _ => Types.defaultLimits.maxVectorLength
+    ensure (values.length ≤ limit) "transient_hash exceeds the source field-vector bound"
     let fact ← match conditionalSwapHash? terms with
       | some term => combine term (Field.modulus - 1) (values.take 1)
       | none => combine (.hash terms) (Field.modulus - 1) values
