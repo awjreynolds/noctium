@@ -1216,12 +1216,29 @@ private def coerceExpression (stx : Syntax) (found target : Ty) (value : TSyntax
   | .uint _, .native => `(Noctium.Expr.cast Noctium.Ty.native $value)
   | _, _ => throwErrorAt stx "Noctium expression type mismatch"
 
-private def commonType (stx : Syntax) (left right : Ty) : CommandElabM Ty := do
-  if left == right then return left
+/-- Both source frontends use the checked scalar join. Compact equality and
+lazy conditionals require related operands, unlike eager selection. Numeric
+literals have no declared Field type even though the IR represents them as Native. -/
+def sourceScalarJoin (mismatch : String) (stx : TSyntax `nlexpr)
+    (left right : Ty) : CommandElabM Ty := do
   match left, right with
-  | .uint m, .uint n => pure (.uint (max m n))
-  | .native, .uint _ | .uint _, .native => pure .native
-  | _, _ => throwErrorAt stx "Noctium expression type mismatch"
+  | .native, .uint _ | .uint _, .native =>
+    match stx with
+    | `(nlexpr| eq($a, $b)) =>
+      let fieldOperand := if left == .native then a else b
+      let `(nlexpr| $literal:num) := fieldOperand
+        | throwErrorAt stx "mixed Field and UInt equality requires an explicit Field cast"
+      if let .error message := ScalarPolicy.validate (.uint literal.getNat) then
+        throwErrorAt literal message
+    | `(nlexpr| ite($_, $_, $_)) =>
+      throwErrorAt stx "mixed Field and UInt conditional arms require an explicit Field cast"
+    | _ => pure ()
+  | _, _ => pure ()
+  let some type := Types.scalarLeastUpperBound? left right
+    | throwErrorAt stx mismatch
+  pure type
+
+private def commonType := sourceScalarJoin "Noctium expression type mismatch"
 
 private def wireCodecTerm (type : Ty) : CommandElabM (TSyntax `term) := do
   `((Noctium.Wire.scalarCodec $(← tyTerm type)).get (by decide))
