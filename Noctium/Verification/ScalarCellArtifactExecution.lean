@@ -41,8 +41,9 @@ private theorem validate_withoutEffectGuards (caps : Capabilities) (state : List
   have checkEffect (effect : Effect) (index : Nat) (env : TypeEnv) :
       Entrypoint.validateEffectStep caps state (withoutEffectGuards sourceEntry) effect index env =
         Entrypoint.validateEffectStep caps state sourceEntry effect index env := by
-    simp only [Entrypoint.validateEffectStep, Entrypoint.validateEffectGuard, clearedGuardAt,
-      effectGuardAt_eq_none sourceEntry guards]
+    unfold Entrypoint.validateEffectStep Entrypoint.validateEffectGuard
+    rw [clearedGuardAt, effectGuardAt_eq_none sourceEntry guards]
+    dsimp only
     rfl
   unfold Entrypoint.validate Entrypoint.validateEffectPrefix Entrypoint.validateEffectLoop
   rw [prechecks]

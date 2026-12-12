@@ -90,6 +90,7 @@ theorem circuit_validate_state_flags (caps : Capabilities) (circuit : Circuit) :
   unfold Circuit.validate
   simp [type_validate_state_caps, expr_validate_state_caps,
     constraints_validate_state_caps]
+  rfl
 
 theorem circuit_validate_state_caps (circuit : Circuit) :
     circuit.validate {poseidon2 := true, stateCells := true, stateMaps := true} =

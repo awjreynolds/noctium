@@ -474,6 +474,7 @@ scoped syntax "{" noctium_bind_field,* "}" : noctium_bind_pattern
 scoped syntax ident (":=" noctium_bind_pattern)? : noctium_bind_field
 scoped syntax ident ":" "Payload" ident "as" noctium_bind_pattern : nlconstructorparam
 declare_syntax_cat nlconstructorinit
+scoped syntax "readCaller" "as" "(" ident "," ident "," ident "," ident ")" : nlconstructorinit
 scoped syntax "let" ident ":" nltype ":=" "witness" ident : nlconstructorinit
 scoped syntax "initialize" ident ":=" nlexpr : nlconstructorinit
 scoped syntax "initialize" ident ":=" str : nlconstructorinit
@@ -6459,6 +6460,23 @@ private unsafe def constructorWitnessTerm (source : TSyntax `ident)
   `(some (Noctium.ConstructorWitness.mk $(stringTerm name) $(← tyTerm ty)
     $(stringTerm compiled.plan.compress)))
 
+-- The caller is always absent at deployment. Resolve the four components
+-- locally so the deployer cannot supply them as constructor arguments.
+private def constructorCallerBindings? (initializer : TSyntax `nlconstructorinit)
+    (parameters : List String) (bindings : Bindings) : CommandElabM (Option Bindings) := do
+  let `(nlconstructorinit| readCaller as ($present:ident, $isContract:ident,
+      $contractId:ident, $userId:ident)) := initializer | return none
+  let missingCaller ← `(Noctium.Expr.bool Bool.false)
+  let zero ← `(Noctium.Expr.bytes32Literal (List.replicate 32 0))
+  let mut extended := bindings
+  for (id, ty, value) in [(present, Ty.bool, missingCaller), (isContract, .bool, missingCaller),
+      (contractId, .bytes 32, zero), (userId, .bytes 32, zero)] do
+    let name := id.getId.toString
+    if parameters.contains name || extended.any (·.1 == name) then
+      throwErrorAt id s!"duplicate constructor binding '{name}'"
+    extended := (name, ty, value) :: extended
+  return some extended
+
 set_option maxHeartbeats 1000000 in
 private unsafe def elaborateConstructor (source : TSyntax `nlstate)
     (schema : List (String × StateKind))
@@ -6595,16 +6613,19 @@ private unsafe def elaborateConstructor (source : TSyntax `nlstate)
   let mut listPushTerms : Array (TSyntax `term) := #[]
   let mut setInsertTerms : Array (TSyntax `term) := #[]
   let mut initializedNames : List String := []
-  let bindings : EntryEffects := {
-    env := scalarBindings, nominalUIntBindings, nominalFieldBindings,
-    contractRefBindings := contractRefs, recordFieldTypes, recordKeyFieldTypes
-  }
   let isNominalFieldScalarSet (storage : TSyntax `ident) : _root_.Bool :=
     match schema.lookup storage.getId.toString with
     | some (.tree (.set .native)) =>
       ((nominalCollections.lookup storage.getId.toString).getD {}).pathFieldKeys.head?.join.isSome
     | _ => _root_.Bool.false
   for initializer in remaining do
+    if let some extended ← constructorCallerBindings? initializer parameterNames scalarBindings then
+      scalarBindings := extended
+      continue
+    let bindings : EntryEffects := {
+      env := scalarBindings, nominalUIntBindings, nominalFieldBindings,
+      contractRefBindings := contractRefs, recordFieldTypes, recordKeyFieldTypes
+    }
     let hasUncheckedNominalField := match initializer with
       | `(nlconstructorinit| initialize $_:ident := $_:nlexpr)
       | `(nlconstructorinit| insert $_:ident[$_:nlleaves]) => _root_.Bool.false
