@@ -37,6 +37,22 @@ fn curve25519_source_operations_storage_and_guard_match_native() {
         include_bytes!("fixtures/curve25519/321/Curve25519.inspect.zkir").as_slice(),
     )
     .unwrap();
+    check_operations(plan, circuit);
+}
+
+#[test]
+#[ignore = "requires fresh Curve25519 artifacts in NOCTIUM_CURVE25519_DIR"]
+fn fresh_curve25519_operations_storage_and_guard_match_native() -> anyhow::Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var("NOCTIUM_CURVE25519_DIR")?);
+    let plan = serde_json::from_reader(std::fs::File::open(
+        dir.join("Curve25519.inspect.impact.json"),
+    )?)?;
+    let circuit = IrSource::load(std::fs::File::open(dir.join("Curve25519.inspect.zkir"))?)?;
+    check_operations(plan, circuit);
+    Ok(())
+}
+
+fn check_operations(plan: Plan, circuit: IrSource) {
     let initial = construct_state(&plan, &BTreeMap::new()).unwrap();
     let mut generator_bytes = [0x66; 32];
     generator_bytes[0] = 0x58;

@@ -1,6 +1,11 @@
 #![cfg(feature = "zkir-321")]
 
-use noctium_runtime::{Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource};
+#[path = "common/curve_returns.rs"]
+mod curve_returns;
+
+use noctium_runtime::{
+    Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, env, fs, fs::File, path::Path, path::PathBuf};
@@ -41,6 +46,17 @@ fn native_secp_points_scalars_and_affine_coordinates_match_compact() -> anyhow::
     let execution = prepare(&plan, &reference.inputs, &initial, parameters, address)?;
     check(&execution, &circuit)?;
     assert_eq!(execution.returns_json(), reference.outputs);
+    for (target, replacement) in [("kX", "kY"), ("kY", "kX"), ("rX", "rY"), ("rY", "rX")] {
+        curve_returns::reject_substitution(
+            &plan,
+            &reference.inputs,
+            &initial,
+            &execution,
+            &circuit,
+            target,
+            replacement,
+        )?;
+    }
 
     for (name, ty) in [
         ("kPoint", "Secp256k1Point"),
