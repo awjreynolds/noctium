@@ -1,5 +1,6 @@
 import Noctium.Verification.GuardedScalarRows
 import Noctium.Verification.GuardedPublicInputMeaning
+import Noctium.Verification.GuardedScalarWitnessCheck
 import Noctium.Verification.ScalarWitness
 
 namespace Noctium.Verification.GuardedScalarWitnessAssembly
@@ -191,6 +192,31 @@ def ExplicitConstraint (hash : Hash) (witness : Assignment) (raw : Json) (row : 
   match row with
   | .strict (.not _ _) | .strict (.select _ _ _ _) => True
   | _ => RemainingConstraint hash witness raw row
+
+/-- Check only the residual rows of a producer-scoped assembly. The producer
+proof accounts for definitions and Boolean selector domains separately. -/
+def checkExplicitConstraint (hash : Hash) (assignment : Assignment) (raw : Json) : Row → Bool
+  | .strict (.not _ _) | .strict (.select _ _ _ _) => true
+  | row => if (rowDestination raw row).isSome then true
+    else GuardedScalarWitnessCheck.check hash assignment [row]
+
+theorem checkExplicitConstraint_sound (hash : Hash) (assignment : Assignment)
+    (raw : Json) (row : Row)
+    (checked : checkExplicitConstraint hash assignment raw row = true) :
+    ExplicitConstraint hash assignment raw row := by
+  have residual (actual : Row) (accepted : (if (rowDestination raw actual).isSome
+        then true else GuardedScalarWitnessCheck.check hash assignment [actual]) = true) :
+      if (rowDestination raw actual).isSome then True
+      else GuardedImpactTranscript.ordinaryHolds hash assignment actual := by
+    by_cases defining : (rowDestination raw actual).isSome = true
+    · simp [defining]
+    · have holds := GuardedScalarWitnessCheck.check_sound hash assignment [actual]
+        (by simpa [defining] using accepted) actual (by simp)
+      simpa [defining] using holds
+  cases row with
+  | publicInput | impact => trivial
+  | strict instruction =>
+    cases instruction <;> first | trivial | exact residual _ checked
 
 private theorem scalar_boolean_of_bound (value : Scalar) (bound : value.val ≤ 1) :
     value = zero ∨ value = one := by

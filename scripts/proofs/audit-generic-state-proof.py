@@ -37,6 +37,7 @@ def main() -> int:
     parser.add_argument("--trusted-model-sha256", required=True)
     parser.add_argument("--soundness-proof", required=True)
     parser.add_argument("--completeness-proof", required=True)
+    parser.add_argument("--guarded-ledger", action="store_true")
     args = parser.parse_args()
     try:
         if not re.fullmatch("[0-9a-f]{64}", args.trusted_model_sha256):
@@ -59,7 +60,8 @@ def main() -> int:
                 ["lake", "env", "lean", "--run",
                  "scripts/proofs/AuditGenericStateExport.lean",
                  str(model_path), str(proof_path),
-                 args.soundness_proof, args.completeness_proof],
+                 args.soundness_proof, args.completeness_proof,
+                 *(["--guarded-ledger"] if args.guarded_ledger else [])],
                 cwd=ROOT, env=environment, capture_output=True,
                 text=True, timeout=300, check=False,
             )

@@ -144,6 +144,22 @@ theorem AdmittedState.encoded (admitted : AdmittedState declarations source slot
   · exact encoded
   · simp at encoded
 
+/-- The admitted initial state already has the empty unshielded call frame. -/
+theorem AdmittedState.unshielded_frame {source : LedgerState}
+    (admitted : AdmittedState declarations source slots) :
+    {source with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} = source := by
+  have accepted := admitted.initialEncoded
+  unfold GenericStateEncoding.encodeInitialState at accepted
+  split at accepted
+  · rename_i shape
+    simp only [GenericStateEncoding.initialShapeValid, Bool.and_eq_true, List.isEmpty_iff] at shape
+    have empty : source.unshieldedInputs = [] ∧ source.unshieldedOutputs = [] ∧
+        source.unshieldedSpendClaims = [] := by
+      grind
+    cases source
+    simp_all
+  · cases accepted
+
 /-- The checked initial encoder admits every declaration, including empty maps
 whose element types cannot be inferred from stored values. -/
 theorem AdmittedState.declarationsSupported

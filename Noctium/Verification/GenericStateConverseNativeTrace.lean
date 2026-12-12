@@ -113,22 +113,6 @@ theorem source_call_native_trace (state : List StateDecl)
   · rw [Impact.publicInputPlan_guards ep.circuit.inputs {} inputPlan prefixAccepted]
     simp
 
-private theorem admitted_unshielded_frame (state : List StateDecl)
-    (initial : LedgerState) (slots : List Slot)
-    (admitted : GenericStateEncoding.AdmittedState state initial slots) :
-    {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} = initial := by
-  have accepted := admitted.initialEncoded
-  unfold GenericStateEncoding.encodeInitialState at accepted
-  split at accepted
-  · rename_i shape
-    simp only [GenericStateEncoding.initialShapeValid, Bool.and_eq_true, List.isEmpty_iff] at shape
-    have empty : initial.unshieldedInputs = [] ∧ initial.unshieldedOutputs = [] ∧
-        initial.unshieldedSpendClaims = [] := by
-      grind
-    cases initial
-    simp_all
-  · cases accepted
-
 local instance : ReflBEq Ty where
   rfl := by
     intro ty
@@ -193,7 +177,7 @@ theorem source_call_build_reduces_to_artifact (state : List StateDecl)
     GuardedScalarCandidateState.run_of_checked_candidates ctx ep plan values
       (seedReadValues base records) slots outputs readValues ⟨[.vector finalSlots], finalReads⟩
       prunedRun decoded checked
-  rw [admitted_unshielded_frame state initial slots admittedState] at recorded
+  rw [admittedState.unshielded_frame] at recorded
   refine ⟨plan, outputs, finalEnv, records, base, readValues, operations, finalSlots, finalReads,
     circuit, recorded, baseAdmitted, preserved, lowered, decoded, evaluated, nativeRun, encoded, ?_⟩
   change ScalarSourceReadTape.sourceReadInputs ctx ep.effectGuards ep.effects.zipIdx
