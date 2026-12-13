@@ -14,7 +14,7 @@ use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::{
     curve::Fr,
-    proofs::{ParamsVerifier, Zkir},
+    proofs::{ParamsVerifier, Proof, VerifierKey, Zkir},
 };
 
 const SOURCE: &[u8] = include_bytes!("../../examples/BoundedScalars.lean");
@@ -27,6 +27,10 @@ const SOURCE_SHA: &str = "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6d
 const PROFILE_SHA: &str = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093";
 const MANIFEST_SHA: &str = "3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208";
 const ZKIR_SHA: &str = "42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364";
+const COMPARISON_SHA: &str = "7dc1f3afba1e67d76f8fbfa0229b599f1a654a0974e7a0b91e2c19f0b34a66f6";
+// Independently regenerated with the pinned upstream CLI and the same K7 SRS.
+const BASELINE_VK: &str = "d8f9d926a3fd6b9edf6dcf59978727b9ea2b39d494f59e060840ce3fd9af4326";
+const COMPARISON_VK: &str = "971d1d159a44a4e5b7a634ca1ba56e98906d18e9e819463b6ac1eccd1aedafda";
 const IMPACT_SHA: &str = "e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c";
 
 fn verify_identity(
@@ -35,12 +39,13 @@ fn verify_identity(
     manifest: &[u8],
     zkir: &[u8],
     impact: &[u8],
+    zkir_sha: &str,
 ) -> Result<(), &'static str> {
     for (bytes, pin, label) in [
         (source, SOURCE_SHA, "source"),
         (profile, PROFILE_SHA, "profile"),
         (manifest, MANIFEST_SHA, "manifest"),
-        (zkir, ZKIR_SHA, "ZKIR"),
+        (zkir, zkir_sha, "ZKIR"),
         (impact, IMPACT_SHA, "Impact"),
     ] {
         if digest(bytes) != pin {
@@ -96,6 +101,39 @@ fn bounded_scalars_apply_generates_and_binds_a_native_proof() {
         env::var_os("NOCTIUM_BOUNDED_SCALARS_PROOF_DIR")
             .expect("set NOCTIUM_BOUNDED_SCALARS_PROOF_DIR to fresh ledger emission"),
     );
+    let baseline = prove_bound_call(dir, ZKIR_SHA, BASELINE_VK);
+    if let Some(optimized) = env::var_os("NOCTIUM_BOUNDED_SCALARS_COMPARISON_DIR") {
+        let comparison = prove_bound_call(PathBuf::from(optimized), COMPARISON_SHA, COMPARISON_VK);
+        assert_eq!(
+            baseline.statement, comparison.statement,
+            "public statement changed"
+        );
+        for (case, other) in [(&baseline, &comparison), (&comparison, &baseline)] {
+            assert!(
+                other
+                    .verifier_key
+                    .verify(
+                        &case.verifier_parameters,
+                        &case.proof,
+                        case.statement.iter().copied(),
+                    )
+                    .is_err(),
+                "a proof must fail under the other relation's verifier key"
+            );
+        }
+        println!("Both exchanged verifier keys rejected");
+    }
+}
+
+struct VerifiedCall {
+    statement: Vec<Fr>,
+    proof: Proof,
+    verifier_key: VerifierKey,
+    verifier_parameters: ParamsVerifier,
+}
+
+// Each pinned relation gets a fresh key pair and proof.
+fn prove_bound_call(dir: PathBuf, zkir_sha: &str, vk_sha: &str) -> VerifiedCall {
     let manifest = fs::read(dir.join("noctium.json")).expect("read compiler manifest");
     let zkir = fs::read(dir.join("BoundedScalars.apply.zkir")).expect("read native relation");
     let impact = fs::read(dir.join("BoundedScalars.apply.impact.json")).expect("read Impact plan");
@@ -103,14 +141,14 @@ fn bounded_scalars_apply_generates_and_binds_a_native_proof() {
     let mut altered_zkir = zkir.clone();
     altered_zkir.push(b' ');
     assert_eq!(
-        verify_identity(SOURCE, PROFILE, &manifest, &altered_zkir, &impact),
+        verify_identity(SOURCE, PROFILE, &manifest, &altered_zkir, &impact, zkir_sha),
         Err("ZKIR")
     );
     assert_eq!(
-        verify_identity(SOURCE, b"{}", &manifest, &zkir, &impact),
+        verify_identity(SOURCE, b"{}", &manifest, &zkir, &impact, zkir_sha),
         Err("profile")
     );
-    verify_identity(SOURCE, PROFILE, &manifest, &zkir, &impact)
+    verify_identity(SOURCE, PROFILE, &manifest, &zkir, &impact, zkir_sha)
         .expect("source, profile and emitted bytes match the reviewed operation");
 
     let plan: Plan = serde_json::from_slice(&impact).expect("read bound Impact plan");
@@ -198,6 +236,9 @@ fn bounded_scalars_apply_generates_and_binds_a_native_proof() {
     let mut verifier_key_bytes = Vec::new();
     tagged_serialize(&verifier_key, &mut verifier_key_bytes)
         .expect("serialize verifier key in memory");
+    let statement_sha = digest(&statement_bytes);
+    let verifier_sha = digest(&verifier_key_bytes);
+    assert_eq!(verifier_sha, vk_sha, "verifier identity changed");
     println!(
         "{}",
         json!({
@@ -207,15 +248,21 @@ fn bounded_scalars_apply_generates_and_binds_a_native_proof() {
             "sourceSha256": SOURCE_SHA,
             "profileSha256": PROFILE_SHA,
             "manifestSha256": MANIFEST_SHA,
-            "zkirSha256": ZKIR_SHA,
+            "zkirSha256": zkir_sha,
             "impactSha256": IMPACT_SHA,
             "rowPowerK": k,
             "srsSha256": parameters.sha256(),
-            "statementSha256": digest(&statement_bytes),
-            "verifierKeySha256": digest(&verifier_key_bytes),
+            "statementSha256": statement_sha,
+            "verifierKeySha256": verifier_sha,
             "initialTotal": 0,
             "verifiedTotal": 510,
             "alteredExpectedRejected": 509
         })
     );
+    VerifiedCall {
+        statement,
+        proof,
+        verifier_key,
+        verifier_parameters,
+    }
 }

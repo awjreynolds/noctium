@@ -189,3 +189,40 @@ from a native proof. The missing gates cover native proving, host integration,
 finalized ledger execution and whole-compiler verification. See [#101](https://github.com/awjreynolds/noctium/issues/101)
 for release qualification. A saved report records the run. Reproduce the
 checks from trusted source before relying on the result.
+
+## Certified comparison reuse
+
+The [byte certificate](../../scripts/proofs/BoundedScalarsCost.lean) checks
+the default lowering and the opt-in comparison pass on the same source and
+Ledger 9.1.0.1 profile. Two repeated comparisons become copies. For the
+decoded programs, every assignment satisfies one exactly when the same
+assignment satisfies the other, with the same streams, groups and returns.
+The source soundness and completeness theorems retain the bounds above and
+the requirement for zero entering total.
+
+| Native measure | Default | With --dedup-range-checks |
+| --- | ---: | ---: |
+| Synthesis rows | 119 | 107 |
+| K | 7 | 7 |
+| ZKIR bytes | 3,048 | 2,990 |
+| Instructions | 35 | 35 |
+| Comparisons | 5 | 3 |
+| Copies | 0 | 2 |
+| Impact bytes | 2,456 | 2,456 |
+
+The verifier keys differ. Both proofs verify against the same statement
+using their respective keys. Swapping the keys fails in both directions.
+The checker also rejects a removed assertion and changed write. Native
+execution rejects an incorrect total and a stale read. The upstream
+mock-compile sizes exclude key generation, proving, verification, time
+and memory. A separate upstream compile reproduced both row counts and
+serialized verifier digests. These results apply only to this operation.
+
+Set NOCTIUM_BOUNDED_SCALARS_PROOF_SRS to the official bls_midnight_2p7 file.
+Pass the [pinned native tool](native-toolchain.md) build directory containing
+bin/zkir and build-manifest.json. The local replay emits JSON with all byte
+digests, the measured delta and the certificate name.
+
+```sh
+scripts/proofs/replay-bounded-scalars-cost.sh "$ZKIR_BUILD_DIR"
+```
