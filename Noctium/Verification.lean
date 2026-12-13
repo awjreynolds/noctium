@@ -280,50 +280,95 @@ private def proofScaffoldBody (role : Audit.Role) : String :=
     "by\n  intro left right hLeftAdmissible hRightAdmissible hPublicEquivalent " ++
     "hReleaseAgreement hScope\n  exact ?_"
 
-private def scaffoldTheorem (policy : Name)
-    (role : Audit.Role) (opName : String) (entryIndexValue : Nat) : CommandElabM MessageData := do
-  let conclusion ← ppAuditType <| mkApp (mkConst role.obligation) (mkConst policy)
-  let theoremName := (policy ++ Name.str .anonymous s!"{roleLabel role}Scaffold").toString
-  return m!"NOCTIUM_PROOF_SCAFFOLD\noperation: {opName} (entrypoint index {entryIndexValue})\ntheorem {theoremName} : {conclusion} := {proofScaffoldBody role}"
+private structure ProofTarget where
+  policy : Name
+  role : Audit.Role
+  operation : String
+  index : Nat
+  span : SourceSpan
+
+private def ProofTarget.theoremName (target : ProofTarget) : Name :=
+  target.policy ++ Name.str .anonymous s!"{roleLabel target.role}Scaffold"
+
+private def ProofTarget.description (target : ProofTarget) : String :=
+  let location := if target.span.file.isEmpty then "source location unavailable"
+    else s!"{target.span.file}:{target.span.line}:{target.span.column}"
+  s!"{target.operation} (entrypoint index {target.index}) at {location}"
+
+/-- Both the editor command and the CLI bind to the policy's actual contract
+and its unique named entry. A matching display name alone is insufficient. -/
+private unsafe def selectProofTarget (roleSyntax policySyntax contractSyntax : Ident)
+    (operationSyntax : StrLit) : CommandElabM ProofTarget := do
+  let role ← match roleSyntax.getId.toString with
+    | "functional" => pure Audit.Role.functional
+    | "privacy" => pure Audit.Role.privacy
+    | _ => throwErrorAt roleSyntax "proof_scaffold_role: expected functional or privacy"
+  let policyName ← liftCoreM <| resolveGlobalConstNoOverload policySyntax
+  let contractName ← liftCoreM <| resolveGlobalConstNoOverload contractSyntax
+  let environment ← getEnv
+  let some policyInfo := environment.toKernelEnv.find? policyName
+    | throwErrorAt policySyntax "unknown_policy"
+  unless policyInfo.levelParams.isEmpty do
+    throwErrorAt policySyntax "polymorphic_policy"
+  match Kernel.isDefEq environment {} policyInfo.type (mkConst ``AuditPolicy) with
+  | .ok true => pure ()
+  | _ => throwErrorAt policySyntax "wrong_policy_type"
+  let policyValue ← evalConstCheck AuditPolicy ``AuditPolicy policyName
+  let policyContract := mkApp (mkConst ``Subject.contract)
+    (mkApp (mkConst ``AuditPolicy.subject) (mkConst policyName))
+  match Kernel.isDefEq environment {} policyContract (mkConst contractName) with
+  | .ok true => pure ()
+  | _ => throwErrorAt contractSyntax
+    "proof_scaffold_contract_mismatch: selected contract is not kernel-equal to the policy contract"
+  let contractValue ← evalConstCheck Contract ``Contract contractName
+  let matches' := contractValue.entrypoints.zipIdx.filter fun (entry, _) =>
+    entry.name == operationSyntax.getString
+  let [(selected, operationIndex)] := matches' |
+    let reason := if matches'.isEmpty then "proof_scaffold_operation_missing"
+      else "proof_scaffold_operation_ambiguous"
+    throwErrorAt operationSyntax s!"{reason}: {contractValue.name}.{operationSyntax.getString}"
+  unless policyValue.subject.entrypoint.val == operationIndex do
+    throwErrorAt operationSyntax
+      s!"proof_scaffold_policy_entrypoint_mismatch: policy selects index {policyValue.subject.entrypoint.val}, named operation is at index {operationIndex}"
+  return ⟨policyName, role, s!"{contractValue.name}.{selected.name}", operationIndex, selected.span⟩
 
 @[command_elab noctiumProofScaffoldCommand] unsafe def elabProofScaffold : CommandElab := fun stx => do
   match stx with
-  | `(#noctium_proof_scaffold $roleSyntax:ident for $policySyntax:ident in $contractSyntax:ident
-      $operationSyntax:str) => do
-    let role ← match roleSyntax.getId.toString with
-      | "functional" => pure Audit.Role.functional
-      | "privacy" => pure Audit.Role.privacy
-      | _ => throwErrorAt roleSyntax "proof_scaffold_role: expected functional or privacy"
-    let policyName ← liftCoreM <| resolveGlobalConstNoOverload policySyntax
-    let contractName ← liftCoreM <| resolveGlobalConstNoOverload contractSyntax
-    let environment ← getEnv
-    let some policyInfo := environment.toKernelEnv.find? policyName
-      | throwErrorAt policySyntax "unknown_policy"
-    unless policyInfo.levelParams.isEmpty do
-      throwErrorAt policySyntax "polymorphic_policy"
-    match Kernel.isDefEq environment {} policyInfo.type (mkConst ``AuditPolicy) with
-    | .ok true => pure ()
-    | _ => throwErrorAt policySyntax "wrong_policy_type"
-    let policyValue ← evalConstCheck AuditPolicy ``AuditPolicy policyName
-    let policyContract := mkApp (mkConst ``Subject.contract)
-      (mkApp (mkConst ``AuditPolicy.subject) (mkConst policyName))
-    match Kernel.isDefEq environment {} policyContract (mkConst contractName) with
-    | .ok true => pure ()
-    | _ => throwErrorAt contractSyntax
-      "proof_scaffold_contract_mismatch: selected contract is not kernel-equal to the policy contract"
-    let contractValue ← evalConstCheck Contract ``Contract contractName
-    let matchingIndices := contractValue.entrypoints.zipIdx.filterMap fun (entry, entryIndex) =>
-      if entry.name == operationSyntax.getString then some entryIndex else none
-    unless matchingIndices.length == 1 do
-      throwErrorAt operationSyntax
-        (if matchingIndices.isEmpty then "proof_scaffold_operation_missing"
-         else "proof_scaffold_operation_ambiguous")
-    let some operationIndex := matchingIndices[0]? | throwError "proof_scaffold_operation_missing"
-    unless policyValue.subject.entrypoint.val == operationIndex do
-      throwErrorAt operationSyntax
-        s!"proof_scaffold_policy_entrypoint_mismatch: policy selects index {policyValue.subject.entrypoint.val}, named operation is at index {operationIndex}"
-    logInfo (← scaffoldTheorem policyName role
-      s!"{contractValue.name}.{operationSyntax.getString}" operationIndex)
+  | `(#noctium_proof_scaffold $role:ident for $policy:ident in $contract:ident $op:str) => do
+    let target ← selectProofTarget role policy contract op
+    let conclusion ← ppAuditType <| mkApp (mkConst target.role.obligation) (mkConst target.policy)
+    logInfo m!"NOCTIUM_PROOF_SCAFFOLD\noperation: {target.operation} (entrypoint index {target.index})\ntheorem {target.theoremName} : {conclusion} := {proofScaffoldBody target.role}"
+  | _ => throwUnsupportedSyntax
+
+/-- The trusted author CLI imports one prebuilt module. Scaffold output is
+ordinary Lean source. Checking inspects the named proof and its actual
+dependency closure without loading a contract compiler or traversing other
+registrations. Neither mode provides independent release evidence. -/
+syntax (name := noctiumAuthorCommand)
+  "#noctium_author " ident ident " for " ident " in " ident str (" => " ident)? : command
+
+@[command_elab noctiumAuthorCommand] unsafe def elabNoctiumAuthor : CommandElab := fun stx => do
+  match stx with
+  | `(#noctium_author $mod:ident $role:ident for $policy:ident in $contract:ident $op:str
+      $[=> $candidate:ident]?) => do
+    let target ← selectProofTarget role policy contract op
+    let expected := s!"{target.role.obligation} {target.policy}"
+    let label := roleLabel target.role
+    match candidate with
+    | none =>
+      IO.println s!"import {mod.getId}\n\n-- {target.description}"
+      IO.println s!"theorem {target.theoremName} : {expected} := {proofScaffoldBody target.role}"
+      IO.println s!"\n#noctium_register_{label} {target.theoremName} for {target.policy}"
+    | some proof =>
+      let environment ← getEnv
+      let name := proof.getId
+      match Audit.check environment target.policy name target.role with
+      | .error "wrong_obligation" =>
+        throwErrorAt proof (← wrongObligationMessage environment target.policy name target.role)
+      | .error message =>
+        throwErrorAt proof m!"{message}: {name}\noperation: {target.description}\nexpected {label} proposition: {expected}"
+      | .ok _ =>
+        IO.println s!"Checked source {label} proof {name}\noperation: {target.description}\nproposition: {expected}\nExternal model pin and export replay required for release."
   | _ => throwUnsupportedSyntax
 
 private def coverageRegistrationJson (registration : Audit.Registration) : Lean.Json :=

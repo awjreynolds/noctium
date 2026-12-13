@@ -71,7 +71,7 @@ authenticate the journal digest and retain receipts. A conflicting store
 result alone does not establish a valid host reply. Acknowledgment requires
 the pending identity and a valid revision distinct from its base.
 
-The [ABI test](../../runtime/tests/host_protocol.rs) loses the first
+The [isolated ABI assurance test](../../scripts/proofs/native/journal.rs) loses the first
 acknowledgment at r1, commits another value at r2, then crosses the second
 reply into the first request. The pending journal survives the mismatch.
 The correct retry receives r1 and leaves r2 and its value intact.
@@ -81,8 +81,7 @@ The test uses a simulated store. Run these checks locally.
 lake build Noctium.Witness.HostCasCorrelation
 lake env lean proofs/JournalReplay.lean
 lake env lean --run tests/HostCasCorrelation.lean
-cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
-  --no-default-features --features zkir-321 --test host_protocol
+python3 -B scripts/proofs/run-native-assurance.py host_protocol
 ```
 
 Declarations describe access requests. The host still grants storage permissions.

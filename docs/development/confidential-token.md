@@ -190,6 +190,11 @@ finalized this replay at extrinsic index 4, with Blake2b-256
 `38daa915e845fc792432196836efb3737c765d518f97271e8664234948192840`.
 Both finalized states match the proof owners' checked transitions. Independent certification of both deployed operations remains in [issue 105](https://github.com/awjreynolds/noctium/issues/105).
 
+A fresh isolated development run on 2026-12-13 deployed the token and caller, registered a synthetic recipient, then finalized their composed mint at inclusion block 18, extrinsic index 4. The inclusion hash was f98acdaa8c010e7fe423a6bf314dec6000cfe1f4efd9c408519f23941309e29f. The public [four-receipt report](funded-mint-receipts.json) records chain identity, operation manifest and verifier digests, SRS digests, inclusion and finality positions, transaction and intent IDs, and both canonical post-state digests. The test matched both complete states against independently prepared owner transitions. It rejected crossed proof slots and altered receipt identity or state. The localnet used disposable synthetic development funds. Independent deployment certification remains open.
+
+Local assurance changes use python3 -B scripts/proofs/run-native-assurance.py --localnet confidential_token with the chosen case and test arguments. This patches a temporary copy of the original driver after checking its pinned digest. Supply the bundle, SRS and loopback endpoint variables below. The fresh isolated node uses http://127.0.0.1:29944.
+
+
 For a fresh run, use the compiler commands above, generate each entrypoint's
 keys with the pinned native ZKIR tool, and assemble `caller-bundle`,
 `register-bundle` and `mint-bundle`. Set `NOCTIUM_CONFIDENTIAL_MINT_BUNDLES` to

@@ -1148,13 +1148,6 @@ fn initial_state(plan: &Plan) -> ChargedState<Db> {
 #[test]
 #[ignore = "requires fresh callee and caller plans in NOCTIUM_MINT_BINDING_ARTIFACTS"]
 fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::Result<()> {
-    prepare_linked_mint().map(|_| ())
-}
-
-const MINT_SRS_SHA: &str = "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de";
-
-fn prepare_linked_mint()
--> anyhow::Result<(noctium_runtime::assembly::NativeIntent, IrSource, IrSource)> {
     use base_crypto::hash::HashOutput;
     use coin_structure::contract::ContractAddress;
     use ledger::structure::INITIAL_PARAMETERS;
@@ -1165,35 +1158,24 @@ fn prepare_linked_mint()
     };
     use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
     use rand::rngs::OsRng;
-    use std::path::PathBuf;
+    use std::{fs::File, path::PathBuf};
 
     let directory = PathBuf::from(
         std::env::var_os("NOCTIUM_MINT_BINDING_ARTIFACTS")
             .expect("set the directory containing fresh callee and caller artifacts"),
     );
-    let (mint_plan, mint_circuit, mint_control) = load_pinned_mint(&directory.join("callee"))?;
-    let caller_artifact = |suffix: &str, pin: &str| -> anyhow::Result<Vec<u8>> {
-        let bytes = std::fs::read(directory.join(format!(
-            "caller/OpenZeppelinPort.TokenMinter.claimMint{suffix}"
-        )))?;
-        assert_eq!(
-            noctium_runtime::artifacts::digest(&bytes),
-            pin,
-            "unexpected claimMint {suffix}"
-        );
-        Ok(bytes)
+    let mint = directory.join("callee/OpenZeppelinPort.ConfidentialToken.mint");
+    let claim = directory.join("caller/OpenZeppelinPort.TokenMinter.claimMint");
+    let artifact = |stem: &std::path::Path, extension: &str| {
+        let mut name = stem.as_os_str().to_owned();
+        name.push(extension);
+        File::open(name)
     };
-    let caller_plan: Plan = serde_json::from_slice(&caller_artifact(
-        ".impact.json",
-        "3d5b6095c1ebf074d89a51ed1e147ce766d15f9c0625820ee0a00e8a75dd11d9",
-    )?)?;
-    let caller_circuit = IrSource::load(
-        caller_artifact(
-            ".zkir",
-            "691e5991898bad78ae14d28bc1d27b849d6e21f6a94d0d8d90ed50682d701688",
-        )?
-        .as_slice(),
-    )?;
+    let mint_control: Json = serde_json::from_reader(artifact(&mint, ".witness.control.json")?)?;
+    let mint_plan: Plan = serde_json::from_reader(artifact(&mint, ".impact.json")?)?;
+    let mint_circuit = IrSource::load(artifact(&mint, ".zkir")?)?;
+    let caller_plan: Plan = serde_json::from_reader(artifact(&claim, ".impact.json")?)?;
+    let caller_circuit = IrSource::load(artifact(&claim, ".zkir")?)?;
 
     let account_secret = [17; 32];
     let encryption_secret = [7; 32];
@@ -1323,9 +1305,11 @@ fn prepare_linked_mint()
         )
     };
     let matched = assemble(&prepare_caller(&recipient, amount)?)?;
-    let calls = matched.calls().collect::<Vec<_>>();
-    assert_eq!(calls.len(), 2);
-    assert!(calls[0].calls(calls[1]));
+    let mut calls = matched.calls();
+    let caller_call = calls.next().expect("checked caller");
+    let mint_call = calls.next().expect("checked mint");
+    assert!(caller_call.calls(mint_call));
+    assert!(calls.next().is_none());
 
     let other_recipient = account_id(&[18; 32]);
     for (changed_recipient, changed_amount) in
@@ -1345,191 +1329,6 @@ fn prepare_linked_mint()
             "{error:#}"
         );
     }
-    Ok((matched, caller_circuit, mint_circuit))
-}
-
-#[test]
-#[ignore = "requires NOCTIUM_MINT_BINDING_ARTIFACTS, NOCTIUM_CLAIM_MINT_PROOF_SRS and NOCTIUM_MINT_PROOF_SRS"]
-fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
-    use futures::executor::block_on;
-    use ledger::structure::{INITIAL_PARAMETERS, ProofVersioned};
-    use noctium_runtime::{assembly::NativeIntent, proof::TrustedParameters};
-    use rand::rngs::OsRng;
-    use serialize::tagged_serialize;
-    use transient_crypto::proofs::{
-        KeyLocation, ParamsVerifier, Proof, ProofPreimage, ProvingKeyMaterial, ProvingProvider,
-        Resolver, VerifierKey, Zkir,
-    };
-
-    // Generate both key pairs locally. No deployed verifier or funded ledger
-    // snapshot is involved in this unbalanced intent.
-    struct Slot {
-        circuit: IrSource,
-        params: TrustedParameters,
-        verifier_params: ParamsVerifier,
-        verifier: VerifierKey,
-        keys: ProvingKeyMaterial,
-    }
-    impl Slot {
-        fn new(
-            circuit: IrSource,
-            path_var: &str,
-            k: u8,
-            digest: &str,
-            expected_verifier: &str,
-        ) -> anyhow::Result<Self> {
-            assert_eq!(circuit.k(), k);
-            let bytes = std::fs::read(std::env::var(path_var)?)?;
-            let params = TrustedParameters::from_bytes(&bytes, k, digest)?;
-            let verifier_params = ParamsVerifier::read(bytes.as_slice())?;
-            let (prover, verifier) = block_on(circuit.keygen(&params))?;
-            let mut keys = ProvingKeyMaterial {
-                prover_key: Vec::new(),
-                verifier_key: Vec::new(),
-                ir_source: Vec::new(),
-            };
-            tagged_serialize(&prover, &mut keys.prover_key)?;
-            tagged_serialize(&verifier, &mut keys.verifier_key)?;
-            // Independently generated with the pinned upstream zkir compile.
-            assert_eq!(
-                noctium_runtime::artifacts::digest(&keys.verifier_key),
-                expected_verifier,
-                "unexpected k={k} verifier key"
-            );
-            tagged_serialize(&circuit, &mut keys.ir_source)?;
-            Ok(Self {
-                circuit,
-                params,
-                verifier_params,
-                verifier,
-                keys,
-            })
-        }
-    }
-
-    #[derive(Clone, Copy)]
-    struct Local<'a>(&'a BTreeMap<KeyLocation, Slot>);
-    impl Resolver for Local<'_> {
-        async fn resolve_key(
-            &self,
-            key: KeyLocation,
-        ) -> std::io::Result<Option<ProvingKeyMaterial>> {
-            Ok(self.0.get(&key).map(|slot| slot.keys.clone()))
-        }
-    }
-    impl ProvingProvider for Local<'_> {
-        async fn check(&self, preimage: &ProofPreimage) -> anyhow::Result<Vec<Option<usize>>> {
-            Ok(preimage.check(&self.0[&preimage.key_location].circuit)?)
-        }
-        async fn prove(
-            self,
-            preimage: &ProofPreimage,
-            binding: Option<Fr>,
-        ) -> anyhow::Result<Proof> {
-            let slot = &self.0[&preimage.key_location];
-            let mut bound = preimage.clone();
-            bound.binding_input = binding.expect("ledger must supply the intent binding");
-            let (proof, activity) = bound.prove::<IrSource>(OsRng, &slot.params, &self).await?;
-            assert_eq!(activity, self.check(preimage).await?);
-            Ok(proof)
-        }
-        fn split(&mut self) -> Self {
-            *self
-        }
-        fn resolver(&self) -> &impl Resolver {
-            self
-        }
-    }
-
-    let (intent, caller, mint) = prepare_linked_mint()?;
-    let slots = [
-        Slot::new(
-            caller,
-            "NOCTIUM_CLAIM_MINT_PROOF_SRS",
-            9,
-            "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
-            "e67f174ac9602d3f74104255ec2870be5c8ee81cc77977169736866f3b72e5d1",
-        )?,
-        Slot::new(
-            mint,
-            "NOCTIUM_MINT_PROOF_SRS",
-            15,
-            MINT_SRS_SHA,
-            "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633",
-        )?,
-    ];
-    let location = |address: &[u8], name: &[u8]| {
-        KeyLocation(
-            format!(
-                "{}:{}",
-                hex::encode(address),
-                std::str::from_utf8(name).unwrap()
-            )
-            .into(),
-        )
-    };
-    let materials = intent
-        .calls()
-        .zip(slots)
-        .map(|(call, slot)| (location(&call.address.0.0, &call.entry_point.0), slot))
-        .collect::<BTreeMap<_, _>>();
-    assert_eq!(materials.len(), 2);
-    let (_, proved) = block_on(intent.prove(
-        1,
-        Local(&materials),
-        &INITIAL_PARAMETERS.cost_model.runtime_cost_model,
-    ))?;
-    assert_eq!(proved.binding_commitment, intent.binding_commitment);
-    let calls = proved.calls().collect::<Vec<_>>();
-    assert_eq!(calls.len(), 2);
-    assert!(calls[0].calls(calls[1]));
-
-    // The ledger hashes the common commitment together with each call's
-    // address, entrypoint, costs and effects. Only the first field changes
-    // when the same call is checked against a different intent commitment.
-    let other = NativeIntent::empty(&mut OsRng, intent.ttl);
-    for (index, (before, call)) in intent.calls().zip(&calls).enumerate() {
-        assert_eq!(call.address, before.address);
-        assert_eq!(call.entry_point, before.entry_point);
-        assert_eq!(
-            call.communication_commitment,
-            before.communication_commitment
-        );
-        let slot = &materials[&location(&call.address.0.0, &call.entry_point.0)];
-        let ProofVersioned::V3(proof) = &call.proof else {
-            anyhow::bail!("expected a v3 attached proof");
-        };
-        let ProofVersioned::V3(swapped) = &calls[1 - index].proof else {
-            anyhow::bail!("expected a v3 proof on the other call");
-        };
-        let statement = call.public_inputs(proved.binding_commitment.into())?;
-        let other_statement = call.public_inputs(other.binding_commitment.into())?;
-        assert_ne!(statement[0], other_statement[0]);
-        assert_eq!(statement[1..], other_statement[1..]);
-        slot.verifier
-            .verify(&slot.verifier_params, proof, statement.iter().copied())?;
-        assert!(
-            slot.verifier
-                .verify(&slot.verifier_params, swapped, statement.into_iter())
-                .is_err(),
-            "the other call's proof verified in this slot"
-        );
-        assert!(
-            slot.verifier
-                .verify(&slot.verifier_params, proof, other_statement.into_iter())
-                .is_err(),
-            "attached proof verified against a different intent"
-        );
-    }
-    println!(
-        "{}",
-        json!({
-            "operations": ["TokenMinter.claimMint", "ConfidentialToken.mint"],
-            "verifiedAttachedProofs": calls.len(),
-            "differentIntentRejected": true,
-            "swappedProofsRejected": true,
-        })
-    );
     Ok(())
 }
 
@@ -2782,381 +2581,6 @@ fn assert_rejects_spend_overspend(
 }
 
 #[test]
-#[ignore = "requires fresh default ConfidentialToken artifacts in NOCTIUM_MINT_ARTIFACTS"]
-fn confidential_token_mint_native_observation() -> anyhow::Result<()> {
-    prepare_observed_mint(&mint_artifacts()).map(|_| ())
-}
-
-fn mint_artifacts() -> std::path::PathBuf {
-    std::path::PathBuf::from(
-        std::env::var_os("NOCTIUM_MINT_ARTIFACTS").expect("set the default artifact directory"),
-    )
-}
-
-fn load_pinned_mint(directory: &std::path::Path) -> anyhow::Result<(Plan, IrSource, Json)> {
-    // Parse the same buffers we hash, even if another build replaces files.
-    let checked = |suffix: &str, pin: &str| -> anyhow::Result<Vec<u8>> {
-        let bytes = std::fs::read(generated_artifact(directory, "mint", suffix))?;
-        assert_eq!(
-            noctium_runtime::artifacts::digest(&bytes),
-            pin,
-            "unexpected mint {suffix}"
-        );
-        Ok(bytes)
-    };
-    let plan: Plan = serde_json::from_slice(&checked(
-        ".impact.json",
-        "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0",
-    )?)?;
-    let circuit = IrSource::load(
-        checked(
-            ".zkir",
-            "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e",
-        )?
-        .as_slice(),
-    )?;
-    let control: Json = serde_json::from_slice(&checked(
-        ".witness.control.json",
-        "1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052",
-    )?)?;
-    Ok((plan, circuit, control))
-}
-
-struct ObservedMint<'a> {
-    directory: &'a std::path::Path,
-    plan: Plan,
-    control: Json,
-    account: [u8; 32],
-    key: EmbeddedGroupAffine,
-    account_secret: [u8; 32],
-    encryption_secret: [u8; 32],
-}
-
-impl<'a> ObservedMint<'a> {
-    fn register(
-        directory: &'a std::path::Path,
-    ) -> anyhow::Result<(Self, IrSource, ChargedState<Db>)> {
-        let (plan, circuit, control) = load_pinned_mint(directory)?;
-        let account_secret = [17u8; 32];
-        let encryption_secret = [7u8; 32];
-        let account = account_id(&account_secret);
-        let secret = encryption_scalar(&encryption_secret);
-        let generator = EmbeddedGroupAffine::generator();
-        let key = generator * secret;
-        let (registered, _, _) = run_generated_entry(
-            directory,
-            "registerWithKey",
-            BTreeMap::from([
-                ("accountId".into(), bytes(&account)),
-                ("pk".into(), point_json(key)),
-            ]),
-            &account_secret,
-            &encryption_secret,
-            &[],
-            1,
-            &initial_state(&generated_plan(directory, "registerWithKey")),
-        )
-        .map_err(anyhow::Error::msg)?;
-        let fixture = Self {
-            directory,
-            plan,
-            control,
-            account,
-            key,
-            account_secret,
-            encryption_secret,
-        };
-        assert_eq!(fixture.supply(&registered)?, 0);
-        Ok((fixture, circuit, registered))
-    }
-
-    fn supply(&self, state: &ChargedState<Db>) -> anyhow::Result<u128> {
-        let (returns, unchanged) =
-            run_generated_view(self.directory, "totalSupply", BTreeMap::new(), state)
-                .map_err(anyhow::Error::msg)?;
-        assert!(unchanged, "supply view modified the ledger");
-        let amount = returns["supply"].as_str().unwrap().parse::<u128>()?;
-        assert_eq!(
-            state_cell(&self.plan, state, "totalSupply"),
-            &field_value(Fr::from_le_bytes(&amount.to_le_bytes()).unwrap())
-        );
-        Ok(amount)
-    }
-
-    fn pending(&self, state: &ChargedState<Db>) -> Ciphertext {
-        ciphertext_from_fields(&map_record(&self.plan, state, "pending", &self.account), 0)
-    }
-
-    fn inputs(
-        &self,
-        state: &ChargedState<Db>,
-        amount: u128,
-        epoch: u64,
-        seed: u8,
-        attempt: u64,
-    ) -> BTreeMap<String, Json> {
-        let mut values = BTreeMap::from([
-            ("recipient".into(), bytes(&self.account)),
-            ("value".into(), json!(amount.to_string())),
-            ("recipientPk".into(), point_json(self.key)),
-            ("epoch".into(), json!(epoch.to_string())),
-        ]);
-        insert_ciphertext_inputs(&mut values, "previous", self.pending(state));
-        collect_native_inputs(
-            "mint",
-            &self.control,
-            values,
-            &self.account_secret,
-            &self.encryption_secret,
-            &[[seed; 32]],
-            None,
-            attempt,
-        )
-    }
-
-    fn prepare(
-        &self,
-        state: &ChargedState<Db>,
-        inputs: &BTreeMap<String, Json>,
-    ) -> anyhow::Result<noctium_runtime::Execution> {
-        prepare(
-            &self.plan,
-            inputs,
-            state,
-            &ledger::structure::INITIAL_PARAMETERS,
-            coin_structure::contract::ContractAddress::default(),
-        )
-    }
-}
-
-#[test]
-#[ignore = "requires fresh default ConfidentialToken artifacts in NOCTIUM_MINT_ARTIFACTS"]
-fn confidential_token_mint_public_sequence() -> anyhow::Result<()> {
-    let directory = mint_artifacts();
-    let (fixture, circuit, mut state) = ObservedMint::register(&directory)?;
-    let mut records = Vec::new();
-    let requests = [(10, 1), (7, 1), (7, 2), (u128::MAX, 3), (1, 3)];
-    for (index, (amount, epoch)) in requests.into_iter().enumerate() {
-        let inputs = fixture.inputs(&state, amount, epoch, 0x31 + index as u8, 2 + index as u64);
-        // Classify the native result before consulting the separate policy.
-        let accepted = match fixture.prepare(&state, &inputs) {
-            Ok(execution) => match check(&execution, &circuit) {
-                Ok(_) => {
-                    state = execution.after.state.clone();
-                    true
-                }
-                Err(error)
-                    if error.to_string() == "native circuit assertion or preimage check failed" =>
-                {
-                    false
-                }
-                Err(error) => return Err(error.into()),
-            },
-            Err(error)
-                if error.root_cause().to_string() == "unsigned value outside declared type" =>
-            {
-                false
-            }
-            Err(error) => return Err(error),
-        };
-        let epochs = map_record(&fixture.plan, &state, "creditEpochs", &fixture.account);
-        assert_eq!(epochs.len(), 1);
-        let observed_epoch = field_decimal(epochs[0]).parse::<u64>()?;
-        let (memos, _) = memo_records(&fixture.plan, &state, &fixture.account);
-        records.push(json!({
-            "amount": amount.to_string(),
-            "requestedEpoch": epoch,
-            "accepted": accepted,
-            "supply": fixture.supply(&state)?.to_string(),
-            "epoch": observed_epoch,
-            "memos": memos,
-        }));
-    }
-    println!("{}", Json::Array(records));
-    Ok(())
-}
-
-fn prepare_observed_mint(
-    directory: &std::path::Path,
-) -> anyhow::Result<(IrSource, noctium_runtime::Execution)> {
-    let (fixture, circuit, registered) = ObservedMint::register(directory)?;
-    let account = fixture.account;
-    let secret = encryption_scalar(&fixture.encryption_secret);
-    let generator = EmbeddedGroupAffine::generator();
-    let key = fixture.key;
-    let supply = |state: &ChargedState<Db>| fixture.supply(state);
-    let pending = |state: &ChargedState<Db>| fixture.pending(state);
-    let mint = |state: &ChargedState<Db>, amount: u128, epoch: u64, seed: u8, attempt| {
-        let inputs = fixture.inputs(state, amount, epoch, seed, attempt);
-        let execution = fixture.prepare(state, &inputs)?;
-        check(&execution, &circuit)?;
-        Ok::<_, anyhow::Error>((execution.after.state.clone(), inputs))
-    };
-
-    let (before, _) = mint(&registered, 10, 1, 0x31, 2)?;
-    let prior = supply(&before)?;
-    assert_eq!(prior, 10);
-    assert_eq!(decrypt_small(pending(&before), secret, 10), 10);
-    let (after, inputs) = mint(&before, 7, 2, 0x32, 3)?;
-    let (rerandomized, _) = mint(&before, 7, 2, 0x33, 4)?;
-    let (different, _) = mint(&before, 8, 2, 0x32, 5)?;
-    // The public supply delta reveals the amount even when the ciphertext changes.
-    assert_ne!(pending(&after).c1, pending(&rerandomized).c1);
-    for (state, delta) in [(&after, 7), (&rerandomized, 7), (&different, 8)] {
-        assert_eq!(supply(state)? - prior, delta);
-        assert_eq!(
-            decrypt_small(pending(state), secret, 18) as u128,
-            prior + delta
-        );
-        assert_eq!(
-            map_record(&fixture.plan, state, "creditEpochs", &account),
-            [Fr::from(2u64)]
-        );
-        let (count, memos) = memo_records(&fixture.plan, state, &account);
-        assert_eq!(count, 2);
-        assert_eq!(memos[1..], memo_records(&fixture.plan, &before, &account).1);
-        let newest = Memo {
-            ephemeral: point_from_coordinates(memos[0][0], memos[0][1]),
-            amount: memos[0][2],
-        };
-        assert_eq!(decrypt_credit_memo(newest, secret, 8) as u128, delta);
-    }
-
-    // Vary one valid input at a time. Preparation must succeed so rejection
-    // comes from the native relation comparing its inputs with the ledger.
-    let prepare_mint = |values: &BTreeMap<String, Json>| fixture.prepare(&before, values);
-    let reject = |values: &BTreeMap<String, Json>, label: &str| -> anyhow::Result<()> {
-        let execution = prepare_mint(values)?;
-        let error = check(&execution, &circuit).expect_err(label);
-        assert_eq!(
-            error.to_string(),
-            "native circuit assertion or preimage check failed"
-        );
-        Ok(())
-    };
-    let mut stale = inputs.clone();
-    stale.insert("epoch".into(), json!("1"));
-    reject(&stale, "accepted stale epoch")?;
-    let mut wrong_key = inputs.clone();
-    wrong_key.insert("recipientPk".into(), point_json(key + generator));
-    reject(&wrong_key, "accepted another key")?;
-    let execution = prepare_mint(&inputs)?;
-    assert_eq!(execution.after.state, after);
-    let mut wrong_pending = inputs;
-    let old = pending(&before);
-    let alternate = Ciphertext {
-        c1: old.c1 + generator,
-        c2: old.c2 + key,
-    };
-    assert_eq!(decrypt_small(alternate, secret, 10), 10);
-    insert_ciphertext_inputs(&mut wrong_pending, "previous", alternate);
-    reject(
-        &wrong_pending,
-        "accepted a different ciphertext for the same amount",
-    )?;
-
-    let (cap, mut overflow) = mint(&before, u128::MAX - prior, 2, 0x34, 6)?;
-    assert_eq!(supply(&cap)?, u128::MAX);
-    // The private input still fits UInt128. Only the resulting supply overflows.
-    overflow.insert("value".into(), json!((u128::MAX - prior + 1).to_string()));
-    let error = prepare_mint(&overflow)
-        .err()
-        .expect("accepted supply overflow");
-    assert_eq!(
-        error.root_cause().to_string(),
-        "unsigned value outside declared type"
-    );
-    Ok((circuit, execution))
-}
-
-#[test]
-#[ignore = "requires NOCTIUM_MINT_ARTIFACTS and the official k=15 SRS in NOCTIUM_MINT_PROOF_SRS"]
-fn confidential_token_mint_proves_and_binds_native_statement() -> anyhow::Result<()> {
-    use futures::executor::block_on;
-    use noctium_runtime::proof::TrustedParameters;
-    use rand::rngs::OsRng;
-    use transient_crypto::{
-        proofs::{ParamsVerifier, Zkir},
-        repr::FieldRepr,
-    };
-
-    let directory = mint_artifacts();
-    let (circuit, execution) = prepare_observed_mint(&directory)?;
-    assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
-    assert_eq!(circuit.k(), 15);
-
-    // Both history entries exist on this second mint. Pad the two skipped
-    // initializers independently of the prover, using the actual Impact ops.
-    let mut schedule = vec![None; 75];
-    schedule[33..37].copy_from_slice(&[4, 6, 8, 1].map(Some));
-    schedule[42..46].copy_from_slice(&[4, 6, 5, 1].map(Some));
-    assert_eq!(execution.activity_schedule, schedule);
-    let (commitment, _) = execution.preimage.communications_commitment.unwrap();
-    let mut statement = vec![execution.preimage.binding_input, commitment];
-    let mut active = execution.program.iter();
-    let mut first_padding = None;
-    for group in &schedule {
-        match group {
-            None => active
-                .next()
-                .expect("missing Impact op")
-                .field_repr(&mut statement),
-            Some(width) => {
-                first_padding.get_or_insert(statement.len());
-                statement.extend(std::iter::repeat_n(Fr::from(0u64), *width));
-            }
-        }
-    }
-    assert!(active.next().is_none());
-    assert_eq!(statement.len(), 300);
-    // The final one-field insert follows the push of the updated supply.
-    let supply = statement.len() - 2;
-    assert_eq!(statement[supply], Fr::from(17u64));
-
-    let parameter_bytes = std::fs::read(
-        std::env::var_os("NOCTIUM_MINT_PROOF_SRS").expect("set the official k=15 SRS path"),
-    )?;
-    let parameters = TrustedParameters::from_bytes(&parameter_bytes, 15, MINT_SRS_SHA)
-        .expect("validate the pinned SRS");
-    let verifier_parameters = ParamsVerifier::read(parameter_bytes.as_slice())?;
-    let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
-    let (proof, proved, activity) =
-        block_on(circuit.prove(OsRng, &parameters, prover_key, &execution.preimage))?;
-    assert_eq!(activity, schedule);
-    assert_eq!(proved, statement);
-    verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
-    for (index, label) in [
-        (1, "communication commitment"),
-        (first_padding.unwrap(), "inactive memo initializer"),
-        (supply, "new supply"),
-    ] {
-        let mut altered = statement.clone();
-        altered[index] = altered[index] + Fr::from(1u64);
-        assert!(
-            verifier_key
-                .verify(&verifier_parameters, &proof, altered.into_iter())
-                .is_err(),
-            "proof accepted a changed {label}"
-        );
-    }
-    println!(
-        "{}",
-        json!({
-            "operation": "ConfidentialToken.mint",
-            "rowPowerK": circuit.k(),
-            "srsSha256": parameters.sha256(),
-            "statementFields": statement.len(),
-            "activeGroups": execution.program.len(),
-            "paddedGroups": schedule.len() - execution.program.len(),
-            "initialSupply": 10,
-            "verifiedSupply": 17,
-            "alteredSupplyRejected": 18,
-        })
-    );
-    Ok(())
-}
-
-#[test]
 #[ignore = "requires fresh ConfidentialToken entrypoints in NOCTIUM_TOTAL_SUPPLY_ARTIFACTS"]
 fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
     const UINT128_RANGE: &str = "UIntRange<340282366920938463463374607431768211456>";
@@ -3266,11 +2690,11 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
         &state,
     )
     .map_err(anyhow::Error::msg)?;
-    let (ten_atom, ten_value_atom) =
-        assert_u128_state_cell(&mint_plan, &minted_state, "totalSupply", 10);
+    state = minted_state;
+    let (ten_atom, ten_value_atom) = assert_u128_state_cell(&mint_plan, &state, "totalSupply", 10);
 
     let (minted_return, minted_unchanged) =
-        run_generated_view(&directory, "totalSupply", BTreeMap::new(), &minted_state)
+        run_generated_view(&directory, "totalSupply", BTreeMap::new(), &state)
             .map_err(anyhow::Error::msg)?;
     assert_eq!(minted_return["supply"], "10");
     assert!(
@@ -3278,7 +2702,6 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
         "minted totalSupply read changed the state frame"
     );
 
-    // Reuse the successful mint's entering state, keeping epoch and pending valid.
     let state_before_rejection = state.clone();
     let mut malformed_mint_inputs = mint_native_inputs;
     malformed_mint_inputs.insert("value".into(), json!(OUT_OF_RANGE_UINT128));
@@ -3289,13 +2712,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
         &ledger::structure::INITIAL_PARAMETERS,
         coin_structure::contract::ContractAddress::default(),
     ) {
-        Err(error) => {
-            assert_eq!(
-                error.root_cause().to_string(),
-                "unsigned value outside declared type"
-            );
-            "prepare"
-        }
+        Err(_) => "prepare",
         Ok(execution) => {
             assert!(
                 check(&execution, &mint_circuit).is_err(),

@@ -1,0 +1,151 @@
+"""Exercise the preflight with synthetic packages and the tracked K7 operation."""
+
+import importlib.util
+import json
+import os
+from pathlib import Path
+import runpy
+import tempfile
+import unittest
+from unittest.mock import patch
+
+
+HERE = Path(__file__).resolve().parent
+SPEC = importlib.util.spec_from_file_location("smoke_proof", HERE / "check-smoke-proof.py")
+CHECK = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(CHECK)
+ARCHIVE = runpy.run_path(str(HERE / "test_check_android_aar.py"))
+DEVICE = runpy.run_path(str(HERE / "test_check_smoke_emulator.py"))
+FIXTURES = HERE.parents[2] / "runtime/tests/fixtures/witness/321"
+SERIAL = DEVICE["SERIAL"]
+SRS = b"synthetic K7 parameters"
+
+
+def encoded(obj):
+    return json.dumps(obj, sort_keys=True).encode()
+
+
+class ProofPreflightTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        self.aar = root / "sdk.aar"
+        self.apk = root / "proof smoke.apk"
+        self.aar.write_bytes(ARCHIVE["archive_bytes"](ARCHIVE["aar_members"]()))
+        self.log = root / "adb.log"
+        self.adb = root / "adb"
+        self.adb.write_text(DEVICE["FAKE_ADB"])
+        self.adb.chmod(0o755)
+        emulator = root / "emulator"
+        emulator.write_text('#!/bin/sh\n[ "$1" = -version ] || exit 90\necho "Android emulator version 35.2.10.0 (build_id 123)"\n')
+        emulator.chmod(0o755)
+        self.device = {"state": "device", "emulator": "1", "api": "35", "boot": "1",
+                       "abi": "arm64-v8a", "fingerprint": "aosp/example/device:15/AB/123:user/test"}
+        env = patch.dict(os.environ, ADB=str(self.adb), ANDROID_EMULATOR=str(emulator),
+                         FAKE_ADB_SERIAL=SERIAL, FAKE_ADB_LOG=str(self.log))
+        env.start()
+        self.addCleanup(env.stop)
+        pin = patch.object(CHECK, "K7_SHA256", CHECK.digest(SRS))
+        pin.start()
+        self.addCleanup(pin.stop)
+        self.files = {
+            "profile/target.json": CHECK.TARGET.read_bytes(),
+            "keys/entrypoint.prover": b"fake prover", "keys/entrypoint.verifier": b"fake verifier",
+        }
+        for role, suffix in (("plan/entrypoint.impact.json", ".impact.json"),
+                             ("witness/entrypoint.binding.json", ".witness.json"),
+                             ("witness/entrypoint.control.json", ".witness.control.json"),
+                             ("circuit/entrypoint.zkir", ".zkir")):
+            self.files[role] = (FIXTURES / (CHECK.OPERATION + suffix)).read_bytes()
+
+    def package(self, *, target=None, changes=None, manifest=None):
+        entries = [{"path": path, "size": len(data), "sha256": CHECK.digest(data)}
+                   for path, data in self.files.items()]
+        document = {"kind": "noctium-public-entrypoint-bundle", "schemaVersion": 1,
+                    "profile": CHECK.PROFILE, "entries": entries,
+                    "ledgerRevision": "a2b30128ca4b660b73a068e29b56b48ede8c9a74",
+                    "zkirRevision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0"}
+        document.update(manifest or {})
+        manifest_bytes = encoded(document)
+        pin = CHECK.digest(manifest_bytes)
+        descriptor = {"abiVersion": 1, "k": 7, "profile": CHECK.PROFILE, "ttl": 2000000000,
+                      "trustedManifestSha256": pin, "proofParametersSha256": CHECK.digest(SRS)}
+        descriptor.update(target or {})
+        members = {
+            CHECK.LIB: ARCHIVE["elf"](), "classes.dex": b"synthetic", "AndroidManifest.xml": b"fake",
+            "assets/plan.json": (FIXTURES / "TypedWitness.scalarHost.control.json").read_bytes(),
+            "assets/proof/target.json": encoded(descriptor), "assets/proof/srs": SRS,
+            CHECK.BUNDLE + "manifest.json": manifest_bytes,
+            **{CHECK.BUNDLE + path: value for path, value in self.files.items()},
+        }
+        members.update(changes or {})
+        self.apk.write_bytes(ARCHIVE["archive_bytes"](members))
+        return pin
+
+    def check(self, pin):
+        os.environ["FAKE_ADB_SCENARIO"] = json.dumps(self.device)
+        return CHECK.preflight(SERIAL, self.aar, self.apk, pin)
+
+    def test_records_identity_and_replay_argv_without_installing(self):
+        pin = self.package()
+        record = self.check(pin)
+        self.assertEqual(record["status"], "preflight-only")
+        self.assertEqual(record["fingerprint"], self.device["fingerprint"])
+        self.assertEqual(record["hostEmulatorVersion"], "35.2.10.0 (build_id 123)")
+        self.assertEqual(record["serial"], SERIAL)
+        for name, value in (("aarSha256", CHECK.digest(self.aar.read_bytes())),
+                            ("apkSha256", CHECK.digest(self.apk.read_bytes())),
+                            ("profileSha256", CHECK.digest(CHECK.TARGET.read_bytes())),
+                            ("manifestSha256", pin), ("operation", CHECK.OPERATION)):
+            self.assertEqual(record["artifacts"][name], value)
+        prefix = [str(self.adb), "-s", SERIAL]
+        self.assertEqual(record["install"], prefix + ["install", str(self.apk)])
+        self.assertEqual(record["instrument"], prefix + ["shell", "am", "instrument", "-w", "-r",
+                                                         "org.noctium.sdk.tests/.WitnessSmoke"])
+        queries = DEVICE["QUERIES"] + [["shell", "getprop", "ro.build.fingerprint"]]
+        self.assertEqual([json.loads(line) for line in self.log.read_text().splitlines()],
+                         [["-s", SERIAL, *query] for query in queries])
+
+    def test_rejects_wrong_profile_and_package_changes_before_adb(self):
+        for kwargs, error in [
+            ({"target": {"profile": "midnight-ledger-9"}}, "descriptor profile"),
+            ({"target": {"k": 9}}, "K7 witness"),
+            ({"manifest": {"zkirRevision": "0" * 40}}, "bundle profile"),
+            ({"manifest": {"ledgerRevision": "0" * 40}}, "bundle profile"),
+            ({"changes": {CHECK.LIB: ARCHIVE["elf"](machine=62)}}, "native libraries"),
+            ({"changes": {"assets/proof/srs": b"wrong"}}, "proof parameters"),
+            ({"changes": {CHECK.BUNDLE + "witness/entrypoint.control.json": b"{}"}}, "content mismatch"),
+            ({"changes": {CHECK.BUNDLE + "extra": b"extra"}}, "unexpected bundle payload"),
+        ]:
+            with self.subTest(error=error), self.assertRaisesRegex(ValueError, error):
+                self.check(self.package(**kwargs))
+        self.package()
+        with self.assertRaisesRegex(ValueError, "manifest digest"):
+            self.check("0" * 64)
+        self.assertFalse(self.log.exists())
+
+    def test_rejects_consistently_rehashed_wrong_operation_or_profile(self):
+        for path, change, cause in [
+            ("plan/entrypoint.impact.json", {"entrypoint": "other"}, "wrong operation"),
+            ("profile/target.json", {"ledger": "9.0"}, "bundle profile"),
+            ("witness/entrypoint.control.json", {"binding": "{}"}, "witness binding"),
+        ]:
+            with self.subTest(path=path), patch.dict(self.files), self.assertRaisesRegex(ValueError, cause):
+                self.files[path] = encoded({**json.loads(self.files[path]), **change})
+                self.check(self.package())
+        self.assertFalse(self.log.exists())
+
+    def test_wrong_abi_or_missing_identity_never_runs_instrumentation(self):
+        pin = self.package()
+        for key, value, error in [("abi", "x86_64", "expected arm64-v8a"),
+                                  ("fingerprint", "", "fingerprint")]:
+            with self.subTest(key=key), patch.dict(self.device), self.assertRaisesRegex(ValueError, error):
+                self.device[key] = value
+                self.check(pin)
+        self.assertNotIn("instrument", self.log.read_text())
+        self.assertNotIn("install", self.log.read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()

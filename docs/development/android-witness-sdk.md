@@ -81,13 +81,39 @@ Use an arm64 Android emulator. Set `ANDROID_SDK_ROOT` to the SDK with platform 3
   --emit control --output build/android-witness-plans
 bash sdk/android/tests/package-smoke.sh build/noctium-android.aar \
   build/android-witness-plans/TypedWitness.scalarHost.control.json build/noctium-witness-smoke.apk
-adb -s EMULATOR_SERIAL install build/noctium-witness-smoke.apk
-adb -s EMULATOR_SERIAL shell am instrument -w -r org.noctium.sdk.tests/.WitnessSmoke
+bash sdk/android/tests/check-smoke-emulator.sh EMULATOR_SERIAL &&
+  adb -s EMULATOR_SERIAL install build/noctium-witness-smoke.apk &&
+  adb -s EMULATOR_SERIAL shell am instrument -w -r org.noctium.sdk.tests/.WitnessSmoke
 ```
 
 Pass a fourth argument to `package-smoke.sh` to include the authenticated proof case. Point it at a directory containing `bundle/` for the scalar typed-witness claim, the matching K7 parameters in `srs`, and its pinned descriptor in `target.json`. The APK copies the bundle into app-private storage and supplies `bundleDirectory`.
 
-For the development transaction test, pass `--localnet` to `package-smoke.sh` and use the localnet AAR. Add `localnet/client.json`, `localnet/localnet.json` and `localnet/params/` to the public proof fixture. The parameter directory contains the pinned DUST files and the K13 SRS selected by the DUST circuit. The test replaces the journal and cache paths with app-private paths.
+### Record the K7 proof preflight
+
+For a proof run, select a booted API 35 ARM64 emulator. Set `SERIAL` to its explicit serial, `FIXTURE` to the public proof directory, and `MANIFEST_SHA256` to the independently approved digest of its bundle manifest. Use the emulator executable from the SDK used to start this image. Run from the repository root.
+
+```sh
+export ADB="$ANDROID_SDK_ROOT/platform-tools/adb"
+export ANDROID_EMULATOR="$ANDROID_SDK_ROOT/emulator/emulator"
+aar=build/noctium-android.aar
+apk=build/noctium-k7-proof.apk
+bash sdk/android/tests/package-smoke.sh "$aar" \
+  build/android-witness-plans/TypedWitness.scalarHost.control.json "$apk" "$FIXTURE"
+python3 sdk/android/tests/check-smoke-proof.py "$SERIAL" "$aar" "$apk" "$MANIFEST_SHA256" \
+  > build/android-k7-preflight.json &&
+  "$ADB" -s "$SERIAL" install "$apk" &&
+  "$ADB" -s "$SERIAL" shell am instrument -w -r org.noctium.sdk.tests/.WitnessSmoke
+```
+
+The read-only preflight checks the default AAR, matching APK ARM64 library, K7 parameter digest, bundle inventory and `TypedWitness.ScalarWitness.claim` witness binding against the Ledger 9.1.0.1 and ZKIR 3.2.1 profile. A wrong package or profile stops the command before device access. A wrong emulator ABI stops installation. The JSON records the serial, API, ABI, build fingerprint, host emulator binary version, artifact hashes and replay arguments. The host version describes the selected executable. The preflight does not identify the running emulator process independently.
+
+Keep the preflight JSON with the instrumentation output. Require `INSTRUMENTATION_CODE: -1` and `Noctium Android K7 authenticated witness proof passed`. The witness-only APK omits the proof marker. A preflight result alone establishes neither native proof verification nor agreement with a Rust reference run. For cross-host qualification, retain the matching Rust proof report and compare the typed callback replies, result and public statement on the same pinned inputs. The historical receipts below cover their original builds.
+
+Exercise the host checks without an Android SDK using `python3 -m unittest discover -s sdk/android/tests -p 'test_check_*.py'`. The tests use the tracked scalar operation, synthetic packages and simulated device responses.
+
+### Development transaction test
+
+Pass `--localnet` to `package-smoke.sh` and use the localnet AAR. Add `localnet/client.json`, `localnet/localnet.json` and `localnet/params/` to the public proof fixture. The parameter directory contains the pinned DUST files and the K13 SRS selected by the DUST circuit. The test replaces the journal and cache paths with app-private paths.
 
 ```sh
 adb -s EMULATOR_SERIAL reverse tcp:19944 tcp:19944

@@ -10,6 +10,15 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+CACHE_ROOT = ROOT.parents[2] if ROOT.parent.name == "worktrees" else ROOT
+local_cargo = CACHE_ROOT / "build/toolchains/cargo"
+local_rustup = CACHE_ROOT / "build/toolchains/rustup"
+if local_cargo.is_dir() and local_rustup.is_dir():
+    os.environ.setdefault("CARGO_HOME", str(local_cargo))
+    os.environ.setdefault("RUSTUP_HOME", str(local_rustup))
+    os.environ["PATH"] = str(local_cargo / "bin") + os.pathsep + os.environ.get("PATH", "")
+    os.environ.setdefault("CARGO_TARGET_DIR", str(CACHE_ROOT / "runtime/target"))
+    os.environ.setdefault("CARGO_NET_OFFLINE", "true")
 POLICY = ROOT / "tests/fixtures/mint-sequence.json"
 PIN = "0fd23ca7f2ece7f6160fb10e6059c3960f074fc91f34696f3e61ac9a69f793d5"
 PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
@@ -54,6 +63,19 @@ def compare(expected, actual, boundary):
                 # Include only a prefix of public fixture data, never raw provider output.
                 raise Failure("input-order" if key in FIELDS[:2] else "observation",
                               boundary, step=index, field=key, expectedPrefix=expected[:index])
+
+
+def compare_traces(expected, source, native):
+    # Each producer can diverge at a different call. Preserve the earliest
+    # observed step across both boundaries, breaking ties in source order.
+    differences = []
+    for boundary, trace in (("source", source), ("native", native)):
+        try:
+            compare(expected, trace, boundary)
+        except Failure as error:
+            differences.append(error)
+    if differences:
+        raise min(differences, key=lambda error: error.report.get("step", 0))
 
 
 def model(steps, variant):
@@ -131,15 +153,13 @@ def replay(scratch):
         "scripts/proofs/check-confidential-token-mint.py", "--artifacts", artifacts], env))
     source = parse("source", run("source", ["lean", "--run", "scripts/proofs/MintSequence.lean"], env))
     env["NOCTIUM_MINT_ARTIFACTS"] = str(artifacts)
-    output = run("native", ["cargo", "+1.100.0", "test", "--locked", "--offline",
-        "--manifest-path", "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
-        "--test", "confidential_token", TEST, "--", "--ignored", "--exact", "--nocapture"], env)
+    output = run("native", ["python3", "-B", "scripts/proofs/run-native-assurance.py",
+        "confidential_token", TEST, "--", "--ignored", "--exact", "--nocapture"], env)
     lines = [line for line in output.splitlines() if line.startswith("[{")]
     if len(lines) != 1:
         raise Failure("infrastructure", "native-output")
     native = parse("native", lines[0])
-    compare(policy["steps"], source, "source")
-    compare(policy["steps"], native, "native")
+    compare_traces(policy["steps"], source, native)
     return {"status": "passed", "policySha256": PIN, "artifacts": evidence["sha256"],
             "publicTrace": policy, "controls": controls(policy["steps"], source, native),
             "scope": "public counters and acceptance only", "finalized": False}

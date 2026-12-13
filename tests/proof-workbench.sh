@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Prerequisites: lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Claim Noctium.Verification
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build/experiments
+work=$(mktemp -d "$PWD/build/experiments/proof-workbench.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+mkdir -p "$work"/{examples/openzeppelin,proofs,tests}
+export LEAN_PATH="$work:${LEAN_PATH:-$(lake env printenv LEAN_PATH)}"
+
+# Build the selected source modules once. The CLI consumes their oleans.
+for file in examples/PrivateClaim proofs/PrivateClaim proofs/PrivateClaimVerification \
+    examples/openzeppelin/ConfidentialToken proofs/ConfidentialTokenTotalSupply tests/Verification; do
+  lean -o "$work/$file.olean" "$file.lean"
+done
+
+proof() { lean --run NoctiumMain.lean proof "$@"; }
+reject() {
+  local reason=$1
+  shift
+  if proof "$@" >"$work/out" 2>"$work/error"; then
+    echo "unexpected proof command success: $*" >&2
+    exit 1
+  fi
+  test ! -s "$work/out"
+  grep -F "$reason" "$work/error"
+}
+
+claim=Noctium.PrivateClaimVerification
+token=OpenZeppelinPort.ConfidentialTokenTotalSupply
+claimArgs=(proofs.PrivateClaimVerification PrivateClaim.claim "$claim.policy")
+tokenArgs=(proofs.ConfidentialTokenTotalSupply OpenZeppelinPort.ConfidentialToken.totalSupply "$token.policy")
+
+# The generated text must elaborate as ordinary Lean once only the proof
+# body is filled. Reuse an existing proof without changing the statement.
+proof scaffold "${claimArgs[@]}" functional >"$work/claim"
+grep -F 'examples/PrivateClaim.lean:32:3' "$work/claim"
+grep -F "theorem $claim.policy.functionalScaffold : Noctium.Verification.FunctionalObligation $claim.policy := by" "$work/claim"
+grep -F 'hInvariant hPrecondition hRun' "$work/claim"
+awk -v proof="$claim.functional" '
+  /^theorem / { print; print "  exact " proof; body=1; next }
+  /^#noctium_register_/ { body=0 }
+  !body { print }
+' "$work/claim" > "$work/ClaimProof.lean"
+lean --root="$work" -o "$work/ClaimProof.olean" "$work/ClaimProof.lean"
+proof check ClaimProof PrivateClaim.claim "$claim.policy" functional "$claim.policy.functionalScaffold" |
+  grep -F 'Checked source functional proof'
+
+proof scaffold "${tokenArgs[@]}" privacy >"$work/token"
+grep -F 'examples/openzeppelin/ConfidentialToken.lean:767:3' "$work/token"
+grep -F 'hPublicEquivalent hReleaseAgreement hScope' "$work/token"
+grep -F "#noctium_register_privacy $token.policy.privacyScaffold for $token.policy" "$work/token"
+proof check "${tokenArgs[@]}" privacy "$token.privacy" | grep -F 'Checked source privacy proof'
+
+reject wrong_obligation check "${claimArgs[@]}" privacy "$claim.functional"
+grep -F 'examples/PrivateClaim.lean:32:3' "$work/error"
+grep -F "Noctium.Verification.PrivacyObligation $claim.policy" "$work/error"
+reject unknown_proof check "${tokenArgs[@]}" functional "$token.missing"
+grep -F 'examples/openzeppelin/ConfidentialToken.lean:767:3' "$work/error"
+grep -F "Noctium.Verification.FunctionalObligation $token.policy" "$work/error"
+reject proof_scaffold_policy_entrypoint_mismatch scaffold proofs.ConfidentialTokenTotalSupply \
+  OpenZeppelinPort.ConfidentialToken.mint "$token.policy" privacy
+reject wrong_obligation check tests.Verification VerificationFixture.contract.run \
+  VerificationFixture.wrongSpecPolicy functional VerificationFixture.functional
+reject forbidden_axiom check tests.Verification VerificationFixture.contract.run \
+  VerificationFixture.policy functional VerificationFixture.fromUserAxiom
+reject 'qualified Lean identifier' scaffold proofs..PrivateClaimVerification PrivateClaim.claim \
+  "$claim.policy" functional
+reject 'qualified Lean identifier' check "${claimArgs[@]}" functional $'Proof\n#check True'

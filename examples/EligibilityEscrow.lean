@@ -1,0 +1,32 @@
+import Noctium.Frontend
+
+open scoped Noctium
+
+/- One escrow per contract. The funder initializes eligibilityTag with the
+domain-17 commitment to a fresh secret and a beneficiary identifier, locked
+with the grant amount, and credited and payee with zero. Only the secret
+is private. Release records a public credit. Settlement is external. -/
+noctium_circuit proveEligibility where
+  public beneficiary : Native
+  public tag : Native
+  private credential : Native
+  assert eq(poseidon2(17, credential, beneficiary), tag)
+end
+
+noctium_contract EligibilityEscrow where
+  cell eligibilityTag : Native
+  cell locked : UInt 64
+  cell credited : UInt 64
+  cell payee : Native
+  entry release uses proveEligibility where
+    read eligibilityTag as registered
+    require eq(registered, tag)
+    read locked as funded
+    require eq(eq(funded, 0), false)
+    read credited as previousCredit
+    require eq(previousCredit, 0)
+    write locked := 0
+    write credited := funded
+    write payee := beneficiary
+  end
+end

@@ -29,6 +29,8 @@ private def registered : Except String LedgerState := do
   let (_, state) ← register.run testContext
     [("accountId", recipient), ("pk", .jubjubPoint 7 14),
      ("$helper2", .bytes 32 (word 11)), ("$helper4", .bytes 32 (word 13))] initial
+  unless (← lookup state "creditEpochs").isNone && (← lookup state "memos").isNone do
+    throw "unexpected registration history"
   return state
 
 private def inputs (state : LedgerState) (amount epoch ordinal : Nat) : Except String EvalEnv := do
@@ -46,13 +48,20 @@ private def inputs (state : LedgerState) (amount epoch ordinal : Nat) : Except S
 private def observe (state : LedgerState) (amount requestedEpoch : Nat) (accepted : _root_.Bool) :
     Except String Lean.Json := do
   let some (.uint maxSupply supply) := state.cells.lookup "totalSupply" | throw "missing supply"
-  let some (.scalar (.uint maxEpoch epoch)) ← lookup state "creditEpochs" | throw "missing epoch"
-  let some (.list memos) ← lookup state "memos" | throw "missing memo list"
-  unless maxSupply == uint128Max && maxEpoch == 2 ^ 64 - 1 do throw "counter type mismatch"
+  unless maxSupply == uint128Max do throw "counter type mismatch"
+  let epoch ← match ← lookup state "creditEpochs" with
+    | none => pure Lean.Json.null
+    | some (.scalar (.uint bound value)) => do
+      unless bound == 2 ^ 64 - 1 do throw "epoch type mismatch"
+      pure (Lean.toJson value)
+    | _ => throw "invalid epoch"
+  let count ← match ← lookup state "memos" with
+    | none => pure Lean.Json.null
+    | some (.list memos) => pure (Lean.toJson memos.length)
+    | _ => throw "invalid memo list"
   return Lean.Json.mkObj [("amount", Lean.toJson (toString amount)),
     ("requestedEpoch", Lean.toJson requestedEpoch), ("accepted", Lean.toJson accepted),
-    ("supply", Lean.toJson (toString supply)), ("epoch", Lean.toJson epoch),
-    ("memos", Lean.toJson memos.length)]
+    ("supply", Lean.toJson (toString supply)), ("epoch", epoch), ("memos", count)]
 
 private def requests : List (Nat × Nat) := [(10, 1), (7, 1), (7, 2), (uint128Max, 3), (1, 3)]
 
@@ -65,7 +74,7 @@ def replay : Except String Lean.Json := do
     match result with
     | .ok (_, next) => state := next
     | .error message =>
-      -- If either negative case fails earlier, the differential result is invalid.
+      -- Only the modeled guard and range failures are ordinary rejections.
       unless message == "state transition guard failed" ||
           message == "scalar conversion exceeds unsigned bound" do
         throw "unexpected mint rejection"

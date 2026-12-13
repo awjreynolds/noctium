@@ -55,7 +55,7 @@ cargo test --manifest-path runtime/Cargo.toml --offline --locked --no-default-fe
   confidential_token_mint_proves_and_binds_native_statement -- --ignored --exact --nocapture
 ```
 
-The second mint advances supply from 10 to 17. The test constructs the 300 public fields independently of the prover from the binding input, communication commitment, 67 active groups and eight zero-padded groups. The verifier accepts the proof and rejects changes to the commitment, padding or final supply. Key generation takes place locally. This example supplies no deployed verifier identity or finalized receipt.
+The second mint advances supply from 10 to 17. The test constructs the 300 public fields independently of the prover from the binding input, communication commitment, 67 active groups and eight zero-padded groups. The verifier accepts the proof and rejects changes to the commitment, padding or final supply. Key generation takes place locally. This offline example supplies no deployed verifier identity or finalized receipt. A separate [funded localnet run](confidential-token.md#funded-cross-contract-mint-on-localnet) checked a composed mint against both finalized contract states.
 
 ## Two-call mint
 
