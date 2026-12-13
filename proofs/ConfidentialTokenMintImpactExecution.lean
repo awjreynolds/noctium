@@ -12,12 +12,12 @@ open Noctium Noctium.Verification NativeRelation
 open ConfidentialTokenMintImpactPlan ConfidentialTokenMintSupply
 open ConfidentialTokenMintNativeSupply (supplyOps)
 
-private def valid (ctx : EvalContext) : Value → _root_.Bool
+def valid (ctx : EvalContext) : Value → _root_.Bool
   | .bytes 32 bs => bs.length == 32 && bs.all (· < 256)
   | .jubjubPoint x y => x < ctx.modulus && y < ctx.modulus && (ctx.jubjub.pointValid (x, y)).isOk
   | v => ImpactScalarPrimitives.canonical ctx.modulus v
 
-private def validated (ctx : EvalContext) (v : Value) : Option Value :=
+def validated (ctx : EvalContext) (v : Value) : Option Value :=
   if valid ctx v then some v else none
 
 /-- Evaluate the typed mint fragment, including lexical shadowing and eager
@@ -68,7 +68,7 @@ inductive Concrete where
   | listPushFront (slot : Nat) (keys : List (List Nat)) (kind : RecordKind) (fields : List Scalar)
   deriving DecidableEq, Repr
 
-private def aligned (storage : Option _root_.Bool) (alignment : Alignment)
+def aligned (storage : Option _root_.Bool) (alignment : Alignment)
     (v : Value) : Option Concrete :=
   let alignedCell := fun (c : NativeState.Cell) => Concrete.scalar (match storage with
     | none => .popeq c
@@ -86,11 +86,11 @@ private def aligned (storage : Option _root_.Bool) (alignment : Alignment)
     else none
   | _, _ => none
 
-private def key (ctx : EvalContext) (env : EvalEnv) (term : Term) : Option (List Nat) := do
+def key (ctx : EvalContext) (env : EvalEnv) (term : Term) : Option (List Nat) := do
   let .bytes 32 bs ← evaluate ctx env term | none
   return bs
 
-private def fields (ctx : EvalContext) (env : EvalEnv) (kind : RecordKind)
+def fields (ctx : EvalContext) (env : EvalEnv) (kind : RecordKind)
     (args : List Term) : Option (List Scalar) := do
   guard (args.length == kind.fields.length)
   args.mapM fun term => do
@@ -146,30 +146,30 @@ theorem evaluateOperations_append (ctx : EvalContext) (env : EvalEnv)
       cases evaluateOperations ctx env rest <;>
       cases evaluateOperations ctx env second <;> simp
 
-private theorem validUInt (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
+theorem validUInt (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
     (maximum n : Nat) (supported : maximum ≤ ScalarPolicy.maxUint) (bounded : n ≤ maximum) :
     ImpactScalarPrimitives.canonical ctx.modulus (.uint maximum n) = Bool.true := by
   have fits := Nat.lt_of_le_of_lt (Nat.le_trans bounded supported) ScalarPolicy.maxUint_lt_native
   simp [ImpactScalarPrimitives.canonical, modulus, supported, bounded, fits]
 
-private theorem readUInt (ctx : EvalContext) (env : EvalEnv) (modulus : ctx.modulus = Field.modulus)
+theorem readUInt (ctx : EvalContext) (env : EvalEnv) (modulus : ctx.modulus = Field.modulus)
     (name : String) (n : Nat) (observed : env.lookup name = some (.uint uint128Max n))
     (bounded : n ≤ uint128Max) :
     evaluate ctx env (.ref name) = some (.uint uint128Max n) := by
   simp [evaluate, observed, validated, valid,
     validUInt ctx modulus _ _ uint128_model_bounds.1 bounded]
 
-private theorem asNative (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
+theorem asNative (ctx : EvalContext) (modulus : ctx.modulus = Field.modulus)
     (n : Nat) (bounded : n ≤ uint128Max) :
     ImpactScalarPrimitives.cast ctx.modulus .native (.uint uint128Max n) = some (.native n) := by
   have fits : n < ctx.modulus := modulus.symm ▸ Nat.lt_of_le_of_lt bounded uint128_model_bounds.2.2
   simp [ImpactScalarPrimitives.cast, validUInt ctx modulus _ _ uint128_model_bounds.1 bounded,
     ImpactScalarPrimitives.scalarNumber?, ImpactScalarPrimitives.nativeLiteral, fits, guard]
 
-private def addition : Term :=
+def addition : Term :=
   .uadd (2 * uint128Max) (.ref "oldSupply") (.ref "value")
 
-private theorem evaluate_addition (ctx : EvalContext) (env : EvalEnv)
+theorem evaluate_addition (ctx : EvalContext) (env : EvalEnv)
     (modulus : ctx.modulus = Field.modulus) (old value : Nat)
     (supply : env.lookup "oldSupply" = some (.uint uint128Max old))
     (amount : env.lookup "value" = some (.uint uint128Max value))
@@ -194,7 +194,7 @@ private theorem evaluate_addition (ctx : EvalContext) (env : EvalEnv)
     ImpactScalarPrimitives.scalarNumber?, ImpactScalarPrimitives.uintLiteral,
     uint128_model_bounds.1, fits, guard]
 
-private theorem unguarded (ctx : EvalContext) (env : EvalEnv) (op : Operation) :
+theorem unguarded (ctx : EvalContext) (env : EvalEnv) (op : Operation) :
     evaluateScheduled ctx env ⟨none, op⟩ =
       (instantiate ctx env op).map List.singleton := by
   cases h : instantiate ctx env op <;> simp [evaluateScheduled, h] <;> rfl

@@ -1,3 +1,4 @@
+import proofs.ConfidentialTokenMintPreservation
 import proofs.ConfidentialTokenMintCompleteness
 import proofs.ConfidentialTokenMintReplayWitness
 import proofs.ConfidentialTokenMintConstraintControls
@@ -17,6 +18,11 @@ import proofs.ConfidentialTokenMintImpactPlan
 open Lean
 run_cmd do
   let env ← getEnv
+  for root in [``OpenZeppelinPort.ConfidentialTokenMintPreservation.source_execution,
+      ``OpenZeppelinPort.ConfidentialTokenMintPreservation.mint_preservation,
+      ``OpenZeppelinPort.ConfidentialTokenMintSupply.mint_recipient_credit] do
+    unless (env.find? root).any (·.isTheorem) do
+      throwError "missing mint theorem {root}"
   let mut count : Nat := 0
   for modName in env.header.moduleNames, mod in env.header.moduleData do
     if modName.toString.startsWith "proofs.ConfidentialTokenMint" then
@@ -34,6 +40,9 @@ def main (args : List String) : IO Unit := do
   let [base] := args | throw (IO.userError "expected one mint artifact prefix")
   let zkir := System.FilePath.mk (base ++ ".zkir")
   let impact := System.FilePath.mk (base ++ ".impact.json")
+  unless ConfidentialTokenMintSoundness.check (← IO.FS.readBinFile zkir).data.toList
+      (← IO.FS.readBinFile impact).data.toList do
+    throw (IO.userError "mint preservation checks failed")
   ConfidentialTokenMintNativeSupply.run zkir
   ConfidentialTokenMintNativeImpact.run impact
   ConfidentialTokenMintRelation.run zkir

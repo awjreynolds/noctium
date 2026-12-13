@@ -21,8 +21,8 @@ inductive Cell where
   | record (kind : RecordKind) (fields : List Scalar)
   deriving Repr, DecidableEq
 
-private def fieldCell (n : Nat) : Cell := .scalar (NativeState.field (scalar n))
-private def bitCell (b : _root_.Bool) : Cell := .scalar (NativeState.boolean b)
+def fieldCell (n : Nat) : Cell := .scalar (NativeState.field (scalar n))
+def bitCell (b : _root_.Bool) : Cell := .scalar (NativeState.boolean b)
 
 inductive Node where
   | null
@@ -40,11 +40,11 @@ structure Result where
   reads : List Cell
   deriving Repr, BEq
 
-private def emptyList : Node := .array [.null, .null, .cell (.u64 0)]
+def emptyList : Node := .array [.null, .null, .cell (.u64 0)]
 
-private def byteKey (bs : List Nat) : _root_.Bool := bs.length == 32 && bs.all (· < 256)
+def byteKey (bs : List Nat) : _root_.Bool := bs.length == 32 && bs.all (· < 256)
 
-private def record (kind : RecordKind) (fields : List Value) : Option Node := do
+def record (kind : RecordKind) (fields : List Value) : Option Node := do
   guard (fields.length = kind.fields.length)
   let values ← fields.mapM fun v => do
     let .native n := v | none
@@ -52,13 +52,13 @@ private def record (kind : RecordKind) (fields : List Value) : Option Node := do
     return scalar n
   return .cell (.record kind values)
 
-private def memoList : List (List Value) → Option Node
+def memoList : List (List Value) → Option Node
   | [] => some emptyList
   | x :: xs => do
     guard (xs.length + 1 < 2 ^ 64)
     return .array [← record .memo x, ← memoList xs, .cell (.u64 (xs.length + 1))]
 
-private def encodeMap (state : LedgerState) (name : String)
+def encodeMap (state : LedgerState) (name : String)
     (encodeChild : LedgerValue → Option Node) : Option Node := do
   let some (.map entries) := state.trees.lookup name | none
   let pairs ← entries.mapM fun (k, child) => do
@@ -96,17 +96,17 @@ def encode (state : LedgerState) : Option Ledger := do
     .frozenCell (← state.cells.lookup "decimals")]
 
 /-- Only keys with the alignments used for vector slots and list nodes. -/
-private def arrayKey : Cell → Option Nat
+def arrayKey : Cell → Option Nat
   | .scalar ⟨.field, n⟩ => if n.val < 256 then some n.val else none
   | .u8 n => if n < 256 then some n else none
   | _ => none
 
-private def getChild : Node → Cell → Option Node
+def getChild : Node → Cell → Option Node
   | .array xs, key => do return ← xs[← arrayKey key]?
   | .map entries, .bytes32 key => entries.lookup key
   | _, _ => none
 
-private def setChild : Node → Cell → Node → Option Node
+def setChild : Node → Cell → Node → Option Node
   | .array xs, key, value => do
     let i ← arrayKey key
     guard (i < xs.length)
@@ -114,13 +114,13 @@ private def setChild : Node → Cell → Node → Option Node
   | .map entries, .bytes32 key, value => some (.map (updateAssoc key value entries))
   | _, _, _ => none
 
-private structure Item where
+structure Item where
   strong : _root_.Bool
   node : Node
 
-private abbrev Stack := List Item
+abbrev Stack := List Item
 
-private def index (save : _root_.Bool) : List Cell → Stack → Option Stack
+def index (save : _root_.Bool) : List Cell → Stack → Option Stack
   | [], stack => some stack
   | k :: ks, ⟨s, parent⟩ :: rest => do
     let child ← getChild parent k
@@ -130,14 +130,14 @@ private def index (save : _root_.Bool) : List Cell → Stack → Option Stack
 
 /-- Saved keys are weak. Only the container and inserted value determine
 the strength of the new container. -/
-private def insertPath : Nat → Stack → Option Stack
+def insertPath : Nat → Stack → Option Stack
   | 0, stack => some stack
   | n + 1, ⟨s, child⟩ :: ⟨_, .cell key⟩ :: ⟨t, parent⟩ :: rest => do
     let next ← setChild parent key child
     insertPath n (⟨s && t, next⟩ :: rest)
   | _, _ => none
 
-private inductive Opcode where
+inductive Opcode where
   | push (strong : _root_.Bool) (value : Node)
   | popeq (expected : Cell)
   | dup
@@ -147,11 +147,11 @@ private inductive Opcode where
   | hasKey
   | addi (n : Nat)
 
-private structure Machine where
+structure Machine where
   stack : Stack
   reads : List Cell := []
 
-private def step (m : Machine) (op : Opcode) : Option Machine := do
+def step (m : Machine) (op : Opcode) : Option Machine := do
   match op, m.stack with
   | .push strong value, stack => return {m with stack := ⟨strong, value⟩ :: stack}
   | .popeq want, ⟨_, .cell got⟩ :: rest =>
@@ -171,7 +171,7 @@ private def step (m : Machine) (op : Opcode) : Option Machine := do
 /-- Expand the two mint list macros to the VM program. A fresh cons node
 starts with a head and two nulls. The first insertion sets the new length.
 The last insertion attaches the old tail and rebuilds the map and vector. -/
-private def expand : Concrete → Option (List Opcode)
+def expand : Concrete → Option (List Opcode)
   | .scalar (.push c s) => some [.push s (.cell (.scalar c))]
   | .scalar (.popeq c) => some [.popeq (.scalar c)]
   | .scalar .dup => some [.dup]
@@ -200,13 +200,13 @@ private def expand : Concrete → Option (List Opcode)
 /-- The host checks the current list node before expanding listPushFront.
 Mirror runtime/src/lib.rs native_list_value at the typed cell boundary.
 For a nonempty list only the outer constructor of the tail is inspected. -/
-private def validMemoNode : Node → _root_.Bool
+def validMemoNode : Node → _root_.Bool
   | .array [.null, .null, .cell (.u64 0)] => Bool.true
   | .array [.cell (.record .memo fields), .array _, .cell (.u64 n)] =>
     fields.length == RecordKind.memo.fields.length && 0 < n && n < 2 ^ 64
   | _ => Bool.false
 
-private def applyOp (m : Machine) (op : Concrete) : Option Machine := do
+def applyOp (m : Machine) (op : Concrete) : Option Machine := do
   if let .listPushFront slot [key] .memo fields := op then
     let top :: _ := m.stack | none
     let memos ← getChild top.node (fieldCell slot)

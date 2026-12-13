@@ -15,21 +15,21 @@ abbrev Groups := List (List Scalar)
 
 /-- Native FAB serializes the high byte first, then the low 31 bytes as one
 little-endian field. The operand evaluator already checked length and bytes. -/
-private def bytesFields (bs : List Nat) : List Scalar :=
+def bytesFields (bs : List Nat) : List Scalar :=
   [one, scalar 32, scalar (NativeRelationJson.littleEndianValue (bs.drop 31)),
    scalar (NativeRelationJson.littleEndianValue (bs.take 31))]
 
-private def indexFields (slot : Nat) (path : _root_.Bool) (keys : List (List Nat)) : List Scalar :=
+def indexFields (slot : Nat) (path : _root_.Bool) (keys : List (List Nat)) : List Scalar :=
   scalar ((if path then 0x70 else 0x50) + keys.length) ::
     (NativeState.field (scalar slot)).fields ++ keys.flatMap bytesFields
 
-private def recordFields (values : List Scalar) : List Scalar :=
+def recordFields (values : List Scalar) : List Scalar :=
   scalar values.length :: List.replicate values.length (scalar (Field.modulus - 2)) ++ values
 
-private def push (storage : _root_.Bool) (fields : List Scalar) : List Scalar :=
+def push (storage : _root_.Bool) (fields : List Scalar) : List Scalar :=
   scalar (if storage then 0x11 else 0x10) :: one :: fields
 
-private def emptyList : List Scalar :=
+def emptyList : List Scalar :=
   [0x11, 51, 0, 0, 1, 1, 8, 0].map scalar
 
 /-- Expand each concrete instruction into elementary transcript groups. In
@@ -76,7 +76,7 @@ def widths : Operation → List Nat
 
 def planWidths (plan : Plan) := plan.operations.flatMap fun row => widths row.operation
 
-private def padded (item : Scheduled) (ops : List Concrete) : Groups :=
+def padded (item : Scheduled) (ops : List Concrete) : Groups :=
   if ops.isEmpty then (widths item.operation).map (List.replicate · zero)
   else ops.flatMap concreteGroups
 

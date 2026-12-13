@@ -375,6 +375,14 @@ private theorem pendingPreserves {ctx : EvalContext} {env : EvalEnv} {state : Le
     treeUnchanged (by decide : "memos" ≠ "pending") _ _⟩
 
 
+private theorem replaceTwice (addr : List Nat) (x y : LedgerValue) (xs : Entries) :
+    updateAssoc (.bytes 32 addr) y (updateAssoc (.bytes 32 addr) x xs) =
+      updateAssoc (.bytes 32 addr) y xs := by
+  have same : (Value.bytes 32 addr == Value.bytes 32 addr) = _root_.Bool.true := by
+    change ((32 : Nat) == 32 && addr == addr) = _root_.Bool.true
+    simp
+  simp [updateAssoc, same, List.filter_filter]
+
 private theorem listReady {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
     {recipient : List Nat} {entries : Entries} {old : Option (List (List Value))} {next : MemoFrame}
     (input : env.lookup "recipient" = some (.bytes 32 recipient))
@@ -385,17 +393,19 @@ private theorem listReady {ctx : EvalContext} {env : EvalEnv} {state : LedgerSta
     ∃ es, next.1 = ("memoListPresent", .bool old.isSome) :: env ∧
       next.2.trees.lookup "memos" = some (.map es) ∧
       es.lookup (.bytes 32 recipient) = some (.list (old.getD [])) ∧
-      next.2.trees.lookup "creditEpochs" = state.trees.lookup "creditEpochs" := by
+      next.2.trees.lookup "creditEpochs" = state.trees.lookup "creditEpochs" ∧
+      ∀ v, updateAssoc (.bytes 32 recipient) v es =
+        updateAssoc (.bytes 32 recipient) v entries := by
   rw [prior, memoResetGuard] at ok
   cases old with
   | none =>
     have addr : (("memoListPresent", Value.bool _root_.Bool.false) :: env).lookup "recipient" =
         some (.bytes 32 recipient) := input
     rw [resetMemoState addr root ok]
-    exact ⟨_, rfl, rfl, keyAtFront .., treeUnchanged (by decide : "creditEpochs" ≠ "memos") _ _⟩
+    exact ⟨_, rfl, rfl, keyAtFront .., treeUnchanged (by decide : "creditEpochs" ≠ "memos") _ _, fun v => replaceTwice _ _ v _⟩
   | some old =>
     cases ok
-    exact ⟨entries, rfl, root, prior, rfl⟩
+    exact ⟨entries, rfl, root, prior, rfl, fun _ => rfl⟩
 
 private theorem epochReady {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
     {recipient : List Nat} {entries : Entries} {old : Option Nat} {next : MemoFrame}
@@ -408,17 +418,19 @@ private theorem epochReady {ctx : EvalContext} {env : EvalEnv} {state : LedgerSt
     ∃ es, next.1 = ("epochPresent", .bool old.isSome) :: env ∧
       next.2.trees.lookup "creditEpochs" = some (.map es) ∧
       es.lookup (.bytes 32 recipient) = some (.scalar (.uint epochMax (old.getD 0))) ∧
-      next.2.trees.lookup "memos" = state.trees.lookup "memos" := by
+      next.2.trees.lookup "memos" = state.trees.lookup "memos" ∧
+      ∀ v, updateAssoc (.bytes 32 recipient) v es =
+        updateAssoc (.bytes 32 recipient) v entries := by
   rw [prior, epochResetGuard] at ok
   cases old with
   | none =>
     have addr : (("epochPresent", Value.bool _root_.Bool.false) :: env).lookup "recipient" =
         some (.bytes 32 recipient) := input
     rw [resetEpochState addr root ok]
-    exact ⟨_, rfl, rfl, keyAtFront .., treeUnchanged (by decide : "memos" ≠ "creditEpochs") _ _⟩
+    exact ⟨_, rfl, rfl, keyAtFront .., treeUnchanged (by decide : "memos" ≠ "creditEpochs") _ _, fun v => replaceTwice _ _ v _⟩
   | some old =>
     cases ok
-    exact ⟨entries, rfl, root, prior, rfl⟩
+    exact ⟨entries, rfl, root, prior, rfl, fun _ => rfl⟩
 
 
 private theorem alwaysActive (ctx : EvalContext) (f : MemoFrame) (e : Effect) (i : Nat)
@@ -454,7 +466,10 @@ theorem mint_prefix_memo_epoch
       state'.trees.lookup "creditEpochs" = some (.map newEpochs) ∧
       newMemos.lookup (.bytes 32 recipient) =
         some (.list ([.native memoX, .native memoY, .native memoAmount] :: oldMemos.getD [])) ∧
-      newEpochs.lookup (.bytes 32 recipient) = some (.scalar (.uint (2 ^ 64 - 1) epoch)) := by
+      newEpochs.lookup (.bytes 32 recipient) = some (.scalar (.uint (2 ^ 64 - 1) epoch)) ∧
+      newMemos = updateAssoc (.bytes 32 recipient)
+        (.list ([.native memoX, .native memoY, .native memoAmount] :: oldMemos.getD [])) memoEntries ∧
+      newEpochs = updateAssoc (.bytes 32 recipient) (.scalar (.uint (2 ^ 64 - 1) epoch)) epochEntries := by
   obtain ⟨⟨e, s⟩, ⟨hs, keep⟩, run⟩ := memo_decompose ctx env state _ success
   change s = state at hs
   subst s
@@ -465,7 +480,7 @@ theorem mint_prefix_memo_epoch
   rw [alwaysActive _ _ _ _ (by with_unfolding_all rfl)] at op12
   rw [memoMember addr memos op12] at run
   obtain ⟨⟨e13, s13⟩, op13, run⟩ := memoCons run
-  obtain ⟨ms, he13, rootM, presentM, keepE⟩ := listReady addr memos priorList op13
+  obtain ⟨ms, he13, rootM, presentM, keepE, exactM⟩ := listReady addr memos priorList op13
   dsimp only at he13 rootM keepE
   subst e13
   obtain ⟨f14, op14, run⟩ := memoCons run
@@ -474,7 +489,7 @@ theorem mint_prefix_memo_epoch
       some (.bytes 32 recipient) := addr
   rw [memoMember addr13 (keepE.trans epochs) op14] at run
   obtain ⟨⟨e15, s15⟩, op15, run⟩ := memoCons run
-  obtain ⟨es, he15, rootE, presentE, keepM⟩ :=
+  obtain ⟨es, he15, rootE, presentE, keepM, exactE⟩ :=
     epochReady addr13 (keepE.trans epochs) priorEpoch op15
   dsimp only at he15 rootE keepM
   have addr15 : e15.lookup "recipient" = some (.bytes 32 recipient) := by rw [he15]; exact addr
@@ -515,7 +530,7 @@ theorem mint_prefix_memo_epoch
   obtain ⟨epochFinal, memoFinal⟩ := pendingPreserves op20
   rw [← matched]
   refine ⟨rfl, fits, _, _, memoFinal.trans rfl, epochFinal.trans ?_, keyAtFront ..,
-    keyAtFront _ _ es⟩
+    keyAtFront _ _ es, exactM _, exactE _⟩
   exact (treeUnchanged (by decide : "creditEpochs" ≠ "memos") _ _).trans chargedRoot
 
 end OpenZeppelinPort.ConfidentialTokenMintSupply

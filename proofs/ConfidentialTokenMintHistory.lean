@@ -44,7 +44,7 @@ theorem mint_history_success (ctx : EvalContext) (env outputs : EvalEnv)
     (by rw [result]; rfl) (by rw [result]; rfl) (by rw [result]; rfl)
     ((mint_output_fresh ctx env outputs circuit "epoch" (by decide)).trans epochInput)
     memos epochs priorList priorEpoch pre
-  obtain ⟨advanced, bound, ms', es', rootM, rootE, items, storedEpoch⟩ := step
+  obtain ⟨advanced, bound, ms', es', rootM, rootE, items, storedEpoch, _, _⟩ := step
   rw [finalState]
   exact ⟨advanced, bound, next1, next2, memo, memoAmount, result, ms', es', rootM, rootE,
     items, storedEpoch⟩

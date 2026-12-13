@@ -43,7 +43,7 @@ private theorem at_row {offset count : Nat} {rows : List Row}
   rw [← slice] at mem
   exact sat.constraints _ (List.mem_of_mem_drop (List.mem_of_mem_take mem))
 
-private theorem pack_le (n k : Nat) (fits : n < 256 ^ k) :
+theorem pack_le (n k : Nat) (fits : n < 256 ^ k) :
     NativeRelationJson.littleEndianValue (littleEndian n k) = n ∧
       (littleEndian n k).length = k := by
   induction k generalizing n with
@@ -121,7 +121,7 @@ def pendingFields (w : Witness) : List Scalar :=
   [scalar 17, one, scalar 4, fieldTag, fieldTag, fieldTag, fieldTag,
    w.native "%v110", w.native "%v111", w.native "%v112", w.native "%v113"]
 
-private theorem impact_count (rows : List Row) (assignment : Assignment) :
+theorem impact_count (rows : List Row) (assignment : Assignment) :
     (rows.filterMap (impactFields assignment)).length = rows.countP isImpact := by
   rw [List.length_filterMap_eq_countP]
   have h : (fun row => (impactFields assignment row).isSome) = isImpact := by

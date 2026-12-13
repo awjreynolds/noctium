@@ -242,37 +242,37 @@ def decode (raw : Json) : Except String Plan := do
   }
 
 
-private def plain (op : Operation) : Scheduled := ⟨none, op⟩
+def plain (op : Operation) : Scheduled := ⟨none, op⟩
 
-private def guardName (size : Nat) : String :=
+def guardName (size : Nat) : String :=
   "_noctium_activity_guard_" ++ String.ofList (List.replicate size 'x')
 
-private def absent (name : String) (size : Nat) : Term :=
+def absent (name : String) (size : Nat) : Term :=
   .bind (guardName size) (.bool true) (.select (.ref (guardName size))
     (.eq (.ref name) (.bool false)) (.bool false))
 
-private def guardedRecipient (condition : Term) (size : Nat) : Term :=
+def guardedRecipient (condition : Term) (size : Nat) : Term :=
   .bind (guardName size) condition (.select (.ref (guardName size))
     (.ref "recipient") (.bytes32 (List.replicate 32 0)))
 
-private def memoMissing := absent "memoListPresent" 16
-private def epochMissing := absent "epochPresent" 13
+def memoMissing := absent "memoListPresent" 16
+def epochMissing := absent "epochPresent" 13
 
-private def previous := ["previousC1X", "previousC1Y", "previousC2X", "previousC2Y"]
-private def pendingNames := RecordKind.pending.fields.map ("previousPending_" ++ ·)
-private def keyNames := ["recipientKey_x", "recipientKey_y"]
-private def inputX : Term := .coordinate 0 (.ref "recipientPk")
-private def inputY : Term := .coordinate 1 (.ref "recipientPk")
+def previous := ["previousC1X", "previousC1Y", "previousC2X", "previousC2Y"]
+def pendingNames := RecordKind.pending.fields.map ("previousPending_" ++ ·)
+def keyNames := ["recipientKey_x", "recipientKey_y"]
+def inputX : Term := .coordinate 0 (.ref "recipientPk")
+def inputY : Term := .coordinate 1 (.ref "recipientPk")
 
-private def publicBindings : List Scheduled :=
+def publicBindings : List Scheduled :=
   ([inputX, inputY] ++ previous.map Term.ref ++ [Term.cast .native (.ref "epoch")]).flatMap
     (fun e => [plain (.push false .field e), plain (.popeq .field e)])
 
-private def membership (slot : Nat) (name : String) : List Scheduled :=
+def membership (slot : Nat) (name : String) : List Scheduled :=
   [plain .dup, plain (.indexPath slot false []), plain (.push false .bytes32 (.ref "recipient")),
    plain .member, plain (.popeq .bit (.ref name))]
 
-private def loadRecord (slot : Nat) (kind : RecordKind) (fields : List String) : List Scheduled :=
+def loadRecord (slot : Nat) (kind : RecordKind) (fields : List String) : List Scheduled :=
   [plain .dup, plain (.indexPath slot false [.ref "recipient"]),
    plain (.popeqFields kind (fields.map Term.ref))]
 
@@ -309,7 +309,7 @@ def operations : List Scheduled :=
     [.ref "result.nextC1X", .ref "result.nextC1Y", .ref "result.nextC2X", .ref "result.nextC2Y"]),
    plain (.insert 2)] ++ supplySuffix
 
-private def nativeFields (names : List String) : List (String × Ty) :=
+def nativeFields (names : List String) : List (String × Ty) :=
   names.map (fun name => (name, .native))
 
 def expected : Plan := {
