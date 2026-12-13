@@ -39,6 +39,40 @@ Noctium preserves its 3.2.0 default and provides a selectable ZKIR 3.2.1 compile
 
 The [baseline report](../research/compact-equivalence-baseline.md) and [machine inventory](compact-feature-matrix.json) contain the source register, version distinctions, observed implementation gaps, and acceptance requirements. The baseline lists 221 inventory records with equivalence unverified. The machine inventory tracks which feature rows have since met their evidence requirements.
 
+### Current Compact diagnostics
+
+Use [Compact 0.37.0](https://github.com/LFDT-Minokawa/compact/releases/tag/compactc-v0.37.0)
+for new Ledger 9 comparisons. Keep the frozen 0.36.1 evidence above for historical replay.
+[0.38.0-rc.1](https://github.com/LFDT-Minokawa/compact/releases/tag/compactc-v0.38.0-rc.1)
+is an optional check against the next wire format. Both tools run outside Noctium.
+
+Extract each platform archive into `build/toolchains/compact/<version>/` with
+`compactc` directly inside. From the repository root with Node 24, run the
+first pair for stable or the second pair for the candidate.
+
+```sh
+npm install --prefix build/toolchains/compact/0.37.0 --ignore-scripts --save-exact @midnight-ntwrk/compact-runtime@0.22.0
+node tests/compact/current-reference.mjs
+
+npm install --prefix build/toolchains/compact/0.38.0-rc.1 --ignore-scripts --save-exact @midnightntwrk/compact-runtime-v1@0.23.0
+node tests/compact/current-reference.mjs --candidate
+```
+
+The [probe](../../tests/compact/current-reference.mjs) compiles temporary copies
+with the matching language pragma and runs the generated JavaScript. Both
+JubjubScalar and Secp256k1Scalar encode 7 as `07` followed by 31 zeros on
+0.37.0 (language 0.29). This confirms the serialization fix for
+[Compact #938](https://github.com/LFDT-Minokawa/compact/issues/938).
+The candidate (language 0.30) rejects both 32-byte outputs and prepends
+`00 00` to the same payload at width 34. Event payloads retain the raw format.
+
+Both versions compile the Secp256k1Scalar list push control and exit 254 in
+`reduce-to-zkir.ss` when adding `head()`
+([Compact #857](https://github.com/LFDT-Minokawa/compact/issues/857)).
+The probe checks this known failure explicitly. No list runtime result follows
+from a compiler assertion. These checks use `--skip-zk` and leave the Noctium
+ledger target and 220-row inventory unchanged.
+
 ## Required outcomes
 
 - Every type and instruction in the pinned ZKIR v3 implementation has an explicit source mapping, type/precondition rules and execution evidence, or a recorded upstream blocker. Deprecated operations receive explicit compatibility or tested replacement handling. Raw parser support is not source support or ledger acceptance.
