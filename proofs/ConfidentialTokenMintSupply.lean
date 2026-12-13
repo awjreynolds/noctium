@@ -29,6 +29,20 @@ open Noctium
 def mintEntry : Entrypoint :=
   OpenZeppelinPort.ConfidentialToken.entrypoints[1]'(by decide)
 
+/-- Split before the final supply read and write, keeping the guard indices. -/
+def mintPrefixLength : Nat := mintEntry.effects.length - 2
+
+def mintPrefixEffects : List Effect := mintEntry.effects.take mintPrefixLength
+
+def mintPrefixGuards : List (Option (Expr .bool)) :=
+  mintEntry.effectGuards.take mintPrefixLength
+
+def runMintPrefix (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :=
+  runEffectsWithGuardsAndEnv ctx mintPrefixEffects mintPrefixGuards env state
+
+def runMintEffects (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :=
+  runEffectsWithGuardsAndEnv ctx mintEntry.effects mintEntry.effectGuards env state
+
 def uint128Max : Nat := 2 ^ 128 - 1
 
 def supplyWriteSpan : SourceSpan := {
