@@ -2822,76 +2822,177 @@ fn load_pinned_mint(directory: &std::path::Path) -> anyhow::Result<(Plan, IrSour
     Ok((plan, circuit, control))
 }
 
-fn prepare_observed_mint(
-    directory: &std::path::Path,
-) -> anyhow::Result<(IrSource, noctium_runtime::Execution)> {
-    let (plan, circuit, control) = load_pinned_mint(directory)?;
-    let account_secret = [17u8; 32];
-    let encryption_secret = [7u8; 32];
-    let account = account_id(&account_secret);
-    let secret = encryption_scalar(&encryption_secret);
-    let generator = EmbeddedGroupAffine::generator();
-    let key = generator * secret;
-    let (registered, _, _) = run_generated_entry(
-        directory,
-        "registerWithKey",
-        BTreeMap::from([
-            ("accountId".into(), bytes(&account)),
-            ("pk".into(), point_json(key)),
-        ]),
-        &account_secret,
-        &encryption_secret,
-        &[],
-        1,
-        &initial_state(&generated_plan(directory, "registerWithKey")),
-    )
-    .map_err(anyhow::Error::msg)?;
+struct ObservedMint<'a> {
+    directory: &'a std::path::Path,
+    plan: Plan,
+    control: Json,
+    account: [u8; 32],
+    key: EmbeddedGroupAffine,
+    account_secret: [u8; 32],
+    encryption_secret: [u8; 32],
+}
 
-    let supply = |state: &ChargedState<Db>| -> anyhow::Result<u128> {
+impl<'a> ObservedMint<'a> {
+    fn register(
+        directory: &'a std::path::Path,
+    ) -> anyhow::Result<(Self, IrSource, ChargedState<Db>)> {
+        let (plan, circuit, control) = load_pinned_mint(directory)?;
+        let account_secret = [17u8; 32];
+        let encryption_secret = [7u8; 32];
+        let account = account_id(&account_secret);
+        let secret = encryption_scalar(&encryption_secret);
+        let generator = EmbeddedGroupAffine::generator();
+        let key = generator * secret;
+        let (registered, _, _) = run_generated_entry(
+            directory,
+            "registerWithKey",
+            BTreeMap::from([
+                ("accountId".into(), bytes(&account)),
+                ("pk".into(), point_json(key)),
+            ]),
+            &account_secret,
+            &encryption_secret,
+            &[],
+            1,
+            &initial_state(&generated_plan(directory, "registerWithKey")),
+        )
+        .map_err(anyhow::Error::msg)?;
+        let fixture = Self {
+            directory,
+            plan,
+            control,
+            account,
+            key,
+            account_secret,
+            encryption_secret,
+        };
+        assert_eq!(fixture.supply(&registered)?, 0);
+        Ok((fixture, circuit, registered))
+    }
+
+    fn supply(&self, state: &ChargedState<Db>) -> anyhow::Result<u128> {
         let (returns, unchanged) =
-            run_generated_view(directory, "totalSupply", BTreeMap::new(), state)
+            run_generated_view(self.directory, "totalSupply", BTreeMap::new(), state)
                 .map_err(anyhow::Error::msg)?;
         assert!(unchanged, "supply view modified the ledger");
         let amount = returns["supply"].as_str().unwrap().parse::<u128>()?;
         assert_eq!(
-            state_cell(&plan, state, "totalSupply"),
+            state_cell(&self.plan, state, "totalSupply"),
             &field_value(Fr::from_le_bytes(&amount.to_le_bytes()).unwrap())
         );
         Ok(amount)
-    };
-    let pending = |state: &ChargedState<Db>| {
-        ciphertext_from_fields(&map_record(&plan, state, "pending", &account), 0)
-    };
-    let mint = |state: &ChargedState<Db>, amount: u128, epoch: u64, seed: u8, attempt| {
+    }
+
+    fn pending(&self, state: &ChargedState<Db>) -> Ciphertext {
+        ciphertext_from_fields(&map_record(&self.plan, state, "pending", &self.account), 0)
+    }
+
+    fn inputs(
+        &self,
+        state: &ChargedState<Db>,
+        amount: u128,
+        epoch: u64,
+        seed: u8,
+        attempt: u64,
+    ) -> BTreeMap<String, Json> {
         let mut values = BTreeMap::from([
-            ("recipient".into(), bytes(&account)),
+            ("recipient".into(), bytes(&self.account)),
             ("value".into(), json!(amount.to_string())),
-            ("recipientPk".into(), point_json(key)),
+            ("recipientPk".into(), point_json(self.key)),
             ("epoch".into(), json!(epoch.to_string())),
         ]);
-        insert_ciphertext_inputs(&mut values, "previous", pending(state));
-        let inputs = collect_native_inputs(
+        insert_ciphertext_inputs(&mut values, "previous", self.pending(state));
+        collect_native_inputs(
             "mint",
-            &control,
+            &self.control,
             values,
-            &account_secret,
-            &encryption_secret,
+            &self.account_secret,
+            &self.encryption_secret,
             &[[seed; 32]],
             None,
             attempt,
-        );
-        let execution = prepare(
-            &plan,
-            &inputs,
+        )
+    }
+
+    fn prepare(
+        &self,
+        state: &ChargedState<Db>,
+        inputs: &BTreeMap<String, Json>,
+    ) -> anyhow::Result<noctium_runtime::Execution> {
+        prepare(
+            &self.plan,
+            inputs,
             state,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
-        )?;
+        )
+    }
+}
+
+#[test]
+#[ignore = "requires fresh default ConfidentialToken artifacts in NOCTIUM_MINT_ARTIFACTS"]
+fn confidential_token_mint_public_sequence() -> anyhow::Result<()> {
+    let directory = mint_artifacts();
+    let (fixture, circuit, mut state) = ObservedMint::register(&directory)?;
+    let mut records = Vec::new();
+    let requests = [(10, 1), (7, 1), (7, 2), (u128::MAX, 3), (1, 3)];
+    for (index, (amount, epoch)) in requests.into_iter().enumerate() {
+        let inputs = fixture.inputs(&state, amount, epoch, 0x31 + index as u8, 2 + index as u64);
+        // Classify the native result before consulting the separate policy.
+        let accepted = match fixture.prepare(&state, &inputs) {
+            Ok(execution) => match check(&execution, &circuit) {
+                Ok(_) => {
+                    state = execution.after.state.clone();
+                    true
+                }
+                Err(error)
+                    if error.to_string() == "native circuit assertion or preimage check failed" =>
+                {
+                    false
+                }
+                Err(error) => return Err(error.into()),
+            },
+            Err(error)
+                if error.root_cause().to_string() == "unsigned value outside declared type" =>
+            {
+                false
+            }
+            Err(error) => return Err(error),
+        };
+        let epochs = map_record(&fixture.plan, &state, "creditEpochs", &fixture.account);
+        assert_eq!(epochs.len(), 1);
+        let observed_epoch = field_decimal(epochs[0]).parse::<u64>()?;
+        let (memos, _) = memo_records(&fixture.plan, &state, &fixture.account);
+        records.push(json!({
+            "amount": amount.to_string(),
+            "requestedEpoch": epoch,
+            "accepted": accepted,
+            "supply": fixture.supply(&state)?.to_string(),
+            "epoch": observed_epoch,
+            "memos": memos,
+        }));
+    }
+    println!("{}", Json::Array(records));
+    Ok(())
+}
+
+fn prepare_observed_mint(
+    directory: &std::path::Path,
+) -> anyhow::Result<(IrSource, noctium_runtime::Execution)> {
+    let (fixture, circuit, registered) = ObservedMint::register(directory)?;
+    let account = fixture.account;
+    let secret = encryption_scalar(&fixture.encryption_secret);
+    let generator = EmbeddedGroupAffine::generator();
+    let key = fixture.key;
+    let supply = |state: &ChargedState<Db>| fixture.supply(state);
+    let pending = |state: &ChargedState<Db>| fixture.pending(state);
+    let mint = |state: &ChargedState<Db>, amount: u128, epoch: u64, seed: u8, attempt| {
+        let inputs = fixture.inputs(state, amount, epoch, seed, attempt);
+        let execution = fixture.prepare(state, &inputs)?;
         check(&execution, &circuit)?;
         Ok::<_, anyhow::Error>((execution.after.state.clone(), inputs))
     };
 
-    assert_eq!(supply(&registered)?, 0);
     let (before, _) = mint(&registered, 10, 1, 0x31, 2)?;
     let prior = supply(&before)?;
     assert_eq!(prior, 10);
@@ -2908,12 +3009,12 @@ fn prepare_observed_mint(
             prior + delta
         );
         assert_eq!(
-            map_record(&plan, state, "creditEpochs", &account),
+            map_record(&fixture.plan, state, "creditEpochs", &account),
             [Fr::from(2u64)]
         );
-        let (count, memos) = memo_records(&plan, state, &account);
+        let (count, memos) = memo_records(&fixture.plan, state, &account);
         assert_eq!(count, 2);
-        assert_eq!(memos[1..], memo_records(&plan, &before, &account).1);
+        assert_eq!(memos[1..], memo_records(&fixture.plan, &before, &account).1);
         let newest = Memo {
             ephemeral: point_from_coordinates(memos[0][0], memos[0][1]),
             amount: memos[0][2],
@@ -2923,15 +3024,7 @@ fn prepare_observed_mint(
 
     // Vary one valid input at a time. Preparation must succeed so rejection
     // comes from the native relation comparing its inputs with the ledger.
-    let prepare_mint = |values: &BTreeMap<String, Json>| {
-        prepare(
-            &plan,
-            values,
-            &before,
-            &ledger::structure::INITIAL_PARAMETERS,
-            coin_structure::contract::ContractAddress::default(),
-        )
-    };
+    let prepare_mint = |values: &BTreeMap<String, Json>| fixture.prepare(&before, values);
     let reject = |values: &BTreeMap<String, Json>, label: &str| -> anyhow::Result<()> {
         let execution = prepare_mint(values)?;
         let error = check(&execution, &circuit).expect_err(label);

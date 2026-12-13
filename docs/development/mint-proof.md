@@ -86,3 +86,26 @@ preview evaluates the caller prefix even for attempts rejected before
 submission. Publishing this preview on failure would reveal an unreviewed
 route. Neither policy establishes cryptographic hiding or covers timing,
 fees, logs, private journals or the full public ledger.
+
+## Stateful public replay
+
+Run `python3 -B scripts/proofs/check-mint-sequence.py` with cached Rust
+dependencies. The [review fixture](../../tests/fixtures/mint-sequence.json)
+starts after registration with zero supply and no memo or epoch entry.
+[Lean](../../scripts/proofs/MintSequence.lean) runs the actual entrypoints
+with deterministic test oracles. [Rust](../../runtime/tests/confidential_token.rs)
+uses the emitted artifacts, native checker and its own registered account.
+Each implementation reads the last accepted ciphertext from its own state.
+
+The public sequence accepts 10, rejects a repeated epoch, accepts 7,
+rejects an overflowing sum, then accepts 1. Supply ends at 18 with epoch 3
+and three memos. Only the requested amount, epoch, decision and resulting
+counters are compared. This synthetic fixture intentionally publishes the
+requested amounts. It excludes keys, seeds, ciphertexts and failure details.
+
+The report distinguishes a changed policy digest, malformed trace, wrong
+input order and a differing public observation. Reusing a stale epoch first
+diverges at step 2. Advancing the epoch on overflow first diverges at step 4.
+The reduced traces replay the separate arithmetic policies. Both actual
+implementations execute all five calls. The comparison covers neither
+finality nor equivalence of the cryptographic oracles.

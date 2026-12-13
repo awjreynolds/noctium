@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "operation": "OpenZeppelinPort.ConfidentialToken.mint",
+  "initial": {"supply": "0", "recipient": "registered", "epoch": null, "memos": null},
+  "steps": [
+    {"amount": "10", "requestedEpoch": 1, "accepted": true, "supply": "10", "epoch": 1, "memos": 1},
+    {"amount": "7", "requestedEpoch": 1, "accepted": false, "supply": "10", "epoch": 1, "memos": 1},
+    {"amount": "7", "requestedEpoch": 2, "accepted": true, "supply": "17", "epoch": 2, "memos": 2},
+    {"amount": "340282366920938463463374607431768211455", "requestedEpoch": 3, "accepted": false, "supply": "17", "epoch": 2, "memos": 2},
+    {"amount": "1", "requestedEpoch": 3, "accepted": true, "supply": "18", "epoch": 3, "memos": 3}
+  ]
+}
