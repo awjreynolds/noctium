@@ -18,6 +18,8 @@ Noctium is a Lean 4 contract compiler for Midnight. Its goal is to let a contrac
 
 [![Toolchain goal. Authors prove properties of the source. The typed compiler lowers the contract to ZKIR v3 circuits and Impact ledger plans. Private hosts prepare proofs and ledger operations. Midnight verifies calls and finalizes public state. Validation requires differential tests, localnet checks and reproducible builds. An auditor checks the source theorems, artifact bytes, verifier key, finalized operation and assumptions.](docs/assets/noctium-toolchain.png)](docs/assets/noctium-toolchain.svg)
 
+Start with the [proof-first roadmap](docs/ROADMAP.md) for the next Lean theorem, the six outcomes and their acceptance criteria.
+
 The [assurance roadmap](https://github.com/awjreynolds/noctium/issues/94) starts with an ordinary Lean specification beside the contract. The planned workbench gives authors reusable proofs and points to unmet obligations in their source. An auditor gets a redacted bundle to check offline, with the exact operation, permitted disclosures and assumptions behind each guarantee. [Planned proof workbench](https://github.com/awjreynolds/noctium/issues/103)
 
 The [six delivery gates](docs/compatibility/GOAL.md#delivery-goals-and-exit-gates) cover the full pinned ZKIR v3 and native ledger surface, including composed contracts and private witnesses across native, web and mobile SDKs. Qualification calls for comparing source and native behavior, testing accepted and rejected calls on localnet, and reproducing the deployed artifacts independently.

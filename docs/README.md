@@ -2,6 +2,8 @@
 
 Write a contract, prove its specified behavior in Lean, and compile for Midnight. Start with the [compiler quick start](../README.md#try-the-compiler). To assess the guarantees, read [what is proved and what is trusted](designs/architecture.md#assurance-boundaries).
 
+[Proof-first roadmap](ROADMAP.md) · [First mint proof assignment](development/mint-proof-prompt.md)
+
 ## Choose a path
 
 | Your task | Start here |
