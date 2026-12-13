@@ -91,3 +91,34 @@ fn native_hash_to_curve_binds_ordered_fields_and_typed_results() {
         }
     }
 }
+
+#[test]
+fn hash_to_curve_checks_the_field_count_before_evaluation() {
+    use noctium_runtime::{MAX_HASH_TO_CURVE_FIELDS, evaluate};
+
+    assert_eq!(MAX_HASH_TO_CURVE_FIELDS, 1024);
+    let mut values = vec![Expr::Constant { value: "7".into() }; 1024];
+    let point = evaluate(
+        &Expr::HashToCurve {
+            values: values.clone(),
+        },
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    let expected = hash_to_curve(&vec![Fr::from(7u64); 1024][..]);
+    assert_eq!(
+        point.public_json(),
+        Value::JubjubPoint(expected).public_json()
+    );
+
+    // A malformed final element would fail scalar parsing if evaluation ran first.
+    values.push(Expr::Constant {
+        value: "invalid".into(),
+    });
+    let error = evaluate(&Expr::HashToCurve { values }, &BTreeMap::new()).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("hash-to-curve field vector exceeds compiler limit")
+    );
+}

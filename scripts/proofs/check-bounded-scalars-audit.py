@@ -2,8 +2,8 @@
 """Check the reviewed BoundedScalars source policy and both proof roles offline.
 
 The trusted model export is fixed at SHA-256
-fd5d1531ef526cc4100c69723e0e9af3563adaaa60988b673fc9e626f42464f3, exported
-from source revision 5cf28a7c51832519ac1cb78a5c4bcab7d059a9d0. To reproduce its
+00bb1ef1c7ef59c6364006ff098c694f26eb62abbd8e55b94e3905f25d91af5a, exported
+from source revision bad566b5e27452f86dc8280fd8a2dd5e8888f32b. To reproduce its
 bytes after compiling the policy module, run:
 
   lake env leanexport proofs.BoundedScalarsVerification -- Noctium.Verification.FunctionalObligation Noctium.Verification.PrivacyObligation Noctium.BoundedScalarsVerification.policy propext Classical.choice Quot.sound
@@ -32,8 +32,8 @@ PRIVACY_PROOF = "Noctium.BoundedScalarsVerification.privacy"
 OPERATION = "BoundedScalars.apply"
 TARGET_PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
 TARGET_PROFILE_SHA256 = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
-REVIEWED_MODEL_REVISION = "5cf28a7c51832519ac1cb78a5c4bcab7d059a9d0"
-TRUSTED_MODEL_SHA256 = "fd5d1531ef526cc4100c69723e0e9af3563adaaa60988b673fc9e626f42464f3"
+REVIEWED_MODEL_REVISION = "bad566b5e27452f86dc8280fd8a2dd5e8888f32b"
+TRUSTED_MODEL_SHA256 = "00bb1ef1c7ef59c6364006ff098c694f26eb62abbd8e55b94e3905f25d91af5a"
 MODEL_ROOTS = [
     "Noctium.Verification.FunctionalObligation",
     "Noctium.Verification.PrivacyObligation",

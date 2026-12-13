@@ -1,5 +1,8 @@
 #![cfg(feature = "zkir-321")]
 
+#[path = "common/curve_returns.rs"]
+mod curve_returns;
+
 use noctium_runtime::{
     Plan, check, create_state, prepare, proof::TrustedParameters, zkir::IrSource,
 };
@@ -118,29 +121,245 @@ fn native_curve_group_overloads_match_pinned_compact() -> anyhow::Result<()> {
     Ok(())
 }
 
+const GROUP_ORDERS: [(&str, &str); 4] = [
+    (
+        "jubjubGroup",
+        "6554484396890773809930967563523245729705921265872317281365359162392183254199",
+    ),
+    (
+        "secp256k1Group",
+        "115792089237316195423570985008687907852837564279074904382605163141518161494337",
+    ),
+    (
+        "secp256r1Group",
+        "115792089210356248762697446949407573529996955224135760342422259061068512044369",
+    ),
+    (
+        "curve25519Group",
+        "7237005577332262213973186563042994240857116359379907606001950938285454250989",
+    ),
+];
+
+// Independent affine multiples from the standard generators. For the two SEC1
+// curves use slope (3*x*x+a)/(2*y). For the Edwards curves double with
+// (2*x*y/(1+d*x*x*y*y), (x*x+y*y)/(1-d*x*x*y*y)). Negation changes one sign.
+fn group_points(entry: &str) -> [Json; 7] {
+    use serde_json::json;
+    if entry == "jubjubGroup" {
+        let point = |x: &str, y: &str| json!({"kind":"jubjubPoint","x":x,"y":y});
+        let y = "39385640392217313770878525135509063452020585410343666726093009378539878503883";
+        return [
+            point("0", "1"),
+            point(
+                "28336281903124990867587793011069573392383982287722241916350956173377953689573",
+                y,
+            ),
+            point(
+                "28470720865600895264575250048565445848783776096727055802752773414594395577565",
+                "22436823168302830732060329876357833227584559018655015131868680653136578255473",
+            ),
+            point(
+                "8976934280167817951893283006885971257354735267084857365287645009060806900685",
+                "32390198301931076333580527807646215534390721674374179703346145430428257692101",
+            ),
+            point(
+                "52314913592789878805517974153014629220250507019089108027564561641173449264214",
+                "316401541904675051751671509748590036265704531513998184420066319217098126774",
+            ),
+            point(
+                "24099593272001199611859947497116392445306570212805395906252702526560627494940",
+                y,
+            ),
+            point(
+                "23965154309525295214872490459620519988906776403800582019850885285344185606948",
+                "22436823168302830732060329876357833227584559018655015131868680653136578255473",
+            ),
+        ];
+    }
+    let (family, g, double, triple, four) = match entry {
+        "secp256k1Group" => (
+            "Secp256k1Point",
+            "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+            "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+            "02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+            "02e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13",
+        ),
+        "secp256r1Group" => (
+            "Secp256r1Point",
+            "036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+            "037cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc47669978",
+            "025ecbe4d1a6330a44c8f7ef951d4bf165e6c6b721efada985fb41661bc6e7fd6c",
+            "02e2534a3532d08fbba02dde659ee62bd0031fe2db785596ef509302446b030852",
+        ),
+        "curve25519Group" => (
+            "Curve25519Point",
+            "5866666666666666666666666666666666666666666666666666666666666666",
+            "c9a3f86aae465f0e56513864510f3997561fa2c9e85ea21dc2292309f3cd6022",
+            "d4b4f5784868c3020403246717ec169ff79e26608ea126a1ab69ee77d1b16712",
+            "2f1132ca61ab38dff00f2fea3228f24c6c71d58085b80e47e19515cb27e8d047",
+        ),
+        _ => unreachable!(),
+    };
+    let mut inverse = hex::decode(g).unwrap();
+    let mut identity = vec![0; inverse.len()];
+    let mut inverse_two = hex::decode(double).unwrap();
+    if family == "Curve25519Point" {
+        identity[0] = 1;
+        inverse[31] ^= 128;
+        inverse_two[31] ^= 128;
+    } else {
+        inverse[0] ^= 1;
+        inverse_two[0] ^= 1;
+    }
+    [
+        identity,
+        hex::decode(g).unwrap(),
+        hex::decode(double).unwrap(),
+        hex::decode(triple).unwrap(),
+        hex::decode(four).unwrap(),
+        inverse,
+        inverse_two,
+    ]
+    .map(|bytes| json!({"kind":"foreign","type":family,"bytes":bytes}))
+}
+
+fn scalar(entry: &str, number: &BigUint) -> Json {
+    if entry == "jubjubGroup" {
+        return serde_json::json!({"kind":"jubjubScalar", "value":number.to_string()});
+    }
+    let mut bytes = number.to_bytes_le();
+    bytes.resize(32, 0);
+    let ty = match entry {
+        "secp256k1Group" => "Secp256k1Scalar",
+        "secp256r1Group" => "Secp256r1Scalar",
+        "curve25519Group" => "Curve25519Scalar",
+        _ => unreachable!(),
+    };
+    serde_json::json!({"kind":"foreign", "type":ty, "bytes":bytes})
+}
+
+#[test]
+#[ignore = "requires fresh CurveGroupParity artifacts"]
+fn curve_group_results_bind_independent_boundary_vectors() -> anyhow::Result<()> {
+    for (entry, order) in GROUP_ORDERS {
+        let q = BigUint::parse_bytes(order.as_bytes(), 10).unwrap();
+        let [zero, g, two, three, four, inverse, inverse_two] = group_points(entry);
+        let dir = artifact_directory();
+        let stem = format!("CurveGroupParity.{entry}");
+        let plan: Plan =
+            serde_json::from_slice(&fs::read(dir.join(format!("{stem}.impact.json")))?)?;
+        let relation = IrSource::load(fs::File::open(dir.join(format!("{stem}.zkir")))?)?;
+        let state = create_state(&plan, &BTreeMap::new())?;
+        let run = |values: &BTreeMap<String, Json>| {
+            prepare(
+                &plan,
+                values,
+                &state,
+                &ledger::structure::INITIAL_PARAMETERS,
+                coin_structure::contract::ContractAddress::default(),
+            )
+        };
+        // The 3 × 4 multiplication matrix and six addition cases from
+        // tests/compact/curve-group-parity.mjs, with independent expected points.
+        let mut vectors = Vec::new();
+        for (point, doubled, negative) in [
+            (&zero, &zero, &zero),
+            (&g, &two, &inverse),
+            (&two, &four, &inverse_two),
+        ] {
+            for (n, multiple, generated) in [
+                (0u8.into(), &zero, &zero),
+                (1u8.into(), point, &g),
+                (2u8.into(), doubled, &two),
+                (&q - 1u8, negative, &inverse),
+            ] {
+                vectors.push((point, &zero, n, point, multiple, generated, negative));
+            }
+        }
+        for (point, other, sum, negative) in [
+            (&zero, &zero, &zero, &zero),
+            (&g, &zero, &g, &inverse),
+            (&zero, &g, &g, &zero),
+            (&g, &g, &two, &inverse),
+            (&g, &two, &three, &inverse),
+            (&g, &inverse, &zero, &inverse),
+        ] {
+            vectors.push((point, other, 1u8.into(), sum, point, &g, negative));
+        }
+        assert_eq!(vectors.len(), 18);
+        for (point, other, n, sum, multiple, generated, negative) in vectors {
+            let supplied = BTreeMap::from([
+                ("point".into(), point.clone()),
+                ("other".into(), other.clone()),
+                ("scalar".into(), scalar(entry, &n)),
+            ]);
+            let execution = run(&supplied)?;
+            assert_eq!(check(&execution, &relation)?, execution.activity_schedule);
+            let returns = execution.returns_json();
+            for (name, expected) in [
+                ("resultAdded", sum),
+                ("resultMultiplied", multiple),
+                ("resultGenerated", generated),
+            ] {
+                assert_eq!(&returns[name], expected, "{entry} {n} {name}");
+            }
+            if entry == "jubjubGroup" {
+                assert_eq!(&returns["resultNegated"], negative);
+            }
+            if point != &g || other != &g {
+                continue;
+            }
+            if entry == "jubjubGroup" {
+                curve_returns::reject_substitution(
+                    &plan,
+                    &supplied,
+                    &state,
+                    &execution,
+                    &relation,
+                    "resultNegated",
+                    "resultGenerated",
+                )?;
+            }
+            for (name, replacement) in [
+                ("resultAdded", "resultGenerated"),
+                ("resultMultiplied", "resultAdded"),
+                ("resultGenerated", "resultAdded"),
+            ] {
+                curve_returns::reject_substitution(
+                    &plan,
+                    &supplied,
+                    &state,
+                    &execution,
+                    &relation,
+                    name,
+                    replacement,
+                )?;
+            }
+            let different = if entry == "secp256k1Group" {
+                "secp256r1Group"
+            } else {
+                "secp256k1Group"
+            };
+            for (name, value) in [
+                ("other", group_points(different)[1].clone()),
+                ("scalar", scalar(different, &n)),
+                ("scalar", scalar(entry, &q)),
+            ] {
+                let mut invalid = supplied.clone();
+                invalid.insert(name.into(), value);
+                assert!(run(&invalid).is_err(), "{entry} accepted invalid {name}");
+            }
+        }
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires fresh CurveGroupParity artifacts"]
 fn curve_group_inputs_reject_the_first_noncanonical_scalar() -> anyhow::Result<()> {
     let directory = artifact_directory();
     let oracle: Json = serde_json::from_slice(&fs::read(compact_results())?)?;
-    for (entry, order) in [
-        (
-            "jubjubGroup",
-            "6554484396890773809930967563523245729705921265872317281365359162392183254199",
-        ),
-        (
-            "secp256k1Group",
-            "115792089237316195423570985008687907852837564279074904382605163141518161494337",
-        ),
-        (
-            "secp256r1Group",
-            "115792089210356248762697446949407573529996955224135760342422259061068512044369",
-        ),
-        (
-            "curve25519Group",
-            "7237005577332262213973186563042994240857116359379907606001950938285454250989",
-        ),
-    ] {
+    for (entry, order) in GROUP_ORDERS {
         let case = oracle["cases"]
             .as_array()
             .unwrap()
@@ -148,19 +367,7 @@ fn curve_group_inputs_reject_the_first_noncanonical_scalar() -> anyhow::Result<(
             .find(|case| case["entry"] == entry)
             .expect("family vector");
         let mut supplied = inputs(&case["inputs"]);
-        let scalar = if entry == "jubjubGroup" {
-            serde_json::json!({"kind":"jubjubScalar", "value":order})
-        } else {
-            let mut full = BigUint::parse_bytes(order.as_bytes(), 10)
-                .expect("scalar order")
-                .to_bytes_le();
-            full.resize(32, 0);
-            serde_json::json!({"kind":"foreign", "type":match entry {
-                "secp256k1Group" => "Secp256k1Scalar",
-                "secp256r1Group" => "Secp256r1Scalar",
-                _ => "Curve25519Scalar",
-            }, "bytes":full})
-        };
+        let scalar = scalar(entry, &BigUint::parse_bytes(order.as_bytes(), 10).unwrap());
         supplied.insert("scalar".into(), scalar);
         let stem = format!("CurveGroupParity.{entry}");
         let plan: Plan =

@@ -1,7 +1,7 @@
 #![cfg(feature = "zkir-321")]
 
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{MODULUS, Plan, check, create_state, prepare, zkir::IrSource};
+use noctium_runtime::{Expr, MODULUS, Plan, check, create_state, prepare, zkir::IrSource};
 use num_bigint::BigUint;
 use serde_json::json;
 use std::{collections::BTreeMap, fs::File, path::PathBuf};
@@ -91,6 +91,40 @@ fn hash_domain_conversions_match_compact_boundaries() -> anyhow::Result<()> {
         .is_err()
     );
     let valid = inputs(255, &(&modulus - 1u8));
+    let mut changed_low = valid.clone();
+    changed_low.get_mut("digest").unwrap()["values"][0] = json!(254);
+    let changed = prepare(
+        &plan,
+        &changed_low,
+        &state,
+        params,
+        ContractAddress::default(),
+    )?;
+    check(&changed, &circuit)?;
+    let retained = BigUint::from_bytes_le(&[255; 31]) - 1u8;
+    assert_eq!(
+        changed.returns_json()["truncated"],
+        json!(retained.to_string())
+    );
+
+    // Change only the disclosed encoding, keeping the original private field.
+    let mut forged = plan.clone();
+    forged.returns[1].expression = Expr::BytesLiteral {
+        length: 32,
+        values: vec![0; 32],
+    };
+    let altered = prepare(
+        &forged,
+        &changed_low,
+        &state,
+        params,
+        ContractAddress::default(),
+    )?;
+    assert_ne!(
+        altered.returns_json()["encoded"],
+        changed.returns_json()["encoded"]
+    );
+    assert!(check(&altered, &circuit).is_err());
     for length in [31, 33] {
         let mut malformed = valid.clone();
         malformed.insert(

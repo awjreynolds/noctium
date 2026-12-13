@@ -6,7 +6,7 @@ scratch=${1:?pass an empty output directory under build/experiments}
 test ! -e "$scratch"
 mkdir -p "$scratch/base" "$scratch/changed"
 scratch=$(cd "$scratch" && pwd)
-shared="$(dirname "$(git rev-parse --git-common-dir)")/.lake/build/lib/lean"
+shared="$PWD/.lake/build/lib/lean"
 test -d "$shared/Noctium"
 
 cp tests/modules/SelectedCircuitLibrary.lean "$scratch/base/SelectedCircuitLibrary.lean"

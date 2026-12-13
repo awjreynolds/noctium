@@ -22,6 +22,18 @@ The first command checks scope, paths, dependencies and result bindings. The las
 
 Keep requiredWork frozen, including each initial gap. For accepted rows attach a result with an explicit resolution and set status to accepted. Bind the subjectSha256 from the checker to the frozen criteria and check, files to SHA-256 digests for the profile, production paths, evidence, relevant transitive inputs and record, and revision to the tested commit. Identify positive and negative assertions and review. The record is a shared JSON file with revision, profileSha256 and observations keyed by ID. Each observation carries subjectSha256, positive, negative and passed. The checker inspects source-bound JSON in the evidence list and result files automatically. Review prior evidence against current inputs, including changes outside the listed paths. The checker verifies bindings. Independent review establishes whether the evidence proves the stated outcomes.
 
+## Reviewed results
+
+The initial inventory at `ddbe9722` had 194 evidence gaps and 26 implementation gaps. The integrated results cover the same 220 IDs. The `check` and `requiredWork` fields preserve the original question. Look up the ID in the JSON file named by `result.record`. Use the observation's `replay` command where supplied. Seventeen recipes needed corrections, including emission roles, public parameters and output directories.
+
+Each observation names the checks behind both outcomes. A suite groups repeated input hashes and records the investigation base separately from the integration revision. The integration revision identifies the code under review. Earlier runs count only after comparing relevant inputs and replaying affected checks. A fixture marked `recheckedEmission` records a fresh compiler output comparison. An empty emission list selects the default roles. The checker binds both row-specific files and shared compiler and runtime inputs.
+
+The [collections](native-collections.json), [language](native-language.json), [typed sums](native-sums.json), [values and cryptography](native-values.json) and [other native observations](native-observations.json) records separate the assertions by ID. The same native test often answers several questions. The check count measures distinct named checks, including scripts. The acceptance count measures IDs.
+
+Run the host proof controls offline with the authenticated NativeCaller bundle, its manifest digest and K9 parameters recorded under `suites.host`. Set `NOCTIUM_TEST_BUNDLE`, `NOCTIUM_TEST_MANIFEST_SHA256`, `NOCTIUM_TEST_PROOF_PARAMETERS` and `NOCTIUM_TEST_PROOF_PARAMETERS_SHA256` accordingly. Point `NOCTIUM_TEST_PRIVATE_CONFIG` to a file containing the recorded synthetic caller JSON. The ZKIR observation gives the additional verifier and digest controls. The Swift report and network observations come from retained runs. Local replay used no funded transactions.
+
+Three older receipts carry superseded source hashes. Their `historicalInputsSha256` entries identify comparison material only. For RecordConstructor and typed record-key calls, the selected current artifacts reproduce the recorded operation. For raw receive, the helper reproduces the selected relation, commitment and index. The revised merge circuit adds a UInt64 output check. Only the matching raw probe and recorded claim values support the historical comparison. Current merge checks exercise the revised circuit separately.
+
 ## Production operation
 
 Use the actual [source](../../examples/BoundedScalars.lean), [policy](../../proofs/BoundedScalarsVerification.lean) and [target](../../profiles/midnight-ledger-9-zkir-3.2.1-target.json). Preserve the independent policy, the evaluator and the native relation. The source proof and the production compiler proof have distinct subjects.
@@ -46,6 +58,10 @@ At 00aaaa19 fresh production ledger emission and both ignored bounded_scalars_re
 
 The initial review queried all 220 IDs, verified 18 pinned reference blobs and inspected production code and retained evidence. Treat row evidence as retained unless a fresh check is recorded. The record-constructor, typed-reference-record-key and funded-raw-shielded-receive localnet receipts name earlier source hashes. Keep these historical records and verify matching artifacts or refresh before acceptance.
 
+## Replay on the integrated compiler
+
+Both [report runs](../development/bounded-scalars-policy.md) produced JSON SHA-256 `984ed22afe74c129679275bac2152c44e87d65a8cdd7c0f6cf72000fd93954cd` and Markdown SHA-256 `5572836b70a2a57763129201640733553ef484ccfe3654f154f507c1f6fdb0ab`. The source and operation model hashes are `00bb1ef1c7ef59c6364006ff098c694f26eb62abbd8e55b94e3905f25d91af5a` and `cdaada7cb42482ac7d6dee9cd2ffafad0daba87fa759b5b235049edfbd34badb`. The ZKIR and Impact hashes match the baseline. The reports keep proof generation, host and ledger execution for this operation and compiler-wide verification outside the proven claims.
+
 ## Finite architecture changes
 
 | Existing harm | Change and responsibility | Check |
@@ -56,7 +72,7 @@ The initial review queried all 220 IDs, verified 18 pinned reference blobs and i
 | Counter and List guard paths in runtime/src/constructor.rs duplicate or forward the same Bool check. | Use constructor_guard_enabled at grouped and ordered call sites. Preserve action errors and short circuiting. | Run guarded_constructor_list_counter with both branches, inactive invalid values and malformed guards. |
 | docs/compatibility/GOAL.md described the already solved guard premise as open. | Link the current theorem and fixture and identify the optimized operation gap. | BoundedScalarsArtifactGuards passes with the real guard list and both rejection controls. |
 
-## Delivery order
+## Frozen delivery order
 
 Prioritize the optimized operation and report. In parallel group work by shared changes and follow row dependencies. Resolve scalar typing, lengths, loops and signature limits before dependent composite cases. Resolve constructor, witness and disclosure rules before sealed state and commitment release. Preserve private-origin checks until a reviewed randomness premise applies. Resolve typed caller and contract composition, collection coin keys and shielded returns before dependent calls and host settlement. Check unaffected scalar, collection, Merkle, library, artifact, event and SDK observations against current inputs in parallel. Reuse existing issues and checks. Sequence overlapping files and hold integration until independent review and required CI pass.
 

@@ -50,6 +50,21 @@ class NativeScope(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stale source"):
             gate["check_receipts"]({name: gate["file_hash"](name)})
 
+    def test_stale_shared_production_input(self):
+        row = table["rows"][0]
+        record = json.loads((ROOT / row["result"]["record"]).read_bytes())
+        inputs = record["sharedInputs"]
+        self.assertIn("Noctium/Backend/NativeProducer.lean", inputs)
+        inputs["Noctium/Backend/NativeProducer.lean"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "stale evidence"):
+            gate["check_inputs"](row["id"], inputs)
+
+    def test_swapped_bound_observation(self):
+        first, second = table["rows"][:2]
+        wrong = dict(first, result=dict(first["result"], positive=second["result"]["positive"]))
+        with self.assertRaisesRegex(ValueError, "mismatched observation"):
+            gate["check_result"](wrong)
+
     def test_requirement_change_invalidates_binding(self):
         row = table["rows"][0]
         changed = dict(row, requiredWork="Skip the boundary")

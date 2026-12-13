@@ -623,8 +623,12 @@ private theorem effectGuard_validated (state : List StateDecl) (ep : Entrypoint)
   intro condition guardAt
   unfold Entrypoint.validateEffectGuard at guardAccepted
   rw [guardAt] at guardAccepted
+  -- Only the guard expression matters here. Leave the effect dispatch opaque.
+  dsimp only at guardAccepted
   cases valid : condition.validate stateEffectCaps env with
-  | error message => simp [valid, Bind.bind, Except.bind, throw, throwThe] at guardAccepted
+  | error message =>
+    rw [valid] at guardAccepted
+    contradiction
   | ok value => cases value; rfl
 
 private theorem forIn_validated_effects_at (state : List StateDecl) (ep : Entrypoint)

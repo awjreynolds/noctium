@@ -98,7 +98,7 @@ def transientHashOperands (compiled : Types.CompiledType) (value : Term) :
   let fields ← transientFabHashLayoutFields layout
   if fields.any fun field => match field.2 with | .opaque _ => true | _ => false then
     throw "opaque Compress leaves are not supported by numeric transient hashing"
-  unless fabHashEncodedFieldCount fields ≤ Types.defaultLimits.maxVectorLength do
+  unless fabHashEncodedFieldCount fields ≤ Types.maxCryptoOperands do
     throw "transientHashValue exceeds the native transient hash field limit"
   visit (compiled.checked.layoutNodes + 1) value layout
 where

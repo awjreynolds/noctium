@@ -108,6 +108,28 @@ fn named_rfc8032_one_byte_matches_compact_and_rejects_invalid_bindings() -> anyh
     assert_eq!(compact["valid"], true);
     assert_eq!(compact["changedValid"], false);
     assert_eq!(compact["emptyControl"], true);
+    check_one_byte(
+        &directory,
+        compact["r"].as_str().unwrap(),
+        compact["s"].as_str().unwrap(),
+        compact["key"].as_str().unwrap(),
+    )
+}
+
+#[test]
+#[ignore = "requires fresh Ed25519OneByte artifacts in NOCTIUM_ED25519_ONE_BYTE_DIR"]
+fn rfc8032_one_byte_matches_native_signature_and_challenge() -> anyhow::Result<()> {
+    let directory = PathBuf::from(std::env::var_os("NOCTIUM_ED25519_ONE_BYTE_DIR").unwrap());
+    // RFC 8032 section 7.1, test 2. The two signature halves are R and S.
+    check_one_byte(
+        &directory,
+        "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da",
+        "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00",
+        "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+    )
+}
+
+fn check_one_byte(directory: &std::path::Path, r: &str, s: &str, key: &str) -> anyhow::Result<()> {
     let stem = "Ed25519OneByte.verify";
     let control: Json = serde_json::from_reader(fs::File::open(
         directory.join(format!("{stem}.witness.control.json")),
@@ -122,11 +144,11 @@ fn named_rfc8032_one_byte_matches_compact_and_rejects_invalid_bindings() -> anyh
         ("changedMessage".into(), bytes(&[0x73])),
         (
             "key".into(),
-            foreign("Curve25519Point", compact["key"].as_str().unwrap()),
+            foreign("Curve25519Point", key),
         ),
     ]);
-    let r = foreign("Curve25519Point", compact["r"].as_str().unwrap());
-    let s = foreign("Curve25519Scalar", compact["s"].as_str().unwrap());
+    let r = foreign("Curve25519Point", r);
+    let s = foreign("Curve25519Scalar", s);
     let attempt = "e".repeat(64);
     let (mut session, pending, binding) = start(&control, inputs.clone(), &attempt)?;
     assert_eq!(pending["request"]["name"], "oneByteSignature");
@@ -148,10 +170,10 @@ fn named_rfc8032_one_byte_matches_compact_and_rejects_invalid_bindings() -> anyh
         coin_structure::contract::ContractAddress::default(),
     )?;
     assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
-    assert_eq!(execution.returns_json()["signatureValid"], compact["valid"]);
+    assert_eq!(execution.returns_json()["signatureValid"], true);
     assert_eq!(
         execution.returns_json()["changedSignatureValid"],
-        compact["changedValid"]
+        false
     );
     let original = execution.preimage.public_transcript_outputs[0];
     execution.preimage.public_transcript_outputs[0] = original + Fr::from(1u64);

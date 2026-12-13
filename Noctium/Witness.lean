@@ -246,6 +246,7 @@ def compileLedger (program : Program) (entryName : String) (ledger : List StateD
 def compileStateEntrypointWithWitness (program : Program) (entryName : String)
     (ledger : List StateDecl) (circuitName : String := "") (rewrites : Backend.Zkir.Rewrites := .disabled) :
     Except Diagnostic (Entrypoint × Option Compiled) := do
+  let program ← Helpers.bindLedgerEntrypoint {} program entryName ledger
   if ← needsLedgerHost program then
     let compiled ← compileLedger program entryName ledger circuitName rewrites
     return (compiled.entrypoint, some compiled.witness)

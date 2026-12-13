@@ -1,5 +1,8 @@
 #![cfg(feature = "zkir-321")]
 
+#[path = "common/curve_returns.rs"]
+mod curve_returns;
+
 use anyhow::Result;
 use noctium_runtime::{
     Plan, Value, check,
@@ -198,7 +201,47 @@ fn typed_foreign_field_negation_and_inverse_match_pinned_native_relations() -> R
     }
     assert_eq!(execution.after.state.get_ref(), state.get_ref());
 
-    for (_, _, guard_name, _, _, _, _, _, _, _, _, _) in fields {
+    for (name, _, guard_name, neg, inv, _, _, _, _, type_name, source_name, _) in fields {
+        let (family, opposite) = if let Some(family) = source_name.strip_suffix("Base") {
+            (family, "Scalar")
+        } else {
+            (source_name.strip_suffix("Scalar").unwrap(), "Base")
+        };
+        let mut identity = vec![0; 33];
+        if family == "Curve25519" {
+            identity = vec![0; 32];
+            identity[0] = 1;
+        }
+        for invalid in [
+            json!({"kind":"foreign", "type":source_name, "bytes":bytes32(&modulus(type_name))}),
+            json!({"kind":"foreign", "type":format!("{family}{opposite}"), "bytes":inputs[name]["bytes"]}),
+            json!({"kind":"foreign", "type":format!("{family}Point"), "bytes":identity}),
+        ] {
+            let mut malformed = inputs.clone();
+            malformed.insert(name.into(), invalid.clone());
+            assert!(
+                prepare(
+                    &plan,
+                    &malformed,
+                    &state,
+                    &ledger::structure::INITIAL_PARAMETERS,
+                    address
+                )
+                .is_err(),
+                "{name} accepted {invalid}"
+            );
+        }
+        for (target, replacement) in [(neg, inv), (inv, neg)] {
+            curve_returns::reject_substitution(
+                &plan,
+                &inputs,
+                &state,
+                &execution,
+                &circuit,
+                target,
+                replacement,
+            )?;
+        }
         let mut zero_inverse = inputs.clone();
         zero_inverse.insert(guard_name.into(), json!(true));
         assert!(

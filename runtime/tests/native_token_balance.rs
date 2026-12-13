@@ -195,8 +195,22 @@ fn unshielded_balance_helpers_match_compact() -> anyhow::Result<()> {
     ] {
         let execution = prepare(amount, limit, enabled)?;
         assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
+        assert_eq!(execution.after.state, state);
         assert_balance_helper_outputs(&execution, amount.unwrap_or(0), expected);
     }
+    let mut wrong = plan.clone();
+    let Some(noctium_runtime::Instruction::ReadTokenBalance { is_unshielded, .. }) =
+        wrong.operations.iter_mut().find(|op| matches!(op,
+            noctium_runtime::Instruction::ReadTokenBalance { comparison: None, .. }))
+    else { panic!("missing exact balance read") };
+    *is_unshielded = noctium_runtime::Expr::Bool { value: false };
+    let swapped = balance_helper_execution(&wrong, &state, Some(17), 20, true)?;
+    assert_eq!(swapped.returns_json()["exactAmount"], json!("11"));
+    assert!(check(&swapped, &circuit).is_err());
+    let mut altered = prepare(Some(17), 20, true)?;
+    altered.preimage.public_transcript_outputs =
+        prepare(Some(18), 20, true)?.preimage.public_transcript_outputs.clone();
+    assert!(check(&altered, &circuit).is_err());
     assert!(prepare(Some(u128::MAX), 20, true).is_err());
     assert!(prepare(Some(8), u128::MAX, true).is_err());
     Ok(())

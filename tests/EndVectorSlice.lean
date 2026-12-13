@@ -17,6 +17,9 @@ noctium_witness_circuit terminal using payloadWire where
   output result := disclose(slice(payload, 2, 2))
 end
 
+#guard (terminal.__program.declarations.find? (·.name == "EndVectorSlice.terminal")).map
+  (·.result) == some (.composite (.vector 0 (.scalar (.uint 255))))
+
 #guard (Noctium.Witness.compile terminal.__program
   "noctium.witness-circuit.EndVectorSlice.terminal.v1").isOk
 

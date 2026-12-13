@@ -474,6 +474,66 @@ mod tests {
         assert!(!shielded_merge_claims_match(&effects, address, &duplicate, Some((&b, domain))));
     }
 
+    #[test]
+    #[ignore = "requires fresh ShieldedCoinImmediateMerge artifacts, no node"]
+    fn native_merge_binds_the_indexed_input_and_same_offer_transient() -> Result<()> {
+        use crate::{Plan, client::shielded_merge_claims_match, prepare_with_context};
+        use base_crypto::time::{Duration as LedgerDuration, Timestamp};
+        use onchain_runtime::{context::QueryContext, state::ChargedState};
+        use storage::{arena::Sp, storage::HashMap};
+
+        let root = env::var("NOCTIUM_CHECK_IMMEDIATE_MERGE_ARTIFACT")?;
+        let root = Path::new(&root);
+        let plan: Plan = serde_json::from_reader(std::fs::File::open(
+            root.join("ShieldedCoinImmediateMerge.merge.impact.json"),
+        )?)?;
+        let relation = IrSource::load(std::fs::File::open(
+            root.join("ShieldedCoinImmediateMerge.merge.zkir"),
+        )?)?;
+        let mut rng = StdRng::from_seed([0x5a; 32]);
+        let owner = ContractAddress(HashOutput([0x21; 32]));
+        let domain = HashOutput([0x31; 32]);
+        let color = owner.custom_shielded_token_type(domain);
+        let a = Info::new(&mut rng, 5, color);
+        let b = Info::new(&mut rng, 7, color);
+        let merged = a.evolve_from(b"midnight:kernel:nonce_evolve", 12, color);
+        let sibling = stage_contract_owned_output(owner, &Info::new(&mut rng, 1, color), &mut rng)?;
+        let funded = stage_contract_owned_output(owner, &a, &mut rng)?;
+        let seed = Offer::new(vec![], vec![sibling.output, funded.output], vec![]).unwrap();
+        let (ledger, indices) = zswap::ledger::State::<Db>::new().try_apply(&seed, None).unwrap();
+        let qualified = a.qualify(*indices.get(&funded.commitment).unwrap());
+        assert_eq!(qualified.mt_index, 1);
+        // The fresh root has not entered the retained root set before block update.
+        assert!(stage_contract_owned_input(&ledger, owner, &qualified, &mut rng).is_err());
+        let ledger = ledger.post_block_update(Timestamp::from_secs(1), LedgerDuration::from_secs(3600));
+        assert!(stage_contract_owned_input(&ledger, owner, &a.qualify(0), &mut rng).is_err());
+        assert!(stage_contract_owned_input(&ledger, ContractAddress::default(), &qualified, &mut rng).is_err());
+        let input = stage_contract_owned_input(&ledger, owner, &qualified, &mut rng)?;
+        let transient = stage_contract_owned_transient(owner, &b, &mut rng)?;
+        let output = stage_contract_owned_output(owner, &merged, &mut rng)?;
+        let offer = Offer::new(vec![input.input], vec![output.output], vec![transient.clone()]).unwrap();
+        let (after, bookings) = ledger.try_apply(&offer, None).unwrap();
+        assert!(after.try_apply(&offer, None).is_err());
+        assert_eq!(bookings.get(&output.commitment), Some(&2));
+        assert_eq!(bookings.get(&transient.coin_com), Some(&3));
+        let map = HashMap::default().insert(
+            AlignedValue::from(a.nonce),
+            StateValue::Cell(Sp::new(AlignedValue::from(qualified))),
+        );
+        let state = ChargedState::new(StateValue::Array(vec![StateValue::Map(map)].into()));
+        let mut context = QueryContext::new(state, owner);
+        context.call_context.com_indices = bookings;
+        let mut inputs = merge_inputs(&a, &b);
+        inputs.insert("domain".into(), bytes_input(&domain.0));
+        inputs.insert("colorB".into(), bytes_input(&color.0.0));
+        let execution = prepare_with_context(&plan, &inputs, context, &ledger::structure::INITIAL_PARAMETERS)?;
+        crate::check(&execution, &relation)?;
+        assert!(shielded_merge_claims_match(&execution.after.effects, owner, &offer, Some((&b, domain))));
+        assert_eq!(execution.after.qualify(&merged), Some(merged.qualify(2)));
+        assert_eq!(execution.returns_json()["result"]["fields"][2]["value"]["value"], "12");
+        Ok(())
+    }
+
     async fn finalize(node: &Node, bound: &BoundTransaction) -> Result<FinalizedReceipt> {
         let sent = node
             .submit(bound)

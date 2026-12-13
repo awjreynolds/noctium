@@ -123,11 +123,17 @@ structure CompositeEnv where
   enumerations : List EnumDecl := []
   deriving Repr, BEq, DecidableEq
 
-/-- These are local compiler resource limits, not upstream language limits. -/
+/-- The reference bound applies to each fixed sequence independently. -/
+def maxSequenceLength : Nat := 16_777_216
+
+/-- Hash operand limits apply to an instruction, independently of the input type. -/
+def maxCryptoOperands : Nat := 1024
+
+/-- The retained layout and its optional expansion have separate budgets. -/
 structure Limits where
   maxDeclarations : Nat := 1024
-  maxVectorLength : Nat := 1024
-  maxBytesLength : Nat := 1054
+  maxVectorLength : Nat := maxSequenceLength
+  maxBytesLength : Nat := maxSequenceLength
   maxExpandedLeaves : Nat := 4096
   maxExpandedNodes : Nat := 16384
   maxLayoutNodes : Nat := 16384
@@ -135,14 +141,7 @@ structure Limits where
 
 def defaultLimits : Limits := {}
 
-/-- Public fixed-byte transport is bounded by the existing expanded-leaf
-budget. Keep the ordinary byte width in `defaultLimits` unchanged. -/
-def maxPublicBytesLength : Nat := defaultLimits.maxExpandedLeaves
-
-/-- Layout limits for public schemas whose fixed Bytes values use packed FAB
-chunks at the transport boundary. -/
-def publicBytesLimits : Limits :=
-  {defaultLimits with maxBytesLength := maxPublicBytesLength}
+def maxPublicBytesLength : Nat := maxSequenceLength
 
 structure LayoutDiagnostic where
   span : SourceSpan
@@ -283,7 +282,7 @@ end
 
 /-- Successful preflight returns a finite inductive layout together with the
 checked expanded-size facts used before construction. -/
-structure CheckedLayout (limits : Limits) where
+structure SymbolicLayout (limits : Limits) where
   value : Layout
   expandedLeaves : Nat
   expandedNodes : Nat
@@ -291,9 +290,13 @@ structure CheckedLayout (limits : Limits) where
   leafCountMatches : value.leafCount = expandedLeaves
   expandedNodeCountMatches : value.expandedNodeCount = expandedNodes
   layoutNodeCountMatches : value.nodeCount = layoutNodes
+  layoutNodeBound : layoutNodes ≤ limits.maxLayoutNodes
+  deriving Repr
+
+/-- Only materialization requires evidence for the expanded leaves and nodes. -/
+structure CheckedLayout (limits : Limits) extends SymbolicLayout limits where
   leafCountBound : expandedLeaves ≤ limits.maxExpandedLeaves
   expandedNodeBound : expandedNodes ≤ limits.maxExpandedNodes
-  layoutNodeBound : layoutNodes ≤ limits.maxLayoutNodes
   deriving Repr
 
 def scalarLeaf : Ty → Except String ScalarLeaf
@@ -508,7 +511,7 @@ private def diagnostic (span : SourceSpan) (message : String) : LayoutDiagnostic
 def Limits.validate (limits : Limits) : Except LayoutDiagnostic Limits := do
   if limits.maxDeclarations > defaultLimits.maxDeclarations ||
       limits.maxVectorLength > defaultLimits.maxVectorLength ||
-      limits.maxBytesLength > defaultLimits.maxExpandedLeaves ||
+      limits.maxBytesLength > defaultLimits.maxBytesLength ||
       limits.maxExpandedLeaves > defaultLimits.maxExpandedLeaves ||
       limits.maxExpandedNodes > defaultLimits.maxExpandedNodes ||
       limits.maxLayoutNodes > defaultLimits.maxLayoutNodes then
@@ -564,22 +567,14 @@ private structure BoundedMeasure (limits : Limits) where
   leaves : Nat
   expandedNodes : Nat
   layoutNodes : Nat
-  leafBound : leaves ≤ limits.maxExpandedLeaves
-  expandedNodeBound : expandedNodes ≤ limits.maxExpandedNodes
   layoutNodeBound : layoutNodes ≤ limits.maxLayoutNodes
 
 private def checkedMeasure (limits : Limits) (span : SourceSpan)
     (leaves expandedNodes layoutNodes : Nat) : Except LayoutDiagnostic (BoundedMeasure limits) := do
-  if h : leaves ≤ limits.maxExpandedLeaves then
-    if hn : expandedNodes ≤ limits.maxExpandedNodes then
-      if hl : layoutNodes ≤ limits.maxLayoutNodes then
-        return ⟨leaves, expandedNodes, layoutNodes, h, hn, hl⟩
-      else
-        throw {span, message := "composite layout exceeds local retained-layout-node limit"}
-    else
-      throw {span, message := "composite layout exceeds local expanded-node limit"}
+  if h : layoutNodes ≤ limits.maxLayoutNodes then
+    return ⟨leaves, expandedNodes, layoutNodes, h⟩
   else
-    throw {span, message := "composite layout exceeds local expanded-leaf limit"}
+    throw {span, message := "composite layout exceeds local retained-layout-node limit"}
 
 private def addMeasure (limits : Limits) (span : SourceSpan)
     (left right : BoundedMeasure limits) : Except LayoutDiagnostic (BoundedMeasure limits) := do
@@ -588,7 +583,7 @@ private def addMeasure (limits : Limits) (span : SourceSpan)
   let layoutNodes := left.layoutNodes + right.layoutNodes
   checkedMeasure limits span leaves expandedNodes layoutNodes
 
-private def measureType (fuel : Nat) (limits : Limits) (environment : CompositeEnv)
+private def measureType (expanding : Bool) (fuel : Nat) (limits : Limits) (environment : CompositeEnv)
     (stack : List DeclId) (span : SourceSpan) (type : CompositeType) :
     Except LayoutDiagnostic (BoundedMeasure limits) := do
   match fuel with
@@ -608,7 +603,7 @@ private def measureType (fuel : Nat) (limits : Limits) (environment : CompositeE
     | .tuple items => do
       let mut result ← checkedMeasure limits span 0 1 1
       for item in items do
-        let child ← measureType fuel limits environment stack span item
+        let child ← measureType expanding fuel limits environment stack span item
         result ← addMeasure limits span result child
       return result
     | .structure id => do
@@ -618,7 +613,7 @@ private def measureType (fuel : Nat) (limits : Limits) (environment : CompositeE
       let mut result ← checkedMeasure limits declaration.span 0 1 1
       for field in declaration.fields do
         result ← addMeasure limits field.span result
-          (← measureType fuel limits environment (id :: stack) field.span field.type)
+          (← measureType expanding fuel limits environment (id :: stack) field.span field.type)
       return result
     | .enumeration id => do
       if stack.contains id then throw {span, message := s!"recursive composite layout involving '{id}' is unsupported"}
@@ -633,7 +628,7 @@ private def measureType (fuel : Nat) (limits : Limits) (environment : CompositeE
         let mut payload ← checkedMeasure limits variant.span 0 0 0
         for field in variant.fields do
           payload ← addMeasure limits field.span payload
-            (← measureType fuel limits environment (id :: stack) field.span field.type)
+            (← measureType expanding fuel limits environment (id :: stack) field.span field.type)
         payloadLeaves := max payloadLeaves payload.leaves
         expandedNodes := expandedNodes + payload.expandedNodes
         layoutNodes := layoutNodes + payload.layoutNodes
@@ -642,7 +637,12 @@ private def measureType (fuel : Nat) (limits : Limits) (environment : CompositeE
     | .vector length element => do
       if length > limits.maxVectorLength then
         throw {span, message := "fixed-vector length exceeds local compiler limit"}
-      let child ← measureType fuel limits environment stack span element
+      let child ← measureType expanding fuel limits environment stack span element
+      -- A zero-length vector still retains its child layout. Eager projections
+      -- must never expand a hidden, over-budget element before repeating it zero times.
+      if expanding && length == 0 &&
+          (child.leaves > limits.maxExpandedLeaves || child.expandedNodes > limits.maxExpandedNodes) then
+        throw {span, message := "empty vector element exceeds the expansion budget"}
       let leaves := length * child.leaves
       let expandedNodes := 1 + length * child.expandedNodes
       let layoutNodes := 1 + child.layoutNodes
@@ -657,11 +657,11 @@ def CompositeEnv.validate (limits : Limits) (environment : CompositeEnv) :
     Except LayoutDiagnostic CompositeEnv := do
   let limits ← limits.validate
   let environment ← validateDeclarations limits environment
-  let fuel := limits.maxExpandedNodes + limits.maxVectorLength + limits.maxDeclarations + 1
+  let fuel := limits.maxLayoutNodes + limits.maxDeclarations + 1
   for id in declarationIds environment do
     let declarationType := if (findStruct environment id).isSome then
       CompositeType.structure id else CompositeType.enumeration id
-    let _ ← measureType fuel limits environment [] (declarationSpan environment id) declarationType
+    let _ ← measureType false fuel limits environment [] (declarationSpan environment id) declarationType
   return environment
 
 private def layoutType (fuel : Nat) (limits : Limits) (environment : CompositeEnv)
@@ -715,12 +715,12 @@ private def layoutType (fuel : Nat) (limits : Limits) (environment : CompositeEn
         throw {span, message := "fixed-byte length exceeds local compiler limit"}
       return .bytes length .byteField
 
-def checkedLayout (limits : Limits := defaultLimits) (environment : CompositeEnv)
+private def checkLayout (expanding : Bool) (limits : Limits := defaultLimits) (environment : CompositeEnv)
     (type : CompositeType) (span : SourceSpan := {}) :
-    Except LayoutDiagnostic (CheckedLayout limits) := do
+    Except LayoutDiagnostic (SymbolicLayout limits) := do
   let environment ← environment.validate limits
-  let fuel := limits.maxExpandedNodes + limits.maxVectorLength + limits.maxDeclarations + 1
-  let measured ← measureType fuel limits environment [] span type
+  let fuel := limits.maxLayoutNodes + limits.maxDeclarations + 1
+  let measured ← measureType expanding fuel limits environment [] span type
   let result ← layoutType fuel limits environment [] span type
   if h : result.leafCount = measured.leaves then
     if he : result.expandedNodeCount = measured.expandedNodes then
@@ -733,8 +733,6 @@ def checkedLayout (limits : Limits := defaultLimits) (environment : CompositeEnv
           leafCountMatches := h
           expandedNodeCountMatches := he
           layoutNodeCountMatches := hn
-          leafCountBound := measured.leafBound
-          expandedNodeBound := measured.expandedNodeBound
           layoutNodeBound := measured.layoutNodeBound
         }
       else
@@ -743,6 +741,25 @@ def checkedLayout (limits : Limits := defaultLimits) (environment : CompositeEnv
       throw {span, message := "internal composite expanded-node-count mismatch"}
   else
     throw {span, message := "internal composite layout leaf-count mismatch"}
+
+/-- Check a symbolic layout without generating per-element values. -/
+def checkedLayout (limits : Limits := defaultLimits) (environment : CompositeEnv)
+    (type : CompositeType) (span : SourceSpan := {}) :
+    Except LayoutDiagnostic (SymbolicLayout limits) :=
+  checkLayout false limits environment type span
+
+/-- Check the cost before generating leaves, paths or aggregate wire values. -/
+def checkedExpansion (limits : Limits := defaultLimits) (environment : CompositeEnv)
+    (type : CompositeType) (span : SourceSpan := {}) :
+    Except LayoutDiagnostic (CheckedLayout limits) := do
+  let symbolic ← checkLayout true limits environment type span
+  if h : symbolic.expandedLeaves ≤ limits.maxExpandedLeaves then
+    if hn : symbolic.expandedNodes ≤ limits.maxExpandedNodes then
+      return ⟨symbolic, h, hn⟩
+    else
+      throw {span, message := "composite layout exceeds local expanded-node limit"}
+  else
+    throw {span, message := "composite layout exceeds local expanded-leaf limit"}
 
 def layout (limits : Limits := defaultLimits) (environment : CompositeEnv)
     (type : CompositeType) (span : SourceSpan := {}) : Except LayoutDiagnostic Layout := do

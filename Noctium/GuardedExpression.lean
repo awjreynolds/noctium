@@ -7,7 +7,9 @@ def zeroValue : (ty : Ty) → Expr ty
   | .bool => .bool false
   | .uint maximum => .uint maximum 0
   | .bytes 32 => .bytes32Literal (List.replicate 32 0)
-  | .bytes length => .bytesLiteral length (List.replicate length 0)
+  -- Keep the declared length for validation without allocating invalid defaults.
+  | .bytes length => .bytesLiteral length
+      (if length ≤ maxByteLiteralLength then List.replicate length 0 else [])
   | .opaqueBytes => .opaqueBytesEmpty
   | .opaqueString => .opaqueStringEmpty
   | .jubjubScalar => .jubjubScalarFromNative (.native 0)

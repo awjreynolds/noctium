@@ -7,13 +7,13 @@ use base_crypto::fab::ValueAtom;
 use num_bigint::BigUint;
 
 pub const MAX_UINT_BITS: usize = 248;
-// Fixed byte transport uses high-first FAB limbs and remains bounded by the
-// aggregate leaf limit. Byte indexing and legacy private/bytewise inputs keep
-// their earlier cap.
-pub const MAX_BYTES_LENGTH: usize = 4096;
+// Logical sequence length and physical native work have separate bounds.
+pub const MAX_BYTES_LENGTH: usize = 1 << 24;
 pub const MAX_LEGACY_BYTE_INPUT_LENGTH: usize = 34 * 31;
-pub const MAX_BYTE_INDEX_LENGTH: usize = MAX_LEGACY_BYTE_INPUT_LENGTH;
-pub(super) const MAX_BYTE_LITERAL_LENGTH: usize = MAX_LEGACY_BYTE_INPUT_LENGTH;
+pub const MAX_PACKED_INPUT_LENGTH: usize = 31 * 2048;
+pub const MAX_BYTE_SEQUENCE_OPERATION_LENGTH: usize = 31 * 4096;
+pub const MAX_BYTE_INDEX_LENGTH: usize = MAX_BYTES_LENGTH;
+pub(super) const MAX_BYTE_LITERAL_LENGTH: usize = crate::aggregates::MAX_NODES;
 pub const MAX_BYTE_OPERATION_LENGTH: usize = 1024;
 pub(super) const MAX_OPAQUE_BYTES_LENGTH: usize = 1_048_576;
 pub(crate) const MAX_OPAQUE_STRING_LENGTH: usize = 1_048_576;
@@ -121,7 +121,7 @@ impl ScalarType {
                 {
                     ensure!(
                         !length.is_empty()
-                            && length.len() <= 4
+                            && length.len() <= 8
                             && length.bytes().all(|byte| byte.is_ascii_digit())
                             && (length == "0" || !length.starts_with('0')),
                         "expected canonical byte length"

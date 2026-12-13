@@ -1,6 +1,7 @@
 import Init.Data.Nat.PowMod
 import Noctium.Disclosure
 import Noctium.Merkle
+import Noctium.Wire
 
 namespace Noctium
 
@@ -262,7 +263,14 @@ private def defaultDenote : (ty : Ty) → ty.Denote
   | .foreign (.base _) | .foreign (.scalar _) => 0
   | .foreign (.point _) => .identity
 
-private def defaultValue (ty : Ty) : Value := Value.pack ty (defaultDenote ty)
+private def defaultValue (ty : Ty) : Except String Value := do
+  if let .bytes length := ty then
+    unless length ≤ maxByteOperationLength do throw "ledger byte type exceeds the storage limit"
+  pure (Value.pack ty (defaultDenote ty))
+
+private def defaultBindings (destinations : List (String × Ty)) : Except String EvalEnv :=
+  destinations.mapM fun (destination, ty) => do
+    pure (destination, ← defaultValue ty)
 
 private def contractAddressValue (ctx : EvalContext) : Except String Value := do
   let some address := ctx.ownContractAddress | throw "missing execution contract address"
@@ -693,7 +701,7 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
     if values.length == 32 && values.all (· ≤ 255) then pure values
     else .error "Bytes32 literal must contain exactly 32 byte values"
   | .bytesLiteral length values =>
-    if length ≤ maxBytesLength && values.length == length && values.all (· ≤ 255) then
+    if length ≤ maxByteLiteralLength && values.length == length && values.all (· ≤ 255) then
       pure values
     else .error "byte literal must contain exactly its declared number of byte values"
   | .reverseBytes value => do
@@ -778,8 +786,8 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
   | .jubjubFromCoordinates x y => do
     checkedJubjubPoint ctx (← ctx.jubjub.fromCoordinates (← x.eval ctx env) (← y.eval ctx env))
   | .hashToCurve values => do
-    if values.length > Types.defaultLimits.maxVectorLength then
-      throw s!"hash_to_curve input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+    if values.length > Types.maxCryptoOperands then
+      throw s!"hash_to_curve input count exceeds the maximum of {Types.maxCryptoOperands}"
     let mut reversedInputs := []
     for value in values do
       let field ← value.eval ctx env
@@ -791,8 +799,8 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
     let layout ← validateFabHashLayout compositeEnv type values
     let fields ← fabHashLayoutFields layout
     let inputs ← fabAlignedFieldSequence ctx env (fields.map Prod.snd) values
-    if inputs.length > Types.defaultLimits.maxVectorLength then
-      throw s!"hash_to_curve input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+    if inputs.length > Types.maxCryptoOperands then
+      throw s!"hash_to_curve input count exceeds the maximum of {Types.maxCryptoOperands}"
     checkedJubjubPoint ctx (← ctx.jubjub.hashToCurve inputs)
   | .foreignBase curve value =>
     if value < curve.baseModulus then pure value else .error "foreign base-field constant is not canonical"
@@ -862,7 +870,7 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
   | .transientCommitFab compositeEnv type opening values => do
     let layout ← validateFabCommitLayout compositeEnv type values
     let fields ← fabCommitHashLayoutFields layout
-    unless fabHashEncodedFieldCount fields + 1 ≤ Types.defaultLimits.maxVectorLength do
+    unless fabHashEncodedFieldCount fields + 1 ≤ Types.maxCryptoOperands do
       throw "mixed FAB transient commitment exceeds the native field-vector budget"
     let opening ← opening.eval ctx env
     if opening >= ctx.modulus then throw "noncanonical transient commitment opening"
@@ -1525,6 +1533,8 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
       throw "reference evaluator does not execute cross-contract claims"
     | .claimShielded kind digest =>
       next ← claimShielded ctx env next kind digest
+    | .shielded action nonce color amount address =>
+      next ← claimShielded ctx env next action.kind (Wire.shieldedActionDigest action nonce color amount address)
     | .receiveShieldedToMap .. =>
       throw "reference evaluator cannot determine the native shielded receive index"
     | .insertShieldedCoinMap .. | .insertShieldedCoinRecordMap .. | .insertShieldedCoinSet .. | .insertShieldedCoinSetTo .. =>
@@ -1960,7 +1970,7 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
             .merkleTreeIsFullAt .. | .merkleTreeCheckRootAt .. |
             .merkleTreeInsertHashAt .. | .merkleTreeInsertHashIndexAt .. |
             .merkleTreeResetAt .. | .merkleTreeResetHistoryAt .. |
-            .claimContractCall .. | .claimShielded .. | .mintShielded .. | .mintUnshielded .. |
+            .claimContractCall .. | .claimShielded .. | .shielded .. | .mintShielded .. | .mintUnshielded .. |
             .incUnshieldedInputs .. | .incUnshieldedOutputs .. | .claimUnshieldedCoinSpend .. |
             .requireContractCaller .. | .checkpoint | .blockTimeCompare .. |
             .emitEvent .. | .readCaller .. => pure ()
@@ -2001,6 +2011,8 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
           throw "reference evaluator does not execute cross-contract claims"
         | .claimShielded kind digest =>
           next ← claimShielded ctx env next kind digest
+        | .shielded action nonce color amount address =>
+          next ← claimShielded ctx env next action.kind (Wire.shieldedActionDigest action nonce color amount address)
         | .receiveShieldedToMap .. =>
           throw "reference evaluator cannot determine the native shielded receive index"
         | .insertShieldedCoinMap .. | .insertShieldedCoinRecordMap .. | .insertShieldedCoinSet .. | .insertShieldedCoinSetTo .. =>
@@ -2226,31 +2238,9 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
       else
         match effect with
         | .readCell _ destination ty =>
-          let zero : ty.Denote := match ty with
-            | .native => 0
-            | .bool => false
-            | .uint _ => 0
-            | .bytes length => List.replicate length 0
-            | .opaqueBytes => []
-            | .opaqueString => ""
-            | .jubjubScalar => 0
-            | .jubjubPoint => (0, 1)
-            | .foreign (.base _) | .foreign (.scalar _) => 0
-            | .foreign (.point _) => .identity
-          env := (destination, Value.pack ty zero) :: env
+          env := (destination, ← defaultValue ty) :: env
         | .readMap _ destination _ ty _ =>
-          let zero : ty.Denote := match ty with
-            | .native => 0
-            | .bool => false
-            | .uint _ => 0
-            | .bytes length => List.replicate length 0
-            | .opaqueBytes => []
-            | .opaqueString => ""
-            | .jubjubScalar => 0
-            | .jubjubPoint => (0, 1)
-            | .foreign (.base _) | .foreign (.scalar _) => 0
-            | .foreign (.point _) => .identity
-          env := (destination, Value.pack ty zero) :: env
+          env := (destination, ← defaultValue ty) :: env
         | .readMember _ destination .. =>
           env := (destination, .bool false) :: env
         | .memberRecordSet _ destination .. =>
@@ -2258,18 +2248,7 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
         | .memberRecordMap _ destination .. =>
           env := (destination, .bool false) :: env
         | .readRecordMap _ destination ty .. =>
-          let zero : ty.Denote := match ty with
-            | .native => 0
-            | .bool => false
-            | .uint _ => 0
-            | .bytes length => List.replicate length 0
-            | .opaqueBytes => []
-            | .opaqueString => ""
-            | .jubjubScalar => 0
-            | .jubjubPoint => (0, 1)
-            | .foreign (.base _) | .foreign (.scalar _) => 0
-            | .foreign (.point _) => .identity
-          env := (destination, Value.pack ty zero) :: env
+          env := (destination, ← defaultValue ty) :: env
         | .readContractAddress destination =>
           env := (destination, .bytes 32 (List.replicate 32 0)) :: env
         | .readTokenBalance destination _ _ query =>
@@ -2278,7 +2257,7 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
             | .compare .. => Value.bool false
           env := (destination, value) :: env
         | .writeCell .. | .writeMap .. | .writeRecordMap .. | .writeRecordMapComposite .. |
-            .require .. | .claimContractCall .. | .claimShielded .. |
+            .require .. | .claimContractCall .. | .claimShielded .. | .shielded .. |
             .requireContractCaller .. | .checkpoint | .mintShielded .. |
             .mintUnshielded .. | .incUnshieldedInputs .. | .incUnshieldedOutputs .. |
             .claimUnshieldedCoinSpend .. | .emitEvent .. |
@@ -2289,24 +2268,11 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
             .listPopFront .. | .listReset .. | .setInsert .. | .setInsertRecord .. |
             .removeRecordMap .. | .removeRecordSet .. | .removePath .. => pure ()
         | .readPath _ destination _ ty =>
-          let zero : ty.Denote := match ty with
-            | .native => 0
-            | .bool => false
-            | .uint _ => 0
-            | .bytes length => List.replicate length 0
-            | .opaqueBytes => []
-            | .opaqueString => ""
-            | .jubjubScalar => 0
-            | .jubjubPoint => (0, 1)
-            | .foreign (.base _) | .foreign (.scalar _) => 0
-            | .foreign (.point _) => .identity
-          env := (destination, Value.pack ty zero) :: env
+          env := (destination, ← defaultValue ty) :: env
         | .readCompositePath _ _ _ _ destinations =>
-          env := env ++ destinations.map fun (destination, ty) =>
-            (destination, defaultValue ty)
+          env := env ++ (← defaultBindings destinations)
         | .readRecordMapComposite _ _ _ _ destinations _ =>
-          env := env ++ destinations.map fun (destination, ty) =>
-            (destination, defaultValue ty)
+          env := env ++ (← defaultBindings destinations)
         | .readCaller destinations =>
           env := (← callerValues destinations none) ++ env
         | .memberPath _ destination _ => env := (destination, .bool false) :: env
@@ -2325,8 +2291,7 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
             .merkleTreeResetAt .. | .merkleTreeResetHistoryAt .. => pure ()
         | .listLength _ destination _ => env := (destination, .uint (2 ^ 64 - 1) 0) :: env
         | .listHead _ _ _ _ destinations =>
-          env := env ++ destinations.map fun (destination, ty) =>
-            (destination, defaultValue ty)
+          env := env ++ (← defaultBindings destinations)
         | _ => throw "native guards are supported only on ledger reads, writes, and require effects"
     pure (env, next)
 

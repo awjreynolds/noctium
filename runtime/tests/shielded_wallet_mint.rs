@@ -27,10 +27,23 @@ fn wallet_mint_binds_the_returned_coin_to_the_booked_wallet_output() -> anyhow::
     let circuit = IrSource::load(File::open(
         directory.join("ShieldedWalletMint.mintToWallet.zkir"),
     )?)?;
+    // The public receipt records issuer, amount and booking index. The nonce
+    // and wallet key below are synthetic, so the commitment is freshly derived.
+    let receipt: Json = serde_json::from_reader(File::open(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/development/shielded-wallet-mint-localnet-receipt.json"),
+    )?)?;
+    assert_eq!(receipt["finalizedOutputMatchesWalletCoin"], true);
+    assert_eq!(receipt["cellMatchesFinalizedOutput"], true);
+    assert_eq!(receipt["value"], "5");
+    let index = receipt["mtIndex"].as_u64().unwrap();
+    assert_eq!(index, 28);
     let domain = HashOutput([3; 32]);
     let nonce = Nonce(HashOutput([2; 32]));
     let recipient = PublicKey(HashOutput([4; 32]));
-    let address = ContractAddress(HashOutput([9; 32]));
+    let mut issuer = [0; 32];
+    hex::decode_to_slice(receipt["contractAddress"].as_str().unwrap(), &mut issuer)?;
+    let address = ContractAddress(HashOutput(issuer));
     let coin = Info {
         nonce,
         type_: address.custom_shielded_token_type(domain),
@@ -54,7 +67,8 @@ fn wallet_mint_binds_the_returned_coin_to_the_booked_wallet_output() -> anyhow::
     let commitment = coin.commitment(&Recipient::User(recipient));
     let context = || {
         let mut context = QueryContext::new(state.clone(), address);
-        context.call_context.com_indices = context.call_context.com_indices.insert(commitment, 42);
+        context.call_context.com_indices =
+            context.call_context.com_indices.insert(commitment, index);
         context
     };
 
@@ -81,7 +95,7 @@ fn wallet_mint_binds_the_returned_coin_to_the_booked_wallet_output() -> anyhow::
     };
     assert_eq!(
         &**stored,
-        &base_crypto::fab::AlignedValue::from(coin.qualify(42))
+        &base_crypto::fab::AlignedValue::from(coin.qualify(index))
     );
     assert_eq!(execution.after.effects.shielded_mints.size(), 1);
     assert_eq!(

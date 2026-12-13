@@ -109,6 +109,23 @@ fn full_bytes64_reduces_to_curve25519_scalar_and_binds_native_result() -> Result
         );
     }
 
+    // Each position contributes independently, including the top byte.
+    for i in 0..64 {
+        let mut input = [0u8; 64];
+        input[i] = 1;
+        let mut expected = ((BigUint::from(1u8) << (8 * i)) % &modulus).to_bytes_le();
+        expected.resize(32, 0);
+        let execution = prepare(
+            &plan,
+            &BTreeMap::from([("raw".into(), bytes(&input))]),
+            &initial,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )?;
+        check(&execution, &circuit)?;
+        assert_eq!(execution.returns_json()["reduced"], bytes(&expected), "byte {i}");
+    }
+
     assert_eq!(
         oracle["cases"]["allFf"]["resultHex"],
         "000f9c44e31106a447938568a71b0ed065bef517d273ecce3d9a307c1b419903"

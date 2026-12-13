@@ -1,5 +1,8 @@
 #![cfg(feature = "zkir-321")]
 
+#[path = "common/curve_returns.rs"]
+mod curve_returns;
+
 use noctium_runtime::{
     Plan, check, create_state, field_decimal, prepare, proof::TrustedParameters, zkir::IrSource,
 };
@@ -241,6 +244,17 @@ fn jubjub_group_point_projection_accepts_generator_and_identity() -> anyhow::Res
             BTreeMap::from([("resultX".into(), json!(x)), ("resultY".into(), json!(y))])
         );
         assert_eq!(execution.after.state.get_ref(), initial.get_ref());
+        for (target, replacement) in [("resultX", "resultY"), ("resultY", "resultX")] {
+            curve_returns::reject_substitution(
+                &plan,
+                &inputs,
+                &initial,
+                &execution,
+                &relation,
+                target,
+                replacement,
+            )?;
+        }
     }
 
     let malformed = BTreeMap::from([(

@@ -93,30 +93,65 @@ fn typed_foreign_inputs_constants_selection_and_results_match_native() {
         execution.preimage.public_transcript_outputs[0] = original;
         execution.preimage.private_transcript[8] = Fr::from(2u64);
         assert!(check(&execution, &circuit).is_err());
-        let mut malformed = inputs.clone();
-        malformed.get_mut("actualKBase").unwrap()["type"] = json!("Secp256r1Base");
-        assert!(
-            prepare(
-                &plan,
-                &malformed,
-                &initial,
-                &ledger::structure::INITIAL_PARAMETERS,
-                coin_structure::contract::ContractAddress::default(),
-            )
-            .is_err()
-        );
-        let mut alias = inputs.clone();
-        alias.get_mut("actualKBase").unwrap()["bytes"] =
-            json!(field_boundary("Base<Secp256k1>", "modulus"));
-        assert!(
-            prepare(
-                &plan,
-                &alias,
-                &initial,
-                &ledger::structure::INITIAL_PARAMETERS,
-                coin_structure::contract::ContractAddress::default(),
-            )
-            .is_err()
-        );
+    }
+
+    // Use direct zero-valued private inputs, including both SEC1 identities.
+    // The unselected fallback uses one for Base, so it cannot cover Base zero.
+    let (mut inputs, mut expected) = inputs_and_results(true);
+    for (suffix, family) in [("K", "Secp256k1"), ("R", "Secp256r1")] {
+        for role in ["Base", "Scalar", "Point"] {
+            let zero = value(
+                &format!("{family}{role}"),
+                vec![0; if role == "Point" { 33 } else { 32 }],
+            );
+            inputs.insert(format!("actual{suffix}{role}"), zero.clone());
+            inputs.insert(format!("expected{suffix}{role}"), zero.clone());
+            expected.insert(format!("{}{role}", suffix.to_lowercase()), zero);
+        }
+    }
+    let run = |values: &BTreeMap<String, Json>| {
+        prepare(
+            &plan,
+            values,
+            &initial,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )
+    };
+    let execution = run(&inputs).unwrap();
+    check(&execution, &circuit).unwrap();
+    assert_eq!(execution.returns_json(), expected);
+
+    for (suffix, family, other, off_curve_x) in [
+        ("K", "Secp256k1", "Secp256r1", 0u8),
+        ("R", "Secp256r1", "Secp256k1", 1u8),
+    ] {
+        // Disable the private arm so the equality assertion cannot mask an
+        // admission failure for invalid, nonzero inputs.
+        let reject = |role: &str, invalid: Json| {
+            let (mut changed, _) = inputs_and_results(false);
+            changed.insert(format!("actual{suffix}{role}"), invalid.clone());
+            assert!(run(&changed).is_err(), "{family}{role} accepted {invalid}");
+        };
+        for (role, wrong) in [("Base", "Scalar"), ("Scalar", "Base")] {
+            let ty = format!("{family}{role}");
+            reject(
+                role,
+                value(&ty, field_boundary(&format!("{role}<{family}>"), "modulus")),
+            );
+            reject(role, value(&ty, vec![0; 31]));
+            reject(role, value(&format!("{family}{wrong}"), vec![0; 32]));
+            reject(role, value(&format!("{other}{role}"), vec![0; 32]));
+        }
+        let ty = format!("{family}Point");
+        reject("Point", value(&format!("{other}Point"), vec![0; 33]));
+        let mut invalid = vec![0; 33];
+        invalid[0] = 4;
+        reject("Point", value(&ty, invalid));
+        // Both x values are canonical, but x^3 + ax + b is a nonsquare.
+        let mut off_curve = vec![0; 33];
+        off_curve[0] = 2;
+        off_curve[32] = off_curve_x;
+        reject("Point", value(&ty, off_curve));
     }
 }

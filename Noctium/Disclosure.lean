@@ -250,6 +250,15 @@ def describeEffect : Effect → LedgerEffectDescriptor
       [.selector "address" "contract-call claim address" address,
        .selector "entryPointHash" "contract-call claim entrypoint hash" entryPointHash,
        .payload "commitment" "contract-call claim commitment" commitment] []
+  | .shielded action nonce color amount address =>
+    let sink := s!"public shielded {action.kind.name} claim"
+    let extra : List LedgerOperand := match action with
+      | .receive => []
+      | .input index _ => [.selector "mtIndex" sink index]
+      | .output tag => [.selector "isContract" sink tag]
+    .publicEffect action.name .asset .publicActivity sink
+      ([.selector "nonce" sink nonce, .selector "color" sink color,
+        .payload "amount" sink amount, .selector "address" sink address] ++ extra) []
   | .claimShielded kind digest =>
     let sink := s!"public shielded {kind.name} claim"
     .publicEffect "claimShielded" .asset .publicActivity sink

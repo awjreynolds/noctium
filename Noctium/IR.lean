@@ -5,12 +5,21 @@ namespace Noctium
 
 def maxBytesLength : Nat := Types.defaultLimits.maxBytesLength
 
-/-- Public fixed-byte transport is bounded by the existing composite leaf
-budget. Expressions, private values and storage keep `maxBytesLength`. -/
 def maxPublicBytesLength : Nat := Types.maxPublicBytesLength
 
-/-- Byte transforms and crypto preimages keep the established 1024-byte source cap. -/
+/-- Numeric codecs, ledger values and cryptographic preimages have their own bounds. -/
 def maxByteOperationLength : Nat := 1024
+
+/-- Bound materialization by the distinct native input and instruction budgets. -/
+def nativeInputLimit : Nat := 2048
+def nativeOperandLimit : Nat := 4096
+def maxByteSequenceOperationLength : Nat := 31 * nativeOperandLimit
+
+/-- A literal materializes one node per byte, including implicit padding. -/
+def maxByteLiteralLength : Nat := Types.defaultLimits.maxExpandedNodes
+
+/-- Keep existing private bytewise bindings. Wider values use high-first FAB chunks. -/
+def maxBytewiseInputLength : Nat := 34 * 31
 
 /-- Number of canonical 31-byte Native chunks needed for a fixed byte value. -/
 def bytesChunkCount (length : Nat) : Nat := (length + 30) / 31
@@ -173,12 +182,12 @@ inductive Expr : Ty → Type where
   deriving Repr
 
 /-- Native ZKIR operand arrays share this checked FAB preimage budget. -/
-def fabHashNativeOperandLimit : Nat := 4096
+def fabHashNativeOperandLimit : Nat := nativeOperandLimit
 
 /-- A Schnorr challenge hashes two affine points followed by the source vector.
 The native operand budget includes four coordinates in addition to the message. -/
 def maxSchnorrMessageFields : Nat :=
-  min Types.defaultLimits.maxVectorLength (fabHashNativeOperandLimit - 4)
+  min Types.maxCryptoOperands (fabHashNativeOperandLimit - 4)
 
 def Expr.jubjubSchnorrChallenge (announcement key : Expr .jubjubPoint)
     (message : List (Expr .native)) : Expr .native :=
@@ -190,8 +199,8 @@ def transientHashInputLimit : List (Expr .native) → Nat
   | .jubjubCoordinate (.ref r) 0 :: .jubjubCoordinate (.ref ry) 1 ::
       .jubjubCoordinate (.ref key) 0 :: .jubjubCoordinate (.ref keyY) 1 :: _ =>
     if r == ry && key == keyY then maxSchnorrMessageFields + 4
-    else Types.defaultLimits.maxVectorLength
-  | _ => Types.defaultLimits.maxVectorLength
+    else Types.maxCryptoOperands
+  | _ => Types.maxCryptoOperands
 
 def Expr.foreignIdentity (curve : Foreign.Curve) : Expr (.foreign (.point curve)) :=
   .foreignPoint curve .identity
@@ -352,7 +361,7 @@ private def validateFabHashLayoutUsing (fieldLimit : Nat)
     (layoutFields : Types.Layout → Except String (List (String × Types.Layout)))
     (environment : Types.CompositeEnv) (type : Types.CompositeType)
     (values : List (Sigma Expr)) : Except String Types.Layout := do
-  let checked ← (Types.checkedLayout Types.defaultLimits environment type).mapError (·.message)
+  let checked ← (Types.checkedExpansion Types.defaultLimits environment type).mapError (·.message)
   let fields ← layoutFields checked.value
   let emptyRootVector := match checked.value with
     | .vector 0 _ => true
@@ -385,12 +394,12 @@ def validateFabCommitLayout (environment : Types.CompositeEnv) (type : Types.Com
 
 def validateTransientFabHashFields (environment : Types.CompositeEnv) (type : Types.CompositeType)
     (values : List (Sigma Expr)) : Except String (List (String × Types.Layout)) := do
-  let checked ← (Types.checkedLayout Types.defaultLimits environment type).mapError (·.message)
+  let checked ← (Types.checkedExpansion Types.defaultLimits environment type).mapError (·.message)
   let fields ← transientFabHashLayoutFields checked.value
   unless values.length == fields.length do
     throw "transient FAB value count differs from its layout"
-  unless fabHashEncodedFieldCount fields ≤ Types.defaultLimits.maxVectorLength do
-    throw s!"transient_hash input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+  unless fabHashEncodedFieldCount fields ≤ Types.maxCryptoOperands do
+    throw s!"transient_hash input count exceeds the maximum of {Types.maxCryptoOperands}"
   validateFabHashFields fields values
   pure fields
 
@@ -408,10 +417,13 @@ def Input.byteProjectionIdentifiers (name : String) (length : Nat) : List String
   else
     (List.range ((length + 30) / 31)).map fun index => s!"_noctium_bytes_{name}_{index}"
 
+def Input.packedBytes (input : Input) (length : Nat) : Bool :=
+  input.visibility == .«public» || length > maxBytewiseInputLength
+
 def Input.nativeIdentifiers (input : Input) : List String :=
   match input.ty with
   | .bytes length =>
-    if input.visibility == .«public» then
+    if input.packedBytes length then
       (Input.byteProjectionIdentifiers input.name length).map fun name => "%input_" ++ name
     else (List.range length).map fun index =>
       s!"%input_{input.name}_byte_{index}"
@@ -652,7 +664,7 @@ def LedgerValueType.removalPath (schema : LedgerValueType) (keys : List PathKey)
 
 private def checkedNativeRecord (environment : Types.CompositeEnv)
     (type : Types.CompositeType) : Except String (Types.CheckedLayout Types.defaultLimits) := do
-  let checked ← (Types.checkedLayout Types.defaultLimits environment type).mapError (·.message)
+  let checked ← (Types.checkedExpansion Types.defaultLimits environment type).mapError (·.message)
   unless checked.expandedLeaves > 0 && checked.value.nativeFieldOnly do
     throw "ledger composite values must contain one or more Native fields only"
   pure checked
@@ -710,7 +722,7 @@ def LedgerValueType.recordFields (environment : Types.CompositeEnv)
           | _ => field}
       else existing
     let normalized : Types.CompositeEnv := {environment with structures}
-    let checked ← (Types.checkedLayout Types.defaultLimits normalized type).mapError (·.message)
+    let checked ← (Types.checkedExpansion Types.defaultLimits normalized type).mapError (·.message)
     unless checked.value.nativeFieldOnly && checked.expandedLeaves == fields.length do
       throw "mixed ledger record layout does not match its flat field declaration"
     pure fields
@@ -769,7 +781,7 @@ private def flatTypedRecordFields (environment : Types.CompositeEnv)
       {existing with fields := existing.fields.map fun field =>
         {field with type := .scalar .native}}
     else existing}
-  let checked ← (Types.checkedLayout Types.defaultLimits normalized type).mapError (·.message)
+  let checked ← (Types.checkedExpansion Types.defaultLimits normalized type).mapError (·.message)
   unless checked.value.nativeFieldOnly && checked.expandedLeaves == fields.length do
     throw "typed ledger record layout does not match its flat field declaration"
   pure fields
@@ -787,7 +799,7 @@ private def nestedCellRecordFieldPaths (environment : Types.CompositeEnv)
       | _ => false) do
     throw "nested root Cell record path requires a nested structure"
   let schemaEnvironment := LedgerValueType.cellRecordSchemaEnvironment environment
-  let checked ← (Types.checkedLayout Types.defaultLimits schemaEnvironment type).mapError (·.message)
+  let checked ← (Types.checkedExpansion Types.defaultLimits schemaEnvironment type).mapError (·.message)
   let scalarTy (field : Types.Field) : Except String Ty := do
     match field.type with
     | .scalar .native => pure .native
@@ -947,7 +959,7 @@ def LedgerValueType.listElementFieldPaths (environment : Types.CompositeEnv)
       | _ => false
     if !isNested then flatPaths
     else do
-      let checked ← (Types.checkedLayout Types.defaultLimits environment type).mapError (·.message)
+      let checked ← (Types.checkedExpansion Types.defaultLimits environment type).mapError (·.message)
       let scalarTy (fieldType : Types.CompositeType) : Except String Ty := do
         match fieldType with
         | .scalar .native => pure Ty.native
@@ -1030,10 +1042,9 @@ def StateKind.pathSchema : StateKind → Option LedgerValueType
   | .tree schema => some schema
   | _ => none
 
-/-- Root collections supported as sealed constructor-owned state. Empty state is
-the default, so a constructor action is optional. -/
+/-- Collections with a native empty deployment value. -/
 def StateKind.isDefaultEmptyRoot : StateKind → Bool
-  | .tree .counter | .tree (.set _) | .tree (.recordSet _ _) | .tree (.recordMapKey _ _ _) |
+  | .tree .counter | .tree (.map ..) | .tree (.set _) | .tree (.recordSet _ _) | .tree (.recordMapKey _ _ _) |
       .tree (.recordMapComposite _ _ _ _) |
       .tree (.«list» _ (.scalar _)) => true
   | _ => false
@@ -1112,7 +1123,7 @@ then return its scalar leaf types in expanded declaration order. -/
 def checkedAggregateLeafTypes (environment : Types.CompositeEnv)
     (type : Types.CompositeType) :
     Except String (Types.CheckedLayout Types.defaultLimits × List Ty) := do
-  let checked ← (Types.checkedLayout Types.defaultLimits environment type).mapError (·.message)
+  let checked ← (Types.checkedExpansion Types.defaultLimits environment type).mapError (·.message)
   match checked.value with
   | .structure _ _ => pure ()
   | _ => throw "constructor aggregate parameter must be a named record"
@@ -1216,6 +1227,14 @@ inductive ConstructorAction where
   | initializeCellFromCounter (state counter : String)
   deriving Repr
 
+/-- A registered standalone witness circuit evaluated before public initialization.
+Only its disclosed scalar result extends the constructor environment. -/
+structure ConstructorWitness where
+  name : String
+  type : Ty
+  control : String
+  deriving Repr
+
 /-- Fresh-deployment inputs and cell values. This metadata never enters a circuit. -/
 structure Constructor where
   parameters : List ConstructorParameter := []
@@ -1225,6 +1244,7 @@ structure Constructor where
   listPushes : List ConstructorListPush := []
   setInserts : List ConstructorSetInsert := []
   actions : List ConstructorAction := []
+  witness : Option ConstructorWitness := none
   deriving Repr
 
 inductive EventFieldType where
@@ -1321,6 +1341,24 @@ def ShieldedClaimKind.slot : ShieldedClaimKind → Nat
   | .nullifier => 0
   | .receive => 1
   | .spend => 2
+
+/-- A staged coin and its ledger claim share one preimage. Index zero is
+reserved for an immediate input. A receipt alone never writes a collection. -/
+inductive ShieldedAction where
+  | receive
+  | input (mtIndex : Expr (.uint (2 ^ 64 - 1))) (immediate : Bool)
+  | output (isContract : Expr .bool)
+  deriving Repr
+
+def ShieldedAction.kind : ShieldedAction → ShieldedClaimKind
+  | .receive => .receive
+  | .input .. => .nullifier
+  | .output .. => .spend
+
+def ShieldedAction.name : ShieldedAction → String
+  | .receive => "receiveShielded"
+  | .input .. => "spendShieldedInput"
+  | .output .. => "outputShielded"
 
 /-- The existing qualified coin reset is the only ordinary effect that may
 write a qualified record without a booked coin. -/
@@ -1505,6 +1543,8 @@ inductive Effect where
   | setInsertRecord (state : String) (keys : List PathKey) (values : List LedgerFieldExpr)
   | removeRecordSet (state : String) (keys : List PathKey) (values : List LedgerFieldExpr)
   | removePath (state : String) (keys : List PathKey)
+  | shielded (action : ShieldedAction) (nonce color : Expr (.bytes 32))
+      (amount : Expr (.uint (2 ^ 128 - 1))) (address : Expr (.bytes 32))
   deriving Repr
 
 structure Entrypoint where
@@ -1608,15 +1648,15 @@ def Ty.validate (caps : Capabilities) (ty : Ty) : Except String Unit := do
     ScalarPolicy.validate ty.scalarKind
     unless maximum < caps.nativeModulus do throw "unsigned type exceeds native representation"
 
-/-- Public return values use packed fixed-byte fields, so their logical byte
-width follows the public transport bound. Private inputs and byte operations
-continue to use `Ty.validate` and `maxByteOperationLength`. -/
 def Ty.validatePublicReturn (caps : Capabilities) (ty : Ty) : Except String Unit :=
-  match ty with
-  | .bytes length =>
-    if length ≤ maxPublicBytesLength then .ok ()
-    else .error s!"byte string length exceeds the maximum of {maxPublicBytesLength}"
-  | _ => ty.validate caps
+  ty.validate caps
+
+private def Ty.validateTransport (caps : Capabilities) (ty : Ty)
+    (fieldBudget : Nat) : Except String Unit := do
+  ty.validate caps
+  if let .bytes length := ty then
+    unless bytesChunkCount length ≤ fieldBudget do
+      throw "fixed byte transport exceeds the native field budget"
 
 mutual
 def Expr.validate (caps : Capabilities) (env : TypeEnv) : Expr ty → Except String Unit
@@ -1646,25 +1686,24 @@ def Expr.validate (caps : Capabilities) (env : TypeEnv) : Expr ty → Except Str
   | .opaqueStringProjection value => value.validate caps env
   | .opaqueBytesEmpty | .opaqueStringEmpty => pure ()
   | .bytesLiteral length values => do
-    unless length ≤ maxBytesLength do
-      throw s!"byte string length exceeds the maximum of {maxBytesLength}"
+    unless length ≤ maxByteLiteralLength do throw "byte literal exceeds the materialization budget"
     unless values.length == length && values.all (· ≤ 255) do
       throw "byte literal must contain exactly its declared number of byte values"
   | .reverseBytes (length := length) value => do
     unless caps.bytes32Conversions do throw "target lacks qualified fixed-byte support"
-    unless length ≤ maxByteOperationLength do
-      throw s!"byte string length exceeds the maximum of {maxByteOperationLength}"
+    unless length ≤ maxByteSequenceOperationLength do
+      throw s!"byte string length exceeds the maximum of {maxByteSequenceOperationLength}"
     value.validate caps env
   | .sliceBytes (length := length) value start stop => do
     unless caps.bytes32Conversions do throw "target lacks qualified fixed-byte support"
-    unless length ≤ maxByteOperationLength do
-      throw s!"byte string length exceeds the maximum of {maxByteOperationLength}"
+    unless length ≤ maxByteSequenceOperationLength do
+      throw s!"byte string length exceeds the maximum of {maxByteSequenceOperationLength}"
     unless start ≤ stop && stop ≤ length do throw "byte slice bounds are out of range"
     value.validate caps env
   | .concatBytes (leftLength := leftLength) (rightLength := rightLength) left right => do
     unless caps.bytes32Conversions do throw "target lacks qualified fixed-byte support"
-    unless leftLength + rightLength ≤ maxByteOperationLength do
-      throw s!"byte string length exceeds the maximum of {maxByteOperationLength}"
+    unless leftLength + rightLength ≤ maxByteSequenceOperationLength do
+      throw s!"byte string length exceeds the maximum of {maxByteSequenceOperationLength}"
     left.validate caps env
     right.validate caps env
   | .sha256 (length := length) value => do
@@ -1732,7 +1771,7 @@ def Expr.validate (caps : Capabilities) (env : TypeEnv) : Expr ty → Except Str
     unless caps.poseidon2 do throw "target lacks qualified FAB transient-commit support"
     let layout ← validateFabCommitLayout compositeEnv type values
     let fields ← fabCommitHashLayoutFields layout
-    unless fabHashEncodedFieldCount fields + 1 ≤ Types.defaultLimits.maxVectorLength do
+    unless fabHashEncodedFieldCount fields + 1 ≤ Types.maxCryptoOperands do
       throw "mixed FAB transient commitment exceeds the native field-vector budget"
     opening.validate caps env
     validateFabHashValues caps env values
@@ -1788,16 +1827,16 @@ def Expr.validate (caps : Capabilities) (env : TypeEnv) : Expr ty → Except Str
   | .hashToCurve values => do
     unless caps.hashToCurve do throw "target lacks qualified hash_to_curve support"
     unless caps.jubjub do throw "target lacks qualified Jubjub support"
-    unless values.length ≤ Types.defaultLimits.maxVectorLength do
-      throw s!"hash_to_curve input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+    unless values.length ≤ Types.maxCryptoOperands do
+      throw s!"hash_to_curve input count exceeds the maximum of {Types.maxCryptoOperands}"
     for value in values do value.validate caps env
   | .hashToCurveFab compositeEnv type values => do
     unless caps.hashToCurve do throw "target lacks qualified hash_to_curve support"
     unless caps.jubjub do throw "target lacks qualified Jubjub support"
     let layout ← validateFabHashLayout compositeEnv type values
     let fields ← fabHashLayoutFields layout
-    unless fabHashEncodedFieldCount fields ≤ Types.defaultLimits.maxVectorLength do
-      throw s!"hash_to_curve input count exceeds the maximum of {Types.defaultLimits.maxVectorLength}"
+    unless fabHashEncodedFieldCount fields ≤ Types.maxCryptoOperands do
+      throw s!"hash_to_curve input count exceeds the maximum of {Types.maxCryptoOperands}"
     validateFabHashValues caps env values
   | .foreignBase curve value => do
     unless caps.foreignValues do throw "target lacks typed foreign-curve value support"
@@ -2231,7 +2270,14 @@ private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
     match parameter.type with
     | .aggregate _ _ projections => projections.map fun projection => (projection.name, projection.type)
     | .scalar _ | .opaqueString => []
-  let scalarEnvironment := scalarParameterEnvironment ++ projectionEnvironment
+  if let some witness := constructor.witness then
+    unless Types.validFieldName witness.name && !(parameterNames ++ projectionNames).contains witness.name do
+      throw {span, message := "invalid or duplicate constructor witness binding"}
+    match witness.type.validate caps with
+    | .error message => throw {span, message}
+    | .ok _ => pure ()
+  let scalarEnvironment := scalarParameterEnvironment ++ projectionEnvironment ++
+    constructor.witness.toList.map fun witness => (witness.name, witness.type)
   let initializerNames := constructor.initializers.map (·.state)
   unless uniqueNames initializerNames do
     throw {span, message := "duplicate constructor state initializer"}
@@ -2577,11 +2623,6 @@ private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
       match guard.validate caps scalarEnvironment with
       | .error message => throw {span, message}
       | .ok _ => pure ()
-  for state in states do
-    let sealedMap := match state.kind with | .map .. => true | _ => false
-    if state.sealed && !sealedMap && !state.kind.isDefaultEmptyRoot &&
-        !(initializerNames.contains state.name || orderedInitializerNames.contains state.name) then
-      throw {span := state.span, message := s!"sealed state '{state.name}' must be initialized by the constructor"}
 
 private def Effect.writeTarget : Effect → Option String
   | .writeCell state _ _ | .writeMap state .. | .writeRecordMap state .. |
@@ -2617,11 +2658,7 @@ def Circuit.validate (caps : Capabilities) (c : Circuit) : Except Diagnostic Uni
     throw {span := c.span, message := "duplicate circuit input"}
   let env := c.inputs.map fun i => (i.name, i.ty)
   for input in c.inputs do
-    let validation : Except String Unit := match input.ty, input.visibility with
-      | .bytes length, .public =>
-        if length ≤ maxPublicBytesLength then .ok ()
-        else .error s!"byte string length exceeds the maximum of {maxPublicBytesLength}"
-      | _, _ => input.ty.validate caps
+    let validation := input.ty.validateTransport caps nativeInputLimit
     match validation with
     | .error message => throw {span := input.span, message}
     | .ok _ => pure ()
@@ -2956,6 +2993,19 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     address.validate caps env
     entryPointHash.validate caps env
     commitment.validate caps env
+    pure []
+  | .shielded action nonce color amount address => do
+    nonce.validate caps env
+    color.validate caps env
+    amount.validate caps env
+    address.validate caps env
+    match action with
+    | .receive => pure ()
+    | .input index immediate =>
+      index.validate caps env
+      if immediate then
+        let .uint _ 0 := index | throw "immediate shielded input requires index zero"
+    | .output isContract => isContract.validate caps env
     pure []
   | .claimShielded _ digest => do
     digest.validate caps env
@@ -3536,7 +3586,8 @@ def Entrypoint.validateEffectGuard (caps : Capabilities) (e : Entrypoint)
     | .ok _ => pure ()
     match effect with
     | .readCell .. | .readMap .. | .readMember .. | .writeCell .. | .writeMap .. |
-        .claimContractCall .. | .claimShielded .. | .requireContractCaller .. | .checkpoint | .emitEvent .. |
+        .claimContractCall .. | .claimShielded .. | .shielded .receive .. | .shielded (.output ..) .. |
+        .requireContractCaller .. | .checkpoint | .emitEvent .. |
         .readContractAddress .. | .readTokenBalance .. | .mintShielded .. | .mintUnshielded .. |
         .incUnshieldedInputs .. | .incUnshieldedOutputs .. | .claimUnshieldedCoinSpend .. |
         .readPath .. | .memberPath .. | .memberRecordSet .. | .readRecordMap .. |
@@ -3621,7 +3672,7 @@ def Entrypoint.validateEffectSuffix (caps : Capabilities) (e : Entrypoint)
       throw {span := e.span, message := s!"logical return '{view.name}' conflicts with a physical return field"}
     unless uniqueNames view.fields do
       throw {span := e.span, message := s!"duplicate physical field in logical return '{view.name}'"}
-    let checked ← match Types.checkedLayout Types.publicBytesLimits view.environment view.type e.span with
+    let checked ← match Types.checkedExpansion Types.defaultLimits view.environment view.type e.span with
       | .ok checked => pure checked
       | .error diagnostic => throw {span := e.span, message := diagnostic.message}
     let byteRanges := layoutByteRanges checked.value
@@ -3827,14 +3878,8 @@ def Contract.validate (caps : Capabilities) (c : Contract) : Except Diagnostic U
     if let some depth := decl.kind.merkleTreeDepth? then
       unless 2 ≤ depth && depth ≤ 32 do
         throw {span := decl.span, message := "MerkleTree depth must be between 2 and 32"}
-  match c.constructor with
-  | some constructor => Constructor.validate caps c.state constructor c.span
-  | none =>
-    if c.state.any fun state =>
-        state.sealed && !(match state.kind with
-          | .map .. => true
-          | kind => kind.isDefaultEmptyRoot) then
-      throw {span := c.span, message := "sealed states require a constructor"}
+  if let some constructor := c.constructor then
+    Constructor.validate caps c.state constructor c.span
   for entry in c.entrypoints do entry.validate caps c.state
 
 end Noctium

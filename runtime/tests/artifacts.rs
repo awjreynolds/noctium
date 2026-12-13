@@ -2543,7 +2543,6 @@ fn opaque_generic_selected_exports_bind_separate_bundles() {
 #[test]
 #[ignore = "requires fresh ReadableUnitBindings artifacts and Compact contract-info"]
 fn unit_maybe_export_metadata_authenticates_distinct_tag_sources() {
-    let directory = PathBuf::from(std::env::var("NOCTIUM_UNIT_BINDINGS_DIR").unwrap());
     let compact_info = PathBuf::from(std::env::var("NOCTIUM_UNIT_MAYBE_COMPACT_INFO").unwrap());
     let compact: Value = serde_json::from_slice(&fs::read(compact_info).unwrap()).unwrap();
     assert_eq!(compact["compiler-version"], "0.36.1");
@@ -2575,6 +2574,14 @@ fn unit_maybe_export_metadata_authenticates_distinct_tag_sources() {
         );
     }
 
+    native_unit_maybe_export_metadata_binds_both_tags();
+}
+
+#[cfg(feature = "zkir-321")]
+#[test]
+#[ignore = "requires fresh ReadableUnitBindings artifacts"]
+fn native_unit_maybe_export_metadata_binds_both_tags() {
+    let directory = PathBuf::from(std::env::var("NOCTIUM_UNIT_BINDINGS_DIR").unwrap());
     let metadata_bytes = fs::read(directory.join("noctium.json")).unwrap();
     let metadata: Value = serde_json::from_slice(&metadata_bytes).unwrap();
     let entry = metadata["contracts"][0]["entrypoints"]

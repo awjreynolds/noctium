@@ -10,7 +10,6 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 #[ignore = "requires fresh import view artifacts in NOCTIUM_IMPORT_VIEW_DIR"]
 fn same_named_imports_resolve_independently_and_changed_bound_output_rejects() -> Result<()> {
     let root = PathBuf::from(std::env::var("NOCTIUM_IMPORT_VIEW_DIR")?);
-    let identities: Json = serde_json::from_reader(fs::File::open(root.join("identity.json"))?)?;
     let compact: Json = serde_json::from_reader(fs::File::open(root.join("compact-oracle.json"))?)?;
     assert!(
         compact["compact"]
@@ -26,6 +25,17 @@ fn same_named_imports_resolve_independently_and_changed_bound_output_rejects() -
         compact["results"],
         json!({"chooseLeft": "10", "chooseRight": "12"})
     );
+    check_import_views(root)
+}
+
+#[test]
+#[ignore = "requires both changed and original import views in NOCTIUM_IMPORT_VIEW_DIR"]
+fn same_named_imports_bind_separate_library_bodies() -> Result<()> {
+    check_import_views(PathBuf::from(std::env::var("NOCTIUM_IMPORT_VIEW_DIR")?))
+}
+
+fn check_import_views(root: PathBuf) -> Result<()> {
+    let identities: Json = serde_json::from_reader(fs::File::open(root.join("identity.json"))?)?;
     assert_ne!(
         identities["base"]["bound"]["chooseLeft"]["circuit"],
         identities["base"]["bound"]["chooseRight"]["circuit"]

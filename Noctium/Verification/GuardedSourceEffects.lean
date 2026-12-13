@@ -263,7 +263,9 @@ theorem runEffectsWithGuardsAndEnv_eq_fold (ctx : EvalContext)
           | error message => simp [Except.map, Functor.map] <;> rfl
           | ok enabled =>
             cases enabled with
-            | false => simp [Except.map, Functor.map] <;> rfl
+            | false =>
+              simp [Except.map, Functor.map]
+              split <;> rfl
             | true =>
               simp only [Except.map, Functor.map, throw, throwThe]
               cases found : current.2.cells.lookup name with
@@ -285,7 +287,9 @@ theorem runEffectsWithGuardsAndEnv_eq_fold (ctx : EvalContext)
           | error message => simp [Except.map, Functor.map] <;> rfl
           | ok enabled =>
             cases enabled with
-            | false => simp [Except.map, Functor.map] <;> rfl
+            | false =>
+              simp [Except.map, Functor.map]
+              split <;> rfl
             | true =>
               simp only [Except.map, Functor.map, throw, throwThe]
               cases keyEval : key.eval ctx current.1 with

@@ -40,6 +40,23 @@ end
 LEAN
 reject private-hash "public output 'digest'"
 
+for kind in persistent transient; do
+  ty=Bytes32
+  if [[ "$kind" == transient ]]; then ty=Native; fi
+  cat > "$scratch/$kind-missing-lane.lean" <<LEAN
+import Noctium.Frontend
+open scoped Noctium
+private def schema : Noctium.Types.CompositeEnv := {}
+private def pair : Noctium.Types.CompositeType := .vector 2 (.scalar (.uint 65535))
+noctium_circuit missingLane where
+  private first : UInt 16
+  private opening : $ty
+  output digest : $ty := assumeFreshOpening(${kind}CommitFab(schema, pair, opening, [first]))
+end
+LEAN
+  reject "$kind-missing-lane" "mixed FAB field count is outside the source limit or differs from its layout"
+done
+
 event_source=tests/disclosure/authorized-event-guard.lean
 sed 's/when disclose(active)/when active/' "$event_source" > "$scratch/private-event-guard.lean"
 reject private-event-guard "undisclosed private control"

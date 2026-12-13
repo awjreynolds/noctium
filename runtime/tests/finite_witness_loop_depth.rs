@@ -153,6 +153,8 @@ fn check_metadata(control: &Json, plan: &Plan, count: usize, index_type: &str, p
     for (ordinal, call) in calls.iter().enumerate() {
         assert_eq!(call["name"], provider);
         assert_eq!(call["ordinal"], ordinal.to_string());
+        assert_eq!(call["site"], format!("noctium.loop.call.{ordinal}"));
+        assert_eq!(call["inputs"], json!([plan.circuit.inputs[ordinal].name]));
         assert_eq!(call["resultType"], "Native");
     }
 
@@ -196,8 +198,8 @@ fn replay(
         assert_eq!(private["arguments"]["index"], expected.to_string());
         seen.push(expected);
         let changed = changed_at == Some(expected as usize);
-        let value = if changed { "1" } else { "0" };
-        session.resume_typed(reply(&request, attempt_id, value))?;
+        let value = if count == 16 { 0 } else { expected } + u32::from(changed);
+        session.resume_typed(reply(&request, attempt_id, &value.to_string()))?;
         if changed {
             assert_eq!(session.advance()?["status"], "failed");
             break;
@@ -257,8 +259,20 @@ fn finite_witness_loop_depth_preserves_ordered_calls_and_native_constraints() ->
         )?;
         assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
         assert_eq!(execution.returns_json()["result"], "0");
+        if count == 32 || count == 1025 {
+            let values = &mut execution.preimage.private_transcript;
+            assert_eq!(values.len(), count);
+            for (ordinal, value) in values.iter().enumerate() {
+                assert_eq!(*value, Fr::from(ordinal as u64), "reply {ordinal}");
+            }
+            execution.preimage.private_transcript.swap(0, count - 1);
+            assert!(
+                check(&execution, &circuit).is_err(),
+                "swapped replies at {count}"
+            );
+            execution.preimage.private_transcript.swap(0, count - 1);
+        }
         if count == 32 {
-            assert_eq!(execution.preimage.private_transcript.len(), 32);
             execution.preimage.private_transcript[19] = Fr::from(1u64);
             assert!(check(&execution, &circuit).is_err());
 
@@ -273,12 +287,11 @@ fn finite_witness_loop_depth_preserves_ordered_calls_and_native_constraints() ->
                 assert_eq!(status["status"], "need_host");
                 let request = status["request"].clone();
                 assert_eq!(limited.private_request()?["arguments"]["index"], expected.to_string());
-                limited.resume_typed(reply(&request, &limited_attempt, "0"))?;
+                limited.resume_typed(reply(&request, &limited_attempt, &expected.to_string()))?;
             }
             assert_eq!(limited.advance()?["status"], "failed");
         } else if count == 1025 {
-            assert_eq!(execution.preimage.private_transcript.len(), 1025);
-            execution.preimage.private_transcript[1024] = Fr::from(1u64);
+            execution.preimage.private_transcript[1024] = Fr::from(1025u64);
             assert!(check(&execution, &circuit).is_err());
 
             let attempt = "d".repeat(64);

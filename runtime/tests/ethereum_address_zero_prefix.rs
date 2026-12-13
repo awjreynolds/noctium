@@ -97,6 +97,67 @@ fn leading_zero_coordinate_keeps_full_width_on_both_routes() -> Result<()> {
     assert_eq!(oracle["cases"].as_array().unwrap().len(), 3);
     let case = &oracle["leadingZeroCase"];
     assert_eq!(case["id"], "leading-zero-y-122g");
+    check_zero_prefix(&root, case)
+}
+
+#[test]
+#[ignore = "requires fresh artifacts in NOCTIUM_ETHEREUM_ZERO_PREFIX_DIR"]
+fn fixed_width_keccak_differs_from_truncation_and_sha3() -> Result<()> {
+    use sha3::{Digest, Keccak256, Sha3_256};
+    let root = PathBuf::from(std::env::var_os("NOCTIUM_ETHEREUM_ZERO_PREFIX_DIR").unwrap());
+    // Affine 122G via repeated addition on y² = x³ + 7, fixed-width x || y.
+    let preimage = hex::decode(concat!(
+        "139ae46a1133f1f9d23f25efba0f6dd87bf7ddaf568a5fb9e0a3bfda73176237",
+        "00995e555c8aabd263fd238833a12188b8a5ffbeb480ba0e3e6ec481a8991472"
+    ))?;
+    let address = Keccak256::digest(&preimage)[12..].to_vec();
+    let mut dropped = preimage.clone();
+    assert_eq!(dropped.remove(32), 0);
+    assert_ne!(address, Keccak256::digest(&dropped)[12..]);
+    assert_ne!(address, Sha3_256::digest(&preimage)[12..]);
+    let mut compressed = vec![2 + preimage[63] % 2];
+    compressed.extend_from_slice(&preimage[..32]);
+    check_zero_prefix(
+        &root,
+        &json!({
+            "point":{"kind":"foreign","type":"Secp256k1Point","bytes":compressed},
+            "preimage":preimage, "expected":{"kind":"bytes","values":address}
+        }),
+    )?;
+
+    let stem = root.join("ordinary");
+    let plan: Plan = serde_json::from_reader(fs::File::open(
+        stem.join("EthereumAddressZeroPrefix.derive.impact.json"),
+    )?)?;
+    let relation = IrSource::load(fs::File::open(
+        stem.join("EthereumAddressZeroPrefix.derive.zkir"),
+    )?)?;
+    let state = create_state(&plan, &BTreeMap::new())?;
+    let run = |bytes| {
+        prepare(
+            &plan,
+            &BTreeMap::from([(
+                "point".into(),
+                json!({"kind":"foreign","type":"Secp256k1Point","bytes":bytes}),
+            )]),
+            &state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )
+    };
+    let generator = run(hex::decode(
+        "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+    )?)?;
+    check(&generator, &relation)?;
+    assert_eq!(
+        generator.returns_json()["address"],
+        json!({"kind":"bytes","values":hex::decode("7e5f4552091a69125d5dfcb7b8c2659029395bdf")?})
+    );
+    assert!(run(vec![0; 33]).is_err());
+    Ok(())
+}
+
+fn check_zero_prefix(root: &std::path::Path, case: &Json) -> Result<()> {
     let preimage: Vec<u8> = serde_json::from_value(case["preimage"].clone())?;
     assert_eq!(preimage.len(), 64);
     assert_eq!(preimage[32], 0);

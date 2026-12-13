@@ -72,6 +72,15 @@ def production_paths(row):
     return re.split(r" -> | \+ |, ", row["path"])
 
 
+def check_inputs(key, inputs):
+    if not isinstance(inputs, dict) or not inputs:
+        raise ValueError(f"{key} missing input hashes")
+    for name, expected in inputs.items():
+        if file_hash(name) != expected:
+            raise ValueError(f"{key} stale evidence {name}")
+    check_receipts(inputs)
+
+
 def check_result(row):
     key = row["id"]
     result = row.get("result")
@@ -81,17 +90,20 @@ def check_result(row):
     required = set(row["evidence"]) | set(production_paths(row))
     if not required <= inputs.keys() or inputs.get(PROFILE) != PROFILE_SHA:
         raise ValueError(f"{key} incomplete inputs or wrong profile")
-    for name, expected in inputs.items():
-        if file_hash(name) != expected:
-            raise ValueError(f"{key} stale evidence {name}")
-    check_receipts(inputs)
+    check_inputs(key, inputs)
     if not all(result.get(field, "").strip() for field in
                ("revision", "positive", "negative", "review", "record", "resolution")):
         raise ValueError(f"{key} incomplete review")
     if result["record"] not in inputs:
         raise ValueError(f"{key} unbound observation record")
     record = json.loads((ROOT / result["record"]).read_bytes())
+    check_inputs(key, record["sharedInputs"])
     observation = record["observations"][key]
+    checks = observation["checks"]
+    if (not isinstance(checks, list) or not checks
+            or not all(isinstance(name, str) and name.strip() for name in checks)
+            or len(set(checks)) != len(checks)):
+        raise ValueError(f"{key} missing or duplicate check names")
     if (record["revision"] != result["revision"] or
             not re.fullmatch(r"[0-9a-f]{40}", record["revision"]) or
             record["profileSha256"] != PROFILE_SHA or

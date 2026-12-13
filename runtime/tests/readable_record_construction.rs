@@ -296,6 +296,19 @@ fn check_named_case(
     let returns = execution.returns_json();
     assert_eq!(returns.len(), 1);
     assert_eq!(returns.get(return_name), Some(&expected));
+    if entrypoint == "patch" {
+        let mut altered = plan.clone();
+        altered.returns[1].expression = noctium_runtime::Expr::Constant { value: "18".into() };
+        let changed = prepare(
+            &altered,
+            &inputs,
+            &initial,
+            &ledger::structure::INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )?;
+        assert_eq!(changed.returns_json()[return_name], reading_record("13", "18", true));
+        assert!(check(&changed, &circuit).is_err());
+    }
     Ok(binding)
 }
 

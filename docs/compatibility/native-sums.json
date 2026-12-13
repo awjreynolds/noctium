@@ -1,0 +1,502 @@
+{
+  "revision": "e16370b791bbd5148bf86b7e0006eb48871b09dc",
+  "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+  "sharedInputs": {
+    "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
+    "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
+    "Noctium/Backend/NativeMeaning.lean": "0856c361f63dee751b79d54999f414b61ae69d0fad0aae4ab7df9a5ce7a0a65e",
+    "Noctium/Backend/NativeProducer.lean": "820a4e47e37b20af211296e24c625473c4406240d6850dc7ec941aa8b2bec6cd",
+    "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
+    "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
+    "Noctium/Crypto/Signatures.lean": "6f20f2500862c33546108d77c6b185cfa486b2d4bf691d064b8f95c6bec415a2",
+    "Noctium/Disclosure.lean": "82c08b8810ff26aa8a59b0154ccea1499a9b89ed5f52b2153481616f6665db08",
+    "Noctium/Frontend/Core.lean": "031630b59b0c6b520a73220309641a42d0684c18a7a899b7bf6f537c1b3f6678",
+    "Noctium/GuardedExpression.lean": "b11a9bbfe9686428f8efff8b4ec9e696f0db3f7e48e0ad046b011112e683409d",
+    "Noctium/Helpers.lean": "86daf2a4f35091cd0124dffeacdf6a78405ce33c6439aafc13d851be036a5b1a",
+    "Noctium/Helpers/Iteration.lean": "b9713052ef2cd3f1f5f8a27a37da7f698aee5e80520099917769cc276047b46a",
+    "Noctium/Helpers/Specialization.lean": "3562b6b20774119963bc8ece64424fdbfe4e9b873fbdbca0a007b6265e7d8470",
+    "Noctium/Helpers/Wire.lean": "a164bc3a28611edfd32e141305546a88eed96702aa91d8ecc4c3bda5f66019f9",
+    "Noctium/IR.lean": "51566680f83ea20926aade0b112c6a2c9cc1a9db0750eff3f79260c4fd77187c",
+    "Noctium/Modules.lean": "b287ece028737e721a8e3c753cfa199ee14c4de39e87df3414751921483769ba",
+    "Noctium/Semantics.lean": "74deb5415e893ce566d0b46b6864d42eb65e27eaaedefc49e8e50ae58542dcda",
+    "Noctium/Types/Composite.lean": "daef01c82e69c0462f314d90ca24a0e8dbf525e128d6d05f328492ec87f347f8",
+    "Noctium/Types/Values.lean": "ca3977c5bafc856b8f4bd11fab3790f0221bdd4e36c6b5696b8ad591c182e440",
+    "Noctium/Wire.lean": "29f8d07b801fe01eff8abee657bb42f7b27b0c0b35c2c57978f52a4cbc97c2fb",
+    "Noctium/Witness.lean": "2eefbeb1519bf122b24e4c7900cefc847e5f1d17e73b5e78b32b5f24bbbb8bb5",
+    "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
+    "runtime/include/noctium_runtime.h": "9adb028a54398dd7bccc35fae814616829d940ff58c29690bb74e400c2c8787d",
+    "runtime/src/aggregates.rs": "d636a2404d187b65c7cda5daa2e2156c87a16cb874a3765152424ab0e067561e",
+    "runtime/src/artifacts.rs": "f18284c1532deb7cb6f59a08d0315338e70fe9d179f1e40d55bcfc4b6557252e",
+    "runtime/src/assembly.rs": "62e14e723f2cc5676d366cd9f9c8aebd46cd7f1f17eb8cea960957c6af14f3af",
+    "runtime/src/collection_ffi.rs": "35b7a78ce2f3bee9239638a045231803b7fdb9f242a14233352f528b35c3eba4",
+    "runtime/src/constructor.rs": "26d06d9cbc55d5b201be721c69cb720b48d1ab1ae401fbbf717b207b6ddc3aa2",
+    "runtime/src/control.rs": "ded7dc075313da1984756d51976d19812fe3735fde101dd4571e20f13e3c09e1",
+    "runtime/src/host.rs": "61dc672821b193a7db9c3cf0b7c6fe58abfbaafcc38c5cf98bb3c6cac7f807ad",
+    "runtime/src/lib.rs": "fc7be67398c05b50d08f213fc5df2c4d7654fed7cc7a9556a2c55c7761b5d0e5",
+    "runtime/src/localnet/shielded_merge.rs": "cc3694c507b8f7c3cbbc5f39f438537dc763ebb00310eba5209e22498fe044bb",
+    "runtime/src/merkle.rs": "8b18a36496820f7feb1e71f6e59f9fd560ebc81f639c7d6bbd230aeeb53d0769",
+    "runtime/src/proof.rs": "139e80fef7d32eb3f7dde41a4d165607ec155efa4a5146cc4390d78650a84ce1",
+    "runtime/src/proof/ir_maintenance.rs": "4a83163a9efd7d929d8be6e608f688afcd0d5f14e6b9a9501506207a75e39b67",
+    "runtime/src/scalars.rs": "a23c3a0191d84acb99a08aa670f867b871454f269eca101322c920093aa301de",
+    "runtime/src/shielded.rs": "94a65c91c82c99f6c618a605fe36396d8d8572a03d131e2f38ec840d91f58312",
+    "runtime/src/witness_execution/range_ledger_tests.rs": "3e14723fbfa3266fc975b5770e7ebb66af3c77a5e6ab4013b7aee1ef9349cc95"
+  },
+  "observations": {
+    "C-STDLIB-EITHER": {
+      "subjectSha256": "3707919ed368cdd47337ffac7200984e5dc252492cc575fdae3f9dc657fc787a",
+      "positive": "Both tags preserve the supplied record, vector and nested Maybe data. The nested false tag retains 17. TypedSumControls.echo uses the declared Either layout to return both opaque fields, then constructs a separate Either with the inactive field empty. Both assignments store their own tag.",
+      "negative": "A flipped ledger write fails on the same composite echo relation with identical returns. Malformed tag, arm width, nested Boolean, inactive UInt8 256 and wrong opaque kind fail. Clearing the inactive supplied opaque field fails with the selected result unchanged.",
+      "passed": true,
+      "suite": "sums",
+      "checks": [
+        "readable_composite_either_input_preserves_both_arms_and_discloses_tag",
+        "readable_either_input_preserves_a_nested_maybe_payload",
+        "nested_either_returns_match_compact_and_bind_both_tags",
+        "opaque_either_preserves_supplied_arms_and_defaults_the_unselected_arm"
+      ],
+      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/CompositeEitherInput.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/CompositeEitherInput\" && NOCTIUM_COMPOSITE_EITHER_INPUT_DIR=\"$d/CompositeEitherInput\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test composite_either_input -- --ignored && lake env lean --run NoctiumMain.lean compile tests/NestedEitherReturn.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --output \"$d/NestedEitherReturn\" && NOCTIUM_NESTED_EITHER_RETURN_DIR=\"$d/NestedEitherReturn\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test nested_either_return -- --ignored)",
+      "leanAssertions": [
+        "EitherBranchConstruction.makeLeft and makeRight check record and vector lanes. rejectsWrongNominalArm and rejectsImplicitRelease check the source boundary.",
+        "NestedEitherReturn.choose.run checks Left None, Left Some(255) and Right Bytes4 in field order.",
+        "OpaqueEither.hiddenOpaqueEitherTag and hiddenOpaqueEitherPayload reject undisclosed controls and payloads."
+      ],
+      "fixtures": [
+        "CompositeEitherInput",
+        "NestedEitherReturn",
+        "TypedSumControls",
+        "OpaqueEither",
+        "EitherBranchConstruction"
+      ]
+    },
+    "C-STDLIB-LEFT": {
+      "subjectSha256": "7df1544e189e5aff4bf6f5c3571bc983943b80df766b91c40d13f7c24fbcee06",
+      "positive": "Left None returns true,false,0 and four zero bytes. Left Some(255) returns true,true,255 and four zero bytes. The scalar case exercises both declared UInt maxima.",
+      "negative": "Input 256 fails. In both left cases, replacing only the returned outer tag, inner tag, UInt8 leaf or first inactive byte changes the commitment and fails. Public inputs remain unchanged.",
+      "passed": true,
+      "suite": "sums",
+      "checks": [
+        "nested_either_returns_match_compact_and_bind_both_tags",
+        "scalar_either_return_zeroes_the_inactive_side"
+      ],
+      "leanAssertions": [
+        "EitherBranchConstruction.makeLeft and makeRight check record and vector lanes. rejectsWrongNominalArm and rejectsImplicitRelease check the source boundary.",
+        "NestedEitherReturn.choose.run checks Left None, Left Some(255) and Right Bytes4 in field order."
+      ],
+      "fixtures": [
+        "NestedEitherReturn",
+        "NativeScalarEitherReturns",
+        "EitherBranchConstruction"
+      ]
+    },
+    "C-STDLIB-MAYBE": {
+      "subjectSha256": "e31a5df5a435b8b6575a243778a7b9681430d20dec3a6c65715ff36725654f59",
+      "positive": "Both tags preserve the supplied record including count 255 under false. The native post-state stores the same tag. Supplied nested values preserve (false,true,255) and (true,false,255). Some(identity) and None have distinct tags with identical P-256 payloads.",
+      "negative": "String tags, short Bytes4, count 256 and an invalid Boolean in an absent record fail. Substitution of the outer or nested same-shaped declaration fails with aggregate nominal type mismatch. Changing either constructed tag fails the original native relation.",
+      "passed": true,
+      "suite": "sums",
+      "checks": [
+        "readable_composite_maybe_input_preserves_tag_payload_and_state",
+        "supplied_maybe_keeps_inactive_values_and_constructors_clear_them",
+        "checked_maybe_returns_preserve_bytes_points_and_default_identities",
+        "some_identity_and_none_keep_distinct_bound_tags",
+        "nominal_uint_maybe_constructors_keep_payload_identity_and_canonical_lanes",
+        "opaque_maybe_preserves_payloads_and_binds_their_compressed_fields",
+        "readable_unit_bindings_keep_expression_lets_and_order_host_calls"
+      ],
+      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/stdlib.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/CompositeMaybeInput.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/CompositeMaybeInput\" && NOCTIUM_COMPOSITE_MAYBE_INPUT_DIR=\"$d/CompositeMaybeInput\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test composite_maybe_input -- --ignored && lake env lean --run NoctiumMain.lean compile tests/MaybeBytesCurves.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/MaybeBytesCurves\" && NOCTIUM_MAYBE_BYTES_CURVES_DIR=\"$d/MaybeBytesCurves\" cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --test maybe_bytes_curves -- --ignored)",
+      "leanAssertions": [
+        "NominalUIntMaybe.rejectsOther rejects a same-width alias. payloadIdentity checks distinct IDs on the present and absent returns.",
+        "OpaqueMaybe.hiddenOpaqueMaybe rejects a private payload without disclosure.",
+        "NestedMaybeUInt.runInspect checks outer None, Some(None), Some(Some(0)) and Some(Some(255))."
+      ],
+      "fixtures": [
+        "NestedMaybeInput",
+        "NestedMaybeUInt",
+        "NominalUIntMaybe",
+        "ReadableUnitBindings",
+        "OpaqueMaybe",
+        "MaybeBytesCurves",
+        "P256MaybeIdentity",
+        "CompositeMaybeInput",
+        "CompositeMaybe",
+        "ScalarMaybeAuthoring",
+        "TypedSumControls"
+      ]
+    },
+    "C-STDLIB-NONE": {
+      "subjectSha256": "fa2608ca08b3846b92626261b9faf21f6ed9d6e5fd742bdc1fd3c9335d5ea552",
+      "positive": "Outer None clears both inner fields even with input true,255. Constructed absent payloads include zeros, Unit, Bytes0, empty opaque string and bytes, two false vector elements, record defaults and point identities.",
+      "negative": "An explicitly supplied absent record or nested Maybe keeps its nonzero inactive data. Replacing a constructed false tag with true fails. The same P-256 point under true remains distinguishable.",
+      "passed": true,
+      "suite": "sums",
+      "checks": [
+        "supplied_maybe_keeps_inactive_values_and_constructors_clear_them",
+        "readable_scalar_maybe_returns_match_the_native_relation",
+        "maybe_vector_none_defaults_each_element",
+        "opaque_maybe_preserves_payloads_and_binds_their_compressed_fields",
+        "readable_unit_bindings_keep_expression_lets_and_order_host_calls",
+        "checked_maybe_returns_preserve_bytes_points_and_default_identities",
+        "some_identity_and_none_keep_distinct_bound_tags",
+        "readable_composite_maybe_input_preserves_tag_payload_and_state",
+        "readable_composite_maybe_input_binds_present_and_absent_payloads"
+      ],
+      "leanAssertions": [
+        "NominalUIntMaybe.rejectsOther rejects a same-width alias. payloadIdentity checks distinct IDs on the present and absent returns.",
+        "OpaqueMaybe.hiddenOpaqueMaybe rejects a private payload without disclosure.",
+        "NestedMaybeUInt.runInspect checks outer None, Some(None), Some(Some(0)) and Some(Some(255))."
+      ],
+      "fixtures": [
+        "NestedMaybeInput",
+        "NestedMaybeUInt",
+        "NominalUIntMaybe",
+        "ReadableUnitBindings",
+        "OpaqueMaybe",
+        "MaybeBytesCurves",
+        "P256MaybeIdentity",
+        "CompositeMaybeInput",
+        "CompositeMaybe",
+        "ScalarMaybeAuthoring",
+        "TypedSumControls"
+      ]
+    },
+    "C-STDLIB-RIGHT": {
+      "subjectSha256": "48b725ca10f5dea1891c17a3de423cb64fb158d205e5d7d91ddb7bb7cd00a7ba",
+      "positive": "Right [1,2,3,4] returns false, inactive Maybe(false,0) and all four bytes in order. Raw composite Either echoes preserve the supplied inactive fields.",
+      "negative": "A three-byte, five-byte or opaque four-byte memo fails. Changing only a returned right byte or either tag fails with the original public inputs.",
+      "passed": true,
+      "suite": "sums",
+      "checks": [
+        "readable_composite_either_input_preserves_both_arms_and_discloses_tag",
+        "readable_either_input_preserves_a_nested_maybe_payload",
+        "nested_either_returns_match_compact_and_bind_both_tags"
+      ],
+      "leanAssertions": [
+        "EitherBranchConstruction.makeLeft and makeRight check record and vector lanes. rejectsWrongNominalArm and rejectsImplicitRelease check the source boundary.",
+        "NestedEitherReturn.choose.run checks Left None, Left Some(255) and Right Bytes4 in field order."
+      ],
+      "fixtures": [
+        "NestedEitherReturn",
+        "CompositeEitherInput",
+        "EitherBranchConstruction"
+      ]
+    },
+    "C-STDLIB-SOME": {
+      "subjectSha256": "fb5347d3c9824fa91cee1db5bae0dae085975cad1471573560a35586465f2276",
+      "positive": "Some(0) differs from None. Some(None) has lanes 1,0,0. One Unit callback yields only the true tag alongside a separately absent Unit. A NUL-bearing string and bytes [0,255,0,1] survive. Record, vector, zero-byte and identity cases retain typed payloads.",
+      "negative": "UInt8 256, a wrong opaque kind, a substituted opaque result and altered Unit or nested tags fail. The private opaque payload and nominal alias both fail Lean admission.",
+      "passed": true,
+      "suite": "sums",
+      "checks": [
+        "supplied_maybe_keeps_inactive_values_and_constructors_clear_them",
+        "nominal_uint_maybe_constructors_keep_payload_identity_and_canonical_lanes",
+        "readable_unit_bindings_keep_expression_lets_and_order_host_calls",
+        "opaque_maybe_preserves_payloads_and_binds_their_compressed_fields",
+        "some_identity_and_none_keep_distinct_bound_tags",
+        "checked_maybe_returns_preserve_bytes_points_and_default_identities",
+        "readable_composite_maybe_input_binds_present_and_absent_payloads",
+        "maybe_vector_none_defaults_each_element",
+        "readable_scalar_maybe_returns_match_the_native_relation"
+      ],
+      "leanAssertions": [
+        "NominalUIntMaybe.rejectsOther rejects a same-width alias. payloadIdentity checks distinct IDs on the present and absent returns.",
+        "OpaqueMaybe.hiddenOpaqueMaybe rejects a private payload without disclosure.",
+        "NestedMaybeUInt.runInspect checks outer None, Some(None), Some(Some(0)) and Some(Some(255))."
+      ],
+      "fixtures": [
+        "NestedMaybeInput",
+        "NestedMaybeUInt",
+        "NominalUIntMaybe",
+        "ReadableUnitBindings",
+        "OpaqueMaybe",
+        "MaybeBytesCurves",
+        "P256MaybeIdentity",
+        "CompositeMaybeInput",
+        "CompositeMaybe",
+        "ScalarMaybeAuthoring",
+        "TypedSumControls"
+      ]
+    }
+  },
+  "suites": {
+    "sums": {
+      "investigationBase": "58049d7e4fec3c2215b5c7f35bf04b85ba9df7d0",
+      "distinctChecks": 15,
+      "fixtures": {
+        "CompositeEitherInput": {
+          "source": "tests/CompositeEitherInput.lean",
+          "sourceSha256": "2be9d3a5dcadd1f480d1b8d0a4134715fa73488e03354adc49b4b1eb5b4cbd93",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "CompositeEitherInput.echo.impact.json": "569158b5161f65666e3682267e75546dd26eb3b674321dc582cfbc5f99dc9724",
+            "CompositeEitherInput.echo.witness.control.json": "e720e59b354f24729d336518fcf82efe8ff1bb25890330204f5135e523dc198b",
+            "CompositeEitherInput.echo.witness.json": "d74bbfe3c05b280bcce012a51bfe72df24aa4d69b5436d11c1c47d4794c0e2b2",
+            "CompositeEitherInput.echo.zkir": "d7d1eaf4c4736bdb77e81e4567f29e6eb007a92bc66aeb2fe4966d40cc084f93",
+            "CompositeEitherInput.echoNested.impact.json": "dacce6942d1503507fa095845ee3b5a878468ee726a053f8c8cbbdc22ad4ac76",
+            "CompositeEitherInput.echoNested.witness.control.json": "171729e6bac88a30be74ce0c3cd284930875ceabfbac7aa0535d588bbd440652",
+            "CompositeEitherInput.echoNested.witness.json": "c499ef35bab24ec30a08b0adf743615d1494a5816d3a94b09b8838076c7e55f7",
+            "CompositeEitherInput.echoNested.zkir": "e914af1bd6f7270ea5f402bf20fd11ea429b461d9e5be85f2777ee3352705f7f",
+            "noctium.json": "8f2a997ab5c89bbf436a601f4e752bb10020fb91b747d409c6fcc61ca1d92329"
+          }
+        },
+        "CompositeMaybe": {
+          "source": "tests/CompositeMaybe.lean",
+          "sourceSha256": "79afc7e1bff52e63d2ef223a99f9fab81a882131b2ed6416a1a43a070f3816b8",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "CompositeMaybe.options.impact.json": "f046d08becf252befe7ca3f5509d480071fb06cd68abb57f416f25b11d3550ce",
+            "CompositeMaybe.options.witness.control.json": "12ea8e75a6093404e49b8f391f194ce3dc82dc1c7d68c975ec6767fa9cdf85ca",
+            "CompositeMaybe.options.witness.json": "0bb904d53030948f51917b22e98913f9c729279a461de93ce658837af0414e3f",
+            "CompositeMaybe.options.zkir": "f4f8a7ad2ad0c136e7da20ef87351b102fb6e8465a243fa940d119ec37fcdc01",
+            "noctium.json": "d281b8cdf423279fdf41bb9cc6de3f9dcde07e8394186614ef92d3fc8667078a"
+          }
+        },
+        "CompositeMaybeInput": {
+          "source": "tests/CompositeMaybeInput.lean",
+          "sourceSha256": "ab4ed55e2310eac4c4cafda8690555a2cf7e5341877090e7c77619d97d7e319f",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "CompositeMaybeInput.echo.impact.json": "fc66b69a9edea471d64dbbba12cc37d2cb570f135e0aac418d712ac8f22ddaaf",
+            "CompositeMaybeInput.echo.witness.control.json": "da26e654d9ceba4ca672a4f6e5b6d8aacd938d9a17573072b848c9e2b217249a",
+            "CompositeMaybeInput.echo.witness.json": "8f03cebe81b31bf866226a70d4b3df30bb3dc6dc92eab999f688e4e5d7cc92fa",
+            "CompositeMaybeInput.echo.zkir": "7880e4c84511108155138bf56cca3e0ad350c860692207db5eb7465d395cde20",
+            "noctium.json": "33444eb0054d9321a265ea4544573f392d11a092e407544c634f1c3c9ec537c9"
+          }
+        },
+        "EitherBranchConstruction": {
+          "source": "tests/EitherBranchConstruction.lean",
+          "sourceSha256": "014ea04174a0561f4434d90c688404ea448cf90da6ef25c056d8a91936407069",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "EitherBranchConstruction.Codec.fetchLeft.impact.json": "2449f6489f8356fb9273d01ae44e4e0efed0b1ee5e8801e8d6aa5aefcea9f75d",
+            "EitherBranchConstruction.Codec.fetchLeft.witness.control.json": "10e00153bc949fa6e0fafb4b98477b43266bde1cb6bfa70d8ce0c20e497de163",
+            "EitherBranchConstruction.Codec.fetchLeft.witness.json": "9e740a01563f557773781d0be696e999e037200df0c046df8f60cfdca7cdd5c3",
+            "EitherBranchConstruction.Codec.fetchLeft.zkir": "54c4eae45cc91dc06f6809f753270b9a4bc6be390fef586abd6f0d928afaa517",
+            "EitherBranchConstruction.Codec.makeLeft.impact.json": "8d9adec3ef60e236208cc27f20277f78b65492034d3a2f5d69c8ddc3cc99ba20",
+            "EitherBranchConstruction.Codec.makeLeft.witness.control.json": "78a94fd600e5c2d2a52e64991cbc06ed2f41840c4f0354b3bb7751c5ee9207a0",
+            "EitherBranchConstruction.Codec.makeLeft.witness.json": "11a8fe81c4db2b7a846b18c34c5cfff8e9ada87d7abb918d45ad7af3ff09fb18",
+            "EitherBranchConstruction.Codec.makeLeft.zkir": "e97a0f0c294043abf70106f7a34568456e12cec3f14e2f1d11c69aa02c0f546c",
+            "EitherBranchConstruction.Codec.makeRight.impact.json": "5f4a48afa02be3704d5bca09b0a71dc36c7d4ad6b1ee962d2a0eab04fe3d91b1",
+            "EitherBranchConstruction.Codec.makeRight.witness.control.json": "5c79444dee4a5a5a26d5116b8b55fedf41856fd4d6ecc2b5f7df41f41768cf79",
+            "EitherBranchConstruction.Codec.makeRight.witness.json": "bedb61000cdc924265a4cf44dd44253ec94c7d5adad5dfcb05809a8f3f8611f2",
+            "EitherBranchConstruction.Codec.makeRight.zkir": "bcc17f0a7456a8433ab99d892683551a10776d9275055b6455f1846dc023d44e",
+            "noctium.json": "e30732dacf32d9f5028c5804dca811f49a8ce545abd82d0c6942376610ad9698"
+          }
+        },
+        "MaybeBytesCurves": {
+          "source": "tests/MaybeBytesCurves.lean",
+          "sourceSha256": "a97f0a5244442d28180b18845af6ee61bdb075dd6b8ec942a9b42b9eedb0a388",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "MaybeBytesCurves.inspect.impact.json": "23293d9865e576c9a5e6e0da6528bf2fbf73a1ca39d6fd7256b737aa1c53648e",
+            "MaybeBytesCurves.inspect.witness.control.json": "e3df412650e8ab2a8b43cc13c46f8d7cf50524cebfa41f46aaf90561d9a5d985",
+            "MaybeBytesCurves.inspect.witness.json": "0e51de652c5570ba9f62f10ed4e809293a3b5abec56c38712b2ca6bece45f4c0",
+            "MaybeBytesCurves.inspect.zkir": "e2d8504ea01e027d30f6fd669fd247763a52adff9d3033af2e4e2e0094e6b234",
+            "noctium.json": "629cddd69f36eaa791450d2ed582203b6b0e73c83c951fb81258126eff7f21e6"
+          }
+        },
+        "NativeScalarEitherReturns": {
+          "source": "tests/NativeScalarEitherReturns.lean",
+          "sourceSha256": "2bce7bea93071e477cd39fb1683734212b86f427752dc5ad75725999d4a07828",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NativeScalarEitherReturns.canonicalize.impact.json": "bcb50c990c8780fe0316b6c78e076dc025152e0ddfaff7008e75390b4f4492c1",
+            "NativeScalarEitherReturns.canonicalize.zkir": "e97fee890334e79d07516c1e297d1106783c6fed9a5f470d56a3de175eec5a3f",
+            "noctium.json": "100db137715129bf594fceb38e758a963f4544d31017aadc18d62b4a1996830b"
+          }
+        },
+        "NestedEitherReturn": {
+          "source": "tests/NestedEitherReturn.lean",
+          "sourceSha256": "3fdbec20b2cfcee3fae7808bc92fbd8d69e88e53c36089ef7711253cd5629114",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NestedEitherReturn.Codec.choose.impact.json": "439f84bbd84492b390fc29ee079d33692cad7e9de5fe55b4be627f68c3d3be50",
+            "NestedEitherReturn.Codec.choose.witness.control.json": "4727522ed0d967bedc2d3ac3b0fd3cb36e0a86fbe71c78cb9163e445f748a38f",
+            "NestedEitherReturn.Codec.choose.witness.json": "b2c75a050f6eddd298df327101b014f0718d6c0bb86f2b3819627468c9dedf25",
+            "NestedEitherReturn.Codec.choose.zkir": "08b77f240ca1a4c04eb196c4310ce0f6f8b1aec88230a191789fc7a0858bc460",
+            "noctium.json": "636e6a37de74f5540e34489dfb3fa12c672a3cf4e43350daf11f55f34da77403"
+          }
+        },
+        "NestedMaybeInput": {
+          "source": "tests/NestedMaybeInput.lean",
+          "sourceSha256": "76d2a636d98cfa33121ae576d62244a36cc1435e442ce4c86f572ba07fb92e77",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NestedMaybeInput.echo.impact.json": "0eeea5c6945372b7abf4ba2b92084afd1bf43a2219171528689414d7b2dd6b34",
+            "NestedMaybeInput.echo.witness.control.json": "e9fdfbb59fb3a9ffbf3887dec3216f0dd3f098cef3f51e3e65503d31d1d087b3",
+            "NestedMaybeInput.echo.witness.json": "dc39f0e578ce38992c45902ef212d977f2c79f27c7b4f88855f4a27b766b7677",
+            "NestedMaybeInput.echo.zkir": "b93275232087bd7e3b19a5a034ddf55f91a9207d393996078ceb6a233e4109ab",
+            "noctium.json": "dc9b980972c4c3f45497b4605ca5c78188351518c97ba9224506b93dde539773"
+          }
+        },
+        "NestedMaybeUInt": {
+          "source": "tests/NestedMaybeUInt.lean",
+          "sourceSha256": "b23ccc1ab41752d49853944909524f4fc9868e1570f97a4e7865c382c0d5332d",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NestedMaybeUInt.inspect.impact.json": "a1b1a5d545940da20923966f9bea01a04d3b3228724490888172db870e553fe7",
+            "NestedMaybeUInt.inspect.witness.control.json": "1338347d3ca94681cc4924b6deef3eb7225785b792ed880bd230cf33975f4842",
+            "NestedMaybeUInt.inspect.witness.json": "c59dfa5fff945f535172e923073a2efcd669c79b353173deb5564dd7ded9af27",
+            "NestedMaybeUInt.inspect.zkir": "b543bccb3e4edef807c6619ae6ecd10943054e176c8ea0d17714dd0d6c43392a",
+            "noctium.json": "f9de8074702b183004627aa3652a0f8e7f537c5e42fb031a4abf0f26e70799fd"
+          }
+        },
+        "NominalUIntMaybe": {
+          "source": "tests/NominalUIntMaybe.lean",
+          "sourceSha256": "f39915daa8de5f09597100123b2b2cdca64b95c6ef1f30ead6b680988cf8bd13",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NominalUIntMaybeFixture.NominalUIntMaybeNative.consume.impact.json": "28555ec6891b6bada59553d23738702ad7c2730ab86331fceaffc0a9500b7e31",
+            "NominalUIntMaybeFixture.NominalUIntMaybeNative.consume.witness.control.json": "7c7aa0dd76d0ad1aa905a0fc21353adfda6117a5f14858798a94bd90f041cd81",
+            "NominalUIntMaybeFixture.NominalUIntMaybeNative.consume.witness.json": "de33aed9397b0477ed56210fac8876cbab253212e5e1b379bda6b2d1e9f035f2",
+            "NominalUIntMaybeFixture.NominalUIntMaybeNative.consume.zkir": "8c46c3c75213902e57bb37c329b627b0faba172b3a11a832e4dc21bae4cf7698",
+            "noctium.json": "c5e197bd8a0639ce9669536231d30447d72281ff1903e95870e20cf9ce08b55d"
+          }
+        },
+        "OpaqueEither": {
+          "source": "tests/OpaqueEither.lean",
+          "sourceSha256": "784fb86444b3d49d8285b53cf89207978c4e8915cb570b06fcc5c22b34b68fa1",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "OpaqueEither.inspect.impact.json": "af4cd6236506318737fc8539edbb90271d6f7be4aa9db50783d0c84af207b045",
+            "OpaqueEither.inspect.witness.control.json": "8b3dca62af07c4a0ba1432f4e6bcbf17d0688bc09ecf4dff6719211c6681c282",
+            "OpaqueEither.inspect.witness.json": "1b66f8c42dad337e32ad060fd80ea8c1cfdbb5f9356c2c4a7ffbc635d8fd1ebf",
+            "OpaqueEither.inspect.zkir": "8cefba3630555b9e1c7a7b3c9bd895e9e544f2d593f84214e4ef3e30a2a3ae6a",
+            "noctium.json": "70282205dd9bc01ac17aa6408090f08280303690b50a2988720bf905cb72de61"
+          }
+        },
+        "OpaqueMaybe": {
+          "source": "tests/OpaqueMaybe.lean",
+          "sourceSha256": "f8f0135dff263f63f85e40b0156ca2e1b9978d8f2afb7eabeeb5898150eb1cd5",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "OpaqueMaybe.inspect.impact.json": "6f682c044693eab1b04bcea47e72a13f682eb1f83aec66f7e64b9c146d010c00",
+            "OpaqueMaybe.inspect.witness.control.json": "ebffd6cca6201eb3cadb5f75f18830c0839ace05d8b84a7b096e2d4dd5200409",
+            "OpaqueMaybe.inspect.witness.json": "ee63952ed5341ec1517b5d1453a8b619be5f74f9dfd6d512ff68bdfb6416a39e",
+            "OpaqueMaybe.inspect.zkir": "a482de5e4b38db076a962e63caa603b17e65be7c0aefbe47b28adaa4078c758f",
+            "noctium.json": "0ad224372206432480f1e0542eb05be7cedef5d6ed03aaf0f0b62e6e20232153"
+          }
+        },
+        "P256MaybeIdentity": {
+          "source": "tests/P256MaybeIdentity.lean",
+          "sourceSha256": "642039abd4282591a153f28889f1b740da1380ef7f5b8bdda18093e6b0777e9b",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "P256MaybeIdentity.inspect.impact.json": "19ee5f1188f6b57b8d029467dba5691f49f98afc63909ded6c02aaffd2e0173d",
+            "P256MaybeIdentity.inspect.witness.control.json": "ea8a8407da052daaea22ce82ea007e10c5bcea48d42c5feb09059bec0bc04be2",
+            "P256MaybeIdentity.inspect.witness.json": "fcab8e12bed17609c2c5dc918242253038c60f53774b9c79dce3aa5794bcd7f0",
+            "P256MaybeIdentity.inspect.zkir": "7b9b84f569a55f29dc9d854d9484d379fd0728fadbd0e1f786a16197df82b47c",
+            "noctium.json": "6ad80013c1826a45421050c3b0947181ddd2af1fe6975cdb15c14d59f440b04a"
+          }
+        },
+        "ReadableUnitBindings": {
+          "source": "tests/ReadableUnitBindings.lean",
+          "sourceSha256": "562d371c305bd7516e44e8ac2c65aa1677d558af74c3c4f7535e639eda2b6eb9",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ReadableUnitBindings.passUnit.impact.json": "5ace62dace26b94e4f248f69050a00ddc8f1d54520b9ff41d15cce4a5b264566",
+            "ReadableUnitBindings.passUnit.witness.control.json": "0536aa23e6cfa01bf4e441fddba97bb9992878060dd2527119960c20b7f11fb4",
+            "ReadableUnitBindings.passUnit.witness.json": "9466c1c657db8d1d1aae7797d8852725e2f282146f507e742a4682891fb3ca30",
+            "ReadableUnitBindings.passUnit.zkir": "cac6b2ffce3f7c558ba5196b396b1f2a4ec39dd90862f8a30f0e78a74ea223a1",
+            "ReadableUnitBindings.update.impact.json": "75019450e999ea25a720404236b37ddf11d16bc617c4a411205e14db02a57b74",
+            "ReadableUnitBindings.update.witness.control.json": "a10a3da30a39bd239f78b40f6df69c2f3f079024c458abeb02bc682950f8e1e9",
+            "ReadableUnitBindings.update.witness.json": "2a66bce5d9b79ac3517895b8df7799e5a300fbde5c4a3190b46b47731a550712",
+            "ReadableUnitBindings.update.zkir": "00ca0b7b30839ff477c05c2fd1ff4569ebe5b8629084c383072e098b9218c201",
+            "noctium.json": "bea4f94235ddc5795ac7ca6b70c3283f2b3d042e5cd5aff0ba51e7ee4a7c5565"
+          }
+        },
+        "ScalarMaybeAuthoring": {
+          "source": "tests/ScalarMaybeAuthoring.lean",
+          "sourceSha256": "60e6b1530331f5ad625085044ffdf5c6b427da59d66a056cca5460a7d2dc3115",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ScalarMaybeAuthoringNative.consume.impact.json": "2c00131cbd5b2424bc239882031a66f60297b8fe04601b522c8f7c21379477dc",
+            "ScalarMaybeAuthoringNative.consume.witness.control.json": "96a7559532106aa201a86491eec4ed813845ff3e315af5731c32c11c80bc70e1",
+            "ScalarMaybeAuthoringNative.consume.witness.json": "20a632a115426548665e5e521d92ac182b2005fae774332f82513e30ae161566",
+            "ScalarMaybeAuthoringNative.consume.zkir": "3b36085d6ec8ad8761f99be7529ecf776576dda3be500965f3d334e54ec34a24",
+            "noctium.json": "b26625dc633d26bd2f974a718459bf6bf6c7d30df4efa0d5f83db43839ae140b"
+          }
+        },
+        "TypedSumControls": {
+          "source": "tests/TypedSumControls.lean",
+          "sourceSha256": "e9b30568dd2f6ace3a8f71a9b56442f43a4f0ecd540f7511622286dcb6788eed",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "TypedSumControls.echo.impact.json": "30952640950e9db7a2345b8338df6e58a4d79b54f049f9c44c3e62c36558233b",
+            "TypedSumControls.echo.witness.control.json": "ed53058e6dec11af0b49772301a9236bf49cca432777d68c5c78c6764c9d5351",
+            "TypedSumControls.echo.witness.json": "029997462c6f6c791013bd0b1e8bebcbb51223e22276364f9469ed38b90a35eb",
+            "TypedSumControls.echo.zkir": "340268050e4deecd76535d991200a615a96365f021e813a4ab51042974a4d8dc",
+            "TypedSumControls.options.impact.json": "2211a8f97223cadc41991c7e179b388fb848c9d6f6e0e43aefcf286a4657bfcd",
+            "TypedSumControls.options.witness.control.json": "b06de3696831a2ecc0a954362e4506a63e58f95bfa761edd83c37f2f0879e7ed",
+            "TypedSumControls.options.witness.json": "508b5bbb504a31797e8d9b4298a38b57fdf7031d197aee14dee870a774ff49d7",
+            "TypedSumControls.options.zkir": "2180a842965e02e017b8e82c60cec40f3ac7d5b405e9e57c6f79c45d47ff53b3",
+            "noctium.json": "51010b22cbc7b51022ec9c8dd404f63e0e24055b6230f4c673e1ae16b969b814"
+          }
+        }
+      }
+    }
+  }
+}

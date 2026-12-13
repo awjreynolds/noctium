@@ -450,3 +450,81 @@ fn merkle_reads_match_compact_vectors_and_nested_native_snapshots() {
     let too_many_roots = nested.page_request("archives", nested_keys(), 0, 65);
     nested.query(&too_many_roots, LIMIT);
 }
+
+#[test]
+fn collapsed_branches_and_substitutions_preserve_nested_snapshot_identity() {
+    use noctium_runtime::{Value as Key, field_decimal, merkle::merkle_tree_at};
+    use transient_crypto::hash::{degrade_to_transient, transient_hash};
+
+    let digest = leaf_hash(&Fr::from(7u64));
+    let repeated = tree(&[(0, digest.0), (2, digest.0)]);
+    let root = repeated.root().unwrap().0;
+    let pair = transient_hash(&[degrade_to_transient(digest), Fr::from(0u64)]);
+    let collapsed = repeated.collapse(0, 1);
+    let state = nested_tree_state(
+        merkle_state(collapsed.clone(), 3, None),
+        merkle_state(collapsed, 3, Some(&[root])),
+    );
+    let schema = vec![
+        json!({"name":"ordinary","kind":{"tree":{"map":["Bytes<32>",{"map":["Native",{"merkleTree":2}]}]}}}),
+        json!({"name":"archives","kind":{"tree":{"map":["Bytes<32>",{"map":["Native",{"merkleTree":2,"historic":true}]}]}}}),
+    ];
+    let declarations: Vec<_> = serde_json::from_value(json!(schema)).unwrap();
+    let snapshot = Snapshot::new(plan(schema), state.clone());
+    let original = snapshot.state.clone();
+    let keys = [Key::Bytes(vec![7; 32]), Key::Native(Fr::from(1u64))];
+    for name in ["ordinary", "archives"] {
+        let typed = merkle_tree_at(&declarations, &state, name, &keys).unwrap();
+        let changed = leaf_hash(&Fr::from(8u64));
+        assert_eq!(typed.prehashed_path(2, digest.0).unwrap().root(), root);
+        assert!(typed.prehashed_path(2, changed.0).is_err());
+        let candidate = typed.indexed_prehashed_path(2, changed.0).unwrap();
+        assert_ne!(candidate.candidate_root, root);
+        let page = snapshot.page_request(name, nested_keys(), 0, 1);
+        let view = snapshot.query(&page, OK);
+        assert_eq!(view["root"], field_decimal(root));
+        assert_eq!(view["firstFree"], "3");
+        let path = |n, index| {
+            snapshot.path_request(
+                name,
+                nested_keys(),
+                json!({"kind":"field","value":format!("{n}")}),
+                index,
+            )
+        };
+        let found = snapshot.query(&path(7, None), OK);
+        assert_eq!(found, snapshot.query(&path(7, Some("2")), OK));
+        assert_eq!(found["candidateRoot"], field_decimal(root));
+        assert_eq!(
+            found["steps"],
+            json!([
+                {"sibling":"0","goesLeft":true},
+                {"sibling":field_decimal(pair),"goesLeft":false}
+            ])
+        );
+        let other = snapshot.query(&path(8, Some("2")), OK);
+        assert_eq!(other["steps"], found["steps"]);
+        assert_eq!(other["snapshotRoot"], field_decimal(root));
+        assert_eq!(
+            other["candidateRoot"],
+            field_decimal(candidate.candidate_root)
+        );
+        let missing = snapshot.query(&path(8, None), OK);
+        assert_eq!(missing["candidateRoot"], Value::Null);
+        assert_eq!(missing["steps"], Value::Null);
+        for index in ["0", "4"] {
+            snapshot.query(&path(7, Some(index)), INVALID_ARGUMENT);
+        }
+        for request in [page, path(7, None), path(7, Some("2"))] {
+            for binding in ["planSha256", "stateSha256"] {
+                let mut stale = request.clone();
+                stale[binding] = json!("00".repeat(32));
+                snapshot.query(&stale, INVALID_ARGUMENT);
+            }
+            let mut wrong = request;
+            wrong["keys"][1] = json!({"type":"Bool","value":true});
+            snapshot.query(&wrong, INVALID_ARGUMENT);
+        }
+        assert_eq!(snapshot.state, original);
+    }
+}

@@ -91,11 +91,11 @@ fn parse_type(text: &str, registry: &witness::Registry) -> Result<Type> {
     }
 }
 
-fn validate_legacy_private_type(ty: &Type) -> Result<()> {
+fn validate_private_type(ty: &Type) -> Result<()> {
     if let Type::Scalar(scalar) = ty {
         ensure!(
             scalar.bytes_length().is_none_or(|length| {
-                length <= scalars::MAX_LEGACY_BYTE_INPUT_LENGTH
+                length <= scalars::MAX_PACKED_INPUT_LENGTH
             }),
             "private fixed byte value exceeds the native input limit"
         );
@@ -527,18 +527,19 @@ fn fab_digest_operation(
 }
 
 fn canonical_byte_length(text: &str) -> Result<usize> {
-    ensure!(
-        !text.is_empty()
-            && text.bytes().all(|byte| byte.is_ascii_digit())
-            && (text == "0" || !text.starts_with('0')),
-        "noncanonical control byte length"
-    );
-    let length = text
-        .parse::<usize>()
-        .map_err(|_| anyhow!("control byte length"))?;
+    let length = canonical_index(text)?;
     ensure!(
         length <= scalars::MAX_BYTE_OPERATION_LENGTH,
         "control byte length exceeds the source limit"
+    );
+    Ok(length)
+}
+
+fn sequence_byte_length(text: &str) -> Result<usize> {
+    let length = canonical_index(text)?;
+    ensure!(
+        length <= scalars::MAX_BYTE_SEQUENCE_OPERATION_LENGTH,
+        "control byte sequence exceeds native operand budget"
     );
     Ok(length)
 }
@@ -787,7 +788,7 @@ fn bytes_operation(
         ));
     }
     if let Some(encoded_length) = operation.strip_prefix("reverseBytes:") {
-        let length = canonical_byte_length(encoded_length)?;
+        let length = sequence_byte_length(encoded_length)?;
         ensure!(count == 1, "reverseBytes argument count");
         let ty = byte_scalar_type(length);
         return Ok((
@@ -848,9 +849,9 @@ fn bytes_operation(
     if let Some(encoded_bounds) = operation.strip_prefix("sliceBytes:") {
         let fields = encoded_bounds.split(':').collect::<Vec<_>>();
         ensure!(fields.len() == 3, "sliceBytes operation encoding");
-        let length = canonical_byte_length(fields[0])?;
-        let start = canonical_byte_length(fields[1])?;
-        let end = canonical_byte_length(fields[2])?;
+        let length = sequence_byte_length(fields[0])?;
+        let start = sequence_byte_length(fields[1])?;
+        let end = sequence_byte_length(fields[2])?;
         ensure!(
             count == 1 && start <= end && end <= length,
             "sliceBytes bounds"
@@ -869,11 +870,11 @@ fn bytes_operation(
     if let Some(encoded_lengths) = operation.strip_prefix("concatBytes:") {
         let fields = encoded_lengths.split(':').collect::<Vec<_>>();
         ensure!(fields.len() == 2, "concatBytes operation encoding");
-        let left_length = canonical_byte_length(fields[0])?;
-        let right_length = canonical_byte_length(fields[1])?;
+        let left_length = sequence_byte_length(fields[0])?;
+        let right_length = sequence_byte_length(fields[1])?;
         let length = left_length
             .checked_add(right_length)
-            .filter(|length| *length <= scalars::MAX_BYTE_OPERATION_LENGTH)
+            .filter(|length| *length <= scalars::MAX_BYTE_SEQUENCE_OPERATION_LENGTH)
             .ok_or_else(|| anyhow!("concatBytes result exceeds the source byte limit"))?;
         ensure!(count == 2, "concatBytes argument count");
         return Ok((
@@ -2000,7 +2001,7 @@ impl Parser<'_> {
                 let length = field(v, "length")?
                     .as_u64()
                     .and_then(|length| usize::try_from(length).ok())
-                    .filter(|length| *length <= scalars::MAX_BYTE_OPERATION_LENGTH)
+                    .filter(|length| *length <= scalars::MAX_BYTE_SEQUENCE_OPERATION_LENGTH)
                     .ok_or_else(|| anyhow!("control byte length"))?;
                 let value = self.expr(field(v, "value")?, env, depth + 1)?;
                 ensure!(
@@ -2018,7 +2019,7 @@ impl Parser<'_> {
                 let length = field(v, "length")?
                     .as_u64()
                     .and_then(|length| usize::try_from(length).ok())
-                    .filter(|length| *length <= scalars::MAX_BYTE_OPERATION_LENGTH)
+                    .filter(|length| *length <= scalars::MAX_BYTE_SEQUENCE_OPERATION_LENGTH)
                     .ok_or_else(|| anyhow!("control byte length"))?;
                 let start = field(v, "start")?
                     .as_u64()
@@ -2049,16 +2050,16 @@ impl Parser<'_> {
                 let left_length = field(v, "leftLength")?
                     .as_u64()
                     .and_then(|length| usize::try_from(length).ok())
-                    .filter(|length| *length <= scalars::MAX_BYTE_OPERATION_LENGTH)
+                    .filter(|length| *length <= scalars::MAX_BYTE_SEQUENCE_OPERATION_LENGTH)
                     .ok_or_else(|| anyhow!("control left byte length"))?;
                 let right_length = field(v, "rightLength")?
                     .as_u64()
                     .and_then(|length| usize::try_from(length).ok())
-                    .filter(|length| *length <= scalars::MAX_BYTE_OPERATION_LENGTH)
+                    .filter(|length| *length <= scalars::MAX_BYTE_SEQUENCE_OPERATION_LENGTH)
                     .ok_or_else(|| anyhow!("control right byte length"))?;
                 let length = left_length
                     .checked_add(right_length)
-                    .filter(|length| *length <= scalars::MAX_BYTE_OPERATION_LENGTH)
+                    .filter(|length| *length <= scalars::MAX_BYTE_SEQUENCE_OPERATION_LENGTH)
                     .ok_or_else(|| anyhow!("control concatenated byte length"))?;
                 let left = self.expr(field(v, "left")?, env, depth + 1)?;
                 let right = self.expr(field(v, "right")?, env, depth + 1)?;
@@ -2538,7 +2539,7 @@ fn witness_signature(v: &Json, registry: &witness::Registry) -> Result<witness::
         );
         let type_token = text(parameter, "type")?.to_owned();
         let parameter_type = parse_type(&type_token, registry)?;
-        validate_legacy_private_type(&parameter_type)?;
+        validate_private_type(&parameter_type)?;
         parameters.push(witness::Parameter {
             name: parameter_name,
             type_token,
@@ -2561,7 +2562,7 @@ fn witness_signature(v: &Json, registry: &witness::Registry) -> Result<witness::
     }
     let result_type = text(v, "resultType")?.to_owned();
     let result_type_value = parse_type(&result_type, registry)?;
-    validate_legacy_private_type(&result_type_value)?;
+    validate_private_type(&result_type_value)?;
     Ok(witness::WitnessSignature {
         name: signature_name,
         operation,
@@ -2658,6 +2659,10 @@ fn public_byte_relation_fields(
     length: usize,
     relation_names: &BTreeSet<String>,
 ) -> Result<(PublicBytesAbi, Vec<(String, u64)>)> {
+    ensure!(
+        length <= scalars::MAX_PACKED_INPUT_LENGTH,
+        "byte relation exceeds the native input limit"
+    );
     let packed = byte_relation_fields(name, length, PublicBytesAbi::PackedFields);
     let present = |fields: &[(String, u64)]| {
         fields
@@ -2762,14 +2767,10 @@ fn validate_relation_inputs(
             .get(name)
             .ok_or_else(|| anyhow!("unknown native circuit input"))?;
         let scalar = ScalarType::parse(token)?;
-        if visibility == "private" {
-            ensure!(
-                scalar.bytes_length().is_none_or(|length| {
-                    length <= scalars::MAX_LEGACY_BYTE_INPUT_LENGTH
-                }),
-                "native private byte input exceeds the input limit"
-            );
-        }
+        ensure!(
+            scalar.bytes_length().is_none_or(|length| length <= scalars::MAX_PACKED_INPUT_LENGTH),
+            "native byte input exceeds the input limit"
+        );
         if call_inputs.contains(name) {
             if let Some(length) = scalar.bytes_length() {
                 byte_constraints.extend(crate::call_byte_input_fields(name, length));
@@ -2779,7 +2780,9 @@ fn validate_relation_inputs(
         let names = if scalar == ScalarType::JubjubPoint {
             vec![format!("{name}_x"), format!("{name}_y")]
         } else if let Some(length) = scalar.bytes_length() {
-            let fields = if visibility == "public" && length > 0 {
+            let fields = if length > scalars::MAX_LEGACY_BYTE_INPUT_LENGTH
+                || (visibility == "public" && length > 0)
+            {
                 public_byte_relation_fields(name, length, &relation_input_names)?.1
             } else {
                 byte_relation_fields(name, length, PublicBytesAbi::LegacyBytes)
@@ -4118,7 +4121,7 @@ impl Plan {
                 "invalid control visibility"
             );
             if visibility == "private" {
-                validate_legacy_private_type(&input_type)?;
+                validate_private_type(&input_type)?;
             }
             inputs.push((n, t, visibility == "private"));
         }
@@ -4136,7 +4139,7 @@ impl Plan {
                 ensure!(host_identifier(&n), "invalid control witness identifier");
                 let t = text(witness, "type")?.to_owned();
                 let witness_type = Type::Scalar(ScalarType::parse(&t)?);
-                validate_legacy_private_type(&witness_type)?;
+                validate_private_type(&witness_type)?;
                 ensure!(
                     witnesses.insert(n, t).is_none(),
                     "duplicate control witness"
@@ -6339,6 +6342,39 @@ impl Session {
             vec![input_reservation, write_reservation],
         ))
     }
+    pub(crate) fn validate_constructor(&self, result: ScalarType) -> Result<()> {
+        ensure!(
+            self.plan
+                .binding
+                .as_ref()
+                .is_some_and(|binding| binding["target"]["kind"] == "standalone")
+                && self.plan.functions[&self.plan.entry].signature.result == Type::Scalar(result),
+            "constructor requires a standalone scalar witness with matching result type"
+        );
+        Ok(())
+    }
+
+    /// The deployment address first exists after the constructor has run. Never
+    /// rebind an entrypoint session or a session with incomplete source execution.
+    pub(crate) fn finish_constructor(mut self, address: String) -> Result<host::Runtime> {
+        let binding = self
+            .plan
+            .binding
+            .as_ref()
+            .ok_or_else(|| anyhow!("missing constructor binding"))?;
+        ensure!(
+            binding["target"]["kind"] == "standalone",
+            "invalid constructor target"
+        );
+        self.completed_native_inputs(&binding["nativeRelation"])?;
+        let mut runtime = self
+            .host
+            .take()
+            .ok_or_else(|| anyhow!("missing constructor host"))?;
+        runtime.finish_constructor(address)?;
+        Ok(runtime)
+    }
+
     pub(crate) fn take_completed_host_runtime(
         &mut self,
         actual_relation: &Json,
@@ -8319,7 +8355,14 @@ mod completed_invocation_tests {
         let (parameters, _, projection) = super::bytes_operation("__byteAt:1025:1024", 1).unwrap();
         assert_eq!(parameters, vec![ScalarType::Bytes(1025)]);
         assert!(matches!(projection, crate::Expr::ByteAt { index: 1024, .. }));
-        assert!(super::bytes_operation("__byteAt:1055:1024", 1).is_err());
+        assert!(super::bytes_operation("__byteAt:1055:1024", 1).is_ok());
+        assert!(super::bytes_operation("__byteAt:4097:4097", 1).is_err());
+        assert!(super::bytes_operation("__byteAt:16777216:16777215", 1).is_ok());
+        assert!(super::bytes_operation("__byteAt:16777217:0", 1).is_err());
+        assert!(super::bytes_operation("sliceBytes:4097:4097:4097", 1).is_ok());
+        assert!(super::bytes_operation("reverseBytes:4097", 1).is_ok());
+        assert!(super::bytes_operation("concatBytes:1055:3042", 2).is_ok());
+        assert!(super::bytes_operation("sha256:1025", 1).is_err());
     }
 
     #[test]

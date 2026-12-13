@@ -1,0 +1,2049 @@
+{
+  "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
+  "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+  "sharedInputs": {
+    "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
+    "Noctium/Backend/Impact.lean": "f2ddcfcbaae146ddda508298bb20c4c71c081d2003228f0337ed802d4f2a5f0c",
+    "Noctium/Backend/NativeMeaning.lean": "0856c361f63dee751b79d54999f414b61ae69d0fad0aae4ab7df9a5ce7a0a65e",
+    "Noctium/Backend/NativeProducer.lean": "820a4e47e37b20af211296e24c625473c4406240d6850dc7ec941aa8b2bec6cd",
+    "Noctium/Backend/Zkir.lean": "7997cb255f647c9ce96672c8f13d8b0ff2906cd92ba1743804528016f533aa80",
+    "Noctium/Compiler.lean": "c57b3c54ada227d1cf1b8bbd4254f3b1e056949f1010a057db0550e0d870a0b3",
+    "Noctium/Crypto/Signatures.lean": "6f20f2500862c33546108d77c6b185cfa486b2d4bf691d064b8f95c6bec415a2",
+    "Noctium/Disclosure.lean": "82c08b8810ff26aa8a59b0154ccea1499a9b89ed5f52b2153481616f6665db08",
+    "Noctium/Frontend/Core.lean": "031630b59b0c6b520a73220309641a42d0684c18a7a899b7bf6f537c1b3f6678",
+    "Noctium/GuardedExpression.lean": "b11a9bbfe9686428f8efff8b4ec9e696f0db3f7e48e0ad046b011112e683409d",
+    "Noctium/Helpers.lean": "86daf2a4f35091cd0124dffeacdf6a78405ce33c6439aafc13d851be036a5b1a",
+    "Noctium/Helpers/Iteration.lean": "b9713052ef2cd3f1f5f8a27a37da7f698aee5e80520099917769cc276047b46a",
+    "Noctium/Helpers/Specialization.lean": "3562b6b20774119963bc8ece64424fdbfe4e9b873fbdbca0a007b6265e7d8470",
+    "Noctium/Helpers/Wire.lean": "a164bc3a28611edfd32e141305546a88eed96702aa91d8ecc4c3bda5f66019f9",
+    "Noctium/IR.lean": "51566680f83ea20926aade0b112c6a2c9cc1a9db0750eff3f79260c4fd77187c",
+    "Noctium/Modules.lean": "b287ece028737e721a8e3c753cfa199ee14c4de39e87df3414751921483769ba",
+    "Noctium/Semantics.lean": "74deb5415e893ce566d0b46b6864d42eb65e27eaaedefc49e8e50ae58542dcda",
+    "Noctium/Types/Composite.lean": "daef01c82e69c0462f314d90ca24a0e8dbf525e128d6d05f328492ec87f347f8",
+    "Noctium/Types/Values.lean": "ca3977c5bafc856b8f4bd11fab3790f0221bdd4e36c6b5696b8ad591c182e440",
+    "Noctium/Wire.lean": "29f8d07b801fe01eff8abee657bb42f7b27b0c0b35c2c57978f52a4cbc97c2fb",
+    "Noctium/Witness.lean": "2eefbeb1519bf122b24e4c7900cefc847e5f1d17e73b5e78b32b5f24bbbb8bb5",
+    "lean-toolchain": "ca5f1f601d34c49079e38d7e7041eb0f2a9c227fbc1df0f404820069a052330c",
+    "runtime/include/noctium_runtime.h": "9adb028a54398dd7bccc35fae814616829d940ff58c29690bb74e400c2c8787d",
+    "runtime/src/aggregates.rs": "d636a2404d187b65c7cda5daa2e2156c87a16cb874a3765152424ab0e067561e",
+    "runtime/src/artifacts.rs": "f18284c1532deb7cb6f59a08d0315338e70fe9d179f1e40d55bcfc4b6557252e",
+    "runtime/src/assembly.rs": "62e14e723f2cc5676d366cd9f9c8aebd46cd7f1f17eb8cea960957c6af14f3af",
+    "runtime/src/collection_ffi.rs": "35b7a78ce2f3bee9239638a045231803b7fdb9f242a14233352f528b35c3eba4",
+    "runtime/src/constructor.rs": "26d06d9cbc55d5b201be721c69cb720b48d1ab1ae401fbbf717b207b6ddc3aa2",
+    "runtime/src/control.rs": "ded7dc075313da1984756d51976d19812fe3735fde101dd4571e20f13e3c09e1",
+    "runtime/src/host.rs": "61dc672821b193a7db9c3cf0b7c6fe58abfbaafcc38c5cf98bb3c6cac7f807ad",
+    "runtime/src/lib.rs": "fc7be67398c05b50d08f213fc5df2c4d7654fed7cc7a9556a2c55c7761b5d0e5",
+    "runtime/src/localnet/shielded_merge.rs": "cc3694c507b8f7c3cbbc5f39f438537dc763ebb00310eba5209e22498fe044bb",
+    "runtime/src/merkle.rs": "8b18a36496820f7feb1e71f6e59f9fd560ebc81f639c7d6bbd230aeeb53d0769",
+    "runtime/src/proof.rs": "139e80fef7d32eb3f7dde41a4d165607ec155efa4a5146cc4390d78650a84ce1",
+    "runtime/src/proof/ir_maintenance.rs": "4a83163a9efd7d929d8be6e608f688afcd0d5f14e6b9a9501506207a75e39b67",
+    "runtime/src/scalars.rs": "a23c3a0191d84acb99a08aa670f867b871454f269eca101322c920093aa301de",
+    "runtime/src/shielded.rs": "94a65c91c82c99f6c618a605fe36396d8d8572a03d131e2f38ec840d91f58312",
+    "runtime/src/witness_execution/range_ledger_tests.rs": "3e14723fbfa3266fc975b5770e7ebb66af3c77a5e6ab4013b7aee1ef9349cc95"
+  },
+  "observations": {
+    "C-ADT-KERNEL-CALLER": {
+      "subjectSha256": "3f70bef63a076a35dc71d0093dec7fe7a8b90d7c5bcb7ee32a7ed2407e122743",
+      "positive": "The constructor binds false tags and two zero Bytes32 values with an unrelated nonzero deployer argument. Live inspection reads absent, contract and user contexts correctly. Typed caller takes priority over a conflicting legacy address. Matching parent passes the active guard and disabled guard skips the check. Same-owner spends derive the user. The exact absent-caller plan, circuit and regenerated verifier match the retained deployment receipt.",
+      "negative": "Duplicate, shadowed, forward or mistyped constructor bindings reject. An extra caller argument fails constructor schema validation. Wrong contract, user including same bytes, and absent caller fail the active guard. Grandparent substitution, changed caller transcript or sender context reject.",
+      "passed": true,
+      "suite": "interfaces",
+      "checks": [
+        "constructor_caller_is_absent_and_later_calls_read_their_context",
+        "caller_presence_kind_address_and_guard_bind_to_native_context",
+        "ledger_caller_guard_accepts_only_the_parent_in_the_call_forest",
+        "helper_contract_call_claim_matches_only_its_checked_target_selector_and_return",
+        "accepted_scope_builds_exact_balanced_guaranteed_offer",
+        "two_level_caller_forest_binds_immediate_parents_results_and_effects",
+        "distinct_callee_self_and_immediate_caller_bind_checked_call"
+      ],
+      "fixtures": [
+        "ConstructorCaller",
+        "NativeCaller",
+        "ContractCaller",
+        "NativeUserCaller",
+        "NativeCallerComposition",
+        "ImmediateCallerForest",
+        "DistinctCallerSelf"
+      ]
+    },
+    "C-ADT-KERNEL-CLAIMCONTRACTCALL": {
+      "subjectSha256": "3c6849ce9e4a8f661fa191f756199753425f2f9cc358c1184a9b71de4edac05f",
+      "positive": "Two distinct active target claims bind three ordered calls. Disabling the second yields two. Equal raw claim payloads preserve separate sequence numbers with both, one or neither enabled.",
+      "negative": "Two equal claims from separate parents cannot claim a single child. Duplicate sibling commitment and opening, missing child, swapped target, wrong selector, argument and expected balance reject.",
+      "passed": true,
+      "suite": "interfaces",
+      "checks": [
+        "ordered_typed_claims_match_two_targets_and_reject_swaps",
+        "identical_raw_claim_payloads_keep_distinct_sequences",
+        "native_intent_assembles_a_call_forest_and_rejects_unmatched_claims",
+        "same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_duplicate_calls",
+        "helper_contract_call_claim_matches_only_its_checked_target_selector_and_return"
+      ],
+      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/adt.XXXXXX\") && trap 'rm -rf -- \"$d\"' EXIT && lake env lean --run NoctiumMain.lean compile tests/OrderedInterfaceCalls.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d\" && NOCTIUM_ORDERED_INTERFACE_CALLS_DIR=\"$d\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test ordered_interface_calls ordered_typed_claims_match_two_targets_and_reject_swaps -- --ignored --exact)",
+      "fixtures": [
+        "OrderedInterfaceCalls",
+        "NativeCallClaims",
+        "NativeReturns",
+        "OrderedSiblingCalls",
+        "ContractCaller"
+      ],
+      "emission": "Compile OrderedInterfaceCalls with --emit ledger --emit witness. The caller needs both roles."
+    },
+    "C-ADT-KERNEL-SELF": {
+      "subjectSha256": "ad7db626810b7396927ba539f134faa312abb0a141cac5dcb10591e10e4c332b",
+      "positive": "Fresh caller A and callee B plans, circuits and metadata match the distinct caller/self receipt. B reads itself as 0x22 repeated 32 times and caller A as 0x11 repeated 32 times. Both states stay unchanged. An active write registers self and a disabled write preserves state.",
+      "negative": "Changing execution address, swapped returned addresses, changed public output, wrong parent or target context reject.",
+      "passed": true,
+      "suite": "interfaces",
+      "checks": [
+        "own_address_comes_from_context_binds_proof_and_writes_guarded_state",
+        "distinct_callee_self_and_immediate_caller_bind_checked_call",
+        "combined_kernel_context_matches_checked_native_relation",
+        "guarded_context_and_composed_parent_bind_to_checked_native_relation"
+      ],
+      "fixtures": [
+        "NativeContractAddress",
+        "DistinctCallerSelf",
+        "NativeKernelContext",
+        "GuardedKernelCallerComposition"
+      ]
+    },
+    "C-CONTRACT-CALL": {
+      "subjectSha256": "df3cc937dffa0e95afc863e84f515ba4df8080dbb1272912daead0e546762619",
+      "positive": "Checked grouped calls with two enabled claims yield three calls, skipping the second yields two. Same-address siblings read 10 then 12 and return 12 then 15. In A to B to C, B observes A and C observes B. Block 74 recorded unchanged caller state and target total 7 on the exact selected typed record-key pair.",
+      "negative": "Direct and indirect address reentry, missing or reused child, wrong selector, result or immediate parent, and omitted or mismatched shared verifier reject. A stale second reply of 13 fails ledger VM replay with ReadMismatch against 12. Matching a stale parent expectation of 13 still fails checked assembly with stale contract state. Source eligibility rejects direct and transitive witness calls.",
+      "passed": true,
+      "suite": "interfaces",
+      "checks": [
+        "typed_contract_reference_routes_to_the_stored_target_and_selector",
+        "ordered_typed_claims_match_two_targets_and_reject_swaps",
+        "same_callee_siblings_use_checked_intermediate_state_and_reject_stale_or_duplicate_calls",
+        "address_reentry_rejects_distinct_call_indices",
+        "native_intent_assembles_a_call_forest_and_rejects_unmatched_claims",
+        "two_level_caller_forest_binds_immediate_parents_results_and_effects",
+        "shared_export_keys_match_authenticated_module",
+        "helper_contract_call_claim_matches_only_its_checked_target_selector_and_return"
+      ],
+      "replay": "cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test native_composition && lake env lean --run NoctiumMain.lean compile tests/OrderedInterfaceCalls.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output build/experiments/scope-calls && NOCTIUM_ORDERED_INTERFACE_CALLS_DIR=\"$PWD/build/experiments/scope-calls\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test ordered_interface_calls -- --ignored",
+      "historicalInputsSha256": {
+        "docs/development/typed-reference-record-key-localnet-receipt.json": "5611b5d564d8fa338f97c454102af0e755efe8aa8f7d47998dde35596e13361e"
+      },
+      "fixtures": [
+        "TypedContractReference",
+        "OrderedInterfaceCalls",
+        "OrderedSiblingCalls",
+        "ImmediateCallerForest",
+        "ContractCaller",
+        "NativeCallClaims",
+        "NativeReturns"
+      ],
+      "emission": "Compile OrderedInterfaceCalls with --emit ledger --emit witness. The caller needs both roles."
+    },
+    "C-CONTRACT-INTERFACE": {
+      "subjectSha256": "4e2562a230a9cf7147c15af38d1c3e1b96aa63ba0d85dad49cc9a571b7ab6c6a",
+      "positive": "WidthImplementation registers update(UInt8) with an extra entry. IndependentTarget accepts an unrelated witness export. Typed references route direct, stored and record-key calls. Fresh operation plans and circuits plus the seed plan equal the exact block 74 record-key artifacts. The retained caller stayed unchanged and the selected target stored 7. Both 256-field directions pass the source probe.",
+      "negative": "Missing, repeated or mismatched entries, grouping, arity, result and nominal UInt or contract names reject. Direct and transitive callbacks and private host operations reject. Probe rejects duplicate operation, label and field, 257 fields in either direction, a marked pure interface method and a standalone pure implementation. Runtime rejects substituted arguments, result, target and selector. Shared-module validation rejects missing or rotated shared verifier keys.",
+      "passed": true,
+      "suite": "interfaces",
+      "checks": [
+        "typed_contract_reference_routes_to_the_stored_target_and_selector",
+        "ordered_typed_claims_match_two_targets_and_reject_swaps",
+        "shared_export_keys_match_authenticated_module"
+      ],
+      "historicalInputsSha256": {
+        "docs/development/typed-reference-record-key-localnet-receipt.json": "5611b5d564d8fa338f97c454102af0e755efe8aa8f7d47998dde35596e13361e"
+      },
+      "fixtures": [
+        "TypedContractReference",
+        "OrderedInterfaceCalls"
+      ]
+    },
+    "C-DIAGNOSTIC": {
+      "subjectSha256": "a15180f2911019925478996679d5f40855cbc70991fceb2fc04fa2c2ee11dc43",
+      "positive": "Index 2 returns 99. All five valid record artifact hashes match the retained receipt.",
+      "negative": "The unknown field moves from 31:4 to 32:4 and index 3 moves from 8:45 to 9:45. Neither rejected variant publishes files. The previous ABI test returns INVALID_ARGUMENT and zero handles.",
+      "passed": true,
+      "suite": "language",
+      "checks": [
+        "emitted_fixed_byte_index_returns_99",
+        "witness_handoff_abi_is_strict_and_zeroes_failed_outputs"
+      ]
+    },
+    "C-LANG-ALIAS": {
+      "subjectSha256": "c4d251f6ca956f763b17e65e0fcb8d6497cc6bbcd042d0507f02744ba237fc65",
+      "positive": "Generic specialization resolves transparent aliases. Compiled Amount arithmetic returns 2 for 1 + 1 and 255 for 255 + 0. The nominal Vector<3,Uint16> helper preserves identity at its call and returns the original element order through explicit casts. Field arguments and results retain Native encoding.",
+      "negative": "Lean rejects raw and unrelated alias arguments, crossed comparisons, 255 + 1 and narrowing 256 to Amount. The vector relation rejects index 3, the wrong expected element and reordering. Input 65536 exceeds Uint16.",
+      "passed": true,
+      "suite": "supplemental",
+      "checks": [
+        "nominal_vector_cast_preserves_uint16_order_and_checks_index",
+        "nominal_uint_maybe_constructors_keep_payload_identity_and_canonical_lanes",
+        "nominal_field_helper_arguments_and_results_stay_native_in_the_relation"
+      ]
+    },
+    "C-LANG-BYTES": {
+      "subjectSha256": "37ede2893f3f7a34c2dc379143904c190b21947335a913e7c7b2759f4bae0d41",
+      "positive": "Native checks preserve empty values and the bytes at widths 31, 32 and 33. Public round trips at 1025, 1055, 4096 and 4097 check 31-byte limb order and the final partial limb. Private 1055 and 4097 also round-trip. UTF-8 é yields c3a9 and c3a90000.",
+      "negative": "Wrong widths, invalid byte operations and changed packed returns fail. The retained UTF-8 replay rejects both a one-byte literal and a one-byte destination. Symbolic length 16777216 succeeds and 16777217 fails. Packed input 63489 and output 7937 exceed the respective limits.",
+      "passed": true,
+      "suite": "supplemental",
+      "checks": [
+        "zero_width_concat_matches_compact_and_binds_nonempty_return",
+        "general_bytes_preserve_chunk_boundaries_types_and_committed_returns",
+        "public_bytes_1025_1055_and_4096_preserve_limb_order_and_tail",
+        "generic_fixed_bytes_execute_operations_and_reject_bad_bounds"
+      ],
+      "controls": [
+        "Run the native_bytes target with --ignored and only NOCTIUM_WIDE_PUBLIC_BYTES_ARTIFACTS set. Both cases must run. The zero-width case checks the two included artifact hashes against the retained receipt.",
+        "With NOCTIUM_ZERO_WIDTH_CONCAT_DIR set, require fresh plan, circuit and compact.json. A missing directory fails. Appending one newline to the circuit fails the digest check."
+      ]
+    },
+    "C-LANG-CAST": {
+      "subjectSha256": "414096ff7077b18517ccb1887310408d8e825bf664a67cef2f87984ef98ed652",
+      "positive": "Fresh typed projections and repacking retain [0,128,255]. UInt16 accepts 65535 with zero padding. Checked narrowing succeeds for tuple (128,255).",
+      "negative": "Bytes0, nonzero excess bytes, an oversized octet and 256 in either tuple position reject. Field and UInt ordinal 3 both fail.",
+      "passed": true,
+      "suite": "language",
+      "checks": [
+        "numeric_enum_casts_match_the_compact_ordinals_and_bounds",
+        "checked_fixed_bytes_decode_enforces_native_and_uint_boundaries",
+        "typed_octet_projection_and_packing_match_compact",
+        "field_zero_range_cast_binds_exclusive_bound_one",
+        "full_bytes64_reduces_to_curve25519_scalar_and_binds_native_result"
+      ],
+      "fixtures": [
+        "CheckedEnumCasts",
+        "CheckedFixedBytesDecode",
+        "TypedOctetCast"
+      ]
+    },
+    "C-LANG-CONTROL": {
+      "subjectSha256": "62f7960a92e68bbd128d970ac6550da1d0ed344361c4a09f1ba09344735bd041",
+      "positive": "The discarded witness calls still request 7 and 8 in order. The early-return plan and relation match both embedded files, binding the earlier results 17 and 7 to fresh compilation.",
+      "negative": "A malformed first reply leaves the original request pending. The checker rejects a modified output.",
+      "passed": true,
+      "suite": "language",
+      "checks": [
+        "discarded_nonunit_witnesses_keep_order_and_bind_result",
+        "readable_statement_branch_runs_the_continuation_once",
+        "readable_branch_shadowing_keeps_outer_binding_and_checks_both_arms",
+        "readable_aggregate_conditional_runs_only_the_selected_provider_and_assertion",
+        "readable_short_circuit_skips_inactive_provider_and_rejects_wrong_expectation",
+        "typed_helper_early_return_skips_failing_continuation"
+      ],
+      "fixtures": [
+        "DiscardedWitnessOrder",
+        "HelperEarlyReturn"
+      ]
+    },
+    "C-LANG-DEFAULT": {
+      "subjectSha256": "45b6f32e58b1f9f22444b41b7581a3729aaa673ee6809dca8a6bdd06984e8dd6",
+      "positive": "The tuple contains zero and false. Pending is first. Opaque values are empty, fixed bytes and nominal UInt are zero, and native and foreign points are identities. The nested default preserves two empty members with no extra fields.",
+      "negative": "A Count return initialized from Amount rejects before publication, as does an unsupported ContractRef default in the source guard. Altering the nested count or supplying nonempty zero-width members fails.",
+      "passed": true,
+      "suite": "language",
+      "checks": [
+        "numeric_enum_casts_match_the_compact_ordinals_and_bounds",
+        "curve_defaults_return_canonical_zero_and_identity_values",
+        "fixed_bytes_defaults_return_typed_zero_values_and_bind_them",
+        "nominal_uint_default_return_binds_typed_zero",
+        "opaque_defaults_return_typed_empty_values_and_bind_them",
+        "nested_record_default_preserves_zero_width_members",
+        "composite_defaults_decode_to_typed_zero_values_and_bind_them"
+      ],
+      "fixtures": [
+        "CheckedEnumCasts",
+        "CurveDefaults",
+        "CurveDefaults/readable",
+        "FixedBytesDefaults",
+        "NominalUInt",
+        "OpaqueDefaults",
+        "ZeroWidthRecordDefault"
+      ]
+    },
+    "C-LANG-ENUM": {
+      "subjectSha256": "d39313352ac35c25103ddfed381d78807e491c4ac94b4523fe9ac3ca2f4622bd",
+      "positive": "Default Pending and ordinal 2 Done are checked. Cross-module comparison works for equal local names and ordered members. Explicit conversion retains the destination wire ID.",
+      "negative": "Unknown, reordered and changed members fail at source. Wrong nominal wire input, ordinal 3 and narrowing 2 to a bit reject.",
+      "passed": true,
+      "suite": "language",
+      "checks": [
+        "numeric_enum_casts_match_the_compact_ordinals_and_bounds",
+        "named_enum_members_preserve_nominal_variant_order_in_native_circuit",
+        "module_enum_comparison_and_cast_preserve_wire_ids"
+      ],
+      "fixtures": [
+        "CheckedEnumCasts",
+        "NamedEnumMembers"
+      ]
+    },
+    "C-LANG-FIELD": {
+      "subjectSha256": "da32970c55635bf4d8a24ccb61cfcdfed928efb1eb9f4d9a0caea28f5db1b4e9",
+      "positive": "At p − 1, adding 1 returns 0 and squaring returns 1. Both source frontends agree on mixed Field and Uint arithmetic in both operand orders. Explicitly widened equality succeeds.",
+      "negative": "Forged private operands fail the relation. ScalarJoins rejects implicit mixed equality in both orders. Native field decoding rejects the modulus p in the FieldKeccak input checks.",
+      "passed": true,
+      "suite": "supplemental",
+      "checks": [
+        "source_native_field_arithmetic_matches_modular_relation_and_rejects_forged_witness",
+        "mixed_native_field_and_uint_arithmetic_matches_both_frontends",
+        "malformed_tags_padding_and_canonical_fields_reject",
+        "field_keccak_matches_compact_boundaries_and_rejects_the_modulus"
+      ]
+    },
+    "C-LANG-FUNCTION": {
+      "subjectSha256": "5f15a845312af639d531460d786f5009068190e0e851294e178be4414612c31f",
+      "positive": "The unary helper resolves with one argument. Fresh Impact and ZKIR bytes match the early-return fixtures. The prior linked helper run distinguishes 207 from 702.",
+      "negative": "Zero and two arguments both reject for the unary declaration. Prior source checks reject missing returns, ambiguous overloads and recursion. The bound early-return relation rejects forged 18.",
+      "passed": true,
+      "suite": "language",
+      "checks": [
+        "linked_readable_helpers_preserve_native_argument_order",
+        "typed_helper_early_return_skips_failing_continuation"
+      ],
+      "fixtures": [
+        "HelperEarlyReturn"
+      ]
+    },
+    "C-LANG-GENERICS": {
+      "subjectSha256": "45235ec732301149e7e0e051112f94d7a1ec72a51a9219783bf1d7c8f9721720",
+      "positive": "Nested type and Nat forwarding gives (19,11) and (true,47) with inclusive maxima 15 and 63. The calls at 7 and 8 retain separate sites and return 34.",
+      "negative": "Bounds 16 and 64 and altered returned fields fail. Swapping type and Nat arguments rejects before output.",
+      "passed": true,
+      "suite": "language",
+      "checks": [
+        "nested_type_and_natural_forwarding_matches_compact",
+        "generic_witness_instances_keep_distinct_sites_and_return_observed_count"
+      ],
+      "fixtures": [
+        "NestedGenericForwarding",
+        "ReadableRecordConstruction"
+      ]
+    },
+    "C-LANG-LOOP": {
+      "subjectSha256": "b5cba590e7cbc9b5f5fdab17d164c81572529483a336d7904320e8f2c9c94bef",
+      "positive": "ReadableFiniteRange records calls at 1 and 2 for [1,3) and no call for [2,2). Native checks bind 32 and 1025 distinct replies in index order. The general 1025-iteration range reaches the final local and assertion.",
+      "negative": "Reversed and runtime bounds and a nested return inside empty ranges fail. Swapped replies and changed replies at indices 19 and 512 fail. A two-request session stops before request three. The session admits 1201 requests and rejects 1202.",
+      "passed": true,
+      "suite": "supplemental",
+      "checks": [
+        "finite_witness_loop_depth_preserves_ordered_calls_and_native_constraints",
+        "finite_range_boundary_controls_prepare_and_check"
+      ]
+    },
+    "C-LANG-MAPFOLD": {
+      "subjectSha256": "298dac33c9dfd6c31248d19544443f1e4d441a89f0bec640c9a87fc3189f0fe9",
+      "positive": "Elements pair by index as (1,10) and (2,20) and return 33. Empty tuple inputs preserve seed 9 with no element operator request. Statement-body outputs are 12, 13 and 25. Direct fold yields 324 from seed 3. The staged witness executes all nine ordered calls. The native proof verifies against the checked statement.",
+      "negative": "The selected assertion and a changed private transcript fail. Source checks reject wrong item and accumulator types, unequal lengths and an ambiguous named overload.",
+      "passed": true,
+      "suite": "language",
+      "checks": [
+        "empty_identity_map_passes_an_empty_native_vector_without_a_map_callback",
+        "empty_map_tuple_equality_uses_only_the_empty_tuple_witness",
+        "two_provider_map_pairs_elements_by_index_and_matches_native_relation",
+        "statement_bodied_map_and_fold_match_host_and_native_relations",
+        "empty_tuple_iteration_evaluates_arguments_without_invoking_operators",
+        "map_fold_preserves_capture_sequence_evaluation_and_provider_order",
+        "readable_iteration_generates_and_binds_native_proof"
+      ],
+      "fixtures": [
+        "EmptyTupleIteration",
+        "ReadableIteration"
+      ]
+    },
+    "C-LANG-MODULE": {
+      "subjectSha256": "92ddd899e175e13bc3772148d11488505f5381afc06af13d133e7bf50971fb08",
+      "positive": "A split-file unqualified circuit compiles to Impact constant 7. Distinct files export offset as 10 and 12. Editing only the left body gives 11 and 12. A separate selected import changes 20 to 21 and keeps the source identity.",
+      "negative": "Missing files, cycles, ambiguous names, hidden selections and duplicate exports reject before publication. Replaying the changed result on old or unrelated circuit bytes fails.",
+      "passed": true,
+      "suite": "language",
+      "checks": [
+        "same_named_imports_bind_separate_library_bodies",
+        "selected_import_binds_each_library_body",
+        "imported_record_enum_and_nominal_uint_types_pass_the_native_checker"
+      ],
+      "replay": "(mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/lang.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/modules/ImportedModuleTypes.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --emit witness --output \"$d/out\" && NOCTIUM_IMPORTED_MODULE_TYPES_DIR=\"$d/out\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test imported_module_types -- --ignored)",
+      "fixtures": [
+        "imports",
+        "selected"
+      ]
+    },
+    "C-LANG-OPAQUE": {
+      "subjectSha256": "b5158c6d3ce54bfbb7a0e842da7d9f7c5f39f7b0aed4f24b6b4aef8b4ea7de99",
+      "positive": "The string map stores and reads empty text, an interior NUL, precomposed é and decomposed e plus combining acute with their exact original bytes. The previous Cell run checks binary and text separately.",
+      "negative": "Malformed UTF-8, swapped opaque tags, trailing NUL and a changed public Compress field fail without changing the original state.",
+      "passed": true,
+      "suite": "language",
+      "checks": [
+        "opaque_string_map_round_trips_canonical_utf8",
+        "opaque_root_cells_round_trip_and_bind_compress_values"
+      ],
+      "fixtures": [
+        "OpaqueStringMap"
+      ]
+    },
+    "C-LANG-PURITY": {
+      "subjectSha256": "c517045b81c6d78a4ab901387198d0e78c53d4b28088796e4d5e796ca553a46c",
+      "positive": "The prior run verified K6, exact outputs 8 and 256, and unchanged state. Fresh controls cover the outstanding helper dependency.",
+      "negative": "The original false assertion, input 256 and proof commitment mutation fail. Unreachable impure syntax rejects before pruning.",
+      "passed": true,
+      "suite": "language",
+      "checks": [
+        "declared_pure_helper_preserves_its_assertion_and_checked_cast"
+      ],
+      "replay": "lake env lean tests/Helpers.lean && lake env lean tests/Control.lean && (mkdir -p build/experiments && d=$(mktemp -d \"$PWD/build/experiments/lang.XXXXXXXX\") && lake env lean --run NoctiumMain.lean compile tests/PureHelpers.lean --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger --output \"$d/out\" && NOCTIUM_PURE_HELPERS_K6_SRS=\"${K6_SRS:?provide pinned k6 parameters}\" NOCTIUM_PURE_HELPERS_DIR=\"$d/out\" cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --no-default-features --features zkir-321 --test pure_helpers declared_pure_helper_preserves_its_assertion_and_checked_cast -- --exact --ignored)",
+      "fixtures": [
+        "HelperEarlyReturn"
+      ]
+    },
+    "C-LANG-SELECT": {
+      "subjectSha256": "ac6b64618d74353d653e0d169ecd2030ce9fa2f9dcf1e9d820a695fef1fa37aa",
+      "positive": "True calls only the left provider and selects 7. False calls only the right provider and selects 9. An inactive assertion or narrowing cast does not run. A statement continuation runs once.",
+      "negative": "Wrong active expectations and an active out-of-range cast fail. Source guards reject a non-Boolean condition, crossed tuple bounds, unequal vector lengths and incompatible aliases.",
+      "passed": true,
+      "suite": "supplemental",
+      "checks": [
+        "readable_aggregate_conditional_runs_only_the_selected_provider_and_assertion",
+        "readable_short_circuit_skips_inactive_provider_and_rejects_wrong_expectation",
+        "readable_statement_branch_runs_the_continuation_once",
+        "readable_branch_shadowing_keeps_outer_binding_and_checks_both_arms"
+      ]
+    },
+    "C-LANG-STRUCT": {
+      "subjectSha256": "a1a1cdfe485bf16360023bf54ded2f766e780a2a4103672350998a39283205b4",
+      "positive": "The provider order follows declaration order for reordered names. The spread produces (13,17,true). Independently modifying each nested leaf makes equality false.",
+      "negative": "Changing count to 18 produces the altered logical record but fails the original relation. Source guards reject missing, repeated, unknown and incompatible fields and private release.",
+      "passed": true,
+      "suite": "language",
+      "checks": [
+        "nested_aggregate_equality_checks_each_typed_leaf",
+        "readable_record_construction_preserves_provider_order_and_field_order",
+        "record_spread_evaluates_each_base_once_and_preserves_override_order"
+      ],
+      "fixtures": [
+        "NestedAggregateEquality",
+        "ReadableRecordConstruction"
+      ]
+    },
+    "C-LANG-SUBTYPE": {
+      "subjectSha256": "63d768f6bcf9d8f3cf1a26d5774d461b4ff24fc8eba37b471f32e3081e769453",
+      "positive": "Two UInt8 values sum to maximum 510 at return, argument and cell-write boundaries. Native execution checks the write and readback. Maxima 6 and 9 join at 9 with both selected results checked. A same-name implementation with update and extra satisfies the update interface. Compatible tuple and vector assignment preserves order.",
+      "negative": "Maximum 509, a tighter join return, unequal arity, missing methods, incompatible signatures and different contract names fail. Inactive 7 or 10 fails its declared maximum of 6 or 9. A changed selected return fails the native relation.",
+      "passed": true,
+      "suite": "supplemental",
+      "checks": [
+        "bounded_sum_cell_binds_its_write_and_reads_back_the_checked_return",
+        "nonbinary_uint_conditional_preserves_join_and_rejects_inactive_inputs",
+        "fixed_vector_and_tuple_equality_matches_native_relation"
+      ]
+    },
+    "C-LANG-TUPLE": {
+      "subjectSha256": "6cf55558a4ed479e3965de5f558fc1222ce27c78df56d3bd387be62866656d00",
+      "positive": "The nested spread preserves item order. Unit retains its argument position, invokes the producer once, and uses no field. Only seed 17 and reply 22 occupy fields.",
+      "negative": "A malformed Unit reply leaves the request pending. The previous tuple run rejects 256, a changed return and a modified commitment. Pattern arity rejects in the shared scope run.",
+      "passed": true,
+      "suite": "language",
+      "checks": [
+        "tuple_spread_flattens_composite_values_in_order",
+        "readable_unit_witness_argument_keeps_its_logical_position",
+        "readable_unit_bindings_keep_expression_lets_and_order_host_calls",
+        "ordinary_tuple_call_inputs_keep_leaf_order_and_bind_both_results",
+        "readable_bind_patterns_summarize_typed_packet_without_a_provider",
+        "readable_bind_patterns_unpack_one_packet_and_check_the_native_returns",
+        "readable_branch_shadowing_keeps_outer_binding_and_checks_both_arms"
+      ],
+      "fixtures": [
+        "ReadableRecordConstruction",
+        "ReadableUnitBindings"
+      ]
+    },
+    "C-LANG-UINT": {
+      "subjectSha256": "ca15f94d94864f0f0281c5fa7f0f5f4af23bcf5837f344bb1a5abe31ea5ee858",
+      "positive": "Fresh examples/BoundedScalars.lean yields 510 for 255 + 255. Exact zero multiplication retains UIntRange<1> for zero and the 248-bit maximum.",
+      "negative": "Expected 509 fails and a second positive write fails after the first. A nonzero private operand for the zero-only type and excessive factors fail.",
+      "passed": true,
+      "suite": "language",
+      "checks": [
+        "bounded_scalar_255_plus_255_is_checked_and_wrong_public_sum_is_rejected",
+        "zero_sum_replay_then_positive_write_and_state_rejection_match_native_321",
+        "zero_only_product_retains_exact_bound_in_native_relation",
+        "unsigned_type_and_decimal_boundaries",
+        "unsigned_arithmetic_obeys_inferred_type_ranges",
+        "unsigned_equality_and_eager_selection_reject_type_confusion",
+        "checked_scalar_conversions_match_policy",
+        "unsigned_input_output_and_storage_types_are_exact",
+        "source_generated_unsigned_plan_passes_official_checker"
+      ],
+      "fixtures": [
+        "BoundedScalarsExample",
+        "BoundedScalars",
+        "ZeroOnlyUintMultiply"
+      ]
+    },
+    "C-LANG-VECTOR": {
+      "subjectSha256": "fc091e235dfa0991193b1bf903988824dc908db1e8c868c7f508e653e52270e5",
+      "positive": "The terminal slice at [2,2) has type Vector<0,UInt8>. The vector [7,255] equals the widened tuple in both orders and differs from [7,256]. Conversion at calls and assignment preserves order. Physical vectors round-trip at 1025 and 4096 leaves.",
+      "negative": "Unequal lengths, incompatible Boolean elements, alias erasure, missing items and out-of-bounds index 3 fail. Symbolic layout admits 16777216 elements and rejects 16777217. Materialization rejects 4097 leaves before expansion.",
+      "passed": true,
+      "suite": "supplemental",
+      "checks": [
+        "fixed_vector_and_tuple_equality_matches_native_relation",
+        "vectors_materialize_through_the_physical_leaf_budget",
+        "deep_zero_vectors_validate_retained_children_without_a_new_depth_limit",
+        "unit_and_empty_sequences_roundtrip_without_invented_leaves",
+        "nominal_vector_cast_preserves_uint16_order_and_checks_index"
+      ]
+    },
+    "C-PRIVATE-DISCLOSURE": {
+      "subjectSha256": "6b80476c26af36c7527cff112305674a3a8051979baa31b72618e9607ac960e8",
+      "positive": "The released guard selects Paused, ShieldedSpend, Unpaused or just Paused and Unpaused. The 32-byte nullifier is exact. The private-leaf circuit returns only three digests under assumeFreshOpening and no public input transcript.",
+      "negative": "A bare hash, undisclosed event guard or payload, constant effect under private control, malformed opening, aliased opening, repeated opening, dependent payload and altered native event tape fail. A second output with no matching authorization fails.",
+      "passed": true,
+      "suite": "private",
+      "checks": [
+        "standard_events_bind_payload_order_and_activity",
+        "private_leaf_commitments_bind_only_the_three_digests",
+        "disclosure-cli",
+        "component-disclosure-cli"
+      ],
+      "leanAssertions": [
+        "Disclosure, ComponentDisclosure, WitnessDisclosure and tests/disclosure/fresh-opening.lean passed. Source projections and guards are checked separately."
+      ],
+      "fixtures": [
+        "disclosure/authorized-event-guard",
+        "BoundedFabHashCommit"
+      ]
+    },
+    "C-PRIVATE-INPUT": {
+      "subjectSha256": "ac063bd072a2db2f50253c311c815d2d50c32344820381abc7d05d03ee2c3a2b",
+      "positive": "No public caller inputs, nine private inputs and one output. Provider receives UInt8 9 then Bytes4 [11,22,33,44]. Reply [55,66,77,88] releases only 77. Separate constructor provider runs once when enabled and zero times otherwise. Constructor readback equals 77 or 0. Public and private tuple projections preserve leaf order.",
+      "negative": "Implicit private release, three-byte retry, a substituted private byte 78 under the original binding and tuple index 2 fail. The exact pending request survives correction. A bad constructor reply or a late write failure returns no deployment or journal.",
+      "passed": true,
+      "suite": "private",
+      "checks": [
+        "private_arguments_and_provider_release_only_selected_byte",
+        "public_scalar_private_bytes_and_selected_release_match_native_relation",
+        "ordinary_tuple_call_inputs_keep_leaf_order_and_bind_both_results",
+        "invalid_witness_or_late_write_failure_returns_no_deployment_or_journal",
+        "private_initialization_defers_commits_until_accepted_deployment",
+        "emitted_callbacks_bind_the_checked_scalar_and_nominal_inputs"
+      ],
+      "leanAssertions": [
+        "WitnessVisibility rejects implicit caller and provider releases. The invalid tuple source rejects at 9:38 and emits no directory."
+      ],
+      "fixtures": [
+        "WitnessVisibility",
+        "Initialization",
+        "OrdinaryTupleInputsFixed",
+        "OrdinaryTupleInputsFixed/standalone",
+        "WitnessSource"
+      ]
+    },
+    "C-PRIVATE-STATE": {
+      "subjectSha256": "1047e6a71253bfe901c8b5124d5c7472adbcdc48ecb4d73ecac8bc3d0fb8dae1",
+      "positive": "The current host reads (2,true), stages (3,false), optionally supersedes with (7,true) and returns the latest record. Fresh advance artifacts match the retained 12-entry manifest and K12 parameters. Rebuilt tagged contract states at counts 1 and 2 are 1724 bytes and match the receipts at heights 55358 and 55361. Initial, amount-only and accepted synthetic private state digests match. The retained finality receipt records an idempotent compare-and-swap.",
+      "negative": "Cancellation revokes staged state and retry reads the original seed. Stale final record, private transcript changes, mismatched descriptors, premature or conflicting commits and private buffer overflow reject. The retained cancellation digest equals initialized state.",
+      "passed": true,
+      "suite": "private",
+      "checks": [
+        "accepted_record_call_matches_current_circuit_and_synthetic_state",
+        "typed_private_cells_bind_distinct_read_types",
+        "conditional_private_record_stage_uses_latest_pending_value",
+        "host_cas_acceptance_matches_shared_redacted_cases",
+        "host_descriptor_scopes_and_private_buffer_limits_reject_without_partial_effects",
+        "provider_capabilities_and_journals_follow_host_cas_lifecycle"
+      ],
+      "leanAssertions": [
+        "Current conditional source, Impact, witness control and ZKIR match the retained conditional evidence."
+      ],
+      "fixtures": [
+        "PrivateStateMixed"
+      ]
+    },
+    "C-PRIVATE-WITNESS": {
+      "subjectSha256": "9fcaffb6fa4b3b111f3ca4dca2e28ff9651e82eff209daae484a86a564aefb84",
+      "positive": "Five repeated callbacks bind separately to helper inputs 3,6,9,12,15. A record result binds inputs 7 and 8. Unit arguments preserve position, private byte requests retain parameter order and inactive initialization skips its provider. The 1025- and 1200-visit cases preserve callback order.",
+      "negative": "Malformed, crossed, stale, reordered or failed provider responses reject. A corrected response progresses from the same pending request. Budget 1202 and a third call under budget 2 reject. Altering any checked scalar result or changing a record leaf or its encoding fails the freshly emitted relation.",
+      "passed": true,
+      "suite": "private",
+      "checks": [
+        "flat_witness_range_replays_every_provider_in_order_and_stops_on_failure",
+        "readable_unit_witness_argument_keeps_its_logical_position",
+        "readable_unit_bindings_keep_expression_lets_and_order_host_calls",
+        "emitted_callbacks_bind_the_checked_scalar_and_nominal_inputs",
+        "private_arguments_and_provider_release_only_selected_byte",
+        "private_initialization_defers_commits_until_accepted_deployment",
+        "typed_witness_providers_cannot_impersonate_reserved_state_journal_operations",
+        "malformed_crossed_reordered_and_provider_failure_responses_keep_or_reject_the_right_state",
+        "native_typed_plans_require_a_frozen_matching_target_before_execution",
+        "dishonest_provider_result_fails_independent_source_constraints",
+        "typed_repeated_calls_bind_exact_relation_inputs_and_transfer_staged_runtime",
+        "same_provider_across_live_sessions_rejects_crossed_replies",
+        "unit_and_zero_leaf_nominal_calls_have_canonical_values_and_keep_call_records",
+        "aggregate_argument_binds_hosted_callee_and_typed_caller",
+        "host_descriptor_scopes_and_private_buffer_limits_reject_without_partial_effects"
+      ],
+      "leanAssertions": [
+        "The current callback control embeds the corresponding freshly emitted binding and native relation for both scalar and record cases."
+      ],
+      "fixtures": [
+        "WitnessSource",
+        "ReadableUnitBindings",
+        "FlatWitnessRange",
+        "WitnessVisibility",
+        "Initialization"
+      ]
+    },
+    "C-STATE-CONSTRUCTOR": {
+      "subjectSha256": "69ee8cc379473cf9f09baa714e1b99d01e110c501141c80b9dfb54f36a3d5f54",
+      "positive": "The native constructor initializes owner 1, inserts key 513 with value 77 and initializes sibling 2. The two child sizes are 1 and 0. Reusing owner 1 for the sibling clears the child. Public named payload returns 17, true and 23. Guarded insert retains 0 or writes 19, preserves count 7. The byte pattern binds positions 0 and 2. Constructor-only helper returns marker 514 from seed 513 and stores entry 513. Imported and namespace-local module helpers initialize the same canonical sealed slot. The private callback runs once when enabled and zero times otherwise. Deployment reads 77 or 0. No CAS before acceptance. Accepted attempt checks journal and acknowledgment. Historical RecordConstructor.inspect at blocks 17 and 20 matched prediction with identical state digest. Both selected artifact hashes reproduced. The public opaque name retains embedded NUL and UTF-8 bytes, empty input remains empty.",
+      "negative": "Rejected 31-byte owner, malformed value, missing parent, changed owner path, wrong aggregate identity, invalid and overflowing unused fields. Rejected duplicate constructors, non-Unit helper, wrong nominal witness signature, stale binding, duplicate witness name, stale response and unbound late write. No deployment or journal escaped a late failure. Rejected attempt discarded journal. Incorrect acknowledgment digest failed. Trailing NUL, unknown and missing argument, decimals 256 and forged sealed write rejected.",
+      "passed": true,
+      "suite": "state",
+      "checks": [
+        "sealed_default_cells_keep_typed_storage_and_reject_duplicate_initialization",
+        "invalid_witness_or_late_write_failure_returns_no_deployment_or_journal",
+        "sealed_defaults_and_constructor_only_helper_reach_native_storage",
+        "imported_constructor_writes_only_the_canonical_sealed_slot",
+        "private_initialization_defers_commits_until_accepted_deployment",
+        "named_composite_constructor_preserves_one_checked_argument",
+        "nested_map_constructor_initializes_selected_owner_and_rejects_bad_evidence",
+        "record_constructor_initializes_cell_and_map_with_guard",
+        "constructor_binds_public_metadata_and_rejects_sealed_mutation"
+      ],
+      "historicalInputsSha256": {
+        "docs/development/record-constructor-localnet-receipt.json": "244fcda728df8da1cae5525cba7c25c490527505cf333048e0be33886adc45a9"
+      },
+      "fixtures": [
+        "NestedMapConstructor",
+        "NamedCompositeConstructor",
+        "RecordConstructor",
+        "Initialization",
+        "ConstructorHelper",
+        "ConstructorMetadata",
+        "ConstructorBytePattern"
+      ]
+    },
+    "C-STATE-NESTED": {
+      "subjectSha256": "f8f7cb250884c550342ab8187badfdfcdda124e1896be25cbf962890bcdff491",
+      "positive": "Checked both tree types at owner 7, bucket 1. SetupAndAppend moved both cursors to 1. Index 3 moved ordinary to 3 and historic to 4. Replacing at capacity kept both cursors, clear retained only the current historic root and reset returned root/cursor pairs to zero. All four neighboring trees at (7,2) and (8,1) were unchanged. Disabled unresolved Map and Set accesses preserved serialized state. The retained call at height 7 accepted predicted state 883ceb0d32726f2b11940698c61f1f6e1a5cf3d721b997f9f659934cdb44aab3. Current and rebuilt historical relations passed the same native checks.",
+      "negative": "Lean rejects Kernel as a Map child, traversal past a Counter, incomplete Map read and private key use without disclosure. Native active missing owner or branch, missing-tree reset, position 4 and altered read transcript reject. Tampering with either collection size return fails circuit checking.",
+      "passed": true,
+      "suite": "state",
+      "checks": [
+        "nested_merkle_operations_match_compact_and_preserve_siblings",
+        "guarded_access_skips_missing_ancestors_and_preserves_exact_state"
+      ],
+      "fixtures": [
+        "NestedMerkle",
+        "MapSetTransitions"
+      ]
+    },
+    "C-STATE-SEALED": {
+      "subjectSha256": "15b7584b168d3fa92dfe66b9dabaa80eaf99e9927acfc6f28ec2da4ad8160f44",
+      "positive": "Public reads preserve zero Native, false Bool and empty opaque defaults. Constructor-only helper seeds marker 514. The deployed Bytes40 has bytes 1 through 35 then five zeros, marker 81985529216486895 and count 18446744073709551615. A neighboring write of 37 preserved every serialized byte. Fresh SHA-256 matched the deployed slot digest 381bfaa97dd0e3b73738dcc16e344e8d053bcbf10ee88d8ba4dde44eb82a6c8c. Retained heights 55627 and 55630 match source, selected Impact and circuit.",
+      "negative": "Direct, indirect and statically false exported writes reject in Lean. Unreachable constructor setters do not prevent valid read-only exports. Duplicate initializer rejects. Native forged PushFields and Insert into sealed slot rejects at prepare. Reads and the permitted adjacent write preserve the original slot.",
+      "passed": true,
+      "suite": "state",
+      "checks": [
+        "sealed_nested_bytes40_preserves_constructor_state_and_rejects_forgery",
+        "constructor_binds_public_metadata_and_rejects_sealed_mutation",
+        "sealed_default_cells_keep_typed_storage_and_reject_duplicate_initialization",
+        "sealed_defaults_and_constructor_only_helper_reach_native_storage",
+        "imported_constructor_writes_only_the_canonical_sealed_slot"
+      ],
+      "fixtures": [
+        "SealedNestedBytes40Cell",
+        "Initialization",
+        "ConstructorHelper",
+        "ConstructorMetadata"
+      ]
+    },
+    "C-STDLIB-KERNEL": {
+      "subjectSha256": "0ba56c463941e904b55fb474868e6b38f5679d1f6fb7dd001dac9567aa0217dd",
+      "positive": "The same asset bytes select unshielded 17 or shielded 23 by namespace. Self, absent, contract and user results follow native context. Disabled reads return typed defaults and preserve state. User scope derives from checked owner inputs.",
+      "negative": "Changed caller, output, wrong parent, expected balance and incorrect execution context reject.",
+      "passed": true,
+      "suite": "interfaces",
+      "checks": [
+        "combined_kernel_context_matches_checked_native_relation",
+        "guarded_context_and_composed_parent_bind_to_checked_native_relation",
+        "caller_presence_kind_address_and_guard_bind_to_native_context",
+        "own_address_comes_from_context_binds_proof_and_writes_guarded_state",
+        "distinct_callee_self_and_immediate_caller_bind_checked_call",
+        "accepted_scope_builds_exact_balanced_guaranteed_offer"
+      ],
+      "fixtures": [
+        "NativeKernelContext",
+        "GuardedKernelCallerComposition",
+        "NativeCaller",
+        "NativeContractAddress",
+        "DistinctCallerSelf"
+      ]
+    },
+    "C-STDLIB-PERSISTENTCOMMIT": {
+      "subjectSha256": "133c50efc30acb681f311d81eea947e585684cde661fc0207933caf6235d9185",
+      "positive": "Counts 5 and 6 match pinned persistentCommitResult. Fresh checks cover Field, UIntRange 7, empty, two-lane root vector, mixed tuple and curve cases. Only the persistent commitment changes with the 32-byte opening. The Bool scalar digest equals SHA-256 over its opening and one byte.",
+      "negative": "A 31-byte opening fails. Count 7, a missing second vector lane and a substituted digest fail. Ordinary hashes retain disclosure obligations.",
+      "passed": true,
+      "suite": "private",
+      "checks": [
+        "scalar_fab_commitments_match_compact",
+        "empty_fab_commitments_match_compact",
+        "bounded_fab_hash_commit_matches_compact_and_rejects_out_of_range_count",
+        "private_leaf_commitments_bind_only_the_three_digests",
+        "curve_fab_hashes_match_compact_oracles_and_bind_return_commitment",
+        "mixed_fab_commitments_match_compact_and_native_relation",
+        "root_fab_vector_transient_commit_binds_largest_field_opening",
+        "disclosure-cli"
+      ],
+      "leanAssertions": [
+        "The CLI rejects both one-lane commitment calls for a two-lane vector. Fresh-opening assumptions are restricted to direct private inputs with a single use."
+      ],
+      "fixtures": [
+        "BoundedFabHashCommit",
+        "MixedFabCommitments",
+        "RootFabVectorHashCommit",
+        "CurveFabHashes"
+      ]
+    },
+    "C-STDLIB-TRANSIENTCOMMIT": {
+      "subjectSha256": "cd7c0df395fae7fa93e30c989c4e981f8581cd50560244c69bcb072e75b83c22",
+      "positive": "Counts 5 and 6 match pinned transientCommitResult. Fresh checks cover Field, UIntRange 7, empty, two-lane root vector, mixed tuple and curve cases. The transient opening accepts p-1. Against zero, only the transient commitment changes for [0,65535], with all four outputs equal to the retained vectors.",
+      "negative": "The modulus p fails canonical admission. Replacing the p-1 private witness with zero fails the existing relation. Count 7, a missing second vector lane and a substituted digest fail. Ordinary hashes retain disclosure obligations.",
+      "passed": true,
+      "suite": "private",
+      "checks": [
+        "scalar_fab_commitments_match_compact",
+        "empty_fab_commitments_match_compact",
+        "bounded_fab_hash_commit_matches_compact_and_rejects_out_of_range_count",
+        "private_leaf_commitments_bind_only_the_three_digests",
+        "curve_fab_hashes_match_compact_oracles_and_bind_return_commitment",
+        "mixed_fab_commitments_match_compact_and_native_relation",
+        "root_fab_vector_transient_commit_binds_largest_field_opening",
+        "disclosure-cli"
+      ],
+      "leanAssertions": [
+        "The CLI rejects both one-lane commitment calls for a two-lane vector. Fresh-opening assumptions are restricted to direct private inputs with a single use."
+      ],
+      "fixtures": [
+        "BoundedFabHashCommit",
+        "MixedFabCommitments",
+        "RootFabVectorHashCommit",
+        "CurveFabHashes"
+      ]
+    }
+  },
+  "suites": {
+    "interfaces": {
+      "investigationBase": "11f2ca0f29832e26e4651037a85e8de10bba5a25",
+      "distinctChecks": 17,
+      "fixtures": {
+        "ConstructorCaller": {
+          "source": "tests/ConstructorCaller.lean",
+          "sourceSha256": "d8c1d31300c6048682cc75836f3c1a081747189199d2903a05840064a97df254",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ConstructorCaller.inspect.impact.json": "0ad3002c82eb76ede5c783feb99d12391feed8fbe846ae079d505c7afcb0181e",
+            "ConstructorCaller.inspect.zkir": "16c028b26dffbb328c1dbbe9e6fac9abe2c33cdb7a6c5a42e4806299dfd547fb",
+            "noctium.json": "8062d27b4d9df549b3325b9e442ba6707232eafd026938b7215a4f8bbfb5f14a"
+          }
+        },
+        "ContractCaller": {
+          "source": "tests/ContractCaller.lean",
+          "sourceSha256": "6d4028746b7d2d966d5b3c26a617f8daab79fb0a0ea22aff3b1e214da8127ed9",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ForwardingCaller.forward.impact.json": "9c9aee78cfc185e6bbcae4ed0047da144a73cf761ad30e2d6d95791e2e206f29",
+            "ForwardingCaller.forward.zkir": "0e94c08ffd279ff183aff659ccd0b21ed8f31ca78bca6b66a03f77ada48e74b3",
+            "HelperForwardingCaller.forward.circuit.zkir": "40d5978377a1f20cef0ee9e00dd28795a488fbd50936ba7952d0c042ef3e1389",
+            "HelperForwardingCaller.forward.impact.json": "22376128c37e30699d1c317558948aceaf5df16d4bc50e8cb3fadcab2172c80e",
+            "HelperForwardingCaller.forward.zkir": "ea80dbf8fcb8bddeea292785bc0c6cd2439fcd3ebc9ec8f6efa96f6289213ed9",
+            "ProtectedCallee.move.impact.json": "b182e429437de2bc9bbe66b221fe8851cac350adc25cc70886a7b9df1318e7f6",
+            "ProtectedCallee.move.zkir": "c42acfa7f43c8cd23bc3b122c2c6dfc2307ffec490cada1db51fa3ef3b070c78",
+            "forwardingInput.zkir": "55dc42bf7a0a4f92cc3534d3c44dfe6b72ffbc58d3ab87f38e0fdc6738e6141d",
+            "noctium.json": "764052983f96b47f557f2119d3a6ab942ee9f74b9a9e332ee56f90c29d743100",
+            "protectedInput.zkir": "14130d8ad6aa9a8c0bc898881e654d9572087acbd8eb8b7fd246be857436941a"
+          }
+        },
+        "ContractInterfaceComposition": {
+          "source": "tests/ContractInterfaceComposition.lean",
+          "sourceSha256": "9e6a29452d20e2095fad1a56e5429884dbdc3a5a41a5450263d1aaa2722759e6",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "PairInterfaceCaller.claim.impact.json": "f81fa52a111421cf7c24a1ff1a67acfcae59234ce0c4d10fbe8f3c77c72883fe",
+            "PairInterfaceCaller.claim.zkir": "5ff3648aad60f9da1836e356b5b2699957b598e20601c5f22076375b8058635c",
+            "PairInterfaceTarget.claim.impact.json": "045c0f823ca401d8850c19feaffe7c1d808f14d5ac3c4f03618edfa405d5709e",
+            "PairInterfaceTarget.claim.witness.control.json": "e1340fab580449753d83828a714d443a74009085521a4a5ca0f17d4604ebcc2f",
+            "PairInterfaceTarget.claim.witness.json": "4b0ced8ff8c964730ab89d3c1ebbe5d6c422a614218b92cfddd17011a8f0dd0f",
+            "PairInterfaceTarget.claim.zkir": "9595e8cfc60fcbf3e7468e3588d282d88ac4dcf4ca192d94c43d232b1196d9e7",
+            "noctium.json": "0aa87136b87b3c1bf68c0ef716d8b90b9a12d74db0ba53404657403068b723d2"
+          }
+        },
+        "DistinctCallerSelf": {
+          "source": "tests/DistinctCallerSelf.lean",
+          "sourceSha256": "f2c16744d4a488a4b1161676adc8349088603c5c210e0beb22c7289d4eb58ba7",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "DistinctCallerA.run.impact.json": "3b1da4d6ae074d7327960f8822871945e4bc9ec5a0235fe01068100c53ca1d0d",
+            "DistinctCallerA.run.zkir": "6725dffc780b5f0aa14924e85f65fcb40f761a89684faf10a7f16f9c85379388",
+            "DistinctCallerB.inspect.impact.json": "0706edf60f06094d2581aedc931daa2cea1a06f793a9775163d17c17cfe7dfb1",
+            "DistinctCallerB.inspect.zkir": "76595898b39533f99dd5fbe6a4c59077fd98ca83e2912542deb25ef26c306fb1",
+            "noctium.json": "5999cf87741da76d7cd318e365ef67036bdde2a541539d11766c46f33c9390f7"
+          }
+        },
+        "GuardedKernelCallerComposition": {
+          "source": "tests/GuardedKernelCallerComposition.lean",
+          "sourceSha256": "338eff253320f876f7daa412c813eb8c7c44bd029fcf4791c4dbb400415c257a",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "GuardedKernelChild.inspect.impact.json": "f34da767ada174ce6d3d6bd9f3b6b39f31408905dc1b2b6f24a75aa80c58df6a",
+            "GuardedKernelChild.inspect.zkir": "2850f2786dc49d4ea930eda1d9da6f88054b3c4a5ff7b9e5d29ca9e6ef365ef5",
+            "GuardedKernelParent.forward.impact.json": "20058b0525caf7f27f03e5422b11257be828b80a8224a96c4e971061d092939d",
+            "GuardedKernelParent.forward.zkir": "b99760edaf271a14df3bf6d700ec928d0f143eb7dcbf26782282fa09c3420ba5",
+            "guardedKernelForwardInputs.zkir": "02f5430eb0bf617b70c0be962f301b592ac422872d392ea0b39d46cf77e93944",
+            "guardedKernelInputs.zkir": "26130589911b0a53a1d25e46add9f7dabb974f035ad52da940e77d50f0c77081",
+            "noctium.json": "4b6b6b1f1616f1ba769bf3249229ce6ab38912538ac819067f1c92642a648674"
+          }
+        },
+        "ImmediateCallerForest": {
+          "source": "tests/ImmediateCallerForest.lean",
+          "sourceSha256": "633b39213ad395c409380c2dd9a49f6b6f1cc4780fbe7a81dd39badd6ee7b54a",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ForestLeaf.inspect.impact.json": "abe8cd20f9c12af3708c8e16458d3663416a5ed98def08e186ef7b76e9d2767d",
+            "ForestLeaf.inspect.zkir": "6b92a11270d579f89215750741dd67092e4bd2403c71a48c3dbd7215745bf13a",
+            "ForestMiddle.forward.impact.json": "84846ac1563b91ecce1ece20beb99ddb685b838c7e5cda6250af469c2efdbd36",
+            "ForestMiddle.forward.zkir": "2f955e142d654d3d5f7c8b88f832d9398e85e3dc9feedb7e9d06ce0b90b4e623",
+            "ForestRoot.start.impact.json": "78fd306c94459b4d30f6fa2c483d6b3e98662679547fa22a7c1ca0ad96e8704f",
+            "ForestRoot.start.zkir": "fec7eacae9c6bbc7373637c61cc0b010eb30ab5128967e027692264842683b90",
+            "forestLeafInput.zkir": "06ee8f9b6b84772bbd68181f160f02ef65cf91d6a0d9a2d188ee408ba02b54d3",
+            "forestMiddleInput.zkir": "a1d3a136e6d4a48f05a183c4342de7cad9693900384ffbee508cef2048369978",
+            "forestRootInput.zkir": "f1d0f3c90283314abf3dbed835a4f0b92ed13961beff0694d0be033b25de43f3",
+            "noctium.json": "a9d08263fd46ff6d823a69b4560fefc5ef268856f1e16312cf247ced7ddff2aa"
+          }
+        },
+        "NativeCallClaims": {
+          "source": "tests/NativeCallClaims.lean",
+          "sourceSha256": "f05bcfa7868688031a07799dcaf3c8b0c55f66f9754804c8610bfcb76fff94d8",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NativeCallClaims.claim.impact.json": "d822380f4d17ed23e60414117ac96a732fb6b8fe2c48226c9bce4bacee1cd034",
+            "NativeCallClaims.claim.zkir": "673c899a00e525db62ea912bb4536314b9c038fb29f9a5b5a8c4b8e4f94ac437",
+            "NativeCallClaims.duplicate.impact.json": "6d0166446f335f3d304941a2037c873f2cdd9f21a9ebf0536ae1095ce61f5992",
+            "NativeCallClaims.duplicate.zkir": "3af2d842b518cd08d5cc89d2f3d9bd601a17547f923f4be0b56a28a062e56d14",
+            "callClaimInput.zkir": "6b8d638a9324ec0258a32f3da86b7dd4b6e93bf74ac75f07a35a8a0a41914c1b",
+            "duplicateClaimInput.zkir": "8048daec70d08891045bdf18257c80d3b505450ab811e8948dd8026c9165d378",
+            "noctium.json": "66e5a8f5a1962054636250cfb8634a92537ba04c13e3199e963e8907b62913a4"
+          }
+        },
+        "NativeCaller": {
+          "source": "tests/NativeCaller.lean",
+          "sourceSha256": "4640d24ab905c49899954ca63e2495dd462dad590b233c8e14dd359c3cd77cdf",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NativeCaller.lookup.impact.json": "749013d2de6e4dda8e46a7e305d7e88f88b138d31da22e268a487a3344784667",
+            "NativeCaller.lookup.zkir": "bd764e1445894c73e5e4e06aba068f2a37acbf9863c42d783bb8a5d56449c78e",
+            "noctium.json": "7a7ccea195ff67fb0bfa9ea55c415939e1832ea664235bbcedc35848e57e326a"
+          }
+        },
+        "NativeCallerComposition": {
+          "source": "tests/NativeCallerComposition.lean",
+          "sourceSha256": "0d671f6a968bd636743cf12027c5ea1b58f6459915f9de6b5f8e38a5103054ec",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "CallerReporter.forward.impact.json": "48b9b53b49a22d59a34995d6c3427e1761490ae421bea2073a6f5e9e43aae9cc",
+            "CallerReporter.forward.zkir": "b1d28d89b24a50a14a54af57a7b91641381aeb4814bf7bcd0d9df92b9179049e",
+            "ComposedCallerLookup.lookup.impact.json": "119aa5db5c6372666c8e65a34e87671d892a57a4e07a071554c55a4c5c6527a6",
+            "ComposedCallerLookup.lookup.zkir": "71411aa953255a197f893a87c136e790c2eae31ccfaf7b5c859d93aa82fc4597",
+            "callerReporterInputs.zkir": "8fec9195c38a051b8e6cdba12e66e2331ead7ac10dba8073456903780730185c",
+            "composedCallerLookupInputs.zkir": "06ee8f9b6b84772bbd68181f160f02ef65cf91d6a0d9a2d188ee408ba02b54d3",
+            "noctium.json": "125b5fb517ec73374c8b5862cb576998d8a7dfdb5029c0120e4cca8ab90b29cd"
+          }
+        },
+        "NativeContractAddress": {
+          "source": "tests/NativeContractAddress.lean",
+          "sourceSha256": "9a51e44907683b434e23c421cf39826f74152222b2c87c701c9ee9351fe31f7d",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NativeContractAddress.identify.impact.json": "49a6c279bd11e286055d25c386427f7e05ec1633fc518435931626f3c67b4297",
+            "NativeContractAddress.identify.zkir": "16707466d37595336d06246ad5b098a7aacaec75b579eea246e3a1d2ccc6985d",
+            "noctium.json": "2913802bcba1697bf8df79772f97a2be06e208c0cef8d6456e1afce887204eb2"
+          }
+        },
+        "NativeKernelContext": {
+          "source": "tests/NativeKernelContext.lean",
+          "sourceSha256": "eabb32af180fb5dcb4415233a9b0297e48452d73679c93812872bd27a14de13e",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NativeKernelContext.inspect.impact.json": "32f4b9a162be08103b8f41b02b8a48b6f6a44c5d3a8d6d5171a44cafd441f598",
+            "NativeKernelContext.inspect.zkir": "45e5a05807359151ef39beafa5baddc6ef9478738665b9881b52a15c66bd6109",
+            "kernelContextInputs.zkir": "33ab31a350018e644efbe1e9e149f6213cd3d637559b7dc02d8cf3e94d4ba3cf",
+            "noctium.json": "bc863c8f65d2cc893c76a017c2ff9c69c99a3998dd621555bc6714280cdc0a61"
+          }
+        },
+        "NativeReturns": {
+          "source": "tests/NativeReturns.lean",
+          "sourceSha256": "9bbeb23df48c7af104b2fa3a09e401ee9c99c71d7623a175815c57ec6c2c1338",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NativeReturns.advance.impact.json": "17e3c1e4ff31dbe945346f77e1c47d87be0f2ba7bb71bc81e4bed0fe27b3bf04",
+            "NativeReturns.advance.zkir": "dd15c5ccafa588fcf13d0b9fb7e7fd6e9bc7fda1dab3aec25b4011fa487734aa",
+            "NativeReturns.readValues.impact.json": "d202bad49c61c5c7e24a4141bd31cd2d57a761949c87072874aef270fac9eb0f",
+            "NativeReturns.readValues.zkir": "55664b8055f2fbbdc934dbc0c87d92b03625abef24253c0463473773777fc7f3",
+            "noctium.json": "61822d21e83cfad181ae2063dff22563a12782a35d5ab14343dd3f9029b16a4d",
+            "returnInput.zkir": "5cb6b8e0fca60375a4474bd6ff6fc7b09699e2c8e691d03696ac32c508268679"
+          }
+        },
+        "NativeUserCaller": {
+          "source": "tests/NativeUserCaller.lean",
+          "sourceSha256": "579f7a03545187285a9b65a6db02f6aba1228a075c34a4c6af5e2d9f7f27e131",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NativeUserCaller.observe.impact.json": "876d79ba018bc8055ac0ebc5cf5633a0a274edecc045d945a54ffe12d4cc2037",
+            "NativeUserCaller.observe.zkir": "fd7b91f9fd8730d8717a8f928ef7bf54408521d4f0dc32e3d785b95aeaabdd86",
+            "noctium.json": "918fb1f14e144e266cc6bc0986189c8334151392b1dd87bce89d1c0a5b2a696a",
+            "observeUserCallerInputs.zkir": "028157eaac7d2905122561d5063698f3d561c3abde575148971c01efde8fa748"
+          }
+        },
+        "OrderedInterfaceCalls": {
+          "source": "tests/OrderedInterfaceCalls.lean",
+          "sourceSha256": "ce50384c5de7526c700488a9351ab1da35c279135de7bd613fed810db5491551",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "OrderedPairCaller.forward.impact.json": "d5fd7b3aaa809353d08591f4e85d99bdae5eb5614572427a99fb5104839a6af2",
+            "OrderedPairCaller.forward.zkir": "508a4a6122284e2b0308e564d872843a60a61dc431475e1dfd233aca0a37edbd",
+            "OrderedPairTarget.readPair.impact.json": "45c0ed8d2a3bdb1b86ed7249073592a222670230507c7dc383ecd8297d8cb7ac",
+            "OrderedPairTarget.readPair.witness.control.json": "34a663c326e332a7a03e3899764005a69e3b523d350976b1b5ecf7d447ea7da3",
+            "OrderedPairTarget.readPair.witness.json": "5f68eb83f8185c795d35766d39b7ccf47a4e517597dc61026714f15ecbbfb6ab",
+            "OrderedPairTarget.readPair.zkir": "9595e8cfc60fcbf3e7468e3588d282d88ac4dcf4ca192d94c43d232b1196d9e7",
+            "noctium.json": "fc3dc5ef5a2e8ce5f9334b41e64572a735f9f579e9c098f1d65371125ba7d76f"
+          }
+        },
+        "OrderedSiblingCalls": {
+          "source": "tests/OrderedSiblingCalls.lean",
+          "sourceSha256": "33fce5d6653542b09b0e94fd6a269e8b565f84ee492e96f645fc6a2f41f2d426",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "OrderedSiblingCallee.advance.impact.json": "17b3608caab47175a0f832c7d899c574afdc2ab02e2833d969d6c65222c4b0e8",
+            "OrderedSiblingCallee.advance.zkir": "980da1e999e09eb37fecdb04be436f8661f2aa4f56e2ef1e7c7d94293260e76f",
+            "OrderedSiblingCaller.run.impact.json": "98a45d545500b480ce6233d19785d443bc165dfedd0ed65b576c16ca3d818365",
+            "OrderedSiblingCaller.run.zkir": "35bd08d4072a3a25769f4f85f2cf5ccd7c0dff2ff2938e226191513e453bc154",
+            "noctium.json": "18b910cd4827272c3bea5ed19492fc0ac45eaad180306f9fee50f41cc6567830",
+            "orderedSiblingCallerInput.zkir": "86a2be595dbdc736b6788e7c2603e6d0e0b32585ef91873e7a0f23df736a37c0",
+            "orderedSiblingIncrementInput.zkir": "9ffd7be7436e7ff2921a4afd2025f7398c5305ae17e25523e0f8f65399d27ea7"
+          }
+        },
+        "TypedContractReference": {
+          "source": "tests/TypedContractReference.lean",
+          "sourceSha256": "3cd49fedccdfb65270f453dafaf731bba374410a14ba749bd696258d889f08e5",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NominalUIntGroupedInterfaceCaller.call.impact.json": "262d9f3b10d8d151e143201cfe3736e4751c639ca17e8593d540b0a53f2ea5ff",
+            "NominalUIntGroupedInterfaceCaller.call.zkir": "b52fa388c897fb663a819e3e1f4d9c7f72303c633851909b0cf8039f3a1b0ad9",
+            "NominalUIntInterfaceCaller.call.impact.json": "199c8e885a54dcdbb5d880eb316a18f097d091ec985a32ad66dbfe726974e8ec",
+            "NominalUIntInterfaceCaller.call.zkir": "b97a4f884cb9310dbf3c8e406a69d51c58d7cd9ebab47c603e30f2ebab31ab96",
+            "NominalUIntInterfaceDirectCaller.call.impact.json": "850c8c91bc70e4a6db7f94a67e093092d8320ac77bf18ac344b0e0cac1832ebe",
+            "NominalUIntInterfaceDirectCaller.call.zkir": "b52fa388c897fb663a819e3e1f4d9c7f72303c633851909b0cf8039f3a1b0ad9",
+            "NominalUIntInterfaceTarget.update.impact.json": "2237b432ea6c527f6bf39e760b1011f1a8a301d7fe911ed8b73f609d99f6055c",
+            "NominalUIntInterfaceTarget.update.zkir": "2dd32d8e8f571e6d066632c641850f10dccb7ade97f0dc67f6a061e43114f957",
+            "RawBytesEchoTarget.echo.impact.json": "82b4e5d1b2695b672bd229e3b216b9c724f086bb6c1b3bd6bd98e6ebe55e3dd9",
+            "RawBytesEchoTarget.echo.zkir": "8e26bc3a9fc17e8b55ccd632e4d9ca90f55a30c1c1dc88a0118ad20c355220f1",
+            "TypedRefCaller.forward.impact.json": "a2d281b426995ae0f9a45fef1f8cad317ff78e168c858e8f69c64e5f19796168",
+            "TypedRefCaller.forward.zkir": "91e348b8bed1563c59b432f576544ccbcfd88be19b35dd52b5503b6069f9c4ec",
+            "TypedRefCaller.rotate.impact.json": "84ba18adedbcf1b9c5cb391d0b5ffb81d34cf0a80145d01f408d2a8cbcbeca3b",
+            "TypedRefCaller.rotate.zkir": "22640165cb7bc91fbf5ee9587cbbd5d0cd7f19dae5c42d92b74ed6faa590bb3c",
+            "TypedRefDeepListCaller.addRoute.impact.json": "fcf9be83c572c6db2b1f24f2d06760d4d7697c8f5ef7672c6021a86a42e9c11b",
+            "TypedRefDeepListCaller.addRoute.zkir": "8ab28817dec37d7f5b17893b28752da4c08eaf90ae3f6f4dae329a891f32317c",
+            "TypedRefDeepListCaller.forward.impact.json": "7504de9617a3164b270db0ce310615ebb1c0d850006b1e5a17feef900e0fc7f4",
+            "TypedRefDeepListCaller.forward.zkir": "74a3d09a5ec7acf8a051536e9b939b3f3def79d835051de1e7f87bd745128874",
+            "TypedRefDeepListCaller.forwardOptional.impact.json": "c2a8ea059ae1e4d62d7ab337894b531bf1bd6687f0491ad634a78d9e67adc2f4",
+            "TypedRefDeepListCaller.forwardOptional.zkir": "4967bf33f0a8df24b80e63a458b5a368fdfc388deecc1c291d6466cd901879c2",
+            "TypedRefDeepListCaller.initializeBucket.impact.json": "1c625468fa6be8d8fb963b6d134b3456e2c0e3dbe50fe87c73b6ec7df937037d",
+            "TypedRefDeepListCaller.initializeBucket.zkir": "b59fabba2e0879d5f0e3d26548e9ea056ae0ea2ef4f3a452935fb5fdfb44a3f5",
+            "TypedRefDeepMapCaller.forward.impact.json": "9ad6d0d3abdfc773c3a88da5442c0ae449dd40a5d0ab1321fbc87b5d24c26343",
+            "TypedRefDeepMapCaller.forward.zkir": "f26d132ac742a4d6e2ce930e41cd1ad7ff1171d85e1e7364371e1a19ff092395",
+            "TypedRefDeepMapCaller.initializeOwner.impact.json": "b6ec528bd748fb865354fbebe79670a085b13a1e2263f190353f3b85658941fd",
+            "TypedRefDeepMapCaller.initializeOwner.zkir": "56deea6fac765ae79a963e4eed7dd5054ed5b84661ccffac144409eea2d7fe5e",
+            "TypedRefDeepMapCaller.insertRoute.impact.json": "9d1c179ae0ef99326acca05f3abf751771c61323f49a8ec59a2e409f197b5576",
+            "TypedRefDeepMapCaller.insertRoute.zkir": "08d356d088b0bb8dcf66b353e0c5635dda876f5de5ad757497f2f0d51ca2a37d",
+            "TypedRefDirectCaller.forward.impact.json": "a0f5d72b193918deaf7fb3770817b4dcf52ef819c46fb7b1bdbe8a51162a67ca",
+            "TypedRefDirectCaller.forward.zkir": "fe25808da1de30436805e3fe5e9c9f2694b2c3a3107a512dd658f56133d6d212",
+            "TypedRefEchoCaller.forward.impact.json": "85ec6b2d05c2eac2a93bf385b6c6cfa7e321890eb2007b5c7e4f863468862229",
+            "TypedRefEchoCaller.forward.zkir": "0267b15c5489c4e485dd4c16f0eed06b5d098dd48f1e76db2440328181c5860f",
+            "TypedRefEchoTarget.echo.impact.json": "6885ae71f7177f24d4f1c90ea7f9e87fb90354abd832d6bc6779e8eb39348dfc",
+            "TypedRefEchoTarget.echo.zkir": "8e26bc3a9fc17e8b55ccd632e4d9ca90f55a30c1c1dc88a0118ad20c355220f1",
+            "TypedRefGroupedEchoCaller.forward.impact.json": "efea2151f1ea73425feaf78151f7754b3004f1f668e90df926fdcbdc771d81eb",
+            "TypedRefGroupedEchoCaller.forward.zkir": "f5daaa812d7aecc39fedd871e77bf39f066be6c94970ac4fd952b4bf38efd5b3",
+            "TypedRefListCaller.addRoute.impact.json": "4e11e71a8e648d8597051c2f2690c28a777cece951ea143b3fc350728306a3c4",
+            "TypedRefListCaller.addRoute.zkir": "52f49e71ddabf8473bd2da570395edba745aa7e4b298e7a625e2c3a7c6a46fd7",
+            "TypedRefListCaller.forward.impact.json": "fa884eec770ffa6b8f86708fe10d6ca696e5a200763e2d93475d1c37c7ea60c6",
+            "TypedRefListCaller.forward.zkir": "328ff0785e60217f0f407243f3a99cbdd16ebb288bc111578c26c225748a2af7",
+            "TypedRefNestedListCaller.addRoute.impact.json": "229efd39a73c1d66a09230da9b26bbb95d838d99055a667ab54023bf0f559c2e",
+            "TypedRefNestedListCaller.addRoute.zkir": "d72fa8e190193eff47d36a7b6556088a3d348617991f6883f853fae376fde57d",
+            "TypedRefNestedListCaller.forward.impact.json": "fc52e07b9e4a6751dc194ee57c468f42df4f96c1ec3ced86d0a1d581217407e4",
+            "TypedRefNestedListCaller.forward.zkir": "56848553132a52dcecee909fe73d130ecce006e80e545e7c21164a3f4b152a37",
+            "TypedRefNestedListCaller.forwardOptional.impact.json": "9e70e0af73f4c99c0cc7aa68f2391b5a0d7959d6339ff85516defd613f1e7f6b",
+            "TypedRefNestedListCaller.forwardOptional.zkir": "159a8b77c510ccd284ef862fa87288e839f1f2e65424f14b2c2f755d6e9839b9",
+            "TypedRefNestedListCaller.initializeOwner.impact.json": "a71c67772e566b400eff2ac20fa45123ef5f282b64ed41d0ff6c0e54da028f69",
+            "TypedRefNestedListCaller.initializeOwner.zkir": "ad244cdd5ac280a3941fc205e0d343e1b538e2f43c24905e6798fc3ece54d4f9",
+            "TypedRefNestedMapCaller.forward.impact.json": "ec21cf5091800fe0e8341e7deb0402b67af81b5f5acd081d6c7cba17b8ce6e3b",
+            "TypedRefNestedMapCaller.forward.zkir": "5e58b55d5cff33010f5010b9c4261615610eb0829e3174994ed9d30ab65d0f63",
+            "TypedRefNestedMapCaller.insertRoute.impact.json": "a29d264bb19518de78985f63df90aaa58d0e2cb032e6164bd43f7e3b92e5a4da",
+            "TypedRefNestedMapCaller.insertRoute.zkir": "b289a57e38220f69e1cf621d05f52e8f488d34a9846860354475c68e3ea86f43",
+            "TypedRefRecordCaller.forward.impact.json": "4702bc3c3b9342f1b3bb4f56da87da6fd71e8c49f0fe9ed0cda5fd0891cda906",
+            "TypedRefRecordCaller.forward.zkir": "d2228e45bdcdc3f481450cefed119eee5baecc03d64a586b99d2a23278cc024a",
+            "TypedRefRecordCaller.setRoute.impact.json": "45e0815e1576d2b979e9eb299108bbb01a5d4bddf93da1217c770eb866dcd341",
+            "TypedRefRecordCaller.setRoute.zkir": "299e40c0c2f6103faefdebebb8c72fab8971f8faeb63f6ed60d0c55778a25e6e",
+            "TypedRefRecordKeyCaller.forward.impact.json": "dce20a29842980abb0a24d9f41fb8492ebd81cae443b1e268b66ddcc61c3ce35",
+            "TypedRefRecordKeyCaller.forward.zkir": "c600d650d89e5a0dacdcff4b79e969616589d94fea8b5968d77a59ab6ac2fc89",
+            "TypedRefRecordKeyCaller.forwardDirect.impact.json": "9f24f66a0edea1e3684f51037d0a222b0de236266361c730a50da63d251b6a33",
+            "TypedRefRecordKeyCaller.forwardDirect.zkir": "489d67b234cdf39552d0137610039461d479b6c077fc1d166b5967e1c5a48d20",
+            "TypedRefRecordKeyCaller.forwardNested.impact.json": "9b1bd79a2de957a3491d71f2d748dd5659d9c9d2dc0acf8374ccfc6c4c2a2110",
+            "TypedRefRecordKeyCaller.forwardNested.zkir": "519ea4c3bfd2577649bb487baea45cb3f2c242b1d241173b116e4637107d91c1",
+            "TypedRefRecordKeyCaller.initializeOwner.impact.json": "4f64cab90810e70b694adacbe2c6a867bc8eb2dd0b3f9bc0010225051ebe8bd6",
+            "TypedRefRecordKeyCaller.initializeOwner.zkir": "6ed0a359f8e2535b19a57c292ebc36bc4fedd31979bacff0c85ea79fd9849425",
+            "TypedRefRecordKeyCaller.insertNestedRoute.impact.json": "a7a92c23d96d8a5094b8e06ea42428161d4c14a9bfc7f14e6b70fdf414eee105",
+            "TypedRefRecordKeyCaller.insertNestedRoute.zkir": "c5fbb285997add39916d601210f15c3c79ccd7efa4277a55d036b992ddd0032c",
+            "TypedRefRecordKeyCaller.insertRoute.impact.json": "76d3d2b3025184e59257b6802792499f1548c357f9da932243cffad608078c93",
+            "TypedRefRecordKeyCaller.insertRoute.zkir": "1d0d8113977bd92ecc7c42d6fcf9504b42d268a5d37a1d52f94a8073d648f55d",
+            "TypedRefRecordListCaller.addRoute.impact.json": "17690875a8e035194974f806834ddb264c4f5acdf2871c0a8a2ae7a60e08dd57",
+            "TypedRefRecordListCaller.addRoute.zkir": "45cdb19a61f553b246d653689dd93204ec40bba9ea57f9cda3a6ac3a47f5269f",
+            "TypedRefRecordListCaller.forward.impact.json": "64b91493c5ea14f1c9021bf7c6830b0121d9da0cdf8c225f941e40138b8abe8b",
+            "TypedRefRecordListCaller.forward.zkir": "43bc0db04b5a5a5053650022363e628a4b940a9037258106756561b578407aea",
+            "TypedRefTarget.update.impact.json": "4b372875db27f3ab7ed6fe64a2cc31e56a29b45478b1e489df43849ca58d48d0",
+            "TypedRefTarget.update.zkir": "2dd32d8e8f571e6d066632c641850f10dccb7ade97f0dc67f6a061e43114f957",
+            "WrongInterfaceEchoResultTarget.echo.impact.json": "74a3a6b66db0608c67f886cc3ef7d81d425297f30cb30176f296f58b63198541",
+            "WrongInterfaceEchoResultTarget.echo.zkir": "8e25c114f9f88bd4bdb5b81c2b1d0e3a49c3480f19157c26b19bd5ed2748214b",
+            "WrongInterfaceEchoTarget.echo.impact.json": "034d893370224e249de8462a0ba788aab1931b05b98f419eaf4bf9cfdad4d251",
+            "WrongInterfaceEchoTarget.echo.zkir": "8e26bc3a9fc17e8b55ccd632e4d9ca90f55a30c1c1dc88a0118ad20c355220f1",
+            "WrongNominalInterfaceArgument.update.impact.json": "4253785978f0a1d6604e7d8e168df22b44202c78cbdb18f927afa1bf57e2e15e",
+            "WrongNominalInterfaceArgument.update.zkir": "f9949ab70830518bd1b1b0a69c245794939a7b1364fcf2b7a7c801c90d86089a",
+            "WrongNominalInterfaceResult.update.impact.json": "222950902603afbce39b9357d7068c669ee30e4c433890aa58cb69702aa46fcb",
+            "WrongNominalInterfaceResult.update.zkir": "c5371f6b5391d1e684c275b14e43dd8d95afe7cd8fea2b83a23e021bd5e672f6",
+            "noctium.json": "f6871e58ac589544168cc7d5edd2b45bc33e0813984a71b66241232094e3cb46"
+          }
+        }
+      }
+    },
+    "language": {
+      "investigationBase": "d22e659b314d572cb6afb2e4b75d05fa7d6b4e49",
+      "distinctChecks": 55,
+      "integration": "Current ordered provider and empty map checks plus K7 proof use re-emitted witness bindings. Earlier successful witness JSON differs from this output.",
+      "fixtures": {
+        "BoundedScalars": {
+          "source": "tests/BoundedScalars.lean",
+          "sourceSha256": "0df343a598f551e677d9f89fbf0884b3a8115cd306edf4cc48689794f20b7658",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "UnsignedLedger.apply.impact.json": "c4753ea7f244a5fb2e6d1e2c6916ef1d31ce51274d08b77877dc987c23541fd4",
+            "UnsignedLedger.apply.zkir": "7c464c0b7c77001d1730a39183483f35d688427a554745fe024ae298df3b31e2",
+            "noctium.json": "2b300d63d493b6a46c5f590d8544194857049d29e919dd981fc79840d55c5aa4"
+          }
+        },
+        "BoundedScalarsExample": {
+          "source": "examples/BoundedScalars.lean",
+          "sourceSha256": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "BoundedScalars.apply.impact.json": "e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c",
+            "BoundedScalars.apply.zkir": "42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364",
+            "noctium.json": "3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208"
+          }
+        },
+        "CheckedEnumCasts": {
+          "source": "tests/CheckedEnumCasts.lean",
+          "sourceSha256": "cae65249ba4b17a4b9b3e882bf2687ef1bb1cb40f7270f68d970f9f7b5e02237",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "CheckedEnumCasts.CheckedEnumCasts.convert.impact.json": "d4b979a1f8ec5314adef0f88866999b65c9f4542562501a15ef2f308c0347899",
+            "CheckedEnumCasts.CheckedEnumCasts.convert.witness.control.json": "b25e7e154a332c31dc269c7df15a1feedfd822c7991e07f4d4f8d06c6b4d36ff",
+            "CheckedEnumCasts.CheckedEnumCasts.convert.witness.json": "3b504820ccd4c8760d6ad92f8601686ca26f62c42e72ac94ce4fd43ebf17f37b",
+            "CheckedEnumCasts.CheckedEnumCasts.convert.zkir": "2b85c047da3afab327f732e3732ef04c27b924a9a53d2cbf9d5da7a248e4e857",
+            "CheckedEnumCasts.CheckedEnumCasts.extract.impact.json": "6326a35c8f191a19206ebbd6da2596a6368a421c1b8142fd6d550954b58ddb57",
+            "CheckedEnumCasts.CheckedEnumCasts.extract.witness.control.json": "c5bdd87029b8af08ee65db55ed6bff3a96466641157f87ed290dcb40b24fb5ba",
+            "CheckedEnumCasts.CheckedEnumCasts.extract.witness.json": "bf571c2dce0bf093d342717264da7ed373d38e88f36735efaeb2a386aecd7322",
+            "CheckedEnumCasts.CheckedEnumCasts.extract.zkir": "27f6dc651d57bdd7d3fe757e3826199ae17b30ce8a1a10dd22a30cf7685d844b",
+            "CheckedEnumCasts.CheckedEnumCasts.narrow.impact.json": "8e9680b4e2804a49351b66a154312990338662ab645b8fa31d235f1941b34091",
+            "CheckedEnumCasts.CheckedEnumCasts.narrow.witness.control.json": "9e1659abef145b63ae812e6d0b30441663a0b5bdb86512058d4839f8bfe783dd",
+            "CheckedEnumCasts.CheckedEnumCasts.narrow.witness.json": "c25b9fc31dcd1a8316ddadbdc1712d56825c279c953ec42952596961bffa2299",
+            "CheckedEnumCasts.CheckedEnumCasts.narrow.zkir": "aed73a4b49e2ee8e321b6f407be54b95e237b13ff9d39b6bf4be5ddc1f947132",
+            "CheckedEnumCasts.CheckedEnumCasts.stagedNarrow.impact.json": "14bb9c19c63431350075c36f486b388eff9894f7e2f9e6c8f54a63deaf18d85e",
+            "CheckedEnumCasts.CheckedEnumCasts.stagedNarrow.witness.control.json": "9f8ad4f7c2a629f67e46b3eff374e11a97f6326f077ea078275d3a4c4ae584f8",
+            "CheckedEnumCasts.CheckedEnumCasts.stagedNarrow.witness.json": "1df5ca0db97dbde7af2ab51a80132ba7716d481f2759e3f9f4401ca6051b7d08",
+            "CheckedEnumCasts.CheckedEnumCasts.stagedNarrow.zkir": "f330b4e348a48dd9d233d5e4c8c3b39c3adaee87680b4c654b7adfd5ba7a987b",
+            "noctium.json": "9afcbd43b20feeea72174bb00257bde24e928d16ef6abed9da34d92655a14fe9"
+          }
+        },
+        "CheckedFixedBytesDecode": {
+          "source": "tests/CheckedFixedBytesDecode.lean",
+          "sourceSha256": "a64f699fcc27371b8e8699cc528a42786037d71fbf900fa2e2668b7438d9391f",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "CheckedFixedBytesDecode.decode.impact.json": "fc9474bad8c67833dd961d73d4240a394930feaac421f2ebff2258840295a633",
+            "CheckedFixedBytesDecode.decode.zkir": "765ec4227584e7e79ef57c24f587269f6393cbfb727989760a4514afcde3bedf",
+            "noctium.json": "8a78f11be4e3a619f66e466b7eb588f539d057059b8fbc5b2284309492695894"
+          }
+        },
+        "CurveDefaults": {
+          "source": "tests/CurveDefaults.lean",
+          "sourceSha256": "9593f12edcba658eb03a6353d3c2619e57bd044941514f862c2dcca749382bb5",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "CurveDefaults.inspect.impact.json": "114ba67f995b46a408b765e2a84125f267ce4ffa8dc9b9422c08510c7fd4e8ca",
+            "CurveDefaults.inspect.zkir": "93400c6e2a1e99db3ade684ce7af41d115932fa22101a0b61721ed18fccf5b5c",
+            "noctium.json": "10c68fc52ca9b07203811f192576c531f18143a0111e7ec660685aa3e32a9eac"
+          }
+        },
+        "CurveDefaults/readable": {
+          "source": "tests/ReadableDefaults.lean",
+          "sourceSha256": "717117d9b90b45f0b608cb52301f7a383cb6814ca4b1ad57fa2c2ef45295ac00",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ReadableCurveDefaults.inspect.impact.json": "1a681e584584cfd8fc6917ea0527b94853e7ced340bef7055e4c446750f37f3e",
+            "ReadableCurveDefaults.inspect.witness.control.json": "22c8fe6b54960a1a7be5d36e2aab45ed159d1b4e2125534e1d55aa74573f27c1",
+            "ReadableCurveDefaults.inspect.witness.json": "0414ded6683cfca56613b08ba5c19cb1804cd1a0af1600d4ce34d320d7358217",
+            "ReadableCurveDefaults.inspect.zkir": "22295857c6da6234d78f5fe7a0fc1b7ee2d4e68c67485a4162a95de9019cdad6",
+            "noctium.json": "ded21ceae431bba29951ffd5f33d70b0a830eccd9fc2891d544c78e33300599c"
+          }
+        },
+        "DiscardedWitnessOrder": {
+          "source": "tests/DiscardedWitnessOrder.lean",
+          "sourceSha256": "40729536580c816fb11554b59c21e14e512346503829b99b64b5d831f25abaaa",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "DiscardedWitnessOrder.ordered.impact.json": "791fb3d4c0e0f3c08a3a908f396039e5a28aed36e3b23db04ea310ff4f5f489e",
+            "DiscardedWitnessOrder.ordered.witness.control.json": "ebc3c33451181117cfa206477b0041ff3f45db31082a46fc189004d4565db384",
+            "DiscardedWitnessOrder.ordered.witness.json": "1bda14d7ec94a95eb5a13442ea5c8a9cda1f9fc22a6c0a13a20967f60a6543ad",
+            "DiscardedWitnessOrder.ordered.zkir": "42a1f4e0c7fd075040e41bf0d30c651893aede50a7fb47440f6eebfe68178532",
+            "noctium.json": "56454ce0656278bb62f25f0a75d9b670b03491c037b1935d8740c9e3e2ec8a11"
+          }
+        },
+        "EmptyTupleIteration": {
+          "source": "tests/EmptyTupleIteration.lean",
+          "sourceSha256": "a377dd14893638858abfc24e778b634c6c270164dbadd2f1e5f89431e2437309",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "EmptyTupleIteration.update.impact.json": "2c68bf3536d32004410891ad20b58115b4c3253689e7b65bdb7010b9dcd24711",
+            "EmptyTupleIteration.update.witness.control.json": "26e93f24501cb496f32b2416331364c8c3fd8b38ce65f281712262bb9a4ebec8",
+            "EmptyTupleIteration.update.witness.json": "636038c94586916325a7e084bb51df79ecbd838facdf0217492c3c91ad9d17d8",
+            "EmptyTupleIteration.update.zkir": "a726dd19c06c9adfad33f75edf1fbc387424d15706e5c0e7dd7f62998c567f05",
+            "noctium.json": "b56b3d623ad948d514595c47a1dde6c34ff1264947e31c7ceb831a2323754353"
+          }
+        },
+        "FixedBytesDefaults": {
+          "source": "tests/FixedBytesDefaults.lean",
+          "sourceSha256": "342d9d541eda26c9c47a5eb71a4f4ec247cf6b22b0ea4920b13fc0657b0f0774",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "FixedBytesDefaults.defaults.impact.json": "376fa16fe2f25b5eac4ea3ddad43ccc88395810536c4bcf2ab185e91e121ff51",
+            "FixedBytesDefaults.defaults.zkir": "df312e95daac1fc645ec4ece788119410a58f01a9dcfbf63b2e9dc61c881ea33",
+            "noctium.json": "315aa2f71ae72ebc4be4faadf45cc1384f9c194ff798cd0ddd92f7a2271d4ef0"
+          }
+        },
+        "HelperEarlyReturn": {
+          "source": "tests/HelperEarlyReturn.lean",
+          "sourceSha256": "a7d35d1296bd78c35fdbd28fd5694ddb42b72d62e9d2a413dbde3d1a02e1cb37",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "HelperEarlyReturn.evaluate.impact.json": "1cb0f18dda6c92548896d93346cb8fbc74f446ff89bdbc8fcd1ec8409ae86098",
+            "HelperEarlyReturn.evaluate.zkir": "e9fdea32e753964c40e3350f72753834c66a59e7dab296f61a3975e8f3b0faec",
+            "noctium.json": "d9f9549afc2f21ae3e4d6902bd3cfe6c214492a68e6a3e7c14b3731e53228b20"
+          }
+        },
+        "NamedEnumMembers": {
+          "source": "tests/NamedEnumMembers.lean",
+          "sourceSha256": "74d3d80247226072a56ad3bebb783ec3234225b410a50836d7f78de3b61481a6",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NamedEnumMembers.compareModules.impact.json": "251f1d25422ae222f49687cf81f9f90be268935fc8a3852d404bd9a70004d770",
+            "NamedEnumMembers.compareModules.witness.control.json": "366f86897d28b6c51355176c970b2449a0343a120e9a2cf5a652cbb767ec1723",
+            "NamedEnumMembers.compareModules.witness.json": "77334617606baa446d6f09ca956aabadfff44f7e3c25891289839d402fa2380f",
+            "NamedEnumMembers.compareModules.zkir": "152f9f74ce36f3cabae5b39f87d13a75c56463b3103cd13d285fe1f668efc4cd",
+            "NamedEnumMembers.describe.impact.json": "1eb05062408f9a137ac189df145367454d5b3a931792160c6d08c1fa1f0773b3",
+            "NamedEnumMembers.describe.witness.control.json": "07b8ffdb4412d310b49fc20481be7af69b442040190a348d54e6c8b7e95bf710",
+            "NamedEnumMembers.describe.witness.json": "245afb5eaa626127900571ba52adb10e3fd1490543732d747db69ff40b470649",
+            "NamedEnumMembers.describe.zkir": "047c064f9383c1276a8ba3fee0b4da6ce2e098bc5d327157be95af2b846b544c",
+            "noctium.json": "47f8ee07b6839d583d250027ba3dae903028823f62d0ad00ae47d921c25f03ab"
+          }
+        },
+        "NestedAggregateEquality": {
+          "source": "tests/NestedAggregateEquality.lean",
+          "sourceSha256": "34dcb8f1e3a8fe84cccfe6d5ab6afea63c162a8f18c9a24f7f049fd59f60c50b",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NestedAggregateEquality.compare.impact.json": "788960a4267238d3fc2f3aa16bdeebb62cb520aff2dbf2c31b8afe0747056e47",
+            "NestedAggregateEquality.compare.witness.control.json": "c6216bd93ce27d86212346801cd98b578d57abd0fa39db973285a68d9a15916c",
+            "NestedAggregateEquality.compare.witness.json": "56d69831484029341f0e8f6938d50b6b7149c2583488b7ee519e9309a9a897be",
+            "NestedAggregateEquality.compare.zkir": "a8ceba2c2263db6869bf5d04fea4bbd1ed87f82456b379a199ee39aa105385e4",
+            "noctium.json": "9eedc0288c310264ba609c3a9e2fa209e5d25ba6ae51f0cbe8ea1210c5002c3f"
+          }
+        },
+        "NestedGenericForwarding": {
+          "source": "tests/NestedGenericForwarding.lean",
+          "sourceSha256": "dc63373119902952d30750eba9cdd2300858de9643bcc41855b259f9186d8d3e",
+          "emit": [
+            "ledger",
+            "specialization"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NestedGenericForwarding.boolForward.impact.json": "68d676e95cf1c693791153761882adfcd482d7c1bfbb633c01948c97d6a02076",
+            "NestedGenericForwarding.boolForward.zkir": "efd79bad738ff31e2d889fc995c8e8fb4e61eebf7d21c3b963fc8caa5d45b55f",
+            "NestedGenericForwarding.fieldForward.impact.json": "ba21d089ba8a2f30bb9ee65378bce8a2b23836c7b82235ba3e5958b815d9eb3e",
+            "NestedGenericForwarding.fieldForward.zkir": "a52a748e15c1ad86d7c4b2186ed57c32cc3af511c0935771d2f149c9038cabd3",
+            "boolForward.specialization.json": "5074093802b7460b25181d24ceb3f8495d94eba8553d3276bc056f1e1ab1cd97",
+            "fieldForward.specialization.json": "cdd8300dac6a2a4a8c27449fbe002ea847fec12b75cd5138830e567fe82208b3",
+            "noctium.json": "8b5cd54e99494650cd21c7d39b1ca578b169b996b6cc8ec139c322643a170b1c"
+          }
+        },
+        "NominalUInt": {
+          "source": "tests/NominalUInt.lean",
+          "sourceSha256": "1d1a515279b108bebad162d9604c0aad3728fc1570a0b2094c943192d0ab5450",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NominalUInt.NominalAmountDefault.readDefault.impact.json": "7c9f6ec3f0d5b5cf1ea27b5df4b17a13141fd15d38d83fcc57c58b6128506a6f",
+            "NominalUInt.NominalAmountDefault.readDefault.zkir": "68888723819d7689431cb08e4c94eb39726fe793f62c7894f144e05c045fae68",
+            "NominalUInt.NominalAmountHelperLedger.setAmount.impact.json": "428dee297dc2d7ea296c3ba393676847eaaf4b56a505706df68fefdb893c99d6",
+            "NominalUInt.NominalAmountHelperLedger.setAmount.zkir": "051bcc951e07eff30f82a3b42c757457b53ffc689556d39c087b507c9d320279",
+            "NominalUInt.NominalAmountHelperLedger.setRaw.impact.json": "adcc04578adf6d3f246c16ac8563f92d6918050a1513b89f1b047acfaeebc984",
+            "NominalUInt.NominalAmountHelperLedger.setRaw.zkir": "f61e974e40b030a48d421acba9187345078108b28ff8d9bd6c728da0d2870c36",
+            "NominalUInt.NominalAmountHostedLedger.setAmount.impact.json": "d2ec249e81633af1c63e92aedbaa1bf6e8962a9208e2ac5481695e712ed5ceeb",
+            "NominalUInt.NominalAmountHostedLedger.setAmount.witness.control.json": "0e3e10666aed0137aae1c7f5308e2f8b4fdacc196d0acc0bc4fdbca6604f1e9e",
+            "NominalUInt.NominalAmountHostedLedger.setAmount.witness.json": "4b3ba2a4f8f2f303462d1b458a3752522fe33dd017f6e7f939e7d3a1f404f3c5",
+            "NominalUInt.NominalAmountHostedLedger.setAmount.zkir": "7f875087be3168528c1591c0dcbd0a9cd0931dda0b9a96419b043523250d0adc",
+            "NominalUInt.NominalAmountLedger.setAmount.impact.json": "fd5f08361e718267aec01285880895f43fb4f439e649b6ce3fee5bdf1f1ce679",
+            "NominalUInt.NominalAmountLedger.setAmount.zkir": "3a16a083d3f1e432d1a8502d5db9fc745e49b8d809eb0d554a77022df20149ad",
+            "NominalUInt.NominalAmountLedger.setRaw.impact.json": "d1c4c63bf14f7a029037015e4dd6cb1560b93ae49d557a3c6796d81a5cb07cda",
+            "NominalUInt.NominalAmountLedger.setRaw.zkir": "86ca15960d8c3974d1b72732eecc27f441a25bbbb561e8273b5de1b6c6cbd2fc",
+            "NominalUInt.NominalAmountLists.append.impact.json": "7feff814749e2c7ef17e07f6d9156a4e2629db90dbee26885cf01f931cccb867",
+            "NominalUInt.NominalAmountLists.append.zkir": "29b3da6a23a7effe9101881a65044400c703978a0c05dc59f5cbc08e65db1abb",
+            "NominalUInt.NominalAmountLists.appendRaw.impact.json": "0a7c95462bcc4f4e46e05f01cea5a55f633944d652e0ae60277b121a273ccf93",
+            "NominalUInt.NominalAmountLists.appendRaw.zkir": "91a5241614c19734155acdbc1b83f07393a1468db7143ae27178b501b5301729",
+            "NominalUInt.NominalAmountMapHelpers.get.impact.json": "05f2cb91af05dfca4a14a7462540a285b2af831511991c36d3e387c797064cbc",
+            "NominalUInt.NominalAmountMapHelpers.get.zkir": "aecbfe7e84f46595b13cc436edf958fd151863015bada87267ba6c3a88670960",
+            "NominalUInt.NominalAmountMapHelpers.update.impact.json": "2e63afbe9b5f3f6a9c8ca77bdac4f5f7b96fb4468056af3d9ae4f4d25de4f2d9",
+            "NominalUInt.NominalAmountMapHelpers.update.zkir": "f29131fe5c0de2387039366fd3523edb1abfede870204e893f387bff6779be73",
+            "NominalUInt.NominalAmountMaps.inspect.impact.json": "40851b17ea36c5d9d6ab790449bd8798690d86744c074148a51b0eb7a87650dc",
+            "NominalUInt.NominalAmountMaps.inspect.zkir": "042077df7379cf6cf0fcafda8f152e2acb10d7ac3b21a60e93c475cfd1fbb8a4",
+            "NominalUInt.NominalAmountMaps.removeAmount.impact.json": "512e8fa419cac475911df3748fa2d0057a40bcc57ab2751bd2d647a0681ab997",
+            "NominalUInt.NominalAmountMaps.removeAmount.zkir": "e3162ce7e002e8d021546358651ef059932c49e28924e0dfd495705560be3d9b",
+            "NominalUInt.NominalAmountMaps.setAmount.impact.json": "8bb68ba6e75033eebda9486209a3c03d524317ff9e7cc86c75f70d793386e005",
+            "NominalUInt.NominalAmountMaps.setAmount.zkir": "52bcadeacc9bd62a60550bf4d6f110a94e67072ccc9c5dbb2017c9b8ba875d11",
+            "NominalUInt.NominalAmountMaps.setNested.impact.json": "29e86777b37b95dc319f76404de579c3bf76767d60b80b04cced92866e716aa1",
+            "NominalUInt.NominalAmountMaps.setNested.zkir": "4d2e6fd49b70ee2713a22c6c98c15e21b6953008f65677d36eb8152792b61ad1",
+            "NominalUInt.NominalAmountMaps.setRaw.impact.json": "5cedfebea9420298e992ab67c5fe28037bd13efd7eff53ca4035af34fec415d9",
+            "NominalUInt.NominalAmountMaps.setRaw.zkir": "4c9ff3498e468fb970167cadff4680cdd73cab5aa865b092e982bad952afa505",
+            "NominalUInt.NominalAmountRecords.inspect.impact.json": "18f6016051a0daaf3c3e40ef84cfffdeaa34bb2a45dfd585ee363cf5d11f5093",
+            "NominalUInt.NominalAmountRecords.inspect.zkir": "2641766d36d0acadab55125364100686e7da0863417b7459ff4135615b68eea1",
+            "NominalUInt.NominalAmountRecords.writeAmount.impact.json": "51d1680572eec497b0b425ace9ce513eedcbbae2ad05bafa852dc9f194c52b41",
+            "NominalUInt.NominalAmountRecords.writeAmount.zkir": "d7b6bd4863a76e4f17c105eb0eb92c71e7519477fb37445ebba5d26790d49df6",
+            "NominalUInt.NominalAmountRecords.writeRaw.impact.json": "03f9c1448ddac17df10f6a6dfe0b4e0c968a5fc8fa7764f4264db58d1d2049b5",
+            "NominalUInt.NominalAmountRecords.writeRaw.zkir": "0916fdff430c1dd088424143a13d73a7868225bc51e61b36e2f6582081775a0a",
+            "NominalUInt.NominalAmountSets.add.impact.json": "8ff3c375b6d548c2634534f15d3bd3e97480323dfe489ddf9e57e7ee41756aa2",
+            "NominalUInt.NominalAmountSets.add.zkir": "7880884a386426f2b5aa1108e8d88fe07bc17ef325e4d9ccc62af57964afd2b4",
+            "NominalUInt.NominalAmountSets.castRaw.impact.json": "a67316bc8c0225041abdf54e4dd98f21d61123ba4bc9676271dadb32651ea435",
+            "NominalUInt.NominalAmountSets.castRaw.zkir": "aef13d3380ca50b4dfd90fba0d9d6d51ed29a2812c0157d3baf54fc707b8a1b8",
+            "NominalUInt.NominalAmountSets.clear.impact.json": "bedbfacd2ad1884088a52f96492a6be0b5a3cb117a022237146db47585910828",
+            "NominalUInt.NominalAmountSets.clear.zkir": "527ab8e094c66350a0ae742c5df8ed508f3fcd041a9031e720fe7db9f9f4a38b",
+            "NominalUInt.NominalAmountSets.removeValues.impact.json": "ea3c71913663fc304ee43159422505c4692b8536e1c1beb44b1583799683287b",
+            "NominalUInt.NominalAmountSets.removeValues.zkir": "f3d91222a99040a2fe1e4d9bbb04e27195e0a74bdb7b06c2d5be0a3985511a9c",
+            "NominalUInt.RawUIntHelperCells.readBalance.impact.json": "39d71673c2e7200c9c2b816ef755a8e76e8fa0c6e6226a89c6a933ae743a963d",
+            "NominalUInt.RawUIntHelperCells.readBalance.zkir": "5b9e31f2938542c5bb8e871ae9ecfdaab29cdbf12c47726e532566b058aab1f9",
+            "NominalUInt.RawUIntHelperCells.writeBalance.impact.json": "beb63a31df43c2200e85dbc53000f15f02aaced42a74499eced575a126ee9419",
+            "NominalUInt.RawUIntHelperCells.writeBalance.zkir": "35b33919e05896aec74ba99c44929b1083b36b946cc97e7c75d0d021fd71c65c",
+            "noctium.json": "a0431a0e2bd697263db6ab4066227c3822d07cf8712436904d32a3541433dd21"
+          }
+        },
+        "OpaqueDefaults": {
+          "source": "tests/OpaqueDefaults.lean",
+          "sourceSha256": "5d7191262d32db510a12b9c5bccf1eb283a16e091d10e1b65f26c5bb88dbc260",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "OpaqueDefaults.defaults.impact.json": "6632434f9e0764b0d86438eecaa5d3104988a70260d5fa13517f2f6aa8f1199f",
+            "OpaqueDefaults.defaults.zkir": "e660a286031e7a8ce6fe251f7d0f3776e8f970eb9d83ffe5cd7e7e6d13352f2e",
+            "ReadableOpaqueDefaults.defaults.impact.json": "03239fa221a2a80d3071460dd38766b6e17b22c2f26f63bfe2b5d3a95a38d687",
+            "ReadableOpaqueDefaults.defaults.witness.control.json": "4b0e9163ce99aaaf4560745f83c3e1728388863fbaf191a2f78aed698107f655",
+            "ReadableOpaqueDefaults.defaults.witness.json": "d698b858fd67c35bd4f5a0a46c26ae30fe916feacd1fe04aa635b2cd4f15b381",
+            "ReadableOpaqueDefaults.defaults.zkir": "e660a286031e7a8ce6fe251f7d0f3776e8f970eb9d83ffe5cd7e7e6d13352f2e",
+            "noctium.json": "6f68dba020f601d2832317c6c03bb01c6cd025801bcd42d970be38f6b734b382"
+          }
+        },
+        "OpaqueStringMap": {
+          "source": "tests/OpaqueStringMap.lean",
+          "sourceSha256": "849a52a0cb997789590cc6cea6c992a0c7c324eccbf84a490a57b0f0fd3ac5a4",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "OpaqueStringMap.read.impact.json": "3382f175803143ef71231046ce8248a668029cf24f5280d794be63fd423f0ad3",
+            "OpaqueStringMap.read.zkir": "59a8d026e5a2ba13f75d1e8ee5a9d84b0a90f7f1580cd3d6d2000a9726e29e8f",
+            "OpaqueStringMap.store.impact.json": "3ada32d675d195ea9f5caf466eb3c8784f7dd2f9e59c980f98cb436194f59ec4",
+            "OpaqueStringMap.store.zkir": "f927d635fe5a64511873fb62671680606b1e33fcaee60c35217ef0c7f0de8cfb",
+            "noctium.json": "4f4e23a25e57f310120ba798ed79e46b74d13a7f57c4f1e1b6336a02298a5cc8"
+          }
+        },
+        "ReadableIteration": {
+          "source": "tests/ReadableIteration.lean",
+          "sourceSha256": "feb3114b03310ca118fb6b1fe45f0b09f317b1f5f6a4a06ac124045d680a86fe",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ReadableIteration.emptyIdentity.impact.json": "09cb49105bfb50e208d2346cbd091aaa70ee7a1e6fcc887eb19f1b2a8fbee5f5",
+            "ReadableIteration.emptyIdentity.witness.control.json": "4aff20aad4f83016f66f28fe4d0341464635aa9ac97c635a9733137d84da9e36",
+            "ReadableIteration.emptyIdentity.witness.json": "d1aaa201eb37a85922eddb4e302493288b2bfbe781f4c8a8e68e3f34613ee483",
+            "ReadableIteration.emptyIdentity.zkir": "3d821c0ac8e06d7f2cf9aea2959143be17ca9855b232dab90880584f5a0679ad",
+            "ReadableIteration.emptyTupleEquality.impact.json": "86194a31d976e034f8f4e7d3005cde23c14ea3c71d66ad504ae435a85ee5e798",
+            "ReadableIteration.emptyTupleEquality.witness.control.json": "922237bf6097f2ea422bc2bf02887e3c4206ffc59a1646c0420df49b86c17d6c",
+            "ReadableIteration.emptyTupleEquality.witness.json": "64983053ff23c846b26e684c29376be4f6994c36aedc47ae983c39ebc05d4265",
+            "ReadableIteration.emptyTupleEquality.zkir": "eecf80f43f5da0fac0ad2c267a6c02fe424fd817e6c5bbdfdac02049d52923ba",
+            "ReadableIteration.twoProviderMap.impact.json": "b53f39d658ee51bba6942af1ca9ce8bba821f50b7bb74d1fc21758f7f57d9828",
+            "ReadableIteration.twoProviderMap.witness.control.json": "982174ef2176cdec8f947b62c5a8e35d028f9ed3b0297ca82018440eed15869c",
+            "ReadableIteration.twoProviderMap.witness.json": "011b9537cbff447bdc4f4de5f55dc335756f5d33a41b5a2f706b4c30d0f30380",
+            "ReadableIteration.twoProviderMap.zkir": "d3c7d11f08640e46a39cd81a5583a9a23a660d13430207eb948521a147630e20",
+            "ReadableIteration.update.impact.json": "c960b1b92bbe2b362092d58f71b260b4893003a1b914c79588318dbc07adb254",
+            "ReadableIteration.update.witness.control.json": "7838120eebfc80867264544328d26cb9211ae753a1bc6872c6724737a7d4a3b1",
+            "ReadableIteration.update.witness.json": "46c840f69fe37edf25547cf40d8f7c2c4cf66b9fded19f1a97858b5ea079d801",
+            "ReadableIteration.update.zkir": "a823e6c3d700dae8a9ee1cc45d4d5ea0deb366acbb8f52865e855863721002e3",
+            "ReadableIterationBlock.run.impact.json": "baeefbf55415247481726ff2630804662d88a2c6c55f07d0bcaeb37106347d70",
+            "ReadableIterationBlock.run.witness.control.json": "bdf324986320bbefc0c8df2791c350dd14063af69c3cd8d562eba568eff5c342",
+            "ReadableIterationBlock.run.witness.json": "48bea32347b0446f5d50c89e731119340cb57d176666c0dd7e098e344196f69c",
+            "ReadableIterationBlock.run.zkir": "ebc341570a89fd0530660dbbd0e0583c2f6d3fd45087011aa3982702d32685fe",
+            "noctium.json": "1dbe2e6fadd2656edd376e260379e06d4932792094d1963c87f3c5d0a3044476"
+          }
+        },
+        "ReadableRecordConstruction": {
+          "source": "tests/ReadableRecordConstruction.lean",
+          "sourceSha256": "de88516d9613020f132c852c37dc88baf148b9301ebd9709af3695e1451f9cb7",
+          "emit": [
+            "ledger",
+            "witness",
+            "specialization"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ReadableRecordConstruction.build.impact.json": "3283e9a06ec0413b7e8fdd6d82f81b239ae76c766449f581b30d3b47b289ce4a",
+            "ReadableRecordConstruction.build.witness.control.json": "ca22686b97acd934d5703b386a1369a658d7f0e8274847ce81f9a16c42b583a0",
+            "ReadableRecordConstruction.build.witness.json": "e112f92923c2ae28d9fd9ddcb6b35444184e951ea31c47bbd9827853e613596b",
+            "ReadableRecordConstruction.build.zkir": "7ace81aa2a72bc47292aba936a7f9205761282f8b4aca90b99529b72472d377a",
+            "ReadableRecordConstruction.constructVectors.impact.json": "d641bfea9dccef9c2461efd97b09f092b17ea48d212b68d179bc0ec97d947632",
+            "ReadableRecordConstruction.constructVectors.witness.control.json": "b115e250808b6e0e7b0ef2091a447d5fbd1a6da7d77b6c9d00c1dfec05642855",
+            "ReadableRecordConstruction.constructVectors.witness.json": "8d176053a30246617caeedb2ff1372cc28af240c655d82f1317b6fa9d5898cef",
+            "ReadableRecordConstruction.constructVectors.zkir": "c580442973298adad4af2aa4c67648899ffc9f473986ada3d969eb36b01030b7",
+            "ReadableRecordConstruction.genericCount.impact.json": "b0b3249b125224f5aa1f182498cc3d333543b569cc745f0e8dac79dbfa2a48cf",
+            "ReadableRecordConstruction.genericCount.witness.control.json": "857d5f624cb0132463a9ac638af009c5b3022a5f88be17bc608d0bf1164128fd",
+            "ReadableRecordConstruction.genericCount.witness.json": "be13b80635c9260918cf7b0814822ec8e737c04c5bad9efea2aabb79367dff85",
+            "ReadableRecordConstruction.genericCount.zkir": "7aa4d30698fa54b986017de90eac1d02a20b67731c396dd8697ab3a6bc1d8d22",
+            "ReadableRecordConstruction.helperProject.impact.json": "7fe7e4982876ff5fd17c1cdee9ebe27b7e32c2314c936baaa712d418582071b4",
+            "ReadableRecordConstruction.helperProject.witness.control.json": "54a902a7a94e43dff3920a7c870829ca4345d65acb29c489ba51df01dd3023e9",
+            "ReadableRecordConstruction.helperProject.witness.json": "1383ce5823e4364c4bda1662ac4d894d836c213162a9e9f770c803cf9f695ccc",
+            "ReadableRecordConstruction.helperProject.zkir": "daf2c073866aa0459cdc9a1009ed265f6b3f445b556dfc35d2e160de9d7baedd",
+            "ReadableRecordConstruction.helperRewrite.impact.json": "2c7079ddc3581ca912cada261576bda181e2ed7137f9708fee9439756b05317a",
+            "ReadableRecordConstruction.helperRewrite.witness.control.json": "3e96b2956e4606814f8f7e6ce847b715b607d42b1043cff217f7853d8fabb7a9",
+            "ReadableRecordConstruction.helperRewrite.witness.json": "18f1433d1d329d688c8f326407c42d1bd55a5252dff75ad411a5d41a2478b99e",
+            "ReadableRecordConstruction.helperRewrite.zkir": "432b6bee9ded94d4efaa64734b57ea7ec4ac44256b64275e261af6640518ac2e",
+            "ReadableRecordConstruction.packOctets.impact.json": "b25693ffd40c0cb6b37eafcab08a7987d389d1b396f6572f1e62da1c017447a9",
+            "ReadableRecordConstruction.packOctets.witness.control.json": "fe0cf815f76cd1b682c12e2cf89bb8c4cbd568d8c553059c91558782bcdd26d7",
+            "ReadableRecordConstruction.packOctets.witness.json": "e6566f516b7461ad33b9271244dcb4821f75cf717dc516a4c515c165125b9fd9",
+            "ReadableRecordConstruction.packOctets.zkir": "b52f67a09328f04acce2f3b7e195631e2a418afc7286af06c6878ce9dbb87f89",
+            "ReadableRecordConstruction.patch.impact.json": "96fff89ba2090821a74532810039930746f07f3330f3770a9ecf8450f71b1725",
+            "ReadableRecordConstruction.patch.witness.control.json": "48fd6b88e9860d705cc8eba0f46658c0e2e40c8ed497c95103bdfde506080642",
+            "ReadableRecordConstruction.patch.witness.json": "dae748b62527da2fe80b217c7f8679c8591bbc7a1ffa8513307c95c2c0a99a3a",
+            "ReadableRecordConstruction.patch.zkir": "ac9b73bf81e576332191ea0b9dd75f834b2e241b3bd4b37fa270613388d22c8f",
+            "ReadableRecordConstruction.sliceSequences.impact.json": "5e60e519b37d5652bac3b4f98e6b2077b0dc7ad2f493a449fbd874cd6253ae15",
+            "ReadableRecordConstruction.sliceSequences.witness.control.json": "d74c5ecc710277cf694ddf18b49bace6dde702c66901efae9707dc1ef8d12de4",
+            "ReadableRecordConstruction.sliceSequences.witness.json": "2e7cff7807a8c71702ff857abfddfdc2a99168461ed6f533111b20a5c8e7ff3a",
+            "ReadableRecordConstruction.sliceSequences.zkir": "20232e75e4531f8cb27d047b70ceeb656c72f399aaa59a487550947aaaf1dcb7",
+            "ReadableRecordConstruction.specializedCount.specialization.json": "ca8e3621e053a33b5ce043abc5ac64dab0066a2c2c0c12755b10f23e038aff90",
+            "ReadableRecordConstruction.spreadTuple.impact.json": "6ce6d1e92645a757e3921642be3302155eed49557cd2b98e27aa3f016ebe52c0",
+            "ReadableRecordConstruction.spreadTuple.witness.control.json": "815620797fed166498cb0b69f18cada01d43e56d78e3fa60f010d721c3dde2d6",
+            "ReadableRecordConstruction.spreadTuple.witness.json": "b90418e583c31d737779516e7166a051cfcd99b70fd6e5c9a72f461b41161e60",
+            "ReadableRecordConstruction.spreadTuple.zkir": "a944cb110285fcee4e2cb27e258075ef56b6fa9df83db26c70666b6b26481ff6",
+            "noctium.json": "83679f776051191ab5793ea7ddfbeca4eda76203d683617ea97b6f809ff03835"
+          }
+        },
+        "ReadableUnitBindings": {
+          "source": "tests/ReadableUnitBindings.lean",
+          "sourceSha256": "562d371c305bd7516e44e8ac2c65aa1677d558af74c3c4f7535e639eda2b6eb9",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ReadableUnitBindings.passUnit.impact.json": "5ace62dace26b94e4f248f69050a00ddc8f1d54520b9ff41d15cce4a5b264566",
+            "ReadableUnitBindings.passUnit.witness.control.json": "0536aa23e6cfa01bf4e441fddba97bb9992878060dd2527119960c20b7f11fb4",
+            "ReadableUnitBindings.passUnit.witness.json": "9466c1c657db8d1d1aae7797d8852725e2f282146f507e742a4682891fb3ca30",
+            "ReadableUnitBindings.passUnit.zkir": "cac6b2ffce3f7c558ba5196b396b1f2a4ec39dd90862f8a30f0e78a74ea223a1",
+            "ReadableUnitBindings.update.impact.json": "75019450e999ea25a720404236b37ddf11d16bc617c4a411205e14db02a57b74",
+            "ReadableUnitBindings.update.witness.control.json": "a10a3da30a39bd239f78b40f6df69c2f3f079024c458abeb02bc682950f8e1e9",
+            "ReadableUnitBindings.update.witness.json": "2a66bce5d9b79ac3517895b8df7799e5a300fbde5c4a3190b46b47731a550712",
+            "ReadableUnitBindings.update.zkir": "00ca0b7b30839ff477c05c2fd1ff4569ebe5b8629084c383072e098b9218c201",
+            "noctium.json": "bea4f94235ddc5795ac7ca6b70c3283f2b3d042e5cd5aff0ba51e7ee4a7c5565"
+          }
+        },
+        "TypedOctetCast": {
+          "source": "tests/TypedOctetCast.lean",
+          "sourceSha256": "225e5243c81c5a9ee5de987843c04652d8733512ad07842aac3239acded0f3c3",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "TypedOctetCast.inspect.impact.json": "a89145bf41a36a2b4d3d62e4e41b48faa7d533cc0059e4ef6460a4e2b9f5cb5f",
+            "TypedOctetCast.inspect.witness.control.json": "c453050565f6ca8c664e01a13b2cb2a33328fc0d56ed52fbd9ef1eb246d1a63c",
+            "TypedOctetCast.inspect.witness.json": "f4b584509aa59fc9a2aa6500102d9567121f53e840a8ae15f5de2808cefc2c48",
+            "TypedOctetCast.inspect.zkir": "7892c145fb7806fa789ea04d558bf3975cade45ed01a34a2a4e6cb2cd031dc99",
+            "noctium.json": "5d71d19266b248d3b2feddc5ab110bdb0ecc5aa9e6782e708512864d27237a47"
+          }
+        },
+        "ZeroOnlyUintMultiply": {
+          "source": "tests/ZeroOnlyUintMultiply.lean",
+          "sourceSha256": "733b727110ce2e069cf2e7d6b79e9a97a2fb0f03527dc882d398ad6d7f96fcbf",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ZeroOnlyUintMultiply.compare.impact.json": "c36a22841775ba9df39497b008aba3bea2d8013a6a9f7875c5c4c5adcd0cb7d8",
+            "ZeroOnlyUintMultiply.compare.zkir": "c8fa4147cad5e34a118acf7bbea9cb9794698c3f841eaff295756ba721d9cbb0",
+            "ZeroOnlyUintMultiply.widen.impact.json": "8be6474df43ed1dba659760d888ff142d4fd1f83bbbeafebf8ff9dd538154bd9",
+            "ZeroOnlyUintMultiply.widen.zkir": "48cce891ce838f80bbd6090086cd0f914644903e47a020769d80f81539e8a99a",
+            "noctium.json": "ea175989adbbfea98f91934ba454c6d74b39b75fa62ee191c7df8193b548a10c"
+          }
+        },
+        "ZeroWidthRecordDefault": {
+          "source": "tests/ZeroWidthRecordDefault.lean",
+          "sourceSha256": "d95103352d89b8b1e5f5036c65f2ec88a356837770859ed844f730a97688d96d",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ZeroWidthRecordDefault.compare.impact.json": "9005ce6d7674d12952ac83e8e2f247e24f22e187a23fed755f54a5600cc5039b",
+            "ZeroWidthRecordDefault.compare.witness.control.json": "2c6d474fa5189cbffc660de3edb11a33d3f53c73c573b163e3d86176db0caca5",
+            "ZeroWidthRecordDefault.compare.witness.json": "e96ede7f83d63028cfa27dab80fd208c4a5bc9164a8520ad207ab53e4d505515",
+            "ZeroWidthRecordDefault.compare.zkir": "b8eec22e758d9961059f9bd5e3225fbaf48dd19a6b641a1b9a1bb6a9bf28681c",
+            "noctium.json": "ee23b3b9c3e57321614036ae6cbb27bc5c847a918de31b5313cab8b265341289"
+          }
+        },
+        "imports": {
+          "source": "tests/modules/ImportViewNameResolution.lean",
+          "sourceSha256": "2f3e24d5490c63fc416a8800e939dd1c958e37b73e78c032f8c8e109e02ddda5",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "base/ImportViewLeft.lean": "db526bd975290dd939cefdb138cfe7dc19531f056623bc1ad1ec3ea8a59103e3",
+            "base/ImportViewNameResolution.lean": "2f3e24d5490c63fc416a8800e939dd1c958e37b73e78c032f8c8e109e02ddda5",
+            "base/ImportViewRight.lean": "3e804419e153bbc4e1feb534527e84fcfd5244763bc8633c5cb35c9fb01d655a",
+            "base/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_1278621574735350804_circuit_0.specialization.json": "76112139cd6aa26e21eed695d4ebb33e9a14f0d497703c8214eb33d855dc93d2",
+            "base/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_1278621574735350804_circuit_0.zkir": "895cb6a70672f3f92f31362b9f10f72080963e560297e5fab87483f25762bf3a",
+            "base/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_17379620368242424249_circuit_0.specialization.json": "76112139cd6aa26e21eed695d4ebb33e9a14f0d497703c8214eb33d855dc93d2",
+            "base/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_17379620368242424249_circuit_0.zkir": "6b84e8b84d19d048d6bd780b935573433870e3908f2e3cacca78e933c78774c9",
+            "base/native/ImportViewNameResolutionContract.chooseLeft.impact.json": "e603bd29289a7bba7d94eecb0719060b5db18579cab2b01448fe43760495a516",
+            "base/native/ImportViewNameResolutionContract.chooseLeft.zkir": "266693017467329f8f247e82b0860ab97bf62951973b929f7bb4a304fbd381b1",
+            "base/native/ImportViewNameResolutionContract.chooseRight.impact.json": "121465f3aed7d3863d757c73cce9316a4450c0dc999ca2efca35b4496d51f8ff",
+            "base/native/ImportViewNameResolutionContract.chooseRight.zkir": "de037bac187624274aae592a1c550a92136eabc04e3aea98ab4d8d7d7f74186d",
+            "base/native/noctium.json": "27c708ce622105b69957ed164962ebc4f44bc3d8e00b3cbbca1a7f85d776e51a",
+            "changed/ImportViewLeft.lean": "fc6948f77f18567c5bfe92e44829654b38f3ac9fcac780ab87e938a90fe45c43",
+            "changed/ImportViewNameResolution.lean": "2f3e24d5490c63fc416a8800e939dd1c958e37b73e78c032f8c8e109e02ddda5",
+            "changed/ImportViewRight.lean": "3e804419e153bbc4e1feb534527e84fcfd5244763bc8633c5cb35c9fb01d655a",
+            "changed/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_1278621574735350804_circuit_0.specialization.json": "76112139cd6aa26e21eed695d4ebb33e9a14f0d497703c8214eb33d855dc93d2",
+            "changed/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_1278621574735350804_circuit_0.zkir": "ef127a044a4d9a1999087d27e58dd8d1f01f17fe2d2953f4a6c01424e512a32a",
+            "changed/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_17379620368242424249_circuit_0.specialization.json": "76112139cd6aa26e21eed695d4ebb33e9a14f0d497703c8214eb33d855dc93d2",
+            "changed/native/ImportViewNameResolutionContract.__moduleCircuit.nlm_17379620368242424249_circuit_0.zkir": "6b84e8b84d19d048d6bd780b935573433870e3908f2e3cacca78e933c78774c9",
+            "changed/native/ImportViewNameResolutionContract.chooseLeft.impact.json": "c5570dcefdfe212760fed43c5b4a3c5b53f6fc20feb5d13c1700276b1f1db53d",
+            "changed/native/ImportViewNameResolutionContract.chooseLeft.zkir": "85aabccbba8e3f84b53be591b9c306a8c49baef8e2a33bb22b4432573a00db93",
+            "changed/native/ImportViewNameResolutionContract.chooseRight.impact.json": "121465f3aed7d3863d757c73cce9316a4450c0dc999ca2efca35b4496d51f8ff",
+            "changed/native/ImportViewNameResolutionContract.chooseRight.zkir": "de037bac187624274aae592a1c550a92136eabc04e3aea98ab4d8d7d7f74186d",
+            "changed/native/noctium.json": "4489f9b5499e478b9b4ece9a8d399c91e83989e2d54a9a388a0571f420cd12e3",
+            "duplicate/ImportViewLeft.lean": "d239453293e3590cacb06310152b83592e6e484ec50d9e009e45fa5cfa0422ef",
+            "duplicate/ImportViewNameResolution.lean": "2f3e24d5490c63fc416a8800e939dd1c958e37b73e78c032f8c8e109e02ddda5",
+            "duplicate/ImportViewRight.lean": "3e804419e153bbc4e1feb534527e84fcfd5244763bc8633c5cb35c9fb01d655a",
+            "duplicate/error.txt": "45d30676d6865fc7cf09e5f015b91e14e8471c4e2a2674d59ed9630cd12fa3a7",
+            "identity.json": "bcdff9308ab742d8a007f1c6850dda4f2f863075049ad8c195e6e7cf8fdfc864"
+          }
+        },
+        "selected": {
+          "source": "tests/modules/SelectedCircuitConsumer.lean",
+          "sourceSha256": "f75090d700b96b88e1c9e052457fc5d22daec29e90461aca1e01e07509954881",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "base/HiddenConsumer.lean": "fa7f81c2f2d05ce53da318660b37b8eac2280bc96b1b7d941947a32bc46ab335",
+            "base/SelectedCircuitConsumer.lean": "f75090d700b96b88e1c9e052457fc5d22daec29e90461aca1e01e07509954881",
+            "base/SelectedCircuitLibrary.lean": "81cae9b05f9c41b3370a3cc7ddc8c7d1e202643f8f0062023d75bee050728b8c",
+            "base/hidden-error.txt": "123f3e6c3a7d294086dc1440374bb9311de8c3bbdce5c06dff18f4f14bdf326b",
+            "base/native/ImportedCircuitVisibilityContract.__moduleCircuit.nlm_12325616201122915131_circuit_0.specialization.json": "41109796d04db6815db17b3e4c8caa7743f0ed6e2ad18e3e3aab652b79b9397f",
+            "base/native/ImportedCircuitVisibilityContract.__moduleCircuit.nlm_12325616201122915131_circuit_0.zkir": "895cb6a70672f3f92f31362b9f10f72080963e560297e5fab87483f25762bf3a",
+            "base/native/ImportedCircuitVisibilityContract.run.impact.json": "597203d6319315010893ea2646dd327367f47cdcc4f597d704512fb3eec064d9",
+            "base/native/ImportedCircuitVisibilityContract.run.zkir": "266693017467329f8f247e82b0860ab97bf62951973b929f7bb4a304fbd381b1",
+            "base/native/noctium.json": "481930fe092ae20ea81f057e0638a007dd47192f0fe9bedacb64f74d933a864d",
+            "changed/SelectedCircuitConsumer.lean": "f75090d700b96b88e1c9e052457fc5d22daec29e90461aca1e01e07509954881",
+            "changed/SelectedCircuitLibrary.lean": "4c57c5ca835d9143904a0dcc2ff11092892a00426bb65aaf6f45ce7b8f454588",
+            "changed/native/ImportedCircuitVisibilityContract.__moduleCircuit.nlm_12325616201122915131_circuit_0.specialization.json": "41109796d04db6815db17b3e4c8caa7743f0ed6e2ad18e3e3aab652b79b9397f",
+            "changed/native/ImportedCircuitVisibilityContract.__moduleCircuit.nlm_12325616201122915131_circuit_0.zkir": "ef127a044a4d9a1999087d27e58dd8d1f01f17fe2d2953f4a6c01424e512a32a",
+            "changed/native/ImportedCircuitVisibilityContract.run.impact.json": "fc50de7bbf3f986b1c4a6e169082535ab8e5a0d337a34f5a19f0d1f210da34d8",
+            "changed/native/ImportedCircuitVisibilityContract.run.zkir": "85aabccbba8e3f84b53be591b9c306a8c49baef8e2a33bb22b4432573a00db93",
+            "changed/native/noctium.json": "c7f6260302cf0b848b4b48d4d2878e6593ebf5244b4f7f28df88843a4708f586",
+            "identity.json": "85277fa2e34c7d5b0a537ddf1822ad70c4cc0fe0b3f8c04a2d043b0c45735194"
+          }
+        }
+      }
+    },
+    "private": {
+      "investigationBase": "11f2ca0f29832e26e4651037a85e8de10bba5a25",
+      "distinctChecks": 33,
+      "fixtures": {
+        "BoundedFabHashCommit": {
+          "source": "tests/BoundedFabHashCommit.lean",
+          "sourceSha256": "6d7ef9ac3a564e8805b8ff1241d231776ac32c7501b90910ba99f4c5db786636",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "BoundedFabHashCommit.commit.impact.json": "2029bd15700038a391d04f568070ca8518c0ccae4e552cb2945a35a15b5f8d0d",
+            "BoundedFabHashCommit.commit.zkir": "56c202dd984a1caf70e31556fc31d0a238ab41e29320f997a054d34852070527",
+            "BoundedFabHashCommit.emptyCommit.impact.json": "635e862d2ef9e5acd4ab0c44a7338a32a5eba99f10041008225a3e257ccc2b59",
+            "BoundedFabHashCommit.emptyCommit.zkir": "773dec60b0f31320c7b7f27a31061c5d47b4747290a2be1908e507f91f06b5fe",
+            "BoundedFabHashCommit.hashPayload.observations.json": "ad7734d620e9c2fedb46eb9a6221728a4f2b655f7cf4e2b42d1737591aa33c03",
+            "BoundedFabHashCommit.hashPayload.witness.control.json": "09518d043659bb89ee011be84574c26dc6dd93780dd4309210ca2a9573f598fa",
+            "BoundedFabHashCommit.hashPayload.witness.json": "b66e3ca77fc6e6afb388d6536954e72b39bf1c467322b4c8e82e80ac053d6307",
+            "BoundedFabHashCommit.hashPayload.zkir": "b106e83c84f3b8b919641aafbdbd6d100128d28cf9e62609b33bae1410c7a3a5",
+            "BoundedFabHashCommit.leafCommit.impact.json": "85e98ce69fb4433bddb75244ab990619c1df1223edbf41d6902b48f8b25ead44",
+            "BoundedFabHashCommit.leafCommit.zkir": "f431187fa4ed07be41c8b9731ef312011b2f6ccb186cbebfd843fda585216c95",
+            "BoundedFabHashCommit.readable.impact.json": "6e10136af08000c563fb5fe1eb5a1e86db349b522f96486326111e090798f7ad",
+            "BoundedFabHashCommit.readable.witness.control.json": "005fa6dd80041c84a4595a1248e8e3fe833408dd4a237679e8993ec093c6e293",
+            "BoundedFabHashCommit.readable.witness.json": "16c48700dc0a7205dda2747d7d2c00b8420c9f076d741f5055ef00d41494af22",
+            "BoundedFabHashCommit.readable.zkir": "043fae04eab793ca165fb56e7419b6f8cf7e1ca03fbabc5f0713e04faeb7a746",
+            "BoundedFabHashCommit.scalarCommit.impact.json": "dc121609229a39edba660e3cf452f8fe159a3e4e57faf07b49ab7d00b16a5899",
+            "BoundedFabHashCommit.scalarCommit.zkir": "780b110dd3ef4eb13717386b61250e6c78bdb0aa24e88221182b275287293344",
+            "boundedFabHashInputs.zkir": "c386c76ab2b684d5de8589a6b66b010b723e4634ee3141d9059bf2f88acc4024",
+            "emptyFabCommitInputs.zkir": "67fdcac40188b48e632ea9ff4c5aaf73e8d0ee0dbc0b6dd966178517d3d16178",
+            "leafCommitInputs.zkir": "175e4000fd1000c5c00e6a803116defbd0bb0b3ddc98274ed24ebbccde221950",
+            "noctium.json": "5ef83b8b238610100db663b5ee5a6bd300257eca555287e8511b744d1cc16d5b",
+            "scalarFabCommitInputs.zkir": "aeb3ae79a95184ba4425e785a39a4464c47407ae7cb807456e5cb7cc6b9a1d82"
+          }
+        },
+        "CurveFabHashes": {
+          "source": "tests/CurveFabHashes.lean",
+          "sourceSha256": "ed835891bf93309f0443c709fa864f3668ba649ec5afa5ab1c6b31e7de090e87",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "CurveFabHashes.hash.impact.json": "c2685a7a7a716c0da30aadf86212a6ce5fa7d0b7188616f9a18b7c0dc19d5430",
+            "CurveFabHashes.hash.zkir": "75dd277c4c9af3fefbe1a0bcdd687be610efe920e69b8b55e1a1ed4fca84406d",
+            "noctium.json": "018c539468f07f964ac423df8872affec62b28a958cfe1232ab2ce6d15fcd501",
+            "readable/ReadableCurveTransientHash.hash.impact.json": "bcd6591141c1232f1a32165212f96004310cd32970eae432aff41b1594b096bb",
+            "readable/ReadableCurveTransientHash.hash.witness.control.json": "9ded2ddae37ea65b152a90f985cf937d4957b0ed1bebb35f2c87286ec905b17d",
+            "readable/ReadableCurveTransientHash.hash.witness.json": "093a0e1eb8104141554eeb6f17c64b27563688b710f2ad715bcfdcecc983fd0d",
+            "readable/ReadableCurveTransientHash.hash.zkir": "7ce7b0f7d3c46f7be3d1ba1ab67baa059d1634137b8d1a9d75adeb5d33f6e258",
+            "readable/noctium.json": "14bc7526a4e3f07c0dc5eb650cda5a13bcba180f3feda6ac31bbda873f56914f"
+          }
+        },
+        "CurveFabHashes/readable": {
+          "source": "tests/ReadableCurveTransientHash.lean",
+          "sourceSha256": "0b28ac6c3fab2d07f0810610c27560279b49bbcf976f9ffbd88856aa1ea6e838",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ReadableCurveTransientHash.hash.impact.json": "bcd6591141c1232f1a32165212f96004310cd32970eae432aff41b1594b096bb",
+            "ReadableCurveTransientHash.hash.witness.control.json": "9ded2ddae37ea65b152a90f985cf937d4957b0ed1bebb35f2c87286ec905b17d",
+            "ReadableCurveTransientHash.hash.witness.json": "093a0e1eb8104141554eeb6f17c64b27563688b710f2ad715bcfdcecc983fd0d",
+            "ReadableCurveTransientHash.hash.zkir": "7ce7b0f7d3c46f7be3d1ba1ab67baa059d1634137b8d1a9d75adeb5d33f6e258",
+            "noctium.json": "14bc7526a4e3f07c0dc5eb650cda5a13bcba180f3feda6ac31bbda873f56914f"
+          }
+        },
+        "FlatWitnessRange": {
+          "source": "tests/FlatWitnessRange.lean",
+          "sourceSha256": "3a3db07f9b66901dd389b44a5b80e3a39f2fdc6a84a53ac5d14751a5c52dc335",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "FlatWitnessRange.aliasRange.impact.json": "29f62800e61bfaadd58049ba5ae278efce32c7406b8e6e2bec209132dabbffa6",
+            "FlatWitnessRange.aliasRange.witness.control.json": "1444360023f8590891e1f17d56453f2b79bf4a07f1ea39c025061fe7d32ebce8",
+            "FlatWitnessRange.aliasRange.witness.json": "eca175487d68ac3dcc62b0110c4811e3dbc891c34337d6e89f8924550a31f7d9",
+            "FlatWitnessRange.aliasRange.zkir": "f3df586f4e1776b7ad1dfcdb1a81eff0c8299590f0c31447ee252b78cee955ac",
+            "FlatWitnessRange.longRange.impact.json": "646f7cdde232438248067627ca0641befab72d271d2b770c0a73b0aea6f8eac8",
+            "FlatWitnessRange.longRange.witness.control.json": "13cd489f1a79547cbca360bbbbe2977734514a37ad172c3695e3884dd90cddb2",
+            "FlatWitnessRange.longRange.witness.json": "65b03a34e3b8d6b9884218c98fe78f504673ea830b27131040b6f8e38afef3f8",
+            "FlatWitnessRange.longRange.zkir": "f3df586f4e1776b7ad1dfcdb1a81eff0c8299590f0c31447ee252b78cee955ac",
+            "FlatWitnessRange.shortRange.impact.json": "2ecedc6a3850cdb1e63fc2f319e730af23595d6ddb804137ba7e15d9696d1e0e",
+            "FlatWitnessRange.shortRange.witness.control.json": "9684ed00bc2809f3b178032dc387e4f3b840b2c1426a616186a54adc0c61560e",
+            "FlatWitnessRange.shortRange.witness.json": "ce93cb4b8a228ca4cd1ae71d0ac7b26fa503c73c03c8fa53e195f369db3fcdfc",
+            "FlatWitnessRange.shortRange.zkir": "f3df586f4e1776b7ad1dfcdb1a81eff0c8299590f0c31447ee252b78cee955ac",
+            "noctium.json": "e347f6acd5aab7da6df348f7d63e8321323557fe740c44e7e9ab4601850167ba"
+          }
+        },
+        "Initialization": {
+          "source": "tests/Initialization.lean",
+          "sourceSha256": "630245a8a571bdc55d8d868eade169adfd0f604bf9dbc1850917d105a8c3a3fd",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "DefaultInitialization.inspect.impact.json": "e096a09d6d9f993ff181031cb91dd1554cff5d01180c4ae295e0d70e0ea4cc20",
+            "DefaultInitialization.inspect.zkir": "4c2caa6fd7defbb7f8cccbef70799cd2d150cead52fb272701079212872d83d4",
+            "HelperInitialization.inspect.impact.json": "1a77cf10f2f2bb9eca3c0d3d029ee3f9b814ef2d0d40edba8b3cfb3bb98863d9",
+            "HelperInitialization.inspect.zkir": "fc1461980590feb468085e60f8bb2a20e955bf2aecae44dfe0d938787781af5b",
+            "PrivateInitialization.inspect.impact.json": "25e1d7f14fe1201158609b5dc3058268320fec85fd8d08569d92c46388dc800a",
+            "PrivateInitialization.inspect.zkir": "9a92e3165cbcc78808d995104197e7179d5c1a032a63c636a559fd12e2a198cc",
+            "noctium.json": "6c9810edadfaf8cbf62327b13ce94459acee9ad814d30d536b6c880f7b92c193"
+          }
+        },
+        "MixedFabCommitments": {
+          "source": "tests/MixedFabCommitments.lean",
+          "sourceSha256": "5043ddb12e4b91ba2346a09a30444fc67556654dd4281be8d1952bc90197a2ad",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "MixedFabCommitments.commit.impact.json": "d4aa4b75cbec15e2035e3349378dacea137c2a884d21836d37390e6b901f9605",
+            "MixedFabCommitments.commit.zkir": "8c53eacda0eb6fea13ad3625f956ec041d769b9ab4895c98ad9fcfac0571c7f9",
+            "mixedFabCommitmentsInputs.zkir": "46a12b700e3e5f83355dbee281721b4efc17a7d10e7cb03dfd4faf577cd96975",
+            "noctium.json": "0f8cf3cdabbd0c351dd3855122860ac5a1ee73637321d168ca78af446e3e84c9"
+          }
+        },
+        "OrdinaryTupleInputsFixed": {
+          "source": "tests/OrdinaryTupleInputs.lean",
+          "sourceSha256": "9405544ea63f460c7d212e01090931367a8797200e5a9d5cf129b05410823c05",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "OrdinaryTupleInputs.project.impact.json": "1490bd94fb8a5a772134f993be5ec686b7739bf05cb88295c8e1e05f12ed8dae",
+            "OrdinaryTupleInputs.project.zkir": "605554b30c6c25303f60fbd37741ecd3c58687b335a316287339c542ffe36aba",
+            "OrdinaryTupleInputs.publicProject.impact.json": "cbcda7e22aac7fb0809426834f812df6631716f8a5e078bccfeceec8a79eb671",
+            "OrdinaryTupleInputs.publicProject.zkir": "5fb3fee41a9e2edc314c4e621f475548d61b42c0d6e7b02ae86e55c0e93ed0eb",
+            "noctium.json": "0570aea2dd3c2f3104feb14cdf7b0da4d0bec7a345760b37760d92aeaa77020e"
+          }
+        },
+        "OrdinaryTupleInputsFixed/standalone": {
+          "source": "tests/OrdinaryTupleInputs.lean",
+          "sourceSha256": "9405544ea63f460c7d212e01090931367a8797200e5a9d5cf129b05410823c05",
+          "emit": [
+            "standalone"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "noctium.json": "b46f6d4a763359559c508a1c01323d541ade4be8fecb02d043c278aaa1f2e679",
+            "ordinaryTupleProjection.zkir": "15b8406b6b59674ecb07b587bb5604567b6fbb42c04e79dcdad0f2f85c7c8f29",
+            "privateTupleProjection.zkir": "9001cb023cf0fccab31ffe4c8753410c83a460a20a102216facbab20a8e00e16"
+          }
+        },
+        "PrivateStateMixed": {
+          "source": "tests/PrivateStateMixed.lean",
+          "sourceSha256": "f357930b9a2d7f08d4218c27bdc13d954a171bd15e4d198303fb26b12869849f",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "PrivateStateMixed.Meter.advance.impact.json": "62119bf485daad53857a4f561e387d6349f0d8c662a946105b91b502d329c2a9",
+            "PrivateStateMixed.Meter.advance.witness.control.json": "f0303c6e1a25acaecc8a07fd9c3a18ce9b02881e56598d04dd3f6fe10beaee67",
+            "PrivateStateMixed.Meter.advance.witness.json": "92a041b6c7916b1cf1b202d0cee94dc4bec59a7f07d4a087f2297a54383580e2",
+            "PrivateStateMixed.Meter.advance.zkir": "60d5e5adca980746457c77d78135359488c8341bb59a7fbc465e9826fb52eb77",
+            "PrivateStateMixed.Meter.advanceConditional.impact.json": "c90015c577016e1cad18d76c715b86dba72f21229b46d13efaeed93f14e93abf",
+            "PrivateStateMixed.Meter.advanceConditional.witness.control.json": "0c7b1aa9c2ca26587c76decab707dcf6b05237b0e8e135016fdfe129147ce5c7",
+            "PrivateStateMixed.Meter.advanceConditional.witness.json": "ba568f3f7680d9ee62a0837c4257a474c9a85d623545784ef36560fcc19b6b60",
+            "PrivateStateMixed.Meter.advanceConditional.zkir": "d03dd6ded72201fa14239408fcef48dfdf8f21a9aaac34032116b58c079520fd",
+            "noctium.json": "404394fc0da28ebc5e2c3749f0bfb9c1a76d691e2252073b566d4820e4981e29"
+          }
+        },
+        "ReadableUnitBindings": {
+          "source": "tests/ReadableUnitBindings.lean",
+          "sourceSha256": "562d371c305bd7516e44e8ac2c65aa1677d558af74c3c4f7535e639eda2b6eb9",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ReadableUnitBindings.passUnit.impact.json": "5ace62dace26b94e4f248f69050a00ddc8f1d54520b9ff41d15cce4a5b264566",
+            "ReadableUnitBindings.passUnit.witness.control.json": "0536aa23e6cfa01bf4e441fddba97bb9992878060dd2527119960c20b7f11fb4",
+            "ReadableUnitBindings.passUnit.witness.json": "9466c1c657db8d1d1aae7797d8852725e2f282146f507e742a4682891fb3ca30",
+            "ReadableUnitBindings.passUnit.zkir": "cac6b2ffce3f7c558ba5196b396b1f2a4ec39dd90862f8a30f0e78a74ea223a1",
+            "ReadableUnitBindings.update.impact.json": "75019450e999ea25a720404236b37ddf11d16bc617c4a411205e14db02a57b74",
+            "ReadableUnitBindings.update.witness.control.json": "a10a3da30a39bd239f78b40f6df69c2f3f079024c458abeb02bc682950f8e1e9",
+            "ReadableUnitBindings.update.witness.json": "2a66bce5d9b79ac3517895b8df7799e5a300fbde5c4a3190b46b47731a550712",
+            "ReadableUnitBindings.update.zkir": "00ca0b7b30839ff477c05c2fd1ff4569ebe5b8629084c383072e098b9218c201",
+            "noctium.json": "bea4f94235ddc5795ac7ca6b70c3283f2b3d042e5cd5aff0ba51e7ee4a7c5565"
+          }
+        },
+        "RootFabVectorHashCommit": {
+          "source": "tests/RootFabVectorHashCommit.lean",
+          "sourceSha256": "c67ad0b3e05df25cdbe4550a77725fc122c69e9220a283da700ff955bad671a1",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "RootFabVectorHashCommit.digest.impact.json": "a326789eaef857464d47dc282f1bce53fd813b166cd868aaf9b4f1e6a5bb3882",
+            "RootFabVectorHashCommit.digest.zkir": "6694c290a59e570d696c1fb8cce745922daf6fc5e030ddcb299c07222ac0bbf4",
+            "noctium.json": "32f8d1e88a19b99383b106ecd99173e875cc05bb15e898c93cb8c43528fb4c31"
+          }
+        },
+        "WitnessSource": {
+          "source": "tests/WitnessSource.lean",
+          "sourceSha256": "2be72fabcb65bfe915098a68649cd6fb945ddb10f43ff80d1a16fcd503b484e8",
+          "emit": [],
+          "recheckedEmission": true,
+          "artifacts": {
+            "TypedWitness.PairCallArguments.claim.impact.json": "3efc31db12948aa6121456f3e04da1cb6629fb867eebafee64c8b9246a690b7b",
+            "TypedWitness.PairCallArguments.claim.witness.control.json": "ab2681bd320b3b1c91adc6c33bf0fe632ea11a18b90896029a7172b40e530f4d",
+            "TypedWitness.PairCallArguments.claim.witness.json": "9ee787086a5b2c4fc850aa64bea536622837b6ec894de341215d5f9aa7107544",
+            "TypedWitness.PairCallArguments.claim.zkir": "ae5d80138faf234af77fe70582ce9f1d735acc3dfbb3f2ba11fc868fa67d91cc",
+            "TypedWitness.PairCaller.forward.impact.json": "6765dbbfa888976348b2a9452e4b4c54af18a96418dabd740d002c363a352d05",
+            "TypedWitness.PairCaller.forward.zkir": "17f67e8a40aa0396941dc22f7a63ed05a88ac986481c3356d5378825f83a9efa",
+            "TypedWitness.PairWitness.claim.impact.json": "6c441dd2996779940cd6401d938111d2cc49a82848fa0b01a20afb3ce3035a5a",
+            "TypedWitness.PairWitness.claim.witness.control.json": "e7b50e68dab10019d65ed30376c4acc3125731d2211b02822bab2102dd359eeb",
+            "TypedWitness.PairWitness.claim.witness.json": "3546da7ec46ddb5def530d194b0f1c4f85a3c2874aaf7308aa3dc537f441f7ad",
+            "TypedWitness.PairWitness.claim.zkir": "7b20626911c207f51fadca82ae381432abf01c793383a4fea74e007a108069ab",
+            "TypedWitness.ScalarWitness.claim.impact.json": "9134feb78fa3d91c1f2f184cecab3831d69ac2d4ef9bd4a18633413d87389dbf",
+            "TypedWitness.ScalarWitness.claim.witness.control.json": "d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6",
+            "TypedWitness.ScalarWitness.claim.witness.json": "130d5471a12610fe0b8ad73300fb4d00c6ca480835c1b28daadf9a49d0f102a5",
+            "TypedWitness.ScalarWitness.claim.zkir": "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7",
+            "TypedWitness.emptyHost.control.json": "2b32cb945875abaa0c8cefdd92acf1ad9173d30eeaa8f0e1ba9a288b349f037f",
+            "TypedWitness.emptyRelation.witness.control.json": "f949ef7d2fdfe58f4e2b1174aacb5e7e4cf68d0c4d4a7cca41b81286344fbb73",
+            "TypedWitness.emptyRelation.witness.json": "8081386f898877cde3a58b09c9f770dc1b82412bde713320c425642322085726",
+            "TypedWitness.emptyRelation.zkir": "0f6dac9fee54579a4a0fc2088e7cb6f9aeb004b482b0bd6394a2a977fd262f32",
+            "TypedWitness.pairClaimInputs.zkir": "a95a669ca4c6b9003e37f7ced136067041fea72e430d526c383a19e7f54f0edf",
+            "TypedWitness.pairHost.control.json": "0f189f08b65f39407f2243f83e082187a0d33305062a46c14b057e3198d3764f",
+            "TypedWitness.pairRelation.witness.control.json": "4ecf0124b746b4ebbe55c4c2e557444754eae5a1b6eec9d8815cac6a14278e54",
+            "TypedWitness.pairRelation.witness.json": "7f73bd8885e3fdc5d952872ea270db6ed078b2c3925632136233ec2ab8f10e56",
+            "TypedWitness.pairRelation.zkir": "db2cd4149588c3639b1195deedf26b5be719bdc956a0442c29f1967a88633f1f",
+            "TypedWitness.scalarHost.control.json": "bb0c9e63f621cad815872f2de67c70ebbd6d293f609c0318cda3b262ce1c4675",
+            "TypedWitness.scalarRelation.witness.control.json": "143bdf1024a74749f9ba650628d8872d81f514fac5464043cbaf2af7d719bb26",
+            "TypedWitness.scalarRelation.witness.json": "b7d7ae6f1c7a166df9c27f38f4074811ae6731e8df1a82c1331845c13ffa285f",
+            "TypedWitness.scalarRelation.zkir": "df8ffa10ff72fd464a0349e42da0d6a21bf26e95570f59da20328f59a8dd4521",
+            "TypedWitness.unitHost.control.json": "519482c895e1eae43462f38567a8bcc54d0f3f6c049f97a60376e3335b5f7f20",
+            "TypedWitness.unitRelation.witness.control.json": "5d112c527a6b579d831c7684d55da42038b212bcfcb79c3549d58552c23b08d1",
+            "TypedWitness.unitRelation.witness.json": "03c50beb447e18e78c5b6d5d5a60b330f544376ca9371e8c618abd6d6dcef586",
+            "TypedWitness.unitRelation.zkir": "0f6dac9fee54579a4a0fc2088e7cb6f9aeb004b482b0bd6394a2a977fd262f32",
+            "noctium.json": "6f4311ea4617790afceac5f5171a902033628e8605a106cb9a062163a8027f9c"
+          }
+        },
+        "WitnessVisibility": {
+          "source": "tests/WitnessVisibility.lean",
+          "sourceSha256": "35b37b2d74e977eec9eee00c8e12ba22fbf4e5f60741a903b7ef51b30651f89b",
+          "emit": [
+            "ledger",
+            "witness"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "WitnessVisibility.privateSelectedByte.impact.json": "a1a378bebece65157a13219523a9ccddaaccbb61df44fe52d0a722e174972ab1",
+            "WitnessVisibility.privateSelectedByte.witness.control.json": "f919636ddbb2ee7c6f8e928e43b75014d045cfbdca95f7ee4d9b4003dcb4fec0",
+            "WitnessVisibility.privateSelectedByte.witness.json": "b4e18023eb2ed45d1e8222b19e6839db040a024ed32a5ff62c3fa05af0e4b572",
+            "WitnessVisibility.privateSelectedByte.zkir": "66d6bc85bc288285fa465204156bc9206526c05636cbe6ea2b354eecf5c0d5af",
+            "WitnessVisibility.selectedByte.impact.json": "d011da0782717539d04955dd47a454ba66c0647bf7f135a78af94438fb9aa331",
+            "WitnessVisibility.selectedByte.witness.control.json": "57b197108b0caad37e24f0a7cad3aa031ff91796672fdea5a4127c25deb45025",
+            "WitnessVisibility.selectedByte.witness.json": "7dc58908fb5c970dc66e8f9d33b479ae641020d179afa4f73b798a292e4633da",
+            "WitnessVisibility.selectedByte.zkir": "50ca45fa77ed5bd5273cd75c564755cdfc728c19c8b84e49094e4fdc218c9218",
+            "noctium.json": "55015f29670c4b83e09a99161790c0813a8ff7da037d8bf54de245778e1c6cc3"
+          }
+        },
+        "disclosure/authorized-event-guard": {
+          "source": "tests/disclosure/authorized-event-guard.lean",
+          "sourceSha256": "7879072fb9f827fe71b49c12e8b1cdd4e25d96b35a2493319ad6557edd384215",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "StandardEvents.Token.logSpend.impact.json": "e219619eeb3fc24d259cbe0cdfbb3af07ac6a11c1de1707ba0cf6852f295f159",
+            "StandardEvents.Token.logSpend.zkir": "d006d8812eeb928627ac319c90655ad9adf8ecfeb44720f706ae7c06a68ecb84",
+            "noctium.json": "828db4f4e9e58135c438c19e19761810e8b34f16193ee2813839900befa8ff3f"
+          }
+        }
+      }
+    },
+    "state": {
+      "investigationBase": "bc59514918bc07f346a9bdb6713196dcac1dfbf2",
+      "distinctChecks": 12,
+      "fixtures": {
+        "ConstructorBytePattern": {
+          "source": "tests/ConstructorBytePattern.lean",
+          "sourceSha256": "fbd03678813999adad953192af1030b9b0097f7d4a642cc7bee768257aa82f50",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ConstructorBytePattern.inspect.impact.json": "8865142d33264d4e5a517d9172819b88dfeca5aafd894dc0158cbcc8948e5f07",
+            "ConstructorBytePattern.inspect.zkir": "3a5c178fcc19097adc7f8f9911bfdbc5d09b63e852b557be7b0b719a4f858403",
+            "noctium.json": "aeee92892a7840f08531d93632b7625e2dd948e6d79d4ed509ec230022ebf30d"
+          }
+        },
+        "ConstructorHelper": {
+          "source": "tests/modules/ConstructorHelper.lean",
+          "sourceSha256": "4d7efc6f284d4b57e9a6938357b62d20f4de752dcaca66cc41516b82bd63fb4a",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "LocalModule.ScopedModuleInitialization.inspect.impact.json": "30c2081ec89dff9b70175005fc6b3424d63cf9f92195daf319cbc5813af1e936",
+            "LocalModule.ScopedModuleInitialization.inspect.zkir": "a2bc15bc530c33350678eb0de29fab97e82d91418257ffea8224827c0f77c864",
+            "ModuleInitialization.inspect.impact.json": "68a06614c3e9c9af061854963bf4da533eabe63e792211d808ff95244842ea9e",
+            "ModuleInitialization.inspect.zkir": "a2bc15bc530c33350678eb0de29fab97e82d91418257ffea8224827c0f77c864",
+            "noctium.json": "8b7af72a57ae5fea06a4517884d4fda9c402345b7b250596f8768bc756ee27b4"
+          }
+        },
+        "ConstructorMetadata": {
+          "source": "tests/ConstructorMetadata.lean",
+          "sourceSha256": "49e59d9bbbc3be52ab2c95c2ca5b04841285db1e45048c5a389b17730a2e5a6a",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "ConstructorMetadata.inspect.impact.json": "27dd4d4552830ac8b1dc8df57dbe922c6b3ceae6980d50405302b14e4897a885",
+            "ConstructorMetadata.inspect.zkir": "66bb96f5a7adf4d7cc80c1ef7b83942309b014934677a556c81b52c857a167f3",
+            "noctium.json": "df23aead16ee6aac1038213a06e58dc24587130c8cc518a614dcb3883094428f"
+          }
+        },
+        "Initialization": {
+          "source": "tests/Initialization.lean",
+          "sourceSha256": "630245a8a571bdc55d8d868eade169adfd0f604bf9dbc1850917d105a8c3a3fd",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "DefaultInitialization.inspect.impact.json": "e096a09d6d9f993ff181031cb91dd1554cff5d01180c4ae295e0d70e0ea4cc20",
+            "DefaultInitialization.inspect.zkir": "4c2caa6fd7defbb7f8cccbef70799cd2d150cead52fb272701079212872d83d4",
+            "HelperInitialization.inspect.impact.json": "1a77cf10f2f2bb9eca3c0d3d029ee3f9b814ef2d0d40edba8b3cfb3bb98863d9",
+            "HelperInitialization.inspect.zkir": "fc1461980590feb468085e60f8bb2a20e955bf2aecae44dfe0d938787781af5b",
+            "PrivateInitialization.inspect.impact.json": "25e1d7f14fe1201158609b5dc3058268320fec85fd8d08569d92c46388dc800a",
+            "PrivateInitialization.inspect.zkir": "9a92e3165cbcc78808d995104197e7179d5c1a032a63c636a559fd12e2a198cc",
+            "noctium.json": "6c9810edadfaf8cbf62327b13ce94459acee9ad814d30d536b6c880f7b92c193"
+          }
+        },
+        "MapSetTransitions": {
+          "source": "tests/MapSetTransitions.lean",
+          "sourceSha256": "4cec980901fca8311541ccd4583ceb3615a6d3f686d63e55759ab3543a34e7cd",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "MapSetTransitions.addMember.impact.json": "ffe7bfae6c87e7a604e9ecbdd495980561e27b6e927066d3f35e422088b1f347",
+            "MapSetTransitions.addMember.zkir": "a4bcf157d84fbd3ee8aceabb6ec736feb2d99a0750d9e528235371705e771a11",
+            "MapSetTransitions.clearMembers.impact.json": "1c343ed5d27d0263ce7019c199b25b361fc344ed1b575cfc60da8fcc3368669a",
+            "MapSetTransitions.clearMembers.zkir": "fdbfccaa03778f66824ea0d671e570a8c3dd1b1987844d4d226ba9371029212b",
+            "MapSetTransitions.clearRoutes.impact.json": "3606e236b7ba0e09f8efc027db2f25183293a45f2fc83e3222c108657842a36b",
+            "MapSetTransitions.clearRoutes.zkir": "fce58c83bdac7ff36bf9aa5c6b9164b5b01bc0696fa0aaf784412c041d232073",
+            "MapSetTransitions.countMembers.impact.json": "db5abc0ae7f8f0a1369b35d043adc23e6fb7fa76c782ae8bf1d74e65c3932dcf",
+            "MapSetTransitions.countMembers.zkir": "25bfcfcf307cb248a50fc1ee61ae99853462293fac831e9f53dfbbd61ef842a0",
+            "MapSetTransitions.countRoutes.impact.json": "edc422090507eda730b39dbf028955afb7fbe268dffeb8ed3be3af5b27b7b5bb",
+            "MapSetTransitions.countRoutes.zkir": "1664328e13e6aa2b70f81aa1471e2f49e8353cdd967111df8526df62b69a6229",
+            "MapSetTransitions.dropMember.impact.json": "285a7e43ed9450d668893f454e4dcfbd11133d5c879757bfdadf588312ac19b4",
+            "MapSetTransitions.dropMember.zkir": "4f985891460081de413b57d5f1af842568f4e8470190a72d1355831529b0a62d",
+            "MapSetTransitions.follow.impact.json": "c22face5a22e679116680335e90b06e1512d320fabb54c4017d84d1728de1528",
+            "MapSetTransitions.follow.zkir": "185a5ed22c3aa8f549ba8b7f2ef6de2b7a9ca1345c199039bd6654db7ccc359e",
+            "MapSetTransitions.hasMember.impact.json": "a647930bcbdde0d47f2197a3efb6b6ce689e07bc7da35c8d4d25fd1965650279",
+            "MapSetTransitions.hasMember.zkir": "31b08b37cba5bcb84d08e0de81a9c28f856156d8ee650510559aae4b410eed63",
+            "MapSetTransitions.hasRoute.impact.json": "d1e47954b3df2c9d5f2c012f2c2abe1a8844c7c62931a4c6c98877480dd28874",
+            "MapSetTransitions.hasRoute.zkir": "b2db3be68f05a96fc01b163a9f1afaf98a9c9b2852143523ab54a9ac80f253f3",
+            "MapSetTransitions.membersEmpty.impact.json": "a97c191ad33061a58fa0eb65e51962cc7bb959dc19a6d8c7809e43ed5df1ec9b",
+            "MapSetTransitions.membersEmpty.zkir": "c0d947110e28ba6a20766b1c15fc63cbbad7a2b9efd6c5ec65ba7ccc9a6b09ef",
+            "MapSetTransitions.openOwner.impact.json": "1036d05572e4bfa0018cc468044d8eeb6800866a40643e76873b5bdedf7587c4",
+            "MapSetTransitions.openOwner.zkir": "cf931060b0d7cb42f92262cfaa440e0566e3c39ad3629b7e2967d3783275a821",
+            "MapSetTransitions.put.impact.json": "3d5da4371a81523ef4df1aa74519a0c62319b1c629c73687fb3c0bfd6c40a82a",
+            "MapSetTransitions.put.zkir": "00c39829fd5814027f2603791ca37ce01ceea7dd8756c9026ee2259ce213173f",
+            "MapSetTransitions.routesEmpty.impact.json": "119355c0fc61659a58bdd0f8af88789a8c9eeeab5ca69f215a3e5f8bd77f83f8",
+            "MapSetTransitions.routesEmpty.zkir": "d94496b899fbf9448df2817150a5c8ddcfeb2fb065be34ca92e5a3ed3065dcf1",
+            "noctium.json": "0b1aadd161abdffbd47ebeb6da76393840c12fcd21b973f1acabdb954ac4b816"
+          }
+        },
+        "NamedCompositeConstructor": {
+          "source": "tests/NamedCompositeConstructor.lean",
+          "sourceSha256": "a0d8f77e8ba8a3dd57c48a52f80c991d748d808db904007b78db52c7db2dc792",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NamedCompositeConstructor.inspect.impact.json": "d4e588c1279e11bf279d6a9abf0bea019f6aae071c52550c1a0ea8d57f2cfa41",
+            "NamedCompositeConstructor.inspect.zkir": "c21847a783e2bd5660d2d3d5c13eb5df1595c7113345204e346bc75792dae240",
+            "noctium.json": "eacb096289b1ef3b2d64fdb67137f1c89854d4ca3cd5ca9a72f9718fe6df868f"
+          }
+        },
+        "NestedMapConstructor": {
+          "source": "tests/NestedMapConstructor.lean",
+          "sourceSha256": "5b24343da24e57c8bf921c38a5e35cd71db7790eac2dee52e8f32508ace8bc9f",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NestedMapConstructor.contains.impact.json": "11f032f8df3dfc2a027d4c8e5ecfa42f6877e1b011f4dd795e405333780cf8ef",
+            "NestedMapConstructor.contains.zkir": "710244b727628f4fc1ece91f25e68146cb2224ea616a47b5a214456c36a5c97f",
+            "NestedMapConstructor.inspect.impact.json": "ea69edb90131da386a5d0f8f40117a878b23638d01493b17e0c62896ab5c5cf9",
+            "NestedMapConstructor.inspect.zkir": "326f43f399c8888d32e2b08bcf58d590942542380c62b73f92e05f09a610537e",
+            "noctium.json": "6713c34d35d46031e72167b5c64ec78a86d8cb0a0fd29bbe9aa1323d7a14c68d"
+          }
+        },
+        "NestedMerkle": {
+          "source": "tests/NestedMerkle.lean",
+          "sourceSha256": "fcefcf14020b6bd92a96b728632f6a736e4fd3a7c04bf0f16380c8e20e14e829",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "NativeNestedMerkle.append.impact.json": "aa8b7eb4d6d6d6469cc0e33c5cb6267ee3c7b90b3c39a811a51803eb1c9d1fec",
+            "NativeNestedMerkle.append.zkir": "e96e0dd18bec48ce67f48382f82b3dd8a848d9095bcc69370397ad867c81f3ad",
+            "NativeNestedMerkle.clear.impact.json": "149e729d05bc514fa9ec98cbcf2a133986dcc91365dfa894157252daa4499101",
+            "NativeNestedMerkle.clear.zkir": "4b9fa756159762f1841f1d184c65cc817a3bdbf583d844398a4484092aa95703",
+            "NativeNestedMerkle.readTrees.impact.json": "3fc8728c2a04b4e28e84b67436050dcab8e137eb45d274e75f686eca9b7db65e",
+            "NativeNestedMerkle.readTrees.zkir": "fc3645092a675ac88e3a765c3ed83040336dbff262c5a0f02724f2c6b58b791e",
+            "NativeNestedMerkle.resetTrees.impact.json": "1ed52eb66af97981848bc02924350c3b871c3463ac0726c69798fcacfd6957b3",
+            "NativeNestedMerkle.resetTrees.zkir": "5714f7cc7d26de2cd9bbe44f52b4f15407e9052c6961a737b156f4be445879ed",
+            "NativeNestedMerkle.setIndex.impact.json": "acb62a29458f5c19b556389f247b8cdaf0a2581561d9c521c802d6902ff91c42",
+            "NativeNestedMerkle.setIndex.zkir": "b392deb808b93155deb5814c3ab00e8c30244ffeeadcb3fa0e250394a6e9ecde",
+            "NativeNestedMerkle.setup.impact.json": "1c0cdbd3cf6dddfae01f05208005c99cd229d9a9fad6c9c1f1416ebfaf83750a",
+            "NativeNestedMerkle.setup.zkir": "26a7514c7f9d277d1298091ded2363b176aa9514b6bfde9d7effe8c1ecf8240c",
+            "NativeNestedMerkle.setupAndAppend.impact.json": "9a5a1d291585c8c9937ad5a667810e22cbdbd4edc9f6a27fffbb9d4250ac6bd4",
+            "NativeNestedMerkle.setupAndAppend.zkir": "53b6a68bcb18c0ee5ccde7c7c76ffe9688ea346defc8e251f0fb7ad64bcd7309",
+            "noctium.json": "d67df1738fa3340a5cbfafe850e78512afc8c12b06832885b56a45a0ffb1d162"
+          }
+        },
+        "RecordConstructor": {
+          "source": "tests/RecordConstructor.lean",
+          "sourceSha256": "64c85006e4e7a26c3f0de858dfc0c4ad1c56ca6e56a87c5ac2e85695ccbeab73",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "GuardedRecordConstructor.inspect.impact.json": "93dbd90547bd59f73187c55280641d28a1750c8bc71d1a056de8750fcd083a22",
+            "GuardedRecordConstructor.inspect.zkir": "fc4452d7ece5b3ee0fdb4ea221ad368dc1c0a7b48d77ec57ef141528f866faa2",
+            "RecordConstructor.inspect.impact.json": "7641b5528a032e0d1a182bcebeb7ab313df1f8c218e84da0562d0984d5f3bf86",
+            "RecordConstructor.inspect.zkir": "efe80f074fcf6ca9b05001d69448753bf4eb83d2ea6207a9a9d0ce19e89ed76b",
+            "noctium.json": "21bb54e4e0edd2f40e657e10314d24ce6a1c42e4b4b70dbc31c95f75a7d222e8"
+          }
+        },
+        "SealedNestedBytes40Cell": {
+          "source": "tests/SealedNestedBytes40Cell.lean",
+          "sourceSha256": "bf9841432f8d6a4d6ccec962521dba189b834c8b7cdeb46da8c50c66559b4f3d",
+          "emit": [
+            "ledger"
+          ],
+          "recheckedEmission": true,
+          "artifacts": {
+            "SealedNestedBytes40Cell.inspect.impact.json": "20ad391e015dafe0edb31d23906ee54f300ea0e592e31010dba947223f17a948",
+            "SealedNestedBytes40Cell.inspect.zkir": "9b956e431e02564c1ac1f446b2fcfe79ae25b78ffcef78503133048152fbc075",
+            "SealedNestedBytes40Cell.touch.impact.json": "a06b0e5301ed6d3118c960b0f0cb0362ee8b27ab3b21f50afd3322167f3431d2",
+            "SealedNestedBytes40Cell.touch.zkir": "e696ddbdedd70b54a72929f6d5ff5ad1926a73392befe0fc3e6ee4a6e286289d",
+            "noctium.json": "6ecefd3395d345d971c4a25733c7398062bcd812f3b082afe8a024b6b7709550"
+          }
+        }
+      }
+    },
+    "supplemental": {
+      "investigationBase": "bd9b09d4e269c12ce30c6c5e9e89a38063978eb7",
+      "distinctChecks": 23
+    }
+  }
+}

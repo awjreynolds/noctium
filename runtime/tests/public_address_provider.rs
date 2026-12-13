@@ -138,8 +138,9 @@ fn public_address_callback_preserves_tag_and_both_arms() -> Result<()> {
     );
     let initial = create_state(&plan, &BTreeMap::new())?;
     let left = vec![1u8; 32];
-    let right = vec![2u8; 32];
-    for is_left in [true, false] {
+    // Equal bytes remove the payload as a way to distinguish the two identities.
+    for (is_left, right_byte) in [(true, 2), (false, 2), (true, 1), (false, 1)] {
+        let right = vec![right_byte; 32];
         let expected = public_address(is_left, &left, &right);
         let mut session = session(&control)?;
         let pending = session.advance()?;
@@ -148,20 +149,26 @@ fn public_address_callback_preserves_tag_and_both_arms() -> Result<()> {
             pending["request"]["name"],
             "PublicAddressProvider.loadAddress"
         );
-        let mut wrong_nominal = expected.clone();
-        wrong_nominal["fields"][1]["value"]["id"] = json!("Noctium.Midnight.UserAddress");
-        assert!(
-            session
-                .resume_typed(response(&pending["request"], wrong_nominal))
-                .is_err()
-        );
-        let malformed = public_address(is_left, &left[..31], &right);
-        assert!(
-            session
-                .resume_typed(response(&pending["request"], malformed))
-                .is_err()
-        );
-        assert_eq!(session.advance()?, pending);
+        for (arm, other_id) in [
+            (1, "Noctium.Midnight.UserAddress"),
+            (2, "Noctium.Midnight.ContractAddress"),
+        ] {
+            let mut wrong_nominal = expected.clone();
+            wrong_nominal["fields"][arm]["value"]["id"] = json!(other_id);
+            let mut short = expected.clone();
+            short["fields"][arm]["value"]["fields"][0]["value"]["values"]
+                .as_array_mut()
+                .unwrap()
+                .pop();
+            for invalid in [wrong_nominal, short] {
+                assert!(
+                    session
+                        .resume_typed(response(&pending["request"], invalid))
+                        .is_err()
+                );
+                assert_eq!(session.advance()?, pending);
+            }
+        }
         session.resume_typed(response(&pending["request"], expected.clone()))?;
         assert_eq!(session.advance()?["status"], "completed");
 
