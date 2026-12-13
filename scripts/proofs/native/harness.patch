@@ -174,11 +174,13 @@ index 3c06a3c8..1a67fcac 100644
          Ok(())
      })
  }
-@@ -2580,6 +2622,8 @@ fn assert_rejects_spend_overspend(
+@@ -2580,6 +2622,10 @@ fn assert_rejects_spend_overspend(
      }
  }
 
 +include!("mint.rs");
++
++include!("history.rs");
 +
  #[test]
  #[ignore = "requires fresh ConfidentialToken entrypoints in NOCTIUM_TOTAL_SUPPLY_ARTIFACTS"]

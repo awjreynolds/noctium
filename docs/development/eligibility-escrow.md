@@ -20,4 +20,6 @@ NOCTIUM_ELIGIBILITY_ESCROW_DIR="$artifacts" cargo +1.100.0 test \
   --features zkir-321 --test eligibility_escrow -- --ignored --exact
 ```
 
-The [native test](../../runtime/tests/eligibility_escrow.rs) checks the emitted ZKIR and Impact state transition. It rejects a wrong credential, changed beneficiary, wrong registration, existing credit, empty escrow, replay and altered public credit. This pilot has no generated proof, deployed operation or finalized receipt yet. Independent authors and reviewers are still needed for the roadmap acceptance gate.
+The [native test](../../runtime/tests/eligibility_escrow.rs) checks the emitted ZKIR and Impact state transition. It rejects a wrong credential, changed beneficiary, wrong registration, existing credit, empty escrow, replay and altered public credit.
+
+Run `bash scripts/proofs/replay-eligibility-escrow-proof.sh` for a fresh offline K8 proof. The [proof test](../../runtime/tests/eligibility_escrow_proof.rs) pins the circuit and official SRS bytes, verifies the native proof for a credit of 42, and rejects a changed public credit and a verifier key for an altered hash domain. The operation has no deployed verifier or finalized receipt. Independent authors and reviewers are still needed for the roadmap acceptance gate.

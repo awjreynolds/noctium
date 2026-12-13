@@ -57,6 +57,8 @@ cargo test --manifest-path runtime/Cargo.toml --offline --locked --no-default-fe
 
 The second mint advances supply from 10 to 17. The test constructs the 300 public fields independently of the prover from the binding input, communication commitment, 67 active groups and eight zero-padded groups. The verifier accepts the proof and rejects changes to the commitment, padding or final supply. Key generation takes place locally. This offline example supplies no deployed verifier identity or finalized receipt. A separate [funded localnet run](confidential-token.md#funded-cross-contract-mint-on-localnet) checked a composed mint against both finalized contract states.
 
+Run `NOCTIUM_MINT_PROOF_SRS=<official-K15-SRS> bash scripts/proofs/replay-mint-processor-histories.sh` to replay all four memo and epoch presence combinations through the pinned upstream ZKIR processor. Each history produces a 300-field public statement, matching activity positions and a verified K15 proof for supply 17. The focused controls reject a stale epoch, changed pending read and changed public supply. This concrete replay supports the four modeled cases. It does not establish equivalence between Lean and the upstream processor for arbitrary witnesses.
+
 ## Two-call mint
 
 The same replay includes [TokenMinter.claimMint](../../examples/openzeppelin/ConfidentialTokenComposition.lean). The ordinary reference evaluator refuses cross-contract claims. The [caller proof](../../proofs/ConfidentialTokenMintCaller.lean) establishes this rejection and evaluates the actual circuit, route read, claim operands, counter update and returns around an explicit claim check. A valid request binds the opening, high byte, low 31 bytes and amount in order. An overflowing counter prevents success.
