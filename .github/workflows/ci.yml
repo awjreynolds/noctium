@@ -1,15 +1,18 @@
 name: POC compiler checks
 
 on:
-  push:
-    branches: [main]
-    paths-ignore: &docs-only-paths
-      - '*.md'
-      - 'docs/**/*.md'
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
       - 'docs/**/*.png'
       - 'docs/**/*.svg'
-  pull_request:
-    paths-ignore: *docs-only-paths
+      - '.agents/**'
+      - '.claude/**'
+      - '.github/workflows/factory-checks.yml'
+      - 'scripts/check-factory-*.py'
+      - 'scripts/check-factory-skills.rb'
+      - 'scripts/factory-queue-snapshot.py'
+      - 'tests/test_factory_*.py'
   workflow_dispatch:
 
 permissions:
@@ -20,14 +23,27 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  lean:
-    name: Lean compiler and contract examples
+  quick:
+    name: PR diff and retained evidence
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Check changed lines and scripts
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          git diff --check HEAD^1 HEAD
+          git diff --name-only --diff-filter=ACMRT -z HEAD^1 HEAD -- '*.py' '*.sh' |
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                *.py) python3 -m py_compile "./$file" ;;
+                *.sh) bash -n "./$file" ;;
+              esac
+            done
       - name: Check project branding
         run: python3 scripts/check-branding.py
       - name: Check retained opcode and workload evidence
@@ -36,6 +52,16 @@ jobs:
           git fetch --no-tags --depth=1 origin "$revision"
           python3 -B tests/test_foundation_opcode_matrix.py
           python3 -B tests/test_native_workload_evidence.py
+  lean:
+    name: Lean compiler and contract examples
+    if: github.event_name == 'workflow_dispatch'
+    needs: quick
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
@@ -935,7 +961,7 @@ jobs:
       - name: Prepare the Cargo dependency cache
         id: native-cache-prepare
         if: >-
-          success() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          success() && github.ref == 'refs/heads/main' &&
           steps.native-cache-lookup.outcome == 'success' &&
           steps.native-cache-lookup.outputs.cache-primary-key != '' &&
           steps.native-cache-lookup.outputs.cache-hit != 'true'

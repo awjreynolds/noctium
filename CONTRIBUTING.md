@@ -172,7 +172,16 @@ lake build noctium Noctium.Compiler
 lake env lean tests/StructuredCells.lean
 ```
 
-Run a source check shared with CI after building the compiler:
+Run the affected checks locally and include their results in the PR. Automatic
+PR checks cover changed lines, Python and shell syntax, branding and retained
+evidence. Documentation-only Markdown and factory changes skip compiler checks.
+
+For a broad local Lean pass, run `bash scripts/check-lean.sh`. For full Linux
+integration, manually run [POC compiler checks](.github/workflows/ci.yml)
+on the desired branch. [Native proof generation](.github/workflows/zkir321-proof-smoke.yml)
+is a separate manual run. Neither integration workflow runs on merge.
+
+Choose a source check after building the compiler:
 
 ```sh
 bash scripts/check-source.sh bounded-witness

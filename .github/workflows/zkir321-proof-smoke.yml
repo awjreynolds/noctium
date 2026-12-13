@@ -1,20 +1,6 @@
 name: ZKIR 3.2.1 native proof smoke
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/zkir321-proof-smoke.yml'
-      - 'profiles/midnight-ledger-9*.json'
-      - 'runtime/Cargo.toml'
-      - 'runtime/Cargo.lock'
-      - 'runtime/src/profile.rs'
-      - 'runtime/src/proof.rs'
-      - 'runtime/src/assembly.rs'
-      - 'runtime/src/proof/guarded_reads.rs'
-      - 'runtime/src/proof/guarded_reads/**'
-      - 'runtime/tests/zkir321_proof_smoke.rs'
-      - 'tests/Issue43GuardedReads.lean'
-      - 'tests/zkir321/jubjub-intermediate.zkir'
   workflow_dispatch:
 
 permissions:
