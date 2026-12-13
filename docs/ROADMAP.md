@@ -7,7 +7,7 @@ We chose Lean so an author could state a financial rule beside a contract, prove
 ## Where the evidence stops
 
 - The [220 accepted capabilities](compatibility/native-220.md) establish specific observed behaviours. Counting them tells us nothing about how many operations have a preservation theorem.
-- [BoundedScalars.apply](../proofs/BoundedScalarsOperation.lean) has source completeness and soundness for arbitrary satisfying assignments under explicit assumptions, including initial state and byte identity. Its [offline proof](development/bounded-scalars-proof-binding.md) accepts 510 and rejects 509. [Independent cold builders](https://github.com/awjreynolds/noctium/issues/2654) and [finalized operation identity](https://github.com/awjreynolds/noctium/issues/101) are separate obligations.
+- [BoundedScalars.apply](../proofs/BoundedScalarsOperation.lean) has source completeness and soundness for arbitrary satisfying assignments under explicit assumptions, including initial state and byte identity. Its [offline proof](development/bounded-scalars-proof-binding.md) accepts 510 and rejects 509. The [macOS and Linux cold builds](development/bounded-scalars-cold-proof-replay.md) ran on one physical host. All 15 fields matched, including the verifier key and ordered public statement. [Finalized operation identity](https://github.com/awjreynolds/noctium/issues/101) stays open.
 - For [ConfidentialToken.mint](../examples/openzeppelin/ConfidentialToken.lean), [mint_guarded_success](../proofs/ConfidentialTokenMintEffects.lean) proves every successful source effects run adds the entering value to public supply exactly, given canonical UInt128 operands and the native field modulus. After a successful prefix, overflow fails at the checked cast. The [native examples](development/confidential-token.md) leave compiler preservation and settlement open.
 
 ## Proof order
@@ -31,6 +31,12 @@ The G numbers refer to the existing [release gates](compatibility/GOAL.md#delive
 | Mobile and embedded execution (G5) | Replay one authenticated witness-to-receipt flow across named hosts. Start embedded qualification with a Node-free witness and receipt check. Before running, pin the device, workload, RAM, storage and latency limits. Publish measured peaks and p95 latency, reject altered receipts and recover from interruption. Identify any remote prover and its trust boundary. | [Host qualification #99](https://github.com/awjreynolds/noctium/issues/99) |
 
 Lending and embedded targets are proposed pilots. Choose their economic assumptions and hardware budgets before qualification. Neither blocks the first proof.
+
+## Outstanding evidence
+
+- [Four-parent List replay](development/native-client.md#four-parent-list-replay-on-ledger-9101) reproduces the finalized states. The original receipt failure in [#791](https://github.com/awjreynolds/noctium/issues/791) still needs the signed transaction, bound prediction and canonical block data.
+- [Android qualification](https://github.com/awjreynolds/noctium/issues/1598) requires a booted ARM64 emulator before the packaged witness replay and Kotlin List pages. Map and Set pages follow List acceptance.
+- [Private OpaqueBytes disclosure](https://github.com/awjreynolds/noctium/issues/1602) needs a release policy and preservation theorem. The requested success vector `[0, 255, 0]` ends in zero. Both [reference and native checks](development/deep-opaque-bytes-trailing-zero-receipt.json) reject this encoding. Keep the rejection and use `[0, 255, 1]` for a nonempty success case once the owner approves the change.
 
 ## Delivery decisions
 
