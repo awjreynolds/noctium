@@ -1,0 +1,590 @@
+#![cfg(all(feature = "localnet", feature = "zkir-321"))]
+//! Synthetic DUST only. Two proof owners finalize one registry and vault intent.
+use anyhow::{Context, Result, ensure};
+use base_crypto::{hash::HashOutput, time::Timestamp};
+use coin_structure::contract::ContractAddress;
+use futures::executor::block_on;
+use ledger::structure::ContractDeploy;
+use noctium_runtime::{
+    Db, Plan,
+    artifacts::{self, Role, VerifiedBundle},
+    assembly::{CheckedNativeCall, CompositionOffer, NativeIntent},
+    check,
+    client::{
+        BoundTransaction, ChainAdapter, ContractEvent, FinalizedReceipt, NetworkPolicy, Submission,
+    },
+    create_state, field_decimal,
+    funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
+    localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
+    prepare,
+    proof::{
+        CompositionDraft, CompositionMaterial, Error as CompositionError, IndependentComposition,
+        TrustedParameters,
+    },
+    zkir::IrSource,
+};
+use onchain_runtime::{
+    context::QueryContext,
+    state::{ChargedState, ContractOperation, ContractState, EntryPointBuf},
+};
+use rand::{SeedableRng, rngs::StdRng};
+use serde_json::{Value as Json, json};
+use serialize::{tagged_deserialize, tagged_serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    io::{BufRead, BufReader, Write},
+    path::Path,
+    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
+    time::{Duration, Instant},
+};
+use transient_crypto::{
+    curve::Fr,
+    hash::transient_hash,
+    proofs::{VerifierKey, Zkir},
+};
+
+const ROLE: &str = "NOCTIUM_ELIGIBILITY_FUNDED_OWNER";
+const FRAME: &str = "NOCTIUM_ELIGIBILITY_OWNER ";
+const TEST: &str = "eligibility_registry_and_vault_fund_one_intent";
+const NODE: &str = "http://127.0.0.1:29944";
+const GENESIS: &str = "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d";
+
+struct Material {
+    bundle: VerifiedBundle,
+    plan: Plan,
+    circuit: IrSource,
+    parameters: TrustedParameters,
+}
+
+fn material(root: &Path, role: &str) -> Result<Material> {
+    let upper = role.to_ascii_uppercase();
+    let bundle = artifacts::verify(
+        &root.join(format!("{role}-bundle")),
+        Some(&env::var(format!("NOCTIUM_ELIGIBILITY_{upper}_SHA256"))?),
+    )?;
+    let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
+    let circuit = IrSource::load(bundle.file(Role::Circuit)?)?;
+    let k = circuit.k();
+    ensure!(
+        (role == "registry" && k == 8 && plan.entrypoint == "authorize")
+            || (role == "vault" && k == 9 && plan.entrypoint == "release"),
+        "unexpected eligibility relation"
+    );
+    let srs = fs::read(root.join(format!("params/bls_midnight_2p{k}")))?;
+    let parameters = TrustedParameters::from_bytes(
+        &srs,
+        k,
+        &env::var(format!("NOCTIUM_ELIGIBILITY_{upper}_SRS_SHA256"))?,
+    )?;
+    Ok(Material {
+        bundle,
+        plan,
+        circuit,
+        parameters,
+    })
+}
+
+fn bytes(value: &[u8; 32]) -> Json {
+    json!({"kind":"bytes","values":value})
+}
+fn tag() -> String {
+    field_decimal(transient_hash(&[17u64, 9, 7].map(Fr::from)))
+}
+fn registry_state(plan: &Plan, used: bool) -> Result<ChargedState<Db>> {
+    Ok(create_state(
+        plan,
+        &BTreeMap::from([
+            ("eligibleBeneficiary".into(), json!("7")),
+            ("eligibilityTag".into(), json!(tag())),
+            ("used".into(), json!(used)),
+        ]),
+    )?)
+}
+fn vault_state(plan: &Plan, registry: &ContractAddress, paid: bool) -> Result<ChargedState<Db>> {
+    Ok(create_state(
+        plan,
+        &BTreeMap::from([
+            ("registry".into(), bytes(&registry.0.0)),
+            ("locked".into(), json!(if paid { "0" } else { "42" })),
+            ("credited".into(), json!(if paid { "42" } else { "0" })),
+            ("payee".into(), json!(if paid { "7" } else { "0" })),
+        ]),
+    )?)
+}
+fn address(value: &str) -> Result<ContractAddress> {
+    Ok(ContractAddress(HashOutput(
+        hex::decode(value)?
+            .try_into()
+            .map_err(|_| anyhow::anyhow!("address length"))?,
+    )))
+}
+fn decoded_state(bytes: &[u8]) -> Result<ContractState<Db>> {
+    let mut reader = bytes;
+    let state = tagged_deserialize(&mut reader)?;
+    ensure!(reader.is_empty(), "trailing state bytes");
+    Ok(state)
+}
+fn expected_state(initial: &ContractState<Db>, data: ChargedState<Db>) -> Result<Vec<u8>> {
+    let mut state = initial.clone();
+    state.data = data;
+    let mut bytes = Vec::new();
+    tagged_serialize(&state, &mut bytes)?;
+    Ok(bytes)
+}
+fn deployment(
+    data: ChargedState<Db>,
+    entry: &str,
+    bundle: &VerifiedBundle,
+) -> Result<ContractDeploy<Db>> {
+    let mut state = ContractState::<Db>::default();
+    state.data = data;
+    let mut key = bundle.file(Role::VerifierKey)?;
+    let verifier: VerifierKey = tagged_deserialize(&mut key)?;
+    ensure!(key.is_empty(), "trailing verifier bytes");
+    state.operations = state.operations.insert(
+        EntryPointBuf(entry.as_bytes().to_vec()),
+        ContractOperation::new(Some(verifier), None),
+    );
+    Ok(ContractDeploy::new(&mut StdRng::from_entropy(), state))
+}
+fn send(writer: &mut impl Write, value: &Json) -> Result<()> {
+    writeln!(writer, "{FRAME}{value}")?;
+    writer.flush()?;
+    Ok(())
+}
+fn receive(reader: &mut impl BufRead) -> Result<Json> {
+    loop {
+        let mut line = String::new();
+        ensure!(reader.read_line(&mut line)? > 0, "owner closed channel");
+        ensure!(line.len() <= 34 * 1024 * 1024, "owner frame exceeds limit");
+        if let Some((_, payload)) = line.split_once(FRAME) {
+            return Ok(serde_json::from_str(payload)?);
+        }
+    }
+}
+fn payload(message: &Json, key: &str) -> Result<Vec<u8>> {
+    Ok(hex::decode(
+        message[key].as_str().context(format!("missing {key}"))?,
+    )?)
+}
+struct Owner {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+}
+impl Owner {
+    fn spawn(role: &str) -> Result<Self> {
+        let mut child = Command::new(env::current_exe()?)
+            .args(["--exact", TEST, "--ignored", "--nocapture"])
+            .env(ROLE, role)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        Ok(Self {
+            stdin: child.stdin.take().context("owner input")?,
+            stdout: BufReader::new(child.stdout.take().context("owner output")?),
+            child,
+        })
+    }
+    fn send(&mut self, v: &Json) -> Result<()> {
+        send(&mut self.stdin, v)
+    }
+    fn receive(&mut self) -> Result<Json> {
+        receive(&mut self.stdout)
+    }
+    fn finish(&mut self) -> Result<()> {
+        ensure!(self.child.wait()?.success(), "owner failed");
+        Ok(())
+    }
+}
+impl Drop for Owner {
+    fn drop(&mut self) {
+        if self.child.try_wait().ok().flatten().is_none() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+fn policy() -> NetworkPolicy {
+    NetworkPolicy {
+        network_id: "undeployed".into(),
+        genesis: GENESIS.into(),
+        spec_version: 2_001_100,
+        transaction_version: 4,
+        profile: noctium_runtime::profile::NAME.into(),
+        max_dust: 10u128.pow(22),
+    }
+}
+fn node() -> Result<Node> {
+    ensure!(
+        env::var("NOCTIUM_ELIGIBILITY_NODE")? == NODE,
+        "unapproved development endpoint"
+    );
+    Ok(Node::connect(
+        NODE,
+        policy(),
+        Duration::from_secs(30),
+        64 * 1024 * 1024,
+        100_000,
+    )?)
+}
+
+async fn owner_worker(role: &str) -> Result<()> {
+    let root = env::var("NOCTIUM_ELIGIBILITY_BUNDLES")?;
+    let material = material(Path::new(&root), role)?;
+    let node = node()?;
+    let mut stdin = BufReader::new(std::io::stdin());
+    let mut stdout = std::io::stdout();
+    let request = receive(&mut stdin)?;
+    ensure!(request["kind"] == "start", "owner expected start");
+    let contract = address(request["address"].as_str().context("missing address")?)?;
+    let registry = address(request["registry"].as_str().context("missing registry")?)?;
+    let ttl = request["ttl"].as_u64().context("missing TTL")?;
+    let snapshot = node.sync()?;
+    let initial = snapshot
+        .state
+        .contract
+        .get(&contract)
+        .context("missing owner contract")?
+        .clone();
+    let values = if role == "registry" {
+        BTreeMap::from([
+            ("beneficiary".into(), json!("7")),
+            ("tag".into(), json!(tag())),
+            ("credential".into(), json!("9")),
+        ])
+    } else {
+        BTreeMap::from([
+            ("opening".into(), json!("11")),
+            ("beneficiary".into(), json!("7")),
+            ("tag".into(), json!(tag())),
+        ])
+    };
+    let execution = prepare(
+        &material.plan,
+        &values,
+        &initial.data,
+        &snapshot.state.parameters,
+        contract,
+    )?;
+    ensure!(
+        check(&execution, &material.circuit)? == execution.activity_schedule,
+        "owner relation check mismatch"
+    );
+    let expected = if role == "registry" {
+        registry_state(&material.plan, true)?
+    } else {
+        vault_state(&material.plan, &registry, true)?
+    };
+    ensure!(
+        execution.after.state == expected,
+        "owner transition mismatch"
+    );
+    let call = CheckedNativeCall {
+        execution: &execution,
+        circuit: &material.circuit,
+        initial_context: QueryContext::new(initial.data.clone(), contract),
+        entry_point: EntryPointBuf(material.plan.entrypoint.as_bytes().to_vec()),
+        communication_commitment_rand: Fr::from(if role == "registry" { 11u64 } else { 53u64 }),
+    };
+    let offer = call.composition_offer(&snapshot.state.parameters)?;
+    send(
+        &mut stdout,
+        &json!({"kind":"offer", "offer":hex::encode(offer.public_bytes()?),
+        "expectedState":hex::encode(expected_state(&initial, expected)?)}),
+    )?;
+    let draft = receive(&mut stdin)?;
+    ensure!(draft["kind"] == "draft", "owner expected draft");
+    let draft = CompositionDraft::from_public_bytes(&payload(&draft, "draft")?, &snapshot.state)?;
+    ensure!(draft.ttl() == ttl, "owner TTL mismatch");
+    let slot = if role == "vault" { 0 } else { 1 };
+    let proof = draft
+        .prove_call(
+            slot,
+            &call,
+            &snapshot.state,
+            &CompositionMaterial {
+                bundle: &material.bundle,
+                parameters: &material.parameters,
+            },
+            rand::rngs::OsRng,
+        )
+        .await?;
+    send(
+        &mut stdout,
+        &json!({"kind":"proof", "proof":hex::encode(proof)}),
+    )?;
+    Ok(())
+}
+
+async fn prove_deployment(
+    node: &Node,
+    deployment: &ContractDeploy<Db>,
+    ttl: u64,
+    dust: &noctium_runtime::funding::DustMaterial,
+    parameters: &TrustedParameters,
+) -> Result<noctium_runtime::proof::ProvedNativeIntent> {
+    let snapshot = node.sync()?;
+    let intent = NativeIntent::empty(&mut StdRng::from_entropy(), Timestamp::from_secs(ttl))
+        .add_deploy(deployment.clone());
+    let provider = builtin_zkir::LocalProvingProvider {
+        rng: StdRng::from_entropy(),
+        resolver: dust,
+        params: parameters,
+    };
+    Ok(intent
+        .prove(
+            CONTRACT_SEGMENT,
+            provider,
+            &snapshot.state.parameters.cost_model.runtime_cost_model,
+        )
+        .await?
+        .1)
+}
+async fn finalize(
+    node: &Node,
+    intent: &noctium_runtime::proof::ProvedNativeIntent,
+    dust: &noctium_runtime::funding::DustMaterial,
+    parameters: &TrustedParameters,
+) -> Result<FinalizedReceipt> {
+    let policy = policy();
+    let funding = DevelopmentFunding::new(
+        node,
+        dust,
+        parameters,
+        FeePolicy {
+            max_dust: policy.max_dust,
+            margin_blocks: 3,
+            max_spends: 8,
+        },
+        StdRng::from_entropy(),
+    );
+    let signer = ExplicitSeal::new(
+        |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == &policy,
+        StdRng::from_entropy(),
+    );
+    let bound = BoundTransaction::prepare(intent, policy.clone(), node, &funding, &signer).await?;
+    ensure!(
+        node.submit(&bound)
+            .await
+            .map_err(|_| anyhow::anyhow!("localnet submit failed"))?
+            != Submission::Rejected,
+        "development submission rejected"
+    );
+    let deadline = Instant::now() + Duration::from_secs(120);
+    loop {
+        if let Some(receipt) = node.finalized_receipt(&bound)? {
+            bound.check_receipt(&receipt)?;
+            return Ok(receipt);
+        }
+        ensure!(Instant::now() < deadline, "receipt did not finalize");
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+#[test]
+#[ignore = "requires pinned bundles, official parameters and a disposable localnet"]
+fn eligibility_registry_and_vault_fund_one_intent() -> Result<()> {
+    block_on(async {
+        if let Ok(role) = env::var(ROLE) {
+            return owner_worker(&role).await;
+        }
+        let root = env::var("NOCTIUM_ELIGIBILITY_BUNDLES")?;
+        let root = Path::new(&root);
+        let node = node()?;
+        let registry = material(root, "registry")?;
+        let vault = material(root, "vault")?;
+        let cache = ProofCache::new(
+            root.join("params"),
+            "https://srs.midnight.network/".parse()?,
+        )?;
+        let dust = cache.dust().await.context("load pinned DUST keys")?;
+        let dust_parameters = cache
+            .parameters(dust.k())
+            .await
+            .context("load pinned DUST parameters")?;
+        let mut seed = [0u8; 32];
+        seed[31] = 1;
+        node.attach_dust_seed(&seed)?;
+        let ttl = node.sync()?.block.tblock.to_secs() + 1800;
+        let registry_deploy = deployment(
+            registry_state(&registry.plan, false)?,
+            "authorize",
+            &registry.bundle,
+        )?;
+        let registry_address = registry_deploy.address();
+        let vault_deploy = deployment(
+            vault_state(&vault.plan, &registry_address, false)?,
+            "release",
+            &vault.bundle,
+        )?;
+        let vault_address = vault_deploy.address();
+        let first = prove_deployment(&node, &registry_deploy, ttl, &dust, &dust_parameters)
+            .await
+            .context("prove registry deployment")?;
+        let first_receipt = finalize(&node, &first, &dust, &dust_parameters)
+            .await
+            .context("finalize registry deployment")?;
+        ensure!(
+            first_receipt.contract_address == hex::encode(registry_address.0.0),
+            "registry deployed at wrong address"
+        );
+        let second = prove_deployment(&node, &vault_deploy, ttl, &dust, &dust_parameters)
+            .await
+            .context("prove vault deployment")?;
+        let second_receipt = finalize(&node, &second, &dust, &dust_parameters)
+            .await
+            .context("finalize vault deployment")?;
+        ensure!(
+            second_receipt.contract_address == hex::encode(vault_address.0.0),
+            "vault deployed at wrong address"
+        );
+        ensure!(
+            decoded_state(&first_receipt.contract_state)?.data
+                == registry_state(&registry.plan, false)?,
+            "registry initial state"
+        );
+        ensure!(
+            decoded_state(&second_receipt.contract_state)?.data
+                == vault_state(&vault.plan, &registry_address, false)?,
+            "vault initial state"
+        );
+        ensure!(
+            decoded_state(&first_receipt.contract_state)?.operations
+                == registry_deploy.initial_state.operations,
+            "registry installed operation or verifier differs from pinned bundle"
+        );
+        ensure!(
+            decoded_state(&second_receipt.contract_state)?.operations
+                == vault_deploy.initial_state.operations,
+            "vault installed operation or verifier differs from pinned bundle"
+        );
+        let snapshot = node.sync()?;
+        let ttl = snapshot.block.tblock.to_secs() + 1800;
+        let mut registry_owner = Owner::spawn("registry")?;
+        let mut vault_owner = Owner::spawn("vault")?;
+        ensure!(
+            registry_owner.child.id() != vault_owner.child.id(),
+            "owner processes coincide"
+        );
+        for (owner, address) in [
+            (&mut vault_owner, vault_address),
+            (&mut registry_owner, registry_address),
+        ] {
+            owner.send(&json!({"kind":"start", "address":hex::encode(address.0.0),
+                "registry":hex::encode(registry_address.0.0), "ttl":ttl}))?;
+        }
+        let vault_message = vault_owner.receive()?;
+        let registry_message = registry_owner.receive()?;
+        ensure!(
+            vault_message["kind"] == "offer" && registry_message["kind"] == "offer",
+            "missing owner offer"
+        );
+        let expected_vault = payload(&vault_message, "expectedState")?;
+        let expected_registry = payload(&registry_message, "expectedState")?;
+        let offers = [
+            CompositionOffer::from_public_bytes(&payload(&vault_message, "offer")?)?,
+            CompositionOffer::from_public_bytes(&payload(&registry_message, "offer")?)?,
+        ];
+        let coordinator = IndependentComposition::freeze(
+            &offers,
+            &snapshot.state,
+            ttl,
+            &mut StdRng::from_entropy(),
+        )?;
+        let draft =
+            json!({"kind":"draft", "draft":hex::encode(coordinator.draft().public_bytes()?)});
+        vault_owner.send(&draft)?;
+        registry_owner.send(&draft)?;
+        let vault_proof = payload(&vault_owner.receive()?, "proof")?;
+        let registry_proof = payload(&registry_owner.receive()?, "proof")?;
+        let materials = [
+            CompositionMaterial {
+                bundle: &vault.bundle,
+                parameters: &vault.parameters,
+            },
+            CompositionMaterial {
+                bundle: &registry.bundle,
+                parameters: &registry.parameters,
+            },
+        ];
+        ensure!(
+            matches!(
+                coordinator.attach(
+                    &[registry_proof.clone(), vault_proof.clone()],
+                    &snapshot.state,
+                    &materials
+                ),
+                Err(CompositionError::InvalidProof)
+            ),
+            "crossed proof slots accepted"
+        );
+        let proved =
+            coordinator.attach(&[vault_proof, registry_proof], &snapshot.state, &materials)?;
+        vault_owner.finish()?;
+        registry_owner.finish()?;
+        let receipt = finalize(&node, proved.native(), &dust, &dust_parameters).await?;
+        ensure!(
+            receipt.chain.genesis == GENESIS
+                && receipt.contract_address == hex::encode(vault_address.0.0),
+            "wrong finalized chain or primary contract"
+        );
+        ensure!(
+            receipt.event == ContractEvent::Call,
+            "wrong finalized event"
+        );
+        ensure!(
+            receipt.secondary_states.len() == 1,
+            "secondary contract count"
+        );
+        ensure!(
+            receipt.contract_state == expected_vault,
+            "vault state differs from owner"
+        );
+        let registry_bytes = receipt
+            .secondary_states
+            .get(&hex::encode(registry_address.0.0))
+            .context("missing finalized registry state")?;
+        ensure!(
+            *registry_bytes == expected_registry,
+            "registry state differs from owner"
+        );
+        ensure!(
+            decoded_state(&receipt.contract_state)?.data
+                == vault_state(&vault.plan, &registry_address, true)?,
+            "vault public state mismatch"
+        );
+        ensure!(
+            decoded_state(registry_bytes)?.data == registry_state(&registry.plan, true)?,
+            "registry public state mismatch"
+        );
+        let (runtime_code_hash, metadata_sha256) = node.runtime_fingerprint();
+        println!(
+            "NOCTIUM_ESCROW_FUNDED={}",
+            json!({
+                "chain": {
+                    "networkId": receipt.chain.network_id,
+                    "genesis": receipt.chain.genesis,
+                    "profile": receipt.chain.profile,
+                    "specVersion": receipt.chain.spec_version,
+                    "transactionVersion": receipt.chain.transaction_version,
+                },
+                "event": format!("{:?}", receipt.event),
+                "runtimeCodeHash": runtime_code_hash,
+                "metadataSha256": metadata_sha256,
+                "inclusionHash": receipt.block_hash, "inclusionHeight": receipt.height,
+                "finalizedHash": receipt.finalized_hash, "finalizedHeight": receipt.finalized_height,
+                "extrinsicHash": receipt.extrinsic_hash, "extrinsicIndex": receipt.extrinsic_index,
+                "transactionId": receipt.transaction_id, "intentId": receipt.intent_id,
+                "vaultAddress": receipt.contract_address,
+                "vaultStateSha256": hex::encode(Sha256::digest(&receipt.contract_state)),
+                "registryAddress": hex::encode(registry_address.0.0),
+                "registryStateSha256": hex::encode(Sha256::digest(registry_bytes)),
+            })
+        );
+        Ok(())
+    })
+}
