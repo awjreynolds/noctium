@@ -30,6 +30,8 @@ consumes escrow and subtracts public supply. Both refresh the owner memo and
 advance the permanent owner/spender spend counter. `allowance` returns those encrypted
 components, with identity/zero defaults for an absent owner or spender.
 
+The [mint proof](mint-proof.md) gives the source assumptions and native verification boundary. Observing public supply immediately before and after one successful mint reveals the exact amount.
+
 | State | Representation |
 | --- | --- |
 | encryptionKeys | Account ID to two Native key coordinates |
@@ -99,11 +101,17 @@ commitment. The callee discloses the recipient for its ledger map operations
 and writes the disclosed updated total supply. The proof records the exact
 argument order and the checked supply update.
 
-The focused native test uses fresh caller and callee artifacts. It checks the
+The default-layout mint check observes supply moving from 0 to 10, then to
+17 or 18 on separate branches. It decrypts the pending funds and newest memo,
+checks the previous memo, reaches the UInt128 limit and rejects overflow.
+A stale epoch, a different key and a new ciphertext for the same prior amount
+all fail with otherwise valid inputs.
+
+The composition test uses fresh caller and callee artifacts. It checks the
 mint supply, ciphertext, memo and epoch, then checks one caller counter
 advance. Changing either committed argument leaves the caller independently
 checkable and prevents the pair from assembling into one intent.
-[Caller source](../../examples/openzeppelin/ConfidentialTokenComposition.lean) · [Mint proof](../../proofs/ConfidentialTokenMintSupply.lean) · [Native check](../../runtime/tests/confidential_token.rs)
+[Caller source](../../examples/openzeppelin/ConfidentialTokenComposition.lean) · [Mint proof](mint-proof.md) · [Native check](../../runtime/tests/confidential_token.rs)
 
 ```sh
 mkdir -p build/experiments .lake/build/lib/lean/examples/openzeppelin
@@ -117,6 +125,10 @@ lake env lean -o .lake/build/lib/lean/examples/openzeppelin/ConfidentialToken.ol
   --target "$target" --emit ledger --emit witness --output "$artifacts/callee"
 .lake/build/bin/noctium compile examples/openzeppelin/ConfidentialTokenComposition.lean \
   --target "$target" --emit ledger --emit witness --output "$artifacts/caller"
+NOCTIUM_MINT_ARTIFACTS="$artifacts/callee" \
+  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
+  --no-default-features --features zkir-321 --test confidential_token \
+  confidential_token_mint_native_observation -- --ignored --exact
 NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
   cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
   --no-default-features --features zkir-321 --test confidential_token \

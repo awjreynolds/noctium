@@ -2581,6 +2581,154 @@ fn assert_rejects_spend_overspend(
 }
 
 #[test]
+#[ignore = "requires fresh default ConfidentialToken artifacts in NOCTIUM_MINT_ARTIFACTS"]
+fn confidential_token_mint_native_observation() -> anyhow::Result<()> {
+    let directory = std::path::PathBuf::from(
+        std::env::var_os("NOCTIUM_MINT_ARTIFACTS").expect("set the default artifact directory"),
+    );
+    let plan = generated_plan(&directory, "mint");
+    let circuit = generated_circuit(&directory, "mint");
+    let account_secret = [17u8; 32];
+    let encryption_secret = [7u8; 32];
+    let account = account_id(&account_secret);
+    let secret = encryption_scalar(&encryption_secret);
+    let generator = EmbeddedGroupAffine::generator();
+    let key = generator * secret;
+    let (registered, _, _) = run_generated_entry(
+        &directory,
+        "registerWithKey",
+        BTreeMap::from([
+            ("accountId".into(), bytes(&account)),
+            ("pk".into(), point_json(key)),
+        ]),
+        &account_secret,
+        &encryption_secret,
+        &[],
+        1,
+        &initial_state(&generated_plan(&directory, "registerWithKey")),
+    )
+    .map_err(anyhow::Error::msg)?;
+
+    let supply = |state: &ChargedState<Db>| -> anyhow::Result<u128> {
+        let (returns, unchanged) =
+            run_generated_view(&directory, "totalSupply", BTreeMap::new(), state)
+                .map_err(anyhow::Error::msg)?;
+        assert!(unchanged, "supply view modified the ledger");
+        let amount = returns["supply"].as_str().unwrap().parse::<u128>()?;
+        assert_eq!(
+            state_cell(&plan, state, "totalSupply"),
+            &field_value(Fr::from_le_bytes(&amount.to_le_bytes()).unwrap())
+        );
+        Ok(amount)
+    };
+    let pending = |state: &ChargedState<Db>| {
+        ciphertext_from_fields(&map_record(&plan, state, "pending", &account), 0)
+    };
+    let mint = |state: &ChargedState<Db>, amount: u128, epoch: u64, seed: u8, attempt| {
+        let mut values = BTreeMap::from([
+            ("recipient".into(), bytes(&account)),
+            ("value".into(), json!(amount.to_string())),
+            ("recipientPk".into(), point_json(key)),
+            ("epoch".into(), json!(epoch.to_string())),
+        ]);
+        insert_ciphertext_inputs(&mut values, "previous", pending(state));
+        run_generated_entry(
+            &directory,
+            "mint",
+            values,
+            &account_secret,
+            &encryption_secret,
+            &[[seed; 32]],
+            attempt,
+            state,
+        )
+        .map_err(anyhow::Error::msg)
+    };
+
+    assert_eq!(supply(&registered)?, 0);
+    let (before, _, _) = mint(&registered, 10, 1, 0x31, 2)?;
+    let prior = supply(&before)?;
+    assert_eq!(prior, 10);
+    assert_eq!(decrypt_small(pending(&before), secret, 10), 10);
+    let (after, inputs, _) = mint(&before, 7, 2, 0x32, 3)?;
+    let (rerandomized, _, _) = mint(&before, 7, 2, 0x33, 4)?;
+    let (different, _, _) = mint(&before, 8, 2, 0x32, 5)?;
+    // The public supply delta reveals the amount even when the ciphertext changes.
+    assert_ne!(pending(&after).c1, pending(&rerandomized).c1);
+    for (state, delta) in [(&after, 7), (&rerandomized, 7), (&different, 8)] {
+        assert_eq!(supply(state)? - prior, delta);
+        assert_eq!(
+            decrypt_small(pending(state), secret, 18) as u128,
+            prior + delta
+        );
+        assert_eq!(
+            map_record(&plan, state, "creditEpochs", &account),
+            [Fr::from(2u64)]
+        );
+        let (count, memos) = memo_records(&plan, state, &account);
+        assert_eq!(count, 2);
+        assert_eq!(memos[1..], memo_records(&plan, &before, &account).1);
+        let newest = Memo {
+            ephemeral: point_from_coordinates(memos[0][0], memos[0][1]),
+            amount: memos[0][2],
+        };
+        assert_eq!(decrypt_credit_memo(newest, secret, 8) as u128, delta);
+    }
+
+    // Vary one valid input at a time. Preparation must succeed so rejection
+    // comes from the native relation comparing its inputs with the ledger.
+    let prepare_mint = |values: &BTreeMap<String, Json>| {
+        prepare(
+            &plan,
+            values,
+            &before,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )
+    };
+    let reject = |values: &BTreeMap<String, Json>, label: &str| -> anyhow::Result<()> {
+        let execution = prepare_mint(values)?;
+        let error = check(&execution, &circuit).expect_err(label);
+        assert_eq!(
+            error.to_string(),
+            "native circuit assertion or preimage check failed"
+        );
+        Ok(())
+    };
+    let mut stale = inputs.clone();
+    stale.insert("epoch".into(), json!("1"));
+    reject(&stale, "accepted stale epoch")?;
+    let mut wrong_key = inputs.clone();
+    wrong_key.insert("recipientPk".into(), point_json(key + generator));
+    reject(&wrong_key, "accepted another key")?;
+    let mut wrong_pending = inputs;
+    let old = pending(&before);
+    let alternate = Ciphertext {
+        c1: old.c1 + generator,
+        c2: old.c2 + key,
+    };
+    assert_eq!(decrypt_small(alternate, secret, 10), 10);
+    insert_ciphertext_inputs(&mut wrong_pending, "previous", alternate);
+    reject(
+        &wrong_pending,
+        "accepted a different ciphertext for the same amount",
+    )?;
+
+    let (cap, mut overflow, _) = mint(&before, u128::MAX - prior, 2, 0x34, 6)?;
+    assert_eq!(supply(&cap)?, u128::MAX);
+    // The private input still fits UInt128. Only the resulting supply overflows.
+    overflow.insert("value".into(), json!((u128::MAX - prior + 1).to_string()));
+    let error = prepare_mint(&overflow)
+        .err()
+        .expect("accepted supply overflow");
+    assert_eq!(
+        error.root_cause().to_string(),
+        "unsigned value outside declared type"
+    );
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires fresh ConfidentialToken entrypoints in NOCTIUM_TOTAL_SUPPLY_ARTIFACTS"]
 fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
     const UINT128_RANGE: &str = "UIntRange<340282366920938463463374607431768211456>";
@@ -2690,11 +2838,11 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
         &state,
     )
     .map_err(anyhow::Error::msg)?;
-    state = minted_state;
-    let (ten_atom, ten_value_atom) = assert_u128_state_cell(&mint_plan, &state, "totalSupply", 10);
+    let (ten_atom, ten_value_atom) =
+        assert_u128_state_cell(&mint_plan, &minted_state, "totalSupply", 10);
 
     let (minted_return, minted_unchanged) =
-        run_generated_view(&directory, "totalSupply", BTreeMap::new(), &state)
+        run_generated_view(&directory, "totalSupply", BTreeMap::new(), &minted_state)
             .map_err(anyhow::Error::msg)?;
     assert_eq!(minted_return["supply"], "10");
     assert!(
@@ -2702,6 +2850,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
         "minted totalSupply read changed the state frame"
     );
 
+    // Reuse the successful mint's entering state, keeping epoch and pending valid.
     let state_before_rejection = state.clone();
     let mut malformed_mint_inputs = mint_native_inputs;
     malformed_mint_inputs.insert("value".into(), json!(OUT_OF_RANGE_UINT128));
@@ -2712,7 +2861,13 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
         &ledger::structure::INITIAL_PARAMETERS,
         coin_structure::contract::ContractAddress::default(),
     ) {
-        Err(_) => "prepare",
+        Err(error) => {
+            assert_eq!(
+                error.root_cause().to_string(),
+                "unsigned value outside declared type"
+            );
+            "prepare"
+        }
         Ok(execution) => {
             assert!(
                 check(&execution, &mint_circuit).is_err(),
