@@ -38,4 +38,21 @@ The [relation decoder](../../proofs/ConfidentialTokenMintRelation.lean) checks 3
 
 The encoder requires twelve slots, unique byte keys and valid entries across the four affected maps, including old memo payloads. It preserves unrelated values and omits transaction-local queues. Matching account reads, supply, epoch and presence flags remain explicit on the native side. The source examples with malformed history fall outside this projection.
 
-Optimized builds, agreement with the upstream processor, production cryptography, proof verification and settlement require separate evidence. The emitted manifest marks this build as non-deployable. See [native integration](confidential-token.md) for runtime tests and their distinct setup.
+Optimized builds, agreement with the upstream processor, production cryptography and settlement require separate evidence. The emitted manifest marks this build as non-deployable. See [native integration](confidential-token.md) for runtime tests and their distinct setup.
+
+## Offline verification
+
+Set NOCTIUM_MINT_PROOF_SRS to the local official bls_midnight_2p15 file. The [native test](../../runtime/tests/confidential_token.rs) pins its SHA-256 and the emitted mint relation, Impact plan and witness control. With the locked Rust dependencies cached, run the following from the repository root.
+
+```sh
+export NOCTIUM_MINT_ARTIFACTS="$(mktemp -d "$PWD/build/experiments/mint-native.XXXXXX")"
+lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --output "$NOCTIUM_MINT_ARTIFACTS"
+python3 -B scripts/proofs/check-confidential-token-mint.py --artifacts "$NOCTIUM_MINT_ARTIFACTS"
+cargo test --manifest-path runtime/Cargo.toml --offline --locked --no-default-features \
+  --features zkir-321 --test confidential_token \
+  confidential_token_mint_proves_and_binds_native_statement -- --ignored --exact --nocapture
+```
+
+The second mint advances supply from 10 to 17. The test constructs the 300 public fields independently of the prover from the binding input, communication commitment, 67 active groups and eight zero-padded groups. The verifier accepts the proof and rejects changes to the commitment, padding or final supply. Key generation takes place locally. This example supplies no deployed verifier identity or finalized receipt.
