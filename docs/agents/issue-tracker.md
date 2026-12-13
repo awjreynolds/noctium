@@ -138,7 +138,8 @@ at integration when the diff and its relevant inputs still match. Combine
 dependent proof steps in one PR when they share a ticket and only their
 composed result satisfies its next checkpoint.
 
-Let a running compiler CI check on `main` finish. GitHub keeps one pending run
-for the newer changes while agents continue working. Check the failure on the
-revision that ran and prioritize a shared regression over merging more changes
-through the affected compiler path.
+Run [focused checks](../../CONTRIBUTING.md#development-checks) locally and
+record the tested head and results in the PR. Automatic PR checks cover the
+diff and retained evidence. They do not compile Lean or run native integration.
+Use manual workflows for broader qualification. Merging does not repeat the
+compiler suite on main.
