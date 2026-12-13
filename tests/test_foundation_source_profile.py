@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,19 +57,23 @@ class FoundationSourceProfileTests(unittest.TestCase):
 
     def report_fixture(self, operation, artifacts):
         roles = PROFILE.expected_roles(operation)
+        reference = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read_bytes())
+        normalized = {r["role"]: r["policyNormalizedProposition"].replace(
+            reference["policy"], operation["policy"]) for r in reference["roleRecords"]}
         role_records = [{
             "schemaVersion": 1, "role": identity["role"],
             "obligationDeclaration": identity["obligation"],
             "policyDeclaration": identity["policy"],
             "proofDeclaration": identity["proof"],
             "proposition": f"{identity['obligation']} {identity['policy']}",
-            "policyNormalizedProposition": f"{identity['policy']}.subject",
+            "policyNormalizedProposition": normalized[identity["role"]],
             "axioms": ["propext", "Classical.choice", "Quot.sound"],
         } for identity in roles]
         report = {
             "status": "source-functional-and-scoped-privacy-checked" if operation["operation"] == "PrivateClaim.claim" else "passed",
             "operation": operation["operation"],
             "trustedModelSha256": PROFILE.model_pin(operation),
+            "proofExportSha256": PROFILE.PROOF_EXPORT_PINS[operation["operation"]],
             "targetProfile": {**self.target},
             "policy": operation["policy"],
             "functionalProof": operation["functionalProof"],
@@ -78,14 +83,14 @@ class FoundationSourceProfileTests(unittest.TestCase):
             "compiledContractVerified": False,
             "specificationReviewVerified": False,
             "sourceAuthorizationCorrespondenceProved": False,
-            "externalModelPinChecked": True,
+            "remainingGates": reference["remainingGates"],
             "operationArtifacts": PROFILE.ARTIFACT_CHECKER["bind_operation"](
                 artifacts, ROOT / self.profile["targetProfile"]["path"],
                 self.profile["targetProfile"]["sha256"], operation["contract"], operation["entrypoint"]),
         }
-        report.update({key: value for key, value in self.profile["privacyObservation"].items()})
         if operation["operation"] == "PrivateClaim.claim":
-            report.update(sourceFunctionalChecked=True, sourcePrivacyChecked=True)
+            report.update(schemaVersion=1, externalModelPinChecked=True,
+                          sourceFunctionalChecked=True, sourcePrivacyChecked=True)
             report["specification"] = dict(self.profile["privacyObservation"])
             report["sourceProofCoverage"] = [{
                 "schemaVersion": 1, "kind": "source-proof-coverage", "contract": operation["contract"],
@@ -102,16 +107,12 @@ class FoundationSourceProfileTests(unittest.TestCase):
         else:
             report["scope"] = operation["operation"]
             report["operationSubjectCheckedByKernel"] = True
-            report["policy"] = operation["policy"]
-            report["functionalProof"] = operation["functionalProof"]
-            report["privacyProof"] = operation["privacyProof"]
+            report["externalModelRoots"] = PROFILE.BOUNDED_CHECKER["MODEL_ROOTS"]
+            report["reviewedModelRevision"] = PROFILE.BOUNDED_CHECKER["REVIEWED_MODEL_REVISION"]
+            report["byteStableAuditReport"] = True
+            report["rejections"] = reference["rejections"]
             report["privacyObservation"] = dict(self.profile["privacyObservation"])
             report["targetProfile"]["path"] = self.profile["targetProfile"]["path"]
-            report.pop("releasePolicy")
-            report.pop("privacyScope")
-            report.pop("publicObserver")
-            report.pop("publicEquivalence")
-            report.pop("privacyDomain")
         return report
 
     def inputs(self):
@@ -123,6 +124,12 @@ class FoundationSourceProfileTests(unittest.TestCase):
             report_path = self.root / (operation["operation"].replace(".", "-") + ".json")
             report_path.write_bytes(encoded(report))
             reports[operation["operation"]] = report_path
+        # Only these synthetic inputs use test pins. Freeze before any mutations.
+        fixture_pins = {name: {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                               for p in directory.iterdir()} for name, directory in artifacts.items()}
+        replacement = patch.object(PROFILE, "ARTIFACT_PINS", fixture_pins)
+        replacement.start()
+        self.addCleanup(replacement.stop)
         return reports, artifacts
 
     def test_accepts_both_actual_report_shapes_and_reports_open_evidence(self):
@@ -134,8 +141,111 @@ class FoundationSourceProfileTests(unittest.TestCase):
                          PROFILE.EXPECTED_OPERATIONS)
         self.assertEqual(len(evidence["openRequirements"]), 8)
         self.assertIn("independent-review", {item["name"] for item in evidence["openRequirements"]})
+        self.assertEqual(evidence["scope"]["excluded"], self.profile["excludedScope"])
+        for operation in evidence["operations"]:
+            registry = operation["registry"]
+            self.assertEqual(registry["contract"] + "." + registry["entrypoint"], operation["operation"])
+            self.assertEqual(registry["index"], 0)
+            self.assertEqual(registry["manifestSha256"], operation["operationArtifacts"]["manifest"]["sha256"])
+            declarations = [r["proofDeclaration"] for r in operation["proofRoles"]]
+            axioms = [a for a in operation["assumptions"] if a["kind"] == "kernel-axiom"]
+            self.assertEqual([a["origin"] for a in axioms], PROFILE.APPROVED_AXIOMS)
+            self.assertTrue(all(a["usedBy"] == declarations for a in axioms))
+            for premise in operation["assumptions"]:
+                self.assertEqual(premise["schemaVersion"], 1)
+                self.assertIn(premise["origin"], PROFILE.render_text(evidence))
+                if premise["origin"].endswith(".enabled"):
+                    self.assertEqual(premise["usedBy"], declarations[:1])
+                if premise["kind"] == "observer":
+                    self.assertEqual(premise["usedBy"], declarations[1:])
         self.assertEqual(PROFILE.render_json(evidence), PROFILE.render_json(repeated))
         self.assertEqual(PROFILE.render_text(evidence), PROFILE.render_text(repeated))
+
+    def test_bounded_artifact_pins_match_retained_native_identity(self):
+        reference = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read_bytes())
+        identity = reference["operationArtifacts"]
+        files = [identity["manifest"], *identity["artifacts"]]
+        self.assertEqual(PROFILE.ARTIFACT_PINS["BoundedScalars.apply"],
+                         {item["file"]: item["sha256"] for item in files})
+
+    def test_rejects_incomplete_registry_before_artifact_join(self):
+        reports, artifacts = self.inputs()
+        for name, path in artifacts.items():
+            manifest = path / "noctium.json"
+            original = json.loads(manifest.read_bytes())
+            item = original["contracts"][0]["entrypoints"][0]
+            extra = dict(item, name="generatedAlias", nativeCircuitFile="extra.zkir",
+                         nativePlanFile="extra.impact.json")
+            cases = [
+                (lambda m: m["contracts"].append({"name": "Other", "entrypoints": []}),
+                 "contract_registry_mismatch"),
+                (lambda m: m["contracts"][0].update(constructor={}), "unenrolled_constructor"),
+                (lambda m: m.update(circuits=[{"name": "generic"}]), "unenrolled_operation_inventory"),
+                (lambda m: m["contracts"][0].update(entrypoints=[]), "entrypoint_registry_mismatch"),
+                (lambda m: m["contracts"][0]["entrypoints"].append(item), "duplicate_entrypoint_name"),
+                (lambda m: m["contracts"][0]["entrypoints"].append(extra), "entrypoint_registry_mismatch"),
+                (lambda m: m["artifacts"].append({"role": "ledger", "file": "orphan.zkir"}),
+                 "ledger_inventory_mismatch"),
+            ]
+            for mutate, reason in cases:
+                with self.subTest(name=name, reason=reason):
+                    changed = copy.deepcopy(original)
+                    mutate(changed)
+                    manifest.write_bytes(encoded(changed))
+                    with self.assertRaisesRegex(ValueError, reason):
+                        PROFILE.run_profile(reports, artifacts)
+            manifest.write_bytes(encoded(original))
+
+    def test_rejects_self_consistent_forged_native_pair(self):
+        reports, artifacts = self.inputs()
+        for operation in self.profile["operations"]:
+            name = operation["operation"]
+            directory = artifacts[name]
+            circuit = directory / (name + ".zkir")
+            initial, report = circuit.read_bytes(), reports[name].read_bytes()
+            circuit.write_bytes(encoded({"instructions": []}))
+            # Recompute every digest in the report against the changed file.
+            reports[name].write_bytes(encoded(self.report_fixture(operation, directory)))
+            with self.assertRaisesRegex(ValueError, "unreviewed_native_identity"):
+                PROFILE.run_profile(reports, artifacts)
+            circuit.write_bytes(initial)
+            reports[name].write_bytes(report)
+
+    def test_rejects_changed_source_or_exclusions(self):
+        reports, artifacts = self.inputs()
+        with patch.dict(PROFILE.SOURCE_PINS["PrivateClaim.claim"], {"examples/PrivateClaim.lean": "0" * 64}):
+            with self.assertRaisesRegex(ValueError, "reviewed_source_mismatch"):
+                PROFILE.run_profile(reports, artifacts)
+        altered = self.root / "profile.json"
+        altered.write_bytes(encoded(dict(self.profile, excludedScope=[])))
+        with patch.object(PROFILE, "PROFILE_PATH", altered):
+            with self.assertRaisesRegex(ValueError, "foundation_profile_pin_mismatch"):
+                PROFILE.run_profile(reports, artifacts)
+
+    def test_rejects_erased_dependencies_and_weakened_roles(self):
+        reports, artifacts = self.inputs()
+        for name, path in reports.items():
+            original = json.loads(path.read_bytes())
+            policy = original["policy"]
+            cases = [
+                (lambda r: r.update(proofExportSha256=""), "invalid_proof_export_digest"),
+                (lambda r: r.update(proofExportSha256="0" * 64), "unreviewed_proof_export"),
+                (lambda r: r["roleRecords"][0]["axioms"].pop(), "functional_axiom_provenance_mismatch"),
+                (lambda r: r["roleRecords"][1]["axioms"].append("Forbidden"), "privacy_axiom_provenance_mismatch"),
+                (lambda r: r["roleRecords"][0].update(proofDeclaration=r["privacyProof"]),
+                 "functional_role_identity_mismatch"),
+                (lambda r: r["roleRecords"][1].update(proposition="True"), "privacy_role_identity_mismatch"),
+                (lambda r: r["roleRecords"][0].update(policyNormalizedProposition=f"{policy}.subject → True"),
+                 "functional_normalized_policy_mismatch"),
+            ]
+            for mutate, reason in cases:
+                with self.subTest(name=name, reason=reason):
+                    changed = copy.deepcopy(original)
+                    mutate(changed)
+                    path.write_bytes(encoded(changed))
+                    with self.assertRaisesRegex(ValueError, reason):
+                        PROFILE.run_profile(reports, artifacts)
+            path.write_bytes(encoded(original))
 
     def test_rejects_bounded_scalars_report_with_superseded_model_pin(self):
         reports, artifacts = self.inputs()
@@ -147,6 +257,46 @@ class FoundationSourceProfileTests(unittest.TestCase):
             ValueError, r"BoundedScalars\.apply: .*fixture_model_pin_mismatch"
         ):
             PROFILE.run_profile(reports, artifacts)
+
+    def test_rejects_missing_or_altered_report_provenance(self):
+        reports, artifacts = self.inputs()
+        for name, path in reports.items():
+            original = json.loads(path.read_bytes())
+            gates = original["remainingGates"]
+            cases = [
+                ("remainingGates", "source_remaining_gates_mismatch",
+                 [[], gates[:-1], gates[::-1], gates + [gates[0]]]),
+            ]
+            if name == "PrivateClaim.claim":
+                cases.append(("schemaVersion", "private_claim_report_schema_mismatch",
+                              [True, 1.0, "1", 2]))
+            else:
+                roots = original["externalModelRoots"]
+                errors = original["rejections"]
+                cases.extend([
+                    ("externalModelRoots", "bounded_scalars_model_roots_mismatch",
+                     [roots[:-1], roots[::-1], roots + ["unreviewed"]]),
+                    ("reviewedModelRevision", "bounded_scalars_model_revision_mismatch",
+                     ["0" * 40, original["reviewedModelRevision"][:7]]),
+                    ("byteStableAuditReport", "bounded_scalars_unstable_audit_report",
+                     [False, 1, "true"]),
+                    ("rejections", "bounded_scalars_rejections_mismatch",
+                     [{}, dict(errors, missingRequestedPrivacyProof="unknown_proof: functional"),
+                      dict(errors, substitutedProofRole="wrong_obligation: privacy"),
+                      dict(errors, extra="unknown_proof: privacy")]),
+                ])
+            for field, reason, replacements in cases:
+                for replacement in [None, *replacements]:
+                    with self.subTest(operation=name, field=field, replacement=replacement):
+                        altered = original.copy()
+                        if replacement is None:
+                            del altered[field]
+                        else:
+                            altered[field] = replacement
+                        path.write_bytes(encoded(altered))
+                        with self.assertRaisesRegex(ValueError, reason):
+                            PROFILE.run_profile(reports, artifacts)
+            path.write_bytes(encoded(original))
 
     def test_rejects_crossed_duplicate_observer_pin_and_artifact_evidence(self):
         reports, artifacts = self.inputs()

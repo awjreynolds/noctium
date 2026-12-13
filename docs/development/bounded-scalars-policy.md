@@ -132,7 +132,14 @@ axioms stayed unchanged. The previous PrivateClaim pin rejected the new model
 before review.
 
 The separate [Foundation profile replay](../../scripts/proofs/replay-foundation-source-profile.sh)
-checks the pinned source reports and their artifact associations. On audited
+checks both source reports against the reviewed profile, source and proof
+export digests, assumption provenance and exact ledger manifests. The checker
+rejects extra operations and constructors. A passing report establishes source
+evidence for PrivateClaim.claim and BoundedScalars.apply only. Report authorship,
+native preservation and deployed identity require separate evidence.
+Run `python3 -B tests/test_foundation_source_profile.py` for mutation checks.
+
+On audited
 main `50a8401061a53c1dfcb5091e6ffbf0f0d8524404`, the export from the existing
 roots produced the Foundation source digest
 `6dd2a58d3395eb55fc74644ac1b449a85e8d9f46c1804b0d7de01f7f89f0eee0`. The original reviewed revision
