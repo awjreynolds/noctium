@@ -24,6 +24,7 @@ fn take(token: u64) -> Json {
     assert_eq!(noctium_result_free(token), OK);
     let text = String::from_utf8(bytes).unwrap();
     assert!(!text.contains("8675309"));
+    assert!(!text.contains("8675310"));
     assert!(!text.contains("claims/"));
     assert!(!text.contains("journalDigest"));
     serde_json::from_str(&text).unwrap()
@@ -79,9 +80,12 @@ fn notice(session: u64, attempt: char, transaction: char, event: &str) -> Result
     )
 }
 fn stage(session: u64, key: &str) -> Result<Json, i32> {
+    stage_value(session, key, "8675309")
+}
+fn stage_value(session: u64, key: &str, value: &str) -> Result<Json, i32> {
     call(
         session,
-        json!({"abiVersion":1,"operation":"private_state.stage.v1","capability":"store","key":key,"type":"Native","value":"8675309"}),
+        json!({"abiVersion":1,"operation":"private_state.stage.v1","capability":"store","key":key,"type":"Native","value":value}),
         noctium_session_stage_private,
     )
 }
@@ -113,8 +117,11 @@ fn private(session: u64, kind: u32) -> Result<Json, i32> {
     Ok(serde_json::from_slice(&bytes).unwrap())
 }
 fn prepare(session: u64) {
+    prepare_with_value(session, "8675309");
+}
+fn prepare_with_value(session: u64, value: &str) {
     assert_eq!(private(session, PRIVATE_JOURNAL), Err(INVALID_STATE));
-    stage(session, "claims/used").unwrap();
+    stage_value(session, "claims/used", value).unwrap();
     let request = advance(session);
     assert_eq!(request["request"]["operation"], "private_state.read.v1");
     assert_eq!(
@@ -344,6 +351,77 @@ fn host_cas_acceptance_matches_shared_redacted_cases() {
 }
 
 #[test]
+fn delayed_cas_retry_preserves_a_later_commit_and_rejects_its_reply() {
+    let _lock = TEST_LOCK.lock().unwrap();
+    let mut store = Store::default();
+
+    // The host applied the first journal, but its acknowledgement was lost.
+    let first = begin(envelope('a'));
+    prepare(first);
+    accepted(first, 'a', 'b');
+    let original = private(first, PRIVATE_REQUEST).unwrap();
+    let receipt = store.cas(&original["journal"]);
+    assert_eq!(receipt["outcome"], "committed");
+    assert_eq!(receipt["revision"], "r1");
+    assert_eq!(store.applies, 1);
+    assert_eq!(noctium_session_free(first), OK);
+
+    // An independent transaction now overwrites the same key at the fresh base.
+    let mut next = envelope('c');
+    next["hostContext"]["baseRevision"] = json!("r1");
+    let second = begin(next);
+    prepare_with_value(second, "8675310");
+    accepted(second, 'c', 'd');
+    let later = private(second, PRIVATE_REQUEST).unwrap();
+    let later_receipt = store.cas(&later["journal"]);
+    assert_eq!(later_receipt["revision"], "r2");
+    assert_eq!(
+        commit(second, later_receipt.clone()).unwrap()["phase"],
+        "committed"
+    );
+    assert_eq!(noctium_session_free(second), OK);
+    assert_eq!(store.applies, 2);
+    assert!(store.values["claims/used"]["value"] == "8675310");
+
+    // Request IDs repeat across sessions. A crossed reply must leave the
+    // original private journal and public request available for retry.
+    let retry = begin(envelope('a'));
+    prepare(retry);
+    let pending = accepted(retry, 'a', 'b');
+    assert_eq!(pending["request"]["id"], later["requestId"]);
+    assert!(private(retry, PRIVATE_REQUEST).unwrap() == original);
+    assert_eq!(commit(retry, later_receipt), Err(INVALID_RESPONSE));
+    assert_eq!(advance(retry), pending);
+    let retained = private(retry, PRIVATE_REQUEST).unwrap();
+    assert!(retained == original);
+
+    let replayed = store.cas(&retained["journal"]);
+    assert!(replayed == receipt);
+    let status = commit(retry, replayed).unwrap();
+    assert_eq!(status["phase"], "committed");
+    assert_eq!(status["hostCasAcknowledged"], true);
+    assert_eq!(commit(retry, receipt), Err(INVALID_STATE));
+    assert_eq!(private(retry, PRIVATE_REQUEST), Err(INVALID_STATE));
+    assert_eq!(noctium_session_free(retry), OK);
+
+    // Reusing the first attempt for a different transaction conflicts with
+    // the original receipt, even after the store has advanced.
+    let changed = begin(envelope('a'));
+    prepare(changed);
+    accepted(changed, 'a', 'f');
+    let different = private(changed, PRIVATE_REQUEST).unwrap();
+    let conflict = store.cas(&different["journal"]);
+    assert_eq!(conflict["revision"], "r1");
+    let status = commit(changed, conflict).unwrap();
+    assert_eq!(status["phase"], "conflicted");
+    assert_eq!(status["hostCasAcknowledged"], false);
+    assert_eq!(noctium_session_free(changed), OK);
+    assert_eq!(store.applies, 2);
+    assert_eq!(store.revision, 2);
+    assert!(store.values["claims/used"]["value"] == "8675310");
+}
+
+#[test]
 fn provider_capabilities_and_journals_follow_host_cas_lifecycle() {
     let _lock = TEST_LOCK.lock().unwrap();
     let session = begin(envelope('a'));
@@ -441,7 +519,7 @@ fn provider_capabilities_and_journals_follow_host_cas_lifecycle() {
     noctium_session_free(retry);
     let changed = begin(envelope('a'));
     stage(changed, "claims/used").unwrap();
-    call(changed,json!({"abiVersion":1,"operation":"private_state.stage.v1","capability":"store","key":"claims/used","type":"Native","value":"8675310"}),noctium_session_stage_private).unwrap();
+    stage_value(changed, "claims/used", "8675310").unwrap();
     advance(changed);
     response(changed, 1, json!("255"), true).unwrap();
     advance(changed);
