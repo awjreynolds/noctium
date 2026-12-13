@@ -2,7 +2,7 @@
 
 The active delivery goal is to prove Noctium's production Lean compiler on an explicitly admitted contract fragment, from actual source policy through exact emitted ZKIR and Impact artifacts to native execution. Extend the proved fragment toward full pinned ZKIR v3 and Midnight ledger capability coverage. The compiler and primary lowering remain Lean 4. Existing Compact observations remain optional diagnostic evidence for a specific semantic discrepancy. They are not a delivery target or a completion measure.
 
-The user's 2026-11-16 clarification explicitly adds native composability beyond Compact's current exposure and compiler checks for guarded disclosure of private state into public state. Existing scalar, runtime and artifact work continues under this expanded destination.
+The [proof-first roadmap](../ROADMAP.md) gives the next Lean obligation and maps six strategic outcomes to the release gates below. Include native composition beyond Compact and check guarded disclosure of private state into public state.
 
 Proof-backed functional correctness and contract auditability are core delivery requirements. Authors use ordinary Lean specifications, theorem syntax, tactics and proof libraries. Circuit execution follows a finite compilable subset, while theorem authoring uses Lean's full proof language. A verified-contract claim must identify its exact specification, checked theorems, preserved compilation path, deployed artifacts and remaining assumptions.
 
@@ -23,7 +23,7 @@ The private one-time claim on the isolated localnet is the regression workload a
 
 ## Fixed native milestone
 
-The [220-row acceptance table](native-220.json) and [proof, architecture and delivery gates](native-220.md) define the current milestone under [the roadmap](https://github.com/awjreynolds/noctium/issues/1365). The six release goals above extend beyond this milestone.
+The [220-row acceptance table](native-220.json) and [proof, architecture and delivery gates](native-220.md) record the completed fixed milestone under [the roadmap](https://github.com/awjreynolds/noctium/issues/1365). The six release goals above extend beyond this milestone.
 
 ## Compiler proof for BoundedScalars.apply
 
@@ -93,13 +93,7 @@ Unrestricted general-purpose Lean compilation and duplication of wallet UIs, ind
 
 ## Execution tracks
 
-1. Restore current production source and ledger proof roots. Check both soundness for arbitrary satisfying native assignments and completeness for admitted source runs. Reuse the merged output-definition and scalar admission proofs.
-2. Instantiate and extend the checked scalar Cell artifact theorem on one actual emitted operation. Bridge its effect-guard premise, decoded target relation, typed public bindings, read tape, state frame and Impact effect order. Keep source policy and failure scope explicit.
-3. Register exact theorem roles, fresh kernel replay, axiom policy, decoded artifact bytes, source identity and conditional premises in one operation report. Reject altered propositions, missing constraints, wrong profile and swapped artifacts.
-4. Qualify the corresponding native keys, proof and finalized localnet operation only after the proof and artifact roles pass. Keep external prover, ledger and host assumptions separate from Lean-checked statements.
-5. Extend the proved source fragment to guarded effects, aggregates, composition and further native instructions in dependency order. Each added operation needs its semantic rule, preservation obligation, focused adversarial case and exact native identity. Qualify SDK hosts against the same authenticated artifact after their native gate.
-
-These tracks contain dependencies, not a delivery estimate. The public issue map is the source of truth for claim ownership, current blockers and implementation order.
+Follow the [proof order](../ROADMAP.md#proof-order) from guarded mint effects through whole-source correctness, production preservation and reuse. The [offline scalar proof](../development/bounded-scalars-proof-binding.md) and [independent reproduction](https://github.com/awjreynolds/noctium/issues/2654) have distinct evidence requirements. Check the [issue map](https://github.com/awjreynolds/noctium/issues/1) for owners and blockers.
 
 ## Present evidence
 
