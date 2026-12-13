@@ -32,6 +32,14 @@ inductive Value where
   | record (fields : List (Ty × List Nat))
   deriving Repr, BEq, DecidableEq
 
+/-- Both opaque types use the native FAB Compress payload budget.
+Fixed-width byte operations have a separate, smaller limit. -/
+def maxOpaqueBytesLength : Nat := maxOpaqueStringBytes
+
+private def canonicalOpaqueBytes (bytes : List Nat) : Bool :=
+  bytes.length ≤ maxOpaqueBytesLength && bytes.all (· ≤ 255) &&
+    (bytes.isEmpty || bytes.getLast! != 0)
+
 def Value.as : (ty : Ty) → Value → Option ty.Denote
   | .native, .native n => some n
   | .bool, .bool b => some b
@@ -39,8 +47,7 @@ def Value.as : (ty : Ty) → Value → Option ty.Denote
   | .bytes length, .bytes found values =>
     if length == found && values.length == length && values.all (· ≤ 255) then some values else none
   | .opaqueBytes, .opaqueBytes values =>
-    if values.length ≤ maxByteOperationLength && values.all (· ≤ 255) &&
-        (values.isEmpty || values.getLast! != 0) then some values else none
+    if canonicalOpaqueBytes values then some values else none
   | .opaqueString, .opaqueString text =>
     if text.utf8ByteSize ≤ maxOpaqueStringBytes &&
         (text.toUTF8.data.isEmpty || text.toUTF8.data.back! != 0) then some text else none
@@ -242,8 +249,7 @@ private def canonical (ctx : EvalContext) (ty : Ty) (v : ty.Denote) : Bool :=
   | .bool => true
   | .uint maximum => maximum ≤ ScalarPolicy.maxUint && v ≤ maximum && v < ctx.modulus
   | .bytes length => v.length == length && v.all (· ≤ 255)
-  | .opaqueBytes => v.length ≤ maxByteOperationLength && v.all (· ≤ 255) &&
-      (v.isEmpty || v.getLast! != 0)
+  | .opaqueBytes => canonicalOpaqueBytes v
   | .opaqueString => v.utf8ByteSize ≤ maxOpaqueStringBytes &&
       (v.toUTF8.data.isEmpty || v.toUTF8.data.back! != 0)
   | .jubjubScalar => v < Jubjub.scalarOrder
@@ -285,7 +291,7 @@ theorem canonical_eq (ctx : EvalContext) (ty : Ty) (value : ty.Denote) :
       | .bool => true
       | .uint maximum => maximum ≤ ScalarPolicy.maxUint && value ≤ maximum && value < ctx.modulus
       | .bytes length => value.length == length && value.all (· ≤ 255)
-      | .opaqueBytes => value.length ≤ maxByteOperationLength && value.all (· ≤ 255) &&
+      | .opaqueBytes => value.length ≤ maxOpaqueBytesLength && value.all (· ≤ 255) &&
           (value.isEmpty || value.getLast! != 0)
       | .opaqueString => value.utf8ByteSize ≤ maxOpaqueStringBytes &&
           (value.toUTF8.data.isEmpty || value.toUTF8.data.back! != 0)
@@ -681,8 +687,7 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
     if result < ctx.modulus then pure result else .error "noncanonical packed byte field"
   | .opaqueBytesProjection value => do
     let bytes ← value.eval ctx env
-    unless bytes.length ≤ maxByteOperationLength && bytes.all (· ≤ 255) &&
-        (bytes.isEmpty || bytes.getLast! != 0) do
+    unless canonicalOpaqueBytes bytes do
       throw "opaque byte input is not in canonical Compress form"
     let projected ← if bytes.isEmpty then pure 0 else ctx.opaqueBytesCompress bytes
     if projected < ctx.modulus then pure projected
