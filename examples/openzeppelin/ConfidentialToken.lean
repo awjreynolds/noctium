@@ -33,7 +33,7 @@ noctium_witness_circuit registerAccount where
   output keyY : Native := disclose(jubjubY(derivedPk))
 end
 
-noctium_witness_circuit creditPending where
+noctium_witness_circuit creditPending expose checkedCircuit where
   private recipient : Bytes32
   private value : UInt 128
   public recipientPk : JubjubPoint
