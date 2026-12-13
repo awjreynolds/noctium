@@ -66,3 +66,23 @@ The [pair](../../proofs/ConfidentialTokenMintPair.lean) evaluates the caller and
 [Joint credit](../../proofs/ConfidentialTokenMintJointCredit.lean) links one increment to a committed pair and proves the supply and recipient credit increase by the caller’s amount under the mint premises. The same callee run yields the decoded ledger projection. [Examples](../../proofs/ConfidentialTokenMintPairExamples.lean) advance the counter from 7 to 8 and reach the supply cap. They reject altered amounts and recipients even under collisions in the toy hash, a changed route, reversed calls, replay, overflow and substituted review data.
 
 The [atomic transition](../../Noctium/Verification/AtomicPair.lean) models one isolated snapshot, a fresh identifier and a final decision. It assumes authentic host data and atomic settlement. It does not prove ledger concurrency rules, caller compiler preservation, signature verification or deployed identities. [Linked native proofs](confidential-token.md#offline-proofs-for-one-linked-intent) check a separate offline example.
+
+## Information released by the guards
+
+[The mint observer](../../proofs/ConfidentialTokenMintRelease.lean) selects
+groups 28 through 45, counting from zero. For successful calls with matching
+ledger reads, two observations agree exactly when the recipient, prior memo
+presence and prior epoch presence agree. A decoder recovers all three.
+Independent initializers use zero padding when inactive. The proof checks
+the source membership reads and rejects a crossed guard and a changed
+recipient. Other groups and failures fall outside this observer. The public
+supply difference separately reveals the minted amount.
+
+[The composed observer](../../proofs/ConfidentialTokenMintPairRelease.lean)
+sees the commit decision and, on success, the reviewed destination, selector
+and commitment. The decision itself reveals information. Two requests with
+the same toy commitment lead to different decisions. A separate hypothetical
+preview evaluates the caller prefix even for attempts rejected before
+submission. Publishing this preview on failure would reveal an unreviewed
+route. Neither policy establishes cryptographic hiding or covers timing,
+fees, logs, private journals or the full public ledger.

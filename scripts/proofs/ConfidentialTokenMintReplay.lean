@@ -1,3 +1,5 @@
+import proofs.ConfidentialTokenMintRelease
+import proofs.ConfidentialTokenMintPairRelease
 import proofs.ConfidentialTokenMintPairExamples
 import proofs.ConfidentialTokenMintPreservation
 import proofs.ConfidentialTokenMintCompleteness
@@ -19,7 +21,13 @@ import proofs.ConfidentialTokenMintImpactPlan
 open Lean
 run_cmd do
   let env ← getEnv
-  for root in [``OpenZeppelinPort.ConfidentialTokenMintPair.compose,
+  for root in [``OpenZeppelinPort.ConfidentialTokenMintRelease.two_run,
+      ``OpenZeppelinPort.ConfidentialTokenMintRelease.source_release,
+      ``OpenZeppelinPort.ConfidentialTokenMintRelease.crossed_guard_rejected,
+      ``OpenZeppelinPort.ConfidentialTokenMintPairRelease.two_run,
+      ``OpenZeppelinPort.ConfidentialTokenMintPairRelease.preview_two_run,
+      ``OpenZeppelinPort.ConfidentialTokenMintPairRelease.secret_dependent_failure,
+      ``OpenZeppelinPort.ConfidentialTokenMintPair.compose,
       ``OpenZeppelinPort.ConfidentialTokenMintCaller.reference_rejects,
       ``OpenZeppelinPort.ConfidentialTokenMintPair.reviewed_increment,
       ``OpenZeppelinPort.ConfidentialTokenMintPair.committed_credit,
