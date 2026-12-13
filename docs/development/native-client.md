@@ -60,6 +60,29 @@ Native algorithms and interfaces were checked against official `midnight-node` s
 
 Tested optional dependencies are reqwest 0.13.5, bip32 0.5.3, frame-metadata 23.0.1, parity-scale-codec 3.7.5, scale-info 2.11.6, scale-value 0.18.2, blake2 0.10.6 and libc 0.2.191. `Cargo.lock` records the complete dependency resolution.
 
+### Four-parent List replay on Ledger 9.1.0.1
+
+The [development receipt](funded-four-parent-coin-list-localnet-receipt.json) records two finalized calls at heights 72,222 and 72,225. The ordinary observer returned `noctium_localnet_Response` for the second call. A separate historical replay matched both contract-owned Zswap leaves and the Zswap root. Full ledger replay first disagreed at 72,225. The contract value matched, but charged storage differed.
+
+The [offline check](../../runtime/tests/four_parent_qualified_coin_list.rs) rebuilds both installed verifier keys and checks the complete tagged contract state against the recorded SHA-256 after deployment, initialization and both calls. The native transcripts reproduce all four digests, including the second call after reloading the first state. Missing bookings fail. The List holds indices 48 then 47 and all three siblings stay empty.
+
+With the same second-call value, forcing zero garbage collection steps in a separate `ChargedState::update` reproduces the divergent digest `d801b2b2…`. One step still differs. Two steps match the finalized state `e61e6501…`. The earlier sealed-block replay reported no match across budgets 0 through 200. This check starts from a reconstructed query state. The difference leaves the historical replay budget unresolved. The test supplies the recorded indices. The original receipt supplies the independent Zswap leaf observations. Keep exact state and ledger-root checks.
+
+A separate temporary test at `b432bba5` passed both reconstructed states through `SubmissionAttempt::observe_once` with a synthetic read-only adapter. The client rejected 11 changes per call, including swapped states, a changed transaction ID and mismatched finality. The divergent state failed `check_receipt_detailed` with `PrimaryState`. The adapter supplied placeholder intent IDs and extrinsic details. [#791](https://github.com/awjreynolds/noctium/issues/791) still needs the original bound prediction and signed transaction with canonical block data to diagnose the historical RPC observation.
+
+Run from the repository root with a built compiler, cached Cargo dependencies and the receipt's public K14 parameters. The test derives K10 locally and checks both parameter digests.
+
+```sh
+export NOCTIUM_FOUR_PARENT_K14="$HOME/.cache/midnight/zk-params/bls_midnight_2p14"
+export NOCTIUM_FUNDED_FOUR_PARENT_COIN_LIST_DIR="$PWD/build/experiments/four-parent-charge"
+.lake/build/bin/noctium compile tests/FundedFourParentQualifiedCoinList.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json --emit ledger \
+  --output "$NOCTIUM_FUNDED_FOUR_PARENT_COIN_LIST_DIR"
+cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
+  --no-default-features --features zkir-321 --test four_parent_qualified_coin_list \
+  funded_four_parent_charge_boundary -- --ignored --exact
+```
+
 ## Standalone example
 
 Build and run with `cargo run --manifest-path runtime/Cargo.toml --features localnet --example native_client -- HOST_CONFIG.json`. Select 3.2.1 with `--no-default-features --features zkir-321,localnet`. A host configuration has this shape:
