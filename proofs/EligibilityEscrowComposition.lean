@@ -144,4 +144,127 @@ theorem registry_authorizes :
     registry.run testContext registryInputs registryBefore = .ok ([], registryAfter) := by
   with_unfolding_all rfl
 
+def vaultInputs : EvalEnv :=
+  [("opening", .native 11), ("beneficiary", .native 7), ("tag", .native 33)]
+
+def vaultBefore : LedgerState := {
+  cells := [("payee", .native 0), ("credited", .uint (2 ^ 64 - 1) 0),
+    ("locked", .uint (2 ^ 64 - 1) 42), ("registry", .bytes 32 (word 2))]
+}
+
+def vaultAfter : LedgerState := {
+  vaultBefore with cells := [("payee", .native 7), ("credited", .uint (2 ^ 64 - 1) 42),
+    ("locked", .uint (2 ^ 64 - 1) 0), ("registry", .bytes 32 (word 2))]
+}
+
+/-- A source-level composition boundary. The registry and vault use their actual
+circuits and effects. Host admission accepts only the fixed pilot claim, which
+assumes the registry operation sits at address `word 2`. A failure returns no
+pair of states. This models atomic admission, not general claim authentication
+or native finality. -/
+def composedWith (tail : List Effect) (registryState vaultState : LedgerState) :
+    Except String (LedgerState × LedgerState) := do
+  let (_, authorized) ← registry.run testContext registryInputs registryState
+  let _ ← vault.circuit.run testContext vaultInputs
+  let (claimEnv, readState) ←
+    runEffectsWithEnv testContext (vault.effects.take 1) vaultInputs vaultState
+  let claim ← evaluateClaim testContext claimEnv
+  if claim = approved then
+    pure ()
+  else
+    throw "claim differs from authorized registry call"
+  let (_, released) ←
+    runEffectsWithEnv testContext tail claimEnv readState
+  return (authorized, released)
+
+def composed : LedgerState → LedgerState → Except String (LedgerState × LedgerState) :=
+  composedWith (vault.effects.drop 2)
+
+/-- Mutation of the actual source effect list: omit the credited write. -/
+def droppedCredit : LedgerState → LedgerState → Except String (LedgerState × LedgerState) :=
+  composedWith ((vault.effects.take 7 ++ vault.effects.drop 8).drop 2)
+
+theorem composed_release :
+    composed registryBefore vaultBefore = .ok (registryAfter, vaultAfter) := by
+  with_unfolding_all rfl
+
+theorem composed_replay_refused :
+    composed registryAfter vaultAfter = .error "state transition guard failed" := by
+  with_unfolding_all rfl
+
+/-- The mutated source operation preserves all other effects but leaves the
+public credit at zero. One successful request is the reduced counterexample. -/
+def missingCredit : LedgerState := {
+  vaultBefore with cells := [("payee", .native 7), ("locked", .uint (2 ^ 64 - 1) 0),
+    ("credited", .uint (2 ^ 64 - 1) 0), ("registry", .bytes 32 (word 2))]
+}
+
+/-- Read the public UInt64 credit by its source cell name and type. -/
+def observedCredit (state : LedgerState) : Option Nat :=
+  match state.cells.lookup "credited" with
+  | some (.uint bound amount) =>
+    if bound = 2 ^ 64 - 1 then some amount else none
+  | _ => none
+
+theorem dropped_credit_first_step :
+    droppedCredit registryBefore vaultBefore = .ok (registryAfter, missingCredit) ∧
+    observedCredit missingCredit = some 0 ∧ observedCredit vaultAfter = some 42 := by
+  with_unfolding_all exact ⟨rfl, rfl, rfl⟩
+
+/-- A failed attempt leaves both owner states at the start of that attempt.
+The result records admission and the complete pair, so a second attempt is
+evaluated against the state committed by the first. -/
+def attempt (operation : LedgerState → LedgerState →
+    Except String (LedgerState × LedgerState))
+    (before : LedgerState × LedgerState) : _root_.Bool × (LedgerState × LedgerState) :=
+  match operation before.1 before.2 with
+  | .ok next => (_root_.Bool.true, next)
+  | .error _ => (_root_.Bool.false, before)
+
+def twoAttempts (operation : LedgerState → LedgerState →
+    Except String (LedgerState × LedgerState)) :
+    List (_root_.Bool × (LedgerState × LedgerState)) :=
+  let first := attempt operation (registryBefore, vaultBefore)
+  [first, attempt operation first.2]
+
+def publicCreditTrace (operation : LedgerState → LedgerState →
+    Except String (LedgerState × LedgerState)) :
+    List (_root_.Bool × Option Nat) :=
+  (twoAttempts operation).map fun step => (step.1, observedCredit step.2.2)
+
+theorem composed_two_step_sequence :
+    twoAttempts composed =
+      [(_root_.Bool.true, (registryAfter, vaultAfter)),
+       (_root_.Bool.false, (registryAfter, vaultAfter))] := by
+  with_unfolding_all rfl
+
+/-- Both policies admit the first request. The first public credit differs
+there, so the one-request prefix is a reduced distinguishing sequence. -/
+theorem dropped_credit_reduced_counterexample :
+    publicCreditTrace composed =
+      [(_root_.Bool.true, some 42), (_root_.Bool.false, some 42)] ∧
+    publicCreditTrace droppedCredit =
+      [(_root_.Bool.true, some 0), (_root_.Bool.false, some 0)] ∧
+    (publicCreditTrace composed).take 0 = (publicCreditTrace droppedCredit).take 0 ∧
+    (publicCreditTrace composed)[0]? ≠ (publicCreditTrace droppedCredit)[0]? := by
+  have altered : twoAttempts droppedCredit =
+      [(_root_.Bool.true, (registryAfter, missingCredit)),
+       (_root_.Bool.false, (registryAfter, missingCredit))] := by
+    with_unfolding_all rfl
+  have baselineTrace : publicCreditTrace composed =
+      [(_root_.Bool.true, some 42), (_root_.Bool.false, some 42)] := by
+    unfold publicCreditTrace
+    rw [composed_two_step_sequence]
+    rfl
+  have alteredTrace : publicCreditTrace droppedCredit =
+      [(_root_.Bool.true, some 0), (_root_.Bool.false, some 0)] := by
+    unfold publicCreditTrace
+    rw [altered]
+    rfl
+  refine ⟨baselineTrace, alteredTrace, ?_, ?_⟩
+  · rw [baselineTrace, alteredTrace]
+    rfl
+  · rw [baselineTrace, alteredTrace]
+    decide
+
 end Noctium.EligibilityEscrowCompositionProof
