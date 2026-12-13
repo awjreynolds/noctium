@@ -26,7 +26,7 @@ The registered policy and proof names are
 `Noctium.BoundedScalarsVerification.policy`, `functional` and `privacy`
 under the same namespace. The [Foundation source profile](../../profiles/foundation-source-v1.json)
 pins the `bounded-scalars-source-audit-v1` report kind and model SHA-256
-`00bb1ef1c7ef59c6364006ff098c694f26eb62abbd8e55b94e3905f25d91af5a`.
+`fdc5ad193b068e7598bbf1974f9985f72ec6225e096c51afdef6590cd9af1656`.
 The registered functional theorem covers canonical source inputs and states.
 The source privacy theorem compares successful outcomes under the pinned
 precondition, with equal public input, initial state and evaluation context.
@@ -109,9 +109,16 @@ python3 scripts/proofs/check-bounded-scalars-operation.py --export-model-only \
   --output-dir build/experiments/bounded-model
 python3 scripts/proofs/check-bounded-scalars-operation.py \
   --trusted-model-export build/experiments/bounded-model/baseline-model.ndjson \
-  --trusted-model-sha256 cdaada7cb42482ac7d6dee9cd2ffafad0daba87fa759b5b235049edfbd34badb \
+  --trusted-model-sha256 29dbd29d163481896ff02ef1c948a91a5242426f8f5d560570e84c8695fcf48d \
   --output-dir build/experiments/bounded-replay
 ```
+
+At ba962f2421d3e3305e12b7af6b80f721243974f1, the evaluator and source effects model
+admit canonical OpaqueBytes up to 1 MiB. The shared evaluator changes the
+source, operation and PrivateClaim export digests. Comparison with the prior
+exports found unchanged policy roots, functional and privacy obligations,
+and both operation theorem types and bodies. Lean regenerated evaluation
+equations and two supporting proofs. The three allowed axioms are unchanged.
 
 The model review at bad566b5e27452f86dc8280fd8a2dd5e8888f32b compared
 the BoundedScalars source and operation exports and the PrivateClaim source

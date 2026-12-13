@@ -1,5 +1,5 @@
 {
-  "revision": "65926ca38c687b3394b00c888b3d800e5fe66b7d",
+  "revision": "ba962f2421d3e3305e12b7af6b80f721243974f1",
   "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
   "sharedInputs": {
     "Noctium/Authoring.lean": "dfd917e19d40ba7636babb8f2b903455ec72748bc5ccf817970d6654a8557e9f",
@@ -18,7 +18,7 @@
     "Noctium/Helpers/Wire.lean": "a164bc3a28611edfd32e141305546a88eed96702aa91d8ecc4c3bda5f66019f9",
     "Noctium/IR.lean": "51566680f83ea20926aade0b112c6a2c9cc1a9db0750eff3f79260c4fd77187c",
     "Noctium/Modules.lean": "b287ece028737e721a8e3c753cfa199ee14c4de39e87df3414751921483769ba",
-    "Noctium/Semantics.lean": "74deb5415e893ce566d0b46b6864d42eb65e27eaaedefc49e8e50ae58542dcda",
+    "Noctium/Semantics.lean": "a1b418090e9976789902353fc7adb68547a05094150b53fa3d4f29a4a206a8df",
     "Noctium/Types/Composite.lean": "daef01c82e69c0462f314d90ca24a0e8dbf525e128d6d05f328492ec87f347f8",
     "Noctium/Types/Values.lean": "ca3977c5bafc856b8f4bd11fab3790f0221bdd4e36c6b5696b8ad591c182e440",
     "Noctium/Wire.lean": "29f8d07b801fe01eff8abee657bb42f7b27b0c0b35c2c57978f52a4cbc97c2fb",
