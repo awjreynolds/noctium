@@ -2796,7 +2796,7 @@
           "runtime/Cargo.toml": "7eb9c3a8b76a84bcee00b636e59e1d50a6ff8402328886d0e250a5e6f7da7909",
           "runtime/src/lib.rs": "fc7be67398c05b50d08f213fc5df2c4d7654fed7cc7a9556a2c55c7761b5d0e5",
           "runtime/src/profile.rs": "eabca40fc876b53f1ed3d76a511287ea7c78ec07cc85bc82d3176e386c334f5a",
-          "runtime/tests/four_parent_qualified_coin_list.rs": "86d06dd461357bb379dcfc518bb95ff5d4ca20d5250a5b62df8b2a08e116cdf7",
+          "runtime/tests/four_parent_qualified_coin_list.rs": "243e12591d31383d1c1d70c953d59ac746f37e9fe639a94f718c6f0b8fbdbc5d",
           "runtime/tests/funded_explicit_contract_collections.rs": "0edb87a41ad7bc675a30fbf21dfb054d9e113f5105d5da7c3fd2f766adfcb429",
           "runtime/tests/qualified_coin_list.rs": "232bf7a1f413c56332ef7f276a8de23b0c5ad0d2432c764e0d69da73c09d65de",
           "runtime/tests/two_parent_qualified_coin_list.rs": "eeb2e01cd512c87b9483935402a97ecbbe4dffb5a0f401f5b23f64b31577c55f",
