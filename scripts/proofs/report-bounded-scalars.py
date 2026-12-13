@@ -17,7 +17,7 @@ FOUNDATION = runpy.run_path(str(PROOFS / "check-foundation-source-profile.py"))
 OP = runpy.run_path(str(PROOFS / "check-bounded-scalars-operation.py"))
 SOURCE = FOUNDATION["BOUNDED_CHECKER"]
 REFERENCE = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read_bytes())
-OPERATION_PIN = "cdaada7cb42482ac7d6dee9cd2ffafad0daba87fa759b5b235049edfbd34badb"
+OPERATION_PIN = "29dbd29d163481896ff02ef1c948a91a5242426f8f5d560570e84c8695fcf48d"
 SOURCE_PINS = {
     "examples/BoundedScalars.lean": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
     "proofs/BoundedScalarsVerification.lean": "6bb2fd1d52b8fe7aed49a0f431867741817fdd84001b6f5f5fa16e341b279496",

@@ -60,7 +60,20 @@ The initial review queried all 220 IDs, verified 18 pinned reference blobs and i
 
 ## Replay on the integrated compiler
 
-Both [report runs](../development/bounded-scalars-policy.md) produced JSON SHA-256 `984ed22afe74c129679275bac2152c44e87d65a8cdd7c0f6cf72000fd93954cd` and Markdown SHA-256 `5572836b70a2a57763129201640733553ef484ccfe3654f154f507c1f6fdb0ab`. The source and operation model hashes are `00bb1ef1c7ef59c6364006ff098c694f26eb62abbd8e55b94e3905f25d91af5a` and `cdaada7cb42482ac7d6dee9cd2ffafad0daba87fa759b5b235049edfbd34badb`. The ZKIR and Impact hashes match the baseline. The reports keep proof generation, host and ledger execution for this operation and compiler-wide verification outside the proven claims.
+At `ba962f24`, Lean accepts canonical OpaqueBytes through 1,048,576 bytes.
+Run `lake env lean tests/OpaqueBytesLimit.lean` after building
+`Noctium.Verification.SourceEffects`. The evaluator and proof model accept
+1,025 bytes and the maximum, reject an extra byte, and reject a nonempty
+payload ending in zero. Fixed-width byte operations keep their own limit.
+
+The local native probe round-tripped 1,025 bytes and rejected trailing zeros
+without a write. The Cell and string map checks passed on fresh artifacts.
+All 54 output hashes matched across eight affected fixtures. Other native
+results retain their earlier runs. The shared evaluator change required new
+model exports and input hashes across the five records. The frozen criteria,
+observations and execution scope are unchanged.
+
+Both [report runs](../development/bounded-scalars-policy.md) produced JSON SHA-256 `d34e5be777c6283b08dbbe0e63b53a2b8b4b5b298020bf525a7d1121602cdf32` and Markdown SHA-256 `8ef0b4152c3f52381a521e26bfd838b0d446b4f3c02f538c1ba26c7fcf9787c5`. The source and operation model hashes are `fdc5ad193b068e7598bbf1974f9985f72ec6225e096c51afdef6590cd9af1656` and `29dbd29d163481896ff02ef1c948a91a5242426f8f5d560570e84c8695fcf48d`. The ZKIR and Impact hashes match the baseline. The reports keep proof generation, host and ledger execution for this operation and compiler-wide verification outside the proven claims.
 
 ## Finite architecture changes
 
