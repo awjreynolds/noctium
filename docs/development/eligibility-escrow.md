@@ -23,3 +23,9 @@ NOCTIUM_ELIGIBILITY_ESCROW_DIR="$artifacts" cargo +1.100.0 test \
 The [native test](../../runtime/tests/eligibility_escrow.rs) checks the emitted ZKIR and Impact state transition. It rejects a wrong credential, changed beneficiary, wrong registration, existing credit, empty escrow, replay and altered public credit.
 
 Run `bash scripts/proofs/replay-eligibility-escrow-proof.sh` for a fresh offline K8 proof. The [proof test](../../runtime/tests/eligibility_escrow_proof.rs) pins the circuit and official SRS bytes, verifies the native proof for a credit of 42, and rejects a changed public credit and a verifier key for an altered hash domain. The operation has no deployed verifier or finalized receipt. Independent authors and reviewers are still needed for the roadmap acceptance gate.
+
+## Two-contract composition
+
+The [registry and vault source](../../examples/EligibilityEscrowComposition.lean) separates private eligibility authorization from the public escrow credit. `EligibilityRegistry.authorize` verifies the credential and marks its record used. `EscrowVault.release` reads the registry address and claims that authorization before it writes the credit. The [Lean proof](../../proofs/EligibilityEscrowComposition.lean) checks the actual effect order and selector, proves that the ordinary single-contract evaluator cannot execute the vault operation alone, and rejects a changed registry address at the evaluated-claim boundary.
+
+Run `bash scripts/proofs/replay-eligibility-escrow-composition.sh` for fresh compiler output and the [native assembly check](../../runtime/tests/eligibility_escrow_composition.rs). The test checks both exact post-states and one parent-child intent. It rejects a changed target, committed tag, selector, opening or missing child. This is local native assembly with synthetic states. It has no joint cryptographic proof, funded transaction or finalized two-contract receipt yet.
