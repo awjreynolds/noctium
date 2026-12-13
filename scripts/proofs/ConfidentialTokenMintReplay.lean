@@ -1,3 +1,4 @@
+import proofs.ConfidentialTokenMintPairExamples
 import proofs.ConfidentialTokenMintPreservation
 import proofs.ConfidentialTokenMintCompleteness
 import proofs.ConfidentialTokenMintReplayWitness
@@ -18,14 +19,21 @@ import proofs.ConfidentialTokenMintImpactPlan
 open Lean
 run_cmd do
   let env ← getEnv
-  for root in [``OpenZeppelinPort.ConfidentialTokenMintPreservation.source_execution,
+  for root in [``OpenZeppelinPort.ConfidentialTokenMintPair.compose,
+      ``OpenZeppelinPort.ConfidentialTokenMintCaller.reference_rejects,
+      ``OpenZeppelinPort.ConfidentialTokenMintPair.reviewed_increment,
+      ``OpenZeppelinPort.ConfidentialTokenMintPair.committed_credit,
+      ``OpenZeppelinPort.ConfidentialTokenMintPair.committed_execution,
+      ``OpenZeppelinPort.ConfidentialTokenMintPairExamples.reviewed_success,
+      ``OpenZeppelinPort.ConfidentialTokenMintPairExamples.substituted_identity,
+      ``OpenZeppelinPort.ConfidentialTokenMintPreservation.source_execution,
       ``OpenZeppelinPort.ConfidentialTokenMintPreservation.mint_preservation,
       ``OpenZeppelinPort.ConfidentialTokenMintSupply.mint_recipient_credit] do
     unless (env.find? root).any (·.isTheorem) do
       throwError "missing mint theorem {root}"
   let mut count : Nat := 0
   for modName in env.header.moduleNames, mod in env.header.moduleData do
-    if modName.toString.startsWith "proofs.ConfidentialTokenMint" then
+    if modName == `Noctium.Verification.AtomicPair || modName.toString.startsWith "proofs.ConfidentialTokenMint" then
       for info in mod.constants do
         if info.isTheorem || info.isAxiom then
           for ax in ← Lean.collectAxioms info.name do

@@ -56,3 +56,13 @@ cargo test --manifest-path runtime/Cargo.toml --offline --locked --no-default-fe
 ```
 
 The second mint advances supply from 10 to 17. The test constructs the 300 public fields independently of the prover from the binding input, communication commitment, 67 active groups and eight zero-padded groups. The verifier accepts the proof and rejects changes to the commitment, padding or final supply. Key generation takes place locally. This example supplies no deployed verifier identity or finalized receipt.
+
+## Two-call mint
+
+The same replay includes [TokenMinter.claimMint](../../examples/openzeppelin/ConfidentialTokenComposition.lean). The ordinary reference evaluator refuses cross-contract claims. The [caller proof](../../proofs/ConfidentialTokenMintCaller.lean) establishes this rejection and evaluates the actual circuit, route read, claim operands, counter update and returns around an explicit claim check. A valid request binds the opening, high byte, low 31 bytes and amount in order. An overflowing counter prevents success.
+
+The [pair](../../proofs/ConfidentialTokenMintPair.lean) evaluates the caller and checks its target, selector and commitment against the callee before running mint. It compares both owners’ private inputs directly in the model. Public commitment equality alone would need a separate cryptographic assumption. The [review check](../../proofs/ConfidentialTokenMintAdmission.lean) compares the observed order, addresses, operation names, profiles, verifier digests and intent identifier with independently supplied expectations.
+
+[Joint credit](../../proofs/ConfidentialTokenMintJointCredit.lean) links one increment to a committed pair and proves the supply and recipient credit increase by the caller’s amount under the mint premises. The same callee run yields the decoded ledger projection. [Examples](../../proofs/ConfidentialTokenMintPairExamples.lean) advance the counter from 7 to 8 and reach the supply cap. They reject altered amounts and recipients even under collisions in the toy hash, a changed route, reversed calls, replay, overflow and substituted review data.
+
+The [atomic transition](../../Noctium/Verification/AtomicPair.lean) models one isolated snapshot, a fresh identifier and a final decision. It assumes authentic host data and atomic settlement. It does not prove ledger concurrency rules, caller compiler preservation, signature verification or deployed identities. [Linked native proofs](confidential-token.md#offline-proofs-for-one-linked-intent) check a separate offline example.

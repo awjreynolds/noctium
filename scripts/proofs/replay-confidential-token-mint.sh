@@ -6,7 +6,7 @@ scratch="$(mktemp -d "$PWD/build/experiments/mint.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$scratch"/{examples/openzeppelin,proofs}
 
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics \
+lake build Noctium.Verification.AtomicPair Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics \
   Noctium.Verification.NativeRelationJson Noctium.Verification.NativeState \
   Noctium.Verification.ArtifactBytes Noctium.Verification.ImpactScheduleComparison
 # Put the fresh proof modules ahead of any previous in-tree builds.
@@ -15,6 +15,7 @@ replay() {
   lean -D Elab.async=false -o "$scratch/$1.olean" "$1.lean"
 }
 replay examples/openzeppelin/ConfidentialToken
+replay examples/openzeppelin/ConfidentialTokenComposition
 for part in Supply Guarded Frame Effects Examples Circuit Run Inputs AccountFrame \
     Pending Memo History RunExamples Observer Decryption Operation Witness \
     NativeSupply NativeImpact NativeBridge Relation NativeMeaning ImpactPlan Agreement HistoryExamples \
@@ -24,7 +25,8 @@ for part in Supply Guarded Frame Effects Examples Circuit Run Inputs AccountFram
     PrefixConstruction OutputAgreement Soundness ImpactMachine LedgerControls Branches ReplayWitness \
     Oracles InputCompleteness SeedCompleteness GuardCompleteness CreditCompleteness \
     MemoTrace MemoCompleteness MemoRows Install Completeness \
-    MachineTrace MachineLaws PlanEvaluation GroupAgreement RootEncoding Updates PostEncoding Preservation; do
+    MachineTrace MachineLaws PlanEvaluation GroupAgreement RootEncoding Updates PostEncoding Preservation \
+    Caller Pair JointCredit Admission PairExamples; do
   replay "proofs/ConfidentialTokenMint$part"
 done
 

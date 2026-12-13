@@ -135,6 +135,30 @@ NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
   confidential_token_mint_binds_recipient_and_amount_across_calls -- --ignored --exact
 ```
 
+### Offline proofs for one linked intent
+
+Use the caller and callee directories from the preceding commands. Set
+NOCTIUM_CLAIM_MINT_PROOF_SRS and NOCTIUM_MINT_PROOF_SRS to the local
+bls_midnight_2p9 and bls_midnight_2p15 files respectively. The test checks
+the parameter and artifact digests before loading them.
+
+```sh
+NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
+  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
+  --no-default-features --features zkir-321 --test confidential_token \
+  confidential_token_mint_proves_linked_intent -- --ignored --exact --nocapture
+```
+
+The ledger library attaches two V3 proofs. The test verifies both against
+the ledger's public inputs and checks the link between the two calls.
+Each verifier rejects the other slot's proof and a different intent commitment.
+The test compares both serialized verifier keys with SHA-256 pins from a
+separate upstream zkir compile at revision 7a51b3385bbf4bce3604df87a7c70867c9ab43c0.
+That compiler reports 423 rows at K9 for claimMint and 25,126 at K15 for mint.
+The test uses fresh local keys, synthetic contexts and an unfunded intent.
+The [source composition proof](mint-proof.md#two-call-mint) separately
+checks the caller count and recipient credit.
+
 ### Funded cross-contract mint on localnet
 
 The native Rust test deploys both contracts, registers a synthetic recipient key
@@ -164,8 +188,7 @@ Block 61787
 (`c1b69eb69ff24419c05c3b2653bf5e97d5c53a304016a5cd3fc9944688f31ae1`)
 finalized this replay at extrinsic index 4, with Blake2b-256
 `38daa915e845fc792432196836efb3737c765d518f97271e8664234948192840`.
-Both finalized states match the proof owners' checked transitions. The reusable
-composition theorem and independent certification remain in [issue 105](https://github.com/awjreynolds/noctium/issues/105).
+Both finalized states match the proof owners' checked transitions. Independent certification of both deployed operations remains in [issue 105](https://github.com/awjreynolds/noctium/issues/105).
 
 For a fresh run, use the compiler commands above, generate each entrypoint's
 keys with the pinned native ZKIR tool, and assemble `caller-bundle`,
