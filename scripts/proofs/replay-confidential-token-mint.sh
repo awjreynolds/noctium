@@ -21,7 +21,9 @@ for part in Supply Guarded Frame Effects Examples Circuit Run Inputs AccountFram
     Assignment Candidate NativeCredit NativeGuards NativeSeed NativeBalance NativeMemo \
     NativeReads ImpactExecution ImpactGroups Transcript Cap Layout SourceInputs \
     BalanceConstruction MemoConstruction SourceConstraints ConstraintControls \
-    PrefixConstruction OutputAgreement Soundness ImpactMachine LedgerControls Branches ReplayWitness; do
+    PrefixConstruction OutputAgreement Soundness ImpactMachine LedgerControls Branches ReplayWitness \
+    Oracles InputCompleteness SeedCompleteness GuardCompleteness CreditCompleteness \
+    MemoTrace MemoCompleteness MemoRows Install Completeness; do
   replay "proofs/ConfidentialTokenMint$part"
 done
 

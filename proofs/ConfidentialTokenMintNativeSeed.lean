@@ -128,7 +128,7 @@ def recipientBytes (w : Witness) : List Nat :=
   littleEndian (w.native "%input_recipient_call_chunk_1").val 31 ++
     [(w.native "%input_recipient_call_chunk_0").val]
 
-private theorem prepend_atom {hi lo : Scalar} {piece tail : List Nat} {rest : List Atom}
+theorem prepend_atom {hi lo : Scalar} {piece tail : List Nat} {rest : List Atom}
     {values : List Scalar} (first : preimage [.bytes32] [hi, lo] = some piece)
     (remaining : preimage rest values = some tail) :
     preimage (.bytes32 :: rest) (hi :: lo :: values) = some (piece ++ tail) := by

@@ -2,7 +2,7 @@
 
 We chose Lean so an author could state a financial rule beside a contract, prove the rule over the code people run, and give an auditor a way to check the link to Midnight. Start with one question. If a mint succeeds, did the recipient receive exactly the amount added to public supply?
 
-**A successful source mint credits the recipient by the increase in public supply.** The next proof needs to construct a native witness for every admitted source mint. [Replay the mint proof](development/mint-proof.md) · [Release criteria](compatibility/GOAL.md#delivery-goals-and-exit-gates) · [Live work and ownership](https://github.com/awjreynolds/noctium/issues/1)
+**A successful source mint credits the recipient by the increase in public supply.** The [circuit equivalence proof](../proofs/ConfidentialTokenMintCompleteness.lean) constructs a native witness for every admitted source mint. The next step is general ledger execution. [Replay the mint proof](development/mint-proof.md) · [Release criteria](compatibility/GOAL.md#delivery-goals-and-exit-gates) · [Live work and ownership](https://github.com/awjreynolds/noctium/issues/1)
 
 ## Where the evidence stops
 

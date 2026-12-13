@@ -8,35 +8,35 @@ open ConfidentialTokenMintRelation ConfidentialTokenMintNativeMeaning
 open ConfidentialTokenMintNativeSeed (recipientBytes)
 open ConfidentialTokenMintSourceInputs (environment)
 
-private def steps := (creditSteps.take 17).filter fun step =>
+def steps := (creditSteps.take 17).filter fun step =>
   step.name != "$helper2" && step.name != "$helper10"
 
-private def wrapCheck : List Step → Expr .bool → Expr .bool
+def wrapCheck : List Step → Expr .bool → Expr .bool
   | [], e => e
   | step :: rest, e => .letE step.name step.term (wrapCheck rest e)
 
-private def required (test : Expr .bool) : Expr .bool :=
+def required (test : Expr .bool) : Expr .bool :=
   .eq (.eq test (.bool Bool.false)) (.bool Bool.true)
 
-private def maskZero (name : String) : Expr .bool :=
+def maskZero (name : String) : Expr .bool :=
   .eq (.jubjubScalarToNative (.ref name)) (.native 0)
 
-private def chunkZero (index : Nat) : Expr .bool :=
+def chunkZero (index : Nat) : Expr .bool :=
   .eq (.bytesField (length := 32) (.ref "$helper0") index)
       (.bytesField (.bytes32Literal (List.replicate 32 0)) index)
 
-private def addressZero : Expr .bool :=
+def addressZero : Expr .bool :=
   .select (chunkZero 0) (chunkZero 1) (.bool Bool.false)
 
 /-- The constraint prefix has no use for the recipient point alias or its
 copy. The full output prefix includes both. -/
-private theorem actual_constraints : mintEntry.circuit.constraints =
+theorem actual_constraints : mintEntry.circuit.constraints =
     [wrapCheck steps (required (maskZero "$helper16")),
      wrapCheck steps (required (maskZero "$helper17")),
      wrapCheck steps (required addressZero)] := by
   with_unfolding_all rfl
 
-private theorem eval_check (ctx : EvalContext) (env : EvalEnv) (bs : List Step) (e : Expr .bool) :
+theorem eval_check (ctx : EvalContext) (env : EvalEnv) (bs : List Step) (e : Expr .bool) :
     (wrapCheck bs e).eval ctx env = (extend ctx bs env >>= fun next => e.eval ctx next) := by
   induction bs generalizing env with
   | nil => rfl

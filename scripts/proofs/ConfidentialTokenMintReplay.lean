@@ -1,3 +1,4 @@
+import proofs.ConfidentialTokenMintCompleteness
 import proofs.ConfidentialTokenMintReplayWitness
 import proofs.ConfidentialTokenMintConstraintControls
 import proofs.ConfidentialTokenMintLayout
