@@ -38,7 +38,7 @@ Lending and embedded targets are proposed pilots. Choose their economic assumpti
 
 - [Four-parent List replay](development/native-client.md#four-parent-list-replay-on-ledger-9101) reproduces the finalized states. The original receipt failure in [#791](https://github.com/awjreynolds/noctium/issues/791) still needs the signed transaction, bound prediction and canonical block data.
 - [Android qualification](https://github.com/awjreynolds/noctium/issues/1598) requires a booted ARM64 emulator before the packaged witness replay and Kotlin List pages. Map and Set pages follow List acceptance.
-- [Private OpaqueBytes disclosure](https://github.com/awjreynolds/noctium/issues/1602) needs a release policy and preservation theorem. The requested success vector `[0, 255, 0]` ends in zero. Both [reference and native checks](development/deep-opaque-bytes-trailing-zero-receipt.json) reject this encoding. Keep the rejection and use `[0, 255, 1]` for a nonempty success case once the owner approves the change.
+- [Private OpaqueBytes disclosure](https://github.com/awjreynolds/noctium/issues/1602) has a [source release policy and native projection](development/opaque-byte-map.md#opaquebytes-witness-release) for canonical raw payloads. The requested success vector `[0, 255, 0]` ends in zero. Both [reference and native checks](development/deep-opaque-bytes-trailing-zero-receipt.json) reject this encoding. Four offline proofs cover empty bytes and a separate canonical control. The original success criterion stays open.
 
 ## Delivery decisions
 

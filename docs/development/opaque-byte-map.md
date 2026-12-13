@@ -36,6 +36,36 @@ trailing NUL. The native checker rejects a changed public Compress field.
 [Lean fixture](../../tests/OpaqueWitnessDisclosure.lean) ·
 [Paired check](../../scripts/check-opaque-witness-disclosure.sh)
 
+### OpaqueBytes witness release
+
+[The witness example](../../tests/OpaqueByteWitnessCell.lean) calls one typed provider
+with a public UInt8 case identifier. On every successful publish, the explicit
+disclosure releases the entire payload and length to the public Cell.
+The [source policy](../../proofs/OpaqueByteWitnessDisclosure.lean) observes the case,
+outputs and Cell. Failed calls produce no observation in this model. Provider
+traffic, error details, timing, fees and proof metadata lie outside its scope.
+The two-run theorem compares calls with equal case identifiers and releases.
+
+The [native proof](../../proofs/OpaqueByteWitnessNative.lean) checks both
+entrypoints and both standalone circuits. The host must supply the typed
+reply, retain the same raw atom for storage and provide the pinned Compress
+projection. Readback uses the retained atom and requires no inverse or injectivity assumption.
+The [offline test](../../runtime/tests/opaque_byte_witness_cell.rs) compares
+the raw state, readback and projection. It generates and verifies a publish
+proof and a read proof for each of `[]` and `[0, 255, 1]`. Each proof fails
+with a changed public projection.
+
+Run `scripts/proofs/replay-opaque-byte-witness.sh` for the Lean and artifact
+checks. Set `NOCTIUM_OPAQUE_BYTE_WITNESS_SRS_DIR` to a local directory containing
+the official `bls_midnight_2p6` to include the four offline proofs.
+
+The requested `[0, 255, 0]` success in [#1602](https://github.com/awjreynolds/noctium/issues/1602)
+conflicts with raw Compress canonicality. The provider leaves the request
+pending. The ledger decoder rejects the exact atom. Truncation would change
+the authorized release. The nonempty success control leaves this criterion open.
+
+### Deployed root Cells
+
 Ledger 9.1.0.1 deployed both empty Cells at localnet height 51204. The
 store finalized at 51207 with the exact UTF-8 string and bytes. The
 proof-bound reads finalized at 51210 and 51213 and preserved the full
