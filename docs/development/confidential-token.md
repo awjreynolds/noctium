@@ -192,6 +192,8 @@ Both finalized states match the proof owners' checked transitions. Independent c
 
 A fresh isolated development run on 2026-12-13 deployed the token and caller, registered a synthetic recipient, then finalized their composed mint at inclusion block 18, extrinsic index 4. The inclusion hash was f98acdaa8c010e7fe423a6bf314dec6000cfe1f4efd9c408519f23941309e29f. The public [four-receipt report](funded-mint-receipts.json) records chain identity, operation manifest and verifier digests, SRS digests, inclusion and finality positions, transaction and intent IDs, and both canonical post-state digests. The test matched both complete states against independently prepared owner transitions. It rejected crossed proof slots and altered receipt identity or state. The localnet used disposable synthetic development funds. Independent deployment certification remains open.
 
+Run `python3 -B scripts/proofs/check-funded-mint-report.py <bundle-directory>` to check the public report against the retained caller, register and mint bundles. The audit checks every manifest member hash, pinned parameter identity, receipt order and contract addresses. It reads the recorded receipts and does not observe the chain independently.
+
 Local assurance changes use python3 -B scripts/proofs/run-native-assurance.py --localnet confidential_token with the chosen case and test arguments. This patches a temporary copy of the original driver after checking its pinned digest. Supply the bundle, SRS and loopback endpoint variables below. The fresh isolated node uses http://127.0.0.1:29944.
 
 
@@ -207,9 +209,8 @@ the K10 SRS and DUST keys. [Native key generation](native-toolchain.md) ·
 [Bundle assembly](portable-artifacts.md#build-and-use)
 
 ```sh
-NOCTIUM_CONFIDENTIAL_MINT_NODE=http://127.0.0.1:19944 \
-  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
-  --no-default-features --features localnet,zkir-321 --test confidential_token \
+NOCTIUM_CONFIDENTIAL_MINT_NODE=http://127.0.0.1:29944 \
+  python3 -B scripts/proofs/run-native-assurance.py --localnet confidential_token \
   confidential_token_funded_mint_finalizes_registered_key_and_checked_pair \
   -- --ignored --exact --nocapture
 ```

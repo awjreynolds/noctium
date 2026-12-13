@@ -1,0 +1,23 @@
+# Eligibility escrow pilot
+
+The [source contract](../../examples/EligibilityEscrow.lean) holds one grant in four cells. A private credential must hash with the public beneficiary under domain 17 to the stored eligibility tag. A successful `release` moves the entire locked UInt64 amount to one public credit and records the payee. A second release fails because the locked cell becomes zero.
+
+The [Lean proof](../../proofs/EligibilityEscrow.lean) covers the actual source entrypoint. `release_iff` characterizes successful execution for any canonical input and any supplied Poseidon oracle, including oracle failure. `release_once` proves the credit, frame and replay property. The kernel checks wrong credential, wrong registration and insufficient funding examples. These statements assume the supplied hash oracle and a canonical four-cell initial state. They do not assert collision resistance or transfer funds outside this contract.
+
+Run the source and native checks from the repository root with the pinned Lean and Rust toolchains.
+
+```sh
+lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics
+mkdir -p .lake/build/lib/lean/examples .lake/build/lib/lean/proofs build/experiments
+lake env lean -o .lake/build/lib/lean/examples/EligibilityEscrow.olean examples/EligibilityEscrow.lean
+lake env lean -o .lake/build/lib/lean/proofs/EligibilityEscrow.olean proofs/EligibilityEscrow.lean
+artifacts=$(mktemp -d "$PWD/build/experiments/eligibility-escrow.XXXXXX")
+lake env lean --run NoctiumMain.lean compile examples/EligibilityEscrow.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --output "$artifacts"
+NOCTIUM_ELIGIBILITY_ESCROW_DIR="$artifacts" cargo +1.100.0 test \
+  --manifest-path runtime/Cargo.toml --offline --locked --no-default-features \
+  --features zkir-321 --test eligibility_escrow -- --ignored --exact
+```
+
+The [native test](../../runtime/tests/eligibility_escrow.rs) checks the emitted ZKIR and Impact state transition. It rejects a wrong credential, changed beneficiary, wrong registration, existing credit, empty escrow, replay and altered public credit. This pilot has no generated proof, deployed operation or finalized receipt yet. Independent authors and reviewers are still needed for the roadmap acceptance gate.
