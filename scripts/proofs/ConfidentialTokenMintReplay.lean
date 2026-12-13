@@ -1,3 +1,10 @@
+import proofs.ConfidentialTokenMintReplayWitness
+import proofs.ConfidentialTokenMintConstraintControls
+import proofs.ConfidentialTokenMintLayout
+import proofs.ConfidentialTokenMintOutputAgreement
+import proofs.ConfidentialTokenMintLedgerControls
+import proofs.ConfidentialTokenMintBranches
+import proofs.ConfidentialTokenMintCap
 import proofs.ConfidentialTokenMintExamples
 import proofs.ConfidentialTokenMintHistory
 import proofs.ConfidentialTokenMintObserver
@@ -31,4 +38,16 @@ def main (args : List String) : IO Unit := do
   ConfidentialTokenMintRelation.run zkir
   ConfidentialTokenMintNativeMeaning.run zkir
   ConfidentialTokenMintImpactPlan.run impact
+  ConfidentialTokenMintNativeCredit.run zkir
+  ConfidentialTokenMintNativeGuards.run zkir
+  ConfidentialTokenMintNativeSeed.run zkir
+  ConfidentialTokenMintNativeMemo.run zkir
+  ConfidentialTokenMintNativeReads.run zkir impact
+  ConfidentialTokenMintImpactExecution.run impact
+  ConfidentialTokenMintCandidate.run zkir
+  ConfidentialTokenMintConstraintControls.run zkir
+  ConfidentialTokenMintCap.run zkir impact
+  ConfidentialTokenMintImpactMachine.run impact
+  ConfidentialTokenMintLedgerControls.run zkir impact
+  ConfidentialTokenMintBranches.run zkir impact
   IO.println "Mint artifact checks and rejection controls passed"

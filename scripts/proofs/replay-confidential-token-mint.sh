@@ -17,7 +17,11 @@ replay() {
 replay examples/openzeppelin/ConfidentialToken
 for part in Supply Guarded Frame Effects Examples Circuit Run Inputs AccountFrame \
     Pending Memo History RunExamples Observer Decryption Operation Witness \
-    NativeSupply NativeImpact NativeBridge Relation NativeMeaning ImpactPlan Agreement HistoryExamples; do
+    NativeSupply NativeImpact NativeBridge Relation NativeMeaning ImpactPlan Agreement HistoryExamples \
+    Assignment Candidate NativeCredit NativeGuards NativeSeed NativeBalance NativeMemo \
+    NativeReads ImpactExecution ImpactGroups Transcript Cap Layout SourceInputs \
+    BalanceConstruction MemoConstruction SourceConstraints ConstraintControls \
+    PrefixConstruction OutputAgreement Soundness ImpactMachine LedgerControls Branches ReplayWitness; do
   replay "proofs/ConfidentialTokenMint$part"
 done
 

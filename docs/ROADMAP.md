@@ -2,13 +2,13 @@
 
 We chose Lean so an author could state a financial rule beside a contract, prove the rule over the code people run, and give an auditor a way to check the link to Midnight. Start with one question. If a mint succeeds, did the recipient receive exactly the amount added to public supply?
 
-**A successful source mint credits the recipient by the increase in public supply.** The next proof needs to connect native recipient writes and guarded reads to the same source transition. [Replay the mint proof](development/mint-proof.md) · [Release criteria](compatibility/GOAL.md#delivery-goals-and-exit-gates) · [Live work and ownership](https://github.com/awjreynolds/noctium/issues/1)
+**A successful source mint credits the recipient by the increase in public supply.** The next proof needs to construct a native witness for every admitted source mint. [Replay the mint proof](development/mint-proof.md) · [Release criteria](compatibility/GOAL.md#delivery-goals-and-exit-gates) · [Live work and ownership](https://github.com/awjreynolds/noctium/issues/1)
 
 ## Where the evidence stops
 
 - The [220 accepted capabilities](compatibility/native-220.md) establish specific observed behaviours. Counting them tells us nothing about how many operations have a preservation theorem.
 - [BoundedScalars.apply](../proofs/BoundedScalarsOperation.lean) has source completeness and soundness for arbitrary satisfying assignments under explicit assumptions, including initial state and byte identity. Its [offline proof](development/bounded-scalars-proof-binding.md) accepts 510 and rejects 509. The [macOS and Linux cold builds](development/bounded-scalars-cold-proof-replay.md) ran on one physical host. All 15 fields matched, including the verifier key and ordered public statement. [Finalized operation identity](https://github.com/awjreynolds/noctium/issues/101) stays open.
-- For [ConfidentialToken.mint](../examples/openzeppelin/ConfidentialToken.lean), [mint_recipient_credit](../proofs/ConfidentialTokenMintOperation.lean) links the encrypted pending amount and supply under the stated balance, key and group assumptions. The [native supply proof](../proofs/ConfidentialTokenMintNativeBridge.lean) covers 15 selected constraints and the last six Impact operations. [Native examples](development/confidential-token.md) exercise the wider transaction.
+- For [ConfidentialToken.mint](../examples/openzeppelin/ConfidentialToken.lean), [mint_recipient_credit](../proofs/ConfidentialTokenMintOperation.lean) links the encrypted pending amount and supply under the stated balance, key and group assumptions. The [native soundness proof](../proofs/ConfidentialTokenMintSoundness.lean) derives the source call from arbitrary satisfying assignments and matching account reads. [Kernel replay](../proofs/ConfidentialTokenMintReplayWitness.lean) checks complete native assignments and projected ledger transitions for four concrete histories. [Native examples](development/confidential-token.md) exercise the wider transaction.
 
 ## Proof order
 

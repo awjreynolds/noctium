@@ -25,18 +25,19 @@ def MintCredit (ctx : EvalContext) (value : Nat) (pk old1 old2 next1 next2 : Nat
     ctx.jubjub.mul pk balanceR = .ok shared ∧
     ctx.jubjub.add credited shared = .ok next2
 
+namespace MintTrace
 
-private theorem bind_ok {α β : Type} {e : Except String α} {f : α → Except String β} {y : β}
+theorem bind_ok {α β : Type} {e : Except String α} {f : α → Except String β} {y : β}
     (h : (e >>= f) = .ok y) : ∃ x, e = .ok x ∧ f x = .ok y := by
   cases e with
   | error => contradiction
   | ok x => exact ⟨x, rfl, h⟩
 
-private def evalOutputs (ctx : EvalContext) (env : EvalEnv) (os : List Output) :=
+def evalOutputs (ctx : EvalContext) (env : EvalEnv) (os : List Output) :=
   os.mapM fun o => do
     pure (o.name, Value.pack o.ty (← o.value.eval ctx env))
 
-private theorem outputs_ok {ctx : EvalContext} {env out : EvalEnv} {c : Circuit}
+theorem outputs_ok {ctx : EvalContext} {env out : EvalEnv} {c : Circuit}
     (h : c.run ctx env = .ok out) : evalOutputs ctx env c.outputs = .ok out := by
   unfold Circuit.run at h
   dsimp only at h
@@ -45,10 +46,10 @@ private theorem outputs_ok {ctx : EvalContext} {env out : EvalEnv} {c : Circuit}
   repeat' obtain ⟨_, _, h⟩ := bind_ok h
   exact h
 
-private def single (name : String) (e : Expr .native) : Output :=
+def single (name : String) (e : Expr .native) : Output :=
   ⟨name, .native, e, ⟨"examples/openzeppelin/ConfidentialToken.lean", 36, 1⟩⟩
 
-private theorem cons_ok {ctx : EvalContext} {env out : EvalEnv} {os : List Output}
+theorem cons_ok {ctx : EvalContext} {env out : EvalEnv} {os : List Output}
     {name : String} {e : Expr .native}
     (h : evalOutputs ctx env (single name e :: os) = .ok out) :
     ∃ (x : Nat) (rest : EvalEnv), e.eval ctx env = .ok x ∧ evalOutputs ctx env os = .ok rest ∧
@@ -64,22 +65,22 @@ private theorem cons_ok {ctx : EvalContext} {env out : EvalEnv} {os : List Outpu
 
 /-- The generated lets in the first six coordinate outputs have the same
 prefix. Compare their complete syntax once, then evaluate the shared prefix. -/
-private structure Step where
+structure Step where
   name : String
   ty : Ty
   term : Expr ty
 
-private def wrap : List Step → Expr .native → Expr .native
+def wrap : List Step → Expr .native → Expr .native
   | [], e => e
   | b :: rest, e => .letE b.name b.term (wrap rest e)
 
-private def extend (ctx : EvalContext) : List Step → EvalEnv → Except String EvalEnv
+def extend (ctx : EvalContext) : List Step → EvalEnv → Except String EvalEnv
   | [], env => .ok env
   | b :: rest, env => do
     let v ← b.term.eval ctx env
     extend ctx rest ((b.name, Value.pack b.ty v) :: env)
 
-private theorem evalWrap (ctx : EvalContext) (env : EvalEnv) (bs : List Step) (e : Expr .native) :
+theorem evalWrap (ctx : EvalContext) (env : EvalEnv) (bs : List Step) (e : Expr .native) :
     (wrap bs e).eval ctx env = (extend ctx bs env >>= fun next => e.eval ctx next) := by
   induction bs generalizing env with
   | nil => rfl
@@ -87,7 +88,7 @@ private theorem evalWrap (ctx : EvalContext) (env : EvalEnv) (bs : List Step) (e
     rw [wrap, Expr.eval.eq_73, extend, bind_assoc]
     simp only [ih]
 
-private theorem extendCons {ctx : EvalContext} {env final : EvalEnv} {bs : List Step}
+theorem extendCons {ctx : EvalContext} {env final : EvalEnv} {bs : List Step}
     {n : String} {ty : Ty} {term : Expr ty}
     (h : extend ctx (⟨n, ty, term⟩ :: bs) env = .ok final) :
     ∃ v, term.eval ctx env = .ok v ∧
@@ -95,12 +96,12 @@ private theorem extendCons {ctx : EvalContext} {env final : EvalEnv} {bs : List 
   rw [extend] at h
   exact bind_ok h
 
-private def scalarHash (domain : List Nat) : Expr .jubjubScalar :=
+def scalarHash (domain : List Nat) : Expr .jubjubScalar :=
   .jubjubScalarFromNative (.bytesField
     (.persistentHashVector32 [.ref "$helper9", .bytes32Literal domain, .ref "$helper0",
       .ref "$helper15"]) 1)
 
-private def creditSteps : List Step := [
+def creditSteps : List Step := [
   ⟨"$helper0", .bytes 32, .ref "recipient"⟩,
   ⟨"$helper1", .uint uint128Max, .ref "value"⟩,
   ⟨"$helper2", .jubjubPoint, .ref "recipientPk"⟩,
@@ -132,10 +133,10 @@ private def creditSteps : List Step := [
     .bytes32Literal ([79,90,95,67,70,84,95,101,99,100,104,95,109,101,109,111,95,118,49] ++
       List.replicate 13 0)]) 1⟩]
 
-private def reveal (line column : Nat) (e : Expr .native) : Expr .native :=
+def reveal (line column : Nat) (e : Expr .native) : Expr .native :=
   .disclose ⟨"examples/openzeppelin/ConfidentialToken.lean", line, column⟩ e
 
-private def projections : List Step := [
+def projections : List Step := [
   ⟨"$helper25", .native, reveal 68 30 (.jubjubCoordinate (.ref "$helper18") 0)⟩,
   ⟨"$helper26", .native, reveal 69 30 (.jubjubCoordinate (.ref "$helper18") 1)⟩,
   ⟨"$helper27", .native, reveal 70 30 (.jubjubCoordinate (.ref "$helper19") 0)⟩,
@@ -143,12 +144,12 @@ private def projections : List Step := [
   ⟨"$helper29", .native, reveal 72 28 (.jubjubCoordinate (.ref "$helper20") 0)⟩,
   ⟨"$helper30", .native, reveal 73 28 (.jubjubCoordinate (.ref "$helper20") 1)⟩]
 
-private def coords := creditSteps ++ projections
-private def memoSteps := creditSteps ++
+def coords := creditSteps ++ projections
+def memoSteps := creditSteps ++
   [Step.mk "$helper24" .native (.add (.ref "$helper13") (.ref "$helper23"))] ++ projections ++
   [Step.mk "$helper31" .native (reveal 74 33 (.ref "$helper24"))]
 
-private def outputShape : List Output := [
+def outputShape : List Output := [
     single "result.nextC1X" (wrap coords (.ref "$helper25")),
     single "result.nextC1Y" (wrap coords (.ref "$helper26")),
     single "result.nextC2X" (wrap coords (.ref "$helper27")),
@@ -158,7 +159,7 @@ private def outputShape : List Output := [
     single "result.memoAmount" (wrap memoSteps (.ref "$helper31"))]
 
 
-private theorem ref_ok {ctx : EvalContext} {env : EvalEnv} {n : String} {ty : Ty}
+theorem ref_ok {ctx : EvalContext} {env : EvalEnv} {n : String} {ty : Ty}
     {x : ty.Denote} (h : (Expr.ref n : Expr ty).eval ctx env = .ok x)
     (scalar : ty = .native ∨ ty = .jubjubScalar ∨ ty = .jubjubPoint ∨ ty = .uint uint128Max := by decide) :
     env.lookup n = some (Value.pack ty x) := by
@@ -176,7 +177,7 @@ private theorem ref_ok {ctx : EvalContext} {env : EvalEnv} {n : String} {ty : Ty
       cases obtained
       exact ⟨rfl, rfl⟩
 
-private theorem value_ok {ctx : EvalContext} {env : EvalEnv} {n : String} {x : Nat}
+theorem value_ok {ctx : EvalContext} {env : EvalEnv} {n : String} {x : Nat}
     (h : (Expr.ref n : Expr (.uint uint128Max)).eval ctx env = .ok x) :
     x ≤ uint128Max := by
   have found := ref_ok h
@@ -186,7 +187,7 @@ private theorem value_ok {ctx : EvalContext} {env : EvalEnv} {n : String} {x : N
   · exact bound
   · simp [bound, Bind.bind, Except.bind] at h
 
-private theorem checked_ok {ctx : EvalContext} {p q : Nat × Nat}
+theorem checked_ok {ctx : EvalContext} {p q : Nat × Nat}
     (h : (do
       if p.1 >= ctx.modulus || p.2 >= ctx.modulus then
         throw "noncanonical Jubjub coordinate"
@@ -197,7 +198,7 @@ private theorem checked_ok {ctx : EvalContext} {p q : Nat × Nat}
   obtain ⟨_, _, h⟩ := bind_ok h
   exact Except.ok.inj h
 
-private theorem from_ok {ctx : EvalContext} {env : EvalEnv} {nx ny : String}
+theorem from_ok {ctx : EvalContext} {env : EvalEnv} {nx ny : String}
     {p : Nat × Nat} {x y : Nat}
     (h : (Expr.jubjubFromCoordinates (.ref nx) (.ref ny)).eval ctx env = .ok p)
     (hx : env.lookup nx = some (.native x)) (hy : env.lookup ny = some (.native y)) :
@@ -213,7 +214,7 @@ private theorem from_ok {ctx : EvalContext} {env : EvalEnv} {nx ny : String}
   cases eqy
   exact eq ▸ hc
 
-private theorem mulGen_ok {ctx : EvalContext} {env : EvalEnv} {e : Expr .jubjubScalar}
+theorem mulGen_ok {ctx : EvalContext} {env : EvalEnv} {e : Expr .jubjubScalar}
     {p : Nat × Nat} (h : (Expr.jubjubMulGenerator e).eval ctx env = .ok p) :
     ∃ s, e.eval ctx env = .ok s ∧ ctx.jubjub.mulGenerator s = .ok p := by
   rw [Expr.eval.eq_26] at h
@@ -222,7 +223,7 @@ private theorem mulGen_ok {ctx : EvalContext} {env : EvalEnv} {e : Expr .jubjubS
   have eq := checked_ok (ctx := ctx) (p := q) (q := p) h
   exact ⟨s, hs, eq ▸ hq⟩
 
-private theorem mul_ok {ctx : EvalContext} {env : EvalEnv} {a : Expr .jubjubPoint}
+theorem mul_ok {ctx : EvalContext} {env : EvalEnv} {a : Expr .jubjubPoint}
     {b : Expr .jubjubScalar} {p : Nat × Nat} (h : (a.jubjubMul b).eval ctx env = .ok p) :
     ∃ x y, a.eval ctx env = .ok x ∧ b.eval ctx env = .ok y ∧ ctx.jubjub.mul x y = .ok p := by
   rw [Expr.eval.eq_27] at h
@@ -232,7 +233,7 @@ private theorem mul_ok {ctx : EvalContext} {env : EvalEnv} {a : Expr .jubjubPoin
   have eq := checked_ok (ctx := ctx) (p := q) (q := p) h
   exact ⟨x, y, hx, hy, eq ▸ hq⟩
 
-private theorem add_ok {ctx : EvalContext} {env : EvalEnv} {a b : Expr .jubjubPoint}
+theorem add_ok {ctx : EvalContext} {env : EvalEnv} {a b : Expr .jubjubPoint}
     {p : Nat × Nat} (h : (a.jubjubAdd b).eval ctx env = .ok p) :
     ∃ x y, a.eval ctx env = .ok x ∧ b.eval ctx env = .ok y ∧ ctx.jubjub.add x y = .ok p := by
   rw [Expr.eval.eq_28] at h
@@ -243,23 +244,23 @@ private theorem add_ok {ctx : EvalContext} {env : EvalEnv} {a b : Expr .jubjubPo
   exact ⟨x, y, hx, hy, eq ▸ hq⟩
 
 
-private theorem refPoint {ctx : EvalContext} {env : EvalEnv} {n : String} {p q : Nat × Nat}
+theorem refPoint {ctx : EvalContext} {env : EvalEnv} {n : String} {p q : Nat × Nat}
     (h : (Expr.ref n : Expr .jubjubPoint).eval ctx env = .ok p)
     (lookup : env.lookup n = some (.jubjubPoint q.1 q.2)) : p = q := by
   have eq := Option.some.inj ((ref_ok h).symm.trans lookup)
   simpa [Value.pack, Prod.ext_iff] using eq
 
-private theorem refNative {ctx : EvalContext} {env : EvalEnv} {n : String} {x y : Nat}
+theorem refNative {ctx : EvalContext} {env : EvalEnv} {n : String} {x y : Nat}
     (h : (Expr.ref n : Expr .native).eval ctx env = .ok x)
     (lookup : env.lookup n = some (.native y)) : x = y := by
   exact Value.native.inj (Option.some.inj ((ref_ok h).symm.trans lookup))
 
-private theorem refScalar {ctx : EvalContext} {env : EvalEnv} {n : String} {x y : Nat}
+theorem refScalar {ctx : EvalContext} {env : EvalEnv} {n : String} {x y : Nat}
     (h : (Expr.ref n : Expr .jubjubScalar).eval ctx env = .ok x)
     (lookup : env.lookup n = some (.jubjubScalar y)) : x = y := by
   exact Value.jubjubScalar.inj (Option.some.inj ((ref_ok h).symm.trans lookup))
 
-private theorem valueCast {ctx : EvalContext} {env : EvalEnv} {n : String} {x y : Nat}
+theorem valueCast {ctx : EvalContext} {env : EvalEnv} {n : String} {x y : Nat}
     (h : (Expr.cast .native (.ref n : Expr (.uint uint128Max))).eval ctx env = .ok x)
     (lookup : env.lookup n = some (.uint uint128Max y)) : x = y := by
   rw [Expr.eval.eq_72] at h
@@ -272,14 +273,14 @@ private theorem valueCast {ctx : EvalContext} {env : EvalEnv} {n : String} {x y 
   split at h <;> try contradiction
   exact (Except.ok.inj h).symm.trans eq
 
-private theorem scalar_ok {ctx : EvalContext} {env : EvalEnv} {e : Expr .native} {s : Nat}
+theorem scalar_ok {ctx : EvalContext} {env : EvalEnv} {e : Expr .native} {s : Nat}
     (h : e.jubjubScalarFromNative.eval ctx env = .ok s) :
     ∃ x, e.eval ctx env = .ok x ∧ s = x % Jubjub.scalarOrder := by
   rw [Expr.eval.eq_24] at h
   obtain ⟨x, hx, h⟩ := bind_ok h
   exact ⟨x, hx, (Except.ok.inj h).symm⟩
 
-private theorem coord_ok {ctx : EvalContext} {env : EvalEnv} {n : String} {i line col x : Nat}
+theorem coord_ok {ctx : EvalContext} {env : EvalEnv} {n : String} {i line col x : Nat}
     {p : Nat × Nat}
     (h : (reveal line col (.jubjubCoordinate (.ref n) i)).eval ctx env = .ok x)
     (lookup : env.lookup n = some (.jubjubPoint p.1 p.2)) :
@@ -291,6 +292,8 @@ private theorem coord_ok {ctx : EvalContext} {env : EvalEnv} {n : String} {i lin
   rcases i with _ | _ | i <;> cases h <;> rfl
 
 
+/-- The evaluated binding for the mask identifies the scalar used for
+both source output points. -/
 private def SourceCredit (ctx : EvalContext) (env : EvalEnv) (next1 next2 : Nat × Nat) : Prop :=
   ∃ (value : Nat) (pk old1 old2 : Nat × Nat) (balanceR : Nat),
     env.lookup "value" = some (.uint uint128Max value) ∧
@@ -382,15 +385,19 @@ private theorem coords_ok {ctx : EvalContext} {env result : EvalEnv}
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2000000 in
-private theorem actual_outputs : mintEntry.circuit.outputs = outputShape := by
+theorem actual_outputs : mintEntry.circuit.outputs = outputShape := by
   with_unfolding_all rfl
 
-private theorem observed {ctx : EvalContext} {env result : EvalEnv} {n : String} {x y : Nat}
+theorem observed {ctx : EvalContext} {env result : EvalEnv} {n : String} {x y : Nat}
     (extended : extend ctx coords env = .ok result)
     (h : (wrap coords (.ref n)).eval ctx env = .ok x)
     (lookup : result.lookup n = some (.native y)) : x = y := by
   rw [evalWrap, extended] at h
   exact refNative (env := result) (ctx := ctx) (n := n) h lookup
+
+end MintTrace
+
+open MintTrace
 
 set_option maxHeartbeats 1000000 in
 /-- Every successful run of the production mint circuit supplies precisely
