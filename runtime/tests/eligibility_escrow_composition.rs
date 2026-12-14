@@ -7,12 +7,12 @@ use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
     Db, Execution, Plan,
     assembly::{CheckedNativeCall, assemble_checked_calls},
-    check, create_state, field_decimal, prepare,
+    check, create_state, field_decimal, field_value, prepare,
     zkir::IrSource,
 };
 use onchain_runtime::{
     context::QueryContext,
-    state::{ChargedState, EntryPointBuf},
+    state::{ChargedState, EntryPointBuf, StateValue},
 };
 use rand::rngs::OsRng;
 use serde_json::json;
@@ -22,6 +22,21 @@ use transient_crypto::{curve::Fr, hash::transient_hash};
 
 fn bytes(value: &[u8; 32]) -> serde_json::Value {
     json!({"kind":"bytes", "values": value.as_slice()})
+}
+
+fn assert_public_u64(plan: &Plan, state: &ChargedState<Db>, name: &str, value: u64) {
+    let slot = plan
+        .state
+        .iter()
+        .position(|cell| cell.name == name)
+        .expect("named public cell");
+    let StateValue::Array(cells) = state.get_ref() else {
+        panic!("expected root state array")
+    };
+    let StateValue::Cell(actual) = cells.get(slot).expect("declared public cell") else {
+        panic!("expected {name} cell")
+    };
+    assert_eq!(**actual, field_value(Fr::from(value)), "{name}");
 }
 
 fn claim_must_fail(result: anyhow::Result<noctium_runtime::assembly::NativeIntent>) {
@@ -153,7 +168,124 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
         vault_execution.after.state.get_ref(),
         expected_vault.get_ref()
     );
+    assert_public_u64(&vault_plan, &vault_initial, "credited", 0);
+    assert_public_u64(&vault_plan, &vault_execution.after.state, "credited", 42);
 
+    // The next request starts from both checked post-states. Each owner rejects
+    // its own replay check. No second execution is adopted by this test.
+    let registry_post = registry_execution.after.state.clone();
+    let vault_post = vault_execution.after.state.clone();
+    let registry_replay = prepare(
+        &registry_plan,
+        &registry_inputs,
+        &registry_post,
+        &INITIAL_PARAMETERS,
+        registry,
+    )?;
+    let registry_error =
+        check(&registry_replay, &registry_circuit).expect_err("registry replay accepted");
+    assert_eq!(
+        registry_error.to_string(),
+        "native circuit assertion or preimage check failed"
+    );
+    let vault_replay = prepare(
+        &vault_plan,
+        &vault_inputs(&tag_text),
+        &vault_post,
+        &INITIAL_PARAMETERS,
+        vault,
+    )?;
+    let vault_error = check(&vault_replay, &vault_circuit).expect_err("vault replay accepted");
+    assert_eq!(
+        vault_error.to_string(),
+        "native circuit assertion or preimage check failed"
+    );
+    let second_pair = assemble_checked_calls(
+        &[
+            CheckedNativeCall {
+                execution: &vault_replay,
+                circuit: &vault_circuit,
+                initial_context: QueryContext::new(vault_post.clone(), vault),
+                entry_point: EntryPointBuf(b"release".to_vec()),
+                communication_commitment_rand: Fr::from(53u64),
+            },
+            CheckedNativeCall {
+                execution: &registry_replay,
+                circuit: &registry_circuit,
+                initial_context: QueryContext::new(registry_post.clone(), registry),
+                entry_point: EntryPointBuf(b"authorize".to_vec()),
+                communication_commitment_rand: Fr::from(11u64),
+            },
+        ],
+        &INITIAL_PARAMETERS,
+        1_800_000_000,
+        &mut OsRng,
+    );
+    let second_error = match second_pair {
+        Err(error) => error,
+        Ok(_) => panic!("second checked registry/vault intent accepted"),
+    };
+    assert!(
+        matches!(
+            second_error.to_string().as_str(),
+            "native execution does not replay from the supplied context"
+                | "native call preimage failed the official circuit checker"
+        ),
+        "{second_error:#}"
+    );
+
+    // Compile the same source with only its credited write removed. Both
+    // changed native artifacts have their own fixed digests.
+    let mutant_dir = PathBuf::from(env::var("NOCTIUM_ELIGIBILITY_MUTANT_DIR")?);
+    let mutant_plan_bytes = fs::read(mutant_dir.join("EscrowVault.release.impact.json"))?;
+    let mutant_circuit_bytes = fs::read(mutant_dir.join("EscrowVault.release.zkir"))?;
+    assert_eq!(
+        hex::encode(Sha256::digest(&mutant_plan_bytes)),
+        "a52b53984b3dd5ca3e913f48df7d75b2619600cf06b3e36e383a31d8127f808a"
+    );
+    assert_eq!(
+        hex::encode(Sha256::digest(&mutant_circuit_bytes)),
+        "db9c71a31445bdbcb3ab024c561961760bc88e0ab9d280a5107e2edb4d633051"
+    );
+    let mutant_plan: Plan = serde_json::from_slice(&mutant_plan_bytes)?;
+    let mutant_circuit = IrSource::load(mutant_circuit_bytes.as_slice())?;
+    assert_eq!(mutant_plan.entrypoint, "release");
+    let mutant_execution = prepare(
+        &mutant_plan,
+        &vault_inputs(&tag_text),
+        &vault_initial,
+        &INITIAL_PARAMETERS,
+        vault,
+    )?;
+    assert_eq!(
+        check(&mutant_execution, &mutant_circuit)?,
+        mutant_execution.activity_schedule
+    );
+    let mutant_post = mutant_execution.after.state.clone();
+    let expected_mutant = create_state(
+        &mutant_plan,
+        &BTreeMap::from([
+            ("registry".into(), bytes(&registry.0.0)),
+            ("locked".into(), json!("0")),
+            ("credited".into(), json!("0")),
+            ("payee".into(), json!("7")),
+        ]),
+    )?;
+    assert_eq!(mutant_post.get_ref(), expected_mutant.get_ref());
+    assert_public_u64(&mutant_plan, &mutant_post, "credited", 0);
+    let mutant_replay = prepare(
+        &mutant_plan,
+        &vault_inputs(&tag_text),
+        &mutant_post,
+        &INITIAL_PARAMETERS,
+        vault,
+    )?;
+    let mutant_error =
+        check(&mutant_replay, &mutant_circuit).expect_err("mutated vault replay accepted");
+    assert_eq!(
+        mutant_error.to_string(),
+        "native circuit assertion or preimage check failed"
+    );
     let assemble = |caller: &Execution, starting: &ChargedState<Db>| {
         assemble_checked_calls(
             &[
@@ -183,6 +315,32 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
     let child = calls.next().expect("checked registry");
     assert!(parent.calls(child));
     assert!(calls.next().is_none());
+    let mutant_pair = assemble_checked_calls(
+        &[
+            CheckedNativeCall {
+                execution: &mutant_execution,
+                circuit: &mutant_circuit,
+                initial_context: QueryContext::new(vault_initial.clone(), vault),
+                entry_point: EntryPointBuf(b"release".to_vec()),
+                communication_commitment_rand: Fr::from(53u64),
+            },
+            CheckedNativeCall {
+                execution: &registry_execution,
+                circuit: &registry_circuit,
+                initial_context: QueryContext::new(registry_initial.clone(), registry),
+                entry_point: EntryPointBuf(b"authorize".to_vec()),
+                communication_commitment_rand: Fr::from(11u64),
+            },
+        ],
+        &INITIAL_PARAMETERS,
+        1_800_000_000,
+        &mut OsRng,
+    )?;
+    let mut mutant_calls = mutant_pair.calls();
+    let mutant_parent = mutant_calls.next().expect("mutated vault");
+    let mutant_child = mutant_calls.next().expect("mutated registry");
+    assert!(mutant_parent.calls(mutant_child));
+    assert!(mutant_calls.next().is_none());
 
     for (selector, opening) in [(b"else".as_slice(), 11u64), (b"authorize".as_slice(), 12)] {
         claim_must_fail(assemble_checked_calls(
