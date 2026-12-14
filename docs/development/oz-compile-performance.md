@@ -264,6 +264,17 @@ byte for byte. [Comparison acceptance issue](https://github.com/awjreynolds/noct
 | Opt-in relation | `9f7494528fcb49e07b74a116a3300b1ccfd8fa0fec91f04e05b134a96c2602fa` |
 | Impact plan for both builds | `65cce3f9c946bc3954f79bff52a2bfafc665ec95306e47ba2c43edcd5e8d5336` |
 
+An exact-head replay on `8dc331e1` with a freshly built compiler reproduced
+all three hashes above. The default relation measured 708 rows at K10; the
+opt-in relation measured 330 rows at K9, replacing 63 repeated comparisons
+with copies. The focused native case passed in both modes, including rejection
+of a changed private transcript under its original commitment. The sanitized
+local result is `build/experiments/93-inspect-payment/summary.json`, SHA-256
+`b7e675722c5929d270e2577672ae19394649f10d527da789578060d7487495af`.
+This replay measured circuit size and focused execution behavior, without
+generating or verifying proofs or measuring proving speed. Full #93
+qualification remains open.
+
 A matched OpenZeppelin token run on the same M3 Max compiled all 16 ledger
 entrypoints and witness artifacts in 4.75 s with the flag off and 4.67 s with
 it on. `transferFrom` used 63,110 and 61,798 rows respectively at K16. The
