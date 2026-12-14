@@ -1343,7 +1343,9 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
     use noctium_runtime::{
         artifacts::{self, Role, VerifiedBundle},
         assembly::{CheckedNativeCall, CompositionOffer, NativeIntent},
-        client::{BoundTransaction, ChainAdapter, NetworkPolicy, Submission},
+        client::{
+            BoundTransaction, ChainAdapter, NetworkPolicy, PublicTransactionReference, Submission,
+        },
         create_state,
         funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
         localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
@@ -1583,7 +1585,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         dust: &noctium_runtime::funding::DustMaterial,
         dust_parameters: &TrustedParameters,
         intent: &noctium_runtime::proof::ProvedNativeIntent,
-    ) -> anyhow::Result<noctium_runtime::client::FinalizedReceipt> {
+    ) -> anyhow::Result<(noctium_runtime::client::FinalizedReceipt, BoundTransaction)> {
         let funding = DevelopmentFunding::new(
             node,
             dust,
@@ -1612,7 +1614,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         loop {
             if let Some(receipt) = node.finalized_receipt(&bound)? {
                 bound.check_receipt(&receipt)?;
-                return Ok(receipt);
+                return Ok((receipt, bound));
             }
             anyhow::ensure!(
                 Instant::now() < deadline,
@@ -2054,7 +2056,9 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         let callee_deploy =
             prove_deployment(&callee_deploy, ttl, &node, &dust, &dust_parameters).await?;
         let callee_deploy_receipt =
-            finalize(&node, &policy, &dust, &dust_parameters, &callee_deploy).await?;
+            finalize(&node, &policy, &dust, &dust_parameters, &callee_deploy)
+                .await?
+                .0;
         anyhow::ensure!(
             callee_deploy_receipt.contract_address == hex::encode(callee.0.0),
             "callee deployment finalized at another address"
@@ -2062,7 +2066,9 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         let caller_deploy =
             prove_deployment(&caller_deploy, ttl, &node, &dust, &dust_parameters).await?;
         let caller_deploy_receipt =
-            finalize(&node, &policy, &dust, &dust_parameters, &caller_deploy).await?;
+            finalize(&node, &policy, &dust, &dust_parameters, &caller_deploy)
+                .await?
+                .0;
         anyhow::ensure!(
             caller_deploy_receipt.contract_address == hex::encode(caller_address.0.0),
             "caller deployment finalized at another address"
@@ -2141,7 +2147,8 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
             &dust_parameters,
             registration_proved.native(),
         )
-        .await?;
+        .await?
+        .0;
         anyhow::ensure!(
             registration_receipt.contract_address == hex::encode(callee.0.0),
             "registration finalized at another contract address"
@@ -2250,7 +2257,62 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
             coordinator.attach(&[caller_proof, mint_proof], &snapshot.state, &materials)?;
         caller_owner.finish()?;
         callee_owner.finish()?;
-        let receipt = finalize(&node, &policy, &dust, &dust_parameters, proved.native()).await?;
+        let (receipt, bound) =
+            finalize(&node, &policy, &dust, &dust_parameters, proved.native()).await?;
+        let expected_calls = [
+            (
+                caller_address.0.0.as_slice(),
+                &b"claimMint"[..],
+                caller_expected_state.as_slice(),
+            ),
+            (
+                callee.0.0.as_slice(),
+                &b"mint"[..],
+                mint_expected_state.as_slice(),
+            ),
+        ];
+        let reference = PublicTransactionReference::from_composed_calls(
+            policy.clone(),
+            bound.bytes(),
+            bound.after_height(),
+            expected_calls,
+        )?;
+        reference.check_receipt(&receipt)?;
+        anyhow::ensure!(
+            PublicTransactionReference::from_composed_calls(
+                policy.clone(),
+                bound.bytes(),
+                bound.after_height(),
+                [expected_calls[1], expected_calls[0]],
+            )
+            .is_err(),
+            "swapped caller and token call slots were accepted"
+        );
+        let mut changed_callee = receipt.clone();
+        let callee_key = hex::encode(callee.0.0);
+        changed_callee
+            .secondary_states
+            .get_mut(&callee_key)
+            .ok_or_else(|| {
+                anyhow::anyhow!("checked pair receipt omitted the token post-state")
+            })?
+            .push(0);
+        anyhow::ensure!(
+            reference.check_receipt(&changed_callee).is_err(),
+            "changed token post-state was accepted"
+        );
+        let mut crossed_intent = receipt.clone();
+        crossed_intent.intent_id.push('0');
+        anyhow::ensure!(
+            reference.check_receipt(&crossed_intent).is_err(),
+            "crossed receipt intent was accepted"
+        );
+        let mut crossed_address = receipt.clone();
+        crossed_address.contract_address = callee_key.clone();
+        anyhow::ensure!(
+            reference.check_receipt(&crossed_address).is_err(),
+            "crossed receipt caller address was accepted"
+        );
         anyhow::ensure!(
             receipt.contract_address == hex::encode(caller_address.0.0),
             "checked pair finalized at another contract address"
@@ -2273,7 +2335,6 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
                 == &AlignedValue::from(1u64),
             "finalized caller state has the wrong issuanceCount"
         );
-        let callee_key = hex::encode(callee.0.0);
         let callee_bytes = receipt
             .secondary_states
             .get(&callee_key)

@@ -92,12 +92,15 @@ index 3c06a3c8..1a67fcac 100644
  #[cfg(feature = "localnet")]
  #[test]
  #[ignore = "uses the pinned mint bundles, isolated localnet and two proof-owner processes"]
-@@ -1343,7 +1361,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -1343,9 +1361,10 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
      use noctium_runtime::{
          artifacts::{self, Role, VerifiedBundle},
          assembly::{CheckedNativeCall, CompositionOffer, NativeIntent},
--        client::{BoundTransaction, ChainAdapter, NetworkPolicy, Submission},
-+        client::{BoundTransaction, ChainAdapter, FinalizedReceipt, NetworkPolicy, Submission},
+         client::{
+-            BoundTransaction, ChainAdapter, NetworkPolicy, PublicTransactionReference, Submission,
++            BoundTransaction, ChainAdapter, FinalizedReceipt, NetworkPolicy,
++            PublicTransactionReference, Submission,
+         },
          create_state,
          funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
          localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
@@ -138,7 +141,7 @@ index 3c06a3c8..1a67fcac 100644
 +                    changed.secondary_states.clear();
 +                    anyhow::ensure!(bound.check_receipt(&changed).is_err());
 +                }
-                 return Ok(receipt);
+                 return Ok((receipt, bound));
              }
              anyhow::ensure!(
 @@ -1630,7 +1674,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
