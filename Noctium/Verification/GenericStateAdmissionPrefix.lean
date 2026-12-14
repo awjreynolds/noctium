@@ -33,6 +33,20 @@ private theorem publicInputScalarOperations_pairs (inputs : List Input) :
         simp [publicInputScalarValues, Impact.publicInputScalarOperations,
           List.flatMap_cons, ih]
 
+/-- A successful scalar-compatible public-input fold emits ordered pairs over
+an initial plan with no operations. -/
+theorem publicInputPlan_pairs_from (inputs : List Input) (initial plan : Impact.Plan)
+    (initialOperations : initial.operations = [])
+    (accepted : Impact.publicInputPlan inputs initial = .ok plan)
+    (compatible : ∀ input ∈ inputs, Impact.publicInputScalarCompatible input) :
+    ∃ values : List Impact.Aligned,
+      plan.operations = values.flatMap (fun value =>
+        [Impact.Op.push value, .popeq value]) := by
+  have scalarShape := Impact.publicInputPlan_scalar_operations inputs initial plan
+    accepted compatible
+  rw [publicInputScalarOperations_pairs] at scalarShape
+  exact ⟨publicInputScalarValues inputs, by simpa [initialOperations] using scalarShape⟩
+
 /-- A successful, scalar-compatible public-input fold emits ordered
 push/popeq pairs, with the exact accepted plan as its source. -/
 theorem publicInputPlan_pairs (inputs : List Input) (plan : Impact.Plan)
@@ -41,10 +55,7 @@ theorem publicInputPlan_pairs (inputs : List Input) (plan : Impact.Plan)
     ∃ values : List Impact.Aligned,
       plan.operations = values.flatMap (fun value =>
         [Impact.Op.push value, .popeq value]) := by
-  have scalarShape := Impact.publicInputPlan_scalar_operations inputs {} plan
-    accepted compatible
-  rw [publicInputScalarOperations_pairs] at scalarShape
-  exact ⟨publicInputScalarValues inputs, by simpa using scalarShape⟩
+  exact publicInputPlan_pairs_from inputs {} plan rfl accepted compatible
 
 private theorem publicInputReadCount_length (inputs : List Input) :
     Impact.publicInputReadCount inputs = (inputs.flatMap Impact.publicInputReads).length := by
@@ -85,13 +96,24 @@ theorem publicInputPlan_readCount (inputs : List Input) (plan : Impact.Plan)
   rw [Impact.publicInputPlan_reads_order inputs {} plan accepted, publicInputReadCount_length]
   rfl
 
+/-- The successful public-input fold has the exact read count when its
+initial plan contributes no reads. -/
+theorem publicInputPlan_readCount_from (inputs : List Input)
+    (initial plan : Impact.Plan) (initialReads : initial.reads = [])
+    (accepted : Impact.publicInputPlan inputs initial = .ok plan) :
+    plan.reads.length = Impact.publicInputReadCount inputs := by
+  rw [Impact.publicInputPlan_reads_order inputs initial plan accepted,
+    initialReads, publicInputReadCount_length]
+  rfl
+
 /-- Successful production lowering retains the exact public-input fold as
 the plan prefix before guarded source effects are appended. -/
 theorem lower_input_prefix (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (lowered : Impact.lower state entry = .ok plan) :
     ∃ boundaries inputPlan,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries) ∧
-      Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan ∧
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
       Impact.appendEffectsGuardedWithBoundaries state entry.effects
         entry.effectGuards inputPlan = .ok (plan, boundaries) := by
   unfold Impact.lower at lowered
@@ -117,7 +139,8 @@ theorem lower_guarded_effect_trace (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (lowered : Impact.lower state entry = .ok plan) :
     ∃ boundaries inputPlan,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries) ∧
-      Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan ∧
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
       Impact.GuardedEffectTrace state entry.effectGuards entry.effects.zipIdx
         inputPlan plan boundaries := by
   obtain ⟨boundaries, inputPlan, accepted, inputAccepted, effects⟩ :=
@@ -166,6 +189,29 @@ private theorem eval_public_pairs (ctx : EvalContext) (env : EvalEnv)
     cases result
     exact ⟨cell :: cells, by simp [pairShape, restShape]⟩
 
+/-- Execute the public prefix over an initial plan carrying metadata but no
+operation prefix. -/
+theorem public_prefix_run_from (inputs : List Input) (initial plan : Impact.Plan)
+    (initialOperations : initial.operations = [])
+    (ctx : EvalContext) (env : EvalEnv) (ops : List NativeState.Op)
+    (stack : List NativeState.Node) (reads : List NativeState.Cell)
+    (accepted : Impact.publicInputPlan inputs initial = .ok plan)
+    (compatible : ∀ input ∈ inputs, Impact.publicInputScalarCompatible input)
+    (evaluated : plan.operations.mapM
+      (GenericStateOps.evalOp ctx env) = .ok ops) :
+    ∃ cells : List NativeState.Cell,
+      ops = cells.flatMap (fun cell =>
+        [NativeState.Op.push cell false, .popeq cell]) ∧
+      NativeState.run ops ⟨stack, reads⟩ =
+        some ⟨stack, reads ++ cells⟩ := by
+  obtain ⟨aligned, shape⟩ := publicInputPlan_pairs_from inputs initial plan
+    initialOperations accepted compatible
+  rw [shape] at evaluated
+  obtain ⟨cells, nativeShape⟩ := eval_public_pairs ctx env aligned ops evaluated
+  refine ⟨cells, nativeShape, ?_⟩
+  rw [nativeShape]
+  exact GenericStateVM.run_input_pairs cells stack reads
+
 /-- The accepted production public-input prefix records each consumed public
 value in the read tape and leaves the native root and stack intact. -/
 theorem public_prefix_run (inputs : List Input) (plan : Impact.Plan)
@@ -180,12 +226,8 @@ theorem public_prefix_run (inputs : List Input) (plan : Impact.Plan)
         [NativeState.Op.push cell false, .popeq cell]) ∧
       NativeState.run ops ⟨stack, reads⟩ =
         some ⟨stack, reads ++ cells⟩ := by
-  obtain ⟨aligned, shape⟩ := publicInputPlan_pairs inputs plan accepted compatible
-  rw [shape] at evaluated
-  obtain ⟨cells, nativeShape⟩ := eval_public_pairs ctx env aligned ops evaluated
-  refine ⟨cells, nativeShape, ?_⟩
-  rw [nativeShape]
-  exact GenericStateVM.run_input_pairs cells stack reads
+  exact public_prefix_run_from inputs {} plan rfl ctx env ops stack reads
+    accepted compatible evaluated
 
 /-- The public prefix selected by production lowering is the accepted prefix
 plan consumed by the VM. -/
@@ -194,7 +236,8 @@ theorem lower_prefix_run (state : List StateDecl) (entry : Entrypoint)
     (ops : List NativeState.Op) (stack : List NativeState.Node)
     (reads : List NativeState.Cell)
     (lowered : Impact.lower state entry = .ok plan)
-    (prefixAccepted : Impact.publicInputPlan entry.circuit.inputs {} =
+    (prefixAccepted : Impact.publicInputPlan entry.circuit.inputs
+      {pagedBindings := entry.pagedBindings} =
       .ok prefixPlan)
     (compatible : ∀ input ∈ entry.circuit.inputs,
       Impact.publicInputScalarCompatible input)
@@ -210,7 +253,8 @@ theorem lower_prefix_run (state : List StateDecl) (entry : Entrypoint)
   have samePrefix : sourcePrefix = prefixPlan :=
     Except.ok.inj (sourceAccepted.symm.trans prefixAccepted)
   subst prefixPlan
-  exact public_prefix_run entry.circuit.inputs sourcePrefix ctx env ops stack reads
+  exact public_prefix_run_from entry.circuit.inputs
+    {pagedBindings := entry.pagedBindings} sourcePrefix rfl ctx env ops stack reads
     sourceAccepted compatible evaluated
 
 end Noctium.Verification.GenericStateAdmissionPrefix
