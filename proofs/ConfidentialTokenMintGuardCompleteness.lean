@@ -223,6 +223,7 @@ theorem constraints (h : Bound w.native memos epochs supply)
   repeat' first
     | exact True.intro
     | exact Eq.refl _
+    | exact Or.inr rfl
     | refine List.forall_mem_cons.mpr ⟨?_, ?_⟩
     | exact List.forall_mem_nil _
 
