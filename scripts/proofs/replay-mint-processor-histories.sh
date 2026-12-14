@@ -16,11 +16,36 @@ lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialT
   --emit ledger --emit witness --output "$scratch/artifacts"
 python3 -B scripts/proofs/check-confidential-token-mint.py \
   --artifacts "$scratch/artifacts"
-lake env lean -o .lake/build/lib/lean/proofs/ConfidentialTokenMintProcessorScalar.olean \
-  proofs/ConfidentialTokenMintProcessorScalar.lean
-lake env lean -o .lake/build/lib/lean/proofs/ConfidentialTokenMintProcessorTyped.olean \
-  proofs/ConfidentialTokenMintProcessorTyped.lean
-lake env lean proofs/ConfidentialTokenMintProcessorStepSound.lean
+mkdir -p "$scratch/oleans/proofs"
+# Lean resolves a module from the first directory containing its package.
+# These fifteen modules are the transitive non-processor imports of the six
+# processor sources. Link only these reviewed prerequisites into scratch.
+for module in \
+  ConfidentialTokenMintCircuit ConfidentialTokenMintDecryption \
+  ConfidentialTokenMintImpactPlan ConfidentialTokenMintInputCompleteness \
+  ConfidentialTokenMintNativeCredit ConfidentialTokenMintNativeMeaning \
+  ConfidentialTokenMintNativeReads ConfidentialTokenMintNativeSeed \
+  ConfidentialTokenMintNativeSupply ConfidentialTokenMintOracles \
+  ConfidentialTokenMintRelation ConfidentialTokenMintRunExamples \
+  ConfidentialTokenMintSeedCompleteness ConfidentialTokenMintSourceInputs \
+  ConfidentialTokenMintSupply; do
+  dependency=".lake/build/lib/lean/proofs/$module.olean"
+  test -s "$dependency"
+  ln -s "$PWD/$dependency" "$scratch/oleans/proofs/$module.olean"
+done
+base_lean_path=$(lake env printenv LEAN_PATH)
+isolated_lean() {
+  lake env env LEAN_PATH="$scratch/oleans:$base_lean_path" lean "$@"
+}
+for module in Scalar Typed StepSound Run Whole Sound; do
+  target="$scratch/oleans/proofs/ConfidentialTokenMintProcessor${module}.olean"
+  test ! -e "$target" && test ! -L "$target"
+  source="proofs/ConfidentialTokenMintProcessor${module}.lean"
+  shasum -a 256 "$source"
+  isolated_lean -o "$target" \
+    "$source"
+  test -s "$target" && test ! -L "$target"
+done
 cat > "$scratch/Coverage.lean" <<'EOF'
 import proofs.ConfidentialTokenMintProcessorTyped
 
@@ -28,7 +53,7 @@ def main (args : List String) : IO Unit := do
   let [path] := args | throw (IO.userError "expected mint ZKIR path")
   OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.runCoverage path
 EOF
-lake env lean --run "$scratch/Coverage.lean" \
+isolated_lean --run "$scratch/Coverage.lean" \
   "$scratch/artifacts/OpenZeppelinPort.ConfidentialToken.mint.zkir"
 NOCTIUM_MINT_ARTIFACTS="$scratch/artifacts" \
   NOCTIUM_MINT_CASE_DIR="$scratch/cases" \
@@ -79,7 +104,7 @@ assert call({'op': 'valid', 'x': 'bad', 'y': zero}) is None
 assert call({'op': 'hash', 'bytes': '00', 'extra': 1}) is None
 print('mint sidecar: pinned generator, epoch hash, encoding and malformed requests passed')
 PY
-lake env lean --run scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean \
+isolated_lean --run scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean \
   "$CARGO_TARGET_DIR/debug/examples/mint_processor_oracle" \
   "$scratch/artifacts/OpenZeppelinPort.ConfidentialToken.mint.zkir" \
   "$scratch/cases/mint-0-0.json" "$scratch/cases/mint-0-1.json" \
