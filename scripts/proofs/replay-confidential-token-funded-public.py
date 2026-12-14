@@ -16,6 +16,7 @@ import re
 import secrets
 import signal
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -39,7 +40,8 @@ NODE_IMAGE = "midnightntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf7
 RELAY_IMAGE = "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf"
 GENESIS = "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d"
 PROFILE_NAME = "midnight-ledger-9-zkir-3.2.1"
-RPC_URL = "http://127.0.0.1:19944"
+DEFAULT_RPC_PORT = 19944
+RPC_URL = f"http://127.0.0.1:{DEFAULT_RPC_PORT}"
 FUND_SRS = {
     8: "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
     9: "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
@@ -214,10 +216,10 @@ def sanitize_docker_stderr(stderr: str) -> str:
     return value + ("..." if len(" ".join(stderr.strip().split())) > 240 else "")
 
 
-def rpc(method: str, params: list | None = None) -> object:
+def rpc(method: str, params: list | None = None, *, endpoint: str = RPC_URL) -> object:
     body = json.dumps({"jsonrpc": "2.0", "id": 1,
                        "method": method, "params": params or []}).encode()
-    request = urllib.request.Request(RPC_URL, body,
+    request = urllib.request.Request(endpoint, body,
                                     {"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=3) as response:
@@ -227,6 +229,46 @@ def rpc(method: str, params: list | None = None) -> object:
     if "error" in result or "result" not in result:
         raise ReplayError(f"local node RPC returned no result: {method}")
     return result["result"]
+
+
+def loopback_port_available(port: int) -> bool:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind(("127.0.0.1", port))
+        return True
+    except OSError:
+        return False
+
+
+def ephemeral_loopback_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def choose_localnet_port(env: dict[str, str]) -> int:
+    override = env.get("NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT")
+    if override is not None:
+        require(re.fullmatch(r"[0-9]{1,5}", override) is not None,
+                "localnet port override must be a decimal u16")
+        port = int(override)
+        require(1 <= port <= 65_535, "localnet port override is outside the u16 range")
+        require(loopback_port_available(port), "requested loopback port is already allocated")
+        return port
+    if loopback_port_available(DEFAULT_RPC_PORT):
+        return DEFAULT_RPC_PORT
+    port = ephemeral_loopback_port()
+    require(port != DEFAULT_RPC_PORT and loopback_port_available(port),
+            "could not select a free loopback port")
+    return port
+
+
+def configure_localnet_endpoint(env: dict[str, str], port: int) -> str:
+    require(1 <= port <= 65_535, "localnet port is outside the u16 range")
+    endpoint = f"http://127.0.0.1:{port}"
+    env["NOCTIUM_CONFIDENTIAL_MINT_NODE"] = endpoint
+    env["NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT"] = str(port)
+    return endpoint
 
 
 def current_tree_state() -> tuple[str, str]:
@@ -642,7 +684,9 @@ def run_funded_test(env: dict[str, str]) -> str:
     return result.stdout
 
 
-def start_localnet(name: str, owned: dict[str, str | None]) -> None:
+def start_localnet(name: str, owned: dict[str, str | None], port: int = DEFAULT_RPC_PORT,
+                   rpc_call=None) -> None:
+    rpc_call = rpc_call or rpc
     owned.update(network=name, node=name + "-node", relay=name + "-relay")
     docker(["image", "inspect", NODE_IMAGE, "--format", "{{.Id}}"])
     docker(["image", "inspect", RELAY_IMAGE, "--format", "{{.Id}}"])
@@ -659,18 +703,18 @@ def start_localnet(name: str, owned: dict[str, str | None]) -> None:
                "t.on('error',()=>s.destroy());}).listen(9944,'0.0.0.0');")
     docker(["run", "--pull", "never", "--rm", "-d", "--read-only", "--name", owned["relay"],
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "-p",
-            "127.0.0.1:19944:9944", "--entrypoint", "node", RELAY_IMAGE, "-e", forward])
+            f"127.0.0.1:{port}:9944", "--entrypoint", "node", RELAY_IMAGE, "-e", forward])
     docker(["network", "connect", name, owned["relay"]])
     for _ in range(60):
         try:
-            if rpc("chain_getBlockHash", [0]) == "0x" + GENESIS:
+            if rpc_call("chain_getBlockHash", [0]) == "0x" + GENESIS:
                 break
         except ReplayError:
             time.sleep(1)
     else:
         raise ReplayError("isolated development node did not report the pinned genesis")
     time.sleep(20)
-    head = rpc("chain_getHeader")
+    head = rpc_call("chain_getHeader")
     require(isinstance(head, dict), "isolated development node returned no head")
     height = int(head["number"], 16)
     require(0 < height < 100, "isolated development node failed warmup")
@@ -715,6 +759,9 @@ def run_replay() -> dict:
     require(file_sha(CALLER_SOURCE), "ConfidentialToken caller source missing")
     validate_toolchain()
     env = local_env()
+    localnet_port = choose_localnet_port(env)
+    localnet_endpoint = configure_localnet_endpoint(env, localnet_port)
+    rpc_call = lambda method, params=None: rpc(method, params, endpoint=localnet_endpoint)
 
     with tempfile.TemporaryDirectory(prefix="mint-funded-public-", dir=EXPERIMENTS) as temporary:
         work = Path(temporary)
@@ -722,7 +769,6 @@ def run_replay() -> dict:
         env.update({
             "NOCTIUM_CONFIDENTIAL_MINT_BUNDLES": str(bundles_root),
             "NOCTIUM_CONFIDENTIAL_MINT_SRS": str(params),
-            "NOCTIUM_CONFIDENTIAL_MINT_NODE": RPC_URL,
         })
         for role in OPERATION_ORDER:
             upper = role.upper()
@@ -735,10 +781,10 @@ def run_replay() -> dict:
         public = None
         active_error: BaseException | None = None
         try:
-            start_localnet(name, owned)
+            start_localnet(name, owned, localnet_port, rpc_call)
             raw_report = parse_test_report(run_funded_test(env))
             public = validate_report(raw_report, expected_operations, revision)
-            verify_receipts_live(public)
+            verify_receipts_live(public, rpc_call)
             require_clean_tree(revision)
         except BaseException as error:
             active_error = error

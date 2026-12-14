@@ -260,7 +260,7 @@ class FundedPublicAdapterTest(unittest.TestCase):
         namespace = ADAPTER["start_localnet"].__globals__
         with mock.patch.dict(namespace, {"docker": fake_docker, "rpc": fake_rpc}):
             with mock.patch.object(namespace["time"], "sleep", lambda _: None):
-                ADAPTER["start_localnet"]("mint-run", owned)
+                ADAPTER["start_localnet"]("mint-run", owned, 23456)
 
         self.assertEqual(owned, {"network": "mint-run", "node": "mint-run-node",
                                  "relay": "mint-run-relay"})
@@ -269,10 +269,35 @@ class FundedPublicAdapterTest(unittest.TestCase):
         relay_run = next(call for call in calls if call[:2] == ("run", "--pull")
                          and "mint-run-relay" in call)
         self.assertIn("--internal", calls[2])
-        self.assertIn("127.0.0.1:19944:9944", relay_run)
+        self.assertIn("127.0.0.1:23456:9944", relay_run)
         self.assertIn("net.connect(9944,'mint-run-node')", relay_run[-1])
         self.assertNotIn("--internal", node_run)
         self.assertEqual(calls[-1][:3], ("network", "connect", "mint-run"))
+
+    def test_selects_free_port_and_honors_explicit_loopback_override(self):
+        namespace = ADAPTER["choose_localnet_port"].__globals__
+        with mock.patch.dict(namespace, {
+            "loopback_port_available": lambda port: port != 19944,
+            "ephemeral_loopback_port": lambda: 32111,
+        }):
+            self.assertEqual(ADAPTER["choose_localnet_port"]({}), 32111)
+            self.assertEqual(ADAPTER["choose_localnet_port"](
+                {"NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT": "24567"}), 24567)
+            with self.assertRaisesRegex(ADAPTER["ReplayError"], "already allocated"):
+                ADAPTER["choose_localnet_port"](
+                    {"NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT": "19944"})
+        with self.assertRaisesRegex(ADAPTER["ReplayError"], "decimal u16"):
+            ADAPTER["choose_localnet_port"](
+                {"NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT": "127.0.0.1:19944"})
+
+    def test_sets_matching_loopback_url_and_port_for_rust_owners(self):
+        env = {}
+        endpoint = ADAPTER["configure_localnet_endpoint"](env, 24567)
+        self.assertEqual(endpoint, "http://127.0.0.1:24567")
+        self.assertEqual(env, {
+            "NOCTIUM_CONFIDENTIAL_MINT_NODE": endpoint,
+            "NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT": "24567",
+        })
 
 
 if __name__ == "__main__":
