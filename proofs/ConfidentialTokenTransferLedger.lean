@@ -14,6 +14,45 @@ private def transferPrefix := transferEntry.effects.zipIdx.take 30
 private def senderWrite := transferEntry.effects[30]'(by decide)
 private def recipientWrite := transferEntry.effects[31]'(by decide)
 private def memoPush := transferEntry.effects[32]'(by decide)
+private def epochAdjust := transferEntry.effects[27]'(by decide)
+private def epochRead := transferEntry.effects[28]'(by decide)
+private def epochCheck := transferEntry.effects[29]'(by decide)
+
+private theorem epoch_adjust_shape : epochAdjust =
+    .counterAdjust "creditEpochs"
+      [.mk (.bytes 32) (.disclose
+        { file := "examples/openzeppelin/ConfidentialToken.lean", line := 671, column := 28 }
+        (.ref "recipient"))]
+      _root_.Bool.false (.uint (2 ^ 32 - 1) 1) := by
+  unfold epochAdjust transferEntry
+  with_unfolding_all rfl
+
+private theorem epoch_read_shape : epochRead =
+    .counterRead "creditEpochs" "actualEpoch"
+      [.mk (.bytes 32) (.disclose
+        { file := "examples/openzeppelin/ConfidentialToken.lean", line := 672, column := 23 }
+        (.ref "recipient"))] := by
+  unfold epochRead transferEntry
+  with_unfolding_all rfl
+
+private theorem epoch_check_shape : epochCheck =
+    .require (.eq (.ref "actualEpoch" : Expr (.uint (2 ^ 64 - 1)))
+      (.ref "epoch")) := by
+  unfold epochCheck transferEntry
+  with_unfolding_all rfl
+
+private theorem epoch_guards_absent :
+    transferEntry.effectGuards[27]?.getD none = none ∧
+    transferEntry.effectGuards[28]?.getD none = none ∧
+    transferEntry.effectGuards[29]?.getD none = none := by
+  constructor
+  · unfold transferEntry
+    with_unfolding_all rfl
+  constructor
+  · unfold transferEntry
+    with_unfolding_all rfl
+  · unfold transferEntry
+    with_unfolding_all rfl
 
 private theorem sender_shape : senderWrite =
     .writeCompositePath "balances"
@@ -58,6 +97,20 @@ private theorem source_suffix : transferEntry.effects.zipIdx =
   unfold transferPrefix senderWrite recipientWrite memoPush transferEntry
   with_unfolding_all rfl
 
+private def beforeEpoch := transferEntry.effects.zipIdx.take 27
+
+private theorem source_epoch_suffix : transferEntry.effects.zipIdx =
+    beforeEpoch ++ [(epochAdjust, 27), (epochRead, 28), (epochCheck, 29),
+      (senderWrite, 30), (recipientWrite, 31), (memoPush, 32)] := by
+  unfold beforeEpoch epochAdjust epochRead epochCheck senderWrite recipientWrite memoPush
+    transferEntry
+  with_unfolding_all rfl
+
+theorem source_conditional_resets :
+    (transferEntry.effectGuards[24]?.getD none).isSome = _root_.Bool.true ∧
+    (transferEntry.effectGuards[26]?.getD none).isSome = _root_.Bool.true := by
+  constructor <;> unfold transferEntry <;> with_unfolding_all rfl
+
 private theorem source_unguarded :
     transferEntry.effectGuards[30]?.getD none = none ∧
     transferEntry.effectGuards[31]?.getD none = none ∧
@@ -83,7 +136,7 @@ private theorem has_guard :
   with_unfolding_all rfl
 
 private def retainedNames : List String :=
-  ["accountId", "recipient", "result.nextOwnerC1X", "result.nextOwnerC1Y",
+  ["accountId", "recipient", "epoch", "result.nextOwnerC1X", "result.nextOwnerC1Y",
    "result.nextOwnerC2X", "result.nextOwnerC2Y", "result.nextRecipientC1X",
    "result.nextRecipientC1Y", "result.nextRecipientC2X", "result.nextRecipientC2Y",
    "result.memoX", "result.memoY", "result.memoAmount"]
@@ -102,6 +155,11 @@ private def keepsNames : Effect → _root_.Bool
 private theorem prefix_keeps_names :
     transferPrefix.all (fun item => keepsNames item.1) = _root_.Bool.true := by
   unfold transferPrefix transferEntry
+  with_unfolding_all rfl
+
+private theorem before_epoch_keeps_names :
+    beforeEpoch.all (fun item => keepsNames item.1) = _root_.Bool.true := by
+  unfold beforeEpoch transferEntry
   with_unfolding_all rfl
 
 private theorem retains_cons {initial : EvalEnv} {frame : Frame}
@@ -164,6 +222,23 @@ private theorem suffix_source (ctx : EvalContext) (items : List (Effect × Nat))
     | error => rfl
     | ok next =>
       exact ih next (fun x h => same x (List.mem_cons_of_mem item h))
+
+private theorem ordinary_cons (ctx : EvalContext) (effect : Effect)
+    (rest : List Effect) (env : EvalEnv) (state : LedgerState)
+    (final : Frame)
+    (success : runEffectsWithEnv ctx (effect :: rest) env state = .ok final) :
+    ∃ nextEnv nextState,
+      runEffectWithEnv ctx effect env state = .ok (nextEnv, nextState) ∧
+      runEffectsWithEnv ctx rest nextEnv nextState = .ok final := by
+  change (runEffectWithEnv ctx effect env state >>= fun frame =>
+    runEffectsWithEnv ctx rest frame.1 frame.2) = .ok final at success
+  cases first : runEffectWithEnv ctx effect env state with
+  | error message => rw [first] at success; contradiction
+  | ok next =>
+    obtain ⟨nextEnv, nextState⟩ := next
+    rw [first] at success
+    refine ⟨nextEnv, nextState, rfl, ?_⟩
+    simpa only [Bind.bind, Except.bind] using success
 
 set_option maxHeartbeats 3000000
 
@@ -257,6 +332,105 @@ theorem successful_suffix (ctx : EvalContext) (env outputs : EvalEnv)
         cases ordinary
         exact ⟨circuitOutputs, preEnv, preState, senderEnv, senderState,
           recipientEnv, recipientState, finalEnv, circuit, preserved, first, second, third⟩
+
+/-- A successful source call also reaches its unconditional credit epoch
+increment, read and equality check before the final ciphertext writes. -/
+theorem successful_epoch_suffix (ctx : EvalContext) (env outputs : EvalEnv)
+    (state next : LedgerState)
+    (run : transferEntry.run ctx env state = .ok (outputs, next)) :
+    ∃ circuitOutputs preEnv preState finalEnv,
+      transferEntry.circuit.run ctx env = .ok circuitOutputs ∧
+      retains (circuitOutputs ++ env) (preEnv, preState) ∧
+      runEffectsWithEnv ctx
+        [epochAdjust, epochRead, epochCheck, senderWrite, recipientWrite, memoPush]
+        preEnv preState = .ok (finalEnv, next) := by
+  obtain ⟨circuitOutputs, finalEnv, _, circuit, effects, _, _⟩ :=
+    transfer_run_steps ctx env outputs state next run
+  rw [runEffectsWithGuardsAndEnv, guards_aligned, has_guard] at effects
+  change ((forIn (m := Except String) transferEntry.effects.zipIdx
+    (circuitOutputs ++ env, transferInitial state) (_ : Step)) >>= fun
+      (frame : Frame) => (pure (frame.1, frame.2) : Except String Frame)) = _ at effects
+  have project : (fun (frame : Frame) =>
+      (pure (frame.1, frame.2) : Except String Frame)) =
+      (pure : Frame → Except String Frame) := by
+    funext frame
+    cases frame
+    rfl
+  rw [project, bind_pure, source_epoch_suffix] at effects
+  obtain ⟨mid, preserved, tail⟩ := mint_forIn_suffix _ _ _ _ _
+    (retains (circuitOutputs ++ env)) (by intro _ _ _ h; exact h) effects (by
+      intro item belongs frame progress kept stepped
+      rcases item with ⟨effect, index⟩
+      have admitted := List.all_eq_true.mp before_epoch_keeps_names (effect,index) belongs
+      cases effect <;> simp only [keepsNames, _root_.Bool.false_eq_true] at admitted
+      all_goals
+        dsimp only [Prod.fst, Prod.snd] at stepped
+        generalize transferEntry.effectGuards[index]?.getD none = guard at stepped
+        cases guard <;> simp only [Option.isSome, _root_.Bool.false_eq_true,
+          ite_false, ite_true, bind_pure_comp, pure_bind] at stepped
+      all_goals
+        repeat' first
+          | exact ⟨_, rfl, kept⟩
+          | exact ⟨_, rfl, retains_cons kept _ _ admitted⟩
+          | exact ⟨_, rfl, retains_append kept _⟩
+          | contradiction
+          | mint_peel_success stepped
+          | split at stepped)
+  obtain ⟨preEnv, preState⟩ := mid
+  have ordinary : runEffectsWithEnv ctx
+      [epochAdjust, epochRead, epochCheck, senderWrite, recipientWrite, memoPush]
+      preEnv preState = .ok (finalEnv, next) := by
+    refine (suffix_source ctx
+      [(epochAdjust, 27), (epochRead, 28), (epochCheck, 29),
+        (senderWrite, 30), (recipientWrite, 31), (memoPush, 32)] _
+      (preEnv, preState) ?_).symm.trans tail
+    intro item belongs current
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at belongs
+    rcases belongs with equal | equal | equal | equal | equal | equal <;> cases equal
+    all_goals
+      dsimp only [Prod.fst, Prod.snd]
+      first | rw [epoch_guards_absent.1] | rw [epoch_guards_absent.2.1] |
+        rw [epoch_guards_absent.2.2] | rw [source_unguarded.1] |
+        rw [source_unguarded.2.1] | rw [source_unguarded.2.2]
+      first | rw [epoch_adjust_shape] | rw [epoch_read_shape] |
+        rw [epoch_check_shape] | rw [sender_shape] | rw [recipient_shape] |
+        rw [memo_shape]
+      dsimp [runEffectWithEnv, Option.isSome, Pure.pure, Except.pure,
+        Functor.map, Except.map, Bind.bind, Except.bind]
+      repeat' first | rfl | contradiction | split
+  exact ⟨circuitOutputs, preEnv, preState, finalEnv, circuit, preserved, ordinary⟩
+
+/-- Project the three epoch effects from the successful source suffix while
+keeping the exact remaining sender, recipient and memo writes. -/
+theorem successful_epoch_steps (ctx : EvalContext) (env outputs : EvalEnv)
+    (state next : LedgerState)
+    (run : transferEntry.run ctx env state = .ok (outputs, next)) :
+    ∃ circuitOutputs preEnv preState adjustedEnv adjustedState readEnv readState
+      checkedEnv checkedState finalEnv,
+      transferEntry.circuit.run ctx env = .ok circuitOutputs ∧
+      retains (circuitOutputs ++ env) (preEnv, preState) ∧
+      runEffectWithEnv ctx epochAdjust preEnv preState =
+        .ok (adjustedEnv, adjustedState) ∧
+      runEffectWithEnv ctx epochRead adjustedEnv adjustedState =
+        .ok (readEnv, readState) ∧
+      runEffectWithEnv ctx epochCheck readEnv readState =
+        .ok (checkedEnv, checkedState) ∧
+      runEffectsWithEnv ctx [senderWrite, recipientWrite, memoPush]
+        checkedEnv checkedState = .ok (finalEnv, next) := by
+  obtain ⟨circuitOutputs, preEnv, preState, finalEnv, circuit, kept, ordinary⟩ :=
+    successful_epoch_suffix ctx env outputs state next run
+  obtain ⟨adjustedEnv, adjustedState, adjustRun, rest⟩ := ordinary_cons ctx
+    epochAdjust [epochRead, epochCheck, senderWrite, recipientWrite, memoPush]
+    preEnv preState (finalEnv, next) ordinary
+  obtain ⟨readEnv, readState, readRun, rest⟩ := ordinary_cons ctx
+    epochRead [epochCheck, senderWrite, recipientWrite, memoPush]
+    adjustedEnv adjustedState (finalEnv, next) rest
+  obtain ⟨checkedEnv, checkedState, checkedRun, rest⟩ := ordinary_cons ctx
+    epochCheck [senderWrite, recipientWrite, memoPush]
+    readEnv readState (finalEnv, next) rest
+  exact ⟨circuitOutputs, preEnv, preState, adjustedEnv, adjustedState,
+    readEnv, readState, checkedEnv, checkedState, finalEnv,
+    circuit, kept, adjustRun, readRun, checkedRun, rest⟩
 
 def spendableAt (state : LedgerState) (account : List Nat) : Option LedgerValue := do
   let .map entries ← state.trees.lookup "balances" | none
@@ -414,6 +588,18 @@ private theorem composite_write_tree_frame (ctx : EvalContext) (env env' : EvalE
     | mint_peel_success success
     | split at success
 
+private theorem composite_write_preserves_env (ctx : EvalContext) (env env' : EvalEnv)
+    (state state' : LedgerState) (name : String) (keys : List PathKey)
+    (ty : Types.CompositeType) (fields : List LedgerFieldExpr)
+    (success : runEffectWithEnv ctx (.writeCompositePath name keys ty fields) env state =
+      .ok (env', state')) : env' = env := by
+  dsimp only [runEffectWithEnv] at success
+  repeat' first
+    | rfl
+    | contradiction
+    | mint_peel_success success
+    | split at success
+
 private theorem composite_write_other (ctx : EvalContext) (env env' : EvalEnv)
     (state state' : LedgerState) (name query : String) (keys : List PathKey)
     (ty : Types.CompositeType) (fields : List LedgerFieldExpr)
@@ -460,6 +646,41 @@ theorem memo_push_preserves_ciphertext_trees (ctx : EvalContext) (env env' : Eva
   rw [shape]
   exact ⟨tree_lookup_other _ _ _ _ (by decide),
     tree_lookup_other _ _ _ _ (by decide)⟩
+
+private theorem write_suffix_preserves_epoch (ctx : EvalContext)
+    (env finalEnv : EvalEnv) (state finalState : LedgerState)
+    (success : runEffectsWithEnv ctx [senderWrite, recipientWrite, memoPush]
+      env state = .ok (finalEnv, finalState)) :
+    finalState.trees.lookup "creditEpochs" = state.trees.lookup "creditEpochs" := by
+  obtain ⟨senderEnv, senderState, senderRun, rest⟩ := ordinary_cons ctx
+    senderWrite [recipientWrite, memoPush] env state (finalEnv, finalState) success
+  obtain ⟨recipientEnv, recipientState, recipientRun, rest⟩ := ordinary_cons ctx
+    recipientWrite [memoPush] senderEnv senderState (finalEnv, finalState) rest
+  obtain ⟨memoEnv, memoState, memoRun, doneRun⟩ := ordinary_cons ctx
+    memoPush [] recipientEnv recipientState (finalEnv, finalState) rest
+  have senderFrame : senderState.trees.lookup "creditEpochs" =
+      state.trees.lookup "creditEpochs" := by
+    rw [sender_shape] at senderRun
+    exact composite_write_other ctx env senderEnv state senderState
+      "balances" "creditEpochs" _ _ _ (by decide) senderRun
+  have recipientFrame : recipientState.trees.lookup "creditEpochs" =
+      senderState.trees.lookup "creditEpochs" := by
+    rw [recipient_shape] at recipientRun
+    exact composite_write_other ctx senderEnv recipientEnv senderState recipientState
+      "pending" "creditEpochs" _ _ _ (by decide) recipientRun
+  have memoFrame : memoState.trees.lookup "creditEpochs" =
+      recipientState.trees.lookup "creditEpochs" := by
+    rw [memo_shape] at memoRun
+    obtain ⟨updated, shape⟩ := list_push_tree_frame ctx recipientEnv memoEnv
+      recipientState memoState "memos" _ _ _ memoRun
+    rw [shape]
+    exact tree_lookup_other _ _ _ _ (by decide)
+  have final : memoState = finalState := by
+    change Except.ok (memoEnv, memoState) =
+      Except.ok (finalEnv, finalState) at doneRun
+    exact congrArg Prod.snd (Except.ok.inj doneRun)
+  subst memoState
+  exact memoFrame.trans (recipientFrame.trans senderFrame)
 
 /-- Circuit outputs and call inputs that the guarded effects consume. This
 states coordinate values, not a ledger transition. -/
@@ -544,5 +765,290 @@ theorem transfer_error_no_successor (ctx : EvalContext) (env : EvalEnv)
   intro outputs next committed
   rw [failed] at committed
   cases committed
+
+def memoAt (state : LedgerState) (recipient : List Nat) : Option LedgerValue := do
+  let .map entries ← state.trees.lookup "memos" | none
+  entries.lookup (.bytes 32 recipient)
+
+def epochAt (state : LedgerState) (recipient : List Nat) : Option LedgerValue := do
+  let .map entries ← state.trees.lookup "creditEpochs" | none
+  entries.lookup (.bytes 32 recipient)
+
+/-- The production memo push prepends its three circuit fields to the
+recipient's list observed immediately before the push. -/
+theorem memo_push_lookup (ctx : EvalContext) (env env' : EvalEnv)
+    (state state' : LedgerState) (recipient : List Nat)
+    (entries : List (Value × LedgerValue)) (old : List (List Value))
+    (x y amount : Nat)
+    (address : env.lookup "recipient" = some (.bytes 32 recipient))
+    (root : state.trees.lookup "memos" = some (.map entries))
+    (prior : entries.lookup (.bytes 32 recipient) = some (.list old))
+    (memoX : env.lookup "result.memoX" = some (.native x))
+    (memoY : env.lookup "result.memoY" = some (.native y))
+    (memoAmount : env.lookup "result.memoAmount" = some (.native amount))
+    (success : runEffectWithEnv ctx memoPush env state = .ok (env', state')) :
+    env' = env ∧ memoAt state' recipient =
+      some (.list ([.native x, .native y, .native amount] :: old)) := by
+  rw [memo_shape] at success
+  simp only [runEffectWithEnv, root] at success
+  mint_peel_success success
+  rename_i selected path
+  rw [mint_path_recipient ctx env _ recipient selected address path] at success
+  mint_peel_success success
+  rename_i leaves evaluated
+  obtain ⟨tail1, rfl, eval1⟩ := mint_native_cons _ _ _ _ _ _ memoX evaluated
+  obtain ⟨tail2, rfl, eval2⟩ := mint_native_cons _ _ _ _ _ _ memoY eval1
+  obtain ⟨tail3, rfl, eval3⟩ := mint_native_cons _ _ _ _ _ _ memoAmount eval2
+  cases eval3
+  have selected : (mint_semantics_helper% treeLookup) (.map entries)
+      [.bytes 32 recipient] = some (.list old) := by
+    change (entries.lookup (.bytes 32 recipient)).bind some = _
+    rw [prior]
+    rfl
+  have payload : (mint_semantics_helper% listPayloadAt) (.map entries)
+      [.bytes 32 recipient] = .ok old := by
+    conv => lhs; whnf
+    rw [selected]
+    rfl
+  simp only [List.isEmpty_cons, _root_.Bool.false_eq_true, ite_false, payload,
+    Bind.bind, Except.bind] at success
+  split at success
+  · cases success
+  · split at success
+    · rename_i updated written
+      change some (.map (updateAssoc (.bytes 32 recipient)
+        (.list ([.native x, .native y, .native amount] :: old)) entries)) =
+        some updated at written
+      cases written
+      cases success
+      refine ⟨rfl, ?_⟩
+      unfold memoAt
+      change (updateAssoc (.bytes 32 recipient) _ entries).lookup
+        (.bytes 32 recipient) = _
+      have same : (Value.bytes 32 recipient == Value.bytes 32 recipient) =
+          _root_.Bool.true := by
+        change (32 == 32 && recipient == recipient) = _root_.Bool.true
+        simp
+      rw [updateAssoc, List.lookup_cons, same]
+    · cases success
+
+structure TransferMemoBindings (env : EvalEnv) (recipient : List Nat)
+    (x y amount : Nat) : Prop where
+  recipientId : env.lookup "recipient" = some (.bytes 32 recipient)
+  memoX : env.lookup "result.memoX" = some (.native x)
+  memoY : env.lookup "result.memoY" = some (.native y)
+  memoAmount : env.lookup "result.memoAmount" = some (.native amount)
+
+/-- For any matching list record in the extracted pre-push state, the
+successful source call fixes the exact final memo payload. -/
+theorem transfer_memo_from_entering (ctx : EvalContext) (env outputs : EvalEnv)
+    (state next : LedgerState) (recipient : List Nat) (x y amount : Nat)
+    (bindings : ∀ circuitOutputs,
+      transferEntry.circuit.run ctx env = .ok circuitOutputs →
+      TransferMemoBindings (circuitOutputs ++ env) recipient x y amount)
+    (run : transferEntry.run ctx env state = .ok (outputs, next)) :
+    ∃ beforeMemo : LedgerState,
+      ∀ (entries : List (Value × LedgerValue)) (old : List (List Value)),
+      beforeMemo.trees.lookup "memos" = some (.map entries) →
+      entries.lookup (.bytes 32 recipient) = some (.list old) →
+      memoAt next recipient =
+        some (.list ([.native x, .native y, .native amount] :: old)) := by
+  obtain ⟨circuitOutputs, preEnv, preState, senderEnv, senderState,
+    recipientEnv, recipientState, memoEnv, circuit, kept, senderRun, recipientRun,
+    memoRun⟩ := successful_suffix ctx env outputs state next run
+  have input := bindings circuitOutputs circuit
+  have address := kept "recipient" (by decide) _ input.recipientId
+  have xInput := kept "result.memoX" (by decide) _ input.memoX
+  have yInput := kept "result.memoY" (by decide) _ input.memoY
+  have amountInput := kept "result.memoAmount" (by decide) _ input.memoAmount
+  have senderEnvEq : senderEnv = preEnv := by
+    rw [sender_shape] at senderRun
+    exact composite_write_preserves_env ctx preEnv senderEnv preState senderState
+      "balances" _ _ _ senderRun
+  subst senderEnv
+  have recipientEnvEq : recipientEnv = preEnv := by
+    rw [recipient_shape] at recipientRun
+    exact composite_write_preserves_env ctx preEnv recipientEnv senderState recipientState
+      "pending" _ _ _ recipientRun
+  subst recipientEnv
+  refine ⟨recipientState, ?_⟩
+  intro entries old root prior
+  exact (memo_push_lookup ctx preEnv memoEnv recipientState next recipient entries old
+    x y amount address root prior xInput yInput amountInput memoRun).2
+
+private theorem counter_at (ctx : EvalContext)
+    (entries : List (Value × LedgerValue)) (recipient : List Nat)
+    (old value : Nat)
+    (present : entries.lookup (.bytes 32 recipient) =
+      some (.scalar (.uint (2 ^ 64 - 1) old)))
+    (ok : (mint_semantics_helper% counterValueAt) ctx (.map entries)
+      [.bytes 32 recipient] = .ok value) : value = old := by
+  have selected : (mint_semantics_helper% treeLookup) (.map entries)
+      [.bytes 32 recipient] = some (.scalar (.uint (2 ^ 64 - 1) old)) := by
+    change (entries.lookup (.bytes 32 recipient)).bind some = _
+    rw [present]
+    rfl
+  conv at ok => lhs; whnf
+  rw [selected] at ok
+  cases flag : (mint_semantics_helper% canonical) ctx (.uint (2 ^ 64 - 1)) old <;>
+    simp only [Value.as, beq_self_eq_true, ite_true, flag, _root_.Bool.not_true,
+      _root_.Bool.not_false, _root_.Bool.false_eq_true, ite_false] at ok <;> cases ok
+  rfl
+
+/-- The exact production effect at index 27 increments the selected recipient
+counter by one after the guarded reset decision. -/
+theorem epoch_adjust_lookup (ctx : EvalContext) (env env' : EvalEnv)
+    (state state' : LedgerState) (recipient : List Nat)
+    (entries : List (Value × LedgerValue)) (old : Nat)
+    (address : env.lookup "recipient" = some (.bytes 32 recipient))
+    (root : state.trees.lookup "creditEpochs" = some (.map entries))
+    (present : entries.lookup (.bytes 32 recipient) =
+      some (.scalar (.uint (2 ^ 64 - 1) old)))
+    (success : runEffectWithEnv ctx epochAdjust env state = .ok (env', state')) :
+    old + 1 ≤ 2 ^ 64 - 1 ∧ env' = env ∧
+    state'.trees.lookup "creditEpochs" = some (.map
+      (updateAssoc (.bytes 32 recipient)
+        (.scalar (.uint (2 ^ 64 - 1) (old + 1))) entries)) := by
+  rw [epoch_adjust_shape] at success
+  simp only [runEffectWithEnv, root] at success
+  mint_peel_success success
+  rename_i keys path
+  rw [mint_path_recipient ctx env _ recipient keys address path] at success
+  mint_peel_success success
+  rename_i current currentEval
+  have equal := counter_at ctx entries recipient old current present currentEval
+  subst current
+  mint_peel_success success
+  rename_i amount amountEval
+  have one : amount = 1 := by
+    simp only [Expr.eval] at amountEval
+    split at amountEval <;> cases amountEval
+    rfl
+  subst amount
+  mint_peel_success success
+  rename_i charged chargedEval
+  change (do
+    if old > (2 ^ 64 - 1) - 1 then throw "Counter addition overflow"
+    pure (old + 1)) = (Except.ok charged : Except String Nat) at chargedEval
+  split at chargedEval
+  · cases chargedEval
+  · cases chargedEval
+    cases success
+    refine ⟨by omega, rfl, ?_⟩
+    simp [updateAssoc]
+
+/-- The next source effect reads the counter that the increment wrote. -/
+theorem epoch_read_lookup (ctx : EvalContext) (env env' : EvalEnv)
+    (state state' : LedgerState) (recipient : List Nat)
+    (entries : List (Value × LedgerValue)) (epoch : Nat)
+    (address : env.lookup "recipient" = some (.bytes 32 recipient))
+    (root : state.trees.lookup "creditEpochs" = some (.map entries))
+    (present : entries.lookup (.bytes 32 recipient) =
+      some (.scalar (.uint (2 ^ 64 - 1) epoch)))
+    (success : runEffectWithEnv ctx epochRead env state = .ok (env', state')) :
+    env' = ("actualEpoch", .uint (2 ^ 64 - 1) epoch) :: env ∧ state' = state := by
+  rw [epoch_read_shape] at success
+  simp only [runEffectWithEnv, root] at success
+  mint_peel_success success
+  rename_i keys path
+  rw [mint_path_recipient ctx env _ recipient keys address path] at success
+  mint_peel_success success
+  rename_i actual evaluated
+  have same := counter_at ctx entries recipient epoch actual present evaluated
+  subst actual
+  cases success
+  exact ⟨rfl, rfl⟩
+
+/-- The checked source comparison makes the input epoch equal the counter
+value read after this transfer's increment. -/
+theorem epoch_check_equal (ctx : EvalContext) (env env' : EvalEnv)
+    (state state' : LedgerState) (actual expected : Nat)
+    (given : env.lookup "epoch" = some (.uint (2 ^ 64 - 1) expected))
+    (success : runEffectWithEnv ctx epochCheck
+      (("actualEpoch", .uint (2 ^ 64 - 1) actual) :: env) state =
+      .ok (env', state')) :
+    actual = expected ∧
+      env' = ("actualEpoch", .uint (2 ^ 64 - 1) actual) :: env ∧
+      state' = state := by
+  let frame := ("actualEpoch", Value.uint (2 ^ 64 - 1) actual) :: env
+  have named : frame.lookup "epoch" = some (.uint (2 ^ 64 - 1) expected) := given
+  have actualNamed : frame.lookup "actualEpoch" =
+      some (.uint (2 ^ 64 - 1) actual) := rfl
+  have same (a b : Nat) : (mint_semantics_helper% sameValue)
+      (.uint (2 ^ 64 - 1)) a b = (a == b) := rfl
+  change runEffectWithEnv ctx epochCheck frame state = .ok (env', state') at success
+  cases a : (mint_semantics_helper% canonical) ctx (.uint (2 ^ 64 - 1)) actual <;>
+    cases b : (mint_semantics_helper% canonical) ctx (.uint (2 ^ 64 - 1)) expected <;>
+    simp only [runEffectWithEnv, epoch_check_shape, Expr.eval, named, actualNamed,
+      Value.as, same, beq_self_eq_true, ite_true, a, b, _root_.Bool.not_true,
+      _root_.Bool.not_false, _root_.Bool.false_eq_true, ite_false, Bind.bind,
+      Except.bind, Pure.pure, Except.pure] at success
+  all_goals
+    try cases success; done
+  split at success
+  · cases success
+  · rename_i matched
+    have pair := Except.ok.inj success
+    exact ⟨by simpa using matched, (congrArg Prod.fst pair).symm,
+      (congrArg Prod.snd pair).symm⟩
+
+structure TransferEpochBindings (env : EvalEnv) (recipient : List Nat)
+    (epoch : Nat) : Prop where
+  recipientId : env.lookup "recipient" = some (.bytes 32 recipient)
+  epochInput : env.lookup "epoch" = some (.uint (2 ^ 64 - 1) epoch)
+
+/-- For any matching counter record in the extracted pre-adjust state, the
+successful source call fixes the final credit epoch. The prefix includes an
+optional zero reset. Record existence is a separate premise. -/
+theorem transfer_epoch_from_entering (ctx : EvalContext) (env outputs : EvalEnv)
+    (state next : LedgerState) (recipient : List Nat) (epoch : Nat)
+    (bindings : ∀ circuitOutputs,
+      transferEntry.circuit.run ctx env = .ok circuitOutputs →
+      TransferEpochBindings (circuitOutputs ++ env) recipient epoch)
+    (run : transferEntry.run ctx env state = .ok (outputs, next)) :
+    ∃ preState : LedgerState, ∀ (entries : List (Value × LedgerValue)) (old : Nat),
+      preState.trees.lookup "creditEpochs" = some (.map entries) →
+      entries.lookup (.bytes 32 recipient) =
+        some (.scalar (.uint (2 ^ 64 - 1) old)) →
+      old + 1 ≤ 2 ^ 64 - 1 ∧ epoch = old + 1 ∧
+      epochAt next recipient = some (.scalar (.uint (2 ^ 64 - 1) epoch)) := by
+  obtain ⟨circuitOutputs, preEnv, preState, adjustedEnv, adjustedState,
+    readEnv, readState, checkedEnv, checkedState, finalEnv,
+    circuit, kept, adjustRun, readRun, checkRun, tailRun⟩ :=
+    successful_epoch_steps ctx env outputs state next run
+  have input := bindings circuitOutputs circuit
+  have address := kept "recipient" (by decide) _ input.recipientId
+  have epochInput := kept "epoch" (by decide) _ input.epochInput
+  refine ⟨preState, ?_⟩
+  intro entries old root present
+  obtain ⟨fits, adjustedEnvEq, adjustedRoot⟩ := epoch_adjust_lookup ctx
+    preEnv adjustedEnv preState adjustedState recipient entries old
+    address root present adjustRun
+  subst adjustedEnv
+  have presentNext : (updateAssoc (.bytes 32 recipient)
+      (.scalar (.uint (2 ^ 64 - 1) (old + 1))) entries).lookup
+      (.bytes 32 recipient) =
+      some (.scalar (.uint (2 ^ 64 - 1) (old + 1))) := by
+    have same : (Value.bytes 32 recipient == Value.bytes 32 recipient) =
+        _root_.Bool.true := by
+      change (32 == 32 && recipient == recipient) = _root_.Bool.true
+      simp
+    rw [updateAssoc, List.lookup_cons, same]
+  obtain ⟨readEnvEq, readStateEq⟩ := epoch_read_lookup ctx preEnv readEnv
+    adjustedState readState recipient _ (old + 1) address adjustedRoot
+    presentNext readRun
+  subst readEnv
+  subst readState
+  obtain ⟨matched, checkedEnvEq, checkedStateEq⟩ := epoch_check_equal ctx
+    preEnv checkedEnv adjustedState checkedState (old + 1) epoch
+    epochInput checkRun
+  subst checkedState
+  have finalEpoch := write_suffix_preserves_epoch ctx checkedEnv finalEnv
+    adjustedState next tailRun
+  refine ⟨fits, matched.symm, ?_⟩
+  rw [← matched]
+  unfold epochAt
+  rw [finalEpoch, adjustedRoot]
+  exact presentNext
 
 end OpenZeppelinPort.ConfidentialTokenTransferLedger
