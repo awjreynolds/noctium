@@ -65,7 +65,8 @@ theorem source_public_prefix (state : List StateDecl)
     (modulus : ctx.modulus = Field.modulus) :
     ∃ boundaries prefixPlan native cells,
       Impact.lowerWithEffectBoundaries state ep = .ok (plan, boundaries) ∧
-      Impact.publicInputPlan ep.circuit.inputs {} = .ok prefixPlan ∧
+      Impact.publicInputPlan ep.circuit.inputs
+        {pagedBindings := ep.pagedBindings} = .ok prefixPlan ∧
       Impact.appendEffectsGuardedWithBoundaries state ep.effects ep.effectGuards
         prefixPlan = .ok (plan, boundaries) ∧
       prefixPlan.operations.mapM (GenericStateOps.evalOp ctx
@@ -77,9 +78,10 @@ theorem source_public_prefix (state : List StateDecl)
   have compatible := ScalarCellPublicFields.canonical_inputs_scalar_compatible
     ep.circuit values inputs admitted
   obtain ⟨native, cells, _, evaluated, _, shape, checkedRun⟩ :=
-    ScalarCellNativePublicPrefix.run_public_prefix_from_candidate ep prefixPlan ctx
+    ScalarCellNativePublicPrefix.run_public_prefix_from_candidate_from ep
+      {pagedBindings := ep.pagedBindings} prefixPlan ctx
       values ((outputs ++ values) ++ future) inputs stack reads admitted compatible
-      prefixAccepted
+      rfl prefixAccepted
       (source_input_lookup state ep plan ctx values outputs future inputs accepted
         admitted source)
       modulus
