@@ -188,8 +188,8 @@ theorem lowerEntrypoint_scalarCall_sourceRequirements
 
 /-- The exact emitted scalar call preserves the ordered payloads of the
 accepted Impact schedule, including native raw call arguments and all current
-rewrite modes. The scalar circuit model requires active Impact rows.
-The result concerns payloads in that model, with VM execution checked separately. -/
+rewrite modes. Public payloads follow the source activity guards. VM execution
+is checked separately. -/
 theorem lowerEntrypoint_scalarCall_impactPayloads
     {state : List StateDecl} {entry : Entrypoint} (rewrites : Zkir.Rewrites)
     {json : Json} {call : ScalarCall} {rows : Array Json}
@@ -208,7 +208,7 @@ theorem lowerEntrypoint_scalarCall_impactPayloads
       Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected ∧
       ∀ {hash streams witness groups},
         CircuitSatisfies hash call.body streams witness groups →
-        expected.groups.map (List.map (interpret hash witness)) = groups.map (List.map some) := by
+        expectedImpactPayloads hash witness expected = some groups := by
   obtain ⟨plan, expected, impactAccepted, expectedAccepted, accepted, _⟩ :=
     Zkir.lowerEntrypoint_validation_and_instructions_with_rewrites
       state entry rewrites json lowered
@@ -216,7 +216,6 @@ theorem lowerEntrypoint_scalarCall_impactPayloads
   let optimized := Zkir.optimizedExpected rewrites expected
   have inputsUnchanged : optimized.inputs = expected.inputs := by cases rewrites <;> rfl
   have rawInputsUnchanged : optimized.rawInputs = expected.rawInputs := by cases rewrites <;> rfl
-  have groupsUnchanged : optimized.groups = expected.groups := by cases rewrites <;> rfl
   have schemaOptimized : ∀ requirement ∈ optimized.rawInputs ++ optimized.inputs,
       requirement.ty.isForeign = false := by
     simpa only [inputsUnchanged, rawInputsUnchanged] using schema expected expectedAccepted
@@ -225,10 +224,17 @@ theorem lowerEntrypoint_scalarCall_impactPayloads
     simpa only [inputsUnchanged] using inputGuards expected expectedAccepted
   refine ⟨plan, expected, impactAccepted, expectedAccepted, ?_⟩
   intro hash streams witness groups satisfies
-  rw [← groupsUnchanged]
-  exact ScalarValidatedProgram.impactPayloads
+  have expectedObservationsUnchanged :
+      expectedImpactPayloads hash witness optimized =
+        expectedImpactPayloads hash witness expected := by
+    unfold expectedImpactPayloads optimized Zkir.optimizedExpected
+    split
+    · rfl
+    · exact expectedImpactPayloads_congr hash witness rfl rfl
+  have optimizedResult := ScalarValidatedProgram.impactPayloads
     (expected := optimized) accepted rowsParsed bodyRows profile schemaOptimized guardsOptimized
     (inputs := witness) (fun _ _ => rfl) satisfies
+  exact expectedObservationsUnchanged.symm.trans optimizedResult
 
 /-- The comparison rewrite preserves arbitrary-witness satisfaction for the
 two actual emitted ledger relations in the checked scalar opcode profile.

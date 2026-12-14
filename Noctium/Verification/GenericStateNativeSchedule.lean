@@ -7,10 +7,8 @@ open Backend NativeRelation ScalarNormalization Backend.Native
 open GenericStateCircuitParts
 open ScalarGuardedPlanAdmission (ScalarEffect)
 
-/-- Strict decoding and an arbitrary satisfying witness determine the
-compiler's full ordered native group schedule. The result is the complete
-ordered schedule before applying activity guards or checking a VM state
-transition. -/
+/-- Strict decoding and an arbitrary satisfying witness determine both the
+raw native plan groups and their guarded public observations. -/
 theorem accepted_native_schedule (state : List StateDecl)
     (sourceEntry : Entrypoint) (json : Lean.Json) (relation : Program)
     (ctx : EvalContext) (hash : Hash)
@@ -40,7 +38,10 @@ theorem accepted_native_schedule (state : List StateDecl)
       forIn ((plan.reads.drop (Impact.publicInputReadCount sourceEntry.circuit.inputs)).flatMap
         Impact.Read.scalarReads) frame.1 (readAliasStep ep) = .ok frame.1 ∧
       GenericStateOps.evalPlan ctx ((result ++ values) ++ candidates) plan = .ok ops ∧
-      publicGroups = NativeState.groups ops := by
+      RangeDedupAcceptedArray.expectedImpactPayloads hash candidateWitness expected =
+        some publicGroups ∧
+      expected.groups.map (List.map (interpret hash candidateWitness)) =
+        (NativeState.groups ops).map (List.map some) := by
   let ep := Passes.pruneEntrypoint sourceEntry
   obtain ⟨plan, expected, frame, result, candidates, planAccepted, expectedAccepted,
     sound, normalized, sourceRun, candidatesDecoded, environment, readAliasFold⟩ :=
@@ -73,16 +74,8 @@ theorem accepted_native_schedule (state : List StateDecl)
       frame.1 ctx hash implementation candidateWitness candidateValues environment expectedAccepted
       planAccepted normalized readAliasFold compatible prunedEffects prunedGuards
       sound.bounds sound.assertions
-  have groupsSome : publicGroups.map (List.map some) =
-      (NativeState.groups ops).map (List.map some) :=
-    sound.impact.trans expectedGroups
-  have groupsExact : publicGroups = NativeState.groups ops := by
-    apply (List.map_inj_right (f := List.map some) (by
-      intro left right same
-      exact (List.map_inj_right (f := some) (fun _ _ => Option.some.inj)).mp same)).mp
-    exact groupsSome
   exact ⟨plan, expected, frame, result, candidates, ops, planAccepted,
     expectedAccepted, sound, normalized, sourceRun, candidatesDecoded, environment,
-    readAliasFold, evaluated, groupsExact⟩
+    readAliasFold, evaluated, sound.impact, expectedGroups⟩
 
 end Noctium.Verification.GenericStateNativeSchedule

@@ -98,7 +98,10 @@ theorem lowered_body_authenticated_groups (state : List StateDecl)
     (sourceGroups : expected.groups.mapM
       (fun group => group.mapM (interpret hash inputs)) =
         some (NativeState.groups native)) :
-    relation.groups witness = NativeState.groups native := by
+    expected.groups.map (List.map (interpret hash inputs)) =
+        (NativeState.groups native).map (List.map some) ∧
+      Noctium.Verification.RangeDedupAcceptedArray.expectedImpactPayloads
+        hash inputs expected = some (relation.groups witness) := by
   obtain ⟨compiledPlan, compiledExpected, compiledPlanAccepted,
     compiledExpectedAccepted, validated, _instructions⟩ :=
     Zkir.lowerEntrypoint_validation_and_instructions state entry json lowered
@@ -112,9 +115,6 @@ theorem lowered_body_authenticated_groups (state : List StateDecl)
   have observed :=
     (ScalarValidation.validate_observations inputAgreement validated decoded holds).1
   have sourceMap := mapM_groups_to_map_some (interpret hash inputs) sourceGroups
-  apply (List.map_inj_right (f := List.map some) (by
-    intro left right same
-    exact (List.map_inj_right (f := some) (fun _ _ => Option.some.inj)).mp same)).mp
-  exact observed.trans sourceMap
+  exact ⟨sourceMap, observed⟩
 
 end Noctium.Verification.GenericStateConverseLedgerSatisfies

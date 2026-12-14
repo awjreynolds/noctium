@@ -9,6 +9,7 @@ import Noctium.Verification.ScalarValidationHashMeaning
 import Noctium.Verification.ScalarValidationOutputMeaning
 import Noctium.Verification.ScalarValidationProjectionComparison
 import Noctium.Verification.ScalarValidationOpcodeProfile
+import Noctium.Verification.GuardedImpactObservation
 
 namespace Noctium.Verification.RangeDedupAcceptedArray
 
@@ -27,6 +28,141 @@ open Noctium.Verification.ScalarValidationOutputMeaning
 open Noctium.Verification.ScalarValidationProjection
 open Noctium.Verification.ScalarValidationProjectionComparison
 open Noctium.Verification.ScalarNormalization
+open Noctium.Verification.GuardedImpactObservation
+
+/-- Observe one source-declared Impact group at its producer cursor. The raw
+group remains in `Expected.groups`; activity affects only its public payload. -/
+def expectedImpactObservationAt (hash : Hash) (inputs : Assignment)
+    (expected : Backend.Native.Expected) (ordinal : Nat) : Option Observation := do
+  let guard ← ScalarValidationOutputMeaning.sourceImpactGuard expected
+    {groupCount := ordinal}
+  let group ← expected.groups[ordinal]?
+  sourceObservation hash inputs guard group
+
+/-- Public payloads for a contiguous part of the source Impact schedule.
+Inactive groups retain their width and contain zero fields. -/
+def expectedImpactPayloadsFrom (hash : Hash) (inputs : Assignment)
+    (expected : Backend.Native.Expected) (ordinal : Nat) : Nat → Option (List (List Scalar))
+  | 0 => some []
+  | count + 1 => do
+      let observation ← expectedImpactObservationAt hash inputs expected ordinal
+      let rest ← expectedImpactPayloadsFrom hash inputs expected (ordinal + 1) count
+      pure (observation.payload :: rest)
+
+def expectedImpactPayloads (hash : Hash) (inputs : Assignment)
+    (expected : Backend.Native.Expected) : Option (List (List Scalar)) :=
+  expectedImpactPayloadsFrom hash inputs expected 0 expected.groups.length
+
+theorem expectedImpactPayloadsFrom_congr (hash : Hash) (inputs : Assignment)
+    {left right : Backend.Native.Expected}
+    (sameGroups : left.groups = right.groups)
+    (sameGuards : left.groupGuards = right.groupGuards) :
+    ∀ ordinal count,
+      expectedImpactPayloadsFrom hash inputs left ordinal count =
+        expectedImpactPayloadsFrom hash inputs right ordinal count := by
+  have sameObservation : ∀ ordinal,
+      expectedImpactObservationAt hash inputs left ordinal =
+        expectedImpactObservationAt hash inputs right ordinal := by
+    intro ordinal
+    unfold expectedImpactObservationAt
+    simp [ScalarValidationOutputMeaning.sourceImpactGuard, sameGroups, sameGuards]
+  intro ordinal count
+  induction count generalizing ordinal with
+  | zero => rfl
+  | succ count ih =>
+    simp only [expectedImpactPayloadsFrom, sameObservation, ih]
+
+theorem expectedImpactPayloads_congr (hash : Hash) (inputs : Assignment)
+    {left right : Backend.Native.Expected}
+    (sameGroups : left.groups = right.groups)
+    (sameGuards : left.groupGuards = right.groupGuards) :
+    expectedImpactPayloads hash inputs left = expectedImpactPayloads hash inputs right := by
+  unfold expectedImpactPayloads
+  rw [sameGroups]
+  exact expectedImpactPayloadsFrom_congr hash inputs sameGroups sameGuards 0 right.groups.length
+
+private theorem mapM_of_map_some {α β : Type} (f : α → Option β)
+    {items : List α} {values : List β}
+    (matched : items.map f = values.map some) : items.mapM f = some values := by
+  induction items generalizing values with
+  | nil => cases values <;> simp_all
+  | cons head tail ih =>
+    cases values with
+    | nil => simp at matched
+    | cons value rest =>
+      simp only [List.map_cons, List.cons.injEq] at matched
+      simp [List.mapM_cons, matched.1, ih matched.2]
+
+private theorem expectedImpactPayloadsFrom_allActive
+    (hash : Hash) (inputs : Assignment) (expected : Backend.Native.Expected)
+    (guardsEmpty : expected.groupGuards = []) :
+    ∀ {ordinal count payloads}, ordinal + count = expected.groups.length →
+      (expected.groups.drop ordinal).map
+        (fun group => group.map (interpret hash inputs)) =
+          payloads.map (List.map some) →
+      expectedImpactPayloadsFrom hash inputs expected ordinal count = some payloads := by
+  intro ordinal count
+  induction count generalizing ordinal with
+  | zero =>
+    intro payloads range meaning
+    have ordinalEq : ordinal = expected.groups.length := by omega
+    have emptySuffix : expected.groups.drop ordinal = [] := by
+      rw [ordinalEq]
+      exact List.drop_length
+    cases payloads with
+    | nil => simp [expectedImpactPayloadsFrom]
+    | cons payload rest => simp [emptySuffix] at meaning
+  | succ count ih =>
+    intro payloads range meaning
+    have ordinalLt : ordinal < expected.groups.length := by omega
+    cases suffix : expected.groups.drop ordinal with
+    | nil =>
+      have suffixLength : (expected.groups.drop ordinal).length = 0 := by simp [suffix]
+      simp [List.length_drop] at suffixLength
+      omega
+    | cons group rest =>
+      have groupSelected : expected.groups[ordinal]? = some group := by
+        have headSelected : (expected.groups.drop ordinal)[0]? = some group := by
+          simp [suffix]
+        simpa only [List.getElem?_drop, Nat.add_zero] using headSelected
+      have guardSelected : sourceImpactGuard expected {groupCount := ordinal} =
+          some (.constant 1) := by
+        simp [ScalarValidationOutputMeaning.sourceImpactGuard, guardsEmpty]
+      have meaningSplit :
+          group.map (interpret hash inputs) ::
+            rest.map (fun item => item.map (interpret hash inputs)) =
+          payloads.map (List.map some) := by
+        simpa [suffix] using meaning
+      cases payloads with
+      | nil => simp at meaningSplit
+      | cons payload payloadTail =>
+        simp only [List.map_cons, List.cons.injEq] at meaningSplit
+        obtain ⟨headMeaning, tailMeaning⟩ := meaningSplit
+        have payloadValues := mapM_of_map_some (interpret hash inputs) headMeaning
+        have sourceHead : expectedImpactObservationAt hash inputs expected ordinal =
+            some ⟨true, payload⟩ := by
+          unfold expectedImpactObservationAt
+          rw [guardSelected, groupSelected]
+          simp [sourceObservation, payloadValues, ScalarNormalization.interpret,
+            ScalarTermMeaning.interpret?, observeImpact]
+        have suffixTail : expected.groups.drop (ordinal + 1) = rest := by
+          have tailEq := congrArg List.tail suffix
+          simpa [List.tail_drop] using tailEq
+        have restResult := ih (ordinal := ordinal + 1) (payloads := payloadTail)
+          (by omega) (by simpa [suffixTail] using tailMeaning)
+        simp [expectedImpactPayloadsFrom, sourceHead, restResult]
+
+theorem expectedImpactPayloads_allActive
+    (hash : Hash) (inputs : Assignment) (expected : Backend.Native.Expected)
+    (payloads : List (List Scalar))
+    (guardsEmpty : expected.groupGuards = [])
+    (meaning : expected.groups.map (fun group => group.map (interpret hash inputs)) =
+      payloads.map (List.map some)) :
+    expectedImpactPayloads hash inputs expected = some payloads := by
+  unfold expectedImpactPayloads
+  apply expectedImpactPayloadsFrom_allActive hash inputs expected guardsEmpty
+  · simp
+  · simpa using meaning
 
 /-- The bounded producer trace class used below permits arbitrary ordering of
 native input/arithmetic steps, comparisons, assertions, Impact groups, and a checked output.
@@ -177,6 +313,47 @@ private theorem decodedBitsFields {raw : Json} {value : Operand} {width : Nat}
   cases valueEq
   cases widthEq
   exact ⟨valueParsed, widthParsed⟩
+
+private theorem decodedImpactFields {raw : Json} {guard : Operand} {values : List Operand}
+    (opcode : Backend.Native.stringField raw "op" = .ok "impact")
+    (decoded : NativeRelationJson.decodeInstruction raw = .ok (.impact guard values)) :
+    NativeRelationJson.decodeOperandField raw "guard" = .ok guard ∧
+      (do NativeRelationJson.decodeOperands (← raw.getObjVal? "inputs")) = .ok values := by
+  simp [NativeRelationJson.decodeInstruction,
+    ScalarValidationOutputMeaning.nativeJson_stringField_eq, opcode,
+    ScalarValidationMeaning.bind_ok, ScalarValidationOutputMeaning.map_ok] at decoded
+  rcases decoded with ⟨_, found, foundParsed, body⟩
+  cases found with
+  | immediate active =>
+    simp only [ScalarValidationMeaning.bind_ok] at body
+    rcases body with ⟨guardChecked, body⟩
+    rcases body with ⟨inputJson, inputsParsed, body⟩
+    rcases body with ⟨inputJsonParsed, body⟩
+    obtain ⟨decodedValues, valuesDecoded, payloadEq⟩ :=
+      ScalarValidationOutputMeaning.map_ok.mp body
+    injection payloadEq with guardEq valuesEq
+    cases guardEq
+    cases valuesEq
+    refine ⟨foundParsed, ?_⟩
+    simpa only [inputJsonParsed, valuesDecoded, Bind.bind, Except.bind]
+  | reference name =>
+    simp only [Bind.bind, Except.bind] at body
+    simp at body
+
+private theorem observed_payload_is_masked {guard : Scalar} {values : List Scalar}
+    {observation : Observation}
+    (accepted : observeImpact guard values = some observation) :
+    (if guard = one then values else List.replicate values.length zero) =
+      observation.payload := by
+  by_cases active : guard = one
+  · simp [observeImpact, active] at accepted
+    cases accepted
+    simp [active]
+  · by_cases inactive : guard = zero
+    · simp [observeImpact, active, inactive, zero_ne_one] at accepted
+      cases accepted
+      simp [active, inactive, zero_ne_one]
+    · simp [observeImpact, active, inactive] at accepted
 
 private theorem reference_not_immediate {text : String}
     (reference : text.startsWith "%" = true) : text.startsWith "0x" = false := by
@@ -1279,14 +1456,14 @@ theorem acceptedProfileOrderedImpactPayloads
       witness requirement.identifier = inputs requirement.identifier)
     (holds : ∀ instruction ∈ instructions, Instruction.Holds hash witness instruction)
     (accepted : Backend.Native.validateInstructionLoop expected items initial = .ok final) :
-    (expected.groups.take final.groupCount).map (List.map (interpret hash inputs)) =
-      (expected.groups.take initial.groupCount).map (List.map (interpret hash inputs)) ++
-        ((Program.mk instructions 0 false).groups witness).map (List.map some) := by
+    expectedImpactPayloadsFrom hash inputs expected initial.groupCount
+      (impactOpcodeCount (items.map Prod.fst)) =
+        some ((Program.mk instructions 0 false).groups witness) := by
   induction trace generalizing initial final with
   | nil =>
     have same : initial = final := by injection accepted
     subst final
-    simp [Program.groups]
+    simp [expectedImpactPayloadsFrom, impactOpcodeCount, Program.groups]
   | @cons raw index instruction rest restInstructions row tail ih =>
     rw [Backend.Native.validateInstructionLoop, List.forIn_cons] at accepted
     cases checked : Backend.Native.validateInstruction expected initial raw with
@@ -1301,22 +1478,52 @@ theorem acceptedProfileOrderedImpactPayloads
       have ⟨nextMeaning, nextDefinitions, _⟩ :=
         acceptedMeaningStep_preserves initialMeaning initialDefinitions inputSchema
           inputAgreement step checked
-      rw [ih nextMeaning nextDefinitions
-        (fun instruction member => holds instruction (List.mem_cons_of_mem _ member)) accepted]
       have count := accepted_supportedScalarOpcode_groupCount_step
         initialDefinitions inputSchema inputGuards row.supported checked
-      cases instruction <;> try (
-        have same : next.groupCount = initial.groupCount := by
-          simpa [impactGroupIncrement] using count
-        simp [Program.groups, same])
-      case impact guard values =>
+      cases instruction with
+      | impact guard values =>
         have opcode : Backend.Native.stringField raw "op" = .ok "impact" := by
           cases row.supported
           assumption
-        obtain ⟨group, selected, _, observed⟩ :=
-          accepted_impact_meaning initialMeaning checked opcode row.decoded
-        simp [Program.groups, count, impactGroupIncrement, List.take_add_one,
-          selected, observed, List.append_assoc]
+        have decodedFields := decodedImpactFields opcode row.decoded
+        obtain ⟨guardTerm, group, observation, selectedGuard, selectedGroup,
+          nextShape, observedSource, observedRow, _⟩ :=
+          accepted_impact_observation initialMeaning checked opcode
+            decodedFields.1 decodedFields.2
+        have nextOrdinal : next.groupCount = initial.groupCount + 1 :=
+          congrArg Backend.Native.State.groupCount nextShape
+        have sourceHead : expectedImpactObservationAt hash inputs expected
+            initial.groupCount = some observation := by
+          change (sourceImpactGuard expected initial).bind
+            (fun sourceGuard => (expected.groups[initial.groupCount]?).bind
+              (fun sourceGroup => sourceObservation hash inputs sourceGuard sourceGroup)) = _
+          simp only [selectedGuard, selectedGroup, Option.bind]
+          exact observedSource
+        have rowPayload := observed_payload_is_masked observedRow
+        have countShape :
+            impactOpcodeCount (((raw, index) :: rest).map Prod.fst) =
+              impactOpcodeCount (rest.map Prod.fst) + 1 := by
+          simp [impactOpcodeCount, impactOpcodeRow, opcode, Nat.add_comm]
+        have tailResult := ih nextMeaning nextDefinitions
+          (fun instruction member => holds instruction (List.mem_cons_of_mem _ member)) accepted
+        rw [nextOrdinal] at tailResult
+        rw [countShape]
+        simp only [expectedImpactPayloadsFrom, sourceHead, tailResult,
+          Bind.bind, Option.bind, Pure.pure]
+        simp only [Program.groups, List.filterMap_cons]
+        rw [← rowPayload]
+        simp only [List.length_map]
+      | _ =>
+        have same : next.groupCount = initial.groupCount := by
+          simpa [impactGroupIncrement] using count
+        have tailResult := ih nextMeaning nextDefinitions
+          (fun instruction member => holds instruction (List.mem_cons_of_mem _ member)) accepted
+        rw [same] at tailResult
+        have notImpact : impactOpcodeRow raw = false := by
+          cases row.supported <;> simp_all [impactOpcodeRow]
+        simp [expectedImpactPayloadsFrom, impactOpcodeCount, notImpact,
+          Program.groups] at tailResult ⊢
+        exact tailResult
 
 /-- Lift the row result across the existing strict decoded producer trace. -/
 theorem nativeDefinitionTrace_supportsMeaning {items : List (Json × Nat)}

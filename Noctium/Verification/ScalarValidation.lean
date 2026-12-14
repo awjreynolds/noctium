@@ -4,6 +4,7 @@ namespace Noctium.Verification.ScalarValidation
 
 open Lean Backend.Native NativeRelation
 open ScalarNormalization (interpret)
+open Noctium.Verification.RangeDedupAcceptedArray
 open NativeInputOrdinalTrace NativeRelationInstructionProjection
 
 export ScalarValidationMeaning (bind_ok lookup_member)
@@ -49,7 +50,7 @@ theorem validate_observations
     (accepted : validate expected program = .ok ())
     (decoded : NativeRelationJson.decode program = .ok relation)
     (holds : ∀ instruction ∈ relation.instructions, instruction.Holds hash witness) :
-    ((relation.groups witness).map (List.map some) = expected.groups.map (List.map (interpret hash inputs))) ∧
+    expectedImpactPayloads hash inputs expected = some (relation.groups witness) ∧
       (relation.returns witness).map some = expected.returns.map (interpret hash inputs) := by
   have satisfies : CircuitSatisfies hash relation
       ⟨relation.inputValues .public witness, relation.inputValues .private witness⟩

@@ -115,6 +115,31 @@ private theorem mapGroupsSomeInjective {left right : List (List Scalar)}
       have tailEqual : tail = otherTail := ih tailEqual
       simp [headEqual, tailEqual]
 
+private theorem except_bind_ok_iff {ε α β} (first : Except ε α)
+    (next : α → Except ε β) (result : β) :
+    (first >>= next) = .ok result ↔
+      ∃ intermediate, first = .ok intermediate ∧ next intermediate = .ok result := by
+  cases first <;> simp [Bind.bind, Except.bind]
+
+private theorem except_map_ok {ε α β} {value : Except ε α} {next : α → β}
+    {result : β} : next <$> value = .ok result ↔
+      ∃ found, value = .ok found ∧ next found = result := by
+  cases value <;> simp [Functor.map, Except.map]
+
+private theorem expectedCircuit_groupGuards_empty (circuit : Circuit)
+    {expected : Expected}
+    (accepted : Native.expectedCircuit circuit = .ok expected) :
+    expected.groupGuards = [] := by
+  simp [Native.expectedCircuit, Native.expectedCircuitWithCapabilities,
+    except_bind_ok_iff] at accepted
+  rcases accepted with ⟨_, ⟨_, accepted⟩⟩
+  rcases accepted with ⟨_, _, _, accepted⟩
+  rcases accepted with ⟨_, _, accepted⟩
+  obtain ⟨outputs, _, recordEq⟩ :=
+    except_map_ok.mp accepted
+  have projected := congrArg Expected.groupGuards recordEq
+  simpa using projected.symm
+
 /-- A satisfying assignment for the checked output of the default standalone
 lowerer executes the original Lean circuit. Its returns, ordered public Impact
 groups, input streams, and scalar input bounds match the source circuit. -/
@@ -172,17 +197,30 @@ theorem lowerCircuit_sound (ctx : EvalContext) (hash : Hash)
       (fun input => [witness ("%input_" ++ input.name)])) ++
       (if result.isEmpty then [] else
         [result.map (fun pair => scalar (ScalarNormalization.valueNumber pair.2))])
-  have groupsWithOptions :
-      publicGroups.map (List.map some) = sourceGroupsValues.map (List.map some) := by
+  have guardsEmpty := expectedCircuit_groupGuards_empty pruned expectedAccepted
+  have sourceMeaning : expected.groups.map
+      (fun group => group.map (interpret hash witness)) =
+        sourceGroupsValues.map (List.map some) := by
     calc
-      _ = expected.groups.map (List.map (interpret hash witness)) := validated.impact
-      _ = _ := sourceGroups
-      _ = _ := by
+      _ = ((pruned.inputs.filter (·.visibility == .«public»)).map
+          (fun input => [some (witness ("%input_" ++ input.name))])) ++
+          (if result.isEmpty then [] else
+            [result.map (fun pair => some (scalar (ScalarNormalization.valueNumber pair.2)))]) :=
+        sourceGroups
+      _ = sourceGroupsValues.map (List.map some) := by
         simp only [sourceGroupsValues, List.map_append]
         by_cases empty : result.isEmpty = true
         · simp [empty]
-        · have nonempty : result.isEmpty = false := by cases h : result.isEmpty <;> simp_all
+        · have nonempty : result.isEmpty = false := by
+            cases h : result.isEmpty <;> simp_all
           simp [nonempty, List.map_map, Function.comp_def]
+  have allActive := RangeDedupAcceptedArray.expectedImpactPayloads_allActive
+    hash witness expected sourceGroupsValues guardsEmpty sourceMeaning
+  have publicGroupsExact : publicGroups = sourceGroupsValues :=
+    Option.some.inj (validated.impact.symm.trans allActive)
+  have groupsWithOptions :
+      publicGroups.map (List.map some) = sourceGroupsValues.map (List.map some) := by
+    simp [publicGroupsExact]
   have groupValues :
       publicGroups =
         sourceGroupsValues :=

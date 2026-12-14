@@ -47,7 +47,12 @@ theorem accepted_entrypoint_run_sound (state : List StateDecl)
       entry.run ctx values initial = .ok (outputs ++ returned, next) ∧
       GenericStateEncoding.encodeState state next = some nextSlots ∧
       final = ⟨[.vector nextSlots], finalReads⟩ ∧
-      publicGroups = NativeState.groups native ∧
+      ∃ expected,
+        Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected ∧
+        Noctium.Verification.RangeDedupAcceptedArray.expectedImpactPayloads
+          hash witness expected = some publicGroups ∧
+        expected.groups.map (List.map (interpret hash witness)) =
+          (NativeState.groups native).map (List.map some) ∧
       call.body.returns witness = returned.map (fun binding => scalar (valueNumber binding.2)) := by
   let ep := Passes.pruneEntrypoint entry
   have readAdmission := (ScalarGuardedReadAdmission.lower_read_admission
@@ -76,8 +81,14 @@ theorem accepted_entrypoint_run_sound (state : List StateDecl)
       admittedInputs circuitScope alwaysActive scalarEffects operands readAdmission planGuards
       admittedState evaluated checked
   obtain ⟨returned, source, output⟩ := returns returnScope
+  obtain ⟨_, expected, _, expectedAccepted, _, _⟩ :=
+    Zkir.lowerEntrypoint_validation_and_instructions state entry json lowered
+  have groupFacts := groups (fun expected accepted => (scalarSchema expected accepted).2)
+    (fun operation member => (scalarOps operation member).2)
+  obtain ⟨groupExpected, acceptedGroups, guardedGroups, rawGroups⟩ := groupFacts
+  have sameExpected := Except.ok.inj (acceptedGroups.symm.trans expectedAccepted)
+  subst groupExpected
   exact ⟨outputs, returned, next, finalSlots, finalReads, source, encoded, layout,
-    groups (fun expected accepted => (scalarSchema expected accepted).2)
-      (fun operation member => (scalarOps operation member).2), output⟩
+    expected, expectedAccepted, guardedGroups, rawGroups, output⟩
 
 end Noctium.Verification.GenericStateAcceptedSoundness

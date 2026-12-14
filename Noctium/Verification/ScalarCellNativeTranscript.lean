@@ -69,7 +69,10 @@ theorem lowerEntrypoint_checked_native_transcript
       GenericStatePrefixEnvironment.AgreesOnTypes stateFinalTypes finalEnv
         ((outputs ++ values) ++ readValues) ∧
       GenericStateEncoding.encodeState declarations next = some finalSlots ∧
-      call.body.groups witness = NativeState.groups native ∧
+      Noctium.Verification.RangeDedupAcceptedArray.expectedImpactPayloads
+        hash witness expected = some (call.body.groups witness) ∧
+      expected.groups.map (List.map (interpret hash witness)) =
+        (NativeState.groups native).map (List.map some) ∧
       Entrypoint.evalReturns ctx entry finalEnv = .ok returned ∧
       result = outputs ++ returned ∧
       call.body.returns witness = returned.map (fun binding => scalar (valueNumber binding.2)) ∧
@@ -147,9 +150,11 @@ theorem lowerEntrypoint_checked_native_transcript
   subst stateOutputs
   have sameReads : stateReads = readValues := Except.ok.inj (stateReadDecoded.symm.trans readDecoded)
   subst stateReads
-  have exactGroups : call.body.groups witness = NativeState.groups native :=
+  obtain ⟨groupExpected, acceptedGroups, guardedGroups, rawGroups⟩ :=
     groupExact (fun expected accepted => (requirements expected accepted).2)
       (ScalarCellPlanAdmission.admitted_operation_fields admittedPlan)
+  have sameExpected := Except.ok.inj (acceptedGroups.symm.trans expectedAccepted)
+  subst groupExpected
   obtain ⟨returned, returnedRun, returnedExact⟩ := returnExact returnScope
   have resultStateEq : (outputs ++ returned, stateNext) = (result, next) :=
     Except.ok.inj (returnedRun.symm.trans success)
@@ -188,7 +193,7 @@ theorem lowerEntrypoint_checked_native_transcript
     stateFinalTypes, returned, expectedAccepted, circuitRun, sourceTape, bindings,
     satisfies, arguments,
     readDecoded, planEvaluated, nativeRun, effectsValidated, effectsEvaluated,
-    agreement, stateEncoded, exactGroups, returnedEvaluation,
+    agreement, stateEncoded, guardedGroups, rawGroups, returnedEvaluation,
     resultShape, returnedExact, typedEnvironment⟩
 
 end Noctium.Verification.ScalarCellNativeTranscript

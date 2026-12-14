@@ -42,17 +42,22 @@ theorem accepted_checked_trace (state : List StateDecl)
     (planAccepted : Impact.lower state (Passes.pruneEntrypoint sourceEntry) = .ok plan)
     (planGuardsAdmitted : ∀ guard ∈ plan.guards, ScalarExpression guard)
     (checked : CheckedPlan ctx sourceEntry plan values assignment slots final) :
-    ∃ (result candidates : EvalEnv) (scheduled active : List NativeState.Op)
+    ∃ (expected : Expected) (result candidates : EvalEnv)
+        (scheduled active : List NativeState.Op)
         (offsets : List Nat) (inputPlan : Impact.Plan) (chunks : List (List Impact.Op))
         (publicNative : List NativeState.Op)
         (groups : List (Option _root_.Bool × List NativeState.Op)) (publicReads : List NativeState.Cell),
       let ep := Passes.pruneEntrypoint sourceEntry
       let env := (result ++ values) ++ candidates
+      Native.expectedEntrypoint state ep = .ok expected ∧
       sourceEntry.circuit.run ctx values = .ok result ∧
       decodeReads (plan.reads.drop (Impact.publicInputReadCount sourceEntry.circuit.inputs))
         assignment = .ok candidates ∧
       GenericStateOps.evalPlan ctx env plan = .ok scheduled ∧
-      publicGroups = NativeState.groups scheduled ∧
+      Noctium.Verification.RangeDedupAcceptedArray.expectedImpactPayloads
+        hash assignment expected = some publicGroups ∧
+      expected.groups.map (List.map (interpret hash assignment)) =
+        (NativeState.groups scheduled).map (List.map some) ∧
       GuardedPlanExecution.evalPlan ctx env plan = .ok active ∧
       Impact.lowerWithEffectBoundaries state ep = .ok (plan, offsets) ∧
       Impact.publicInputPlan ep.circuit.inputs {} = .ok inputPlan ∧
@@ -67,7 +72,7 @@ theorem accepted_checked_trace (state : List StateDecl)
   let ep := Passes.pruneEntrypoint sourceEntry
   obtain ⟨actualPlan, expected, frame, result, candidates, scheduled, actualPlanAccepted,
     expectedAccepted, sound, normalized, sourceRun, candidatesDecoded, environment, _,
-    scheduledEval, scheduledGroups⟩ :=
+    scheduledEval, scheduledObservations, scheduledGroups⟩ :=
     GenericStateNativeSchedule.accepted_native_schedule state sourceEntry json relation
       ctx hash implementation values assignment streams publicGroups admittedInputs
       circuitAdmission effects guardsAdmitted lowered decoded satisfies
@@ -104,8 +109,9 @@ theorem accepted_checked_trace (state : List StateDecl)
     publicRun, trace⟩ :=
     GuardedPlanTrace.lower_checked_effect_chunks state ep plan ctx env active slots final
       planAccepted scope compatible evaluated assertions vmRun
-  exact ⟨result, candidates, scheduled, active, offsets, inputPlan, chunks, publicNative, groups,
-    publicReads, sourceRun, candidatesDecoded, scheduledEval, scheduledGroups,
+  exact ⟨expected, result, candidates, scheduled, active, offsets, inputPlan, chunks, publicNative, groups,
+    publicReads, expectedAccepted, sourceRun, candidatesDecoded, scheduledEval,
+    scheduledObservations, scheduledGroups,
     evaluated, boundaries, publicAccepted, compiled, publicEvaluated, effectsEvaluated,
     sequence, publicRun, trace⟩
 

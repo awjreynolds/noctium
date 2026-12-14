@@ -121,7 +121,8 @@ private theorem actual_read_name_scope (state : List StateDecl) (entry : Entrypo
 Impact plan authenticate the reads and determine the ordered source successor.
 The guard schedule may be empty or explicitly mark every effect unguarded.
 For admitted normalized fields and unguarded native input requirements, the
-public groups are exactly the fields consumed by the checked VM operations.
+relation groups match the guarded expected observations, while the raw expected
+groups match the complete checked VM schedule.
 The final equations retain the original source return checks and identify
 the decoded Output observation for admitted scalar returns. -/
 theorem lowerEntrypoint_checked_state
@@ -175,7 +176,12 @@ theorem lowerEntrypoint_checked_state
         Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected →
           ∀ input ∈ expected.inputs, input.activityGuard = none) →
         (∀ operation ∈ plan.operations, ∀ field ∈ operation.fields, ScalarExpression field) →
-        groups = NativeState.groups native) ∧
+        ∃ expected,
+          Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected ∧
+          Noctium.Verification.RangeDedupAcceptedArray.expectedImpactPayloads
+            hash witness expected = some groups ∧
+          expected.groups.map (List.map (interpret hash witness)) =
+            (NativeState.groups native).map (List.map some)) ∧
       entry.run ctx values initial = (do
         let returned ← Entrypoint.evalReturns ctx entry finalEnv
         pure (outputs ++ returned, next)) ∧
@@ -263,10 +269,7 @@ theorem lowerEntrypoint_checked_state
         (fun term member => assertions term (assertionMembers term member)) collected
     have scheduleExact := Except.ok.inj (scheduleEvaluated.symm.trans planEvaluated)
     subst schedule
-    have exactPayloads := (payloads satisfies).symm.trans nativeGroups
-    have values := congrArg (List.map (List.map (fun value : Option Scalar => value.getD zero)))
-      exactPayloads
-    simpa [List.map_map, Function.comp_def] using values
+    exact ⟨expected, expectedAccepted, payloads satisfies, nativeGroups⟩
   · intro scalarReturns
     obtain ⟨returnExpected, acceptedReturns, observations⟩ :=
       RangeDedupAcceptedEntrypoint.lowerEntrypoint_scalarCall_returnValues
