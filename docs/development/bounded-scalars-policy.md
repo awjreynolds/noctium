@@ -26,7 +26,7 @@ The registered policy and proof names are
 `Noctium.BoundedScalarsVerification.policy`, `functional` and `privacy`
 under the same namespace. The [Foundation source profile](../../profiles/foundation-source-v1.json)
 pins the `bounded-scalars-source-audit-v1` report kind and model SHA-256
-`fdc5ad193b068e7598bbf1974f9985f72ec6225e096c51afdef6590cd9af1656`.
+`9dfd9e7a875f63a9166cf825c49442f490efd42d4800a75c88ed724cadad319a`.
 The registered functional theorem covers canonical source inputs and states.
 The source privacy theorem compares successful outcomes under the pinned
 precondition, with equal public input, initial state and evaluation context.

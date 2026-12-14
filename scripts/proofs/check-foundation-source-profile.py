@@ -43,7 +43,7 @@ BOUNDED_REJECTIONS = {
     "substitutedProofRole": "wrong_obligation: functional",
 }
 # Pin the admitted observer, exclusions, open requirements and both operation identities.
-PROFILE_SHA256 = "db1b54756b67a30bf402ed00c5eae36f7ceb1b2863b793339218b359516fd74d"
+PROFILE_SHA256 = "88df647b2315e8b865ac498e3f93e4834a0c26e774d277145fa7a7517a793af3"
 ASSURANCE_ROLE_NAMES = [
     "source-policy", "elaboration", "native-soundness", "native-completeness",
     "privacy", "abi-witness", "artifact-bytes", "deployed-identity",
@@ -51,8 +51,8 @@ ASSURANCE_ROLE_NAMES = [
 # Fresh source replays matched the reviewed Foundation reports from the
 # evaluator pin update. These identities cover only the two source roles.
 PROOF_EXPORT_PINS = {
-    "PrivateClaim.claim": "bf8218684262b02d13de3bce5d2c1f5c634c137f9e203d771b5c9d3dd63d2b5e",
-    "BoundedScalars.apply": "b166abdb3412f23250cf867e3f372642c518b0f39fa7425c1e2bb605f02a887d",
+    "PrivateClaim.claim": "3f5e9a3890a3068ac79bcb0432754cf371deb640deb693b3050cd2d333c689d6",
+    "BoundedScalars.apply": "de44eadc67a62209507c064dc34fe36bf888b2a8ab153001e6b7500ceb995f9f",
 }
 SOURCE_PINS = {
     "PrivateClaim.claim": {
