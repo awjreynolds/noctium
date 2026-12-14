@@ -69,7 +69,7 @@ def Instruction.Holds (hash : Hash) (witness : Assignment) : Instruction → Pro
       witness destination = if condition.read witness = one then a.read witness else b.read witness
   | .hash values destination => witness destination = hash (values.map (·.read witness))
   | .assert condition => condition.read witness ≠ zero
-  | .impact guard _ => guard.read witness = one
+  | .impact guard _ => guard.read witness = zero ∨ guard.read witness = one
   | .output _ => True
 
 structure Program where
@@ -78,10 +78,20 @@ structure Program where
   communicationsCommitment : _root_.Bool
   deriving Repr, DecidableEq
 
-/-- Ordered Impact groups are observations, not a model of ledger execution. -/
+/-- Ordered Impact groups are observations, not a model of ledger execution.
+An inactive group keeps its public width without reading its operands. -/
 def Program.groups (program : Program) (witness : Assignment) : List (List Scalar) :=
   program.instructions.filterMap fun instruction => match instruction with
-    | .impact _ values => some (values.map (·.read witness))
+    | .impact guard values =>
+      some (if guard.read witness = one then values.map (·.read witness)
+        else List.replicate values.length zero)
+    | _ => none
+
+/-- Every Impact contributes a skip entry. An inactive row skips its width. -/
+def Program.skips (program : Program) (witness : Assignment) : List (Option Nat) :=
+  program.instructions.filterMap fun instruction => match instruction with
+    | .impact guard values =>
+      some (if guard.read witness = one then none else some values.length)
     | _ => none
 
 def Program.returns (program : Program) (witness : Assignment) : List Scalar :=
@@ -178,5 +188,35 @@ theorem scalar_canonical (n : Nat) : (scalar n).val < Field.modulus := (scalar n
 
 theorem scalar_no_wrap (n : Nat) (bound : n < Field.modulus) : (scalar n).val = n :=
   Nat.mod_eq_of_lt bound
+
+/-- Literal zero is a valid inactive Impact even when its operands refer to
+unconstrained witness lanes. Both observations depend only on the row width. -/
+theorem immediate_zero_impact (hash : Hash) (witness : Assignment) (values : List Operand) :
+    Instruction.Holds hash witness (.impact (.immediate zero) values) ∧
+    (⟨[.impact (.immediate zero) values], 0, false⟩ : Program).groups witness =
+      [List.replicate values.length zero] ∧
+    (⟨[.impact (.immediate zero) values], 0, false⟩ : Program).skips witness =
+      [some values.length] := by
+  refine ⟨Or.inl rfl, ?_, ?_⟩
+  · simp [Program.groups, Operand.read, zero_ne_one]
+  · simp [Program.skips, Operand.read, zero_ne_one]
+
+theorem immediate_nonboolean_impact_rejected (hash : Hash) (witness : Assignment)
+    (values : List Operand) :
+    ¬ Instruction.Holds hash witness (.impact (.immediate (scalar 2)) values) := by
+  change ¬(scalar 2 = zero ∨ scalar 2 = one)
+  decide
+
+theorem immediate_one_impact_group (witness : Assignment) (values : List Operand) :
+    (⟨[.impact (.immediate one) values], 0, false⟩ : Program).groups witness =
+      [values.map (·.read witness)] := by
+  simp [Program.groups, Operand.read]
+
+theorem immediate_zero_impact_changed_controls (witness : Assignment) :
+    (⟨[.impact (.immediate zero) [.reference "unread"]], 0, false⟩ : Program).groups witness
+      ≠ [[one]] ∧
+    (⟨[.impact (.immediate zero) [.reference "unread"]], 0, false⟩ : Program).skips witness
+      ≠ [some 2] := by
+  simp [Program.groups, Program.skips, Operand.read, zero_ne_one]
 
 end Noctium.Verification.NativeRelation

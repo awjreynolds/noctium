@@ -80,10 +80,38 @@ def inputNames (rows : List Row) (visibility : Visibility) : List String :=
 /-- Guarded-off rows still contribute their full width in zero public fields.
 The activity flag itself is not an additional public field. -/
 def impactFields (w : Assignment) : Row → Option (List Scalar)
-  | .scalar (.impact _ inputs) => some (inputs.map (·.read w))
+  | .scalar (.impact guard inputs) =>
+    some (if guard.read w = one then inputs.map (·.read w)
+      else List.replicate inputs.length zero)
   | .guardedImpact guard inputs =>
     some (if w guard = one then inputs.map (·.read w) else List.replicate inputs.length zero)
   | _ => none
+
+/-- The inactive path reserves its public width without consuming Impact
+operands. The scalar and reference guard forms share one skip convention. -/
+def impactSkip (w : Assignment) : Row → Option (Option Nat)
+  | .scalar (.impact guard inputs) =>
+    some (if guard.read w = one then none else some inputs.length)
+  | .guardedImpact guard inputs =>
+    some (if w guard = one then none else some inputs.length)
+  | _ => none
+
+theorem inactive_scalar_impact_observations (w : Assignment) (inputs : List Operand) :
+    impactFields w (.scalar (.impact (.immediate zero) inputs)) =
+      some (List.replicate inputs.length zero) ∧
+    impactSkip w (.scalar (.impact (.immediate zero) inputs)) =
+      some (some inputs.length) := by
+  simp [impactFields, impactSkip, Operand.read, zero_ne_one]
+
+theorem active_scalar_impact_fields (w : Assignment) (inputs : List Operand) :
+    impactFields w (.scalar (.impact (.immediate one) inputs)) =
+      some (inputs.map (·.read w)) := by
+  simp [impactFields, Operand.read]
+
+theorem nonboolean_scalar_impact_rejected (ctx : EvalContext) (hash : Hash)
+    (w : Witness) (inputs : List Operand) :
+    ¬ Holds ctx hash w (.scalar (.impact (.immediate (scalar 2)) inputs)) :=
+  immediate_nonboolean_impact_rejected hash w.native inputs
 
 /-- Ordered call arguments are separate from the public and private tapes.
 The groups are padded circuit public fields. The external commitment and
