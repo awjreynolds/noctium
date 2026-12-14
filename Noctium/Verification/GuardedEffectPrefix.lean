@@ -9,6 +9,103 @@ private theorem bind_ok {α β : Type} {first : Except ε α}
       ∃ value, first = .ok value ∧ next value = .ok result := by
   cases first <;> simp [Bind.bind, Except.bind]
 
+inductive ReadTraceEffect : Option (Expr .bool) → Effect → Prop where
+  | unguarded_readCell (name destination : String) (ty : Ty) :
+      ReadTraceEffect none (.readCell name destination ty)
+  | unguarded_readMap (name destination : String) (keyTy valueTy : Ty)
+      (key : Expr keyTy) :
+      ReadTraceEffect none (.readMap name destination keyTy valueTy key)
+  | unguarded_requireAbsent (name : String) (keyTy : Ty) (key : Expr keyTy) :
+      ReadTraceEffect none (.requireAbsent name keyTy key)
+  | unguarded_require (condition : Expr .bool) :
+      ReadTraceEffect none (.require condition)
+  | unguarded_writeCell (name : String) (ty : Ty) (value : Expr ty) :
+      ReadTraceEffect none (.writeCell name ty value)
+  | unguarded_writeMap (name : String) (keyTy valueTy : Ty)
+      (key : Expr keyTy) (value : Expr valueTy) :
+      ReadTraceEffect none (.writeMap name keyTy valueTy key value)
+  | guarded_require (condition required : Expr .bool) :
+      ReadTraceEffect (some condition) (.require required)
+  | guarded_readCell (condition : Expr .bool) (name destination : String)
+      (ty : Ty) :
+      ReadTraceEffect (some condition) (.readCell name destination ty)
+  | guarded_readMap (condition : Expr .bool) (name destination : String)
+      (keyTy valueTy : Ty) (key : Expr keyTy) :
+      ReadTraceEffect (some condition)
+        (.readMap name destination keyTy valueTy key)
+  | guarded_writeCell (condition : Expr .bool) (name : String) (ty : Ty)
+      (value : Expr ty) :
+      ReadTraceEffect (some condition) (.writeCell name ty value)
+  | guarded_writeMap (condition : Expr .bool) (name : String)
+      (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy) :
+      ReadTraceEffect (some condition)
+        (.writeMap name keyTy valueTy key value)
+
+def ReadTraceNoPagedMapWrite (bindings : List PagedOpaqueBinding) : Effect → Prop
+  | .writeMap name .. =>
+      bindings.find? (fun binding => binding.pages == name) = none
+  | _ => True
+
+inductive ReadTraceSourceEffect : Effect → Prop where
+  | readCell (name destination : String) (ty : Ty) :
+      ReadTraceSourceEffect (.readCell name destination ty)
+  | readMap (name destination : String) (keyTy valueTy : Ty)
+      (key : Expr keyTy) :
+      ReadTraceSourceEffect (.readMap name destination keyTy valueTy key)
+  | requireAbsent (name : String) (keyTy : Ty) (key : Expr keyTy) :
+      ReadTraceSourceEffect (.requireAbsent name keyTy key)
+  | require (condition : Expr .bool) :
+      ReadTraceSourceEffect (.require condition)
+  | writeCell (name : String) (ty : Ty) (value : Expr ty) :
+      ReadTraceSourceEffect (.writeCell name ty value)
+  | writeMap (name : String) (keyTy valueTy : Ty)
+      (key : Expr keyTy) (value : Expr valueTy) :
+      ReadTraceSourceEffect (.writeMap name keyTy valueTy key value)
+
+private theorem appendEffect_pagedBindings
+    (state : List StateDecl) (effect : Effect) (before after : Impact.Plan)
+    (scope : ReadTraceSourceEffect effect)
+    (noPagedMapWrite : ReadTraceNoPagedMapWrite before.pagedBindings effect)
+    (accepted : Impact.appendEffect state effect before = .ok after) :
+    after.pagedBindings = before.pagedBindings := by
+  cases scope with
+  | readCell name destination ty =>
+    simp only [Impact.appendEffect, bind_ok] at accepted
+    rcases accepted with ⟨slot, _, value, _, result⟩
+    cases result
+    rfl
+  | readMap name destination keyTy valueTy key =>
+    simp only [Impact.appendEffect, bind_ok] at accepted
+    rcases accepted with ⟨slot, _, aligned, _, stored, _, result⟩
+    cases result
+    rfl
+  | requireAbsent name keyTy key =>
+    simp only [Impact.appendEffect, bind_ok] at accepted
+    rcases accepted with ⟨slot, _, aligned, _, result⟩
+    cases result
+    rfl
+  | require condition =>
+    simp only [Impact.appendEffect] at accepted
+    cases accepted
+    rfl
+  | writeCell name ty value =>
+    simp only [Impact.appendEffect, bind_ok] at accepted
+    rcases accepted with ⟨slot, _, stored, _, result⟩
+    cases result
+    rfl
+  | writeMap name keyTy valueTy key value =>
+    cases h : before.pagedBindings.find? (fun binding => binding.pages == name) with
+    | some _ => simp [ReadTraceNoPagedMapWrite, h] at noPagedMapWrite
+    | none =>
+      simp only [Impact.appendEffect, h, bind_ok] at accepted
+      rcases accepted with ⟨plan, planAccepted, restAccepted⟩
+      have planEq := Except.ok.inj planAccepted
+      subst plan
+      rcases restAccepted with ⟨slot, _, aligned, _, stored, _, result⟩
+      simp only [Pure.pure, Except.pure] at result
+      cases result
+      rfl
+
 theorem appendEffect_readCell_operation_suffix (state : List StateDecl)
     (name destination : String) (ty : Ty) (before after : Impact.Plan)
     (step : Impact.appendEffect state (.readCell name destination ty) before =
@@ -172,6 +269,25 @@ theorem appendEffectWithActivity_none_result
   obtain ⟨result, appended, finished⟩ := accepted
   refine ⟨result, appended, ?_⟩
   split at finished <;> cases finished <;> exact ⟨rfl, rfl⟩
+
+private theorem appendEffectWithActivity_none_pagedBindings
+    (state : List StateDecl) (effect : Effect) (before after : Impact.Plan)
+    (accepted : Impact.appendEffectWithActivity state effect none before = .ok after) :
+    ∃ result, Impact.appendEffect state effect before = .ok result ∧
+      after.pagedBindings = result.pagedBindings := by
+  have shape : Impact.appendEffectWithActivity state effect none before = (do
+      let result ← Impact.appendEffect state effect before
+      if before.activityGuards.isEmpty then
+        pure result
+      else
+        let guards := before.activityGuards ++
+          List.replicate (result.operations.length - before.operations.length) none
+        pure ({result with activityGuards := guards} : Impact.Plan)) := by
+    cases effect <;> rfl
+  rw [shape, bind_ok] at accepted
+  obtain ⟨result, appended, finished⟩ := accepted
+  refine ⟨result, appended, ?_⟩
+  split at finished <;> cases finished <;> rfl
 
 private theorem readCell_empty_of_raw
     (state : List StateDecl) (name destination : String) (ty : Ty)
@@ -661,5 +777,122 @@ theorem appendEffectWithActivity_guarded_require_no_reads
   have projected := congrArg (Except.map Impact.Plan.reads) wrapperAccepted
   simp only [Pure.pure, Except.pure, Except.map] at projected
   exact (Except.ok.inj projected).symm.trans resultReads
+
+/-- In the ordinary read-trace fragment, activity wrapping preserves the
+paged-binding context. Map writes carry a no-matching-pages premise because
+the read summaries model their non-paged form. -/
+theorem appendEffectWithActivity_pagedBindings
+    (state : List StateDecl) (effect : Effect) (guard : Option (Expr .bool))
+    (before after : Impact.Plan) (scope : ReadTraceEffect guard effect)
+    (noPagedMapWrite : ReadTraceNoPagedMapWrite before.pagedBindings effect)
+    (accepted : Impact.appendEffectWithActivity state effect guard before = .ok after) :
+    after.pagedBindings = before.pagedBindings := by
+  cases scope with
+  | unguarded_readCell name destination ty =>
+    obtain ⟨raw, appended, wrapped⟩ := appendEffectWithActivity_none_pagedBindings
+      state (.readCell name destination ty) before after accepted
+    exact wrapped.trans (appendEffect_pagedBindings state _ before raw
+      (.readCell name destination ty) (by simp [ReadTraceNoPagedMapWrite]) appended)
+  | unguarded_readMap name destination keyTy valueTy key =>
+    obtain ⟨raw, appended, wrapped⟩ := appendEffectWithActivity_none_pagedBindings
+      state (.readMap name destination keyTy valueTy key) before after accepted
+    exact wrapped.trans (appendEffect_pagedBindings state _ before raw
+      (.readMap name destination keyTy valueTy key)
+      (by simp [ReadTraceNoPagedMapWrite]) appended)
+  | unguarded_requireAbsent name keyTy key =>
+    obtain ⟨raw, appended, wrapped⟩ := appendEffectWithActivity_none_pagedBindings
+      state (.requireAbsent name keyTy key) before after accepted
+    exact wrapped.trans (appendEffect_pagedBindings state _ before raw
+      (.requireAbsent name keyTy key) (by simp [ReadTraceNoPagedMapWrite]) appended)
+  | unguarded_require condition =>
+    obtain ⟨raw, appended, wrapped⟩ := appendEffectWithActivity_none_pagedBindings
+      state (.require condition) before after accepted
+    exact wrapped.trans (appendEffect_pagedBindings state _ before raw
+      (.require condition) (by simp [ReadTraceNoPagedMapWrite]) appended)
+  | unguarded_writeCell name ty value =>
+    obtain ⟨raw, appended, wrapped⟩ := appendEffectWithActivity_none_pagedBindings
+      state (.writeCell name ty value) before after accepted
+    exact wrapped.trans (appendEffect_pagedBindings state _ before raw
+      (.writeCell name ty value) (by simp [ReadTraceNoPagedMapWrite]) appended)
+  | unguarded_writeMap name keyTy valueTy key value =>
+    have noPaged : ReadTraceNoPagedMapWrite before.pagedBindings
+        (.writeMap name keyTy valueTy key value) := by
+      simpa [ReadTraceNoPagedMapWrite] using noPagedMapWrite
+    obtain ⟨raw, appended, wrapped⟩ := appendEffectWithActivity_none_pagedBindings
+      state (.writeMap name keyTy valueTy key value) before after accepted
+    exact wrapped.trans (appendEffect_pagedBindings state _ before raw
+      (.writeMap name keyTy valueTy key value) noPaged appended)
+  | guarded_require condition required =>
+    rw [Impact.appendEffectWithActivity_require] at accepted
+    exact appendEffect_pagedBindings state _ before after
+      (.require (Impact.totalizeActivityCondition condition required))
+      (by simp [ReadTraceNoPagedMapWrite]) accepted
+  | guarded_readCell condition name destination ty =>
+    obtain ⟨raw, _, appended, _, wrapperShape⟩ :=
+      appendEffectWithActivity_readCell_wrapper_shape state name destination ty
+        condition before after accepted
+    have wrapperFrame : after.pagedBindings = raw.pagedBindings := by
+      have projected := congrArg Impact.Plan.pagedBindings wrapperShape
+      simpa using projected.symm
+    exact wrapperFrame.trans (appendEffect_pagedBindings state _ before raw
+      (.readCell name destination ty) (by simp [ReadTraceNoPagedMapWrite]) appended)
+  | guarded_readMap condition name destination keyTy valueTy key =>
+    unfold Impact.appendEffectWithActivity at accepted
+    simp only [bind_ok] at accepted
+    obtain ⟨lowered, lowerAccepted, raw, appended, wrapped⟩ := accepted
+    have loweredShape : ∃ guardedKey : Expr keyTy,
+        lowered = .readMap name destination keyTy valueTy guardedKey := by
+      simp only [Pure.pure, Except.pure] at lowerAccepted
+      cases lowerAccepted
+      exact ⟨_, rfl⟩
+    obtain ⟨guardedKey, rfl⟩ := loweredShape
+    have reads := appendEffect_readMap_read_suffix state name destination
+      keyTy valueTy guardedKey before raw appended
+    have readFound : raw.reads[before.reads.length]? =
+        some {name := destination, ty := valueTy} := by
+      rw [reads]
+      simp
+    have projected := congrArg (Except.map Impact.Plan.pagedBindings) wrapped
+    simp only [readFound, Pure.pure, Except.pure, Except.map] at projected
+    have wrapperFrame : after.pagedBindings = raw.pagedBindings :=
+      (Except.ok.inj projected).symm
+    exact wrapperFrame.trans (appendEffect_pagedBindings state _ before raw
+      (.readMap name destination keyTy valueTy guardedKey)
+      (by simp [ReadTraceNoPagedMapWrite]) appended)
+  | guarded_writeCell condition name ty value =>
+    unfold Impact.appendEffectWithActivity at accepted
+    simp only [bind_ok] at accepted
+    obtain ⟨lowered, lowerAccepted, raw, appended, wrapped⟩ := accepted
+    have loweredShape : ∃ guardedValue : Expr ty,
+        lowered = .writeCell name ty guardedValue := by
+      simp only [Pure.pure, Except.pure] at lowerAccepted
+      cases lowerAccepted
+      exact ⟨_, rfl⟩
+    obtain ⟨guardedValue, rfl⟩ := loweredShape
+    have projected := congrArg (Except.map Impact.Plan.pagedBindings) wrapped
+    simp only [Pure.pure, Except.pure, Except.map] at projected
+    have wrapperFrame : after.pagedBindings = raw.pagedBindings :=
+      (Except.ok.inj projected).symm
+    exact wrapperFrame.trans (appendEffect_pagedBindings state _ before raw
+      (.writeCell name ty guardedValue) (by simp [ReadTraceNoPagedMapWrite]) appended)
+  | guarded_writeMap condition name keyTy valueTy key value =>
+    have noPaged : ReadTraceNoPagedMapWrite before.pagedBindings
+        (.writeMap name keyTy valueTy key value) := by
+      simpa [ReadTraceNoPagedMapWrite] using noPagedMapWrite
+    unfold Impact.appendEffectWithActivity at accepted
+    simp only [bind_ok] at accepted
+    obtain ⟨lowered, lowerAccepted, raw, appended, wrapped⟩ := accepted
+    have loweredShape : ∃ guardedKey : Expr keyTy, ∃ guardedValue : Expr valueTy,
+        lowered = .writeMap name keyTy valueTy guardedKey guardedValue := by
+      simp only [Pure.pure, Except.pure] at lowerAccepted
+      cases lowerAccepted
+      exact ⟨_, _, rfl⟩
+    obtain ⟨guardedKey, guardedValue, rfl⟩ := loweredShape
+    have projected := congrArg (Except.map Impact.Plan.pagedBindings) wrapped
+    simp only [Pure.pure, Except.pure, Except.map] at projected
+    have wrapperFrame : after.pagedBindings = raw.pagedBindings :=
+      (Except.ok.inj projected).symm
+    exact wrapperFrame.trans (appendEffect_pagedBindings state _ before raw
+      (.writeMap name keyTy valueTy guardedKey guardedValue) noPaged appended)
 
 end Noctium.Verification.GuardedEffectPrefix
