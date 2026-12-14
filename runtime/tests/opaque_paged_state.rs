@@ -98,7 +98,7 @@ fn assert_native_read(plan: &Plan, state: &ChargedState<noctium_runtime::Db>) {
 
 #[test]
 fn two_pages_publish_one_suffix_compress_field_only_after_finalize() {
-    const MAX_PAGE: usize = 32_674;
+    const MAX_PAGE: usize = 4_092;
     let plan = plan();
     let original = initial(&plan);
     let bytes = [vec![0x5a; MAX_PAGE], vec![0xff, 0, 0]].concat();
@@ -192,7 +192,7 @@ fn wrong_root_missing_page_and_old_marker_reject() {
     let plan = plan();
     let original = initial(&plan);
     let session = Fr::from(61u64);
-    let bytes = [vec![1; 32_674], vec![0]].concat();
+    let bytes = [vec![1; 4_092], vec![0]].concat();
     let (begun, _) = opaque_paged::begin_upload(
         &plan,
         &original,
@@ -248,7 +248,7 @@ fn wrong_root_missing_page_and_old_marker_reject() {
 #[test]
 fn one_mib_roundtrips_in_bounded_reverse_order_pages() {
     const RAW_BYTES: usize = 1_048_576;
-    const MAX_PAGE: usize = 32_674;
+    const MAX_PAGE: usize = 4_092;
     const MAX_STATE_BYTES: usize = 2 * 1_048_576;
 
     let plan = plan();
@@ -271,7 +271,18 @@ fn one_mib_roundtrips_in_bounded_reverse_order_pages() {
     )
     .unwrap();
     let pages = bytes.len().div_ceil(MAX_PAGE);
-    assert_eq!(pages, 33);
+    assert_eq!(pages, 257);
+    let wrong_order = &bytes[bytes.len() - 2 * MAX_PAGE..bytes.len() - MAX_PAGE];
+    assert!(opaque_paged::stage_page(
+        &plan,
+        &staged,
+        0,
+        session,
+        1,
+        wrong_order,
+        &INITIAL_PARAMETERS,
+    )
+    .is_err());
     for index in 0..pages {
         let end = bytes.len() - index * MAX_PAGE;
         let start = end.saturating_sub(MAX_PAGE);
@@ -319,9 +330,29 @@ fn one_mib_roundtrips_in_bounded_reverse_order_pages() {
     assert_eq!(root.value, field_value(expected).value);
     assert_eq!(
         opaque_paged::read_committed(&finalized, 1, 0).unwrap(),
-        Value::OpaqueBytes(bytes)
+        Value::OpaqueBytes(bytes.clone())
     );
     assert_native_read(&plan, &finalized);
+    assert!(opaque_paged::begin_upload(
+        &plan,
+        &finalized,
+        0,
+        session,
+        RAW_BYTES,
+        expected,
+        &INITIAL_PARAMETERS,
+    )
+    .is_err());
+    assert!(opaque_paged::stage_page(
+        &plan,
+        &finalized,
+        0,
+        session,
+        0,
+        &bytes[bytes.len() - MAX_PAGE..],
+        &INITIAL_PARAMETERS,
+    )
+    .is_err());
     let final_state_bytes = final_wire.len();
     assert!(final_state_bytes <= MAX_STATE_BYTES);
     println!(

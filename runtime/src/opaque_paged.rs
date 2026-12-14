@@ -1,4 +1,4 @@
-//! Versioned 330 physical storage for a bounded, 33-page OpaqueBytes upload.
+//! Versioned 330 physical storage for a bounded, 257-page OpaqueBytes upload.
 //!
 //! This is a state transformer, not a ledger upload transaction. The source
 //! cell's published Field equals the Compress field of Noctium's suffix-01-v1
@@ -14,17 +14,17 @@ use onchain_runtime::state::{ChargedState, StateValue};
 use storage::{arena::Sp, storage::HashMap};
 use transient_crypto::{curve::Fr, fab::AlignedValueExt, hash::transient_commit};
 
-const VERSION: u64 = 0x4e4f435450473302;
+const VERSION: u64 = 0x4e4f435450473303;
 const HEADER_KEY: u64 = 1;
 const PAGE_ZERO_KEY: u64 = 2;
 const ACTIVE: u64 = 0;
 const FINAL: u64 = 1;
-// 32,674 is 1,054 complete 31-byte chunks and leaves room for the encoded
-// cell framing under the 32 KiB serialized-cell bound. Pages arrive from high
+// 4,092 is 132 complete 31-byte chunks and leaves room for the encoded
+// cell framing and proof constraints. Pages arrive from high
 // byte offsets toward low offsets so future transcript continuations can hash
 // in the same direction as Ledger's reverse 31-byte field encoding.
 const MAX_UPLOAD_BYTES: usize = 1_048_576;
-const MAX_PAGE_BYTES: usize = 32_674;
+const MAX_PAGE_BYTES: usize = 4_092;
 const MAX_PAGES: usize = MAX_UPLOAD_BYTES.div_ceil(MAX_PAGE_BYTES);
 
 fn page_count(length: usize) -> usize {
