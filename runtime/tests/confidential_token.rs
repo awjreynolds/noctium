@@ -20,6 +20,79 @@ use transient_crypto::{
     fab::AlignedValueExt,
 };
 
+#[cfg(feature = "localnet")]
+const CONFIDENTIAL_MINT_DEFAULT_LOCALNET_PORT: u16 = 19944;
+
+#[cfg(feature = "localnet")]
+fn confidential_mint_localnet_port(port: Option<&str>) -> anyhow::Result<u16> {
+    let port = match port {
+        Some(port) => port.parse::<u16>().map_err(|_| {
+            anyhow::anyhow!("NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT must be a nonzero TCP port")
+        })?,
+        None => CONFIDENTIAL_MINT_DEFAULT_LOCALNET_PORT,
+    };
+    anyhow::ensure!(
+        port != 0,
+        "NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT must be a nonzero TCP port"
+    );
+    Ok(port)
+}
+
+#[cfg(feature = "localnet")]
+fn validate_confidential_mint_endpoint(endpoint: &str, port: Option<&str>) -> anyhow::Result<()> {
+    let expected = format!(
+        "http://127.0.0.1:{}",
+        confidential_mint_localnet_port(port)?
+    );
+    anyhow::ensure!(
+        endpoint == expected,
+        "funded confidential-mint test only permits {expected}"
+    );
+    Ok(())
+}
+
+#[cfg(feature = "localnet")]
+fn confidential_mint_localnet_endpoint() -> anyhow::Result<String> {
+    let port = match std::env::var("NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT") {
+        Ok(port) => Some(port),
+        Err(std::env::VarError::NotPresent) => None,
+        Err(error) => return Err(error.into()),
+    };
+    let endpoint = std::env::var("NOCTIUM_CONFIDENTIAL_MINT_NODE")?;
+    validate_confidential_mint_endpoint(&endpoint, port.as_deref())?;
+    Ok(endpoint)
+}
+
+#[cfg(feature = "localnet")]
+#[test]
+fn confidential_mint_localnet_endpoint_is_loopback_and_port_bound() {
+    assert_eq!(confidential_mint_localnet_port(None).unwrap(), 19944);
+    assert_eq!(
+        confidential_mint_localnet_port(Some("24117")).unwrap(),
+        24117
+    );
+    assert!(validate_confidential_mint_endpoint("http://127.0.0.1:19944", None).is_ok());
+    assert!(validate_confidential_mint_endpoint("http://127.0.0.1:24117", Some("24117")).is_ok());
+
+    for invalid_port in ["", "0", "65536", "abc", " 24117"] {
+        assert!(
+            confidential_mint_localnet_port(Some(invalid_port)).is_err(),
+            "accepted invalid port {invalid_port:?}"
+        );
+    }
+    for invalid_endpoint in [
+        "http://127.0.0.1:19945",
+        "http://localhost:19944",
+        "http://0.0.0.0:19944",
+        "https://127.0.0.1:19944",
+    ] {
+        assert!(
+            validate_confidential_mint_endpoint(invalid_endpoint, None).is_err(),
+            "accepted nonpinned endpoint {invalid_endpoint:?}"
+        );
+    }
+}
+
 fn artifacts(entry: &str) -> (&'static str, &'static str, &'static [u8]) {
     match entry {
         "registerWithKey" => (
@@ -1630,11 +1703,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         let role = env::var(OWNER_ROLE)?;
         let bundles_root = Path::new(&env::var("NOCTIUM_CONFIDENTIAL_MINT_BUNDLES")?).to_path_buf();
         let srs_dir = Path::new(&env::var("NOCTIUM_CONFIDENTIAL_MINT_SRS")?).to_path_buf();
-        let endpoint = env::var("NOCTIUM_CONFIDENTIAL_MINT_NODE")?;
-        anyhow::ensure!(
-            endpoint == "http://127.0.0.1:19944",
-            "proof owner only permits the isolated development localnet"
-        );
+        let endpoint = confidential_mint_localnet_endpoint()?;
         let opening = Fr::from(env::var(OWNER_OPENING_FIXTURE)?.parse::<u64>()?);
         let policy = NetworkPolicy {
             network_id: "undeployed".into(),
@@ -1991,11 +2060,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
             return owner_worker().await;
         }
         let setting = |name: &str| env::var(name).map_err(anyhow::Error::from);
-        let endpoint = setting("NOCTIUM_CONFIDENTIAL_MINT_NODE")?;
-        anyhow::ensure!(
-            endpoint == "http://127.0.0.1:19944",
-            "funded confidential-mint test only permits http://127.0.0.1:19944"
-        );
+        let endpoint = confidential_mint_localnet_endpoint()?;
         let bundles_root = Path::new(&setting("NOCTIUM_CONFIDENTIAL_MINT_BUNDLES")?).to_path_buf();
         let srs_dir = Path::new(&setting("NOCTIUM_CONFIDENTIAL_MINT_SRS")?).to_path_buf();
         let policy = NetworkPolicy {
