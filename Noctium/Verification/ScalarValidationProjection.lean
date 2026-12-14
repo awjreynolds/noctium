@@ -249,6 +249,61 @@ private theorem forIn_checks {α : Type} {items : List α} {check : α → Excep
       · exact checked
       · exact ih accepted item member
 
+private theorem any_map_eq {α β : Type} (items : List α) (map : α → β)
+    (check : β → Bool) :
+    (items.map map).any check = items.any (fun item => check (map item)) := by
+  induction items with
+  | nil => rfl
+  | cons head tail ih => simp [ih]
+
+private theorem mapped_definition_bound {state : State} {term : Backend.Native.Term}
+    {maximum : Nat}
+    (covered : (state.definitions.map fun (_, fact) => (fact.term, fact.maximum)).any
+      (fun (known, bound) => known == term && bound ≤ maximum) = true) :
+    state.definitions.any (fun (_, fact) => fact.term == term && fact.maximum ≤ maximum) = true := by
+  simpa only [any_map_eq] using covered
+
+private theorem checkBound_of_covered {state : State} {term : Backend.Native.Term}
+    {maximum : Nat}
+    (covered : (match term with
+      | .constant value => value ≤ maximum
+      | _ => (state.definitions.map fun (_, fact) => (fact.term, fact.maximum)).any
+          fun (known, bound) => known == term && bound ≤ maximum) = true) :
+    checkBound state term maximum = .ok () := by
+  cases term with
+  | constant value =>
+    unfold checkBound
+    exact ensure_ok.mpr covered
+  | input _ =>
+    unfold checkBound
+    exact ensure_ok.mpr (mapped_definition_bound covered)
+  | unary _ _ =>
+    unfold checkBound
+    exact ensure_ok.mpr (mapped_definition_bound covered)
+  | binary _ _ _ =>
+    unfold checkBound
+    exact ensure_ok.mpr (mapped_definition_bound covered)
+  | select _ _ _ =>
+    unfold checkBound
+    exact ensure_ok.mpr (mapped_definition_bound covered)
+  | hash _ =>
+    unfold checkBound
+    exact ensure_ok.mpr (mapped_definition_bound covered)
+  | bytes _ =>
+    unfold checkBound
+    exact ensure_ok.mpr (mapped_definition_bound covered)
+
+private theorem checkBounds_each {state : State} {bounds : List (Backend.Native.Term × Nat)}
+    (accepted : checkBounds state bounds = .ok ()) :
+    ∀ requirement ∈ bounds, checkBound state requirement.1 requirement.2 = .ok () := by
+  intro requirement present
+  unfold checkBounds at accepted
+  have covered := ensure_ok.mp accepted
+  unfold Term.boundsCovered at covered
+  have one := List.all_eq_true.mp covered requirement present
+  apply checkBound_of_covered
+  exact one
+
 /-- Project the real `NativeProducer.validate` driver. In particular, the
 instruction trace starts from the validated raw-input seed, not an empty state. -/
 theorem validate_driver_result {expected : Expected} {program : Json}
@@ -257,7 +312,8 @@ theorem validate_driver_result {expected : Expected} {program : Json}
       NativeValidationDriverFacts expected program instructions rawInputs seed final := by
   unfold validate at accepted
   simp only [bind_ok] at accepted
-  rcases accepted with ⟨guardValue, guardParsed, programFields, programFieldsParsed,
+  rcases accepted with ⟨initialGraph, initialGraphParsed, guardValue, guardParsed,
+    programFields, programFieldsParsed,
     versionJson, versionParsed, versionFields, versionFieldsParsed,
     major, majorParsed, minor, minorParsed, versionCheck, versionCheckParsed,
     instructions, parsedInstructions, resources, resourceParsed,
@@ -267,7 +323,7 @@ theorem validate_driver_result {expected : Expected} {program : Json}
     outputTypes, outputTypesParsed,
     commitmentJson, commitmentParsed, commitment, commitmentParsedBool,
     commitmentCheck, commitmentCheckParsed, finalOutput, finalOutputParsed,
-    finalState, instructionTrace,
+    finalState, instructionTrace, graphBudget, graphBudgetParsed,
     inputCount, inputCountParsed, groupCount, groupCountParsed,
     assertionCount, assertionCountParsed,
     inputChecks, inputChecksParsed, coordinateChecks, coordinateChecksParsed,
@@ -303,12 +359,7 @@ theorem validate_driver_result {expected : Expected} {program : Json}
           pure (.yield PUnit.unit)) = .ok PUnit.unit := by
       simpa only [Bind.bind, Except.bind, Pure.pure, Except.pure] using inputChecksParsed
     exact forIn_checks acceptedInputs
-  · have acceptedBounds : forIn expected.bounds PUnit.unit
-        (fun (requirement : Backend.Native.Term × Nat) (_ : PUnit) => do
-          checkBound finalState requirement.1 requirement.2
-          pure (.yield PUnit.unit)) = .ok PUnit.unit := by
-      simpa only [Bind.bind, Except.bind, Pure.pure, Except.pure] using boundChecksParsed
-    exact forIn_checks acceptedBounds
+  · exact checkBounds_each boundChecksParsed
 
 /-- A checked scalar input's required source bound holds in the final
 producer state. Encoded foreign inputs use a separate producer check. -/
