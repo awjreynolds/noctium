@@ -19,6 +19,52 @@ The Compact comparisons and finalized receipts below that use OpaqueBytes
 were recorded under the earlier raw-byte codec. They are historical until
 their artifacts and native checks are regenerated for `suffix-01-v1`.
 
+### Target 3.3 fixed-page proof pilot
+
+The local [continuation target](../../profiles/midnight-ledger-9-zkir-continuation-3.3.0-target.json)
+proves publication of one 31-byte OpaqueBytes value from a declared
+`Map Native => Bytes 31`. [The source fixture](../../tests/PagedOpaqueBridge.lean)
+stores the canonical suffix page and the exact raw page, then publishes a
+Field root. A ledger-visible Bool marker prevents repeat publication and
+page changes after publication. The Finalize relation reads both stored pages,
+constrains two raw Poseidon permutations over the suffix-01 transcript, and
+checks the root before writing it. A typed read returns all 31 bytes,
+including two trailing zeros. Source and native controls reject wrong order,
+owner, page, root, marker and replay. Target 3.2 and 3.2.1 reject this plan.
+
+The exact compiled Finalize plan has SHA-256
+`a3abc4ea252031a20b35c9eb5d2731f8349fd52d4e29817ca94955be5584f8b3`;
+its ZKIR relation has SHA-256
+`0c2da4a4089cc0ed844638ebd615ce8393be40ac007e2a2d5b05cb6043a7e6ad`.
+The [focused native test](../../runtime/tests/paged_opaque_declared.rs)
+generated and verified a K10 proof with official SRS SHA-256
+`46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42`,
+then rejected a changed public statement. The separate
+[bundle check](../../runtime/tests/paged_opaque_bundle.rs) admitted all four
+compiler operations against externally pinned manifest digests. Its key
+payloads are synthetic. Exact relation equality binds a trusted plan to its
+ZKIR; compiler provenance depends on the independently trusted manifest pin.
+These are offline checks. They do not establish 1 MiB uploads, ledger
+settlement, or authenticity for arbitrary untrusted plan and relation pairs.
+
+Rebuild the generated fixture before running the ignored tests:
+
+```sh
+lake build Noctium.Cli Noctium.Compiler
+mkdir -p .lake/build/lib/lean/tests build/experiments/paged-opaque-bridge/native
+lake env lean -o .lake/build/lib/lean/tests/PagedOpaqueBridge.olean tests/PagedOpaqueBridge.lean
+lake env lean tests/PagedOpaqueBridgeSemantics.lean
+lake env lean --run NoctiumMain.lean compile tests/PagedOpaqueBridge.lean \
+  --target profiles/midnight-ledger-9-zkir-continuation-3.3.0-target.json \
+  --emit ledger --output build/experiments/paged-opaque-bridge/native
+```
+
+Set `NOCTIUM_PAGED_BRIDGE_DIR` to that native directory. For the proof test,
+set `NOCTIUM_PAGED_BRIDGE_SRS_DIR` to the directory containing the official
+K10 file. Run the ignored `paged_opaque_declared` and `paged_opaque_bundle`
+tests with `--no-default-features --features zkir-330`. Remove the generated
+fixture after the run.
+
 Use `OpaqueString` as a public value in a root `Bytes32` Map. The native host
 accepts and returns `{"kind":"opaqueString","value":"é\u0000λ"}`. Storage
 preserves the exact UTF-8 bytes, including an embedded NUL, and binds the same
