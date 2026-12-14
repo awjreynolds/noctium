@@ -2891,6 +2891,93 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
       next := updatedState
     pure (env, next)
 
+/-- A failed guard is returned before a guarded require effect runs. -/
+theorem runEffectsWithGuardsAndEnv_singleton_guard_error_require
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition required : Expr .bool) (message : String)
+    (failed : condition.eval ctx env = .error message) :
+    runEffectsWithGuardsAndEnv ctx [.require required] [some condition] env state =
+      .error message := by
+  have stepFailed : runGuardedEffectStep ctx env state (.require required)
+      (some condition) = .error message := by
+    dsimp only [runGuardedEffectStep, Option.isSome_some]
+    simp [failed, Except.bind, Bind.bind]
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, stepFailed]
+
+/-- A failed guard is returned before a guarded Cell read runs. -/
+theorem runEffectsWithGuardsAndEnv_singleton_guard_error_readCell
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition : Expr .bool) (name destination : String) (ty : Ty)
+    (message : String)
+    (failed : condition.eval ctx env = .error message) :
+    runEffectsWithGuardsAndEnv ctx [.readCell name destination ty]
+      [some condition] env state = .error message := by
+  have stepFailed : runGuardedEffectStep ctx env state
+      (.readCell name destination ty) (some condition) = .error message := by
+    dsimp only [runGuardedEffectStep, Option.isSome_some]
+    simp [failed, Except.bind, Bind.bind]
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, stepFailed]
+
+/-- A failed guard is returned before a guarded Map read runs. -/
+theorem runEffectsWithGuardsAndEnv_singleton_guard_error_readMap
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition : Expr .bool) (name destination : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (message : String)
+    (failed : condition.eval ctx env = .error message) :
+    runEffectsWithGuardsAndEnv ctx
+      [.readMap name destination keyTy valueTy key] [some condition] env state =
+        .error message := by
+  have stepFailed : runGuardedEffectStep ctx env state
+      (.readMap name destination keyTy valueTy key) (some condition) =
+        .error message := by
+    dsimp only [runGuardedEffectStep, Option.isSome_some]
+    simp [failed, Except.bind, Bind.bind]
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, stepFailed]
+
+/-- A failed guard is returned before a guarded Cell write runs. The eager
+page-target preflight still succeeds when the Cell name is not a bound page. -/
+theorem runEffectsWithGuardsAndEnv_singleton_guard_error_writeCell
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition : Expr .bool) (name : String) (ty : Ty) (value : Expr ty)
+    (message : String)
+    (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (failed : condition.eval ctx env = .error message) :
+    runEffectsWithGuardsAndEnv ctx [.writeCell name ty value]
+      [some condition] env state = .error message := by
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    have targetEq : (binding.pages == name) = true := beq_iff_eq.mpr pagesEq
+    exact noMatch targetEq
+  have stepFailed : runGuardedEffectStep ctx env state
+      (.writeCell name ty value) (some condition) = .error message := by
+    dsimp only [runGuardedEffectStep, Option.isSome_some]
+    simp [failed, Except.bind, Bind.bind]
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage, stepFailed]
+
+/-- A failed guard is returned before a guarded Map write runs. The eager
+page-target preflight still succeeds when the Map name is not a bound page. -/
+theorem runEffectsWithGuardsAndEnv_singleton_guard_error_writeMap
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition : Expr .bool) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (message : String)
+    (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (failed : condition.eval ctx env = .error message) :
+    runEffectsWithGuardsAndEnv ctx
+      [.writeMap name keyTy valueTy key value] [some condition] env state =
+        .error message := by
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    have targetEq : (binding.pages == name) = true := beq_iff_eq.mpr pagesEq
+    exact noMatch targetEq
+  have stepFailed : runGuardedEffectStep ctx env state
+      (.writeMap name keyTy valueTy key value) (some condition) =
+        .error message := by
+    dsimp only [runGuardedEffectStep, Option.isSome_some]
+    simp [failed, Except.bind, Bind.bind]
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage, stepFailed]
+
 private theorem runGuardedActiveEffect_writeCell (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (name : String) (ty : Ty)
     (value : Expr ty)
