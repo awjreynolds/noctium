@@ -242,7 +242,7 @@ theorem append_write_map_paged_scalar_supported (state : List StateDecl)
           .insert 2] ∧
       (∀ operation ∈ after.operations, GenericStateOps.ScalarOperation operation) := by
   obtain ⟨binding, markerSlot, pagedSlot, pagedAlignedKey, pagedStored,
-      bindingAt, pagedOperations, _, _, _⟩ :=
+      bindingAt, pagedOperations, _, _, _, _⟩ :=
     append_write_map_paged_operation_shape state name keyTy valueTy key value
       before after bindingIsBound accepted
   simp only [Impact.appendEffect, bindingAt, bind_ok] at accepted
