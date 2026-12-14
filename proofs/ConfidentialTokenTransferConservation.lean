@@ -828,6 +828,14 @@ theorem circuit_coordinate_outputs (ctx : EvalContext) (env outputs : EvalEnv)
       extend ctx inputPrefix env = .ok inputEnv ∧
       extend ctx keyPrefix inputEnv = .ok keyEnv ∧
       extend ctx balancePrefix keyEnv = .ok balanceEnv ∧
+      balanceEnv.lookup "$helper36" =
+        some (.jubjubPoint nextOwner1.1 nextOwner1.2) ∧
+      balanceEnv.lookup "$helper37" =
+        some (.jubjubPoint nextOwner2.1 nextOwner2.2) ∧
+      balanceEnv.lookup "$helper42" =
+        some (.jubjubPoint nextRecipient1.1 nextRecipient1.2) ∧
+      balanceEnv.lookup "$helper43" =
+        some (.jubjubPoint nextRecipient2.1 nextRecipient2.2) ∧
       CoordinateOutputs outputs nextOwner1 nextOwner2 nextRecipient1 nextRecipient2 := by
   obtain ⟨inputEnv, keyEnv, balanceEnv, memoEnv, projectionEnv, inputRun,
       keyRun, balanceRun, memoRun, projectionRun⟩ :=
@@ -879,7 +887,8 @@ theorem circuit_coordinate_outputs (ctx : EvalContext) (env outputs : EvalEnv)
   subst x58
   subst x59
   refine ⟨inputEnv, keyEnv, balanceEnv, nextOwner1, nextOwner2,
-    nextRecipient1, nextRecipient2, inputRun, keyRun, balanceRun, ?_⟩
+    nextRecipient1, nextRecipient2, inputRun, keyRun, balanceRun,
+    owner1Stored, owner2Stored, recipient1Stored, recipient2Stored, ?_⟩
   exact ⟨by simp [transferSingle, List.lookup_cons, Value.pack],
     by simp [transferSingle, List.lookup_cons, Value.pack],
     by simp [transferSingle, List.lookup_cons, Value.pack],
