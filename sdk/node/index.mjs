@@ -1,0 +1,200 @@
+import { createRequire } from 'node:module';
+import { isAbsolute } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const EMPTY = Buffer.alloc(0);
+const COMMANDS = new Set(['prepare', 'submit', 'observe', 'commit', 'cancel', 'deadline', 'reload']);
+
+function buffer(value, name) {
+  if (!Buffer.isBuffer(value)) throw new TypeError(name + ' must be a Buffer');
+  return value;
+}
+function correlation(pending) {
+  const value = JSON.parse(buffer(pending, 'pending').toString('utf8'));
+  for (const key of ['requestId', 'operation', 'capability', 'schema', 'profile']) {
+    if (typeof value[key] !== 'string' || value[key].length === 0) {
+      throw new TypeError('Missing pending ' + key);
+    }
+  }
+  if (value.abiVersion !== 1) throw new TypeError('Unexpected pending ABI version');
+  return Buffer.from(JSON.stringify({
+    abiVersion: 1,
+    requestId: value.requestId,
+    operation: value.operation,
+    capability: value.capability,
+    schema: value.schema,
+    profile: value.profile,
+  }));
+}
+
+// The addon and the Rust runtime are selected by absolute paths. All methods
+// are synchronous. Drive proving and network work on a Node worker thread.
+export function openNoctium({ addonPath, runtimePath }) {
+  if (typeof addonPath !== 'string' || !isAbsolute(addonPath) ||
+      typeof runtimePath !== 'string' || !isAbsolute(runtimePath)) {
+    throw new TypeError('Absolute addonPath and runtimePath are required');
+  }
+  const native = require(addonPath);
+  native.loadRuntime(runtimePath);
+
+  class Owned {
+    #handle;
+    #release;
+    constructor(handle, release) {
+      this.#handle = handle;
+      this.#release = release;
+    }
+    active() {
+      if (this.#handle === null) throw new Error('Noctium handle is closed or consumed');
+      return this.#handle;
+    }
+    consume() {
+      this.active();
+      this.#handle = null;
+    }
+    close() {
+      if (this.#handle === null) return;
+      this.#release(this.#handle);
+      this.#handle = null;
+    }
+    [Symbol.dispose]() { this.close(); }
+  }
+
+  class State extends Owned {
+    constructor(handle) { super(handle, native.stateFree); }
+  }
+
+  class Target extends Owned {
+    constructor(handle, metadata) {
+      super(handle, native.targetFree);
+      this.metadata = metadata;
+    }
+    static begin(descriptor, stateConfiguration, entropy) {
+      const result = native.targetBegin(buffer(descriptor, 'descriptor'),
+        buffer(stateConfiguration, 'stateConfiguration'), buffer(entropy, 'entropy'));
+      return new Target(result.handle, result.metadata);
+    }
+    static restore(descriptor, stateConfiguration, entropy, deploymentAttemptId) {
+      const result = native.targetRestore(buffer(descriptor, 'descriptor'),
+        buffer(stateConfiguration, 'stateConfiguration'), buffer(entropy, 'entropy'),
+        buffer(deploymentAttemptId, 'deploymentAttemptId'));
+      return new Target(result.handle, result.metadata);
+    }
+    startDeployment(operation, clientDescriptor, setup) {
+      return new Client(native.deploymentStart(this.active(),
+        buffer(operation, 'operation'), buffer(clientDescriptor, 'clientDescriptor'),
+        buffer(setup, 'setup')));
+    }
+  }
+
+  class Witness extends Owned {
+    constructor(handle) { super(handle, native.witnessFree); }
+    static begin(target, state, callDescriptor, inputs, hostContext, srs, entropy) {
+      if (!(target instanceof Target) || !(state instanceof State)) {
+        throw new TypeError('Expected Target and State from this runtime');
+      }
+      const handle = native.witnessBegin(target.active(), state.active(),
+        buffer(callDescriptor, 'callDescriptor'), buffer(inputs, 'inputs'),
+        buffer(hostContext, 'hostContext'), buffer(srs, 'srs'),
+        buffer(entropy, 'entropy'));
+      state.consume();
+      return new Witness(handle);
+    }
+    advance() { return native.witnessAdvance(this.active()); }
+    privateRequest() { return native.witnessPrivateRequest(this.active()); }
+    resume(reply) { return native.witnessResume(this.active(), buffer(reply, 'reply')); }
+    cancel() {
+      const state = native.witnessCancel(this.active());
+      this.consume();
+      return new State(state);
+    }
+    startClient(clientDescriptor, entropy) {
+      const client = native.clientStartWitness(this.active(),
+        buffer(clientDescriptor, 'clientDescriptor'), buffer(entropy, 'entropy'));
+      this.consume();
+      return new Client(client);
+    }
+  }
+
+  class Localnet extends Owned {
+    constructor(handle) { super(handle, native.localnetFree); }
+    static open(configuration, developmentSeed = EMPTY) {
+      return new Localnet(native.localnetOpen(buffer(configuration, 'configuration'),
+        buffer(developmentSeed, 'developmentSeed')));
+    }
+    context() { return native.localnetContext(this.active()); }
+    privateValue(namespace, key) {
+      if (typeof namespace !== 'string' || typeof key !== 'string') {
+        throw new TypeError('Expected namespace and key strings');
+      }
+      return native.localnetPrivateValue(this.active(),
+        Buffer.from(JSON.stringify({ namespace, key })));
+    }
+  }
+
+  class Client extends Owned {
+    constructor(handle) { super(handle, native.clientDetach); }
+    static recover(descriptor, recoveryContext) {
+      return new Client(native.clientRecover(buffer(descriptor, 'descriptor'),
+        buffer(recoveryContext, 'recoveryContext')));
+    }
+    command(name) {
+      if (!COMMANDS.has(name)) throw new TypeError('Unknown client command');
+      return native.clientCommand(this.active(), Buffer.from(name));
+    }
+    advance() { return native.clientAdvance(this.active()); }
+    recoveryContext() { return native.clientRecoveryContext(this.active()); }
+    sealedTransaction() { return native.clientTransaction(this.active()); }
+    finalizedState() { return native.clientReceiptState(this.active()); }
+    takeState() { return new State(native.stateTake(this.active())); }
+    #respond(pending, makeReply) {
+      const metadata = correlation(pending);
+      if (!this.advance().equals(pending)) throw new Error('Pending request changed');
+      const request = native.clientRequest(this.active());
+      let reply = null;
+      let outcome;
+      let failure = null;
+      try {
+        reply = makeReply(request);
+        outcome = native.clientResume(this.active(), metadata, reply);
+      } catch (error) {
+        failure = error;
+      }
+      // Resume consumes its reply and revokes this client's request on success.
+      // On rejection both tokens remain live. The C ABI reports INVALID_HANDLE
+      // when a consumed token is released again.
+      for (const token of [reply, request]) {
+        if (token === null) continue;
+        try {
+          native.serviceFree(token);
+        } catch (error) {
+          if (error.status !== 2 && failure === null) failure = error;
+        }
+      }
+      if (failure !== null) throw failure;
+      return outcome;
+    }
+    resolve(pending, localnet, { approveSigning = false, entropy = EMPTY } = {}) {
+      if (!(localnet instanceof Localnet)) throw new TypeError('Expected Localnet from this runtime');
+      const operation = JSON.parse(correlation(pending).toString('utf8')).operation;
+      if (approveSigning && operation !== 'approval.sign.v1') {
+        throw new TypeError('Approval applies only to a signing request');
+      }
+      const needsEntropy = operation === 'funding.native.v1' ||
+        (operation === 'approval.sign.v1' && approveSigning);
+      buffer(entropy, 'entropy');
+      if (needsEntropy && entropy.length !== 32) {
+        throw new TypeError('Fresh 32-byte host entropy is required');
+      }
+      if (!needsEntropy && entropy.length !== 0) {
+        throw new TypeError('Entropy is not used by this host request');
+      }
+      return this.#respond(pending, (request) =>
+        native.localnetResolve(localnet.active(), request, approveSigning, entropy));
+    }
+    reportServiceFailure(pending) {
+      return this.#respond(pending, (request) => native.serviceFailure(request));
+    }
+  }
+  return { Target, Witness, Client, Localnet };
+}
