@@ -146,7 +146,8 @@ theorem lower_public_input_only_admitted (state : List StateDecl)
     have planEq : inputPlan = plan := congrArg Prod.fst pairEq
     exact congrArg (fun candidate : Impact.Plan => candidate.operations) planEq.symm
   have scalarShape := Impact.publicInputPlan_scalar_operations
-    entry.circuit.inputs {} inputPlan inputAccepted compatible
+    entry.circuit.inputs {pagedBindings := entry.pagedBindings}
+      inputPlan inputAccepted compatible
   rw [operationsEq, scalarShape]
   intro operation member
   obtain ⟨input, inputMember, operationMember⟩ := List.mem_flatMap.mp member
@@ -165,7 +166,8 @@ theorem lower_plan_groups_supported_given_admission (state : List StateDecl)
     (evaluated : GenericStateOps.evalPlan ctx values plan = .ok ops) :
     (∃ boundaries inputPlan,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries) ∧
-      Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan ∧
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
       Impact.appendEffectsGuardedWithBoundaries state entry.effects entry.effectGuards inputPlan =
         .ok (plan, boundaries)) ∧
     plan.operations.mapM (fun operation =>
@@ -191,7 +193,8 @@ theorem lower_plan_groups_supported (state : List StateDecl) (entry : Entrypoint
     (evaluated : GenericStateOps.evalPlan ctx values plan = .ok ops) :
     (∃ boundaries inputPlan,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries) ∧
-      Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan ∧
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
       Impact.appendEffectsGuardedWithBoundaries state entry.effects entry.effectGuards inputPlan =
         .ok (plan, boundaries)) ∧
     plan.operations.mapM (fun operation =>
