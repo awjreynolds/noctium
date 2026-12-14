@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "name": "foundation-source-v1",
   "targetProfile": {
     "path": "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
@@ -18,7 +18,8 @@
       "functionalProof": "Noctium.PrivateClaimVerification.functional",
       "privacyProof": "Noctium.PrivateClaimVerification.privacy",
       "modelPinPath": "proofs/PrivateClaimVerification.model.sha256",
-      "reportKind": "private-claim-source-audit-v1"
+      "reportKind": "private-claim-source-audit-v1",
+      "sourceFile": "examples/PrivateClaim.lean"
     },
     {
       "operation": "BoundedScalars.apply",
@@ -29,7 +30,16 @@
       "functionalProof": "Noctium.BoundedScalarsVerification.functional",
       "privacyProof": "Noctium.BoundedScalarsVerification.privacy",
       "modelPinSha256": "9dfd9e7a875f63a9166cf825c49442f490efd42d4800a75c88ed724cadad319a",
-      "reportKind": "bounded-scalars-source-audit-v1"
+      "reportKind": "bounded-scalars-source-audit-v1",
+      "sourceFile": "examples/BoundedScalars.lean",
+      "replay": {
+        "proofModuleSource": "proofs/BoundedScalarsVerification.lean",
+        "proofModule": "proofs.BoundedScalarsVerification",
+        "policy": "Noctium.BoundedScalarsVerification.policy",
+        "functionalObligation": "Noctium.Verification.FunctionalObligation",
+        "privacyObligation": "Noctium.Verification.PrivacyObligation",
+        "allowedAxioms": ["propext", "Classical.choice", "Quot.sound"]
+      }
     }
   ],
   "privacyObservation": {

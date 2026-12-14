@@ -43,7 +43,7 @@ BOUNDED_REJECTIONS = {
     "substitutedProofRole": "wrong_obligation: functional",
 }
 # Pin the admitted observer, exclusions, open requirements and both operation identities.
-PROFILE_SHA256 = "88df647b2315e8b865ac498e3f93e4834a0c26e774d277145fa7a7517a793af3"
+PROFILE_SHA256 = "8205f4bbe40136fc25f36a771913e4ec5059d6cd49222b15ecfa9fb7e7b4a34f"
 ASSURANCE_ROLE_NAMES = [
     "source-policy", "elaboration", "native-soundness", "native-completeness",
     "privacy", "abi-witness", "artifact-bytes", "deployed-identity",
@@ -103,16 +103,34 @@ def stable_json(value: Any) -> str:
 
 def profile_data() -> tuple[dict[str, Any], bytes, dict[str, Any]]:
     profile, profile_bytes = strict_object(PROFILE_PATH, "foundation_profile")
-    if type(profile.get("schemaVersion")) is not int or profile.get("schemaVersion") != 1:
+    if type(profile.get("schemaVersion")) is not int or profile.get("schemaVersion") != 2:
         raise ValueError("unsupported_foundation_profile_schema")
     if profile.get("name") != "foundation-source-v1":
         raise ValueError("foundation_profile_name_mismatch")
     operations = profile.get("operations")
-    if (not isinstance(operations, list)
-            or [item.get("operation") if isinstance(item, dict) else None for item in operations]
-            != EXPECTED_OPERATIONS):
+    operation_names = [item.get("operation") if isinstance(item, dict) else None
+                       for item in operations] if isinstance(operations, list) else []
+    if (not operation_names or any(not isinstance(name, str) or not name for name in operation_names)
+            or len(operation_names) != len(set(operation_names))):
         raise ValueError("foundation_profile_operation_set_mismatch")
-    private, bounded = operations
+    if set(operation_names) != set(EXPECTED_OPERATIONS):
+        raise ValueError("foundation_profile_operation_set_mismatch")
+    private = next(item for item in operations if item["operation"] == "PrivateClaim.claim")
+    bounded = next(item for item in operations if item["operation"] == "BoundedScalars.apply")
+    if private.get("sourceFile") != "examples/PrivateClaim.lean":
+        raise ValueError("foundation_profile_private_claim_source_file_mismatch")
+    replay = bounded.get("replay")
+    if (bounded.get("sourceFile"), replay.get("proofModuleSource") if isinstance(replay, dict) else None,
+            replay.get("proofModule") if isinstance(replay, dict) else None,
+            replay.get("policy") if isinstance(replay, dict) else None,
+            replay.get("functionalObligation") if isinstance(replay, dict) else None,
+            replay.get("privacyObligation") if isinstance(replay, dict) else None,
+            replay.get("allowedAxioms") if isinstance(replay, dict) else None) != (
+            "examples/BoundedScalars.lean", "proofs/BoundedScalarsVerification.lean",
+            "proofs.BoundedScalarsVerification", bounded.get("policy"),
+            "Noctium.Verification.FunctionalObligation", "Noctium.Verification.PrivacyObligation",
+            APPROVED_AXIOMS):
+        raise ValueError("foundation_profile_bounded_scalars_replay_config_mismatch")
     if (private.get("contract"), private.get("entrypoint"), private.get("policy"),
             private.get("functionalProof"), private.get("privacyProof"),
             private.get("modelPinPath")) != (
@@ -553,8 +571,9 @@ def validate_report(operation: dict[str, Any], report: dict[str, Any], report_by
 
 def run_profile(reports: dict[str, Path], artifact_dirs: dict[str, Path]) -> dict[str, Any]:
     profile, profile_bytes, target = profile_data()
+    operation_names = [item["operation"] for item in profile["operations"]]
     for label, paths in (("reports", reports), ("artifact_dirs", artifact_dirs)):
-        if set(paths) != set(EXPECTED_OPERATIONS):
+        if set(paths) != set(operation_names):
             raise ValueError(f"foundation-source-v1: {label}_scope_mismatch:{sorted(paths)}")
     operations = []
     for operation in profile["operations"]:
@@ -577,7 +596,7 @@ def run_profile(reports: dict[str, Path], artifact_dirs: dict[str, Path]) -> dic
         "status": "source-evidence-checked",
         "targetProfile": target,
         "scope": {
-            "operations": EXPECTED_OPERATIONS,
+            "operations": operation_names,
             "evidence": "Pinned Lean functional and successful-only privacy roles plus exact emitted operation artifacts.",
             "excluded": profile["excludedScope"],
         },
@@ -635,29 +654,38 @@ def render_json(evidence: dict[str, Any]) -> str:
     return json.dumps(evidence, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
 
+def operation_paths(values: list[str], label: str) -> dict[str, Path]:
+    paths: dict[str, Path] = {}
+    for value in values:
+        operation, separator, path = value.partition("=")
+        if not separator or not operation or not path:
+            raise ValueError(f"{label}_argument_must_be_OPERATION_EQUALS_PATH")
+        if operation in paths:
+            raise ValueError(f"{label}_duplicate_operation:{operation}")
+        paths[operation] = Path(path)
+    return paths
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--private-claim-report", type=Path, required=True,
-                        help="JSON output from check-private-claim-audit.py --report")
-    parser.add_argument("--private-claim-artifacts", type=Path, required=True,
-                        help="fresh ledger compile output for examples/PrivateClaim.lean")
-    parser.add_argument("--bounded-scalars-report", type=Path, required=True,
-                        help="JSON output from check-bounded-scalars-audit.py --trusted-model-export")
-    parser.add_argument("--bounded-scalars-artifacts", type=Path, required=True,
-                        help="fresh ledger compile output for examples/BoundedScalars.lean")
+    parser.add_argument("--report", action="append", default=[], metavar="OPERATION=PATH",
+                        help="source audit JSON; repeat once for every profile operation")
+    parser.add_argument("--artifacts", action="append", default=[], metavar="OPERATION=DIR",
+                        help="fresh ledger compile output; repeat for every profile operation")
+    parser.add_argument("--validate-profile", action="store_true",
+                        help="validate the pinned profile before a replay reads its paths")
     parser.add_argument("--format", choices=["text", "json"], default="text")
     parser.add_argument("--json-output", type=Path,
                         help="also write JSON for the same validated evidence printed to stdout")
     args = parser.parse_args()
-    reports = {
-        "PrivateClaim.claim": args.private_claim_report,
-        "BoundedScalars.apply": args.bounded_scalars_report,
-    }
-    artifact_dirs = {
-        "PrivateClaim.claim": args.private_claim_artifacts,
-        "BoundedScalars.apply": args.bounded_scalars_artifacts,
-    }
     try:
+        if args.validate_profile:
+            profile_data()
+            return 0
+        if not args.report or not args.artifacts:
+            raise ValueError("reports_and_artifacts_required_unless_validating_profile")
+        reports = operation_paths(args.report, "reports")
+        artifact_dirs = operation_paths(args.artifacts, "artifact_dirs")
         evidence = run_profile(reports, artifact_dirs)
         if args.json_output is not None:
             args.json_output.write_text(render_json(evidence), encoding="utf-8")

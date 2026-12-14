@@ -132,11 +132,19 @@ axioms stayed unchanged. The previous PrivateClaim pin rejected the new model
 before review.
 
 The separate [Foundation profile replay](../../scripts/proofs/replay-foundation-source-profile.sh)
-checks both source reports against the reviewed profile, source and proof
-export digests, assumption provenance and exact ledger manifests. The checker
-rejects extra operations and constructors. A passing report establishes source
-evidence for PrivateClaim.claim and BoundedScalars.apply only. Report authorship,
-native preservation and deployed identity require separate evidence.
+reads its operation list, source paths, and audit adapter settings from the
+versioned `foundation-source-v1` profile. The offline checker takes repeated
+`--report OPERATION=PATH` and `--artifacts OPERATION=DIR` pairs. It requires an
+exact match for each profile operation and rejects duplicate inputs, missing
+entrypoints, extra constructors, role swaps, forbidden axioms, changed observer
+scope, and unreviewed artifact bytes. JSON and text views use the same validated
+evidence. The current pinned profile covers PrivateClaim.claim and
+BoundedScalars.apply. The current pinned profile contains these two operations. A new operation
+needs a checker adapter and reviewed source, proof and artifact pins in a newly
+pinned profile revision. Report authorship, native
+preservation and deployed identity require separate evidence. This remains an
+offline review command. The strict CI policy from #95 stays open under the
+repository rule against expanding the GitHub CI pipeline.
 Run `python3 -B tests/test_foundation_source_profile.py` for mutation checks.
 
 On audited

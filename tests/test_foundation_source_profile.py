@@ -1,4 +1,4 @@
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import copy
 import hashlib
 import importlib.util
@@ -200,10 +200,10 @@ class FoundationSourceProfileTests(unittest.TestCase):
         json_path = self.root / "report.json"
         arguments = [
             "check-foundation-source-profile.py",
-            "--private-claim-report", str(reports["PrivateClaim.claim"]),
-            "--private-claim-artifacts", str(artifacts["PrivateClaim.claim"]),
-            "--bounded-scalars-report", str(reports["BoundedScalars.apply"]),
-            "--bounded-scalars-artifacts", str(artifacts["BoundedScalars.apply"]),
+            "--report", f"PrivateClaim.claim={reports['PrivateClaim.claim']}",
+            "--artifacts", f"PrivateClaim.claim={artifacts['PrivateClaim.claim']}",
+            "--report", f"BoundedScalars.apply={reports['BoundedScalars.apply']}",
+            "--artifacts", f"BoundedScalars.apply={artifacts['BoundedScalars.apply']}",
             "--json-output", str(json_path), "--format", "text",
         ]
         output = io.StringIO()
@@ -211,6 +211,33 @@ class FoundationSourceProfileTests(unittest.TestCase):
             self.assertEqual(PROFILE.main(), 0)
         self.assertEqual(output.getvalue(), PROFILE.render_text(evidence))
         self.assertEqual(json_path.read_text(encoding="utf-8"), PROFILE.render_json(evidence))
+
+    def test_cli_validates_pinned_profile_before_replay(self):
+        arguments = ["check-foundation-source-profile.py", "--validate-profile"]
+        with patch.object(sys, "argv", arguments):
+            self.assertEqual(PROFILE.main(), 0)
+
+        altered = self.root / "profile.json"
+        altered.write_bytes(encoded(dict(self.profile, excludedScope=[])))
+        stderr = io.StringIO()
+        with patch.object(PROFILE, "PROFILE_PATH", altered), \
+             patch.object(sys, "argv", arguments), redirect_stderr(stderr):
+            self.assertEqual(PROFILE.main(), 1)
+        self.assertIn("foundation_profile_pin_mismatch", stderr.getvalue())
+
+    def test_cli_rejects_duplicate_operation_arguments(self):
+        reports, artifacts = self.inputs()
+        arguments = [
+            "check-foundation-source-profile.py",
+            "--report", f"PrivateClaim.claim={reports['PrivateClaim.claim']}",
+            "--report", f"PrivateClaim.claim={reports['PrivateClaim.claim']}",
+            "--artifacts", f"PrivateClaim.claim={artifacts['PrivateClaim.claim']}",
+            "--artifacts", f"BoundedScalars.apply={artifacts['BoundedScalars.apply']}",
+        ]
+        stderr = io.StringIO()
+        with patch.object(sys, "argv", arguments), redirect_stderr(stderr):
+            self.assertEqual(PROFILE.main(), 1)
+        self.assertIn("reports_duplicate_operation:PrivateClaim.claim", stderr.getvalue())
 
     def test_bounded_artifact_pins_match_retained_native_identity(self):
         reference = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read_bytes())
