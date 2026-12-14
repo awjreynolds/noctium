@@ -113,8 +113,12 @@ def step (s : ScalarState) : Row → Option ScalarState
       else none
     | .impact guard inputs => do
       let value ← readOperand s guard
-      let fields ← readMany s inputs
-      if value = one then emitImpact s fields .true else none
+      if value = one then
+        let fields ← readMany s inputs
+        emitImpact s fields .true
+      else if value = zero then
+        emitImpact s (List.replicate inputs.length zero) .false
+      else none
     | .output [] => some s
     | _ => none
   | .guardedImpact guard inputs => do

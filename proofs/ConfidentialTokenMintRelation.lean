@@ -265,7 +265,16 @@ def run (zkirPath : System.FilePath) : IO Unit := do
   rejectChange json 176 "scalar" (.str "%v95") "wrong or unknown mint wire '%v95'"
   rejectChange json 188 "a" (.str "%v116") "wrong or unknown mint wire '%v116'"
   rejectChange json 262 "guard" (.str "%v0") "wrong or unknown mint wire '%v0'"
-  rejectChange json 262 "guard" (.str "0x00") "only literal-one always-active Impact is supported"
+  let body ← IO.ofExcept (arrayField json "instructions")
+  let some impact := body[262]? | throw (IO.userError "missing Impact mutation target")
+  let inactive ← IO.ofExcept (changeField impact "guard" (.str "0x00"))
+  let candidate ← IO.ofExcept (changeField json "instructions" (.arr (body.set! 262 inactive)))
+  let zeroProgram ← IO.ofExcept (decode candidate)
+  unless zeroProgram.rows[262]?.any (fun row => match row with
+      | .scalar (.impact (.immediate guard) _) => guard == zero
+      | _ => .false) do
+    throw (IO.userError "literal-zero Impact did not decode as an inactive scalar row")
+  rejectChange json 262 "guard" (.str "0x02") "Impact literal guard must be zero or one"
   rejectChange json 316 "vals" (.arr #[.str "%input_value"]) "instruction outside the mint scalar fragment"
   IO.println "mint ZKIR: 317 typed rows, 15 supply rows, 12 malformed rows rejected"
 
