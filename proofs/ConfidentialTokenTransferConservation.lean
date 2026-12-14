@@ -1,6 +1,7 @@
 import proofs.ConfidentialTokenMintDecryption
 import proofs.ConfidentialTokenMintFrame
 import proofs.ConfidentialTokenMintRun
+import proofs.ConfidentialTokenMintBalanceConstruction
 
 namespace OpenZeppelinPort.ConfidentialTokenTransferConservation
 
@@ -322,5 +323,238 @@ theorem oracle_transfer_conserves {ctx : EvalContext} (model : TransferJubjubMod
   have recipientNext := (mint_credit_decrypts model.base credit recipientKeyEq
     recipientPrior recipientFits).1
   exact ⟨witnessEq, noOverspend, senderNext, recipientNext, by omega⟩
+
+/-- Split the successful production call into its actual circuit, ledger
+    effects and return expression. Transfer returns the caller address. -/
+theorem transfer_run_steps (ctx : EvalContext) (env outputs : EvalEnv)
+    (state next : LedgerState)
+    (run : transferEntry.run ctx env state = .ok (outputs, next)) :
+    ∃ circuitOutputs finalEnv returned,
+      transferEntry.circuit.run ctx env = .ok circuitOutputs ∧
+      runEffectsWithGuardsAndEnv ctx transferEntry.effects transferEntry.effectGuards
+        (circuitOutputs ++ env) (transferInitial state) = .ok (finalEnv, next) ∧
+      Entrypoint.evalReturns ctx transferEntry finalEnv = .ok returned ∧
+      outputs = circuitOutputs ++ returned := by
+  unfold Entrypoint.run at run
+  cases disclosure : Disclosure.entrypoint transferEntry with
+  | error diagnostic => rw [disclosure] at run; contradiction
+  | ok value =>
+    rw [disclosure] at run
+    cases value
+    simp only [Bind.bind, Except.bind] at run
+    cases circuit : transferEntry.circuit.run ctx env with
+    | error message => rw [circuit] at run; contradiction
+    | ok circuitOutputs =>
+      rw [circuit] at run
+      dsimp only at run
+      cases effects : runEffectsWithGuardsAndEnv ctx transferEntry.effects
+          transferEntry.effectGuards (circuitOutputs ++ env) (transferInitial state) with
+      | error message =>
+        simp only [transferInitial, mintInitial] at effects
+        rw [effects] at run
+        contradiction
+      | ok frame =>
+        obtain ⟨finalEnv, finalState⟩ := frame
+        simp only [transferInitial, mintInitial] at effects
+        rw [effects] at run
+        dsimp only at run
+        cases returns : Entrypoint.evalReturns ctx transferEntry finalEnv with
+        | error message => rw [returns] at run; contradiction
+        | ok returned =>
+          rw [returns] at run
+          cases run
+          exact ⟨circuitOutputs, finalEnv, returned, rfl, by
+            simpa only [transferInitial, mintInitial] using effects, returns, rfl⟩
+
+namespace TransferTrace
+
+open MintTrace
+
+def stepsFuel : Nat → {ty : Ty} → Expr ty → List Step
+  | 0, _, _ => []
+  | n + 1, _, .letE name value body => ⟨name, _, value⟩ :: stepsFuel n body
+  | _ + 1, _, _ => []
+
+def tailFuel : (n : Nat) → {ty : Ty} → Expr ty → Expr ty
+  | 0, _, expression => expression
+  | n + 1, _, .letE _ _ body => tailFuel n body
+  | _ + 1, _, expression => expression
+
+def wrapTrace {ty : Ty} : List Step → Expr ty → Expr ty
+  | [], expression => expression
+  | binding :: rest, expression =>
+      .letE binding.name binding.term (wrapTrace rest expression)
+
+private theorem rebuild (n : Nat) {ty : Ty} (expression : Expr ty) :
+    expression = wrapTrace (stepsFuel n expression) (tailFuel n expression) := by
+  induction n generalizing ty expression with
+  | zero => rfl
+  | succ n ih =>
+    cases expression <;> try rfl
+    case letE name value body =>
+      simpa only [stepsFuel, tailFuel, wrapTrace] using
+        congrArg (Expr.letE name value) (ih body)
+
+private theorem eval_wrap (ctx : EvalContext) (env : EvalEnv)
+    (bindings : List Step) (expression : Expr ty) :
+    (wrapTrace bindings expression).eval ctx env =
+      (extend ctx bindings env >>= fun next => expression.eval ctx next) := by
+  induction bindings generalizing env with
+  | nil => rfl
+  | cons binding rest ih =>
+    rw [wrapTrace, Expr.eval.eq_73, extend, bind_assoc]
+    simp only [ih]
+
+private theorem entry_circuit : transferEntry.circuit = OpenZeppelinPort.transferValue := by
+  unfold transferEntry
+  with_unfolding_all rfl
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+private theorem first_exists : 0 < transferEntry.circuit.outputs.length := by
+  rw [entry_circuit]
+  unfold OpenZeppelinPort.transferValue
+  decide +kernel
+
+private theorem source_first_exists : 0 < OpenZeppelinPort.transferValue.outputs.length := by
+  simpa only [entry_circuit] using first_exists
+
+def firstOutput : Output := OpenZeppelinPort.transferValue.outputs[0]'source_first_exists
+
+def firstSteps : List Step := stepsFuel 128 firstOutput.value
+def firstTail : Expr firstOutput.ty := tailFuel 128 firstOutput.value
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+private theorem output_head : transferEntry.circuit.outputs =
+    firstOutput :: transferEntry.circuit.outputs.drop 1 := by
+  rw [entry_circuit]
+  cases list : OpenZeppelinPort.transferValue.outputs with
+  | nil =>
+    have positive := source_first_exists
+    simp [list] at positive
+  | cons head rest => simp [firstOutput, list]
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+private theorem output_expr : firstOutput.value = wrapTrace firstSteps firstTail := by
+  exact rebuild 128 firstOutput.value
+
+private theorem head_ok {ctx : EvalContext} {env out : EvalEnv}
+    {o : Output} {rest : List Output}
+    (h : evalOutputs ctx env (o :: rest) = .ok out) :
+    ∃ value restOut, o.value.eval ctx env = .ok value ∧
+      evalOutputs ctx env rest = .ok restOut ∧
+      out = (o.name, Value.pack o.ty value) :: restOut := by
+  unfold evalOutputs at h
+  rw [List.mapM_cons] at h
+  obtain ⟨binding, hb, hr⟩ := bind_ok h
+  obtain ⟨value, hv, heq⟩ := bind_ok hb
+  obtain ⟨restOut, ht, hd⟩ := bind_ok hr
+  cases heq
+  cases hd
+  exact ⟨value, restOut, hv, ht, rfl⟩
+
+/-- A successful actual transfer circuit evaluates the complete shared
+    let-chain used by its first public output. -/
+theorem first_trace (ctx : EvalContext) (env outputs : EvalEnv)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    ∃ extended, extend ctx firstSteps env = .ok extended := by
+  have h := outputs_ok run
+  rw [output_head] at h
+  obtain ⟨value, rest, evaluated, _, _⟩ := head_ok h
+  rw [output_expr, eval_wrap] at evaluated
+  obtain ⟨extended, success, _⟩ := bind_ok evaluated
+  exact ⟨extended, success⟩
+
+private theorem first_step_name : firstSteps.head?.map Step.name = some "$helper1" := by
+  unfold firstSteps firstOutput
+  unfold OpenZeppelinPort.transferValue
+  with_unfolding_all rfl
+
+private def inputPrefix : List Step := [
+  ⟨"$helper1", .bytes 32, .ref "recipient"⟩,
+  ⟨"$helper2", .uint uint128Max, .ref "value"⟩,
+  ⟨"$helper3", .jubjubPoint, .ref "recipientPk"⟩,
+  ⟨"$helper4", .native, .ref "balanceC1X"⟩,
+  ⟨"$helper5", .native, .ref "balanceC1Y"⟩,
+  ⟨"$helper6", .native, .ref "balanceC2X"⟩,
+  ⟨"$helper7", .native, .ref "balanceC2Y"⟩,
+  ⟨"$helper8", .native, .ref "pendingC1X"⟩,
+  ⟨"$helper9", .native, .ref "pendingC1Y"⟩,
+  ⟨"$helper10", .native, .ref "pendingC2X"⟩,
+  ⟨"$helper11", .native, .ref "pendingC2Y"⟩,
+  ⟨"$helper12", .uint (2 ^ 64 - 1), .ref "epoch"⟩,
+  ⟨"$helper14", .bytes 32, .ref "$helper13"⟩,
+  ⟨"$helper16", .bytes 32, .ref "$helper15"⟩,
+  ⟨"$helper18", .bytes 32, .ref "$helper17"⟩,
+  ⟨"$helper22", .uint (2 ^ 248 - 1),
+    .letE "$helper19" (.jubjubFromCoordinates (.ref "$helper4") (.ref "$helper5"))
+      (.letE "$helper20" (.jubjubFromCoordinates (.ref "$helper6") (.ref "$helper7"))
+        (.ref "$helper21"))⟩]
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+private theorem input_prefix_shape : firstSteps.take 16 = inputPrefix := by
+  unfold firstSteps firstOutput OpenZeppelinPort.transferValue inputPrefix
+  with_unfolding_all rfl
+
+private def keyPrefix : List Step := [
+  ⟨"$helper23", .jubjubPoint, .jubjubFromCoordinates (.native 0) (.native 1)⟩,
+  ⟨"$helper24", .bytes 32, .persistentHash32 (.ref "$helper14")⟩,
+  ⟨"$helper25", .jubjubScalar,
+    .jubjubScalarFromNative (.bytesField (.persistentHashVector32
+      [.bytes32Literal ([69,108,71,97,109,97,108,58,115,101,99,114,101,116,84,111,83,99,
+        97,108,97,114] ++ List.replicate 10 0), .ref "$helper16"]) 1)⟩,
+  ⟨"$helper26", .jubjubPoint, .jubjubMulGenerator (.ref "$helper25")⟩,
+  ⟨"$helper27", .jubjubPoint,
+    .jubjubFromCoordinates (.ref "$helper4") (.ref "$helper5")⟩,
+  ⟨"$helper28", .jubjubPoint,
+    .jubjubFromCoordinates (.ref "$helper6") (.ref "$helper7")⟩,
+  ⟨"$helper29", .jubjubPoint,
+    .jubjubFromCoordinates (.ref "$helper8") (.ref "$helper9")⟩,
+  ⟨"$helper30", .jubjubPoint,
+    .jubjubFromCoordinates (.ref "$helper10") (.ref "$helper11")⟩,
+  ⟨"$helper31", .native,
+    .cast .native (.ref "$helper2" : Expr (.uint uint128Max))⟩,
+  ⟨"$helper32", .uint (2 ^ 248 - 1),
+    .usub (.ref "$helper22")
+      (.cast (.uint (2 ^ 248 - 1)) (.ref "$helper2" : Expr (.uint uint128Max)))⟩]
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+private theorem key_prefix_shape : firstSteps.take 26 = inputPrefix ++ keyPrefix := by
+  unfold firstSteps firstOutput OpenZeppelinPort.transferValue inputPrefix keyPrefix
+  with_unfolding_all rfl
+
+/-- The first sixteen evaluated source lets copy the public call data and
+    private witness input into the source environment. -/
+theorem input_prefix_run (ctx : EvalContext) (env outputs : EvalEnv)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    ∃ extended, extend ctx inputPrefix env = .ok extended := by
+  obtain ⟨extended, trace⟩ := first_trace ctx env outputs run
+  rw [← List.take_append_drop 16 firstSteps, input_prefix_shape,
+    ConfidentialTokenMintBalanceConstruction.extend_append] at trace
+  obtain ⟨prefixEnv, prefixRun, _⟩ := bind_ok trace
+  exact ⟨prefixEnv, prefixRun⟩
+
+/-- Success runs the typed UInt248 subtraction after loading the private
+    plaintext witness, the sender key and both old ciphertexts. -/
+theorem key_prefix_run (ctx : EvalContext) (env outputs : EvalEnv)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    ∃ inputEnv keyEnv,
+      extend ctx inputPrefix env = .ok inputEnv ∧
+      extend ctx keyPrefix inputEnv = .ok keyEnv := by
+  obtain ⟨extended, trace⟩ := first_trace ctx env outputs run
+  rw [← List.take_append_drop 26 firstSteps, key_prefix_shape] at trace
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    (inputPrefix ++ keyPrefix) (firstSteps.drop 26) env] at trace
+  obtain ⟨keyEnv, headRun, _⟩ := bind_ok trace
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    inputPrefix keyPrefix env] at headRun
+  obtain ⟨inputEnv, inputRun, keyRun⟩ := bind_ok headRun
+  exact ⟨inputEnv, keyEnv, inputRun, keyRun⟩
+
+end TransferTrace
 
 end OpenZeppelinPort.ConfidentialTokenTransferConservation

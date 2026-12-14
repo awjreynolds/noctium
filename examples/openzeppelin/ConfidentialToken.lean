@@ -107,7 +107,7 @@ noctium_witness_circuit sweepPending where
   output nextC2Y : Native := disclose(jubjubY(nextC2))
 end
 
-noctium_witness_circuit transferValue where
+noctium_witness_circuit transferValue expose checkedCircuit where
   read private Wallet.accountSecret as accountSecret
   read private Wallet.encryptionSecret as encryptionSecret
   public accountId : Bytes32
