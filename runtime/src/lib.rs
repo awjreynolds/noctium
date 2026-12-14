@@ -1,6 +1,8 @@
 //! Native execution of the bounded Noctium plan schema. No process or JavaScript API.
 use crate::aggregates::Schema;
 use crate::zkir::IrSource;
+#[cfg(feature = "zkir-330")]
+use crate::zkir::ir::IrMinorVersion;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use base_crypto::fab::{
     AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom, ValueSlice,
@@ -12458,6 +12460,37 @@ impl PreparationCursor {
         })
     }
 }
+#[cfg(feature = "zkir-330")]
+fn ensure_330_ir_version(circuit: &IrSource) -> Result<()> {
+    ensure!(
+        circuit.version == IrMinorVersion::V3,
+        "native relation requires the selected IR 3.3 target"
+    );
+    Ok(())
+}
+
+#[cfg(all(test, feature = "zkir-330"))]
+mod ir_version_gate_tests {
+    use super::{IrSource, ensure_330_ir_version};
+    use serde_json::json;
+
+    #[test]
+    fn loaded_33_relation_passes_and_loaded_32_relation_fails() {
+        let relation = |minor| {
+            let source = json!({
+                "version": {"major": 3, "minor": minor},
+                "inputs": [],
+                "outputs": [],
+                "do_communications_commitment": true,
+                "instructions": []
+            });
+            IrSource::load(serde_json::to_vec(&source).unwrap().as_slice()).unwrap()
+        };
+        assert!(ensure_330_ir_version(&relation(3)).is_ok());
+        assert!(ensure_330_ir_version(&relation(2)).is_err());
+    }
+}
+
 pub fn check(execution: &Execution, circuit: &IrSource) -> Result<Vec<Option<usize>>> {
     let (commitment, randomness) = execution
         .preimage
@@ -12465,10 +12498,7 @@ pub fn check(execution: &Execution, circuit: &IrSource) -> Result<Vec<Option<usi
         .ok_or_else(|| anyhow!("missing call output commitment"))?;
     let circuit_json = serde_json::to_value(circuit)?;
     #[cfg(feature = "zkir-330")]
-    ensure!(
-        circuit_json.get("version") == Some(&serde_json::json!({"major":3,"minor":3})),
-        "native relation requires the selected IR 3.3 target"
-    );
+    ensure_330_ir_version(circuit)?;
     validate_call_input_header_json(&execution.call_input_header, &circuit_json)?;
     ensure!(
         onchain_runtime::communication_commitment(
