@@ -419,6 +419,31 @@ theorem appendEffectWithActivity_unguarded_writeMap_chunk
     state name keyTy valueTy key value before result noPagedBinding appended
   exact ⟨base, emptyAccepted, operations.trans rawOperations⟩
 
+/-- An unguarded non-paged production Map write preserves the accumulated
+read descriptors. A write to a bound `pages` Map also appends its marker check,
+so this read-tape fact requires the explicit no-matching-binding premise. -/
+theorem appendEffectWithActivity_unguarded_writeMap_no_reads
+    (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (before after : Impact.Plan)
+    (noPagedBinding : before.pagedBindings.find? (fun binding => binding.pages == name) = none)
+    (accepted : Impact.appendEffectWithActivity state
+      (.writeMap name keyTy valueTy key value) none before = .ok after) :
+    after.reads = before.reads := by
+  obtain ⟨raw, appended, _, sameReads⟩ :=
+    appendEffectWithActivity_none_result state
+      (.writeMap name keyTy valueTy key value) before after accepted
+  cases h : before.pagedBindings.find? (fun binding => binding.pages == name) with
+  | some _ => simp [h] at noPagedBinding
+  | none =>
+    simp only [Impact.appendEffect, h, bind_ok] at appended
+    rcases appended with ⟨plan, planAccepted, restAccepted⟩
+    have planEq := Except.ok.inj planAccepted
+    subst plan
+    rcases restAccepted with ⟨slot, _, aligned, _, stored, _, result⟩
+    simp only [Pure.pure, Except.pure] at result
+    cases result
+    exact sameReads.trans rfl
+
 theorem appendEffectWithActivity_readCell_operation_suffix
     (state : List StateDecl) (name destination : String) (ty : Ty)
     (condition : Expr .bool) (before after : Impact.Plan)
