@@ -1,4 +1,5 @@
-import Noctium.Verification.GenericStateSourceReadInputs
+import Noctium.Verification.ScalarSourceReadTape
+import Noctium.Verification.ScalarGuardedReadAdmission
 
 namespace Noctium.Verification.GenericStateReadAssignment
 open Backend NativeRelation
@@ -25,33 +26,62 @@ theorem keys_nodup_of_names (entries : List (Impact.Read × Scalar))
   simpa only [keys, identifier, List.map_map, Function.comp_def]
     using pairwiseIdentifiers
 
-/-- Accepted Impact lowering and successful source instrumentation make all
-read input identifiers distinct, including generated absence aliases. -/
+/-- Scalar guarded source recording and production lowering agree on the
+projected names and types of every post-public read. -/
+theorem source_read_metadata (state : List StateDecl) (entry : Entrypoint)
+    (plan : Impact.Plan) (ctx : EvalContext)
+    (before after : SourceEffects.Frame)
+    (entries : List (Impact.Read × Scalar))
+    (accepted : Impact.lower state entry = .ok plan)
+    (effects : ∀ effect ∈ entry.effects,
+      ScalarGuardedPlanAdmission.ScalarEffect state effect)
+    (source : ScalarSourceReadTape.sourceReadInputs ctx entry.effectGuards
+      entry.effects.zipIdx (Impact.publicInputReadCount entry.circuit.inputs)
+      before = .ok (entries, after)) :
+    (entries.map Prod.fst).map GenericStateCheckedReadTrace.readMetadata =
+      (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)).map
+        GenericStateCheckedReadTrace.readMetadata := by
+  have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope
+    state entry plan accepted effects
+  have sourceShape := (ScalarSourceReadTape.sourceReadInputs_sound ctx
+    entry.effectGuards entry.effects.zipIdx
+    (Impact.publicInputReadCount entry.circuit.inputs) before after entries source).2.1
+  have zipped : (entry.effects.zipIdx).map Prod.fst = entry.effects := by
+    simpa using (List.zipIdx_map_fst 0 entry.effects)
+  rw [zipped] at sourceShape
+  have planShape := ScalarEffectReadFacts.lower_postPublic_read_metadata
+    state entry plan accepted scope
+  exact sourceShape.trans planShape.symm
+
+/-- Canonical scalar source read keys are distinct because their projected
+names match the admitted, pairwise-distinct production read suffix. -/
 theorem sourceReadInputs_distinct (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (ctx : EvalContext)
     (before after : SourceEffects.Frame)
     (entries : List (Impact.Read × Scalar))
     (accepted : Impact.lower state entry = .ok plan)
-    (source : GenericStateSourceReadInputs.sourceReadInputs ctx entry.effects
-      ((entry.circuit.inputs.filter (·.visibility == .«public»)).length)
+    (effects : ∀ effect ∈ entry.effects,
+      ScalarGuardedPlanAdmission.ScalarEffect state effect)
+    (source : ScalarSourceReadTape.sourceReadInputs ctx entry.effectGuards
+      entry.effects.zipIdx (Impact.publicInputReadCount entry.circuit.inputs)
       before = .ok (entries, after)) :
     (keys entries).Nodup := by
-  have names := GenericStateSourceReadInputs.sourceReadInputs_names ctx
-    entry.effects ((entry.circuit.inputs.filter
-      (·.visibility == .«public»)).length) before after entries source
-  rw [← GenericStateReadTape.lower_read_chunks state entry plan accepted] at names
-  have distinct :=
-    (GenericStateNativeReadNames.lower_native_read_names state entry plan accepted).1
-  have suffixDistinct : ((plan.reads.drop
-      ((entry.circuit.inputs.filter (·.visibility == .«public»)).length)).map
-        (·.name)).Nodup := by
-    rw [List.map_drop]
-    exact List.Nodup.sublist
-      (List.drop_sublist _ (plan.reads.map (·.name))) distinct
-  have entryDistinct : (entries.map (fun item => item.1.name)).Nodup := by
-    rw [← names] at suffixDistinct
-    simpa only [List.map_map, Function.comp_def] using suffixDistinct
-  exact keys_nodup_of_names entries entryDistinct
+  have metadata := source_read_metadata state entry plan ctx before after entries
+    accepted effects source
+  have readScope := ScalarGuardedReadAdmission.lower_read_admission
+    state entry plan accepted effects
+  have readNames : ((plan.reads.drop
+      (Impact.publicInputReadCount entry.circuit.inputs)).map (·.name)).Nodup := by
+    exact List.nodup_iff_pairwise_ne.mpr
+      (List.Pairwise.map (fun read : Impact.Read => read.name)
+        (fun _ _ different => different) readScope.2.2)
+  have entryNames : (entries.map (fun item => item.1.name)).Nodup := by
+    have names := congrArg (List.map Prod.fst) metadata
+    simp only [List.map_map, Function.comp_def,
+      GenericStateCheckedReadTrace.readMetadata] at names
+    rw [names]
+    exact readNames
+  exact keys_nodup_of_names entries entryNames
 
 /-- Extend a canonical source-input assignment with the actual source read
 values. Unmentioned identifiers retain their original assignment. -/
@@ -79,16 +109,18 @@ theorem assign_fresh (inputs : Assignment)
   rw [missing]
   rfl
 
-/-- New state-read inputs cannot overwrite any declared circuit input in the
-constructed relation assignment. Freshness follows from actual Impact.lower. -/
+/-- A source read key never shadows a declared circuit input under scalar
+read admission. The comparison uses metadata, not full read descriptors. -/
 theorem assign_circuit_input (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (ctx : EvalContext)
     (before after : SourceEffects.Frame)
     (entries : List (Impact.Read × Scalar)) (inputs : Assignment)
     (input : Input) (member : input ∈ entry.circuit.inputs)
     (accepted : Impact.lower state entry = .ok plan)
-    (source : GenericStateSourceReadInputs.sourceReadInputs ctx entry.effects
-      ((entry.circuit.inputs.filter (·.visibility == .«public»)).length)
+    (effects : ∀ effect ∈ entry.effects,
+      ScalarGuardedPlanAdmission.ScalarEffect state effect)
+    (source : ScalarSourceReadTape.sourceReadInputs ctx entry.effectGuards
+      entry.effects.zipIdx (Impact.publicInputReadCount entry.circuit.inputs)
       before = .ok (entries, after)) :
     assign inputs entries ("%input_" ++ input.name) =
       inputs ("%input_" ++ input.name) := by
@@ -96,20 +128,21 @@ theorem assign_circuit_input (state : List StateDecl) (entry : Entrypoint)
   intro collision
   obtain ⟨entryRead, entryMember, sameIdentifier⟩ :=
     List.mem_map.mp collision
-  have names := GenericStateSourceReadInputs.sourceReadInputs_names ctx
-    entry.effects ((entry.circuit.inputs.filter
-      (·.visibility == .«public»)).length) before after entries source
-  rw [← GenericStateReadTape.lower_read_chunks state entry plan accepted] at names
-  have readMember : entryRead.1 ∈ plan.reads.drop
-      ((entry.circuit.inputs.filter (·.visibility == .«public»)).length) := by
-    rw [← names]
-    exact List.mem_map.mpr ⟨entryRead, entryMember, rfl⟩
-  have sameName : entryRead.1.name = input.name := by
-    exact (String.append_right_inj "%input_").mp sameIdentifier
-  have avoided :=
-    (GenericStateNativeReadNames.lower_native_read_names state entry plan accepted).2
-      entryRead.1 readMember
-  exact avoided (List.mem_append_left _
+  have metadata := source_read_metadata state entry plan ctx before after entries
+    accepted effects source
+  have metadataMember : GenericStateCheckedReadTrace.readMetadata entryRead.1 ∈
+      (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)).map
+        GenericStateCheckedReadTrace.readMetadata := by
+    rw [← metadata]
+    exact List.mem_map.mpr ⟨entryRead.1,
+      List.mem_map.mpr ⟨entryRead, entryMember, rfl⟩, rfl⟩
+  obtain ⟨read, readMember, sameMetadata⟩ := List.mem_map.mp metadataMember
+  have sameName : read.name = input.name := by
+    have readName : read.name = entryRead.1.name := congrArg Prod.fst sameMetadata
+    exact readName.trans ((String.append_right_inj "%input_").mp sameIdentifier)
+  have admitted := ScalarGuardedReadAdmission.lower_read_admission
+    state entry plan accepted effects
+  exact admitted.2.1 read readMember (List.mem_append_left _
     (List.mem_map.mpr ⟨input, member, sameName.symm⟩))
 
 theorem assign_member (inputs : Assignment)
