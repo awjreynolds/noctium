@@ -99,6 +99,16 @@ private theorem source_suffix : transferEntry.effects.zipIdx =
 
 private def beforeEpoch := transferEntry.effects.zipIdx.take 27
 
+def runBeforeWrites (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) : Except String Frame :=
+  runEffectsWithGuardsAndEnv ctx (transferEntry.effects.take 30)
+    (transferEntry.effectGuards.take 30) env state
+
+def runBeforeEpoch (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) : Except String Frame :=
+  runEffectsWithGuardsAndEnv ctx (transferEntry.effects.take 27)
+    (transferEntry.effectGuards.take 27) env state
+
 private theorem source_epoch_suffix : transferEntry.effects.zipIdx =
     beforeEpoch ++ [(epochAdjust, 27), (epochRead, 28), (epochCheck, 29),
       (senderWrite, 30), (recipientWrite, 31), (memoPush, 32)] := by
@@ -839,42 +849,59 @@ structure TransferMemoBindings (env : EvalEnv) (recipient : List Nat)
   memoY : env.lookup "result.memoY" = some (.native y)
   memoAmount : env.lookup "result.memoAmount" = some (.native amount)
 
-/-- For any matching list record in the extracted pre-push state, the
+/-- The pre-push state is linked to the actual source prefix and its two
+ordered ciphertext writes. Supplying only a tree record is insufficient. -/
+structure MemoSourceTrace (ctx : EvalContext) (env : EvalEnv)
+    (state next : LedgerState) where
+  circuitOutputs : EvalEnv
+  preEnv : EvalEnv
+  preState : LedgerState
+  senderEnv : EvalEnv
+  senderState : LedgerState
+  recipientEnv : EvalEnv
+  beforeMemo : LedgerState
+  memoEnv : EvalEnv
+  circuit : transferEntry.circuit.run ctx env = .ok circuitOutputs
+  prefixRun : runBeforeWrites ctx (circuitOutputs ++ env) (transferInitial state) =
+    .ok (preEnv, preState)
+  kept : retains (circuitOutputs ++ env) (preEnv, preState)
+  sender : runEffectWithEnv ctx senderWrite preEnv preState =
+    .ok (senderEnv, senderState)
+  recipient : runEffectWithEnv ctx recipientWrite senderEnv senderState =
+    .ok (recipientEnv, beforeMemo)
+  memo : runEffectWithEnv ctx memoPush recipientEnv beforeMemo =
+    .ok (memoEnv, next)
+
+/-- With a prefix-linked pre-push state and its matching list record, the
 successful source call fixes the exact final memo payload. -/
 theorem transfer_memo_from_entering (ctx : EvalContext) (env outputs : EvalEnv)
     (state next : LedgerState) (recipient : List Nat) (x y amount : Nat)
-    (bindings : ∀ circuitOutputs,
-      transferEntry.circuit.run ctx env = .ok circuitOutputs →
-      TransferMemoBindings (circuitOutputs ++ env) recipient x y amount)
-    (run : transferEntry.run ctx env state = .ok (outputs, next)) :
-    ∃ beforeMemo : LedgerState,
-      ∀ (entries : List (Value × LedgerValue)) (old : List (List Value)),
-      beforeMemo.trees.lookup "memos" = some (.map entries) →
-      entries.lookup (.bytes 32 recipient) = some (.list old) →
-      memoAt next recipient =
-        some (.list ([.native x, .native y, .native amount] :: old)) := by
-  obtain ⟨circuitOutputs, preEnv, preState, senderEnv, senderState,
-    recipientEnv, recipientState, memoEnv, circuit, kept, senderRun, recipientRun,
-    memoRun⟩ := successful_suffix ctx env outputs state next run
-  have input := bindings circuitOutputs circuit
-  have address := kept "recipient" (by decide) _ input.recipientId
-  have xInput := kept "result.memoX" (by decide) _ input.memoX
-  have yInput := kept "result.memoY" (by decide) _ input.memoY
-  have amountInput := kept "result.memoAmount" (by decide) _ input.memoAmount
-  have senderEnvEq : senderEnv = preEnv := by
-    rw [sender_shape] at senderRun
-    exact composite_write_preserves_env ctx preEnv senderEnv preState senderState
-      "balances" _ _ _ senderRun
-  subst senderEnv
-  have recipientEnvEq : recipientEnv = preEnv := by
-    rw [recipient_shape] at recipientRun
-    exact composite_write_preserves_env ctx preEnv recipientEnv senderState recipientState
-      "pending" _ _ _ recipientRun
-  subst recipientEnv
-  refine ⟨recipientState, ?_⟩
-  intro entries old root prior
-  exact (memo_push_lookup ctx preEnv memoEnv recipientState next recipient entries old
-    x y amount address root prior xInput yInput amountInput memoRun).2
+    (trace : MemoSourceTrace ctx env state next)
+    (bindings : TransferMemoBindings (trace.circuitOutputs ++ env)
+      recipient x y amount)
+    (entries : List (Value × LedgerValue)) (old : List (List Value))
+    (root : trace.beforeMemo.trees.lookup "memos" = some (.map entries))
+    (prior : entries.lookup (.bytes 32 recipient) = some (.list old))
+    (_run : transferEntry.run ctx env state = .ok (outputs, next)) :
+    memoAt next recipient =
+      some (.list ([.native x, .native y, .native amount] :: old)) := by
+  have address := trace.kept "recipient" (by decide) _ bindings.recipientId
+  have xInput := trace.kept "result.memoX" (by decide) _ bindings.memoX
+  have yInput := trace.kept "result.memoY" (by decide) _ bindings.memoY
+  have amountInput := trace.kept "result.memoAmount" (by decide) _ bindings.memoAmount
+  have senderRun := trace.sender
+  rw [sender_shape] at senderRun
+  have senderEnvEq := composite_write_preserves_env ctx trace.preEnv trace.senderEnv
+    trace.preState trace.senderState "balances" _ _ _ senderRun
+  have recipientRun := trace.recipient
+  rw [recipient_shape] at recipientRun
+  have recipientEnvEq := composite_write_preserves_env ctx trace.senderEnv
+    trace.recipientEnv trace.senderState trace.beforeMemo "pending" _ _ _ recipientRun
+  have memoRun := trace.memo
+  rw [recipientEnvEq, senderEnvEq] at memoRun
+  exact (memo_push_lookup ctx trace.preEnv trace.memoEnv trace.beforeMemo next
+    recipient entries old x y amount address root prior xInput yInput amountInput
+    memoRun).2
 
 private theorem counter_at (ctx : EvalContext)
     (entries : List (Value × LedgerValue)) (recipient : List Nat)
@@ -997,34 +1024,51 @@ structure TransferEpochBindings (env : EvalEnv) (recipient : List Nat)
   recipientId : env.lookup "recipient" = some (.bytes 32 recipient)
   epochInput : env.lookup "epoch" = some (.uint (2 ^ 64 - 1) epoch)
 
-/-- For any matching counter record in the extracted pre-adjust state, the
-successful source call fixes the final credit epoch. The prefix includes an
-optional zero reset. Record existence is a separate premise. -/
+/-- The pre-adjust state is linked to the source prefix from the call's
+initial ledger and to all subsequent ordered effects. -/
+structure EpochSourceTrace (ctx : EvalContext) (env : EvalEnv)
+    (state next : LedgerState) where
+  circuitOutputs : EvalEnv
+  preEnv : EvalEnv
+  preState : LedgerState
+  adjustedEnv : EvalEnv
+  adjustedState : LedgerState
+  readEnv : EvalEnv
+  readState : LedgerState
+  checkedEnv : EvalEnv
+  checkedState : LedgerState
+  finalEnv : EvalEnv
+  circuit : transferEntry.circuit.run ctx env = .ok circuitOutputs
+  prefixRun : runBeforeEpoch ctx (circuitOutputs ++ env) (transferInitial state) =
+    .ok (preEnv, preState)
+  kept : retains (circuitOutputs ++ env) (preEnv, preState)
+  adjust : runEffectWithEnv ctx epochAdjust preEnv preState =
+    .ok (adjustedEnv, adjustedState)
+  readRun : runEffectWithEnv ctx epochRead adjustedEnv adjustedState =
+    .ok (readEnv, readState)
+  check : runEffectWithEnv ctx epochCheck readEnv readState =
+    .ok (checkedEnv, checkedState)
+  writes : runEffectsWithEnv ctx [senderWrite, recipientWrite, memoPush]
+    checkedEnv checkedState = .ok (finalEnv, next)
+
+/-- With a prefix-linked pre-adjust state and its matching counter record,
+the successful source call fixes the final credit epoch. -/
 theorem transfer_epoch_from_entering (ctx : EvalContext) (env outputs : EvalEnv)
     (state next : LedgerState) (recipient : List Nat) (epoch : Nat)
-    (bindings : ∀ circuitOutputs,
-      transferEntry.circuit.run ctx env = .ok circuitOutputs →
-      TransferEpochBindings (circuitOutputs ++ env) recipient epoch)
-    (run : transferEntry.run ctx env state = .ok (outputs, next)) :
-    ∃ preState : LedgerState, ∀ (entries : List (Value × LedgerValue)) (old : Nat),
-      preState.trees.lookup "creditEpochs" = some (.map entries) →
-      entries.lookup (.bytes 32 recipient) =
-        some (.scalar (.uint (2 ^ 64 - 1) old)) →
-      old + 1 ≤ 2 ^ 64 - 1 ∧ epoch = old + 1 ∧
-      epochAt next recipient = some (.scalar (.uint (2 ^ 64 - 1) epoch)) := by
-  obtain ⟨circuitOutputs, preEnv, preState, adjustedEnv, adjustedState,
-    readEnv, readState, checkedEnv, checkedState, finalEnv,
-    circuit, kept, adjustRun, readRun, checkRun, tailRun⟩ :=
-    successful_epoch_steps ctx env outputs state next run
-  have input := bindings circuitOutputs circuit
-  have address := kept "recipient" (by decide) _ input.recipientId
-  have epochInput := kept "epoch" (by decide) _ input.epochInput
-  refine ⟨preState, ?_⟩
-  intro entries old root present
+    (trace : EpochSourceTrace ctx env state next)
+    (bindings : TransferEpochBindings (trace.circuitOutputs ++ env) recipient epoch)
+    (entries : List (Value × LedgerValue)) (old : Nat)
+    (root : trace.preState.trees.lookup "creditEpochs" = some (.map entries))
+    (present : entries.lookup (.bytes 32 recipient) =
+      some (.scalar (.uint (2 ^ 64 - 1) old)))
+    (_run : transferEntry.run ctx env state = .ok (outputs, next)) :
+    old + 1 ≤ 2 ^ 64 - 1 ∧ epoch = old + 1 ∧
+    epochAt next recipient = some (.scalar (.uint (2 ^ 64 - 1) epoch)) := by
+  have address := trace.kept "recipient" (by decide) _ bindings.recipientId
+  have epochInput := trace.kept "epoch" (by decide) _ bindings.epochInput
   obtain ⟨fits, adjustedEnvEq, adjustedRoot⟩ := epoch_adjust_lookup ctx
-    preEnv adjustedEnv preState adjustedState recipient entries old
-    address root present adjustRun
-  subst adjustedEnv
+    trace.preEnv trace.adjustedEnv trace.preState trace.adjustedState recipient
+    entries old address root present trace.adjust
   have presentNext : (updateAssoc (.bytes 32 recipient)
       (.scalar (.uint (2 ^ 64 - 1) (old + 1))) entries).lookup
       (.bytes 32 recipient) =
@@ -1034,17 +1078,20 @@ theorem transfer_epoch_from_entering (ctx : EvalContext) (env outputs : EvalEnv)
       change (32 == 32 && recipient == recipient) = _root_.Bool.true
       simp
     rw [updateAssoc, List.lookup_cons, same]
-  obtain ⟨readEnvEq, readStateEq⟩ := epoch_read_lookup ctx preEnv readEnv
-    adjustedState readState recipient _ (old + 1) address adjustedRoot
-    presentNext readRun
-  subst readEnv
-  subst readState
+  have readRun := trace.readRun
+  rw [adjustedEnvEq] at readRun
+  obtain ⟨readEnvEq, readStateEq⟩ := epoch_read_lookup ctx trace.preEnv
+    trace.readEnv trace.adjustedState trace.readState recipient _ (old + 1)
+    address adjustedRoot presentNext readRun
+  have checkRun := trace.check
+  rw [readEnvEq, readStateEq] at checkRun
   obtain ⟨matched, checkedEnvEq, checkedStateEq⟩ := epoch_check_equal ctx
-    preEnv checkedEnv adjustedState checkedState (old + 1) epoch
-    epochInput checkRun
-  subst checkedState
-  have finalEpoch := write_suffix_preserves_epoch ctx checkedEnv finalEnv
-    adjustedState next tailRun
+    trace.preEnv trace.checkedEnv trace.adjustedState trace.checkedState
+    (old + 1) epoch epochInput checkRun
+  have tailRun := trace.writes
+  rw [checkedStateEq] at tailRun
+  have finalEpoch := write_suffix_preserves_epoch ctx trace.checkedEnv trace.finalEnv
+    trace.adjustedState next tailRun
   refine ⟨fits, matched.symm, ?_⟩
   rw [← matched]
   unfold epochAt
