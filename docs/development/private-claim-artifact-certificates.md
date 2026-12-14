@@ -59,6 +59,8 @@ The authority records the immutable commit/tree, public source closure, exact po
 
 Both builds must start with fresh output directories. The source closure and actual source files are checked, not merely claimed source digests. Imported products are checked both in the retained product collection and at the paths loaded by the trusted checker. Toolchain measurement covers executable identities, shared libraries and installed Lean object/IR products. The current checker/controller/helper source must match the published source revision.
 
+The source manifest hashes regular files as before. It records the seven repository skill aliases under `.claude/skills/` separately as typed symlink entries with their exact relative targets. The archive extractor accepts only those exact aliases, rejects other links and path escapes, and does not extract or follow any link. Build and proof inputs must remain regular files.
+
 The independent data process imports only trusted checker code and authenticated products. Candidate modules and initializers are never imported. It parses data exports, compares declarations against the independently pinned model, replays terms in a fresh kernel, enforces the transitive axiom allowlist and checks exact required statements. Only `propext`, `Classical.choice` and `Quot.sound` qualify.
 
 `AuditArtifactExport.lean` constructs a `List UInt8` term directly from each separately read retained file. `Kernel.check` and `Kernel.isDefEq` compare this term with the exported byte constant. Every byte matters, including whitespace. The checker also compares against the independent authority's retained files. It does not rely solely on an AST equality or a candidate-supplied hash label.
