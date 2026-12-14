@@ -1499,11 +1499,32 @@ mod tests {
             operations["mint"]["verifierKeySha256"],
             "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633"
         );
+        assert_eq!(
+            artifacts::digest(include_bytes!("../../examples/openzeppelin/ConfidentialToken.lean")),
+            pins["sourceSha256"].as_str().unwrap()
+        );
+        assert_eq!(
+            artifacts::digest(include_bytes!("../../profiles/midnight-ledger-9-zkir-3.2.1-target.json")),
+            pins["profileSha256"].as_str().unwrap()
+        );
         let bundles = operations
             .iter()
             .map(|(name, record)| {
                 let pin = record["manifestSha256"].as_str().unwrap();
-                artifacts::verify(&bundle_root.join(name), Some(pin)).unwrap()
+                let bundle = artifacts::verify(&bundle_root.join(name), Some(pin)).unwrap();
+                assert_eq!(
+                    artifacts::digest(bundle.source("examples/openzeppelin/ConfidentialToken.lean").unwrap()),
+                    pins["sourceSha256"].as_str().unwrap()
+                );
+                assert_eq!(
+                    artifacts::digest(bundle.file(crate::artifacts::Role::Profile).unwrap()),
+                    pins["profileSha256"].as_str().unwrap()
+                );
+                assert_eq!(
+                    artifacts::digest(bundle.file(crate::artifacts::Role::VerifierKey).unwrap()),
+                    record["verifierKeySha256"].as_str().unwrap()
+                );
+                bundle
             })
             .collect();
         let set = ContractBundleSet::new(bundles).unwrap();
@@ -1523,7 +1544,12 @@ mod tests {
                     .unwrap();
             let k = circuit.k();
             let bytes = std::fs::read(srs_root.join(format!("bls_midnight_2p{k}"))).unwrap();
-            let digest = pins["srsSha256"][k.to_string()].as_str().unwrap();
+            let digest = match k {
+                13 => "d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803",
+                15 => "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
+                _ => panic!("unexpected mint or registration circuit degree {k}"),
+            };
+            assert_eq!(pins["srsSha256"][k.to_string()], digest);
             crate::proof::TrustedParameters::from_bytes(&bytes, k, digest).unwrap()
         };
         let register_parameters = parameters(register);
