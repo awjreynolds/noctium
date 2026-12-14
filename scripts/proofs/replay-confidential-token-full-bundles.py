@@ -162,6 +162,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--fetch-official-srs", action="store_true")
+    parser.add_argument("--preflight-only", action="store_true",
+                        help="build current compiler, emit, and check circuit/SRS identity without keygen")
     args = parser.parse_args()
     output = args.output.resolve()
     if output.exists():
@@ -257,6 +259,10 @@ def main() -> None:
         print("required SRS degrees:", degrees, flush=True)
         for k in degrees:
             parameter(k, args.fetch_official_srs)
+        if args.preflight_only:
+            print(json.dumps({"status": "preflight-passed", "operations": len(names),
+                              "witnessPlans": len(witness_plans), "degrees": degrees}, sort_keys=True))
+            return
         env = DEFAULT_ENV.copy()
         env["MIDNIGHT_PP"] = str(PARAMS)
         keys = scratch / "keys"

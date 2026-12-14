@@ -12,6 +12,9 @@ python3 -B scripts/proofs/replay-confidential-token-full-bundles.py \
   --fetch-official-srs
 ```
 
+Use `--preflight-only` to rebuild the current compiler, emit all operations,
+check circuit aliases and SRS digests, then remove scratch without keygen.
+
 The command emits the current Lean source, checks the 16 exported operation
 names, and runs the pinned ZKIR 3.2.1 `mock-compile-many` size preflight. It
 checks each required public parameter against the [official Midnight SRS
@@ -22,12 +25,14 @@ The `--fetch-official-srs` switch downloads missing files from the catalog URL
 and accepts them only after the pinned digest matches. Omit the switch for a
 fully offline run against the verified local parameter cache.
 
-The generator assembles and verifies all 16 retained bundles with the same
+The generator builds the current Noctium executable, then assembles and
+verifies all 16 retained bundles with the same
 source, metadata, compiler revision, target profile and ledger parameters.
 It checks the aggregate retained payload against the runtime's 1 GiB limit,
 then runs an opt-in Rust test through production `ContractBundleSet::new`.
-The test rejects missing or duplicate operations, a crossed manifest pin and
-an altered verifier key. Outputs remain under
+The test rejects missing or duplicate operations, a crossed manifest pin,
+a swapped verifier key, altered source bytes and a separately pinned bundle
+with different source authority. Outputs remain under
 `build/experiments/confidential-token-full-bundles/` for the following mint
 failure/release test. Only the bundles and `manifest-pins.json` remain after a
 successful run. A failed run removes its owned output directory.
