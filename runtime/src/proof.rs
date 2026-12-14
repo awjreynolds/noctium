@@ -16,7 +16,10 @@ use ledger::structure::{
     ProofPreimageVersioned, ProofVersioned, Signature, UtxoSpend,
 };
 use midnight_proofs::{plonk::ConstraintSystem, poly::kzg::params::ParamsKZG, utils::SerdeFormat};
+#[cfg(not(feature = "zkir-330"))]
 use midnight_zk_stdlib::{MidnightPK, Relation, ZkStdLib, ZkStdLibArch};
+#[cfg(feature = "zkir-330")]
+use midnight_zk_stdlib_continuation::{MidnightPK, Relation, ZkStdLib, ZkStdLibArch};
 use onchain_runtime::context::BlockContext;
 use onchain_runtime::state::{
     ContractMaintenanceAuthority, ContractMaintenanceVerifyingKey, ContractOperation,
@@ -47,6 +50,7 @@ pub use composition::{
     CompositionDraft, CompositionMaterial, IndependentComposition, PreparedComposition,
 };
 
+// Recorded guarded proof fixtures are pinned to the 3.2.1 native target.
 #[cfg(all(test, feature = "zkir-321"))]
 mod guarded_partials;
 #[cfg(all(test, feature = "zkir-321"))]
@@ -991,7 +995,7 @@ impl WitnessContractTarget {
         ))
     }
 
-    #[cfg(all(test, feature = "zkir-321"))]
+    #[cfg(all(test, any(feature = "zkir-321", feature = "zkir-330")))]
     pub(crate) fn prepare_unlocked_verifier_fixture_call(
         &self,
         current: &CurrentStateContext,
@@ -3046,7 +3050,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[ignore = "requires the externally pinned confidential-token bundle index"]
     fn staged_installation_and_authority_rotation_bind_current_state() {
         let index = std::fs::read(std::env::var("NOCTIUM_STAGED_BUNDLE_INDEX").unwrap()).unwrap();
@@ -3374,13 +3378,13 @@ mod tests {
         assert!(call_target.context_matches(&locked));
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_supply_fixture(name: &str) -> String {
         std::env::var(format!("NOCTIUM_ISSUE67_SUPPLY_{name}"))
             .unwrap_or_else(|_| panic!("missing NOCTIUM_ISSUE67_SUPPLY_{name}"))
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_supply_total(state_bytes: &[u8]) -> String {
         use onchain_runtime::state::StateValue;
         use transient_crypto::fab::AlignedValueExt;
@@ -3398,7 +3402,7 @@ mod tests {
         crate::field_decimal(fields[0])
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_supply_bundles() -> ContractBundleSet {
         let add = crate::artifacts::verify(
             std::path::Path::new(&issue67_supply_fixture("ADD_BUNDLE")),
@@ -3413,13 +3417,13 @@ mod tests {
         ContractBundleSet::new(vec![add, sub]).unwrap()
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_supply_parameters(name: &str, k: u8, digest: &str) -> TrustedParameters {
         let bytes = std::fs::read(issue67_supply_fixture(name)).unwrap();
         TrustedParameters::from_bytes(&bytes, k, digest).unwrap()
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_client_descriptor() -> Vec<u8> {
         serde_json::to_vec(&serde_json::json!({
             "abiVersion": 1,
@@ -3441,7 +3445,7 @@ mod tests {
         .unwrap()
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_client_setup() -> Vec<u8> {
         serde_json::to_vec(&serde_json::json!({
             "hostContext": {
@@ -3464,7 +3468,7 @@ mod tests {
         .unwrap()
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue43_fixture(name: &str) -> String {
         std::env::var(format!("NOCTIUM_ISSUE43_{name}"))
             .unwrap_or_else(|_| panic!("missing NOCTIUM_ISSUE43_{name}"))
@@ -3506,7 +3510,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the pinned PublicSupply operation bundles and trusted k8/k9 SRS fixtures"]
     fn public_supply_scalar_handoff_binds_operation_and_current_state() {
@@ -3646,7 +3650,7 @@ mod tests {
         assert_eq!(issue67_supply_total(&sub_binding.expected_state), "3");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated conditional-write bundle, private config and trusted SRS"]
     fn inactive_guarded_write_matches_native_noop_preview_and_binds_skipped_fields() {

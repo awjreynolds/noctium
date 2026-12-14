@@ -1882,77 +1882,77 @@ mod tests {
     use super::*;
     use sha2::Digest;
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod verifier_key_maintenance {
         include!("localnet/verifier_key_maintenance_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod caller_artifact {
         include!("localnet/caller_artifact_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod ir_maintenance {
         include!("localnet/ir_maintenance_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod checkpoint_artifact {
         include!("localnet/checkpoint_artifact_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod guarded_two_checkpoints_funded {
         include!("localnet/guarded_two_checkpoints_funded_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod explicit_contract_collections {
         include!("localnet/explicit_contract_collections_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod shielded_mint_totals {
         include!("localnet/shielded_mint_totals_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod tagged_recipient_collision {
         include!("localnet/tagged_recipient_collision_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod unshielded_mint_other_contract {
         include!("localnet/unshielded_mint_other_contract_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod balance_transition {
         include!("localnet/balance_transition_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod tagged_accumulation {
         include!("localnet/tagged_accumulation_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod ordinary_merkle_reset {
         include!("localnet/ordinary_merkle_reset_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod two_parent_record_map_funded {
         include!("localnet/two_parent_record_map_funded_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod historic_merkle_clear {
         include!("localnet/historic_merkle_clear_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the read-only loopback chain retaining the archived Swift PrivateClaim blocks"]
     fn archived_swift_private_claim_receipt_is_verified_before_replay() -> anyhow::Result<()> {
@@ -2181,7 +2181,7 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the pinned NativeBlockTime checkTime bundle and funded development node"]
     fn native_block_time_strict_edges_finalize_without_state_changes() -> anyhow::Result<()> {
@@ -2431,7 +2431,7 @@ mod tests {
         assert_eq!(pool_submission(Some(1013), false), Submission::Broadcast);
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated RootFixedByteRecordSet bundle and the funded development node"]
     fn root_fixed_byte_record_set_finalizes_on_funded_ledger() -> anyhow::Result<()> {
@@ -2596,7 +2596,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated NominalFieldRecordSet bundle and the funded development node"]
     fn nominal_field_record_set_finalizes_mutations_on_funded_ledger() -> anyhow::Result<()> {
@@ -2789,7 +2789,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated RootFixedByteRecordValuedMap bundle and the funded development node"]
     fn root_fixed_byte_record_valued_map_finalizes_on_funded_ledger() -> anyhow::Result<()> {
@@ -2972,7 +2972,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeSet bundles and the funded development node"]
     fn native_sets_finalize_on_funded_ledger() -> anyhow::Result<()> {
@@ -3279,7 +3279,7 @@ mod tests {
         cache.state.network_id = "wrong".into();
         assert!(!cache_matches(&cache, &snapshot));
     }
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeCellReset bundles and the funded development node"]
     fn cell_resets_finalize_canonical_defaults_on_ledger() -> anyhow::Result<()> {
@@ -3407,7 +3407,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated QualifiedCoinCellReset bundles and the funded development node"]
     fn qualified_coin_cell_reset_finalizes_exact_zero_coin_and_preserves_marker() -> anyhow::Result<()> {
@@ -3522,7 +3522,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated SealedMapConstructor bundles and the funded development node"]
     fn sealed_map_constructor_finalizes_exact_seeded_map_and_read_only_get() -> anyhow::Result<()> {
@@ -3667,7 +3667,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires an authenticated RecordConstructor bundle and funded development node"]
     fn funded_record_constructor_deploys_and_reads_initialized_state() -> anyhow::Result<()> {
@@ -4258,7 +4258,7 @@ mod tests {
         });
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeMapReset bundles and the funded development node"]
     fn native_map_reset_finalizes_an_exact_empty_state() -> anyhow::Result<()> {
@@ -4378,7 +4378,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated RecordMapCollections update bundle and funded development node"]
     fn record_map_collections_finalize_distinct_keys_noop_and_reset() -> anyhow::Result<()> {
@@ -4589,7 +4589,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits funded NestedRecordMap calls to the authorized isolated localnet"]
     fn nested_record_map_finalizes_and_preserves_outer_and_inner_siblings() -> anyhow::Result<()> {
@@ -4799,7 +4799,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the pinned development ledger and authenticated NativeUserCaller artifacts"]
     fn signed_unshielded_spend_authenticates_the_finalized_user_caller() -> anyhow::Result<()> {
@@ -4943,21 +4943,21 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     enum TestFunding {
         Ordinary,
         Caller(ledger::structure::SigningKey),
         Mint,
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     struct FundedLedgerTest {
         node: Node,
         dust: crate::funding::DustMaterial,
         dust_parameters: crate::proof::TrustedParameters,
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     impl FundedLedgerTest {
         async fn connect(endpoint: &str, cache: &ProofCache) -> anyhow::Result<Self> {
             let policy = NetworkPolicy {
@@ -5144,7 +5144,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits one standalone Merkle root check to the funded development node"]
     fn standalone_merkle_root_check_finalizes_without_state_change() -> anyhow::Result<()> {
@@ -5352,7 +5352,7 @@ mod tests {
         replay.logs.context("exact finalized transaction emitted no replay capture")
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "spends the published development wallet on the pinned isolated localnet"]
     fn standard_event_helper_finalizes_logs() -> anyhow::Result<()> {
@@ -5483,7 +5483,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "spends the published development wallet on the pinned isolated localnet"]
     fn standard_event_catalog_finalizes_all_logs() -> anyhow::Result<()> {
@@ -5669,7 +5669,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "spends the published development wallet on the pinned isolated localnet"]
     fn standard_event_flag_branches_finalize_on_localnet() -> anyhow::Result<()> {
@@ -5823,7 +5823,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the pinned NativeUnshieldedMintRecipient bundle and funded development node"]
     fn funded_recipient_mint_distinguishes_contract_and_user_with_same_address_bytes()
@@ -6076,7 +6076,7 @@ mod tests {
             Ok(())
         })
     }
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the pinned NativeContractAddress bundle and funded development node"]
     fn kernel_self_uses_target_address_and_skips_state_when_inactive() -> anyhow::Result<()> {
@@ -6165,7 +6165,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeMapDefault bundles and the funded development node"]
     fn native_map_default_inserts_and_preserves_siblings() -> anyhow::Result<()> {
@@ -6350,7 +6350,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated CounterCompare bundles and the funded development node"]
     fn counter_comparison_finalizes_on_ledger() -> anyhow::Result<()> {
@@ -6491,7 +6491,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated checkTime bundle and funded development node"]
     fn block_time_uses_an_authenticated_current_state_and_explicit_context() -> anyhow::Result<()> {
@@ -6572,7 +6572,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated CounterAmounts bundles and the funded development node"]
     fn counter_amounts_finalize_dynamic_updates_on_ledger() -> anyhow::Result<()> {
@@ -6719,7 +6719,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeMapRemove bundles and the funded development node"]
     fn nested_map_remove_finalizes_and_preserves_siblings() -> anyhow::Result<()> {
@@ -6916,7 +6916,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeCounter bundles and the funded development node"]
     fn counter_reads_and_resets_finalize_on_ledger() -> anyhow::Result<()> {
@@ -7132,7 +7132,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeNestedMapReset bundles and the funded development node"]
     fn nested_map_reset_retains_initialized_empty_parent_and_sibling() -> anyhow::Result<()> {
@@ -7298,7 +7298,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated SealedSetConstructor inspect bundle and a funded development node"]
     fn sealed_root_set_constructor_finalizes_exact_immutable_state() -> anyhow::Result<()> {
@@ -7372,7 +7372,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated SealedCounterListConstructor inspect bundle and funded development node"]
     fn sealed_counter_list_constructor_finalizes_exact_immutable_state() -> anyhow::Result<()> {
@@ -7478,7 +7478,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits funded GenericRecordCell updates to the authorized isolated localnet"]
     fn generic_record_cell_finalizes_guarded_record_updates() -> anyhow::Result<()> {
@@ -7819,7 +7819,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits a funded GenericJubjubPointCell update to the authorized isolated localnet"]
     fn generic_jubjub_point_cell_finalizes_funded_update() -> anyhow::Result<()> {
@@ -8022,7 +8022,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits funded FlatRecordCellReset updates to the authorized isolated localnet"]
     fn flat_record_cell_reset_finalizes_guarded_record_defaults() -> anyhow::Result<()> {
@@ -8243,7 +8243,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits mixed record Cell resets to the funded development node"]
     fn mixed_record_cell_resets_finalize_typed_defaults() -> anyhow::Result<()> {
@@ -8422,7 +8422,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires pinned ListIsEmptyParity bundles and the funded development node"]
     fn list_is_empty_finalizes_zero_width_and_nested_record_reads() -> anyhow::Result<()> {
@@ -8623,7 +8623,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated OpaqueCells bundles and a funded development node"]
     fn opaque_root_cells_finalize_typed_store_and_reads() -> anyhow::Result<()> {
@@ -8816,7 +8816,7 @@ mod tests {
     }
 
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated OpaqueCellReset bundles and a funded development node"]
     fn guarded_opaque_cell_resets_finalize_on_development_ledger() -> anyhow::Result<()> {

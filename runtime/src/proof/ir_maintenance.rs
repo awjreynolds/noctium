@@ -202,7 +202,7 @@ pub(crate) fn build_ir_update(
 
 #[cfg(test)]
 mod tests {
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod sequence;
 
     use super::*;

@@ -1,5 +1,5 @@
 //! ScalarPolicy.lean-compatible unsigned bounds and checked conversions.
-#[cfg(feature = "zkir-321")]
+#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
 use crate::foreign::ForeignType;
 use crate::{MODULUS, Value, canonical_field};
 use anyhow::{Result, anyhow, bail, ensure};
@@ -102,7 +102,7 @@ pub enum ScalarType {
     OpaqueString,
     JubjubScalar,
     JubjubPoint,
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     Foreign(ForeignType),
 }
 impl ScalarType {
@@ -117,13 +117,13 @@ impl ScalarType {
         match self {
             Self::Bytes32 | Self::JubjubPoint => 2,
             Self::Bytes(length) => length.div_ceil(31),
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Self::Foreign(ty) => ty.native_type().encoded_len(),
             _ => 1,
         }
     }
     pub fn parse(text: &str) -> Result<Self> {
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         if let Ok(ty) = ForeignType::parse_source_name(text) {
             return Ok(Self::Foreign(ty));
         }
@@ -196,7 +196,7 @@ impl Value {
             Self::OpaqueString(_) => ScalarType::OpaqueString,
             Self::JubjubScalar(_) => ScalarType::JubjubScalar,
             Self::JubjubPoint(_) => ScalarType::JubjubPoint,
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Self::Foreign(value) => ScalarType::Foreign(value.foreign_type()),
         }
     }
@@ -227,7 +227,7 @@ impl Value {
             Self::JubjubScalar(_) | Self::JubjubPoint(_) => {
                 bail!("Jubjub values require explicit typed conversions")
             }
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Self::Foreign(_) => bail!("foreign values require explicit typed conversions"),
         })
     }
@@ -240,7 +240,7 @@ impl Value {
             | Self::OpaqueString(_)
             | Self::JubjubScalar(_)
             | Self::JubjubPoint(_) => true,
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Self::Foreign(_) => true,
             _ => false,
         };
@@ -268,7 +268,7 @@ impl Value {
             ScalarType::JubjubScalar | ScalarType::JubjubPoint => {
                 bail!("scalars cannot be cast to Jubjub values")
             }
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             ScalarType::Foreign(_) => bail!("scalars cannot be cast to foreign values"),
         };
         result.validate()?;
@@ -301,7 +301,7 @@ impl Value {
                     "kind":"jubjubPoint", "x":crate::field_decimal(x), "y":crate::field_decimal(y)
                 })
             }
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Self::Foreign(value) => serde_json::json!({
                 "kind":"foreign",
                 "type":value.foreign_type().source_name(),

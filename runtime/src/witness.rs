@@ -79,7 +79,7 @@ impl Type {
             Self::Scalar(ScalarType::OpaqueString) => "OpaqueString".to_owned(),
             Self::Scalar(ScalarType::JubjubScalar) => "JubjubScalar".to_owned(),
             Self::Scalar(ScalarType::JubjubPoint) => "JubjubPoint".to_owned(),
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Self::Scalar(ScalarType::Foreign(ty)) => ty.source_name().to_owned(),
             Self::Scalar(ScalarType::UInt(maximum)) => {
                 format!("UIntRange<{}>", maximum + BigUint::from(1u8))
@@ -108,7 +108,7 @@ fn scalar_type_key(ty: &ScalarType) -> String {
         ScalarType::OpaqueString => "opaqueString".to_owned(),
         ScalarType::JubjubScalar => "jubjubScalar".to_owned(),
         ScalarType::JubjubPoint => "jubjubPoint".to_owned(),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => format!("foreign:{}", ty.source_name()),
         ScalarType::UInt(maximum) => format!("sU{};", maximum.to_str_radix(10)),
     }
@@ -148,7 +148,7 @@ fn validate_scalar(ty: &ScalarType, value: &Json) -> Result<()> {
             let token = Type::Scalar(ty.clone()).token();
             crate::input_value(&token, value)?;
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(_) => {
             let token = Type::Scalar(ty.clone()).token();
             crate::input_value(&token, value)?;
@@ -436,7 +436,7 @@ impl Registry {
                 ScalarType::OpaqueString => "opaqueString",
                 ScalarType::JubjubScalar => "jubjubScalar",
                 ScalarType::JubjubPoint => "jubjubPoint",
-                #[cfg(feature = "zkir-321")]
+                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 ScalarType::Foreign(_) => "foreign",
             };
             ensure!(
@@ -472,7 +472,7 @@ impl Registry {
                 | ScalarType::OpaqueString
                 | ScalarType::JubjubScalar
                 | ScalarType::JubjubPoint => projected_value.clone(),
-                #[cfg(feature = "zkir-321")]
+                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 ScalarType::Foreign(_) => projected_value.clone(),
             };
             wipe_json(&mut projected_value);
@@ -492,7 +492,7 @@ fn scalar_token_from_key(key: &str) -> Option<String> {
         "jubjubPoint" => Some("JubjubPoint".to_owned()),
         "opaqueBytes" => Some("OpaqueBytes".to_owned()),
         "opaqueString" => Some("OpaqueString".to_owned()),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         _ if key.starts_with("foreign:") => {
             let source_name = key.strip_prefix("foreign:")?;
             let ScalarType::Foreign(_) = ScalarType::parse(source_name).ok()? else {

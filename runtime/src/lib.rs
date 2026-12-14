@@ -18,6 +18,10 @@ use ledger::{
     structure::LedgerParameters,
 };
 use num_bigint::BigUint;
+#[cfg(feature = "zkir-330")]
+use midnight_circuits_continuation::hash::poseidon::{
+    permutation_cpu, round_skips::PreComputedRoundCPU,
+};
 use onchain_runtime::result_mode::{GatherEvent, ResultModeGather};
 use onchain_runtime::{
     context::QueryContext,
@@ -33,6 +37,8 @@ use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
 };
+#[cfg(feature = "zkir-330")]
+use std::sync::OnceLock;
 use storage::{arena::Sp, db::InMemoryDB, storage::HashMap};
 use transient_crypto::{
     curve::{EmbeddedFr, EmbeddedGroupAffine, Fr},
@@ -66,7 +72,7 @@ pub enum Value {
     OpaqueString(String),
     JubjubScalar(EmbeddedFr),
     JubjubPoint(EmbeddedGroupAffine),
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     Foreign(foreign::ForeignValue),
 }
 impl Value {
@@ -316,7 +322,7 @@ fn aligned(value: &Value, alignment: &str) -> Result<AlignedValue> {
             _ => bail!("Compress alignment requires an opaque byte or string value"),
         },
         "field" => match value {
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Value::Foreign(value) => Ok(aligned_fields(&value.encode()?)),
             _ => Ok(field_value(value.field_encoding()?)),
         },
@@ -361,32 +367,32 @@ pub enum Expr {
     Constant {
         value: String,
     },
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignConstant")]
     ForeignConstant {
         #[serde(rename = "type")]
         ty: String,
         encoding: Vec<String>,
     },
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignUnary")]
     ForeignUnary {
         operation: String,
         value: Box<Expr>,
     },
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignBinary")]
     ForeignBinary {
         operation: String,
         left: Box<Expr>,
         right: Box<Expr>,
     },
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignToBytes")]
     ForeignToBytes {
         value: Box<Expr>,
     },
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignFromBytes")]
     ForeignFromBytes {
         #[serde(rename = "type")]
@@ -524,7 +530,7 @@ pub enum Expr {
         value: Box<Expr>,
         index: usize,
     },
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignEncodedField")]
     ForeignEncodedField {
         value: Box<Expr>,
@@ -575,6 +581,12 @@ pub enum Expr {
     #[serde(rename = "transientHash")]
     TransientHash {
         values: Vec<TransientHashOperand>,
+    },
+    #[cfg(feature = "zkir-330")]
+    #[serde(rename = "poseidonPermutationV1Lane")]
+    PoseidonPermutationV1Lane {
+        lane: usize,
+        inputs: Vec<Expr>,
     },
     #[serde(rename = "hashToCurve")]
     HashToCurve {
@@ -791,7 +803,7 @@ fn fab_curve_alignments(ty: &ScalarType) -> Result<Vec<FabCurveAlignment>> {
     Ok(match ty {
         ScalarType::JubjubScalar => vec![Field],
         ScalarType::JubjubPoint => vec![Field, Field],
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => {
             use crate::foreign::{ForeignFamily, ForeignRole};
             match (ty.family(), ty.role()) {
@@ -1105,7 +1117,7 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             Value::Native(evaluate(left, env)?.field()? - evaluate(right, env)?.field()?)
         }
         Expr::Constant { value } => Value::Native(canonical_field(value)?),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignConstant { ty, encoding } => {
             let ScalarType::Foreign(ty) = ScalarType::parse(ty)? else {
                 bail!("foreign constant requires a foreign source type")
@@ -1120,14 +1132,14 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                 .collect::<Result<Vec<_>>>()?;
             Value::Foreign(foreign::ForeignValue::decode(ty, &encoded)?)
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignUnary { operation, value } => {
             let Value::Foreign(value) = evaluate(value, env)? else {
                 bail!("foreign unary operation requires a foreign value")
             };
             Value::Foreign(value.unary(foreign::ForeignUnaryOp::parse(operation)?)?)
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignBinary {
             operation,
             left,
@@ -1141,14 +1153,14 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             };
             Value::Foreign(left.binary(foreign::ForeignBinaryOp::parse(operation)?, &right)?)
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignToBytes { value } => {
             let Value::Foreign(value) = evaluate(value, env)? else {
                 bail!("foreign ToBytes requires a foreign value")
             };
             Value::Bytes(value.to_bytes()?)
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignFromBytes { ty, length, value } => {
             ensure!(
                 *length <= scalars::MAX_BYTE_OPERATION_LENGTH,
@@ -1202,7 +1214,7 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                     .ok_or_else(|| anyhow!("byte field index out of range"))?,
             )
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignEncodedField { value, index } => {
             let Value::Foreign(value) = evaluate(value, env)? else {
                 bail!("foreign encoded field projection requires a foreign value")
@@ -1299,6 +1311,26 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                 .collect::<Result<Vec<_>>>()?;
             Value::Native(transient_hash(&fields))
         }
+        #[cfg(feature = "zkir-330")]
+        Expr::PoseidonPermutationV1Lane { lane, inputs } => {
+            ensure!(*lane < 3 && inputs.len() == 3, "invalid Poseidon permutation lane");
+            let fields = inputs
+                .iter()
+                .map(|input| {
+                    let value = evaluate(input, env)?;
+                    ensure!(
+                        value.scalar_type() == ScalarType::Native,
+                        "Poseidon permutation requires Native inputs"
+                    );
+                    value.field()
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let mut state = [fields[0].0, fields[1].0, fields[2].0];
+            static ROUNDS: OnceLock<PreComputedRoundCPU<transient_crypto::curve::outer::Scalar>> =
+                OnceLock::new();
+            permutation_cpu(ROUNDS.get_or_init(PreComputedRoundCPU::init), &mut state);
+            Value::Native(Fr(state[*lane]))
+        }
         Expr::HashToCurve { values } => {
             ensure!(
                 values.len() <= MAX_HASH_TO_CURVE_FIELDS,
@@ -1382,7 +1414,7 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                 sha3::Keccak256::digest(evaluated_operation_bytes(value, *length, env)?).to_vec(),
             )
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::Keccak256Secp256k1Point { value } => {
             let Value::Foreign(point) = evaluate(value, env)? else {
                 bail!("keccak256Secp256k1Point requires a typed foreign point")
@@ -1415,7 +1447,7 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             );
             Value::Bytes(sha3::Keccak256::digest(preimage).to_vec())
         }
-        #[cfg(not(feature = "zkir-321"))]
+        #[cfg(not(any(feature = "zkir-321", feature = "zkir-330")))]
         Expr::Keccak256Secp256k1Point { .. } => {
             bail!("keccak256Secp256k1Point requires the ZKIR 3.2.1 runtime")
         }
@@ -2434,7 +2466,7 @@ fn ledger_key_aligned_field_count(ty: &ScalarType) -> usize {
     match ty {
         ScalarType::Bytes32 => 4,
         ScalarType::Bytes(length) => 2 + length.div_ceil(31),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => 1 + 2 * ty.native_type().encoded_len(),
         _ => 3,
     }
@@ -2463,14 +2495,14 @@ fn validate_ledger_key_value(ty: &ScalarType, value: &Value) -> Result<()> {
         }
         _ => {}
     }
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     if matches!(ty, ScalarType::Foreign(_)) || matches!(value, Value::Foreign(_)) {
         ensure!(value.scalar_type() == *ty, "map key type mismatch");
     }
     Ok(())
 }
 
-#[cfg(feature = "zkir-321")]
+#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
 fn foreign_key_projection<'a>(expressions: &'a [Expr], ty: &ScalarType) -> Result<&'a Expr> {
     let ScalarType::Foreign(ty) = ty else {
         bail!("foreign key projections require a foreign type")
@@ -2500,7 +2532,7 @@ fn foreign_key_projection<'a>(expressions: &'a [Expr], ty: &ScalarType) -> Resul
     source.ok_or_else(|| anyhow!("foreign key requires encoded fields"))
 }
 
-#[cfg(feature = "zkir-321")]
+#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
 fn validate_foreign_key_pushes(plan: &Plan) -> Result<()> {
     let mut previous_index = None;
     for operation in &plan.operations {
@@ -3000,12 +3032,12 @@ fn token_accumulation_fields(key_push: usize) -> [usize; 16] {
 }
 
 fn reject_unqualified_foreign_storage(ty: &ScalarType) -> Result<()> {
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     ensure!(
         !matches!(ty, ScalarType::Foreign(_)),
         "foreign ledger storage is unsupported"
     );
-    #[cfg(not(feature = "zkir-321"))]
+    #[cfg(not(any(feature = "zkir-321", feature = "zkir-330")))]
     let _ = ty;
     Ok(())
 }
@@ -3755,11 +3787,11 @@ fn validate_shielded_coin_set(plan: &Plan, slot: u32, keys: &[PathPart]) -> Resu
 fn validate_tree_scalar_type(ty: &str) -> Result<ScalarType> {
     let ty = ScalarType::parse(ty)?;
     validate_storage_scalar_type(&ty)?;
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     if !matches!(&ty, ScalarType::Foreign(_)) {
         reject_unqualified_foreign_storage(&ty)?;
     }
-    #[cfg(not(feature = "zkir-321"))]
+    #[cfg(not(any(feature = "zkir-321", feature = "zkir-330")))]
     reject_unqualified_foreign_storage(&ty)?;
     Ok(ty)
 }
@@ -5489,7 +5521,7 @@ fn typed_scalar_schema_token(schema: &Json) -> Option<&str> {
 fn is_typed_scalar(ty: &ScalarType) -> bool {
     match ty {
         ScalarType::JubjubScalar | ScalarType::JubjubPoint => true,
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(_) => true,
         _ => false,
     }
@@ -5499,7 +5531,7 @@ fn typed_scalar_field_count(ty: &ScalarType) -> Result<usize> {
     Ok(match ty {
         ScalarType::JubjubScalar => 1,
         ScalarType::JubjubPoint => 2,
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => ty.native_type().encoded_len(),
         _ => bail!("unsupported typed storage scalar"),
     })
@@ -5509,7 +5541,7 @@ fn typed_scalar_fields(value: &Value) -> Result<Vec<Fr>> {
     Ok(match value {
         Value::JubjubScalar(value) => vec![jubjub::scalar_native(*value)?],
         Value::JubjubPoint(value) => jubjub::coordinates(*value)?.to_vec(),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Value::Foreign(value) => value.encode()?,
         _ => bail!("expected typed storage scalar"),
     })
@@ -5525,7 +5557,7 @@ fn decode_typed_scalar(ty: &ScalarType, fields: &[Fr]) -> Result<Value> {
             ensure!(fields.len() == 2, "JubjubPoint storage requires two fields");
             Value::JubjubPoint(jubjub::point(fields[0], fields[1])?)
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => Value::Foreign(foreign::ForeignValue::decode(*ty, fields)?),
         _ => bail!("unsupported typed storage scalar"),
     })
@@ -5539,7 +5571,7 @@ fn aligned_storage_cell(value: &Value) -> Result<AlignedValue> {
         Value::JubjubScalar(_) | Value::JubjubPoint(_) => {
             Ok(aligned_fields(&typed_scalar_fields(value)?))
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Value::Foreign(_) => Ok(aligned_fields(&typed_scalar_fields(value)?)),
         _ => aligned(value, "field"),
     }
@@ -5755,7 +5787,7 @@ fn inactive_read_value(ty: &str) -> Result<Value> {
         ScalarType::JubjubPoint => {
             Value::JubjubPoint(jubjub::point(Fr::from(0u64), Fr::from(1u64))?)
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => Value::Foreign(foreign::ForeignValue::zero(ty)?),
     })
 }
@@ -5915,7 +5947,7 @@ fn input_value(ty: &str, json: &Json) -> Result<Value> {
             )?;
             Ok(Value::JubjubPoint(jubjub::point(x, y)?))
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => {
             let object = json
                 .as_object()
@@ -5987,7 +6019,7 @@ fn validate_environment_schema(plan: &Plan) -> Result<()> {
     }
     call_input_header(&plan.circuit.inputs, &plan.call_inputs)?;
     validate_record_operation_schemas(plan)?;
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     validate_foreign_key_pushes(plan)?;
     let mut output_names = BTreeSet::new();
     for output in &plan.circuit.outputs {
@@ -6069,7 +6101,7 @@ fn call_input_header(inputs: &[Input], call_inputs: &[String]) -> Result<Vec<(St
                         header.push((format!("%input_{name}_{axis}"), native.clone()));
                     }
                 }
-                #[cfg(feature = "zkir-321")]
+                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 ScalarType::Foreign(ty) => {
                     header.push((
                         format!("%input_{name}"),
@@ -6791,13 +6823,13 @@ fn decode_state_cell(value: &AlignedValue, ty: &str, alignment: &str) -> Result<
             ScalarType::JubjubScalar | ScalarType::JubjubPoint => {
                 decode_typed_scalar(&parsed, &fields)?
             }
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             ScalarType::Foreign(_) => decode_typed_scalar(&parsed, &fields)?,
         }
     };
     let typed_scalar = match &parsed {
         ScalarType::JubjubScalar | ScalarType::JubjubPoint => true,
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(_) => true,
         _ => false,
     };
@@ -6882,7 +6914,7 @@ fn scalar_storage_alignment(ty: &ScalarType) -> String {
 fn list_scalar_atom_count(ty: &ScalarType) -> usize {
     match ty {
         ScalarType::JubjubPoint => 2,
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => ty.native_type().encoded_len(),
         _ => 1,
     }
@@ -6893,7 +6925,7 @@ fn scalar_payload_field_count(ty: &ScalarType) -> usize {
         ScalarType::Bytes32 => 2,
         ScalarType::Bytes(length) => length.div_ceil(31),
         ScalarType::JubjubPoint => 2,
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => ty.native_type().encoded_len(),
         _ => 1,
     }
@@ -7516,7 +7548,7 @@ fn aligned_call_values<'a>(values: impl Iterator<Item = &'a Value>) -> Result<Al
             }
             Value::JubjubScalar(value) => fields.push(jubjub::scalar_native(*value)?),
             Value::JubjubPoint(value) => fields.extend(jubjub::coordinates(*value)?),
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Value::Foreign(value) => fields.extend(value.encode()?),
             _ => fields.push(value.field_encoding()?),
         }
@@ -9786,7 +9818,7 @@ impl PreparationCursor {
                     let ty = value.scalar_type();
                     opaque_compressed_storage_path(plan, index, instruction_guard, &ty)?;
                 }
-                #[cfg(feature = "zkir-321")]
+                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 ensure!(
                     !matches!(&value, Value::Foreign(_)),
                     "foreign pushes require a typed field schema"
@@ -9819,7 +9851,7 @@ impl PreparationCursor {
                         "typed storage field count mismatch"
                     );
                     let value = {
-                        #[cfg(feature = "zkir-321")]
+                        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                         if !*storage && matches!(&ty, ScalarType::Foreign(_)) {
                             let value = evaluate(foreign_key_projection(expressions, &ty)?, &env)?;
                             validate_ledger_key_value(&ty, &value)?;
@@ -9831,7 +9863,7 @@ impl PreparationCursor {
                                 .collect::<Result<Vec<_>>>()?;
                             decode_typed_scalar(&ty, &fields)?
                         }
-                        #[cfg(not(feature = "zkir-321"))]
+                        #[cfg(not(any(feature = "zkir-321", feature = "zkir-330")))]
                         {
                             let fields = expressions
                                 .iter()
@@ -9954,7 +9986,7 @@ impl PreparationCursor {
                     }
                 }
                 let value = evaluate(expression, &env)?;
-                #[cfg(feature = "zkir-321")]
+                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 ensure!(
                     !matches!(&value, Value::Foreign(_)),
                     "foreign comparisons require a typed field schema"
@@ -12332,7 +12364,7 @@ impl PreparationCursor {
                 Value::JubjubPoint(value) => {
                     private_transcript.extend(jubjub::coordinates(*value)?)
                 }
-                #[cfg(feature = "zkir-321")]
+                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 Value::Foreign(value) => private_transcript.extend(value.encode()?),
                 value => aligned(value, "field")?.value_only_field_repr(&mut private_transcript),
             }
@@ -12369,6 +12401,11 @@ pub fn check(execution: &Execution, circuit: &IrSource) -> Result<Vec<Option<usi
         .communications_commitment
         .ok_or_else(|| anyhow!("missing call output commitment"))?;
     let circuit_json = serde_json::to_value(circuit)?;
+    #[cfg(feature = "zkir-330")]
+    ensure!(
+        circuit_json.get("version") == Some(&serde_json::json!({"major":3,"minor":3})),
+        "native relation requires the selected IR 3.3 target"
+    );
     validate_call_input_header_json(&execution.call_input_header, &circuit_json)?;
     ensure!(
         onchain_runtime::communication_commitment(
@@ -12400,7 +12437,7 @@ mod jubjub;
 mod scalars;
 pub use scalars::{MAX_UINT_BITS, ScalarType, canonical_unsigned, max_uint};
 
-#[cfg(feature = "zkir-321")]
+#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
 pub mod foreign;
 
 /// Versioned portable artifact manifests.
@@ -12422,13 +12459,19 @@ pub mod witness;
 pub mod witness_execution;
 
 #[cfg(all(feature = "zkir-320", feature = "zkir-321"))]
-compile_error!("select exactly one native profile: zkir-320 or zkir-321");
-#[cfg(not(any(feature = "zkir-320", feature = "zkir-321")))]
-compile_error!("select exactly one native profile: zkir-320 or zkir-321");
+compile_error!("select exactly one native profile: zkir-320, zkir-321, or zkir-330");
+#[cfg(all(feature = "zkir-320", feature = "zkir-330"))]
+compile_error!("select exactly one native profile: zkir-320, zkir-321, or zkir-330");
+#[cfg(all(feature = "zkir-321", feature = "zkir-330"))]
+compile_error!("select exactly one native profile: zkir-320, zkir-321, or zkir-330");
+#[cfg(not(any(feature = "zkir-320", feature = "zkir-321", feature = "zkir-330")))]
+compile_error!("select exactly one native profile: zkir-320, zkir-321, or zkir-330");
 #[cfg(feature = "zkir-320")]
 pub use zkir_320 as zkir;
 #[cfg(all(feature = "zkir-321", not(feature = "zkir-320")))]
 pub use zkir_321 as zkir;
+#[cfg(all(feature = "zkir-330", not(any(feature = "zkir-320", feature = "zkir-321"))))]
+pub use zkir_330 as zkir;
 pub mod aggregates;
 pub mod collection_ffi;
 pub mod merkle;
@@ -12441,7 +12484,7 @@ mod unshielded_caller;
 mod unshielded_mint;
 pub mod control;
 pub mod control_ffi;
-#[cfg(all(feature = "localnet", feature = "zkir-321"))]
+#[cfg(all(feature = "localnet", any(feature = "zkir-321", feature = "zkir-330")))]
 pub mod deployment_audit;
 pub mod funding;
 #[cfg(feature = "localnet")]

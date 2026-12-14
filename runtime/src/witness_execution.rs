@@ -1198,7 +1198,7 @@ impl WitnessClient {
     }
 }
 
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(all(test, any(feature = "zkir-321", feature = "zkir-330")))]
 mod tests {
     use super::*;
     use crate::{
@@ -1993,6 +1993,7 @@ mod tests {
     }
 }
 
+// These ledger witness suites consume recorded 3.2.1 plans and relations.
 #[cfg(all(test, feature = "zkir-321"))]
 mod ledger_tests;
 

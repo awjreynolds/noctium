@@ -331,7 +331,7 @@ fn scalar_zero(ty: &str) -> Result<Json> {
         }
         ScalarType::JubjubScalar => json!({"kind":"jubjubScalar", "value":"0"}),
         ScalarType::JubjubPoint => json!({"kind":"jubjubPoint", "x":"0", "y":"1"}),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => {
             let value = crate::foreign::ForeignValue::zero(ty)?;
             json!({"kind":"foreign", "type":ty.source_name(), "bytes":value.to_bytes()?})

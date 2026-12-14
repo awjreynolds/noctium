@@ -71,7 +71,7 @@ enum MerkleLeaf {
         x: String,
         y: String,
     },
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     Foreign {
         #[serde(rename = "type")]
         ty: String,
@@ -339,7 +339,7 @@ fn merkle_leaf_hash(leaf: &MerkleLeaf) -> Result<[u8; 32], i32> {
             let value = crate::jubjub::point(x, y).map_err(|_| INVALID_ARGUMENT)?;
             merkle_curve_leaf_hash(&crate::Value::JubjubPoint(value)).map_err(|_| INVALID_ARGUMENT)
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         MerkleLeaf::Foreign { ty, bytes } => {
             let ty =
                 crate::foreign::ForeignType::parse_source_name(ty).map_err(|_| INVALID_ARGUMENT)?;
@@ -658,7 +658,7 @@ fn key_order(value: &Value) -> Result<Vec<u8>, i32> {
             Ok(padded)
         }
         Value::Bytes(bytes) => Ok(bytes.clone()),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Value::Foreign(value) => value.to_bytes().map_err(|_| INVALID_ARGUMENT),
         Value::OpaqueBytes(_)
         | Value::OpaqueString(_)

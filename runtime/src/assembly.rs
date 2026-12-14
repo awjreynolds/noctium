@@ -1434,7 +1434,7 @@ mod tests {
     fn selected_fixture_json() -> Json {
         let mut value: Json =
             serde_json::from_str(include_str!("../tests/fixtures/unsigned/plan.json")).unwrap();
-        if cfg!(feature = "zkir-321") {
+        if cfg!(any(feature = "zkir-321", feature = "zkir-330")) {
             value["target"] = json!(crate::profile::NAME);
             value["targetProfile"] = crate::profile::target_json();
         }
@@ -1501,6 +1501,7 @@ mod tests {
         let (decoded, _) = roundtrip(&first.deploy).unwrap();
         assert_eq!(decoded.ttl.to_secs(), 2_000_000_000);
     }
+    // The recorded claim plan and circuit are pinned to the 3.2.1 target.
     #[cfg(feature = "zkir-321")]
     #[test]
     fn pure_call_retains_the_transcript_required_by_ledger_sequencing() {

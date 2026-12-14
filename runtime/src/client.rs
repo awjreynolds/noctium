@@ -3508,7 +3508,7 @@ pub(crate) mod tests {
         assert!(PublicTransactionReference::from_bytes(wrong, bound.bytes(), 20, &state).is_err());
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     fn public_composed_reference_checks_two_ordered_calls_and_exact_receipt_state() {
         let transaction =

@@ -153,7 +153,8 @@ unsafe fn input<'a>(pointer: *const u8, length: usize) -> Result<&'a [u8], i32> 
     Ok(unsafe { slice::from_raw_parts(pointer, length) })
 }
 fn validate_circuit(value: &Json) -> Result<(), i32> {
-    if value.get("version") != Some(&json!({"major":3,"minor":2}))
+    let expected_minor = if cfg!(feature = "zkir-330") { 3 } else { 2 };
+    if value.get("version") != Some(&json!({"major":3,"minor":expected_minor}))
         || value.get("do_communications_commitment") != Some(&Json::Bool(true))
     {
         return Err(INVALID_ARGUMENT);
@@ -181,7 +182,7 @@ fn validate_circuit(value: &Json) -> Result<(), i32> {
             .get("op")
             .and_then(Json::as_str)
             .ok_or(INVALID_ARGUMENT)?;
-        if !matches!(
+        if !(matches!(
             operation,
             "public_input"
                 | "private_input"
@@ -206,7 +207,7 @@ fn validate_circuit(value: &Json) -> Result<(), i32> {
                 | "ec_mul"
                 | "from_coordinates"
                 | "into_coordinates"
-        ) {
+        ) || (cfg!(feature = "zkir-330") && operation == "poseidon_permutation_v1")) {
             return Err(INVALID_ARGUMENT);
         }
         if matches!(operation, "constrain_bits" | "less_than")
@@ -665,7 +666,8 @@ mod tests {
     use super::*;
     #[test]
     fn unsigned_instruction_limits_are_explicit() {
-        let mut circuit = json!({"version":{"major":3,"minor":2},"do_communications_commitment":true,"inputs":[],"outputs":[],"instructions":[]});
+        let minor = if cfg!(feature = "zkir-330") { 3 } else { 2 };
+        let mut circuit = json!({"version":{"major":3,"minor":minor},"do_communications_commitment":true,"inputs":[],"outputs":[],"instructions":[]});
         for operation in ["neg", "not", "constrain_eq", "constrain_bits", "less_than"] {
             circuit["instructions"] = json!([{"op":operation,"bits":248}]);
             assert!(validate_circuit(&circuit).is_ok());
@@ -678,6 +680,14 @@ mod tests {
             circuit["instructions"] = json!([{"op":unsupported}]);
             assert_eq!(validate_circuit(&circuit), Err(INVALID_ARGUMENT));
         }
+    }
+    #[test]
+    fn permutation_opcode_requires_the_local_continuation_profile() {
+        let minor = if cfg!(feature = "zkir-330") { 3 } else { 2 };
+        let mut circuit = json!({"version":{"major":3,"minor":minor},"do_communications_commitment":true,"inputs":[],"outputs":[],"instructions":[{"op":"poseidon_permutation_v1","inputs":["%a","%b","%c"],"outputs":["%x","%y","%z"]}]});
+        assert_eq!(validate_circuit(&circuit).is_ok(), cfg!(feature = "zkir-330"));
+        circuit["version"]["minor"] = json!(if cfg!(feature = "zkir-330") { 2 } else { 3 });
+        assert_eq!(validate_circuit(&circuit), Err(INVALID_ARGUMENT));
     }
     #[test]
     fn null_inputs_and_forged_tokens_reject() {

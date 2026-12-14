@@ -1807,6 +1807,29 @@ dependencies = [
 [[package]]
 name = "midnight-circuits"
 version = "7.3.0"
+dependencies = [
+ "base64 0.13.1",
+ "ff 0.13.1",
+ "goldenfile",
+ "group 0.13.0",
+ "lazy_static",
+ "midnight-curves 0.3.1",
+ "midnight-proofs 0.8.3",
+ "num-bigint",
+ "num-integer",
+ "num-traits",
+ "rand 0.8.8",
+ "rand_chacha",
+ "ripemd 0.2.0",
+ "rustc-hash",
+ "serde_json",
+ "sha2 0.10.9",
+ "subtle",
+]
+
+[[package]]
+name = "midnight-circuits"
+version = "7.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "79ba23314560e105bb1da33551199ae9abaa25188589d8308caddbcd8d1f3448"
 dependencies = [
@@ -2180,12 +2203,12 @@ dependencies = [
  "lru",
  "midnight-base-crypto",
  "midnight-base-crypto-derive 1.1.0 (git+https://github.com/midnightntwrk/midnight-ledger?rev=a2b30128ca4b660b73a068e29b56b48ede8c9a74)",
- "midnight-circuits 7.3.0",
+ "midnight-circuits 7.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "midnight-curves 0.3.1",
  "midnight-proofs 0.8.3",
  "midnight-serialize",
  "midnight-storage-core",
- "midnight-zk-stdlib 2.4.0",
+ "midnight-zk-stdlib 2.4.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "pastey",
  "rand 0.8.8",
  "serde",
@@ -2223,6 +2246,28 @@ dependencies = [
 [[package]]
 name = "midnight-zk-stdlib"
 version = "2.4.0"
+dependencies = [
+ "base64 0.13.1",
+ "bincode",
+ "blake2b_halo2 0.2.0",
+ "blake2b_simd",
+ "ff 0.13.1",
+ "group 0.13.0",
+ "hex-literal",
+ "midnight-circuits 7.3.0",
+ "midnight-curves 0.3.1",
+ "midnight-proofs 0.8.3",
+ "num-bigint",
+ "num-traits",
+ "rand 0.8.8",
+ "rayon",
+ "sha2 0.10.9",
+ "sha3-circuit 0.2.0",
+]
+
+[[package]]
+name = "midnight-zk-stdlib"
+version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "73819f4cd779e365545109dbbd759fe0055df4ea73f6e0ddb873281c1c8014ec"
 dependencies = [
@@ -2233,7 +2278,7 @@ dependencies = [
  "ff 0.13.1",
  "group 0.13.0",
  "hex-literal",
- "midnight-circuits 7.3.0",
+ "midnight-circuits 7.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "midnight-curves 0.3.1",
  "midnight-proofs 0.8.3",
  "num-bigint",
@@ -2256,14 +2301,14 @@ dependencies = [
  "hex",
  "midnight-base-crypto",
  "midnight-circuits 6.3.0",
- "midnight-circuits 7.3.0",
+ "midnight-circuits 7.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "midnight-proofs 0.7.3",
  "midnight-proofs 0.8.3",
  "midnight-serialize",
  "midnight-transient-crypto 2.2.0",
  "midnight-transient-crypto 3.0.1",
  "midnight-zk-stdlib 1.3.0",
- "midnight-zk-stdlib 2.4.0",
+ "midnight-zk-stdlib 2.4.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "num-bigint",
  "rand 0.8.8",
  "rand_chacha",
@@ -2277,7 +2322,6 @@ dependencies = [
 [[package]]
 name = "midnight-zkir"
 version = "3.2.0"
-source = "git+https://github.com/midnightntwrk/midnight-zkir?rev=446c7fecc6bd41dab99ebe89ab404e9d077d11a9#446c7fecc6bd41dab99ebe89ab404e9d077d11a9"
 dependencies = [
  "anyhow",
  "const-hex",
@@ -2290,6 +2334,36 @@ dependencies = [
  "midnight-serialize",
  "midnight-transient-crypto 3.0.1",
  "midnight-zk-stdlib 2.4.0",
+ "midnight-zk-stdlib 2.4.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "num-bigint",
+ "num-traits",
+ "rand 0.8.8",
+ "rand_chacha",
+ "serde",
+ "serde_bytes",
+ "serde_json",
+ "serde_repr",
+ "sha2 0.11.1",
+ "sha3",
+ "tracing",
+]
+
+[[package]]
+name = "midnight-zkir"
+version = "3.2.0"
+source = "git+https://github.com/midnightntwrk/midnight-zkir?rev=446c7fecc6bd41dab99ebe89ab404e9d077d11a9#446c7fecc6bd41dab99ebe89ab404e9d077d11a9"
+dependencies = [
+ "anyhow",
+ "const-hex",
+ "group 0.13.0",
+ "hex",
+ "midnight-base-crypto",
+ "midnight-circuits 7.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "midnight-curves 0.3.1",
+ "midnight-proofs 0.8.3",
+ "midnight-serialize",
+ "midnight-transient-crypto 3.0.1",
+ "midnight-zk-stdlib 2.4.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "num-bigint",
  "num-traits",
  "rand 0.8.8",
@@ -2313,12 +2387,12 @@ dependencies = [
  "group 0.13.0",
  "hex",
  "midnight-base-crypto",
- "midnight-circuits 7.3.0",
+ "midnight-circuits 7.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "midnight-curves 0.3.1",
  "midnight-proofs 0.8.3",
  "midnight-serialize",
  "midnight-transient-crypto 3.0.1",
- "midnight-zk-stdlib 2.4.0",
+ "midnight-zk-stdlib 2.4.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "num-bigint",
  "num-traits",
  "rand 0.8.8",
@@ -2404,6 +2478,7 @@ dependencies = [
  "hex",
  "libc",
  "midnight-base-crypto",
+ "midnight-circuits 7.3.0",
  "midnight-coin-structure",
  "midnight-ledger-v9",
  "midnight-onchain-runtime",
@@ -2412,7 +2487,9 @@ dependencies = [
  "midnight-storage",
  "midnight-transient-crypto 3.0.1",
  "midnight-zk-stdlib 2.4.0",
+ "midnight-zk-stdlib 2.4.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "midnight-zkir 2.2.0",
+ "midnight-zkir 3.2.0",
  "midnight-zkir 3.2.0 (git+https://github.com/midnightntwrk/midnight-zkir?rev=446c7fecc6bd41dab99ebe89ab404e9d077d11a9)",
  "midnight-zkir 3.2.0 (git+https://github.com/midnightntwrk/midnight-zkir?rev=7a51b3385bbf4bce3604df87a7c70867c9ab43c0)",
  "midnight-zswap",

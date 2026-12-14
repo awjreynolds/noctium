@@ -1,5 +1,5 @@
 //! Read-only access to Merkle trees stored in a typed ledger snapshot.
-#[cfg(feature = "zkir-321")]
+#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
 use crate::foreign;
 use crate::{Db, StateDecl, Value, aggregates::Schema, ledger_key_type, native_ffi};
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -514,7 +514,7 @@ fn merkle_root_from_hash(digest: HashOutput, entries: &[MerklePathEntry]) -> Fr 
 pub fn merkle_curve_leaf_hash(value: &Value) -> Result<[u8; 32]> {
     let aligned = match value {
         Value::JubjubScalar(_) | Value::JubjubPoint(_) => crate::aligned_storage_cell(value)?,
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Value::Foreign(value) => {
             use base_crypto::fab::Value as FabValue;
             use foreign::{ForeignFamily, ForeignRole};

@@ -370,7 +370,7 @@ impl DevelopmentFunding<'_> {
     }
 }
 
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(all(test, any(feature = "zkir-321", feature = "zkir-330")))]
 mod tests {
     use super::*;
     use crate::{

@@ -650,7 +650,7 @@ impl IndependentComposition {
     }
 }
 
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(all(test, any(feature = "zkir-321", feature = "zkir-330")))]
 #[test]
 #[ignore = "requires pinned NativeTaggedAccumulation bundles in NOCTIUM_COMPOSITION_SHARED_BUNDLES"]
 fn shared_export_keys_match_authenticated_module() {

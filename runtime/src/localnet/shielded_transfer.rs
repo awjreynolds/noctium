@@ -861,7 +861,7 @@ fn map_coin_by_nonce(state: &ContractState<Db>, nonce: Nonce) -> Result<Qualifie
     Ok(qualified)
 }
 
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(all(test, any(feature = "zkir-321", feature = "zkir-330")))]
 mod tests {
     use super::*;
     use crate::{

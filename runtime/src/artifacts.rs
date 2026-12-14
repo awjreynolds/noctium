@@ -16,7 +16,14 @@ pub const MAX_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
 pub const MAX_JSON_BYTES: u64 = 2 * 1024 * 1024;
 const LEDGER_REVISION: &str = "a2b30128ca4b660b73a068e29b56b48ede8c9a74";
 const ZKIR_REVISION: &str = crate::profile::REVISION;
+#[cfg(feature = "zkir-330")]
+const TOOL_REPOSITORY: &str = "local:runtime/vendor/zkir-continuation";
+#[cfg(not(feature = "zkir-330"))]
 const TOOL_REPOSITORY: &str = "https://github.com/midnightntwrk/midnight-zkir";
+#[cfg(feature = "zkir-330")]
+const TOOL_COMMAND: &str = "cargo +1.100.0 build --release --locked --manifest-path runtime/vendor/zkir-continuation/Cargo.toml --package midnight-zkir --features binary";
+#[cfg(not(feature = "zkir-330"))]
+const TOOL_COMMAND: &str = "cargo +1.100.0 build --release --locked --package midnight-zkir --features binary";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -787,7 +794,7 @@ fn normalize_toolchain(bytes: &[u8]) -> Result<Vec<u8>> {
             crate::profile::RELEASE
         };
         require(
-            if cfg!(feature = "zkir-321") {
+            if cfg!(any(feature = "zkir-321", feature = "zkir-330")) {
                 input.get(field).is_some_and(|v| v == expected)
             } else {
                 input.get(field).is_none_or(|v| v == expected)
@@ -831,14 +838,14 @@ fn normalize_toolchain(bytes: &[u8]) -> Result<Vec<u8>> {
             )?;
         } else if field == "command" {
             require(
-                text == "cargo +1.100.0 build --release --locked --package midnight-zkir --features binary",
+                text == TOOL_COMMAND,
                 "invalid_provenance",
                 "unsupported native build command",
             )?;
         }
         normalized.insert(field.to_owned(), text.to_owned());
     }
-    if cfg!(feature = "zkir-321") {
+    if cfg!(any(feature = "zkir-321", feature = "zkir-330")) {
         normalized.insert("requestedVersion".into(), crate::profile::RELEASE.into());
         normalized.insert("releaseLabel".into(), crate::profile::RELEASE.into());
         normalized.insert(
@@ -1007,11 +1014,11 @@ fn validate_payloads(payloads: &Payloads, omit_prover_key: bool) -> Result<()> {
         ],
     )?;
     require(
-        circuit["version"] == serde_json::json!({"major":3,"minor":2})
+        circuit["version"] == serde_json::json!({"major":3,"minor":if cfg!(feature = "zkir-330") { 3 } else { 2 }})
             && circuit["do_communications_commitment"] == true
             && circuit["instructions"].is_array(),
         "profile_mismatch",
-        "bundle requires a native ZKIR 3.2 contract relation",
+        "bundle requires the selected native ZKIR contract relation",
     )?;
     let (plan_name, plan_bytes) = one(payloads, Role::Plan)?;
     let plan = json(plan_bytes)?;
@@ -1427,6 +1434,7 @@ fn validate_witness_payloads(
 
 #[cfg(test)]
 mod witness_source_tests {
+    // These recorded relations target the immutable 3.2.1 fixture profile.
     #[cfg(feature = "zkir-321")]
     #[test]
     fn ledger_read_bindings_match_the_selected_plan_and_native_input_order() {
@@ -1491,9 +1499,11 @@ mod witness_source_tests {
         assert!(validate(changed_binding, &reordered, &plan).is_err());
     }
 
+    // Both recorded binding sets were compiled for the 3.2 profiles.
+    #[cfg(not(feature = "zkir-330"))]
     #[test]
     fn actual_lean_generated_witness_bindings_match_call_relations() {
-        #[cfg(not(feature = "zkir-321"))]
+        #[cfg(feature = "zkir-320")]
         let fixtures: [(&[u8], &[u8], &[u8], &[u8], &str); 2] = [
             (
                 include_bytes!(
