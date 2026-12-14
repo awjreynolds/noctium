@@ -2058,6 +2058,43 @@ def runEffectsWithEnv (ctx : EvalContext) (effects : List Effect) (env : EvalEnv
 /-- A singleton effect without a write target has no paged-state preflight.
 This exposes the production evaluator equation without exporting its private
 protection helper. -/
+private theorem protectPagedBindings_preflightAllowed_writeMap (ctx : EvalContext)
+    (state : LedgerState) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy)
+    (bindings : List PagedOpaqueBinding)
+    (allowed : ∀ binding ∈ bindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧
+        (name ≠ binding.pages ∨
+          state.cells.lookup binding.marker = some (.bool false))) :
+    protectPagedBindings ctx state (.writeMap name keyTy valueTy key value) name bindings = .ok () := by
+  induction bindings with
+  | nil => rfl
+  | cons binding rest ih =>
+    have current := allowed binding (by simp)
+    have restAllowed : ∀ item ∈ rest,
+        name ≠ item.marker ∧ name ≠ item.root ∧
+          (name ≠ item.pages ∨
+            state.cells.lookup item.marker = some (.bool false)) := by
+      intro item member
+      exact allowed item (by simp [member])
+    have currentAllowed :
+        protectPagedBinding ctx state (.writeMap name keyTy valueTy key value)
+          name binding = .ok () := by
+      by_cases hpages : name = binding.pages
+      · have markerFalse := current.2.2.resolve_left (fun notPages => notPages hpages)
+        have pagesNeMarker : binding.pages ≠ binding.marker := by
+          intro equal
+          exact current.1 (hpages.trans equal)
+        have pagesNeRoot : binding.pages ≠ binding.root := by
+          intro equal
+          exact current.2.1 (hpages.trans equal)
+        simp [protectPagedBinding, pagedMarkerValue, hpages, markerFalse,
+          pagesNeMarker, pagesNeRoot]
+        rfl
+      · simp [protectPagedBinding, current.1, current.2.1, hpages]
+        rfl
+    simp [protectPagedBindings, currentAllowed, ih restAllowed, Except.bind, Bind.bind]
+
 theorem runEffectsWithEnv_singleton_no_writeTarget (ctx : EvalContext)
     (effect : Effect) (env : EvalEnv) (state : LedgerState)
     (noWriteTarget : effect.writeTarget = none) :
@@ -2098,6 +2135,25 @@ theorem runEffectsWithEnv_singleton_unbound_writeTarget (ctx : EvalContext)
   simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil,
     preflight, Bind.bind, Except.bind]
   cases runResult : runEffectWithEnv ctx effect env state <;> rfl
+
+/-- A singleton Map write passes paged-state preflight when it avoids every
+marker and root, and any targeted page Map has an explicitly unpublished
+marker. The write still runs through `runEffectWithEnv`, which enforces its
+own published-page check. -/
+theorem runEffectsWithEnv_singleton_preflightAllowed_writeMap
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (allowed : ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧
+        (name ≠ binding.pages ∨
+          state.cells.lookup binding.marker = some (.bool false))) :
+    runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state =
+      runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state := by
+  have preflight := protectPagedBindings_preflightAllowed_writeMap ctx state name
+    keyTy valueTy key value ctx.pagedBindings allowed
+  simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil,
+    protectPagedEffect, Effect.writeTarget, preflight, Bind.bind, Except.bind]
+  cases runResult : runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state <;> rfl
 
 /-- Execute ordered effects while preserving the historical state-only result. -/
 def runEffects (ctx : EvalContext) (effects : List Effect) (env : EvalEnv)
