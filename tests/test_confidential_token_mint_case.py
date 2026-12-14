@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from contextlib import redirect_stdout
 import hashlib
+from io import StringIO
 import json
 from pathlib import Path
 import runpy
@@ -263,6 +265,22 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(CHECKER["CaseError"], "same_head_history_marker_mismatch"):
             CHECKER["validate_replay_evidence"](evidence, ROOT)
+
+    def test_runner_help_exits_before_loading_or_running_replays(self) -> None:
+        runpy_module = RUNNER["runpy"]
+        original_run_path = runpy_module.run_path
+
+        def unexpected_runner_load(*args, **kwargs):
+            self.fail("--help loaded replay code")
+
+        try:
+            runpy_module.run_path = unexpected_runner_load
+            with redirect_stdout(StringIO()):
+                with self.assertRaises(SystemExit) as result:
+                    RUNNER["main"](["--help"])
+            self.assertEqual(result.exception.code, 0)
+        finally:
+            runpy_module.run_path = original_run_path
 
 
 if __name__ == "__main__":

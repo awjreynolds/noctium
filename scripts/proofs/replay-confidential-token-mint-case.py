@@ -7,6 +7,7 @@ or in an owned build/experiments directory that is removed on every exit.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import re
@@ -290,7 +291,9 @@ def replay(root: Path = ROOT, checker_pins: dict[str, str] | None = None,
     return evidence
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.parse_args(argv)
     try:
         checker = runpy.run_path(str(ROOT / "scripts/proofs/check-confidential-token-mint-case.py"))
         evidence = replay(
