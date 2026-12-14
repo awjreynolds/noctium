@@ -4115,6 +4115,11 @@ def Contract.validate (caps : Capabilities) (c : Contract) : Except Diagnostic U
     unless c.entrypoints.all (fun entry => entry.pagedBindingsV2 == first.pagedBindingsV2) do
       throw {span := c.span, message :=
         "all entrypoints must share the contract's paged OpaqueBytes V2 bindings"}
+    if !first.pagedBindingsV2.isEmpty then
+      unless c.state.length == 16 &&
+          c.entrypoints.all (fun entry => entry.pagedBindings.isEmpty) do
+        throw {span := c.span, message :=
+          "paged OpaqueBytes V2 requires exactly 16 state slots and no V1 binding"}
   for decl in c.state do
     if decl.sealed && !(match decl.kind with
         | .cell _ | .map .. | .opaqueString | .tree (.composite ..) => true
