@@ -23,6 +23,34 @@ private theorem sourceCanonical (ctx : EvalContext) (ty : Ty)
       maximumBound, valueBound]
   | _ => simp [Canonical, sourceNumber?] at canonical
 
+private theorem sourceStep_eq_runEffectWithEnv (ctx : EvalContext)
+    (effect : Effect) (env : EvalEnv) (state : LedgerState)
+    (noWriteTarget : effect.writeTarget = none) :
+    SourceEffects.step ctx effect (env, state) = runEffectWithEnv ctx effect env state := by
+  unfold SourceEffects.step
+  exact runEffectsWithEnv_singleton_no_writeTarget ctx effect env state noWriteTarget
+
+/-- A successful ordinary cell read excludes a currently published paged root
+from its target. Callers use this exact fact to establish read availability. -/
+theorem runEffectWithEnv_readCell_available (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name destination : String) (ty : Ty)
+    (after : EvalEnv × LedgerState)
+    (success : runEffectWithEnv ctx (.readCell name destination ty) env state = .ok after) :
+    ¬ (name ∈ state.pagedPublished ∧
+      ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) := by
+  intro blocked
+  simp [runEffectWithEnv, blocked, bind, Except.bind, throw, throwThe] at success
+
+/-- Source-step spelling of `runEffectWithEnv_readCell_available`. -/
+theorem sourceStep_readCell_available (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name destination : String) (ty : Ty)
+    (after : SourceEffects.Frame)
+    (success : SourceEffects.step ctx (.readCell name destination ty) (env, state) = .ok after) :
+    ¬ (name ∈ state.pagedPublished ∧
+      ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) := by
+  rw [sourceStep_eq_runEffectWithEnv ctx (.readCell name destination ty) env state rfl] at success
+  exact runEffectWithEnv_readCell_available ctx env state name destination ty after success
+
 /-- A checked production cell-read segment authenticates the typed relation
 candidate against the current source ledger slot. Earlier writes are allowed,
 since the premise encodes the current tentative source state. -/
@@ -40,6 +68,8 @@ theorem readCell_candidate_source_step (ctx : EvalContext)
     (named : declaration.name = name)
     (kind : declaration.kind = .cell ty)
     (encoded : GenericStateEncoding.encodeState state current = some slots)
+    (readAvailable : ¬ (name ∈ current.pagedPublished ∧
+      ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name))
     (lookup : candidateEnv.lookup destination = some (Value.pack ty candidate))
     (canonical : Canonical ty candidate)
     (modulus : ctx.modulus = Field.modulus)
@@ -83,9 +113,13 @@ theorem readCell_candidate_source_step (ctx : EvalContext)
   have checkedCanonical := sourceCanonical ctx ty candidate modulus canonical
   unfold SourceEffects.canonicalValue at checkedCanonical
   constructor
-  · cases scalarType <;>
-      simp [SourceEffects.step, runEffectWithEnv, sourceLookup,
-        number_pack_as _ candidate canonical, canonical_eq, checkedCanonical] <;> rfl
+  · have noWriteTarget : (Effect.readCell name destination ty).writeTarget = none := rfl
+    rw [sourceStep_eq_runEffectWithEnv ctx (.readCell name destination ty)
+      sourceEnv current noWriteTarget]
+    cases scalarType <;>
+      simp [runEffectWithEnv, sourceLookup,
+        number_pack_as _ candidate canonical, canonical_eq, checkedCanonical,
+        readAvailable] <;> rfl
   · exact final
 
 private theorem append_readCell_readIdentity (state : List StateDecl)
@@ -115,6 +149,8 @@ theorem readCell_decoded_source_step (ctx : EvalContext)
     (named : declaration.name = name)
     (kind : declaration.kind = .cell ty)
     (encoded : GenericStateEncoding.encodeState state current = some slots)
+    (readAvailable : ¬ (name ∈ current.pagedPublished ∧
+      ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name))
     (decoded : decodeReads base.reads witness = .ok candidateEnv)
     (typed : ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
     (bounded : (witness ("%input_" ++ destination)).val ≤ Native.sourceMaximum ty)
@@ -141,7 +177,7 @@ theorem readCell_decoded_source_step (ctx : EvalContext)
   obtain ⟨canonical, exactValue⟩ := sourceValue_canonical scalarType input typed bounded
   obtain ⟨sourceStep, final⟩ := readCell_candidate_source_step ctx sourceEnv candidateEnv state
     current slots name read.name read.ty base segment slot candidate reads after compiled
-    found declaration declarationAt named kind encoded lookup canonical modulus evaluated checked
+    found declaration declarationAt named kind encoded readAvailable lookup canonical modulus evaluated checked
   have numberMatches := Option.some.inj
     ((GenericStateEncoding.sourceScalar_eq_field scalarType candidate).symm.trans exactValue)
   exact ⟨candidate, sourceStep, exactValue, by rw [final, numberMatches]⟩
@@ -164,6 +200,8 @@ theorem active_guardedCell_read_decoded_source_step (ctx : EvalContext)
     (named : declaration.name = name)
     (kind : declaration.kind = .cell ty)
     (encoded : GenericStateEncoding.encodeState state current = some slots)
+    (readAvailable : ¬ (name ∈ current.pagedPublished ∧
+      ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name))
     (decoded : decodeReads (plan.reads.drop before.reads.length) witness = .ok candidateEnv)
     (typed : ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
     (bounded : (witness ("%input_" ++ destination)).val ≤ Native.sourceMaximum ty)
@@ -198,7 +236,7 @@ theorem active_guardedCell_read_decoded_source_step (ctx : EvalContext)
     simpa [operations] using evaluated
   obtain ⟨candidate, sourceStep, exactScalar, tape⟩ := readCell_decoded_source_step
     ctx sourceEnv candidateEnv state current slots name destination ty base segment slot
-    reads after witness compiled found declaration declarationAt named kind encoded
+    reads after witness compiled found declaration declarationAt named kind encoded readAvailable
     baseDecoded typed bounded modulus baseEvaluated checked
   rw [singleton] at baseDecoded
   obtain ⟨first, _, firstDecoded, _, _⟩ :=
@@ -207,6 +245,11 @@ theorem active_guardedCell_read_decoded_source_step (ctx : EvalContext)
   rw [readType] at support
   rw [GuardedScalarInput.run_active_scalarCell_read ctx sourceEnv current name destination
     support condition active]
-  exact ⟨candidate, sourceStep, exactScalar, tape⟩
+  have sourceStepRun : runEffectWithEnv ctx (.readCell name destination ty) sourceEnv current =
+      .ok ((destination, Value.pack ty candidate) :: sourceEnv, current) := by
+    rw [← sourceStep_eq_runEffectWithEnv ctx (.readCell name destination ty)
+      sourceEnv current (by rfl)]
+    exact sourceStep
+  exact ⟨candidate, sourceStepRun, exactScalar, tape⟩
 
 end Noctium.Verification.GenericStateReadAuthentication
