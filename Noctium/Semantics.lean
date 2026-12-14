@@ -2866,6 +2866,22 @@ private def runGuardedEffectStep (ctx : EvalContext)
     | _ => throw "native guards are supported only on ledger reads, writes, and require effects"
   pure (env, next)
 
+private theorem runGuardedEffectStep_unguarded_bind (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (effect : Effect) :
+    runGuardedEffectStep ctx env state effect none =
+      Except.bind (runGuardedActiveEffect ctx env state effect)
+        (fun (updatedEnv, updatedState) => .ok (updatedEnv, updatedState)) := by
+  rfl
+
+private theorem runGuardedEffectStep_unguarded (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (effect : Effect) :
+    runGuardedEffectStep ctx env state effect none =
+      runGuardedActiveEffect ctx env state effect := by
+  rw [runGuardedEffectStep_unguarded_bind]
+  cases active : runGuardedActiveEffect ctx env state effect with
+  | error err => simp [Except.bind]
+  | ok result => cases result <;> simp [Except.bind]
+
 /-- Execute source effects with optional scalar read/write and require guards.
 Inactive reads bind their canonical zero without touching state or keys.
 Retain the resulting environment for returns and source-level proofs. -/
@@ -3026,6 +3042,107 @@ private theorem runGuardedActiveEffect_require (ctx : EvalContext)
   simp [runGuardedActiveEffect, runEffectWithEnv, protectPagedEffect, Effect.writeTarget,
     Except.bind, Bind.bind]
   rfl
+
+private theorem runGuardedActiveEffect_writeCell_protected (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String) (ty : Ty)
+    (value : Expr ty) :
+    runGuardedActiveEffect ctx env state (.writeCell name ty value) =
+      Except.bind (protectPagedEffect ctx state (.writeCell name ty value))
+        (fun _ => runEffectWithEnv ctx (.writeCell name ty value) env state) := by
+  dsimp only [runGuardedActiveEffect, runEffectWithEnv]
+  rfl
+
+private theorem runGuardedActiveEffect_writeMap_protected (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy) :
+    runGuardedActiveEffect ctx env state (.writeMap name keyTy valueTy key value) =
+      Except.bind (protectPagedEffect ctx state (.writeMap name keyTy valueTy key value))
+        (fun _ => runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state) := by
+  dsimp only [runGuardedActiveEffect, runEffectWithEnv]
+  rfl
+
+/-- An unguarded Cell read in a guarded fold has the ordinary source effect. -/
+theorem runGuardedEffectStep_unguarded_readCell (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name destination : String) (ty : Ty) :
+    runGuardedEffectStep ctx env state (.readCell name destination ty) none =
+      runEffectsWithEnv ctx [.readCell name destination ty] env state := by
+  rw [runGuardedEffectStep_unguarded, runGuardedActiveEffect_readCell]
+  exact (runEffectsWithEnv_singleton_no_writeTarget ctx
+    (.readCell name destination ty) env state rfl).symm
+
+/-- An unguarded Map read in a guarded fold has the ordinary source effect. -/
+theorem runGuardedEffectStep_unguarded_readMap (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name destination : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) :
+    runGuardedEffectStep ctx env state
+      (.readMap name destination keyTy valueTy key) none =
+        runEffectsWithEnv ctx [.readMap name destination keyTy valueTy key] env state := by
+  rw [runGuardedEffectStep_unguarded, runGuardedActiveEffect_readMap]
+  exact (runEffectsWithEnv_singleton_no_writeTarget ctx
+    (.readMap name destination keyTy valueTy key) env state rfl).symm
+
+/-- An unguarded absent-key requirement in a guarded fold has the ordinary
+source effect. -/
+theorem runGuardedEffectStep_unguarded_requireAbsent (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String) (keyTy : Ty)
+    (key : Expr keyTy) :
+    runGuardedEffectStep ctx env state (.requireAbsent name keyTy key) none =
+      runEffectsWithEnv ctx [.requireAbsent name keyTy key] env state := by
+  rw [runGuardedEffectStep_unguarded]
+  have active : runGuardedActiveEffect ctx env state
+      (.requireAbsent name keyTy key) =
+        runEffectWithEnv ctx (.requireAbsent name keyTy key) env state := by
+    simp [runGuardedActiveEffect, runEffectWithEnv, protectPagedEffect,
+      Effect.writeTarget, Except.bind, Bind.bind, Pure.pure, Except.pure]
+  rw [active]
+  exact (runEffectsWithEnv_singleton_no_writeTarget ctx
+    (.requireAbsent name keyTy key) env state rfl).symm
+
+/-- An unguarded require in a guarded fold has the ordinary source effect. -/
+theorem runGuardedEffectStep_unguarded_require (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (condition : Expr .bool) :
+    runGuardedEffectStep ctx env state (.require condition) none =
+      runEffectsWithEnv ctx [.require condition] env state := by
+  rw [runGuardedEffectStep_unguarded, runGuardedActiveEffect_require]
+  exact (runEffectsWithEnv_singleton_no_writeTarget ctx
+    (.require condition) env state rfl).symm
+
+/-- An unguarded Cell write in a guarded fold preserves the ordinary paged
+state protection and transition. -/
+theorem runGuardedEffectStep_unguarded_writeCell (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String) (ty : Ty)
+    (value : Expr ty) :
+    runGuardedEffectStep ctx env state (.writeCell name ty value) none =
+      runEffectsWithEnv ctx [.writeCell name ty value] env state := by
+  calc
+    runGuardedEffectStep ctx env state (.writeCell name ty value) none =
+        runGuardedActiveEffect ctx env state (.writeCell name ty value) :=
+      runGuardedEffectStep_unguarded ctx env state (.writeCell name ty value)
+    _ = Except.bind (protectPagedEffect ctx state (.writeCell name ty value))
+        (fun _ => runEffectWithEnv ctx (.writeCell name ty value) env state) :=
+      runGuardedActiveEffect_writeCell_protected ctx env state name ty value
+    _ = runEffectsWithEnv ctx [.writeCell name ty value] env state := by
+      simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil, bind_pure]
+      rfl
+
+/-- An unguarded Map write in a guarded fold preserves the ordinary paged
+state protection and transition. -/
+theorem runGuardedEffectStep_unguarded_writeMap (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy) :
+    runGuardedEffectStep ctx env state
+      (.writeMap name keyTy valueTy key value) none =
+        runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state := by
+  calc
+    runGuardedEffectStep ctx env state (.writeMap name keyTy valueTy key value) none =
+        runGuardedActiveEffect ctx env state (.writeMap name keyTy valueTy key value) :=
+      runGuardedEffectStep_unguarded ctx env state (.writeMap name keyTy valueTy key value)
+    _ = Except.bind (protectPagedEffect ctx state (.writeMap name keyTy valueTy key value))
+        (fun _ => runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state) :=
+      runGuardedActiveEffect_writeMap_protected ctx env state name keyTy valueTy key value
+    _ = runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state := by
+      simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil, bind_pure]
+      rfl
 
 private theorem runGuardedEffectStep_active_writeCell (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (name : String) (ty : Ty)
