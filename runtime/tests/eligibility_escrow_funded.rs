@@ -11,7 +11,8 @@ use noctium_runtime::{
     assembly::{CheckedNativeCall, CompositionOffer, NativeIntent},
     check,
     client::{
-        BoundTransaction, ChainAdapter, ContractEvent, FinalizedReceipt, NetworkPolicy, Submission,
+        BoundTransaction, ChainAdapter, ContractEvent, FinalizedReceipt, NetworkPolicy,
+        PublicTransactionReference, Submission,
     },
     create_state, field_decimal,
     funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
@@ -349,7 +350,7 @@ async fn finalize(
     intent: &noctium_runtime::proof::ProvedNativeIntent,
     dust: &noctium_runtime::funding::DustMaterial,
     parameters: &TrustedParameters,
-) -> Result<FinalizedReceipt> {
+) -> Result<Finalized> {
     let policy = policy();
     let funding = DevelopmentFunding::new(
         node,
@@ -378,11 +379,328 @@ async fn finalize(
     loop {
         if let Some(receipt) = node.finalized_receipt(&bound)? {
             bound.check_receipt(&receipt)?;
-            return Ok(receipt);
+            return Ok(Finalized {
+                transaction: hex::encode(bound.bytes()),
+                after_height: bound.after_height(),
+                receipt,
+            });
         }
         ensure!(Instant::now() < deadline, "receipt did not finalize");
         std::thread::sleep(Duration::from_secs(1));
     }
+}
+
+struct Finalized {
+    transaction: String,
+    after_height: u64,
+    receipt: FinalizedReceipt,
+}
+impl Finalized {
+    fn public(&self) -> Json {
+        json!({"transaction":self.transaction,"afterHeight":self.after_height,
+            "receipt":self.receipt})
+    }
+}
+
+fn audit_material(material: &Material, expected: &Json, role: &str) -> Result<()> {
+    let identity = &expected["bundles"][role];
+    ensure!(
+        material.bundle.authenticated_manifest_sha256() == identity["manifestSha256"].as_str()
+            && material.bundle.manifest().compiler.source_revision
+                == identity["compilerRevision"]
+                    .as_str()
+                    .context("compiler revision")?
+            && material.bundle.manifest().profile
+                == expected["chain"]["profile"].as_str().context("profile")?,
+        "bundle manifest, source, or profile mismatch"
+    );
+    ensure!(
+        hex::encode(Sha256::digest(material.bundle.file(Role::Circuit)?))
+            == identity["circuitSha256"]
+                .as_str()
+                .context("circuit digest")?
+            && hex::encode(Sha256::digest(material.bundle.file(Role::Plan)?))
+                == identity["impactSha256"].as_str().context("plan digest")?
+            && material.parameters.sha256()
+                == identity["srsSha256"].as_str().context("SRS digest")?,
+        "relation or SRS identity mismatch"
+    );
+    let (_, verifier) = block_on(material.circuit.keygen(&material.parameters))?;
+    let mut regenerated = Vec::new();
+    tagged_serialize(&verifier, &mut regenerated)?;
+    ensure!(
+        regenerated == material.bundle.file(Role::VerifierKey)?
+            && hex::encode(Sha256::digest(&regenerated))
+                == identity["verifierKeySha256"]
+                    .as_str()
+                    .context("key digest")?,
+        "regenerated verifier key mismatch"
+    );
+    Ok(())
+}
+
+fn audit_reference(
+    node: &Node,
+    public: &Json,
+    expected: &Json,
+    kind: &str,
+) -> Result<FinalizedReceipt> {
+    let stored: FinalizedReceipt = serde_json::from_value(public["receipt"].clone())?;
+    let transaction = hex::decode(public["transaction"].as_str().context("transaction")?)?;
+    let after_height = public["afterHeight"].as_u64().context("after height")?;
+    ensure!(after_height < stored.height, "stale transaction height");
+    let policy = policy();
+    ensure!(
+        serde_json::to_value(&stored.chain)? == expected["chain"]
+            && stored.chain.genesis == policy.genesis,
+        "independent chain identity mismatch"
+    );
+    let reference = if kind == "fundedCall" {
+        let registry = stored
+            .secondary_states
+            .get(
+                expected["registryAddress"]
+                    .as_str()
+                    .context("registry address")?,
+            )
+            .context("missing registry poststate")?;
+        let vault_address =
+            hex::decode(expected["vaultAddress"].as_str().context("vault address")?)?;
+        let registry_address = hex::decode(
+            expected["registryAddress"]
+                .as_str()
+                .context("registry address")?,
+        )?;
+        PublicTransactionReference::from_composed_calls(
+            policy,
+            &transaction,
+            after_height,
+            [
+                (&vault_address, b"release", &stored.contract_state),
+                (&registry_address, b"authorize", registry),
+            ],
+        )?
+    } else {
+        PublicTransactionReference::from_bytes(
+            policy,
+            &transaction,
+            after_height,
+            &stored.contract_state,
+        )?
+    };
+    ensure!(
+        reference.transaction_id() == stored.transaction_id
+            && stored.contract_address
+                == if kind == "registryDeployment" {
+                    expected["registryAddress"]
+                        .as_str()
+                        .context("registry address")?
+                } else {
+                    expected["vaultAddress"].as_str().context("vault address")?
+                },
+        "public transaction identity mismatch"
+    );
+    let live = node
+        .observe_public_reference(&reference)?
+        .context("receipt not finalized")?;
+    let mut live_value = serde_json::to_value(&live)?;
+    let mut stored_value = serde_json::to_value(&stored)?;
+    // The finalized head advances while the public auditor runs. Inclusion,
+    // event, transaction identity, and state stay fixed at the inclusion block.
+    for value in [&mut live_value, &mut stored_value] {
+        value
+            .as_object_mut()
+            .context("receipt object")?
+            .remove("finalizedHash");
+        value
+            .as_object_mut()
+            .context("receipt object")?
+            .remove("finalizedHeight");
+    }
+    ensure!(
+        live_value == stored_value,
+        "stored receipt differs from canonical live receipt"
+    );
+    Ok(live)
+}
+
+fn audit_public(
+    node: &Node,
+    registry: &Material,
+    vault: &Material,
+    public: &Json,
+    expected: &Json,
+) -> Result<()> {
+    ensure!(public["schemaVersion"] == 1, "public bundle schema");
+    let registry_deploy = audit_reference(
+        node,
+        &public["registryDeployment"],
+        expected,
+        "registryDeployment",
+    )?;
+    let vault_deploy = audit_reference(
+        node,
+        &public["vaultDeployment"],
+        expected,
+        "vaultDeployment",
+    )?;
+    let call = audit_reference(node, &public["fundedCall"], expected, "fundedCall")?;
+    ensure!(
+        registry_deploy.event == ContractEvent::Deploy
+            && vault_deploy.event == ContractEvent::Deploy
+            && call.event == ContractEvent::Call
+            && call.block_hash
+                == expected["inclusionHash"]
+                    .as_str()
+                    .context("inclusion hash")?
+            && call.height
+                == expected["inclusionHeight"]
+                    .as_u64()
+                    .context("inclusion height")?
+            && call.transaction_id
+                == expected["transactionId"]
+                    .as_str()
+                    .context("transaction ID")?
+            && call.intent_id == expected["intentId"].as_str().context("intent ID")?,
+        "deployment or call reference mismatch"
+    );
+    for (role, material, deployed, finalized) in [
+        (
+            "registry",
+            registry,
+            &registry_deploy,
+            call.secondary_states
+                .get(
+                    expected["registryAddress"]
+                        .as_str()
+                        .context("registry address")?,
+                )
+                .context("registry call state")?,
+        ),
+        ("vault", vault, &vault_deploy, &call.contract_state),
+    ] {
+        audit_material(material, expected, role)?;
+        let deployed_state = decoded_state(&deployed.contract_state)?;
+        let final_state = decoded_state(finalized)?;
+        let mut key = material.bundle.file(Role::VerifierKey)?;
+        let verifier: VerifierKey = tagged_deserialize(&mut key)?;
+        ensure!(key.is_empty(), "verifier trailing bytes");
+        let mut expected_operations = ContractState::<Db>::default().operations;
+        expected_operations = expected_operations.insert(
+            EntryPointBuf(material.plan.entrypoint.as_bytes().to_vec()),
+            ContractOperation::new(Some(verifier), None),
+        );
+        ensure!(
+            deployed_state.operations == expected_operations
+                && final_state.operations == expected_operations,
+            "installed operation slot differs from regenerated verifier"
+        );
+        let latest = node.finalized_contract_state(
+            expected[format!("{role}Address")]
+                .as_str()
+                .context("address")?,
+        )?;
+        ensure!(
+            latest.bytes == *finalized,
+            "finalized poststate differs from receipt"
+        );
+        ensure!(
+            hex::encode(Sha256::digest(finalized))
+                == expected[format!("{role}StateSha256")]
+                    .as_str()
+                    .context("state digest")?,
+            "poststate digest mismatch"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires public funded bundle and live disposable node"]
+fn independently_audit_funded_public_run() -> Result<()> {
+    let root = env::var("NOCTIUM_ELIGIBILITY_BUNDLES")?;
+    let node = node()?;
+    let registry = material(Path::new(&root), "registry")?;
+    let vault = material(Path::new(&root), "vault")?;
+    let public: Json =
+        serde_json::from_slice(&fs::read(env::var("NOCTIUM_ELIGIBILITY_PUBLIC_PATH")?)?)?;
+    let expected: Json =
+        serde_json::from_slice(&fs::read(env::var("NOCTIUM_ELIGIBILITY_EXPECTED_PATH")?)?)?;
+    audit_public(&node, &registry, &vault, &public, &expected)?;
+    let call: FinalizedReceipt = serde_json::from_value(public["fundedCall"]["receipt"].clone())?;
+    let transaction = hex::decode(
+        public["fundedCall"]["transaction"]
+            .as_str()
+            .context("transaction")?,
+    )?;
+    let registry_address = hex::decode(
+        expected["registryAddress"]
+            .as_str()
+            .context("registry address")?,
+    )?;
+    let vault_address = hex::decode(expected["vaultAddress"].as_str().context("vault address")?)?;
+    let registry_state = call
+        .secondary_states
+        .get(
+            expected["registryAddress"]
+                .as_str()
+                .context("registry address")?,
+        )
+        .context("registry state")?;
+    ensure!(
+        PublicTransactionReference::from_composed_calls(
+            policy(),
+            &transaction,
+            public["fundedCall"]["afterHeight"]
+                .as_u64()
+                .context("after height")?,
+            [
+                (&registry_address, b"authorize", registry_state),
+                (&vault_address, b"release", &call.contract_state)
+            ],
+        )
+        .is_err(),
+        "crossed operation slots accepted"
+    );
+    for (field, altered) in [
+        ("genesis", json!("00".repeat(32))),
+        ("profile", json!("wrong-profile")),
+        ("inclusionHash", json!("00".repeat(32))),
+        ("registryStateSha256", json!("00".repeat(32))),
+    ] {
+        let mut bad = expected.clone();
+        if field == "genesis" || field == "profile" {
+            bad["chain"][field] = altered;
+        } else {
+            bad[field] = altered;
+        }
+        ensure!(
+            audit_public(&node, &registry, &vault, &public, &bad).is_err(),
+            "altered {field} accepted"
+        );
+    }
+    let mut bad_slot = public.clone();
+    bad_slot["fundedCall"]["receipt"]["secondaryStates"] = json!({});
+    ensure!(
+        audit_public(&node, &registry, &vault, &bad_slot, &expected).is_err(),
+        "swapped or missing operation slot accepted"
+    );
+    let mut bad_receipt = public.clone();
+    bad_receipt["fundedCall"]["receipt"]["blockHash"] = json!("00".repeat(32));
+    ensure!(
+        audit_public(&node, &registry, &vault, &bad_receipt, &expected).is_err(),
+        "changed receipt inclusion reference accepted"
+    );
+    for field in ["manifestSha256", "verifierKeySha256"] {
+        let mut bad = expected.clone();
+        bad["bundles"]["registry"][field] = json!("00".repeat(32));
+        ensure!(
+            audit_material(&registry, &bad, "registry").is_err(),
+            "altered {field} accepted"
+        );
+    }
+    println!("NOCTIUM_ESCROW_PUBLIC_AUDIT=passed");
+    Ok(())
 }
 
 #[test]
@@ -425,9 +743,11 @@ fn eligibility_registry_and_vault_fund_one_intent() -> Result<()> {
         let first = prove_deployment(&node, &registry_deploy, ttl, &dust, &dust_parameters)
             .await
             .context("prove registry deployment")?;
-        let first_receipt = finalize(&node, &first, &dust, &dust_parameters)
+        let first_finalized = finalize(&node, &first, &dust, &dust_parameters)
             .await
             .context("finalize registry deployment")?;
+        let registry_public = first_finalized.public();
+        let first_receipt = &first_finalized.receipt;
         ensure!(
             first_receipt.contract_address == hex::encode(registry_address.0.0),
             "registry deployed at wrong address"
@@ -435,9 +755,11 @@ fn eligibility_registry_and_vault_fund_one_intent() -> Result<()> {
         let second = prove_deployment(&node, &vault_deploy, ttl, &dust, &dust_parameters)
             .await
             .context("prove vault deployment")?;
-        let second_receipt = finalize(&node, &second, &dust, &dust_parameters)
+        let second_finalized = finalize(&node, &second, &dust, &dust_parameters)
             .await
             .context("finalize vault deployment")?;
+        let vault_public = second_finalized.public();
+        let second_receipt = &second_finalized.receipt;
         ensure!(
             second_receipt.contract_address == hex::encode(vault_address.0.0),
             "vault deployed at wrong address"
@@ -526,7 +848,8 @@ fn eligibility_registry_and_vault_fund_one_intent() -> Result<()> {
             coordinator.attach(&[vault_proof, registry_proof], &snapshot.state, &materials)?;
         vault_owner.finish()?;
         registry_owner.finish()?;
-        let receipt = finalize(&node, proved.native(), &dust, &dust_parameters).await?;
+        let call_public = finalize(&node, proved.native(), &dust, &dust_parameters).await?;
+        let receipt = &call_public.receipt;
         ensure!(
             receipt.chain.genesis == GENESIS
                 && receipt.contract_address == hex::encode(vault_address.0.0),
@@ -561,6 +884,12 @@ fn eligibility_registry_and_vault_fund_one_intent() -> Result<()> {
             decoded_state(registry_bytes)?.data == registry_state(&registry.plan, true)?,
             "registry public state mismatch"
         );
+        fs::write(
+            env::var("NOCTIUM_ELIGIBILITY_PUBLIC_PATH")?,
+            serde_json::to_vec_pretty(&json!({"schemaVersion":1,
+                "registryDeployment":registry_public,"vaultDeployment":vault_public,
+                "fundedCall":call_public.public()}))?,
+        )?;
         let (runtime_code_hash, metadata_sha256) = node.runtime_fingerprint();
         println!(
             "NOCTIUM_ESCROW_FUNDED={}",

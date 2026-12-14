@@ -165,6 +165,10 @@ def funded(env):
                 "runtime/Cargo.toml", "--no-default-features", "--features", "localnet,zkir-321",
                 "--test", "eligibility_escrow_funded", "eligibility_registry_and_vault_fund_one_intent",
                 "--", "--ignored", "--exact", "--nocapture"]
+        public_path = Path(env["NOCTIUM_ELIGIBILITY_BUNDLES"]) / "public.json"
+        expected_path = Path(env["NOCTIUM_ELIGIBILITY_BUNDLES"]) / "expected.json"
+        env["NOCTIUM_ELIGIBILITY_PUBLIC_PATH"] = str(public_path)
+        env["NOCTIUM_ELIGIBILITY_EXPECTED_PATH"] = str(expected_path)
         result = subprocess.run(args, cwd=ROOT, env=env, text=True,
                                 capture_output=True, timeout=1200)
         (OUT / "funded.log").write_text(result.stdout + result.stderr)
@@ -186,8 +190,33 @@ def funded(env):
             }
             for role, relation in RELATIONS.items()
         }
+        assert rpc("chain_getBlockHash", [report["inclusionHeight"]]) == "0x" + report["inclusionHash"]
+        expected = {
+            "chain": {"networkId":"undeployed", "genesis":GENESIS,
+                      "profile":"midnight-ledger-9-zkir-3.2.1",
+                      "specVersion":2001100, "transactionVersion":4},
+            "bundles": report["bundles"],
+            "inclusionHash": report["inclusionHash"],
+            "inclusionHeight": report["inclusionHeight"],
+            "transactionId": report["transactionId"],
+            "intentId": report["intentId"],
+            "registryAddress": report["registryAddress"],
+            "vaultAddress": report["vaultAddress"],
+            "registryStateSha256": report["registryStateSha256"],
+            "vaultStateSha256": report["vaultStateSha256"],
+        }
+        assert report["chain"] == expected["chain"]
+        expected_path.write_text(json.dumps(expected, sort_keys=True, indent=2) + "\n")
+        audit = subprocess.run(args[:args.index("eligibility_registry_and_vault_fund_one_intent")]
+            + ["independently_audit_funded_public_run", "--", "--ignored", "--exact", "--nocapture"],
+            cwd=ROOT, env=env, text=True, capture_output=True, timeout=1200)
+        (OUT / "audit.log").write_text(audit.stdout + audit.stderr)
+        if audit.returncode or "NOCTIUM_ESCROW_PUBLIC_AUDIT=passed" not in audit.stdout:
+            raise RuntimeError("independent public audit failed, see " + str(OUT / "audit.log")
+                               + "\n" + (audit.stdout + audit.stderr)[-3000:])
+        (OUT / "public-bundle.json").write_text(public_path.read_text())
         (OUT / "receipt.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
-        print("funded registry and vault finalized", report["inclusionHash"])
+        print("funded registry and vault independently audited", report["inclusionHash"])
     finally:
         active_error = sys.exc_info()[1]
         try:
@@ -206,6 +235,8 @@ if __name__ == "__main__":
         CARGO_PROFILE_TEST_DEBUG="0", CARGO_INCREMENTAL="0",
         PATH=str(cargo / "bin") + os.pathsep + env.get("PATH", ""))
     OUT.mkdir(parents=True, exist_ok=True)
+    for name in ("public-bundle.json", "receipt.json", "funded.log", "audit.log"):
+        (OUT / name).unlink(missing_ok=True)
     work = OUT / ("run-" + secrets.token_hex(5))
     try:
         env = prepare(env, work)
