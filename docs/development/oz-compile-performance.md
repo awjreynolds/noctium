@@ -275,6 +275,16 @@ This replay measured circuit size and focused execution behavior, without
 generating or verifying proofs or measuring proving speed. Full #93
 qualification remains open.
 
+A separate clean-head replay at `244af0b6` generated and verified the default
+K10 and comparison-reuse K9 proofs with pinned official parameters. Both used
+the same accepted call and two-field public statement. Each relation rejected
+a changed private transcript under the original commitment. The focused test
+is ignored in normal runs. Its sanitized local record is
+`build/experiments/93-inspect-payment-proof/summary.json`, SHA-256
+`de18bf93da917c0a0f74a9486f54600df18202c7a3dec4b2a80ad60df9f1f6ad`.
+This proves one synthetic frame in each mode; it does not measure proving
+speed or qualify every #93 pilot.
+
 A matched OpenZeppelin token run on the same M3 Max compiled all 16 ledger
 entrypoints and witness artifacts in 4.75 s with the flag off and 4.67 s with
 it on. `transferFrom` used 63,110 and 61,798 rows respectively at K16. The
