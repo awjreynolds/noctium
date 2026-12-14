@@ -27,6 +27,40 @@ OFFICIAL_K15_SRS_SHA256 = "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105
 PROOF_SRS_ENV = "NOCTIUM_MINT_PROOF_SRS"
 PROOF_SRS_RELATIVE = Path(
     "build/verified-params/ledger-9-zkir-321/bls_midnight_2p15")
+FUNDED_ADAPTER = "scripts/proofs/replay-confidential-token-funded-public.py"
+FUNDED_MARKER = "NOCTIUM_MINT_FUNDED_PUBLIC="
+FUNDED_GENESIS = "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d"
+FUNDED_PROFILE = "midnight-ledger-9-zkir-3.2.1"
+FUNDED_OPERATION_ENTRYPOINTS = ("claimMint", "registerWithKey", "mint")
+FUNDED_OPERATION_K = (9, 13, 15)
+FUNDED_RECEIPTS = ("deployToken", "deployCaller", "registerWithKey", "claimMintAndMint")
+FUNDED_EVENTS = ("Deploy", "Deploy", "Call", "Call")
+FUNDED_OPERATION_FIELDS = {
+    "entrypoint", "compilerRevision", "manifestSha256", "circuitSha256",
+    "impactSha256", "profileSha256", "verifierSha256", "k", "srsSha256",
+}
+FUNDED_RECEIPT_FIELDS = {
+    "event", "chain", "inclusionHash", "inclusionHeight", "finalizedHash",
+    "finalizedHeight", "extrinsicBlake2b256", "extrinsicIndex", "transactionId",
+    "intentId", "contractAddress", "stateSha256", "secondaryStateSha256",
+    "ledgerParametersSha256",
+}
+FUNDED_CHAIN_FIELDS = {
+    "networkId": "undeployed", "genesis": FUNDED_GENESIS,
+    "profile": FUNDED_PROFILE, "specVersion": 2_001_100,
+    "transactionVersion": 4,
+}
+HISTORY_ARTIFACTS = {
+    "noctium.json": "noctium.json",
+    "OpenZeppelinPort.ConfidentialToken.mint.impact.json":
+        "OpenZeppelinPort.ConfidentialToken.mint.impact.json",
+    "OpenZeppelinPort.ConfidentialToken.mint.zkir":
+        "OpenZeppelinPort.ConfidentialToken.mint.zkir",
+    "OpenZeppelinPort.ConfidentialToken.mint.witness.json":
+        "OpenZeppelinPort.ConfidentialToken.mint.witness.json",
+    "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json":
+        "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json",
+}
 PROOF_MARKER = "Mint artifact checks and rejection controls passed"
 HISTORY_CASE_MARKER = "Lean/Rust mint case: 317 rows, 300 fields, 75 skips"
 HISTORY_ROWS = [
@@ -49,7 +83,11 @@ HISTORY_CASE_SUMMARY = re.compile(
 class ReplayError(ValueError):
     """A replay failed a command, cleanliness, or output-integrity check."""
 
-    def __init__(self, step: str, reason: str, exit_code: int | None = None):
+    def __init__(self, step: str, reason: str | None = None,
+                 exit_code: int | None = None):
+        if reason is None:
+            reason = step
+            step = "fundedObserver"
         super().__init__(reason)
         self.step = step
         self.reason = reason
@@ -66,6 +104,208 @@ def file_sha256(path: Path) -> str:
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             hasher.update(chunk)
     return hasher.hexdigest()
+
+
+def canonical_json(value: object) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False)
+
+
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ReplayError("funded_public_duplicate_json_key")
+        result[key] = value
+    return result
+
+
+def _public_hex(value: Any, field: str) -> str:
+    if not isinstance(value, str) or SHA256.fullmatch(value) is None:
+        raise ReplayError(f"funded_public_digest_malformed:{field}")
+    return value
+
+
+def _public_integer(value: Any, field: str) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise ReplayError(f"funded_public_integer_malformed:{field}")
+    return value
+
+
+def _fresh_artifact_hashes(artifacts: Path,
+                           expected: dict[str, str]) -> dict[str, str]:
+    if artifacts.is_symlink() or not artifacts.is_dir():
+        raise ReplayError("fresh_artifact_directory_missing_or_symlinked")
+    actual: dict[str, str] = {}
+    for filename in HISTORY_ARTIFACTS:
+        path = artifacts / filename
+        if path.is_symlink() or not path.is_file():
+            raise ReplayError(f"fresh_artifact_missing_or_symlinked:{filename}")
+        actual[filename] = sha256(path.read_bytes())
+    if actual != expected:
+        raise ReplayError("fresh_artifact_bytes_changed_before_funded_check")
+    return actual
+
+
+def validate_funded_public(stdout: str, revision: str, artifacts: Path,
+                           checker_pins: dict[str, str],
+                           artifact_pins: dict[str, str],
+                           root: Path = ROOT) -> dict[str, Any]:
+    """Check the adapter's sanitized live report against fresh mint artifacts."""
+    markers = [line[len(FUNDED_MARKER):] for line in stdout.splitlines()
+               if line.startswith(FUNDED_MARKER)]
+    if len(markers) != 1:
+        raise ReplayError("funded_public_marker_missing_or_ambiguous")
+    try:
+        report = json.loads(markers[0], object_pairs_hook=_unique_json_object)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise ReplayError("funded_public_json_invalid") from error
+    if not isinstance(report, dict):
+        raise ReplayError("funded_public_report_not_object")
+    if markers[0] != canonical_json(report):
+        raise ReplayError("funded_public_json_not_canonical")
+
+    expected_top = {
+        "schemaVersion", "compilerRevision", "genesis", "profile",
+        "runtimeCodeHash", "metadataFingerprintSha256", "operations", "receipts",
+        "canonicalReportSha256",
+    }
+    if (set(report) != expected_top
+            or not isinstance(report["schemaVersion"], int)
+            or isinstance(report["schemaVersion"], bool)
+            or report["schemaVersion"] != 1):
+        raise ReplayError("funded_public_schema_mismatch")
+    if report["compilerRevision"] != revision:
+        raise ReplayError("funded_public_revision_mismatch")
+    if report["genesis"] != FUNDED_GENESIS or report["profile"] != FUNDED_PROFILE:
+        raise ReplayError("funded_public_chain_profile_mismatch")
+    _public_hex(report["runtimeCodeHash"], "runtimeCodeHash")
+    _public_hex(report["metadataFingerprintSha256"], "metadataFingerprintSha256")
+    report_digest = _public_hex(report["canonicalReportSha256"],
+                                "canonicalReportSha256")
+    unsigned_report = {key: value for key, value in report.items()
+                       if key != "canonicalReportSha256"}
+    if report_digest != sha256(canonical_json(unsigned_report).encode("utf-8")):
+        raise ReplayError("funded_public_canonical_digest_mismatch")
+
+    fresh_hashes = _fresh_artifact_hashes(artifacts, artifact_pins)
+    profile_sha = checker_pins["profiles/midnight-ledger-9-zkir-3.2.1-target.json"]
+    if not isinstance(profile_sha, str) or SHA256.fullmatch(profile_sha) is None:
+        raise ReplayError("mint_profile_pin_malformed")
+    profile_file = root / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+    if (profile_file.is_symlink() or not profile_file.is_file()
+            or file_sha256(profile_file) != profile_sha):
+        raise ReplayError("mint_profile_bytes_do_not_match_current_pin")
+    operations = report["operations"]
+    if not isinstance(operations, list) or len(operations) != len(FUNDED_OPERATION_ENTRYPOINTS):
+        raise ReplayError("funded_public_operation_count_mismatch")
+    checked_operations: list[dict[str, Any]] = []
+    for index, (entrypoint, degree, operation) in enumerate(zip(
+            FUNDED_OPERATION_ENTRYPOINTS, FUNDED_OPERATION_K, operations, strict=True)):
+        if not isinstance(operation, dict) or set(operation) != FUNDED_OPERATION_FIELDS:
+            raise ReplayError(f"funded_public_operation_schema_mismatch:{index}")
+        actual_degree = _public_integer(operation["k"], f"operation[{index}].k")
+        if (operation["entrypoint"] != entrypoint
+                or operation["compilerRevision"] != revision
+                or actual_degree != degree
+                or operation["profileSha256"] != profile_sha):
+            raise ReplayError(f"funded_public_operation_identity_mismatch:{index}")
+        for field in ("manifestSha256", "circuitSha256", "impactSha256",
+                      "profileSha256", "verifierSha256", "srsSha256"):
+            _public_hex(operation[field], f"operation[{index}].{field}")
+        checked_operations.append(operation)
+
+    mint = checked_operations[-1]
+    if (mint["circuitSha256"] != fresh_hashes[
+            "OpenZeppelinPort.ConfidentialToken.mint.zkir"]
+            or mint["impactSha256"] != fresh_hashes[
+                "OpenZeppelinPort.ConfidentialToken.mint.impact.json"]
+            or mint["profileSha256"] != profile_sha
+            or mint["srsSha256"] != OFFICIAL_K15_SRS_SHA256):
+        raise ReplayError("funded_public_mint_does_not_match_fresh_artifacts")
+
+    receipts = report["receipts"]
+    if not isinstance(receipts, dict) or set(receipts) != set(FUNDED_RECEIPTS):
+        raise ReplayError("funded_public_receipt_set_mismatch")
+    checked_receipts: dict[str, dict[str, Any]] = {}
+    for name, event in zip(FUNDED_RECEIPTS, FUNDED_EVENTS, strict=True):
+        receipt = receipts[name]
+        if not isinstance(receipt, dict) or set(receipt) != FUNDED_RECEIPT_FIELDS:
+            raise ReplayError(f"funded_public_receipt_schema_mismatch:{name}")
+        if receipt["event"] != event:
+            raise ReplayError(f"funded_public_receipt_event_mismatch:{name}")
+        chain = receipt["chain"]
+        if not isinstance(chain, dict) or chain != FUNDED_CHAIN_FIELDS:
+            raise ReplayError(f"funded_public_receipt_chain_mismatch:{name}")
+        _public_integer(chain.get("specVersion"), f"receipt.{name}.chain.specVersion")
+        _public_integer(chain.get("transactionVersion"),
+                        f"receipt.{name}.chain.transactionVersion")
+        for field in ("inclusionHash", "finalizedHash", "extrinsicBlake2b256",
+                      "transactionId", "intentId", "contractAddress", "stateSha256",
+                      "ledgerParametersSha256"):
+            _public_hex(receipt[field], f"receipt.{name}.{field}")
+        inclusion_height = _public_integer(receipt["inclusionHeight"],
+                                           f"receipt.{name}.inclusionHeight")
+        finalized_height = _public_integer(receipt["finalizedHeight"],
+                                           f"receipt.{name}.finalizedHeight")
+        _public_integer(receipt["extrinsicIndex"], f"receipt.{name}.extrinsicIndex")
+        if finalized_height < inclusion_height:
+            raise ReplayError(f"funded_public_not_finalized:{name}")
+        secondary = receipt["secondaryStateSha256"]
+        if not isinstance(secondary, dict):
+            raise ReplayError(f"funded_public_secondary_state_malformed:{name}")
+        for address, state_digest in secondary.items():
+            _public_hex(address, f"receipt.{name}.secondary.address")
+            _public_hex(state_digest, f"receipt.{name}.secondary.digest")
+        checked_receipts[name] = receipt
+
+    heights = [checked_receipts[name]["inclusionHeight"] for name in FUNDED_RECEIPTS]
+    if heights != sorted(set(heights)):
+        raise ReplayError("funded_public_receipt_heights_not_strictly_ordered")
+    for field in ("transactionId", "intentId", "extrinsicBlake2b256"):
+        values = [checked_receipts[name][field] for name in FUNDED_RECEIPTS]
+        if len(values) != len(set(values)):
+            raise ReplayError(f"funded_public_receipt_{field}_not_distinct")
+    ledger_parameters = [checked_receipts[name]["ledgerParametersSha256"]
+                         for name in FUNDED_RECEIPTS]
+    if len(set(ledger_parameters)) != 1:
+        raise ReplayError("funded_public_ledger_parameters_mismatch")
+
+    token_address = checked_receipts["deployToken"]["contractAddress"]
+    caller_address = checked_receipts["deployCaller"]["contractAddress"]
+    if token_address == caller_address:
+        raise ReplayError("funded_public_deployments_share_address")
+    if checked_receipts["registerWithKey"]["contractAddress"] != token_address:
+        raise ReplayError("funded_public_registration_contract_mismatch")
+    if checked_receipts["claimMintAndMint"]["contractAddress"] != caller_address:
+        raise ReplayError("funded_public_mint_caller_mismatch")
+    for name in FUNDED_RECEIPTS[:-1]:
+        if checked_receipts[name]["secondaryStateSha256"] != {}:
+            raise ReplayError(f"funded_public_unexpected_secondary_state:{name}")
+    mint_secondary = checked_receipts["claimMintAndMint"]["secondaryStateSha256"]
+    if len(mint_secondary) != 1 or token_address not in mint_secondary:
+        raise ReplayError("funded_public_mint_state_not_linked_to_token")
+
+    return {
+        "canonicalReportSha256": report_digest,
+        "receiptCount": len(FUNDED_RECEIPTS),
+        "events": list(FUNDED_EVENTS),
+        "inclusionHeights": heights,
+        "distinctTransactionIds": len({checked_receipts[name]["transactionId"]
+                                        for name in FUNDED_RECEIPTS}),
+        "distinctIntentIds": len({checked_receipts[name]["intentId"]
+                                  for name in FUNDED_RECEIPTS}),
+        "distinctExtrinsicHashes": len({checked_receipts[name]["extrinsicBlake2b256"]
+                                        for name in FUNDED_RECEIPTS}),
+        "mintOperation": {
+            "circuitSha256": mint["circuitSha256"],
+            "impactSha256": mint["impactSha256"],
+            "profileSha256": mint["profileSha256"],
+            "k": mint["k"],
+            "srsSha256": mint["srsSha256"],
+        },
+        "mintStateLinkedToToken": True,
+    }
 
 
 def resolve_proof_srs(root: Path, environment: dict[str, str] | None = None,
@@ -222,7 +462,8 @@ def replay(root: Path = ROOT, checker_pins: dict[str, str] | None = None,
            rejected_substitutions: list[str] | None = None,
            command_runner: Callable[..., Any] = subprocess.run,
            environment: dict[str, str] | None = None,
-           hash_file: Callable[[Path], str] = file_sha256) -> dict[str, Any]:
+           hash_file: Callable[[Path], str] = file_sha256,
+           full: bool = False) -> dict[str, Any]:
     """Run proof, history and fresh artifact checks, returning redacted evidence."""
     root = root.resolve()
     if checker_pins is None or artifact_pins is None or rejected_substitutions is None:
@@ -325,6 +566,22 @@ def replay(root: Path = ROOT, checker_pins: dict[str, str] | None = None,
                 raise ReplayError("freshArtifacts", "fresh_artifact_bytes_mismatch")
             evidence["freshArtifactSha256"] = actual_hashes
 
+            if full:
+                funded = _successful_result(
+                    command_runner,
+                    [sys.executable, "-B", FUNDED_ADAPTER],
+                    root, revision, "fundedObserver", evidence["runs"],
+                )
+                funded_summary = validate_funded_public(
+                    funded.stdout, revision, artifacts, checker_pins, artifact_pins, root)
+                if _fresh_artifact_hashes(artifacts, artifact_pins) != actual_hashes:
+                    raise ReplayError("fresh_artifact_bytes_changed_during_funded_replay")
+                evidence["runs"]["fundedObserver"]["stdoutMarkers"] = funded_summary
+                evidence["status"] = "passed"
+                evidence["fundedObserver"] = {
+                    "status": "passed", "sameHeadResultSupplied": True,
+                }
+
         _assert_snapshot(root, revision, command_runner, "finalSnapshot")
         evidence["worktreeCleanAtEnd"] = True
     except ReplayError:
@@ -336,20 +593,29 @@ def replay(root: Path = ROOT, checker_pins: dict[str, str] | None = None,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args(argv)
+    parser.add_argument("--full", action="store_true",
+                        help="also run and validate the funded public observer")
+    args = parser.parse_args(argv)
     try:
         checker = runpy.run_path(str(ROOT / "scripts/proofs/check-confidential-token-mint-case.py"))
+        if args.full:
+            adapter_path = ROOT / FUNDED_ADAPTER
+            adapter_pin = checker["CURRENT_FILE_SHA256"][FUNDED_ADAPTER]
+            if (adapter_path.is_symlink() or not adapter_path.is_file()
+                    or file_sha256(adapter_path) != adapter_pin):
+                raise ReplayError("preflight", "funded_adapter_script_pin_mismatch")
         evidence = replay(
             ROOT,
             checker["MINT_CHECKER_PINS"],
             checker["ARTIFACT_SHA256"],
             checker["ARTIFACT_EXPECTED_REJECTIONS"],
+            full=args.full,
         )
     except ReplayError as error:
         print(json.dumps({"status": "rejected", "step": error.step,
                           "reason": error.reason, "exitCode": error.exit_code}, sort_keys=True))
         return 1
-    print(json.dumps(evidence, sort_keys=True))
+    print(canonical_json(evidence))
     return 0
 
 

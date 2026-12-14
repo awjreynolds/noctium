@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import runpy
 import subprocess
+import sys
 from typing import Any
 
 
@@ -40,6 +41,17 @@ BASIS_FILE_SHA256 = {
     "scripts/proofs/replay-mint-processor-histories.sh": "6aaa83fff802c63239d9cda99c1fc7e17e8691b92ad6958b5625893fe0fbf675",
     "scripts/proofs/run-native-assurance.py": "32033c5db5977074dc7a50e9423a08efeca8735caaa0c99d305186dbc3831ad4",
     "runtime/tests/confidential_token.rs": "f011883bc21d6b12a5086a42d4cdf4b9242058190b42b50dc6c892ec535065c1",
+}
+# The case's file map remains bound to its historical basis revision. The
+# current live replay also pins the updated native assurance wrapper separately.
+CURRENT_FILE_SHA256 = {
+    **BASIS_FILE_SHA256,
+    "scripts/proofs/run-native-assurance.py":
+        "9127752ac3c46f2d23d9c0c6b70080470be1e81cfc28cca7a9208eb1d7687711",
+    "runtime/tests/confidential_token.rs":
+        "d9168c3e8311640eaf8b75ebbe6a0c6cb617601fdaf20b075c4f511e45b7aacc",
+    "scripts/proofs/replay-confidential-token-funded-public.py":
+        "28160ed0f8574ab03f1620cd6cca820f4346398182bfd70b8eed2811ff4ed33b",
 }
 ARTIFACT_SHA256 = {
     "noctium.json": "143108c4c373c973e0bede2e28f3dbe4edac23dbd4c64bf56b740e5a927f1f53",
@@ -178,7 +190,9 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
         "fundedObserverReplay", "sameHeadReplay", "scopeLimits",
     }
     require(set(case) == expected_top, "report_fields_mismatch")
-    require(case["schemaVersion"] == 1 and case["caseId"] == CASE_ID,
+    require(isinstance(case["schemaVersion"], int)
+            and not isinstance(case["schemaVersion"], bool)
+            and case["schemaVersion"] == 1 and case["caseId"] == CASE_ID,
             "case_identity_mismatch")
     revision = case["basisRevision"]
     require(isinstance(revision, str) and REVISION.fullmatch(revision) is not None,
@@ -190,7 +204,7 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
 
     same_hashes(case["files"], BASIS_FILE_SHA256, "file_digest_map_mismatch")
     for relative, expected in BASIS_FILE_SHA256.items():
-        require(digest(checked_file(root, relative)) == expected,
+        require(digest(checked_file(root, relative)) == CURRENT_FILE_SHA256[relative],
                 f"stale_file:{relative}")
         require(git_blob_sha(str(root), revision, relative) == expected,
                 f"basis_revision_file_mismatch:{relative}")
@@ -343,8 +357,18 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
     require(isinstance(same_head, dict)
             and set(same_head) == {
                 "status", "requiredRuns", "revision", "processorOutputSha256",
-                "historyOutputSha256", "fundedOutputSha256", "claimBlocker",
+                "historyOutputSha256", "fundedOutputSha256",
+                "currentNativeAssuranceRunnerSha256", "currentNativeTestDriverSha256",
+                "currentFundedObserverAdapterSha256", "claimBlocker",
             }, "same_head_replay_shape_mismatch")
+    for field, relative in (
+        ("currentNativeAssuranceRunnerSha256", "scripts/proofs/run-native-assurance.py"),
+        ("currentNativeTestDriverSha256", "runtime/tests/confidential_token.rs"),
+        ("currentFundedObserverAdapterSha256",
+         "scripts/proofs/replay-confidential-token-funded-public.py"),
+    ):
+        require(same_head[field] == CURRENT_FILE_SHA256[relative],
+                f"current_file_pin_mismatch:{relative}")
     require(same_head["requiredRuns"] == [
         "processor-proof", "processor-history", "current-artifacts", "funded-observer",
     ], "same_head_required_run_set_mismatch")
@@ -390,7 +414,9 @@ def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dic
     revision = evidence["revision"]
     require(isinstance(revision, str) and REVISION.fullmatch(revision) is not None,
             "same_head_revision_malformed")
-    require(evidence["schemaVersion"] == 1
+    require(isinstance(evidence["schemaVersion"], int)
+            and not isinstance(evidence["schemaVersion"], bool)
+            and evidence["schemaVersion"] == 1
             and evidence["status"] == "pending_funded_observer"
             and evidence["worktreeCleanAtEnd"] is True,
             "same_head_nonfunded_evidence_incomplete")
@@ -403,7 +429,10 @@ def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dic
         "processorProof", "processorHistory", "freshArtifacts", "artifactChecker",
     }, "same_head_run_set_mismatch")
     for name in runs:
-        require(isinstance(runs[name], dict) and runs[name].get("exitCode") == 0,
+        require(isinstance(runs[name], dict)
+                and isinstance(runs[name].get("exitCode"), int)
+                and not isinstance(runs[name].get("exitCode"), bool)
+                and runs[name]["exitCode"] == 0,
                 f"same_head_run_failed:{name}")
     require(runs["processorProof"] == {
         "exitCode": 0,
@@ -457,18 +486,147 @@ def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dic
     }
 
 
+def validate_full_replay_evidence(evidence: dict[str, Any], root: Path = ROOT
+                                  ) -> dict[str, Any]:
+    """Validate the launched runner's combined, same-HEAD proof and funded result."""
+    expected_top = {
+        "schemaVersion", "status", "revision", "runs", "fundedObserver",
+        "freshArtifactSha256", "worktreeCleanAtEnd",
+    }
+    require(isinstance(evidence, dict) and set(evidence) == expected_top,
+            "full_replay_evidence_fields_mismatch")
+    runs = evidence["runs"]
+    require(isinstance(runs, dict) and set(runs) == {
+        "processorProof", "processorHistory", "freshArtifacts", "artifactChecker",
+        "fundedObserver",
+    }, "full_replay_run_set_mismatch")
+    nonfunded_evidence = {
+        "schemaVersion": evidence["schemaVersion"],
+        "status": "pending_funded_observer",
+        "revision": evidence["revision"],
+        "runs": {key: runs[key] for key in (
+            "processorProof", "processorHistory", "freshArtifacts", "artifactChecker")},
+        "fundedObserver": {"status": "pending", "sameHeadResultSupplied": False},
+        "freshArtifactSha256": evidence["freshArtifactSha256"],
+        "worktreeCleanAtEnd": evidence["worktreeCleanAtEnd"],
+    }
+    validate_replay_evidence(nonfunded_evidence, root)
+    require(evidence["status"] == "passed"
+            and evidence["fundedObserver"] == {
+                "status": "passed", "sameHeadResultSupplied": True,
+            }, "full_replay_funded_observer_not_passed")
+    funded_run = runs["fundedObserver"]
+    require(isinstance(funded_run, dict)
+            and set(funded_run) == {"exitCode", "stdoutMarkers"}
+            and isinstance(funded_run.get("exitCode"), int)
+            and not isinstance(funded_run.get("exitCode"), bool)
+            and funded_run["exitCode"] == 0,
+            "funded_observer_command_failed")
+    markers = funded_run.get("stdoutMarkers")
+    require(isinstance(markers, dict), "funded_observer_markers_missing")
+    require(set(markers) == {
+        "canonicalReportSha256", "receiptCount", "events", "inclusionHeights",
+        "distinctTransactionIds", "distinctIntentIds", "distinctExtrinsicHashes",
+        "mintOperation", "mintStateLinkedToToken",
+    }, "funded_observer_marker_fields_mismatch")
+    require(isinstance(markers["canonicalReportSha256"], str)
+            and re.fullmatch(r"[0-9a-f]{64}", markers["canonicalReportSha256"]) is not None,
+            "funded_observer_digest_malformed")
+    require(isinstance(markers["receiptCount"], int)
+            and not isinstance(markers["receiptCount"], bool)
+            and markers["receiptCount"] == 4
+            and markers["events"] == ["Deploy", "Deploy", "Call", "Call"],
+            "funded_observer_receipt_summary_mismatch")
+    heights = markers["inclusionHeights"]
+    require(isinstance(heights, list) and len(heights) == 4
+            and all(isinstance(height, int) and not isinstance(height, bool) and height >= 0
+                    for height in heights)
+            and heights == sorted(set(heights)),
+            "funded_observer_receipt_heights_mismatch")
+    require(all(isinstance(markers[name], int) and not isinstance(markers[name], bool)
+                and markers[name] == 4 for name in (
+                    "distinctTransactionIds", "distinctIntentIds",
+                    "distinctExtrinsicHashes")),
+            "funded_observer_receipt_identity_not_distinct")
+    expected_mint = {
+        "circuitSha256": ARTIFACT_SHA256[
+            "OpenZeppelinPort.ConfidentialToken.mint.zkir"],
+        "impactSha256": ARTIFACT_SHA256[
+            "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
+        "profileSha256": BASIS_FILE_SHA256[
+            "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+        "k": 15,
+        "srsSha256": "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
+    }
+    require(isinstance(markers["mintOperation"], dict)
+            and isinstance(markers["mintOperation"].get("k"), int)
+            and not isinstance(markers["mintOperation"].get("k"), bool)
+            and markers["mintOperation"] == expected_mint,
+            "funded_observer_mint_artifact_link_mismatch")
+    require(markers["mintStateLinkedToToken"] is True,
+            "funded_observer_mint_state_link_missing")
+    return {
+        "status": "passed",
+        "caseId": CASE_ID,
+        "revision": evidence["revision"],
+        "processorProofExitCode": runs["processorProof"]["exitCode"],
+        "processorHistoryExitCode": runs["processorHistory"]["exitCode"],
+        "artifactEmissionExitCode": runs["freshArtifacts"]["exitCode"],
+        "artifactCheckerExitCode": runs["artifactChecker"]["exitCode"],
+        "fundedObserverExitCode": funded_run["exitCode"],
+        "canonicalReportSha256": markers["canonicalReportSha256"],
+        "receiptCount": markers["receiptCount"],
+        "receiptEvents": markers["events"],
+        "inclusionHeights": heights,
+        "mintOperation": expected_mint,
+        "rawReceiptsRetained": False,
+        "rawHistoryPayloadsRetained": False,
+    }
+
+
+def child_runner_evidence(stdout: str) -> dict[str, Any]:
+    lines = [line for line in stdout.splitlines() if line.strip()]
+    require(len(lines) == 1 and lines[0].startswith("{"),
+            "full_replay_child_output_missing_or_ambiguous")
+    try:
+        result = json.loads(lines[0], object_pairs_hook=unique_object)
+    except (json.JSONDecodeError, CaseError) as error:
+        raise CaseError("full_replay_child_json_invalid") from error
+    require(isinstance(result, dict), "full_replay_child_output_not_object")
+    require(lines[0] == json.dumps(result, sort_keys=True, separators=(",", ":"),
+                                   ensure_ascii=False),
+            "full_replay_child_json_not_canonical")
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, default=REPORT)
     parser.add_argument("--artifacts", type=Path,
                         help="optional fresh compiler output directory for byte recheck")
-    parser.add_argument("--same-head-replay", action="store_true",
-                        help="run proof, four-history and fresh artifact checks on one clean HEAD")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--same-head-replay", action="store_true",
+                      help="run proof, four-history and fresh artifact checks on one clean HEAD")
+    mode.add_argument("--full", action="store_true",
+                      help="run all checks, including the live funded observer, on one clean HEAD")
     args = parser.parse_args(argv)
     try:
         case = load_report(args.report)
         result = validate_case(case, ROOT, args.artifacts)
-        if args.same_head_replay:
+        if args.full:
+            if args.artifacts is not None:
+                raise CaseError("full_replay_uses_its_own_fresh_artifacts")
+            command = [sys.executable, "-B",
+                       str(ROOT / "scripts/proofs/replay-confidential-token-mint-case.py"),
+                       "--full"]
+            child = subprocess.run(command, cwd=ROOT, text=True, capture_output=True,
+                                   check=False)
+            if child.returncode != 0:
+                print(json.dumps({"status": "rejected", "step": "full_replay_child",
+                                  "exitCode": child.returncode}, sort_keys=True))
+                return 1
+            result = validate_full_replay_evidence(child_runner_evidence(child.stdout), ROOT)
+        elif args.same_head_replay:
             runner = runpy.run_path(str(ROOT / "scripts/proofs/replay-confidential-token-mint-case.py"))
             evidence = runner["replay"](
                 ROOT, MINT_CHECKER_PINS, ARTIFACT_SHA256, ARTIFACT_EXPECTED_REJECTIONS)

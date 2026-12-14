@@ -11,6 +11,7 @@ import runpy
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,9 +23,11 @@ RUNNER = runpy.run_path(str(RUNNER_SCRIPT))
 
 
 class FakeReplayCommands:
-    def __init__(self, root: Path, mode: str = "success") -> None:
+    def __init__(self, root: Path, mode: str = "success",
+                 funded_mode: str = "success") -> None:
         self.root = root
         self.mode = mode
+        self.funded_mode = funded_mode
         self.revision = "a" * 40
         self.dirty = False
         self.calls: list[list[str]] = []
@@ -32,9 +35,14 @@ class FakeReplayCommands:
         self.srs_path.write_bytes(b"test placeholder, hash is injected")
         self.environment = {RUNNER["PROOF_SRS_ENV"]: str(self.srs_path)}
         self.history_environment: dict[str, str] | None = None
+        self.artifacts_path: Path | None = None
+        profile = root / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+        profile.parent.mkdir(parents=True)
+        profile.write_bytes(b"fresh target profile")
         self.checker_pins = {
             "examples/openzeppelin/ConfidentialToken.lean": "1" * 64,
-            "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "2" * 64,
+            "profiles/midnight-ledger-9-zkir-3.2.1-target.json":
+                hashlib.sha256(profile.read_bytes()).hexdigest(),
         }
         self.artifact_bytes = {
             "noctium.json": b"fresh manifest",
@@ -51,6 +59,99 @@ class FakeReplayCommands:
     @staticmethod
     def result(argv: list[str], stdout: str = "", code: int = 0) -> subprocess.CompletedProcess:
         return subprocess.CompletedProcess(argv, code, stdout, "")
+
+    def funded_marker(self) -> str:
+        if self.artifacts_path is None:
+            raise AssertionError("funded adapter ran before fresh artifact emission")
+        token, caller = "a" * 64, "b" * 64
+        operations = []
+        for index, (entrypoint, degree) in enumerate(zip(
+                RUNNER["FUNDED_OPERATION_ENTRYPOINTS"],
+                RUNNER["FUNDED_OPERATION_K"], strict=True), 1):
+            operations.append({
+                "entrypoint": entrypoint,
+                "compilerRevision": self.revision,
+                "manifestSha256": f"{index:064x}",
+                "circuitSha256": (self.artifact_pins[
+                    "OpenZeppelinPort.ConfidentialToken.mint.zkir"]
+                    if entrypoint == "mint" else f"{index + 10:064x}"),
+                "impactSha256": (self.artifact_pins[
+                    "OpenZeppelinPort.ConfidentialToken.mint.impact.json"]
+                    if entrypoint == "mint" else f"{index + 20:064x}"),
+                "profileSha256": self.checker_pins[
+                    "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+                "verifierSha256": f"{index + 30:064x}",
+                "k": degree,
+                "srsSha256": (RUNNER["OFFICIAL_K15_SRS_SHA256"] if degree == 15
+                              else f"{index + 40:064x}"),
+            })
+        chain = dict(RUNNER["FUNDED_CHAIN_FIELDS"])
+        receipts = {}
+        for index, (name, event) in enumerate(zip(
+                RUNNER["FUNDED_RECEIPTS"], RUNNER["FUNDED_EVENTS"], strict=True), 1):
+            address = token if name in ("deployToken", "registerWithKey") else caller
+            receipts[name] = {
+                "event": event,
+                "chain": chain,
+                "inclusionHash": f"{index + 100:064x}",
+                "inclusionHeight": 10 + index * 3,
+                "finalizedHash": f"{index + 200:064x}",
+                "finalizedHeight": 11 + index * 3,
+                "extrinsicBlake2b256": f"{index + 300:064x}",
+                "extrinsicIndex": 0,
+                "transactionId": f"{index + 400:064x}",
+                "intentId": f"{index + 500:064x}",
+                "contractAddress": address,
+                "stateSha256": f"{index + 600:064x}",
+                "secondaryStateSha256": ({token: f"{index + 700:064x}"}
+                                          if name == "claimMintAndMint" else {}),
+                "ledgerParametersSha256": "f" * 64,
+            }
+        report = {
+            "schemaVersion": 1,
+            "compilerRevision": self.revision,
+            "genesis": RUNNER["FUNDED_GENESIS"],
+            "profile": RUNNER["FUNDED_PROFILE"],
+            "runtimeCodeHash": "8" * 64,
+            "metadataFingerprintSha256": "9" * 64,
+            "operations": operations,
+            "receipts": receipts,
+        }
+        if self.funded_mode == "schema_bool":
+            report["schemaVersion"] = True
+        elif self.funded_mode == "schema_float":
+            report["schemaVersion"] = 1.0
+        elif self.funded_mode == "wrong_revision":
+            report["compilerRevision"] = "c" * 40
+        elif self.funded_mode == "k_float":
+            report["operations"][-1]["k"] = 15.0
+        elif self.funded_mode == "spec_version_float":
+            chain["specVersion"] = 2_001_100.0
+        elif self.funded_mode == "transaction_version_float":
+            chain["transactionVersion"] = 4.0
+        elif self.funded_mode == "stale_circuit":
+            report["operations"][-1]["circuitSha256"] = "d" * 64
+        elif self.funded_mode == "stale_impact":
+            report["operations"][-1]["impactSha256"] = "d" * 64
+        elif self.funded_mode == "stale_profile":
+            report["operations"][-1]["profileSha256"] = "d" * 64
+        elif self.funded_mode == "duplicate_transaction":
+            report["receipts"]["claimMintAndMint"]["transactionId"] = \
+                report["receipts"]["deployToken"]["transactionId"]
+        elif self.funded_mode == "broken_mint_state":
+            report["receipts"]["claimMintAndMint"]["secondaryStateSha256"] = {
+                caller: "a" * 64}
+        unsigned = dict(report)
+        report["canonicalReportSha256"] = RUNNER["sha256"](
+            RUNNER["canonical_json"](unsigned).encode("utf-8"))
+        if self.funded_mode == "wrong_digest":
+            report["canonicalReportSha256"] = "0" * 64
+        encoded = RUNNER["canonical_json"](report)
+        if self.funded_mode == "duplicate_marker":
+            return RUNNER["FUNDED_MARKER"] + encoded + "\n" + RUNNER["FUNDED_MARKER"] + encoded
+        if self.funded_mode == "missing_marker":
+            return "no funded output\n"
+        return RUNNER["FUNDED_MARKER"] + encoded
 
     def __call__(self, argv: list[str], **kwargs) -> subprocess.CompletedProcess:
         self.calls.append(argv)
@@ -84,10 +185,15 @@ class FakeReplayCommands:
             return self.result(argv, "\n".join(lines) + "\n")
         if argv[0] == "lake":
             artifacts = Path(argv[argv.index("--output") + 1])
+            self.artifacts_path = artifacts
             for filename, data in self.artifact_bytes.items():
                 (artifacts / filename).write_bytes(
                     b"stale artifact" if self.mode == "stale_artifact" else data)
             return self.result(argv)
+        if any(item.endswith(RUNNER["FUNDED_ADAPTER"]) for item in argv):
+            if self.funded_mode == "command_failure":
+                return self.result(argv, "", 7)
+            return self.result(argv, self.funded_marker())
         if any(item.endswith("check-confidential-token-mint.py") for item in argv):
             rejections = list(self.rejections)
             if self.mode == "missing_rejection_controls":
@@ -108,7 +214,7 @@ class FakeReplayCommands:
 
 def run_fake_replay(root: Path, fake: FakeReplayCommands,
                     environment: dict[str, str] | None = None,
-                    hash_file=None) -> dict:
+                    hash_file=None, full: bool = False) -> dict:
     return RUNNER["replay"](
         root,
         fake.checker_pins,
@@ -117,6 +223,7 @@ def run_fake_replay(root: Path, fake: FakeReplayCommands,
         command_runner=fake,
         environment=fake.environment if environment is None else environment,
         hash_file=hash_file or (lambda _path: RUNNER["OFFICIAL_K15_SRS_SHA256"]),
+        full=full,
     )
 
 
@@ -143,6 +250,38 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         self.assertEqual(result["status"], "pending_exact_head_replay")
         self.assertFalse(result["sameHeadConformance"])
         self.assertFalse(result["rawReceiptsRetained"])
+
+    def test_static_case_schema_rejects_float_and_boolean_versions(self) -> None:
+        for version in (True, 1.0):
+            with self.subTest(version=version):
+                case = deepcopy(self.baseline)
+                case["schemaVersion"] = version
+                self.rejected(case, "case_identity_mismatch")
+
+    def test_current_native_runner_pin_is_separate_from_historical_basis(self) -> None:
+        case = deepcopy(self.baseline)
+        self.assertEqual(case["files"]["scripts/proofs/run-native-assurance.py"],
+                         CHECKER["BASIS_FILE_SHA256"][
+                             "scripts/proofs/run-native-assurance.py"])
+        self.assertNotEqual(CHECKER["BASIS_FILE_SHA256"][
+            "scripts/proofs/run-native-assurance.py"], CHECKER["CURRENT_FILE_SHA256"][
+                "scripts/proofs/run-native-assurance.py"])
+        case["sameHeadReplay"]["currentNativeAssuranceRunnerSha256"] = "0" * 64
+        self.rejected(case,
+                      "current_file_pin_mismatch:scripts/proofs/run-native-assurance.py")
+
+    def test_current_live_driver_and_funded_adapter_have_separate_pins(self) -> None:
+        case = deepcopy(self.baseline)
+        self.assertNotEqual(CHECKER["BASIS_FILE_SHA256"][
+            "runtime/tests/confidential_token.rs"], CHECKER["CURRENT_FILE_SHA256"][
+                "runtime/tests/confidential_token.rs"])
+        case["sameHeadReplay"]["currentNativeTestDriverSha256"] = "0" * 64
+        self.rejected(case, "current_file_pin_mismatch:runtime/tests/confidential_token.rs")
+
+        case = deepcopy(self.baseline)
+        case["sameHeadReplay"]["currentFundedObserverAdapterSha256"] = "0" * 64
+        self.rejected(case,
+                      "current_file_pin_mismatch:scripts/proofs/replay-confidential-token-funded-public.py")
 
     def test_rejects_stale_processor_theorem_file_hash(self) -> None:
         case = deepcopy(self.baseline)
@@ -211,6 +350,55 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
             self.assertEqual(evidence["freshArtifactSha256"], fake.artifact_pins)
             self.assertEqual(fake.history_environment[RUNNER["PROOF_SRS_ENV"]],
                              str(fake.srs_path.resolve()))
+            assert_scratch_empty(self, root)
+
+    def test_full_runner_checks_live_public_result_on_fresh_mint_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fake = FakeReplayCommands(root)
+            evidence = run_fake_replay(root, fake, full=True)
+            self.assertEqual(evidence["status"], "passed")
+            self.assertEqual(evidence["fundedObserver"], {
+                "status": "passed", "sameHeadResultSupplied": True,
+            })
+            funded = evidence["runs"]["fundedObserver"]
+            self.assertEqual(funded["exitCode"], 0)
+            self.assertEqual(funded["stdoutMarkers"]["receiptCount"], 4)
+            self.assertTrue(funded["stdoutMarkers"]["mintStateLinkedToToken"])
+            self.assertNotIn("receipts", funded["stdoutMarkers"])
+            assert_scratch_empty(self, root)
+
+    def test_full_runner_rejects_fabricated_or_unlinked_funded_markers(self) -> None:
+        failures = {
+            "schema_bool": "funded_public_schema_mismatch",
+            "schema_float": "funded_public_schema_mismatch",
+            "wrong_digest": "funded_public_canonical_digest_mismatch",
+            "wrong_revision": "funded_public_revision_mismatch",
+            "k_float": r"operation\[2\].k",
+            "spec_version_float": "receipt.deployToken.chain.specVersion",
+            "transaction_version_float": "receipt.deployToken.chain.transactionVersion",
+            "stale_circuit": "funded_public_mint_does_not_match_fresh_artifacts",
+            "stale_impact": "funded_public_mint_does_not_match_fresh_artifacts",
+            "stale_profile": "funded_public_operation_identity_mismatch",
+            "duplicate_transaction": "funded_public_receipt_transactionId_not_distinct",
+            "broken_mint_state": "funded_public_mint_state_not_linked_to_token",
+            "missing_marker": "funded_public_marker_missing_or_ambiguous",
+            "duplicate_marker": "funded_public_marker_missing_or_ambiguous",
+        }
+        for mode, reason in failures.items():
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                with self.assertRaisesRegex(RUNNER["ReplayError"], reason):
+                    run_fake_replay(root, FakeReplayCommands(root, funded_mode=mode), full=True)
+                assert_scratch_empty(self, root)
+
+    def test_full_runner_requires_funded_child_exit_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaisesRegex(RUNNER["ReplayError"], "command_failed") as caught:
+                run_fake_replay(root, FakeReplayCommands(root, funded_mode="command_failure"),
+                                full=True)
+            self.assertEqual(caught.exception.exit_code, 7)
             assert_scratch_empty(self, root)
 
     def test_resolves_default_verified_k15_cache(self) -> None:
@@ -312,6 +500,154 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         with self.assertRaisesRegex(CHECKER["CaseError"], "same_head_history_marker_mismatch"):
             CHECKER["validate_replay_evidence"](evidence, ROOT)
 
+    def test_full_checker_requires_live_receipt_and_mint_link_summary(self) -> None:
+        revision = "a" * 40
+        mint = {
+            "circuitSha256": CHECKER["ARTIFACT_SHA256"][
+                "OpenZeppelinPort.ConfidentialToken.mint.zkir"],
+            "impactSha256": CHECKER["ARTIFACT_SHA256"][
+                "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
+            "profileSha256": CHECKER["BASIS_FILE_SHA256"][
+                "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+            "k": 15,
+            "srsSha256": RUNNER["OFFICIAL_K15_SRS_SHA256"],
+        }
+        funded_markers = {
+            "canonicalReportSha256": "b" * 64,
+            "receiptCount": 4,
+            "events": ["Deploy", "Deploy", "Call", "Call"],
+            "inclusionHeights": [7, 10, 14, 18],
+            "distinctTransactionIds": 4,
+            "distinctIntentIds": 4,
+            "distinctExtrinsicHashes": 4,
+            "mintOperation": mint,
+            "mintStateLinkedToToken": True,
+        }
+        evidence = {
+            "schemaVersion": 1,
+            "status": "passed",
+            "revision": revision,
+            "runs": {
+                "processorProof": {
+                    "exitCode": 0,
+                    "stdoutMarkers": {"mintArtifactChecksAndRejectionControls": "passed"},
+                },
+                "processorHistory": {
+                    "exitCode": 0,
+                    "stdoutMarkers": {
+                        "rustHistoryRows": 4,
+                        "leanRustCaseComparisons": 4,
+                        "processorMutationControls": 8,
+                        "casePayloadsRetained": False,
+                    },
+                },
+                "freshArtifacts": {"exitCode": 0},
+                "artifactChecker": {
+                    "exitCode": 0,
+                    "stdoutMarkers": {
+                        "checkerStatus": "passed",
+                        "rejectedSubstitutions": CHECKER["ARTIFACT_EXPECTED_REJECTIONS"],
+                    },
+                },
+                "fundedObserver": {"exitCode": 0, "stdoutMarkers": funded_markers},
+            },
+            "fundedObserver": {"status": "passed", "sameHeadResultSupplied": True},
+            "freshArtifactSha256": CHECKER["ARTIFACT_SHA256"],
+            "worktreeCleanAtEnd": True,
+        }
+
+        def clean_snapshot(command, **kwargs):
+            if command[:3] == ["git", "rev-parse", "--verify"]:
+                return subprocess.CompletedProcess(command, 0, revision + "\n", "")
+            if command[:2] == ["git", "status"]:
+                return subprocess.CompletedProcess(command, 0, "", "")
+            raise AssertionError(command)
+
+        with mock.patch.object(CHECKER["subprocess"], "run", side_effect=clean_snapshot):
+            result = CHECKER["validate_full_replay_evidence"](evidence, ROOT)
+        self.assertEqual(result["status"], "passed")
+        self.assertEqual(result["receiptCount"], 4)
+        self.assertEqual(result["mintOperation"], mint)
+
+        evidence["runs"]["fundedObserver"]["stdoutMarkers"]["mintOperation"][
+            "circuitSha256"] = "c" * 64
+        with mock.patch.object(CHECKER["subprocess"], "run", side_effect=clean_snapshot):
+            with self.assertRaisesRegex(CHECKER["CaseError"],
+                                        "funded_observer_mint_artifact_link_mismatch"):
+                CHECKER["validate_full_replay_evidence"](evidence, ROOT)
+
+    def test_full_checker_rejects_float_or_boolean_status_numbers(self) -> None:
+        # Reuse the complete passing fixture from the companion test.
+        revision = "a" * 40
+        mint = {
+            "circuitSha256": CHECKER["ARTIFACT_SHA256"][
+                "OpenZeppelinPort.ConfidentialToken.mint.zkir"],
+            "impactSha256": CHECKER["ARTIFACT_SHA256"][
+                "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
+            "profileSha256": CHECKER["BASIS_FILE_SHA256"][
+                "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+            "k": 15,
+            "srsSha256": RUNNER["OFFICIAL_K15_SRS_SHA256"],
+        }
+        evidence = {
+            "schemaVersion": 1, "status": "passed", "revision": revision,
+            "runs": {
+                "processorProof": {"exitCode": 0, "stdoutMarkers": {
+                    "mintArtifactChecksAndRejectionControls": "passed"}},
+                "processorHistory": {"exitCode": 0, "stdoutMarkers": {
+                    "rustHistoryRows": 4, "leanRustCaseComparisons": 4,
+                    "processorMutationControls": 8, "casePayloadsRetained": False}},
+                "freshArtifacts": {"exitCode": 0},
+                "artifactChecker": {"exitCode": 0, "stdoutMarkers": {
+                    "checkerStatus": "passed",
+                    "rejectedSubstitutions": CHECKER["ARTIFACT_EXPECTED_REJECTIONS"]}},
+                "fundedObserver": {"exitCode": 0, "stdoutMarkers": {
+                    "canonicalReportSha256": "b" * 64, "receiptCount": 4,
+                    "events": ["Deploy", "Deploy", "Call", "Call"],
+                    "inclusionHeights": [7, 10, 14, 18],
+                    "distinctTransactionIds": 4, "distinctIntentIds": 4,
+                    "distinctExtrinsicHashes": 4, "mintOperation": mint,
+                    "mintStateLinkedToToken": True}}},
+            "fundedObserver": {"status": "passed", "sameHeadResultSupplied": True},
+            "freshArtifactSha256": CHECKER["ARTIFACT_SHA256"],
+            "worktreeCleanAtEnd": True,
+        }
+
+        def clean_snapshot(command, **kwargs):
+            if command[:3] == ["git", "rev-parse", "--verify"]:
+                return subprocess.CompletedProcess(command, 0, revision + "\n", "")
+            if command[:2] == ["git", "status"]:
+                return subprocess.CompletedProcess(command, 0, "", "")
+            raise AssertionError(command)
+
+        injections = [
+            (lambda item: item.__setitem__("schemaVersion", True),
+             "same_head_nonfunded_evidence_incomplete"),
+            (lambda item: item.__setitem__("schemaVersion", 1.0),
+             "same_head_nonfunded_evidence_incomplete"),
+            (lambda item: item["runs"]["processorProof"].__setitem__("exitCode", False),
+             "same_head_run_failed:processorProof"),
+            (lambda item: item["runs"]["processorProof"].__setitem__("exitCode", 0.0),
+             "same_head_run_failed:processorProof"),
+            (lambda item: item["runs"]["fundedObserver"].__setitem__("exitCode", 0.0),
+             "funded_observer_command_failed"),
+            (lambda item: item["runs"]["fundedObserver"]["stdoutMarkers"].__setitem__(
+                "receiptCount", 4.0), "funded_observer_receipt_summary_mismatch"),
+            (lambda item: item["runs"]["fundedObserver"]["stdoutMarkers"].__setitem__(
+                "distinctTransactionIds", 4.0),
+             "funded_observer_receipt_identity_not_distinct"),
+            (lambda item: item["runs"]["fundedObserver"]["stdoutMarkers"][
+                "mintOperation"].__setitem__("k", 15.0),
+             "funded_observer_mint_artifact_link_mismatch"),
+        ]
+        for mutate, reason in injections:
+            candidate = deepcopy(evidence)
+            mutate(candidate)
+            with self.subTest(reason=reason), mock.patch.object(
+                    CHECKER["subprocess"], "run", side_effect=clean_snapshot):
+                with self.assertRaisesRegex(CHECKER["CaseError"], reason):
+                    CHECKER["validate_full_replay_evidence"](candidate, ROOT)
+
     def test_runner_help_exits_before_loading_or_running_replays(self) -> None:
         runpy_module = RUNNER["runpy"]
         original_run_path = runpy_module.run_path
@@ -327,6 +663,75 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
             self.assertEqual(result.exception.code, 0)
         finally:
             runpy_module.run_path = original_run_path
+
+    def test_runner_serializes_canonical_child_evidence(self) -> None:
+        namespace = RUNNER["main"].__globals__
+        evidence = {"status": "pending_funded_observer", "revision": "a" * 40}
+        checker = {
+            "MINT_CHECKER_PINS": CHECKER["MINT_CHECKER_PINS"],
+            "ARTIFACT_SHA256": CHECKER["ARTIFACT_SHA256"],
+            "ARTIFACT_EXPECTED_REJECTIONS": CHECKER["ARTIFACT_EXPECTED_REJECTIONS"],
+        }
+        fake_runpy = type("FakeRunpy", (), {
+            "run_path": staticmethod(lambda _path: checker),
+        })
+        with mock.patch.dict(namespace, {
+            "runpy": fake_runpy,
+            "replay": lambda *_args, **_kwargs: evidence,
+        }):
+            with redirect_stdout(StringIO()) as output:
+                self.assertEqual(RUNNER["main"]([]), 0)
+        self.assertEqual(CHECKER["child_runner_evidence"](output.getvalue()), evidence)
+
+    def test_checker_full_mode_launches_child_and_requires_zero_exit(self) -> None:
+        namespace = CHECKER["main"].__globals__
+        full_calls = []
+
+        def fake_validate_full(evidence, root):
+            self.assertEqual(evidence["status"], "passed")
+            return {"status": "passed", "revision": evidence["revision"]}
+
+        class ChildProcess:
+            def __init__(self, returncode, stdout):
+                self.returncode = returncode
+                self.stdout = stdout
+
+        def successful_child(command, **kwargs):
+            full_calls.append(command)
+            return ChildProcess(0, json.dumps({"status": "passed", "revision": "a" * 40},
+                                              sort_keys=True, separators=(",", ":")))
+
+        fake_process_module = type("FakeSubprocess", (), {"run": staticmethod(successful_child)})
+        with mock.patch.dict(namespace, {
+            "load_report": lambda _path: {},
+            "validate_case": lambda *_args: {"status": "pending_exact_head_replay"},
+            "validate_full_replay_evidence": fake_validate_full,
+            "subprocess": fake_process_module,
+            "ROOT": Path("/tmp/fake-root"),
+        }):
+            with redirect_stdout(StringIO()) as output:
+                self.assertEqual(CHECKER["main"](["--full"]), 0)
+            self.assertEqual(json.loads(output.getvalue())["status"], "passed")
+        self.assertEqual(full_calls[0][-1], "--full")
+
+        def failed_child(command, **kwargs):
+            full_calls.append(command)
+            return ChildProcess(17, "")
+
+        fake_process_module = type("FakeSubprocess", (), {"run": staticmethod(failed_child)})
+        with mock.patch.dict(namespace, {
+            "load_report": lambda _path: {},
+            "validate_case": lambda *_args: {"status": "pending_exact_head_replay"},
+            "validate_full_replay_evidence": lambda *_args: self.fail(
+                "failed child output was validated"),
+            "subprocess": fake_process_module,
+            "ROOT": Path("/tmp/fake-root"),
+        }):
+            with redirect_stdout(StringIO()) as output:
+                self.assertEqual(CHECKER["main"](["--full"]), 1)
+            result = json.loads(output.getvalue())
+            self.assertEqual(result["exitCode"], 17)
+            self.assertEqual(result["status"], "rejected")
 
 
 if __name__ == "__main__":
