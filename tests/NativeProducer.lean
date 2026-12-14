@@ -384,6 +384,20 @@ example (fact : Fact) (value : Nat) (hmax : fact.maximum ≤ 1) (hvalue : value 
 example (instructions : List Json) : requireFinalOutput instructions = .ok () ↔
     finalOutputShape instructions = true := final_output_required instructions
 
+private def graphProbe : List Noctium.Backend.Native.Term :=
+  [.unary "u" (.hash [.input "a", .input "b"]),
+   .unary "u" (.hash [.input "a", .input "b"]),
+   .bytes [.input "a", .input "b"]]
+
+#guard Noctium.Backend.Native.Term.dagStats graphProbe == Noctium.Backend.Native.Term.dagStatsReference graphProbe
+#guard graphProbe[0]! == graphProbe[1]!
+#guard graphProbe[0]! != graphProbe[2]!
+#guard Noctium.Backend.Native.Term.boundsCovered
+  [(.input "a", 5), (.input "a", 2), (.unary "neg" (.input "b"), 8)]
+  [(.input "a", 2), (.unary "neg" (.input "b"), 9), (.constant 1, 2)]
+#guard !Noctium.Backend.Native.Term.boundsCovered
+  [(.input "a", 5), (.input "a", 2)] [(.input "a", 1)]
+
 def main (args : List String) : IO Unit := do
   let printPrivacy := args == ["--privacy-inventory"]
   let path := "docs/compatibility/zkir-feature-matrix.json"
