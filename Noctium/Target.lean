@@ -85,6 +85,8 @@ structure TargetProfile where
   onchainRuntime : String
   qualification : String
   nativeSource : Option NativeSourcePin := none
+  vendorSha256 : Option String := none
+  vendorFileCount : Option Nat := none
   deriving Repr, BEq
 
 namespace TargetProfile
@@ -144,6 +146,8 @@ def continuation330 : TargetProfile := {
   onchainRuntime := "4.0.1"
   qualification := "local-continuation-unqualified"
   nativeSource := some continuation330Source
+  vendorSha256 := some "48275732b4cd9f8ab592cbd5955a71419669d7d5d31fdc915ae4a385062f3f5a"
+  vendorFileCount := some 398
 }
 
 def supportsName (name : String) : Bool :=
@@ -188,9 +192,17 @@ instance : Lean.FromJson TargetProfile where
       | .ok .null => pure none
       | .ok value => some <$> Lean.fromJson? value
       | .error _ => pure none
+    let vendorSha256 ← match json.getObjVal? "vendorSha256" with
+      | .ok .null => pure none
+      | .ok value => some <$> Lean.fromJson? value
+      | .error _ => pure none
+    let vendorFileCount ← match json.getObjVal? "vendorFileCount" with
+      | .ok .null => pure none
+      | .ok value => some <$> Lean.fromJson? value
+      | .error _ => pure none
     return {
       schemaVersion, name, ledger, zkir, circuits, zkStdlib, proofServer,
-      onchainRuntime, qualification, nativeSource
+      onchainRuntime, qualification, nativeSource, vendorSha256, vendorFileCount
     }
 
 instance : Lean.ToJson TargetProfile where
@@ -204,7 +216,9 @@ instance : Lean.ToJson TargetProfile where
     ("proofServer", Lean.toJson profile.proofServer),
     ("onchainRuntime", Lean.toJson profile.onchainRuntime),
     ("qualification", Lean.toJson profile.qualification)
-  ] ++ profile.nativeSource.toList.map fun source => ("nativeSource", Lean.toJson source)
+  ] ++ profile.nativeSource.toList.map (fun source => ("nativeSource", Lean.toJson source))
+    ++ profile.vendorSha256.toList.map (fun hash => ("vendorSha256", Lean.toJson hash))
+    ++ profile.vendorFileCount.toList.map (fun count => ("vendorFileCount", Lean.toJson count))
 
 def TargetProfile.validate (profile : TargetProfile) : Except String TargetProfile := do
   unless profile.schemaVersion == 1 do

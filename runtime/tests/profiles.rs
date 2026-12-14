@@ -8,7 +8,10 @@ use transient_crypto::proofs::{KeyLocation, ProofPreimage};
 #[test]
 fn build_profile_and_unlabeled_plan_rules_are_explicit() {
     let expected = if cfg!(feature = "zkir-330") {
-        ("3.3.0-continuation", "7a51b3385bbf4bce3604df87a7c70867c9ab43c0")
+        (
+            "3.3.0-continuation",
+            "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+        )
     } else if cfg!(feature = "zkir-321") {
         ("3.2.1", "7a51b3385bbf4bce3604df87a7c70867c9ab43c0")
     } else {
@@ -39,6 +42,18 @@ fn build_profile_and_unlabeled_plan_rules_are_explicit() {
         "3.2.1"
     });
     assert!(!profile::validate_plan(Some(profile::NAME), Some(&mixed)));
+    #[cfg(feature = "zkir-330")]
+    {
+        assert_eq!(
+            target["vendorSha256"],
+            "48275732b4cd9f8ab592cbd5955a71419669d7d5d31fdc915ae4a385062f3f5a"
+        );
+        assert_eq!(target["vendorFileCount"], 398);
+        let mut drifted = target.clone();
+        drifted["vendorSha256"] =
+            json!("0000000000000000000000000000000000000000000000000000000000000000");
+        assert!(!profile::validate_plan(Some(profile::NAME), Some(&drifted)));
+    }
     if cfg!(any(feature = "zkir-321", feature = "zkir-330")) {
         assert_eq!(target["nativeSource"]["revision"], profile::REVISION);
     } else {

@@ -29,6 +29,9 @@ pub fn target_json() -> Json {
     if cfg!(feature = "zkir-330") {
         profile["qualification"] = json!("local-continuation-unqualified");
         profile["nativeSource"] = json!({"repository":"local:runtime/vendor/zkir-continuation","tag":"poseidon-permutation-v1-continuation","revision":REVISION,"declaredCrateVersion":CRATE_VERSION,"reportedCliVersion":CLI_BANNER});
+        profile["vendorSha256"] =
+            json!("48275732b4cd9f8ab592cbd5955a71419669d7d5d31fdc915ae4a385062f3f5a");
+        profile["vendorFileCount"] = json!(398);
     } else if cfg!(feature = "zkir-321") {
         profile["qualification"] = json!("selected-native-subset-qualified");
         profile["nativeSource"] = json!({"repository":"https://github.com/midnightntwrk/midnight-zkir","tag":"zkir-3.2.1","revision":REVISION,"declaredCrateVersion":CRATE_VERSION,"reportedCliVersion":CLI_BANNER});

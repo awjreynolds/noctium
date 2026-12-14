@@ -30,6 +30,8 @@ private def continuationJson := (Lean.toJson TargetProfile.continuation330).comp
 #guard accepts TargetProfile.continuation330
 #guard rejectsJson { TargetProfile.continuation330 with zkir := "3.2.1" }
 #guard rejectsJson { TargetProfile.continuation330 with nativeSource := some TargetProfile.native321Source }
+#guard rejectsJson { TargetProfile.continuation330 with vendorSha256 := some "0000000000000000000000000000000000000000000000000000000000000000" }
+#guard rejectsJson { TargetProfile.continuation330 with vendorFileCount := some 397 }
 
 #guard !accepts { TargetProfile.selected321 with name := "midnight-ledger-9" }
 #guard rejectsJson { TargetProfile.selected321 with name := "midnight-ledger-9" }
