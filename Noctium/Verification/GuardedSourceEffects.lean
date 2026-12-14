@@ -21,6 +21,39 @@ def fold (ctx : EvalContext) (guards : List (Option (Expr .bool)))
   items.foldlM (fun frame item =>
     step ctx (guards[item.2]?.getD none) item.1 frame) frame
 
+/-- A guarded effect write target is safe when it names no bound page map. The
+runner checks this for the whole effect list before it executes any effects. -/
+def PagedPageWriteTargetSafe (ctx : EvalContext) (effect : Effect) : Prop :=
+  match effect.writeTarget with
+  | none => True
+  | some target => ctx.pagedBindings.any (fun binding => binding.pages == target) = false
+
+/-- The production runner's eager guarded write-target check for one item. -/
+def guardedPageWritePreflightCallback (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) :
+    (Effect × Nat) → Unit → Except String (ForInStep Unit) := fun item _ =>
+  if (guards[item.2]?.getD none).isSome = true then
+    match item.1.writeTarget with
+    | some target =>
+      if (ctx.pagedBindings.any (fun binding => binding.pages == target)) = true then
+        .error "guarded paged OpaqueBytes Map writes unsupported"
+      else .ok (.yield ())
+    | _ => .ok (.yield ())
+  else .ok (.yield ())
+
+/-- Run the production runner's eager guarded write-target check. The result
+records the preflight boundary used by the exact fold theorem below. -/
+def guardedPageWritePreflight (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (items : List (Effect × Nat)) :
+    Except String Unit :=
+  forIn items PUnit.unit (guardedPageWritePreflightCallback ctx guards)
+
+/-- No selected guarded effect writes to a page map owned by a paged binding. -/
+def GuardedPageWritePreflightTargetSafe (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (items : List (Effect × Nat)) : Prop :=
+  ∀ item ∈ items,
+    (guards[item.2]?.getD none).isSome → PagedPageWriteTargetSafe ctx item.1
+
 @[simp] theorem fold_nil (ctx : EvalContext)
     (guards : List (Option (Expr .bool))) (frame : Frame) :
     fold ctx guards [] frame = .ok frame := rfl
@@ -47,23 +80,123 @@ private theorem forIn_agree_on {α β ε : Type} (items : List α) (current : β
 
 theorem step_unguarded (ctx : EvalContext) (effect : Effect) (frame : Frame) :
     step ctx none effect frame = SourceEffects.step ctx effect frame := by
-  change runEffectsWithEnv ctx [effect] frame.1 frame.2 =
-    runEffectWithEnv ctx effect frame.1 frame.2
-  simp [runEffectsWithEnv]
+  simp [step, SourceEffects.step, runEffectsWithGuardsAndEnv, List.zipIdx]
+
+theorem guardedPageWritePreflightCallback_ok_iff_targetSafe (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (item : Effect × Nat) :
+    guardedPageWritePreflightCallback ctx guards item () = .ok (.yield ()) ↔
+      ((guards[item.2]?.getD none).isSome → PagedPageWriteTargetSafe ctx item.1) := by
+  by_cases guardPresent : (guards[item.2]?.getD none).isSome = true
+  · cases writeTarget : item.1.writeTarget with
+    | none => simp [guardedPageWritePreflightCallback, guardPresent, writeTarget,
+        PagedPageWriteTargetSafe]
+    | some target =>
+      cases pagesPresent : ctx.pagedBindings.any
+          (fun binding => binding.pages == target) <;>
+        simp [guardedPageWritePreflightCallback, guardPresent, writeTarget,
+          pagesPresent, PagedPageWriteTargetSafe]
+  · simp [guardedPageWritePreflightCallback, guardPresent, PagedPageWriteTargetSafe]
+
+theorem guardedPageWritePreflightCallback_shape (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (item : Effect × Nat) :
+    guardedPageWritePreflightCallback ctx guards item () =
+        .error "guarded paged OpaqueBytes Map writes unsupported" ∨
+      guardedPageWritePreflightCallback ctx guards item () = .ok (.yield ()) := by
+  by_cases guardPresent : (guards[item.2]?.getD none).isSome = true
+  · cases writeTarget : item.1.writeTarget with
+    | none => simp [guardedPageWritePreflightCallback, guardPresent, writeTarget]
+    | some target =>
+      cases pagesPresent : ctx.pagedBindings.any
+          (fun binding => binding.pages == target) <;>
+        simp [guardedPageWritePreflightCallback, guardPresent, writeTarget,
+          pagesPresent]
+  · simp [guardedPageWritePreflightCallback, guardPresent]
+
+theorem guardedPageWritePreflight_ok_of_targetSafe (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (items : List (Effect × Nat))
+    (safe : GuardedPageWritePreflightTargetSafe ctx guards items) :
+    guardedPageWritePreflight ctx guards items = .ok () := by
+  unfold guardedPageWritePreflight
+  induction items with
+  | nil => rfl
+  | cons item rest ih =>
+    have headSafe := safe item (by simp)
+    have tailSafe : ∀ next ∈ rest,
+        (guards[next.2]?.getD none).isSome → PagedPageWriteTargetSafe ctx next.1 := by
+      intro next member
+      exact safe next (by simp [member])
+    have head :=
+      (guardedPageWritePreflightCallback_ok_iff_targetSafe ctx guards item).2 headSafe
+    simp only [List.forIn_cons, head, Bind.bind, Except.bind]
+    exact ih tailSafe
+
+theorem guardedPageWritePreflight_ok_implies_targetSafe (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (items : List (Effect × Nat))
+    (success : guardedPageWritePreflight ctx guards items = .ok ()) :
+    GuardedPageWritePreflightTargetSafe ctx guards items := by
+  induction items with
+  | nil => simp [GuardedPageWritePreflightTargetSafe]
+  | cons item rest ih =>
+    have headSuccess : guardedPageWritePreflightCallback ctx guards item () =
+        .ok (.yield ()) := by
+      unfold guardedPageWritePreflight at success
+      rw [List.forIn_cons] at success
+      rcases guardedPageWritePreflightCallback_shape ctx guards item with failed | okay
+      · rw [failed] at success
+        simp [Bind.bind, Except.bind] at success
+      · exact okay
+    have headSafe :=
+      (guardedPageWritePreflightCallback_ok_iff_targetSafe ctx guards item).mp headSuccess
+    have tailSuccess : guardedPageWritePreflight ctx guards rest = .ok () := by
+      unfold guardedPageWritePreflight at success ⊢
+      rw [List.forIn_cons] at success
+      rw [headSuccess] at success
+      simpa [Bind.bind, Except.bind, Pure.pure, Except.pure] using success
+    have tailSafe := ih tailSuccess
+    intro next member guardActive
+    rcases List.mem_cons.mp member with equal | member
+    · cases equal
+      exact headSafe guardActive
+    · exact tailSafe next member guardActive
 
 theorem step_guard_error (ctx : EvalContext) (condition : Expr .bool) (effect : Effect)
     (frame : Frame) (message : String)
     (supported : GuardedScalarReadEffect (some condition) effect)
+    (pageWritePreflight : guardedPageWritePreflight ctx [some condition]
+      [(effect, 0)] = .ok ())
     (failed : condition.eval ctx frame.1 = .error message) :
     step ctx (some condition) effect frame = .error message := by
-  dsimp [step, runEffectsWithGuardsAndEnv, List.zipIdx, List.all, List.isEmpty,
-    List.length, Option.isNone, Option.getD, Option.isSome, Bind.bind, Except.bind,
-    Pure.pure, Except.pure]
-  rw [List.forIn_cons]
-  dsimp [List.getElem?_cons_zero, Option.getD, Option.isSome, Bind.bind, Except.bind,
-    Pure.pure, Except.pure]
-  rw [failed]
-  cases supported <;> rfl
+  have targetSafe := guardedPageWritePreflight_ok_implies_targetSafe ctx
+    [some condition] [(effect, 0)] pageWritePreflight
+  have itemSafe : PagedPageWriteTargetSafe ctx effect :=
+    targetSafe (effect, 0) (by simp) (by simp)
+  cases supported with
+  | require _ required =>
+    simpa [step] using
+      Noctium.runEffectsWithGuardsAndEnv_singleton_guard_error_require
+        ctx frame.1 frame.2 condition required message failed
+  | readCell _ name destination ty =>
+    simpa [step] using
+      Noctium.runEffectsWithGuardsAndEnv_singleton_guard_error_readCell
+        ctx frame.1 frame.2 condition name destination ty message failed
+  | readMap _ name destination keyTy valueTy key =>
+    simpa [step] using
+      Noctium.runEffectsWithGuardsAndEnv_singleton_guard_error_readMap
+        ctx frame.1 frame.2 condition name destination keyTy valueTy key message failed
+  | writeCell _ name ty value =>
+    have pagesSafe : ctx.pagedBindings.any
+        (fun binding => binding.pages == name) = false := by
+      simpa [PagedPageWriteTargetSafe, Effect.writeTarget] using itemSafe
+    simpa [step] using
+      Noctium.runEffectsWithGuardsAndEnv_singleton_guard_error_writeCell
+        ctx frame.1 frame.2 condition name ty value message pagesSafe failed
+  | writeMap _ name keyTy valueTy key value =>
+    have pagesSafe : ctx.pagedBindings.any
+        (fun binding => binding.pages == name) = false := by
+      simpa [PagedPageWriteTargetSafe, Effect.writeTarget] using itemSafe
+    simpa [step] using
+      Noctium.runEffectsWithGuardsAndEnv_singleton_guard_error_writeMap
+        ctx frame.1 frame.2 condition name keyTy valueTy key value message pagesSafe failed
 
 private theorem all_none_guard_at (guards : List (Option (Expr .bool)))
     (allNone : guards.all Option.isNone = true) (index : Nat) :
@@ -75,6 +208,14 @@ private theorem all_none_guard_at (guards : List (Option (Expr .bool)))
     cases index with
     | zero => cases guard <;> simp_all [Option.isNone]
     | succ index => simpa using ih allNone.2 index
+
+private theorem no_paged_page_map_of_safe (ctx : EvalContext) (name : String)
+    (safe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false) :
+    ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+  rintro ⟨binding, member, pagesEq⟩
+  have noMatch := (List.any_eq_false.mp safe) binding member
+  have targetEq : (binding.pages == name) = true := beq_iff_eq.mpr pagesEq
+  exact noMatch targetEq
 
 private theorem fold_eq_sourceFold (ctx : EvalContext)
     (guards : List (Option (Expr .bool))) (items : List (Effect × Nat))
@@ -97,7 +238,8 @@ theorem runEffectsWithGuardsAndEnv_eq_fold (ctx : EvalContext)
     (effects : List Effect) (guards : List (Option (Expr .bool)))
     (frame : Frame)
     (metadataValid : guards.isEmpty ∨ guards.length = effects.length)
-    (scope : GuardedScalarReadEffects guards (effects.zipIdx)) :
+    (scope : GuardedScalarReadEffects guards (effects.zipIdx))
+    (pagePreflight : guardedPageWritePreflight ctx guards (effects.zipIdx) = .ok ()) :
     runEffectsWithGuardsAndEnv ctx effects guards frame.1 frame.2 =
       fold ctx guards (effects.zipIdx) frame := by
   rcases metadataValid with empty | lengths
@@ -109,8 +251,7 @@ theorem runEffectsWithGuardsAndEnv_eq_fold (ctx : EvalContext)
     calc
       runEffectsWithGuardsAndEnv ctx effects [] frame.1 frame.2 =
           SourceEffects.fold ctx effects frame := by
-        change runEffectsWithEnv ctx effects frame.1 frame.2 = _
-        exact SourceEffects.runEffectsWithEnv_eq_fold ctx effects frame.1 frame.2
+        simp [runEffectsWithGuardsAndEnv, SourceEffects.runEffectsWithEnv_eq_fold]
       _ = fold ctx [] (effects.zipIdx) frame := by
         rw [fold_eq_sourceFold ctx [] (effects.zipIdx) frame rfl]
         simp
@@ -119,12 +260,15 @@ theorem runEffectsWithGuardsAndEnv_eq_fold (ctx : EvalContext)
     change (do
       unless guards.isEmpty || guards.length == effects.length do
         throw "effect guard metadata length mismatch"
+      let _ ← guardedPageWritePreflight ctx guards (effects.zipIdx)
       if guards.all Option.isNone then
         runEffectsWithEnv ctx effects frame.1 frame.2
       else
         (show Except String Frame from _)) =
       fold ctx guards (effects.zipIdx) frame
-    rw [valid]
+    rw [valid, pagePreflight]
+    have pageTargetsSafe := guardedPageWritePreflight_ok_implies_targetSafe
+      ctx guards (effects.zipIdx) pagePreflight
     cases allNone : guards.all Option.isNone with
     | true =>
       rw [ite_eq_left (by decide : true = true)]
@@ -156,6 +300,7 @@ theorem runEffectsWithGuardsAndEnv_eq_fold (ctx : EvalContext)
         intro item member current
         rcases item with ⟨effect, position⟩
         have admitted := scope (effect, position) member
+        have targetSafeForItem := pageTargetsSafe (effect, position) member
         dsimp only [desiredCallback, Prod.fst, Prod.snd] at admitted ⊢
         generalize gateAt : guards[position]?.getD none = gate at admitted ⊢
         cases admitted with
@@ -163,194 +308,69 @@ theorem runEffectsWithGuardsAndEnv_eq_fold (ctx : EvalContext)
           rw [step_unguarded]
           cases scalar with
           | readCell name destination ty =>
-            dsimp [SourceEffects.step, runEffectWithEnv, Option.isSome,
-              Bind.bind, Except.bind, Pure.pure, Except.pure, Except.map, Functor.map]
-            cases found : current.2.cells.lookup name with
-            | none => simp [throw, throwThe] <;> rfl
-            | some raw =>
-              cases typed : raw.as ty with
-              | none => simp [typed, throw, throwThe] <;> rfl
-              | some value =>
-                simp [typed]
-                split <;> simp_all [throw, throwThe] <;> rfl
-
+            rw [Noctium.runGuardedEffectStep_unguarded_readCell]
+            simp [SourceEffects.step, Except.map, Functor.map]
           | readMap name destination keyTy valueTy key =>
-            dsimp [SourceEffects.step, runEffectWithEnv, Option.isSome,
-              Bind.bind, Except.bind, Pure.pure, Except.pure, Except.map, Functor.map]
-            cases keyEval : key.eval ctx current.1 with
-            | error message => simp <;> rfl
-            | ok index =>
-              cases found : current.2.maps.lookup name with
-              | none => simp [throw, throwThe] <;> rfl
-              | some entries =>
-                cases atKey : entries.lookup (Value.pack keyTy index) with
-                | none => simp [atKey, throw, throwThe] <;> rfl
-                | some raw =>
-                  cases typed : raw.as valueTy with
-                  | none => simp [atKey, typed, throw, throwThe] <;> rfl
-                  | some value =>
-                    simp [atKey, typed]
-                    split <;> simp_all [throw, throwThe] <;> rfl
-
-          | require required =>
-            dsimp [SourceEffects.step, runEffectWithEnv, Option.isSome,
-              Bind.bind, Except.bind, Pure.pure, Except.pure, Except.map, Functor.map]
-            cases result : required.eval ctx current.1 with
-            | error message => simp <;> rfl
-            | ok passes => cases passes <;> simp <;> rfl
+            rw [Noctium.runGuardedEffectStep_unguarded_readMap]
+            simp [SourceEffects.step, Except.map, Functor.map]
           | requireAbsent name keyTy key =>
-            dsimp [SourceEffects.step, runEffectWithEnv, Option.isSome,
-              Bind.bind, Except.bind, Pure.pure, Except.pure, Except.map, Functor.map]
-            cases keyEval : key.eval ctx current.1 with
-            | error message => simp <;> rfl
-            | ok index =>
-              cases found : current.2.maps.lookup name with
-              | none => simp <;> rfl
-              | some entries =>
-                cases atKey : entries.lookup (Value.pack keyTy index) <;>
-                  simp [atKey] <;> rfl
+            rw [Noctium.runGuardedEffectStep_unguarded_requireAbsent]
+            simp [SourceEffects.step, Except.map, Functor.map]
+          | require required =>
+            rw [Noctium.runGuardedEffectStep_unguarded_require]
+            simp [SourceEffects.step, Except.map, Functor.map]
           | writeCell name ty value =>
-            dsimp [SourceEffects.step, runEffectWithEnv, Option.isSome,
-              Bind.bind, Except.bind, Pure.pure, Except.pure, Except.map, Functor.map]
-            cases found : current.2.cells.lookup name with
-            | none => simp [throw, throwThe] <;> rfl
-            | some existing =>
-              cases typed : existing.as ty with
-              | none => simp [typed, throw, throwThe] <;> rfl
-              | some resolved =>
-                cases result : value.eval ctx current.1 <;>
-                  simp [typed] <;> rfl
-
+            rw [Noctium.runGuardedEffectStep_unguarded_writeCell]
+            simp [SourceEffects.step, Except.map, Functor.map]
           | writeMap name keyTy valueTy key value =>
-            dsimp [SourceEffects.step, runEffectWithEnv, Option.isSome,
-              Bind.bind, Except.bind, Pure.pure, Except.pure, Except.map, Functor.map]
-            cases keyEval : key.eval ctx current.1 with
-            | error message => simp <;> rfl
-            | ok index =>
-              cases valueEval : value.eval ctx current.1 with
-              | error message => simp <;> rfl
-              | ok result =>
-                cases found : current.2.maps.lookup name with
-                | none => simp [throw, throwThe] <;> rfl
-                | some entries =>
-                  simp [throw, throwThe]
-                  split <;> simp_all [] <;> rfl
+            rw [Noctium.runGuardedEffectStep_unguarded_writeMap]
+            simp [SourceEffects.step, Except.map, Functor.map]
 
         | require condition required =>
-          unfold step
-          dsimp [runEffectsWithGuardsAndEnv, List.zipIdx, List.all, List.isEmpty, List.length,
-            Option.isNone, Option.getD, Option.isSome, Bind.bind, Except.bind, Pure.pure, Except.pure]
-          rw [List.forIn_cons]
-          dsimp [List.getElem?_cons_zero, Option.getD, Option.isSome, Bind.bind,
-            Except.bind, Pure.pure, Except.pure]
-          cases guardEval : condition.eval ctx current.1 with
-          | error message => simp [Except.map, Functor.map]
-          | ok value =>
-            cases value with
-            | false => rfl
-            | true =>
-              cases result : required.eval ctx current.1 with
-              | error message => simp [Except.map, Functor.map] <;> rfl
-              | ok passes => cases passes <;> simp [Except.map, Functor.map] <;> rfl
+          simp [step, runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
+            List.isEmpty, List.length, List.forIn_cons, List.forIn_nil,
+            Option.isNone, Option.getD, Option.isSome,
+            Effect.writeTarget, Bind.bind, Except.bind, Pure.pure,
+            Except.pure, Functor.map, Except.map] <;>
+            split <;> simp_all
         | readCell condition name destination ty =>
-          unfold step
-          dsimp [runEffectsWithGuardsAndEnv, List.zipIdx, List.all, List.isEmpty, List.length,
-            Option.isNone, Option.getD, Option.isSome, Bind.bind, Except.bind, Pure.pure, Except.pure]
-          rw [List.forIn_cons]
-          dsimp [List.getElem?_cons_zero, Option.getD, Option.isSome, Bind.bind,
-            Except.bind, Pure.pure, Except.pure]
-          cases guardEval : condition.eval ctx current.1 with
-          | error message => simp [Except.map, Functor.map] <;> rfl
-          | ok enabled =>
-            cases enabled with
-            | false =>
-              simp [Except.map, Functor.map]
-              split <;> rfl
-            | true =>
-              simp only [Except.map, Functor.map, throw, throwThe]
-              cases found : current.2.cells.lookup name with
-              | none => simp <;> rfl
-              | some raw =>
-                cases typed : raw.as ty with
-                | none => simp [typed] <;> rfl
-                | some value =>
-                  simp [typed]
-                  split <;> simp_all [] <;> rfl
+          simp [step, runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
+            List.isEmpty, List.length, List.forIn_cons, List.forIn_nil,
+            Option.isNone, Option.getD, Option.isSome,
+            Effect.writeTarget, Bind.bind, Except.bind, Pure.pure,
+            Except.pure, Functor.map, Except.map] <;>
+            split <;> simp_all
         | readMap condition name destination keyTy valueTy key =>
-          unfold step
-          dsimp [runEffectsWithGuardsAndEnv, List.zipIdx, List.all, List.isEmpty, List.length,
-            Option.isNone, Option.getD, Option.isSome, Bind.bind, Except.bind, Pure.pure, Except.pure]
-          rw [List.forIn_cons]
-          dsimp [List.getElem?_cons_zero, Option.getD, Option.isSome, Bind.bind,
-            Except.bind, Pure.pure, Except.pure]
-          cases guardEval : condition.eval ctx current.1 with
-          | error message => simp [Except.map, Functor.map] <;> rfl
-          | ok enabled =>
-            cases enabled with
-            | false =>
-              simp [Except.map, Functor.map]
-              split <;> rfl
-            | true =>
-              simp only [Except.map, Functor.map, throw, throwThe]
-              cases keyEval : key.eval ctx current.1 with
-              | error message => simp <;> rfl
-              | ok index =>
-                cases found : current.2.maps.lookup name with
-                | none => simp <;> rfl
-                | some entries =>
-                  cases atKey : entries.lookup (Value.pack keyTy index) with
-                  | none => simp [atKey] <;> rfl
-                  | some raw =>
-                    cases typed : raw.as valueTy with
-                    | none => simp [atKey, typed] <;> rfl
-                    | some value =>
-                      simp [atKey, typed]
-                      split <;> simp_all [] <;> rfl
+          simp [step, runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
+            List.isEmpty, List.length, List.forIn_cons, List.forIn_nil,
+            Option.isNone, Option.getD, Option.isSome,
+            Effect.writeTarget, Bind.bind, Except.bind, Pure.pure,
+            Except.pure, Functor.map, Except.map] <;>
+            split <;> simp_all
         | writeCell condition name ty value =>
-          unfold step
-          dsimp [runEffectsWithGuardsAndEnv, List.zipIdx, List.all, List.isEmpty, List.length,
-            Option.isNone, Option.getD, Option.isSome, Bind.bind, Except.bind, Pure.pure, Except.pure]
-          rw [List.forIn_cons]
-          dsimp [List.getElem?_cons_zero, Option.getD, Option.isSome, Bind.bind,
-            Except.bind, Pure.pure, Except.pure]
-          cases guardEval : condition.eval ctx current.1 with
-          | error message => rfl
-          | ok enabled =>
-            cases enabled with
-            | false => rfl
-            | true =>
-              cases found : current.2.cells.lookup name with
-              | none => simp [Except.map, Functor.map, throw, throwThe] <;> rfl
-              | some existing =>
-                cases typed : existing.as ty with
-                | none => simp [typed, Except.map, Functor.map, throw, throwThe] <;> rfl
-                | some resolved =>
-                  cases result : value.eval ctx current.1 <;>
-                    simp [typed, Except.map, Functor.map] <;> rfl
+          have targetSafe := targetSafeForItem (by simp [gateAt])
+          have pagesSafe : ctx.pagedBindings.any
+              (fun binding => binding.pages == name) = false := by
+            simpa [PagedPageWriteTargetSafe, Effect.writeTarget] using targetSafe
+          have noPage := no_paged_page_map_of_safe ctx name pagesSafe
+          simp [step, runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
+            List.isEmpty, List.length, List.forIn_cons, List.forIn_nil,
+            Option.isNone, Option.getD, Option.isSome,
+            Effect.writeTarget, noPage, Bind.bind, Except.bind, Pure.pure,
+            Except.pure, Functor.map, Except.map] <;>
+            split <;> simp_all
         | writeMap condition name keyTy valueTy key value =>
-          unfold step
-          dsimp [runEffectsWithGuardsAndEnv, List.zipIdx, List.all, List.isEmpty, List.length,
-            Option.isNone, Option.getD, Option.isSome, Bind.bind, Except.bind, Pure.pure, Except.pure]
-          rw [List.forIn_cons]
-          dsimp [List.getElem?_cons_zero, Option.getD, Option.isSome, Bind.bind,
-            Except.bind, Pure.pure, Except.pure]
-          cases guardEval : condition.eval ctx current.1 with
-          | error message => rfl
-          | ok enabled =>
-            cases enabled with
-            | false => rfl
-            | true =>
-              cases keyEval : key.eval ctx current.1 with
-              | error message => simp [Except.map, Functor.map] <;> rfl
-              | ok index =>
-                cases valueEval : value.eval ctx current.1 with
-                | error message => simp [Except.map, Functor.map] <;> rfl
-                | ok result =>
-                  cases found : current.2.maps.lookup name with
-                  | none => simp [Except.map, Functor.map, throw, throwThe] <;> rfl
-                  | some entries =>
-                    simp [Except.map, Functor.map, throw, throwThe]
-                    split <;> simp_all [] <;> rfl
+          have targetSafe := targetSafeForItem (by simp [gateAt])
+          have pagesSafe : ctx.pagedBindings.any
+              (fun binding => binding.pages == name) = false := by
+            simpa [PagedPageWriteTargetSafe, Effect.writeTarget] using targetSafe
+          have noPage := no_paged_page_map_of_safe ctx name pagesSafe
+          simp [step, runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
+            List.isEmpty, List.length, List.forIn_cons, List.forIn_nil,
+            Option.isNone, Option.getD, Option.isSome,
+            Effect.writeTarget, noPage, Bind.bind, Except.bind, Pure.pure,
+            Except.pure, Functor.map, Except.map] <;>
+            split <;> simp_all
       · dsimp only [desiredCallback]
         rw [List.forIn_yield_eq_foldlM]
         simp [fold]
