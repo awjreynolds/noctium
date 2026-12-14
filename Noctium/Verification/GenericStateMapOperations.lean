@@ -106,6 +106,7 @@ theorem append_write_map_scalar_supported (state : List StateDecl)
     (before after : Impact.Plan) (name : String)
     (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
     (keyScalar : ScalarCellType keyTy) (valueScalar : ScalarCellType valueTy)
+    (noPagedBinding : before.pagedBindings.find? (fun binding => binding.pages == name) = none)
     (accepted : Impact.appendEffect state
       (.writeMap name keyTy valueTy key value) before = .ok after)
     (previous : ∀ operation ∈ before.operations,
@@ -116,8 +117,16 @@ theorem append_write_map_scalar_supported (state : List StateDecl)
         .push (.field (scalarCellWriteExpression valueScalar value)) true,
         .insert 2] ∧
       (∀ operation ∈ after.operations, GenericStateOps.ScalarOperation operation) := by
-  simp only [Impact.appendEffect, bind_ok] at accepted
-  rcases accepted with ⟨slot, slotAccepted, alignedKey, keyAccepted,
+  cases h : before.pagedBindings.find? (fun binding => binding.pages == name) with
+  | some _ => simp [h] at noPagedBinding
+  | none =>
+  simp only [Impact.appendEffect, h] at accepted
+  simp only [bind_ok] at accepted
+  rcases accepted with ⟨plan, planAccepted, restAccepted⟩
+  change Except.ok before = Except.ok plan at planAccepted
+  have planEq := Except.ok.inj planAccepted
+  subst plan
+  rcases restAccepted with ⟨slot, slotAccepted, alignedKey, keyAccepted,
     stored, storedAccepted, resultAccepted⟩
   have alignedKeyShape : alignedKey =
       .field (scalarCellWriteExpression keyScalar key) := by
@@ -244,6 +253,7 @@ theorem append_write_map_with_activity_scalar_supported (state : List StateDecl)
     (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
     (guard : Option (Expr .bool))
     (keyScalar : ScalarCellType keyTy) (valueScalar : ScalarCellType valueTy)
+    (noPagedBinding : before.pagedBindings.find? (fun binding => binding.pages == name) = none)
     (accepted : Impact.appendEffectWithActivity state
       (.writeMap name keyTy valueTy key value) guard before = .ok after)
     (previous : ∀ operation ∈ before.operations,
@@ -254,7 +264,7 @@ theorem append_write_map_with_activity_scalar_supported (state : List StateDecl)
     obtain ⟨raw, appended, sameOperations⟩ := appendEffectWithActivity_none_raw state
       (.writeMap name keyTy valueTy key value) before after accepted
     obtain ⟨_, _, supported⟩ := append_write_map_scalar_supported state before raw
-      name keyTy valueTy key value keyScalar valueScalar appended previous
+      name keyTy valueTy key value keyScalar valueScalar noPagedBinding appended previous
     rw [sameOperations]
     exact supported
   | some condition =>
@@ -270,7 +280,8 @@ theorem append_write_map_with_activity_scalar_supported (state : List StateDecl)
       .letE valueBinder condition
         (Noctium.GuardedExpression.totalize (.ref valueBinder) value)
     obtain ⟨_, _, supported⟩ := append_write_map_scalar_supported state before raw
-      name keyTy valueTy emittedKey emittedValue keyScalar valueScalar appended previous
+      name keyTy valueTy emittedKey emittedValue keyScalar valueScalar noPagedBinding
+      appended previous
     rw [sameOperations]
     exact supported
 
