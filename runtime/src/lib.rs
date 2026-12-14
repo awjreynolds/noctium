@@ -7940,9 +7940,19 @@ mod packed_return_view_tests {
             &serde_json::to_vec(&optional_opaque_schema("OpaqueBytes", "O")).unwrap(),
         )
         .unwrap();
-        let malformed = json!({"kind":"tuple", "items":[
+        let trailing_zero = json!({"kind":"tuple", "items":[
             {"kind":"bool", "value":false},
             {"kind":"opaqueBytes", "values":[7, 0]}
+        ]});
+        let trailing_zero = serde_json::to_vec(&trailing_zero).unwrap();
+        schema.validate_value_json(&trailing_zero).unwrap();
+        assert_eq!(
+            schema.flatten_leaves_json(&trailing_zero).unwrap(),
+            [json!(false), json!({"kind":"opaqueBytes", "values":[7, 0]})]
+        );
+        let malformed = json!({"kind":"tuple", "items":[
+            {"kind":"bool", "value":false},
+            {"kind":"opaqueBytes", "values":[7, 256]}
         ]});
         assert!(
             schema
