@@ -133,12 +133,12 @@
   },
   "sameHeadReplay": {
     "status": "pending",
-    "requiredRuns": ["processor-proof", "processor-history", "funded-observer"],
+    "requiredRuns": ["processor-proof", "processor-history", "current-artifacts", "funded-observer"],
     "revision": null,
     "processorOutputSha256": null,
     "historyOutputSha256": null,
     "fundedOutputSha256": null,
-    "claimBlocker": "Passed is disabled until the checker consumes retained replay outputs and fresh emitted artifact bytes."
+    "claimBlocker": "Passed stays disabled until proof, history, current-artifact and live funded observer replays all pass on the same HEAD."
   },
   "scopeLimits": [
     "Four concrete K15 histories do not establish arbitrary Rust processor refinement.",

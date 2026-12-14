@@ -2,9 +2,10 @@
 """Check the redacted, proof-linked ConfidentialToken.mint case record.
 
 This checker pins source, proof, profile, emitted artifact and historical
-observation identities. A historical record remains pending until all three
-required replays name one exact code revision. It checks the report structure,
-not who ran a proof or what a removed receipt payload contained.
+observation identities. The optional same-head mode launches the nonfunded
+replays itself and checks their exit codes, safe markers and fresh artifact
+bytes. The case remains pending until a live funded observer also passes on
+that HEAD.
 """
 from __future__ import annotations
 
@@ -47,6 +48,23 @@ ARTIFACT_SHA256 = {
     "OpenZeppelinPort.ConfidentialToken.mint.witness.json": "ff211cb8d3b674e734e0c33c64c5279181b957cbef76457ec29810136aafdddd",
     "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052",
 }
+MINT_CHECKER_PINS = {
+    "examples/openzeppelin/ConfidentialToken.lean": BASIS_FILE_SHA256[
+        "examples/openzeppelin/ConfidentialToken.lean"],
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": BASIS_FILE_SHA256[
+        "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+    **ARTIFACT_SHA256,
+}
+ARTIFACT_EXPECTED_REJECTIONS = [
+    "examples/openzeppelin/ConfidentialToken.lean",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+    "noctium.json",
+    "OpenZeppelinPort.ConfidentialToken.mint.impact.json",
+    "OpenZeppelinPort.ConfidentialToken.mint.zkir",
+    "OpenZeppelinPort.ConfidentialToken.mint.witness.json",
+    "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json",
+    "control_as_witness",
+]
 REVIEW_CONTEXT = {
     "releaseAssuranceProfile": "profiles/foundation-source-v1.json",
     "releaseAssuranceProfileSha256": "88df647b2315e8b865ac498e3f93e4834a0c26e774d277145fa7a7517a793af3",
@@ -328,14 +346,14 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
                 "historyOutputSha256", "fundedOutputSha256", "claimBlocker",
             }, "same_head_replay_shape_mismatch")
     require(same_head["requiredRuns"] == [
-        "processor-proof", "processor-history", "funded-observer",
+        "processor-proof", "processor-history", "current-artifacts", "funded-observer",
     ], "same_head_required_run_set_mismatch")
     require(same_head["status"] == "pending"
             and case["status"] == "pending_exact_head_replay",
             "same_head_claim_requires_retained_replay_outputs_and_current_artifact_bytes")
     if same_head["status"] == "pending":
         require(same_head["claimBlocker"] == (
-            "Passed is disabled until the checker consumes retained replay outputs and fresh emitted artifact bytes.")
+            "Passed stays disabled until proof, history, current-artifact and live funded observer replays all pass on the same HEAD.")
                 and all(same_head[name] is None for name in (
                     "revision", "processorOutputSha256", "historyOutputSha256",
                     "fundedOutputSha256")),
@@ -361,15 +379,101 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
     }
 
 
+def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dict[str, Any]:
+    """Validate the runner's bounded, sanitized same-HEAD result."""
+    expected_top = {
+        "schemaVersion", "status", "revision", "runs", "fundedObserver",
+        "freshArtifactSha256", "worktreeCleanAtEnd",
+    }
+    require(isinstance(evidence, dict) and set(evidence) == expected_top,
+            "same_head_evidence_fields_mismatch")
+    revision = evidence["revision"]
+    require(isinstance(revision, str) and REVISION.fullmatch(revision) is not None,
+            "same_head_revision_malformed")
+    require(evidence["schemaVersion"] == 1
+            and evidence["status"] == "pending_funded_observer"
+            and evidence["worktreeCleanAtEnd"] is True,
+            "same_head_nonfunded_evidence_incomplete")
+    require(evidence["fundedObserver"] == {
+        "status": "pending", "sameHeadResultSupplied": False,
+    }, "funded_observer_must_remain_pending")
+
+    runs = evidence["runs"]
+    require(isinstance(runs, dict) and set(runs) == {
+        "processorProof", "processorHistory", "freshArtifacts", "artifactChecker",
+    }, "same_head_run_set_mismatch")
+    for name in runs:
+        require(isinstance(runs[name], dict) and runs[name].get("exitCode") == 0,
+                f"same_head_run_failed:{name}")
+    require(runs["processorProof"] == {
+        "exitCode": 0,
+        "stdoutMarkers": {"mintArtifactChecksAndRejectionControls": "passed"},
+    }, "same_head_proof_marker_mismatch")
+    require(runs["processorHistory"] == {
+        "exitCode": 0,
+        "stdoutMarkers": {
+            "rustHistoryRows": 4,
+            "leanRustCaseComparisons": 4,
+            "processorMutationControls": 8,
+            "casePayloadsRetained": False,
+        },
+    }, "same_head_history_marker_mismatch")
+    require(runs["freshArtifacts"] == {"exitCode": 0},
+            "same_head_artifact_emission_failed")
+    require(runs["artifactChecker"] == {
+        "exitCode": 0,
+        "stdoutMarkers": {
+            "checkerStatus": "passed",
+            "rejectedSubstitutions": ARTIFACT_EXPECTED_REJECTIONS,
+        },
+    }, "same_head_artifact_checker_marker_mismatch")
+    require(evidence["freshArtifactSha256"] == ARTIFACT_SHA256,
+            "same_head_fresh_artifact_bytes_mismatch")
+
+    try:
+        head = subprocess.run(
+            ["git", "rev-parse", "--verify", "HEAD"], cwd=root, check=True,
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        ).stdout.strip()
+        status = subprocess.run(
+            ["git", "status", "--porcelain=v1", "--untracked-files=all"], cwd=root,
+            check=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise CaseError("same_head_snapshot_unavailable") from error
+    require(head == revision, "same_head_revision_changed_after_replay")
+    require(status == "", "same_head_worktree_dirty_after_replay")
+    return {
+        "status": "pending_funded_observer",
+        "caseStatus": "pending_exact_head_replay",
+        "revision": revision,
+        "processorProofExitCode": runs["processorProof"]["exitCode"],
+        "processorHistoryExitCode": runs["processorHistory"]["exitCode"],
+        "artifactEmissionExitCode": runs["freshArtifacts"]["exitCode"],
+        "artifactCheckerExitCode": runs["artifactChecker"]["exitCode"],
+        "freshArtifactSha256": evidence["freshArtifactSha256"],
+        "fundedObserver": "pending",
+        "rawHistoryPayloadsRetained": False,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, default=REPORT)
     parser.add_argument("--artifacts", type=Path,
                         help="optional fresh compiler output directory for byte recheck")
+    parser.add_argument("--same-head-replay", action="store_true",
+                        help="run proof, four-history and fresh artifact checks on one clean HEAD")
     args = parser.parse_args(argv)
     try:
-        result = validate_case(load_report(args.report), ROOT, args.artifacts)
-    except (OSError, CaseError, KeyError, TypeError) as error:
+        case = load_report(args.report)
+        result = validate_case(case, ROOT, args.artifacts)
+        if args.same_head_replay:
+            runner = runpy.run_path(str(ROOT / "scripts/proofs/replay-confidential-token-mint-case.py"))
+            evidence = runner["replay"](
+                ROOT, MINT_CHECKER_PINS, ARTIFACT_SHA256, ARTIFACT_EXPECTED_REJECTIONS)
+            result = validate_replay_evidence(evidence, ROOT)
+    except (OSError, CaseError, KeyError, TypeError, ValueError) as error:
         print(json.dumps({"status": "rejected", "reason": str(error)}, sort_keys=True))
         return 1
     print(json.dumps(result, sort_keys=True))

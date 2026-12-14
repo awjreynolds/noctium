@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import hashlib
 import json
 from pathlib import Path
 import runpy
+import subprocess
+import tempfile
 import unittest
 
 
@@ -12,6 +15,102 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/proofs/check-confidential-token-mint-case.py"
 REPORT = ROOT / "docs/development/confidential-token-mint-case.json"
 CHECKER = runpy.run_path(str(SCRIPT))
+RUNNER_SCRIPT = ROOT / "scripts/proofs/replay-confidential-token-mint-case.py"
+RUNNER = runpy.run_path(str(RUNNER_SCRIPT))
+
+
+class FakeReplayCommands:
+    def __init__(self, root: Path, mode: str = "success") -> None:
+        self.root = root
+        self.mode = mode
+        self.revision = "a" * 40
+        self.dirty = False
+        self.checker_pins = {
+            "examples/openzeppelin/ConfidentialToken.lean": "1" * 64,
+            "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "2" * 64,
+        }
+        self.artifact_bytes = {
+            "noctium.json": b"fresh manifest",
+            "OpenZeppelinPort.ConfidentialToken.mint.impact.json": b"fresh impact",
+            "OpenZeppelinPort.ConfidentialToken.mint.zkir": b"fresh zkir",
+            "OpenZeppelinPort.ConfidentialToken.mint.witness.json": b"fresh witness",
+            "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": b"fresh control",
+        }
+        self.artifact_pins = {name: hashlib.sha256(data).hexdigest()
+                              for name, data in self.artifact_bytes.items()}
+        self.checker_pins.update(self.artifact_pins)
+        self.rejections = list(CHECKER["ARTIFACT_EXPECTED_REJECTIONS"])
+
+    @staticmethod
+    def result(argv: list[str], stdout: str = "", code: int = 0) -> subprocess.CompletedProcess:
+        return subprocess.CompletedProcess(argv, code, stdout, "")
+
+    def __call__(self, argv: list[str], **kwargs) -> subprocess.CompletedProcess:
+        if argv[:3] == ["git", "rev-parse", "--verify"]:
+            return self.result(argv, self.revision + "\n")
+        if argv[:2] == ["git", "status"]:
+            return self.result(argv, " M injected-file\n" if self.dirty else "")
+        if argv[:2] == ["bash", "scripts/proofs/replay-confidential-token-mint.sh"]:
+            if self.mode == "dirty_after_proof":
+                self.dirty = True
+            if self.mode == "head_after_proof":
+                self.revision = "b" * 40
+            return self.result(argv, "proof output\n" + RUNNER["PROOF_MARKER"] + "\n")
+        if argv[:2] == ["bash", "scripts/proofs/replay-mint-processor-histories.sh"]:
+            source = self.checker_pins["examples/openzeppelin/ConfidentialToken.lean"]
+            artifact = self.artifact_pins[
+                "OpenZeppelinPort.ConfidentialToken.mint.zkir"]
+            rows = deepcopy(RUNNER["HISTORY_ROWS"])
+            if self.mode == "fake_history_marker":
+                rows[0]["activeOperations"] = 1
+                return self.result(argv, "NOCTIUM_MINT_HISTORIES=" +
+                                   json.dumps(rows, separators=(",", ":")) + "\n")
+            lines = ["NOCTIUM_MINT_HISTORIES=" +
+                     json.dumps(rows, separators=(",", ":"))]
+            lines.extend([RUNNER["HISTORY_CASE_MARKER"]] * 4)
+            lines.append(
+                "mint processor cases: four verified; source=" + source +
+                "; artifact=" + artifact + "; caseDigest=" + "d" * 64 +
+                "; public/private/active lengths=1/2/3,1/2/3,1/2/3,1/2/3")
+            return self.result(argv, "\n".join(lines) + "\n")
+        if argv[0] == "lake":
+            artifacts = Path(argv[argv.index("--output") + 1])
+            for filename, data in self.artifact_bytes.items():
+                (artifacts / filename).write_bytes(
+                    b"stale artifact" if self.mode == "stale_artifact" else data)
+            return self.result(argv)
+        if any(item.endswith("check-confidential-token-mint.py") for item in argv):
+            rejections = list(self.rejections)
+            if self.mode == "missing_rejection_controls":
+                rejections.pop()
+            result = {
+                "status": "passed",
+                "operation": "OpenZeppelinPort.ConfidentialToken.mint",
+                "scope": "host artifact identity",
+                "sha256": self.checker_pins,
+                "rejectedSubstitutions": rejections,
+                "compilerPreservationVerified": False,
+                "nativeImplementationVerified": False,
+                "manifestDeployable": False,
+            }
+            return self.result(argv, json.dumps(result, sort_keys=True) + "\n")
+        raise AssertionError(f"unexpected command: {argv}")
+
+
+def run_fake_replay(root: Path, fake: FakeReplayCommands) -> dict:
+    return RUNNER["replay"](
+        root,
+        fake.checker_pins,
+        fake.artifact_pins,
+        fake.rejections,
+        command_runner=fake,
+    )
+
+
+def assert_scratch_empty(test: unittest.TestCase, root: Path) -> None:
+    scratch = root / "build/experiments"
+    if scratch.exists():
+        test.assertEqual(list(scratch.iterdir()), [])
 
 
 class ConfidentialTokenMintCaseTests(unittest.TestCase):
@@ -84,6 +183,86 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         })
         self.rejected(case,
                       "same_head_claim_requires_retained_replay_outputs_and_current_artifact_bytes")
+
+    def test_nonfunded_runner_checks_all_boundaries_and_stays_pending(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fake = FakeReplayCommands(root)
+            evidence = run_fake_replay(root, fake)
+            self.assertEqual(evidence["status"], "pending_funded_observer")
+            self.assertEqual(evidence["fundedObserver"], {
+                "status": "pending", "sameHeadResultSupplied": False,
+            })
+            self.assertEqual(evidence["runs"]["processorHistory"]["stdoutMarkers"][
+                "leanRustCaseComparisons"], 4)
+            self.assertEqual(evidence["freshArtifactSha256"], fake.artifact_pins)
+            assert_scratch_empty(self, root)
+
+    def test_rejects_fake_history_marker(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaisesRegex(RUNNER["ReplayError"], "history_marker_unexpected"):
+                run_fake_replay(root, FakeReplayCommands(root, "fake_history_marker"))
+            assert_scratch_empty(self, root)
+
+    def test_rejects_stale_artifact_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaisesRegex(RUNNER["ReplayError"], "fresh_artifact_bytes_mismatch"):
+                run_fake_replay(root, FakeReplayCommands(root, "stale_artifact"))
+            assert_scratch_empty(self, root)
+
+    def test_rejects_changed_head_and_dirty_tree_during_replay(self) -> None:
+        for mode, reason in (("head_after_proof", "head_changed_during_replay"),
+                             ("dirty_after_proof", "working_tree_dirty_during_replay")):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                with self.assertRaisesRegex(RUNNER["ReplayError"], reason):
+                    run_fake_replay(root, FakeReplayCommands(root, mode))
+                assert_scratch_empty(self, root)
+
+    def test_rejects_missing_artifact_rejection_controls(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaisesRegex(
+                    RUNNER["ReplayError"], "checker_result_or_rejection_controls_mismatch"):
+                run_fake_replay(root, FakeReplayCommands(root, "missing_rejection_controls"))
+            assert_scratch_empty(self, root)
+
+    def test_checker_rejects_fabricated_history_success_marker(self) -> None:
+        evidence = {
+            "schemaVersion": 1,
+            "status": "pending_funded_observer",
+            "revision": "a" * 40,
+            "runs": {
+                "processorProof": {
+                    "exitCode": 0,
+                    "stdoutMarkers": {"mintArtifactChecksAndRejectionControls": "passed"},
+                },
+                "processorHistory": {
+                    "exitCode": 0,
+                    "stdoutMarkers": {
+                        "rustHistoryRows": 4,
+                        "leanRustCaseComparisons": 3,
+                        "processorMutationControls": 8,
+                        "casePayloadsRetained": False,
+                    },
+                },
+                "freshArtifacts": {"exitCode": 0},
+                "artifactChecker": {
+                    "exitCode": 0,
+                    "stdoutMarkers": {
+                        "checkerStatus": "passed",
+                        "rejectedSubstitutions": CHECKER["ARTIFACT_EXPECTED_REJECTIONS"],
+                    },
+                },
+            },
+            "fundedObserver": {"status": "pending", "sameHeadResultSupplied": False},
+            "freshArtifactSha256": CHECKER["ARTIFACT_SHA256"],
+            "worktreeCleanAtEnd": True,
+        }
+        with self.assertRaisesRegex(CHECKER["CaseError"], "same_head_history_marker_mismatch"):
+            CHECKER["validate_replay_evidence"](evidence, ROOT)
 
 
 if __name__ == "__main__":
