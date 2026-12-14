@@ -1271,6 +1271,52 @@ private theorem memo_key_fresh :
   unfold memoSteps
   decide
 
+theorem circuit_owner_key_from_key_env (ctx : EvalContext)
+    (env outputs inputEnv keyEnv : EvalEnv) (senderKey : Nat × Nat)
+    (inputRun : extend ctx inputPrefix env = .ok inputEnv)
+    (keyRun : extend ctx keyPrefix inputEnv = .ok keyEnv)
+    (stored : keyEnv.lookup "$helper26" =
+      some (.jubjubPoint senderKey.1 senderKey.2))
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    outputs.lookup "result.ownerKeyX" = some (.native senderKey.1) ∧
+    outputs.lookup "result.ownerKeyY" = some (.native senderKey.2) := by
+  obtain ⟨inputFound, keyFound, balanceEnv, memoEnv, projectionEnv,
+      inputFoundRun, keyFoundRun, balanceRun, memoRun, projectionRun⟩ :=
+    source_output_projection_run ctx env outputs run
+  have inputEq : inputFound = inputEnv :=
+    Except.ok.inj (inputFoundRun.symm.trans inputRun)
+  subst inputFound
+  have keyEq : keyFound = keyEnv :=
+    Except.ok.inj (keyFoundRun.symm.trans keyRun)
+  subst keyFound
+  have balanceKey := extend_preserves_lookup ctx balancePrefix keyEnv balanceEnv
+    "$helper26" (by
+      intro step belongs
+      exact bne_iff_ne.mp (List.all_eq_true.mp balance_key_fresh step belongs))
+    balanceRun
+  have memoKey := extend_preserves_lookup ctx memoSteps balanceEnv memoEnv
+    "$helper26" (by
+      intro step belongs
+      exact bne_iff_ne.mp (List.all_eq_true.mp memo_key_fresh step belongs))
+    memoRun
+  have memoStored : memoEnv.lookup "$helper26" =
+      some (.jubjubPoint senderKey.1 senderKey.2) := by
+    rw [memoKey, balanceKey]
+    exact stored
+  obtain ⟨xStored, yStored⟩ :=
+    projection_owner_key_values ctx memoEnv projectionEnv senderKey memoStored projectionRun
+  have full := projection_run_full ctx env inputEnv keyEnv balanceEnv memoEnv
+    projectionEnv inputRun keyRun balanceRun memoRun projectionRun
+  have evaluated := outputs_ok run
+  rw [coordinate_output_shape, coordinateOutputShape] at evaluated
+  obtain ⟨x, _, xRun, tail, rfl⟩ := head_ok evaluated
+  obtain ⟨y, _, yRun, _, rfl⟩ := head_ok tail
+  have xEq := observed_output_ref full xRun xStored
+  have yEq := observed_output_ref full yRun yStored
+  subst x y
+  exact ⟨by simp [transferSingle, Value.pack],
+    by simp [transferSingle, List.lookup_cons, Value.pack]⟩
+
 /-- The two published owner-key coordinates come from the sender's private
     secret through the actual circuit's generator multiplication. -/
 theorem circuit_owner_key_outputs (ctx : EvalContext) (env outputs : EvalEnv)
@@ -2178,7 +2224,9 @@ theorem circuit_source_package {ctx : EvalContext}
         nextRecipient1 nextRecipient2) ∧
       CoordinateOutputs outputs nextOwner1 nextOwner2 nextRecipient1 nextRecipient2 ∧
       model.base.decrypt senderSecret oldOwner1 oldOwner2 =
-        model.base.encode plaintext := by
+        model.base.encode plaintext ∧
+      outputs.lookup "result.ownerKeyX" = some (.native senderKey.1) ∧
+      outputs.lookup "result.ownerKeyY" = some (.native senderKey.2) := by
   obtain ⟨inputEnv, keyEnv, balanceEnv, outOwner1, outOwner2,
       outRecipient1, outRecipient2, inputRun, keyRun, balanceRun,
       outOwner1Stored, outOwner2Stored, outRecipient1Stored,
@@ -2219,10 +2267,12 @@ theorem circuit_source_package {ctx : EvalContext}
     balanceEnv value plaintext senderSecret senderKey pk owner1 owner2 recipient1
     recipient2 oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 inputRun keyRun
     balanceRun plainIn plainBound facts run
+  obtain ⟨ownerKeyX, ownerKeyY⟩ := circuit_owner_key_from_key_env ctx
+    env outputs inputEnv keyEnv senderKey inputRun keyRun facts.keyStored run
   exact ⟨inputEnv, value, plaintext, senderSecret, debitR, creditR, senderKey, pk,
     oldOwner1, oldOwner2, oldRecipient1, oldRecipient2, nextOwner1, nextOwner2,
     nextRecipient1, nextRecipient2, points, valueInput, plainInput, valueBound,
-    plainBound, safe, calls, coords, asserted⟩
+    plainBound, safe, calls, coords, asserted, ownerKeyX, ownerKeyY⟩
 
 end TransferTrace
 

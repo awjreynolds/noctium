@@ -314,6 +314,8 @@ theorem sender_key_from_source (ctx : EvalContext) (env outputs : EvalEnv)
     (run : transferEntry.run ctx env state = .ok (outputs, next)) :
     ∃ senderSecret senderKey entries,
       ctx.jubjub.mulGenerator senderSecret = .ok senderKey ∧
+      outputs.lookup "result.ownerKeyX" = some (.native senderKey.1) ∧
+      outputs.lookup "result.ownerKeyY" = some (.native senderKey.2) ∧
       state.trees.lookup "encryptionKeys" = some (.map entries) ∧
       entries.lookup (.bytes 32 account) = some (.composite
         (.structure "OpenZeppelinPort.ConfidentialToken.JubjubKey")
@@ -322,6 +324,19 @@ theorem sender_key_from_source (ctx : EvalContext) (env outputs : EvalEnv)
     successful_key_checks ctx env outputs state next run
   obtain ⟨senderSecret, senderKey, oracle, ownerX, ownerY⟩ :=
     TransferTrace.circuit_owner_key_outputs ctx env circuitOutputs circuitRun
+  obtain ⟨actualCircuitOutputs, _, _, actualRun, _, _, outputEq⟩ :=
+    transfer_run_steps ctx env outputs state next run
+  have sameCircuit : actualCircuitOutputs = circuitOutputs :=
+    Except.ok.inj (actualRun.symm.trans circuitRun)
+  subst actualCircuitOutputs
+  have outputX : outputs.lookup "result.ownerKeyX" =
+      some (.native senderKey.1) := by
+    rw [outputEq]
+    simp [List.lookup_append, ownerX]
+  have outputY : outputs.lookup "result.ownerKeyY" =
+      some (.native senderKey.2) := by
+    rw [outputEq]
+    simp [List.lookup_append, ownerY]
   have accountCombined : (circuitOutputs ++ env).lookup "accountId" =
       some (.bytes 32 account) := by
     rw [TransferTrace.circuit_output_fresh ctx env circuitOutputs circuitRun
@@ -396,7 +411,7 @@ theorem sender_key_from_source (ctx : EvalContext) (env outputs : EvalEnv)
     (by simpa [preEnv] using readY)
     (by simpa [preEnv] using expectedY)
   subst a b
-  exact ⟨senderSecret, senderKey, entries, oracle,
+  exact ⟨senderSecret, senderKey, entries, oracle, outputX, outputY,
     by simpa [transferInitial, ConfidentialTokenMintSupply.mintInitial] using root,
     selected⟩
 
