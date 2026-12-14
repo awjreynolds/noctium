@@ -1,0 +1,149 @@
+{
+  "schemaVersion": 1,
+  "caseId": "noctium.confidential-token.mint.proof-linked.v1",
+  "status": "pending_exact_head_replay",
+  "basisRevision": "f7f6c824bb80eff9558a12164f612aa2f3b502c7",
+  "reviewContext": {
+    "releaseAssuranceProfile": "profiles/foundation-source-v1.json",
+    "releaseAssuranceProfileSha256": "88df647b2315e8b865ac498e3f93e4834a0c26e774d277145fa7a7517a793af3",
+    "scope": "This profile is pinned as the current roadmap review basis. The mint circuit target remains the separate target profile below."
+  },
+  "operation": {
+    "entrypoint": "OpenZeppelinPort.ConfidentialToken.mint",
+    "circuit": "OpenZeppelinPort.creditPending",
+    "sourcePolicy": {
+      "sourceFile": "examples/openzeppelin/ConfidentialToken.lean",
+      "sourceSha256": "0cae34e3734b76bcd3caa8f84ca18b0ad4bc1462f0ace1b1fa938af23dd53d95",
+      "sourceTheorem": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_operation_success",
+      "creditTheorem": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_recipient_credit",
+      "processorTheorem": "OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient",
+      "effects": [
+        {
+          "statePath": "totalSupply",
+          "write": "entering supply + input.value"
+        },
+        {
+          "statePath": "pending[recipient]",
+          "write": "ciphertext produced by source mint circuit",
+          "decryptedIncrease": "input.value"
+        }
+      ],
+      "linkedAmount": "Both postconditions use the same input.value.",
+      "premises": [
+        "decoded ZKIR and exact artifact checks pass",
+        "typed Lean processor run is admitted and runFinished succeeds",
+        "evaluation modulus equals the source field modulus",
+        "registered recipient key and entering pending record come from AccountReads",
+        "totalSupply cell is well formed and its entering value is within UInt128",
+        "explicit Jubjub encryption model relates the recipient key to the private secret",
+        "prior pending ciphertext decrypts to oldAmount and oldAmount is covered by entering supply",
+        "memo capacity and source ledger reads satisfy the source theorem premises"
+      ],
+      "axioms": ["propext", "Classical.choice", "Quot.sound"],
+      "claimLimit": "The theorem composes the typed Lean processor with source semantics. It does not prove universal compiled Rust VM refinement."
+    }
+  },
+  "files": {
+    "examples/openzeppelin/ConfidentialToken.lean": "0cae34e3734b76bcd3caa8f84ca18b0ad4bc1462f0ace1b1fa938af23dd53d95",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "proofs/ConfidentialTokenMintOperation.lean": "26d559aa4cb0e36beef396e9a125cbd280c2012078484541819ef3f9c7b557e0",
+    "proofs/ConfidentialTokenMintSoundness.lean": "f256af177084b8622b5eec05fadbfd03485f53c008a072b2fc70b90c457cc3ab",
+    "proofs/ConfidentialTokenMintProcessorSound.lean": "998f9b4d4fcabb79747b6718d9942cebae6517128bc7994d88847b54f3b20c9a",
+    "proofs/ConfidentialTokenMintProcessorOperation.lean": "4c46963d6ed016a38ce9693109e88e6de76d1c3836cc5df6b3bffe32ba799530",
+    "proofs/ConfidentialTokenMintChainObserver.lean": "57dcb0dc2c32377d71d0d245be687db7386952df5defc3745b118da15030112b",
+    "scripts/proofs/check-confidential-token-mint.py": "b98faeadc644307505da9f6d581c84f462bb7c4851584daf120c1b4eb8b4eeda",
+    "scripts/proofs/replay-confidential-token-mint.sh": "0c3d3db1b77a655df547a5a4a1cebdab1ac954e15db365e37bdc49b888e4ddab",
+    "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean": "091ecfd44114153baed5cfba7a5b88eb68c2af46cf7bbe6d2d66df7a3cd56512",
+    "scripts/proofs/replay-mint-processor-histories.sh": "6aaa83fff802c63239d9cda99c1fc7e17e8691b92ad6958b5625893fe0fbf675",
+    "scripts/proofs/run-native-assurance.py": "32033c5db5977074dc7a50e9423a08efeca8735caaa0c99d305186dbc3831ad4",
+    "runtime/tests/confidential_token.rs": "f011883bc21d6b12a5086a42d4cdf4b9242058190b42b50dc6c892ec535065c1"
+  },
+  "artifacts": {
+    "targetProfileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "compilerManifestSha256": "143108c4c373c973e0bede2e28f3dbe4edac23dbd4c64bf56b740e5a927f1f53",
+    "impactSha256": "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0",
+    "zkirSha256": "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e",
+    "witnessSha256": "ff211cb8d3b674e734e0c33c64c5279181b957cbef76457ec29810136aafdddd",
+    "controlSha256": "1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052",
+    "checkerResult": "passed",
+    "checkerResultScope": "source and emitted artifact byte identity only",
+    "rejectedSubstitutions": [
+      "examples/openzeppelin/ConfidentialToken.lean",
+      "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+      "noctium.json",
+      "OpenZeppelinPort.ConfidentialToken.mint.impact.json",
+      "OpenZeppelinPort.ConfidentialToken.mint.zkir",
+      "OpenZeppelinPort.ConfidentialToken.mint.witness.json",
+      "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json",
+      "control_as_witness"
+    ]
+  },
+  "processorProofReplay": {
+    "status": "passed_historical",
+    "executionCommit": "e0c08b36d8df3f53306f7fcf34c2bef5ffc024b9",
+    "workingTreeContentCommit": "21f5d115c014c440819702d4d8b5c9501f42d7a1",
+    "workingTreeWasDirty": true,
+    "changedFilesAtExecution": [
+      "proofs/ConfidentialTokenMintProcessorOperation.lean",
+      "scripts/proofs/replay-confidential-token-mint.sh"
+    ],
+    "verificationModulesRebuilt": 100,
+    "theoremChecksPassed": 2973,
+    "typedProcessorRows": 317,
+    "axioms": ["propext", "Classical.choice", "Quot.sound"],
+    "rawReplayLogRetained": false
+  },
+  "processorHistoryReplay": {
+    "status": "passed_historical",
+    "historyCommit": "237e33f94b07603509494334eca43b6d5e4c818e",
+    "caseDigestSha256": "f88703e21ca544b78f0e875b1ff0e7de46fbc213e30b2b3aa2da365e507f77b9",
+    "srsDegreeK": 15,
+    "historyCount": 4,
+    "historyVariants": ["memo-absent/epoch-absent", "memo-absent/epoch-present", "memo-present/epoch-absent", "memo-present/epoch-present"],
+    "activeOperationsByHistory": [75, 71, 71, 67],
+    "proofPublicFieldsPerHistory": 300,
+    "proofSkipPositionsPerHistory": 75,
+    "processorRows": 317,
+    "leanRustFieldAndSkipComparisonsPassed": true,
+    "processorMutationsRejected": [
+      "altered-oracle-response",
+      "changed-active-field",
+      "missing-public-input",
+      "extra-public-input",
+      "missing-private-input",
+      "extra-private-input",
+      "missing-active-input",
+      "extra-active-input"
+    ],
+    "casePayloadsRetained": false
+  },
+  "fundedObserverReplay": {
+    "status": "passed_historical",
+    "replayCommit": "90eb9672648abb9147d3a344e83682e3a8b344b0",
+    "sourceSha256": "0cae34e3734b76bcd3caa8f84ca18b0ad4bc1462f0ace1b1fa938af23dd53d95",
+    "receiptSha256": "19e738aa15c70e721feea764415f7fd9867c8fcd14562fb8a4910536b11f6359",
+    "finalizedInclusionHeights": [6, 9, 13, 17],
+    "distinctTransactions": 4,
+    "callerStateSha256": "6f48ea25d190d6a3bfb4b77356dc7e1e26e8efbdcf77d93e2ed5b4066bc5798f",
+    "tokenStateSha256": "24b4ee8ece4e56eb3521b3cf9a8015deac108d52ceeb4f7cc990c9071f3ae3eb",
+    "receiptMutationsRejected": 7,
+    "rawReceiptRetained": false,
+    "network": "isolated local development chain",
+    "claimLimit": "These hashes summarize the completed local replay. The raw receipt payload was removed after checking. This does not certify a public deployment or release chain."
+  },
+  "sameHeadReplay": {
+    "status": "pending",
+    "requiredRuns": ["processor-proof", "processor-history", "funded-observer"],
+    "revision": null,
+    "processorOutputSha256": null,
+    "historyOutputSha256": null,
+    "fundedOutputSha256": null,
+    "claimBlocker": "Passed is disabled until the checker consumes retained replay outputs and fresh emitted artifact bytes."
+  },
+  "scopeLimits": [
+    "Four concrete K15 histories do not establish arbitrary Rust processor refinement.",
+    "Typed Lean processor soundness remains conditional on Admission and successful runFinished.",
+    "Native ledger behavior is evidenced by one isolated local funded replay with public receipt hashes; no production or public network deployment is claimed.",
+    "Private proof inputs, witness tapes, key material, proof bytes and raw receipt payloads are not retained in this case."
+  ]
+}

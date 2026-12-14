@@ -1,0 +1,380 @@
+#!/usr/bin/env python3
+"""Check the redacted, proof-linked ConfidentialToken.mint case record.
+
+This checker pins source, proof, profile, emitted artifact and historical
+observation identities. A historical record remains pending until all three
+required replays name one exact code revision. It checks the report structure,
+not who ran a proof or what a removed receipt payload contained.
+"""
+from __future__ import annotations
+
+import argparse
+from functools import lru_cache
+import hashlib
+import json
+from pathlib import Path
+import re
+import runpy
+import subprocess
+from typing import Any
+
+
+ROOT = Path(__file__).resolve().parents[2]
+REPORT = ROOT / "docs/development/confidential-token-mint-case.json"
+CASE_ID = "noctium.confidential-token.mint.proof-linked.v1"
+OPERATION = "OpenZeppelinPort.ConfidentialToken.mint"
+CIRCUIT = "OpenZeppelinPort.creditPending"
+AXIOMS = ["propext", "Classical.choice", "Quot.sound"]
+BASIS_FILE_SHA256 = {
+    "examples/openzeppelin/ConfidentialToken.lean": "0cae34e3734b76bcd3caa8f84ca18b0ad4bc1462f0ace1b1fa938af23dd53d95",
+    "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+    "proofs/ConfidentialTokenMintOperation.lean": "26d559aa4cb0e36beef396e9a125cbd280c2012078484541819ef3f9c7b557e0",
+    "proofs/ConfidentialTokenMintSoundness.lean": "f256af177084b8622b5eec05fadbfd03485f53c008a072b2fc70b90c457cc3ab",
+    "proofs/ConfidentialTokenMintProcessorSound.lean": "998f9b4d4fcabb79747b6718d9942cebae6517128bc7994d88847b54f3b20c9a",
+    "proofs/ConfidentialTokenMintProcessorOperation.lean": "4c46963d6ed016a38ce9693109e88e6de76d1c3836cc5df6b3bffe32ba799530",
+    "proofs/ConfidentialTokenMintChainObserver.lean": "57dcb0dc2c32377d71d0d245be687db7386952df5defc3745b118da15030112b",
+    "scripts/proofs/check-confidential-token-mint.py": "b98faeadc644307505da9f6d581c84f462bb7c4851584daf120c1b4eb8b4eeda",
+    "scripts/proofs/replay-confidential-token-mint.sh": "0c3d3db1b77a655df547a5a4a1cebdab1ac954e15db365e37bdc49b888e4ddab",
+    "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean": "091ecfd44114153baed5cfba7a5b88eb68c2af46cf7bbe6d2d66df7a3cd56512",
+    "scripts/proofs/replay-mint-processor-histories.sh": "6aaa83fff802c63239d9cda99c1fc7e17e8691b92ad6958b5625893fe0fbf675",
+    "scripts/proofs/run-native-assurance.py": "32033c5db5977074dc7a50e9423a08efeca8735caaa0c99d305186dbc3831ad4",
+    "runtime/tests/confidential_token.rs": "f011883bc21d6b12a5086a42d4cdf4b9242058190b42b50dc6c892ec535065c1",
+}
+ARTIFACT_SHA256 = {
+    "noctium.json": "143108c4c373c973e0bede2e28f3dbe4edac23dbd4c64bf56b740e5a927f1f53",
+    "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0",
+    "OpenZeppelinPort.ConfidentialToken.mint.zkir": "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e",
+    "OpenZeppelinPort.ConfidentialToken.mint.witness.json": "ff211cb8d3b674e734e0c33c64c5279181b957cbef76457ec29810136aafdddd",
+    "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052",
+}
+REVIEW_CONTEXT = {
+    "releaseAssuranceProfile": "profiles/foundation-source-v1.json",
+    "releaseAssuranceProfileSha256": "88df647b2315e8b865ac498e3f93e4834a0c26e774d277145fa7a7517a793af3",
+    "scope": "This profile is pinned as the current roadmap review basis. The mint circuit target remains the separate target profile below.",
+}
+SOURCE_POLICY = {
+    "sourceFile": "examples/openzeppelin/ConfidentialToken.lean",
+    "sourceSha256": BASIS_FILE_SHA256["examples/openzeppelin/ConfidentialToken.lean"],
+    "sourceTheorem": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_operation_success",
+    "creditTheorem": "OpenZeppelinPort.ConfidentialTokenMintSupply.mint_recipient_credit",
+    "processorTheorem": "OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient",
+    "effects": [
+        {"statePath": "totalSupply", "write": "entering supply + input.value"},
+        {"statePath": "pending[recipient]",
+         "write": "ciphertext produced by source mint circuit",
+         "decryptedIncrease": "input.value"},
+    ],
+    "linkedAmount": "Both postconditions use the same input.value.",
+    "premises": [
+        "decoded ZKIR and exact artifact checks pass",
+        "typed Lean processor run is admitted and runFinished succeeds",
+        "evaluation modulus equals the source field modulus",
+        "registered recipient key and entering pending record come from AccountReads",
+        "totalSupply cell is well formed and its entering value is within UInt128",
+        "explicit Jubjub encryption model relates the recipient key to the private secret",
+        "prior pending ciphertext decrypts to oldAmount and oldAmount is covered by entering supply",
+        "memo capacity and source ledger reads satisfy the source theorem premises",
+    ],
+    "axioms": AXIOMS,
+    "claimLimit": "The theorem composes the typed Lean processor with source semantics. It does not prove universal compiled Rust VM refinement.",
+}
+HISTORY_VARIANTS = [
+    "memo-absent/epoch-absent",
+    "memo-absent/epoch-present",
+    "memo-present/epoch-absent",
+    "memo-present/epoch-present",
+]
+PROCESSOR_MUTATIONS = [
+    "altered-oracle-response", "changed-active-field", "missing-public-input",
+    "extra-public-input", "missing-private-input", "extra-private-input",
+    "missing-active-input", "extra-active-input",
+]
+RECEIPT_SHA256 = "19e738aa15c70e721feea764415f7fd9867c8fcd14562fb8a4910536b11f6359"
+CALLER_STATE_SHA256 = "6f48ea25d190d6a3bfb4b77356dc7e1e26e8efbdcf77d93e2ed5b4066bc5798f"
+TOKEN_STATE_SHA256 = "24b4ee8ece4e56eb3521b3cf9a8015deac108d52ceeb4f7cc990c9071f3ae3eb"
+REVISION = re.compile(r"[0-9a-f]{40}\Z")
+
+
+class CaseError(ValueError):
+    """The case record is stale, malformed, or claims unsupported evidence."""
+
+
+def require(condition: bool, code: str) -> None:
+    if not condition:
+        raise CaseError(code)
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise CaseError(f"duplicate_json_key:{key}")
+        result[key] = value
+    return result
+
+
+def load_report(path: Path) -> dict[str, Any]:
+    require(not path.is_symlink() and path.is_file(), "report_missing_or_symlinked")
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise CaseError("report_json_invalid") from error
+    require(isinstance(value, dict), "report_root_not_object")
+    return value
+
+
+def checked_file(root: Path, relative: str) -> bytes:
+    path = root / relative
+    require(not path.is_symlink() and path.is_file(), f"file_missing_or_symlinked:{relative}")
+    resolved = path.resolve()
+    require(resolved.is_relative_to(root.resolve()), f"file_escapes_repository:{relative}")
+    return path.read_bytes()
+
+
+@lru_cache(maxsize=128)
+def git_blob_sha(root_string: str, revision: str, relative: str) -> str:
+    require(REVISION.fullmatch(revision) is not None, "revision_malformed")
+    try:
+        result = subprocess.run(
+            ["git", "show", f"{revision}:{relative}"], cwd=root_string,
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise CaseError(f"revision_file_unavailable:{revision}:{relative}") from error
+    return digest(result.stdout)
+
+
+def same_hashes(value: Any, expected: dict[str, str], code: str) -> None:
+    require(isinstance(value, dict) and value == expected, code)
+
+
+def validate_case(case: dict[str, Any], root: Path = ROOT,
+                  artifacts_dir: Path | None = None) -> dict[str, Any]:
+    expected_top = {
+        "schemaVersion", "caseId", "status", "basisRevision", "reviewContext", "operation", "files",
+        "artifacts", "processorProofReplay", "processorHistoryReplay",
+        "fundedObserverReplay", "sameHeadReplay", "scopeLimits",
+    }
+    require(set(case) == expected_top, "report_fields_mismatch")
+    require(case["schemaVersion"] == 1 and case["caseId"] == CASE_ID,
+            "case_identity_mismatch")
+    revision = case["basisRevision"]
+    require(isinstance(revision, str) and REVISION.fullmatch(revision) is not None,
+            "basis_revision_malformed")
+    require(case["reviewContext"] == REVIEW_CONTEXT, "review_context_profile_mismatch")
+    require(git_blob_sha(str(root), revision, REVIEW_CONTEXT["releaseAssuranceProfile"])
+            == REVIEW_CONTEXT["releaseAssuranceProfileSha256"],
+            "basis_release_profile_mismatch")
+
+    same_hashes(case["files"], BASIS_FILE_SHA256, "file_digest_map_mismatch")
+    for relative, expected in BASIS_FILE_SHA256.items():
+        require(digest(checked_file(root, relative)) == expected,
+                f"stale_file:{relative}")
+        require(git_blob_sha(str(root), revision, relative) == expected,
+                f"basis_revision_file_mismatch:{relative}")
+
+    operation = case["operation"]
+    require(isinstance(operation, dict)
+            and set(operation) == {"entrypoint", "circuit", "sourcePolicy"}
+            and operation["entrypoint"] == OPERATION
+            and operation["circuit"] == CIRCUIT,
+            "operation_identity_mismatch")
+    require(operation["sourcePolicy"] == SOURCE_POLICY, "source_policy_or_write_mismatch")
+
+    artifacts = case["artifacts"]
+    expected_artifacts = {
+        "targetProfileSha256": BASIS_FILE_SHA256[
+            "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+        "compilerManifestSha256": ARTIFACT_SHA256["noctium.json"],
+        "impactSha256": ARTIFACT_SHA256[
+            "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
+        "zkirSha256": ARTIFACT_SHA256["OpenZeppelinPort.ConfidentialToken.mint.zkir"],
+        "witnessSha256": ARTIFACT_SHA256[
+            "OpenZeppelinPort.ConfidentialToken.mint.witness.json"],
+        "controlSha256": ARTIFACT_SHA256[
+            "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json"],
+        "checkerResult": "passed",
+        "checkerResultScope": "source and emitted artifact byte identity only",
+        "rejectedSubstitutions": [
+            "examples/openzeppelin/ConfidentialToken.lean",
+            "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+            "noctium.json",
+            "OpenZeppelinPort.ConfidentialToken.mint.impact.json",
+            "OpenZeppelinPort.ConfidentialToken.mint.zkir",
+            "OpenZeppelinPort.ConfidentialToken.mint.witness.json",
+            "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json",
+            "control_as_witness",
+        ],
+    }
+    require(artifacts == expected_artifacts, "artifact_or_profile_digest_mismatch")
+    require(REVISION.fullmatch(revision) is not None, "basis_revision_malformed")
+
+    checker = runpy.run_path(str(root / "scripts/proofs/check-confidential-token-mint.py"))
+    checker_pins = checker["PINS"]
+    require(checker_pins == {
+        checker["SOURCE"]: BASIS_FILE_SHA256[checker["SOURCE"]],
+        checker["PROFILE"]: BASIS_FILE_SHA256[checker["PROFILE"]],
+        checker["MANIFEST"]: ARTIFACT_SHA256[checker["MANIFEST"]],
+        checker["IMPACT"]: ARTIFACT_SHA256[checker["IMPACT"]],
+        checker["ZKIR"]: ARTIFACT_SHA256[checker["ZKIR"]],
+        checker["WITNESS"]: ARTIFACT_SHA256[checker["WITNESS"]],
+        checker["CONTROL"]: ARTIFACT_SHA256[checker["CONTROL"]],
+    }, "mint_checker_pin_mismatch")
+    if artifacts_dir is not None:
+        artifact_names = {
+            "noctium.json": "compilerManifestSha256",
+            "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "impactSha256",
+            "OpenZeppelinPort.ConfidentialToken.mint.zkir": "zkirSha256",
+            "OpenZeppelinPort.ConfidentialToken.mint.witness.json": "witnessSha256",
+            "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "controlSha256",
+        }
+        for filename, field in artifact_names.items():
+            path = artifacts_dir / filename
+            require(not path.is_symlink() and path.is_file(),
+                    f"emitted_artifact_missing_or_symlinked:{filename}")
+            require(digest(path.read_bytes()) == artifacts[field],
+                    f"stale_emitted_artifact:{filename}")
+
+    proof = case["processorProofReplay"]
+    require(proof == {
+        "status": "passed_historical",
+        "executionCommit": "e0c08b36d8df3f53306f7fcf34c2bef5ffc024b9",
+        "workingTreeContentCommit": "21f5d115c014c440819702d4d8b5c9501f42d7a1",
+        "workingTreeWasDirty": True,
+        "changedFilesAtExecution": [
+            "proofs/ConfidentialTokenMintProcessorOperation.lean",
+            "scripts/proofs/replay-confidential-token-mint.sh",
+        ],
+        "verificationModulesRebuilt": 100,
+        "theoremChecksPassed": 2973,
+        "typedProcessorRows": 317,
+        "axioms": AXIOMS,
+        "rawReplayLogRetained": False,
+    }, "processor_proof_result_mismatch")
+    for relative in proof["changedFilesAtExecution"]:
+        require(git_blob_sha(str(root), proof["workingTreeContentCommit"], relative)
+                == BASIS_FILE_SHA256[relative],
+                f"processor_content_commit_mismatch:{relative}")
+    require(git_blob_sha(str(root), proof["executionCommit"],
+                         "proofs/ConfidentialTokenMintGuardCompleteness.lean")
+            == digest(checked_file(root, "proofs/ConfidentialTokenMintGuardCompleteness.lean")),
+            "processor_guard_repair_mismatch")
+
+    history = case["processorHistoryReplay"]
+    expected_history = {
+        "status": "passed_historical",
+        "historyCommit": "237e33f94b07603509494334eca43b6d5e4c818e",
+        "caseDigestSha256": "f88703e21ca544b78f0e875b1ff0e7de46fbc213e30b2b3aa2da365e507f77b9",
+        "srsDegreeK": 15,
+        "historyCount": 4,
+        "historyVariants": HISTORY_VARIANTS,
+        "activeOperationsByHistory": [75, 71, 71, 67],
+        "proofPublicFieldsPerHistory": 300,
+        "proofSkipPositionsPerHistory": 75,
+        "processorRows": 317,
+        "leanRustFieldAndSkipComparisonsPassed": True,
+        "processorMutationsRejected": PROCESSOR_MUTATIONS,
+        "casePayloadsRetained": False,
+    }
+    require(history == expected_history, "processor_history_result_mismatch")
+    history_paths = (
+        "examples/openzeppelin/ConfidentialToken.lean",
+        "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+        "scripts/proofs/check-confidential-token-mint.py",
+        "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean",
+        "scripts/proofs/replay-mint-processor-histories.sh",
+    )
+    for relative in history_paths:
+        require(git_blob_sha(str(root), history["historyCommit"], relative)
+                == BASIS_FILE_SHA256[relative],
+                f"history_commit_mismatch:{relative}")
+
+    observer = case["fundedObserverReplay"]
+    expected_observer = {
+        "status": "passed_historical",
+        "replayCommit": "90eb9672648abb9147d3a344e83682e3a8b344b0",
+        "sourceSha256": BASIS_FILE_SHA256["examples/openzeppelin/ConfidentialToken.lean"],
+        "receiptSha256": RECEIPT_SHA256,
+        "finalizedInclusionHeights": [6, 9, 13, 17],
+        "distinctTransactions": 4,
+        "callerStateSha256": CALLER_STATE_SHA256,
+        "tokenStateSha256": TOKEN_STATE_SHA256,
+        "receiptMutationsRejected": 7,
+        "rawReceiptRetained": False,
+        "network": "isolated local development chain",
+        "claimLimit": "These hashes summarize the completed local replay. The raw receipt payload was removed after checking. This does not certify a public deployment or release chain.",
+    }
+    require(observer == expected_observer, "funded_receipt_or_state_mismatch")
+    observer_paths = (
+        "examples/openzeppelin/ConfidentialToken.lean",
+        "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
+        "proofs/ConfidentialTokenMintChainObserver.lean",
+        "scripts/proofs/run-native-assurance.py",
+        "runtime/tests/confidential_token.rs",
+    )
+    for relative in observer_paths:
+        require(git_blob_sha(str(root), observer["replayCommit"], relative)
+                == BASIS_FILE_SHA256[relative],
+                f"observer_commit_mismatch:{relative}")
+
+    same_head = case["sameHeadReplay"]
+    require(isinstance(same_head, dict)
+            and set(same_head) == {
+                "status", "requiredRuns", "revision", "processorOutputSha256",
+                "historyOutputSha256", "fundedOutputSha256", "claimBlocker",
+            }, "same_head_replay_shape_mismatch")
+    require(same_head["requiredRuns"] == [
+        "processor-proof", "processor-history", "funded-observer",
+    ], "same_head_required_run_set_mismatch")
+    require(same_head["status"] == "pending"
+            and case["status"] == "pending_exact_head_replay",
+            "same_head_claim_requires_retained_replay_outputs_and_current_artifact_bytes")
+    if same_head["status"] == "pending":
+        require(same_head["claimBlocker"] == (
+            "Passed is disabled until the checker consumes retained replay outputs and fresh emitted artifact bytes.")
+                and all(same_head[name] is None for name in (
+                    "revision", "processorOutputSha256", "historyOutputSha256",
+                    "fundedOutputSha256")),
+                "pending_same_head_state_mismatch")
+        result_status = "pending_exact_head_replay"
+
+    require(case["scopeLimits"] == [
+        "Four concrete K15 histories do not establish arbitrary Rust processor refinement.",
+        "Typed Lean processor soundness remains conditional on Admission and successful runFinished.",
+        "Native ledger behavior is evidenced by one isolated local funded replay with public receipt hashes; no production or public network deployment is claimed.",
+        "Private proof inputs, witness tapes, key material, proof bytes and raw receipt payloads are not retained in this case.",
+    ], "scope_limit_mismatch")
+    return {
+        "status": result_status,
+        "caseId": CASE_ID,
+        "basisRevision": revision,
+        "sourceAndProofFilesChecked": len(BASIS_FILE_SHA256),
+        "emittedArtifactPayloadChecked": artifacts_dir is not None,
+        "historicalProcessorHistories": 4,
+        "historicalFundedReceipts": 4,
+        "sameHeadConformance": result_status == "passed",
+        "rawReceiptsRetained": False,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", type=Path, default=REPORT)
+    parser.add_argument("--artifacts", type=Path,
+                        help="optional fresh compiler output directory for byte recheck")
+    args = parser.parse_args(argv)
+    try:
+        result = validate_case(load_report(args.report), ROOT, args.artifacts)
+    except (OSError, CaseError, KeyError, TypeError) as error:
+        print(json.dumps({"status": "rejected", "reason": str(error)}, sort_keys=True))
+        return 1
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
