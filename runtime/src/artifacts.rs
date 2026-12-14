@@ -1040,8 +1040,37 @@ fn validate_payloads(payloads: &Payloads, omit_prover_key: bool) -> Result<()> {
             "guards",
             "target",
             "targetProfile",
+            "opaqueBytesCodec",
+            "pagedOpaque",
+            "publishPagedOpaque",
+            "nativeRelation",
         ],
     )?;
+    let paged_fields = ["pagedOpaque", "publishPagedOpaque", "nativeRelation"];
+    if paged_fields.iter().any(|field| plan.get(*field).is_some()) {
+        require(
+            cfg!(feature = "zkir-330") && plan["target"] == crate::profile::NAME,
+            "profile_mismatch",
+            "paged OpaqueBytes metadata requires target 330",
+        )?;
+        let parsed: crate::Plan = serde_json::from_value(plan.clone()).map_err(|_| {
+            error("plan_mismatch", "invalid paged OpaqueBytes plan schema")
+        })?;
+        crate::validate_opaque_bytes_codec(&parsed).map_err(|_| {
+            error("plan_mismatch", "invalid paged OpaqueBytes plan")
+        })?;
+        require(
+            plan["nativeRelation"] == circuit,
+            "plan_mismatch",
+            "bound native relation differs from selected circuit",
+        )?;
+    } else if plan.get("opaqueBytesCodec").is_some() {
+        require(
+            plan["opaqueBytesCodec"] == crate::OPAQUE_BYTES_CODEC,
+            "plan_mismatch",
+            "unsupported opaque byte codec",
+        )?;
+    }
     crate::validate_return_views_json(&plan).map_err(|_| {
         error(
             "plan_mismatch",

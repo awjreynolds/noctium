@@ -211,6 +211,7 @@ inductive CallerAddress where
 /-- Crypto oracles have fail-closed defaults. A backend must supply pinned hash
 and Jubjub operations before semantic evaluation can execute those expressions. -/
 structure EvalContext where
+  pagedBindings : List PagedOpaqueBinding := []
   modulus : Nat
   poseidon2 : Nat → Nat → Nat → Except String Nat
   /-- Raw width-three permutation oracle for the local continuation target. -/
@@ -1215,6 +1216,7 @@ structure SpendClaimKey where
 structure LedgerState where
   cells : List (String × Value) := []
   maps : List (String × List (Value × Value)) := []
+  pagedPublished : List String := []
   trees : List (String × LedgerValue) := []
   events : List (EventKind × List Nat) := []
   shieldedClaims : List (ShieldedClaimKind × List Nat) := []
@@ -1228,6 +1230,80 @@ structure LedgerState where
 /-- The source evaluator replaces an entry and places it first in the association list. -/
 def updateAssoc [BEq α] (key : α) (value : β) (entries : List (α × β)) : List (α × β) :=
   (key, value) :: entries.filter (fun item => !(item.1 == key))
+
+private def pagedRaw31 (state : LedgerState) (pages : String) : Except String (List Nat) := do
+  let some entries := state.maps.lookup pages | throw "paged OpaqueBytes page Map missing"
+  unless entries.length == 2 do throw "paged OpaqueBytes requires exactly two pages"
+  let some (.bytes 31 suffix) := entries.lookup (.native 0)
+    | throw "paged OpaqueBytes suffix page missing"
+  let some (.bytes 31 raw) := entries.lookup (.native 1)
+    | throw "paged OpaqueBytes raw page missing"
+  unless suffix == [1] ++ List.replicate 30 0 do
+    throw "paged OpaqueBytes suffix page is not canonical"
+  unless raw.length == 31 && raw.all (· ≤ 255) do
+    throw "paged OpaqueBytes raw page is not canonical"
+  pure raw
+
+private def pagedMarkerValue (state : LedgerState) (marker : String) : Except String Bool := do
+  let some (.bool value) := state.cells.lookup marker
+    | throw "paged OpaqueBytes marker Cell missing"
+  pure value
+
+private def protectPagedEffect (ctx : EvalContext) (state : LedgerState)
+    (effect : Effect) : Except String Unit := do
+  if let some target := effect.writeTarget then
+    for binding in ctx.pagedBindings do
+      if target == binding.marker then
+        throw "ordinary paged OpaqueBytes marker mutation"
+      if target == binding.root then
+        match effect with
+        | .publishPagedOpaque .. => pure ()
+        | _ => throw "ordinary paged OpaqueBytes root mutation"
+      if target == binding.pages then
+        match effect with
+        | .writeMap .. =>
+          if ← pagedMarkerValue state binding.marker then
+            throw "paged OpaqueBytes page Map changed after publication"
+        | _ => throw "unsupported paged OpaqueBytes Map mutation"
+
+private def publishPagedOpaque (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) (root pages : String) (rawExpr : Expr (.bytes 31))
+    (rootExpr : Expr .native) : Except String LedgerState := do
+  unless ctx.pagedBindings.any (fun b => b.root == root && b.pages == pages) do
+    throw "paged OpaqueBytes publication lacks binding"
+  let some binding := ctx.pagedBindings.find? (fun b => b.root == root && b.pages == pages)
+    | throw "paged OpaqueBytes publication lacks binding"
+  if ← pagedMarkerValue state binding.marker then
+    throw "paged OpaqueBytes root already published"
+  if state.pagedPublished.contains root then throw "paged OpaqueBytes root already published"
+  let some (.opaqueBytes _) := state.cells.lookup root
+    | throw "paged OpaqueBytes logical root missing"
+  let raw ← pagedRaw31 state pages
+  unless raw == (← rawExpr.eval ctx env) do throw "paged OpaqueBytes raw input mismatch"
+  let expected ← (Expr.pagedOpaque31Root rawExpr).eval ctx env
+  let oracle ← ctx.opaqueBytesCompress (encodeOpaqueBytes raw)
+  unless oracle < ctx.modulus && oracle == expected do
+    throw "paged OpaqueBytes oracle differs from raw Poseidon root"
+  unless (← rootExpr.eval ctx env) == expected do throw "paged OpaqueBytes root mismatch"
+  let nextCells := updateAssoc binding.marker (.bool true)
+    (updateAssoc root (.opaqueBytes raw) state.cells)
+  let state := {state with cells := nextCells}
+  pure {state with pagedPublished := root :: state.pagedPublished}
+
+private def readPublishedOpaque (ctx : EvalContext) (state : LedgerState)
+    (root pages : String) : Except String Value := do
+  unless ctx.pagedBindings.any (fun b => b.root == root && b.pages == pages) &&
+      state.pagedPublished.contains root do
+    throw "paged OpaqueBytes root is not published"
+  let some binding := ctx.pagedBindings.find? (fun b => b.root == root && b.pages == pages)
+    | throw "paged OpaqueBytes read lacks binding"
+  unless (← pagedMarkerValue state binding.marker) do
+    throw "paged OpaqueBytes marker is not published"
+  let raw ← pagedRaw31 state pages
+  let some (.opaqueBytes stored) := state.cells.lookup root
+    | throw "paged OpaqueBytes logical root missing"
+  unless stored == raw do throw "paged OpaqueBytes pages changed after publication"
+  pure (.opaqueBytes raw)
 
 private def accumulateMintAmount (entries : List (List Nat × Nat))
     (domain : List Nat) (amount : Nat) : Except String (List (List Nat × Nat)) := do
@@ -1553,10 +1629,15 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
   do
     match effect with
     | .readCell name destination ty =>
+      if next.pagedPublished.contains name &&
+          ctx.pagedBindings.any (fun b => b.root == name) then
+        throw "ordinary read of published OpaqueBytes root"
       let some raw := next.cells.lookup name | throw s!"missing state cell '{name}'"
       let some value := raw.as ty | throw s!"state cell type mismatch '{name}'"
       if !canonical ctx ty value then throw s!"noncanonical state cell '{name}'"
       env := (destination, Value.pack ty value) :: env
+    | .readPublishedOpaque root pages destination =>
+      env := (destination, ← readPublishedOpaque ctx next root pages) :: env
     | .readMap name destination keyTy valueTy key =>
       let key := Value.pack keyTy (← key.eval ctx env)
       let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
@@ -1625,10 +1706,17 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
     | .blockTimeCompare destination before deadline =>
       env := (destination, ← blockTimeResult ctx env before deadline) :: env
     | .writeCell name ty value =>
+      if ctx.pagedBindings.any (fun b => b.root == name) then
+        throw "ordinary write to paged OpaqueBytes root"
       let some existing := next.cells.lookup name | throw s!"missing state cell '{name}'"
       if (existing.as ty).isNone then throw s!"state cell type mismatch '{name}'"
       next := {next with cells := updateAssoc name (Value.pack ty (← value.eval ctx env)) next.cells}
+    | .publishPagedOpaque root pages raw rootField =>
+      next ← publishPagedOpaque ctx env next root pages raw rootField
     | .writeMap name keyTy valueTy key value =>
+      if ctx.pagedBindings.any (fun b => b.pages == name &&
+          next.pagedPublished.contains b.root) then
+        throw "paged OpaqueBytes page Map changed after publication"
       let key := Value.pack keyTy (← key.eval ctx env)
       let value := Value.pack valueTy (← value.eval ctx env)
       let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
@@ -1941,7 +2029,8 @@ theorem runEffectWithEnv_listReset_bytes32
   have treeUpdate : treeSet (.map entries) [.bytes 32 bytes] (.list []) =
       some (.map (updateAssoc (.bytes 32 bytes) (.list []) entries)) := by
     simp [treeSet, updateAssoc]
-  simp [runEffectWithEnv, pathEval, rootLookup, treeUpdate, updateAssoc,
+  simp [runEffectWithEnv,
+    pathEval, rootLookup, treeUpdate, updateAssoc,
     Except.bind, Bind.bind]
   rfl
 
@@ -1950,7 +2039,9 @@ ordered read environment for expressions evaluated after the effects. Returning
 an error never exposes that tentative state. -/
 def runEffectsWithEnv (ctx : EvalContext) (effects : List Effect) (env : EvalEnv)
     (state : LedgerState) : Except String (EvalEnv × LedgerState) :=
-  effects.foldlM (fun frame effect => runEffectWithEnv ctx effect frame.1 frame.2)
+  effects.foldlM (fun frame effect => do
+    protectPagedEffect ctx frame.2 effect
+    runEffectWithEnv ctx effect frame.1 frame.2)
     (env, state)
 
 /-- Execute ordered effects while preserving the historical state-only result. -/
@@ -1978,7 +2069,8 @@ theorem runEffectWithEnv_counterAdjust_top_increment
   have noOverflow : ¬ (2 ^ 64 - 1 - 1) < current := by omega
   have uint64Policy : 2 ^ 64 - 1 ≤ ScalarPolicy.maxUint := by decide
   have uint32Policy : 2 ^ 32 - 1 ≤ ScalarPolicy.maxUint := by decide
-  simp [runEffectWithEnv, evaluatePath, counterValueAt, canonical_eq,
+  simp [runEffectWithEnv,
+    evaluatePath, counterValueAt, canonical_eq,
     Expr.eval, Value.as, adjustCounter, treeSet, treeLookup, lookup,
     uint64Policy, uint32Policy,
     currentNotTooLarge, noOverflow, Nat.not_le_of_gt canonicalCurrent,
@@ -1993,6 +2085,11 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
     (state : LedgerState) : Except String (EvalEnv × LedgerState) := do
   unless guards.isEmpty || guards.length == effects.length do
     throw "effect guard metadata length mismatch"
+  for (effect, index) in effects.zipIdx do
+    if (guards[index]?.getD none).isSome then
+      if let some target := effect.writeTarget then
+        if ctx.pagedBindings.any (fun b => b.pages == target) then
+          throw "guarded paged OpaqueBytes Map writes unsupported"
   if guards.all Option.isNone then
     runEffectsWithEnv ctx effects env state
   else do
@@ -2002,7 +2099,8 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
       let guard := guards[index]?.getD none
       if guard.isSome then
         match effect with
-        | .readCell .. | .readMap .. | .readMember .. | .readContractAddress .. | .writeCell .. | .writeMap .. | .require .. |
+        | .readCell .. | .readPublishedOpaque .. | .readMap .. | .readMember .. |
+            .readContractAddress .. | .writeCell .. | .publishPagedOpaque .. | .writeMap .. | .require .. |
             .readTokenBalance .. |
             .readPath .. | .readCompositePath .. | .memberPath .. | .insertPath .. |
             .writePath .. | .writeCompositePath .. | .emptyMapPath .. | .setInsert .. | .counterRead .. |
@@ -2027,12 +2125,18 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
         | some condition => condition.eval ctx env
         | _ => pure true
       if active then
+        protectPagedEffect ctx next effect
         match effect with
         | .readCell name destination ty =>
+          if next.pagedPublished.contains name &&
+              ctx.pagedBindings.any (fun b => b.root == name) then
+            throw "ordinary read of published OpaqueBytes root"
           let some raw := next.cells.lookup name | throw s!"missing state cell '{name}'"
           let some value := raw.as ty | throw s!"state cell type mismatch '{name}'"
           if !canonical ctx ty value then throw s!"noncanonical state cell '{name}'"
           env := (destination, Value.pack ty value) :: env
+        | .readPublishedOpaque root pages destination =>
+          env := (destination, ← readPublishedOpaque ctx next root pages) :: env
         | .readContractAddress destination =>
           env := (destination, ← contractAddressValue ctx) :: env
         | .readMap name destination keyTy valueTy key =>
@@ -2101,10 +2205,17 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
         | .readTokenBalance destination color isUnshielded query =>
           env := (destination, ← tokenBalanceValue ctx env color isUnshielded query) :: env
         | .writeCell name ty value =>
+          if ctx.pagedBindings.any (fun b => b.root == name) then
+            throw "ordinary write to paged OpaqueBytes root"
           let some existing := next.cells.lookup name | throw s!"missing state cell '{name}'"
           if (existing.as ty).isNone then throw s!"state cell type mismatch '{name}'"
           next := {next with cells := updateAssoc name (Value.pack ty (← value.eval ctx env)) next.cells}
+        | .publishPagedOpaque root pages raw rootField =>
+          next ← publishPagedOpaque ctx env next root pages raw rootField
         | .writeMap name keyTy valueTy key value =>
+          if ctx.pagedBindings.any (fun b => b.pages == name &&
+              next.pagedPublished.contains b.root) then
+            throw "paged OpaqueBytes page Map changed after publication"
           let key := Value.pack keyTy (← key.eval ctx env)
           let value := Value.pack valueTy (← value.eval ctx env)
           let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
@@ -2365,6 +2476,7 @@ def Entrypoint.run (ctx : EvalContext) (entry : Entrypoint) (env : EvalEnv)
   | .error diagnostic => throw diagnostic.message
   | .ok _ => pure ()
   let outputs ← entry.circuit.run ctx env
+  let ctx := {ctx with pagedBindings := entry.pagedBindings}
   let state := {state with
     unshieldedInputs := [],
     unshieldedOutputs := [],

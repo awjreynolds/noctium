@@ -458,6 +458,7 @@ scoped syntax "output" ident ":" nltype ":=" nlexpr : nlcstmt
 scoped syntax (name := circuitCommand) "noctium_circuit" ident "where" nlcstmt* "end" : command
 
 declare_syntax_cat nlstate
+scoped syntax "pagedOpaque(" ident "," ident "," ident ")" : nlstate
 scoped syntax "cell" ident ":" nltype : nlstate
 scoped syntax "cell" ident ":" nltype "alignedBytes" : nlstate
 scoped syntax "sealed" "cell" ident ":" nltype : nlstate
@@ -628,6 +629,7 @@ declare_syntax_cat nleffect
 scoped syntax nlupdate : nleffect
 scoped syntax "when" nlexpr nlupdate : nleffect
 scoped syntax "read" nlpath "as" ident : nleffect
+scoped syntax "readPublished" ident "from" ident "as" ident : nleffect
 scoped syntax "readSelf" "as" ident : nleffect
 scoped syntax "member" nlpath "as" ident : nleffect
 scoped syntax "member" ident "[" nlleaves "]" "as" ident : nleffect
@@ -657,6 +659,7 @@ scoped syntax "insertField" nlpath ":=" nlexpr : nleffect
 scoped syntax "require" nlexpr : nleffect
 scoped syntax "absent" ident "[" nlexpr "]" : nleffect
 scoped syntax "write" ident ":=" nlexpr : nleffect
+scoped syntax "publishOpaque(" ident "," ident "," nlexpr "," nlexpr ")" : nleffect
 scoped syntax "write" ident ":=" nlleaves : nleffect
 scoped syntax "insert" ident "[" nlexpr "]" ":=" nlexpr : nleffect
 scoped syntax "insert" ident "[" nlexpr "]" "[" nlleaves "]" ":=" nlexpr : nleffect
@@ -5241,6 +5244,20 @@ private def elaborateEffect (schema : List (String × StateKind))
       state := ← elaborateRecordMapCompositeRead schema storage []
         payload destination depth state
     | _ => state := ← elaborateRecordMapRead schema storage [] payload destination depth state
+  | `(nleffect| readPublished $root:ident from $pages:ident as $destination:ident) => do
+    unless depth == 0 do throwErrorAt effect "published OpaqueBytes read must be top-level"
+    match guard with
+    | `(term| none) => pure ()
+    | _ => throwErrorAt effect "published OpaqueBytes read must be unguarded"
+    unless schema.lookup root.getId.toString == some (.cell .opaqueBytes) &&
+        schema.lookup pages.getId.toString == some (.map .native (.bytes 31)) do
+      throwErrorAt effect "published OpaqueBytes declaration mismatch"
+    let (readName, updated) ← freshReadName depth state destination
+    let term ← `(Noctium.Effect.readPublishedOpaque
+      $(stringTerm root.getId.toString) $(stringTerm pages.getId.toString)
+      $(stringTerm readName))
+    state := ← bindReadName {updated with terms := updated.terms.push term}
+      destination.getId.toString readName .opaqueBytes
   | `(nleffect| read $path:nlpath as $destination:ident)
   | `(nleffect| when $_:nlexpr read $path:nlpath as $destination:ident) =>
     state := ← elaborateNamedPathRead schema "read" path destination depth guard state
@@ -5297,6 +5314,20 @@ private def elaborateEffect (schema : List (String × StateKind))
   | `(nleffect| $operation:ident $path:nlpath as $destination:ident)
   | `(nleffect| when $_:nlexpr $operation:ident $path:nlpath as $destination:ident) =>
     state := ← elaborateNamedPathRead schema operation.getId.toString path destination depth guard state
+  | `(nleffect| publishOpaque($root:ident, $pages:ident, $raw:nlexpr, $rootField:nlexpr)) => do
+    unless depth == 0 do throwErrorAt effect "paged OpaqueBytes publication must be top-level"
+    match guard with
+    | `(term| none) => pure ()
+    | _ => throwErrorAt effect "paged OpaqueBytes publication must be unguarded"
+    unless schema.lookup root.getId.toString == some (.cell .opaqueBytes) &&
+        schema.lookup pages.getId.toString == some (.map .native (.bytes 31)) do
+      throwErrorAt effect "paged OpaqueBytes declaration mismatch"
+    let loweredRaw ← checkedExpression state.env raw (.bytes 31)
+    let loweredRoot ← checkedExpression state.env rootField .native
+    let term ← `(Noctium.Effect.publishPagedOpaque
+      $(stringTerm root.getId.toString) $(stringTerm pages.getId.toString)
+      $loweredRaw $loweredRoot)
+    state := {state with terms := state.terms.push term}
   | `(nleffect| write $storage:ident := $value:nlexpr)
   | `(nleffect| when $_:nlexpr write $storage:ident := $value:nlexpr) => do
     let some (.cell ty) := schema.lookup storage.getId.toString
@@ -7312,6 +7343,8 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
     let mut recordKeyFieldTypes : List (String × List (String × CircuitSourceType)) := []
     let mut merkleLeafTypes : List (String × MerkleLeafType) := []
     let mut concreteSchema : List StateDecl := []
+    let mut pagedBindings : List PagedOpaqueBinding := []
+    let mut pagedBindingTerms : Array (TSyntax `term) := #[]
     let mut stateDeclarations : Array (TSyntax `nlstate) := #[]
     let mut constructorSyntax? : Option (TSyntax `nlstate) := none
     for state in states do
@@ -7320,6 +7353,16 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
       | `(nlstate| constructor($_:nlconstructorparam,*) where $_:nlconstructorinit* end) =>
         if constructorSyntax?.isSome then throwErrorAt state "duplicate constructor declaration"
         constructorSyntax? := some state
+      | `(nlstate| pagedOpaque($root:ident, $pages:ident, $marker:ident)) => do
+        let rootName := root.getId.toString
+        let pagesName := pages.getId.toString
+        let markerName := marker.getId.toString
+        if pagedBindings.any (fun b => b.root == rootName || b.pages == pagesName ||
+            b.marker == markerName) then
+          throwErrorAt state "duplicate paged OpaqueBytes binding"
+        pagedBindings := pagedBindings ++ [{root := rootName, pages := pagesName, marker := markerName}]
+        pagedBindingTerms := pagedBindingTerms.push
+          (← `(({ root := $(stringTerm rootName), pages := $(stringTerm pagesName), marker := $(stringTerm markerName) } : Noctium.PagedOpaqueBinding)))
       | _ => stateDeclarations := stateDeclarations.push state
     for state in stateDeclarations do
       let merkle ← (merkleDeclaration? state).mapM fun (id, keys, spec, historic) => do
@@ -7923,6 +7966,11 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
         | none => `(none)
       stateTerms := stateTerms.push (← `(Noctium.StateDecl.mk $(stringTerm id.getId.toString)
         $term $sealedTerm $(← spanTerm state) $cellAlignmentTerm))
+    for binding in pagedBindings do
+      unless schema.lookup binding.root == some (.cell .opaqueBytes) &&
+          schema.lookup binding.pages == some (.map .native (.bytes 31)) &&
+          schema.lookup binding.marker == some (.cell .bool) do
+        throwError "paged OpaqueBytes binding requires OpaqueBytes Cell, Native to Bytes31 Map, and Bool marker Cell"
     let entryNominalUIntMaps := directNominalUIntMaps schema nominalCollections
     let entryNominalFieldCells := nominalFieldCells.map fun (storage, field) => (storage, field.name)
     let entryNominalFieldMapKeys := directNominalFieldMapLabels schema nominalCollections
@@ -8054,7 +8102,7 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
         let entrySpan ← spanTerm entryStx
         entryTerms := entryTerms.push (← `(Noctium.Entrypoint.mk $entryName $circuitTerm
           [$callInputTerms,*] [$callInputViews,*] [$lowered.terms,*] [$lowered.returns,*] [$lowered.returnViews,*] $entrySpan
-          [$lowered.spans,*] [$lowered.guards,*]))
+          [$lowered.spans,*] [$lowered.guards,*] [$pagedBindingTerms,*]))
       | `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>
         if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
         entryNames := id.getId :: entryNames
@@ -8097,7 +8145,7 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
           resultNominalFields := lowered.returnNominalFields
         }]
         let circuitTerm := mkCIdentFrom circuit info.declName
-        entryTerms := entryTerms.push (← `({ name := $(stringTerm id.getId.toString), circuit := $circuitTerm, effects := [$lowered.terms,*], returns := [$lowered.returns,*], returnViews := [$lowered.returnViews,*], span := $(← spanTerm entryStx), effectSpans := [$lowered.spans,*], effectGuards := [$lowered.guards,*] : Noctium.Entrypoint }))
+        entryTerms := entryTerms.push (← `({ name := $(stringTerm id.getId.toString), circuit := $circuitTerm, effects := [$lowered.terms,*], returns := [$lowered.returns,*], returnViews := [$lowered.returnViews,*], span := $(← spanTerm entryStx), effectSpans := [$lowered.spans,*], effectGuards := [$lowered.guards,*], pagedBindings := [$pagedBindingTerms,*] : Noctium.Entrypoint }))
       | `(nlentry| entry $id:ident from $source:ident entry $exportName:str end) =>
         if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
         entryNames := id.getId :: entryNames
@@ -8148,8 +8196,8 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
         let circuitTerm := mkCIdent fullCircuitName
         entryTerms := entryTerms.push (← `(
           match Noctium.Witness.compileStateEntrypoint $taggedProgram $exportName [$stateTerms,*] with
-          | .ok compiledEntry => {compiledEntry with name := $(stringTerm id.getId.toString), circuit := $circuitTerm}
-          | .error _ => {name := $(stringTerm id.getId.toString), circuit := $circuitTerm}))
+          | .ok compiledEntry => {compiledEntry with name := $(stringTerm id.getId.toString), circuit := $circuitTerm, pagedBindings := [$pagedBindingTerms,*]}
+          | .error _ => {name := $(stringTerm id.getId.toString), circuit := $circuitTerm, pagedBindings := [$pagedBindingTerms,*]}))
       | _ => throwErrorAt entryStx "unsupported Noctium entrypoint"
     let span ← spanTerm stx
     let fullName := (← getCurrNamespace) ++ name.getId

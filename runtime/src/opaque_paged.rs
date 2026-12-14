@@ -3,7 +3,7 @@
 //! This is a state transformer, not a ledger upload transaction. The source
 //! cell's published Field equals the Compress field of Noctium's suffix-01-v1
 //! encoded bytes. Compact's raw-byte Compress transcript is a different value.
-use crate::{Db, Plan, Value, decode_state_cell, field_value, stored_opaque_bytes};
+use crate::{Db, Expr, Instruction, Plan, Value, decode_state_cell, field_value, stored_opaque_bytes};
 use anyhow::{Result, anyhow, bail, ensure};
 use base_crypto::{
     cost_model::RunningCost,
@@ -11,6 +11,7 @@ use base_crypto::{
 };
 use ledger::structure::LedgerParameters;
 use onchain_runtime::state::{ChargedState, StateValue};
+use serde_json::{Value as Json, json};
 use storage::{arena::Sp, storage::HashMap};
 use transient_crypto::{curve::Fr, fab::AlignedValueExt, hash::transient_commit};
 
@@ -244,6 +245,241 @@ pub(crate) fn transcript(bytes: &[u8]) -> Result<Fr> {
     // Compress's byte-to-field conversion accepts a byte slice wider than a
     // single FAB atom. The physical pages stay individually FAB-sized.
     Ok(transient_commit(&encoded[..], Fr::from(encoded.len() as u64)))
+}
+
+fn declared_slots(plan: &Plan) -> Result<Option<(usize, usize, usize)>> {
+    let Some(binding) = plan.paged_opaque.first() else {
+        return Ok(None);
+    };
+    let root = plan.state.iter().position(|item| item.name == binding.root)
+        .ok_or_else(|| anyhow!("paged OpaqueBytes root declaration missing"))?;
+    let pages = plan.state.iter().position(|item| item.name == binding.pages)
+        .ok_or_else(|| anyhow!("paged OpaqueBytes Map declaration missing"))?;
+    let marker = plan.state.iter().position(|item| item.name == binding.marker)
+        .ok_or_else(|| anyhow!("paged OpaqueBytes marker declaration missing"))?;
+    Ok(Some((root, pages, marker)))
+}
+
+pub(crate) fn validate_declared_plan(plan: &Plan) -> Result<()> {
+    ensure!(plan.paged_opaque.len() <= 1, "multiple paged OpaqueBytes bindings unsupported");
+    if plan.paged_opaque.is_empty() {
+        ensure!(plan.publish_paged_opaque.is_none() && plan.native_relation.is_none(),
+            "publication or relation lacks paged OpaqueBytes binding");
+        return Ok(());
+    }
+    ensure!(plan.native_relation.is_some(), "paged OpaqueBytes plan lacks native relation binding");
+    ensure!(plan.target.as_deref() == Some(crate::profile::NAME),
+        "paged OpaqueBytes requires target 330");
+    let binding = &plan.paged_opaque[0];
+    ensure!(binding.layout == "suffix-field-then-raw31-v1",
+        "unsupported paged OpaqueBytes layout");
+    let (root, pages, marker) = declared_slots(plan)?.ok_or_else(|| anyhow!("paged binding missing"))?;
+    ensure!(root != pages && root != marker && pages != marker &&
+        plan.state[root].kind.get("cell").and_then(serde_json::Value::as_str)
+        == Some("OpaqueBytes"), "paged OpaqueBytes root must be an OpaqueBytes Cell");
+    ensure!(plan.state[marker].kind.get("cell").and_then(serde_json::Value::as_str)
+        == Some("Bool"), "paged OpaqueBytes marker must be a Bool Cell");
+    let map = plan.state[pages].kind.get("map").and_then(serde_json::Value::as_array);
+    ensure!(map.is_some_and(|types| types.len() == 2 &&
+        types[0].as_str() == Some("Native") && types[1].as_str() == Some("Bytes<31>")),
+        "paged OpaqueBytes pages must be a Native to Bytes31 Map");
+    ensure!(plan.publish_paged_opaque.as_ref().is_none_or(|name| name == &binding.root),
+        "paged OpaqueBytes publication root mismatch");
+    let root_text = root.to_string();
+    let root_writes = plan.operations.windows(3).filter(|ops| matches!(ops,
+        [Instruction::Push { expression: Expr::Constant { value }, alignment, storage: false },
+         Instruction::Push { storage: true, .. }, Instruction::Insert { n: 1 }]
+         if value == &root_text && alignment == "field")).count();
+    if plan.publish_paged_opaque.is_some() {
+        ensure!(root_writes == 1, "paged OpaqueBytes publication must insert one root");
+        let pages_slot = u32::try_from(pages)?;
+        let root_slot = root_text.as_str();
+        let position = plan.operations.windows(9).position(|ops| matches!(ops,
+            [Instruction::Dup,
+             Instruction::Index { slot: a, push_path: false, key: Some(Expr::Constant { value: zero }) },
+             Instruction::Popeq { expression: Expr::BytesLiteral { length: 31, values: suffix }, alignment: suffix_alignment },
+             Instruction::Dup,
+             Instruction::Index { slot: b, push_path: false, key: Some(Expr::Constant { value: one }) },
+             Instruction::Popeq { expression: Expr::Reference { name: raw }, alignment: raw_alignment },
+             Instruction::Push { expression: Expr::Constant { value: root_key }, alignment: root_alignment, storage: false },
+             Instruction::Push { expression: Expr::Reference { name: root_name }, alignment: value_alignment, storage: true },
+             Instruction::Insert { n: 1 }]
+             if *a == pages_slot && *b == pages_slot && zero == "0" && one == "1"
+                && suffix.len() == 31 && suffix[0] == 1 && suffix[1..].iter().all(|byte| *byte == 0)
+                && suffix_alignment == "bytes:31" && raw_alignment == "bytes:31" && raw == "rawPage"
+                && root_key == root_slot && root_name == "rootField"
+                && root_alignment == "field" && value_alignment == "field"));
+        let position = position.ok_or_else(|| anyhow!(
+            "paged OpaqueBytes publication lacks fixed page and root impact shape"))?;
+        ensure!(position >= 6 && plan.operations.len() >= position + 12,
+            "paged OpaqueBytes publication lacks marker and old root checks");
+        let before = &plan.operations[position - 6..position];
+        ensure!(marker_read_shape(&before[..3], marker) && matches!(&before[3..],
+            [Instruction::Dup,
+             Instruction::Index { slot, push_path: false, key: None },
+             Instruction::Popeq { expression: Expr::Reference { name }, alignment }]
+             if *slot == root as u32 && alignment == "compress" &&
+                name.starts_with("_noctium_paged_old_")),
+            "paged OpaqueBytes publication lacks unpublished Compress root read");
+        ensure!(matches!(&plan.operations[position + 9..position + 12],
+            [Instruction::Push { expression: Expr::Constant { value }, alignment: key_alignment, storage: false },
+             Instruction::Push { expression: Expr::Constant { value: one }, alignment: value_alignment, storage: true },
+             Instruction::Insert { n: 1 }]
+             if value == &marker.to_string() && one == "1" &&
+                key_alignment == "field" && value_alignment == "field"),
+            "paged OpaqueBytes publication lacks atomic marker write");
+    } else {
+        ensure!(root_writes == 0, "paged OpaqueBytes root write lacks publication marker");
+    }
+    for (index, operation) in plan.operations.iter().enumerate() {
+        if matches!(operation, Instruction::Index { slot, push_path: true, key: None }
+            if *slot == pages as u32) {
+            ensure!(index >= 3 && marker_read_shape(&plan.operations[index - 3..index], marker),
+                "paged OpaqueBytes Map write lacks marker check");
+        }
+    }
+    Ok(())
+}
+
+fn marker_read_shape(ops: &[Instruction], marker: usize) -> bool {
+    matches!(ops,
+        [Instruction::Dup,
+         Instruction::Index { slot, push_path: false, key: None },
+         Instruction::Popeq { expression: Expr::Cast { ty, value }, alignment }]
+         if *slot == marker as u32 && alignment == "field" && ty == "Native" &&
+            matches!(value.as_ref(), Expr::Reference { name }
+                if name.starts_with("_noctium_paged_marker_")))
+}
+
+fn declared_page(map: &HashMap<AlignedValue, StateValue<Db>, Db>, index: u64)
+    -> Result<Option<Vec<u8>>> {
+    map.get(&key(index)).map(|value| {
+        let StateValue::Cell(cell) = &*value else {
+            bail!("paged OpaqueBytes Map page is not a Cell")
+        };
+        let Value::Bytes(bytes) = decode_state_cell(cell, "Bytes<31>", "bytes:31")? else {
+            bail!("paged OpaqueBytes Map page is not Bytes31")
+        };
+        Ok(bytes)
+    }).transpose()
+}
+
+fn declared_raw(plan: &Plan, state: &ChargedState<Db>) -> Result<Option<Vec<u8>>> {
+    let Some((root_slot, pages_slot, marker_slot)) = declared_slots(plan)? else { return Ok(None) };
+    let StateValue::Array(values) = state.get_ref() else {
+        bail!("paged OpaqueBytes root state is not an Array")
+    };
+    let Some(StateValue::Map(map)) = values.get(pages_slot) else {
+        bail!("paged OpaqueBytes pages state is not a Map")
+    };
+    ensure!(map.size() <= 2, "paged OpaqueBytes Map has extra pages");
+    let suffix = declared_page(map, 0)?;
+    let raw = declared_page(map, 1)?;
+    ensure!(map.size() == usize::from(suffix.is_some()) + usize::from(raw.is_some()),
+        "paged OpaqueBytes Map has unsupported key");
+    if let Some(suffix) = suffix.as_ref() {
+        ensure!(suffix.len() == 31 && suffix[0] == 1 && suffix[1..].iter().all(|b| *b == 0),
+            "paged OpaqueBytes suffix page is not canonical");
+    }
+    let Some(StateValue::Cell(root)) = values.get(root_slot) else {
+        bail!("paged OpaqueBytes root is not a Cell")
+    };
+    let marker = values.get(marker_slot).ok_or_else(|| anyhow!("paged OpaqueBytes marker missing"))?;
+    let marker_value = cell_field(marker)?;
+    ensure!(marker_value == Fr::from(0u64) || marker_value == Fr::from(1u64),
+        "paged OpaqueBytes marker is not Bool");
+    if root.alignment == Alignment::singleton(AlignmentAtom::Compress) {
+        ensure!(marker_value == Fr::from(0u64),
+            "unpublished OpaqueBytes has a published marker");
+        return Ok(None);
+    }
+    ensure!(root.alignment == Alignment::singleton(AlignmentAtom::Field),
+        "paged OpaqueBytes root has unsupported alignment");
+    ensure!(marker_value == Fr::from(1u64),
+        "published OpaqueBytes marker is false");
+    ensure!(suffix.is_some(), "published OpaqueBytes lacks suffix page");
+    let raw = raw.ok_or_else(|| anyhow!("published OpaqueBytes lacks raw page"))?;
+    ensure!(transcript(&raw)? == cell_field(&StateValue::Cell(root.clone()))?,
+        "published OpaqueBytes root differs from stored pages");
+    Ok(Some(raw))
+}
+
+pub(crate) fn validate_declared_state(plan: &Plan, state: &ChargedState<Db>) -> Result<()> {
+    declared_raw(plan, state)?;
+    Ok(())
+}
+
+pub(crate) fn validate_declared_transition(plan: &Plan,
+    before: &ChargedState<Db>, after: &ChargedState<Db>) -> Result<()> {
+    let Some((root_slot, pages_slot, marker_slot)) = declared_slots(plan)? else { return Ok(()) };
+    let StateValue::Array(old) = before.get_ref() else { bail!("invalid prior paged state") };
+    let StateValue::Array(new) = after.get_ref() else { bail!("invalid next paged state") };
+    let old_root = old.get(root_slot).ok_or_else(|| anyhow!("missing prior paged root"))?;
+    let new_root = new.get(root_slot).ok_or_else(|| anyhow!("missing next paged root"))?;
+    let old_marker = old.get(marker_slot).ok_or_else(|| anyhow!("missing prior paged marker"))?;
+    let new_marker = new.get(marker_slot).ok_or_else(|| anyhow!("missing next paged marker"))?;
+    let old_field = matches!(old_root, StateValue::Cell(cell)
+        if cell.alignment == Alignment::singleton(AlignmentAtom::Field));
+    let new_field = matches!(new_root, StateValue::Cell(cell)
+        if cell.alignment == Alignment::singleton(AlignmentAtom::Field));
+    if old_field {
+        ensure!(new_field && old_root == new_root && old_marker == new_marker &&
+            old.get(pages_slot) == new.get(pages_slot)
+            && plan.publish_paged_opaque.is_none(),
+            "published OpaqueBytes root or pages changed");
+    } else if new_field {
+        ensure!(plan.publish_paged_opaque.as_deref() == Some(plan.paged_opaque[0].root.as_str()),
+            "paged OpaqueBytes root changed without publication");
+        ensure!(cell_field(old_marker)? == Fr::from(0u64) &&
+            cell_field(new_marker)? == Fr::from(1u64),
+            "paged OpaqueBytes marker did not publish atomically");
+    } else {
+        ensure!(old_root == new_root && old_marker == new_marker &&
+            plan.publish_paged_opaque.is_none(),
+            "paged OpaqueBytes root changed before publication");
+    }
+    validate_declared_state(plan, after)
+}
+
+pub(crate) fn read_declared(plan: &Plan, state: &ChargedState<Db>, slot: usize)
+    -> Result<Option<Value>> {
+    if declared_slots(plan)?.is_none_or(|(root, _, _)| root != slot) { return Ok(None) }
+    Ok(declared_raw(plan, state)?.map(Value::OpaqueBytes))
+}
+
+/// Require the generated two-permutation suffix-01 circuit chain before
+/// accepting a proof for a declared publication. The ordinary Impact check
+/// separately binds both page reads and the Field insertion to Ledger state.
+pub(crate) fn validate_declared_relation(relation: &Json) -> Result<()> {
+    let steps = relation.get("instructions").and_then(Json::as_array)
+        .ok_or_else(|| anyhow!("paged OpaqueBytes relation lacks instructions"))?;
+    let find = |op: &str, predicate: &dyn Fn(&Json) -> bool| -> Result<&Json> {
+        steps.iter().find(|step| step.get("op").and_then(Json::as_str) == Some(op)
+            && predicate(step)).ok_or_else(|| anyhow!("paged OpaqueBytes relation lacks {op} constraint"))
+    };
+    find("public_input", &|step| step["output"] == "%input_rootField")?;
+    find("public_input", &|step| step["output"] == "%input__noctium_bytes_rawPage_0")?;
+    find("constrain_bits", &|step| step["val"] == "%input__noctium_bytes_rawPage_0"
+        && step["bits"] == 248)?;
+    let first = find("poseidon_permutation_v1", &|step|
+        step["inputs"] == json!(["0x20", "0x01", "0x03"]))?;
+    let lanes = first["outputs"].as_array().ok_or_else(|| anyhow!("first Poseidon lanes missing"))?;
+    ensure!(lanes.len() == 3, "first Poseidon lane width mismatch");
+    let bytes = find("bytes_from_natives", &|step|
+        step["len"] == 32 &&
+        step["inputs"] == json!(["%input__noctium_bytes_rawPage_0", "0x00"]))?;
+    let field = find("from_bytes", &|step| step["bytes"] == bytes["output"])?;
+    let sum = find("add", &|step| step["a"] == lanes[0] && step["b"] == field["output"])?;
+    let second = find("poseidon_permutation_v1", &|step|
+        step["inputs"] == json!([sum["output"], lanes[1], lanes[2]]))?;
+    let final_lanes = second["outputs"].as_array()
+        .ok_or_else(|| anyhow!("second Poseidon lanes missing"))?;
+    ensure!(final_lanes.len() == 3, "second Poseidon lane width mismatch");
+    let equal = find("test_eq", &|step|
+        (step["a"] == "%input_rootField" && step["b"] == final_lanes[0]) ||
+        (step["b"] == "%input_rootField" && step["a"] == final_lanes[0]))?;
+    find("assert", &|step| step["cond"] == equal["output"])?;
+    Ok(())
 }
 
 fn rewrite(

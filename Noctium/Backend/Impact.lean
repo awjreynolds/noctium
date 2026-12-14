@@ -1149,6 +1149,7 @@ def Read.inactiveDefaultConstraints (read : Read) : List (Expr .bool) :=
 
 structure Plan where
   operations : List Op := []
+  pagedBindings : List PagedOpaqueBinding := []
   /-- Optional source activity guard per opcode group. Empty means all groups
   are active, preserving historical plans. -/
   activityGuards : List (Option (Expr .bool)) := []
@@ -2116,6 +2117,18 @@ def activityGuardWithin (parent condition : Expr .bool) : Expr .bool :=
 
 /-- One effect in the production ordered ledger plan. The current read count
 fixes generated absence names and therefore belongs to the accumulator. -/
+private def appendPagedMarkerCheck (state : List StateDecl)
+    (binding : PagedOpaqueBinding) (expected : Bool) (plan : Plan) : Except String Plan := do
+  unless state.any (fun d => d.name == binding.marker && d.kind == .cell .bool) do
+    throw "paged OpaqueBytes marker declaration mismatch"
+  let slot ← stateSlot state binding.marker
+  let name := s!"_noctium_paged_marker_{plan.reads.length}"
+  let read ← storageReadValueWithAlignment .bool name none
+  pure {plan with
+    operations := plan.operations ++ [.dup, .index slot, read]
+    reads := plan.reads ++ [{name, ty := .bool}]
+    guards := plan.guards ++ [.eq (.ref name : Expr .bool) (.bool expected)]}
+
 def appendEffect (state : List StateDecl) (effect : Effect)
     (plan : Plan) : Except String Plan := do
   match effect with
@@ -2128,6 +2141,18 @@ def appendEffect (state : List StateDecl) (effect : Effect)
     pure { plan with
       operations := plan.operations ++ [.dup, .index slot, value]
       reads := plan.reads ++ [read] }
+  | .readPublishedOpaque root pages destination =>
+    let some binding := plan.pagedBindings.find? (fun b => b.root == root && b.pages == pages)
+      | throw "published OpaqueBytes binding missing"
+    let plan ← appendPagedMarkerCheck state binding true plan
+    let slot ← stateSlot state root
+    let projected : Expr .native := .opaqueBytesProjection (.ref destination)
+    unless state.any (fun d => d.name == root && d.kind == .cell .opaqueBytes) &&
+        state.any (fun d => d.name == pages && d.kind == .map .native (.bytes 31)) do
+      throw "published OpaqueBytes declaration mismatch"
+    pure { plan with
+      operations := plan.operations ++ [.dup, .index slot, .popeq (.field projected)]
+      reads := plan.reads ++ [{name := destination, ty := .opaqueBytes}] }
   | .merkleTreeIsFull name destination => do
     let operation ← merkleTreeIsFullOp state name destination
     pure {plan with
@@ -2275,7 +2300,37 @@ def appendEffect (state : List StateDecl) (effect : Effect)
     let value ← storageWriteValueWithAlignment ty value (stateCellAlignment state name)
     pure {plan with operations := plan.operations ++ [
       .push (.field (.native slot)), value, .insert 1]}
+  | .publishPagedOpaque root pages raw rootField =>
+    let some binding := plan.pagedBindings.find? (fun b => b.root == root && b.pages == pages)
+      | throw "paged OpaqueBytes binding missing"
+    let plan ← appendPagedMarkerCheck state binding false plan
+    let rootSlot ← stateSlot state root
+    let pagesSlot ← stateSlot state pages
+    let markerSlot ← stateSlot state binding.marker
+    unless state.any (fun d => d.name == root && d.kind == .cell .opaqueBytes) &&
+        state.any (fun d => d.name == pages && d.kind == .map .native (.bytes 31)) do
+      throw "paged OpaqueBytes declaration mismatch"
+    let oldName := s!"_noctium_paged_old_{plan.reads.length}"
+    let suffixName := s!"_noctium_paged_suffix_{plan.reads.length + 1}"
+    let rawName := s!"_noctium_paged_raw_{plan.reads.length + 2}"
+    let oldRead ← storageReadValueWithAlignment .opaqueBytes oldName none
+    pure {plan with
+      operations := plan.operations ++ [
+        .dup, .index rootSlot, oldRead,
+        .dup, .mapIndex pagesSlot (.field (.native 0)),
+        .popeq (.bytes 31 (.bytesLiteral 31 ([1] ++ List.replicate 30 0))),
+        .dup, .mapIndex pagesSlot (.field (.native 1)),
+        .popeq (.bytes 31 raw),
+        .push (.field (.native rootSlot)), .push (.field rootField) true, .insert 1,
+        .push (.field (.native markerSlot)), .push (.field (.native 1)) true, .insert 1],
+      reads := plan.reads ++ [
+        {name := oldName, ty := .opaqueBytes},
+        {name := suffixName, ty := .bytes 31}, {name := rawName, ty := .bytes 31}],
+      guards := plan.guards ++ [.eq rootField (Expr.pagedOpaque31Root raw)]}
   | .writeMap name _ ty key value =>
+    let plan ← match plan.pagedBindings.find? (·.pages == name) with
+      | some binding => appendPagedMarkerCheck state binding false plan
+      | none => pure plan
     let slot ← stateSlot state name
     let key ← nativeAligned _ key
     let value ← storageWriteValue ty value
@@ -3577,6 +3632,18 @@ private def previousEffectStep (state : List StateDecl) (effect : Effect)
     plan := { plan with
       operations := plan.operations ++ [.dup, .index slot, value]
       reads := plan.reads ++ [read] }
+  | .readPublishedOpaque root pages destination =>
+    let some binding := plan.pagedBindings.find? (fun b => b.root == root && b.pages == pages)
+      | throw "published OpaqueBytes binding missing"
+    plan ← appendPagedMarkerCheck state binding true plan
+    let slot ← stateSlot state root
+    let projected : Expr .native := .opaqueBytesProjection (.ref destination)
+    unless state.any (fun d => d.name == root && d.kind == .cell .opaqueBytes) &&
+        state.any (fun d => d.name == pages && d.kind == .map .native (.bytes 31)) do
+      throw "published OpaqueBytes declaration mismatch"
+    plan := { plan with
+      operations := plan.operations ++ [.dup, .index slot, .popeq (.field projected)]
+      reads := plan.reads ++ [{name := destination, ty := .opaqueBytes}] }
   | .merkleTreeIsFull name destination => do
     let operation ← merkleTreeIsFullOp state name destination
     plan := {plan with
@@ -3727,7 +3794,37 @@ private def previousEffectStep (state : List StateDecl) (effect : Effect)
     let value ← storageWriteValueWithAlignment ty value (stateCellAlignment state name)
     plan := {plan with operations := plan.operations ++ [
       .push (.field (.native slot)), value, .insert 1]}
+  | .publishPagedOpaque root pages raw rootField =>
+    let some binding := plan.pagedBindings.find? (fun b => b.root == root && b.pages == pages)
+      | throw "paged OpaqueBytes binding missing"
+    plan ← appendPagedMarkerCheck state binding false plan
+    let rootSlot ← stateSlot state root
+    let pagesSlot ← stateSlot state pages
+    let markerSlot ← stateSlot state binding.marker
+    unless state.any (fun d => d.name == root && d.kind == .cell .opaqueBytes) &&
+        state.any (fun d => d.name == pages && d.kind == .map .native (.bytes 31)) do
+      throw "paged OpaqueBytes declaration mismatch"
+    let oldName := s!"_noctium_paged_old_{plan.reads.length}"
+    let suffixName := s!"_noctium_paged_suffix_{plan.reads.length + 1}"
+    let rawName := s!"_noctium_paged_raw_{plan.reads.length + 2}"
+    let oldRead ← storageReadValueWithAlignment .opaqueBytes oldName none
+    plan := {plan with
+      operations := plan.operations ++ [
+        .dup, .index rootSlot, oldRead,
+        .dup, .mapIndex pagesSlot (.field (.native 0)),
+        .popeq (.bytes 31 (.bytesLiteral 31 ([1] ++ List.replicate 30 0))),
+        .dup, .mapIndex pagesSlot (.field (.native 1)),
+        .popeq (.bytes 31 raw),
+        .push (.field (.native rootSlot)), .push (.field rootField) true, .insert 1,
+        .push (.field (.native markerSlot)), .push (.field (.native 1)) true, .insert 1],
+      reads := plan.reads ++ [
+        {name := oldName, ty := .opaqueBytes},
+        {name := suffixName, ty := .bytes 31}, {name := rawName, ty := .bytes 31}],
+      guards := plan.guards ++ [.eq rootField (Expr.pagedOpaque31Root raw)]}
   | .writeMap name _ ty key value =>
+    plan ← match plan.pagedBindings.find? (·.pages == name) with
+      | some binding => appendPagedMarkerCheck state binding false plan
+      | none => pure plan
     let slot ← stateSlot state name
     let key ← nativeAligned _ key
     let value ← storageWriteValue ty value
@@ -4051,7 +4148,7 @@ def lowerWithEffectBoundaries (state : List StateDecl) (entry : Entrypoint) :
   entry.validate ledgerCapabilities state
   Disclosure.entrypoint entry
   let result : Except String (Plan × List Nat) := do
-    let mut plan : Plan := {}
+    let mut plan : Plan := {pagedBindings := entry.pagedBindings}
     if (sourceNames entry).any (·.startsWith "_noctium_") then
       throw "source names beginning '_noctium_' are reserved by the native transcript producer"
     -- Public parameters must appear among Popeq reads consumed by public_input.
@@ -4068,7 +4165,7 @@ def lowerWithEffectBoundariesWithCapabilities (caps : Capabilities)
   entry.validate {caps with stateCells := true, stateMaps := true} state
   Disclosure.entrypoint entry
   let result : Except String (Plan × List Nat) := do
-    let mut plan : Plan := {}
+    let mut plan : Plan := {pagedBindings := entry.pagedBindings}
     if (sourceNames entry).any (·.startsWith "_noctium_") then
       throw "source names beginning '_noctium_' are reserved by the native transcript producer"
     plan ← publicInputPlan entry.circuit.inputs plan
@@ -4119,7 +4216,7 @@ theorem lowerWithEffectBoundaries_inputPrefix (state : List StateDecl)
     (entry : Entrypoint) (plan : Plan) (boundaries : List Nat)
     (accepted : lowerWithEffectBoundaries state entry = .ok (plan, boundaries)) :
     ∃ inputPlan,
-      publicInputPlan entry.circuit.inputs {} = .ok inputPlan ∧
+      publicInputPlan entry.circuit.inputs {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
       appendEffectsGuardedWithBoundaries state entry.effects entry.effectGuards inputPlan =
         .ok (plan, boundaries) := by
   unfold lowerWithEffectBoundaries at accepted

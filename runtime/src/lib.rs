@@ -1609,6 +1609,12 @@ pub struct Plan {
     pub target_profile: Option<Json>,
     #[serde(default)]
     pub opaque_bytes_codec: Option<String>,
+    #[serde(default)]
+    pub paged_opaque: Vec<PagedOpaqueBinding>,
+    #[serde(default)]
+    pub publish_paged_opaque: Option<String>,
+    #[serde(default)]
+    pub native_relation: Option<Json>,
     pub schema_version: u32,
     pub entrypoint: String,
     pub circuit: Circuit,
@@ -1623,6 +1629,15 @@ pub struct Plan {
     pub return_views: Vec<ReturnView>,
     #[serde(default)]
     pub constructor: Option<constructor::Constructor>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PagedOpaqueBinding {
+    pub root: String,
+    pub pages: String,
+    pub marker: String,
+    pub layout: String,
 }
 
 pub(crate) const OPAQUE_BYTES_CODEC: &str = "suffix-01-v1";
@@ -1684,7 +1699,7 @@ pub(crate) fn validate_opaque_bytes_codec_marker(marker: Option<&str>, uses: boo
     Ok(())
 }
 
-fn validate_opaque_bytes_codec(plan: &Plan) -> Result<()> {
+pub(crate) fn validate_opaque_bytes_codec(plan: &Plan) -> Result<()> {
     let uses = stored_opaque_bytes(&plan.state)
         || plan.circuit.inputs.iter().any(|input| input.ty == "OpaqueBytes")
         || plan.circuit.outputs.iter().any(|output| output.ty == "OpaqueBytes")
@@ -1695,6 +1710,12 @@ fn validate_opaque_bytes_codec(plan: &Plan) -> Result<()> {
         || plan.return_views.iter().any(|view| json_uses_opaque_bytes(&view.schema));
     validate_opaque_bytes_codec_marker(plan.opaque_bytes_codec.as_deref(), uses)?;
     ensure!(uses == plan.opaque_bytes_codec.is_some(), "opaque byte codec marker mismatch");
+    #[cfg(feature = "zkir-330")]
+    opaque_paged::validate_declared_plan(plan)?;
+    #[cfg(not(feature = "zkir-330"))]
+    ensure!(plan.paged_opaque.is_empty() && plan.publish_paged_opaque.is_none()
+        && plan.native_relation.is_none(),
+        "paged OpaqueBytes requires target 330");
     Ok(())
 }
 #[derive(Clone, Debug, Deserialize)]
@@ -6569,9 +6590,12 @@ pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<Char
         #[cfg(not(feature = "zkir-330"))]
         values.push(opaque_bytes_marker_cell());
     }
-    Ok(ChargedState::new(StateValue::Array(
+    let state = ChargedState::new(StateValue::Array(
         values.into_iter().collect(),
-    )))
+    ));
+    #[cfg(feature = "zkir-330")]
+    opaque_paged::validate_declared_state(plan, &state)?;
+    Ok(state)
 }
 
 fn checked_merkle_tree_schema(schema: &Json) -> Result<(u8, bool)> {
@@ -6740,6 +6764,7 @@ fn read_state_aligned(
 }
 
 fn read_state_cell(
+    plan: &Plan,
     context: &QueryContext<Db>,
     slot: u32,
     keys: &[AlignedValue],
@@ -6749,10 +6774,14 @@ fn read_state_cell(
     let stored = read_state_aligned(context, slot, keys)?;
     #[cfg(feature = "zkir-330")]
     if ty == "OpaqueBytes"
-        && alignment == "compress"
         && keys.is_empty()
         && stored.alignment == Alignment::singleton(AlignmentAtom::Field)
     {
+        if let Some(value) = opaque_paged::read_declared(plan, &context.state, slot as usize)? {
+            ensure!(alignment == "field", "published OpaqueBytes requires explicit typed read");
+            return Ok(value);
+        }
+        ensure!(alignment == "compress", "opaque Field read has unsupported alignment");
         return opaque_paged::read_uploaded(&context.state, slot as usize)?
             .ok_or_else(|| anyhow!("paged opaque Field root lacks a finalized sidecar"));
     }
@@ -8003,6 +8032,10 @@ pub struct Execution {
     return_values: Vec<(String, Value)>,
     logical_return_views: Vec<(String, Json)>,
     grouped_return_fields: BTreeSet<String>,
+    #[cfg(feature = "zkir-330")]
+    paged_publish: bool,
+    #[cfg(feature = "zkir-330")]
+    native_relation: Option<Json>,
 }
 impl Execution {
     /// Ordered descriptors staged by receiveShielded, sendShielded and
@@ -9104,6 +9137,8 @@ impl PreparationCursor {
         validate_opaque_bytes_state(plan.opaque_bytes_codec.as_deref(),
             stored_opaque_bytes(&plan.state), plan.state.len(),
             &context.state)?;
+        #[cfg(feature = "zkir-330")]
+        opaque_paged::validate_declared_state(plan, &context.state)?;
         let env = parse_input_environment(plan, inputs, true)?;
         let supplied_inputs = inputs.keys().cloned().collect();
         let prefix_context = context.clone();
@@ -10011,7 +10046,7 @@ impl PreparationCursor {
                             {
                                 validate_scalar_storage_type(plan, *slot, keys.len(), &read_type)?;
                             }
-                            read_state_cell(read_context, *slot, keys, &read.ty, alignment)?
+                            read_state_cell(plan, read_context, *slot, keys, &read.ty, alignment)?
                         };
                         env.insert(name.clone(), value);
                         produced.push(name.clone());
@@ -10029,6 +10064,20 @@ impl PreparationCursor {
                 }
                 #[allow(unused_mut)]
                 let mut paged_comparison = None;
+                #[cfg(feature = "zkir-330")]
+                if read_type == ScalarType::OpaqueBytes && alignment == "field" {
+                    let Some((slot, keys)) = previous_index.as_ref() else {
+                        bail!("published OpaqueBytes read lacks root Cell path")
+                    };
+                    ensure!(keys.is_empty(), "published OpaqueBytes read requires a root Cell");
+                    let Value::OpaqueBytes(bytes) = &value else {
+                        bail!("published OpaqueBytes comparison requires bytes")
+                    };
+                    let read_state = if has_written { &prefix_context.state } else { &context.state };
+                    ensure!(opaque_paged::read_declared(plan, read_state, *slot as usize)?.is_some(),
+                        "published OpaqueBytes read lacks declared pages");
+                    paged_comparison = Some(field_value(opaque_paged::transcript(bytes)?));
+                }
                 #[cfg(feature = "zkir-330")]
                 if read_type == ScalarType::OpaqueBytes && alignment == "compress" {
                     if let Some((slot, keys)) = previous_index.as_ref()
@@ -12195,6 +12244,7 @@ impl PreparationCursor {
                     number: counter_number,
                     ..
                 } = read_state_cell(
+                    plan,
                     read_context,
                     *slot,
                     &values,
@@ -12246,6 +12296,7 @@ impl PreparationCursor {
                     &context
                 };
                 read_state_cell(
+                    plan,
                     read_context,
                     *slot,
                     keys,
@@ -12334,6 +12385,8 @@ impl PreparationCursor {
         validate_opaque_bytes_state(plan.opaque_bytes_codec.as_deref(),
             stored_opaque_bytes(&plan.state), plan.state.len(),
             &queried.context.state)?;
+        #[cfg(feature = "zkir-330")]
+        opaque_paged::validate_declared_transition(&plan, &context.state, &queried.context.state)?;
         constructor::check_sealed_state(&plan, &context.state, &queried.context.state)?;
         ensure!(plan.returns.len() <= 256, "too many call returns");
         let mut return_values = Vec::with_capacity(plan.returns.len());
@@ -12457,6 +12510,10 @@ impl PreparationCursor {
             return_values,
             logical_return_views,
             grouped_return_fields,
+            #[cfg(feature = "zkir-330")]
+            paged_publish: plan.publish_paged_opaque.is_some(),
+            #[cfg(feature = "zkir-330")]
+            native_relation: plan.native_relation.clone(),
         })
     }
 }
@@ -12499,6 +12556,17 @@ pub fn check(execution: &Execution, circuit: &IrSource) -> Result<Vec<Option<usi
     let circuit_json = serde_json::to_value(circuit)?;
     #[cfg(feature = "zkir-330")]
     ensure_330_ir_version(circuit)?;
+    #[cfg(feature = "zkir-330")]
+    if let Some(expected) = execution.native_relation.as_ref() {
+        ensure!(expected["version"] == serde_json::json!({"major": 3, "minor": 3}) &&
+            ["instructions", "inputs", "outputs", "do_communications_commitment"]
+                .iter().all(|key| expected[*key] == circuit_json[*key]),
+            "native relation differs from bound paged OpaqueBytes plan");
+    }
+    #[cfg(feature = "zkir-330")]
+    if execution.paged_publish {
+        opaque_paged::validate_declared_relation(&circuit_json)?;
+    }
     validate_call_input_header_json(&execution.call_input_header, &circuit_json)?;
     ensure!(
         onchain_runtime::communication_commitment(

@@ -227,6 +227,9 @@ def describeEffect : Effect → LedgerEffectDescriptor
   | .readCell state destination _ =>
     .publicEffect "readCell" .stateRead .publicActivity s!"public state read guard '{state}'"
       [] [destination]
+  | .readPublishedOpaque root _ destination =>
+    .publicEffect "readPublishedOpaque" .stateRead .publicActivity
+      s!"public paged OpaqueBytes read guard '{root}'" [] [destination]
   | .readMap state destination _ _ key =>
     .publicEffect "readMap" .stateRead .publicActivity s!"public map read guard '{state}'"
       [.selector "key" s!"public map read path '{state}'" key] [destination]
@@ -240,6 +243,10 @@ def describeEffect : Effect → LedgerEffectDescriptor
   | .writeCell state _ value =>
     let sink := s!"public cell write '{state}'"
     .publicEffect "writeCell" .stateWrite .publicActivity sink [.payload "value" sink value] []
+  | .publishPagedOpaque root _ raw rootField =>
+    let sink := s!"public paged OpaqueBytes publication '{root}'"
+    .publicEffect "publishPagedOpaque" .stateWrite .publicActivity sink
+      [.payload "raw" sink raw, .payload "root" sink rootField] []
   | .writeMap state _ _ key value =>
     let sink := s!"public map write key '{state}'"
     .publicEffect "writeMap" .stateWrite .publicActivity sink

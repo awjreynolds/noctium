@@ -542,6 +542,13 @@ private def operationJson (activityGuard : Option (Expr .bool))
 private def effectJson : Effect → Json
   | .readCell state destination ty => Json.mkObj [("op", toJson ("readCell" : String)),
       ("state", toJson state), ("destination", toJson destination), ("type", toJson (typeName ty))]
+  | .readPublishedOpaque root pages destination => Json.mkObj [
+      ("op", toJson ("readPublishedOpaque" : String)), ("root", toJson root),
+      ("pages", toJson pages), ("destination", toJson destination)]
+  | .publishPagedOpaque root pages raw rootField => Json.mkObj [
+      ("op", toJson ("publishPagedOpaque" : String)), ("root", toJson root),
+      ("pages", toJson pages), ("raw", expressionJson raw),
+      ("rootField", expressionJson rootField)]
   | .readMap state destination _ ty key => Json.mkObj [("op", toJson ("readMap" : String)),
       ("state", toJson state), ("destination", toJson destination), ("type", toJson (typeName ty)),
       ("key", expressionJson key)]
@@ -1438,7 +1445,8 @@ also gives proof modules a kernel-visible artifact boundary. -/
 def nativePlanJson (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
     (ep : Entrypoint) (plan : Backend.Impact.Plan)
-    (standaloneFile : _root_.Bool := Bool.true) (inputViews : List CallInputView := []) : Json := Id.run do
+    (standaloneFile : _root_.Bool := Bool.true) (inputViews : List CallInputView := [])
+    (relation : Option Json := none) : Json := Id.run do
   let publicReadCount := Backend.Impact.publicInputReadCount ep.circuit.inputs
   let reads := plan.reads.zipIdx.map fun (indexedRead : Backend.Impact.Read × Nat) =>
     let item := indexedRead.1
@@ -1488,8 +1496,19 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
     ep.returnViews.any returnViewUsesOpaqueBytes
   let codecFields := if opaqueBytesUsed then
     [("opaqueBytesCodec", toJson ("suffix-01-v1" : String))] else []
+  let pagedFields := if ep.pagedBindings.isEmpty then [] else [
+    ("pagedOpaque", toJson (ep.pagedBindings.map fun binding => Json.mkObj [
+      ("root", toJson binding.root), ("pages", toJson binding.pages),
+      ("marker", toJson binding.marker),
+      ("layout", toJson ("suffix-field-then-raw31-v1" : String))]))]
+  let publishFields := ep.effects.filterMap fun effect => match effect with
+    | .publishPagedOpaque root .. => some ("publishPagedOpaque", toJson root)
+    | _ => none
+  let relationFields := if ep.pagedBindings.isEmpty then [] else
+    relation.toList.map fun value => ("nativeRelation", value)
   return Json.mkObj ([
-    ("schemaVersion", toJson schemaVersion)] ++ targetPlanFields ++ codecFields ++ [
+    ("schemaVersion", toJson schemaVersion)] ++ targetPlanFields ++ codecFields ++
+    pagedFields ++ publishFields ++ relationFields ++ [
     ("contractName", toJson contractName.toString),
     ("entrypoint", toJson ep.name), ("nativeCircuitFile", toJson (nativeCircuitFile contractName ep)),
     ("state", toJson (state.map stateJson)),
@@ -1504,11 +1523,13 @@ def nativePlanJsonChecked (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
     (ep : Entrypoint) (plan : Backend.Impact.Plan)
     (standaloneFile : _root_.Bool := Bool.true)
-    (inputViews : List CallInputView := []) : Except String Json := do
+    (inputViews : List CallInputView := []) (relation : Option Json := none) : Except String Json := do
   match ctor with
   | none => pure ()
   | some value => discard (constructorJsonChecked value)
-  pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews)
+  unless ep.pagedBindings.isEmpty || relation.isSome do
+    throw "paged OpaqueBytes plan lacks bound native relation"
+  pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews relation)
 
 theorem nativePlanJson_operations (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
@@ -1752,7 +1773,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
         info.declName.toString == ep.circuit.name && info.witnessCallArguments?.isNone
       let inputViews := (info.map CircuitInfo.aggregateInputs).getD []
       let planJson ← match nativePlanJsonChecked profile name contract.state contract.constructor ep plan
-          (emit .standalone) inputViews with
+          (emit .standalone) inputViews (some json) with
         | .ok value => pure value
         | .error message => throwError "invalid constructor metadata: {message}"
       let file := nativePlanFile name ep

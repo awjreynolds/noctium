@@ -184,6 +184,16 @@ inductive Expr : Ty → Type where
   | poseidonPermutationLane (lane : Fin 3) (a b c : Expr .native) : Expr .native
   deriving Repr
 
+/-- The target-330 two-page suffix-01 root for exactly 31 raw bytes. The
+first permutation absorbs encoded length and suffix; the second absorbs the
+zero-extended little-endian raw field. -/
+def Expr.pagedOpaque31Root (raw : Expr (.bytes 31)) : Expr .native :=
+  let first0 := Expr.poseidonPermutationLane 0 (.native 32) (.native 1) (.native 3)
+  let first1 := Expr.poseidonPermutationLane 1 (.native 32) (.native 1) (.native 3)
+  let first2 := Expr.poseidonPermutationLane 2 (.native 32) (.native 1) (.native 3)
+  let rawField : Expr .native := .fromBytes (.concatBytes raw (.bytesLiteral 1 [0]))
+  .poseidonPermutationLane 0 (.add first0 rawField) first1 first2
+
 /-- Native ZKIR operand arrays share this checked FAB preimage budget. -/
 def fabHashNativeOperandLimit : Nat := nativeOperandLimit
 
@@ -1085,6 +1095,12 @@ structure StateDecl where
   cellAlignment? : Option CellAlignment := none
   deriving Repr
 
+structure PagedOpaqueBinding where
+  root : String
+  pages : String
+  marker : String
+  deriving Repr, BEq, DecidableEq
+
 inductive ConstructorType where
   | scalar (ty : Ty)
   | opaqueString
@@ -1382,11 +1398,14 @@ A read binds a typed name for later guards/writes. Outputs are bound explicitly
 by an entrypoint. The backend must bind these values into the accepted transcript. -/
 inductive Effect where
   | readCell (state destination : String) (ty : Ty)
+  | readPublishedOpaque (root pages destination : String)
   | readMap (state destination : String) (keyTy valueTy : Ty) (key : Expr keyTy)
   | readMember (state destination : String) (keyTy valueTy : Ty) (key : Expr keyTy)
   | readContractAddress (destination : String)
   | require (condition : Expr .bool)
   | writeCell (state : String) (ty : Ty) (value : Expr ty)
+  | publishPagedOpaque (root pages : String) (raw : Expr (.bytes 31))
+      (rootField : Expr .native)
   | writeMap (state : String) (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
   | requireAbsent (state : String) (keyTy : Ty) (key : Expr keyTy)
   /-- Direct-IR/direct-contract-DSL claim using the ledger's fixed contract-call
@@ -1568,6 +1587,7 @@ structure Entrypoint where
   /-- Optional activity guards aligned with `effects`. An empty list preserves
   legacy behavior. -/
   effectGuards : List (Option (Expr .bool)) := []
+  pagedBindings : List PagedOpaqueBinding := []
   deriving Repr
 
 /-- Selected in the explicit call order, independently of transcript declaration order. -/
@@ -2643,8 +2663,9 @@ private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
       | .error message => throw {span, message}
       | .ok _ => pure ()
 
-private def Effect.writeTarget : Effect → Option String
-  | .writeCell state _ _ | .writeMap state .. | .writeRecordMap state .. |
+def Effect.writeTarget : Effect → Option String
+  | .writeCell state _ _ | .publishPagedOpaque state .. |
+    .writeMap state .. | .writeRecordMap state .. |
     .writeRecordMapComposite state .. |
     .removeRecordMap state .. | .insertPath state .. | .writePath state .. |
     .receiveShieldedToMap state .. | .insertShieldedCoinSet state .. |
@@ -2906,6 +2927,64 @@ def Entrypoint.validateEffectPrechecks (caps : Capabilities) (decls : List State
     groupedInputs := groupedInputs ++ fields
   unless e.effectGuards.isEmpty || e.effectGuards.length == e.effects.length do
     throw {span := e.span, message := "effect guard metadata length mismatch"}
+  unless e.pagedBindings.isEmpty || caps.poseidonPermutationV1 do
+    throw {span := e.span, message := "paged OpaqueBytes requires target 330"}
+  unless e.pagedBindings.length ≤ 1 do
+    throw {span := e.span, message := "multiple paged OpaqueBytes bindings unsupported"}
+  unless uniqueNames (e.pagedBindings.map (·.root)) &&
+      uniqueNames (e.pagedBindings.map (·.pages)) &&
+      uniqueNames (e.pagedBindings.map (·.marker)) do
+    throw {span := e.span, message := "duplicate paged OpaqueBytes binding"}
+  for binding in e.pagedBindings do
+    unless decls.any (fun d => d.name == binding.root && d.kind == .cell .opaqueBytes) &&
+        decls.any (fun d => d.name == binding.pages &&
+          d.kind == .map .native (.bytes 31)) &&
+        decls.any (fun d => d.name == binding.marker && d.kind == .cell .bool && !d.sealed) &&
+        binding.root != binding.pages && binding.root != binding.marker &&
+        binding.pages != binding.marker do
+      throw {span := e.span, message := "paged OpaqueBytes declaration mismatch"}
+  let mut publications := 0
+  for (effect, index) in e.effects.zipIdx do
+    match effect with
+    | .publishPagedOpaque root pages raw rootField =>
+      unless e.pagedBindings.any (fun b => b.root == root && b.pages == pages) do
+        throw {span := e.span, message := "paged OpaqueBytes effect lacks binding"}
+      let rawName := match raw with
+        | .ref name => name
+        | _ => ""
+      let rootName := match rootField with
+        | .ref name => name
+        | _ => ""
+      unless rawName == "rawPage" && rootName == "rootField" &&
+          e.circuit.inputs.any (fun input => input.name == "rawPage" &&
+            input.ty == .bytes 31 && input.visibility == .«public») &&
+          e.circuit.inputs.any (fun input => input.name == "rootField" &&
+            input.ty == .native && input.visibility == .«public») do
+        throw {span := e.span, message := "paged OpaqueBytes publication requires public rawPage and rootField inputs"}
+      publications := publications + 1
+    | .readPublishedOpaque root pages .. =>
+      unless e.pagedBindings.any (fun b => b.root == root && b.pages == pages) do
+        throw {span := e.span, message := "paged OpaqueBytes effect lacks binding"}
+    | .writeCell root .. =>
+      if e.pagedBindings.any (fun b => b.root == root || b.marker == root) then
+        throw {span := e.span, message := "ordinary write to paged OpaqueBytes root or marker"}
+    | _ => pure ()
+    if let some target := effect.writeTarget then
+      for binding in e.pagedBindings do
+        if target == binding.pages then
+          match effect with
+          | .writeMap .. =>
+            if (e.effectGuards[index]?.getD none).isSome then
+              throw {span := e.span, message := "guarded paged OpaqueBytes Map writes unsupported"}
+          | _ => throw {span := e.span, message := "paged OpaqueBytes Map supports only direct unguarded page writes"}
+        if target == binding.marker then
+          throw {span := e.span, message := "ordinary write to paged OpaqueBytes marker"}
+        if target == binding.root then
+          match effect with
+          | .publishPagedOpaque .. => pure ()
+          | _ => throw {span := e.span, message := "ordinary write to paged OpaqueBytes root"}
+  unless publications ≤ 1 do
+    throw {span := e.span, message := "multiple paged OpaqueBytes publications"}
 
 /-- A successful entrypoint precheck proves every declared native call
 argument names a private circuit input. -/
@@ -2962,6 +3041,12 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     if !caps.stateCells then throw "target lacks state cells"
     Entrypoint.requireState decls state (.cell ty)
     pure [(destination, ty)]
+  | .readPublishedOpaque root pages destination =>
+    if !caps.poseidonPermutationV1 || !caps.stateCells || !caps.stateMaps then
+      throw "published OpaqueBytes read requires target 330"
+    Entrypoint.requireState decls root (.cell .opaqueBytes)
+    Entrypoint.requireState decls pages (.map .native (.bytes 31))
+    pure [(destination, .opaqueBytes)]
   | .readMap state destination keyTy valueTy key =>
     if !caps.stateMaps then throw "target lacks state maps"
     Entrypoint.requireState decls state (.map keyTy valueTy)
@@ -3253,6 +3338,14 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     if !caps.stateCells then throw "target lacks state cells"
     Entrypoint.requireState decls state (.cell ty)
     value.validate caps env
+    pure []
+  | .publishPagedOpaque root pages raw rootField =>
+    if !caps.poseidonPermutationV1 || !caps.stateCells || !caps.stateMaps then
+      throw "paged OpaqueBytes publication requires target 330"
+    Entrypoint.requireState decls root (.cell .opaqueBytes)
+    Entrypoint.requireState decls pages (.map .native (.bytes 31))
+    raw.validate caps env
+    rootField.validate caps env
     pure []
   | .writeMap state keyTy valueTy key value =>
     if !caps.stateMaps then throw "target lacks state maps"
