@@ -1249,22 +1249,33 @@ private def pagedMarkerValue (state : LedgerState) (marker : String) : Except St
     | throw "paged OpaqueBytes marker Cell missing"
   pure value
 
+private def protectPagedBinding (ctx : EvalContext) (state : LedgerState)
+    (effect : Effect) (target : String) (binding : PagedOpaqueBinding) :
+    Except String Unit := do
+  if target == binding.marker then
+    throw "ordinary paged OpaqueBytes marker mutation"
+  if target == binding.root then
+    match effect with
+    | .publishPagedOpaque .. => pure ()
+    | _ => throw "ordinary paged OpaqueBytes root mutation"
+  if target == binding.pages then
+    match effect with
+    | .writeMap .. =>
+      if ← pagedMarkerValue state binding.marker then
+        throw "paged OpaqueBytes page Map changed after publication"
+    | _ => throw "unsupported paged OpaqueBytes Map mutation"
+
+private def protectPagedBindings (ctx : EvalContext) (state : LedgerState)
+    (effect : Effect) (target : String) : List PagedOpaqueBinding → Except String Unit
+  | [] => pure ()
+  | binding :: rest => do
+    protectPagedBinding ctx state effect target binding
+    protectPagedBindings ctx state effect target rest
+
 private def protectPagedEffect (ctx : EvalContext) (state : LedgerState)
     (effect : Effect) : Except String Unit := do
   if let some target := effect.writeTarget then
-    for binding in ctx.pagedBindings do
-      if target == binding.marker then
-        throw "ordinary paged OpaqueBytes marker mutation"
-      if target == binding.root then
-        match effect with
-        | .publishPagedOpaque .. => pure ()
-        | _ => throw "ordinary paged OpaqueBytes root mutation"
-      if target == binding.pages then
-        match effect with
-        | .writeMap .. =>
-          if ← pagedMarkerValue state binding.marker then
-            throw "paged OpaqueBytes page Map changed after publication"
-        | _ => throw "unsupported paged OpaqueBytes Map mutation"
+    protectPagedBindings ctx state effect target ctx.pagedBindings
 
 private def publishPagedOpaque (ctx : EvalContext) (env : EvalEnv)
     (state : LedgerState) (root pages : String) (rawExpr : Expr (.bytes 31))
@@ -2043,6 +2054,50 @@ def runEffectsWithEnv (ctx : EvalContext) (effects : List Effect) (env : EvalEnv
     protectPagedEffect ctx frame.2 effect
     runEffectWithEnv ctx effect frame.1 frame.2)
     (env, state)
+
+/-- A singleton effect without a write target has no paged-state preflight.
+This exposes the production evaluator equation without exporting its private
+protection helper. -/
+theorem runEffectsWithEnv_singleton_no_writeTarget (ctx : EvalContext)
+    (effect : Effect) (env : EvalEnv) (state : LedgerState)
+    (noWriteTarget : effect.writeTarget = none) :
+    runEffectsWithEnv ctx [effect] env state = runEffectWithEnv ctx effect env state := by
+  simp [runEffectsWithEnv, protectPagedEffect, noWriteTarget]
+
+/-- An ordinary write to a name outside every paged marker, root, and page map
+passes the paged-state preflight, even when the entrypoint has unrelated paged
+bindings. -/
+
+private theorem protectPagedBindings_unbound (ctx : EvalContext)
+    (state : LedgerState) (effect : Effect) (name : String)
+    (bindings : List PagedOpaqueBinding)
+    (unbound : ∀ binding ∈ bindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages) :
+    protectPagedBindings ctx state effect name bindings = .ok () := by
+  induction bindings with
+  | nil => rfl
+  | cons binding rest ih =>
+    have current := unbound binding (by simp)
+    have restUnbound : ∀ item ∈ rest,
+        name ≠ item.marker ∧ name ≠ item.root ∧ name ≠ item.pages := by
+      intro item member
+      exact unbound item (by simp [member])
+    simp [protectPagedBindings, protectPagedBinding,
+      current.1, current.2.1, current.2.2, ih restUnbound]
+
+theorem runEffectsWithEnv_singleton_unbound_writeTarget (ctx : EvalContext)
+    (effect : Effect) (env : EvalEnv) (state : LedgerState) (name : String)
+    (writeTarget : effect.writeTarget = some name)
+    (unbound : ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages) :
+    runEffectsWithEnv ctx [effect] env state = runEffectWithEnv ctx effect env state := by
+  have preflight : protectPagedEffect ctx state effect = .ok () := by
+    unfold protectPagedEffect
+    rw [writeTarget]
+    exact protectPagedBindings_unbound ctx state effect name ctx.pagedBindings unbound
+  simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil,
+    preflight, Bind.bind, Except.bind]
+  cases runResult : runEffectWithEnv ctx effect env state <;> rfl
 
 /-- Execute ordered effects while preserving the historical state-only result. -/
 def runEffects (ctx : EvalContext) (effects : List Effect) (env : EvalEnv)
