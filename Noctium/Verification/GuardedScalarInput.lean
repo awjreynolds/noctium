@@ -330,29 +330,8 @@ theorem run_active_scalarCell_read (ctx : EvalContext) (env : EvalEnv)
     (active : guard.eval ctx env = .ok true) :
     runEffectsWithGuardsAndEnv ctx [.readCell cell destination ty] [some guard] env ledger =
       runEffectWithEnv ctx (.readCell cell destination ty) env ledger := by
-  dsimp [runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
-    List.isEmpty, List.length, Option.isNone, Option.getD, Option.isSome,
-    Bind.bind, Except.bind, Pure.pure, Except.pure]
-  rw [List.forIn_cons]
-  dsimp [List.getElem?_cons_zero, Option.getD, Option.isSome,
-    Bind.bind, Except.bind, Pure.pure, Except.pure]
-  rw [active]
-  dsimp [runEffectWithEnv, Bind.bind, Except.bind, Pure.pure, Except.pure]
-  cases ledger.cells.lookup cell with
-  | none => rfl
-  | some raw =>
-    dsimp only []
-    cases raw.as ty with
-    | none => rfl
-    | some value =>
-      dsimp only []
-      cases supported with
-      | native =>
-        by_cases bound : value < ctx.modulus <;> simp [canonical_eq, bound] <;> rfl
-      | bool => rfl
-      | uint maximum =>
-        by_cases invalid : (ScalarPolicy.maxUint < maximum ∨ maximum < value) ∨
-            ctx.modulus ≤ value <;> simp [canonical_eq, invalid] <;> rfl
+  exact runEffectsWithGuardsAndEnv_singleton_active_readCell
+    ctx env ledger cell destination ty guard active
 
 open GenericStateInputValues ScalarNormalization in
 /-- The production source evaluator binds the decoded zero for an inactive
@@ -364,14 +343,22 @@ theorem run_inactive_scalarCell_read (ctx : EvalContext) (env : EvalEnv)
     (inactive : guard.eval ctx env = .ok false) :
     runEffectsWithGuardsAndEnv ctx [.readCell cell destination ty] [some guard] env ledger =
       .ok ((destination, Value.pack ty (sourceValue supported zero)) :: env, ledger) := by
-  dsimp [runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
-    List.isEmpty, List.length, Option.isNone, Option.getD, Option.isSome,
-    Bind.bind, Except.bind, Pure.pure, Except.pure]
-  rw [List.forIn_cons]
-  dsimp [List.getElem?_cons_zero, Option.getD, Option.isSome,
-    Bind.bind, Except.bind, Pure.pure, Except.pure]
-  rw [inactive]
-  cases supported <;> rfl
+  cases supported with
+  | native =>
+      simpa [Noctium.defaultDenote, sourceValue,
+        Noctium.Verification.NativeRelation.zero] using
+        Noctium.runEffectsWithGuardsAndEnv_singleton_inactive_readCell
+          ctx env ledger cell destination .native guard inactive (by rfl)
+  | bool =>
+      simpa [Noctium.defaultDenote, sourceValue,
+        Noctium.Verification.NativeRelation.zero] using
+        Noctium.runEffectsWithGuardsAndEnv_singleton_inactive_readCell
+          ctx env ledger cell destination .bool guard inactive (by rfl)
+  | uint maximum =>
+      simpa [Noctium.defaultDenote, sourceValue,
+        Noctium.Verification.NativeRelation.zero] using
+        Noctium.runEffectsWithGuardsAndEnv_singleton_inactive_readCell
+          ctx env ledger cell destination (.uint maximum) guard inactive (by rfl)
 
 open ScalarNormalization in
 /-- When its guard is true, a scalar source Map read takes the ordinary step,
@@ -382,37 +369,8 @@ theorem run_active_map_read (ctx : EvalContext) (env : EvalEnv)
     (guard : Expr .bool) (active : guard.eval ctx env = .ok true) :
     runEffectsWithGuardsAndEnv ctx [.readMap name destination keyTy valueTy key] [some guard]
       env ledger = runEffectWithEnv ctx (.readMap name destination keyTy valueTy key) env ledger := by
-  dsimp [runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
-    List.isEmpty, List.length, Option.isNone, Option.getD, Option.isSome,
-    Bind.bind, Except.bind, Pure.pure, Except.pure]
-  rw [List.forIn_cons]
-  dsimp [List.getElem?_cons_zero, Option.getD, Option.isSome,
-    Bind.bind, Except.bind, Pure.pure, Except.pure]
-  rw [active]
-  dsimp [runEffectWithEnv, Bind.bind, Except.bind, Pure.pure, Except.pure]
-  cases keyEval : key.eval ctx env with
-  | error message => rfl
-  | ok resolved =>
-    dsimp only []
-    cases ledger.maps.lookup name with
-    | none => rfl
-    | some entries =>
-      dsimp only []
-      cases entries.lookup (Value.pack keyTy resolved) with
-      | none => rfl
-      | some raw =>
-        dsimp only []
-        cases raw.as valueTy with
-        | none => rfl
-        | some value =>
-          dsimp only []
-          cases supported with
-          | native =>
-            by_cases bound : value < ctx.modulus <;> simp [canonical_eq, bound] <;> rfl
-          | bool => rfl
-          | uint maximum =>
-            by_cases invalid : (ScalarPolicy.maxUint < maximum ∨ maximum < value) ∨
-                ctx.modulus ≤ value <;> simp [canonical_eq, invalid] <;> rfl
+  exact runEffectsWithGuardsAndEnv_singleton_active_readMap
+    ctx env ledger name destination keyTy valueTy key guard active
 
 open GenericStateInputValues ScalarNormalization in
 /-- An inactive scalar Map read binds the decoded default and leaves the
@@ -423,14 +381,22 @@ theorem run_inactive_scalarMap_read (ctx : EvalContext) (env : EvalEnv)
     (inactive : guard.eval ctx env = .ok false) :
     runEffectsWithGuardsAndEnv ctx [.readMap name destination keyTy valueTy key] [some guard]
       env ledger = .ok ((destination, Value.pack valueTy (sourceValue supported zero)) :: env, ledger) := by
-  dsimp [runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
-    List.isEmpty, List.length, Option.isNone, Option.getD, Option.isSome,
-    Bind.bind, Except.bind, Pure.pure, Except.pure]
-  rw [List.forIn_cons]
-  dsimp [List.getElem?_cons_zero, Option.getD, Option.isSome,
-    Bind.bind, Except.bind, Pure.pure, Except.pure]
-  rw [inactive]
-  cases supported <;> rfl
+  cases supported with
+  | native =>
+      simpa [Noctium.defaultDenote, sourceValue,
+        Noctium.Verification.NativeRelation.zero] using
+        Noctium.runEffectsWithGuardsAndEnv_singleton_inactive_readMap
+          ctx env ledger name destination keyTy .native key guard inactive (by rfl)
+  | bool =>
+      simpa [Noctium.defaultDenote, sourceValue,
+        Noctium.Verification.NativeRelation.zero] using
+        Noctium.runEffectsWithGuardsAndEnv_singleton_inactive_readMap
+          ctx env ledger name destination keyTy .bool key guard inactive (by rfl)
+  | uint maximum =>
+      simpa [Noctium.defaultDenote, sourceValue,
+        Noctium.Verification.NativeRelation.zero] using
+        Noctium.runEffectsWithGuardsAndEnv_singleton_inactive_readMap
+          ctx env ledger name destination keyTy (.uint maximum) key guard inactive (by rfl)
 
 open Backend GenericStateInputValues ScalarNormalization in
 /-- The compiled read descriptor ties an inactive preprocessing row to the
