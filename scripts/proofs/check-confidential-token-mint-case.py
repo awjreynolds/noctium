@@ -486,12 +486,186 @@ def validate_replay_evidence(evidence: dict[str, Any], root: Path = ROOT) -> dic
     }
 
 
+def validate_funded_public_report(report: dict[str, Any], revision: str,
+                                  fresh_artifacts: dict[str, str],
+                                  markers: dict[str, Any]) -> dict[str, Any]:
+    """Recheck the retained allowlisted funded report and its canonical digest."""
+    expected_top = {
+        "schemaVersion", "compilerRevision", "genesis", "profile",
+        "runtimeCodeHash", "metadataFingerprintSha256", "operations", "receipts",
+        "canonicalReportSha256",
+    }
+    require(isinstance(report, dict) and set(report) == expected_top,
+            "funded_public_report_fields_mismatch")
+    require(isinstance(report["schemaVersion"], int)
+            and not isinstance(report["schemaVersion"], bool)
+            and report["schemaVersion"] == 1,
+            "funded_public_report_schema_version_mismatch")
+    require(report["compilerRevision"] == revision,
+            "funded_public_report_revision_mismatch")
+    require(report["genesis"] == "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d"
+            and report["profile"] == "midnight-ledger-9-zkir-3.2.1",
+            "funded_public_report_chain_profile_mismatch")
+
+    def checked_hash(value: Any, field: str) -> str:
+        require(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None,
+                f"funded_public_report_hash_malformed:{field}")
+        return value
+
+    def checked_int(value: Any, field: str) -> int:
+        require(isinstance(value, int) and not isinstance(value, bool) and value >= 0,
+                f"funded_public_report_integer_malformed:{field}")
+        return value
+
+    checked_hash(report["runtimeCodeHash"], "runtimeCodeHash")
+    checked_hash(report["metadataFingerprintSha256"], "metadataFingerprintSha256")
+    canonical_digest = checked_hash(report["canonicalReportSha256"],
+                                    "canonicalReportSha256")
+    unsigned = {key: value for key, value in report.items()
+                if key != "canonicalReportSha256"}
+    canonical = json.dumps(unsigned, sort_keys=True, separators=(",", ":"),
+                           ensure_ascii=False).encode("utf-8")
+    require(digest(canonical) == canonical_digest,
+            "funded_public_report_canonical_digest_mismatch")
+    require(markers.get("canonicalReportSha256") == canonical_digest,
+            "funded_public_marker_digest_mismatch")
+
+    operation_fields = {
+        "entrypoint", "compilerRevision", "manifestSha256", "circuitSha256",
+        "impactSha256", "profileSha256", "verifierSha256", "k", "srsSha256",
+    }
+    operation_names = ("claimMint", "registerWithKey", "mint")
+    degrees = (9, 13, 15)
+    operations = report["operations"]
+    require(isinstance(operations, list) and len(operations) == 3,
+            "funded_public_report_operation_count_mismatch")
+    for index, operation in enumerate(operations):
+        require(isinstance(operation, dict) and set(operation) == operation_fields,
+                f"funded_public_report_operation_fields_mismatch:{index}")
+        require(operation["entrypoint"] == operation_names[index]
+                and operation["compilerRevision"] == revision
+                and isinstance(operation["k"], int)
+                and not isinstance(operation["k"], bool)
+                and operation["k"] == degrees[index]
+                and operation["profileSha256"] == BASIS_FILE_SHA256[
+                    "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+                f"funded_public_report_operation_identity_mismatch:{index}")
+        for field in ("manifestSha256", "circuitSha256", "impactSha256",
+                      "profileSha256", "verifierSha256", "srsSha256"):
+            checked_hash(operation[field], f"operation[{index}].{field}")
+    mint = operations[2]
+    require(mint["circuitSha256"] == fresh_artifacts[
+                "OpenZeppelinPort.ConfidentialToken.mint.zkir"]
+            and mint["impactSha256"] == fresh_artifacts[
+                "OpenZeppelinPort.ConfidentialToken.mint.impact.json"]
+            and mint["srsSha256"] ==
+                "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de",
+            "funded_public_report_mint_artifact_mismatch")
+
+    receipt_order = ("deployToken", "deployCaller", "registerWithKey", "claimMintAndMint")
+    expected_events = ("Deploy", "Deploy", "Call", "Call")
+    receipt_fields = {
+        "event", "chain", "inclusionHash", "inclusionHeight", "finalizedHash",
+        "finalizedHeight", "extrinsicBlake2b256", "extrinsicIndex", "transactionId",
+        "intentId", "contractAddress", "stateSha256", "secondaryStateSha256",
+        "ledgerParametersSha256",
+    }
+    expected_chain = {
+        "networkId": "undeployed",
+        "genesis": report["genesis"],
+        "profile": report["profile"],
+        "specVersion": 2_001_100,
+        "transactionVersion": 4,
+    }
+    receipts = report["receipts"]
+    require(isinstance(receipts, dict) and set(receipts) == set(receipt_order),
+            "funded_public_report_receipt_set_mismatch")
+    heights: list[int] = []
+    checked_receipts: dict[str, dict[str, Any]] = {}
+    for name, event in zip(receipt_order, expected_events, strict=True):
+        receipt = receipts[name]
+        require(isinstance(receipt, dict) and set(receipt) == receipt_fields,
+                f"funded_public_report_receipt_fields_mismatch:{name}")
+        chain = receipt["chain"]
+        require(receipt["event"] == event and isinstance(chain, dict)
+                and set(chain) == set(expected_chain)
+                and chain["networkId"] == expected_chain["networkId"]
+                and chain["genesis"] == expected_chain["genesis"]
+                and chain["profile"] == expected_chain["profile"],
+                f"funded_public_report_receipt_identity_mismatch:{name}")
+        require(checked_int(chain["specVersion"],
+                            f"receipt.{name}.chain.specVersion")
+                == expected_chain["specVersion"]
+                and checked_int(chain["transactionVersion"],
+                                f"receipt.{name}.chain.transactionVersion")
+                == expected_chain["transactionVersion"],
+                f"funded_public_report_receipt_chain_version_mismatch:{name}")
+        for field in ("inclusionHash", "finalizedHash", "extrinsicBlake2b256",
+                      "transactionId", "intentId", "contractAddress", "stateSha256",
+                      "ledgerParametersSha256"):
+            checked_hash(receipt[field], f"receipt.{name}.{field}")
+        inclusion_height = checked_int(receipt["inclusionHeight"],
+                                       f"receipt.{name}.inclusionHeight")
+        finalized_height = checked_int(receipt["finalizedHeight"],
+                                       f"receipt.{name}.finalizedHeight")
+        checked_int(receipt["extrinsicIndex"], f"receipt.{name}.extrinsicIndex")
+        require(finalized_height >= inclusion_height,
+                f"funded_public_report_receipt_not_finalized:{name}")
+        secondary = receipt["secondaryStateSha256"]
+        require(isinstance(secondary, dict),
+                f"funded_public_report_secondary_state_malformed:{name}")
+        for address, state_hash in secondary.items():
+            checked_hash(address, f"receipt.{name}.secondary.address")
+            checked_hash(state_hash, f"receipt.{name}.secondary.hash")
+        heights.append(inclusion_height)
+        checked_receipts[name] = receipt
+
+    require(heights == sorted(set(heights)),
+            "funded_public_report_receipt_heights_not_ordered")
+    for field in ("transactionId", "intentId", "extrinsicBlake2b256"):
+        values = [checked_receipts[name][field] for name in receipt_order]
+        require(len(values) == len(set(values)),
+                f"funded_public_report_receipt_{field}_not_distinct")
+    token = checked_receipts["deployToken"]["contractAddress"]
+    caller = checked_receipts["deployCaller"]["contractAddress"]
+    require(token != caller
+            and checked_receipts["registerWithKey"]["contractAddress"] == token
+            and checked_receipts["claimMintAndMint"]["contractAddress"] == caller,
+            "funded_public_report_contract_link_mismatch")
+    require(all(checked_receipts[name]["secondaryStateSha256"] == {}
+                for name in receipt_order[:-1]),
+            "funded_public_report_unexpected_secondary_state")
+    mint_state = checked_receipts["claimMintAndMint"]["secondaryStateSha256"]
+    require(len(mint_state) == 1 and token in mint_state,
+            "funded_public_report_mint_state_not_linked_to_token")
+
+    summary = {
+        "canonicalReportSha256": canonical_digest,
+        "receiptCount": 4,
+        "events": list(expected_events),
+        "inclusionHeights": heights,
+        "distinctTransactionIds": 4,
+        "distinctIntentIds": 4,
+        "distinctExtrinsicHashes": 4,
+        "mintOperation": {
+            "circuitSha256": mint["circuitSha256"],
+            "impactSha256": mint["impactSha256"],
+            "profileSha256": mint["profileSha256"],
+            "k": mint["k"],
+            "srsSha256": mint["srsSha256"],
+        },
+        "mintStateLinkedToToken": True,
+    }
+    require(markers == summary, "funded_public_report_summary_mismatch")
+    return summary
+
+
 def validate_full_replay_evidence(evidence: dict[str, Any], root: Path = ROOT
                                   ) -> dict[str, Any]:
     """Validate the launched runner's combined, same-HEAD proof and funded result."""
     expected_top = {
         "schemaVersion", "status", "revision", "runs", "fundedObserver",
-        "freshArtifactSha256", "worktreeCleanAtEnd",
+        "freshArtifactSha256", "fundedPublicReport", "worktreeCleanAtEnd",
     }
     require(isinstance(evidence, dict) and set(evidence) == expected_top,
             "full_replay_evidence_fields_mismatch")
@@ -524,6 +698,9 @@ def validate_full_replay_evidence(evidence: dict[str, Any], root: Path = ROOT
             "funded_observer_command_failed")
     markers = funded_run.get("stdoutMarkers")
     require(isinstance(markers, dict), "funded_observer_markers_missing")
+    retained_public_report = evidence["fundedPublicReport"]
+    validate_funded_public_report(retained_public_report, evidence["revision"],
+                                  evidence["freshArtifactSha256"], markers)
     require(set(markers) == {
         "canonicalReportSha256", "receiptCount", "events", "inclusionHeights",
         "distinctTransactionIds", "distinctIntentIds", "distinctExtrinsicHashes",
@@ -575,6 +752,7 @@ def validate_full_replay_evidence(evidence: dict[str, Any], root: Path = ROOT
         "artifactCheckerExitCode": runs["artifactChecker"]["exitCode"],
         "fundedObserverExitCode": funded_run["exitCode"],
         "canonicalReportSha256": markers["canonicalReportSha256"],
+        "fundedPublicReport": retained_public_report,
         "receiptCount": markers["receiptCount"],
         "receiptEvents": markers["events"],
         "inclusionHeights": heights,

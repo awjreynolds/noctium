@@ -282,24 +282,27 @@ def validate_funded_public(stdout: str, revision: str, artifacts: Path,
         raise ReplayError("funded_public_mint_state_not_linked_to_token")
 
     return {
-        "canonicalReportSha256": report_digest,
-        "receiptCount": len(FUNDED_RECEIPTS),
-        "events": list(FUNDED_EVENTS),
-        "inclusionHeights": heights,
-        "distinctTransactionIds": len({checked_receipts[name]["transactionId"]
-                                        for name in FUNDED_RECEIPTS}),
-        "distinctIntentIds": len({checked_receipts[name]["intentId"]
-                                  for name in FUNDED_RECEIPTS}),
-        "distinctExtrinsicHashes": len({checked_receipts[name]["extrinsicBlake2b256"]
-                                        for name in FUNDED_RECEIPTS}),
-        "mintOperation": {
-            "circuitSha256": mint["circuitSha256"],
-            "impactSha256": mint["impactSha256"],
-            "profileSha256": mint["profileSha256"],
-            "k": mint["k"],
-            "srsSha256": mint["srsSha256"],
+        "fundedPublicReport": report,
+        "summary": {
+            "canonicalReportSha256": report_digest,
+            "receiptCount": len(FUNDED_RECEIPTS),
+            "events": list(FUNDED_EVENTS),
+            "inclusionHeights": heights,
+            "distinctTransactionIds": len({checked_receipts[name]["transactionId"]
+                                            for name in FUNDED_RECEIPTS}),
+            "distinctIntentIds": len({checked_receipts[name]["intentId"]
+                                      for name in FUNDED_RECEIPTS}),
+            "distinctExtrinsicHashes": len({checked_receipts[name]["extrinsicBlake2b256"]
+                                            for name in FUNDED_RECEIPTS}),
+            "mintOperation": {
+                "circuitSha256": mint["circuitSha256"],
+                "impactSha256": mint["impactSha256"],
+                "profileSha256": mint["profileSha256"],
+                "k": mint["k"],
+                "srsSha256": mint["srsSha256"],
+            },
+            "mintStateLinkedToToken": True,
         },
-        "mintStateLinkedToToken": True,
     }
 
 
@@ -567,11 +570,12 @@ def replay(root: Path = ROOT, checker_pins: dict[str, str] | None = None,
                     [sys.executable, "-B", FUNDED_ADAPTER],
                     root, revision, "fundedObserver", evidence["runs"],
                 )
-                funded_summary = validate_funded_public(
+                funded_result = validate_funded_public(
                     funded.stdout, revision, artifacts, checker_pins, artifact_pins, root)
                 if _fresh_artifact_hashes(artifacts, artifact_pins) != actual_hashes:
                     raise ReplayError("fresh_artifact_bytes_changed_during_funded_replay")
-                evidence["runs"]["fundedObserver"]["stdoutMarkers"] = funded_summary
+                evidence["fundedPublicReport"] = funded_result["fundedPublicReport"]
+                evidence["runs"]["fundedObserver"]["stdoutMarkers"] = funded_result["summary"]
                 evidence["status"] = "passed"
                 evidence["fundedObserver"] = {
                     "status": "passed", "sameHeadResultSupplied": True,

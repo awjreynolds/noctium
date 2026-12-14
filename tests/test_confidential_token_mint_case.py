@@ -239,6 +239,109 @@ def assert_scratch_empty(test: unittest.TestCase, root: Path) -> None:
         test.assertEqual(list(scratch.iterdir()), [])
 
 
+def make_checker_full_evidence(revision: str = "a" * 40) -> dict:
+    mint = {
+        "circuitSha256": CHECKER["ARTIFACT_SHA256"][
+            "OpenZeppelinPort.ConfidentialToken.mint.zkir"],
+        "impactSha256": CHECKER["ARTIFACT_SHA256"][
+            "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
+        "profileSha256": CHECKER["BASIS_FILE_SHA256"][
+            "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
+        "k": 15,
+        "srsSha256": RUNNER["OFFICIAL_K15_SRS_SHA256"],
+    }
+    operations = []
+    for index, (entrypoint, degree) in enumerate(zip(
+            RUNNER["FUNDED_OPERATION_ENTRYPOINTS"],
+            RUNNER["FUNDED_OPERATION_K"], strict=True), 1):
+        operations.append({
+            "entrypoint": entrypoint,
+            "compilerRevision": revision,
+            "manifestSha256": f"{index:064x}",
+            "circuitSha256": (mint["circuitSha256"] if degree == 15
+                              else f"{index + 10:064x}"),
+            "impactSha256": (mint["impactSha256"] if degree == 15
+                             else f"{index + 20:064x}"),
+            "profileSha256": mint["profileSha256"],
+            "verifierSha256": f"{index + 30:064x}",
+            "k": degree,
+            "srsSha256": (mint["srsSha256"] if degree == 15
+                          else f"{index + 40:064x}"),
+        })
+
+    token, caller = "a" * 64, "b" * 64
+    receipts = {}
+    heights = []
+    for index, (name, event) in enumerate(zip(
+            RUNNER["FUNDED_RECEIPTS"], RUNNER["FUNDED_EVENTS"], strict=True), 1):
+        address = token if name in ("deployToken", "registerWithKey") else caller
+        inclusion_height = 7 + (index - 1) * 4
+        heights.append(inclusion_height)
+        receipts[name] = {
+            "event": event,
+            "chain": dict(RUNNER["FUNDED_CHAIN_FIELDS"]),
+            "inclusionHash": f"{index + 100:064x}",
+            "inclusionHeight": inclusion_height,
+            "finalizedHash": f"{index + 200:064x}",
+            "finalizedHeight": inclusion_height + 1,
+            "extrinsicBlake2b256": f"{index + 300:064x}",
+            "extrinsicIndex": 0,
+            "transactionId": f"{index + 400:064x}",
+            "intentId": f"{index + 500:064x}",
+            "contractAddress": address,
+            "stateSha256": f"{index + 600:064x}",
+            "secondaryStateSha256": ({token: f"{index + 700:064x}"}
+                                      if name == "claimMintAndMint" else {}),
+            "ledgerParametersSha256": f"{index + 800:064x}",
+        }
+
+    report = {
+        "schemaVersion": 1,
+        "compilerRevision": revision,
+        "genesis": RUNNER["FUNDED_GENESIS"],
+        "profile": RUNNER["FUNDED_PROFILE"],
+        "runtimeCodeHash": "8" * 64,
+        "metadataFingerprintSha256": "9" * 64,
+        "operations": operations,
+        "receipts": receipts,
+    }
+    report["canonicalReportSha256"] = hashlib.sha256(json.dumps(
+        report, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")).hexdigest()
+    funded_markers = {
+        "canonicalReportSha256": report["canonicalReportSha256"],
+        "receiptCount": 4,
+        "events": list(RUNNER["FUNDED_EVENTS"]),
+        "inclusionHeights": heights,
+        "distinctTransactionIds": 4,
+        "distinctIntentIds": 4,
+        "distinctExtrinsicHashes": 4,
+        "mintOperation": mint,
+        "mintStateLinkedToToken": True,
+    }
+    return {
+        "schemaVersion": 1,
+        "status": "passed",
+        "revision": revision,
+        "runs": {
+            "processorProof": {"exitCode": 0, "stdoutMarkers": {
+                "mintArtifactChecksAndRejectionControls": "passed"}},
+            "processorHistory": {"exitCode": 0, "stdoutMarkers": {
+                "rustHistoryRows": 4, "leanRustCaseComparisons": 4,
+                "processorMutationControls": 8, "casePayloadsRetained": False}},
+            "freshArtifacts": {"exitCode": 0},
+            "artifactChecker": {"exitCode": 0, "stdoutMarkers": {
+                "checkerStatus": "passed",
+                "rejectedSubstitutions": CHECKER["ARTIFACT_EXPECTED_REJECTIONS"]}},
+            "fundedObserver": {"exitCode": 0, "stdoutMarkers": funded_markers},
+        },
+        "fundedObserver": {"status": "passed", "sameHeadResultSupplied": True},
+        "freshArtifactSha256": CHECKER["ARTIFACT_SHA256"],
+        "fundedPublicReport": report,
+        "worktreeCleanAtEnd": True,
+    }
+
+
 class ConfidentialTokenMintCaseTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -372,6 +475,24 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
             self.assertEqual(funded["stdoutMarkers"]["receiptCount"], 4)
             self.assertTrue(funded["stdoutMarkers"]["mintStateLinkedToToken"])
             self.assertNotIn("receipts", funded["stdoutMarkers"])
+            report = evidence["fundedPublicReport"]
+            self.assertEqual(set(report), {
+                "schemaVersion", "compilerRevision", "genesis", "profile",
+                "runtimeCodeHash", "metadataFingerprintSha256", "operations",
+                "receipts", "canonicalReportSha256",
+            })
+            unsigned_report = {key: value for key, value in report.items()
+                               if key != "canonicalReportSha256"}
+            digest = hashlib.sha256(json.dumps(
+                unsigned_report, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False).encode("utf-8")).hexdigest()
+            self.assertEqual(report["canonicalReportSha256"], digest)
+            self.assertEqual(report["canonicalReportSha256"],
+                             funded["stdoutMarkers"]["canonicalReportSha256"])
+            self.assertEqual(len(report["receipts"]), 4)
+            self.assertTrue(all("private" not in key.lower()
+                                for receipt in report["receipts"].values()
+                                for key in receipt))
             self.assertEqual(len(set(fake.ledger_parameter_hashes)), 4)
             assert_scratch_empty(self, root)
 
@@ -509,60 +630,10 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
             CHECKER["validate_replay_evidence"](evidence, ROOT)
 
     def test_full_checker_requires_live_receipt_and_mint_link_summary(self) -> None:
-        revision = "a" * 40
-        mint = {
-            "circuitSha256": CHECKER["ARTIFACT_SHA256"][
-                "OpenZeppelinPort.ConfidentialToken.mint.zkir"],
-            "impactSha256": CHECKER["ARTIFACT_SHA256"][
-                "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
-            "profileSha256": CHECKER["BASIS_FILE_SHA256"][
-                "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
-            "k": 15,
-            "srsSha256": RUNNER["OFFICIAL_K15_SRS_SHA256"],
-        }
-        funded_markers = {
-            "canonicalReportSha256": "b" * 64,
-            "receiptCount": 4,
-            "events": ["Deploy", "Deploy", "Call", "Call"],
-            "inclusionHeights": [7, 10, 14, 18],
-            "distinctTransactionIds": 4,
-            "distinctIntentIds": 4,
-            "distinctExtrinsicHashes": 4,
-            "mintOperation": mint,
-            "mintStateLinkedToToken": True,
-        }
-        evidence = {
-            "schemaVersion": 1,
-            "status": "passed",
-            "revision": revision,
-            "runs": {
-                "processorProof": {
-                    "exitCode": 0,
-                    "stdoutMarkers": {"mintArtifactChecksAndRejectionControls": "passed"},
-                },
-                "processorHistory": {
-                    "exitCode": 0,
-                    "stdoutMarkers": {
-                        "rustHistoryRows": 4,
-                        "leanRustCaseComparisons": 4,
-                        "processorMutationControls": 8,
-                        "casePayloadsRetained": False,
-                    },
-                },
-                "freshArtifacts": {"exitCode": 0},
-                "artifactChecker": {
-                    "exitCode": 0,
-                    "stdoutMarkers": {
-                        "checkerStatus": "passed",
-                        "rejectedSubstitutions": CHECKER["ARTIFACT_EXPECTED_REJECTIONS"],
-                    },
-                },
-                "fundedObserver": {"exitCode": 0, "stdoutMarkers": funded_markers},
-            },
-            "fundedObserver": {"status": "passed", "sameHeadResultSupplied": True},
-            "freshArtifactSha256": CHECKER["ARTIFACT_SHA256"],
-            "worktreeCleanAtEnd": True,
-        }
+        evidence = make_checker_full_evidence()
+        revision = evidence["revision"]
+        report = evidence["fundedPublicReport"]
+        mint = evidence["runs"]["fundedObserver"]["stdoutMarkers"]["mintOperation"]
 
         def clean_snapshot(command, **kwargs):
             if command[:3] == ["git", "rev-parse", "--verify"]:
@@ -576,50 +647,60 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         self.assertEqual(result["status"], "passed")
         self.assertEqual(result["receiptCount"], 4)
         self.assertEqual(result["mintOperation"], mint)
+        self.assertEqual(result["fundedPublicReport"], report)
+        report_without_digest = {key: value for key, value in report.items()
+                                 if key != "canonicalReportSha256"}
+        recomputed = hashlib.sha256(json.dumps(
+            report_without_digest, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False).encode("utf-8")).hexdigest()
+        self.assertEqual(result["fundedPublicReport"]["canonicalReportSha256"],
+                         recomputed)
+
+        altered = deepcopy(evidence)
+        altered["fundedPublicReport"]["runtimeCodeHash"] = "f" * 64
+        with mock.patch.object(CHECKER["subprocess"], "run", side_effect=clean_snapshot):
+            with self.assertRaisesRegex(
+                    CHECKER["CaseError"],
+                    "funded_public_report_canonical_digest_mismatch"):
+                CHECKER["validate_full_replay_evidence"](altered, ROOT)
 
         evidence["runs"]["fundedObserver"]["stdoutMarkers"]["mintOperation"][
             "circuitSha256"] = "c" * 64
         with mock.patch.object(CHECKER["subprocess"], "run", side_effect=clean_snapshot):
             with self.assertRaisesRegex(CHECKER["CaseError"],
-                                        "funded_observer_mint_artifact_link_mismatch"):
+                                        "funded_public_report_summary_mismatch"):
+                CHECKER["validate_full_replay_evidence"](evidence, ROOT)
+
+    def test_full_checker_requires_exact_integer_chain_versions(self) -> None:
+        evidence = make_checker_full_evidence()
+        revision = evidence["revision"]
+        report = evidence["fundedPublicReport"]
+        report["receipts"]["deployToken"]["chain"]["specVersion"] = 2_001_100.0
+        unsigned = {key: value for key, value in report.items()
+                    if key != "canonicalReportSha256"}
+        report["canonicalReportSha256"] = hashlib.sha256(json.dumps(
+            unsigned, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False).encode("utf-8")).hexdigest()
+        evidence["runs"]["fundedObserver"]["stdoutMarkers"][
+            "canonicalReportSha256"] = report["canonicalReportSha256"]
+
+        def clean_snapshot(command, **kwargs):
+            if command[:3] == ["git", "rev-parse", "--verify"]:
+                return subprocess.CompletedProcess(command, 0, revision + "\n", "")
+            if command[:2] == ["git", "status"]:
+                return subprocess.CompletedProcess(command, 0, "", "")
+            raise AssertionError(command)
+
+        with mock.patch.object(CHECKER["subprocess"], "run", side_effect=clean_snapshot):
+            with self.assertRaisesRegex(
+                    CHECKER["CaseError"],
+                    "funded_public_report_integer_malformed:receipt.deployToken.chain.specVersion"):
                 CHECKER["validate_full_replay_evidence"](evidence, ROOT)
 
     def test_full_checker_rejects_float_or_boolean_status_numbers(self) -> None:
         # Reuse the complete passing fixture from the companion test.
-        revision = "a" * 40
-        mint = {
-            "circuitSha256": CHECKER["ARTIFACT_SHA256"][
-                "OpenZeppelinPort.ConfidentialToken.mint.zkir"],
-            "impactSha256": CHECKER["ARTIFACT_SHA256"][
-                "OpenZeppelinPort.ConfidentialToken.mint.impact.json"],
-            "profileSha256": CHECKER["BASIS_FILE_SHA256"][
-                "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
-            "k": 15,
-            "srsSha256": RUNNER["OFFICIAL_K15_SRS_SHA256"],
-        }
-        evidence = {
-            "schemaVersion": 1, "status": "passed", "revision": revision,
-            "runs": {
-                "processorProof": {"exitCode": 0, "stdoutMarkers": {
-                    "mintArtifactChecksAndRejectionControls": "passed"}},
-                "processorHistory": {"exitCode": 0, "stdoutMarkers": {
-                    "rustHistoryRows": 4, "leanRustCaseComparisons": 4,
-                    "processorMutationControls": 8, "casePayloadsRetained": False}},
-                "freshArtifacts": {"exitCode": 0},
-                "artifactChecker": {"exitCode": 0, "stdoutMarkers": {
-                    "checkerStatus": "passed",
-                    "rejectedSubstitutions": CHECKER["ARTIFACT_EXPECTED_REJECTIONS"]}},
-                "fundedObserver": {"exitCode": 0, "stdoutMarkers": {
-                    "canonicalReportSha256": "b" * 64, "receiptCount": 4,
-                    "events": ["Deploy", "Deploy", "Call", "Call"],
-                    "inclusionHeights": [7, 10, 14, 18],
-                    "distinctTransactionIds": 4, "distinctIntentIds": 4,
-                    "distinctExtrinsicHashes": 4, "mintOperation": mint,
-                    "mintStateLinkedToToken": True}}},
-            "fundedObserver": {"status": "passed", "sameHeadResultSupplied": True},
-            "freshArtifactSha256": CHECKER["ARTIFACT_SHA256"],
-            "worktreeCleanAtEnd": True,
-        }
+        evidence = make_checker_full_evidence()
+        revision = evidence["revision"]
 
         def clean_snapshot(command, **kwargs):
             if command[:3] == ["git", "rev-parse", "--verify"]:
@@ -674,7 +755,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
 
     def test_runner_serializes_canonical_child_evidence(self) -> None:
         namespace = RUNNER["main"].__globals__
-        evidence = {"status": "pending_funded_observer", "revision": "a" * 40}
+        evidence = make_checker_full_evidence()
         checker = {
             "MINT_CHECKER_PINS": CHECKER["MINT_CHECKER_PINS"],
             "ARTIFACT_SHA256": CHECKER["ARTIFACT_SHA256"],
@@ -689,15 +770,23 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         }):
             with redirect_stdout(StringIO()) as output:
                 self.assertEqual(RUNNER["main"]([]), 0)
-        self.assertEqual(CHECKER["child_runner_evidence"](output.getvalue()), evidence)
+        emitted = CHECKER["child_runner_evidence"](output.getvalue())
+        self.assertEqual(emitted, evidence)
+        self.assertEqual(emitted["fundedPublicReport"], evidence["fundedPublicReport"])
 
     def test_checker_full_mode_launches_child_and_requires_zero_exit(self) -> None:
         namespace = CHECKER["main"].__globals__
         full_calls = []
+        valid_evidence = make_checker_full_evidence()
+        public_result = {
+            "status": "passed",
+            "revision": valid_evidence["revision"],
+            "fundedPublicReport": valid_evidence["fundedPublicReport"],
+        }
 
         def fake_validate_full(evidence, root):
             self.assertEqual(evidence["status"], "passed")
-            return {"status": "passed", "revision": evidence["revision"]}
+            return public_result
 
         class ChildProcess:
             def __init__(self, returncode, stdout):
@@ -719,7 +808,10 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         }):
             with redirect_stdout(StringIO()) as output:
                 self.assertEqual(CHECKER["main"](["--full"]), 0)
-            self.assertEqual(json.loads(output.getvalue())["status"], "passed")
+            emitted = json.loads(output.getvalue())
+            self.assertEqual(emitted["status"], "passed")
+            self.assertEqual(emitted["fundedPublicReport"],
+                             valid_evidence["fundedPublicReport"])
         self.assertEqual(full_calls[0][-1], "--full")
 
         def failed_child(command, **kwargs):
