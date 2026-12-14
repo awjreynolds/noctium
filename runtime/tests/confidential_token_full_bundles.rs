@@ -101,6 +101,16 @@ fn complete_token_bundles_admit_and_reject_substitutions() {
         ])),
         "duplicate_operation"
     );
+    let alternate = PathBuf::from(env::var("NOCTIUM_TOKEN_ALT_SOURCE_BUNDLE").unwrap());
+    let alternate_pin = env::var("NOCTIUM_TOKEN_ALT_SOURCE_SHA256").unwrap();
+    let changed_source = artifacts::verify(&alternate, Some(&alternate_pin)).unwrap();
+    assert_eq!(
+        rejected(ContractBundleSet::new(vec![
+            changed_source,
+            load(&root, second, second_pin),
+        ])),
+        "authority_mismatch"
+    );
 
     let scratch =
         Scratch(env::temp_dir().join(format!("noctium-token-full-bundle-{}", std::process::id())));

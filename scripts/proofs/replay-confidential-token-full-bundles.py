@@ -27,7 +27,9 @@ PARAMS = CACHE / "build/verified-params/ledger-9-zkir-321"
 DEFAULT_OUT = CACHE / "build/experiments/confidential-token-full-bundles"
 ZKIR_REVISION = "7a51b3385bbf4bce3604df87a7c70867c9ab43c0"
 ZKIR_SHA = "79af7ed59269715ffdba3f356c986c8b89dda813607ca1d6c9d16997dffe81bc"
+TOOL_MANIFEST_SHA = "57f2421c17b36c61de021e0a786ab8b5ab48891aec4220a22989fbbb61b7984b"
 PROFILE_SHA = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+LEDGER_SHA = "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679"
 SRS = {
     6: "cf2ad6be7d0fedf5bec2aaa35f6be4aca33053d74268fdf5aa54fcb2891ea6df",
     7: "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
@@ -135,6 +137,27 @@ def keygen(ir: Path, keys: Path, env: dict[str, str], log: Path) -> int:
     return observed // 1024 if sys.platform == "darwin" else observed
 
 
+def alternate_source_bundle(original: Path, scratch: Path, revision: str) -> tuple[Path, str]:
+    """Assemble a separately pinned bundle with changed source authority."""
+    manifest = json.loads((original / "manifest.json").read_text())
+    changed = scratch / "changed-source.lean"
+    source_entries = [entry for entry in manifest["entries"] if entry["role"] == "source"]
+    if len(source_entries) != 1:
+        raise RuntimeError("source authority control needs one source")
+    changed.write_bytes((original / source_entries[0]["path"]).read_bytes()
+                        + b"\n-- changed source authority control\n")
+    files = [selection(entry["role"], entry["name"],
+                       changed if entry["role"] == "source" else original / entry["path"])
+             for entry in manifest["entries"]]
+    recipe = scratch / "changed-source.recipe.json"
+    recipe.write_text(json.dumps({"schemaVersion": 1, "compilerRevision": revision,
+                                  "files": files}, sort_keys=True) + "\n")
+    alternate = scratch / "changed-source-bundle"
+    pin = json.loads(run(str(BUNDLE_TOOL), "assemble", str(recipe), str(alternate)).stdout)["manifestSha256"]
+    run(str(BUNDLE_TOOL), "verify", str(alternate), pin)
+    return alternate, pin
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUT)
@@ -146,15 +169,16 @@ def main() -> None:
     if not output.is_relative_to(CACHE / "build"):
         raise RuntimeError("output must be under the project build directory")
     checked(PROFILE, PROFILE_SHA)
+    checked(LEDGER, LEDGER_SHA)
+    checked(TOOL_MANIFEST, TOOL_MANIFEST_SHA)
     manifest = json.loads(TOOL_MANIFEST.read_text())
     if manifest["revision"] != ZKIR_REVISION or manifest["binarySha256"] != ZKIR_SHA:
         raise RuntimeError("wrong pinned ZKIR toolchain")
     checked(ZKIR, ZKIR_SHA)
-    if not LEDGER.is_file():
-        raise RuntimeError("ledger parameters missing")
     if run("git", "status", "--porcelain", "--", "Noctium", str(SOURCE.relative_to(ROOT))).stdout:
         raise RuntimeError("compiler or ConfidentialToken source has uncommitted changes")
     revision = run("git", "rev-parse", "HEAD").stdout.strip()
+    source_sha = sha(SOURCE)
     run("cargo", "+1.100.0", "build", "--offline", "--locked", "--manifest-path",
         "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
         "--bin", "noctium-bundle", timeout=1800)
@@ -167,6 +191,7 @@ def main() -> None:
     try:
         emitted = scratch / "emitted"
         emitted.mkdir()
+        run("lake", "build", "noctium", timeout=1800)
         run("lake", "env", "lean", "--run", "NoctiumMain.lean", "compile", str(SOURCE),
             "--target", str(PROFILE.relative_to(ROOT)), "--emit", "ledger", "--emit", "witness",
             "--output", str(emitted), timeout=1800)
@@ -284,20 +309,27 @@ def main() -> None:
                           "planSha256": sha(plan), "proverKeySha256": sha(prover),
                           "verifierKeySha256": sha(verifier), "retainedBytes": bundle_bytes}
         authority = {"schemaVersion": 1, "compilerRevision": revision,
-                     "sourceSha256": sha(SOURCE), "metadataSha256": sha(emitted / "noctium.json"),
+                     "sourceSha256": source_sha, "metadataSha256": sha(emitted / "noctium.json"),
                      "profileSha256": sha(PROFILE), "zkirBinarySha256": sha(ZKIR),
+                     "bundleToolSha256": sha(BUNDLE_TOOL), "ledgerParametersSha256": sha(LEDGER),
                      "srsSha256": {str(k): sha(PARAMS / f"bls_midnight_2p{k}") for k in degrees},
                      "retainedBytes": retained, "keygenPeakRssKiBUpperBound": peak_kib,
                      "operations": pins}
         authority_path = output / "manifest-pins.json"
         authority_path.write_text(json.dumps(authority, sort_keys=True, indent=2) + "\n")
+        first = sorted(pins)[0]
+        alternate, alternate_pin = alternate_source_bundle(bundles / first, scratch, revision)
         test_env = env.copy()
         test_env["NOCTIUM_TOKEN_FULL_BUNDLES_DIR"] = str(bundles)
         test_env["NOCTIUM_TOKEN_FULL_BUNDLES_PINS"] = str(authority_path)
+        test_env["NOCTIUM_TOKEN_ALT_SOURCE_BUNDLE"] = str(alternate)
+        test_env["NOCTIUM_TOKEN_ALT_SOURCE_SHA256"] = alternate_pin
         run("cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
             "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
             "--test", "confidential_token_full_bundles", "complete_token_bundles_admit_and_reject_substitutions",
             "--", "--ignored", "--exact", env=test_env, timeout=1800)
+        if run("git", "rev-parse", "HEAD").stdout.strip() != revision or sha(SOURCE) != source_sha:
+            raise RuntimeError("source revision changed during qualification")
         success = True
         print(json.dumps({"status": "passed", "operations": len(pins), "retainedBytes": retained,
                           "pins": str(authority_path)}, sort_keys=True))
