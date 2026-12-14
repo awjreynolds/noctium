@@ -7,7 +7,9 @@ test -f "${NOCTIUM_MINT_PROOF_SRS:?set the official K15 SRS path}"
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/mint-processor.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics
+lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics \
+  Noctium.Verification.NativeRelation Noctium.Verification.NativeRelationJson \
+  Noctium.Verification.NativeState
 lake env lean proofs/ConfidentialTokenMintHistoryExamples.lean
 mkdir "$scratch/artifacts"
 mkdir "$scratch/cases"
@@ -18,25 +20,28 @@ python3 -B scripts/proofs/check-confidential-token-mint.py \
   --artifacts "$scratch/artifacts"
 mkdir -p "$scratch/oleans/proofs"
 # Lean resolves a module from the first directory containing its package.
-# These fifteen modules are the transitive non-processor imports of the six
-# processor sources. Link only these reviewed prerequisites into scratch.
-for module in \
-  ConfidentialTokenMintCircuit ConfidentialTokenMintDecryption \
-  ConfidentialTokenMintImpactPlan ConfidentialTokenMintInputCompleteness \
-  ConfidentialTokenMintNativeCredit ConfidentialTokenMintNativeMeaning \
-  ConfidentialTokenMintNativeReads ConfidentialTokenMintNativeSeed \
-  ConfidentialTokenMintNativeSupply ConfidentialTokenMintOracles \
-  ConfidentialTokenMintRelation ConfidentialTokenMintRunExamples \
-  ConfidentialTokenMintSeedCompleteness ConfidentialTokenMintSourceInputs \
-  ConfidentialTokenMintSupply; do
-  dependency=".lake/build/lib/lean/proofs/$module.olean"
-  test -s "$dependency"
-  ln -s "$PWD/$dependency" "$scratch/oleans/proofs/$module.olean"
-done
+# Rebuild the complete fifteen-module proof prerequisite closure from source
+# in the owned package directory, then the six processor modules below.
 base_lean_path=$(lake env printenv LEAN_PATH)
 isolated_lean() {
   lake env env LEAN_PATH="$scratch/oleans:$base_lean_path" lean "$@"
 }
+for module in \
+  ConfidentialTokenMintSupply ConfidentialTokenMintCircuit \
+  ConfidentialTokenMintDecryption ConfidentialTokenMintImpactPlan \
+  ConfidentialTokenMintNativeSupply ConfidentialTokenMintRelation \
+  ConfidentialTokenMintNativeMeaning ConfidentialTokenMintNativeReads \
+  ConfidentialTokenMintSourceInputs ConfidentialTokenMintNativeCredit \
+  ConfidentialTokenMintRunExamples ConfidentialTokenMintOracles \
+  ConfidentialTokenMintInputCompleteness ConfidentialTokenMintNativeSeed \
+  ConfidentialTokenMintSeedCompleteness; do
+  target="$scratch/oleans/proofs/$module.olean"
+  test ! -e "$target" && test ! -L "$target"
+  source="proofs/$module.lean"
+  shasum -a 256 "$source"
+  isolated_lean -o "$target" "$source"
+  test -s "$target" && test ! -L "$target"
+done
 for module in Scalar Typed StepSound Run Whole Sound; do
   target="$scratch/oleans/proofs/ConfidentialTokenMintProcessor${module}.olean"
   test ! -e "$target" && test ! -L "$target"
@@ -46,14 +51,16 @@ for module in Scalar Typed StepSound Run Whole Sound; do
     "$source"
   test -s "$target" && test ! -L "$target"
 done
-cat > "$scratch/Coverage.lean" <<'EOF'
-import proofs.ConfidentialTokenMintProcessorTyped
+cat > "$scratch/Controls.lean" <<'EOF'
+import proofs.ConfidentialTokenMintProcessorWhole
 
 def main (args : List String) : IO Unit := do
   let [path] := args | throw (IO.userError "expected mint ZKIR path")
+  OpenZeppelinPort.ConfidentialTokenMintRelation.run path
   OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.runCoverage path
+  OpenZeppelinPort.ConfidentialTokenMintProcessorWhole.runProjectionControls path
 EOF
-isolated_lean --run "$scratch/Coverage.lean" \
+isolated_lean --run "$scratch/Controls.lean" \
   "$scratch/artifacts/OpenZeppelinPort.ConfidentialToken.mint.zkir"
 NOCTIUM_MINT_ARTIFACTS="$scratch/artifacts" \
   NOCTIUM_MINT_CASE_DIR="$scratch/cases" \
