@@ -527,6 +527,436 @@ private theorem key_prefix_shape : firstSteps.take 26 = inputPrefix ++ keyPrefix
   unfold firstSteps firstOutput OpenZeppelinPort.transferValue inputPrefix keyPrefix
   with_unfolding_all rfl
 
+private def balanceDomain : List Nat :=
+  [100,101,98,105,116,95,98,97,108,97,110,99,101] ++ List.replicate 19 0
+
+private def creditDomain : List Nat :=
+  [99,114,101,100,105,116,95,98,97,108,97,110,99,101] ++ List.replicate 18 0
+
+private def balancePrefix : List Step := [
+  ⟨"$helper33", .jubjubPoint,
+    .jubjubMulGenerator (.jubjubScalarFromNative (.ref "$helper31"))⟩,
+  ⟨"$helper34", .bytes 32,
+    .persistentHashVector32 [.ref "$helper18", .bytes32Literal balanceDomain]⟩,
+  ⟨"$helper35", .jubjubScalar,
+    .jubjubScalarFromNative (.bytesField (.ref "$helper34" : Expr (.bytes 32)) 1)⟩,
+  ⟨"$helper36", .jubjubPoint,
+    .jubjubAdd (.ref "$helper27")
+      (.jubjubNeg (.jubjubMulGenerator (.ref "$helper35")))⟩,
+  ⟨"$helper37", .jubjubPoint,
+    .jubjubAdd (.ref "$helper28")
+      (.jubjubNeg (.jubjubAdd (.ref "$helper33")
+        (.jubjubMul (.ref "$helper26") (.ref "$helper35"))))⟩,
+  ⟨"$helper38", .jubjubPoint,
+    .jubjubAdd (.ref "$helper37")
+      (.jubjubNeg (.jubjubMul (.ref "$helper36") (.ref "$helper25")))⟩,
+  ⟨"$helper39", .jubjubPoint,
+    .jubjubMulGenerator (.jubjubScalarFromNative
+      (.cast .native (.ref "$helper32" : Expr (.uint (2 ^ 248 - 1)))))⟩,
+  ⟨"$helper40", .bytes 32,
+    .persistentHashNative (.cast .native (.ref "$helper12" : Expr (.uint (2 ^ 64 - 1))))⟩,
+  ⟨"$helper41", .jubjubScalar,
+    .jubjubScalarFromNative (.bytesField (.persistentHashVector32
+      [.ref "$helper18", .bytes32Literal creditDomain,
+        .ref "$helper1", .ref "$helper40"]) 1)⟩,
+  ⟨"$helper42", .jubjubPoint,
+    .jubjubAdd (.ref "$helper29") (.jubjubMulGenerator (.ref "$helper41"))⟩,
+  ⟨"$helper43", .jubjubPoint,
+    .jubjubAdd (.jubjubAdd (.ref "$helper30") (.ref "$helper33"))
+      (.jubjubMul (.ref "$helper3") (.ref "$helper41"))⟩]
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+private theorem balance_prefix_shape : firstSteps.take 37 =
+    inputPrefix ++ keyPrefix ++ balancePrefix := by
+  unfold firstSteps firstOutput OpenZeppelinPort.transferValue
+    inputPrefix keyPrefix balancePrefix balanceDomain creditDomain
+  with_unfolding_all rfl
+
+private def projectionSteps : List Step := [
+  ⟨"$helper50", .native, reveal 178 32 (.jubjubCoordinate (.ref "$helper26") 0)⟩,
+  ⟨"$helper51", .native, reveal 179 32 (.jubjubCoordinate (.ref "$helper26") 1)⟩,
+  ⟨"$helper52", .native, reveal 180 35 (.jubjubCoordinate (.ref "$helper36") 0)⟩,
+  ⟨"$helper53", .native, reveal 181 35 (.jubjubCoordinate (.ref "$helper36") 1)⟩,
+  ⟨"$helper54", .native, reveal 182 35 (.jubjubCoordinate (.ref "$helper37") 0)⟩,
+  ⟨"$helper55", .native, reveal 183 35 (.jubjubCoordinate (.ref "$helper37") 1)⟩,
+  ⟨"$helper56", .native, reveal 184 39 (.jubjubCoordinate (.ref "$helper42") 0)⟩,
+  ⟨"$helper57", .native, reveal 185 39 (.jubjubCoordinate (.ref "$helper42") 1)⟩,
+  ⟨"$helper58", .native, reveal 186 39 (.jubjubCoordinate (.ref "$helper43") 0)⟩,
+  ⟨"$helper59", .native, reveal 187 39 (.jubjubCoordinate (.ref "$helper43") 1)⟩,
+  ⟨"$helper60", .native, reveal 188 28 (.jubjubCoordinate (.ref "$helper45") 0)⟩,
+  ⟨"$helper61", .native, reveal 189 28 (.jubjubCoordinate (.ref "$helper45") 1)⟩]
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+private theorem projection_shape : firstSteps.drop 42 = projectionSteps := by
+  unfold firstSteps firstOutput OpenZeppelinPort.transferValue projectionSteps reveal
+  with_unfolding_all rfl
+
+private def transferSingle (name : String) (e : Expr .native) : Output :=
+  ⟨name, .native, e, ⟨"examples/openzeppelin/ConfidentialToken.lean", 110, 1⟩⟩
+
+private def coordinateOutputShape : List Output := [
+  transferSingle "result.ownerKeyX" (wrapTrace firstSteps (.ref "$helper50")),
+  transferSingle "result.ownerKeyY" (wrapTrace firstSteps (.ref "$helper51")),
+  transferSingle "result.nextOwnerC1X" (wrapTrace firstSteps (.ref "$helper52")),
+  transferSingle "result.nextOwnerC1Y" (wrapTrace firstSteps (.ref "$helper53")),
+  transferSingle "result.nextOwnerC2X" (wrapTrace firstSteps (.ref "$helper54")),
+  transferSingle "result.nextOwnerC2Y" (wrapTrace firstSteps (.ref "$helper55")),
+  transferSingle "result.nextRecipientC1X" (wrapTrace firstSteps (.ref "$helper56")),
+  transferSingle "result.nextRecipientC1Y" (wrapTrace firstSteps (.ref "$helper57")),
+  transferSingle "result.nextRecipientC2X" (wrapTrace firstSteps (.ref "$helper58")),
+  transferSingle "result.nextRecipientC2Y" (wrapTrace firstSteps (.ref "$helper59"))]
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+private theorem coordinate_output_shape : transferEntry.circuit.outputs =
+    coordinateOutputShape ++ transferEntry.circuit.outputs.drop 10 := by
+  rw [entry_circuit]
+  unfold coordinateOutputShape transferSingle firstSteps firstOutput
+    OpenZeppelinPort.transferValue
+  with_unfolding_all rfl
+
+private def memoSteps : List Step := (firstSteps.drop 37).take 5
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+private theorem memo_no_shadow :
+    ∀ step ∈ memoSteps,
+      step.name ≠ "$helper36" ∧ step.name ≠ "$helper37" ∧
+      step.name ≠ "$helper42" ∧ step.name ≠ "$helper43" := by
+  unfold memoSteps firstSteps firstOutput OpenZeppelinPort.transferValue
+  decide +kernel
+
+private theorem first_split :
+    firstSteps = (inputPrefix ++ keyPrefix ++ balancePrefix) ++
+      (memoSteps ++ projectionSteps) := by
+  calc
+    firstSteps = firstSteps.take 37 ++ firstSteps.drop 37 :=
+      (List.take_append_drop 37 firstSteps).symm
+    _ = (inputPrefix ++ keyPrefix ++ balancePrefix) ++
+        (memoSteps ++ projectionSteps) := by
+      rw [balance_prefix_shape]
+      congr 1
+
+theorem source_output_projection_run (ctx : EvalContext) (env outputs : EvalEnv)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    ∃ inputEnv keyEnv balanceEnv memoEnv projectionEnv,
+      extend ctx inputPrefix env = .ok inputEnv ∧
+      extend ctx keyPrefix inputEnv = .ok keyEnv ∧
+      extend ctx balancePrefix keyEnv = .ok balanceEnv ∧
+      extend ctx memoSteps balanceEnv = .ok memoEnv ∧
+      extend ctx projectionSteps memoEnv = .ok projectionEnv := by
+  obtain ⟨projectionEnv, trace⟩ := first_trace ctx env outputs run
+  rw [first_split] at trace
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    (inputPrefix ++ keyPrefix ++ balancePrefix) (memoSteps ++ projectionSteps) env] at trace
+  obtain ⟨balanceEnv, prefixRun, suffixRun⟩ := bind_ok trace
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    memoSteps projectionSteps balanceEnv] at suffixRun
+  obtain ⟨memoEnv, memoRun, projectionRun⟩ := bind_ok suffixRun
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    (inputPrefix ++ keyPrefix) balancePrefix env] at prefixRun
+  obtain ⟨keyEnv, prefixRun, balanceRun⟩ := bind_ok prefixRun
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    inputPrefix keyPrefix env] at prefixRun
+  obtain ⟨inputEnv, inputRun, keyRun⟩ := bind_ok prefixRun
+  exact ⟨inputEnv, keyEnv, balanceEnv, memoEnv, projectionEnv,
+    inputRun, keyRun, balanceRun, memoRun, projectionRun⟩
+
+theorem projection_values (ctx : EvalContext) (memoEnv projectionEnv : EvalEnv)
+    (nextOwner1 nextOwner2 nextRecipient1 nextRecipient2 : Nat × Nat)
+    (owner1Stored : memoEnv.lookup "$helper36" =
+      some (.jubjubPoint nextOwner1.1 nextOwner1.2))
+    (owner2Stored : memoEnv.lookup "$helper37" =
+      some (.jubjubPoint nextOwner2.1 nextOwner2.2))
+    (recipient1Stored : memoEnv.lookup "$helper42" =
+      some (.jubjubPoint nextRecipient1.1 nextRecipient1.2))
+    (recipient2Stored : memoEnv.lookup "$helper43" =
+      some (.jubjubPoint nextRecipient2.1 nextRecipient2.2))
+    (run : extend ctx projectionSteps memoEnv = .ok projectionEnv) :
+    projectionEnv.lookup "$helper52" = some (.native nextOwner1.1) ∧
+    projectionEnv.lookup "$helper53" = some (.native nextOwner1.2) ∧
+    projectionEnv.lookup "$helper54" = some (.native nextOwner2.1) ∧
+    projectionEnv.lookup "$helper55" = some (.native nextOwner2.2) ∧
+    projectionEnv.lookup "$helper56" = some (.native nextRecipient1.1) ∧
+    projectionEnv.lookup "$helper57" = some (.native nextRecipient1.2) ∧
+    projectionEnv.lookup "$helper58" = some (.native nextRecipient2.1) ∧
+    projectionEnv.lookup "$helper59" = some (.native nextRecipient2.2) := by
+  simp only [projectionSteps] at run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨x52, x52Run, run⟩ := extendCons run
+  obtain ⟨x53, x53Run, run⟩ := extendCons run
+  obtain ⟨x54, x54Run, run⟩ := extendCons run
+  obtain ⟨x55, x55Run, run⟩ := extendCons run
+  obtain ⟨x56, x56Run, run⟩ := extendCons run
+  obtain ⟨x57, x57Run, run⟩ := extendCons run
+  obtain ⟨x58, x58Run, run⟩ := extendCons run
+  obtain ⟨x59, x59Run, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  have x52Eq := coord_ok x52Run
+    (by simpa [List.lookup_cons] using owner1Stored)
+  have x53Eq := coord_ok x53Run
+    (by simpa [List.lookup_cons] using owner1Stored)
+  have x54Eq := coord_ok x54Run
+    (by simpa [List.lookup_cons] using owner2Stored)
+  have x55Eq := coord_ok x55Run
+    (by simpa [List.lookup_cons] using owner2Stored)
+  have x56Eq := coord_ok x56Run
+    (by simpa [List.lookup_cons] using recipient1Stored)
+  have x57Eq := coord_ok x57Run
+    (by simpa [List.lookup_cons] using recipient1Stored)
+  have x58Eq := coord_ok x58Run
+    (by simpa [List.lookup_cons] using recipient2Stored)
+  have x59Eq := coord_ok x59Run
+    (by simpa [List.lookup_cons] using recipient2Stored)
+  simp at x52Eq x53Eq x54Eq x55Eq x56Eq x57Eq x58Eq x59Eq
+  subst x52
+  subst x53
+  subst x54
+  subst x55
+  subst x56
+  subst x57
+  subst x58
+  subst x59
+  rw [extend] at run
+  cases run
+  simp [List.lookup_cons, Value.pack]
+
+private theorem observed_output_ref {ctx : EvalContext} {env projectionEnv : EvalEnv}
+    {name : String} {x y : Nat}
+    (full : extend ctx firstSteps env = .ok projectionEnv)
+    (evaluated : (wrapTrace firstSteps (.ref name : Expr .native)).eval ctx env = .ok x)
+    (stored : projectionEnv.lookup name = some (.native y)) : x = y := by
+  rw [eval_wrap, full] at evaluated
+  exact refNative evaluated stored
+
+theorem projection_run_full (ctx : EvalContext) (env inputEnv keyEnv balanceEnv
+    memoEnv projectionEnv : EvalEnv)
+    (inputRun : extend ctx inputPrefix env = .ok inputEnv)
+    (keyRun : extend ctx keyPrefix inputEnv = .ok keyEnv)
+    (balanceRun : extend ctx balancePrefix keyEnv = .ok balanceEnv)
+    (memoRun : extend ctx memoSteps balanceEnv = .ok memoEnv)
+    (projectionRun : extend ctx projectionSteps memoEnv = .ok projectionEnv) :
+    extend ctx firstSteps env = .ok projectionEnv := by
+  rw [first_split]
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    (inputPrefix ++ keyPrefix ++ balancePrefix) (memoSteps ++ projectionSteps) env]
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    (inputPrefix ++ keyPrefix) balancePrefix env]
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    inputPrefix keyPrefix env]
+  rw [inputRun]
+  simp only [Bind.bind, Except.bind]
+  rw [keyRun]
+  dsimp only
+  rw [balanceRun]
+  dsimp only
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    memoSteps projectionSteps balanceEnv]
+  simp only [memoRun, projectionRun, Bind.bind, Except.bind]
+
+private theorem extend_preserves_lookup (ctx : EvalContext) (steps : List Step)
+    (env final : EvalEnv) (name : String)
+    (fresh : ∀ step ∈ steps, step.name ≠ name)
+    (run : extend ctx steps env = .ok final) :
+    final.lookup name = env.lookup name := by
+  induction steps generalizing env with
+  | nil =>
+    simp only [extend] at run
+    cases run
+    rfl
+  | cons step rest ih =>
+    obtain ⟨value, _, tail⟩ := extendCons run
+    have headFresh : step.name ≠ name := fresh step (by simp)
+    have tailFresh : ∀ s ∈ rest, s.name ≠ name := by
+      intro s inRest
+      exact fresh s (by simp [inRest])
+    have preserved := ih ((step.name, Value.pack step.ty value) :: env)
+      tailFresh tail
+    have notPresent : (name == step.name) = Bool.false := by
+      simp [Ne.symm headFresh]
+    simpa [List.lookup_cons, notPresent] using preserved
+
+theorem balance_result_lookups (ctx : EvalContext) (keyEnv balanceEnv : EvalEnv)
+    (run : extend ctx balancePrefix keyEnv = .ok balanceEnv) :
+    ∃ (nextOwner1 nextOwner2 nextRecipient1 nextRecipient2 : Nat × Nat),
+      balanceEnv.lookup "$helper36" =
+        some (.jubjubPoint nextOwner1.1 nextOwner1.2) ∧
+      balanceEnv.lookup "$helper37" =
+        some (.jubjubPoint nextOwner2.1 nextOwner2.2) ∧
+      balanceEnv.lookup "$helper42" =
+        some (.jubjubPoint nextRecipient1.1 nextRecipient1.2) ∧
+      balanceEnv.lookup "$helper43" =
+        some (.jubjubPoint nextRecipient2.1 nextRecipient2.2) := by
+  simp only [balancePrefix] at run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨nextOwner1, _, run⟩ := extendCons run
+  obtain ⟨nextOwner2, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨nextRecipient1, _, run⟩ := extendCons run
+  obtain ⟨nextRecipient2, _, run⟩ := extendCons run
+  rw [extend] at run
+  cases run
+  exact ⟨nextOwner1, nextOwner2, nextRecipient1, nextRecipient2,
+    by simp [List.lookup_cons, Value.pack],
+    by simp [List.lookup_cons, Value.pack],
+    by simp [List.lookup_cons, Value.pack],
+    by simp [Value.pack]⟩
+
+structure CoordinateOutputs (outputs : EvalEnv)
+    (nextOwner1 nextOwner2 nextRecipient1 nextRecipient2 : Nat × Nat) : Prop where
+  owner1X : outputs.lookup "result.nextOwnerC1X" = some (.native nextOwner1.1)
+  owner1Y : outputs.lookup "result.nextOwnerC1Y" = some (.native nextOwner1.2)
+  owner2X : outputs.lookup "result.nextOwnerC2X" = some (.native nextOwner2.1)
+  owner2Y : outputs.lookup "result.nextOwnerC2Y" = some (.native nextOwner2.2)
+  recipient1X : outputs.lookup "result.nextRecipientC1X" = some (.native nextRecipient1.1)
+  recipient1Y : outputs.lookup "result.nextRecipientC1Y" = some (.native nextRecipient1.2)
+  recipient2X : outputs.lookup "result.nextRecipientC2X" = some (.native nextRecipient2.1)
+  recipient2Y : outputs.lookup "result.nextRecipientC2Y" = some (.native nextRecipient2.2)
+
+theorem circuit_coordinate_outputs (ctx : EvalContext) (env outputs : EvalEnv)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    ∃ inputEnv keyEnv balanceEnv nextOwner1 nextOwner2 nextRecipient1 nextRecipient2,
+      extend ctx inputPrefix env = .ok inputEnv ∧
+      extend ctx keyPrefix inputEnv = .ok keyEnv ∧
+      extend ctx balancePrefix keyEnv = .ok balanceEnv ∧
+      CoordinateOutputs outputs nextOwner1 nextOwner2 nextRecipient1 nextRecipient2 := by
+  obtain ⟨inputEnv, keyEnv, balanceEnv, memoEnv, projectionEnv, inputRun,
+      keyRun, balanceRun, memoRun, projectionRun⟩ :=
+    source_output_projection_run ctx env outputs run
+  obtain ⟨nextOwner1, nextOwner2, nextRecipient1, nextRecipient2,
+      owner1Stored, owner2Stored, recipient1Stored, recipient2Stored⟩ :=
+    balance_result_lookups ctx keyEnv balanceEnv balanceRun
+  have memoOwner1 := extend_preserves_lookup ctx memoSteps balanceEnv memoEnv
+    "$helper36" (fun step inSteps => (memo_no_shadow step inSteps).1) memoRun
+  have memoOwner2 := extend_preserves_lookup ctx memoSteps balanceEnv memoEnv
+    "$helper37" (fun step inSteps => (memo_no_shadow step inSteps).2.1) memoRun
+  have memoRecipient1 := extend_preserves_lookup ctx memoSteps balanceEnv memoEnv
+    "$helper42" (fun step inSteps => (memo_no_shadow step inSteps).2.2.1) memoRun
+  have memoRecipient2 := extend_preserves_lookup ctx memoSteps balanceEnv memoEnv
+    "$helper43" (fun step inSteps => (memo_no_shadow step inSteps).2.2.2) memoRun
+  have coords := projection_values ctx memoEnv projectionEnv
+    nextOwner1 nextOwner2 nextRecipient1 nextRecipient2
+    (memoOwner1.trans owner1Stored) (memoOwner2.trans owner2Stored)
+    (memoRecipient1.trans recipient1Stored) (memoRecipient2.trans recipient2Stored)
+    projectionRun
+  have full := projection_run_full ctx env inputEnv keyEnv balanceEnv memoEnv
+    projectionEnv inputRun keyRun balanceRun memoRun projectionRun
+  have evaluated := outputs_ok run
+  rw [coordinate_output_shape, coordinateOutputShape] at evaluated
+  obtain ⟨_, _, _, tail0, rfl⟩ := head_ok evaluated
+  obtain ⟨_, _, _, tail1, rfl⟩ := head_ok tail0
+  obtain ⟨x52, _, x52Run, tail2, rfl⟩ := head_ok tail1
+  obtain ⟨x53, _, x53Run, tail3, rfl⟩ := head_ok tail2
+  obtain ⟨x54, _, x54Run, tail4, rfl⟩ := head_ok tail3
+  obtain ⟨x55, _, x55Run, tail5, rfl⟩ := head_ok tail4
+  obtain ⟨x56, _, x56Run, tail6, rfl⟩ := head_ok tail5
+  obtain ⟨x57, _, x57Run, tail7, rfl⟩ := head_ok tail6
+  obtain ⟨x58, _, x58Run, tail8, rfl⟩ := head_ok tail7
+  obtain ⟨x59, _, x59Run, _, rfl⟩ := head_ok tail8
+  have x52Eq := observed_output_ref full x52Run coords.1
+  have x53Eq := observed_output_ref full x53Run coords.2.1
+  have x54Eq := observed_output_ref full x54Run coords.2.2.1
+  have x55Eq := observed_output_ref full x55Run coords.2.2.2.1
+  have x56Eq := observed_output_ref full x56Run coords.2.2.2.2.1
+  have x57Eq := observed_output_ref full x57Run coords.2.2.2.2.2.1
+  have x58Eq := observed_output_ref full x58Run coords.2.2.2.2.2.2.1
+  have x59Eq := observed_output_ref full x59Run coords.2.2.2.2.2.2.2
+  subst x52
+  subst x53
+  subst x54
+  subst x55
+  subst x56
+  subst x57
+  subst x58
+  subst x59
+  refine ⟨inputEnv, keyEnv, balanceEnv, nextOwner1, nextOwner2,
+    nextRecipient1, nextRecipient2, inputRun, keyRun, balanceRun, ?_⟩
+  exact ⟨by simp [transferSingle, List.lookup_cons, Value.pack],
+    by simp [transferSingle, List.lookup_cons, Value.pack],
+    by simp [transferSingle, List.lookup_cons, Value.pack],
+    by simp [transferSingle, List.lookup_cons, Value.pack],
+    by simp [transferSingle, List.lookup_cons, Value.pack],
+    by simp [transferSingle, List.lookup_cons, Value.pack],
+    by simp [transferSingle, List.lookup_cons, Value.pack],
+    by simp [transferSingle, List.lookup_cons, Value.pack]⟩
+
+private theorem eval_outputs_names (ctx : EvalContext) (env : EvalEnv)
+    (items : List Output) (values : EvalEnv)
+    (run : evalOutputs ctx env items = .ok values) :
+    values.map Prod.fst = items.map Output.name := by
+  induction items generalizing values with
+  | nil =>
+    change (.ok [] : Except String EvalEnv) = .ok values at run
+    cases run
+    rfl
+  | cons item rest ih =>
+    obtain ⟨_, tail, _, tailRun, rfl⟩ := head_ok run
+    simp [ih tail tailRun]
+
+theorem circuit_output_names (ctx : EvalContext) (env outputs : EvalEnv)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    outputs.map Prod.fst =
+      ["result.ownerKeyX", "result.ownerKeyY",
+       "result.nextOwnerC1X", "result.nextOwnerC1Y",
+       "result.nextOwnerC2X", "result.nextOwnerC2Y",
+       "result.nextRecipientC1X", "result.nextRecipientC1Y",
+       "result.nextRecipientC2X", "result.nextRecipientC2Y",
+       "result.memoX", "result.memoY", "result.memoAmount"] := by
+  have names := eval_outputs_names ctx env transferEntry.circuit.outputs outputs
+    (outputs_ok run)
+  have sourceNames : transferEntry.circuit.outputs.map Output.name =
+      ["result.ownerKeyX", "result.ownerKeyY",
+       "result.nextOwnerC1X", "result.nextOwnerC1Y",
+       "result.nextOwnerC2X", "result.nextOwnerC2Y",
+       "result.nextRecipientC1X", "result.nextRecipientC1Y",
+       "result.nextRecipientC2X", "result.nextRecipientC2Y",
+       "result.memoX", "result.memoY", "result.memoAmount"] := by
+    rw [entry_circuit]
+    unfold OpenZeppelinPort.transferValue
+    with_unfolding_all rfl
+  exact names.trans sourceNames
+
+theorem circuit_output_fresh (ctx : EvalContext) (env outputs : EvalEnv)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) (name : String)
+    (fresh : name ∉
+      ["result.ownerKeyX", "result.ownerKeyY",
+       "result.nextOwnerC1X", "result.nextOwnerC1Y",
+       "result.nextOwnerC2X", "result.nextOwnerC2Y",
+       "result.nextRecipientC1X", "result.nextRecipientC1Y",
+       "result.nextRecipientC2X", "result.nextRecipientC2Y",
+       "result.memoX", "result.memoY", "result.memoAmount"]) :
+    (outputs ++ env).lookup name = env.lookup name := by
+  rw [← circuit_output_names ctx env outputs run] at fresh
+  have missing : outputs.lookup name = none := by
+    apply List.lookup_eq_none_iff.mpr
+    intro pair present
+    exact bne_iff_ne.mpr (fun equal =>
+      fresh (List.mem_map.mpr ⟨pair, present, equal.symm⟩))
+  rw [List.lookup_append, missing]
+  rfl
+
+private theorem same_point_lookup {env : EvalEnv} {name : String}
+    {p q : Nat × Nat}
+    (left : env.lookup name = some (.jubjubPoint p.1 p.2))
+    (right : env.lookup name = some (.jubjubPoint q.1 q.2)) : p = q := by
+  cases p with
+  | mk px py =>
+    cases q with
+    | mk qx qy =>
+      have equal := Option.some.inj (left.symm.trans right)
+      cases equal
+      rfl
+
+
 /-- The first sixteen evaluated source lets copy the public call data and
     private witness input into the source environment. -/
 theorem input_prefix_run (ctx : EvalContext) (env outputs : EvalEnv)
@@ -554,6 +984,1033 @@ theorem key_prefix_run (ctx : EvalContext) (env outputs : EvalEnv)
     inputPrefix keyPrefix env] at headRun
   obtain ⟨inputEnv, inputRun, keyRun⟩ := bind_ok headRun
   exact ⟨inputEnv, keyEnv, inputRun, keyRun⟩
+
+theorem balance_prefix_run (ctx : EvalContext) (env outputs : EvalEnv)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    ∃ inputEnv keyEnv balanceEnv,
+      extend ctx inputPrefix env = .ok inputEnv ∧
+      extend ctx keyPrefix inputEnv = .ok keyEnv ∧
+      extend ctx balancePrefix keyEnv = .ok balanceEnv := by
+  obtain ⟨extended, trace⟩ := first_trace ctx env outputs run
+  rw [← List.take_append_drop 37 firstSteps, balance_prefix_shape] at trace
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    (inputPrefix ++ keyPrefix ++ balancePrefix) (firstSteps.drop 37) env] at trace
+  obtain ⟨balanceEnv, headRun, _⟩ := bind_ok trace
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    (inputPrefix ++ keyPrefix) balancePrefix env] at headRun
+  obtain ⟨keyEnv, headRun, balanceRun⟩ := bind_ok headRun
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    inputPrefix keyPrefix env] at headRun
+  obtain ⟨inputEnv, inputRun, keyRun⟩ := bind_ok headRun
+  exact ⟨inputEnv, keyEnv, balanceEnv, inputRun, keyRun, balanceRun⟩
+
+private theorem ref_wide_ok {ctx : EvalContext} {env : EvalEnv} {n : String} {x : Nat}
+    (run : (Expr.ref n : Expr (.uint (2 ^ 248 - 1))).eval ctx env = .ok x) :
+    env.lookup n = some (.uint (2 ^ 248 - 1) x) := by
+  rw [Expr.eval.eq_65] at run
+  split at run <;> try contradiction
+  next raw lookup =>
+    split at run <;> try contradiction
+    next value obtained =>
+      dsimp only at run
+      split at run <;> try contradiction
+      cases run
+      rw [lookup]
+      cases raw <;> simp [Value.as] at obtained ⊢ <;> simp_all
+
+private theorem wide_bound {ctx : EvalContext} {env : EvalEnv} {n : String} {x : Nat}
+    (run : (Expr.ref n : Expr (.uint (2 ^ 248 - 1))).eval ctx env = .ok x) :
+    x < 2 ^ 248 := by
+  have found := ref_wide_ok run
+  rw [Expr.eval.eq_65, found] at run
+  simp only [Value.as, beq_self_eq_true, ↓reduceIte, canonical_eq] at run
+  by_cases bound : x ≤ 2 ^ 248 - 1
+  · omega
+  · simp [bound, Bind.bind, Except.bind] at run
+
+private theorem uint128_bound {ctx : EvalContext} {env : EvalEnv} {n : String}
+    {x : Nat} (run : (Expr.ref n : Expr (.uint uint128Max)).eval ctx env = .ok x) :
+    x ≤ uint128Max := by
+  have found := ref_ok run
+  simp only [Value.pack] at found
+  rw [Expr.eval.eq_65, found] at run
+  simp only [Value.as, beq_self_eq_true, ↓reduceIte, canonical_eq] at run
+  by_cases bound : x ≤ uint128Max
+  · exact bound
+  · simp [bound, Bind.bind, Except.bind] at run
+
+theorem input_value_bound (ctx : EvalContext) (env inputEnv : EvalEnv)
+    (run : extend ctx inputPrefix env = .ok inputEnv) :
+    ∃ value, env.lookup "value" = some (.uint uint128Max value) ∧
+      value ≤ uint128Max := by
+  simp only [inputPrefix] at run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨value, valueRun, _⟩ := extendCons run
+  exact ⟨value, ref_ok valueRun, uint128_bound valueRun⟩
+
+
+
+/-- The generated input prefix copies the typed amount and the UInt248
+    witness into its let environment. Successful evaluation bounds the witness. -/
+theorem input_values (ctx : EvalContext) (env inputEnv : EvalEnv)
+    (run : extend ctx inputPrefix env = .ok inputEnv) :
+    ∃ value plaintext,
+      env.lookup "value" = some (.uint uint128Max value) ∧
+      env.lookup "$helper21" = some (.uint (2 ^ 248 - 1) plaintext) ∧
+      inputEnv.lookup "$helper2" = some (.uint uint128Max value) ∧
+      inputEnv.lookup "$helper22" = some (.uint (2 ^ 248 - 1) plaintext) ∧
+      plaintext < 2 ^ 248 ∧ value ≤ uint128Max := by
+  simp only [inputPrefix] at run
+  obtain ⟨recipient, _, run⟩ := extendCons run
+  obtain ⟨value, valueRun, run⟩ := extendCons run
+  obtain ⟨recipientPk, _, run⟩ := extendCons run
+  obtain ⟨balanceC1X, _, run⟩ := extendCons run
+  obtain ⟨balanceC1Y, _, run⟩ := extendCons run
+  obtain ⟨balanceC2X, _, run⟩ := extendCons run
+  obtain ⟨balanceC2Y, _, run⟩ := extendCons run
+  obtain ⟨pendingC1X, _, run⟩ := extendCons run
+  obtain ⟨pendingC1Y, _, run⟩ := extendCons run
+  obtain ⟨pendingC2X, _, run⟩ := extendCons run
+  obtain ⟨pendingC2Y, _, run⟩ := extendCons run
+  obtain ⟨epoch, _, run⟩ := extendCons run
+  obtain ⟨accountSecret, _, run⟩ := extendCons run
+  obtain ⟨encryptionSecret, _, run⟩ := extendCons run
+  obtain ⟨seed, _, run⟩ := extendCons run
+  obtain ⟨plaintext, plaintextRun, run⟩ := extendCons run
+  rw [extend] at run
+  cases run
+  have amountInput := ref_ok valueRun
+  rw [Expr.eval.eq_73] at plaintextRun
+  obtain ⟨owner1, _, plaintextRun⟩ := bind_ok plaintextRun
+  rw [Expr.eval.eq_73] at plaintextRun
+  obtain ⟨owner2, _, plaintextRun⟩ := bind_ok plaintextRun
+  have plaintextInput := ref_wide_ok plaintextRun
+  have plaintextBound := wide_bound plaintextRun
+  refine ⟨value, plaintext, amountInput, ?_, ?_, ?_, plaintextBound,
+    uint128_bound valueRun⟩
+  · simpa [List.lookup_cons] using plaintextInput
+  · rfl
+  · rfl
+
+structure InputPoints (env inputEnv : EvalEnv)
+    (pk oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 : Nat × Nat) : Prop where
+  recipientKey : env.lookup "recipientPk" = some (.jubjubPoint pk.1 pk.2)
+  owner1X : env.lookup "balanceC1X" = some (.native oldOwner1.1)
+  owner1Y : env.lookup "balanceC1Y" = some (.native oldOwner1.2)
+  owner2X : env.lookup "balanceC2X" = some (.native oldOwner2.1)
+  owner2Y : env.lookup "balanceC2Y" = some (.native oldOwner2.2)
+  recipient1X : env.lookup "pendingC1X" = some (.native oldRecipient1.1)
+  recipient1Y : env.lookup "pendingC1Y" = some (.native oldRecipient1.2)
+  recipient2X : env.lookup "pendingC2X" = some (.native oldRecipient2.1)
+  recipient2Y : env.lookup "pendingC2Y" = some (.native oldRecipient2.2)
+  copiedKey : inputEnv.lookup "$helper3" = some (.jubjubPoint pk.1 pk.2)
+  copiedOwner1X : inputEnv.lookup "$helper4" = some (.native oldOwner1.1)
+  copiedOwner1Y : inputEnv.lookup "$helper5" = some (.native oldOwner1.2)
+  copiedOwner2X : inputEnv.lookup "$helper6" = some (.native oldOwner2.1)
+  copiedOwner2Y : inputEnv.lookup "$helper7" = some (.native oldOwner2.2)
+  copiedRecipient1X : inputEnv.lookup "$helper8" = some (.native oldRecipient1.1)
+  copiedRecipient1Y : inputEnv.lookup "$helper9" = some (.native oldRecipient1.2)
+  copiedRecipient2X : inputEnv.lookup "$helper10" = some (.native oldRecipient2.1)
+  copiedRecipient2Y : inputEnv.lookup "$helper11" = some (.native oldRecipient2.2)
+
+theorem input_points (ctx : EvalContext) (env inputEnv : EvalEnv)
+    (run : extend ctx inputPrefix env = .ok inputEnv) :
+    ∃ pk oldOwner1 oldOwner2 oldRecipient1 oldRecipient2,
+      InputPoints env inputEnv pk oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 := by
+  simp only [inputPrefix] at run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨pk, pkRun, run⟩ := extendCons run
+  obtain ⟨ax, axRun, run⟩ := extendCons run
+  obtain ⟨ay, ayRun, run⟩ := extendCons run
+  obtain ⟨bx, bxRun, run⟩ := extendCons run
+  obtain ⟨byCoord, byRun, run⟩ := extendCons run
+  obtain ⟨cx, cxRun, run⟩ := extendCons run
+  obtain ⟨cy, cyRun, run⟩ := extendCons run
+  obtain ⟨dx, dxRun, run⟩ := extendCons run
+  obtain ⟨dy, dyRun, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  rw [extend] at run
+  cases run
+  refine ⟨pk, (ax, ay), (bx, byCoord), (cx, cy), (dx, dy), ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simpa [List.lookup_cons, Value.pack] using (ref_ok pkRun)
+  · simpa [List.lookup_cons, Value.pack] using (ref_ok axRun)
+  · simpa [List.lookup_cons, Value.pack] using (ref_ok ayRun)
+  · simpa [List.lookup_cons, Value.pack] using (ref_ok bxRun)
+  · simpa [List.lookup_cons, Value.pack] using (ref_ok byRun)
+  · simpa [List.lookup_cons, Value.pack] using (ref_ok cxRun)
+  · simpa [List.lookup_cons, Value.pack] using (ref_ok cyRun)
+  · simpa [List.lookup_cons, Value.pack] using (ref_ok dxRun)
+  · simpa [List.lookup_cons, Value.pack] using (ref_ok dyRun)
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+
+structure KeyFacts (ctx : EvalContext) (keyEnv : EvalEnv)
+    (value senderSecret : Nat)
+    (senderKey pk owner1 owner2 recipient1 recipient2 : Nat × Nat)
+    (oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 : Nat × Nat) : Prop where
+  secretBound : senderSecret < Jubjub.scalarOrder
+  keyRun : ctx.jubjub.mulGenerator senderSecret = .ok senderKey
+  ownerRead1 : ctx.jubjub.fromCoordinates oldOwner1.1 oldOwner1.2 = .ok owner1
+  ownerRead2 : ctx.jubjub.fromCoordinates oldOwner2.1 oldOwner2.2 = .ok owner2
+  recipientRead1 : ctx.jubjub.fromCoordinates oldRecipient1.1 oldRecipient1.2 = .ok recipient1
+  recipientRead2 : ctx.jubjub.fromCoordinates oldRecipient2.1 oldRecipient2.2 = .ok recipient2
+  secretStored : keyEnv.lookup "$helper25" = some (.jubjubScalar senderSecret)
+  keyStored : keyEnv.lookup "$helper26" = some (.jubjubPoint senderKey.1 senderKey.2)
+  recipientKeyStored : keyEnv.lookup "$helper3" = some (.jubjubPoint pk.1 pk.2)
+  owner1Stored : keyEnv.lookup "$helper27" = some (.jubjubPoint owner1.1 owner1.2)
+  owner2Stored : keyEnv.lookup "$helper28" = some (.jubjubPoint owner2.1 owner2.2)
+  recipient1Stored : keyEnv.lookup "$helper29" = some (.jubjubPoint recipient1.1 recipient1.2)
+  recipient2Stored : keyEnv.lookup "$helper30" = some (.jubjubPoint recipient2.1 recipient2.2)
+  valueStored : keyEnv.lookup "$helper31" = some (.native value)
+
+theorem key_facts (ctx : EvalContext) (inputEnv keyEnv : EvalEnv)
+    (value : Nat) (pk oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 : Nat × Nat)
+    {env : EvalEnv}
+    (points : InputPoints env inputEnv pk oldOwner1 oldOwner2 oldRecipient1 oldRecipient2)
+    (valueInput : inputEnv.lookup "$helper2" = some (.uint uint128Max value))
+    (run : extend ctx keyPrefix inputEnv = .ok keyEnv) :
+    ∃ senderSecret senderKey owner1 owner2 recipient1 recipient2,
+      KeyFacts ctx keyEnv value senderSecret senderKey pk owner1 owner2 recipient1 recipient2
+        oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 := by
+  simp only [keyPrefix] at run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨senderSecret, secretRun, run⟩ := extendCons run
+  obtain ⟨senderKey, keyRun, run⟩ := extendCons run
+  obtain ⟨owner1, owner1Run, run⟩ := extendCons run
+  obtain ⟨owner2, owner2Run, run⟩ := extendCons run
+  obtain ⟨recipient1, recipient1Run, run⟩ := extendCons run
+  obtain ⟨recipient2, recipient2Run, run⟩ := extendCons run
+  obtain ⟨valueField, valueRun, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  rw [extend] at run
+  cases run
+  obtain ⟨rawSecret, _, secretEq⟩ := scalar_ok secretRun
+  have secretBound : senderSecret < Jubjub.scalarOrder :=
+    secretEq.symm ▸ Nat.mod_lt rawSecret (by decide)
+  obtain ⟨secret, secretRef, keyOracle⟩ := mulGen_ok keyRun
+  have secretRefEq := refScalar (y := senderSecret) secretRef rfl
+  subst secret
+  have valueEq := valueCast (y := value) valueRun (by
+    simpa [List.lookup_cons] using valueInput)
+  subst valueField
+  have ownerRead1 := from_ok owner1Run
+    (by simpa [List.lookup_cons] using points.copiedOwner1X)
+    (by simpa [List.lookup_cons] using points.copiedOwner1Y)
+  have ownerRead2 := from_ok owner2Run
+    (by simpa [List.lookup_cons] using points.copiedOwner2X)
+    (by simpa [List.lookup_cons] using points.copiedOwner2Y)
+  have recipientRead1 := from_ok recipient1Run
+    (by simpa [List.lookup_cons] using points.copiedRecipient1X)
+    (by simpa [List.lookup_cons] using points.copiedRecipient1Y)
+  have recipientRead2 := from_ok recipient2Run
+    (by simpa [List.lookup_cons] using points.copiedRecipient2X)
+    (by simpa [List.lookup_cons] using points.copiedRecipient2Y)
+  refine ⟨senderSecret, senderKey, owner1, owner2, recipient1, recipient2, ?_⟩
+  refine ⟨secretBound, keyOracle, ownerRead1, ownerRead2, recipientRead1,
+    recipientRead2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals first | rfl | simpa [List.lookup_cons] using points.copiedKey
+
+private theorem cast_uint128_wide {ctx : EvalContext} {env : EvalEnv} {n : String}
+    {value result : Nat}
+    (evaluated : (Expr.cast (.uint (2 ^ 248 - 1))
+      (.ref n : Expr (.uint uint128Max))).eval ctx env = .ok result)
+    (lookup : env.lookup n = some (.uint uint128Max value)) : result = value := by
+  rw [Expr.eval.eq_72] at evaluated
+  simp only [Ty.isBytes, Ty.isJubjub, Ty.isForeign, Bool.or_self,
+    Bool.false_eq_true, ↓reduceIte] at evaluated
+  obtain ⟨a, ha, evaluated⟩ := bind_ok evaluated
+  have eq := (Value.uint.inj (Option.some.inj ((ref_ok ha).symm.trans lookup))).2
+  change (if (2 ^ 248 - 1 ≤ ScalarPolicy.maxUint && a ≤ 2 ^ 248 - 1 &&
+      a < ctx.modulus) then Except.ok a
+    else Except.error "scalar conversion exceeds unsigned bound") =
+      (.ok result : Except String Nat) at evaluated
+  split at evaluated <;> try contradiction
+  exact (Except.ok.inj evaluated).symm.trans eq
+
+private theorem usub_inputs {ctx : EvalContext} {env : EvalEnv} {maximum : Nat}
+    {left right : Expr (.uint maximum)} {result : Nat}
+    (evaluated : (Expr.usub left right).eval ctx env = .ok result) :
+    ∃ a b, left.eval ctx env = .ok a ∧ right.eval ctx env = .ok b ∧ b ≤ a := by
+  rw [Expr.eval.eq_71] at evaluated
+  obtain ⟨a, ha, evaluated⟩ := bind_ok evaluated
+  obtain ⟨b, hb, evaluated⟩ := bind_ok evaluated
+  by_cases underflow : a < b
+  · simp [underflow, Bind.bind, Except.bind] at evaluated
+  · exact ⟨a, b, ha, hb, Nat.le_of_not_gt underflow⟩
+
+private theorem neg_ok {ctx : EvalContext} {env : EvalEnv}
+    {point : Expr .jubjubPoint} {result : Nat × Nat}
+    (evaluated : (Expr.jubjubNeg point).eval ctx env = .ok result) :
+    ∃ input, point.eval ctx env = .ok input ∧
+      ctx.jubjub.neg input = .ok result := by
+  rw [Expr.eval.eq_29] at evaluated
+  obtain ⟨input, inputRun, evaluated⟩ := bind_ok evaluated
+  obtain ⟨canonical, oracle, evaluated⟩ := bind_ok evaluated
+  have eq := checked_ok (ctx := ctx) (p := canonical) (q := result) evaluated
+  exact ⟨input, inputRun, eq ▸ oracle⟩
+
+/-- The first transfer balance operations come from evaluating the source
+    circuit. In particular, the debit scalar is the checked oracle result,
+    rather than a parameter chosen to fit a desired transition. -/
+structure SenderDebitCalls (ctx : EvalContext) (balanceEnv : EvalEnv)
+    (value : Nat) (oldOwner1 oldOwner2 senderKey nextOwner1 nextOwner2 : Nat × Nat)
+    where
+  amount : Nat × Nat
+  debitR : Nat
+  debitBound : debitR < Jubjub.scalarOrder
+  amountMul : ctx.jubjub.mulGenerator (value % Jubjub.scalarOrder) = .ok amount
+  debitMask : Nat × Nat
+  debitMaskMul : ctx.jubjub.mulGenerator debitR = .ok debitMask
+  debitMaskNeg : Nat × Nat
+  debitMaskNegRun : ctx.jubjub.neg debitMask = .ok debitMaskNeg
+  ownerNext1 : ctx.jubjub.add oldOwner1 debitMaskNeg = .ok nextOwner1
+  debitShared : Nat × Nat
+  debitSharedMul : ctx.jubjub.mul senderKey debitR = .ok debitShared
+  debitAmount : Nat × Nat
+  debitAmountAdd : ctx.jubjub.add amount debitShared = .ok debitAmount
+  debitAmountNeg : Nat × Nat
+  debitAmountNegRun : ctx.jubjub.neg debitAmount = .ok debitAmountNeg
+  ownerNext2 : ctx.jubjub.add oldOwner2 debitAmountNeg = .ok nextOwner2
+  next1Stored : balanceEnv.lookup "$helper36" =
+    some (.jubjubPoint nextOwner1.1 nextOwner1.2)
+  next2Stored : balanceEnv.lookup "$helper37" =
+    some (.jubjubPoint nextOwner2.1 nextOwner2.2)
+
+private theorem debit_first_ok {ctx : EvalContext} {env : EvalEnv}
+    {oldOwner1 : Nat × Nat} {debitR : Nat} {nextOwner1 : Nat × Nat}
+    (oldStored : env.lookup "$helper27" =
+      some (.jubjubPoint oldOwner1.1 oldOwner1.2))
+    (rStored : env.lookup "$helper35" = some (.jubjubScalar debitR))
+    (run : (Expr.jubjubAdd (.ref "$helper27")
+      (.jubjubNeg (.jubjubMulGenerator (.ref "$helper35")))).eval ctx env =
+      .ok nextOwner1) :
+    ∃ mask maskNeg,
+      ctx.jubjub.mulGenerator debitR = .ok mask ∧
+      ctx.jubjub.neg mask = .ok maskNeg ∧
+      ctx.jubjub.add oldOwner1 maskNeg = .ok nextOwner1 := by
+  obtain ⟨owner, neg, ownerRun, negRun, addRun⟩ := add_ok run
+  have ownerEq := refPoint ownerRun oldStored
+  subst owner
+  obtain ⟨mask, maskRun, negOracle⟩ := neg_ok negRun
+  obtain ⟨scalar, scalarRun, mulOracle⟩ := mulGen_ok maskRun
+  have scalarEq := refScalar scalarRun rStored
+  subst scalar
+  exact ⟨mask, neg, mulOracle, negOracle, addRun⟩
+
+private theorem debit_second_ok {ctx : EvalContext} {env : EvalEnv}
+    {oldOwner2 senderKey amount : Nat × Nat} {debitR : Nat}
+    {nextOwner2 : Nat × Nat}
+    (oldStored : env.lookup "$helper28" =
+      some (.jubjubPoint oldOwner2.1 oldOwner2.2))
+    (keyStored : env.lookup "$helper26" =
+      some (.jubjubPoint senderKey.1 senderKey.2))
+    (amountStored : env.lookup "$helper33" =
+      some (.jubjubPoint amount.1 amount.2))
+    (rStored : env.lookup "$helper35" = some (.jubjubScalar debitR))
+    (run : (Expr.jubjubAdd (.ref "$helper28")
+      (.jubjubNeg (.jubjubAdd (.ref "$helper33")
+        (.jubjubMul (.ref "$helper26") (.ref "$helper35"))))).eval ctx env =
+      .ok nextOwner2) :
+    ∃ shared delta deltaNeg,
+      ctx.jubjub.mul senderKey debitR = .ok shared ∧
+      ctx.jubjub.add amount shared = .ok delta ∧
+      ctx.jubjub.neg delta = .ok deltaNeg ∧
+      ctx.jubjub.add oldOwner2 deltaNeg = .ok nextOwner2 := by
+  obtain ⟨owner, neg, ownerRun, negRun, addRun⟩ := add_ok run
+  have ownerEq := refPoint ownerRun oldStored
+  subst owner
+  obtain ⟨delta, deltaRun, negOracle⟩ := neg_ok negRun
+  obtain ⟨amt, shared, amtRun, sharedRun, deltaOracle⟩ := add_ok deltaRun
+  have amountEq := refPoint amtRun amountStored
+  subst amt
+  obtain ⟨key, scalar, keyRun, scalarRun, mulOracle⟩ := mul_ok sharedRun
+  have keyEq := refPoint keyRun keyStored
+  have scalarEq := refScalar scalarRun rStored
+  subst key
+  subst scalar
+  exact ⟨shared, delta, neg, mulOracle, deltaOracle, negOracle, addRun⟩
+
+private theorem credit_first_ok {ctx : EvalContext} {env : EvalEnv}
+    {oldRecipient1 : Nat × Nat} {creditR : Nat} {nextRecipient1 : Nat × Nat}
+    (oldStored : env.lookup "$helper29" =
+      some (.jubjubPoint oldRecipient1.1 oldRecipient1.2))
+    (rStored : env.lookup "$helper41" = some (.jubjubScalar creditR))
+    (run : (Expr.jubjubAdd (.ref "$helper29")
+      (.jubjubMulGenerator (.ref "$helper41"))).eval ctx env =
+      .ok nextRecipient1) :
+    ∃ mask,
+      ctx.jubjub.mulGenerator creditR = .ok mask ∧
+      ctx.jubjub.add oldRecipient1 mask = .ok nextRecipient1 := by
+  obtain ⟨recipient, mask, recipientRun, maskRun, addRun⟩ := add_ok run
+  have recipientEq := refPoint recipientRun oldStored
+  subst recipient
+  obtain ⟨scalar, scalarRun, maskOracle⟩ := mulGen_ok maskRun
+  have scalarEq := refScalar scalarRun rStored
+  subst scalar
+  exact ⟨mask, maskOracle, addRun⟩
+
+private theorem credit_second_ok {ctx : EvalContext} {env : EvalEnv}
+    {oldRecipient2 recipientKey amount : Nat × Nat} {creditR : Nat}
+    {nextRecipient2 : Nat × Nat}
+    (oldStored : env.lookup "$helper30" =
+      some (.jubjubPoint oldRecipient2.1 oldRecipient2.2))
+    (keyStored : env.lookup "$helper3" =
+      some (.jubjubPoint recipientKey.1 recipientKey.2))
+    (amountStored : env.lookup "$helper33" =
+      some (.jubjubPoint amount.1 amount.2))
+    (rStored : env.lookup "$helper41" = some (.jubjubScalar creditR))
+    (run : (Expr.jubjubAdd
+      (.jubjubAdd (.ref "$helper30") (.ref "$helper33"))
+      (.jubjubMul (.ref "$helper3") (.ref "$helper41"))).eval ctx env =
+      .ok nextRecipient2) :
+    ∃ withAmount shared,
+      ctx.jubjub.add oldRecipient2 amount = .ok withAmount ∧
+      ctx.jubjub.mul recipientKey creditR = .ok shared ∧
+      ctx.jubjub.add withAmount shared = .ok nextRecipient2 := by
+  obtain ⟨withAmount, shared, withAmountRun, sharedRun, addRun⟩ := add_ok run
+  obtain ⟨old, amt, oldRun, amtRun, withAmountOracle⟩ := add_ok withAmountRun
+  have oldEq := refPoint oldRun oldStored
+  have amountEq := refPoint amtRun amountStored
+  subst old
+  subst amt
+  obtain ⟨key, scalar, keyRun, scalarRun, mulOracle⟩ := mul_ok sharedRun
+  have keyEq := refPoint keyRun keyStored
+  have scalarEq := refScalar scalarRun rStored
+  subst key
+  subst scalar
+  exact ⟨withAmount, shared, withAmountOracle, mulOracle, addRun⟩
+
+/-- The two sender ciphertext updates are the point operations evaluated by
+    the transfer source, including its generated debit randomness. -/
+theorem sender_debit_calls (ctx : EvalContext) (keyEnv balanceEnv : EvalEnv)
+    (value senderSecret : Nat)
+    (senderKey pk owner1 owner2 recipient1 recipient2 : Nat × Nat)
+    (oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 : Nat × Nat)
+    (facts : KeyFacts ctx keyEnv value senderSecret senderKey pk owner1 owner2
+      recipient1 recipient2 oldOwner1 oldOwner2 oldRecipient1 oldRecipient2)
+    (run : extend ctx balancePrefix keyEnv = .ok balanceEnv) :
+    ∃ nextOwner1 nextOwner2,
+      Nonempty (SenderDebitCalls ctx balanceEnv value owner1 owner2 senderKey
+        nextOwner1 nextOwner2) := by
+  simp only [balancePrefix] at run
+  obtain ⟨amount, amountRun, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨debitR, debitRRun, run⟩ := extendCons run
+  obtain ⟨nextOwner1, next1Run, run⟩ := extendCons run
+  obtain ⟨nextOwner2, next2Run, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨amountScalar, scalarRun, amountOracle⟩ := mulGen_ok amountRun
+  obtain ⟨amountNative, nativeRun, scalarEq⟩ := scalar_ok scalarRun
+  have nativeEq := refNative nativeRun facts.valueStored
+  subst amountNative
+  subst amountScalar
+  obtain ⟨debitNative, _, debitEq⟩ := scalar_ok debitRRun
+  have debitBound : debitR < Jubjub.scalarOrder :=
+    debitEq.symm ▸ Nat.mod_lt debitNative (by decide)
+  obtain ⟨mask, maskNeg, maskOracle, negOracle, next1Oracle⟩ :=
+    debit_first_ok (debitR := debitR)
+      (by simpa [List.lookup_cons] using facts.owner1Stored)
+      (by simp [Value.pack]) next1Run
+  obtain ⟨shared, delta, deltaNeg, sharedOracle, deltaOracle, deltaNegOracle,
+      next2Oracle⟩ :=
+    debit_second_ok (debitR := debitR) (amount := amount)
+      (by simpa [List.lookup_cons] using facts.owner2Stored)
+      (by simpa [List.lookup_cons] using facts.keyStored)
+      (by simp [Value.pack, List.lookup_cons])
+      (by simp [Value.pack, List.lookup_cons]) next2Run
+  have next1Stored : balanceEnv.lookup "$helper36" =
+      some (.jubjubPoint nextOwner1.1 nextOwner1.2) := by
+    rw [extend] at run
+    cases run
+    simp [List.lookup_cons, Value.pack]
+  have next2Stored : balanceEnv.lookup "$helper37" =
+      some (.jubjubPoint nextOwner2.1 nextOwner2.2) := by
+    rw [extend] at run
+    cases run
+    simp [List.lookup_cons, Value.pack]
+  exact ⟨nextOwner1, nextOwner2, ⟨
+    { amount := amount
+      debitR := debitR
+      debitBound := debitBound
+      amountMul := amountOracle
+      debitMask := mask
+      debitMaskMul := maskOracle
+      debitMaskNeg := maskNeg
+      debitMaskNegRun := negOracle
+      ownerNext1 := next1Oracle
+      debitShared := shared
+      debitSharedMul := sharedOracle
+      debitAmount := delta
+      debitAmountAdd := deltaOracle
+      debitAmountNeg := deltaNeg
+      debitAmountNegRun := deltaNegOracle
+      ownerNext2 := next2Oracle
+      next1Stored := next1Stored
+      next2Stored := next2Stored }⟩⟩
+
+structure RecipientCreditCalls (ctx : EvalContext) (balanceEnv : EvalEnv)
+    (value : Nat) (oldRecipient1 oldRecipient2 recipientKey nextRecipient1 nextRecipient2 : Nat × Nat)
+    where
+  amount : Nat × Nat
+  amountMul : ctx.jubjub.mulGenerator (value % Jubjub.scalarOrder) = .ok amount
+  creditR : Nat
+  creditBound : creditR < Jubjub.scalarOrder
+  creditMask : Nat × Nat
+  creditMaskMul : ctx.jubjub.mulGenerator creditR = .ok creditMask
+  recipientNext1 : ctx.jubjub.add oldRecipient1 creditMask = .ok nextRecipient1
+  recipientWithAmount : Nat × Nat
+  recipientAmountAdd : ctx.jubjub.add oldRecipient2 amount = .ok recipientWithAmount
+  creditShared : Nat × Nat
+  creditSharedMul : ctx.jubjub.mul recipientKey creditR = .ok creditShared
+  recipientNext2 : ctx.jubjub.add recipientWithAmount creditShared = .ok nextRecipient2
+  next1Stored : balanceEnv.lookup "$helper42" =
+    some (.jubjubPoint nextRecipient1.1 nextRecipient1.2)
+  next2Stored : balanceEnv.lookup "$helper43" =
+    some (.jubjubPoint nextRecipient2.1 nextRecipient2.2)
+
+theorem recipient_credit_calls (ctx : EvalContext) (keyEnv balanceEnv : EvalEnv)
+    (value senderSecret : Nat)
+    (senderKey pk owner1 owner2 recipient1 recipient2 : Nat × Nat)
+    (oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 : Nat × Nat)
+    (facts : KeyFacts ctx keyEnv value senderSecret senderKey pk owner1 owner2
+      recipient1 recipient2 oldOwner1 oldOwner2 oldRecipient1 oldRecipient2)
+    (run : extend ctx balancePrefix keyEnv = .ok balanceEnv) :
+    ∃ nextRecipient1 nextRecipient2,
+      Nonempty (RecipientCreditCalls ctx balanceEnv value recipient1 recipient2 pk
+        nextRecipient1 nextRecipient2) := by
+  simp only [balancePrefix] at run
+  obtain ⟨amount, amountRun, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨creditR, creditRRun, run⟩ := extendCons run
+  obtain ⟨nextRecipient1, next1Run, run⟩ := extendCons run
+  obtain ⟨nextRecipient2, next2Run, run⟩ := extendCons run
+  obtain ⟨amountScalar, scalarRun, amountOracle⟩ := mulGen_ok amountRun
+  obtain ⟨amountNative, nativeRun, scalarEq⟩ := scalar_ok scalarRun
+  have nativeEq := refNative nativeRun facts.valueStored
+  subst amountNative
+  subst amountScalar
+  obtain ⟨creditNative, _, creditEq⟩ := scalar_ok creditRRun
+  have creditBound : creditR < Jubjub.scalarOrder :=
+    creditEq.symm ▸ Nat.mod_lt creditNative (by decide)
+  obtain ⟨mask, maskOracle, next1Oracle⟩ :=
+    credit_first_ok (creditR := creditR)
+      (by simpa [List.lookup_cons] using facts.recipient1Stored)
+      (by simp [Value.pack]) next1Run
+  obtain ⟨withAmount, shared, amountAdd, sharedOracle, next2Oracle⟩ :=
+    credit_second_ok (creditR := creditR) (amount := amount)
+      (by simpa [List.lookup_cons] using facts.recipient2Stored)
+      (by simpa [List.lookup_cons] using facts.recipientKeyStored)
+      (by simp [Value.pack, List.lookup_cons])
+      (by simp [Value.pack, List.lookup_cons]) next2Run
+  have next1Stored : balanceEnv.lookup "$helper42" =
+      some (.jubjubPoint nextRecipient1.1 nextRecipient1.2) := by
+    rw [extend] at run
+    cases run
+    simp [List.lookup_cons, Value.pack]
+  have next2Stored : balanceEnv.lookup "$helper43" =
+      some (.jubjubPoint nextRecipient2.1 nextRecipient2.2) := by
+    rw [extend] at run
+    cases run
+    simp [Value.pack]
+  exact ⟨nextRecipient1, nextRecipient2, ⟨
+    { amount := amount
+      amountMul := amountOracle
+      creditR := creditR
+      creditBound := creditBound
+      creditMask := mask
+      creditMaskMul := maskOracle
+      recipientNext1 := next1Oracle
+      recipientWithAmount := withAmount
+      recipientAmountAdd := amountAdd
+      creditShared := shared
+      creditSharedMul := sharedOracle
+      recipientNext2 := next2Oracle
+      next1Stored := next1Stored
+      next2Stored := next2Stored }⟩⟩
+
+/-- The successful source balance trace supplies both sides of the transfer
+    oracle relation. Coordinate round-trips are stated explicitly because
+    the oracle interface permits normalized point representations. -/
+theorem balance_oracle_calls (ctx : EvalContext) (keyEnv balanceEnv : EvalEnv)
+    (value senderSecret : Nat)
+    (senderKey pk owner1 owner2 recipient1 recipient2 : Nat × Nat)
+    (oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 : Nat × Nat)
+    (facts : KeyFacts ctx keyEnv value senderSecret senderKey pk owner1 owner2
+      recipient1 recipient2 oldOwner1 oldOwner2 oldRecipient1 oldRecipient2)
+    (run : extend ctx balancePrefix keyEnv = .ok balanceEnv)
+    (valueBound : value ≤ uint128Max)
+    (owner1Roundtrip : owner1 = oldOwner1)
+    (owner2Roundtrip : owner2 = oldOwner2)
+    (recipient1Roundtrip : recipient1 = oldRecipient1)
+    (recipient2Roundtrip : recipient2 = oldRecipient2) :
+    ∃ debitR creditR nextOwner1 nextOwner2 nextRecipient1 nextRecipient2,
+      Nonempty (TransferOracleCalls ctx value senderSecret debitR creditR senderKey pk
+        oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 nextOwner1 nextOwner2
+        nextRecipient1 nextRecipient2) ∧
+      balanceEnv.lookup "$helper36" =
+        some (.jubjubPoint nextOwner1.1 nextOwner1.2) ∧
+      balanceEnv.lookup "$helper37" =
+        some (.jubjubPoint nextOwner2.1 nextOwner2.2) ∧
+      balanceEnv.lookup "$helper42" =
+        some (.jubjubPoint nextRecipient1.1 nextRecipient1.2) ∧
+      balanceEnv.lookup "$helper43" =
+        some (.jubjubPoint nextRecipient2.1 nextRecipient2.2) := by
+  obtain ⟨nextOwner1, nextOwner2, ⟨debit⟩⟩ :=
+    sender_debit_calls ctx keyEnv balanceEnv value senderSecret senderKey pk
+      owner1 owner2 recipient1 recipient2 oldOwner1 oldOwner2 oldRecipient1
+      oldRecipient2 facts run
+  obtain ⟨nextRecipient1, nextRecipient2, ⟨credit⟩⟩ :=
+    recipient_credit_calls ctx keyEnv balanceEnv value senderSecret senderKey pk
+      owner1 owner2 recipient1 recipient2 oldOwner1 oldOwner2 oldRecipient1
+      oldRecipient2 facts run
+  have sameAmount : debit.amount = credit.amount :=
+    Except.ok.inj (debit.amountMul.symm.trans credit.amountMul)
+  have recipientAmountAdd :
+      ctx.jubjub.add recipient2 debit.amount = .ok credit.recipientWithAmount := by
+    rw [sameAmount]
+    exact credit.recipientAmountAdd
+  subst owner1
+  subst owner2
+  subst recipient1
+  subst recipient2
+  exact ⟨debit.debitR, credit.creditR, nextOwner1, nextOwner2,
+    nextRecipient1, nextRecipient2, ⟨
+    { valueBound := valueBound
+      secretBound := facts.secretBound
+      debitBound := debit.debitBound
+      creditBound := credit.creditBound
+      senderKeyFromSecret := facts.keyRun
+      ownerRead1 := facts.ownerRead1
+      ownerRead2 := facts.ownerRead2
+      recipientRead1 := facts.recipientRead1
+      recipientRead2 := facts.recipientRead2
+      amount := debit.amount
+      amountMul := debit.amountMul
+      debitMask := debit.debitMask
+      debitMaskMul := debit.debitMaskMul
+      debitMaskNeg := debit.debitMaskNeg
+      debitMaskNegRun := debit.debitMaskNegRun
+      ownerNext1 := debit.ownerNext1
+      debitShared := debit.debitShared
+      debitSharedMul := debit.debitSharedMul
+      debitAmount := debit.debitAmount
+      debitAmountAdd := debit.debitAmountAdd
+      debitAmountNeg := debit.debitAmountNeg
+      debitAmountNegRun := debit.debitAmountNegRun
+      ownerNext2 := debit.ownerNext2
+      creditMask := credit.creditMask
+      creditMaskMul := credit.creditMaskMul
+      recipientNext1 := credit.recipientNext1
+      recipientWithAmount := credit.recipientWithAmount
+      recipientAmountAdd := recipientAmountAdd
+      creditShared := credit.creditShared
+      creditSharedMul := credit.creditSharedMul
+      recipientNext2 := credit.recipientNext2 }⟩,
+    debit.next1Stored, debit.next2Stored,
+    credit.next1Stored, credit.next2Stored⟩
+
+private theorem constraints_run {ctx : EvalContext} {env outputs : EvalEnv}
+    {c : Circuit} (success : c.run ctx env = .ok outputs) :
+    runConstraints ctx env c.constraints = .ok () := by
+  unfold Circuit.run at success
+  dsimp only at success
+  split at success <;> try contradiction
+  split at success <;> try contradiction
+  obtain ⟨_, _, success⟩ := bind_ok success
+  obtain ⟨_, _, success⟩ := bind_ok success
+  obtain ⟨_, checked, _⟩ := bind_ok success
+  exact checked
+
+private theorem constraint_cons {ctx : EvalContext} {env : EvalEnv}
+    {test : Expr .bool} {rest : List (Expr .bool)}
+    (success : runConstraints ctx env (test :: rest) = .ok ()) :
+    test.eval ctx env = .ok Bool.true ∧
+      runConstraints ctx env rest = .ok () := by
+  rw [runConstraints] at success
+  split at success <;> try contradiction
+  exact ⟨by assumption, success⟩
+
+private theorem constraints_drop {ctx : EvalContext} {env : EvalEnv}
+    (conditions : List (Expr .bool)) (n : Nat)
+    (success : runConstraints ctx env conditions = .ok ()) :
+    runConstraints ctx env (conditions.drop n) = .ok () := by
+  induction n generalizing conditions with
+  | zero => simpa using success
+  | succ n ih =>
+    cases conditions with
+    | nil => simp [runConstraints]
+    | cons test rest =>
+      exact ih rest (constraint_cons success).2
+
+private theorem constraint6_exists :
+    0 < (transferEntry.circuit.constraints.drop 6).length := by
+  rw [entry_circuit]
+  unfold OpenZeppelinPort.transferValue
+  decide +kernel
+
+def decryptConstraint : Expr .bool :=
+  (transferEntry.circuit.constraints.drop 6)[0]'constraint6_exists
+
+private theorem list_head_cons {α : Type} (xs : List α) (h : 0 < xs.length) :
+    xs = xs[0]'h :: xs.drop 1 := by
+  cases xs with
+  | nil => cases h
+  | cons item rest => rfl
+
+private theorem constraint6_head :
+    transferEntry.circuit.constraints.drop 6 =
+      decryptConstraint :: transferEntry.circuit.constraints.drop 7 := by
+  have head := list_head_cons (transferEntry.circuit.constraints.drop 6)
+    constraint6_exists
+  simpa only [decryptConstraint, List.drop_drop, Nat.reduceAdd] using head
+
+theorem source_decrypt_constraint (ctx : EvalContext) (env outputs : EvalEnv)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    decryptConstraint.eval ctx env = .ok Bool.true := by
+  have checked := constraints_run run
+  have suffix := constraints_drop transferEntry.circuit.constraints 6 checked
+  rw [constraint6_head] at suffix
+  exact (constraint_cons suffix).1
+
+def decryptSteps : List Step := stepsFuel 128 decryptConstraint
+def decryptTail : Expr .bool := tailFuel 128 decryptConstraint
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+private theorem decrypt_prefix_shape : decryptSteps.take 37 =
+    inputPrefix ++ keyPrefix ++ balancePrefix := by
+  unfold decryptSteps decryptConstraint
+  simp only [entry_circuit]
+  unfold OpenZeppelinPort.transferValue inputPrefix keyPrefix balancePrefix
+    balanceDomain creditDomain
+  with_unfolding_all rfl
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+private theorem decrypt_expr :
+    decryptConstraint = wrapTrace decryptSteps decryptTail := by
+  exact rebuild 128 decryptConstraint
+
+theorem source_decrypt_trace (ctx : EvalContext) (env outputs : EvalEnv)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    ∃ extended,
+      extend ctx decryptSteps env = .ok extended ∧
+      decryptTail.eval ctx extended = .ok Bool.true := by
+  have checked := source_decrypt_constraint ctx env outputs run
+  rw [decrypt_expr, eval_wrap] at checked
+  exact bind_ok checked
+
+theorem source_decrypt_balance_prefix (ctx : EvalContext) (env outputs : EvalEnv)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    ∃ inputEnv keyEnv balanceEnv suffixEnv,
+      extend ctx inputPrefix env = .ok inputEnv ∧
+      extend ctx keyPrefix inputEnv = .ok keyEnv ∧
+      extend ctx balancePrefix keyEnv = .ok balanceEnv ∧
+      extend ctx (decryptSteps.drop 37) balanceEnv = .ok suffixEnv ∧
+      decryptTail.eval ctx suffixEnv = .ok Bool.true := by
+  obtain ⟨suffixEnv, trace, asserted⟩ := source_decrypt_trace ctx env outputs run
+  rw [← List.take_append_drop 37 decryptSteps, decrypt_prefix_shape] at trace
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    (inputPrefix ++ keyPrefix ++ balancePrefix) (decryptSteps.drop 37) env] at trace
+  obtain ⟨balanceEnv, prefixRun, suffixRun⟩ := bind_ok trace
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    (inputPrefix ++ keyPrefix) balancePrefix env] at prefixRun
+  obtain ⟨keyEnv, prefixRun, balanceRun⟩ := bind_ok prefixRun
+  rw [ConfidentialTokenMintBalanceConstruction.extend_append ctx
+    inputPrefix keyPrefix env] at prefixRun
+  obtain ⟨inputEnv, inputRun, keyRun⟩ := bind_ok prefixRun
+  exact ⟨inputEnv, keyEnv, balanceEnv, suffixEnv,
+    inputRun, keyRun, balanceRun, suffixRun, asserted⟩
+
+def decryptPoint : Expr .jubjubPoint :=
+  .jubjubAdd (.ref "$helper28")
+    (.jubjubNeg (.jubjubMul (.ref "$helper27") (.ref "$helper25")))
+
+def decryptExpected : Expr .jubjubPoint :=
+  .jubjubMulGenerator (.jubjubScalarFromNative
+    (.cast .native (.ref "$helper22" : Expr (.uint (2 ^ 248 - 1)))))
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+private theorem decrypt_tail_shape : decryptTail =
+    .eq (.eq decryptPoint decryptExpected) (.bool Bool.true) := by
+  unfold decryptTail decryptConstraint decryptPoint decryptExpected
+  simp only [entry_circuit]
+  unfold OpenZeppelinPort.transferValue
+  with_unfolding_all rfl
+
+private theorem bool_eq_true {ctx : EvalContext} {env : EvalEnv}
+    {left : Expr .bool}
+    (run : (Expr.eq left (.bool Bool.true)).eval ctx env = .ok Bool.true) :
+    left.eval ctx env = .ok Bool.true := by
+  rw [Expr.eval] at run
+  obtain ⟨value, leftRun, run⟩ := bind_ok run
+  obtain ⟨constant, constantRun, run⟩ := bind_ok run
+  have constantEq : constant = Bool.true := by
+    have checked : (.ok Bool.true : Except String _root_.Bool) = .ok constant := by
+      simpa only [Expr.eval] using constantRun
+    exact (Except.ok.inj checked).symm
+  subst constant
+  have valueEq : value = Bool.true := by
+    have same : (value == Bool.true) = Bool.true := by
+      change (.ok (value == Bool.true) : Except String _root_.Bool) = .ok Bool.true at run
+      exact Except.ok.inj run
+    exact beq_iff_eq.mp same
+  exact valueEq ▸ leftRun
+
+private theorem point_eq_true {ctx : EvalContext} {env : EvalEnv}
+    {left right : Expr .jubjubPoint}
+    (run : (Expr.eq left right).eval ctx env = .ok Bool.true) :
+    ∃ p q, left.eval ctx env = .ok p ∧ right.eval ctx env = .ok q ∧ p = q := by
+  rw [Expr.eval] at run
+  obtain ⟨p, leftRun, run⟩ := bind_ok run
+  obtain ⟨q, rightRun, run⟩ := bind_ok run
+  have same : (p == q) = Bool.true := by
+    change (.ok (p == q) : Except String _root_.Bool) = .ok Bool.true at run
+    exact Except.ok.inj run
+  exact ⟨p, q, leftRun, rightRun, beq_iff_eq.mp same⟩
+
+theorem source_decrypt_equality (ctx : EvalContext) (env outputs : EvalEnv)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    ∃ inputEnv keyEnv balanceEnv suffixEnv p q,
+      extend ctx inputPrefix env = .ok inputEnv ∧
+      extend ctx keyPrefix inputEnv = .ok keyEnv ∧
+      extend ctx balancePrefix keyEnv = .ok balanceEnv ∧
+      extend ctx (decryptSteps.drop 37) balanceEnv = .ok suffixEnv ∧
+      decryptPoint.eval ctx suffixEnv = .ok p ∧
+      decryptExpected.eval ctx suffixEnv = .ok q ∧ p = q := by
+  obtain ⟨inputEnv, keyEnv, balanceEnv, suffixEnv, inputRun, keyRun,
+      balanceRun, suffixRun, asserted⟩ :=
+    source_decrypt_balance_prefix ctx env outputs run
+  rw [decrypt_tail_shape] at asserted
+  have checked := bool_eq_true asserted
+  obtain ⟨p, q, pointRun, expectedRun, same⟩ := point_eq_true checked
+  exact ⟨inputEnv, keyEnv, balanceEnv, suffixEnv, p, q,
+    inputRun, keyRun, balanceRun, suffixRun, pointRun, expectedRun, same⟩
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+private theorem decrypt_suffix_no_shadow :
+    ∀ step ∈ decryptSteps.drop 37,
+      step.name ≠ "$helper22" ∧ step.name ≠ "$helper25" ∧
+      step.name ≠ "$helper27" ∧ step.name ≠ "$helper28" := by
+  unfold decryptSteps decryptConstraint
+  simp only [entry_circuit]
+  unfold OpenZeppelinPort.transferValue
+  decide +kernel
+
+private theorem balance_no_shadow :
+    ∀ step ∈ balancePrefix,
+      step.name ≠ "$helper22" ∧ step.name ≠ "$helper25" ∧
+      step.name ≠ "$helper27" ∧ step.name ≠ "$helper28" := by
+  unfold balancePrefix
+  decide
+
+private theorem key_no_shadow22 :
+    ∀ step ∈ keyPrefix, step.name ≠ "$helper22" := by
+  unfold keyPrefix
+  decide
+
+private theorem value_cast_wide_native {ctx : EvalContext} {env : EvalEnv}
+    {name : String} {value result : Nat}
+    (run : (Expr.cast .native (.ref name : Expr (.uint (2 ^ 248 - 1)))).eval ctx env =
+      .ok result)
+    (stored : env.lookup name = some (.uint (2 ^ 248 - 1) value)) : result = value := by
+  rw [Expr.eval.eq_72] at run
+  simp only [Ty.isBytes, Ty.isJubjub, Ty.isForeign, Bool.or_self,
+    Bool.false_eq_true, ↓reduceIte] at run
+  obtain ⟨input, inputRun, run⟩ := bind_ok run
+  have same : input = value := by
+    have found := ref_wide_ok inputRun
+    rw [stored] at found
+    cases found
+    rfl
+  change (if input < ctx.modulus then Except.ok input
+    else Except.error "noncanonical scalar conversion") = .ok result at run
+  split at run <;> try contradiction
+  exact (Except.ok.inj run).symm.trans same
+
+private theorem source_decrypt_point_ok {ctx : EvalContext} {env : EvalEnv}
+    {owner1 owner2 : Nat × Nat} {secret : Nat} {result : Nat × Nat}
+    (owner1Stored : env.lookup "$helper27" =
+      some (.jubjubPoint owner1.1 owner1.2))
+    (owner2Stored : env.lookup "$helper28" =
+      some (.jubjubPoint owner2.1 owner2.2))
+    (secretStored : env.lookup "$helper25" = some (.jubjubScalar secret))
+    (run : decryptPoint.eval ctx env = .ok result) :
+    ∃ shared opposite,
+      ctx.jubjub.mul owner1 secret = .ok shared ∧
+      ctx.jubjub.neg shared = .ok opposite ∧
+      ctx.jubjub.add owner2 opposite = .ok result := by
+  change (Expr.jubjubAdd (.ref "$helper28")
+    (.jubjubNeg (.jubjubMul (.ref "$helper27") (.ref "$helper25")))).eval ctx env =
+    .ok result at run
+  obtain ⟨old2, opposite, old2Run, oppositeRun, addRun⟩ := add_ok run
+  have old2Eq := refPoint old2Run owner2Stored
+  subst old2
+  obtain ⟨shared, sharedRun, negRun⟩ := neg_ok oppositeRun
+  obtain ⟨old1, scalar, old1Run, scalarRun, mulRun⟩ := mul_ok sharedRun
+  have old1Eq := refPoint old1Run owner1Stored
+  have scalarEq := refScalar scalarRun secretStored
+  subst old1
+  subst scalar
+  exact ⟨shared, opposite, mulRun, negRun, addRun⟩
+
+private theorem source_decrypt_expected_ok {ctx : EvalContext} {env : EvalEnv}
+    {plaintext : Nat} {result : Nat × Nat}
+    (plainStored : env.lookup "$helper22" =
+      some (.uint (2 ^ 248 - 1) plaintext))
+    (run : decryptExpected.eval ctx env = .ok result) :
+    ctx.jubjub.mulGenerator (plaintext % Jubjub.scalarOrder) = .ok result := by
+  change (Expr.jubjubMulGenerator (.jubjubScalarFromNative
+    (.cast .native (.ref "$helper22" : Expr (.uint (2 ^ 248 - 1)))))).eval ctx env =
+    .ok result at run
+  obtain ⟨scalar, scalarRun, oracle⟩ := mulGen_ok run
+  obtain ⟨native, nativeRun, scalarEq⟩ := scalar_ok scalarRun
+  have nativeEq := value_cast_wide_native nativeRun plainStored
+  subst native
+  subst scalar
+  exact oracle
+
+/-- Constraint 6 identifies the bounded plaintext witness with decryption
+    of the source ciphertext fields. The equality comes from the evaluated
+    constraint, with its helper references carried through the source lets. -/
+theorem asserted_decrypt_from_trace {ctx : EvalContext}
+    (model : TransferJubjubModel ctx G)
+    (inputEnv keyEnv balanceEnv suffixEnv : EvalEnv)
+    (value plaintext senderSecret : Nat)
+    (senderKey pk owner1 owner2 recipient1 recipient2 : Nat × Nat)
+    (oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 : Nat × Nat)
+    (p q : Nat × Nat)
+    (plainIn : inputEnv.lookup "$helper22" =
+      some (.uint (2 ^ 248 - 1) plaintext))
+    (plainBound : plaintext < 2 ^ 248)
+    (keyRun : extend ctx keyPrefix inputEnv = .ok keyEnv)
+    (balanceRun : extend ctx balancePrefix keyEnv = .ok balanceEnv)
+    (suffixRun : extend ctx (decryptSteps.drop 37) balanceEnv = .ok suffixEnv)
+    (facts : KeyFacts ctx keyEnv value senderSecret senderKey pk owner1 owner2
+      recipient1 recipient2 oldOwner1 oldOwner2 oldRecipient1 oldRecipient2)
+    (pointRun : decryptPoint.eval ctx suffixEnv = .ok p)
+    (expectedRun : decryptExpected.eval ctx suffixEnv = .ok q)
+    (same : p = q) :
+    model.base.decrypt senderSecret oldOwner1 oldOwner2 =
+      model.base.encode plaintext := by
+  have keyPlain := extend_preserves_lookup ctx keyPrefix inputEnv keyEnv
+    "$helper22" key_no_shadow22 keyRun
+  have balancePlain := extend_preserves_lookup ctx balancePrefix keyEnv balanceEnv
+    "$helper22" (fun step inSteps => (balance_no_shadow step inSteps).1) balanceRun
+  have suffixPlain := extend_preserves_lookup ctx (decryptSteps.drop 37)
+    balanceEnv suffixEnv "$helper22"
+    (fun step inSteps => (decrypt_suffix_no_shadow step inSteps).1) suffixRun
+  have plainStored : suffixEnv.lookup "$helper22" =
+      some (.uint (2 ^ 248 - 1) plaintext) :=
+    suffixPlain.trans (balancePlain.trans (keyPlain.trans plainIn))
+  have balanceSecret := extend_preserves_lookup ctx balancePrefix keyEnv balanceEnv
+    "$helper25" (fun step inSteps => (balance_no_shadow step inSteps).2.1) balanceRun
+  have suffixSecret := extend_preserves_lookup ctx (decryptSteps.drop 37)
+    balanceEnv suffixEnv "$helper25"
+    (fun step inSteps => (decrypt_suffix_no_shadow step inSteps).2.1) suffixRun
+  have secretStored := suffixSecret.trans (balanceSecret.trans facts.secretStored)
+  have balanceOwner1 := extend_preserves_lookup ctx balancePrefix keyEnv balanceEnv
+    "$helper27" (fun step inSteps => (balance_no_shadow step inSteps).2.2.1) balanceRun
+  have suffixOwner1 := extend_preserves_lookup ctx (decryptSteps.drop 37)
+    balanceEnv suffixEnv "$helper27"
+    (fun step inSteps => (decrypt_suffix_no_shadow step inSteps).2.2.1) suffixRun
+  have owner1Stored := suffixOwner1.trans (balanceOwner1.trans facts.owner1Stored)
+  have balanceOwner2 := extend_preserves_lookup ctx balancePrefix keyEnv balanceEnv
+    "$helper28" (fun step inSteps => (balance_no_shadow step inSteps).2.2.2) balanceRun
+  have suffixOwner2 := extend_preserves_lookup ctx (decryptSteps.drop 37)
+    balanceEnv suffixEnv "$helper28"
+    (fun step inSteps => (decrypt_suffix_no_shadow step inSteps).2.2.2) suffixRun
+  have owner2Stored := suffixOwner2.trans (balanceOwner2.trans facts.owner2Stored)
+  obtain ⟨shared, opposite, sharedRun, negRun, addRun⟩ :=
+    source_decrypt_point_ok owner1Stored owner2Stored secretStored pointRun
+  have expectedMod := source_decrypt_expected_ok plainStored expectedRun
+  have plaintextSmall : plaintext < Jubjub.scalarOrder :=
+    Nat.lt_trans plainBound (by decide : 2 ^ 248 < Jubjub.scalarOrder)
+  have expectedOracle : ctx.jubjub.mulGenerator plaintext = .ok q := by
+    simpa [Nat.mod_eq_of_lt plaintextSmall] using expectedMod
+  have pointEq : model.base.point p =
+      model.base.decrypt senderSecret oldOwner1 oldOwner2 := by
+    rw [model.base.pointAdd addRun, model.pointNeg negRun,
+      model.base.pointMul facts.secretBound sharedRun,
+      model.base.coordinates facts.ownerRead1,
+      model.base.coordinates facts.ownerRead2]
+    rfl
+  have expectedEq : model.base.point q = model.base.encode plaintext :=
+    model.base.generatorMul plaintextSmall expectedOracle
+  exact pointEq.symm.trans ((congrArg model.base.point same).trans expectedEq)
+
+/-- A successful generated subtraction rejects any value above the private
+    UInt248 plaintext witness. This is obtained from the source expression. -/
+theorem checked_no_overspend (ctx : EvalContext) (env inputEnv keyEnv : EvalEnv)
+    (inputRun : extend ctx inputPrefix env = .ok inputEnv)
+    (keyRun : extend ctx keyPrefix inputEnv = .ok keyEnv) :
+    ∃ value plaintext,
+      env.lookup "value" = some (.uint uint128Max value) ∧
+      env.lookup "$helper21" = some (.uint (2 ^ 248 - 1) plaintext) ∧
+      plaintext < 2 ^ 248 ∧ value ≤ plaintext := by
+  obtain ⟨value, plaintext, amountInput, plainInput, amountIn, plainIn,
+      plainBound, _⟩ :=
+    input_values ctx env inputEnv inputRun
+  simp only [keyPrefix] at keyRun
+  obtain ⟨identity, _, keyRun⟩ := extendCons keyRun
+  obtain ⟨accountId, _, keyRun⟩ := extendCons keyRun
+  obtain ⟨ownerSecret, _, keyRun⟩ := extendCons keyRun
+  obtain ⟨ownerKey, _, keyRun⟩ := extendCons keyRun
+  obtain ⟨owner1, _, keyRun⟩ := extendCons keyRun
+  obtain ⟨owner2, _, keyRun⟩ := extendCons keyRun
+  obtain ⟨recipient1, _, keyRun⟩ := extendCons keyRun
+  obtain ⟨recipient2, _, keyRun⟩ := extendCons keyRun
+  obtain ⟨amountField, _, keyRun⟩ := extendCons keyRun
+  obtain ⟨remaining, subtraction, keyRun⟩ := extendCons keyRun
+  obtain ⟨a, b, left, right, safe⟩ := usub_inputs subtraction
+  have leftValue := ref_wide_ok left
+  have aEq : a = plaintext := by
+    simp only [List.lookup_cons] at leftValue
+    simp at leftValue
+    rw [plainIn] at leftValue
+    cases leftValue
+    rfl
+  have bEq : b = value := by
+    apply cast_uint128_wide right
+    simpa [List.lookup_cons] using amountIn
+  exact ⟨value, plaintext, amountInput, plainInput, plainBound,
+    aEq ▸ bEq ▸ safe⟩
+
+theorem circuit_no_overspend (ctx : EvalContext) (env outputs : EvalEnv)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    ∃ value plaintext,
+      env.lookup "value" = some (.uint uint128Max value) ∧
+      env.lookup "$helper21" = some (.uint (2 ^ 248 - 1) plaintext) ∧
+      plaintext < 2 ^ 248 ∧ value ≤ plaintext := by
+  obtain ⟨inputEnv, keyEnv, inputRun, keyRun⟩ := key_prefix_run ctx env outputs run
+  exact checked_no_overspend ctx env inputEnv keyEnv inputRun keyRun
 
 end TransferTrace
 
