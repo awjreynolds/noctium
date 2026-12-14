@@ -172,6 +172,44 @@ private theorem before_epoch_keeps_names :
   unfold beforeEpoch transferEntry
   with_unfolding_all rfl
 
+private theorem before_epoch_zip :
+    beforeEpoch = (transferEntry.effects.take 27).zipIdx := by
+  unfold beforeEpoch transferEntry
+  with_unfolding_all rfl
+
+private theorem before_epoch_guards_aligned :
+    ((transferEntry.effectGuards.take 27).isEmpty ||
+      (transferEntry.effectGuards.take 27).length ==
+        (transferEntry.effects.take 27).length) = _root_.Bool.true := by
+  unfold transferEntry
+  with_unfolding_all rfl
+
+private theorem before_epoch_has_guard :
+    (transferEntry.effectGuards.take 27).all Option.isNone = _root_.Bool.false := by
+  unfold transferEntry
+  with_unfolding_all rfl
+
+private theorem before_epoch_index_lt {item : Effect × Nat}
+    (belongs : item ∈ beforeEpoch) : item.2 < 27 := by
+  have taken : item ∈ transferEntry.effects.zipIdx.take 27 := by
+    simpa [beforeEpoch] using belongs
+  rw [List.mem_take_iff_getElem] at taken
+  obtain ⟨i, iLt, selected⟩ := taken
+  have iLtFull : i < (transferEntry.effects.zipIdx).length :=
+    Nat.lt_of_lt_of_le iLt (Nat.min_le_right 27 _)
+  have indexEq := congrArg Prod.snd selected
+  rw [List.getElem_zipIdx iLtFull] at indexEq
+  simp only [Nat.zero_add] at indexEq
+  omega
+
+private theorem before_epoch_guard_at {effect : Effect} {index : Nat}
+    (belongs : (effect, index) ∈ beforeEpoch) :
+    (transferEntry.effectGuards.take 27)[index]?.getD none =
+      transferEntry.effectGuards[index]?.getD none := by
+  have indexLt : index < 27 := by
+    simpa using before_epoch_index_lt belongs
+  simp [indexLt]
+
 private theorem retains_cons {initial : EvalEnv} {frame : Frame}
     (kept : retains initial frame) (destination : String) (value : Value)
     (fresh : (!retainedNames.contains destination) = _root_.Bool.true) :
@@ -232,6 +270,50 @@ private theorem suffix_source (ctx : EvalContext) (items : List (Effect × Nat))
     | error => rfl
     | ok next =>
       exact ih next (fun x h => same x (List.mem_cons_of_mem item h))
+
+private theorem forIn_prefix_result {α β : Type} (before afterItems : List α)
+    (step : α → β → Except String (ForInStep β)) (invariant : β → Prop)
+    (initial final : β) (start : invariant initial)
+    (success : forIn (before ++ afterItems) initial step = .ok final)
+    (preserves : ∀ item ∈ before, ∀ current next, invariant current →
+      step item current = .ok next → ∃ after, next = .yield after ∧ invariant after) :
+    ∃ middle, invariant middle ∧ forIn before initial step = .ok middle ∧
+      forIn afterItems middle step = .ok final := by
+  induction before generalizing initial with
+  | nil => exact ⟨initial, start, rfl, success⟩
+  | cons item rest ih =>
+    rw [List.cons_append, List.forIn_cons] at success
+    cases stepped : step item initial with
+    | error message => simp [stepped, Bind.bind, Except.bind] at success
+    | ok next =>
+      obtain ⟨after, rfl, holds⟩ := preserves item List.mem_cons_self initial next
+        start stepped
+      simp only [stepped, Bind.bind, Except.bind] at success
+      obtain ⟨middle, middleInvariant, prefixRun, suffixRun⟩ := ih after holds success
+        (fun current belongs =>
+          preserves current (List.mem_cons_of_mem item belongs))
+      have prefixRun' : forIn (item :: rest) initial step = .ok middle := by
+        rw [List.forIn_cons, stepped]
+        simpa only [Bind.bind, Except.bind] using prefixRun
+      exact ⟨middle, middleInvariant, prefixRun', suffixRun⟩
+
+private theorem forIn_congr_items {α β : Type} (items : List α) (initial : β)
+    (left right : α → β → Except String (ForInStep β))
+    (same : ∀ item ∈ items, ∀ current, left item current = right item current) :
+    forIn items initial left = forIn items initial right := by
+  induction items generalizing initial with
+  | nil => rfl
+  | cons item rest ih =>
+    rw [List.forIn_cons, List.forIn_cons, same item List.mem_cons_self]
+    cases stepped : right item initial with
+    | error message => simp [Bind.bind, Except.bind]
+    | ok next =>
+      cases next with
+      | done finished => simp [Bind.bind, Except.bind]
+      | yield after =>
+        simp only [Bind.bind, Except.bind]
+        exact ih after (fun current belongs =>
+          same current (List.mem_cons_of_mem item belongs))
 
 private theorem ordinary_cons (ctx : EvalContext) (effect : Effect)
     (rest : List Effect) (env : EvalEnv) (state : LedgerState)
@@ -343,14 +425,16 @@ theorem successful_suffix (ctx : EvalContext) (env outputs : EvalEnv)
         exact ⟨circuitOutputs, preEnv, preState, senderEnv, senderState,
           recipientEnv, recipientState, finalEnv, circuit, preserved, first, second, third⟩
 
-/-- A successful source call also reaches its unconditional credit epoch
-increment, read and equality check before the final ciphertext writes. -/
-theorem successful_epoch_suffix (ctx : EvalContext) (env outputs : EvalEnv)
+/-- A successful source call links the exact effects before index 27 to the
+pre-adjust frame, then executes its checked epoch suffix. -/
+private theorem successful_epoch_source_parts (ctx : EvalContext) (env outputs : EvalEnv)
     (state next : LedgerState)
     (run : transferEntry.run ctx env state = .ok (outputs, next)) :
     ∃ circuitOutputs preEnv preState finalEnv,
       transferEntry.circuit.run ctx env = .ok circuitOutputs ∧
       retains (circuitOutputs ++ env) (preEnv, preState) ∧
+      runBeforeEpoch ctx (circuitOutputs ++ env) (transferInitial state) =
+        .ok (preEnv, preState) ∧
       runEffectsWithEnv ctx
         [epochAdjust, epochRead, epochCheck, senderWrite, recipientWrite, memoPush]
         preEnv preState = .ok (finalEnv, next) := by
@@ -367,8 +451,13 @@ theorem successful_epoch_suffix (ctx : EvalContext) (env outputs : EvalEnv)
     cases frame
     rfl
   rw [project, bind_pure, source_epoch_suffix] at effects
-  obtain ⟨mid, preserved, tail⟩ := mint_forIn_suffix _ _ _ _ _
-    (retains (circuitOutputs ++ env)) (by intro _ _ _ h; exact h) effects (by
+  obtain ⟨mid, preserved, prefixLoop, tail⟩ := forIn_prefix_result
+    beforeEpoch
+      [(epochAdjust, 27), (epochRead, 28), (epochCheck, 29),
+        (senderWrite, 30), (recipientWrite, 31), (memoPush, 32)]
+      _ (retains (circuitOutputs ++ env))
+      (circuitOutputs ++ env, transferInitial state) (finalEnv, next)
+      (by intro _ _ _ h; exact h) effects (by
       intro item belongs frame progress kept stepped
       rcases item with ⟨effect, index⟩
       have admitted := List.all_eq_true.mp before_epoch_keeps_names (effect,index) belongs
@@ -387,6 +476,27 @@ theorem successful_epoch_suffix (ctx : EvalContext) (env outputs : EvalEnv)
           | mint_peel_success stepped
           | split at stepped)
   obtain ⟨preEnv, preState⟩ := mid
+  have sourcePrefix : runBeforeEpoch ctx (circuitOutputs ++ env)
+      (transferInitial state) = .ok (preEnv, preState) := by
+    unfold runBeforeEpoch
+    rw [runEffectsWithGuardsAndEnv, before_epoch_guards_aligned,
+      before_epoch_has_guard, ← before_epoch_zip]
+    change ((forIn (m := Except String) beforeEpoch
+      (circuitOutputs ++ env, transferInitial state) (_ : Step)) >>= fun
+        (frame : Frame) => (pure (frame.1, frame.2) : Except String Frame)) = _
+
+    have project : (fun (frame : Frame) =>
+        (pure (frame.1, frame.2) : Except String Frame)) =
+        (pure : Frame → Except String Frame) := by
+      funext frame
+      cases frame
+      rfl
+    rw [project, bind_pure, ← prefixLoop]
+    apply forIn_congr_items
+    intro item belongs frame
+    rcases item with ⟨effect, index⟩
+    dsimp only
+    rw [before_epoch_guard_at belongs]
   have ordinary : runEffectsWithEnv ctx
       [epochAdjust, epochRead, epochCheck, senderWrite, recipientWrite, memoPush]
       preEnv preState = .ok (finalEnv, next) := by
@@ -408,7 +518,23 @@ theorem successful_epoch_suffix (ctx : EvalContext) (env outputs : EvalEnv)
       dsimp [runEffectWithEnv, Option.isSome, Pure.pure, Except.pure,
         Functor.map, Except.map, Bind.bind, Except.bind]
       repeat' first | rfl | contradiction | split
-  exact ⟨circuitOutputs, preEnv, preState, finalEnv, circuit, preserved, ordinary⟩
+  exact ⟨circuitOutputs, preEnv, preState, finalEnv, circuit, preserved,
+    sourcePrefix, ordinary⟩
+
+/-- A successful source call also reaches its unconditional credit epoch
+increment, read and equality check before the final ciphertext writes. -/
+theorem successful_epoch_suffix (ctx : EvalContext) (env outputs : EvalEnv)
+    (state next : LedgerState)
+    (run : transferEntry.run ctx env state = .ok (outputs, next)) :
+    ∃ circuitOutputs preEnv preState finalEnv,
+      transferEntry.circuit.run ctx env = .ok circuitOutputs ∧
+      retains (circuitOutputs ++ env) (preEnv, preState) ∧
+      runEffectsWithEnv ctx
+        [epochAdjust, epochRead, epochCheck, senderWrite, recipientWrite, memoPush]
+        preEnv preState = .ok (finalEnv, next) := by
+  obtain ⟨circuitOutputs, preEnv, preState, finalEnv, circuit, kept, _, suffix⟩ :=
+    successful_epoch_source_parts ctx env outputs state next run
+  exact ⟨circuitOutputs, preEnv, preState, finalEnv, circuit, kept, suffix⟩
 
 /-- Project the three epoch effects from the successful source suffix while
 keeping the exact remaining sender, recipient and memo writes. -/
@@ -1050,6 +1176,43 @@ structure EpochSourceTrace (ctx : EvalContext) (env : EvalEnv)
     .ok (checkedEnv, checkedState)
   writes : runEffectsWithEnv ctx [senderWrite, recipientWrite, memoPush]
     checkedEnv checkedState = .ok (finalEnv, next)
+
+/-- Every successful transfer has a source trace from the original ledger
+through the epoch check and the final writes. -/
+theorem successful_epoch_source_trace (ctx : EvalContext) (env outputs : EvalEnv)
+    (state next : LedgerState)
+    (run : transferEntry.run ctx env state = .ok (outputs, next)) :
+    Nonempty (EpochSourceTrace ctx env state next) := by
+  obtain ⟨circuitOutputs, preEnv, preState, finalEnv, circuit, kept, prefixRun,
+      ordinary⟩ := successful_epoch_source_parts ctx env outputs state next run
+  obtain ⟨adjustedEnv, adjustedState, adjustRun, rest⟩ := ordinary_cons ctx
+    epochAdjust [epochRead, epochCheck, senderWrite, recipientWrite, memoPush]
+    preEnv preState (finalEnv, next) ordinary
+  obtain ⟨readEnv, readState, readRun, rest⟩ := ordinary_cons ctx
+    epochRead [epochCheck, senderWrite, recipientWrite, memoPush]
+    adjustedEnv adjustedState (finalEnv, next) rest
+  obtain ⟨checkedEnv, checkedState, checkedRun, writes⟩ := ordinary_cons ctx
+    epochCheck [senderWrite, recipientWrite, memoPush]
+    readEnv readState (finalEnv, next) rest
+  exact ⟨{
+    circuitOutputs := circuitOutputs
+    preEnv := preEnv
+    preState := preState
+    adjustedEnv := adjustedEnv
+    adjustedState := adjustedState
+    readEnv := readEnv
+    readState := readState
+    checkedEnv := checkedEnv
+    checkedState := checkedState
+    finalEnv := finalEnv
+    circuit := circuit
+    prefixRun := prefixRun
+    kept := kept
+    adjust := adjustRun
+    readRun := readRun
+    check := checkedRun
+    writes := writes
+  }⟩
 
 /-- With a prefix-linked pre-adjust state and its matching counter record,
 the successful source call fixes the final credit epoch. -/
