@@ -3362,6 +3362,26 @@ private theorem runGuardedEffectStep_inactive_readMap
   dsimp only [runGuardedEffectStep, Option.isSome_some]
   simp [inactive, defaultValid, Except.bind, Bind.bind, Pure.pure, Except.pure]
 
+private theorem runGuardedEffectStep_inactive_require
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false) :
+    runGuardedEffectStep ctx env state (.require condition) (some guard) =
+      .ok (env, state) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [inactive, Except.bind, Bind.bind, Pure.pure, Except.pure]
+
+/-- An inactive guarded require leaves the source frame unchanged without
+evaluating its condition. -/
+theorem runEffectsWithGuardsAndEnv_singleton_inactive_require
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false) :
+    runEffectsWithGuardsAndEnv ctx [.require condition] [some guard] env state =
+      .ok (env, state) := by
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget,
+    runGuardedEffectStep_inactive_require, inactive]
+
 /-- An inactive guarded Cell write preserves the source frame. The static
 pages-map preflight still runs before the guard. -/
 theorem runEffectsWithGuardsAndEnv_singleton_inactive_writeCell
