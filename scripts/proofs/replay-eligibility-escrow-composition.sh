@@ -25,6 +25,8 @@ lean -o "$scratch/examples/EligibilityEscrowComposition.olean" \
   examples/EligibilityEscrowComposition.lean
 lean -D Elab.async=false -o "$scratch/proofs/EligibilityEscrowComposition.olean" \
   proofs/EligibilityEscrowComposition.lean
+lean -D Elab.async=false -o "$scratch/proofs/EligibilityEscrowAuthenticated.olean" \
+  proofs/EligibilityEscrowAuthenticated.lean
 lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --emit witness --output "$scratch/artifacts"
