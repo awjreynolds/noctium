@@ -179,6 +179,9 @@ inductive Expr : Ty → Type where
   to its canonical FAB field sequence. -/
   | transientCommitFab (environment : Types.CompositeEnv) (type : Types.CompositeType)
       (opening : Expr .native) (values : List (Sigma Expr)) : Expr .native
+  /-- One lane of the raw width-three Poseidon permutation in the local ZKIR
+  continuation target. All three lane projections share one native instruction. -/
+  | poseidonPermutationLane (lane : Fin 3) (a b c : Expr .native) : Expr .native
   deriving Repr
 
 /-- Native ZKIR operand arrays share this checked FAB preimage budget. -/
@@ -1594,6 +1597,7 @@ structure Capabilities where
   select : Bool := true
   typedBoolean : Bool := false
   poseidon2 : Bool := false
+  poseidonPermutationV1 : Bool := false
   persistentHash32 : Bool := false
   persistentHashVector32 : Bool := false
   persistentHashNative : Bool := false
@@ -1611,7 +1615,8 @@ structure Capabilities where
 
 /-- Pure expression capabilities implemented by the pinned native crypto path. -/
 def Capabilities.crypto : Capabilities := {
-  typedBoolean := true, poseidon2 := true, persistentHash32 := true, persistentHashVector32 := true,
+  typedBoolean := true, poseidon2 := true,
+  persistentHash32 := true, persistentHashVector32 := true,
   persistentHashNative := true, sha512 := true, keccak256 := true,
   bytes32Conversions := true, hashToCurve := true, jubjub := true, foreignValues := true,
   foreignArithmetic := true, foreignByteConversions := true
@@ -1619,12 +1624,20 @@ def Capabilities.crypto : Capabilities := {
 
 /-- Source checking includes the currently implemented ledger state features. -/
 def Capabilities.source : Capabilities := {
-  typedBoolean := true, poseidon2 := true, persistentHash32 := true, persistentHashVector32 := true,
+  typedBoolean := true, poseidon2 := true,
+  persistentHash32 := true, persistentHashVector32 := true,
   persistentHashNative := true, sha512 := true, keccak256 := true,
   bytes32Conversions := true, hashToCurve := true, jubjub := true, foreignValues := true,
   foreignArithmetic := true, foreignByteConversions := true,
   stateCells := true, stateMaps := true
 }
+
+/-- The raw permutation is available only to the local IR 3.3 continuation. -/
+def Capabilities.continuation330 : Capabilities :=
+  {Capabilities.crypto with poseidonPermutationV1 := true}
+
+def Capabilities.sourceContinuation330 : Capabilities :=
+  {Capabilities.source with poseidonPermutationV1 := true}
 
 structure Diagnostic where
   span : SourceSpan
@@ -1935,6 +1948,12 @@ def Expr.validate (caps : Capabilities) (env : TypeEnv) : Expr ty → Except Str
     if !caps.poseidon2 then throw "target lacks qualified Poseidon support"
     a.validate caps env
     b.validate caps env
+  | .poseidonPermutationLane _ a b c => do
+    unless caps.poseidonPermutationV1 do
+      throw "target lacks qualified raw Poseidon permutation support"
+    a.validate caps env
+    b.validate caps env
+    c.validate caps env
   | .transientHash values => do
     unless caps.poseidon2 do throw "target lacks qualified Poseidon support"
     unless values.length ≤ transientHashInputLimit values do

@@ -151,7 +151,8 @@ def defineResult (state : State) (instruction : Json) (fact : Fact) : Except Str
 /-- Count the names declared by one checked Native instruction. -/
 def outputDefinitionsInInstruction (instruction : Json) : Nat :=
   match stringField instruction "op" with
-  | .ok "encode" | .ok "bytes_into_natives" | .ok "into_coordinates" =>
+  | .ok "encode" | .ok "bytes_into_natives" | .ok "into_coordinates"
+  | .ok "poseidon_permutation_v1" =>
     (arrayField instruction "outputs").toOption.map Array.size |>.getD 0
   | _ => if (stringField instruction "output").isOk then 1 else 0
 
@@ -937,6 +938,22 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
       | some term => combine term (Field.modulus - 1) (values.take 1)
       | none => combine (.hash terms) (Field.modulus - 1) values
     defineResult state instruction fact
+  | "poseidon_permutation_v1" => do
+    ensure (expected.irMinor == 3) "raw Poseidon permutation requires IR minor 3"
+    let values ← nativeArguments state instruction "inputs"
+    ensure (values.length == 3) "raw Poseidon permutation requires three Native inputs"
+    let outputs ← arrayField instruction "outputs"
+    ensure (outputs.size == 3) "raw Poseidon permutation requires three outputs"
+    let terms := values.map (·.term)
+    let first ← combine (poseidonPermutationV1LaneTerm ⟨0, by decide⟩ terms)
+      (Field.modulus - 1) values
+    let state ← define state (← outputs[0]!.getStr?) first
+    let second ← combine (poseidonPermutationV1LaneTerm ⟨1, by decide⟩ terms)
+      (Field.modulus - 1) values
+    let state ← define state (← outputs[1]!.getStr?) second
+    let third ← combine (poseidonPermutationV1LaneTerm ⟨2, by decide⟩ terms)
+      (Field.modulus - 1) values
+    define state (← outputs[2]!.getStr?) third
   | "impact" =>
     ensure (descriptor.privacy == .publicBindingSink) "native Impact lacks a public binding policy"
     let guardText ← stringField instruction "guard"
@@ -1271,6 +1288,30 @@ theorem into_coordinates_output_definitions_bound
   rw [into_coordinates_output_definitions_eq_two opcode accepted]
   decide
 
+theorem poseidon_permutation_v1_output_definitions_bound
+    {expected : Expected} {state next : State} {instruction : Json}
+    (opcode : stringField instruction "op" = .ok "poseidon_permutation_v1")
+    (accepted : validateInstruction expected state instruction = .ok next) :
+    outputDefinitionsInInstruction instruction ≤ maxVectorLength := by
+  unfold validateInstruction at accepted
+  rcases bind_ok.mp accepted with ⟨parsedOpcode, parsedOpcodeOk, accepted⟩
+  have parsedOpcodeEq : parsedOpcode = "poseidon_permutation_v1" := by
+    have h := parsedOpcodeOk.symm.trans opcode
+    injection h
+  subst parsedOpcode
+  rcases bind_ok.mp accepted with ⟨descriptor, descriptorOk, accepted⟩
+  rcases bind_ok.mp accepted with ⟨_, fieldsOk, accepted⟩
+  rcases bind_ok.mp accepted with ⟨_, minorOk, accepted⟩
+  rcases bind_ok.mp accepted with ⟨_, inputsOk, accepted⟩
+  rcases bind_ok.mp accepted with ⟨_, inputCountOk, accepted⟩
+  rcases bind_ok.mp accepted with ⟨outputs, outputsOk, accepted⟩
+  rcases bind_ok.mp accepted with ⟨_, outputCountOk, _⟩
+  have outputsSize : outputs.size = 3 := eq_of_beq (ensure_ok.mp outputCountOk)
+  have count : outputDefinitionsInInstruction instruction = outputs.size := by
+    simp [outputDefinitionsInInstruction, opcode, outputsOk, Except.toOption]
+  rw [count, outputsSize]
+  decide
+
 theorem bytes_into_natives_output_definitions_bound
     {expected : Expected} {state next : State} {instruction : Json}
     (opcode : stringField instruction "op" = .ok "bytes_into_natives")
@@ -1372,14 +1413,18 @@ theorem validateInstruction_output_definitions_bound
         · have opcodeOk : stringField instruction "op" = .ok "into_coordinates" := by
             rw [parsedOpcode, coordinates]
           exact into_coordinates_output_definitions_bound opcodeOk accepted
-        · cases parsedOutput : stringField instruction "output" with
-          | error _ =>
-            simp [outputDefinitionsInInstruction, parsedOpcode, encode, bytes, coordinates,
-              parsedOutput, Except.isOk, Except.toBool] <;> decide
-          | ok _ =>
-            simp [outputDefinitionsInInstruction, parsedOpcode, encode, bytes, coordinates,
-              parsedOutput, Except.isOk, Except.toBool]
-            decide
+        · by_cases permutation : opcode = "poseidon_permutation_v1"
+          · have opcodeOk : stringField instruction "op" = .ok "poseidon_permutation_v1" := by
+              rw [parsedOpcode, permutation]
+            exact poseidon_permutation_v1_output_definitions_bound opcodeOk accepted
+          · cases parsedOutput : stringField instruction "output" with
+            | error _ =>
+              simp [outputDefinitionsInInstruction, parsedOpcode, encode, bytes,
+                coordinates, permutation, parsedOutput, Except.isOk, Except.toBool] <;> decide
+            | ok _ =>
+              simp [outputDefinitionsInInstruction, parsedOpcode, encode, bytes,
+                coordinates, permutation, parsedOutput, Except.isOk, Except.toBool]
+              decide
 
 theorem validatedInstructions_output_definitions_bound
     {expected : Expected} {instructions : List Json}
@@ -1460,7 +1505,9 @@ def validate (expected : Expected) (program : Json) : Except String Unit := do
   fields program ["version", "inputs", "outputs", "do_communications_commitment", "instructions"]
   let version ← program.getObjVal? "version"
   fields version ["major", "minor"]
-  ensure ((← natField version "major") == 3 && (← natField version "minor") == 2)
+  ensure ((← natField version "major") == 3 &&
+    (expected.irMinor == 2 || expected.irMinor == 3) &&
+    (← natField version "minor") == expected.irMinor)
     "unsupported native producer IR version"
   let instructions ← arrayField program "instructions"
   ensure (instructions.size ≤ maxInstructions &&

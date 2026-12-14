@@ -275,6 +275,10 @@ private def nativeExpressionJson : Expr ty → Json
       ("condition", nativeExpressionJson c), ("yes", nativeExpressionJson a), ("no", nativeExpressionJson b)]
   | .poseidon2 domain a b => Json.mkObj [("tag", toJson ("poseidon2" : String)),
       ("domain", toJson (toString domain)), ("left", nativeExpressionJson a), ("right", nativeExpressionJson b)]
+  | .poseidonPermutationLane lane a b c => Json.mkObj [
+      ("tag", toJson ("poseidonPermutationV1Lane" : String)),
+      ("lane", toJson lane.val),
+      ("inputs", toJson [nativeExpressionJson a, nativeExpressionJson b, nativeExpressionJson c])]
 termination_by value => sizeOf value
 decreasing_by
   all_goals simp_wf

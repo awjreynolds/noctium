@@ -3,9 +3,7 @@ import Noctium.Backend.NativeMeaning
 
 namespace Noctium.Backend.Native
 
-private def hashCapabilities : Capabilities :=
-  {poseidon2 := true, persistentHash32 := true, persistentHashVector32 := true,
-    persistentHashNative := true, bytes32Conversions := true, sha512 := true, keccak256 := true, typedBoolean := true, hashToCurve := true, foreignValues := true, foreignArithmetic := true, foreignByteConversions := true, jubjub := true}
+private def hashCapabilities : Capabilities := Capabilities.crypto
 
 private def inputRequirement (input : Input) : InputRequirement :=
   {identifier := "%input_" ++ input.name, visibility := input.visibility, ty := input.ty}
@@ -154,8 +152,8 @@ def collectOperations (span : SourceSpan) (aliases : AliasEnvironment)
     initialBounds ++ pieces.flatMap (fun piece => piece.2.1),
     pieces.flatMap (fun piece => piece.2.2))
 
-def expectedCircuit (value : Circuit) : Except Diagnostic Expected := do
-  value.validate hashCapabilities
+def expectedCircuitWithCapabilities (caps : Capabilities) (value : Circuit) : Except Diagnostic Expected := do
+  value.validate caps
   Disclosure.circuit value
   let inputs := value.inputs.flatMap Input.requirements
   let aliases := sourceInputAliases value.inputs
@@ -172,6 +170,7 @@ def expectedCircuit (value : Circuit) : Except Diagnostic Expected := do
     | _ => input.nativeIdentifiers.map fun identifier => [.input identifier]
   pure {
     mode := .relation
+    irMinor := if caps.poseidonPermutationV1 then 3 else 2
     inputs := inputs
     returns := returns
     assertions := conditions.flatMap (fun result => result.assertions ++ [result.term]) ++
@@ -180,11 +179,14 @@ def expectedCircuit (value : Circuit) : Except Diagnostic Expected := do
     bounds := constraints ++ outputs.flatMap (·.bounds) ++ emptyOutputs.flatMap (·.bounds)
   }
 
+def expectedCircuit (value : Circuit) : Except Diagnostic Expected :=
+  expectedCircuitWithCapabilities hashCapabilities value
+
 /-- Derive the schedule from source effects again, rather than trusting a raw
 producer's alleged group count or supplied payload list. Impact layout and its
 native ledger interpretation remain separately tested/proved obligations. -/
-def expectedEntrypoint (state : List StateDecl) (value : Entrypoint) : Except Diagnostic Expected := do
-  let plan ← Impact.lower state value
+def expectedEntrypointFromPlan (irMinor : Nat) (plan : Impact.Plan)
+    (value : Entrypoint) : Except Diagnostic Expected := do
   let publicCount := Impact.publicInputReadCount value.circuit.inputs
   let rawInputs := value.callArguments.flatMap Input.callArgumentRequirements
   let circuitInputs := (value.circuit.inputs.filter fun input =>
@@ -267,6 +269,7 @@ def expectedEntrypoint (state : List StateDecl) (value : Entrypoint) : Except Di
     | some guard => convert value.span (normalize aliases guard)
   pure {
     mode := .ledgerCall
+    irMinor := irMinor
     inputs := inputs
     rawInputs := rawInputs
     groups := groups
@@ -279,5 +282,15 @@ def expectedEntrypoint (state : List StateDecl) (value : Entrypoint) : Except Di
     bounds := bounds ++ constraints ++ readBounds ++ guards ++ returnedBounds ++
       guardResults.flatMap (·.bounds)
   }
+
+def expectedEntrypoint (state : List StateDecl) (value : Entrypoint) :
+    Except Diagnostic Expected := do
+  let plan ← Impact.lower state value
+  expectedEntrypointFromPlan 2 plan value
+
+def expectedEntrypointContinuation (state : List StateDecl) (value : Entrypoint) :
+    Except Diagnostic Expected := do
+  let plan ← Impact.lowerWithCapabilities Capabilities.continuation330 state value
+  expectedEntrypointFromPlan 3 plan value
 
 end Noctium.Backend.Native

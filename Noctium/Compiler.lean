@@ -14,6 +14,10 @@ open Lean Elab Command
 
 private def sourceCapabilities : Capabilities := Capabilities.source
 
+private def sourceCapabilitiesFor (profile : TargetProfile) : Capabilities :=
+  if profile == TargetProfile.continuation330 then Capabilities.sourceContinuation330
+  else sourceCapabilities
+
 private abbrev typeName : Ty → String := _root_.Noctium.NativeExpression.typeName
 private abbrev foreignConstantJson := _root_.Noctium.NativeExpression.foreignConstantJson
 
@@ -173,6 +177,10 @@ private def expressionJson : Expr ty → Json
   | .select c a b => Json.mkObj [("select", toJson [expressionJson c, expressionJson a, expressionJson b])]
   | .poseidon2 domain a b => Json.mkObj [("poseidon2", Json.mkObj [
       ("domain", toJson (toString domain)), ("args", toJson [expressionJson a, expressionJson b])])]
+  | .poseidonPermutationLane lane a b c => Json.mkObj [
+      ("poseidonPermutationV1Lane", Json.mkObj [
+        ("lane", toJson lane.val),
+        ("args", toJson [expressionJson a, expressionJson b, expressionJson c])])]
 
 private abbrev nativeExpressionJson {ty : Ty} : Expr ty → Json :=
   _root_.Noctium.NativeExpression.toJson
@@ -1279,7 +1287,7 @@ private def moduleWitnessProgramFor (outputs : Array (Name × ModuleBuildOutput)
 
 /-- Evaluate only definitions generated and registered by the Noctium elaborators. -/
 private unsafe def registeredCircuits (moduleOutputs : Array (Name × ModuleBuildOutput))
-    (contracts : Array (Name × Contract)) :
+    (contracts : Array (Name × Contract)) (profile : TargetProfile := TargetProfile.sourceBaseline) :
     CommandElabM (Array (Name × Circuit)) := do
   let env ← getEnv
   let referencedCircuits := contracts.toList.flatMap fun (_, contract) =>
@@ -1312,7 +1320,7 @@ private unsafe def registeredCircuits (moduleOutputs : Array (Name × ModuleBuil
         else match moduleCircuit with
           | some fresh => pure fresh.circuit
           | none => evalConstCheck Circuit ``Circuit info.declName
-      match circuit.validate sourceCapabilities with
+      match circuit.validate (sourceCapabilitiesFor profile) with
       | .error d => failDiagnostic d
       | .ok _ =>
         if selectedImportedOrdinary then
@@ -1324,7 +1332,7 @@ private unsafe def registeredCircuits (moduleOutputs : Array (Name × ModuleBuil
   return circuits
 
 private unsafe def registeredContracts (moduleOutputs : Array (Name × ModuleBuildOutput))
-    (rewrites : Backend.Zkir.Rewrites) :
+    (rewrites : Backend.Zkir.Rewrites) (profile : TargetProfile := TargetProfile.sourceBaseline) :
     CommandElabM (Array (Name × Contract) × Array (Name × String × Witness.Compiled)) := do
   let env ← getEnv
   let mut contracts : Array (Name × Contract) := #[]
@@ -1348,7 +1356,7 @@ private unsafe def registeredContracts (moduleOutputs : Array (Name × ModuleBui
             let program := program.withNominalFieldMapKeys stateNominalFieldMapKeys
             let program := program.withNominalFieldMapValues stateNominalFieldMapValues
             let (fresh, hostWitness) ← match Witness.compileStateEntrypointWithWitness program exportName
-                contract.state compiledEntry.circuit.name rewrites with
+                contract.state compiledEntry.circuit.name rewrites profile with
               | .ok value => pure value
               | .error d => failDiagnostic d
             let namedCircuit := {fresh.circuit with name := compiledEntry.circuit.name}
@@ -1359,7 +1367,7 @@ private unsafe def registeredContracts (moduleOutputs : Array (Name × ModuleBui
           hosted := hosted.push (name, rebuiltEntry.name, compiled)
         entries := entries ++ [rebuiltEntry]
       let contract := {contract with entrypoints := entries}
-      match contract.validate sourceCapabilities with
+      match contract.validate (sourceCapabilitiesFor profile) with
       | .error d => failDiagnostic d
       | .ok _ =>
         match Disclosure.contract contract with
@@ -1451,7 +1459,8 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
       (match item.guard with
         | none => []
         | some guard => [("guard", nativeExpressionJson guard)]))
-  let targetPlanFields := if profile.name == TargetProfile.selected321.name then [
+  let targetPlanFields := if profile.name == TargetProfile.selected321.name ||
+      profile.name == TargetProfile.continuation330.name then [
     ("target", toJson profile.name), ("targetProfile", toJson profile)
   ] else []
   let returnFields := if ep.returns.isEmpty then [] else [
@@ -1521,12 +1530,13 @@ theorem nativePlanJson_operations (profile : TargetProfile) (contractName : Name
     simp [inputs, returns, views, List.reverse_cons] <;> rfl
 
 private unsafe def inspectWithModules (moduleOutputs : Array (Name × ModuleBuildOutput))
-    (rewrites : Backend.Zkir.Rewrites := .disabled) :
+    (rewrites : Backend.Zkir.Rewrites := .disabled)
+    (profile : TargetProfile := TargetProfile.sourceBaseline) :
     CommandElabM (Array (Name × Circuit) × Array (Name × Contract) × Array (Name × String × Witness.Compiled)) := do
   if (← get).messages.hasErrors then
     throwError "cannot export Noctium artifacts after source elaboration errors"
-  let (contracts, hosted) ← registeredContracts moduleOutputs rewrites
-  let circuits ← registeredCircuits moduleOutputs contracts
+  let (contracts, hosted) ← registeredContracts moduleOutputs rewrites profile
+  let circuits ← registeredCircuits moduleOutputs contracts profile
   let sourceEnv ← getEnv
   let controls := (controlRegistry.getState sourceEnv).filter (!sourceEnv.isImportedConst ·)
   if circuits.isEmpty && controls.isEmpty then throwError "source contains no Noctium circuit declarations"
@@ -1543,6 +1553,12 @@ private unsafe def inspectWithModules (moduleOutputs : Array (Name × ModuleBuil
 private unsafe def inspect : CommandElabM (Array (Name × Circuit) × Array (Name × Contract)) := do
   let moduleOutputs ← rebuildModuleOutputs
   let (circuits, contracts, _) ← inspectWithModules moduleOutputs
+  return (circuits, contracts)
+
+private unsafe def inspectFor (profile : TargetProfile) :
+    CommandElabM (Array (Name × Circuit) × Array (Name × Contract)) := do
+  let moduleOutputs ← rebuildModuleOutputs
+  let (circuits, contracts, _) ← inspectWithModules moduleOutputs .disabled profile
   return (circuits, contracts)
 
 elab "#noctium_check" : command => do
@@ -1563,7 +1579,7 @@ private def checkRequiredTarget (profile : TargetProfile) : CommandElabM Unit :=
 
 private unsafe def checkTarget (profile : TargetProfile) : CommandElabM Unit := do
   checkRequiredTarget profile
-  let (circuits, contracts) ← unsafe inspect
+  let (circuits, contracts) ← unsafe inspectFor profile
   logInfo m!"checked {circuits.size} circuit(s), {contracts.size} contract(s); target {profile.name} ({profile.qualification})"
 
 private def parseTargetProfile (source : String) : CommandElabM TargetProfile := do
@@ -1590,7 +1606,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
     else if profile == TargetProfile.selected321 && ledgerReadBound.isEmpty then .rangeAndAssertions
     else .disabled
   let moduleOutputs ← unsafe rebuildModuleOutputs
-  let (circuits, contracts, hosted) ← unsafe inspectWithModules moduleOutputs rewrites
+  let (circuits, contracts, hosted) ← unsafe inspectWithModules moduleOutputs rewrites profile
   let emit := fun role => roles.isEmpty || roles.contains role
   let contracts := if emit .ledger then contracts else #[]
   let bindPlanBytes := !(emit .standalone) && !contracts.isEmpty
@@ -1611,7 +1627,9 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
     let plan ← unsafe evalConstCheck Json ``Lean.Json name
     lowered := lowered.push (.control, artifactName name ++ ".control.json", plan.pretty)
   for (name, circuit) in (if emit .standalone then circuits else #[]) do
-    match Backend.Zkir.lowerCircuit circuit rewrites with
+    match (if profile == TargetProfile.continuation330 then
+      Backend.Zkir.lowerCircuitContinuation circuit rewrites
+      else Backend.Zkir.lowerCircuit circuit rewrites) with
     | .error d => failDiagnostic d
     | .ok json => lowered := lowered.push (.standalone, artifactName name ++ ".zkir", json.pretty)
   for (name, _) in (if emit .specialization then circuits else #[]) do
@@ -1631,7 +1649,8 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
       let assertionDiagnostics ← authoredAssertionDiagnostics info.observationArtifact?
       let moduleProgram := moduleWitnessProgramFor moduleOutputs info
       -- Ledger-only bindings replace the standalone relation with the checked ledger relation.
-      let cached := if assertionDiagnostics.isEmpty && moduleProgram.isNone && !(rewrites != .disabled && emit .standalone) then
+      let cached := if profile != TargetProfile.continuation330 && assertionDiagnostics.isEmpty &&
+          moduleProgram.isNone && !(rewrites != .disabled && emit .standalone) then
         (checkedWitnesses.getState sourceEnv).find? info.circuitName
         else none
       let compiled ← match cached with
@@ -1641,7 +1660,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
             | some fresh => pure fresh
             | none => unsafe evalConstCheck Helpers.Program ``Helpers.Program info.sourceName
           match Witness.compile program info.exportName info.circuitName.toString info.outputName rewrites
-              assertionDiagnostics with
+              assertionDiagnostics profile with
           | .ok value => pure value
           | .error diagnostic => failDiagnostic diagnostic
       standaloneWitnesses := standaloneWitnesses.push (info.circuitName.toString, compiled)
@@ -1695,7 +1714,9 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
         ledgerReadAssumptions := ledgerReadAssumptions.insert (nativeCircuitFile name ep) assumption
         pure (plan, relation)
       else
-        match Backend.Zkir.lowerPrunedEntrypoint contract.state ep rewrites with
+        match (if profile == TargetProfile.continuation330 then
+          Backend.Zkir.lowerPrunedEntrypointContinuation contract.state ep rewrites
+          else Backend.Zkir.lowerPrunedEntrypoint contract.state ep rewrites) with
         | .error d => failDiagnostic d
         | .ok artifacts => pure artifacts
       lowered := lowered.push (.ledger, nativeCircuitFile name ep, json.pretty)

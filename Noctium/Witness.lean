@@ -2,6 +2,7 @@ import Noctium.Control
 import Noctium.Witness.Ledger
 import Noctium.Backend.Zkir
 import Noctium.NativeExpression
+import Noctium.Target
 
 namespace Noctium.Witness
 open Lean Helpers
@@ -134,11 +135,18 @@ from executed calls to actual fresh private inputs. Host-only control is separat
 def compileWithLimits (limits : Helpers.Limits) (program : Program) (entryName : String)
     (circuitName : String := "") (outputName : String := "")
     (rewrites : Backend.Zkir.Rewrites := .disabled)
-    (assertionDiagnostics : List (SourceSpan × String) := []) : Except Diagnostic Compiled := do
+    (assertionDiagnostics : List (SourceSpan × String) := [])
+    (profile : TargetProfile := TargetProfile.sourceBaseline) : Except Diagnostic Compiled := do
   let program ← Helpers.prepareProgramWithLimits limits program
-  let plan ← Control.compileTypedWithLimits limits program entryName 1048576 assertionDiagnostics
+  let plan ← if profile == TargetProfile.continuation330 then
+    Control.compileTypedWithCapabilities Capabilities.continuation330 limits program entryName
+      1048576 assertionDiagnostics
+    else Control.compileTypedWithLimits limits program entryName 1048576 assertionDiagnostics
   let some entry := program.exports.find? (·.name == entryName) | fail {} "unknown witness entrypoint"
-  let lowered ← Helpers.compileHostedWitnessWithLimits limits (eraseProgram program) entryName
+  let lowered ← if profile == TargetProfile.continuation330 then
+    Helpers.compileHostedWitnessWithCapabilities Capabilities.continuation330 limits
+      (eraseProgram program) entryName
+    else Helpers.compileHostedWitnessWithLimits limits (eraseProgram program) entryName
   let mut circuit := if circuitName.isEmpty then lowered.circuit else {lowered.circuit with name := circuitName}
   unless outputName.isEmpty do
     let some declaration := program.declarations.find? (·.id == entry.target)
@@ -149,13 +157,16 @@ def compileWithLimits (limits : Helpers.Limits) (program : Program) (entryName :
     if circuit.inputs.any (·.name == outputName) then
       fail entry.span "witness output name collides with an input"
     circuit := {circuit with outputs := [{output with name := outputName}]}
-  let native ← Backend.Zkir.lowerCircuit circuit rewrites
+  let native ← if profile == TargetProfile.continuation330 then
+    Backend.Zkir.lowerCircuitContinuation circuit rewrites
+    else Backend.Zkir.lowerCircuit circuit rewrites
   bindHosted program entry entryName plan circuit lowered.calls native circuit.outputs
 
 def compile (program : Program) (entryName : String) (circuitName : String := "")
     (outputName : String := "") (rewrites : Backend.Zkir.Rewrites := .disabled)
-    (assertionDiagnostics : List (SourceSpan × String) := []) : Except Diagnostic Compiled :=
-  compileWithLimits {} program entryName circuitName outputName rewrites assertionDiagnostics
+    (assertionDiagnostics : List (SourceSpan × String) := [])
+    (profile : TargetProfile := TargetProfile.sourceBaseline) : Except Diagnostic Compiled :=
+  compileWithLimits {} program entryName circuitName outputName rewrites assertionDiagnostics profile
 
 /-- Bind the same source invocation to the actual ledger call relation, rather
 than substituting the standalone relation's public-return convention. -/
@@ -188,16 +199,27 @@ def needsLedgerHost (program : Program) : Except Diagnostic Bool := do
 
 /-- Compile one source body into the typed host scheduler and its native ledger relation. -/
 def compileLedger (program : Program) (entryName : String) (ledger : List StateDecl)
-    (circuitName : String := "") (rewrites : Backend.Zkir.Rewrites := .disabled) : Except Diagnostic CompiledEntrypoint := do
+    (circuitName : String := "") (rewrites : Backend.Zkir.Rewrites := .disabled)
+    (profile : TargetProfile := TargetProfile.sourceBaseline) : Except Diagnostic CompiledEntrypoint := do
   let transformed ← Ledger.transform program
-  let plan ← Control.compileTypedWithLimits {} transformed.host entryName
+  let plan ← if profile == TargetProfile.continuation330 then
+    Control.compileTypedWithCapabilities Capabilities.continuation330 {} transformed.host entryName
+    else Control.compileTypedWithLimits {} transformed.host entryName
   let some entry := transformed.host.exports.find? (·.name == entryName)
     | fail {} "unknown ledger witness entrypoint"
-  let lowered ← Helpers.compileHostedEntrypointForWithLimits {} (eraseProgram transformed.native) entryName ledger
+  let lowered ← if profile == TargetProfile.continuation330 then
+    Helpers.compileHostedEntrypointForWithCapabilities Capabilities.continuation330 {}
+      (eraseProgram transformed.native) entryName ledger
+    else Helpers.compileHostedEntrypointForWithLimits {} (eraseProgram transformed.native) entryName ledger
   let compiledEntry := if circuitName.isEmpty then lowered.entrypoint else
     {lowered.entrypoint with circuit := {lowered.entrypoint.circuit with name := circuitName}}
-  let native ← Backend.Zkir.lowerEntrypoint ledger compiledEntry rewrites
-  let (impact, boundaries) ← Backend.Impact.lowerWithEffectBoundaries ledger compiledEntry
+  let native ← if profile == TargetProfile.continuation330 then
+    Backend.Zkir.lowerEntrypointContinuation ledger compiledEntry rewrites
+    else Backend.Zkir.lowerEntrypoint ledger compiledEntry rewrites
+  let (impact, boundaries) ← if profile == TargetProfile.continuation330 then
+    Backend.Impact.lowerWithEffectBoundariesWithCapabilities Capabilities.continuation330
+      ledger compiledEntry
+    else Backend.Impact.lowerWithEffectBoundaries ledger compiledEntry
   let mut rows := []
   for call in lowered.calls do
     if let some descriptor := transformed.calls.find? (·.site == call.site) then
@@ -244,13 +266,18 @@ def compileLedger (program : Program) (entryName : String) (ledger : List StateD
 
 /-- Existing state-only bodies retain their native-only path. -/
 def compileStateEntrypointWithWitness (program : Program) (entryName : String)
-    (ledger : List StateDecl) (circuitName : String := "") (rewrites : Backend.Zkir.Rewrites := .disabled) :
+    (ledger : List StateDecl) (circuitName : String := "") (rewrites : Backend.Zkir.Rewrites := .disabled)
+    (profile : TargetProfile := TargetProfile.sourceBaseline) :
     Except Diagnostic (Entrypoint × Option Compiled) := do
   let program ← Helpers.bindLedgerEntrypoint {} program entryName ledger
   if ← needsLedgerHost program then
-    let compiled ← compileLedger program entryName ledger circuitName rewrites
+    let compiled ← compileLedger program entryName ledger circuitName rewrites profile
     return (compiled.entrypoint, some compiled.witness)
-  return (← Helpers.compileEntrypointFor program entryName ledger, none)
+  let entry ← if profile == TargetProfile.continuation330 then
+    Helpers.compileEntrypointForWithCapabilities Capabilities.continuation330 {}
+      program entryName ledger
+    else Helpers.compileEntrypointFor program entryName ledger
+  return (entry, none)
 
 def compileStateEntrypoint (program : Program) (entryName : String) (ledger : List StateDecl) :
     Except Diagnostic Entrypoint := do

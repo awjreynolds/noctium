@@ -288,6 +288,11 @@ def typedScalarFromBytesTerm (target : Ty) (length : Nat) (value : Term) : Excep
 def hashToCurveTerm (values : List Term) : Term :=
   .unary "hash_to_curve_jubjub" (.hash values)
 
+/-- Each lane keeps the same ordered triple and a distinct symbolic identity.
+The hash node is a structural tuple marker here, not transient_hash semantics. -/
+def poseidonPermutationV1LaneTerm (lane : Fin 3) (values : List Term) : Term :=
+  .unary s!"poseidon_permutation_v1_lane_{lane.val}" (.hash values)
+
 /-- Modern Encode output chunk terms. Index 0 is low31 and index 1 is highByte. -/
 def encodedHashChunkTerm (digest : Term) (index : Nat) : Term :=
   .unary (if index == 0 then "encode_bytes32_low31" else "encode_bytes32_highByte") digest
@@ -973,6 +978,14 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
     let left ← normalize env left
     let right ← normalize env right
     pure {term := .hash [.constant domain, left.term, right.term], bounds := left.bounds ++ right.bounds, assertions := left.assertions ++ right.assertions}
+  | .poseidonPermutationLane lane a b c => do
+    let a ← normalize env a
+    let b ← normalize env b
+    let c ← normalize env c
+    let permutationTerm := poseidonPermutationV1LaneTerm lane [a.term, b.term, c.term]
+    let allBounds := a.bounds ++ b.bounds ++ c.bounds
+    let allAssertions := a.assertions ++ b.assertions ++ c.assertions
+    pure {term := permutationTerm, bounds := allBounds, assertions := allAssertions}
 termination_by value => sizeOf value
 decreasing_by
   all_goals simp_wf
@@ -1059,6 +1072,8 @@ inductive ProducerMode where
 checked typed program. Raw callers do not gain authorization by inventing it. -/
 structure Expected where
   mode : ProducerMode
+  /-- Pinned IR minor accepted for this source-derived relation. -/
+  irMinor : Nat := 2
   inputs : List InputRequirement
   /-- Source-selected private values supplied through the relation's
   raw ZKIR call-input header rather than `private_input` instructions. -/

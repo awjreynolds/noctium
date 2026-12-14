@@ -213,6 +213,9 @@ and Jubjub operations before semantic evaluation can execute those expressions. 
 structure EvalContext where
   modulus : Nat
   poseidon2 : Nat → Nat → Nat → Except String Nat
+  /-- Raw width-three permutation oracle for the local continuation target. -/
+  poseidonPermutationV1 : Nat → Nat → Nat → Except String (Array Nat) :=
+    fun _ _ _ => .error "raw Poseidon permutation oracle is unavailable"
   /-- Qualified pinned native transient_hash oracle. -/
   transientHash : List Nat → Except String Nat :=
     fun _ => .error "qualified transient_hash oracle is unavailable"
@@ -1007,6 +1010,16 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
     let value ← ctx.poseidon2 domain (← a.eval ctx env) (← b.eval ctx env)
     if value >= ctx.modulus then throw "hash oracle returned noncanonical value"
     pure value
+  | .poseidonPermutationLane lane a b c => do
+    let left ← a.eval ctx env
+    let middle ← b.eval ctx env
+    let right ← c.eval ctx env
+    if left >= ctx.modulus || middle >= ctx.modulus || right >= ctx.modulus then
+      throw "raw Poseidon permutation input is noncanonical"
+    let values ← ctx.poseidonPermutationV1 left middle right
+    if values.size != 3 || values.any (· >= ctx.modulus) then
+      throw "raw Poseidon permutation oracle returned a malformed lane vector"
+    pure values[lane.val]!
   | .transientHash values => do
     if values.length > transientHashInputLimit values then
       throw s!"transient_hash input count exceeds the maximum of {transientHashInputLimit values}"
