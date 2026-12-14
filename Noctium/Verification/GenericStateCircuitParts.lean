@@ -441,13 +441,28 @@ theorem expectedEntrypoint_parts (state : List StateDecl) (entry : Entrypoint)
         guardCollection.2.1 ++ (returns.1 ++ returns.2).flatMap (·.bounds) ++
         activity.flatMap (·.bounds) := by
   unfold expectedEntrypoint at accepted
-  simp only [bind_ok] at accepted
-  rcases accepted with ⟨plan, lowered, outputFrame, outputAccepted,
-    aliases, aliasesAccepted, inputState, inputStateAccepted,
-    constraintCollection, constraintCollectionAccepted,
-    conditions, conditionsAccepted, guardCollection, guardCollectionAccepted,
-    guards, guardsAccepted, operationFrame, operationAccepted, produced⟩
-  rcases produced with ⟨returns, returnsAccepted, activity, activityAccepted, expectedAccepted⟩
+  rcases (bind_ok).mp accepted with ⟨plan, lowered, planAccepted⟩
+  unfold expectedEntrypointFromPlan at planAccepted
+  have stages := (bind_ok).mp planAccepted
+  rcases stages with ⟨outputResult, outputAccepted, restAccepted⟩
+  let outputFrame : OutputFrame := outputResult
+  rcases (bind_ok).mp restAccepted with ⟨aliases, aliasesAccepted, laterAccepted⟩
+  rcases (bind_ok).mp laterAccepted with ⟨inputState, inputStateAccepted, laterLaterAccepted⟩
+  have stagesAfterInput := (bind_ok).mp laterLaterAccepted
+  rcases stagesAfterInput with
+    ⟨constraintCollection, constraintCollectionAccepted, afterConstraintCollection⟩
+  rcases (bind_ok).mp afterConstraintCollection with
+    ⟨conditions, conditionsAccepted, afterConditions⟩
+  rcases (bind_ok).mp afterConditions with
+    ⟨guardCollection, guardCollectionAccepted, afterGuardCollection⟩
+  rcases (bind_ok).mp afterGuardCollection with
+    ⟨guards, guardsAccepted, afterGuards⟩
+  rcases (bind_ok).mp afterGuards with
+    ⟨operationFrame, operationAccepted, afterOperations⟩
+  rcases (bind_ok).mp afterOperations with
+    ⟨returns, returnsAccepted, afterReturns⟩
+  rcases (bind_ok).mp afterReturns with
+    ⟨activity, activityAccepted, expectedAccepted⟩
   have outputProjection :
       normalizeOutputs
         (entrypointSeedAliases entry plan) entry.circuit.outputs = .ok outputFrame := by
