@@ -360,17 +360,31 @@ theorem lowerWithEffectBoundaries_source_cell_read_metadata
     (success : runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards
       initial.1 initial.2 = .ok final) :
     ∃ inputPlan entries,
-      Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan ∧
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
       sourceReadInputs ctx entry.effects inputPlan.reads.length initial =
         .ok (entries, final) ∧
       (GenericStateCheckedReadTrace.planReadMetadata plan).drop
           inputPlan.reads.length =
         (entries.map Prod.fst).map GenericStateCheckedReadTrace.readMetadata ∧
       (∀ record ∈ entries, CanonicalReadRecord record) := by
+  have noPagedMapWrites : ∀ inputPlan,
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok inputPlan →
+      GenericStateCheckedReadTrace.MapWriteTargetsDisjoint
+        inputPlan.pagedBindings entry.effects := by
+    intro _ _ effect member
+    cases cellScope effect member with
+    | readCell name destination ty scalar declaration =>
+      simp [GenericStateCheckedReadTrace.MapWriteTargetDisjoint,
+        GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
+    | writeCell name ty value scalar declaration =>
+      simp [GenericStateCheckedReadTrace.MapWriteTargetDisjoint,
+        GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
   have metadata :=
     GenericStateCheckedReadTrace.lowerWithEffectBoundaries_read_metadata
       state entry plan boundaries accepted unguarded
-      (scalarCellEffects_readScope cellScope)
+      (scalarCellEffects_readScope cellScope) noPagedMapWrites
   obtain ⟨inputPlan, inputAccepted, metadataShape⟩ := metadata
   have sourceSuccess : runEffectsWithGuardsAndEnv ctx entry.effects []
       initial.1 initial.2 = .ok final := by
