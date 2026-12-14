@@ -53,6 +53,8 @@ test('Node binding keeps native handles and pending replies bound', () => {
     assert.throws(() => client.resolve(pending, localnet, { approveSigning: true }), /32-byte/);
     assert.throws(() => client.resolve(pending, localnet, { entropy: Buffer.alloc(32) }),
       /Approval applies only|Entropy is not used/);
+    assert.throws(() => client.resolveWithDroppedSubmitAcknowledgement(pending, localnet),
+      /Dropped acknowledgement applies only to chain submission/);
     assert.throws(() => client.resolve(pending, localnet, {
       approveSigning: true, entropy: Buffer.alloc(32, 8),
     }), (error) => error.status === 4);

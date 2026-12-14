@@ -192,6 +192,39 @@ export function openNoctium({ addonPath, runtimePath }) {
       return this.#respond(pending, (request) =>
         native.localnetResolve(localnet.active(), request, approveSigning, entropy));
     }
+    resolveWithDroppedSubmitAcknowledgement(pending, localnet) {
+      if (!(localnet instanceof Localnet)) throw new TypeError('Expected Localnet from this runtime');
+      const metadata = correlation(pending);
+      const operation = JSON.parse(metadata.toString('utf8')).operation;
+      if (operation !== 'chain.submit.v1') {
+        throw new TypeError('Dropped acknowledgement applies only to chain submission');
+      }
+      if (!this.advance().equals(pending)) throw new Error('Pending request changed');
+      const request = native.clientRequest(this.active());
+      let submittedReply = null;
+      let failureReply = null;
+      let failure = null;
+      let outcome;
+      try {
+        submittedReply = native.localnetResolve(localnet.active(), request, false, EMPTY);
+        native.serviceFree(submittedReply);
+        submittedReply = null;
+        failureReply = native.serviceFailure(request);
+        outcome = native.clientResume(this.active(), metadata, failureReply);
+      } catch (error) {
+        failure = error;
+      }
+      for (const token of [failureReply, submittedReply, request]) {
+        if (token === null) continue;
+        try {
+          native.serviceFree(token);
+        } catch (error) {
+          if (error.status !== 2 && failure === null) failure = error;
+        }
+      }
+      if (failure !== null) throw failure;
+      return outcome;
+    }
     reportServiceFailure(pending) {
       return this.#respond(pending, (request) => native.serviceFailure(request));
     }
