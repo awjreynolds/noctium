@@ -54,12 +54,20 @@ fn write_inputs(text: &str, bytes: &[u8]) -> BTreeMap<String, Json> {
     ])
 }
 
-fn compressed(bytes: &[u8]) -> AlignedValue {
+fn compressed_text(bytes: &[u8]) -> AlignedValue {
     AlignedValue::new(
         FabValue(vec![ValueAtom::from(bytes)]),
         Alignment::singleton(AlignmentAtom::Compress),
     )
     .expect("canonical opaque Compress value")
+}
+
+fn compressed_bytes(bytes: &[u8]) -> AlignedValue {
+    let mut atom = bytes.to_vec();
+    if !atom.is_empty() {
+        atom.push(1);
+    }
+    compressed_text(&atom)
 }
 
 struct Snapshot {
@@ -137,7 +145,12 @@ fn assert_cell(state: &ChargedState<Db>, plan: &Plan, name: &str, expected: &[u8
     let StateValue::Cell(value) = &*slots.get(slot).expect("opaque cell slot") else {
         panic!("expected one root Cell");
     };
-    assert_eq!(**value, compressed(expected));
+    let expected = if name == "bytes" {
+        compressed_bytes(expected)
+    } else {
+        compressed_text(expected)
+    };
+    assert_eq!(**value, expected);
 }
 
 fn assert_read(
@@ -156,7 +169,12 @@ fn assert_read(
     assert_eq!(returns[0].1.public_json(), expected_json);
 
     let mut expected_projection = Vec::new();
-    compressed(expected_bytes).value_only_field_repr(&mut expected_projection);
+    let expected = if return_name == "bytesValue" {
+        compressed_bytes(expected_bytes)
+    } else {
+        compressed_text(expected_bytes)
+    };
+    expected.value_only_field_repr(&mut expected_projection);
     assert_eq!(expected_projection.len(), 1);
     assert_eq!(
         execution.preimage.public_transcript_outputs,
@@ -231,8 +249,8 @@ fn opaque_root_cells_round_trip_and_bind_compress_values() {
     assert_eq!(state, before);
 
     let mut expected_input_projection = Vec::new();
-    compressed(text.as_bytes()).value_only_field_repr(&mut expected_input_projection);
-    compressed(&bytes).value_only_field_repr(&mut expected_input_projection);
+    compressed_text(text.as_bytes()).value_only_field_repr(&mut expected_input_projection);
+    compressed_bytes(&bytes).value_only_field_repr(&mut expected_input_projection);
     assert_eq!(expected_input_projection.len(), 2);
     for value in expected_input_projection {
         let input_index = stored
@@ -260,19 +278,52 @@ fn opaque_root_cells_round_trip_and_bind_compress_values() {
     );
     assert_eq!(populated_snapshot.state, populated_snapshot_bytes);
 
+    let mut encoded_bytes = bytes.to_vec();
+    encoded_bytes.push(1);
     let wrong_alignment = AlignedValue::new(
-        FabValue(vec![ValueAtom::from(bytes.as_slice())]),
+        FabValue(vec![ValueAtom::from(encoded_bytes.as_slice())]),
         Alignment::singleton(AlignmentAtom::Bytes {
-            length: bytes.len() as u32,
+            length: encoded_bytes.len() as u32,
         }),
     )
     .expect("valid same-byte non-Compress FAB value");
-    assert_eq!(wrong_alignment.value, compressed(&bytes).value);
-    assert_ne!(wrong_alignment.alignment, compressed(&bytes).alignment);
+    assert_eq!(wrong_alignment.value, compressed_bytes(&bytes).value);
+    assert_ne!(
+        wrong_alignment.alignment,
+        compressed_bytes(&bytes).alignment
+    );
+    let StateValue::Array(populated_slots) = next_state.get_ref() else {
+        panic!("expected native root state cells");
+    };
+    let marker = populated_slots
+        .get(2)
+        .expect("physical codec marker")
+        .clone();
+    let without_marker = ChargedState::new(StateValue::Array(
+        vec![
+            populated_slots.get(0).unwrap().clone(),
+            populated_slots.get(1).unwrap().clone(),
+        ]
+        .into(),
+    ));
+    let invalid_marker = ChargedState::new(StateValue::Array(
+        vec![
+            populated_slots.get(0).unwrap().clone(),
+            populated_slots.get(1).unwrap().clone(),
+            StateValue::Null,
+        ]
+        .into(),
+    ));
+    for invalid_state in [without_marker, invalid_marker] {
+        let snapshot = Snapshot::new(bytes_plan_bytes.clone(), invalid_state.clone());
+        assert_eq!(snapshot.cell_get("bytes"), Err(INVALID_ARGUMENT));
+        assert!(prepare(&bytes_plan, &no_inputs, &invalid_state, parameters, address).is_err());
+    }
     let wrong_state = ChargedState::new(StateValue::Array(
         vec![
-            StateValue::Cell(Sp::new(compressed(text.as_bytes()))),
+            StateValue::Cell(Sp::new(compressed_text(text.as_bytes()))),
             StateValue::Cell(Sp::new(wrong_alignment)),
+            marker,
         ]
         .into(),
     ));
@@ -344,15 +395,30 @@ fn opaque_root_cells_round_trip_and_bind_compress_values() {
         )
         .is_err()
     );
-    assert!(
-        prepare(
-            &write_plan,
-            &write_inputs(text, &[0x41, 0x00]),
-            &next_state,
-            parameters,
-            address,
-        )
-        .is_err()
+    let trailing = prepare(
+        &write_plan,
+        &write_inputs(text, &[0x41, 0x00]),
+        &next_state,
+        parameters,
+        address,
+    )
+    .expect("logical trailing zero is accepted through the suffix codec");
+    check(&trailing, &write_circuit).expect("trailing-zero write relation checks");
+    assert_cell(&trailing.after.state, &write_plan, "bytes", &[0x41, 0x00]);
+    let read_trailing = prepare(
+        &bytes_plan,
+        &no_inputs,
+        &trailing.after.state,
+        parameters,
+        address,
+    )
+    .expect("trailing-zero bytes read back");
+    check(&read_trailing, &bytes_circuit).expect("trailing-zero read relation checks");
+    assert_read(
+        &read_trailing,
+        "bytesValue",
+        json!({"kind":"opaqueBytes", "values":[0x41,0]}),
+        &[0x41, 0],
     );
     assert_eq!(next_state, unchanged);
 }

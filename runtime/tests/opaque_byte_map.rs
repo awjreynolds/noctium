@@ -44,8 +44,12 @@ fn inputs(key: &[u8; 32], payload: Option<&[u8]>) -> BTreeMap<String, Json> {
 }
 
 fn compressed(bytes: &[u8]) -> AlignedValue {
+    let mut atom = bytes.to_vec();
+    if !atom.is_empty() {
+        atom.push(1);
+    }
     AlignedValue::new(
-        FabValue(vec![ValueAtom::from(bytes)]),
+        FabValue(vec![ValueAtom::from(atom.as_slice())]),
         Alignment::singleton(AlignmentAtom::Compress),
     )
     .expect("canonical OpaqueBytes FAB value")
@@ -108,7 +112,11 @@ fn opaque_bytes_map_round_trips_and_binds_one_compress_field() {
     )
     .expect("empty payload map state creates");
 
-    for (key, payload) in [([0x11; 32], vec![]), ([0x22; 32], vec![0x00, 0x01, 0xff])] {
+    for (key, payload) in [
+        ([0x11; 32], vec![]),
+        ([0x22; 32], vec![0x00, 0x01, 0xff]),
+        ([0x33; 32], vec![0x41, 0x00]),
+    ] {
         let before = state.clone();
         let stored = prepare(
             &store_plan,
@@ -128,7 +136,11 @@ fn opaque_bytes_map_round_trips_and_binds_one_compress_field() {
         check(&read, &read_circuit).expect("read relation checks");
         assert_read(&read, &payload);
 
-        let malformed = inputs(&[0x33; 32], Some(&[0x41, 0x00]));
+        let mut malformed = inputs(&[0x44; 32], None);
+        malformed.insert(
+            "payload".into(),
+            json!({"kind":"opaqueString","value":"wrong kind"}),
+        );
         let unchanged = state.clone();
         assert!(prepare(&store_plan, &malformed, &state, params, address).is_err());
         assert_eq!(state, unchanged);
