@@ -318,6 +318,56 @@ async fn owner_worker(role: &str) -> Result<()> {
         &mut stdout,
         &json!({"kind":"proof", "proof":hex::encode(proof)}),
     )?;
+
+    let replay_request = receive(&mut stdin)?;
+    ensure!(
+        replay_request["kind"] == "replay",
+        "owner expected finalized replay"
+    );
+    let finalized_bytes = payload(&replay_request, "state")?;
+    let finalized = decoded_state(&finalized_bytes)?;
+    let current = node.finalized_contract_state(&hex::encode(contract.0.0))?;
+    ensure!(
+        current.bytes == finalized_bytes,
+        "replay state differs from the current finalized contract state"
+    );
+    ensure!(
+        finalized.operations == initial.operations,
+        "replay state changed the installed operation"
+    );
+    let expected_finalized_data = if role == "registry" {
+        registry_state(&material.plan, true)?
+    } else {
+        vault_state(&material.plan, &registry, true)?
+    };
+    ensure!(
+        finalized.data == expected_finalized_data,
+        "replay state is not this owner's expected finalized post-state"
+    );
+    let replay_snapshot = node.sync()?;
+    let replay_result = prepare(
+        &material.plan,
+        &values,
+        &finalized.data,
+        &replay_snapshot.state.parameters,
+        contract,
+    );
+    let replay_execution = replay_result?;
+    let replay_error = check(&replay_execution, &material.circuit)
+        .expect_err("same operation passed its native check against finalized post-state");
+    ensure!(
+        replay_error.to_string() == "native circuit assertion or preimage check failed",
+        "{role} replay failed for an unexpected native-check reason: {replay_error:#}"
+    );
+    send(
+        &mut stdout,
+        &json!({
+            "kind":"replay-result",
+            "role":role,
+            "nativeCheckRejected":true,
+            "stateSha256":hex::encode(Sha256::digest(&finalized_bytes)),
+        }),
+    )?;
     Ok(())
 }
 
@@ -846,8 +896,6 @@ fn eligibility_registry_and_vault_fund_one_intent() -> Result<()> {
         );
         let proved =
             coordinator.attach(&[vault_proof, registry_proof], &snapshot.state, &materials)?;
-        vault_owner.finish()?;
-        registry_owner.finish()?;
         let call_public = finalize(&node, proved.native(), &dust, &dust_parameters).await?;
         let receipt = &call_public.receipt;
         ensure!(
@@ -884,6 +932,41 @@ fn eligibility_registry_and_vault_fund_one_intent() -> Result<()> {
             decoded_state(registry_bytes)?.data == registry_state(&registry.plan, true)?,
             "registry public state mismatch"
         );
+        vault_owner.send(&json!({
+            "kind":"replay",
+            "state":hex::encode(&receipt.contract_state),
+        }))?;
+        registry_owner.send(&json!({
+            "kind":"replay",
+            "state":hex::encode(registry_bytes),
+        }))?;
+        let vault_replay = vault_owner.receive()?;
+        let registry_replay = registry_owner.receive()?;
+        ensure!(
+            vault_replay["kind"] == "replay-result"
+                && vault_replay["role"] == "vault"
+                && vault_replay["nativeCheckRejected"] == true
+                && vault_replay["stateSha256"]
+                    == hex::encode(Sha256::digest(&receipt.contract_state)),
+            "vault owner did not reject replay of its finalized state"
+        );
+        ensure!(
+            registry_replay["kind"] == "replay-result"
+                && registry_replay["role"] == "registry"
+                && registry_replay["nativeCheckRejected"] == true
+                && registry_replay["stateSha256"] == hex::encode(Sha256::digest(registry_bytes)),
+            "registry owner did not reject replay of its finalized state"
+        );
+        vault_owner.finish()?;
+        registry_owner.finish()?;
+        let finalized_vault = node.finalized_contract_state(&hex::encode(vault_address.0.0))?;
+        let finalized_registry =
+            node.finalized_contract_state(&hex::encode(registry_address.0.0))?;
+        ensure!(
+            finalized_vault.bytes == receipt.contract_state
+                && finalized_registry.bytes == *registry_bytes,
+            "a prepare-only replay changed finalized registry or vault state"
+        );
         fs::write(
             env::var("NOCTIUM_ELIGIBILITY_PUBLIC_PATH")?,
             serde_json::to_vec_pretty(&json!({"schemaVersion":1,
@@ -912,6 +995,12 @@ fn eligibility_registry_and_vault_fund_one_intent() -> Result<()> {
                 "vaultStateSha256": hex::encode(Sha256::digest(&receipt.contract_state)),
                 "registryAddress": hex::encode(registry_address.0.0),
                 "registryStateSha256": hex::encode(Sha256::digest(registry_bytes)),
+                "postFinalReplay": {
+                    "registryNativeCheckRejected": true,
+                    "vaultNativeCheckRejected": true,
+                    "registryStateUnchanged": finalized_registry.bytes == *registry_bytes,
+                    "vaultStateUnchanged": finalized_vault.bytes == receipt.contract_state,
+                },
             })
         );
         Ok(())
