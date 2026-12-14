@@ -36,6 +36,8 @@ The [relation decoder](../../proofs/ConfidentialTokenMintRelation.lean) checks 3
 
 [Ledger preservation](../../proofs/ConfidentialTokenMintPreservation.lean) covers arbitrary entering ledgers accepted by the encoder. Given the circuit premises and an encoded entering state, source_execution constructs the assignment, transcript, active operations and encoded successor from a successful source call. The machine executes those operations and returns all fifteen reads in order. No prior assumption about encoding the successor is necessary. For specified outputs and an encoded successor, mint_preservation proves the converse as well. Both directions use one decoded ZKIR program and one decoded Impact plan.
 
+[Processor transcript](../../proofs/ConfidentialTokenMintProcessorTranscript.lean) scans the decoded Impact rows for any satisfying assignment. It derives the active-only input tape, inactive zero padding, 75 skip entries and the 300-field public statement shape from the checked plan, with binding and commitment supplied separately. Focused controls reject an altered guard, input tape, padding or width. This proves the modeled Impact transcript interface. Agreement with the upstream Rust processor on every mint instruction remains open.
+
 The encoder requires twelve slots, unique byte keys and valid entries across the four affected maps, including old memo payloads. It preserves unrelated values and omits transaction-local queues. Matching account reads, supply, epoch and presence flags remain explicit on the native side. The source examples with malformed history fall outside this projection.
 
 Optimized builds, agreement with the upstream processor, production cryptography and settlement require separate evidence. The emitted manifest marks this build as non-deployable. See [native integration](confidential-token.md) for runtime tests and their distinct setup.
@@ -79,6 +81,16 @@ Independent initializers use zero padding when inactive. The proof checks
 the source membership reads and rejects a crossed guard and a changed
 recipient. Other groups and failures fall outside this observer. The public
 supply difference separately reveals the minted amount.
+
+[The failure-aware source observer](../../proofs/ConfidentialTokenMintFailureRelease.lean)
+uses the actual mint entrypoint result. It releases the success bit and, only
+on success, the recipient and prior memo and epoch presence from the source
+membership reads. Under a valid recipient and the stated history shape, two
+runs with the same decision and authorized release have the same view. At
+supply `UInt128.max - 1`, changing only the private value from 1 to 2 flips
+the decision. Stale-epoch and wrong-pending guard failures both hide the
+recipient and presence in this view. Other public input fields, full ledger
+state, failure text, fees, timing and host traffic remain outside its scope.
 
 [The composed observer](../../proofs/ConfidentialTokenMintPairRelease.lean)
 sees the commit decision and, on success, the reviewed destination, selector

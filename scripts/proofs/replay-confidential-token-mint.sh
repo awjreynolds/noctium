@@ -25,8 +25,8 @@ for part in Supply Guarded Frame Effects Examples Circuit Run Inputs AccountFram
     PrefixConstruction OutputAgreement Soundness ImpactMachine LedgerControls Branches ReplayWitness \
     Oracles InputCompleteness SeedCompleteness GuardCompleteness CreditCompleteness \
     MemoTrace MemoCompleteness MemoRows Install Completeness \
-    MachineTrace MachineLaws PlanEvaluation GroupAgreement RootEncoding Updates PostEncoding Preservation \
-    Caller Pair JointCredit Admission PairExamples Release PairRelease; do
+    MachineTrace MachineLaws PlanEvaluation GroupAgreement ProcessorTranscript RootEncoding Updates PostEncoding Preservation \
+    Caller Pair JointCredit Admission PairExamples Release FailureRelease PairRelease; do
   replay "proofs/ConfidentialTokenMint$part"
 done
 

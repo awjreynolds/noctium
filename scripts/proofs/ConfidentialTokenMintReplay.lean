@@ -1,4 +1,5 @@
 import proofs.ConfidentialTokenMintRelease
+import proofs.ConfidentialTokenMintFailureRelease
 import proofs.ConfidentialTokenMintPairRelease
 import proofs.ConfidentialTokenMintPairExamples
 import proofs.ConfidentialTokenMintPreservation
@@ -17,11 +18,21 @@ import proofs.ConfidentialTokenMintWitness
 import proofs.ConfidentialTokenMintAgreement
 import proofs.ConfidentialTokenMintHistoryExamples
 import proofs.ConfidentialTokenMintImpactPlan
+import proofs.ConfidentialTokenMintProcessorTranscript
 
 open Lean
 run_cmd do
   let env ← getEnv
   for root in [``OpenZeppelinPort.ConfidentialTokenMintRelease.two_run,
+      ``OpenZeppelinPort.ConfidentialTokenMintFailureRelease.release_exact,
+      ``OpenZeppelinPort.ConfidentialTokenMintFailureRelease.two_run,
+      ``OpenZeppelinPort.ConfidentialTokenMintFailureRelease.decision_leak,
+      ``OpenZeppelinPort.ConfidentialTokenMintFailureRelease.private_value_decision_leak,
+      ``OpenZeppelinPort.ConfidentialTokenMintFailureRelease.doubled_overflows,
+      ``OpenZeppelinPort.ConfidentialTokenMintFailureRelease.changed_guard_hidden,
+      ``OpenZeppelinPort.ConfidentialTokenMintFailureRelease.refusal_hides_reason,
+      ``OpenZeppelinPort.ConfidentialTokenMintProcessorTranscript.checked_statement,
+      ``OpenZeppelinPort.ConfidentialTokenMintProcessorTranscript.changed_tape_rejected,
       ``OpenZeppelinPort.ConfidentialTokenMintRelease.source_release,
       ``OpenZeppelinPort.ConfidentialTokenMintRelease.crossed_guard_rejected,
       ``OpenZeppelinPort.ConfidentialTokenMintPairRelease.two_run,
