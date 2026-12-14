@@ -71,6 +71,26 @@ private theorem write_map_suffix_admitted (slot : Nat)
       (ScalarOperationSyntax.append
         (ScalarOperationSyntax.append index keyPush) valuePush) insertion
 
+private theorem paged_marker_prefix_admitted (slot : Nat) (name : String) :
+    ScalarOperationSyntax.AdmittedOps
+      [.dup, .index slot,
+        .popeq (.field (.cast .native (.ref (ty := .bool) name)))] := by
+  let marker : Expr .native := .cast .native (.ref (ty := .bool) name)
+  have markerAdmitted : ScalarExpression marker := by
+    exact ScalarExpression.cast (.ref (ty := .bool) name) .bool .native
+      (ScalarExpression.ref name .bool)
+  have duplicate := singleton_admitted .dup
+    (by simp [ScalarOperation]) ScalarCellOperationAdmission.dup_fields_admitted
+  have index := singleton_admitted (.index slot false)
+    (by simp [ScalarOperation])
+    (ScalarCellOperationAdmission.index_fields_admitted slot false)
+  have markerRead := singleton_admitted (.popeq (.field marker))
+    (by simp [ScalarOperation, ScalarAligned])
+    (ScalarCellOperationAdmission.popeq_field_fields_admitted marker markerAdmitted)
+  simpa [marker] using
+    ScalarOperationSyntax.append
+      (ScalarOperationSyntax.append duplicate index) markerRead
+
 private theorem append_read_map_fields_admitted_raw (state : List StateDecl)
     (before after : Impact.Plan) (name destination : String)
     (keyTy valueTy : Ty) (key : Expr keyTy)
@@ -97,18 +117,49 @@ private theorem append_read_map_fields_admitted_raw (state : List StateDecl)
   rw [operationsShape]
   exact ScalarOperationSyntax.append previous suffixAdmitted
 
+private theorem append_write_map_fields_admitted_paged_raw (state : List StateDecl)
+    (before after : Impact.Plan) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (keyScalar : ScalarCellType keyTy) (valueScalar : ScalarCellType valueTy)
+    (keyAdmitted : ScalarExpression key) (valueAdmitted : ScalarExpression value)
+    (bindingIsBound : before.pagedBindings.find? (fun binding => binding.pages == name) ≠ none)
+    (accepted : Impact.appendEffect state
+      (.writeMap name keyTy valueTy key value) before = .ok after)
+    (previous : ScalarOperationSyntax.AdmittedOps before.operations) :
+    ScalarOperationSyntax.AdmittedOps after.operations := by
+  obtain ⟨markerSlot, slot, operationsShape, _⟩ :=
+    GenericStateMapOperations.append_write_map_paged_scalar_supported state before after
+      name keyTy valueTy key value keyScalar valueScalar bindingIsBound accepted
+      (fun operation member => (previous operation member).1)
+  let markerName := toString "_noctium_paged_marker_" ++ before.reads.length.repr
+  have keyWriteAdmitted :=
+    ScalarCellOperationAdmission.scalarCellWriteExpression_admitted
+      keyScalar key keyAdmitted
+  have valueWriteAdmitted :=
+    ScalarCellOperationAdmission.scalarCellWriteExpression_admitted
+      valueScalar value valueAdmitted
+  have prefixAdmitted := paged_marker_prefix_admitted markerSlot markerName
+  have suffixAdmitted := write_map_suffix_admitted slot
+    (scalarCellWriteExpression keyScalar key)
+    (scalarCellWriteExpression valueScalar value)
+    keyWriteAdmitted valueWriteAdmitted
+  rw [operationsShape]
+  exact ScalarOperationSyntax.append
+    (ScalarOperationSyntax.append previous prefixAdmitted) suffixAdmitted
+
 private theorem append_write_map_fields_admitted_raw (state : List StateDecl)
     (before after : Impact.Plan) (name : String)
     (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
     (keyScalar : ScalarCellType keyTy) (valueScalar : ScalarCellType valueTy)
     (keyAdmitted : ScalarExpression key) (valueAdmitted : ScalarExpression value)
+    (noPagedBinding : before.pagedBindings.find? (fun binding => binding.pages == name) = none)
     (accepted : Impact.appendEffect state
       (.writeMap name keyTy valueTy key value) before = .ok after)
     (previous : ScalarOperationSyntax.AdmittedOps before.operations) :
     ScalarOperationSyntax.AdmittedOps after.operations := by
   obtain ⟨slot, operationsShape, _⟩ :=
     GenericStateMapOperations.append_write_map_scalar_supported state before after
-      name keyTy valueTy key value keyScalar valueScalar accepted
+      name keyTy valueTy key value keyScalar valueScalar noPagedBinding accepted
       (fun operation member => (previous operation member).1)
   have keyWriteAdmitted :=
     ScalarCellOperationAdmission.scalarCellWriteExpression_admitted
@@ -122,6 +173,23 @@ private theorem append_write_map_fields_admitted_raw (state : List StateDecl)
     keyWriteAdmitted valueWriteAdmitted
   rw [operationsShape]
   exact ScalarOperationSyntax.append previous suffixAdmitted
+
+private theorem append_write_map_fields_admitted_raw_any (state : List StateDecl)
+    (before after : Impact.Plan) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (keyScalar : ScalarCellType keyTy) (valueScalar : ScalarCellType valueTy)
+    (keyAdmitted : ScalarExpression key) (valueAdmitted : ScalarExpression value)
+    (accepted : Impact.appendEffect state
+      (.writeMap name keyTy valueTy key value) before = .ok after)
+    (previous : ScalarOperationSyntax.AdmittedOps before.operations) :
+    ScalarOperationSyntax.AdmittedOps after.operations := by
+  cases h : before.pagedBindings.find? (fun binding => binding.pages == name) with
+  | none =>
+    exact append_write_map_fields_admitted_raw state before after name keyTy valueTy
+      key value keyScalar valueScalar keyAdmitted valueAdmitted h accepted previous
+  | some _ =>
+    exact append_write_map_fields_admitted_paged_raw state before after name keyTy valueTy
+      key value keyScalar valueScalar keyAdmitted valueAdmitted (by simp [h]) accepted previous
 
 /-- Accepted guarded or unguarded plain Map reads admit each emitted opcode
 and every field, including Impact's totalized key expression. -/
@@ -189,7 +257,7 @@ theorem append_write_map_fields_admitted (state : List StateDecl)
     obtain ⟨raw, appended, sameOperations, _⟩ :=
       GuardedEffectPrefix.appendEffectWithActivity_none_result state
         (.writeMap name keyTy valueTy key value) before after accepted
-    have rawAdmitted := append_write_map_fields_admitted_raw state before raw
+    have rawAdmitted := append_write_map_fields_admitted_raw_any state before raw
       name keyTy valueTy key value keyScalar valueScalar keyAdmitted valueAdmitted
       appended previous
     rw [sameOperations]
@@ -229,7 +297,7 @@ theorem append_write_map_fields_admitted (state : List StateDecl)
       exact ScalarExpression.letE valueBinder condition
         (Noctium.GuardedExpression.totalize (.ref valueBinder) value) .bool
         conditionAdmitted totalizedValueAdmitted
-    have rawAdmitted := append_write_map_fields_admitted_raw state before raw
+    have rawAdmitted := append_write_map_fields_admitted_raw_any state before raw
       name keyTy valueTy emittedKey emittedValue keyScalar valueScalar
       emittedKeyAdmitted emittedValueAdmitted appended previous
     rw [sameOperations]
