@@ -351,7 +351,7 @@ theorem lower_scalar_cell_operations_supported (state : List StateDecl)
     apply effects item.1
     rw [← List.zipIdx_map_fst 0 entry.effects]
     exact List.mem_map_of_mem member
-  · exact GenericStateOps.publicInputPlan_scalar_supported entry.circuit.inputs {}
-      inputPlan inputAccepted compatible (by simp)
+  · exact GenericStateOps.publicInputPlan_scalar_supported entry.circuit.inputs
+      {pagedBindings := entry.pagedBindings} inputPlan inputAccepted compatible (by simp)
 
 end Noctium.Verification.GenericStateCellAdmission
