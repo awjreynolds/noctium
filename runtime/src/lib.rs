@@ -12551,6 +12551,8 @@ pub mod localnet_ffi;
 #[cfg_attr(not(feature = "localnet"), allow(dead_code))]
 #[cfg(feature = "zkir-330")]
 pub mod opaque_paged;
+#[cfg(feature = "zkir-330")]
+pub mod opaque_stream;
 
 mod native_client;
 
