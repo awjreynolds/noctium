@@ -158,8 +158,8 @@ theorem lower_activity_guard_mem (state : List StateDecl) (entry : Entrypoint)
     some condition ∈ entry.effectGuards := by
   obtain ⟨_, inputPlan, _, inputAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan lowered
-  have empty := Impact.publicInputPlan_activity_guards entry.circuit.inputs {}
-    inputPlan inputAccepted
+  have empty := Impact.publicInputPlan_activity_guards entry.circuit.inputs
+    {pagedBindings := entry.pagedBindings} inputPlan inputAccepted
   have initialAligned : (operationGuards inputPlan).length = inputPlan.operations.length := by
     simp [operationGuards, empty]
   have operationMember : some condition ∈ operationGuards plan := by
