@@ -189,14 +189,29 @@ def terminate_process_tree(process: subprocess.Popen) -> None:
 
 
 def docker(args: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:
+    stage = " ".join(args[:2]) if args and args[0] in {
+        "container", "image", "network", "volume"
+    } else (args[0] if args else "command")
     try:
         result = subprocess.run(["docker", *args], cwd=ROOT, text=True,
                                 capture_output=True, timeout=45)
     except subprocess.TimeoutExpired as error:
-        raise ReplayError("Docker command timed out") from error
+        raise ReplayError(f"Docker {stage} timed out") from error
     if check and result.returncode:
-        raise ReplayError(f"Docker command failed: {args[0]}")
+        detail = sanitize_docker_stderr(result.stderr or result.stdout)
+        raise ReplayError(f"Docker {stage} failed: {detail or 'no diagnostic output'}")
     return result
+
+
+def sanitize_docker_stderr(stderr: str) -> str:
+    value = " ".join(stderr.strip().split())
+    value = re.sub(r"https?://[^\s\"']+", "<url>", value)
+    value = re.sub(r"(?<![A-Za-z0-9])/(?:[^/\s:]+/)*[^/\s:]+", "<path>", value)
+    value = re.sub(r"\b[0-9a-fA-F]{32,}\b", "<digest>", value)
+    value = re.sub(r"\b([A-Za-z_][A-Za-z0-9_-]*=)[^\s]+",
+                   r"\1<redacted>", value)
+    value = value[:240]
+    return value + ("..." if len(" ".join(stderr.strip().split())) > 240 else "")
 
 
 def rpc(method: str, params: list | None = None) -> object:

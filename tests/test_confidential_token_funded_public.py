@@ -209,6 +209,24 @@ class FundedPublicAdapterTest(unittest.TestCase):
         with mock.patch.dict(namespace, {"docker": lambda *_args, **_kwargs: result}):
             self.assertFalse(ADAPTER["_exists"]("container", "already-removed"))
 
+    def test_docker_failure_reports_stage_with_redacted_bounded_stderr(self):
+        args = ["docker", "run", "--name", "owned-container"]
+        stderr = ("Docker daemon denied /Users/alice/.docker/run/docker.sock, "
+                  "authToken=private-value https://alice:secret@example.test/path "
+                  + "a" * 64)
+        result = subprocess.CompletedProcess(args, 125, "", stderr)
+        namespace = ADAPTER["docker"].__globals__
+        with mock.patch.object(namespace["subprocess"], "run", return_value=result):
+            with self.assertRaises(ADAPTER["ReplayError"]) as caught:
+                ADAPTER["docker"](["run", "--name", "owned-container"])
+        message = str(caught.exception)
+        self.assertIn("Docker run failed", message)
+        self.assertIn("Docker daemon denied", message)
+        for private in ("/Users/alice", "private-value", "alice:secret", "example.test",
+                        "a" * 64):
+            self.assertNotIn(private, message)
+        self.assertLessEqual(len(message), 300)
+
     def test_timeout_stops_child_group_and_removes_assurance_scratch(self):
         with tempfile.TemporaryDirectory(prefix="mint-adapter-test-") as root:
             wrapper = Path(root) / "slow-assurance.py"
