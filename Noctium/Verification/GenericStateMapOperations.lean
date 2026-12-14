@@ -214,6 +214,11 @@ private theorem appendEffectWithActivity_none_raw (state : List StateDecl)
       exact projected.symm
   exact ⟨raw, appended, sameOperations⟩
 
+/-- Accepted writes to a bound paged Map expose the marker-check opcode group
+before the ordinary Map insertion suffix. -/
+abbrev append_write_map_paged_operation_shape :=
+  Impact.appendEffect_pagedMapWrite_operation_shape
+
 /-- Accepted guarded and unguarded plain Map reads retain the scalar operation
 fragment. Guarded reads use Impact's accepted totalized key append. -/
 theorem append_read_map_with_activity_scalar_supported (state : List StateDecl)
