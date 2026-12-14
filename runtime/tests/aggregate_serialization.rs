@@ -3,6 +3,7 @@
 use anyhow::Result;
 use base_crypto::hash::HashOutput;
 use coin_structure::contract::ContractAddress;
+use futures::executor::block_on;
 use ledger::structure::INITIAL_PARAMETERS;
 use noctium_runtime::{
     MODULUS, Plan, check,
@@ -11,6 +12,7 @@ use noctium_runtime::{
     create_state,
     host::{self, Capability, Context, Limits},
     prepare,
+    proof::TrustedParameters,
     zkir::IrSource,
 };
 use num_bigint::BigUint;
@@ -20,6 +22,7 @@ use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 use transient_crypto::curve::Fr;
+use transient_crypto::proofs::{ParamsVerifier, Zkir};
 
 fn artifact_root() -> Result<PathBuf> {
     Ok(std::env::var("NOCTIUM_AGGREGATE_WIRE_ARTIFACTS")?.into())
@@ -259,6 +262,96 @@ fn mixed_payment_returns_keep_their_own_fields() -> Result<()> {
     );
     execution.preimage.private_transcript[7] = Fr::from(43u64);
     assert!(check(&execution, &circuit).is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires fresh default and comparison-reuse artifacts plus official K9/K10 SRS"]
+fn comparison_reuse_variants_generate_and_verify_the_same_payment_statement() -> Result<()> {
+    const DEFAULT_RELATION_SHA256: &str =
+        "a70f2f66bfb89f48e76ed482170b1a6e6db273ff322c534271d718d9482dc2a2";
+    const COMPARISON_RELATION_SHA256: &str =
+        "9f7494528fcb49e07b74a116a3300b1ccfd8fa0fec91f04e05b134a96c2602fa";
+    const IMPACT_SHA256: &str = "65cce3f9c946bc3954f79bff52a2bfafc665ec95306e47ba2c43edcd5e8d5336";
+    const K9_SRS_SHA256: &str = "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd";
+    const K10_SRS_SHA256: &str = "46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42";
+
+    let root = artifact_root()?;
+    let srs_root = PathBuf::from(std::env::var("NOCTIUM_AGGREGATE_WIRE_SRS_DIR")?);
+    let modes = [
+        ("default", 10u8, DEFAULT_RELATION_SHA256, K10_SRS_SHA256),
+        ("comparison", 9u8, COMPARISON_RELATION_SHA256, K9_SRS_SHA256),
+    ];
+    let expected_name = "AggregateSerialization.Codec.inspectPayment";
+    let frame = [44, 1, 1, 0, 1, 1, 12, 42, 200, 255];
+    let inputs = frame_inputs(&frame);
+
+    let default_impact = fs::read(
+        root.join("default")
+            .join(format!("{expected_name}.impact.json")),
+    )?;
+    assert_eq!(hex::encode(Sha256::digest(&default_impact)), IMPACT_SHA256);
+    let plan: Plan = serde_json::from_slice(&default_impact)?;
+    assert_eq!(plan.entrypoint, "inspectPayment");
+    let state = create_state(&plan, &BTreeMap::new())?;
+    let mut execution = prepare(
+        &plan,
+        &inputs,
+        &state,
+        &INITIAL_PARAMETERS,
+        ContractAddress::default(),
+    )?;
+    assert_eq!(
+        execution.returns_json()["authorized"],
+        json!(true),
+        "the shared witness must be accepted"
+    );
+    assert!(execution.preimage.private_transcript.len() > 7);
+
+    let mut circuits = Vec::with_capacity(modes.len());
+    let mut expected_statement: Option<Vec<Fr>> = None;
+    for (mode, expected_k, relation_pin, srs_pin) in modes {
+        let mode_root = root.join(mode);
+        let impact = fs::read(mode_root.join(format!("{expected_name}.impact.json")))?;
+        assert_eq!(
+            impact, default_impact,
+            "{mode} Impact must be byte-identical"
+        );
+
+        let relation_bytes = fs::read(mode_root.join(format!("{expected_name}.zkir")))?;
+        assert_eq!(hex::encode(Sha256::digest(&relation_bytes)), relation_pin);
+        let circuit = IrSource::load(relation_bytes.as_slice())?;
+        assert_eq!(circuit.k(), expected_k, "{mode} relation degree");
+        assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
+
+        let srs_bytes = fs::read(srs_root.join(format!("bls_midnight_2p{expected_k}")))?;
+        let parameters = TrustedParameters::from_bytes(&srs_bytes, expected_k, srs_pin)?;
+        assert_eq!(parameters.sha256(), srs_pin);
+        let verifier_parameters = ParamsVerifier::read(srs_bytes.as_slice())?;
+        let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
+        let (proof, statement, activity) =
+            block_on(circuit.prove(OsRng, &parameters, prover_key, &execution.preimage))?;
+        assert_eq!(activity, execution.activity_schedule);
+        if let Some(expected) = &expected_statement {
+            assert_eq!(&statement, expected, "{mode} public statement");
+        } else {
+            expected_statement = Some(statement.clone());
+        }
+        verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
+        println!(
+            "verified inspectPayment proof: mode={mode}, k={expected_k}, relation_sha256={relation_pin}, srs_sha256={srs_pin}, statement_fields={}",
+            statement.len()
+        );
+        circuits.push((mode, circuit));
+    }
+
+    execution.preimage.private_transcript[7] = Fr::from(43u64);
+    for (mode, circuit) in &circuits {
+        assert!(
+            check(&execution, circuit).is_err(),
+            "{mode} relation must reject a changed private frame under the original commitment"
+        );
+    }
     Ok(())
 }
 
