@@ -542,7 +542,7 @@ private theorem mapEntries_typeCheck (entries : List (Value × Value))
     simpa [List.forIn_cons, keyTyped, valueTyped] using ih restTyped
 
 /-- A checked Map write has the same encoded successor as its source effect
-when its name is outside every paged marker, root, and page Map. -/
+when its target passes paged preflight and any bound page root is unpublished. -/
 theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
     (declarations : List StateDecl) (state : LedgerState)
     (items : List Slot) (slot : Nat) (name : String)
@@ -552,8 +552,11 @@ theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
     (distinct : declarations.Pairwise (fun left right => left.name ≠ right.name))
     (encoded : encodeState declarations state = some items)
     (slotBound : declarations.length < Field.modulus)
-    (unboundTarget : ∀ binding ∈ ctx.pagedBindings,
-      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (sourceTargetAllowed : ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧
+        (name ≠ binding.pages ∨
+          (state.cells.lookup binding.marker = some (.bool false) ∧
+            ¬ state.pagedPublished.contains binding.root)))
     (keyEval : keyExpr.eval ctx env = .ok key)
     (valueEval : valueExpr.eval ctx env = .ok value)
     (keyCanonical : ScalarNormalization.Canonical keyTy key)
@@ -621,10 +624,38 @@ theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
       list_any_eq_false_of_forall ctx.pagedBindings
         (fun binding => binding.pages == name && state.pagedPublished.contains binding.root)
         (fun binding member => by
-          have hpages := (unboundTarget binding member).2.2.symm
-          simp [hpages])
-    rw [sourceStep_eq_runEffect_unboundWriteTarget ctx
-      (.writeMap name keyTy valueTy keyExpr valueExpr) env state name rfl unboundTarget]
+          by_cases isPage : name = binding.pages
+          · rcases (sourceTargetAllowed binding member).2.2 with notPage | ⟨_, notPublished⟩
+            · exact False.elim (notPage isPage)
+            · have pageCheckFalse :
+                  (binding.pages == name && state.pagedPublished.contains binding.root) = false := by
+                cases published : state.pagedPublished.contains binding.root with
+                | false => simp [isPage, published]
+                | true =>
+                  have publishedMember : binding.root ∈ state.pagedPublished :=
+                    List.contains_iff_mem.mp published
+                  exact False.elim (notPublished (List.contains_iff_mem.mpr publishedMember))
+              exact pageCheckFalse
+          · have pagesNe : binding.pages ≠ name := by
+              intro equal
+              exact isPage equal.symm
+            simp [pagesNe])
+    have preflightAllowed : ∀ binding ∈ ctx.pagedBindings,
+        name ≠ binding.marker ∧ name ≠ binding.root ∧
+          (name ≠ binding.pages ∨
+            state.cells.lookup binding.marker = some (.bool false)) := by
+      intro binding member
+      have allowed := sourceTargetAllowed binding member
+      rcases allowed.2.2 with notPage | ⟨markerFalse, _⟩
+      · exact ⟨allowed.1, allowed.2.1, Or.inl notPage⟩
+      · exact ⟨allowed.1, allowed.2.1, Or.inr markerFalse⟩
+    have sourceEquation :
+        SourceEffects.step ctx (.writeMap name keyTy valueTy keyExpr valueExpr) (env, state) =
+          runEffectWithEnv ctx (.writeMap name keyTy valueTy keyExpr valueExpr) env state := by
+      change runEffectsWithEnv ctx [.writeMap name keyTy valueTy keyExpr valueExpr] env state = _
+      exact runEffectsWithEnv_singleton_preflightAllowed_writeMap ctx env state name
+        keyTy valueTy keyExpr valueExpr preflightAllowed
+    rw [sourceEquation]
     simp only [runEffectWithEnv, keyEval, valueEval, mapLookup,
       noPublishedPageWrite, Bool.false_eq_true, ↓reduceIte, bind, Except.bind]
     change ((fun _ : PUnit => (env, next)) <$>
