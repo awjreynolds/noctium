@@ -243,11 +243,12 @@ theorem decode_impact_instruction {texts : List String} {values : List Operand}
     let guard ← NativeRelationJson.decodeOperand (toJson ("0x01" : String))
     match guard with
     | .immediate active => do
-      NativeRelationJson.ensure (decide (active = one)) "only literal-one always-active Impact is supported"
+      NativeRelationJson.ensure (decide (active = zero ∨ active = one))
+        "Impact literal guard must be zero or one"
       let values ← NativeRelationJson.decodeOperands (toJson texts)
       pure (Instruction.impact guard values)
     | .reference _ => do
-      throw "only literal-one always-active Impact is supported"
+      throw "Impact guard reference requires the typed row decoder"
       let values ← NativeRelationJson.decodeOperands (toJson texts)
       pure (Instruction.impact guard values)) = _
   rw [encoded_one.decode]

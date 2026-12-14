@@ -88,6 +88,7 @@ inductive Term where
   | witness (name : String) (type : GenericType)
   | witnessCall (site name : String) (arguments : List Term)
   | poseidon2 (domain : Nat) (left right : Term)
+  | poseidonPermutationV1 (lane : Fin 3) (a b c : Term)
   /-- Calls name a source declaration identity, so specialization never resolves
   a generated call through a runtime-signature overload group. -/
   | call (target : DeclarationId) (arguments : List Argument) (values : List Term)
@@ -616,6 +617,7 @@ private def sourceChildren (limits : Limits) (span : SourceSpan) :
     | .boolXor left right | .eq left right | .poseidon2 _ left right
     | .andThen left right | .orElse left right | .index left right =>
       pure [.term left, .term right]
+    | .poseidonPermutationV1 _ a b c => pure [.term a, .term b, .term c]
     | .cast target value => pure [.typeExpr target, .term value]
     | .witness _ target => pure [.typeExpr target]
     | .disclose _ value | .project value _ | .effect _ _ value | .at _ value =>
@@ -1085,6 +1087,10 @@ mutual
     | .poseidon2 domain left right =>
       .poseidon2 domain <$> convertTerm limits declaration types naturals values left <*>
         convertTerm limits declaration types naturals values right
+    | .poseidonPermutationV1 lane a b c =>
+      .poseidonPermutationV1 lane <$> convertTerm limits declaration types naturals values a <*>
+        convertTerm limits declaration types naturals values b <*>
+        convertTerm limits declaration types naturals values c
     | .call target arguments callValues => do
       let values ← callValues.mapM (convertTerm limits declaration types naturals values)
       let some targetDeclaration := findDeclaration (← get).source target
@@ -1357,6 +1363,9 @@ private partial def collectWitnessTerms (providers : List Helpers.WitnessSignatu
   | .boolXor left right | .eq left right | .poseidon2 _ left right
   | .andThen left right | .orElse left right | .index left right =>
     collectWitnessTerms providers right (collectWitnessTerms providers left result)
+  | .poseidonPermutationV1 _ a b c =>
+    collectWitnessTerms providers c
+      (collectWitnessTerms providers b (collectWitnessTerms providers a result))
   | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value
   | .at _ value | .project value _ | .bytesAt value _ => collectWitnessTerms providers value result
   | .select condition yes no | .ite condition yes no =>

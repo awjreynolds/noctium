@@ -192,6 +192,14 @@ private partial def analyzeTerm (fuel : Nat) (program : Program) (prepared : Pre
     pure (makeValue info.ty [merge (payloadOrigins left) (payloadOrigins right)]
       (merge left.indexOrigins right.indexOrigins) (merge left.tagOrigins right.tagOrigins)
       (merge left.controlOrigins right.controlOrigins))
+  | .poseidonPermutationV1 _ a b c => do
+    let a ← analyzeTerm fuel program prepared scope env span a
+    let b ← analyzeTerm fuel program prepared scope env span b
+    let c ← analyzeTerm fuel program prepared scope env span c
+    pure (makeValue info.ty [merge (payloadOrigins a) (merge (payloadOrigins b) (payloadOrigins c))]
+      (merge a.indexOrigins (merge b.indexOrigins c.indexOrigins))
+      (merge a.tagOrigins (merge b.tagOrigins c.tagOrigins))
+      (merge a.controlOrigins (merge b.controlOrigins c.controlOrigins)))
   | .curve _ arguments | .bytes _ arguments => do
     let values ← arguments.mapM (analyzeTerm fuel program prepared scope env span)
     pure (makeValue info.ty [values.foldl (fun result value => merge result (payloadOrigins value)) []]

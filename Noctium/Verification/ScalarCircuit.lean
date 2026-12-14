@@ -113,7 +113,8 @@ theorem expectedCircuit_parts (circuit : Circuit) (expected : Expected)
           (if outputs.1.isEmpty then [] else [outputs.1.map (·.term)]) ∧
       expected.inputs = circuit.inputs.flatMap Input.requirements ∧
       collectCircuitOutputs (expectedCircuitAliases circuit) circuit.outputs = .ok outputs := by
-  simp only [expectedCircuit, bind, bind_ok, Except.pure] at accepted
+  change expectedCircuitWithCapabilities Capabilities.crypto circuit = .ok expected at accepted
+  simp only [expectedCircuitWithCapabilities, bind, bind_ok, Except.pure] at accepted
   rcases accepted with ⟨_, validation, _, disclosure, collected, collectSuccess, conditions,
     conditionSuccess, outputs, outputSuccess, equal⟩
   have collection := (convert_ok _ _ _).mp collectSuccess

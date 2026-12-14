@@ -1009,6 +1009,8 @@ private partial def renderExpr (stx : TSyntax `nlexpr) : String :=
     s!"if {renderExpr condition} then {renderExpr yes} else {renderExpr no}"
   | `(nlexpr| poseidon2($domain:num, $left, $right)) =>
     s!"poseidon2({domain.getNat}, {renderExpr left}, {renderExpr right})"
+  | `(nlexpr| poseidonPermutationV1($lane:num, $a, $b, $c)) =>
+    s!"poseidonPermutationV1({lane.getNat}, {renderExpr a}, {renderExpr b}, {renderExpr c})"
   | `(nlexpr| persistentHash32($value)) => s!"persistentHash32({renderExpr value})"
   | `(nlexpr| sha256($value)) => s!"sha256({renderExpr value})"
   | `(nlexpr| sha512($value)) => s!"sha512({renderExpr value})"
@@ -1144,6 +1146,8 @@ private partial def disclosedValues (stx : TSyntax `nlexpr) : List String :=
   | `(nlexpr| if $condition then $yes else $no) =>
     disclosedValues condition ++ disclosedValues yes ++ disclosedValues no
   | `(nlexpr| poseidon2($_:num, $left, $right)) => disclosedValues left ++ disclosedValues right
+  | `(nlexpr| poseidonPermutationV1($_:num, $a, $b, $c)) =>
+    disclosedValues a ++ disclosedValues b ++ disclosedValues c
   | `(nlexpr| elementAt($value, $index)) => disclosedValues value ++ disclosedValues index
   | `(nlexpr| slice($value, $_:num, $_:num)) => disclosedValues value
   | `(nlexpr| persistentHash32($value)) | `(nlexpr| persistentHashNative($value))
@@ -1251,6 +1255,8 @@ private partial def inlineAssertions (stx : TSyntax `nlexpr) : List String :=
   | `(nlexpr| if $condition then $yes else $no) =>
     inlineAssertions condition ++ inlineAssertions yes ++ inlineAssertions no
   | `(nlexpr| poseidon2($_:num, $left, $right)) => inlineAssertions left ++ inlineAssertions right
+  | `(nlexpr| poseidonPermutationV1($_:num, $a, $b, $c)) =>
+    inlineAssertions a ++ inlineAssertions b ++ inlineAssertions c
   | `(nlexpr| elementAt($value, $index)) => inlineAssertions value ++ inlineAssertions index
   | `(nlexpr| slice($value, $_:num, $_:num)) => inlineAssertions value
   | `(nlexpr| persistentHash32($value)) | `(nlexpr| persistentHashNative($value))
@@ -2685,6 +2691,15 @@ private partial def lowerExpr (programName callPrefix : String) (env : SurfaceEn
     let left ← coerce stx left .native
     let right ← coerce stx right .native
     pure (mergeLowered (.scalar .native) (.poseidon2 domain.getNat left.term right.term) [left, right])
+  | `(nlexpr| poseidonPermutationV1($lane:num, $a, $b, $c)) => do
+    unless lane.getNat < 3 do
+      throwErrorAt lane "poseidonPermutationV1 lane must be a literal from 0 through 2"
+    let a ← lowerExpr programName callPrefix env a >>= fun value => coerce stx value .native
+    let b ← lowerExpr programName callPrefix env b >>= fun value => coerce stx value .native
+    let c ← lowerExpr programName callPrefix env c >>= fun value => coerce stx value .native
+    let laneFin : Fin 3 := Fin.ofNat 3 lane.getNat
+    pure (mergeLowered (.scalar .native)
+      (.poseidonPermutationV1 laneFin a.term b.term c.term) [a, b, c])
   | `(nlexpr| secp256k1Base($value:num)) =>
     lowerForeignFieldConstant stx (.base .secp256k1) value.getNat
   | `(nlexpr| secp256k1Scalar($value:num)) =>
@@ -3614,6 +3629,9 @@ private partial def termTerm : Noctium.Helpers.Term → CommandElabM (TSyntax `t
     `(Noctium.Helpers.Term.call $(stringTerm name) [$args,*])
   | .poseidon2 domain left right => do
     `(Noctium.Helpers.Term.poseidon2 $(natTerm domain) $(← termTerm left) $(← termTerm right))
+  | .poseidonPermutationV1 lane a b c => do
+    let laneTerm ← `(Fin.ofNat 3 $(natTerm lane.val))
+    `(Noctium.Helpers.Term.poseidonPermutationV1 $laneTerm $(← termTerm a) $(← termTerm b) $(← termTerm c))
   | .curve operation arguments => do
     let operation ← match operation with
       | .scalarFromNative => `(Noctium.Helpers.CurveOp.scalarFromNative)

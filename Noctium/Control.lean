@@ -166,6 +166,9 @@ mutual
       | none => pure (combined (.scalar .bool) [left, ← expression checked scope env span right])
     | .poseidon2 _ a b =>
       pure (combined (.scalar .native) [← expression checked scope env span a, ← expression checked scope env span b])
+    | .poseidonPermutationV1 _ a b c =>
+      pure (combined (.scalar .native) [← expression checked scope env span a,
+        ← expression checked scope env span b, ← expression checked scope env span c])
     | .curve _ arguments => do
       let values ← arguments.mapM (expression checked scope env span)
       let info ← liftD (checked.infer scope (env.map fun (name, value) => (name, value.ty)) span term)
@@ -361,6 +364,7 @@ private structure EmitState where
   witnesses : List (String × Ty) := []
   bytes : Nat := 1048576
   typed : Bool := false
+  poseidonPermutationV1 : Bool := false
   exactGeneratedCall : Bool := false
   types : List (String × Types.CompiledType) := []
   assertionDiagnostics : List (SourceSpan × String) := []
@@ -507,6 +511,13 @@ mutual
     | .disclose _ value => pure (node span "disclose" [("value", ← emitExpression checked scope env span value)])
     | .poseidon2 domain a b => pure (node span "poseidon2" [("domain", toJson (toString domain)),
         ("left", ← emitExpression checked scope env span a), ("right", ← emitExpression checked scope env span b)])
+    | .poseidonPermutationV1 lane a b c => do
+      let state ← get
+      unless state.typed && state.poseidonPermutationV1 do
+        emitLift (fail span "raw Poseidon permutation requires the continuation target and typed control plan")
+      let inputs ← [a, b, c].mapM (emitExpression checked scope env span)
+      pure (node span "poseidonPermutationV1Lane" [
+        ("lane", toJson lane.val), ("inputs", toJson inputs)])
     | .curve (.foreignEncodedField _ index) [value] => do
       unless (← get).typed do emitLift (fail span "foreign values require control schema version 2")
       pure (node span "foreignEncodedField" [
@@ -704,7 +715,8 @@ private def compileScalarWithLimits (limits : Helpers.Limits) (program : Program
 
 /-- Typed private execution shares helper checking and component disclosure.
 Native circuit binding is supplied only by Witness.compile after actual lowering. -/
-def compileTypedWithLimits (limits : Helpers.Limits) (program : Program) (entryName : String)
+def compileTypedWithCapabilities (capabilities : Capabilities) (limits : Helpers.Limits)
+    (program : Program) (entryName : String)
     (maxPlanBytes : Nat := 1048576)
     (assertionDiagnostics : List (SourceSpan × String) := []) : Except Diagnostic Json := do
   if maxPlanBytes > 1048576 then fail {} "control byte limit exceeds hard policy"
@@ -770,7 +782,7 @@ def compileTypedWithLimits (limits : Helpers.Limits) (program : Program) (entryN
     pure (inputValues, signatures, values)
   let ((inputs, signatures, functions), state) ← emit.run
     {remaining := limits.maxExecutionSteps, bytes := maxPlanBytes, typed := true,
-      assertionDiagnostics}
+      poseidonPermutationV1 := capabilities.poseidonPermutationV1, assertionDiagnostics}
   let types ← state.types.mapM fun (id, compiled) => do
     pure (Json.mkObj [("id", toJson id), ("schema", ← liftError entry.span (Types.schemaJson compiled))])
   let plan := Json.mkObj [("schemaVersion", toJson (2 : Nat)), ("kind", toJson ("host-control" : String)),
@@ -780,6 +792,11 @@ def compileTypedWithLimits (limits : Helpers.Limits) (program : Program) (entryN
     ("limits", Json.mkObj [("maxSteps", toJson limits.maxExecutionSteps)])]
   if plan.compress.utf8ByteSize > maxPlanBytes then fail entry.span "control plan byte limit exceeded"
   pure plan
+
+def compileTypedWithLimits (limits : Helpers.Limits) (program : Program) (entryName : String)
+    (maxPlanBytes : Nat := 1048576)
+    (assertionDiagnostics : List (SourceSpan × String) := []) : Except Diagnostic Json :=
+  compileTypedWithCapabilities Capabilities.crypto limits program entryName maxPlanBytes assertionDiagnostics
 
 private partial def hasCompositeStage : List Statement → Bool
   | [] => false

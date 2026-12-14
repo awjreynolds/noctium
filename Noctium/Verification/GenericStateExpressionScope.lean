@@ -1132,6 +1132,31 @@ private theorem eval_agreements (ty : Ty) (expression : Expr ty) : Agreements ty
             simpa [Expr.validate, supported, domainOk, domainNotBad, first, Bind.bind, Except.bind] using valid
           simp [Expr.eval, ihA caps types ctx left right acceptedA agreement,
             ihB caps types ctx left right acceptedB agreement]
+  case poseidonPermutationLane =>
+    intro lane a b c ihA ihB ihC caps types ctx left right valid agreement
+    cases supported : caps.poseidonPermutationV1
+    · simp [Expr.validate, supported, Bind.bind, Except.bind, throw] at valid
+    · cases first : a.validate caps types with
+      | error message => simp [Expr.validate, supported, first, Bind.bind, Except.bind] at valid
+      | ok checked =>
+        cases checked
+        cases second : b.validate caps types with
+        | error message =>
+          simp [Expr.validate, supported, first, second, Bind.bind, Except.bind] at valid
+        | ok checked =>
+          cases checked
+          cases third : c.validate caps types with
+          | error message =>
+            simp [Expr.validate, supported, first, second, third, Bind.bind, Except.bind] at valid
+          | ok checked =>
+            cases checked
+            have acceptedA : a.validate caps types = .ok () := first
+            have acceptedB : b.validate caps types = .ok () := second
+            have acceptedC : c.validate caps types = .ok () := by
+              simpa [Expr.validate, supported, first, second, Bind.bind, Except.bind] using valid
+            simp [Expr.eval, ihA caps types ctx left right acceptedA agreement,
+              ihB caps types ctx left right acceptedB agreement,
+              ihC caps types ctx left right acceptedC agreement]
   case persistentHashVector32 =>
     intro values ihValues caps types ctx left right valid agreement
     cases supported : caps.persistentHashVector32

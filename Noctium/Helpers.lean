@@ -343,6 +343,7 @@ inductive Term where
   | witness (name : String) (ty : Ty)
   | witnessCall (site name : String) (arguments : List Term)
   | poseidon2 (domain : Nat) (left right : Term)
+  | poseidonPermutationV1 (lane : Fin 3) (a b c : Term)
   | curve (operation : CurveOp) (arguments : List Term)
   | bytes (operation : BytesOp) (arguments : List Term)
   | bytes32Literal (values : List Nat)
@@ -990,8 +991,8 @@ where
       termMetadata term
       let children ← match term with
         | .binary _ a b | .boolAnd a b | .boolOr a b | .boolXor a b
-        | .eq a b | .poseidon2 _ a b
-        | .andThen a b | .orElse a b => pure [a, b]
+        | .eq a b | .poseidon2 _ a b | .andThen a b | .orElse a b => pure [a, b]
+        | .poseidonPermutationV1 _ a b c => pure [a, b, c]
         | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
         | .project value _ | .bytesAt value _ => pure [value]
         | .composite _ leaves => pure leaves
@@ -1043,8 +1044,8 @@ where
           termMetadata value
           let terms ← match value with
             | .binary _ a b | .boolAnd a b | .boolOr a b | .boolXor a b
-            | .eq a b | .poseidon2 _ a b
-            | .andThen a b | .orElse a b => pure [a, b]
+            | .eq a b | .poseidon2 _ a b | .andThen a b | .orElse a b => pure [a, b]
+            | .poseidonPermutationV1 _ a b c => pure [a, b, c]
             | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
             | .project value _ | .bytesAt value _ => pure [value]
             | .composite _ leaves => pure leaves
@@ -1095,8 +1096,9 @@ where
           | .curve _ arguments => (arguments, none)
           | .bytes _ arguments => (arguments, none)
           | .binary _ a b | .boolAnd a b | .boolOr a b | .boolXor a b
-          | .eq a b | .poseidon2 _ a b | .andThen a b | .orElse a b
+            | .eq a b | .poseidon2 _ a b | .andThen a b | .orElse a b
           | .index a b => ([a, b], none)
+          | .poseidonPermutationV1 _ a b c => ([a, b, c], none)
           | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
           | .project value _ | .bytesAt value _ => ([value], none)
           | .select c a b | .ite c a b => ([c, a, b], none)
@@ -1366,6 +1368,7 @@ private partial def bodyHasEmptyForRange : List Statement → Bool
 private def traversalTermChildren : Term → List Term
   | .binary _ left right | .boolAnd left right | .boolOr left right | .boolXor left right
   | .eq left right | .poseidon2 _ left right | .andThen left right | .orElse left right => [left, right]
+  | .poseidonPermutationV1 _ a b c => [a, b, c]
   | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
   | .project value _ | .bytesAt value _ => [value]
   | .select condition yes no | .ite condition yes no => [condition, yes, no]
@@ -1472,6 +1475,9 @@ private partial def freshenTermWitnessSites (term : Term) : ExpansionM Term := d
     return .witnessCall site name (← arguments.mapM freshenTermWitnessSites)
   | .poseidon2 domain left right =>
     return .poseidon2 domain (← freshenTermWitnessSites left) (← freshenTermWitnessSites right)
+  | .poseidonPermutationV1 lane a b c =>
+    return .poseidonPermutationV1 lane (← freshenTermWitnessSites a)
+      (← freshenTermWitnessSites b) (← freshenTermWitnessSites c)
   | .curve operation arguments => return .curve operation (← arguments.mapM freshenTermWitnessSites)
   | .bytes operation arguments => return .bytes operation (← arguments.mapM freshenTermWitnessSites)
   | .bytesAt value index => return .bytesAt (← freshenTermWitnessSites value) index
@@ -2129,6 +2135,16 @@ private def inferPartialTerm (fuel : Nat) (program : Program) (scope : Nat)
       unless partialSubtype left.ty (.scalar .native) && partialSubtype right.ty (.scalar .native) do
         fail span "helper hash arguments require Native"
       pure (combine (some (.scalar .native)) [left, right])
+    | .poseidonPermutationV1 _ a b c => do
+      let a ← inferPartialTerm fuel program scope env span a nominals
+      let b ← inferPartialTerm fuel program scope env span b nominals
+      let c ← inferPartialTerm fuel program scope env span c nominals
+      for value in [a, b, c] do
+        checkNominalUInt span none value.nominalUInt
+        checkNominalField span none value.nominalField
+        unless partialSubtype value.ty (.scalar .native) do
+          fail span "raw Poseidon permutation arguments require Native"
+      pure (combine (some (.scalar .native)) [a, b, c])
     | .curve operation arguments => do
       validateCurveArity span operation arguments
       if arguments.length > curveArgumentLimit ({} : Limits) operation then
@@ -2962,6 +2978,8 @@ private partial def expressionUsesName (name : String) : Expr ty → Bool
   | .jubjubAdd left right | .add left right | .mul left right | .sub left right
   | .uadd left right | .usub left right | .umul left right | .eq left right
   | .poseidon2 _ left right => expressionUsesName name left || expressionUsesName name right
+  | .poseidonPermutationLane _ a b c =>
+    expressionUsesName name a || expressionUsesName name b || expressionUsesName name c
   | .jubjubFromCoordinates left right => expressionUsesName name left || expressionUsesName name right
   | .boolAnd left right | .boolOr left right | .boolXor left right =>
     expressionUsesName name left || expressionUsesName name right
@@ -3532,6 +3550,14 @@ mutual
       let result := scalarValue (.poseidon2 domain
         (← liftD (nativeExpr span left)) (← liftD (nativeExpr span right)))
       pure {result with constraints := left.constraints ++ right.constraints}
+    | .poseidonPermutationV1 lane a b c => do
+      let a ← lowerTerm program scope env span a
+      let b ← lowerTerm program scope env span b
+      let c ← lowerTerm program scope env span c
+      let result := scalarValue (.poseidonPermutationLane lane
+        (← liftD (nativeExpr span a)) (← liftD (nativeExpr span b))
+        (← liftD (nativeExpr span c)))
+      pure {result with constraints := a.constraints ++ b.constraints ++ c.constraints}
     | .curve operation arguments => do
       liftD (validateCurveArity span operation arguments)
       if arguments.length > curveArgumentLimit ({} : Limits) operation then
@@ -4121,7 +4147,7 @@ end
 
 /-- Compilation always performs typing, call-graph/purity analysis and DF-00.
 No caller-supplied summary or disclosure exemption is accepted. -/
-private def compileHostedMode (limits : Limits) (program : Program) (entryName : String)
+private def compileHostedMode (capabilities : Capabilities) (limits : Limits) (program : Program) (entryName : String)
     (allowGuardedWitnesses : Bool) : Except Diagnostic HostedCircuit := do
   let program ← prepareProgramWithLimits limits program
   let summaries ← analyzeWithLimits limits program
@@ -4203,20 +4229,32 @@ private def compileHostedMode (limits : Limits) (program : Program) (entryName :
     constraints := inputConstraints ++ lowering.witnessConstraints ++ body.constraints ++ outputConstraints ++
       (if outputValues.isEmpty then [.letE "$unit" body.scalar.value (.bool true)] else [])
   }
-  circuit.validate Capabilities.crypto
+  circuit.validate capabilities
   Disclosure.circuit circuit
   pure {circuit, calls := lowering.witnessCalls}
 
 def compileHostedWithLimits (limits : Limits) (program : Program) (entryName : String) :
-    Except Diagnostic HostedCircuit := compileHostedMode limits program entryName false
+    Except Diagnostic HostedCircuit := compileHostedMode Capabilities.crypto limits program entryName false
+
+def compileHostedWithCapabilities (capabilities : Capabilities) (limits : Limits)
+    (program : Program) (entryName : String) : Except Diagnostic HostedCircuit :=
+  compileHostedMode capabilities limits program entryName false
 
 /-- Witness artifacts opt in to guarded typed provider calls. Ordinary helper
 compilation keeps rejecting witness-dependent control. -/
 def compileHostedWitnessWithLimits (limits : Limits) (program : Program) (entryName : String) :
-    Except Diagnostic HostedCircuit := compileHostedMode limits program entryName true
+    Except Diagnostic HostedCircuit := compileHostedMode Capabilities.crypto limits program entryName true
+
+def compileHostedWitnessWithCapabilities (capabilities : Capabilities) (limits : Limits)
+    (program : Program) (entryName : String) : Except Diagnostic HostedCircuit :=
+  compileHostedMode capabilities limits program entryName true
 
 def compileWithLimits (limits : Limits) (program : Program) (entryName : String) : Except Diagnostic Circuit :=
   (compileHostedWithLimits limits program entryName).map (·.circuit)
+
+def compileWithCapabilities (capabilities : Capabilities) (limits : Limits)
+    (program : Program) (entryName : String) : Except Diagnostic Circuit :=
+  (compileHostedWithCapabilities capabilities limits program entryName).map (·.circuit)
 
 def compile (program : Program) (entryName : String) : Except Diagnostic Circuit :=
   compileWithLimits {} program entryName
@@ -4226,7 +4264,7 @@ structure HostedEntrypoint where
   calls : List WitnessCallBinding
   deriving Repr
 
-private def compileEntrypointForState (allowWitnesses : Bool) (limits : Limits) (program : Program)
+private def compileEntrypointForState (capabilities : Capabilities) (allowWitnesses : Bool) (limits : Limits) (program : Program)
     (entryName : String) (ledger : List StateDecl) (constructorOnly := false) :
     Except Diagnostic HostedEntrypoint := do
   let program ← prepareProgramWithLimits limits program
@@ -4389,7 +4427,7 @@ private def compileEntrypointForState (allowWitnesses : Bool) (limits : Limits) 
     name := exported.name, circuit, effects := lowering.ledgerEffects, returns, returnViews,
     span := exported.span, effectSpans := lowering.ledgerSpans,
     effectGuards := lowering.ledgerGuards}
-  let capabilities := {Capabilities.crypto with stateCells := true, stateMaps := true}
+  let capabilities := {capabilities with stateCells := true, stateMaps := true}
   match result.validate capabilities ledger with
   | .error diagnostic => .error diagnostic
   | .ok _ => pure ()
@@ -4400,7 +4438,11 @@ private def compileEntrypointForState (allowWitnesses : Bool) (limits : Limits) 
 
 def compileEntrypointWithLimits (limits : Limits) (program : Program) (entryName : String) :
     Except Diagnostic Entrypoint :=
-  (compileEntrypointForState false limits program entryName program.ledger).map (·.entrypoint)
+  (compileEntrypointForState Capabilities.crypto false limits program entryName program.ledger).map (·.entrypoint)
+
+def compileEntrypointWithCapabilities (capabilities : Capabilities) (limits : Limits)
+    (program : Program) (entryName : String) : Except Diagnostic Entrypoint :=
+  (compileEntrypointForState capabilities false limits program entryName program.ledger).map (·.entrypoint)
 
 def compileEntrypoint (program : Program) (entryName : String) : Except Diagnostic Entrypoint :=
   compileEntrypointWithLimits {} program entryName
@@ -4440,21 +4482,31 @@ def bindLedgerEntrypoint (limits : Limits) (program : Program)
     declarations := program.declarations.filter (reachable.contains ·.id)
     exports := [root]}
 
-private def compileBoundEntrypointForWithLimits (allowWitnesses : Bool) (limits : Limits)
+private def compileBoundEntrypointForWithLimits (capabilities : Capabilities) (allowWitnesses : Bool) (limits : Limits)
     (program : Program) (entryName : String) (ledger : List StateDecl) :
     Except Diagnostic HostedEntrypoint := do
   let program ← bindLedgerEntrypoint limits program entryName ledger
-  compileEntrypointForState allowWitnesses limits program entryName ledger
+  compileEntrypointForState capabilities allowWitnesses limits program entryName ledger
 
 /-- Compile source ledger effects with their ordered typed provider calls. -/
 def compileHostedEntrypointForWithLimits (limits : Limits) (program : Program)
     (entryName : String) (ledger : List StateDecl) : Except Diagnostic HostedEntrypoint :=
-  compileBoundEntrypointForWithLimits true limits program entryName ledger
+  compileBoundEntrypointForWithLimits Capabilities.crypto true limits program entryName ledger
+
+def compileHostedEntrypointForWithCapabilities (capabilities : Capabilities) (limits : Limits)
+    (program : Program) (entryName : String) (ledger : List StateDecl) :
+    Except Diagnostic HostedEntrypoint :=
+  compileBoundEntrypointForWithLimits capabilities true limits program entryName ledger
 
 /-- Compile source cell declarations against the owning contract's schema. -/
 def compileEntrypointForWithLimits (limits : Limits) (program : Program)
     (entryName : String) (ledger : List StateDecl) : Except Diagnostic Entrypoint :=
-  (compileBoundEntrypointForWithLimits false limits program entryName ledger).map (·.entrypoint)
+  (compileBoundEntrypointForWithLimits Capabilities.crypto false limits program entryName ledger).map (·.entrypoint)
+
+def compileEntrypointForWithCapabilities (capabilities : Capabilities) (limits : Limits)
+    (program : Program) (entryName : String) (ledger : List StateDecl) :
+    Except Diagnostic Entrypoint :=
+  (compileBoundEntrypointForWithLimits capabilities false limits program entryName ledger).map (·.entrypoint)
 
 /-- Bind source cell declarations to the owning contract's authoritative state
 schema before compiling source reads and writes. -/
@@ -4465,7 +4517,7 @@ def compileEntrypointFor (program : Program) (entryName : String) (ledger : List
 /-- A constructor invokes a Unit helper once, before the initialized state
 becomes visible. Check the original declaration identities and seals first.
 Only this lowering sees a writable view. No callable entrypoint is returned. -/
-def compileConstructor (program : Program) (entryName : String) (ledger : List StateDecl)
+def compileConstructorWithCapabilities (capabilities : Capabilities) (program : Program) (entryName : String) (ledger : List StateDecl)
     (moduleEffects : List Effect := []) (moduleGuards : List (Option (Expr .bool)) := []) :
     Except Diagnostic Constructor := do
   checkBoundLedger program ledger
@@ -4476,7 +4528,7 @@ def compileConstructor (program : Program) (entryName : String) (ledger : List S
   unless root.compositeInputs.isEmpty && root.inputs.all (·.visibility == .public) do
     fail root.span "constructor helper requires public scalar inputs"
   let writable := writableHelperState ledger
-  let compiled ← compileEntrypointForState false {} {program with ledger := writable} entryName writable
+  let compiled ← compileEntrypointForState capabilities false {} {program with ledger := writable} entryName writable
     (constructorOnly := true)
   let entry := compiled.entrypoint
   unless entry.circuit.constraints.isEmpty && entry.circuit.outputs.isEmpty &&
@@ -4502,6 +4554,11 @@ def compileConstructor (program : Program) (entryName : String) (ledger : List S
         actions
     | _ => fail root.span "constructor helpers support scalar Cell and Map writes"
   return {parameters, initializers := initializers.reverse, actions := actions.reverse}
+
+def compileConstructor (program : Program) (entryName : String) (ledger : List StateDecl)
+    (moduleEffects : List Effect := []) (moduleGuards : List (Option (Expr .bool)) := []) :
+    Except Diagnostic Constructor :=
+  compileConstructorWithCapabilities Capabilities.crypto program entryName ledger moduleEffects moduleGuards
 
 private abbrev TraceValue := Option ScalarPolicy.Value
 private abbrev TraceEnv := List (String × TraceValue)
@@ -4611,6 +4668,19 @@ mutual
       let right ← traceTerm program ctx scope env span right >>= traceScalar span
       let result ← liftM (liftError span (ctx.poseidon2 domain left.number right.number))
       let value : ScalarPolicy.Value := ⟨.native, result⟩
+      liftM (liftError span value.validate)
+      pure (some value)
+    | .poseidonPermutationV1 lane a b c => do
+      let a ← traceTerm program ctx scope env span a >>= traceScalar span
+      let b ← traceTerm program ctx scope env span b >>= traceScalar span
+      let c ← traceTerm program ctx scope env span c >>= traceScalar span
+      if a.number >= ctx.modulus || b.number >= ctx.modulus || c.number >= ctx.modulus then
+        liftM (fail span "raw Poseidon permutation input is noncanonical")
+      let values ← liftM (liftError span
+        (ctx.poseidonPermutationV1 a.number b.number c.number))
+      if values.size != 3 || values.any (· >= ctx.modulus) then
+        liftM (fail span "raw Poseidon permutation oracle returned a malformed lane vector")
+      let value : ScalarPolicy.Value := ⟨.native, values[lane.val]!⟩
       liftM (liftError span value.validate)
       pure (some value)
     -- Curve terms still need the portable control runtime to produce a point,

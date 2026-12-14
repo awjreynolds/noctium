@@ -177,6 +177,9 @@ def totalize (guard : Expr .bool) : Expr ty → Expr ty
     .select (totalize guard condition) (totalize guard yes) (totalize guard no)
   | .poseidon2 domain left right =>
     .poseidon2 domain (totalize guard left) (totalize guard right)
+  | .poseidonPermutationLane lane first second third =>
+    .poseidonPermutationLane lane (totalize guard first) (totalize guard second)
+      (totalize guard third)
 termination_by value => sizeOf value
 decreasing_by
   all_goals simp_wf

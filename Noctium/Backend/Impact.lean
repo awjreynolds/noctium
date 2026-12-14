@@ -10,14 +10,10 @@ import Lean
 
 namespace Noctium.Backend.Impact
 
-private def expressionCapabilities : Capabilities :=
-  {poseidon2 := true, persistentHash32 := true, persistentHashVector32 := true,
-    persistentHashNative := true, bytes32Conversions := true, sha512 := true, keccak256 := true, typedBoolean := true, hashToCurve := true, foreignValues := true, foreignArithmetic := true, foreignByteConversions := true, jubjub := true}
+private def expressionCapabilities : Capabilities := Capabilities.crypto
 
 private def ledgerCapabilities : Capabilities :=
-  {poseidon2 := true, persistentHash32 := true, persistentHashVector32 := true,
-    persistentHashNative := true, bytes32Conversions := true, sha512 := true, keccak256 := true, typedBoolean := true, hashToCurve := true, foreignValues := true, foreignArithmetic := true, foreignByteConversions := true, jubjub := true,
-    stateCells := true, stateMaps := true}
+  {Capabilities.crypto with stateCells := true, stateMaps := true}
 
 /-- Symbols in the ledger public-input sequence are source expressions, not
 free transcript values. Each symbol must be computed or publicly read by ZKIR. -/
@@ -1207,6 +1203,11 @@ private def Plan.validateBeforeGuards (entry : Entrypoint) : Except String Unit 
       throw s!"logical return '{view.name}' field count does not match its type"
     discard (Types.schemaJson compiled)
 
+private def Plan.validateGuardConstraintsWithCapabilities (plan : Plan) (entry : Entrypoint)
+    (env : TypeEnv) (caps : Capabilities) : Except String Unit :=
+  (validateConstraints caps env entry.span plan.guards)
+    |>.mapError (·.message)
+
 private def Plan.validateGuardConstraints (plan : Plan) (entry : Entrypoint)
     (env : TypeEnv) : Except String Unit :=
   (validateConstraints Capabilities.crypto env entry.span plan.guards)
@@ -1219,13 +1220,19 @@ private def Plan.validateActivitySchedule (plan : Plan) : Except String Unit :=
   else
     .error "native activity guard schedule length mismatch"
 
+private def validateActivityGuardWithCapabilities (caps : Capabilities) (env : TypeEnv) :
+    Option (Expr .bool) → Except String Unit
+  | none => .ok ()
+  | some guard => guard.validate caps env
+
 private def validateActivityGuard (env : TypeEnv) : Option (Expr .bool) → Except String Unit
   | none => .ok ()
   | some guard => guard.validate expressionCapabilities env
 
-private def Plan.validateAfterGuards (plan : Plan) (env : TypeEnv) : Except String Unit := do
+private def Plan.validateAfterGuardsWithCapabilities (plan : Plan) (env : TypeEnv)
+    (caps : Capabilities) : Except String Unit := do
   Plan.validateActivitySchedule plan
-  for guard in plan.activityGuards do validateActivityGuard env guard
+  for guard in plan.activityGuards do validateActivityGuardWithCapabilities caps env guard
   for read in plan.reads do
     if read.components.isEmpty != read.schema.isNone then
       throw "native composite read schema/component metadata mismatch"
@@ -1239,17 +1246,46 @@ private def Plan.validateAfterGuards (plan : Plan) (env : TypeEnv) : Except Stri
             component.2 == .jubjubPoint) ||
           (read.guard.isNone && read.components.map Prod.snd == shieldedCoinReadTypes) do
         throw "native composite reads require supported scalar fields or an unguarded shielded coin record"
-      for (_, ty) in read.components do ty.validate expressionCapabilities
-    if let some guard := read.guard then guard.validate expressionCapabilities env
+      for (_, ty) in read.components do ty.validate caps
+    if let some guard := read.guard then guard.validate caps env
+
+private def Plan.validateAfterGuards (plan : Plan) (env : TypeEnv) : Except String Unit :=
+  do
+    Plan.validateActivitySchedule plan
+    for guard in plan.activityGuards do validateActivityGuard env guard
+    for read in plan.reads do
+      if read.components.isEmpty != read.schema.isNone then
+        throw "native composite read schema/component metadata mismatch"
+      if !read.components.isEmpty then
+        unless uniqueNames (read.components.map Prod.fst) do
+          throw "duplicate native composite read field binding"
+        unless read.components.all (fun component =>
+            component.2 == .native || component.2 == .bool ||
+              (match component.2 with | .uint _ => true | _ => false) ||
+              (match component.2 with | .bytes _ => true | _ => false) ||
+              component.2 == .jubjubPoint) ||
+            (read.guard.isNone && read.components.map Prod.snd == shieldedCoinReadTypes) do
+          throw "native composite reads require supported scalar fields or an unguarded shielded coin record"
+        for (_, ty) in read.components do ty.validate expressionCapabilities
+      if let some guard := read.guard then guard.validate expressionCapabilities env
 
 /-- Generated field expressions must retain the source/read types even though
 their native representation is uniformly a field. -/
-def Plan.validate (plan : Plan) (entry : Entrypoint) : Except String Unit := do
+def Plan.validateWithCapabilities (plan : Plan) (entry : Entrypoint) (caps : Capabilities) :
+    Except String Unit := do
   Plan.validateBeforeGuards entry
   let env := plan.typeEnvironment entry
-  for field in plan.fields do field.validate expressionCapabilities env
-  plan.validateGuardConstraints entry env
-  plan.validateAfterGuards env
+  for field in plan.fields do field.validate caps env
+  plan.validateGuardConstraintsWithCapabilities entry env caps
+  plan.validateAfterGuardsWithCapabilities env caps
+
+def Plan.validate (plan : Plan) (entry : Entrypoint) : Except String Unit :=
+  do
+    Plan.validateBeforeGuards entry
+    let env := plan.typeEnvironment entry
+    for field in plan.fields do field.validate expressionCapabilities env
+    plan.validateGuardConstraints entry env
+    plan.validateAfterGuards env
 
 private def nativeValue : (ty : Ty) → Expr ty → Except String Scalar
   | .native, value => pure value
@@ -1934,6 +1970,8 @@ def expressionNames : Expr ty → List String
   | .select condition yes no =>
     expressionNames condition ++ expressionNames yes ++ expressionNames no
   | .poseidon2 _ left right => expressionNames left ++ expressionNames right
+  | .poseidonPermutationLane _ first second third =>
+    expressionNames first ++ expressionNames second ++ expressionNames third
 termination_by value => sizeOf value
 decreasing_by
   all_goals simp_wf
@@ -3191,7 +3229,7 @@ private theorem Plan.validateAfterGuards_activity_success (plan : Plan) (env : T
   constructor
   · exact (Bool.or_eq_true_iff.mp schedule).imp id beq_iff_eq.mp
   · intro guard inside
-    exact guardsValid (some guard) inside
+    simpa [validateActivityGuard] using guardsValid (some guard) inside
 
 /-- Successful plan validation checks activity schedule alignment and every
 present activity guard in the same environment used by runtime admission. -/
@@ -3960,6 +3998,32 @@ def finishPlan (entry : Entrypoint) (result : Except String Plan) : Except Diagn
     | .error message => throw {span := entry.span, message}
   | .error message => throw {span := entry.span, message}
 
+/-- Final production gate using the capability set selected for the target. -/
+def finishPlanWithCapabilities (caps : Capabilities) (entry : Entrypoint)
+    (result : Except String Plan) : Except Diagnostic Plan :=
+  match result with
+  | .ok plan =>
+    match plan.validateWithCapabilities entry caps with
+    | .ok _ => pure plan
+    | .error message => throw {span := entry.span, message}
+  | .error message => throw {span := entry.span, message}
+
+private theorem finishPlanWithCapabilities_success_valid (caps : Capabilities)
+    (entry : Entrypoint) (result : Except String Plan) (plan : Plan)
+    (accepted : finishPlanWithCapabilities caps entry result = .ok plan) :
+    plan.validateWithCapabilities entry caps = .ok () := by
+  cases result with
+  | error message => simp [finishPlanWithCapabilities] at accepted
+  | ok rawPlan =>
+    cases validation : rawPlan.validateWithCapabilities entry caps with
+    | error message => simp [finishPlanWithCapabilities, validation] at accepted
+    | ok valid =>
+      simp [finishPlanWithCapabilities, validation] at accepted
+      simp only [Pure.pure, Except.pure] at accepted
+      cases accepted
+      cases valid
+      exact validation
+
 /-- Source names checked against the prefix reserved for transcript bindings. -/
 def sourceNames (entry : Entrypoint) : List String :=
   entry.circuit.inputs.map (·.name) ++ entry.circuit.outputs.map (·.name) ++
@@ -3995,6 +4059,40 @@ def lowerWithEffectBoundaries (state : List StateDecl) (entry : Entrypoint) :
     appendEffectsGuardedWithBoundaries state entry.effects entry.effectGuards plan
   let (plan, boundaries) ← result.mapError fun message => {span := entry.span, message}
   pure ((← finishPlan entry (.ok plan)), boundaries)
+
+/-- Lower with target-selected expression capabilities and retain the source
+effect boundaries used by host callback compilation. -/
+def lowerWithEffectBoundariesWithCapabilities (caps : Capabilities)
+    (state : List StateDecl) (entry : Entrypoint) :
+    Except Diagnostic (Plan × List Nat) := do
+  entry.validate {caps with stateCells := true, stateMaps := true} state
+  Disclosure.entrypoint entry
+  let result : Except String (Plan × List Nat) := do
+    let mut plan : Plan := {}
+    if (sourceNames entry).any (·.startsWith "_noctium_") then
+      throw "source names beginning '_noctium_' are reserved by the native transcript producer"
+    plan ← publicInputPlan entry.circuit.inputs plan
+    appendEffectsGuardedWithBoundaries state entry.effects entry.effectGuards plan
+  let (plan, boundaries) ← result.mapError fun message => {span := entry.span, message}
+  pure ((← finishPlanWithCapabilities caps entry (.ok plan)), boundaries)
+
+/-- Successful target-aware lowering proves the plan passed validation under
+the same capabilities selected for that target. -/
+theorem lowerWithEffectBoundariesWithCapabilities_validated (caps : Capabilities)
+    (state : List StateDecl) (entry : Entrypoint) (plan : Plan) (boundaries : List Nat)
+    (lowered : lowerWithEffectBoundariesWithCapabilities caps state entry =
+      .ok (plan, boundaries)) :
+    plan.validateWithCapabilities entry caps = .ok () := by
+  unfold lowerWithEffectBoundariesWithCapabilities at lowered
+  simp only [exceptBindOk] at lowered
+  rcases lowered with ⟨_, _, ⟨_, _, ⟨result, _, ⟨finished, finishAccepted, outputAccepted⟩⟩⟩⟩
+  rcases result with ⟨rawPlan, rawBoundaries⟩
+  have outputPair : (finished, rawBoundaries) = (plan, boundaries) := by
+    change Except.ok (finished, rawBoundaries) = Except.ok (plan, boundaries) at outputAccepted
+    exact Except.ok.inj outputAccepted
+  have finishedEq : finished = plan := congrArg Prod.fst outputPair
+  rw [← finishedEq]
+  exact finishPlanWithCapabilities_success_valid caps entry (.ok rawPlan) finished finishAccepted
 
 private theorem exceptMapErrorOk {α ε δ : Type} (mapError : ε → δ)
     (source : Except ε α) (value : α) :
@@ -4060,6 +4158,31 @@ Native field alignment. Membership results use the VM's byte-aligned boolean.
 The plan is not deployable until its fields are bound by the relation producer. -/
 def lower (state : List StateDecl) (entry : Entrypoint) : Except Diagnostic Plan :=
   (lowerWithEffectBoundaries state entry).map Prod.fst
+
+/-- Lower with a target-specific expression capability set. State capabilities
+are enabled for entrypoint checking because the native ledger executor still
+owns the state operations. The legacy `lower` path keeps its pinned defaults. -/
+def lowerWithCapabilities (caps : Capabilities) (state : List StateDecl)
+    (entry : Entrypoint) : Except Diagnostic Plan :=
+  (lowerWithEffectBoundariesWithCapabilities caps state entry).map Prod.fst
+
+/-- A successful capability-selected lowering result passed the same final
+plan validation used by the target-aware entrypoint. -/
+theorem lowerWithCapabilities_validated (caps : Capabilities) (state : List StateDecl)
+    (entry : Entrypoint) (plan : Plan)
+    (lowered : lowerWithCapabilities caps state entry = .ok plan) :
+    plan.validateWithCapabilities entry caps = .ok () := by
+  unfold lowerWithCapabilities at lowered
+  cases boundaryResult : lowerWithEffectBoundariesWithCapabilities caps state entry with
+  | error failure => simp [boundaryResult, Except.map] at lowered
+  | ok pair =>
+    cases pair with
+    | mk completed boundaries =>
+      have completedEq : completed = plan := by
+        simpa [boundaryResult, Except.map] using lowered
+      subst plan
+      exact lowerWithEffectBoundariesWithCapabilities_validated caps state entry
+        completed boundaries boundaryResult
 
 private theorem finishPlan_success_valid (entry : Entrypoint) (result : Except String Plan)
     (plan : Plan) (accepted : finishPlan entry result = .ok plan) :

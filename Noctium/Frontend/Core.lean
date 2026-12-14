@@ -349,6 +349,7 @@ scoped syntax "eq(" nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "ite(" nlexpr "," nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "select(" nlexpr "," nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "poseidon2(" num "," nlexpr "," nlexpr ")" : nlexpr
+scoped syntax "poseidonPermutationV1(" num "," nlexpr "," nlexpr "," nlexpr ")" : nlexpr
 scoped syntax "persistentHash32(" nlexpr ")" : nlexpr
 scoped syntax "sha256(" nlexpr ")" : nlexpr
 scoped syntax "sha512(" nlexpr ")" : nlexpr
@@ -1306,6 +1307,8 @@ private partial def hasPartialScalar (stx : TSyntax `nlexpr) : _root_.Bool :=
   | `(nlexpr| orElse($a, $b)) | `(nlexpr| boolXor($a, $b))
   | `(nlexpr| poseidon2($_:num, $a, $b)) =>
     hasPartialScalar a || hasPartialScalar b
+  | `(nlexpr| poseidonPermutationV1($_:num, $a, $b, $c)) =>
+    hasPartialScalar a || hasPartialScalar b || hasPartialScalar c
   | `(nlexpr| persistentHash32($value)) => hasPartialScalar value
   | `(nlexpr| shieldedOutputNonce($value)) => hasPartialScalar value
   | `(nlexpr| shieldedIndexedNonce($index, $nonce)) =>
@@ -1620,6 +1623,13 @@ private partial def expression (env : Bindings) (stx : TSyntax `nlexpr) :
     let a ← expected env a .native
     let b ← expected env b .native
     pure (.native, ← `(Noctium.Expr.poseidon2 $domain $a $b))
+  | `(nlexpr| poseidonPermutationV1($lane:num, $a, $b, $c)) => do
+    unless lane.getNat < 3 do
+      throwErrorAt lane "poseidonPermutationV1 lane must be a literal from 0 through 2"
+    let a ← expected env a .native
+    let b ← expected env b .native
+    let c ← expected env c .native
+    pure (.native, ← `(Noctium.Expr.poseidonPermutationLane (Fin.ofNat 3 $lane) $a $b $c))
   | `(nlexpr| persistentHash32($value)) => do
     let (valueTy, value) ← expression env value
     unless valueTy == .bytes 32 do
@@ -2717,6 +2727,11 @@ private def ensureFresh (env : Bindings) (id : TSyntax `ident) : CommandElabM Un
 private def failDisclosure (diagnostic : Diagnostic) : CommandElabM Unit :=
   throwError "{diagnostic.span.file}:{diagnostic.span.line}:{diagnostic.span.column}: {diagnostic.message}"
 
+/-- Authoring elaboration preserves the continuation-only raw permutation node.
+Compiler export revalidates the contract against the selected target profile. -/
+private def authoringCapabilities : Capabilities :=
+  {Capabilities.source with poseidonPermutationV1 := Bool.true}
+
 /-- Evaluate only the typed AST definitions constructed by these elaborators. -/
 private unsafe def checkGeneratedCircuit (name : Name) : CommandElabM Unit := do
   let value ← evalConstCheck Circuit ``Circuit name
@@ -2727,7 +2742,7 @@ private unsafe def checkGeneratedCircuit (name : Name) : CommandElabM Unit := do
 private unsafe def checkGeneratedContract (name : Name)
     (sourceRefs : List CallInterfaceSourceRefs := []) : CommandElabM Unit := do
   let value ← evalConstCheck Contract ``Contract name
-  match value.validate Capabilities.source with
+  match value.validate authoringCapabilities with
   | .error diagnostic => failDisclosure diagnostic
   | .ok _ =>
     match Disclosure.contract value with
@@ -8462,6 +8477,7 @@ private def moduleCircuitDeclName (contractName : Name) (outputName : String) : 
 private def moduleCapabilities : Capabilities := {
   typedBoolean := Bool.true
   poseidon2 := Bool.true
+  poseidonPermutationV1 := Bool.true
   persistentHash32 := Bool.true
   persistentHashVector32 := Bool.true
   persistentHashNative := Bool.true
