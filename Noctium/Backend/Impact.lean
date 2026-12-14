@@ -2560,6 +2560,93 @@ private theorem append_bind_ok {α β : Type} {first : Except ε α}
       ∃ value, first = .ok value ∧ next value = .ok result := by
   cases first <;> simp [Bind.bind, Except.bind]
 
+/-- Accepted writes to a bound paged Map expose the marker-check opcode group
+before the ordinary Map insertion suffix. -/
+theorem appendEffect_pagedMapWrite_operation_shape
+    (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (before after : Plan)
+    (bindingIsBound : before.pagedBindings.find? (fun binding => binding.pages == name) ≠ none)
+    (accepted : appendEffect state (.writeMap name keyTy valueTy key value) before = .ok after) :
+    ∃ binding markerSlot slot alignedKey stored,
+      before.pagedBindings.find? (fun binding => binding.pages == name) = some binding ∧
+      after.operations = before.operations ++
+        [.dup, .index markerSlot,
+          .popeq (.field (.cast .native
+            (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)))] ++
+        [.index slot true, pushKey alignedKey, stored, .insert 2] ∧
+      after.reads = before.reads ++
+        [{name := toString "_noctium_paged_marker_" ++ before.reads.length.repr, ty := .bool}] ∧
+      after.guards = before.guards ++
+        [.eq (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)
+          (.bool false)] ∧
+      after.pagedBindings = before.pagedBindings := by
+  cases h : before.pagedBindings.find? (fun item => item.pages == name) with
+  | none => simp [h] at bindingIsBound
+  | some found =>
+    simp only [appendEffect, h, append_bind_ok] at accepted
+    rcases accepted with ⟨preflight, preflightAccepted, slot, slotAccepted,
+      alignedKey, keyAccepted, stored, storedAccepted, resultAccepted⟩
+    have markerExists : state.any
+        (fun d => d.name == found.marker && d.kind == .cell .bool) = true := by
+      cases marker : state.any
+          (fun d => d.name == found.marker && d.kind == .cell .bool) with
+      | true => rfl
+      | false => simp [appendPagedMarkerCheck, marker, Bind.bind, Except.bind,
+          Pure.pure, Except.pure] at preflightAccepted
+    simp [appendPagedMarkerCheck, markerExists, append_bind_ok] at preflightAccepted
+    rcases preflightAccepted with ⟨markerSlot, markerSlotAccepted, readResultAccepted⟩
+    let markerName := toString "_noctium_paged_marker_" ++ before.reads.length.repr
+    cases readResult : storageReadValueWithAlignment .bool markerName none with
+    | error message =>
+      simp [markerName, readResult, Except.map, Functor.map] at readResultAccepted
+    | ok markerRead =>
+      simp [markerName, readResult, Except.map, Functor.map] at readResultAccepted
+      have markerReadShape : markerRead =
+          .popeq (.field (.cast .native
+            (.ref markerName : Expr .bool))) := by
+        change Except.ok (.popeq (.field (.cast .native
+          (.ref markerName : Expr .bool)))) = Except.ok markerRead at readResult
+        exact (Except.ok.inj readResult).symm
+      have preflightPlan := readResultAccepted
+      have preflightOps : preflight.operations = before.operations ++
+          [.dup, .index markerSlot, markerRead] := by
+        simpa [markerName, markerReadShape] using
+          (congrArg Plan.operations preflightPlan).symm
+      simp only [Pure.pure, Except.pure] at resultAccepted
+      have resultPlan := Except.ok.inj resultAccepted
+      have resultOps : after.operations = preflight.operations ++
+          [.index slot true, pushKey alignedKey, stored, .insert 2] :=
+        (congrArg Plan.operations resultPlan).symm
+      have preflightReads : preflight.reads = before.reads ++
+          [{name := markerName, ty := .bool}] := by
+        simpa [markerName] using (congrArg Plan.reads preflightPlan).symm
+      have resultReads : after.reads = before.reads ++
+          [{name := markerName, ty := .bool}] := by
+        calc
+          after.reads = preflight.reads := (congrArg Plan.reads resultPlan).symm
+          _ = before.reads ++ [{name := markerName, ty := .bool}] := preflightReads
+      have preflightGuards : preflight.guards = before.guards ++
+          [.eq (.ref markerName : Expr .bool) (.bool false)] := by
+        simpa [markerName] using (congrArg Plan.guards preflightPlan).symm
+      have resultGuards : after.guards = before.guards ++
+          [.eq (.ref markerName : Expr .bool) (.bool false)] := by
+        calc
+          after.guards = preflight.guards := (congrArg Plan.guards resultPlan).symm
+          _ = before.guards ++ [.eq (.ref markerName : Expr .bool) (.bool false)] := preflightGuards
+      have resultBindings : after.pagedBindings = before.pagedBindings := by
+        calc
+          after.pagedBindings = preflight.pagedBindings :=
+            (congrArg Plan.pagedBindings resultPlan).symm
+          _ = before.pagedBindings :=
+            (congrArg Plan.pagedBindings preflightPlan).symm
+      refine ⟨found, markerSlot, slot, alignedKey, stored, ?_, ?_, ?_, ?_, ?_⟩
+      · rfl
+      · rw [preflightOps, markerReadShape] at resultOps
+        exact resultOps
+      · simpa [markerName] using resultReads
+      · simpa [markerName] using resultGuards
+      · exact resultBindings
+
 /-- Accepted reads from an ordinary bounded UInt Cell use the scalar field
 alignment. The declaration evidence names the exact state entry selected by
 `appendEffect`, so byte-aligned UInt128 Cells stay outside this projection. -/
