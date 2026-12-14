@@ -212,6 +212,9 @@ inductive CallerAddress where
 and Jubjub operations before semantic evaluation can execute those expressions. -/
 structure EvalContext where
   pagedBindings : List PagedOpaqueBinding := []
+  /-- Contract-wide full-width OpaqueBytes state layouts selected by the
+  entrypoint currently being evaluated. -/
+  pagedBindingsV2 : List PagedOpaqueV2Binding := []
   modulus : Nat
   poseidon2 : Nat → Nat → Nat → Except String Nat
   /-- Raw width-three permutation oracle for the local continuation target. -/
@@ -1249,6 +1252,429 @@ private def pagedMarkerValue (state : LedgerState) (marker : String) : Except St
     | throw "paged OpaqueBytes marker Cell missing"
   pure value
 
+private def v2ReadCell (state : LedgerState) (name : String) (ty : Ty) :
+    Except String ty.Denote := do
+  let foundCells := state.cells.filter (fun item => item.1 == name)
+  unless foundCells.length == 1 do throw s!"paged OpaqueBytes V2 Cell '{name}' is missing or duplicated"
+  let some raw := state.cells.lookup name
+    | throw s!"paged OpaqueBytes V2 Cell '{name}' is missing"
+  let some value := raw.as ty
+    | throw s!"paged OpaqueBytes V2 Cell '{name}' has the wrong type"
+  pure value
+
+private def v2WriteCell (state : LedgerState) (name : String) (value : Value) : LedgerState :=
+  {state with cells := updateAssoc name value state.cells}
+
+private def v2ReadExpectedCell (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name : String) (ty : Ty) (expected : Expr ty) : Except String ty.Denote := do
+  let input ← expected.eval ctx env
+  let stored ← v2ReadCell state name ty
+  unless canonical ctx ty stored && sameValue ty stored input do
+    throw s!"paged OpaqueBytes V2 witness differs from Cell '{name}'"
+  pure stored
+
+private def v2CallerIdentity (ctx : EvalContext) : Except String (Bool × List Nat) := do
+  match ctx.caller with
+  | some (.contract address) => pure (true, address)
+  | some (.user address) => pure (false, address)
+  | none => throw "paged OpaqueBytes V2 requires an authenticated caller"
+
+private def v2AuthenticateOwner (ctx : EvalContext) (ownerIsContract : Bool)
+    (owner : List Nat) : Except String Unit := do
+  unless owner.length == 32 && owner.all (· ≤ 255) do
+    throw "paged OpaqueBytes V2 owner is not canonical Bytes32"
+  let (callerIsContract, caller) ← v2CallerIdentity ctx
+  unless callerIsContract == ownerIsContract && caller == owner do
+    throw "paged OpaqueBytes V2 caller does not own upload"
+
+private def v2PageEntries (state : LedgerState) (pages : String) :
+    Except String (List (Value × Value)) := do
+  let some entries := state.maps.lookup pages
+    | throw "paged OpaqueBytes V2 page Map is missing"
+  pure entries
+
+private def v2CheckExactKeys (entries : List (Value × Value)) (size : Nat) :
+    Except String Unit := do
+  unless entries.length == size do throw "paged OpaqueBytes V2 Map size mismatch"
+  unless entries.all (fun (key, value) =>
+      match key, value with
+      | .native index, .bytes 1023 bytes => index < size && bytes.length == 1023 && bytes.all (· ≤ 255)
+      | _, _ => false) do
+    throw "paged OpaqueBytes V2 Map contains a noncanonical key or page"
+  for index in List.range size do
+    unless (entries.lookup (.native index)).isSome do
+      throw "paged OpaqueBytes V2 Map keys are not contiguous"
+
+private def v2LittleEndian (bytes : List Nat) : Nat :=
+  bytes.foldr (fun byte rest => byte + 256 * rest) 0
+
+private structure PagedOpaqueV2Sponge where
+  lane0 : Nat
+  lane1 : Nat
+  lane2 : Nat
+  pendingRate : Option Nat
+  reversedCarry : List Nat
+  deriving Repr
+
+private def v2Permute (ctx : EvalContext) (lane0 lane1 lane2 : Nat) :
+    Except String (Nat × Nat × Nat) := do
+  unless ctx.enablePoseidonPermutationV1 do
+    throw "paged OpaqueBytes V2 requires the qualified Poseidon permutation"
+  unless ctx.modulus > 0 && lane0 < ctx.modulus && lane1 < ctx.modulus && lane2 < ctx.modulus do
+    throw "paged OpaqueBytes V2 has a noncanonical sponge lane"
+  let output ← ctx.poseidonPermutationV1 lane0 lane1 lane2
+  unless output.size == 3 && output.all (· < ctx.modulus) do
+    throw "paged OpaqueBytes V2 permutation returned malformed lanes"
+  pure (output[0]!, output[1]!, output[2]!)
+
+private def v2AbsorbField (ctx : EvalContext) (sponge : PagedOpaqueV2Sponge)
+    (field : Nat) : Except String PagedOpaqueV2Sponge := do
+  unless field < ctx.modulus do throw "paged OpaqueBytes V2 transcript field is noncanonical"
+  match sponge.pendingRate with
+  | none => pure {sponge with pendingRate := some field}
+  | some first => do
+    let lane0 := (sponge.lane0 + first) % ctx.modulus
+    let lane1 := (sponge.lane1 + field) % ctx.modulus
+    let (next0, next1, next2) ← v2Permute ctx lane0 lane1 sponge.lane2
+    pure {sponge with lane0 := next0, lane1 := next1, lane2 := next2, pendingRate := none}
+
+private def v2AbsorbReverseBytes (ctx : EvalContext) (sponge : PagedOpaqueV2Sponge)
+    (bytes : List Nat) (fieldWidth : Nat) : Except String (PagedOpaqueV2Sponge × Nat) := do
+  match bytes with
+  | [] => pure (sponge, fieldWidth)
+  | byte :: rest => do
+    unless byte ≤ 255 do throw "paged OpaqueBytes V2 input has a non-byte value"
+    let carry := sponge.reversedCarry ++ [byte]
+    if carry.length == fieldWidth then
+      let fieldBytes := carry.reverse
+      let field := v2LittleEndian fieldBytes
+      let next ← v2AbsorbField ctx {sponge with reversedCarry := []} field
+      v2AbsorbReverseBytes ctx next rest 31
+    else if carry.length < fieldWidth then
+      v2AbsorbReverseBytes ctx {sponge with reversedCarry := carry} rest fieldWidth
+    else
+      throw "paged OpaqueBytes V2 carry exceeded its transcript field"
+termination_by bytes.length
+decreasing_by
+  all_goals simp_wf
+  all_goals change rest.length < Nat.succ rest.length
+  all_goals exact Nat.lt_succ_self _
+
+private def v2SpongeFromCells (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) (binding : PagedOpaqueV2Binding)
+    (cursor logicalLength : Expr (.uint (2 ^ 64 - 1)))
+    (lane0 lane1 lane2 : Expr .native) (pendingPresent : Expr .bool)
+    (pendingField : Expr .native) (rawCarry : Expr (.bytes 30))
+    (carryLength : Expr (.uint 255)) : Except String (Nat × Nat × PagedOpaqueV2Sponge) := do
+  let currentCursor ← v2ReadExpectedCell ctx env state binding.cursor
+    (.uint (2 ^ 64 - 1)) cursor
+  let currentLength ← v2ReadExpectedCell ctx env state binding.logicalLength
+    (.uint (2 ^ 64 - 1)) logicalLength
+  let lane0 ← v2ReadExpectedCell ctx env state binding.lane0 .native lane0
+  let lane1 ← v2ReadExpectedCell ctx env state binding.lane1 .native lane1
+  let lane2 ← v2ReadExpectedCell ctx env state binding.lane2 .native lane2
+  let pendingPresent ← v2ReadExpectedCell ctx env state binding.pendingRatePresent
+    .bool pendingPresent
+  let pendingField ← v2ReadExpectedCell ctx env state binding.pendingRateField
+    .native pendingField
+  let rawCarry ← v2ReadExpectedCell ctx env state binding.rawCarry (.bytes 30) rawCarry
+  let carryLength ← v2ReadExpectedCell ctx env state binding.carryLength
+    (.uint 255) carryLength
+  unless carryLength ≤ 30 do throw "paged OpaqueBytes V2 carry length exceeds 30"
+  let activeCarry := rawCarry.take carryLength
+  unless (rawCarry.drop carryLength).all (· == 0) do
+    throw "paged OpaqueBytes V2 carry padding is nonzero"
+  unless pendingPresent do throw "paged OpaqueBytes V2 rate field is absent"
+  unless pendingField < ctx.modulus && lane0 < ctx.modulus && lane1 < ctx.modulus && lane2 < ctx.modulus do
+    throw "paged OpaqueBytes V2 current sponge state is noncanonical"
+  pure (currentCursor, currentLength, {
+    lane0 := lane0, lane1 := lane1, lane2 := lane2,
+    pendingRate := some pendingField, reversedCarry := activeCarry})
+
+private def v2UploadBytes : Nat := 1_048_576
+
+private def v2TranscriptFieldCount (rawLength : Nat) : Nat :=
+  1 + (rawLength + 1 + 30) / 31
+
+private def v2InitialSponge (rawLength : Nat) : PagedOpaqueV2Sponge := {
+  lane0 := 0
+  lane1 := 0
+  lane2 := v2TranscriptFieldCount rawLength
+  pendingRate := some (rawLength + 1)
+  reversedCarry := [1]
+}
+
+private def v2PaddedCarry (carry : List Nat) : List Nat :=
+  carry ++ List.replicate (30 - carry.length) 0
+
+private def v2WriteSpongeCells (state : LedgerState) (binding : PagedOpaqueV2Binding)
+    (cursor logicalLength : Nat) (owner : List Nat) (ownerIsContract : Bool)
+    (session : List Nat) (expectedRoot : Nat)
+    (sponge : PagedOpaqueV2Sponge) : LedgerState := Id.run do
+  let pending := sponge.pendingRate.getD 0
+  let state := v2WriteCell state binding.owner (.bytes 32 owner)
+  let state := v2WriteCell state binding.ownerIsContract (.bool ownerIsContract)
+  let state := v2WriteCell state binding.session (.bytes 32 session)
+  let state := v2WriteCell state binding.cursor (.uint (2 ^ 64 - 1) cursor)
+  let state := v2WriteCell state binding.logicalLength
+    (.uint (2 ^ 64 - 1) logicalLength)
+  let state := v2WriteCell state binding.lane0 (.native sponge.lane0)
+  let state := v2WriteCell state binding.lane1 (.native sponge.lane1)
+  let state := v2WriteCell state binding.lane2 (.native sponge.lane2)
+  let state := v2WriteCell state binding.pendingRatePresent
+    (.bool sponge.pendingRate.isSome)
+  let state := v2WriteCell state binding.pendingRateField (.native pending)
+  let state := v2WriteCell state binding.rawCarry (.bytes 30 (v2PaddedCarry sponge.reversedCarry))
+  let state := v2WriteCell state binding.carryLength
+    (.uint 255 sponge.reversedCarry.length)
+  return v2WriteCell state binding.expectedRoot (.native expectedRoot)
+
+private def v2CheckCallerState (ctx : EvalContext) (state : LedgerState)
+    (binding : PagedOpaqueV2Binding) : Except String (Bool × List Nat × List Nat × Nat) := do
+  let owner ← v2ReadCell state binding.owner (.bytes 32)
+  let ownerIsContract ← v2ReadCell state binding.ownerIsContract .bool
+  let session ← v2ReadCell state binding.session (.bytes 32)
+  let expectedRoot ← v2ReadCell state binding.expectedRoot .native
+  v2AuthenticateOwner ctx ownerIsContract owner
+  unless !session.all (· == 0) do throw "paged OpaqueBytes V2 session is empty"
+  unless expectedRoot < ctx.modulus do throw "paged OpaqueBytes V2 expected root is noncanonical"
+  pure (ownerIsContract, owner, session, expectedRoot)
+
+private def v2StagePagedOpaque (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) (root pages : String)
+    (chunk0 chunk1 chunk2 chunk3 : Expr (.bytes 1023))
+    (ownerExpr sessionExpr : Expr (.bytes 32))
+    (cursorExpr logicalLengthExpr : Expr (.uint (2 ^ 64 - 1)))
+    (lane0Expr lane1Expr lane2Expr : Expr .native)
+    (pendingPresentExpr : Expr .bool) (pendingFieldExpr : Expr .native)
+    (rawCarryExpr : Expr (.bytes 30)) (carryLengthExpr : Expr (.uint 255))
+    (expectedRootExpr : Expr .native) : Except String LedgerState := do
+  unless ctx.enablePoseidonPermutationV1 do
+    throw "paged OpaqueBytes V2 requires the qualified Poseidon permutation"
+  let some binding := ctx.pagedBindingsV2.find? (fun item => item.root == root && item.pages == pages)
+    | throw "paged OpaqueBytes V2 stage lacks binding"
+  let owner ← v2ReadExpectedCell ctx env state binding.owner (.bytes 32) ownerExpr
+  let ownerIsContract ← v2ReadCell state binding.ownerIsContract .bool
+  let session ← v2ReadExpectedCell ctx env state binding.session (.bytes 32) sessionExpr
+  v2AuthenticateOwner ctx ownerIsContract owner
+  let expectedRoot ← v2ReadExpectedCell ctx env state binding.expectedRoot .native expectedRootExpr
+  let (cursor, logicalLength, sponge) ← v2SpongeFromCells ctx env state binding
+    cursorExpr logicalLengthExpr lane0Expr lane1Expr lane2Expr pendingPresentExpr
+    pendingFieldExpr rawCarryExpr carryLengthExpr
+  unless cursor < 256 && logicalLength == v2UploadBytes do
+    throw "paged OpaqueBytes V2 stage cursor or logical length is invalid"
+  let rootValue ← v2ReadCell state binding.root .opaqueBytes
+  let marker ← v2ReadCell state binding.marker .bool
+  unless rootValue.isEmpty && !marker && !state.pagedPublished.contains root do
+    throw "paged OpaqueBytes V2 root is already published"
+  let expectedCarry := if cursor == 0 then 1 else 30
+  unless sponge.reversedCarry.length == expectedCarry do
+    throw "paged OpaqueBytes V2 carry length does not match cursor"
+  if cursor == 0 then
+    let initial := v2InitialSponge logicalLength
+    unless sponge.lane0 == initial.lane0 && sponge.lane1 == initial.lane1 &&
+        sponge.lane2 == initial.lane2 && sponge.pendingRate == initial.pendingRate &&
+        sponge.reversedCarry == initial.reversedCarry do
+      throw "paged OpaqueBytes V2 first stage does not match initialized sponge"
+  let entries ← v2PageEntries state pages
+  v2CheckExactKeys entries (4 * cursor)
+  let chunk0 ← chunk0.eval ctx env
+  let chunk1 ← chunk1.eval ctx env
+  let chunk2 ← chunk2.eval ctx env
+  let chunk3 ← chunk3.eval ctx env
+  let page := chunk0 ++ chunk1 ++ chunk2 ++ chunk3
+  unless page.length == 4092 do throw "paged OpaqueBytes V2 stage page has the wrong length"
+  let width := if cursor == 0 then 2 else 31
+  let (nextSponge, nextWidth) ← v2AbsorbReverseBytes ctx sponge page.reverse width
+  unless nextWidth == 31 && nextSponge.reversedCarry.length == 30 do
+    throw "paged OpaqueBytes V2 stage did not end on its canonical field boundary"
+  let mut nextEntries := entries
+  for (value, offset) in [chunk0, chunk1, chunk2, chunk3].zipIdx do
+    let index := cursor * 4 + offset
+    unless (entries.lookup (.native index)).isNone do
+      throw "paged OpaqueBytes V2 stage page key already exists"
+    nextEntries := updateAssoc (.native index) (.bytes 1023 value) nextEntries
+  v2CheckExactKeys nextEntries (4 * (cursor + 1))
+  let nextState := {state with maps := updateAssoc pages nextEntries state.maps}
+  pure (v2WriteSpongeCells nextState binding (cursor + 1) logicalLength owner
+    ownerIsContract session expectedRoot nextSponge)
+
+private def v2FinishSponge (ctx : EvalContext) (sponge : PagedOpaqueV2Sponge) :
+    Except String Nat := do
+  unless sponge.reversedCarry.isEmpty do
+    throw "paged OpaqueBytes V2 transcript ends inside a field"
+  let some finalRate := sponge.pendingRate
+    | throw "paged OpaqueBytes V2 transcript lacks its final rate field"
+  let lane0 := (sponge.lane0 + finalRate) % ctx.modulus
+  let (digest, _, _) ← v2Permute ctx lane0 sponge.lane1 sponge.lane2
+  pure digest
+
+private def v2StoredRawBytes (entries : List (Value × Value)) :
+    Except String (List Nat) := do
+  let mut pages : List (List Nat) := []
+  for pageIndex in List.range 256 do
+    let mut page : List Nat := []
+    for offset in List.range 4 do
+      let some raw := entries.lookup (.native (pageIndex * 4 + offset))
+        | throw "paged OpaqueBytes V2 staged page is missing"
+      let some bytes := raw.as (.bytes 1023)
+        | throw "paged OpaqueBytes V2 staged page is missing"
+      page := page ++ bytes
+    pages := pages ++ [page]
+  unless pages.all (·.length == 4092) do
+    throw "paged OpaqueBytes V2 staged page has the wrong length"
+  pure pages.reverse.flatten
+
+private def finalizePagedOpaqueV2 (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) (root pages : String)
+    (chunk0 chunk1 chunk2 chunk3 : Expr (.bytes 1023))
+    (computedRootExpr : Expr .native) : Except String LedgerState := do
+  unless ctx.enablePoseidonPermutationV1 do
+    throw "paged OpaqueBytes V2 requires the qualified Poseidon permutation"
+  let some binding := ctx.pagedBindingsV2.find? (fun item => item.root == root && item.pages == pages)
+    | throw "paged OpaqueBytes V2 finalization lacks binding"
+  let (ownerIsContract, owner, session, expectedRoot) ← v2CheckCallerState ctx state binding
+  let cursor ← v2ReadCell state binding.cursor (.uint (2 ^ 64 - 1))
+  let logicalLength ← v2ReadCell state binding.logicalLength (.uint (2 ^ 64 - 1))
+  let lane0 ← v2ReadCell state binding.lane0 .native
+  let lane1 ← v2ReadCell state binding.lane1 .native
+  let lane2 ← v2ReadCell state binding.lane2 .native
+  let pendingPresent ← v2ReadCell state binding.pendingRatePresent .bool
+  let pendingField ← v2ReadCell state binding.pendingRateField .native
+  let rawCarry ← v2ReadCell state binding.rawCarry (.bytes 30)
+  let carryLength ← v2ReadCell state binding.carryLength (.uint 255)
+  unless cursor == 256 && logicalLength == v2UploadBytes do
+    throw "paged OpaqueBytes V2 finalization cursor or length is invalid"
+  unless lane0 < ctx.modulus && lane1 < ctx.modulus && lane2 < ctx.modulus &&
+      pendingField < ctx.modulus && pendingPresent do
+    throw "paged OpaqueBytes V2 final sponge state is noncanonical"
+  unless carryLength == 30 && (rawCarry.drop carryLength).all (· == 0) do
+    throw "paged OpaqueBytes V2 final carry is noncanonical"
+  let sponge : PagedOpaqueV2Sponge := {
+    lane0 := lane0, lane1 := lane1, lane2 := lane2,
+    pendingRate := some pendingField, reversedCarry := rawCarry.take carryLength}
+  let rootValue ← v2ReadCell state binding.root .opaqueBytes
+  let marker ← v2ReadCell state binding.marker .bool
+  unless rootValue.isEmpty && !marker && !state.pagedPublished.contains root do
+    throw "paged OpaqueBytes V2 root is already published"
+  let entries ← v2PageEntries state pages
+  v2CheckExactKeys entries 1024
+  let chunk0 ← chunk0.eval ctx env
+  let chunk1 ← chunk1.eval ctx env
+  let chunk2 ← chunk2.eval ctx env
+  let chunk3 ← chunk3.eval ctx env
+  for chunk in [chunk0, chunk1, chunk2, chunk3] do
+    unless (chunk.drop 256).all (· == 0) do
+      throw "paged OpaqueBytes V2 final chunk padding is nonzero"
+  let finalRaw := (chunk0.take 256) ++ (chunk1.take 256) ++
+    (chunk2.take 256) ++ (chunk3.take 256)
+  unless finalRaw.length == 1024 do
+    throw "paged OpaqueBytes V2 final chunk has the wrong logical length"
+  let (finished, fieldWidth) ← v2AbsorbReverseBytes ctx sponge finalRaw.reverse 31
+  unless fieldWidth == 31 do throw "paged OpaqueBytes V2 final field width is invalid"
+  let digest ← v2FinishSponge ctx finished
+  unless digest == expectedRoot do throw "paged OpaqueBytes V2 computed root differs from expected root"
+  unless (← computedRootExpr.eval ctx env) == digest do
+    throw "paged OpaqueBytes V2 public root differs from computed root"
+  let stagedRaw ← v2StoredRawBytes entries
+  let fullRaw := finalRaw ++ stagedRaw
+  unless fullRaw.length == v2UploadBytes do
+    throw "paged OpaqueBytes V2 reconstructed value has the wrong length"
+  let oracle ← ctx.opaqueBytesCompress (encodeOpaqueBytes fullRaw)
+  unless oracle < ctx.modulus && oracle == digest do
+    throw "paged OpaqueBytes V2 streaming root differs from OpaqueBytes Compress"
+  let mut nextEntries := entries
+  for (value, offset) in [chunk0, chunk1, chunk2, chunk3].zipIdx do
+    let index := 1024 + offset
+    unless (entries.lookup (.native index)).isNone do
+      throw "paged OpaqueBytes V2 final page key already exists"
+    nextEntries := updateAssoc (.native index) (.bytes 1023 value) nextEntries
+  v2CheckExactKeys nextEntries 1028
+  let next := {state with maps := updateAssoc pages nextEntries state.maps}
+  let next := v2WriteCell next binding.root (.opaqueBytes fullRaw)
+  let next := v2WriteCell next binding.marker (.bool true)
+  pure {next with pagedPublished := root :: next.pagedPublished}
+
+private def beginPagedOpaqueV2 (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) (ownerExpr sessionExpr : Expr (.bytes 32))
+    (logicalLengthExpr : Expr (.uint (2 ^ 64 - 1)))
+    (expectedRootExpr : Expr .native) : Except String LedgerState := do
+  unless ctx.enablePoseidonPermutationV1 do
+    throw "paged OpaqueBytes V2 requires the qualified Poseidon permutation"
+  unless ctx.pagedBindingsV2.length == 1 do
+    throw "paged OpaqueBytes V2 begin requires exactly one binding"
+  let some binding := ctx.pagedBindingsV2.head?
+    | throw "paged OpaqueBytes V2 begin requires exactly one binding"
+  let owner ← ownerExpr.eval ctx env
+  let session ← sessionExpr.eval ctx env
+  let logicalLength ← logicalLengthExpr.eval ctx env
+  let expectedRoot ← expectedRootExpr.eval ctx env
+  let (ownerIsContract, _) ← v2CallerIdentity ctx
+  v2AuthenticateOwner ctx ownerIsContract owner
+  unless !owner.all (· == 0) && !session.all (· == 0) do
+    throw "paged OpaqueBytes V2 owner and session must be nonzero"
+  unless logicalLength == v2UploadBytes do
+    throw "paged OpaqueBytes V2 upload length must be exactly one MiB"
+  unless expectedRoot < ctx.modulus do
+    throw "paged OpaqueBytes V2 expected root is noncanonical"
+  let rootValue ← v2ReadCell state binding.root .opaqueBytes
+  unless rootValue.isEmpty do throw "paged OpaqueBytes V2 root is not pristine"
+  let marker ← v2ReadCell state binding.marker .bool
+  unless !marker && !state.pagedPublished.contains binding.root do
+    throw "paged OpaqueBytes V2 root is already published"
+  let entries ← v2PageEntries state binding.pages
+  unless entries.isEmpty do throw "paged OpaqueBytes V2 page Map is not empty"
+  let ownerCell ← v2ReadCell state binding.owner (.bytes 32)
+  let ownerKindCell ← v2ReadCell state binding.ownerIsContract .bool
+  let sessionCell ← v2ReadCell state binding.session (.bytes 32)
+  let cursorCell ← v2ReadCell state binding.cursor (.uint (2 ^ 64 - 1))
+  let lengthCell ← v2ReadCell state binding.logicalLength (.uint (2 ^ 64 - 1))
+  let lane0Cell ← v2ReadCell state binding.lane0 .native
+  let lane1Cell ← v2ReadCell state binding.lane1 .native
+  let lane2Cell ← v2ReadCell state binding.lane2 .native
+  let pendingPresentCell ← v2ReadCell state binding.pendingRatePresent .bool
+  let pendingFieldCell ← v2ReadCell state binding.pendingRateField .native
+  let carryCell ← v2ReadCell state binding.rawCarry (.bytes 30)
+  let carryLengthCell ← v2ReadCell state binding.carryLength (.uint 255)
+  let expectedRootCell ← v2ReadCell state binding.expectedRoot .native
+  unless ownerCell == List.replicate 32 0 && !ownerKindCell &&
+      sessionCell == List.replicate 32 0 &&
+      cursorCell == 0 && lengthCell == 0 && lane0Cell == 0 && lane1Cell == 0 &&
+      lane2Cell == 0 && !pendingPresentCell && pendingFieldCell == 0 &&
+      carryCell == List.replicate 30 0 && carryLengthCell == 0 && expectedRootCell == 0 do
+    throw "paged OpaqueBytes V2 continuation state is not pristine"
+  let sponge := v2InitialSponge logicalLength
+  unless sponge.lane2 < ctx.modulus && logicalLength + 1 < ctx.modulus do
+    throw "paged OpaqueBytes V2 transcript length is noncanonical"
+  pure (v2WriteSpongeCells state binding 0 logicalLength owner ownerIsContract
+    session expectedRoot sponge)
+
+private def protectPagedV2Binding (state : LedgerState) (effect : Effect)
+    (target : String) (binding : PagedOpaqueV2Binding) : Except String Unit := do
+  if binding.names.contains target then
+    match effect with
+    | .stagePagedOpaqueV2 root pages .. =>
+      unless root == binding.root && pages == binding.pages && target == binding.pages do
+        throw "invalid paged OpaqueBytes V2 stage target"
+      if state.pagedPublished.contains root then
+        throw "paged OpaqueBytes V2 page Map changed after publication"
+    | .finalizePagedOpaqueV2 root pages .. =>
+      unless root == binding.root && pages == binding.pages && target == binding.root do
+        throw "invalid paged OpaqueBytes V2 finalization target"
+    | _ => throw "ordinary write to paged OpaqueBytes V2 state"
+
+private def protectPagedV2Bindings (state : LedgerState) (effect : Effect)
+    (target : String) : List PagedOpaqueV2Binding → Except String Unit
+  | [] => pure ()
+  | binding :: rest => do
+    protectPagedV2Binding state effect target binding
+    protectPagedV2Bindings state effect target rest
+
+private def protectPagedV2Effect (ctx : EvalContext) (state : LedgerState)
+    (effect : Effect) : Except String Unit := do
+  if let some target := effect.writeTarget then
+    protectPagedV2Bindings state effect target ctx.pagedBindingsV2
+
 private def protectPagedBinding (ctx : EvalContext) (state : LedgerState)
     (effect : Effect) (target : String) (binding : PagedOpaqueBinding) :
     Except String Unit := do
@@ -1276,6 +1702,7 @@ private def protectPagedEffect (ctx : EvalContext) (state : LedgerState)
     (effect : Effect) : Except String Unit := do
   if let some target := effect.writeTarget then
     protectPagedBindings ctx state effect target ctx.pagedBindings
+    protectPagedV2Effect ctx state effect
 
 private def publishPagedOpaque (ctx : EvalContext) (env : EvalEnv)
     (state : LedgerState) (root pages : String) (rawExpr : Expr (.bytes 31))
@@ -1641,7 +2068,8 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
     match effect with
     | .readCell name destination ty =>
       if next.pagedPublished.contains name &&
-          ctx.pagedBindings.any (fun b => b.root == name) then
+          (ctx.pagedBindings.any (fun b => b.root == name) ||
+            ctx.pagedBindingsV2.any (fun b => b.root == name)) then
         throw "ordinary read of published OpaqueBytes root"
       let some raw := next.cells.lookup name | throw s!"missing state cell '{name}'"
       let some value := raw.as ty | throw s!"state cell type mismatch '{name}'"
@@ -1724,6 +2152,17 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
       next := {next with cells := updateAssoc name (Value.pack ty (← value.eval ctx env)) next.cells}
     | .publishPagedOpaque root pages raw rootField =>
       next ← publishPagedOpaque ctx env next root pages raw rootField
+    | .beginPagedOpaqueV2 owner session logicalLength expectedRoot =>
+      next ← beginPagedOpaqueV2 ctx env next owner session logicalLength expectedRoot
+    | .stagePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 owner session
+        cursor logicalLength lane0 lane1 lane2 pendingPresent pendingField rawCarry
+        carryLength expectedRoot =>
+      next ← v2StagePagedOpaque ctx env next root pages chunk0 chunk1 chunk2 chunk3
+        owner session cursor logicalLength lane0 lane1 lane2 pendingPresent pendingField
+        rawCarry carryLength expectedRoot
+    | .finalizePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 computedRoot =>
+      next ← finalizePagedOpaqueV2 ctx env next root pages chunk0 chunk1 chunk2 chunk3
+        computedRoot
     | .writeMap name keyTy valueTy key value =>
       if ctx.pagedBindings.any (fun b => b.pages == name &&
           next.pagedPublished.contains b.root) then
@@ -2122,26 +2561,54 @@ private theorem protectPagedBindings_unbound (ctx : EvalContext)
     simp [protectPagedBindings, protectPagedBinding,
       current.1, current.2.1, current.2.2, ih restUnbound]
 
+private theorem protectPagedV2Bindings_unbound (state : LedgerState)
+    (effect : Effect) (name : String) (bindings : List PagedOpaqueV2Binding)
+    (unbound : ∀ binding ∈ bindings, binding.names.contains name = false) :
+    protectPagedV2Bindings state effect name bindings = .ok () := by
+  induction bindings with
+  | nil => rfl
+  | cons binding rest ih =>
+    have current := unbound binding (by simp)
+    have currentNotMem : name ∉ binding.names := by
+      intro member
+      have contradiction := current
+      simp [List.contains_eq_mem, member] at contradiction
+    have restUnbound : ∀ item ∈ rest, item.names.contains name = false := by
+      intro item member
+      exact unbound item (by simp [member])
+    simp [protectPagedV2Bindings, protectPagedV2Binding, List.contains_eq_mem,
+      currentNotMem, ih restUnbound]
+
+private theorem protectPagedV2Effect_unbound_writeTarget (ctx : EvalContext)
+    (effect : Effect) (state : LedgerState) (name : String)
+    (writeTarget : effect.writeTarget = some name)
+    (unbound : ∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = false) :
+    protectPagedV2Effect ctx state effect = .ok () := by
+  simp [protectPagedV2Effect, writeTarget,
+    protectPagedV2Bindings_unbound state effect name ctx.pagedBindingsV2 unbound]
+
 private theorem protectPagedEffect_unbound_writeTarget (ctx : EvalContext)
     (effect : Effect) (state : LedgerState) (name : String)
     (writeTarget : effect.writeTarget = some name)
     (unbound : ∀ binding ∈ ctx.pagedBindings,
-      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages) :
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false) :
     protectPagedEffect ctx state effect = .ok () := by
-  unfold protectPagedEffect
-  rw [writeTarget]
-  exact protectPagedBindings_unbound ctx state effect name ctx.pagedBindings unbound
+  have legacy := protectPagedBindings_unbound ctx state effect name ctx.pagedBindings unbound
+  have v2 := protectPagedV2Effect_unbound_writeTarget ctx effect state name writeTarget v2Unbound
+  simp [protectPagedEffect, writeTarget, legacy, v2, Bind.bind, Except.bind]
 
 theorem runEffectsWithEnv_singleton_unbound_writeTarget (ctx : EvalContext)
     (effect : Effect) (env : EvalEnv) (state : LedgerState) (name : String)
     (writeTarget : effect.writeTarget = some name)
     (unbound : ∀ binding ∈ ctx.pagedBindings,
-      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages) :
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false) :
     runEffectsWithEnv ctx [effect] env state = runEffectWithEnv ctx effect env state := by
-  have preflight : protectPagedEffect ctx state effect = .ok () := by
-    unfold protectPagedEffect
-    rw [writeTarget]
-    exact protectPagedBindings_unbound ctx state effect name ctx.pagedBindings unbound
+  have preflight := protectPagedEffect_unbound_writeTarget ctx effect state name
+    writeTarget unbound v2Unbound
   simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil,
     preflight, Bind.bind, Except.bind]
   cases runResult : runEffectWithEnv ctx effect env state <;> rfl
@@ -2156,13 +2623,25 @@ theorem runEffectsWithEnv_singleton_preflightAllowed_writeMap
     (allowed : ∀ binding ∈ ctx.pagedBindings,
       name ≠ binding.marker ∧ name ≠ binding.root ∧
         (name ≠ binding.pages ∨
-          state.cells.lookup binding.marker = some (.bool false))) :
+          state.cells.lookup binding.marker = some (.bool false)))
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false) :
     runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state =
       runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state := by
   have preflight := protectPagedBindings_preflightAllowed_writeMap ctx state name
     keyTy valueTy key value ctx.pagedBindings allowed
+  have v2Preflight := protectPagedV2Bindings_unbound state
+    (.writeMap name keyTy valueTy key value) name ctx.pagedBindingsV2 v2Unbound
+  have v2PreflightEffect : protectPagedV2Effect ctx state
+      (.writeMap name keyTy valueTy key value) = .ok () := by
+    simp [protectPagedV2Effect, Effect.writeTarget, v2Preflight]
+  have fullPreflight : protectPagedEffect ctx state
+      (.writeMap name keyTy valueTy key value) = .ok () := by
+    simp [protectPagedEffect, Effect.writeTarget, preflight, v2PreflightEffect,
+      Bind.bind, Except.bind]
   simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil,
-    protectPagedEffect, Effect.writeTarget, preflight, Bind.bind, Except.bind]
+    Bind.bind, Except.bind]
+  rw [fullPreflight]
   cases runResult : runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state <;> rfl
 
 private theorem protectPagedBinding_writeMap_success_allowed (ctx : EvalContext)
@@ -2278,9 +2757,86 @@ theorem runEffectsWithEnv_singleton_writeMap_success_preflightAllowed
     unfold protectPagedEffect at preflightOk
     rw [show (Effect.writeMap name keyTy valueTy key value).writeTarget = some name from rfl]
       at preflightOk
-    exact preflightOk
+    cases legacy : protectPagedBindings ctx state
+        (.writeMap name keyTy valueTy key value) name ctx.pagedBindings with
+    | error err => simp [legacy, Bind.bind, Except.bind] at preflightOk
+    | ok unit => cases unit; rfl
   exact protectPagedBindings_writeMap_success_allowed ctx state name
     keyTy valueTy key value ctx.pagedBindings bindingsOk
+
+private theorem protectPagedV2Binding_writeMap_success_unbound
+    (state : LedgerState) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (binding : PagedOpaqueV2Binding)
+    (successful : protectPagedV2Binding state
+      (.writeMap name keyTy valueTy key value) name binding = .ok ()) :
+    binding.names.contains name = false := by
+  cases namesTest : binding.names.contains name with
+  | false => rfl
+  | true =>
+      have nameMem : name ∈ binding.names := by
+        have containsTrue := namesTest
+        simpa [List.contains_eq_mem] using containsTrue
+      simp [protectPagedV2Binding, nameMem] at successful
+
+private theorem protectPagedV2Bindings_writeMap_success_unbound
+    (state : LedgerState) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy)
+    (bindings : List PagedOpaqueV2Binding)
+    (successful : protectPagedV2Bindings state
+      (.writeMap name keyTy valueTy key value) name bindings = .ok ()) :
+    ∀ binding ∈ bindings, binding.names.contains name = false := by
+  induction bindings with
+  | nil => simp
+  | cons binding rest ih =>
+      have headOk : protectPagedV2Binding state
+          (.writeMap name keyTy valueTy key value) name binding = .ok () := by
+        cases head : protectPagedV2Binding state
+            (.writeMap name keyTy valueTy key value) name binding with
+        | error err => simp [protectPagedV2Bindings, head, Bind.bind, Except.bind] at successful
+        | ok unit => cases unit; rfl
+      have tailOk : protectPagedV2Bindings state
+          (.writeMap name keyTy valueTy key value) name rest = .ok () := by
+        simpa [protectPagedV2Bindings, headOk, Bind.bind, Except.bind] using successful
+      have headUnbound := protectPagedV2Binding_writeMap_success_unbound
+        state name keyTy valueTy key value binding headOk
+      have tailUnbound := ih tailOk
+      intro item member
+      rcases List.mem_cons.mp member with same | member
+      · subst item
+        exact headUnbound
+      · exact tailUnbound item member
+
+private theorem runEffectsWithEnv_singleton_writeMap_success_v2Unbound
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (successful : ∃ finalEnv finalState,
+      runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = false := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have preflightOk : protectPagedEffect ctx state
+      (.writeMap name keyTy valueTy key value) = .ok () := by
+    unfold runEffectsWithEnv at result
+    simp only [List.foldlM_cons, List.foldlM_nil,
+      Bind.bind, Except.bind] at result
+    cases preflight : protectPagedEffect ctx state
+        (.writeMap name keyTy valueTy key value) with
+    | error err => simp [preflight] at result
+    | ok unit => cases unit; rfl
+  have v2Ok : protectPagedV2Effect ctx state
+      (.writeMap name keyTy valueTy key value) = .ok () := by
+    unfold protectPagedEffect at preflightOk
+    rw [show (Effect.writeMap name keyTy valueTy key value).writeTarget = some name from rfl]
+      at preflightOk
+    cases legacy : protectPagedBindings ctx state
+        (.writeMap name keyTy valueTy key value) name ctx.pagedBindings with
+    | error err => simp [legacy, Bind.bind, Except.bind] at preflightOk
+    | ok unit => simpa [legacy, Bind.bind, Except.bind] using preflightOk
+  have bindingsOk : protectPagedV2Bindings state
+      (.writeMap name keyTy valueTy key value) name ctx.pagedBindingsV2 = .ok () := by
+    simpa [protectPagedV2Effect, Effect.writeTarget] using v2Ok
+  exact protectPagedV2Bindings_writeMap_success_unbound state name keyTy valueTy key value
+    ctx.pagedBindingsV2 bindingsOk
 
 private theorem runEffectWithEnv_writeMap_success_pagesUnpublished
     (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
@@ -2323,8 +2879,10 @@ theorem runEffectsWithEnv_singleton_writeMap_success_sourceTargetAllowed
   have preflightAllowed :=
     runEffectsWithEnv_singleton_writeMap_success_preflightAllowed ctx env state name
       keyTy valueTy key value ⟨finalEnv, finalState, result⟩
+  have v2Unbound := runEffectsWithEnv_singleton_writeMap_success_v2Unbound ctx env state name
+    keyTy valueTy key value ⟨finalEnv, finalState, result⟩
   have rawEquation := runEffectsWithEnv_singleton_preflightAllowed_writeMap
-    ctx env state name keyTy valueTy key value preflightAllowed
+    ctx env state name keyTy valueTy key value preflightAllowed v2Unbound
   have rawSuccess : runEffectWithEnv ctx
       (.writeMap name keyTy valueTy key value) env state = .ok (finalEnv, finalState) :=
     rawEquation.symm.trans result
@@ -2454,7 +3012,10 @@ theorem runEffectsWithEnv_singleton_writeCell_success_unboundTarget
     unfold protectPagedEffect at preflightOk
     rw [show (Effect.writeCell name ty value).writeTarget = some name from rfl]
       at preflightOk
-    exact preflightOk
+    cases legacy : protectPagedBindings ctx state
+        (.writeCell name ty value) name ctx.pagedBindings with
+    | error err => simp [legacy, Bind.bind, Except.bind] at preflightOk
+    | ok unit => cases unit; rfl
   exact protectPagedBindings_writeCell_success_unbound
     ctx state name ty value ctx.pagedBindings bindingsOk
 
@@ -2503,7 +3064,8 @@ private def runGuardedActiveEffect (ctx : EvalContext)
   match effect with
   | .readCell name destination ty =>
     if next.pagedPublished.contains name &&
-        ctx.pagedBindings.any (fun b => b.root == name) then
+        (ctx.pagedBindings.any (fun b => b.root == name) ||
+          ctx.pagedBindingsV2.any (fun b => b.root == name)) then
       throw "ordinary read of published OpaqueBytes root"
     let some raw := next.cells.lookup name | throw s!"missing state cell '{name}'"
     let some value := raw.as ty | throw s!"state cell type mismatch '{name}'"
@@ -2586,6 +3148,17 @@ private def runGuardedActiveEffect (ctx : EvalContext)
     next := {next with cells := updateAssoc name (Value.pack ty (← value.eval ctx env)) next.cells}
   | .publishPagedOpaque root pages raw rootField =>
     next ← publishPagedOpaque ctx env next root pages raw rootField
+  | .beginPagedOpaqueV2 owner session logicalLength expectedRoot =>
+    next ← beginPagedOpaqueV2 ctx env next owner session logicalLength expectedRoot
+  | .stagePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 owner session
+      cursor logicalLength lane0 lane1 lane2 pendingPresent pendingField rawCarry
+      carryLength expectedRoot =>
+    next ← v2StagePagedOpaque ctx env next root pages chunk0 chunk1 chunk2 chunk3
+      owner session cursor logicalLength lane0 lane1 lane2 pendingPresent pendingField
+      rawCarry carryLength expectedRoot
+  | .finalizePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 computedRoot =>
+    next ← finalizePagedOpaqueV2 ctx env next root pages chunk0 chunk1 chunk2 chunk3
+      computedRoot
   | .writeMap name keyTy valueTy key value =>
     if ctx.pagedBindings.any (fun b => b.pages == name &&
         next.pagedPublished.contains b.root) then
@@ -2892,6 +3465,10 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
     throw "effect guard metadata length mismatch"
   for (effect, index) in effects.zipIdx do
     if (guards[index]?.getD none).isSome then
+      match effect with
+      | .beginPagedOpaqueV2 .. | .stagePagedOpaqueV2 .. | .finalizePagedOpaqueV2 .. =>
+        throw "paged OpaqueBytes V2 effects cannot have scalar guards"
+      | _ => pure ()
       if let some target := effect.writeTarget then
         if ctx.pagedBindings.any (fun b => b.pages == target) then
           throw "guarded paged OpaqueBytes Map writes unsupported"
@@ -2998,23 +3575,27 @@ private theorem runGuardedActiveEffect_writeCell (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (name : String) (ty : Ty)
     (value : Expr ty)
     (unbound : ∀ binding ∈ ctx.pagedBindings,
-      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages) :
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false) :
     runGuardedActiveEffect ctx env state (.writeCell name ty value) =
       runEffectWithEnv ctx (.writeCell name ty value) env state := by
   have preflight := protectPagedEffect_unbound_writeTarget ctx
-    (.writeCell name ty value) state name rfl unbound
+    (.writeCell name ty value) state name rfl unbound v2Unbound
   simp [runGuardedActiveEffect, runEffectWithEnv, preflight, Except.bind, Bind.bind]
 
 private theorem runGuardedActiveEffect_writeMap (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (name : String)
     (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
     (unbound : ∀ binding ∈ ctx.pagedBindings,
-      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages) :
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false) :
     runGuardedActiveEffect ctx env state
       (.writeMap name keyTy valueTy key value) =
       runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state := by
   have preflight := protectPagedEffect_unbound_writeTarget ctx
-    (.writeMap name keyTy valueTy key value) state name rfl unbound
+    (.writeMap name keyTy valueTy key value) state name rfl unbound v2Unbound
   simp [runGuardedActiveEffect, runEffectWithEnv, preflight, Except.bind, Bind.bind]
 
 private theorem runGuardedActiveEffect_readCell (ctx : EvalContext)
@@ -3215,6 +3796,8 @@ theorem runEffectsWithGuardsAndEnv_singleton_active_writeCell (ctx : EvalContext
     (value : Expr ty) (guard : Expr .bool)
     (unbound : ∀ binding ∈ ctx.pagedBindings,
       name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (active : guard.eval ctx env = .ok true) :
     runEffectsWithGuardsAndEnv ctx [.writeCell name ty value] [some guard] env state =
       runEffectWithEnv ctx (.writeCell name ty value) env state := by
@@ -3224,7 +3807,7 @@ theorem runEffectsWithGuardsAndEnv_singleton_active_writeCell (ctx : EvalContext
     exact (unbound binding member).2.2 pages.symm
   simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, active,
     noGuardedPageBinding, runGuardedEffectStep_active_writeCell]
-  exact runGuardedActiveEffect_writeCell ctx env state name ty value unbound
+  exact runGuardedActiveEffect_writeCell ctx env state name ty value unbound v2Unbound
 
 /-- An active guarded Map write outside paged protected names is the same
 production transition as its unguarded one-effect evaluator. -/
@@ -3234,6 +3817,8 @@ theorem runEffectsWithGuardsAndEnv_singleton_active_writeMap (ctx : EvalContext)
     (guard : Expr .bool)
     (unbound : ∀ binding ∈ ctx.pagedBindings,
       name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (active : guard.eval ctx env = .ok true) :
     runEffectsWithGuardsAndEnv ctx [.writeMap name keyTy valueTy key value] [some guard] env state =
       runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state := by
@@ -3243,7 +3828,7 @@ theorem runEffectsWithGuardsAndEnv_singleton_active_writeMap (ctx : EvalContext)
     exact (unbound binding member).2.2 pages.symm
   simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, active,
     noGuardedPageBinding, runGuardedEffectStep_active_writeMap]
-  exact runGuardedActiveEffect_writeMap ctx env state name keyTy valueTy key value unbound
+  exact runGuardedActiveEffect_writeMap ctx env state name keyTy valueTy key value unbound v2Unbound
 
 /-- An active guarded Cell write has the ordinary protected one-effect
 transition when its target is not a bound page Map. Root and marker writes
@@ -3252,6 +3837,8 @@ theorem runEffectsWithGuardsAndEnv_singleton_active_writeCell_pagesSafe
     (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
     (name : String) (ty : Ty) (value : Expr ty) (guard : Expr .bool)
     (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (active : guard.eval ctx env = .ok true) :
     runEffectsWithGuardsAndEnv ctx [.writeCell name ty value] [some guard] env state =
       runEffectsWithEnv ctx [.writeCell name ty value] env state := by
@@ -3260,7 +3847,8 @@ theorem runEffectsWithGuardsAndEnv_singleton_active_writeCell_pagesSafe
     have noMatch := (List.any_eq_false.mp pagesSafe) binding member
     exact noMatch (beq_iff_eq.mpr pagesEq)
   simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage,
-    runGuardedEffectStep_active_writeCell, active]
+    runGuardedEffectStep_active_writeCell, active, v2Unbound,
+    protectPagedV2Effect, protectPagedV2Bindings, protectPagedV2Binding]
   exact (runGuardedEffectStep_unguarded ctx env state
     (.writeCell name ty value)).symm.trans
       (runGuardedEffectStep_unguarded_writeCell ctx env state name ty value)
@@ -3272,6 +3860,8 @@ theorem runEffectsWithGuardsAndEnv_singleton_active_writeMap_pagesSafe
     (name : String) (keyTy valueTy : Ty) (key : Expr keyTy)
     (value : Expr valueTy) (guard : Expr .bool)
     (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (active : guard.eval ctx env = .ok true) :
     runEffectsWithGuardsAndEnv ctx [.writeMap name keyTy valueTy key value]
       [some guard] env state =
@@ -3281,7 +3871,8 @@ theorem runEffectsWithGuardsAndEnv_singleton_active_writeMap_pagesSafe
     have noMatch := (List.any_eq_false.mp pagesSafe) binding member
     exact noMatch (beq_iff_eq.mpr pagesEq)
   simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage,
-    runGuardedEffectStep_active_writeMap, active]
+    runGuardedEffectStep_active_writeMap, active, v2Unbound,
+    protectPagedV2Effect, protectPagedV2Bindings, protectPagedV2Binding]
   exact (runGuardedEffectStep_unguarded ctx env state
     (.writeMap name keyTy valueTy key value)).symm.trans
       (runGuardedEffectStep_unguarded_writeMap ctx env state name keyTy valueTy key value)
@@ -3446,7 +4037,7 @@ def Entrypoint.run (ctx : EvalContext) (entry : Entrypoint) (env : EvalEnv)
   | .error diagnostic => throw diagnostic.message
   | .ok _ => pure ()
   let outputs ← entry.circuit.run ctx env
-  let ctx := {ctx with pagedBindings := entry.pagedBindings}
+  let ctx := {ctx with pagedBindings := entry.pagedBindings, pagedBindingsV2 := entry.pagedBindingsV2}
   let state := {state with
     unshieldedInputs := [],
     unshieldedOutputs := [],
