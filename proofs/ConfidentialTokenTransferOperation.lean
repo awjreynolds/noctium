@@ -1,4 +1,5 @@
 import proofs.ConfidentialTokenTransferLedger
+import proofs.ConfidentialTokenTransferGuards
 
 namespace OpenZeppelinPort.ConfidentialTokenTransferOperation
 
@@ -7,6 +8,7 @@ open ConfidentialTokenMintSupply
 open ConfidentialTokenTransferConservation
 open ConfidentialTokenTransferConservation.TransferTrace
 open ConfidentialTokenTransferLedger
+open ConfidentialTokenTransferGuards
 
 variable {G : Type}
 
@@ -184,5 +186,46 @@ theorem successful_transfer_conserves {ctx : EvalContext}
     assertedDecrypt, senderBound, noOverspend, supplyFrame,
     ownerWritten, recipientWritten,
     senderNext, recipientNext, conserved⟩
+
+/-- The source sender-key read and equality guards authenticate the entering
+    registered sender key against a private circuit secret. Caller read
+    destinations must be fresh so the ledger fields cannot be shadowed. -/
+theorem registered_sender_key_from_source (ctx : EvalContext)
+    (env outputs : EvalEnv) (state next : LedgerState)
+    (account recipient : List Nat)
+    (registeredSenderKey recipientKey oldOwner1 oldOwner2 oldRecipient1
+      oldRecipient2 : Nat × Nat)
+    (entering : TransferEnteringRecords state account recipient registeredSenderKey
+      recipientKey oldOwner1 oldOwner2 oldRecipient1 oldRecipient2)
+    (accountInput : env.lookup "accountId" = some (.bytes 32 account))
+    (freshX : env.lookup "senderKey_x" = none)
+    (freshY : env.lookup "senderKey_y" = none)
+    (run : transferEntry.run ctx env state = .ok (outputs, next)) :
+    ∃ senderSecret,
+      ctx.jubjub.mulGenerator senderSecret = .ok registeredSenderKey := by
+  obtain ⟨senderSecret, senderKey, entries, keyRun, root, selected⟩ :=
+    sender_key_from_source ctx env outputs state next account accountInput
+      freshX freshY run
+  obtain ⟨registeredEntries, registeredRoot, registeredSelected, _⟩ :=
+    entering.registered
+  have sameEntries := Option.some.inj (root.symm.trans registeredRoot)
+  cases sameEntries
+  have sameRecord := Option.some.inj (selected.symm.trans registeredSelected)
+  cases senderKey with
+  | mk sx sy =>
+    cases registeredSenderKey with
+    | mk rx ry =>
+      have xEq : sx = rx := by
+        have h := congrArg (fun v : LedgerValue => match v with
+          | .composite _ (.native x :: _) => x
+          | _ => 0) sameRecord
+        simpa using h
+      have yEq : sy = ry := by
+        have h := congrArg (fun v : LedgerValue => match v with
+          | .composite _ (_ :: .native y :: _) => y
+          | _ => 0) sameRecord
+        simpa using h
+      subst sx ry
+      exact ⟨senderSecret, keyRun⟩
 
 end OpenZeppelinPort.ConfidentialTokenTransferOperation

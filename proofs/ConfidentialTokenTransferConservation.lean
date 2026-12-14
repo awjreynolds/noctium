@@ -1233,6 +1233,91 @@ theorem key_facts (ctx : EvalContext) (inputEnv keyEnv : EvalEnv)
     recipientRead2, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals first | rfl | simpa [List.lookup_cons] using points.copiedKey
 
+private theorem projection_owner_key_values (ctx : EvalContext)
+    (memoEnv projectionEnv : EvalEnv) (senderKey : Nat × Nat)
+    (stored : memoEnv.lookup "$helper26" =
+      some (.jubjubPoint senderKey.1 senderKey.2))
+    (run : extend ctx projectionSteps memoEnv = .ok projectionEnv) :
+    projectionEnv.lookup "$helper50" = some (.native senderKey.1) ∧
+    projectionEnv.lookup "$helper51" = some (.native senderKey.2) := by
+  simp only [projectionSteps] at run
+  obtain ⟨x, xRun, run⟩ := extendCons run
+  obtain ⟨y, yRun, run⟩ := extendCons run
+  have xEq := coord_ok xRun stored
+  have yEq := coord_ok yRun (by simpa [List.lookup_cons] using stored)
+  simp at xEq yEq
+  subst x y
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  obtain ⟨_, _, run⟩ := extendCons run
+  rw [extend] at run
+  cases run
+  simp [List.lookup_cons, Value.pack]
+
+private theorem balance_key_fresh :
+    balancePrefix.all (fun step => step.name != "$helper26") = _root_.Bool.true := by
+  unfold balancePrefix
+  decide
+
+private theorem memo_key_fresh :
+    memoSteps.all (fun step => step.name != "$helper26") = _root_.Bool.true := by
+  unfold memoSteps
+  decide
+
+/-- The two published owner-key coordinates come from the sender's private
+    secret through the actual circuit's generator multiplication. -/
+theorem circuit_owner_key_outputs (ctx : EvalContext) (env outputs : EvalEnv)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    ∃ senderSecret senderKey,
+      ctx.jubjub.mulGenerator senderSecret = .ok senderKey ∧
+      outputs.lookup "result.ownerKeyX" = some (.native senderKey.1) ∧
+      outputs.lookup "result.ownerKeyY" = some (.native senderKey.2) := by
+  obtain ⟨inputEnv, keyEnv, balanceEnv, memoEnv, projectionEnv,
+      inputRun, keyRun, balanceRun, memoRun, projectionRun⟩ :=
+    source_output_projection_run ctx env outputs run
+  obtain ⟨value, _, _, _, valueIn, _, _, _⟩ :=
+    input_values ctx env inputEnv inputRun
+  obtain ⟨pk, oldOwner1, oldOwner2, oldRecipient1, oldRecipient2, points⟩ :=
+    input_points ctx env inputEnv inputRun
+  obtain ⟨senderSecret, senderKey, _, _, _, _, facts⟩ :=
+    key_facts ctx inputEnv keyEnv value pk oldOwner1 oldOwner2
+      oldRecipient1 oldRecipient2 points valueIn keyRun
+  have balanceKey := extend_preserves_lookup ctx balancePrefix keyEnv balanceEnv
+    "$helper26" (by
+      intro step belongs
+      exact bne_iff_ne.mp (List.all_eq_true.mp balance_key_fresh step belongs))
+    balanceRun
+  have memoKey := extend_preserves_lookup ctx memoSteps balanceEnv memoEnv
+    "$helper26" (by
+      intro step belongs
+      exact bne_iff_ne.mp (List.all_eq_true.mp memo_key_fresh step belongs))
+    memoRun
+  have stored : memoEnv.lookup "$helper26" =
+      some (.jubjubPoint senderKey.1 senderKey.2) := by
+    rw [memoKey, balanceKey]
+    exact facts.keyStored
+  obtain ⟨xStored, yStored⟩ :=
+    projection_owner_key_values ctx memoEnv projectionEnv senderKey stored projectionRun
+  have full := projection_run_full ctx env inputEnv keyEnv balanceEnv memoEnv
+    projectionEnv inputRun keyRun balanceRun memoRun projectionRun
+  have evaluated := outputs_ok run
+  rw [coordinate_output_shape, coordinateOutputShape] at evaluated
+  obtain ⟨x, _, xRun, tail, rfl⟩ := head_ok evaluated
+  obtain ⟨y, _, yRun, _, rfl⟩ := head_ok tail
+  have xEq := observed_output_ref full xRun xStored
+  have yEq := observed_output_ref full yRun yStored
+  subst x y
+  exact ⟨senderSecret, senderKey, facts.keyRun,
+    by simp [transferSingle, Value.pack],
+    by simp [transferSingle, List.lookup_cons, Value.pack]⟩
+
 private theorem cast_uint128_wide {ctx : EvalContext} {env : EvalEnv} {n : String}
     {value result : Nat}
     (evaluated : (Expr.cast (.uint (2 ^ 248 - 1))
