@@ -138,7 +138,7 @@ fn aligned_opaque_bytes(value: &Value) -> Result<AlignedValue> {
     let Value::OpaqueBytes(bytes) = value else {
         bail!("expected opaque bytes value")
     };
-    aligned_compressed_atom(ValueAtom(bytes.clone()))
+    aligned_compressed_atom(scalars::opaque_bytes_atom(bytes)?)
 }
 
 fn aligned_opaque_string(value: &Value) -> Result<AlignedValue> {
@@ -311,10 +311,7 @@ fn aligned(value: &Value, alignment: &str) -> Result<AlignedValue> {
     }
     match alignment {
         "compress" => match value {
-            Value::OpaqueBytes(bytes) => {
-                value.validate()?;
-                aligned_compressed_atom(ValueAtom(bytes.clone()))
-            }
+            Value::OpaqueBytes(_) => aligned_opaque_bytes(value),
             Value::OpaqueString(_) => aligned_opaque_string(value),
             _ => bail!("Compress alignment requires an opaque byte or string value"),
         },
@@ -1576,6 +1573,8 @@ pub struct Plan {
     pub target: Option<String>,
     #[serde(default)]
     pub target_profile: Option<Json>,
+    #[serde(default)]
+    pub opaque_bytes_codec: Option<String>,
     pub schema_version: u32,
     pub entrypoint: String,
     pub circuit: Circuit,
@@ -1590,6 +1589,72 @@ pub struct Plan {
     pub return_views: Vec<ReturnView>,
     #[serde(default)]
     pub constructor: Option<constructor::Constructor>,
+}
+
+pub(crate) const OPAQUE_BYTES_CODEC: &str = "suffix-01-v1";
+const OPAQUE_BYTES_STATE_MARKER: u64 = 0x4e4f435449554d01;
+
+fn opaque_bytes_marker_cell() -> StateValue<Db> {
+    StateValue::Cell(Sp::new(field_value(Fr::from(OPAQUE_BYTES_STATE_MARKER))))
+}
+
+pub(crate) fn validate_opaque_bytes_state(
+    marker: Option<&str>,
+    stored: bool,
+    declared_slots: usize,
+    state: &ChargedState<Db>,
+) -> Result<()> {
+    if !stored && marker.is_none() {
+        return Ok(());
+    }
+    ensure!(marker == Some(OPAQUE_BYTES_CODEC), "unsupported opaque byte codec");
+    let StateValue::Array(root) = state.get_ref() else {
+        bail!("opaque byte state requires a root array")
+    };
+    if !stored {
+        ensure!(root.len() == declared_slots, "opaque byte input-only state shape mismatch");
+        return Ok(());
+    }
+    ensure!(declared_slots < 16, "opaque byte state exceeds native root limit");
+    ensure!(root.len() == declared_slots + 1, "opaque byte state lacks codec marker");
+    ensure!(root.get(declared_slots) == Some(&opaque_bytes_marker_cell()),
+        "opaque byte state codec marker mismatch");
+    Ok(())
+}
+
+pub(crate) fn stored_opaque_bytes(state: &[StateDecl]) -> bool {
+    state.iter().any(|decl| json_uses_opaque_bytes(&decl.kind))
+}
+
+pub(crate) fn json_uses_opaque_bytes(value: &Json) -> bool {
+    match value {
+        Json::String(name) => name == "OpaqueBytes",
+        Json::Array(items) => items.iter().any(json_uses_opaque_bytes),
+        Json::Object(fields) => fields.iter().any(|(name, item)| {
+            (name == "opaqueBytes" && item == &Json::Bool(true)) || json_uses_opaque_bytes(item)
+        }),
+        _ => false,
+    }
+}
+
+pub(crate) fn validate_opaque_bytes_codec_marker(marker: Option<&str>, uses: bool) -> Result<()> {
+    ensure!(marker.is_none_or(|value| value == OPAQUE_BYTES_CODEC), "unsupported opaque byte codec");
+    ensure!(!uses || marker == Some(OPAQUE_BYTES_CODEC), "opaque byte plan lacks codec marker");
+    Ok(())
+}
+
+fn validate_opaque_bytes_codec(plan: &Plan) -> Result<()> {
+    let uses = stored_opaque_bytes(&plan.state)
+        || plan.circuit.inputs.iter().any(|input| input.ty == "OpaqueBytes")
+        || plan.circuit.outputs.iter().any(|output| output.ty == "OpaqueBytes")
+        || plan.reads.iter().any(|read| {
+            read.ty == "OpaqueBytes" || read.schema.as_ref().is_some_and(json_uses_opaque_bytes)
+        })
+        || plan.returns.iter().any(|output| output.ty == "OpaqueBytes")
+        || plan.return_views.iter().any(|view| json_uses_opaque_bytes(&view.schema));
+    validate_opaque_bytes_codec_marker(plan.opaque_bytes_codec.as_deref(), uses)?;
+    ensure!(uses == plan.opaque_bytes_codec.is_some(), "opaque byte codec marker mismatch");
+    Ok(())
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -5899,6 +5964,7 @@ fn validate_circuit_input_byte_scope(input: &Input) -> Result<()> {
 }
 
 fn validate_environment_schema(plan: &Plan) -> Result<()> {
+    validate_opaque_bytes_codec(plan)?;
     let expected_schema = if plan.circuit.shared_bindings.is_empty() { 1 } else { 2 };
     ensure!(plan.schema_version == expected_schema, "unsupported plan schema");
     ensure!(
@@ -6370,7 +6436,10 @@ pub fn environment(plan: &Plan, inputs: &BTreeMap<String, Json>) -> Result<Envir
     Ok(env)
 }
 pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<ChargedState<Db>> {
+    validate_opaque_bytes_codec(plan)?;
     ensure!(plan.state.len() <= 16, "state array exceeds native limit");
+    ensure!(!stored_opaque_bytes(&plan.state) || plan.state.len() < 16,
+        "opaque byte state exceeds native root limit");
     ensure!(
         config.len() == plan.state.len(),
         "initial state schema mismatch"
@@ -6452,6 +6521,9 @@ pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<Char
         } else {
             bail!("unsupported state kind");
         }
+    }
+    if stored_opaque_bytes(&plan.state) {
+        values.push(opaque_bytes_marker_cell());
     }
     Ok(ChargedState::new(StateValue::Array(
         values.into_iter().collect(),
@@ -6667,7 +6739,7 @@ fn decode_state_cell(value: &AlignedValue, ty: &str, alignment: &str) -> Result<
         ensure!(value.value.0.len() == 1, "invalid opaque atom count");
         let atom = &value.value.0[0];
         let decoded = if parsed == ScalarType::OpaqueBytes {
-            Value::OpaqueBytes(atom.0.clone())
+            Value::OpaqueBytes(scalars::decode_opaque_bytes_atom(atom)?)
         } else {
             scalars::validate_opaque_string_atom(atom)?;
             Value::OpaqueString(String::from_utf8(atom.0.clone())?)
@@ -8965,6 +9037,9 @@ impl PreparationCursor {
         has_block_time: bool,
     ) -> Result<Self> {
         validate_plan_cell_alignments(plan)?;
+        validate_opaque_bytes_state(plan.opaque_bytes_codec.as_deref(),
+            stored_opaque_bytes(&plan.state), plan.state.len(),
+            &context.state)?;
         let env = parse_input_environment(plan, inputs, true)?;
         let supplied_inputs = inputs.keys().cloned().collect();
         let prefix_context = context.clone();
@@ -12159,6 +12234,9 @@ impl PreparationCursor {
         let queried = context.query(&program, None, cost).map_err(|_| {
             anyhow!("native state transcript rejected (spent nullifier or state mismatch)")
         })?;
+        validate_opaque_bytes_state(plan.opaque_bytes_codec.as_deref(),
+            stored_opaque_bytes(&plan.state), plan.state.len(),
+            &queried.context.state)?;
         constructor::check_sealed_state(&plan, &context.state, &queried.context.state)?;
         ensure!(plan.returns.len() <= 256, "too many call returns");
         let mut return_values = Vec::with_capacity(plan.returns.len());
@@ -12375,6 +12453,96 @@ mod native_client;
 
 pub mod constructor;
 pub use constructor::construct_state;
+
+#[cfg(test)]
+mod opaque_bytes_codec_tests {
+    use super::*;
+    use ledger::structure::INITIAL_PARAMETERS;
+    use serde_json::json;
+
+    fn plan() -> Plan {
+        serde_json::from_value(json!({
+            "schemaVersion":1,
+            "target":profile::NAME,
+            "targetProfile":profile::target_json(),
+            "opaqueBytesCodec":"suffix-01-v1",
+            "entrypoint":"read",
+            "circuit":{"inputs":[],"outputs":[]},
+            "state":[{"name":"bytes","kind":{"cell":"OpaqueBytes"}}],
+            "operations":[],"reads":[],
+            "constructor":{"parameters":[],"initializers":[]}
+        })).unwrap()
+    }
+
+    fn input() -> BTreeMap<String, Json> {
+        BTreeMap::from([("bytes".into(), json!({"kind":"opaqueBytes","values":[0,255,0]}))])
+    }
+
+    fn state_with_marker(marker: bool) -> ChargedState<Db> {
+        let cell = StateValue::Cell(Sp::new(
+            aligned_opaque_bytes(&Value::OpaqueBytes(vec![0, 255, 0])).unwrap()));
+        let mut slots = vec![cell];
+        if marker {
+            slots.push(StateValue::Cell(Sp::new(field_value(Fr::from(2u64)))));
+        }
+        ChargedState::new(StateValue::Array(slots.into_iter().collect()))
+    }
+
+    #[test]
+    fn codec_marker_rejects_old_plan_and_old_or_wrong_state() {
+        let plan = plan();
+        let state = create_state(&plan, &input()).unwrap();
+        validate_opaque_bytes_state(plan.opaque_bytes_codec.as_deref(), true, 1, &state).unwrap();
+        let constructed = construct_state(&plan, &BTreeMap::new()).unwrap();
+        validate_opaque_bytes_state(plan.opaque_bytes_codec.as_deref(), true, 1, &constructed).unwrap();
+        let mut old_plan = plan.clone();
+        old_plan.opaque_bytes_codec = None;
+        assert!(create_state(&old_plan, &input()).is_err());
+        assert!(construct_state(&old_plan, &BTreeMap::new()).is_err());
+        let mut wrong_plan = plan.clone();
+        wrong_plan.opaque_bytes_codec = Some("suffix-00-v0".into());
+        assert!(create_state(&wrong_plan, &input()).is_err());
+        for old_state in [state_with_marker(false), state_with_marker(true)] {
+            let before = old_state.clone();
+            assert!(PreparationCursor::new(&plan, &BTreeMap::new(), &old_state,
+                &INITIAL_PARAMETERS, ContractAddress::default()).is_err());
+            assert_eq!(old_state, before);
+        }
+        PreparationCursor::new(&plan, &BTreeMap::new(), &state,
+            &INITIAL_PARAMETERS, ContractAddress::default()).unwrap();
+    }
+
+    #[test]
+    fn input_only_opaque_entrypoint_shares_ordinary_sibling_state() {
+        let ordinary_json = json!({
+            "schemaVersion":1,
+            "target":profile::NAME,
+            "targetProfile":profile::target_json(),
+            "entrypoint":"ordinary",
+            "circuit":{"inputs":[],"outputs":[]},
+            "state":[{"name":"counter","kind":{"cell":"Native"}}],
+            "operations":[],"reads":[]
+        });
+        let ordinary: Plan = serde_json::from_value(ordinary_json.clone()).unwrap();
+        let mut typed_json = ordinary_json;
+        typed_json["entrypoint"] = json!("typed");
+        typed_json["opaqueBytesCodec"] = json!("suffix-01-v1");
+        typed_json["circuit"]["inputs"] = json!([{
+            "name":"bytes", "type":"OpaqueBytes", "visibility":"private"
+        }]);
+        let typed: Plan = serde_json::from_value(typed_json).unwrap();
+        let config = BTreeMap::from([("counter".into(), json!("0"))]);
+        let state = create_state(&ordinary, &config).unwrap();
+        assert_eq!(create_state(&typed, &config).unwrap(), state);
+        let StateValue::Array(root) = state.get_ref() else { panic!("root array") };
+        assert_eq!(root.len(), 1);
+        PreparationCursor::new(&ordinary, &BTreeMap::new(), &state,
+            &INITIAL_PARAMETERS, ContractAddress::default()).unwrap();
+        PreparationCursor::new(&typed, &BTreeMap::from([("bytes".into(),
+            json!({"kind":"opaqueBytes","values":[0,255,0]}))]), &state,
+            &INITIAL_PARAMETERS, ContractAddress::default()).unwrap();
+    }
+}
 
 #[cfg(test)]
 mod shared_binding_tests {

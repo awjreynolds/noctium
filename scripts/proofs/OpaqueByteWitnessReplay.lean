@@ -5,9 +5,11 @@ open Lean
 run_cmd do
   let env ← getEnv
   for root in [``OpaqueByteWitnessDisclosure.authorized, ``OpaqueByteWitnessDisclosure.two_run,
-      ``OpaqueByteWitnessDisclosure.unauthorized_rejected, ``OpaqueByteWitnessDisclosure.trailing_zero,
+      ``OpaqueByteWitnessDisclosure.unauthorized_rejected,
+      ``OpaqueByteWitnessDisclosure.trailing_zero_envelope,
+      ``OpaqueByteWitnessDisclosure.trailing_zero,
       ``OpaqueByteWitnessNative.checked_roundtrip, ``OpaqueByteWitnessNative.native_iff,
-      ``OpaqueByteWitnessNative.empty_binding, ``OpaqueByteWitnessNative.trailing_zero_impossible,
+      ``OpaqueByteWitnessNative.empty_binding, ``OpaqueByteWitnessNative.trailing_zero_binding,
       ``OpaqueByteWitnessNative.raw_substitution_rejected, ``OpaqueByteWitnessNative.altered_public_rejected] do
     unless (env.find? root).any (·.isTheorem) do
       throwError "missing opaque witness theorem {root}"

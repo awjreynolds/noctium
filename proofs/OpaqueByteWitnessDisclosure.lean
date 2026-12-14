@@ -228,12 +228,25 @@ theorem wrong_kind (modulus : ctx.modulus = Field.modulus) (caseOk : id ≤ 255)
       .error "input type mismatch for '$helper2'" :=
   malformed_rejected modulus caseOk rfl state
 
+theorem trailing_zero_envelope :
+    encodeOpaqueBytes [0, 255, 0] = [0, 255, 0, 1] ∧
+    decodeOpaqueBytes [0, 255, 0, 1] = some [0, 255, 0] ∧
+    decodeOpaqueBytes [0, 255, 0] = none ∧
+    decodeOpaqueBytes [1] = none := by
+  decide
+
 theorem trailing_zero (modulus : ctx.modulus = Field.modulus) (caseOk : id ≤ 255)
-    (state : LedgerState) :
-    ¬ Canonical ctx [0, 255, 0] ∧
+    {state : LedgerState} {old : List Nat}
+    (present : state.cells.lookup "bytes" = some (.opaqueBytes old))
+    (oldValid : Canonical ctx old) :
+    Canonical ctx [0, 255, 0] ∧
     publish.run ctx (inputs id (.opaqueBytes [0, 255, 0])) state =
-      .error "input type mismatch for '$helper2'" :=
-  ⟨by intro h; contradiction, malformed_rejected modulus caseOk rfl state⟩
+      .ok ([("disclosedBytes", .opaqueBytes [0, 255, 0])], written state [0, 255, 0]) ∧
+    readBytes.run ctx [] (written state [0, 255, 0]) =
+      .ok ([("payload", .opaqueBytes [0, 255, 0])], written state [0, 255, 0]) := by
+  have valid : Canonical ctx [0, 255, 0] := by rfl
+  exact ⟨valid, published modulus caseOk valid present oldValid,
+    readback modulus valid state⟩
 
 theorem empty (modulus : ctx.modulus = Field.modulus) (caseOk : id ≤ 255)
     {state : LedgerState} {old : List Nat}

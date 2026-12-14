@@ -4,9 +4,11 @@ import Noctium.Verification.NativeRelationJson
 import Noctium.Verification.SourceEffects
 import Noctium.Target
 
-/-! The single OpaqueBytes Cell in OpaqueByteWitnessCell. Native Compress
-retains a raw atom in storage and exposes a single field in the transcript.
-These are separate observations. No injectivity property is assumed. -/
+/-! The declared OpaqueBytes Cell in OpaqueByteWitnessCell. Native Compress
+retains an encoded atom in storage and exposes a single field in the transcript.
+The raw machine below projects that declared Cell; the runtime separately
+authenticates its hidden codec marker. Logical readback decodes the envelope.
+No Compress injectivity is assumed. -/
 namespace OpaqueByteWitnessNative
 
 open Lean Noctium Noctium.Verification NativeRelation
@@ -59,6 +61,7 @@ private def decodeOp (raw : Json) : Except String Op := do
 private def plan (writing : _root_.Bool) (operations : Json) : Json :=
   let common := json% {
     "schemaVersion":1,
+    "opaqueBytesCodec":"suffix-01-v1",
     "target":"midnight-ledger-9-zkir-3.2.1",
     "targetProfile":$(toJson TargetProfile.selected321),
     "contractName":"OpaqueByteWitnessCell.OpaqueByteWitnessCell",
@@ -222,8 +225,9 @@ theorem altered_public_rejected (checked : check f = Bool.true) (decoded : decod
   have same := congrArg (fun gs : Groups => gs[3]?.bind (·[4]?)) eq
   exact different (Option.some.inj (show some other = some x from same))
 
-/-- The verifying machine keeps raw Compress atoms, independently of their
-one-field projections. A root represents the vector with one Cell. -/
+/-- The projected machine keeps encoded Compress atoms independently of their
+one-field projections. Its root is the declared Cell; runtime marker validation
+is a separate precondition for reading the complete physical root. -/
 private inductive Item where
   | root (bytes : List Nat)
   | field (v : Scalar)
@@ -259,27 +263,26 @@ theorem raw_substitution_rejected (checked : check f = Bool.true) (decoded : dec
 
 open OpaqueByteWitnessDisclosure (Canonical inputs published readback publish readBytes written)
 
-/-- The host authenticates the typed witness reply and retains its exact raw
+/-- The host authenticates the typed witness reply and retains its encoded
 atom for the Impact push. The selected FAB oracle determines the private
 field for nonempty bytes. The protocol uses zero for the empty atom. -/
 structure RawBinding (ctx : EvalContext) (reply : Value) (atom bs : List Nat) (x : Scalar) : Prop where
   typed : reply = .opaqueBytes bs
-  retained : atom = bs
+  retained : atom = encodeOpaqueBytes bs
   canonical : Canonical ctx bs
-  compressed : (if bs.isEmpty then Except.ok 0 else ctx.opaqueBytesCompress bs) = .ok x.val
+  nativeLength : atom.length ≤ 524287
+  compressed : (if bs.isEmpty then Except.ok 0 else ctx.opaqueBytesCompress atom) = .ok x.val
 
 variable {ctx : EvalContext} {bs atom old : List Nat} {reply : Value} {id : Nat}
 
 theorem empty_binding (context : EvalContext) :
     RawBinding context (.opaqueBytes []) [] [] zero :=
-  ⟨rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, by decide, rfl⟩
 
-theorem trailing_zero_impossible (context : EvalContext) (field : Scalar) :
-    ¬ RawBinding context (.opaqueBytes [0, 255, 0]) [0, 255, 0] [0, 255, 0] field := by
-  intro h
-  have impossible := h.canonical
-  change Bool.false = Bool.true at impossible
-  contradiction
+theorem trailing_zero_binding (context : EvalContext) (field : Scalar)
+    (compressed : context.opaqueBytesCompress [0, 255, 0, 1] = .ok field.val) :
+    RawBinding context (.opaqueBytes [0, 255, 0]) [0, 255, 0, 1] [0, 255, 0] field :=
+  ⟨rfl, rfl, rfl, by decide, compressed⟩
 
 theorem projected (modulus : ctx.modulus = Field.modulus)
     (binding : RawBinding ctx reply atom bs x) :
@@ -298,11 +301,12 @@ theorem projected (modulus : ctx.modulus = Field.modulus)
   rw [Expr.eval.eq_8, found]
   change (do
     unless SourceEffects.canonicalValue ctx .opaqueBytes bs do
-      throw "opaque byte input is not in canonical Compress form"
-    let result ← if bs.isEmpty then pure 0 else ctx.opaqueBytesCompress bs
+      throw "invalid opaque byte input"
+    let result ← if bs.isEmpty then pure 0 else ctx.opaqueBytesCompress (encodeOpaqueBytes bs)
     if result < ctx.modulus then pure result
     else throw "FAB Compress oracle returned a noncanonical field" : Except String Nat) = _
   have compressed := binding.compressed
+  rw [binding.retained] at compressed
   unfold Canonical at valid
   cases empty : bs.isEmpty <;> simp only [empty, Bool.false_eq_true, ↓reduceIte] at compressed
   · simp [valid, compressed, modulus, x.isLt, Bind.bind, Except.bind]
@@ -327,18 +331,21 @@ theorem checked_roundtrip (checked : check f = Bool.true) (decoded : decode f = 
     (Expr.opaqueBytesProjection (.ref "$helper2")).eval ctx (inputs id reply) = .ok x.val ∧
     Accepted hash d (scalar id) x (d.writeOps.map (fields (scalar id) x))
       (d.readOps.map (fields (scalar id) x)) [x] ∧
-    execute d.writeOps (scalar id) atom old = some bs ∧
-    execute d.readOps (scalar id) atom bs = some bs := by
-  refine ⟨?_, rfl, readback modulus binding.canonical state, projected modulus binding, ?_, ?_, ?_⟩
+    execute d.writeOps (scalar id) atom old = some atom ∧
+    execute d.readOps (scalar id) atom atom = some atom ∧
+    decodeOpaqueBytes atom = some bs := by
+  refine ⟨?_, rfl, readback modulus binding.canonical state, projected modulus binding, ?_, ?_, ?_, ?_⟩
   · rw [binding.typed]
     exact published modulus caseOk binding.canonical present oldValid
   · apply (native_iff checked decoded).mpr
     refine ⟨?_, rfl, rfl, rfl⟩
     rw [scalar_no_wrap _ (Nat.lt_of_le_of_lt caseOk (by decide))]
     exact Nat.lt_succ_of_le caseOk
-  · rw [fixed checked decoded, binding.retained]
+  · rw [fixed checked decoded]
     simp [execute, expected, step]
-  · rw [fixed checked decoded, binding.retained, read_matches, ite_eq_left rfl]
+  · rw [fixed checked decoded, read_matches, ite_eq_left rfl]
+  · rw [binding.retained]
+    exact decodeOpaqueBytes_encode bs
 
 /-- The two standalone circuits agree on the projected input and public
 output. They have no communications commitment or ledger transition. -/

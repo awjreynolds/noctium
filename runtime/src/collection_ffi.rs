@@ -127,7 +127,31 @@ struct ReadPlan {
     schema_version: u32,
     target: Option<String>,
     target_profile: Option<Json>,
+    #[serde(default)]
+    opaque_bytes_codec: Option<String>,
     state: Vec<StateDecl>,
+    #[serde(default)]
+    circuit: Json,
+    #[serde(default)]
+    reads: Vec<Json>,
+    #[serde(default)]
+    returns: Vec<Json>,
+    #[serde(default)]
+    return_views: Vec<Json>,
+}
+
+fn read_plan_uses_opaque_bytes(plan: &ReadPlan) -> bool {
+    let direct = |item: &Json| item.get("type").and_then(Json::as_str) == Some("OpaqueBytes");
+    crate::stored_opaque_bytes(&plan.state)
+        || plan.circuit.get("inputs").and_then(Json::as_array)
+            .is_some_and(|items| items.iter().any(direct))
+        || plan.circuit.get("outputs").and_then(Json::as_array)
+            .is_some_and(|items| items.iter().any(direct))
+        || plan.reads.iter().any(|item| direct(item)
+            || item.get("schema").is_some_and(crate::json_uses_opaque_bytes))
+        || plan.returns.iter().any(direct)
+        || plan.return_views.iter().any(|item| item.get("schema")
+            .is_some_and(crate::json_uses_opaque_bytes))
 }
 
 fn valid_digest(value: &str) -> bool {
@@ -167,6 +191,12 @@ fn admit_snapshot<'a>(
     }
 
     let plan: ReadPlan = serde_json::from_slice(plan_bytes).map_err(|_| INVALID_ARGUMENT)?;
+    let uses_opaque_bytes = read_plan_uses_opaque_bytes(&plan);
+    crate::validate_opaque_bytes_codec_marker(plan.opaque_bytes_codec.as_deref(),
+        uses_opaque_bytes).map_err(|_| INVALID_ARGUMENT)?;
+    if uses_opaque_bytes != plan.opaque_bytes_codec.is_some() {
+        return Err(INVALID_ARGUMENT);
+    }
     if plan.schema_version != 1
         || !crate::profile::validate_plan(plan.target.as_deref(), plan.target_profile.as_ref())
     {
@@ -186,7 +216,13 @@ fn admit_snapshot<'a>(
     if root.len() > MAX_ROOT_WIDTH {
         return Err(LIMIT);
     }
-    if root.len() != plan.state.len() {
+    if crate::validate_opaque_bytes_state(
+        plan.opaque_bytes_codec.as_deref(), crate::stored_opaque_bytes(&plan.state),
+        plan.state.len(), &state.data,
+    ).is_err() {
+        return Err(INVALID_ARGUMENT);
+    }
+    if root.len() != plan.state.len() + usize::from(crate::stored_opaque_bytes(&plan.state)) {
         return Err(INVALID_ARGUMENT);
     }
 
@@ -980,6 +1016,84 @@ pub unsafe extern "C" fn noctium_ledger_collection_page(
         unsafe { out_result.write(result) };
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod opaque_marker_tests {
+    use super::*;
+    use crate::Plan;
+
+    fn plan_json() -> Json {
+        json!({
+            "schemaVersion":1,
+            "target":crate::profile::NAME,
+            "targetProfile":crate::profile::target_json(),
+            "opaqueBytesCodec":"suffix-01-v1",
+            "entrypoint":"read",
+            "circuit":{"inputs":[],"outputs":[]},
+            "state":[{"name":"bytes","kind":{"cell":"OpaqueBytes"}}],
+            "operations":[],"reads":[]
+        })
+    }
+
+    fn snapshot(data: crate::ChargedState<Db>) -> Vec<u8> {
+        let mut state = ContractState::<Db>::default();
+        state.data = data;
+        let mut bytes = Vec::new();
+        tagged_serialize(&state, &mut bytes).unwrap();
+        bytes
+    }
+
+    #[test]
+    fn snapshot_read_requires_opaque_plan_and_physical_state_marker() {
+        let plan_json = plan_json();
+        let plan: Plan = serde_json::from_value(plan_json.clone()).unwrap();
+        let data = crate::create_state(&plan, &std::collections::BTreeMap::from([
+            ("bytes".into(), json!({"kind":"opaqueBytes","values":[0,255,0]}))
+        ])).unwrap();
+        let state = snapshot(data);
+        let plan_bytes = serde_json::to_vec(&plan_json).unwrap();
+        let admit = |plan_bytes: &[u8], state: &[u8]| {
+            admit_snapshot(plan_bytes, state, &artifacts::digest(plan_bytes),
+                &artifacts::digest(state), std::iter::empty::<(&str, &Json)>())
+        };
+        assert!(admit(&plan_bytes, &state).is_ok());
+
+        let mut legacy_plan = plan_json.clone();
+        legacy_plan.as_object_mut().unwrap().remove("opaqueBytesCodec");
+        let legacy_plan = serde_json::to_vec(&legacy_plan).unwrap();
+        assert!(admit(&legacy_plan, &state).is_err());
+
+        let old_data = crate::ChargedState::new(StateValue::Array(
+            vec![StateValue::Cell(Sp::new(crate::aligned_opaque_bytes(
+                &Value::OpaqueBytes(vec![0, 255, 0])).unwrap()))].into_iter().collect()));
+        let old_state = snapshot(old_data);
+        assert!(admit(&plan_bytes, &old_state).is_err());
+    }
+
+    #[test]
+    fn input_only_codec_marker_matches_shared_ordinary_state() {
+        let mut ordinary_json = plan_json();
+        ordinary_json["state"] = json!([{"name":"counter","kind":{"cell":"Native"}}]);
+        ordinary_json.as_object_mut().unwrap().remove("opaqueBytesCodec");
+        let mut typed_json = ordinary_json.clone();
+        typed_json["opaqueBytesCodec"] = json!("suffix-01-v1");
+        typed_json["circuit"]["inputs"] = json!([{
+            "name":"bytes", "type":"OpaqueBytes", "visibility":"private"
+        }]);
+        let ordinary: Plan = serde_json::from_value(ordinary_json.clone()).unwrap();
+        let state = snapshot(crate::create_state(&ordinary,
+            &std::collections::BTreeMap::from([("counter".into(), json!("0"))])).unwrap());
+        let admit = |plan: &Json| {
+            let plan_bytes = serde_json::to_vec(plan).unwrap();
+            admit_snapshot(&plan_bytes, &state, &artifacts::digest(&plan_bytes),
+                &artifacts::digest(&state), std::iter::empty::<(&str, &Json)>())
+        };
+        assert!(admit(&ordinary_json).is_ok());
+        assert!(admit(&typed_json).is_ok());
+        ordinary_json["opaqueBytesCodec"] = json!("suffix-01-v1");
+        assert!(admit(&ordinary_json).is_err());
+    }
 }
 
 /// Read one UInt64 Counter from an authenticated, canonical state snapshot.

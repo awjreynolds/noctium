@@ -32,13 +32,38 @@ inductive Value where
   | record (fields : List (Ty × List Nat))
   deriving Repr, BEq, DecidableEq
 
-/-- Both opaque types use the native FAB Compress payload budget.
-Fixed-width byte operations have a separate, smaller limit. -/
+/-- Logical OpaqueBytes payloads retain the 1 MiB budget. Their nonempty
+Compress atom adds one terminator byte. Fixed-width bytes have another limit. -/
 def maxOpaqueBytesLength : Nat := maxOpaqueStringBytes
 
+/-- Logical OpaqueBytes are distinct from the canonical FAB atom. The marker
+preserves trailing zero bytes and makes every nonempty atom end in nonzero. -/
+def encodeOpaqueBytes (bytes : List Nat) : List Nat :=
+  if bytes.isEmpty then [] else bytes ++ [1]
+
+/-- Reverse the logical envelope. A single marker has no nonempty payload and
+is rejected; the empty atom is the only encoding of the empty value. -/
+def decodeOpaqueBytes (atom : List Nat) : Option (List Nat) :=
+  if atom.isEmpty then some []
+  else if atom.length > 1 && atom.getLast? == some 1 then some atom.dropLast
+  else none
+
+theorem decodeOpaqueBytes_encode (bytes : List Nat) :
+    decodeOpaqueBytes (encodeOpaqueBytes bytes) = some bytes := by
+  cases bytes with
+  | nil => rfl
+  | cons first rest =>
+    change decodeOpaqueBytes ((first :: rest) ++ [1]) = some (first :: rest)
+    have last : (((first :: rest) ++ [1]).getLast?) = some 1 :=
+      List.getLast?_concat
+    have width : (((first :: rest) ++ [1]).length > 1) := by simp
+    have drop : (((first :: rest) ++ [1]).dropLast) = first :: rest :=
+      List.dropLast_concat
+    unfold decodeOpaqueBytes
+    simp_all
+
 private def canonicalOpaqueBytes (bytes : List Nat) : Bool :=
-  bytes.length ≤ maxOpaqueBytesLength && bytes.all (· ≤ 255) &&
-    (bytes.isEmpty || bytes.getLast! != 0)
+  bytes.length ≤ maxOpaqueBytesLength && bytes.all (· ≤ 255)
 
 def Value.as : (ty : Ty) → Value → Option ty.Denote
   | .native, .native n => some n
@@ -291,8 +316,7 @@ theorem canonical_eq (ctx : EvalContext) (ty : Ty) (value : ty.Denote) :
       | .bool => true
       | .uint maximum => maximum ≤ ScalarPolicy.maxUint && value ≤ maximum && value < ctx.modulus
       | .bytes length => value.length == length && value.all (· ≤ 255)
-      | .opaqueBytes => value.length ≤ maxOpaqueBytesLength && value.all (· ≤ 255) &&
-          (value.isEmpty || value.getLast! != 0)
+      | .opaqueBytes => value.length ≤ maxOpaqueBytesLength && value.all (· ≤ 255)
       | .opaqueString => value.utf8ByteSize ≤ maxOpaqueStringBytes &&
           (value.toUTF8.data.isEmpty || value.toUTF8.data.back! != 0)
       | .jubjubScalar => value < Jubjub.scalarOrder
@@ -688,8 +712,8 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
   | .opaqueBytesProjection value => do
     let bytes ← value.eval ctx env
     unless canonicalOpaqueBytes bytes do
-      throw "opaque byte input is not in canonical Compress form"
-    let projected ← if bytes.isEmpty then pure 0 else ctx.opaqueBytesCompress bytes
+      throw "invalid opaque byte input"
+    let projected ← if bytes.isEmpty then pure 0 else ctx.opaqueBytesCompress (encodeOpaqueBytes bytes)
     if projected < ctx.modulus then pure projected
     else throw "FAB Compress oracle returned a noncanonical field"
   | .opaqueBytesEmpty => pure []

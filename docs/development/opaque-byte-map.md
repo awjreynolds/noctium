@@ -3,14 +3,21 @@
 Use `OpaqueBytes` for variable-length byte payloads stored as public Map values.
 The selected route uses `Bytes32` keys and an opaque byte leaf. The native host
 accepts `{"kind":"opaqueBytes","values":[0,1,255]}` as a payload and returns the
-original bytes on read. Public ledger state retains the raw bytes. The circuit
-uses one field projection and the same raw value supplies the state write.
+original bytes on read. Public ledger state stores an encoded Compress atom.
+The circuit binds its field projection, and the Cell read decodes the logical bytes.
 [Lean fixture](../../tests/OpaqueByteMap.lean)
 
 FAB stores one `Compress` atom. An empty payload projects to zero. A nonempty
-payload projects to the pinned length-bound transient commitment. The native
-codec rejects nonempty payloads ending in zero and caps payloads at 1 MiB.
+payload appends a `1` terminator before the length-bound transient commitment.
+The source accepts logical payloads up to 1 MiB. Ledger serialization limits
+one atom to 524287 bytes, so this native representation admits at most 524286
+logical bytes. The compiler marks opaque plans `suffix-01-v1`. The runtime
+rejects older plans and states without the codec marker before decoding.
 [Pinned Compact reference](../../tests/compact/opaque-bytes.mjs)
+
+The Compact comparisons and finalized receipts below that use OpaqueBytes
+were recorded under the earlier raw-byte codec. They are historical until
+their artifacts and native checks are regenerated for `suffix-01-v1`.
 
 Use `OpaqueString` as a public value in a root `Bytes32` Map. The native host
 accepts and returns `{"kind":"opaqueString","value":"é\u0000λ"}`. Storage
@@ -22,9 +29,10 @@ payloads presented to a string entrypoint. The string limit is 1 MiB of UTF-8.
 
 Mutable root Cells accept both types through `cell text : OpaqueString` or
 `cell bytes : OpaqueBytes`. The empty value initializes each Cell. A write
-stores the exact public payload and binds its Compress projection. A read
+stores the encoded public byte payload and binds its Compress projection. A read
 binds one field and returns the original value. The native query-context check
-matches Compact for the empty, embedded-NUL string and binary payload cases.
+matched Compact for the empty, embedded-NUL string and binary payload cases
+under the earlier raw-byte codec. The binary comparison is historical.
 Altering a bound input or output makes the relation check fail.
 [Lean fixture](../../tests/OpaqueCells.lean) · [Native check](../../runtime/tests/opaque_cells.rs) · [Compact fixture](../../tests/compact/OpaqueCells.compact)
 
@@ -48,11 +56,12 @@ The two-run theorem compares calls with equal case identifiers and releases.
 
 The [native proof](../../proofs/OpaqueByteWitnessNative.lean) checks both
 entrypoints and both standalone circuits. The host must supply the typed
-reply, retain the same raw atom for storage and provide the pinned Compress
-projection. Readback uses the retained atom and requires no inverse or injectivity assumption.
+reply, store its encoded atom and provide the pinned Compress projection.
+Readback strips the terminator, returning the exact logical bytes. The proof
+states the encoded atom bound and assumes the selected Compress oracle result.
 The [offline test](../../runtime/tests/opaque_byte_witness_cell.rs) compares
-the raw state, readback and projection. It generates and verifies a publish
-proof and a read proof for each of `[]` and `[0, 255, 1]`. Each proof fails
+the encoded state, logical readback and projection. It generates and verifies a publish
+proof and a read proof for each of `[]` and `[0, 255, 0]`. Each proof fails
 with a changed public projection.
 
 Run `scripts/proofs/replay-opaque-byte-witness.sh` for the Lean and artifact
@@ -60,11 +69,17 @@ checks. Set `NOCTIUM_OPAQUE_BYTE_WITNESS_SRS_DIR` to a local directory containin
 the official `bls_midnight_2p6` to include the four offline proofs.
 
 The requested `[0, 255, 0]` success in [#1602](https://github.com/awjreynolds/noctium/issues/1602)
-conflicts with raw Compress canonicality. The provider leaves the request
-pending. The ledger decoder rejects the exact atom. Truncation would change
-the authorized release. The nonempty success control leaves this criterion open.
+now uses the canonical atom `[0, 255, 0, 1]`. The source publish and read proofs,
+native checker, and offline publish and read proofs accept the raw logical
+payload. Wrong kinds, unauthorized writes, malformed atoms and changed public
+bindings reject. This is offline evidence; a finalized deployment under the new
+codec remains open. Old opaque plan and state bytes are not migrated.
 
 ### Deployed root Cells
+
+The finalized receipts in this section used the earlier raw OpaqueBytes codec.
+They remain historical observations and do not certify a deployment of
+`suffix-01-v1`.
 
 Ledger 9.1.0.1 deployed both empty Cells at localnet height 51204. The
 store finalized at 51207 with the exact UTF-8 string and bytes. The
@@ -112,6 +127,9 @@ NOCTIUM_OPAQUE_STRING_MAP_DIR="$artifacts" \
 ```
 
 ## Ledger 9 localnet runs
+
+The OpaqueBytes receipts below also predate `suffix-01-v1`. Fresh artifacts,
+keys and a finalized state are required to qualify the new codec on ledger.
 
 ### OpaqueBytes
 
@@ -299,8 +317,8 @@ with 174 rows. [Lean fixture](../../tests/OpaqueEither.lean) · [Compact oracle]
 Use `eq(a, b)` for two opaque values of the same kind. The host compares
 the exact string or byte array. ZKIR `test_eq` compares the two native
 Compress fields, so the proof binds the result at the ledger encoding
-boundary. Opaque inputs must satisfy the existing canonical Compress
-encoding, which excludes a nonempty payload ending in zero.
+boundary. OpaqueBytes uses the `suffix-01-v1` envelope and permits a logical
+payload ending in zero. Older Compact comparisons below are historical.
 
 The paired fixture checks empty values, equality, distinct and prefix-related
 values, and interior zero bytes. Native execution matches the Compact

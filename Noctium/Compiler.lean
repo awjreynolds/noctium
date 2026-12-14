@@ -1409,6 +1409,18 @@ private def returnViewsJson (views : List ReturnView) : Json :=
 /-- The scheduled operation payload written to the native Impact plan. -/
 abbrev nativeOperationJson := operationJson
 
+/-- Inspect only compiler-produced type schemas, never contract names or source text. -/
+private partial def typeSchemaUsesOpaqueBytes : Json → _root_.Bool
+  | .str name => name == "OpaqueBytes"
+  | .arr items => items.toList.any typeSchemaUsesOpaqueBytes
+  | .obj fields => fields.toList.any (typeSchemaUsesOpaqueBytes ∘ Prod.snd)
+  | _ => _root_.Bool.false
+
+private def returnViewUsesOpaqueBytes (view : ReturnView) : _root_.Bool :=
+  match Types.compileType view.environment view.type Types.defaultLimits with
+  | .ok compiled => (Types.schemaJson compiled).toOption.any typeSchemaUsesOpaqueBytes
+  | .error _ => _root_.Bool.false
+
 def nativeOperationsJson (plan : Backend.Impact.Plan) : Json :=
   toJson (plan.operations.zipIdx.map fun (operation, index) =>
     nativeOperationJson (plan.activityGuards[index]?.getD none) operation)
@@ -1456,8 +1468,19 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
     | some value => [("constructor", constructorJson value)]
   let circuit := circuitSchemaJson ep.circuit.name.toName ep.circuit standaloneFile inputViews
   let schemaVersion : Nat := if (circuit.getObjVal? "sharedBindings").isOk then 2 else 1
+  let opaqueBytesUsed :=
+    (state.map stateJson).any (fun declaration =>
+      (declaration.getObjVal? "kind").toOption.any typeSchemaUsesOpaqueBytes) ||
+    ep.circuit.inputs.any (fun input => input.ty == .opaqueBytes) ||
+    ep.circuit.outputs.any (fun result => result.ty == .opaqueBytes) ||
+    plan.reads.any (fun item => item.ty == .opaqueBytes ||
+      item.schema.any typeSchemaUsesOpaqueBytes) ||
+    ep.returns.any (fun result => result.ty == .opaqueBytes) ||
+    ep.returnViews.any returnViewUsesOpaqueBytes
+  let codecFields := if opaqueBytesUsed then
+    [("opaqueBytesCodec", toJson ("suffix-01-v1" : String))] else []
   return Json.mkObj ([
-    ("schemaVersion", toJson schemaVersion)] ++ targetPlanFields ++ [
+    ("schemaVersion", toJson schemaVersion)] ++ targetPlanFields ++ codecFields ++ [
     ("contractName", toJson contractName.toString),
     ("entrypoint", toJson ep.name), ("nativeCircuitFile", toJson (nativeCircuitFile contractName ep)),
     ("state", toJson (state.map stateJson)),

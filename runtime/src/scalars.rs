@@ -17,6 +17,27 @@ pub(super) const MAX_BYTE_LITERAL_LENGTH: usize = crate::aggregates::MAX_NODES;
 pub const MAX_BYTE_OPERATION_LENGTH: usize = 1024;
 pub(super) const MAX_OPAQUE_BYTES_LENGTH: usize = 1_048_576;
 pub(crate) const MAX_OPAQUE_STRING_LENGTH: usize = 1_048_576;
+// FAB serializes one atom length in 19 bits. The suffix is part of the atom.
+pub(crate) const MAX_FAB_ATOM_LENGTH: usize = (1 << 19) - 1;
+
+pub(crate) fn opaque_bytes_atom(bytes: &[u8]) -> Result<ValueAtom> {
+    ensure!(bytes.len() <= MAX_OPAQUE_BYTES_LENGTH, "opaque byte value exceeds native limit");
+    let mut encoded = bytes.to_vec();
+    if !encoded.is_empty() {
+        encoded.push(1);
+    }
+    ensure!(encoded.len() <= MAX_FAB_ATOM_LENGTH, "opaque byte atom exceeds ledger limit");
+    Ok(ValueAtom(encoded))
+}
+
+pub(crate) fn decode_opaque_bytes_atom(atom: &ValueAtom) -> Result<Vec<u8>> {
+    ensure!(atom.0.len() <= MAX_FAB_ATOM_LENGTH, "opaque byte atom exceeds ledger limit");
+    if atom.0.is_empty() {
+        return Ok(Vec::new());
+    }
+    ensure!(atom.0.len() >= 2 && atom.0.last() == Some(&1), "invalid opaque byte codec atom");
+    Ok(atom.0[..atom.0.len() - 1].to_vec())
+}
 
 pub(crate) fn opaque_string_atom(text: &str) -> Result<ValueAtom> {
     ensure!(
@@ -189,10 +210,6 @@ impl Value {
                 bytes.len() <= MAX_OPAQUE_BYTES_LENGTH,
                 "opaque byte value exceeds native limit"
             );
-            ensure!(
-                bytes.is_empty() || bytes.last() != Some(&0),
-                "opaque byte value has trailing zero bytes"
-            );
         }
         if let Self::OpaqueString(text) = self {
             let _ = opaque_string_atom(text)?;
@@ -291,6 +308,33 @@ impl Value {
                 "bytes":value.to_bytes().expect("checked foreign value serializes canonically")
             }),
         }
+    }
+}
+
+#[cfg(test)]
+mod opaque_codec_tests {
+    use super::*;
+
+    #[test]
+    fn opaque_bytes_suffix_codec_preserves_empty_and_trailing_zero() {
+        assert_eq!(opaque_bytes_atom(&[]).unwrap().0, Vec::<u8>::new());
+        assert_eq!(decode_opaque_bytes_atom(&ValueAtom(vec![])).unwrap(), Vec::<u8>::new());
+        let raw = [0, 255, 0];
+        let atom = opaque_bytes_atom(&raw).unwrap();
+        assert_eq!(atom.0, vec![0, 255, 0, 1]);
+        assert!(atom.is_in_normal_form());
+        assert_eq!(decode_opaque_bytes_atom(&atom).unwrap(), raw);
+        for bad in [vec![1], vec![0], vec![0, 255, 0], vec![0, 255, 2]] {
+            assert!(decode_opaque_bytes_atom(&ValueAtom(bad)).is_err());
+        }
+    }
+
+    #[test]
+    fn opaque_bytes_reject_oversize_atom_before_storage() {
+        assert_eq!(opaque_bytes_atom(&vec![0; MAX_FAB_ATOM_LENGTH - 1]).unwrap().0.len(),
+            MAX_FAB_ATOM_LENGTH);
+        assert!(opaque_bytes_atom(&vec![0; MAX_FAB_ATOM_LENGTH]).is_err());
+        assert!(decode_opaque_bytes_atom(&ValueAtom(vec![1; MAX_FAB_ATOM_LENGTH + 1])).is_err());
     }
 }
 pub(crate) fn unsigned_literal(bound: &str, value: &str) -> Result<Value> {

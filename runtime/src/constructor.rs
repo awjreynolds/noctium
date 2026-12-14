@@ -1382,11 +1382,14 @@ pub(crate) fn initialize(
     arguments: &BTreeMap<String, Json>,
     host: Option<ConstructorHost<'_>>,
 ) -> Result<(ChargedState<Db>, Option<crate::control::Session>)> {
+    crate::validate_opaque_bytes_codec(plan)?;
     let constructor = plan
         .constructor
         .as_ref()
         .ok_or_else(|| anyhow!("artifact has no constructor"))?;
     ensure!(plan.state.len() <= 16, "state array exceeds native limit");
+    ensure!(!crate::stored_opaque_bytes(&plan.state) || plan.state.len() < 16,
+        "opaque byte state exceeds native root limit");
     ensure!(
         constructor.parameters.len() <= 64,
         "too many constructor parameters"

@@ -13,11 +13,11 @@ provider = "OpaqueByteWitnessCell.readPrivateBytes"
 pins = {
     "tests/OpaqueByteWitnessCell.lean": "7ad0beeac2a95e5222318f39d83b9de7874dc566945132b2700ce51b2a505cb3",
     "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
-    "OpaqueByteWitnessCell.OpaqueByteWitnessCell.publish.impact.json": "a08d0d58a93c4b101519c2e7b1e0caba810811da4614c4d8982c46dd34bf6154",
+    "OpaqueByteWitnessCell.OpaqueByteWitnessCell.publish.impact.json": "3063503bc10b91f0585a7b817832c0462b34fb36c52e11976e63a57a7ec901b4",
     "OpaqueByteWitnessCell.OpaqueByteWitnessCell.publish.witness.control.json": "64ff8a4befd6ea987b660bb3fd4e32bcf9de3900308dd43896dee836ebd4a1eb",
     "OpaqueByteWitnessCell.OpaqueByteWitnessCell.publish.witness.json": "d26e8571ae5c808b7451f8c155cfcadaeebaa69310ef56e36975c4dc7769610a",
     "OpaqueByteWitnessCell.OpaqueByteWitnessCell.publish.zkir": "c4a8ff06e68fd3930c12953de26633bf2a3bafa4ac303747322ab95efd02c621",
-    "OpaqueByteWitnessCell.OpaqueByteWitnessCell.readBytes.impact.json": "699ab6c6066e0d023505baa6ff710e58d854c075a33c24af6a7eb97a8a48180e",
+    "OpaqueByteWitnessCell.OpaqueByteWitnessCell.readBytes.impact.json": "7fa00138223b850dbf07ebb614cf3a0b11515ed9e4c0c23b37fa9faa13f2cbac",
     "OpaqueByteWitnessCell.OpaqueByteWitnessCell.readBytes.zkir": "edde98001556a82595641ba6e9ca8a31b38b0a41a2e7ad4966cda553c893dc24",
     "OpaqueByteWitnessCell.discloseBytes.observations.json": "c723077a57823ef04c30fd517af31eb22d4bb4c16ee0b9ae39b7aa0826cc876a",
     "OpaqueByteWitnessCell.discloseBytes.witness.control.json": "a1d5fabfa37b60ad1944fa74cd04276e872992c53cfa8a8d702843987e3269e7",
@@ -44,7 +44,7 @@ def check(directory: Path, selected: Path) -> None:
     # binds compact plans by digest in the schema 3 manifest.
     for entry in ("publish", "readBytes"):
         bound = tools["bind_operation"](selected, Path(profile), pins[profile], contract, entry)
-        require(bound["manifest"]["sha256"] == "ade0d95bce57fdca77a8bdc921d7ffe5d76d68597f3ce731e2b74da9be8b5803",
+        require(bound["manifest"]["sha256"] == "80d17cb23ff6619a87f90cf5da6e7bacd0ad5362b5e07273962c795f65897493",
                 "changed_ledger_manifest")
         for item in bound["artifacts"]:
             name = item["file"]

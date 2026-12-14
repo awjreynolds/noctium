@@ -94,13 +94,21 @@ fn reply(request: &Json, value: Json) -> TypedResponse {
     }
 }
 
-// ValueAtom::from(&[u8]) strips trailing zeros. Preserve the supplied bytes
-// verbatim for the ledger's checked decoder and for Cell comparisons.
-fn raw_cell(bytes: &[u8]) -> serde_json::Result<AlignedValue> {
+// The logical payload is public on readback. The physical Compress atom has a
+// nonzero suffix for every nonempty payload, including one ending in zero.
+fn stored_atom(bytes: &[u8]) -> serde_json::Result<AlignedValue> {
     serde_json::from_value(json!({
         "value": Value(vec![ValueAtom(bytes.to_vec())]),
         "alignment": Alignment::singleton(AlignmentAtom::Compress),
     }))
+}
+
+fn raw_cell(bytes: &[u8]) -> serde_json::Result<AlignedValue> {
+    let mut encoded = bytes.to_vec();
+    if !encoded.is_empty() {
+        encoded.push(1);
+    }
+    stored_atom(&encoded)
 }
 
 fn assert_cell(state: &ChargedState<Db>, bytes: &[u8]) -> Fr {
@@ -169,7 +177,7 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
     );
     let plan: Plan = serde_json::from_slice(&artifact(
         "publish.impact.json",
-        "a08d0d58a93c4b101519c2e7b1e0caba810811da4614c4d8982c46dd34bf6154",
+        "d812e7a3d378366ac32341b43910cfeadc4b918837a9efe76871351a967bfad9",
     )?)?;
     let zkir = artifact(
         "publish.zkir",
@@ -179,7 +187,7 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
     let relation = serde_json::from_slice(&zkir)?;
     let read: Plan = serde_json::from_slice(&artifact(
         "readBytes.impact.json",
-        "699ab6c6066e0d023505baa6ff710e58d854c075a33c24af6a7eb97a8a48180e",
+        "7d2d386760689a3b32b240cf10bc47419cf8c0d396d6023d8b47b177125a2a03",
     )?)?;
     let read_circuit = IrSource::load(
         artifact(
@@ -200,10 +208,12 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
     let verifier_params = ParamsVerifier::read(srs.as_slice())?;
     let address = ContractAddress::default();
     let initial = create_state(&plan, &BTreeMap::from([("bytes".into(), opaque(&[42]))]))?;
-    assert_eq!(
-        raw_cell(&[0, 255, 0]).unwrap_err().to_string(),
-        "aligned value is not in normal form (has trailing zero bytes)"
-    );
+    assert_eq!(raw_cell(&[0, 255, 0])?.value.0[0].0, vec![0, 255, 0, 1]);
+    assert!(stored_atom(&[0, 255, 0]).is_err());
+
+    let mut old_plan = plan.clone();
+    old_plan.opaque_bytes_codec = None;
+    assert!(create_state(&old_plan, &BTreeMap::from([("bytes".into(), opaque(&[42]))])).is_err());
 
     // Retain the typed provider and native binding, but remove only disclose.
     // The control layer must fail before exposing any input for a Cell write.
@@ -214,14 +224,14 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
     let mut denied = session(private, 1)?;
     let pending = denied.advance()?;
     assert_eq!(pending["status"], "need_host");
-    denied.resume_typed(reply(&pending["request"], opaque(&[0, 255, 1])))?;
+    denied.resume_typed(reply(&pending["request"], opaque(&[0, 255, 0])))?;
     assert_eq!(
         denied.advance()?,
         json!({"abiVersion":1,"status":"failed","error":{"code":"execution_rejected"}})
     );
     assert!(denied.private_completion(&relation).is_err());
 
-    for (case, bytes) in [(0, &[][..]), (1, &[0, 255, 1][..])] {
+    for (case, bytes) in [(0, &[][..]), (1, &[0, 255, 0][..])] {
         let mut provider = session(control.clone(), case)?;
         let pending = provider.advance()?;
         assert_eq!(pending["status"], "need_host");
@@ -237,10 +247,8 @@ fn opaque_bytes_provider_discloses_one_cell_and_rejects_noncanonical_replies() -
                 json!({"kind":"opaqueString","value":"x"}),
                 "invalid opaque byte object",
             ),
-            (
-                opaque(&[0, 255, 0]),
-                "opaque byte value has trailing zero bytes",
-            ),
+            (json!({"kind":"opaqueBytes","values":[256]}),
+                "expected canonical opaque byte integer"),
         ] {
             let error = provider.resume_typed(reply(request, invalid)).unwrap_err();
             assert_eq!(error.root_cause().to_string(), reason);
