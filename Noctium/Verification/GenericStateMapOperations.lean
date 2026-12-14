@@ -399,6 +399,34 @@ theorem append_read_map_with_activity_scalar_supported (state : List StateDecl)
 
 /-- Accepted guarded and unguarded plain Map writes retain the scalar operation
 fragment. Guarded writes use Impact's accepted totalized key and value append. -/
+private theorem appendEffectWithActivity_writeMap_raw (state : List StateDecl)
+    (before after : Impact.Plan) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (guard : Option (Expr .bool)) (keyScalar : ScalarCellType keyTy)
+    (accepted : Impact.appendEffectWithActivity state
+      (.writeMap name keyTy valueTy key value) guard before = .ok after) :
+    ∃ emittedKey emittedValue raw, Impact.appendEffect state
+      (.writeMap name keyTy valueTy emittedKey emittedValue) before = .ok raw ∧
+      after.operations = raw.operations := by
+  cases guard with
+  | none =>
+    obtain ⟨raw, appended, sameOperations⟩ := appendEffectWithActivity_none_raw state
+      (.writeMap name keyTy valueTy key value) before after accepted
+    exact ⟨key, value, raw, appended, sameOperations⟩
+  | some condition =>
+    have keyNonForeign : ∀ kind, keyTy ≠ .foreign kind := by
+      cases keyScalar <;> simp
+    obtain ⟨keyBinder, _, valueBinder, _, raw, appended, sameOperations⟩ :=
+      Impact.appendEffectWithActivity_writeMap_key_value state name keyTy valueTy
+        key value condition before after keyNonForeign accepted
+    let emittedKey : Expr keyTy :=
+      .letE keyBinder condition
+        (Noctium.GuardedExpression.totalize (.ref keyBinder) key)
+    let emittedValue : Expr valueTy :=
+      .letE valueBinder condition
+        (Noctium.GuardedExpression.totalize (.ref valueBinder) value)
+    exact ⟨emittedKey, emittedValue, raw, appended, sameOperations⟩
+
 theorem append_write_map_with_activity_scalar_supported (state : List StateDecl)
     (before after : Impact.Plan) (name : String)
     (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
@@ -435,5 +463,27 @@ theorem append_write_map_with_activity_scalar_supported (state : List StateDecl)
       appended previous
     rw [sameOperations]
     exact supported
+
+/-- Accepted writes to a bound page retain scalar operation support after the
+marker preflight, including when an activity guard totalizes the operands. -/
+theorem append_write_map_with_activity_paged_scalar_supported (state : List StateDecl)
+    (before after : Impact.Plan) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (guard : Option (Expr .bool))
+    (keyScalar : ScalarCellType keyTy) (valueScalar : ScalarCellType valueTy)
+    (bindingIsBound : before.pagedBindings.find? (fun binding => binding.pages == name) ≠ none)
+    (accepted : Impact.appendEffectWithActivity state
+      (.writeMap name keyTy valueTy key value) guard before = .ok after)
+    (previous : ∀ operation ∈ before.operations,
+      GenericStateOps.ScalarOperation operation) :
+    ∀ operation ∈ after.operations, GenericStateOps.ScalarOperation operation := by
+  obtain ⟨emittedKey, emittedValue, raw, appended, sameOperations⟩ :=
+    appendEffectWithActivity_writeMap_raw
+      state before after name keyTy valueTy key value guard keyScalar accepted
+  obtain ⟨_, _, _, supported⟩ := append_write_map_paged_scalar_supported state
+    before raw name keyTy valueTy emittedKey emittedValue keyScalar valueScalar
+    bindingIsBound appended previous
+  rw [sameOperations]
+  exact supported
 
 end Noctium.Verification.GenericStateMapOperations
