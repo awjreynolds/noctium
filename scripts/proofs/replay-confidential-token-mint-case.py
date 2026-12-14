@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 import runpy
@@ -22,6 +23,10 @@ from typing import Any, Callable
 ROOT = Path(__file__).resolve().parents[2]
 REVISION = re.compile(r"[0-9a-f]{40}\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+OFFICIAL_K15_SRS_SHA256 = "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de"
+PROOF_SRS_ENV = "NOCTIUM_MINT_PROOF_SRS"
+PROOF_SRS_RELATIVE = Path(
+    "build/verified-params/ledger-9-zkir-321/bls_midnight_2p15")
 PROOF_MARKER = "Mint artifact checks and rejection controls passed"
 HISTORY_CASE_MARKER = "Lean/Rust mint case: 317 rows, 300 fields, 75 skips"
 HISTORY_ROWS = [
@@ -55,10 +60,43 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _command(command_runner: Callable[..., Any], argv: list[str], root: Path,
-             step: str) -> Any:
+def file_sha256(path: Path) -> str:
+    hasher = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def resolve_proof_srs(root: Path, environment: dict[str, str] | None = None,
+                      hash_file: Callable[[Path], str] = file_sha256) -> Path:
+    """Resolve and pin the official K15 SRS before starting expensive replays."""
+    environment = os.environ if environment is None else environment
+    configured = environment.get(PROOF_SRS_ENV, "").strip()
+    if configured:
+        path = Path(configured).expanduser()
+        if not path.is_absolute():
+            path = root / path
+    else:
+        cache_root = root.parents[2] if root.parent.name == "worktrees" else root
+        path = cache_root / PROOF_SRS_RELATIVE
+
+    if path.is_symlink() or not path.is_file():
+        raise ReplayError("preflight", "official_proof_srs_missing")
     try:
-        return command_runner(argv, cwd=root, text=True, capture_output=True, check=False)
+        actual_sha256 = hash_file(path)
+    except OSError as error:
+        raise ReplayError("preflight", "official_proof_srs_unreadable") from error
+    if actual_sha256 != OFFICIAL_K15_SRS_SHA256:
+        raise ReplayError("preflight", "official_proof_srs_sha256_mismatch")
+    return path.resolve()
+
+
+def _command(command_runner: Callable[..., Any], argv: list[str], root: Path,
+             step: str, env: dict[str, str] | None = None) -> Any:
+    try:
+        return command_runner(argv, cwd=root, text=True, capture_output=True, check=False,
+                              env=env)
     except OSError as error:
         raise ReplayError(step, "command_start_failed") from error
 
@@ -93,9 +131,9 @@ def _assert_snapshot(root: Path, expected_revision: str,
 
 def _successful_result(command_runner: Callable[..., Any], argv: list[str], root: Path,
                        expected_revision: str, step: str,
-                       evidence: dict[str, Any]) -> Any:
+                       evidence: dict[str, Any], env: dict[str, str] | None = None) -> Any:
     _assert_snapshot(root, expected_revision, command_runner, step)
-    result = _command(command_runner, argv, root, step)
+    result = _command(command_runner, argv, root, step, env)
     evidence[step] = {"exitCode": result.returncode}
     _assert_snapshot(root, expected_revision, command_runner, step)
     if result.returncode != 0:
@@ -182,7 +220,9 @@ def _checked_artifact_result(stdout: str, checker_pins: dict[str, str],
 def replay(root: Path = ROOT, checker_pins: dict[str, str] | None = None,
            artifact_pins: dict[str, str] | None = None,
            rejected_substitutions: list[str] | None = None,
-           command_runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
+           command_runner: Callable[..., Any] = subprocess.run,
+           environment: dict[str, str] | None = None,
+           hash_file: Callable[[Path], str] = file_sha256) -> dict[str, Any]:
     """Run proof, history and fresh artifact checks, returning redacted evidence."""
     root = root.resolve()
     if checker_pins is None or artifact_pins is None or rejected_substitutions is None:
@@ -199,6 +239,9 @@ def replay(root: Path = ROOT, checker_pins: dict[str, str] | None = None,
     revision, status = repository_snapshot(root, command_runner)
     if status:
         raise ReplayError("preflight", "working_tree_dirty")
+    proof_srs = resolve_proof_srs(root, environment, hash_file)
+    history_environment = os.environ.copy() if environment is None else dict(environment)
+    history_environment[PROOF_SRS_ENV] = str(proof_srs)
     evidence: dict[str, Any] = {
         "schemaVersion": 1,
         "status": "pending_funded_observer",
@@ -222,7 +265,7 @@ def replay(root: Path = ROOT, checker_pins: dict[str, str] | None = None,
         history = _successful_result(
             command_runner,
             ["bash", "scripts/proofs/replay-mint-processor-histories.sh"],
-            root, revision, "processorHistory", evidence["runs"],
+            root, revision, "processorHistory", evidence["runs"], history_environment,
         )
         source_sha = checker_pins["examples/openzeppelin/ConfidentialToken.lean"]
         artifact_sha = artifact_pins[

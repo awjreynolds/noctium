@@ -27,6 +27,11 @@ class FakeReplayCommands:
         self.mode = mode
         self.revision = "a" * 40
         self.dirty = False
+        self.calls: list[list[str]] = []
+        self.srs_path = root / "official-k15.srs"
+        self.srs_path.write_bytes(b"test placeholder, hash is injected")
+        self.environment = {RUNNER["PROOF_SRS_ENV"]: str(self.srs_path)}
+        self.history_environment: dict[str, str] | None = None
         self.checker_pins = {
             "examples/openzeppelin/ConfidentialToken.lean": "1" * 64,
             "profiles/midnight-ledger-9-zkir-3.2.1-target.json": "2" * 64,
@@ -48,6 +53,7 @@ class FakeReplayCommands:
         return subprocess.CompletedProcess(argv, code, stdout, "")
 
     def __call__(self, argv: list[str], **kwargs) -> subprocess.CompletedProcess:
+        self.calls.append(argv)
         if argv[:3] == ["git", "rev-parse", "--verify"]:
             return self.result(argv, self.revision + "\n")
         if argv[:2] == ["git", "status"]:
@@ -59,6 +65,7 @@ class FakeReplayCommands:
                 self.revision = "b" * 40
             return self.result(argv, "proof output\n" + RUNNER["PROOF_MARKER"] + "\n")
         if argv[:2] == ["bash", "scripts/proofs/replay-mint-processor-histories.sh"]:
+            self.history_environment = kwargs.get("env")
             source = self.checker_pins["examples/openzeppelin/ConfidentialToken.lean"]
             artifact = self.artifact_pins[
                 "OpenZeppelinPort.ConfidentialToken.mint.zkir"]
@@ -99,13 +106,17 @@ class FakeReplayCommands:
         raise AssertionError(f"unexpected command: {argv}")
 
 
-def run_fake_replay(root: Path, fake: FakeReplayCommands) -> dict:
+def run_fake_replay(root: Path, fake: FakeReplayCommands,
+                    environment: dict[str, str] | None = None,
+                    hash_file=None) -> dict:
     return RUNNER["replay"](
         root,
         fake.checker_pins,
         fake.artifact_pins,
         fake.rejections,
         command_runner=fake,
+        environment=fake.environment if environment is None else environment,
+        hash_file=hash_file or (lambda _path: RUNNER["OFFICIAL_K15_SRS_SHA256"]),
     )
 
 
@@ -198,7 +209,42 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
             self.assertEqual(evidence["runs"]["processorHistory"]["stdoutMarkers"][
                 "leanRustCaseComparisons"], 4)
             self.assertEqual(evidence["freshArtifactSha256"], fake.artifact_pins)
+            self.assertEqual(fake.history_environment[RUNNER["PROOF_SRS_ENV"]],
+                             str(fake.srs_path.resolve()))
             assert_scratch_empty(self, root)
+
+    def test_resolves_default_verified_k15_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = Path(directory) / "checkout"
+            root = checkout / "build/worktrees/roadmap-batch"
+            root.mkdir(parents=True)
+            cache = checkout / RUNNER["PROOF_SRS_RELATIVE"]
+            cache.parent.mkdir(parents=True)
+            cache.write_bytes(b"test placeholder")
+            resolved = RUNNER["resolve_proof_srs"](
+                root, {}, lambda _path: RUNNER["OFFICIAL_K15_SRS_SHA256"])
+            self.assertEqual(resolved, cache.resolve())
+
+    def test_missing_or_mismatched_k15_srs_fails_before_replays(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fake = FakeReplayCommands(root)
+            with self.assertRaisesRegex(RUNNER["ReplayError"],
+                                        "official_proof_srs_missing"):
+                run_fake_replay(root, fake, environment={})
+            self.assertFalse(any(argv[0] == "bash" for argv in fake.calls))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fake = FakeReplayCommands(root)
+            wrong = root / "wrong.srs"
+            wrong.write_bytes(b"wrong SRS")
+            with self.assertRaisesRegex(RUNNER["ReplayError"],
+                                        "official_proof_srs_sha256_mismatch"):
+                run_fake_replay(
+                    root, fake, {RUNNER["PROOF_SRS_ENV"]: str(wrong)},
+                    hash_file=RUNNER["file_sha256"])
+            self.assertFalse(any(argv[0] == "bash" for argv in fake.calls))
 
     def test_rejects_fake_history_marker(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
