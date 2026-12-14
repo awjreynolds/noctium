@@ -7,10 +7,56 @@ test -f "${NOCTIUM_MINT_PROOF_SRS:?set the official K15 SRS path}"
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/mint-processor.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics \
-  Noctium.Verification.NativeRelation Noctium.Verification.NativeRelationJson \
-  Noctium.Verification.NativeState
-lake env lean proofs/ConfidentialTokenMintHistoryExamples.lean
+python3 -B - "$scratch" <<'PY'
+from pathlib import Path
+import sys
+
+scratch = Path(sys.argv[1])
+seen = set()
+visiting = set()
+local_order = []
+lake_roots = {'Noctium.Cli', 'Noctium.Compiler', 'Noctium.Frontend', 'Noctium.Semantics'}
+
+def visit(module):
+    if module in seen:
+        return
+    if module in visiting:
+        raise SystemExit(f'cyclic mint proof import: {module}')
+    if module in ('Lean', 'Init') or module.startswith(('Lean.', 'Init.')):
+        return
+    if not module.startswith(('Noctium.', 'proofs.', 'examples.')):
+        raise SystemExit(f'unreviewed mint proof import: {module}')
+    source = Path(module.replace('.', '/') + '.lean')
+    if not source.is_file():
+        raise SystemExit(f'missing mint proof source: {source}')
+    if module.startswith('Noctium.') and not module.startswith('Noctium.Verification.'):
+        lake_roots.add(module)
+        seen.add(module)
+        return  # Lake builds the complete core dependency graph.
+    visiting.add(module)
+    for line in source.read_text().splitlines():
+        if line.startswith('import '):
+            for dependency in line.split()[1:]:
+                visit(dependency)
+    visiting.remove(module)
+    seen.add(module)
+    if module.startswith('Noctium.Verification.'):
+        lake_roots.add(module)
+    else:
+        local_order.append(str(source))
+
+visit('proofs.ConfidentialTokenMintHistoryExamples')
+visit('proofs.ConfidentialTokenMintProcessorSound')
+assert len([p for p in local_order if p.startswith('examples/')]) == 1
+assert len([p for p in local_order if p.startswith('proofs/')]) == 24
+assert len([m for m in lake_roots if m.startswith('Noctium.Verification.')]) == 8
+(scratch / 'lake-roots').write_text('\n'.join(sorted(lake_roots)) + '\n')
+(scratch / 'local-order').write_text('\n'.join(local_order) + '\n')
+print(f'mint source closure: {len(lake_roots)} Lake roots, {len(local_order)} isolated modules')
+PY
+lake_roots=()
+while IFS= read -r module; do lake_roots+=("$module"); done < "$scratch/lake-roots"
+lake build "${lake_roots[@]}"
 mkdir "$scratch/artifacts"
 mkdir "$scratch/cases"
 lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
@@ -18,39 +64,21 @@ lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialT
   --emit ledger --emit witness --output "$scratch/artifacts"
 python3 -B scripts/proofs/check-confidential-token-mint.py \
   --artifacts "$scratch/artifacts"
-mkdir -p "$scratch/oleans/proofs"
-# Lean resolves a module from the first directory containing its package.
-# Rebuild the complete fifteen-module proof prerequisite closure from source
-# in the owned package directory, then the six processor modules below.
+mkdir -p "$scratch/oleans"
+# Rebuild the full source example and proof import closure inside the owned
+# package root. Lean resolves imports from this root before shared caches.
 base_lean_path=$(lake env printenv LEAN_PATH)
 isolated_lean() {
   lake env env LEAN_PATH="$scratch/oleans:$base_lean_path" lean "$@"
 }
-for module in \
-  ConfidentialTokenMintSupply ConfidentialTokenMintCircuit \
-  ConfidentialTokenMintDecryption ConfidentialTokenMintImpactPlan \
-  ConfidentialTokenMintNativeSupply ConfidentialTokenMintRelation \
-  ConfidentialTokenMintNativeMeaning ConfidentialTokenMintNativeReads \
-  ConfidentialTokenMintSourceInputs ConfidentialTokenMintNativeCredit \
-  ConfidentialTokenMintRunExamples ConfidentialTokenMintOracles \
-  ConfidentialTokenMintInputCompleteness ConfidentialTokenMintNativeSeed \
-  ConfidentialTokenMintSeedCompleteness; do
-  target="$scratch/oleans/proofs/$module.olean"
+while IFS= read -r source; do
+  target="$scratch/oleans/${source%.lean}.olean"
   test ! -e "$target" && test ! -L "$target"
-  source="proofs/$module.lean"
+  mkdir -p "$(dirname "$target")"
   shasum -a 256 "$source"
   isolated_lean -o "$target" "$source"
   test -s "$target" && test ! -L "$target"
-done
-for module in Scalar Typed StepSound Run Whole Sound; do
-  target="$scratch/oleans/proofs/ConfidentialTokenMintProcessor${module}.olean"
-  test ! -e "$target" && test ! -L "$target"
-  source="proofs/ConfidentialTokenMintProcessor${module}.lean"
-  shasum -a 256 "$source"
-  isolated_lean -o "$target" \
-    "$source"
-  test -s "$target" && test ! -L "$target"
-done
+done < "$scratch/local-order"
 cat > "$scratch/Controls.lean" <<'EOF'
 import proofs.ConfidentialTokenMintProcessorWhole
 
