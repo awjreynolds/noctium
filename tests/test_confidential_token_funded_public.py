@@ -1,0 +1,261 @@
+"""Offline contract tests for the funded ConfidentialToken public adapter."""
+
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ADAPTER = runpy.run_path(str(ROOT / "scripts/proofs/replay-confidential-token-funded-public.py"))
+
+
+def h(value):
+    return f"{value:064x}"
+
+
+def sample(expected=False):
+    revision = "ab" * 20
+    operations = []
+    expected_operations = {}
+    for index, role in enumerate(ADAPTER["OPERATION_ORDER"], 1):
+        spec = ADAPTER["PINS"][role]
+        operation = {
+            "entrypoint": spec["entrypoint"],
+            "compilerRevision": revision,
+            "manifestSha256": h(100 + index),
+            "circuitSha256": spec["circuitSha256"],
+            "impactSha256": spec["impactSha256"],
+            "profileSha256": "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
+            "verifierSha256": spec["verifierSha256"],
+            "k": spec["k"],
+            "srsSha256": ADAPTER["FUND_SRS"][spec["k"]],
+        }
+        operations.append(dict(operation, privateWitness="secret witness"))
+        expected_operations[role] = operation
+
+    token = h(1)
+    caller = h(2)
+    chain = {
+        "networkId": "undeployed",
+        "genesis": ADAPTER["GENESIS"],
+        "profile": ADAPTER["PROFILE_NAME"],
+        "specVersion": 2_001_100,
+        "transactionVersion": 4,
+    }
+    heights = (7, 10, 14, 18)
+    names = ADAPTER["RECEIPT_ORDER"]
+    events = ADAPTER["RECEIPT_EVENTS"]
+    addresses = (token, caller, token, caller)
+    receipts = {}
+    extrinsics = {}
+    for index, (name, event, height, address) in enumerate(
+            zip(names, events, heights, addresses, strict=True), 1):
+        encoded = bytes([index, index + 1, index + 2])
+        ext_hash = hashlib.blake2b(encoded, digest_size=32).hexdigest()
+        block_hash = h(200 + index)
+        receipt = {
+            "event": event,
+            "chain": chain,
+            "inclusionHash": block_hash,
+            "inclusionHeight": height,
+            "finalizedHash": block_hash,
+            "finalizedHeight": height,
+            "extrinsicBlake2b256": ext_hash,
+            "extrinsicIndex": 0,
+            "transactionId": h(300 + index),
+            "intentId": h(400 + index),
+            "contractAddress": address,
+            "stateSha256": h(500 + index),
+            "secondaryStateSha256": {token: h(600)} if name == "claimMintAndMint" else {},
+            "ledgerParametersSha256": h(700 + index),
+            "privateOwnerFrame": "secret frame",
+        }
+        receipts[name] = receipt
+        extrinsics[block_hash] = "0x" + encoded.hex()
+
+    raw = {
+        "version": 1,
+        "runtimeCode": h(800),
+        "metadataFingerprint": h(801),
+        "operations": operations,
+        "receipts": receipts,
+        "ownerMessage": "private message",
+    }
+    return raw, expected_operations, revision, extrinsics
+
+
+class FundedPublicAdapterTest(unittest.TestCase):
+    def validate(self, report=None):
+        source, expected, revision, extrinsics = sample()
+        return (ADAPTER["validate_report"](report or source, expected, revision),
+                source, expected, revision, extrinsics)
+
+    def test_sanitizes_private_fields_and_hashes_canonical_public_report(self):
+        public, _, _, revision, _ = self.validate()
+        self.assertEqual(public["compilerRevision"], revision)
+        self.assertEqual(tuple(public["receipts"]), ADAPTER["RECEIPT_ORDER"])
+        self.assertEqual(len(public["receipts"]), 4)
+        self.assertIn("runtimeCodeHash", public)
+        self.assertNotIn("runtimeCodeSha256", public)
+        encoded = json.dumps(public, sort_keys=True, separators=(",", ":"))
+        self.assertNotIn("private", encoded)
+        self.assertNotIn("secret", encoded)
+        self.assertEqual(public["canonicalReportSha256"],
+                         ADAPTER["canonical_report_sha256"](public))
+
+    def test_rejects_stale_operation_or_wrong_receipt_order(self):
+        report, expected, revision, _ = sample()
+        changed = copy.deepcopy(report)
+        changed["operations"][1]["manifestSha256"] = h(999)
+        with self.assertRaisesRegex(ADAPTER["ReplayError"], "fresh bundle"):
+            ADAPTER["validate_report"](changed, expected, revision)
+
+        changed = copy.deepcopy(report)
+        changed["receipts"]["registerWithKey"]["inclusionHeight"] = 9
+        with self.assertRaisesRegex(ADAPTER["ReplayError"], "strictly ordered"):
+            ADAPTER["validate_report"](changed, expected, revision)
+
+    def test_rejects_receipt_address_or_event_substitution(self):
+        report, expected, revision, _ = sample()
+        changed = copy.deepcopy(report)
+        changed["receipts"]["claimMintAndMint"]["contractAddress"] = h(3)
+        with self.assertRaisesRegex(ADAPTER["ReplayError"], "wrong caller contract"):
+            ADAPTER["validate_report"](changed, expected, revision)
+
+        changed = copy.deepcopy(report)
+        changed["receipts"]["registerWithKey"]["event"] = "Deploy"
+        with self.assertRaisesRegex(ADAPTER["ReplayError"], "event changed"):
+            ADAPTER["validate_report"](changed, expected, revision)
+
+    def test_checks_live_hashes_finality_and_extrinsic_bytes(self):
+        public, _, _, _, extrinsics = self.validate()
+        hashes_by_height = {
+            receipt["inclusionHeight"]: "0x" + receipt["inclusionHash"]
+            for receipt in public["receipts"].values()
+        }
+        hashes_by_height.update({
+            receipt["finalizedHeight"]: "0x" + receipt["finalizedHash"]
+            for receipt in public["receipts"].values()
+        })
+        latest_hash = "0x" + h(900)
+
+        def rpc_call(method, params=None):
+            params = params or []
+            if method == "chain_getBlockHash" and params == [0]:
+                return "0x" + ADAPTER["GENESIS"]
+            if method == "chain_getFinalizedHead":
+                return latest_hash
+            if method == "chain_getHeader" and params == [latest_hash]:
+                return {"number": "0x14"}
+            if method == "chain_getBlockHash":
+                return hashes_by_height[params[0]]
+            if method == "chain_getBlock":
+                block_hash = params[0].removeprefix("0x")
+                return {"block": {"extrinsics": [extrinsics[block_hash]]}}
+            raise AssertionError((method, params))
+
+        ADAPTER["verify_receipts_live"](public, rpc_call)
+
+        def bad_extrinsic(method, params=None):
+            result = rpc_call(method, params)
+            if method == "chain_getBlock":
+                result["block"]["extrinsics"][0] = "0xdeadbeef"
+            return result
+
+        with self.assertRaisesRegex(ADAPTER["ReplayError"], "extrinsic digest"):
+            ADAPTER["verify_receipts_live"](public, bad_extrinsic)
+
+    def test_cleans_only_named_owned_docker_resources(self):
+        present = {"container": {"mint-relay", "mint-node"},
+                   "network": {"mint-network"}}
+        calls = []
+
+        def fake_docker(args, check=True):
+            calls.append(tuple(args))
+            kind, command = args[:2]
+            if command == "inspect":
+                name = args[2]
+                if name in present[kind]:
+                    return subprocess.CompletedProcess(args, 0, "{}", "")
+                missing = ("No such container: " if kind == "container"
+                           else "network ") + name + " not found"
+                return subprocess.CompletedProcess(args, 1, "", missing)
+            if command == "rm":
+                name = args[-1]
+                present[kind].discard(name)
+                return subprocess.CompletedProcess(args, 0, "", "")
+            raise AssertionError(args)
+
+        namespace = ADAPTER["cleanup_localnet"].__globals__
+        with mock.patch.dict(namespace, {"docker": fake_docker}):
+            ADAPTER["cleanup_localnet"]("mint-network", "mint-node", "mint-relay")
+        self.assertEqual(present, {"container": set(), "network": set()})
+        removed = [call[-1] for call in calls if len(call) >= 3 and call[1] == "rm"]
+        self.assertEqual(removed, ["mint-relay", "mint-node", "mint-network"])
+
+    def test_missing_container_inspect_uses_docker_absence_response(self):
+        args = ("container", "inspect", "already-removed")
+        result = subprocess.CompletedProcess(args, 1, "",
+                                             "Error response from daemon: No such container: already-removed")
+        namespace = ADAPTER["_exists"].__globals__
+        with mock.patch.dict(namespace, {"docker": lambda *_args, **_kwargs: result}):
+            self.assertFalse(ADAPTER["_exists"]("container", "already-removed"))
+
+    def test_timeout_stops_child_group_and_removes_assurance_scratch(self):
+        with tempfile.TemporaryDirectory(prefix="mint-adapter-test-") as root:
+            wrapper = Path(root) / "slow-assurance.py"
+            wrapper.write_text(
+                "import pathlib, subprocess, sys, tempfile, time\n"
+                "with tempfile.TemporaryDirectory(prefix='assurance.', dir=sys.argv[1]) as d:\n"
+                "    pathlib.Path(d, 'started').write_text('ready')\n"
+                "    subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+                "    time.sleep(30)\n")
+            with self.assertRaisesRegex(ADAPTER["ReplayError"], "timed out"):
+                ADAPTER["run"]([sys.executable, str(wrapper), root], env=os.environ.copy(),
+                                timeout=0.2, label="mock assurance")
+            self.assertEqual(list(Path(root).glob("assurance.*")), [])
+
+    def test_starts_pinned_node_and_loopback_relay_on_separate_networks(self):
+        calls = []
+
+        def fake_docker(args, check=True):
+            calls.append(tuple(args))
+            output = "network-id" if args[:2] == ["network", "create"] else "ok"
+            return subprocess.CompletedProcess(args, 0, output, "")
+
+        def fake_rpc(method, params=None):
+            if method == "chain_getBlockHash":
+                return "0x" + ADAPTER["GENESIS"]
+            if method == "chain_getHeader":
+                return {"number": "0x02"}
+            raise AssertionError((method, params))
+
+        owned = {}
+        namespace = ADAPTER["start_localnet"].__globals__
+        with mock.patch.dict(namespace, {"docker": fake_docker, "rpc": fake_rpc}):
+            with mock.patch.object(namespace["time"], "sleep", lambda _: None):
+                ADAPTER["start_localnet"]("mint-run", owned)
+
+        self.assertEqual(owned, {"network": "mint-run", "node": "mint-run-node",
+                                 "relay": "mint-run-relay"})
+        node_run = next(call for call in calls if call[:2] == ("run", "--pull")
+                        and "mint-run-node" in call)
+        relay_run = next(call for call in calls if call[:2] == ("run", "--pull")
+                         and "mint-run-relay" in call)
+        self.assertIn("--internal", calls[2])
+        self.assertIn("127.0.0.1:19944:9944", relay_run)
+        self.assertIn("net.connect(9944,'mint-run-node')", relay_run[-1])
+        self.assertNotIn("--internal", node_run)
+        self.assertEqual(calls[-1][:3], ("network", "connect", "mint-run"))
+
+
+if __name__ == "__main__":
+    unittest.main()
