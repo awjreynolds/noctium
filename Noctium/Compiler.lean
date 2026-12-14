@@ -549,6 +549,34 @@ private def effectJson : Effect → Json
       ("op", toJson ("publishPagedOpaque" : String)), ("root", toJson root),
       ("pages", toJson pages), ("raw", expressionJson raw),
       ("rootField", expressionJson rootField)]
+  | .beginPagedOpaqueV2 owner session logicalLength expectedRoot => Json.mkObj [
+      ("op", toJson ("beginPagedOpaqueV2" : String)),
+      ("owner", expressionJson owner), ("session", expressionJson session),
+      ("logicalLength", expressionJson logicalLength),
+      ("expectedRoot", expressionJson expectedRoot)]
+  | .stagePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 owner session
+      cursor logicalLength lane0 lane1 lane2 pendingRatePresent pendingRateField
+      rawCarry carryLength expectedRoot => Json.mkObj [
+      ("op", toJson ("stagePagedOpaqueV2" : String)),
+      ("root", toJson root), ("pages", toJson pages),
+      ("chunks", toJson [expressionJson chunk0, expressionJson chunk1,
+        expressionJson chunk2, expressionJson chunk3]),
+      ("owner", expressionJson owner), ("session", expressionJson session),
+      ("cursor", expressionJson cursor),
+      ("logicalLength", expressionJson logicalLength),
+      ("lane0", expressionJson lane0), ("lane1", expressionJson lane1),
+      ("lane2", expressionJson lane2),
+      ("pendingRatePresent", expressionJson pendingRatePresent),
+      ("pendingRateField", expressionJson pendingRateField),
+      ("rawCarry", expressionJson rawCarry),
+      ("carryLength", expressionJson carryLength),
+      ("expectedRoot", expressionJson expectedRoot)]
+  | .finalizePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 computedRoot => Json.mkObj [
+      ("op", toJson ("finalizePagedOpaqueV2" : String)),
+      ("root", toJson root), ("pages", toJson pages),
+      ("chunks", toJson [expressionJson chunk0, expressionJson chunk1,
+        expressionJson chunk2, expressionJson chunk3]),
+      ("computedRoot", expressionJson computedRoot)]
   | .readMap state destination _ ty key => Json.mkObj [("op", toJson ("readMap" : String)),
       ("state", toJson state), ("destination", toJson destination), ("type", toJson (typeName ty)),
       ("key", expressionJson key)]
@@ -1442,7 +1470,8 @@ def nativeOperationsJson (plan : Backend.Impact.Plan) : Json :=
 
 private def nativePlanRequiresRelationBinding (profile : TargetProfile)
     (ep : Entrypoint) : _root_.Bool :=
-  !ep.pagedBindings.isEmpty || profile == TargetProfile.continuation330
+  !ep.pagedBindings.isEmpty || !ep.pagedBindingsV2.isEmpty ||
+    profile == TargetProfile.continuation330
 
 /-- The exact symbolic plan tree written by the compiler. This pure function
 also gives proof modules a kernel-visible artifact boundary. -/
@@ -1505,6 +1534,21 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
       ("root", toJson binding.root), ("pages", toJson binding.pages),
       ("marker", toJson binding.marker),
       ("layout", toJson ("suffix-field-then-raw31-v1" : String))]))]
+  let pagedFieldsV2 := if ep.pagedBindingsV2.isEmpty then [] else [
+    ("pagedOpaqueV2", toJson (ep.pagedBindingsV2.map fun binding => Json.mkObj [
+      ("root", toJson binding.root), ("pages", toJson binding.pages),
+      ("marker", toJson binding.marker), ("owner", toJson binding.owner),
+      ("ownerIsContract", toJson binding.ownerIsContract),
+      ("session", toJson binding.session), ("cursor", toJson binding.cursor),
+      ("logicalLength", toJson binding.logicalLength),
+      ("lane0", toJson binding.lane0), ("lane1", toJson binding.lane1),
+      ("lane2", toJson binding.lane2),
+      ("pendingRatePresent", toJson binding.pendingRatePresent),
+      ("pendingRateField", toJson binding.pendingRateField),
+      ("rawCarry", toJson binding.rawCarry),
+      ("carryLength", toJson binding.carryLength),
+      ("expectedRoot", toJson binding.expectedRoot),
+      ("layout", toJson ("opaque-bytes-full-width-stream-v2" : String))]))]
   let publishFields := ep.effects.filterMap fun effect => match effect with
     | .publishPagedOpaque root .. => some ("publishPagedOpaque", toJson root)
     | _ => none
@@ -1513,7 +1557,7 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
     else []
   return Json.mkObj ([
     ("schemaVersion", toJson schemaVersion)] ++ targetPlanFields ++ codecFields ++
-    pagedFields ++ publishFields ++ relationFields ++ [
+    pagedFields ++ pagedFieldsV2 ++ publishFields ++ relationFields ++ [
     ("contractName", toJson contractName.toString),
     ("entrypoint", toJson ep.name), ("nativeCircuitFile", toJson (nativeCircuitFile contractName ep)),
     ("state", toJson (state.map stateJson)),
