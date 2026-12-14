@@ -788,13 +788,16 @@ private theorem validateEffectPrechecks_guard_metadata_valid (state : List State
   obtain ⟨_, _, accepted⟩ := accepted
   obtain ⟨_, _, accepted⟩ := accepted
   obtain ⟨_, _, accepted⟩ := accepted
-  split at accepted
-  · rcases bind_ok.mp accepted with ⟨_, _, final⟩
-    cases metadata : (ep.effectGuards.isEmpty ||
-        ep.effectGuards.length == ep.effects.length) with
+  cases hViews :
+      (decide (ep.callInputViews.length ≤ 256) &&
+        uniqueNames (ep.callInputViews.map (·.name))) with
+  | false => simp [hViews, bind, Except.bind, throw, throwThe] at accepted
+  | true =>
+    simp only [hViews, ite_true] at accepted
+    rcases bind_ok.mp accepted with ⟨_, _, accepted⟩
+    cases metadata : (ep.effectGuards.isEmpty || ep.effectGuards.length == ep.effects.length) with
     | true => rfl
-    | false => simp [metadata, throw, throwThe] at final
-  · simp [throw, throwThe, Bind.bind, Except.bind] at accepted ⊢
+    | false => simp [metadata, bind, Except.bind, throw, throwThe] at accepted
 
 private theorem validateEffectPrefix_circuit_valid (state : List StateDecl)
     (ep : Entrypoint) (initial : TypeEnv)
