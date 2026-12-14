@@ -290,7 +290,7 @@ private def canonical (ctx : EvalContext) (ty : Ty) (v : ty.Denote) : Bool :=
       (ctx.jubjub.pointValid v).isOk
   | .foreign kind => kind.canonical v
 
-private def defaultDenote : (ty : Ty) → ty.Denote
+def defaultDenote : (ty : Ty) → ty.Denote
   | .native => 0
   | .bool => false
   | .uint _ => 0
@@ -302,7 +302,7 @@ private def defaultDenote : (ty : Ty) → ty.Denote
   | .foreign (.base _) | .foreign (.scalar _) => 0
   | .foreign (.point _) => .identity
 
-private def defaultValue (ty : Ty) : Except String Value := do
+def defaultValue (ty : Ty) : Except String Value := do
   if let .bytes length := ty then
     unless length ≤ maxByteOperationLength do throw "ledger byte type exceeds the storage limit"
   pure (Value.pack ty (defaultDenote ty))
@@ -2900,6 +2900,110 @@ theorem runEffectsWithGuardsAndEnv_singleton_active_require (ctx : EvalContext)
   simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, active,
     runGuardedEffectStep_active_require]
   exact runGuardedActiveEffect_require ctx env state condition
+
+private theorem runGuardedEffectStep_inactive_writeCell
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (ty : Ty) (value : Expr ty) (guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false) :
+    runGuardedEffectStep ctx env state (.writeCell name ty value) (some guard) =
+      .ok (env, state) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [inactive, Except.bind, Bind.bind, Pure.pure, Except.pure]
+
+private theorem runGuardedEffectStep_inactive_writeMap
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false) :
+    runGuardedEffectStep ctx env state
+      (.writeMap name keyTy valueTy key value) (some guard) = .ok (env, state) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [inactive, Except.bind, Bind.bind, Pure.pure, Except.pure]
+
+private theorem runGuardedEffectStep_inactive_readCell
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name destination : String) (ty : Ty) (guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false)
+    (defaultValid : defaultValue ty = .ok (Value.pack ty (defaultDenote ty))) :
+    runGuardedEffectStep ctx env state (.readCell name destination ty) (some guard) =
+      .ok ((destination, Value.pack ty (defaultDenote ty)) :: env, state) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [inactive, defaultValid, Except.bind, Bind.bind, Pure.pure, Except.pure]
+
+private theorem runGuardedEffectStep_inactive_readMap
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name destination : String) (keyTy valueTy : Ty) (key : Expr keyTy)
+    (guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false)
+    (defaultValid : defaultValue valueTy =
+      .ok (Value.pack valueTy (defaultDenote valueTy))) :
+    runGuardedEffectStep ctx env state
+      (.readMap name destination keyTy valueTy key) (some guard) =
+      .ok ((destination, Value.pack valueTy (defaultDenote valueTy)) :: env, state) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [inactive, defaultValid, Except.bind, Bind.bind, Pure.pure, Except.pure]
+
+/-- An inactive guarded Cell write preserves the source frame. The static
+pages-map preflight still runs before the guard. -/
+theorem runEffectsWithGuardsAndEnv_singleton_inactive_writeCell
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (ty : Ty) (value : Expr ty) (guard : Expr .bool)
+    (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (inactive : guard.eval ctx env = .ok false) :
+    runEffectsWithGuardsAndEnv ctx [.writeCell name ty value] [some guard] env state =
+      .ok (env, state) := by
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    have targetEq : (binding.pages == name) = true := beq_iff_eq.mpr pagesEq
+    exact noMatch targetEq
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage, inactive,
+    runGuardedEffectStep_inactive_writeCell]
+
+/-- An inactive guarded Map write preserves the source frame. The static
+pages-map preflight still runs before the guard. -/
+theorem runEffectsWithGuardsAndEnv_singleton_inactive_writeMap
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (guard : Expr .bool)
+    (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (inactive : guard.eval ctx env = .ok false) :
+    runEffectsWithGuardsAndEnv ctx [.writeMap name keyTy valueTy key value]
+      [some guard] env state = .ok (env, state) := by
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    have targetEq : (binding.pages == name) = true := beq_iff_eq.mpr pagesEq
+    exact noMatch targetEq
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage, inactive,
+    runGuardedEffectStep_inactive_writeMap]
+
+/-- An inactive guarded Cell read binds its typed default without reading
+state. `defaultValid` keeps oversized byte types' production error explicit. -/
+theorem runEffectsWithGuardsAndEnv_singleton_inactive_readCell
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name destination : String) (ty : Ty) (guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false)
+    (defaultValid : defaultValue ty = .ok (Value.pack ty (defaultDenote ty))) :
+    runEffectsWithGuardsAndEnv ctx [.readCell name destination ty] [some guard] env state =
+      .ok ((destination, Value.pack ty (defaultDenote ty)) :: env, state) := by
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, inactive, defaultValid,
+    runGuardedEffectStep_inactive_readCell]
+
+/-- An inactive guarded Map read binds its typed default without evaluating
+the key or reading state. -/
+theorem runEffectsWithGuardsAndEnv_singleton_inactive_readMap
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name destination : String) (keyTy valueTy : Ty) (key : Expr keyTy)
+    (guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false)
+    (defaultValid : defaultValue valueTy =
+      .ok (Value.pack valueTy (defaultDenote valueTy))) :
+    runEffectsWithGuardsAndEnv ctx [.readMap name destination keyTy valueTy key]
+      [some guard] env state =
+        .ok ((destination, Value.pack valueTy (defaultDenote valueTy)) :: env, state) := by
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, inactive, defaultValid,
+    runGuardedEffectStep_inactive_readMap]
 
 /-- Guarded state transition with the original state-only result type. -/
 def runEffectsWithGuards (ctx : EvalContext) (effects : List Effect)
