@@ -318,7 +318,7 @@ private theorem cell_fields_fold (ctx : EvalContext) (state : List StateDecl)
 
 /-- Recover the real input prefix, compiled effect steps and their source
 scope from the accepted plan and a successful decoded source read tape. -/
-theorem lower_cell_evaluation_scope (ctx : EvalContext) (state : List StateDecl)
+theorem lower_cell_evaluation_scope (circuitCtx effectCtx : EvalContext) (state : List StateDecl)
     (entry : Entrypoint) (plan : Impact.Plan) (values outputs readValues : EvalEnv)
     (inputs : Assignment) (before after : Frame) (entries : List (Impact.Read × Scalar))
     (baseShape : before.1 = outputs ++ values)
@@ -326,8 +326,8 @@ theorem lower_cell_evaluation_scope (ctx : EvalContext) (state : List StateDecl)
     (unguarded : entry.effectGuards = [])
     (admission : ScalarCellEffects state entry.effects)
     (inputAdmission : CanonicalInputs entry.circuit values inputs)
-    (circuit : entry.circuit.run ctx values = .ok outputs)
-    (source : sourceReadInputs ctx entry.effects
+    (circuit : entry.circuit.run circuitCtx values = .ok outputs)
+    (source : sourceReadInputs effectCtx entry.effects
       (Impact.publicInputReadCount entry.circuit.inputs) before = .ok (entries, after))
     (metadata : (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)).map
         GenericStateCheckedReadTrace.readMetadata =
@@ -338,7 +338,8 @@ theorem lower_cell_evaluation_scope (ctx : EvalContext) (state : List StateDecl)
       (ScalarCellWitnessReadSeed.seedReadValues inputs entries) = .ok readValues) :
     let complete := (outputs ++ values) ++ readValues
     ∃ offsets inputPlan finalTypes,
-      Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan ∧
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
       Impact.GuardedEffectTrace state [] entry.effects.zipIdx inputPlan plan offsets ∧
       ValidatedEffects state (initialEffectTypeEnv (Passes.pruneEntrypoint entry))
         entry.effects finalTypes ∧
@@ -351,11 +352,14 @@ theorem lower_cell_evaluation_scope (ctx : EvalContext) (state : List StateDecl)
     rw [GenericStateCaps.circuit_validate_source_crypto] at validatedCircuit
     simpa only [ep, Passes.pruneEntrypoint, Passes.pruneCircuit_validate] using validatedCircuit
   obtain ⟨distinct, fresh⟩ := ScalarCellWitnessReadSeed.lower_source_cell_read_names
-    state entry plan entries before after ctx admission accepted metadata source
-  obtain ⟨baseAgrees, inputLookups, candidates⟩ := call_candidate_scope ctx entry values outputs
+    state entry plan entries before after effectCtx admission accepted metadata source
+  obtain ⟨baseAgrees, inputLookups, candidates⟩ := call_candidate_scope circuitCtx entry values outputs
     readValues inputs _ entries inputAdmission circuitCrypto circuit metadata canonical distinct fresh decoded
   obtain ⟨offsets, inputPlan, _, inputAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state ep plan accepted
+  have inputAcceptedEntry : Impact.publicInputPlan entry.circuit.inputs
+      {pagedBindings := entry.pagedBindings} = .ok inputPlan := by
+    simpa [ep, Passes.pruneEntrypoint, Passes.pruneCircuit] using inputAccepted
   have unconditional : Impact.GuardedEffectTrace state [] entry.effects.zipIdx inputPlan plan offsets := by
     simpa only [ep, Passes.pruneEntrypoint, unguarded] using trace
   obtain ⟨finalTypes, validated⟩ := lower_validated_effects state ep plan accepted
@@ -364,12 +368,12 @@ theorem lower_cell_evaluation_scope (ctx : EvalContext) (state : List StateDecl)
       ((outputs ++ values) ++ readValues) := by
     rw [baseShape]
     exact baseAgrees
-  exact ⟨offsets, inputPlan, finalTypes, inputAccepted, unconditional, validated,
+  exact ⟨offsets, inputPlan, finalTypes, inputAcceptedEntry, unconditional, validated,
     baseAgreement, inputLookups, candidates⟩
 
 /-- Apply the source-step fold to the exact accepted plan and its scalar
 input prefix. The same complete environment feeds every emitted field. -/
-theorem lower_cell_fields_fold (ctx : EvalContext) (state : List StateDecl)
+theorem lower_cell_fields_fold (circuitCtx effectCtx : EvalContext) (state : List StateDecl)
     (entry : Entrypoint) (plan : Impact.Plan) (values outputs readValues : EvalEnv)
     (inputs : Assignment) (before after : Frame) (entries : List (Impact.Read × Scalar))
     (baseShape : before.1 = outputs ++ values)
@@ -378,9 +382,9 @@ theorem lower_cell_fields_fold (ctx : EvalContext) (state : List StateDecl)
     (admission : ScalarCellEffects state entry.effects)
     (operands : ∀ effect ∈ entry.effects, ScalarCellOperand effect)
     (inputAdmission : CanonicalInputs entry.circuit values inputs)
-    (circuit : entry.circuit.run ctx values = .ok outputs)
-    (modulus : ctx.modulus = Field.modulus)
-    (source : sourceReadInputs ctx entry.effects
+    (circuit : entry.circuit.run circuitCtx values = .ok outputs)
+    (modulus : effectCtx.modulus = Field.modulus)
+    (source : sourceReadInputs effectCtx entry.effects
       (Impact.publicInputReadCount entry.circuit.inputs) before = .ok (entries, after))
     (metadata : (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)).map
         GenericStateCheckedReadTrace.readMetadata =
@@ -390,19 +394,20 @@ theorem lower_cell_fields_fold (ctx : EvalContext) (state : List StateDecl)
       (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs))
       (ScalarCellWitnessReadSeed.seedReadValues inputs entries) = .ok readValues)
     (prefixEvaluates : ∀ inputPlan,
-      Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan →
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok inputPlan →
       (∀ input ∈ entry.circuit.inputs,
         ((outputs ++ values) ++ readValues).lookup input.name = values.lookup input.name) →
-      FieldsEvaluate ctx ((outputs ++ values) ++ readValues) inputPlan.operations) :
-    FieldsEvaluate ctx ((outputs ++ values) ++ readValues) plan.operations ∧
+      FieldsEvaluate effectCtx ((outputs ++ values) ++ readValues) inputPlan.operations) :
+    FieldsEvaluate effectCtx ((outputs ++ values) ++ readValues) plan.operations ∧
       ∃ finalTypes, ValidatedEffects state (initialEffectTypeEnv (Passes.pruneEntrypoint entry))
         entry.effects finalTypes ∧ AgreesOnTypes finalTypes after.1 ((outputs ++ values) ++ readValues) := by
   let ep := Passes.pruneEntrypoint entry
   obtain ⟨offsets, inputPlan, finalTypes, inputAccepted, unconditional, validated,
     baseAgreement, inputLookups, candidates⟩ :=
-    lower_cell_evaluation_scope ctx state entry plan values outputs readValues inputs before after
+    lower_cell_evaluation_scope circuitCtx effectCtx state entry plan values outputs readValues inputs before after
       entries baseShape accepted unguarded admission inputAdmission circuit source metadata canonical decoded
-  obtain ⟨evaluated, finalAgrees⟩ := cell_fields_fold ctx state entry.effects 0
+  obtain ⟨evaluated, finalAgrees⟩ := cell_fields_fold effectCtx state entry.effects 0
     (Impact.publicInputReadCount entry.circuit.inputs) inputPlan plan offsets
     (plan.typeEnvironment ep) (initialEffectTypeEnv ep) finalTypes before after entries _
     modulus admission operands unconditional validated source candidates baseAgreement
