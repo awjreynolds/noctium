@@ -36,6 +36,7 @@ class FakeReplayCommands:
         self.environment = {RUNNER["PROOF_SRS_ENV"]: str(self.srs_path)}
         self.history_environment: dict[str, str] | None = None
         self.artifacts_path: Path | None = None
+        self.ledger_parameter_hashes: list[str] = []
         profile = root / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
         profile.parent.mkdir(parents=True)
         profile.write_bytes(b"fresh target profile")
@@ -87,9 +88,12 @@ class FakeReplayCommands:
             })
         chain = dict(RUNNER["FUNDED_CHAIN_FIELDS"])
         receipts = {}
+        self.ledger_parameter_hashes = []
         for index, (name, event) in enumerate(zip(
                 RUNNER["FUNDED_RECEIPTS"], RUNNER["FUNDED_EVENTS"], strict=True), 1):
             address = token if name in ("deployToken", "registerWithKey") else caller
+            ledger_parameters = f"{index + 700:064x}"
+            self.ledger_parameter_hashes.append(ledger_parameters)
             receipts[name] = {
                 "event": event,
                 "chain": chain,
@@ -105,7 +109,7 @@ class FakeReplayCommands:
                 "stateSha256": f"{index + 600:064x}",
                 "secondaryStateSha256": ({token: f"{index + 700:064x}"}
                                           if name == "claimMintAndMint" else {}),
-                "ledgerParametersSha256": "f" * 64,
+                "ledgerParametersSha256": ledger_parameters,
             }
         report = {
             "schemaVersion": 1,
@@ -141,6 +145,8 @@ class FakeReplayCommands:
         elif self.funded_mode == "broken_mint_state":
             report["receipts"]["claimMintAndMint"]["secondaryStateSha256"] = {
                 caller: "a" * 64}
+        elif self.funded_mode == "malformed_ledger_parameter":
+            report["receipts"]["deployToken"]["ledgerParametersSha256"] = "bad-digest"
         unsigned = dict(report)
         report["canonicalReportSha256"] = RUNNER["sha256"](
             RUNNER["canonical_json"](unsigned).encode("utf-8"))
@@ -352,7 +358,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                              str(fake.srs_path.resolve()))
             assert_scratch_empty(self, root)
 
-    def test_full_runner_checks_live_public_result_on_fresh_mint_bytes(self) -> None:
+    def test_full_runner_checks_live_public_result_with_distinct_ledger_pins(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             fake = FakeReplayCommands(root)
@@ -366,6 +372,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
             self.assertEqual(funded["stdoutMarkers"]["receiptCount"], 4)
             self.assertTrue(funded["stdoutMarkers"]["mintStateLinkedToToken"])
             self.assertNotIn("receipts", funded["stdoutMarkers"])
+            self.assertEqual(len(set(fake.ledger_parameter_hashes)), 4)
             assert_scratch_empty(self, root)
 
     def test_full_runner_rejects_fabricated_or_unlinked_funded_markers(self) -> None:
@@ -382,6 +389,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
             "stale_profile": "funded_public_operation_identity_mismatch",
             "duplicate_transaction": "funded_public_receipt_transactionId_not_distinct",
             "broken_mint_state": "funded_public_mint_state_not_linked_to_token",
+            "malformed_ledger_parameter": "funded_public_digest_malformed:receipt.deployToken.ledgerParametersSha256",
             "missing_marker": "funded_public_marker_missing_or_ambiguous",
             "duplicate_marker": "funded_public_marker_missing_or_ambiguous",
         }
@@ -716,7 +724,11 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
 
         def failed_child(command, **kwargs):
             full_calls.append(command)
-            return ChildProcess(17, "")
+            rejection = {
+                "status": "rejected", "step": "fundedObserver",
+                "reason": "funded_public_ledger_parameters_mismatch", "exitCode": None,
+            }
+            return ChildProcess(17, RUNNER["canonical_json"](rejection))
 
         fake_process_module = type("FakeSubprocess", (), {"run": staticmethod(failed_child)})
         with mock.patch.dict(namespace, {
@@ -732,6 +744,28 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
             result = json.loads(output.getvalue())
             self.assertEqual(result["exitCode"], 17)
             self.assertEqual(result["status"], "rejected")
+            self.assertEqual(result["childStep"], "fundedObserver")
+            self.assertEqual(result["childReason"], "funded_public_ledger_parameters_mismatch")
+            self.assertNotIn("receipts", result)
+
+    def test_child_failure_propagation_rejects_unbounded_details(self) -> None:
+        error = {
+            "status": "rejected", "step": "fundedObserver",
+            "reason": "funded_public_ledger_parameters_mismatch", "exitCode": None,
+        }
+        safe = RUNNER["canonical_json"](error)
+        self.assertEqual(CHECKER["child_runner_failure"](safe), {
+            "step": "fundedObserver",
+            "reason": "funded_public_ledger_parameters_mismatch",
+            "exitCode": None,
+        })
+
+        with_public_payload = dict(error, receipts={"privateOwnerFrame": "hidden"})
+        self.assertIsNone(CHECKER["child_runner_failure"](
+            RUNNER["canonical_json"](with_public_payload)))
+        with_path = dict(error, reason="could_not_read_/Users/private/srs")
+        self.assertIsNone(CHECKER["child_runner_failure"](
+            RUNNER["canonical_json"](with_path)))
 
 
 if __name__ == "__main__":

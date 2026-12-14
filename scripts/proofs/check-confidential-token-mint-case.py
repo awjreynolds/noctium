@@ -599,6 +599,37 @@ def child_runner_evidence(stdout: str) -> dict[str, Any]:
     return result
 
 
+def child_runner_failure(stdout: str) -> dict[str, Any] | None:
+    """Extract only fixed-code diagnostics from a failed runner child."""
+    lines = [line for line in stdout.splitlines() if line.strip()]
+    if len(lines) != 1 or not lines[0].startswith("{"):
+        return None
+    try:
+        result = json.loads(lines[0], object_pairs_hook=unique_object)
+    except (json.JSONDecodeError, CaseError):
+        return None
+    if not isinstance(result, dict) or lines[0] != json.dumps(
+            result, sort_keys=True, separators=(",", ":"), ensure_ascii=False):
+        return None
+    if set(result) != {"status", "step", "reason", "exitCode"}:
+        return None
+    safe_steps = {
+        "preflight", "repository_snapshot", "processorProof", "processorHistory",
+        "freshArtifacts", "artifactChecker", "fundedObserver", "finalSnapshot",
+    }
+    reason = result["reason"]
+    if (result["status"] != "rejected" or result["step"] not in safe_steps
+            or not isinstance(reason, str)
+            or re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", reason) is None):
+        return None
+    exit_code = result["exitCode"]
+    if (exit_code is not None and
+            (not isinstance(exit_code, int) or isinstance(exit_code, bool)
+             or exit_code < 0)):
+        return None
+    return {"step": result["step"], "reason": reason, "exitCode": exit_code}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, default=REPORT)
@@ -622,8 +653,15 @@ def main(argv: list[str] | None = None) -> int:
             child = subprocess.run(command, cwd=ROOT, text=True, capture_output=True,
                                    check=False)
             if child.returncode != 0:
-                print(json.dumps({"status": "rejected", "step": "full_replay_child",
-                                  "exitCode": child.returncode}, sort_keys=True))
+                rejection = {"status": "rejected", "step": "full_replay_child",
+                             "exitCode": child.returncode}
+                child_error = child_runner_failure(child.stdout)
+                if child_error is not None:
+                    rejection["childStep"] = child_error["step"]
+                    rejection["childReason"] = child_error["reason"]
+                    if child_error["exitCode"] is not None:
+                        rejection["failedCommandExitCode"] = child_error["exitCode"]
+                print(json.dumps(rejection, sort_keys=True))
                 return 1
             result = validate_full_replay_evidence(child_runner_evidence(child.stdout), ROOT)
         elif args.same_head_replay:

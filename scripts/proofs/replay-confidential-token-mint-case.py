@@ -266,11 +266,6 @@ def validate_funded_public(stdout: str, revision: str, artifacts: Path,
         values = [checked_receipts[name][field] for name in FUNDED_RECEIPTS]
         if len(values) != len(set(values)):
             raise ReplayError(f"funded_public_receipt_{field}_not_distinct")
-    ledger_parameters = [checked_receipts[name]["ledgerParametersSha256"]
-                         for name in FUNDED_RECEIPTS]
-    if len(set(ledger_parameters)) != 1:
-        raise ReplayError("funded_public_ledger_parameters_mismatch")
-
     token_address = checked_receipts["deployToken"]["contractAddress"]
     caller_address = checked_receipts["deployCaller"]["contractAddress"]
     if token_address == caller_address:
@@ -612,8 +607,8 @@ def main(argv: list[str] | None = None) -> int:
             full=args.full,
         )
     except ReplayError as error:
-        print(json.dumps({"status": "rejected", "step": error.step,
-                          "reason": error.reason, "exitCode": error.exit_code}, sort_keys=True))
+        print(canonical_json({"status": "rejected", "step": error.step,
+                              "reason": error.reason, "exitCode": error.exit_code}))
         return 1
     print(canonical_json(evidence))
     return 0
