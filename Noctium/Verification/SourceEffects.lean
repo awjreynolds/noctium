@@ -24,7 +24,7 @@ def updateEntry [BEq α] (key : α) (value : β) (entries : List (α × β)) : L
 /-- Run one source effect through the production evaluator. This keeps every
 effect's first-error and unsupported-case behavior aligned with Semantics. -/
 def step (ctx : EvalContext) (effect : Effect) (frame : Frame) : Except String Frame :=
-  runEffectWithEnv ctx effect frame.1 frame.2
+  runEffectsWithEnv ctx [effect] frame.1 frame.2
 
 
 def fold (ctx : EvalContext) (effects : List Effect) (frame : Frame) : Except String Frame :=
@@ -51,13 +51,20 @@ theorem runEffectsWithEnv_cons (ctx : EvalContext) (effect : Effect) (rest : Lis
 theorem runEffectsWithEnv_eq_fold (ctx : EvalContext) (effects : List Effect)
     (env : EvalEnv) (state : LedgerState) :
     runEffectsWithEnv ctx effects env state = fold ctx effects (env, state) := by
-  rfl
+  induction effects generalizing env state with
+  | nil => rfl
+  | cons effect rest ih =>
+      rw [runEffectsWithEnv_cons, fold_cons]
+      simp only [step, ih]
+      simp [Bind.bind, Except.bind]
 
 /-- Exact equality with the unchanged evaluator, including every error branch. -/
 theorem runEffects_eq_fold (ctx : EvalContext) (effects : List Effect)
     (env : EvalEnv) (state : LedgerState) :
     runEffects ctx effects env state = (fold ctx effects (env, state)).map Prod.snd := by
-  rfl
+  unfold runEffects
+  rw [runEffectsWithEnv_eq_fold]
+  simp [Except.map, Bind.bind, Except.bind, Pure.pure, Except.pure]
 
 
 theorem runEffects_ok_iff (ctx : EvalContext) (effects : List Effect)

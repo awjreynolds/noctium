@@ -131,16 +131,26 @@ theorem appendEffect_readMap_read_suffix (state : List StateDecl)
 theorem appendEffect_writeMap_operation_suffix (state : List StateDecl)
     (name : String) (keyTy valueTy : Ty) (key : Expr keyTy)
     (value : Expr valueTy) (before after : Impact.Plan)
+    (noPagedBinding : before.pagedBindings.find? (fun binding => binding.pages == name) = none)
     (step : Impact.appendEffect state
       (.writeMap name keyTy valueTy key value) before = .ok after) :
     ∃ slot, ∃ keyPush : Impact.Op, ∃ stored,
       after.operations = before.operations ++
         [.index slot true, keyPush, stored, .insert 2] := by
-  simp only [Impact.appendEffect, bind_ok] at step
-  rcases step with ⟨slot, slotAccepted, _alignedKey, keyAccepted,
-    stored, storedAccepted, resultAccepted⟩
-  cases resultAccepted
-  exact ⟨slot, _, stored, rfl⟩
+  cases h : before.pagedBindings.find? (fun binding => binding.pages == name) with
+  | some _ => simp [h] at noPagedBinding
+  | none =>
+      simp only [Impact.appendEffect, h] at step
+      simp only [bind_ok] at step
+      rcases step with ⟨plan, planAccepted, restAccepted⟩
+      change Except.ok before = Except.ok plan at planAccepted
+      have planEq := Except.ok.inj planAccepted
+      subst plan
+      rcases restAccepted with ⟨slot, slotAccepted, _alignedKey, keyAccepted,
+        stored, storedAccepted, resultAccepted⟩
+      simp only [Pure.pure, Except.pure] at resultAccepted
+      cases resultAccepted
+      exact ⟨slot, _, stored, rfl⟩
 
 /-- Without a guard, the wrapper retains the exact operations and reads
 from the source effect, including when an earlier effect had a guard. -/
@@ -172,11 +182,8 @@ private theorem readCell_empty_of_raw
   simp only [Impact.appendEffect, bind_ok] at appended
   obtain ⟨slot, chosenSlot, value, storedValue, result⟩ := appended
   let base : Impact.Plan :=
-    {raw with
-      operations := raw.operations.drop before.operations.length
-      activityGuards := []
-      reads := raw.reads.drop before.reads.length
-      guards := []}
+    {operations := raw.operations.drop before.operations.length,
+      reads := raw.reads.drop before.reads.length}
   have exactRaw := Except.ok.inj result
   refine ⟨base, ?_, ?_⟩
   · simp only [Impact.appendEffect, bind_ok]
@@ -237,20 +244,33 @@ theorem appendEffect_writeCell_chunk
 theorem appendEffect_writeMap_chunk
     (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
     (key : Expr keyTy) (value : Expr valueTy) (before result : Impact.Plan)
+    (noPagedBinding : before.pagedBindings.find? (fun binding => binding.pages == name) = none)
     (accepted : Impact.appendEffect state (.writeMap name keyTy valueTy key value)
       before = .ok result) :
     ∃ base, Impact.appendEffect state (.writeMap name keyTy valueTy key value) {} = .ok base ∧
       result.operations = before.operations ++ base.operations := by
-  simp only [Impact.appendEffect, bind_ok] at accepted
-  obtain ⟨slot, slotAccepted, aligned, keyAccepted, stored, storeAccepted, finished⟩ := accepted
-  let base : Impact.Plan := {operations := result.operations.drop before.operations.length}
-  have exactResult := Except.ok.inj finished
-  refine ⟨base, ?_, ?_⟩
-  · simp only [Impact.appendEffect, bind_ok]
-    refine ⟨slot, slotAccepted, aligned, keyAccepted, stored, storeAccepted, ?_⟩
-    simp [base, ← exactResult, Pure.pure, Except.pure]
-  · rw [← exactResult]
-    simp [base, ← exactResult]
+  cases h : before.pagedBindings.find? (fun binding => binding.pages == name) with
+  | some _ => simp [h] at noPagedBinding
+  | none =>
+      simp only [Impact.appendEffect, h] at accepted
+      simp only [bind_ok] at accepted
+      rcases accepted with ⟨plan, planAccepted, restAccepted⟩
+      change Except.ok before = Except.ok plan at planAccepted
+      have planEq := Except.ok.inj planAccepted
+      subst plan
+      obtain ⟨slot, slotAccepted, aligned, keyAccepted, stored, storeAccepted, finished⟩ := restAccepted
+      simp only [Pure.pure, Except.pure] at finished
+      let base : Impact.Plan := {operations := result.operations.drop before.operations.length}
+      have exactResult := Except.ok.inj finished
+      refine ⟨base, ?_, ?_⟩
+      · simp only [Impact.appendEffect, List.find?_nil, bind_ok]
+        refine ⟨{}, rfl, ?_⟩
+        refine ⟨slot, slotAccepted, ?_⟩
+        refine ⟨aligned, keyAccepted, ?_⟩
+        refine ⟨stored, storeAccepted, ?_⟩
+        simp [base, ← exactResult, Pure.pure, Except.pure]
+      · rw [← exactResult]
+        simp [base, ← exactResult]
 
 /-- An unguarded production Cell write appends exactly its empty-plan
 operations, following the actual operations already emitted. -/
@@ -272,6 +292,7 @@ insertion operations, independently of the previous transcript length. -/
 theorem appendEffectWithActivity_unguarded_writeMap_chunk
     (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
     (key : Expr keyTy) (value : Expr valueTy) (before after : Impact.Plan)
+    (noPagedBinding : before.pagedBindings.find? (fun binding => binding.pages == name) = none)
     (accepted : Impact.appendEffectWithActivity state (.writeMap name keyTy valueTy key value)
       none before = .ok after) :
     ∃ base, Impact.appendEffect state (.writeMap name keyTy valueTy key value) {} = .ok base ∧
@@ -279,7 +300,7 @@ theorem appendEffectWithActivity_unguarded_writeMap_chunk
   obtain ⟨result, appended, operations, _⟩ := appendEffectWithActivity_none_result
     state (.writeMap name keyTy valueTy key value) before after accepted
   obtain ⟨base, emptyAccepted, rawOperations⟩ := appendEffect_writeMap_chunk
-    state name keyTy valueTy key value before result appended
+    state name keyTy valueTy key value before result noPagedBinding appended
   exact ⟨base, emptyAccepted, operations.trans rawOperations⟩
 
 theorem appendEffectWithActivity_readCell_operation_suffix
@@ -525,6 +546,7 @@ theorem appendEffectWithActivity_writeMap_operation_suffix
     (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
     (key : Expr keyTy) (value : Expr valueTy) (condition : Expr .bool)
     (before after : Impact.Plan)
+    (noPagedBinding : before.pagedBindings.find? (fun binding => binding.pages == name) = none)
     (step : Impact.appendEffectWithActivity state
       (.writeMap name keyTy valueTy key value) (some condition) before =
       .ok after) :
@@ -542,7 +564,7 @@ theorem appendEffectWithActivity_writeMap_operation_suffix
   obtain ⟨guardedKey, guardedValue, rfl⟩ := effectShape
   obtain ⟨slot, keyPush, stored, operationsShape⟩ :=
     appendEffect_writeMap_operation_suffix state name keyTy valueTy _ _ before result
-      appendAccepted
+      noPagedBinding appendAccepted
   have wrappedOperations : after.operations = result.operations := by
     have projected := congrArg (Except.map Impact.Plan.operations) wrapperAccepted
     simp only [Pure.pure, Except.pure, Except.map] at projected
@@ -583,6 +605,7 @@ theorem appendEffectWithActivity_guarded_writeMap_no_reads
     (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
     (key : Expr keyTy) (value : Expr valueTy) (condition : Expr .bool)
     (before after : Impact.Plan)
+    (noPagedBinding : before.pagedBindings.find? (fun binding => binding.pages == name) = none)
     (step : Impact.appendEffectWithActivity state
       (.writeMap name keyTy valueTy key value) (some condition) before = .ok after) :
     after.reads = before.reads := by
@@ -595,16 +618,24 @@ theorem appendEffectWithActivity_guarded_writeMap_no_reads
     cases loweredAccepted
     exact ⟨_, _, rfl⟩
   obtain ⟨guardedKey, guardedValue, rfl⟩ := effectShape
-  simp only [Impact.appendEffect, bind_ok] at appendAccepted
-  rcases appendAccepted with
-    ⟨slot, slotAccepted, alignedKey, keyAccepted, stored, storedAccepted, resultAccepted⟩
-  simp only [Pure.pure, Except.pure] at resultAccepted
-  have resultReads : result.reads = before.reads := by
-    have resultShape := Except.ok.inj resultAccepted
-    rw [← resultShape]
-  have projected := congrArg (Except.map Impact.Plan.reads) wrapperAccepted
-  simp only [Pure.pure, Except.pure, Except.map] at projected
-  exact (Except.ok.inj projected).symm.trans resultReads
+  cases h : before.pagedBindings.find? (fun binding => binding.pages == name) with
+  | some _ => simp [h] at noPagedBinding
+  | none =>
+      simp only [Impact.appendEffect, h] at appendAccepted
+      simp only [bind_ok] at appendAccepted
+      rcases appendAccepted with ⟨plan, planAccepted, restAccepted⟩
+      change Except.ok before = Except.ok plan at planAccepted
+      have planEq := Except.ok.inj planAccepted
+      subst plan
+      rcases restAccepted with
+        ⟨slot, slotAccepted, alignedKey, keyAccepted, stored, storedAccepted, resultAccepted⟩
+      simp only [Pure.pure, Except.pure] at resultAccepted
+      have resultReads : result.reads = before.reads := by
+        have resultShape := Except.ok.inj resultAccepted
+        rw [← resultShape]
+      have projected := congrArg (Except.map Impact.Plan.reads) wrapperAccepted
+      simp only [Pure.pure, Except.pure, Except.map] at projected
+      exact (Except.ok.inj projected).symm.trans resultReads
 
 /-- A guarded requirement becomes an assertion and preserves the existing
 read descriptors. -/
