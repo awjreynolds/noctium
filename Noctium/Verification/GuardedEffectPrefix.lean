@@ -392,7 +392,7 @@ theorem appendEffect_writeMap_chunk
 ordinary Map insertion operations. The empty-plan base names only that Map
 suffix, so callers can reason about the marker check and state update as two
 separate VM segments. -/
-theorem appendEffect_writeMap_paged_chunk
+theorem appendEffect_writeMap_paged_chunk_with_marker_evidence
     (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
     (key : Expr keyTy) (value : Expr valueTy) (before result : Impact.Plan)
     (bindingIsBound : before.pagedBindings.find?
@@ -413,11 +413,15 @@ theorem appendEffect_writeMap_paged_chunk
         [.eq (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)
           (.bool false)] ∧
       result.pagedBindings = before.pagedBindings ∧
-      result.activityGuards = before.activityGuards := by
+      result.activityGuards = before.activityGuards ∧
+      state.findIdx? (·.name == binding.marker) = some markerSlot ∧
+      (∃ declaration, declaration ∈ state ∧ declaration.name = binding.marker ∧
+        declaration.kind = .cell .bool) := by
   obtain ⟨binding, markerSlot, slot, alignedKey, stored, bindingAt,
-      operationsShape, readsShape, guardsShape, bindingsShape, activityShape⟩ :=
-    Impact.appendEffect_pagedMapWrite_operation_shape state name keyTy valueTy key value
-      before result bindingIsBound accepted
+      operationsShape, readsShape, guardsShape, bindingsShape, activityShape,
+      markerLocated, markerDeclaration⟩ :=
+    Impact.appendEffect_pagedMapWrite_operation_shape_with_marker_evidence
+      state name keyTy valueTy key value before result bindingIsBound accepted
   simp only [Impact.appendEffect, bindingAt, bind_ok] at accepted
   rcases accepted with ⟨preflight, preflightAccepted, slot', slotAccepted,
     alignedKey', keyAccepted, stored', storedAccepted, resultAccepted⟩
@@ -457,8 +461,39 @@ theorem appendEffect_writeMap_paged_chunk
     rw [prefixTake] at decomposition
     simpa [opPrefix, base] using decomposition
   refine ⟨binding, markerSlot, base, bindingAt, baseAccepted, ?_, readsShape,
-    guardsShape, bindingsShape, activityShape⟩
+    guardsShape, bindingsShape, activityShape, markerLocated, markerDeclaration⟩
   exact resultOperations
+
+/-- A raw write to a bound paged Map appends its marker check before the
+ordinary Map insertion operations. -/
+theorem appendEffect_writeMap_paged_chunk
+    (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (before result : Impact.Plan)
+    (bindingIsBound : before.pagedBindings.find?
+      (fun binding => binding.pages == name) ≠ none)
+    (accepted : Impact.appendEffect state
+      (.writeMap name keyTy valueTy key value) before = .ok result) :
+    ∃ binding markerSlot base,
+      before.pagedBindings.find? (fun binding => binding.pages == name) = some binding ∧
+      Impact.appendEffect state (.writeMap name keyTy valueTy key value) {} = .ok base ∧
+      result.operations = before.operations ++
+        [.dup, .index markerSlot,
+          .popeq (.field (.cast .native
+            (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)))] ++
+          base.operations ∧
+      result.reads = before.reads ++
+        [{name := toString "_noctium_paged_marker_" ++ before.reads.length.repr, ty := .bool}] ∧
+      result.guards = before.guards ++
+        [.eq (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)
+          (.bool false)] ∧
+      result.pagedBindings = before.pagedBindings ∧
+      result.activityGuards = before.activityGuards := by
+  obtain ⟨binding, markerSlot, base, bindingAt, baseAccepted,
+    operations, reads, guards, bindings, activityGuards, _, _⟩ :=
+    appendEffect_writeMap_paged_chunk_with_marker_evidence
+      state name keyTy valueTy key value before result bindingIsBound accepted
+  exact ⟨binding, markerSlot, base, bindingAt, baseAccepted,
+    operations, reads, guards, bindings, activityGuards⟩
 
 /-- An unguarded production Cell write appends exactly its empty-plan
 operations, following the actual operations already emitted. -/

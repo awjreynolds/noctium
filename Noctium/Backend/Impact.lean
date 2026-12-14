@@ -2560,9 +2560,33 @@ private theorem append_bind_ok {α β : Type} {first : Except ε α}
       ∃ value, first = .ok value ∧ next value = .ok result := by
   cases first <;> simp [Bind.bind, Except.bind]
 
+private theorem stateKind_cellBool_of_beq_true {kind : StateKind}
+    (hmatch : (kind == .cell .bool) = true) : kind = .cell .bool := by
+  cases kind with
+  | cell ty =>
+    change Noctium.instBEqStateKind.beq (.cell ty) (.cell .bool) = true at hmatch
+    change Noctium.instBEqTy.beq ty .bool = true at hmatch
+    cases ty <;> simp [Noctium.instBEqTy.beq] at hmatch ⊢
+  | map key value =>
+    change Noctium.instBEqStateKind.beq (.map key value) (.cell .bool) = true at hmatch
+    simp [Noctium.instBEqStateKind.beq] at hmatch ⊢
+  | tree schema =>
+    change Noctium.instBEqStateKind.beq (.tree schema) (.cell .bool) = true at hmatch
+    simp [Noctium.instBEqStateKind.beq] at hmatch ⊢
+  | merkleTree depth =>
+    change Noctium.instBEqStateKind.beq (.merkleTree depth) (.cell .bool) = true at hmatch
+    simp [Noctium.instBEqStateKind.beq] at hmatch ⊢
+  | historicMerkleTree depth =>
+    change Noctium.instBEqStateKind.beq (.historicMerkleTree depth) (.cell .bool) = true at hmatch
+    simp [Noctium.instBEqStateKind.beq] at hmatch ⊢
+  | opaqueString =>
+    change Noctium.instBEqStateKind.beq .opaqueString (.cell .bool) = true at hmatch
+    simp [Noctium.instBEqStateKind.beq] at hmatch ⊢
+
 /-- Accepted writes to a bound paged Map expose the marker-check opcode group
-before the ordinary Map insertion suffix. -/
-theorem appendEffect_pagedMapWrite_operation_shape
+before the ordinary Map insertion suffix, along with the state slot and Bool
+Cell declaration evidence accepted by the marker preflight. -/
+theorem appendEffect_pagedMapWrite_operation_shape_with_marker_evidence
     (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
     (key : Expr keyTy) (value : Expr valueTy) (before after : Plan)
     (bindingIsBound : before.pagedBindings.find? (fun binding => binding.pages == name) ≠ none)
@@ -2580,7 +2604,10 @@ theorem appendEffect_pagedMapWrite_operation_shape
         [.eq (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)
           (.bool false)] ∧
       after.pagedBindings = before.pagedBindings ∧
-      after.activityGuards = before.activityGuards := by
+      after.activityGuards = before.activityGuards ∧
+      state.findIdx? (·.name == binding.marker) = some markerSlot ∧
+      (∃ declaration, declaration ∈ state ∧ declaration.name = binding.marker ∧
+        declaration.kind = .cell .bool) := by
   cases h : before.pagedBindings.find? (fun item => item.pages == name) with
   | none => simp [h] at bindingIsBound
   | some found =>
@@ -2596,6 +2623,31 @@ theorem appendEffect_pagedMapWrite_operation_shape
           Pure.pure, Except.pure] at preflightAccepted
     simp [appendPagedMarkerCheck, markerExists, append_bind_ok] at preflightAccepted
     rcases preflightAccepted with ⟨markerSlot, markerSlotAccepted, readResultAccepted⟩
+    have markerSlotAccepted' :
+        (match state.findIdx? (·.name == found.marker) with
+          | some index => Except.ok index
+          | none => Except.error s!"unknown ledger state '{found.marker}'") =
+          .ok markerSlot := by
+      change (match state.findIdx? (·.name == found.marker) with
+          | some index => Except.ok index
+          | none => Except.error s!"unknown ledger state '{found.marker}'") =
+          .ok markerSlot at markerSlotAccepted
+      exact markerSlotAccepted
+    have markerSlotLocated : state.findIdx? (·.name == found.marker) = some markerSlot := by
+      cases located : state.findIdx? (·.name == found.marker) with
+      | none => simp [located] at markerSlotAccepted'
+      | some index =>
+        have same : index = markerSlot := by
+          simpa [located] using markerSlotAccepted'
+        simp [same]
+    obtain ⟨markerDeclaration, markerDeclarationMember,
+      markerDeclarationMatches⟩ := List.any_eq_true.mp markerExists
+    have markerDeclarationFacts : markerDeclaration.name = found.marker ∧
+        markerDeclaration.kind = .cell .bool := by
+      have parts : (markerDeclaration.name == found.marker) = true ∧
+          (markerDeclaration.kind == .cell .bool) = true := by
+        simpa only [Bool.and_eq_true] using markerDeclarationMatches
+      exact ⟨beq_iff_eq.mp parts.1, stateKind_cellBool_of_beq_true parts.2⟩
     let markerName := toString "_noctium_paged_marker_" ++ before.reads.length.repr
     cases readResult : storageReadValueWithAlignment .bool markerName none with
     | error message =>
@@ -2645,7 +2697,7 @@ theorem appendEffect_pagedMapWrite_operation_shape
         simpa [appendPagedMarkerCheck, markerName] using
           (congrArg Plan.activityGuards preflightPlan).symm
       refine ⟨found, markerSlot, slot, alignedKey, stored,
-        ?_, ?_, ?_, ?_, ?_, ?_⟩
+        ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · rfl
       · rw [preflightOps, markerReadShape] at resultOps
         exact resultOps
@@ -2656,6 +2708,37 @@ theorem appendEffect_pagedMapWrite_operation_shape
           after.activityGuards = preflight.activityGuards :=
             (congrArg Plan.activityGuards resultPlan).symm
           _ = before.activityGuards := preflightActivityGuards
+      · exact markerSlotLocated
+      · exact ⟨markerDeclaration, markerDeclarationMember,
+          markerDeclarationFacts.1, markerDeclarationFacts.2⟩
+
+/-- The original accepted-operation shape interface remains available for
+callers which do not need the marker declaration evidence. -/
+theorem appendEffect_pagedMapWrite_operation_shape
+    (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (before after : Plan)
+    (bindingIsBound : before.pagedBindings.find? (fun binding => binding.pages == name) ≠ none)
+    (accepted : appendEffect state (.writeMap name keyTy valueTy key value) before = .ok after) :
+    ∃ binding markerSlot slot alignedKey stored,
+      before.pagedBindings.find? (fun binding => binding.pages == name) = some binding ∧
+      after.operations = before.operations ++
+        [.dup, .index markerSlot,
+          .popeq (.field (.cast .native
+            (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)))] ++
+        [.index slot true, pushKey alignedKey, stored, .insert 2] ∧
+      after.reads = before.reads ++
+        [{name := toString "_noctium_paged_marker_" ++ before.reads.length.repr, ty := .bool}] ∧
+      after.guards = before.guards ++
+        [.eq (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)
+          (.bool false)] ∧
+      after.pagedBindings = before.pagedBindings ∧
+      after.activityGuards = before.activityGuards := by
+  obtain ⟨binding, markerSlot, slot, alignedKey, stored, bindingAt,
+    operations, reads, guards, bindings, activityGuards, _, _⟩ :=
+    appendEffect_pagedMapWrite_operation_shape_with_marker_evidence
+      state name keyTy valueTy key value before after bindingIsBound accepted
+  exact ⟨binding, markerSlot, slot, alignedKey, stored,
+    bindingAt, operations, reads, guards, bindings, activityGuards⟩
 
 /-- Accepted reads from an ordinary bounded UInt Cell use the scalar field
 alignment. The declaration evidence names the exact state entry selected by
