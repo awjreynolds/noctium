@@ -12669,8 +12669,19 @@ mod opaque_bytes_codec_tests {
     use ledger::structure::INITIAL_PARAMETERS;
     use serde_json::json;
 
+    #[cfg(feature = "zkir-330")]
+    fn native_relation() -> Json {
+        json!({
+            "version": {"major": 3, "minor": 3},
+            "do_communications_commitment": true,
+            "instructions": [],
+            "inputs": [],
+            "outputs": []
+        })
+    }
+
     fn plan() -> Plan {
-        serde_json::from_value(json!({
+        let plan = json!({
             "schemaVersion":1,
             "target":profile::NAME,
             "targetProfile":profile::target_json(),
@@ -12680,7 +12691,14 @@ mod opaque_bytes_codec_tests {
             "state":[{"name":"bytes","kind":{"cell":"OpaqueBytes"}}],
             "operations":[],"reads":[],
             "constructor":{"parameters":[],"initializers":[]}
-        })).unwrap()
+        });
+        #[cfg(feature = "zkir-330")]
+        let plan = {
+            let mut plan = plan;
+            plan["nativeRelation"] = native_relation();
+            plan
+        };
+        serde_json::from_value(plan).unwrap()
     }
 
     fn input() -> BTreeMap<String, Json> {
@@ -12721,6 +12739,63 @@ mod opaque_bytes_codec_tests {
             &INITIAL_PARAMETERS, ContractAddress::default()).unwrap();
     }
 
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn unpaged_target330_relation_is_checked_at_state_and_environment_boundaries() {
+        let plan = plan();
+        assert!(plan.paged_opaque.is_empty());
+        create_state(&plan, &input()).unwrap();
+        environment(&plan, &BTreeMap::new()).unwrap();
+
+        let mut missing = plan.clone();
+        missing.native_relation = None;
+        assert!(create_state(&missing, &input()).is_err());
+        assert!(environment(&missing, &BTreeMap::new()).is_err());
+
+        let mut malformed = plan.clone();
+        malformed.native_relation = Some(json!({"instructions": []}));
+        assert!(create_state(&malformed, &input()).is_err());
+        assert!(environment(&malformed, &BTreeMap::new()).is_err());
+
+        let mut wrong_profile = plan.clone();
+        wrong_profile.target_profile = Some(json!({"name":"unknown-profile"}));
+        assert!(create_state(&wrong_profile, &input()).is_err());
+        assert!(environment(&wrong_profile, &BTreeMap::new()).is_err());
+
+        let mut valid_paged = plan.clone();
+        valid_paged.state = serde_json::from_value(json!([
+            {"name":"bytes","kind":{"cell":"OpaqueBytes"}},
+            {"name":"pages","kind":{"map":["Native","Bytes<31>"]}},
+            {"name":"published","kind":{"cell":"Bool"}}
+        ])).unwrap();
+        valid_paged.paged_opaque = vec![PagedOpaqueBinding {
+            root: "bytes".into(),
+            pages: "pages".into(),
+            marker: "published".into(),
+            layout: "suffix-field-then-raw31-v1".into(),
+        }];
+        let paged_config = BTreeMap::from([
+            ("bytes".into(), json!({"kind":"opaqueBytes","values":[0,255,0]})),
+            ("pages".into(), json!([])),
+            ("published".into(), json!(false)),
+        ]);
+        create_state(&valid_paged, &paged_config).unwrap();
+
+        let mut unsupported_layout = valid_paged;
+        unsupported_layout.paged_opaque[0].layout = "legacy-layout".into();
+        assert!(create_state(&unsupported_layout, &paged_config).is_err());
+        assert!(environment(&unsupported_layout, &BTreeMap::new()).is_err());
+    }
+
+    #[cfg(not(feature = "zkir-330"))]
+    #[test]
+    fn old_profile_rejects_native_relation_metadata_at_state_and_environment_boundaries() {
+        let mut plan = plan();
+        plan.native_relation = Some(json!({"instructions": []}));
+        assert!(create_state(&plan, &input()).is_err());
+        assert!(environment(&plan, &BTreeMap::new()).is_err());
+    }
+
     #[test]
     fn input_only_opaque_entrypoint_shares_ordinary_sibling_state() {
         let ordinary_json = json!({
@@ -12732,6 +12807,12 @@ mod opaque_bytes_codec_tests {
             "state":[{"name":"counter","kind":{"cell":"Native"}}],
             "operations":[],"reads":[]
         });
+        #[cfg(feature = "zkir-330")]
+        let ordinary_json = {
+            let mut ordinary_json = ordinary_json;
+            ordinary_json["nativeRelation"] = native_relation();
+            ordinary_json
+        };
         let ordinary: Plan = serde_json::from_value(ordinary_json.clone()).unwrap();
         let mut typed_json = ordinary_json;
         typed_json["entrypoint"] = json!("typed");

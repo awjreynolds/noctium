@@ -99,10 +99,9 @@ impl CheckedNativeCall<'_> {
                 && replay.context.effects == execution.after.effects,
             "native execution differs from the supplied initial context"
         );
-        crate::validate_call_input_header_json(
-            &execution.call_input_header,
-            &serde_json::to_value(self.circuit)?,
-        )?;
+        // Bind the supplied relation to this execution before checking the
+        // offer-specific preimage below.
+        crate::check(execution, self.circuit)?;
         let commitment = onchain_runtime::communication_commitment(
             execution.call_input()?,
             execution.call_output()?,
@@ -1448,11 +1447,106 @@ mod tests {
          serde_json::from_value(json!({"inputs":{"left":"255","right":"255","expected":"510"},"state":{"total":"0"}})).unwrap(),
          IrSource::load(include_bytes!("../tests/fixtures/unsigned/circuit.zkir").as_slice()).unwrap())
     }
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
+    fn prepared_composition_offer_case() -> (Execution, IrSource, QueryContext<Db>) {
+        let (plan, config, source_circuit) = sample();
+        #[cfg(feature = "zkir-330")]
+        let mut plan = plan;
+        #[cfg(feature = "zkir-321")]
+        let plan = plan;
+        let mut relation = serde_json::to_value(source_circuit).unwrap();
+        relation["version"] = json!({
+            "major": 3,
+            "minor": if cfg!(feature = "zkir-330") { 3 } else { 2 }
+        });
+        #[cfg(feature = "zkir-330")]
+        {
+            plan.native_relation = Some(relation.clone());
+        }
+        let circuit = IrSource::load(serde_json::to_vec(&relation).unwrap().as_slice()).unwrap();
+        let initial_context = QueryContext::new(
+            create_state(&plan, &config.state).unwrap(),
+            coin_structure::contract::ContractAddress::default(),
+        );
+        let execution = crate::prepare_with_context(
+            &plan,
+            &config.inputs,
+            initial_context.clone(),
+            &ledger::structure::INITIAL_PARAMETERS,
+        )
+        .unwrap();
+        (execution, circuit, initial_context)
+    }
     fn operation_entries(names: &[&str]) -> Vec<(String, ContractOperation)> {
         names
             .iter()
             .map(|name| (name.to_string(), ContractOperation::new(None, None)))
             .collect()
+    }
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn direct_composition_offer_requires_the_bound_native_relation() {
+        let (execution, circuit, initial_context) = prepared_composition_offer_case();
+        let checked = CheckedNativeCall {
+            execution: &execution,
+            circuit: &circuit,
+            initial_context: initial_context.clone(),
+            entry_point: EntryPointBuf(b"apply".to_vec()),
+            communication_commitment_rand: Fr::from(42u64),
+        };
+        assert!(
+            checked
+                .composition_offer(&ledger::structure::INITIAL_PARAMETERS)
+                .is_ok()
+        );
+
+        let mut changed_relation = serde_json::to_value(&circuit).unwrap();
+        changed_relation["version"] = json!({"major": 3, "minor": 3});
+        changed_relation["instructions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "output": "%unused_relation_change",
+                "op": "add",
+                "a": "0x01",
+                "b": "0x01"
+            }));
+        let changed_circuit =
+            IrSource::load(serde_json::to_vec(&changed_relation).unwrap().as_slice()).unwrap();
+        assert!(execution.preimage.check(&changed_circuit).is_ok());
+        let changed_call = CheckedNativeCall {
+            execution: &execution,
+            circuit: &changed_circuit,
+            initial_context,
+            entry_point: EntryPointBuf(b"apply".to_vec()),
+            communication_commitment_rand: Fr::from(42u64),
+        };
+        let error = match changed_call.composition_offer(&ledger::structure::INITIAL_PARAMETERS) {
+            Ok(_) => panic!("a checker-accepted relation outside the compiler binding must fail"),
+            Err(error) => error,
+        };
+        assert!(
+            format!("{error:#}")
+                .contains("native relation differs from bound paged OpaqueBytes plan")
+        );
+    }
+
+    #[cfg(feature = "zkir-321")]
+    #[test]
+    fn direct_composition_offer_keeps_321_behavior() {
+        let (execution, circuit, initial_context) = prepared_composition_offer_case();
+        let checked = CheckedNativeCall {
+            execution: &execution,
+            circuit: &circuit,
+            initial_context,
+            entry_point: EntryPointBuf(b"apply".to_vec()),
+            communication_commitment_rand: Fr::from(42u64),
+        };
+        assert!(
+            checked
+                .composition_offer(&ledger::structure::INITIAL_PARAMETERS)
+                .is_ok()
+        );
     }
     #[test]
     fn constructor_uses_fresh_randomness_and_roundtrips_real_preimage() {

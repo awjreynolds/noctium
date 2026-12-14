@@ -1440,6 +1440,10 @@ def nativeOperationsJson (plan : Backend.Impact.Plan) : Json :=
   toJson (plan.operations.zipIdx.map fun (operation, index) =>
     nativeOperationJson (plan.activityGuards[index]?.getD none) operation)
 
+private def nativePlanRequiresRelationBinding (profile : TargetProfile)
+    (ep : Entrypoint) : _root_.Bool :=
+  !ep.pagedBindings.isEmpty || profile == TargetProfile.continuation330
+
 /-- The exact symbolic plan tree written by the compiler. This pure function
 also gives proof modules a kernel-visible artifact boundary. -/
 def nativePlanJson (profile : TargetProfile) (contractName : Name)
@@ -1504,8 +1508,9 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
   let publishFields := ep.effects.filterMap fun effect => match effect with
     | .publishPagedOpaque root .. => some ("publishPagedOpaque", toJson root)
     | _ => none
-  let relationFields := if ep.pagedBindings.isEmpty then [] else
+  let relationFields := if nativePlanRequiresRelationBinding profile ep then
     relation.toList.map fun value => ("nativeRelation", value)
+    else []
   return Json.mkObj ([
     ("schemaVersion", toJson schemaVersion)] ++ targetPlanFields ++ codecFields ++
     pagedFields ++ publishFields ++ relationFields ++ [
@@ -1527,8 +1532,11 @@ def nativePlanJsonChecked (profile : TargetProfile) (contractName : Name)
   match ctor with
   | none => pure ()
   | some value => discard (constructorJsonChecked value)
-  unless ep.pagedBindings.isEmpty || relation.isSome do
-    throw "paged OpaqueBytes plan lacks bound native relation"
+  unless !nativePlanRequiresRelationBinding profile ep || relation.isSome do
+    if ep.pagedBindings.isEmpty then
+      throw "continuation330 plan lacks bound native relation"
+    else
+      throw "paged OpaqueBytes plan lacks bound native relation"
   pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews relation)
 
 theorem nativePlanJson_operations (profile : TargetProfile) (contractName : Name)

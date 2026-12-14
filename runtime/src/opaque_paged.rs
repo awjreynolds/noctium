@@ -261,15 +261,61 @@ fn declared_slots(plan: &Plan) -> Result<Option<(usize, usize, usize)>> {
 }
 
 pub(crate) fn validate_declared_plan(plan: &Plan) -> Result<()> {
-    ensure!(plan.paged_opaque.len() <= 1, "multiple paged OpaqueBytes bindings unsupported");
+    ensure!(
+        plan.paged_opaque.len() <= 1,
+        "multiple paged OpaqueBytes bindings unsupported"
+    );
+
+    // Target 3.3 plans bind their complete native relation at artifact loading.
+    // State and environment setup have no selected circuit payload to compare,
+    // so require the target profile and enough relation structure to reject an
+    // absent or malformed binding here.
+    ensure!(
+        crate::profile::validate_plan(plan.target.as_deref(), plan.target_profile.as_ref()),
+        "plan target differs from linked native profile"
+    );
+    let relation = plan
+        .native_relation
+        .as_ref()
+        .ok_or_else(|| anyhow!("target 330 plan lacks native relation binding"))?;
+    ensure!(
+        relation.is_object(),
+        "native relation binding must be an object"
+    );
+    ensure!(
+        relation
+            .get("version")
+            .and_then(|version| version.get("major"))
+            .and_then(Json::as_u64)
+            == Some(3)
+            && relation
+                .get("version")
+                .and_then(|version| version.get("minor"))
+                .and_then(Json::as_u64)
+                == Some(3),
+        "native relation binding has unsupported ZKIR version"
+    );
+    ensure!(
+        relation
+            .get("do_communications_commitment")
+            .and_then(Json::as_bool)
+            == Some(true),
+        "native relation binding has invalid communication commitment mode"
+    );
+    for field in ["instructions", "inputs", "outputs"] {
+        ensure!(
+            relation.get(field).and_then(Json::as_array).is_some(),
+            "native relation binding has invalid structure"
+        );
+    }
+
     if plan.paged_opaque.is_empty() {
-        ensure!(plan.publish_paged_opaque.is_none() && plan.native_relation.is_none(),
-            "publication or relation lacks paged OpaqueBytes binding");
+        ensure!(
+            plan.publish_paged_opaque.is_none(),
+            "publication lacks paged OpaqueBytes binding"
+        );
         return Ok(());
     }
-    ensure!(plan.native_relation.is_some(), "paged OpaqueBytes plan lacks native relation binding");
-    ensure!(plan.target.as_deref() == Some(crate::profile::NAME),
-        "paged OpaqueBytes requires target 330");
     let binding = &plan.paged_opaque[0];
     ensure!(binding.layout == "suffix-field-then-raw31-v1",
         "unsupported paged OpaqueBytes layout");
