@@ -245,7 +245,7 @@ pub fn merkle_tree_at(
 ) -> Result<MerkleTreeSnapshot> {
     let (slot, schema, aligned_keys) = typed_schema_path(declarations, name, keys)?;
     let (depth, historic) = checked_merkle_tree_schema(schema)?;
-    let node = state_node_at_path(state, declarations.len(), slot, &aligned_keys)?;
+    let node = state_node_at_path(state, declarations, slot, &aligned_keys)?;
     merkle_tree_snapshot_from_checked_node(&node, depth, historic)
 }
 
@@ -268,7 +268,7 @@ pub(crate) fn typed_state_path<'a>(
     keys: &[Value],
 ) -> Result<(&'a Json, Sp<StateValue<Db>>)> {
     let (slot, schema, aligned_keys) = typed_schema_path(declarations, name, keys)?;
-    let node = state_node_at_path(state, declarations.len(), slot, &aligned_keys)?;
+    let node = state_node_at_path(state, declarations, slot, &aligned_keys)?;
     Ok((schema, node))
 }
 
@@ -312,17 +312,22 @@ fn typed_schema_path<'a>(
 
 fn state_node_at_path(
     state: &ChargedState<Db>,
-    declaration_count: usize,
+    declarations: &[StateDecl],
     slot: usize,
     aligned_keys: &[AlignedValue],
 ) -> Result<Sp<StateValue<Db>>> {
     let StateValue::Array(root) = state.get_ref() else {
         bail!("contract state must be an array")
     };
+    let stored_opaque_bytes = crate::stored_opaque_bytes(declarations);
     ensure!(
-        root.len() == declaration_count,
+        root.len() == declarations.len() + usize::from(stored_opaque_bytes),
         "contract state schema mismatch"
     );
+    if stored_opaque_bytes {
+        crate::validate_opaque_bytes_state(Some(crate::OPAQUE_BYTES_CODEC), true,
+            declarations.len(), state)?;
+    }
     let mut node = Sp::new(
         root.get(slot)
             .ok_or_else(|| anyhow!("state slot out of range"))?
