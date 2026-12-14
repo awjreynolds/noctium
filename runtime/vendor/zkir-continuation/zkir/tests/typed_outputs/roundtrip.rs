@@ -27,10 +27,131 @@
 //!   load JSON IR -> compute commitment over inputs ++ encoded expected
 //!   outputs -> keygen -> prove -> verify against `[binding, commitment]`.
 
-use midnight_zkir::ir_types::IrValue;
-use transient_crypto::curve::Fr;
+use std::borrow::Cow;
 
-use crate::common::assert_typed_output_roundtrip;
+use midnight_zkir::{IrSource, ir_types::IrValue};
+use rand::SeedableRng;
+use rand_chacha::ChaCha20Rng;
+use transient_crypto::{
+    curve::Fr,
+    hash::transient_commit,
+    proofs::{KeyLocation, PARAMS_VERIFIER, ProofPreimage, Zkir},
+};
+
+use crate::common::{TestParams, TestResolver, assert_typed_output_roundtrip};
+
+fn fr_from_be_hex(value: &str) -> Fr {
+    let bytes = const_hex::decode(value).expect("known Poseidon output is valid hex");
+    let bytes_le = bytes.into_iter().rev().collect::<Vec<_>>();
+    Fr::from_le_bytes(&bytes_le).expect("known Poseidon output is in the native field")
+}
+
+fn poseidon_outputs_commitment(inputs: &[Fr], outputs: &[Fr], rand: Fr) -> Fr {
+    let mut committed = Vec::with_capacity(inputs.len() + outputs.len());
+    committed.extend_from_slice(inputs);
+    committed.extend_from_slice(outputs);
+    transient_commit(&committed, rand)
+}
+
+#[actix_rt::test]
+async fn poseidon_permutation_v1_proves_exact_lanes_and_binds_order() {
+    // This is the raw width-three permutation, not sponge absorb/squeeze.
+    // TestParams reads the matching K file from the pinned Midnight public
+    // parameter set via MIDNIGHT_PP. Keep this integration fixture at K=7.
+    let ir_raw = r#"{
+       "version": { "major": 3, "minor": 3 },
+       "inputs": [
+          { "name": "%in0", "type": "Scalar<BLS12-381>" },
+          { "name": "%in1", "type": "Scalar<BLS12-381>" },
+          { "name": "%in2", "type": "Scalar<BLS12-381>" }
+       ],
+       "outputs": [
+          "Scalar<BLS12-381>",
+          "Scalar<BLS12-381>",
+          "Scalar<BLS12-381>"
+       ],
+       "do_communications_commitment": true,
+       "instructions": [
+          {
+             "op": "poseidon_permutation_v1",
+             "inputs": ["%in0", "%in1", "%in2"],
+             "outputs": ["%out0", "%out1", "%out2"]
+          },
+          { "op": "output", "vals": ["%out0", "%out1", "%out2"] }
+       ]
+    }"#;
+    let inputs = [Fr::from(0u64), Fr::from(1u64), Fr::from(2u64)];
+    let outputs = [
+        fr_from_be_hex("0adce03a461e0b599b8fcb8e6b304f984a344dc79e9c625de7f57bd5b3e49ed6"),
+        fr_from_be_hex("630e9f46c1f70f1091e45f0318856e13f60f70adbf5ffa489f547f1f47a748e5"),
+        fr_from_be_hex("523b675602a83a5172c413259e4f2d6efd5d5f6b519baa7eac71340c47029939"),
+    ];
+
+    let ir = IrSource::load(ir_raw.as_bytes()).expect("IR JSON must parse");
+    let k = ir.k();
+    assert_eq!(k, 7, "PoseidonPermutationV1 fixture must remain at K=7");
+    eprintln!("PoseidonPermutationV1 [0,1,2] proof uses K={k}");
+
+    let params = TestParams;
+    let (pk, vk) = ir.keygen(&params).await.expect("keygen must succeed");
+    let rand = Fr::from(7u64);
+    let commitment = poseidon_outputs_commitment(&inputs, &outputs, rand);
+    let preimage = ProofPreimage {
+        binding_input: Fr::from(42u64),
+        communications_commitment: Some((commitment, rand)),
+        inputs: inputs.to_vec(),
+        private_transcript: vec![],
+        public_transcript_inputs: vec![],
+        public_transcript_outputs: vec![],
+        key_location: KeyLocation(Cow::Borrowed("builtin")),
+    };
+    let (proof, _) = preimage
+        .prove::<IrSource>(
+            &mut ChaCha20Rng::from_seed([42; 32]),
+            &params,
+            &TestResolver {
+                pk,
+                vk: vk.clone(),
+                ir,
+            },
+        )
+        .await
+        .expect("exact CPU lanes must satisfy the in-circuit permutation");
+
+    vk.verify(
+        &PARAMS_VERIFIER,
+        &proof,
+        [Fr::from(42u64), commitment].into_iter(),
+    )
+    .expect("proof must verify with the exact output commitment");
+
+    let mut changed_output = outputs;
+    changed_output[2] = Fr::from(3u64);
+    let changed_commitment = poseidon_outputs_commitment(&inputs, &changed_output, rand);
+    assert_ne!(commitment, changed_commitment);
+    assert!(
+        vk.verify(
+            &PARAMS_VERIFIER,
+            &proof,
+            [Fr::from(42u64), changed_commitment].into_iter(),
+        )
+        .is_err(),
+        "proof must reject a changed public output commitment"
+    );
+
+    let swapped_outputs = [outputs[1], outputs[0], outputs[2]];
+    let swapped_commitment = poseidon_outputs_commitment(&inputs, &swapped_outputs, rand);
+    assert_ne!(commitment, swapped_commitment);
+    assert!(
+        vk.verify(
+            &PARAMS_VERIFIER,
+            &proof,
+            [Fr::from(42u64), swapped_commitment].into_iter(),
+        )
+        .is_err(),
+        "proof must reject swapped output lanes"
+    );
+}
 
 #[actix_rt::test]
 async fn native_identity() {

@@ -1,4 +1,5 @@
 [package]
+workspace = ".."
 name = "midnight-zkir"
 version = "3.2.0"
 edition = "2024"
