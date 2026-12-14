@@ -4,6 +4,17 @@ import Noctium.Verification.GenericStateEvaluationCanonical
 namespace Noctium.Verification.GenericStateSchemaSpans
 open GenericStateEncoding NativeState
 
+private theorem readMap_step_eq_runEffect (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) (name destination : String)
+    (keyTy valueTy : Ty) (keyExpr : Expr keyTy) :
+    SourceEffects.step ctx (.readMap name destination keyTy valueTy keyExpr)
+        (env, state) =
+      runEffectWithEnv ctx (.readMap name destination keyTy valueTy keyExpr) env state := by
+  change runEffectsWithEnv ctx
+    [.readMap name destination keyTy valueTy keyExpr] env state = _
+  exact runEffectsWithEnv_singleton_no_writeTarget ctx
+    (.readMap name destination keyTy valueTy keyExpr) env state rfl
+
 /-- Normalize source-only metadata for the legacy scalar proof schema.
 Spans and sealing do not affect slot encoding. Direct cell alignment remains
 intact because it controls whether a cell has a supported scalar encoding. -/
@@ -215,6 +226,7 @@ theorem readMap_source_step (ctx : EvalContext) (env : EvalEnv)
       have valueMatches : expected = NativeRelation.scalar (number valueTy value) := by
         exact (Option.some.inj matching).symm.trans (congrArg Cell.value cellShape)
       refine ⟨value, ?_, canonical, valueMatches, nativeAfter⟩
+      rw [readMap_step_eq_runEffect ctx env state name destination keyTy valueTy keyExpr]
       cases valueTy with
       | native =>
         have bound : value < ctx.modulus := by
@@ -248,6 +260,7 @@ private theorem source_readMap_step_result (ctx : EvalContext) (env : EvalEnv)
       entries.lookup (Value.pack keyTy key) = some raw ∧
       raw.as valueTy = some value ∧
       sourceAfter = ((destination, Value.pack valueTy value) :: env, state) := by
+  rw [readMap_step_eq_runEffect ctx env state name destination keyTy valueTy keyExpr] at sourceStep
   cases keyEval : keyExpr.eval ctx env with
   | error message =>
     simp [SourceEffects.step, runEffectWithEnv, keyEval, bind, Bind.bind,
@@ -376,6 +389,8 @@ theorem writeCell_source_step (ctx : EvalContext) (env : EvalEnv)
       (fun left right => left.name ≠ right.name))
     (encoded : encodeState declarations state = some items)
     (slotBound : declarations.length < Field.modulus)
+    (unboundTarget : ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
     (evaluated : expression.eval ctx env = .ok value)
     (canonical : ScalarNormalization.Canonical ty value) :
     ∃ next,
@@ -397,7 +412,7 @@ theorem writeCell_source_step (ctx : EvalContext) (env : EvalEnv)
       (erased_at_cell declarations slot declaration name ty found named kind alignment)
       (eraseSpans_distinct declarations distinct)
       (by rw [encodeState_eraseSpans]; exact encoded)
-      (by simpa [eraseSpans_length] using slotBound) evaluated canonical
+      (by simpa [eraseSpans_length] using slotBound) unboundTarget evaluated canonical
   exact ⟨next, source, by simpa only [encodeState_eraseSpans] using successor,
     native⟩
 
@@ -416,6 +431,11 @@ theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
       (fun left right => left.name ≠ right.name))
     (encoded : encodeState declarations state = some items)
     (slotBound : declarations.length < Field.modulus)
+    (sourceTargetAllowed : ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧
+        (name ≠ binding.pages ∨
+          (state.cells.lookup binding.marker = some (.bool false) ∧
+            ¬ state.pagedPublished.contains binding.root)))
     (keyEval : keyExpr.eval ctx env = .ok key)
     (valueEval : valueExpr.eval ctx env = .ok value)
     (keyCanonical : ScalarNormalization.Canonical keyTy key)
@@ -446,7 +466,7 @@ theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
       (eraseSpans_distinct declarations distinct)
       (by rw [encodeState_eraseSpans]; exact encoded)
       (by simpa [eraseSpans_length] using slotBound)
-      keyEval valueEval keyCanonical valueCanonical
+      sourceTargetAllowed keyEval valueEval keyCanonical valueCanonical
   exact ⟨next, entries, source,
     by simpa only [encodeState_eraseSpans] using successor, native⟩
 
