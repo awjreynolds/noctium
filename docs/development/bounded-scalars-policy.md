@@ -226,3 +226,92 @@ digests, the measured delta and the certificate name.
 ```sh
 scripts/proofs/replay-bounded-scalars-cost.sh "$ZKIR_BUILD_DIR"
 ```
+
+## Local proving-cost measurement
+
+On 2026-12-14, the ignored [measurement harness](../../runtime/tests/bounded_scalars_cost.rs)
+ran the exact default and `--dedup-range-checks` relations above. The host was
+an Apple M3 Max MacBook Pro (Mac15,9), 16 CPU cores, 48 GB RAM, arm64, macOS
+26.7.3 (build 25G342). Rust 1.100.0 built the `zkir-321` test profile. The
+measurement used the official K7 SRS. Source and profile SHA-256 values were
+`e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e`
+and `02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093`.
+Both compiler manifests had SHA-256
+`3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208`.
+The default and optimized ZKIR digests were
+`42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364`
+and `7dc1f3afba1e67d76f8fbfa0229b599f1a654a0974e7a0b91e2c19f0b34a66f6`.
+Both used Impact digest
+`e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c`
+and SRS digest
+`e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d`.
+The common ordered public statement digest was
+`de2581236f18a02a86d50e51fe3c3aee11f25d6a184cd4de8006c121dc5e7d54`.
+Verifier key digests were
+`d8f9d926a3fd6b9edf6dcf59978727b9ea2b39d494f59e060840ce3fd9af4326`
+and `971d1d159a44a4e5b7a634ca1ba56e98906d18e9e819463b6ac1eccd1aedafda`.
+
+The harness generated each relation's key pair once, outside the timed trials.
+It prepared the same zero-state call with `expected = 510`, `left = right = 255`
+for every trial, checked the witness and successor state, and rejected
+`expected = 509` and a stale total. Every child process loaded its relation,
+SRS and saved key, timed only the native `prove` call with `Instant`, checked
+the returned ordered public statement, verified its proof, and rejected a
+changed public push. The separate [proof-binding test](../../runtime/tests/bounded_scalars_proof_binding.rs)
+also rejects exchanged verifier keys. One warmup proof per relation preceded
+20 post-warmup paired trials. Pair order alternated default/optimized and
+optimized/default. `resource.getrusage(RUSAGE_CHILDREN).ru_maxrss` measured
+each fresh proving child's peak resident set size in macOS bytes. RSS includes
+the process, circuit, SRS, key, preparation, proof and verification. The harness
+removed its generated keys and scratch directory after printing the digest-rich
+result. No proof bytes were retained.
+
+Warmup prove times were 44,084,292 ns (default) and 40,428,500 ns (optimized).
+Warmup peak RSS was 21,610,496 and 21,757,952 bytes, respectively. All 42
+proofs verified. The raw post-warmup results follow. Ratio is optimized prove
+time divided by default prove time within the same pair.
+
+| Pair | Default ns | Optimized ns | Default peak RSS bytes | Optimized peak RSS bytes | Ratio |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 40511250 | 41691667 | 21987328 | 21626880 | 1.029 |
+| 2 | 41586583 | 41076875 | 21692416 | 21790720 | 0.988 |
+| 3 | 41209375 | 41476750 | 21823488 | 21823488 | 1.006 |
+| 4 | 41418458 | 41684959 | 21741568 | 21528576 | 1.006 |
+| 5 | 42089792 | 41726083 | 21872640 | 21528576 | 0.991 |
+| 6 | 41549042 | 48366833 | 21889024 | 21643264 | 1.164 |
+| 7 | 41591125 | 40762708 | 21725184 | 21594112 | 0.980 |
+| 8 | 41431083 | 42100041 | 21594112 | 21594112 | 1.016 |
+| 9 | 41759958 | 42582917 | 21626880 | 21659648 | 1.020 |
+| 10 | 41590375 | 41842167 | 21757952 | 21725184 | 1.006 |
+| 11 | 38627250 | 41237084 | 21561344 | 21708800 | 1.068 |
+| 12 | 39628042 | 41538000 | 21692416 | 21561344 | 1.048 |
+| 13 | 39011000 | 39417958 | 21987328 | 21774336 | 1.010 |
+| 14 | 38134459 | 38401791 | 21708800 | 21872640 | 1.007 |
+| 15 | 39206584 | 38826459 | 21807104 | 21807104 | 0.990 |
+| 16 | 39735958 | 38924083 | 21774336 | 21725184 | 0.980 |
+| 17 | 40621125 | 38573542 | 21839872 | 21643264 | 0.950 |
+| 18 | 40353459 | 40785167 | 21823488 | 21872640 | 1.011 |
+| 19 | 40048834 | 41789125 | 21479424 | 21889024 | 1.043 |
+| 20 | 40104917 | 42133500 | 21561344 | 21741568 | 1.051 |
+
+Median default and optimized prove times were 40,566,187.5 and 41,507,375 ns.
+The median paired ratio was 1.0087. Its interquartile range was 0.9911 to
+1.0327. A 10,000-resample paired bootstrap of the median ratio, using seed
+74 and percentile endpoints, gave a 95% interval of 0.9987 to 1.0244.
+Median process peak RSS was 21,749,760 bytes for default and 21,716,992
+bytes for optimized. The measured proof times do not support a speedup claim
+for this operation despite the 12-row reduction.
+
+To reproduce the trial run, point `NOCTIUM_BOUNDED_SCALARS_COST_DIR` at a
+directory with `bs-baseline` and `bs-optimized` subdirectories containing the
+pinned ledger emission. Set `NOCTIUM_BOUNDED_SCALARS_PROOF_SRS` to the official
+K7 file. Run the ignored case with Rust 1.100.0. The harness rejects changed
+input bytes.
+
+```sh
+NOCTIUM_BOUNDED_SCALARS_COST_DIR="$ARTIFACT_PARENT" \
+NOCTIUM_BOUNDED_SCALARS_PROOF_SRS="$K7_SRS" \
+cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --test bounded_scalars_cost \
+  measure_cost -- --ignored --exact --nocapture --test-threads=1
+```
