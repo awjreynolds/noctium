@@ -178,7 +178,7 @@ private theorem valid_write (hash : Hash) (x : Scalar) (ok : k.val < 256) :
   refine ⟨?_, rfl, rfl, rfl, rfl⟩
   simp only [expected, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
     and_true, emit, Instruction.Holds, caseWire, lit, Operand.read]
-  exact ⟨trivial, ok⟩
+  simp [writeAssignment, ok]
 
 private theorem valid_read (hash : Hash) (k x : Scalar) :
     Satisfies hash expected.readBytes ⟨[x], []⟩ (fun _ => x)
@@ -186,6 +186,7 @@ private theorem valid_read (hash : Hash) (k x : Scalar) :
   refine ⟨?_, rfl, rfl, rfl, rfl⟩
   simp only [expected, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
     and_true, emit, Instruction.Holds, lit, Operand.read]
+  simp
 
 /-- Both directions quantify over the full public streams, with no success
 premise for either circuit or any supplied assignment. -/
@@ -358,7 +359,7 @@ theorem standalone (checked : check f = Bool.true) (decoded : decode f = .ok d)
     ⟨fun _ => zero, ?_, rfl, rfl, rfl, rfl⟩⟩
   · simp only [expected, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, emit, Instruction.Holds, caseWire, lit, Operand.read]
-    exact ⟨trivial, width⟩
+    simp [writeAssignment, width]
   · simp [expected, Instruction.Holds]
 
 private def bytesOf (j : Json) : ArtifactBytes.Bytes := j.compress.toUTF8.data.toList
