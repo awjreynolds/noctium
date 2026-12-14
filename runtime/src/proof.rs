@@ -55,7 +55,7 @@ mod guarded_reads;
 const MAX_RESPONSE: usize = 1_048_576;
 const MAX_PARAMETERS: usize = 134_217_728;
 const MAX_PRIVATE_CONFIG: usize = 1_048_576;
-const MAX_NATIVE_STATE: usize = 1_048_576;
+const MAX_NATIVE_STATE: usize = crate::native_ffi::MAX_CONTRACT_STATE_BYTES;
 
 struct CallPreview<P: ProofKind<Db>> {
     call: ContractCall<P, Db>,

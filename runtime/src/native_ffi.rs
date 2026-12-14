@@ -43,6 +43,10 @@ pub const INTERNAL: i32 = 6;
 pub const BUFFER_TOO_SMALL: i32 = 7;
 // Real retained claim: 456,374 private request bytes, 3,852 response bytes, 4,433 attached bytes.
 pub const MAX_BYTES: usize = 1_048_576;
+/// Maximum tagged ContractState snapshot accepted at native and proof boundaries.
+/// The admission test measures 1 MiB of raw OpaqueBytes across FAB map chunks plus
+/// tagged state metadata at 1,053,037 bytes. Plan schema has a separate 1 MiB limit.
+pub const MAX_CONTRACT_STATE_BYTES: usize = 2 * 1_048_576;
 const MAX_DESCRIPTOR: usize = 65_536;
 const MAX_PARAMETERS: usize = 134_217_728;
 const MAX_BUNDLE: u64 = 16 * 1024 * 1024;
@@ -944,8 +948,9 @@ pub unsafe extern "C" fn noctium_native_composition_owner_begin(
             .try_into()
             .map_err(|_| INVALID_ARGUMENT)?;
         let address = ContractAddress(HashOutput(address_bytes));
-        let state: ContractState<crate::Db> =
-            decode_tagged(unsafe { input(contract_state, contract_state_len, MAX_BYTES)? })?;
+        let state: ContractState<crate::Db> = decode_tagged(unsafe {
+            input(contract_state, contract_state_len, MAX_CONTRACT_STATE_BYTES)?
+        })?;
         let entry = EntryPointBuf(plan.entrypoint.as_bytes().to_vec());
         let verifier: VerifierKey = decode_tagged(
             bundle
@@ -1910,6 +1915,38 @@ buffers!(
 mod tests {
     use super::*;
     #[test]
+    fn contract_state_limit_is_separate_from_generic_byte_limit() {
+        assert_eq!(MAX_BYTES, 1_048_576);
+        assert_eq!(MAX_CONTRACT_STATE_BYTES, 2_097_152);
+
+        let accepted_state = vec![0; MAX_BYTES + 1];
+        assert!(matches!(
+            unsafe { input(accepted_state.as_ptr(), accepted_state.len(), MAX_BYTES) },
+            Err(LIMIT)
+        ));
+        assert!(unsafe {
+            input(
+                accepted_state.as_ptr(),
+                accepted_state.len(),
+                MAX_CONTRACT_STATE_BYTES
+            )
+        }
+        .is_ok());
+
+        let oversized_state = vec![0; MAX_CONTRACT_STATE_BYTES + 1];
+        assert!(matches!(
+            unsafe {
+                input(
+                    oversized_state.as_ptr(),
+                    oversized_state.len(),
+                    MAX_CONTRACT_STATE_BYTES
+                )
+            },
+            Err(LIMIT)
+        ));
+    }
+
+    #[test]
     fn live_work_slots_survive_cancellation_and_free_until_owned_work_returns() {
         let first = Work::reserve().unwrap();
         let second = Work::reserve().unwrap();
@@ -2440,7 +2477,13 @@ unsafe fn client_bytes(client: u64, out: *mut u64, state: bool) -> i32 {
             d.transaction()
         }
         .map_err(|_| INVALID_STATE)?;
-        if bytes.len() > if state { MAX_BYTES } else { 4 * MAX_BYTES } {
+        if bytes.len()
+            > if state {
+                MAX_CONTRACT_STATE_BYTES
+            } else {
+                4 * MAX_BYTES
+            }
+        {
             return Err(LIMIT);
         }
         drop(lease);

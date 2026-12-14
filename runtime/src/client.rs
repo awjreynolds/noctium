@@ -33,7 +33,7 @@ use transient_crypto::commitment::Pedersen;
 use zeroize::{Zeroize, Zeroizing};
 
 const MAX_TRANSACTION: usize = 4 * 1024 * 1024;
-const MAX_STATE: usize = 1024 * 1024;
+const MAX_STATE: usize = crate::native_ffi::MAX_CONTRACT_STATE_BYTES;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
     Policy,
@@ -3643,6 +3643,22 @@ pub(crate) mod tests {
             30_431,
             [(&caller[..31], expected[0].1, expected[0].2), expected[1]]
         ));
+        let state_above_generic_limit = vec![0; crate::native_ffi::MAX_BYTES + 1];
+        let expanded_calls = [
+            (
+                expected[0].0,
+                expected[0].1,
+                state_above_generic_limit.as_slice(),
+            ),
+            expected[1],
+        ];
+        assert!(PublicTransactionReference::from_composed_calls(
+            fixture_policy(),
+            transaction,
+            30_431,
+            expanded_calls,
+        )
+        .is_ok());
         assert!(rejects(bound().bytes(), 20, expected));
         let oversized_state = vec![0; MAX_STATE + 1];
         assert!(rejects(

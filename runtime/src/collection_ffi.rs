@@ -7,7 +7,9 @@ use crate::{
         MerkleTreeSnapshot, merkle_curve_leaf_hash, merkle_fab_leaf_hash, merkle_tree_at,
         merkle_tree_at_node, typed_state_path,
     },
-    native_ffi::{self, INTERNAL, INVALID_ARGUMENT, LIMIT, MAX_BYTES, Work},
+    native_ffi::{
+        self, INTERNAL, INVALID_ARGUMENT, LIMIT, MAX_BYTES, MAX_CONTRACT_STATE_BYTES, Work,
+    },
 };
 use base_crypto::fab::AlignedValue;
 use onchain_runtime::state::{ContractState, StateValue};
@@ -964,7 +966,9 @@ pub unsafe extern "C" fn noctium_ledger_collection_page(
 
         let _work = Work::reserve()?;
         let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
-        let snapshot_bytes = unsafe { native_ffi::input(snapshot, snapshot_len, MAX_BYTES)? };
+        let snapshot_bytes = unsafe {
+            native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
+        };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
             plan_bytes,
             snapshot_bytes,
@@ -1022,6 +1026,12 @@ pub unsafe extern "C" fn noctium_ledger_collection_page(
 mod opaque_marker_tests {
     use super::*;
     use crate::Plan;
+    use base_crypto::fab::{Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
+    use storage::{arena::Sp, storage::HashMap};
+    use transient_crypto::curve::Fr;
+
+    const RAW_VALUE_BYTES: usize = 1_048_576;
+    const MAX_COMPRESSED_RAW_CHUNK: usize = 32_700;
 
     fn plan_json() -> Json {
         json!({
@@ -1042,6 +1052,59 @@ mod opaque_marker_tests {
         let mut bytes = Vec::new();
         tagged_serialize(&state, &mut bytes).unwrap();
         bytes
+    }
+
+    #[test]
+    fn collection_snapshot_accepts_one_mib_opaque_bytes_over_generic_limit() {
+        let raw: Vec<u8> = (0..RAW_VALUE_BYTES)
+            .map(|index| (index % 251) as u8)
+            .collect();
+        let mut pages = HashMap::new();
+        for (index, chunk) in raw.chunks(MAX_COMPRESSED_RAW_CHUNK).enumerate() {
+            let mut atom = chunk.to_vec();
+            atom.push(1);
+            let value = AlignedValue::new(
+                FabValue(vec![ValueAtom::from(atom.as_slice())]),
+                Alignment::singleton(AlignmentAtom::Compress),
+            )
+            .expect("chunk fits the pinned FAB Compress atom limit");
+            pages = pages.insert(
+                AlignedValue::from(index as u64),
+                StateValue::Cell(Sp::new(value)),
+            );
+        }
+        let slots = vec![
+            StateValue::Cell(Sp::new(AlignedValue::from(3u64))),
+            StateValue::Map(pages),
+            StateValue::Cell(Sp::new(AlignedValue::from(1u64))),
+            StateValue::Cell(Sp::new(crate::field_value(Fr::from(0x4e4f435449554d01u64)))),
+        ];
+
+        let state = snapshot(crate::ChargedState::new(StateValue::Array(slots.into())));
+        assert!(state.len() > MAX_BYTES);
+        assert!(state.len() <= MAX_CONTRACT_STATE_BYTES);
+        assert!(unsafe { native_ffi::input(state.as_ptr(), state.len(), MAX_BYTES) }.is_err());
+        assert!(unsafe {
+            native_ffi::input(state.as_ptr(), state.len(), MAX_CONTRACT_STATE_BYTES)
+        }
+        .is_ok());
+
+        let mut plan_json = plan_json();
+        plan_json["state"] = json!([
+            {"name":"pageCount", "kind":{"cell":"Native"}},
+            {"name":"pages", "kind":{"map":["Native", "OpaqueBytes"]}},
+            {"name":"activeVersion", "kind":{"cell":"Native"}}
+        ]);
+        let plan_bytes = serde_json::to_vec(&plan_json).unwrap();
+        let admitted = admit_snapshot(
+            &plan_bytes,
+            &state,
+            &artifacts::digest(&plan_bytes),
+            &artifacts::digest(&state),
+            std::iter::empty::<(&str, &Json)>(),
+        )
+        .expect("large tagged ContractState snapshot is admitted");
+        assert_eq!(admitted.plan.state.len(), 3);
     }
 
     #[test]
@@ -1129,7 +1192,9 @@ pub unsafe extern "C" fn noctium_ledger_counter_get(
 
         let _work = Work::reserve()?;
         let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
-        let snapshot_bytes = unsafe { native_ffi::input(snapshot, snapshot_len, MAX_BYTES)? };
+        let snapshot_bytes = unsafe {
+            native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
+        };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
             plan_bytes,
             snapshot_bytes,
@@ -1189,7 +1254,9 @@ pub unsafe extern "C" fn noctium_ledger_cell_get(
 
         let _work = Work::reserve()?;
         let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
-        let snapshot_bytes = unsafe { native_ffi::input(snapshot, snapshot_len, MAX_BYTES)? };
+        let snapshot_bytes = unsafe {
+            native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
+        };
         let AdmittedSnapshot { plan, state, .. } = admit_snapshot(
             plan_bytes,
             snapshot_bytes,
@@ -1252,7 +1319,9 @@ pub unsafe extern "C" fn noctium_ledger_list_head(
 
         let _work = Work::reserve()?;
         let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
-        let snapshot_bytes = unsafe { native_ffi::input(snapshot, snapshot_len, MAX_BYTES)? };
+        let snapshot_bytes = unsafe {
+            native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
+        };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
             plan_bytes,
             snapshot_bytes,
@@ -1308,7 +1377,9 @@ pub unsafe extern "C" fn noctium_ledger_collection_size(
 
         let _work = Work::reserve()?;
         let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
-        let snapshot_bytes = unsafe { native_ffi::input(snapshot, snapshot_len, MAX_BYTES)? };
+        let snapshot_bytes = unsafe {
+            native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
+        };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
             plan_bytes,
             snapshot_bytes,
@@ -1391,7 +1462,9 @@ pub unsafe extern "C" fn noctium_ledger_map_lookup(
 
         let _work = Work::reserve()?;
         let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
-        let snapshot_bytes = unsafe { native_ffi::input(snapshot, snapshot_len, MAX_BYTES)? };
+        let snapshot_bytes = unsafe {
+            native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
+        };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
             plan_bytes,
             snapshot_bytes,
@@ -1472,7 +1545,9 @@ pub unsafe extern "C" fn noctium_ledger_set_member(
 
         let _work = Work::reserve()?;
         let plan_bytes = unsafe { native_ffi::input(plan, plan_len, MAX_BYTES)? };
-        let snapshot_bytes = unsafe { native_ffi::input(snapshot, snapshot_len, MAX_BYTES)? };
+        let snapshot_bytes = unsafe {
+            native_ffi::input(snapshot, snapshot_len, MAX_CONTRACT_STATE_BYTES)?
+        };
         let AdmittedSnapshot { plan, state, keys } = admit_snapshot(
             plan_bytes,
             snapshot_bytes,

@@ -12,7 +12,7 @@ use serialize::{Deserializable, Serializable, Tagged, tagged_deserialize, tagged
 use zeroize::Zeroizing;
 
 const MAX_TRANSACTION: usize = 4 * 1024 * 1024;
-const MAX_CONTRACT_STATE: usize = 1024 * 1024;
+const MAX_CONTRACT_STATE: usize = crate::native_ffi::MAX_CONTRACT_STATE_BYTES;
 const MAX_LEDGER_STATE: usize = 32 * 1024 * 1024;
 const MAX_BLOCK_CONTEXT: usize = 4096;
 const MAX_RECORD: usize = 32 * 1024 * 1024;
