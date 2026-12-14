@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Replay one BoundedScalars.apply call with a separate public auditor."""
+import argparse
 import hashlib
 import json
 import os
@@ -132,6 +133,7 @@ def test(env,name):
     return result
 
 def funded(env):
+    work = Path(env["NOCTIUM_BOUNDED_ROOT"])
     docker("image","inspect",NODE_IMAGE,"--format","{{.Id}}")
     name = "noctium-bounded-" + secrets.token_hex(5)
     network = docker("network","create","--internal",name)
@@ -161,7 +163,7 @@ def funded(env):
             raise RuntimeError("disposable node unavailable")
         time.sleep(20)
         result = test(env,"bounded_scalars_funded_finality")
-        (OUT/"funded.log").write_text(result.stdout+result.stderr)
+        (work/"funded.log").write_text(result.stdout+result.stderr)
         if result.returncode:
             raise RuntimeError("funded test failed: "+(result.stdout+result.stderr)[-3000:])
         rows = [line.split("NOCTIUM_BOUNDED_FINALITY=",1)[1]
@@ -176,11 +178,13 @@ def funded(env):
             "transactionId","intentId","stateSha256")}
         Path(env["NOCTIUM_BOUNDED_EXPECTED"]).write_text(json.dumps(expected,sort_keys=True))
         audit=test(env,"independently_audit_bounded_scalars_finality")
-        (OUT/"audit.log").write_text(audit.stdout+audit.stderr)
+        (work/"audit.log").write_text(audit.stdout+audit.stderr)
         if audit.returncode or "NOCTIUM_BOUNDED_AUDIT=passed" not in audit.stdout:
             raise RuntimeError("public audit failed: "+(audit.stdout+audit.stderr)[-3000:])
-        (OUT/"public-bundle.json").write_text(Path(env["NOCTIUM_BOUNDED_PUBLIC"]).read_text())
-        (OUT/"receipt.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
+        (work/"public-bundle.json").write_text(Path(env["NOCTIUM_BOUNDED_PUBLIC"]).read_text())
+        (work/"receipt.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
+        for file in ("public-bundle.json","receipt.json","funded.log","audit.log"):
+            (work/file).replace(OUT/file)
         print("bounded apply public audit passed",report["inclusionHash"])
     finally:
         active=sys.exc_info()[1]
@@ -192,6 +196,7 @@ def funded(env):
             active.add_note(str(error))
 
 if __name__ == "__main__":
+    argparse.ArgumentParser(description=__doc__).parse_args()
     env=os.environ.copy()
     cargo=CACHE/"build/toolchains/cargo"
     env.update(CARGO_HOME=str(cargo),RUSTUP_HOME=str(CACHE/"build/toolchains/rustup"),
@@ -199,8 +204,6 @@ if __name__ == "__main__":
         CARGO_PROFILE_TEST_DEBUG="0",CARGO_INCREMENTAL="0",
         PATH=str(cargo/"bin")+os.pathsep+env.get("PATH",""))
     OUT.mkdir(parents=True,exist_ok=True)
-    for file in ("public-bundle.json","receipt.json","funded.log","audit.log"):
-        (OUT/file).unlink(missing_ok=True)
     work=OUT/("run-"+secrets.token_hex(5))
     try:
         funded(prepare(env,work))
