@@ -40,7 +40,8 @@ theorem lower_scalar_operations_admitted
     (evaluated : GenericStateOps.evalPlan ctx env plan = .ok native) :
     ∃ boundaries inputPlan,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries) ∧
-      Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan ∧
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
       Impact.appendEffectsGuardedWithBoundaries state entry.effects
         entry.effectGuards inputPlan = .ok (plan, boundaries) ∧
       inputPlan.operations =
@@ -55,12 +56,22 @@ theorem lower_scalar_operations_admitted
     Impact.lowerWithEffectBoundaries_inputPrefix state entry plan boundaries
       detailedAccepted
   have operationsExact := Impact.publicInputPlan_scalar_operations
-    entry.circuit.inputs {} inputPlan inputsAccepted compatible
+    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan
+    inputsAccepted compatible
+  have inputPlanOperations :
+      inputPlan.operations =
+        entry.circuit.inputs.flatMap Impact.publicInputScalarOperations := by
+    simpa using operationsExact
+  have initialSupported :
+      ∀ operation ∈ ({pagedBindings := entry.pagedBindings} : Impact.Plan).operations,
+        GenericStateOps.ScalarOperation operation := by
+    simp
   have prefixSupported := GenericStateOps.publicInputPlan_scalar_supported
-    entry.circuit.inputs {} inputPlan inputsAccepted compatible (by simp)
+    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan
+    inputsAccepted compatible initialSupported
   have planSupported := GenericStateOps.evalPlan_supported ctx env plan native evaluated
   exact ⟨boundaries, inputPlan, detailedAccepted, inputsAccepted,
-    effectsAccepted, operationsExact, prefixSupported, planSupported⟩
+    effectsAccepted, inputPlanOperations, prefixSupported, planSupported⟩
 
 /-- A successful production lower with no source effects admits exactly the
 scalar-compatible public-input operations. This establishes scalar VM support
@@ -91,7 +102,8 @@ theorem lower_public_input_only_scalar_supported
     have planEq : inputPlan = plan := congrArg Prod.fst pairEq
     exact congrArg (fun candidate : Impact.Plan => candidate.operations) planEq.symm
   have inputSupported := GenericStateOps.publicInputPlan_scalar_supported
-    entry.circuit.inputs {} inputPlan inputsAccepted compatible (by simp)
+    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan
+    inputsAccepted compatible (by simp)
   rw [operationsEq]
   exact inputSupported
 
