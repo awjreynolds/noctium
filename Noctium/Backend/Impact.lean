@@ -2579,7 +2579,8 @@ theorem appendEffect_pagedMapWrite_operation_shape
       after.guards = before.guards ++
         [.eq (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)
           (.bool false)] ∧
-      after.pagedBindings = before.pagedBindings := by
+      after.pagedBindings = before.pagedBindings ∧
+      after.activityGuards = before.activityGuards := by
   cases h : before.pagedBindings.find? (fun item => item.pages == name) with
   | none => simp [h] at bindingIsBound
   | some found =>
@@ -2639,13 +2640,22 @@ theorem appendEffect_pagedMapWrite_operation_shape
             (congrArg Plan.pagedBindings resultPlan).symm
           _ = before.pagedBindings :=
             (congrArg Plan.pagedBindings preflightPlan).symm
-      refine ⟨found, markerSlot, slot, alignedKey, stored, ?_, ?_, ?_, ?_, ?_⟩
+      have preflightActivityGuards :
+          preflight.activityGuards = before.activityGuards := by
+        simpa [appendPagedMarkerCheck, markerName] using
+          (congrArg Plan.activityGuards preflightPlan).symm
+      refine ⟨found, markerSlot, slot, alignedKey, stored,
+        ?_, ?_, ?_, ?_, ?_, ?_⟩
       · rfl
       · rw [preflightOps, markerReadShape] at resultOps
         exact resultOps
       · simpa [markerName] using resultReads
       · simpa [markerName] using resultGuards
       · exact resultBindings
+      · calc
+          after.activityGuards = preflight.activityGuards :=
+            (congrArg Plan.activityGuards resultPlan).symm
+          _ = before.activityGuards := preflightActivityGuards
 
 /-- Accepted reads from an ordinary bounded UInt Cell use the scalar field
 alignment. The declaration evidence names the exact state entry selected by
