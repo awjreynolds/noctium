@@ -388,6 +388,78 @@ theorem appendEffect_writeMap_chunk
       · rw [← exactResult]
         simp [base, ← exactResult]
 
+/-- A write to a bound paged Map first checks its marker, then appends the
+ordinary Map insertion operations. The empty-plan base names only that Map
+suffix, so callers can reason about the marker check and state update as two
+separate VM segments. -/
+theorem appendEffect_writeMap_paged_chunk
+    (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (before result : Impact.Plan)
+    (bindingIsBound : before.pagedBindings.find?
+      (fun binding => binding.pages == name) ≠ none)
+    (accepted : Impact.appendEffect state
+      (.writeMap name keyTy valueTy key value) before = .ok result) :
+    ∃ binding markerSlot base,
+      before.pagedBindings.find? (fun binding => binding.pages == name) = some binding ∧
+      Impact.appendEffect state (.writeMap name keyTy valueTy key value) {} = .ok base ∧
+      result.operations = before.operations ++
+        [.dup, .index markerSlot,
+          .popeq (.field (.cast .native
+            (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)))] ++
+          base.operations ∧
+      result.reads = before.reads ++
+        [{name := toString "_noctium_paged_marker_" ++ before.reads.length.repr, ty := .bool}] ∧
+      result.guards = before.guards ++
+        [.eq (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)
+          (.bool false)] ∧
+      result.pagedBindings = before.pagedBindings ∧
+      result.activityGuards = before.activityGuards := by
+  obtain ⟨binding, markerSlot, slot, alignedKey, stored, bindingAt,
+      operationsShape, readsShape, guardsShape, bindingsShape, activityShape⟩ :=
+    Impact.appendEffect_pagedMapWrite_operation_shape state name keyTy valueTy key value
+      before result bindingIsBound accepted
+  simp only [Impact.appendEffect, bindingAt, bind_ok] at accepted
+  rcases accepted with ⟨preflight, preflightAccepted, slot', slotAccepted,
+    alignedKey', keyAccepted, stored', storedAccepted, resultAccepted⟩
+  let markerPrefix : List Impact.Op :=
+    [.dup, .index markerSlot,
+      .popeq (.field (.cast .native
+        (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)))]
+  let opPrefix := before.operations ++ markerPrefix
+  let base : Impact.Plan := {operations := result.operations.drop opPrefix.length}
+  have resultLengthShaped : result.operations.length = before.operations.length + 7 := by
+    rw [operationsShape]
+    simp [List.length_append, List.length_cons]
+  have resultLengthRaw : result.operations.length = preflight.operations.length + 4 := by
+    have resultEq := Except.ok.inj resultAccepted
+    rw [← resultEq]
+    simp [List.length_append, List.length_cons]
+  have preflightLength : preflight.operations.length = before.operations.length + 3 := by
+    omega
+  have prefixLength : opPrefix.length = preflight.operations.length := by
+    simp [opPrefix, markerPrefix, preflightLength]
+  have baseAccepted : Impact.appendEffect state
+      (.writeMap name keyTy valueTy key value) {} = .ok base := by
+    simp only [Impact.appendEffect, List.find?_nil, bind_ok]
+    refine ⟨{}, rfl, slot', slotAccepted, alignedKey', keyAccepted, stored', storedAccepted, ?_⟩
+    have resultEq := Except.ok.inj resultAccepted
+    simp only [base]
+    rw [← resultEq]
+    simp [opPrefix, markerPrefix, preflightLength, Pure.pure, Except.pure]
+  have prefixTake : result.operations.take opPrefix.length = opPrefix := by
+    rw [operationsShape]
+    change List.take opPrefix.length (opPrefix ++ _) = opPrefix
+    rw [List.take_append_of_le_length (l₁ := opPrefix)
+      (i := opPrefix.length) (by simp [opPrefix, markerPrefix])]
+    simp
+  have resultOperations : result.operations = before.operations ++ markerPrefix ++ base.operations := by
+    have decomposition := (List.take_append_drop opPrefix.length result.operations).symm
+    rw [prefixTake] at decomposition
+    simpa [opPrefix, base] using decomposition
+  refine ⟨binding, markerSlot, base, bindingAt, baseAccepted, ?_, readsShape,
+    guardsShape, bindingsShape, activityShape⟩
+  exact resultOperations
+
 /-- An unguarded production Cell write appends exactly its empty-plan
 operations, following the actual operations already emitted. -/
 theorem appendEffectWithActivity_unguarded_writeCell_chunk
