@@ -223,11 +223,9 @@ theorem defineResult_nativeDefinitions {state next : State} {raw : Json} {fact :
   unfold defineResult at accepted
   simp only [bind_ok] at accepted
   rcases accepted with ⟨identifier, _, defined⟩
-  unfold define at defined
-  simp only [bind_ok] at defined
-  rcases defined with ⟨_, _, _, _, result⟩
-  cases result
+  obtain ⟨definitions, _⟩ := define_appended_and_missing defined
   intro name found member
+  rw [definitions] at member
   simp only [List.mem_append, List.mem_singleton, Prod.mk.injEq] at member
   rcases member with member | ⟨sameName, sameFact⟩
   · exact nativeDefinitions name found member
