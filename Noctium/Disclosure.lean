@@ -247,6 +247,33 @@ def describeEffect : Effect → LedgerEffectDescriptor
     let sink := s!"public paged OpaqueBytes publication '{root}'"
     .publicEffect "publishPagedOpaque" .stateWrite .publicActivity sink
       [.payload "raw" sink raw, .payload "root" sink rootField] []
+  | .beginPagedOpaqueV2 owner session logicalLength expectedRoot =>
+    let sink := "public paged OpaqueBytes V2 begin"
+    .publicEffect "beginPagedOpaqueV2" .stateWrite .publicActivity sink
+      [.payload "owner" sink owner, .payload "session" sink session,
+       .payload "logicalLength" sink logicalLength,
+       .payload "expectedRoot" sink expectedRoot] []
+  | .stagePagedOpaqueV2 root _ chunk0 chunk1 chunk2 chunk3 owner session
+      cursor logicalLength lane0 lane1 lane2 pendingRatePresent pendingRateField
+      rawCarry carryLength expectedRoot =>
+    let sink := s!"public paged OpaqueBytes V2 staging '{root}'"
+    .publicEffect "stagePagedOpaqueV2" .stateWrite .publicActivity sink
+      [.payload "chunk0" sink chunk0, .payload "chunk1" sink chunk1,
+       .payload "chunk2" sink chunk2, .payload "chunk3" sink chunk3,
+       .payload "owner" sink owner, .payload "session" sink session,
+       .payload "cursor" sink cursor, .payload "logicalLength" sink logicalLength,
+       .payload "lane0" sink lane0, .payload "lane1" sink lane1,
+       .payload "lane2" sink lane2,
+       .payload "pendingRatePresent" sink pendingRatePresent,
+       .payload "pendingRateField" sink pendingRateField,
+       .payload "rawCarry" sink rawCarry, .payload "carryLength" sink carryLength,
+       .payload "expectedRoot" sink expectedRoot] []
+  | .finalizePagedOpaqueV2 root _ chunk0 chunk1 chunk2 chunk3 computedRoot =>
+    let sink := s!"public paged OpaqueBytes V2 finalization '{root}'"
+    .publicEffect "finalizePagedOpaqueV2" .stateWrite .publicActivity sink
+      [.payload "chunk0" sink chunk0, .payload "chunk1" sink chunk1,
+       .payload "chunk2" sink chunk2, .payload "chunk3" sink chunk3,
+       .payload "computedRoot" sink computedRoot] []
   | .writeMap state _ _ key value =>
     let sink := s!"public map write key '{state}'"
     .publicEffect "writeMap" .stateWrite .publicActivity sink

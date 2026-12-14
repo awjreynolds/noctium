@@ -1101,6 +1101,35 @@ structure PagedOpaqueBinding where
   marker : String
   deriving Repr, BEq, DecidableEq
 
+/-- State layout for the versioned full-width OpaqueBytes continuation. Keep
+the existing `PagedOpaqueBinding` as the Bytes31 V1 layout. -/
+structure PagedOpaqueV2Binding where
+  root : String
+  pages : String
+  marker : String
+  owner : String
+  ownerIsContract : String
+  session : String
+  cursor : String
+  logicalLength : String
+  lane0 : String
+  lane1 : String
+  lane2 : String
+  pendingRatePresent : String
+  pendingRateField : String
+  rawCarry : String
+  carryLength : String
+  expectedRoot : String
+  deriving Repr, BEq, DecidableEq
+
+/-- Every state name reserved by a V2 OpaqueBytes continuation. -/
+def PagedOpaqueV2Binding.names (binding : PagedOpaqueV2Binding) : List String :=
+  [binding.root, binding.pages, binding.marker, binding.owner, binding.ownerIsContract,
+    binding.session,
+    binding.cursor, binding.logicalLength, binding.lane0, binding.lane1,
+    binding.lane2, binding.pendingRatePresent, binding.pendingRateField,
+    binding.rawCarry, binding.carryLength, binding.expectedRoot]
+
 inductive ConstructorType where
   | scalar (ty : Ty)
   | opaqueString
@@ -1406,6 +1435,29 @@ inductive Effect where
   | writeCell (state : String) (ty : Ty) (value : Expr ty)
   | publishPagedOpaque (root pages : String) (raw : Expr (.bytes 31))
       (rootField : Expr .native)
+  /-- Start a qualified 1 MiB OpaqueBytes upload. The effect initializes the
+  selected binding's sponge and continuation metadata after authenticating the
+  owner and checking the root, marker, and page Map are pristine. -/
+  | beginPagedOpaqueV2 (owner session : Expr (.bytes 32))
+      (logicalLength : Expr (.uint (2 ^ 64 - 1))) (expectedRoot : Expr .native)
+  /-- Append one four-value 4,092-byte data page after checking the supplied
+  owner/session/cursor and continuation witnesses against the current saved
+  state. V2 lowering recomputes and stores the next continuation, and checks
+  exact Map growth, the 1 MiB bound, and the sponge/carry transition. -/
+  | stagePagedOpaqueV2 (root pages : String)
+      (chunk0 chunk1 chunk2 chunk3 : Expr (.bytes 1023))
+      (owner session : Expr (.bytes 32))
+      (cursor logicalLength : Expr (.uint (2 ^ 64 - 1)))
+      (lane0 lane1 lane2 : Expr .native)
+      (pendingRatePresent : Expr .bool) (pendingRateField : Expr .native)
+      (rawCarry : Expr (.bytes 30)) (carryLength : Expr (.uint 255))
+      (expectedRoot : Expr .native)
+  /-- Atomically store the final 1,024 logical bytes as four 256-byte chunks,
+  each zero-padded to Bytes1023, check the computed root against the bound
+  expected-root state, then publish the OpaqueBytes root and marker. -/
+  | finalizePagedOpaqueV2 (root pages : String)
+      (chunk0 chunk1 chunk2 chunk3 : Expr (.bytes 1023))
+      (computedRoot : Expr .native)
   | writeMap (state : String) (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
   | requireAbsent (state : String) (keyTy : Ty) (key : Expr keyTy)
   /-- Direct-IR/direct-contract-DSL claim using the ledger's fixed contract-call
@@ -1588,6 +1640,8 @@ structure Entrypoint where
   legacy behavior. -/
   effectGuards : List (Option (Expr .bool)) := []
   pagedBindings : List PagedOpaqueBinding := []
+  /-- Versioned full-width bindings. V1 bindings remain in `pagedBindings`. -/
+  pagedBindingsV2 : List PagedOpaqueV2Binding := []
   deriving Repr
 
 /-- Selected in the explicit call order, independently of transcript declaration order. -/
@@ -2665,6 +2719,7 @@ private def Constructor.validate (caps : Capabilities) (states : List StateDecl)
 
 def Effect.writeTarget : Effect → Option String
   | .writeCell state _ _ | .publishPagedOpaque state .. |
+    .finalizePagedOpaqueV2 state .. | .stagePagedOpaqueV2 _ state .. |
     .writeMap state .. | .writeRecordMap state .. |
     .writeRecordMapComposite state .. |
     .removeRecordMap state .. | .insertPath state .. | .writePath state .. |
@@ -2943,7 +2998,41 @@ def Entrypoint.validateEffectPrechecks (caps : Capabilities) (decls : List State
         binding.root != binding.pages && binding.root != binding.marker &&
         binding.pages != binding.marker do
       throw {span := e.span, message := "paged OpaqueBytes declaration mismatch"}
+  unless e.pagedBindingsV2.isEmpty ||
+      (caps.poseidonPermutationV1 && caps.stateCells && caps.stateMaps) do
+    throw {span := e.span, message := "paged OpaqueBytes V2 requires target 330"}
+  unless e.pagedBindingsV2.length ≤ 1 do
+    throw {span := e.span, message := "multiple paged OpaqueBytes V2 bindings unsupported"}
+  let v1Names := e.pagedBindings.flatMap fun binding =>
+    [binding.root, binding.pages, binding.marker]
+  let v2Names := e.pagedBindingsV2.flatMap PagedOpaqueV2Binding.names
+  unless v2Names.all (fun name => !name.isEmpty) && uniqueNames v2Names &&
+      v2Names.all (fun name => !v1Names.contains name) do
+    throw {span := e.span, message := "duplicate or overlapping paged OpaqueBytes V2 state name"}
+  for binding in e.pagedBindingsV2 do
+    let expected : List (String × StateKind) := [
+      (binding.root, .cell .opaqueBytes),
+      (binding.pages, .map .native (.bytes 1023)),
+      (binding.marker, .cell .bool),
+      (binding.owner, .cell (.bytes 32)),
+      (binding.ownerIsContract, .cell .bool),
+      (binding.session, .cell (.bytes 32)),
+      (binding.cursor, .cell (.uint (2 ^ 64 - 1))),
+      (binding.logicalLength, .cell (.uint (2 ^ 64 - 1))),
+      (binding.lane0, .cell .native),
+      (binding.lane1, .cell .native),
+      (binding.lane2, .cell .native),
+      (binding.pendingRatePresent, .cell .bool),
+      (binding.pendingRateField, .cell .native),
+      (binding.rawCarry, .cell (.bytes 30)),
+      (binding.carryLength, .cell (.uint 255)),
+      (binding.expectedRoot, .cell .native)]
+    unless expected.all (fun (name, kind) => decls.any (fun decl =>
+        decl.name == name && decl.kind == kind && !decl.sealed)) do
+      throw {span := e.span, message := "paged OpaqueBytes V2 declaration mismatch"}
   let mut publications := 0
+  let mut v2Begins := 0
+  let mut v2Finalizations := 0
   for (effect, index) in e.effects.zipIdx do
     match effect with
     | .publishPagedOpaque root pages raw rootField =>
@@ -2965,6 +3054,17 @@ def Entrypoint.validateEffectPrechecks (caps : Capabilities) (decls : List State
     | .readPublishedOpaque root pages .. =>
       unless e.pagedBindings.any (fun b => b.root == root && b.pages == pages) do
         throw {span := e.span, message := "paged OpaqueBytes effect lacks binding"}
+    | .stagePagedOpaqueV2 root pages .. =>
+      unless e.pagedBindingsV2.any (fun b => b.root == root && b.pages == pages) do
+        throw {span := e.span, message := "paged OpaqueBytes V2 stage lacks binding"}
+    | .beginPagedOpaqueV2 .. =>
+      unless e.pagedBindingsV2.length == 1 do
+        throw {span := e.span, message := "paged OpaqueBytes V2 begin requires one binding"}
+      v2Begins := v2Begins + 1
+    | .finalizePagedOpaqueV2 root pages .. =>
+      unless e.pagedBindingsV2.any (fun b => b.root == root && b.pages == pages) do
+        throw {span := e.span, message := "paged OpaqueBytes V2 finalization lacks binding"}
+      v2Finalizations := v2Finalizations + 1
     | .writeCell root .. =>
       if e.pagedBindings.any (fun b => b.root == root || b.marker == root) then
         throw {span := e.span, message := "ordinary write to paged OpaqueBytes root or marker"}
@@ -2983,8 +3083,26 @@ def Entrypoint.validateEffectPrechecks (caps : Capabilities) (decls : List State
           match effect with
           | .publishPagedOpaque .. => pure ()
           | _ => throw {span := e.span, message := "ordinary write to paged OpaqueBytes root"}
+    for binding in e.pagedBindingsV2 do
+      if let some target := effect.writeTarget then
+        if binding.names.contains target then
+          match effect with
+          | .stagePagedOpaqueV2 root pages .. =>
+            unless root == binding.root && pages == binding.pages &&
+                target != binding.root && target != binding.marker do
+              throw {span := e.span, message := "invalid paged OpaqueBytes V2 stage target"}
+          | .finalizePagedOpaqueV2 root pages .. =>
+            unless root == binding.root && pages == binding.pages &&
+                (target == binding.root || target == binding.pages || target == binding.marker) do
+              throw {span := e.span, message := "invalid paged OpaqueBytes V2 finalization target"}
+          | _ =>
+            throw {span := e.span, message := "ordinary write to paged OpaqueBytes V2 state"}
   unless publications ≤ 1 do
     throw {span := e.span, message := "multiple paged OpaqueBytes publications"}
+  unless v2Begins ≤ 1 do
+    throw {span := e.span, message := "multiple paged OpaqueBytes V2 begins"}
+  unless v2Finalizations ≤ 1 do
+    throw {span := e.span, message := "multiple paged OpaqueBytes V2 finalizations"}
 
 /-- A successful entrypoint precheck proves every declared native call
 argument names a private circuit input. -/
@@ -3346,6 +3464,43 @@ def Entrypoint.validateEffectBindings (caps : Capabilities) (decls : List StateD
     Entrypoint.requireState decls pages (.map .native (.bytes 31))
     raw.validate caps env
     rootField.validate caps env
+    pure []
+  | .beginPagedOpaqueV2 owner session logicalLength expectedRoot => do
+    if !caps.poseidonPermutationV1 || !caps.stateCells || !caps.stateMaps then
+      throw "paged OpaqueBytes V2 begin requires target 330"
+    owner.validate caps env
+    session.validate caps env
+    logicalLength.validate caps env
+    expectedRoot.validate caps env
+    pure []
+  | .stagePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 owner session
+      cursor logicalLength lane0 lane1 lane2 pendingRatePresent pendingRateField
+      rawCarry carryLength expectedRoot => do
+    if !caps.poseidonPermutationV1 || !caps.stateCells || !caps.stateMaps then
+      throw "paged OpaqueBytes V2 stage requires target 330"
+    Entrypoint.requireState decls root (.cell .opaqueBytes)
+    Entrypoint.requireState decls pages (.map .native (.bytes 1023))
+    for chunk in [chunk0, chunk1, chunk2, chunk3] do chunk.validate caps env
+    owner.validate caps env
+    session.validate caps env
+    cursor.validate caps env
+    logicalLength.validate caps env
+    lane0.validate caps env
+    lane1.validate caps env
+    lane2.validate caps env
+    pendingRatePresent.validate caps env
+    pendingRateField.validate caps env
+    rawCarry.validate caps env
+    carryLength.validate caps env
+    expectedRoot.validate caps env
+    pure []
+  | .finalizePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 computedRoot => do
+    if !caps.poseidonPermutationV1 || !caps.stateCells || !caps.stateMaps then
+      throw "paged OpaqueBytes V2 finalization requires target 330"
+    Entrypoint.requireState decls root (.cell .opaqueBytes)
+    Entrypoint.requireState decls pages (.map .native (.bytes 1023))
+    for chunk in [chunk0, chunk1, chunk2, chunk3] do chunk.validate caps env
+    computedRoot.validate caps env
     pure []
   | .writeMap state keyTy valueTy key value =>
     if !caps.stateMaps then throw "target lacks state maps"
@@ -3956,6 +4111,10 @@ def Contract.validate (caps : Capabilities) (c : Contract) : Except Diagnostic U
     throw {span := c.span, message := "duplicate state declaration"}
   if !uniqueNames (c.entrypoints.map (·.name)) then
     throw {span := c.span, message := "duplicate contract entrypoint"}
+  if let some first := c.entrypoints.head? then
+    unless c.entrypoints.all (fun entry => entry.pagedBindingsV2 == first.pagedBindingsV2) do
+      throw {span := c.span, message :=
+        "all entrypoints must share the contract's paged OpaqueBytes V2 bindings"}
   for decl in c.state do
     if decl.sealed && !(match decl.kind with
         | .cell _ | .map .. | .opaqueString | .tree (.composite ..) => true
