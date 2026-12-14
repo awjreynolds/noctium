@@ -119,9 +119,11 @@ def step (s : ScalarState) : Row → Option ScalarState
     | _ => none
   | .guardedImpact guard inputs => do
     let value ← s.memory guard
-    let fields ← readMany s inputs
-    if value = one then emitImpact s fields .true
-    else if value = zero then emitImpact s fields .false
+    if value = one then
+      let fields ← readMany s inputs
+      emitImpact s fields .true
+    else if value = zero then
+      emitImpact s (List.replicate inputs.length zero) .false
     else none
   | _ => none
 
@@ -198,6 +200,15 @@ theorem equal_operands_lessThan_false (s : ScalarState) (value : Scalar)
     step s (.scalar (.lessThan (.immediate value) (.immediate value) 128 "%equal")) =
       put s "%equal" zero := by
   simp [step, readOperand, wide, bit]
+
+/-- The pinned preprocessor does not resolve operands for a guarded-off Impact.
+It pads the public group and records the skip width without consuming tape. -/
+example :
+    (step (start (scalar 5) zero [])
+      (.guardedImpact "%input_value" [.reference "%not_defined"])).map
+        (fun next => (next.groups, next.skips, next.activeTape)) =
+      some ([[zero]], [some 1], []) := by
+  decide
 
 theorem accepted_supply_groups (old amount : Scalar)
     (fits : old.val + amount.val < 2 ^ 128) :

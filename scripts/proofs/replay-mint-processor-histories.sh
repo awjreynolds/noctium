@@ -14,6 +14,20 @@ lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialT
   --emit ledger --emit witness --output "$scratch/artifacts"
 python3 -B scripts/proofs/check-confidential-token-mint.py \
   --artifacts "$scratch/artifacts"
+lake env lean -o .lake/build/lib/lean/proofs/ConfidentialTokenMintProcessorScalar.olean \
+  proofs/ConfidentialTokenMintProcessorScalar.lean
+lake env lean -o .lake/build/lib/lean/proofs/ConfidentialTokenMintProcessorTyped.olean \
+  proofs/ConfidentialTokenMintProcessorTyped.lean
+lake env lean proofs/ConfidentialTokenMintProcessorStepSound.lean
+cat > "$scratch/Coverage.lean" <<'EOF'
+import proofs.ConfidentialTokenMintProcessorTyped
+
+def main (args : List String) : IO Unit := do
+  let [path] := args | throw (IO.userError "expected mint ZKIR path")
+  OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.runCoverage path
+EOF
+lake env lean --run "$scratch/Coverage.lean" \
+  "$scratch/artifacts/OpenZeppelinPort.ConfidentialToken.mint.zkir"
 NOCTIUM_MINT_ARTIFACTS="$scratch/artifacts" \
   python3 -B scripts/proofs/run-native-assurance.py confidential_token \
   confidential_token_mint_upstream_history_matrix -- --ignored --exact --nocapture

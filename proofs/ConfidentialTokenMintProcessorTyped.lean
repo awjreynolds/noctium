@@ -44,6 +44,19 @@ def putNative (s : TypedState) (name : String) (value : Scalar) : Option TypedSt
   return { s with scalar }
 
 def stepTyped (ctx : EvalContext) (s : TypedState) : Row → Option TypedState
+  | .fromCoordinates x y dst => do
+    let a ← readOperand s.scalar x
+    let b ← readOperand s.scalar y
+    let point ← (ctx.jubjub.fromCoordinates a.val b.val).toOption
+    if point = (a.val, b.val) then
+      if validPoint ctx point then putPoint s dst point else none
+    else none
+  | .intoCoordinates source x y => do
+    let point ← s.point source
+    if !validPoint ctx point then none
+    else
+      let next ← putNative s x (scalar point.1)
+      putNative next y (scalar point.2)
   | .scalarFromNative value dst => do
     let native ← readOperand s.scalar value
     putExponent s dst ⟨native.val % Jubjub.scalarOrder, Nat.mod_lt _ (by decide)⟩
@@ -51,6 +64,20 @@ def stepTyped (ctx : EvalContext) (s : TypedState) : Row → Option TypedState
     let exponent ← s.exponent source
     let point ← (ctx.jubjub.mulGenerator exponent.val).toOption
     if validPoint ctx point then putPoint s dst point else none
+  | .pointMul source exponentName dst => do
+    let point ← s.point source
+    let exponent ← s.exponent exponentName
+    if !validPoint ctx point then none
+    else
+      let result ← (ctx.jubjub.mul point exponent.val).toOption
+      if validPoint ctx result then putPoint s dst result else none
+  | .pointAdd a b dst => do
+    let left ← s.point a
+    let right ← s.point b
+    if !validPoint ctx left || !validPoint ctx right then none
+    else
+      let result ← (ctx.jubjub.add left right).toOption
+      if validPoint ctx result then putPoint s dst result else none
   | .persistentHash alignment inputs dst => do
     let values ← readMany s.scalar inputs
     let preimage ← preimage alignment values
@@ -64,10 +91,90 @@ def stepTyped (ctx : EvalContext) (s : TypedState) : Row → Option TypedState
       let high := scalar (digest[31]?.getD 0)
       let next ← putNative s lo low
       putNative next hi high
+  | .encode source dst => do
+    let exponent ← s.exponent source
+    putNative s dst (scalar exponent.val)
   | .scalar instruction => do
     let scalar ← ConfidentialTokenMintProcessorScalar.step s.scalar (.scalar instruction)
     return { s with scalar }
-  | _ => none
+  | .guardedImpact guard inputs => do
+    let scalar ← ConfidentialTokenMintProcessorScalar.step s.scalar (.guardedImpact guard inputs)
+    return { s with scalar }
+
+/-- A decoded scalar row is dispatched only when the executable scalar step
+has a matching constructor. The mint decoder excludes the three remaining
+scalar constructors and nonempty output rows. -/
+def dispatchable : Row → _root_.Bool
+  | .scalar (.neg ..) | .scalar (.not ..) | .scalar (.hash ..) => .false
+  | .scalar (.output values) => values.isEmpty
+  | _ => .true
+
+def isFromCoordinates : Row → _root_.Bool
+  | .fromCoordinates .. => .true
+  | _ => .false
+
+def isIntoCoordinates : Row → _root_.Bool
+  | .intoCoordinates .. => .true
+  | _ => .false
+
+def isPointAdd : Row → _root_.Bool
+  | .pointAdd .. => .true
+  | _ => .false
+
+def isPointMul : Row → _root_.Bool
+  | .pointMul .. => .true
+  | _ => .false
+
+def isEncode : Row → _root_.Bool
+  | .encode .. => .true
+  | _ => .false
+
+def familyCounts (program : MintProgram) : List Nat :=
+  [program.rows.countP isFromCoordinates, program.rows.countP isIntoCoordinates,
+   program.rows.countP isPointAdd, program.rows.countP isPointMul,
+   program.rows.countP isEncode]
+
+def coverage (program : MintProgram) : _root_.Bool :=
+  program.rows.length == 317 && program.rows.all dispatchable &&
+    familyCounts program == [3, 7, 3, 2, 2]
+
+def checkCoverage (bytes : ArtifactBytes.Bytes) : _root_.Bool :=
+  ConfidentialTokenMintNativeMeaning.check bytes &&
+    match decode (ArtifactBytes.tree bytes) with
+    | .ok program => coverage program
+    | .error _ => .false
+
+theorem checkCoverage_sound {bytes : ArtifactBytes.Bytes}
+    (checked : checkCoverage bytes = _root_.Bool.true) :
+    ∃ program, decode (ArtifactBytes.tree bytes) = .ok program ∧
+      program.rows.length = 317 ∧ coverage program = _root_.Bool.true := by
+  obtain ⟨meaning, found⟩ := Bool.and_eq_true_iff.mp checked
+  obtain ⟨_, program, decoded, _, count, _, _⟩ :=
+    ConfidentialTokenMintNativeMeaning.check_sound meaning
+  rw [decoded] at found
+  exact ⟨program, decoded, count, by simpa [checkCoverage] using found⟩
+
+theorem coverage_dispatch {program : MintProgram}
+    (checked : coverage program = _root_.Bool.true) :
+    ∀ row ∈ program.rows, dispatchable row = _root_.Bool.true := by
+  unfold coverage at checked
+  obtain ⟨headCheck, _⟩ := Bool.and_eq_true_iff.mp checked
+  obtain ⟨_, every⟩ := Bool.and_eq_true_iff.mp headCheck
+  exact List.all_eq_true.mp every
+
+example : dispatchable (.scalar (.neg (.immediate zero) "%bad")) = .false := rfl
+
+def runCoverage (zkirPath : System.FilePath) : IO Unit := do
+  let bytes := (← IO.FS.readBinFile zkirPath).data.toList
+  unless checkCoverage bytes do throw (IO.userError "mint processor dispatch coverage failed")
+  let .ok program := decode (ArtifactBytes.tree bytes)
+    | throw (IO.userError "mint processor decode failed after coverage check")
+  let alteredRows := program.rows.set 305 (.scalar (.neg (.immediate zero) "%unsupported"))
+  let changed := { program with rows := alteredRows }
+  if familyCounts changed != familyCounts program then
+    throw (IO.userError "dispatch mutation changed typed family counts")
+  if coverage changed then throw (IO.userError "unsupported scalar row passed dispatch coverage")
+  IO.println s!"mint processor dispatch: {program.rows.length} rows; typed families {familyCounts program}"
 
 def runTyped (ctx : EvalContext) (s : TypedState) : List Row → Option TypedState
   | [] => some s
