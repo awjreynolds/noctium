@@ -17,15 +17,16 @@ python3 scripts/proofs/check-private-claim-audit.py --report \
 
 imports="$scratch/imports"
 mkdir -p "$imports/examples" "$imports/proofs"
-export LEAN_PATH="$imports"
 lake build Noctium Noctium.Cli Noctium.Compiler Noctium.Frontend \
   Noctium.Verification.ExportAudit Noctium.Verification.ScalarNormalization \
   Noctium.Verification.SourceEffects
-lake env lean -D Elab.async=false -o "$imports/examples/BoundedScalars.olean" \
+lake_import_path="$(lake env printenv LEAN_PATH)"
+audit_tool=(lake env env "LEAN_PATH=$imports:$lake_import_path")
+"${audit_tool[@]}" lean -D Elab.async=false -o "$imports/examples/BoundedScalars.olean" \
   examples/BoundedScalars.lean
-lake env lean -D Elab.async=false -o "$imports/proofs/BoundedScalarsVerification.olean" \
+"${audit_tool[@]}" lean -D Elab.async=false -o "$imports/proofs/BoundedScalarsVerification.olean" \
   proofs/BoundedScalarsVerification.lean
-lake env leanexport proofs.BoundedScalarsVerification -- \
+"${audit_tool[@]}" leanexport proofs.BoundedScalarsVerification -- \
   Noctium.Verification.FunctionalObligation \
   Noctium.Verification.PrivacyObligation \
   Noctium.BoundedScalarsVerification.policy \
