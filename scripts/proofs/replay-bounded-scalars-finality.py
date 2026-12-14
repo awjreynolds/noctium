@@ -68,6 +68,30 @@ def cleanup(relay, node, network):
     if first:
         raise RuntimeError("owned Docker cleanup failed") from first
 
+def publish(work):
+    files = ("public-bundle.json","receipt.json","funded.log","audit.log")
+    old = work/"previous-evidence"
+    old.mkdir()
+    for file in files:
+        if (OUT/file).exists():
+            shutil.copy2(OUT/file,old/file)
+    try:
+        for file in files:
+            (work/file).replace(OUT/file)
+    except BaseException as original:
+        failures = []
+        for file in files:
+            try:
+                if (old/file).exists():
+                    os.replace(old/file,OUT/file)
+                else:
+                    (OUT/file).unlink(missing_ok=True)
+            except OSError as error:
+                failures.append(error)
+        if failures:
+            raise RuntimeError("public evidence rollback failed") from original
+        raise
+
 def prepare(env, work):
     work.mkdir()
     artifacts = work / "artifacts"
@@ -183,9 +207,6 @@ def funded(env):
             raise RuntimeError("public audit failed: "+(audit.stdout+audit.stderr)[-3000:])
         (work/"public-bundle.json").write_text(Path(env["NOCTIUM_BOUNDED_PUBLIC"]).read_text())
         (work/"receipt.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
-        for file in ("public-bundle.json","receipt.json","funded.log","audit.log"):
-            (work/file).replace(OUT/file)
-        print("bounded apply public audit passed",report["inclusionHash"])
     finally:
         active=sys.exc_info()[1]
         try:
@@ -194,6 +215,8 @@ def funded(env):
             if active is None:
                 raise
             active.add_note(str(error))
+    publish(work)
+    print("bounded apply public audit passed",report["inclusionHash"])
 
 if __name__ == "__main__":
     argparse.ArgumentParser(description=__doc__).parse_args()
