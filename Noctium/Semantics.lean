@@ -2165,6 +2165,180 @@ theorem runEffectsWithEnv_singleton_preflightAllowed_writeMap
     protectPagedEffect, Effect.writeTarget, preflight, Bind.bind, Except.bind]
   cases runResult : runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state <;> rfl
 
+private theorem protectPagedBinding_writeMap_success_allowed (ctx : EvalContext)
+    (state : LedgerState) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (binding : PagedOpaqueBinding)
+    (successful : protectPagedBinding ctx state
+      (.writeMap name keyTy valueTy key value) name binding = .ok ()) :
+    name ≠ binding.marker ∧ name ≠ binding.root ∧
+      (name ≠ binding.pages ∨
+        state.cells.lookup binding.marker = some (.bool false)) := by
+  cases markerTest : name == binding.marker with
+  | true =>
+      have markerEq := beq_iff_eq.mp markerTest
+      subst name
+      simp [protectPagedBinding, Bind.bind, Except.bind] at successful ⊢
+  | false =>
+      have markerNe : name ≠ binding.marker := by
+        intro markerEq
+        have markerTrue := beq_iff_eq.mpr markerEq
+        rw [markerTest] at markerTrue
+        cases markerTrue
+      cases rootTest : name == binding.root with
+      | true =>
+          have rootEq := beq_iff_eq.mp rootTest
+          subst name
+          simp [protectPagedBinding, markerTest, Bind.bind, Except.bind] at successful ⊢
+      | false =>
+          have rootNe : name ≠ binding.root := by
+            intro rootEq
+            have rootTrue := beq_iff_eq.mpr rootEq
+            rw [rootTest] at rootTrue
+            cases rootTrue
+          cases pagesTest : name == binding.pages with
+          | false =>
+              have pagesNe : name ≠ binding.pages := by
+                intro pagesEq
+                have pagesTrue := beq_iff_eq.mpr pagesEq
+                rw [pagesTest] at pagesTrue
+                cases pagesTrue
+              exact ⟨markerNe, rootNe, Or.inl pagesNe⟩
+          | true =>
+              have pagesEq := beq_iff_eq.mp pagesTest
+              subst name
+              cases markerLookup : state.cells.lookup binding.marker with
+              | none =>
+                  simp [protectPagedBinding, markerTest, rootTest, pagesTest,
+                    pagedMarkerValue, markerLookup, Bind.bind, Except.bind] at successful ⊢
+              | some markerValue =>
+                  cases markerValue with
+                  | bool published =>
+                      cases published with
+                      | false => exact ⟨markerNe, rootNe, Or.inr rfl⟩
+                      | true =>
+                          unfold protectPagedBinding at successful
+                          split at successful <;>
+                            simp_all [pagedMarkerValue, markerLookup]
+                  | _ =>
+                      simp [protectPagedBinding, markerTest, rootTest, pagesTest,
+                        pagedMarkerValue, markerLookup, Bind.bind, Except.bind] at successful ⊢
+
+private theorem protectPagedBindings_writeMap_success_allowed (ctx : EvalContext)
+    (state : LedgerState) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (bindings : List PagedOpaqueBinding)
+    (successful : protectPagedBindings ctx state
+      (.writeMap name keyTy valueTy key value) name bindings = .ok ()) :
+    ∀ binding ∈ bindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧
+        (name ≠ binding.pages ∨
+          state.cells.lookup binding.marker = some (.bool false)) := by
+  induction bindings with
+  | nil => simp
+  | cons binding rest ih =>
+      have headOk : protectPagedBinding ctx state
+          (.writeMap name keyTy valueTy key value) name binding = .ok () := by
+        cases head : protectPagedBinding ctx state
+            (.writeMap name keyTy valueTy key value) name binding with
+        | error err => simp [protectPagedBindings, head, Bind.bind, Except.bind] at successful
+        | ok u => cases u; rfl
+      have tailOk : protectPagedBindings ctx state
+          (.writeMap name keyTy valueTy key value) name rest = .ok () := by
+        simpa [protectPagedBindings, headOk, Bind.bind, Except.bind] using successful
+      have headAllowed := protectPagedBinding_writeMap_success_allowed ctx state
+        name keyTy valueTy key value binding headOk
+      have tailAllowed := ih tailOk
+      intro item member
+      rcases List.mem_cons.mp member with same | member
+      · subst item
+        exact headAllowed
+      · exact tailAllowed item member
+
+theorem runEffectsWithEnv_singleton_writeMap_success_preflightAllowed
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (successful : ∃ finalEnv finalState,
+      runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧
+        (name ≠ binding.pages ∨
+          state.cells.lookup binding.marker = some (.bool false)) := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have preflightOk : protectPagedEffect ctx state
+      (.writeMap name keyTy valueTy key value) = .ok () := by
+    unfold runEffectsWithEnv at result
+    simp only [List.foldlM_cons, List.foldlM_nil,
+      Bind.bind, Except.bind] at result
+    cases preflight : protectPagedEffect ctx state
+        (.writeMap name keyTy valueTy key value) with
+    | error err => simp [preflight] at result
+    | ok u => cases u; rfl
+  have bindingsOk : protectPagedBindings ctx state
+      (.writeMap name keyTy valueTy key value) name ctx.pagedBindings = .ok () := by
+    unfold protectPagedEffect at preflightOk
+    rw [show (Effect.writeMap name keyTy valueTy key value).writeTarget = some name from rfl]
+      at preflightOk
+    exact preflightOk
+  exact protectPagedBindings_writeMap_success_allowed ctx state name
+    keyTy valueTy key value ctx.pagedBindings bindingsOk
+
+private theorem runEffectWithEnv_writeMap_success_pagesUnpublished
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (successful : ∃ finalEnv finalState,
+      runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindings, name = binding.pages →
+      ¬ state.pagedPublished.contains binding.root := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have noPublishedTarget :
+      ¬ ∃ binding ∈ ctx.pagedBindings,
+        name = binding.pages ∧ state.pagedPublished.contains binding.root := by
+    intro publishedTarget
+    rcases publishedTarget with ⟨binding, member, targetEq, published⟩
+    have publishedMember : binding.root ∈ state.pagedPublished :=
+      List.contains_iff_mem.mp published
+    have checkedTarget : ∃ item, item ∈ ctx.pagedBindings ∧
+        item.pages = name ∧ item.root ∈ state.pagedPublished :=
+      ⟨binding, member, targetEq.symm, publishedMember⟩
+    simp [runEffectWithEnv, checkedTarget] at result
+    cases result
+  intro binding member targetEq published
+  exact noPublishedTarget ⟨binding, member, targetEq, published⟩
+
+/-- Successful Map execution gives the exact preflight predicate and the
+published-root exclusion enforced by `runEffectWithEnv`. -/
+theorem runEffectsWithEnv_singleton_writeMap_success_sourceTargetAllowed
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (successful : ∃ finalEnv finalState,
+      runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧
+        (name ≠ binding.pages ∨
+          (state.cells.lookup binding.marker = some (.bool false) ∧
+            ¬ state.pagedPublished.contains binding.root)) := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have preflightAllowed :=
+    runEffectsWithEnv_singleton_writeMap_success_preflightAllowed ctx env state name
+      keyTy valueTy key value ⟨finalEnv, finalState, result⟩
+  have rawEquation := runEffectsWithEnv_singleton_preflightAllowed_writeMap
+    ctx env state name keyTy valueTy key value preflightAllowed
+  have rawSuccess : runEffectWithEnv ctx
+      (.writeMap name keyTy valueTy key value) env state = .ok (finalEnv, finalState) :=
+    rawEquation.symm.trans result
+  have noPublished := runEffectWithEnv_writeMap_success_pagesUnpublished
+    ctx env state name keyTy valueTy key value ⟨finalEnv, finalState, rawSuccess⟩
+  intro binding member
+  have allowed := preflightAllowed binding member
+  refine ⟨allowed.1, allowed.2.1, ?_⟩
+  rcases allowed.2.2 with pagesNe | markerFalse
+  · exact Or.inl pagesNe
+  · by_cases isPage : name = binding.pages
+    · exact Or.inr ⟨markerFalse, noPublished binding member isPage⟩
+    · exact Or.inl isPage
+
 private theorem protectPagedBinding_writeCell_success_unbound
     (ctx : EvalContext) (state : LedgerState) (name : String) (ty : Ty)
     (value : Expr ty) (binding : PagedOpaqueBinding)
