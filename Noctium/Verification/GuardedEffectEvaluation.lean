@@ -143,7 +143,8 @@ theorem lower_guarded_evaluation {state : List StateDecl}
       ∃ operations, next.operations = before.operations ++ operations) :
     ∃ boundaries inputPlan chunks publicNative groups,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries) ∧
-      Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan ∧
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
       Impact.GuardedEffectTrace state entry.effectGuards entry.effects.zipIdx
         inputPlan plan boundaries ∧
       GuardedEffectOperationChunks state entry.effectGuards entry.effects.zipIdx
