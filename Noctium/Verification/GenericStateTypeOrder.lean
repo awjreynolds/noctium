@@ -14,8 +14,8 @@ private theorem lookup_append_comm_of_disjoint (left right : List (String × α)
 
 /-- The source circuit validator keeps output type names distinct from input
 names, so their order in the normalizer type list is immaterial. -/
-theorem validated_input_output_type_order (circuit : Circuit)
-    (valid : circuit.validate {poseidon2 := true} = .ok ())
+theorem validated_input_output_type_order (caps : Capabilities) (circuit : Circuit)
+    (valid : circuit.validate caps = .ok ())
     (name : String) :
     (circuit.outputs.map (fun output => (output.name, output.ty)) ++
       circuit.inputs.map (fun input => (input.name, input.ty))).lookup name =
@@ -35,11 +35,11 @@ theorem validated_input_output_type_order (circuit : Circuit)
       simp
     obtain ⟨output, outputMember, pairEqual⟩ := List.mem_map.mp pairMember
     cases pairEqual
-    exact Or.inr (GenericStateAliases.validated_outputs_unshadowed circuit
-      valid output outputMember)
+    exact Or.inr ((GenericStateAliases.validated_output_scope caps circuit
+      valid).2 output outputMember)
 
-theorem typedEnvironment_input_output_order (circuit : Circuit)
-    (valid : circuit.validate {poseidon2 := true} = .ok ())
+theorem typedEnvironment_input_output_order (caps : Capabilities) (circuit : Circuit)
+    (valid : circuit.validate caps = .ok ())
     (hash : Hash) (witness : Assignment)
     (aliases : AliasEnvironment) (values : EvalEnv)
     (environment : TypedEnvironment hash witness aliases values
@@ -52,6 +52,6 @@ theorem typedEnvironment_input_output_order (circuit : Circuit)
     values values _ _ environment
   · intro name; rfl
   · intro name
-    exact (validated_input_output_type_order circuit valid name).symm
+    exact (validated_input_output_type_order caps circuit valid name).symm
 
 end Noctium.Verification.GenericStateTypeOrder

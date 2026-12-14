@@ -19,14 +19,17 @@ theorem outputFold_bindings (ctx : EvalContext) (hash : Hash)
     (priorValues : EvalEnv) (priorTypes : TypeEnv)
     (base : TypedEnvironment hash inputs frame.1 values types)
     (expanded : TypedEnvironment hash inputs frame.1 priorValues priorTypes)
+    (scalarTypes : ∀ output ∈ outputs, ScalarType output.ty)
+    (admissions : ∀ output ∈ outputs, ScalarExpression output.value)
     (valid : ∀ output ∈ outputs,
-      output.value.validate {poseidon2 := true} types = .ok ())
+      output.value.validate Capabilities.scalarFragment types = .ok ())
     (unused : ∀ output ∈ outputs, values.lookup output.name = none)
     (accepted : outputFold frame outputs = .ok final)
     (bounds : ∀ requirement ∈ final.2.1,
-      (interpret hash inputs requirement.1).val ≤ requirement.2)
+      ∃ value, interpret hash inputs requirement.1 = some value ∧
+        value.val ≤ requirement.2)
     (assertions : ∀ term ∈ final.2.2,
-      interpret hash inputs term = one) :
+      interpret hash inputs term = some one) :
     ∃ result, outputs.mapM (evalOutput ctx values) = .ok result ∧
       TypedEnvironment hash inputs final.1
         (result.reverse ++ priorValues)
@@ -46,7 +49,8 @@ theorem outputFold_bindings (ctx : EvalContext) (hash : Hash)
     obtain ⟨normalized, value, _, evaluated, canonical, meaning,
       aliases, nextBase⟩ :=
       appendOutput_sound ctx hash implementation inputs types values
-        output frame middle base (valid output (by simp))
+        output frame middle base (scalarTypes output (by simp))
+        (admissions output (by simp)) (valid output (by simp))
         (unused output (by simp)) first
         (fun requirement member => bounds requirement (monotone.1 requirement member))
         (fun term member => assertions term (monotone.2 term member))
@@ -55,9 +59,13 @@ theorem outputFold_bindings (ctx : EvalContext) (hash : Hash)
         ((output.name, output.ty) :: priorTypes) := by
       rw [aliases]
       exact TypedEnvironment.cons hash inputs frame.1 priorValues priorTypes
-        expanded output.name output.ty value normalized.term canonical meaning
+        expanded output.name output.ty value normalized.term canonical
+        (by simpa only [sourceScalar_number (scalarTypes output (by simp)) value]
+          using meaning)
     obtain ⟨tail, tailRun, tailEnvironment⟩ :=
       ih middle _ _ nextBase nextExpanded
+        (fun item member => scalarTypes item (by simp [member]))
+        (fun item member => admissions item (by simp [member]))
         (fun item member => valid item (by simp [member]))
         (fun item member => unused item (by simp [member])) later
     refine ⟨(output.name, Value.pack output.ty value) :: tail, ?_, ?_⟩

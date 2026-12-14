@@ -84,24 +84,28 @@ theorem outputFold_source_bindings (ctx : EvalContext) (hash : Hash)
     (outputs : List Output) (frame final : GenericStateCircuitParts.OutputFrame)
     (environment : TypedEnvironment hash inputs frame.1 values types)
     (unique : (outputs.map (·.name)).Nodup)
+    (scalarTypes : ∀ output ∈ outputs, ScalarType output.ty)
+    (admissions : ∀ output ∈ outputs, ScalarExpression output.value)
     (valid : ∀ output ∈ outputs,
-      output.value.validate {poseidon2 := true} types = .ok ())
+      output.value.validate Capabilities.scalarFragment types = .ok ())
     (unused : ∀ output ∈ outputs, values.lookup output.name = none)
     (accepted : GenericStateCircuitParts.outputFold frame outputs = .ok final)
     (bounds : ∀ requirement ∈ final.2.1,
-      (interpret hash inputs requirement.1).val ≤ requirement.2)
+      ∃ value, interpret hash inputs requirement.1 = some value ∧
+        value.val ≤ requirement.2)
     (assertions : ∀ term ∈ final.2.2,
-      interpret hash inputs term = one) :
+      interpret hash inputs term = some one) :
     ∃ result, outputs.mapM (evalOutput ctx values) = .ok result ∧
       TypedEnvironment hash inputs final.1 (result ++ values)
         (outputs.map (fun output => (output.name, output.ty)) ++ types) := by
   obtain ⟨result, evaluated, stack⟩ :=
     GenericStateOutputBindings.outputFold_bindings ctx hash implementation
       inputs types values outputs frame final values types environment
-      environment valid unused accepted bounds assertions
+      environment scalarTypes admissions valid unused accepted bounds assertions
   obtain ⟨sameResult, sameEval, names, _⟩ :=
     GenericStateOutputSoundness.outputFold_sound ctx hash implementation
-      inputs types values outputs frame final environment valid unused accepted
+      inputs types values outputs frame final environment scalarTypes admissions
+      valid unused accepted
       bounds assertions
   rw [evaluated] at sameEval
   cases sameEval
@@ -118,18 +122,10 @@ theorem outputFold_source_bindings (ctx : EvalContext) (hash : Hash)
 
 /-- The source circuit validator supplies unique output names to the
 source-order binding transport. -/
-theorem validated_output_names_unique (circuit : Circuit)
-    (valid : circuit.validate {poseidon2 := true} = .ok ()) :
-    (circuit.outputs.map (·.name)).Nodup := by
-  cases inputNames : uniqueNames (circuit.inputs.map (·.name)) with
-  | false => simp [Circuit.validate, inputNames, bind, Except.bind] at valid
-  | true =>
-    cases outputNames : uniqueNames (circuit.outputs.map (·.name)) with
-    | false => simp [Circuit.validate, inputNames, outputNames, bind, Except.bind] at valid
-    | true =>
-      apply GenericStateKeys.nodup_of_eraseDups_length_eq
-      apply beq_iff_eq.mp
-      simpa [uniqueNames] using outputNames
+theorem validated_output_names_unique (caps : Capabilities) (circuit : Circuit)
+    (valid : circuit.validate caps = .ok ()) :
+    (circuit.outputs.map (·.name)).Nodup :=
+  (GenericStateAliases.validated_output_scope caps circuit valid).1
 
 theorem outputFold_source_bindings_validated (ctx : EvalContext) (hash : Hash)
     (implementation : HashAgreement ctx hash) (inputs : Assignment)
@@ -137,13 +133,19 @@ theorem outputFold_source_bindings_validated (ctx : EvalContext) (hash : Hash)
     (frame final : GenericStateCircuitParts.OutputFrame)
     (environment : TypedEnvironment hash inputs frame.1 values
       (circuit.inputs.map (fun input => (input.name, input.ty))))
-    (validated : circuit.validate {poseidon2 := true} = .ok ())
+    (validated : circuit.validate Capabilities.crypto = .ok ())
+    (scalarTypes : ∀ output ∈ circuit.outputs, ScalarType output.ty)
+    (admissions : ∀ output ∈ circuit.outputs, ScalarExpression output.value)
+    (fragmentValid : ∀ output ∈ circuit.outputs,
+      output.value.validate Capabilities.scalarFragment
+        (circuit.inputs.map (fun input => (input.name, input.ty))) = .ok ())
     (unused : ∀ output ∈ circuit.outputs, values.lookup output.name = none)
     (accepted : GenericStateCircuitParts.outputFold frame circuit.outputs = .ok final)
     (bounds : ∀ requirement ∈ final.2.1,
-      (interpret hash inputs requirement.1).val ≤ requirement.2)
+      ∃ value, interpret hash inputs requirement.1 = some value ∧
+        value.val ≤ requirement.2)
     (assertions : ∀ term ∈ final.2.2,
-      interpret hash inputs term = one) :
+      interpret hash inputs term = some one) :
     ∃ result, circuit.outputs.mapM (evalOutput ctx values) = .ok result ∧
       TypedEnvironment hash inputs final.1 (result ++ values)
         (circuit.outputs.map (fun output => (output.name, output.ty)) ++
@@ -151,8 +153,8 @@ theorem outputFold_source_bindings_validated (ctx : EvalContext) (hash : Hash)
   exact outputFold_source_bindings ctx hash implementation inputs
     (circuit.inputs.map (fun input => (input.name, input.ty))) values
     circuit.outputs frame final environment
-    (validated_output_names_unique circuit validated)
-    (ScalarNormalization.circuit_validation_parts circuit validated).2
+    (validated_output_names_unique Capabilities.crypto circuit validated)
+    scalarTypes admissions fragmentValid
     unused accepted bounds assertions
 
 end Noctium.Verification.GenericStateOutputOrder
