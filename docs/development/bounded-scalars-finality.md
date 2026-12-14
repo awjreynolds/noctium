@@ -34,3 +34,28 @@ The evidence covers one build and one synthetic run on a trusted disposable
 development node. The 509 control establishes pre-submission rejection, not a
 finalized rejection receipt. The run does not establish independent build
 reproduction or public-network consensus.
+
+## Local exact-head replay, 2026-12-14
+
+The same replay passed at committed head
+`9dee0546230078ebe3780a44bb79cd4a2378447d`. The runner imported the
+unchanged replay script and set only its output directory to
+`build/experiments/101-finality/run-9dee0546-958a7f75`. It checked that the
+bundle's `compilerRevision` equalled the head before and after the run. The
+fresh disposable node finalized the 510 call at height 14. The public state
+hash was `6b5cd44e91cc4ce2d2f52374224e967b662e9594f6e332d4e91ebfe7181d3ad8`.
+The 509 statement failed before submission. The read-only audit matched the
+installed verifier key and canonical receipt inclusion, then rejected nine
+altered identity, inclusion, deployment-slot, and poststate cases.
+
+The local public bundle has SHA-256
+`6087daaf430597e667308b9904cdbd3f3bda9a386b4b1c1fdbcf89f16c9a6526`.
+Its receipt report has SHA-256
+`7253b874610df1d7c524feacb7b367cb2c8d5ca144543380018805a613b3d0fc`.
+The replay script and Rust audit harness matched the bytes committed at that
+head. The output contains public transactions, receipts, states and logs. The
+owned node, relay and network were removed after the run.
+
+This replay establishes the bounded finalized operation. Issue #101 also
+requires independent builders, claim and composition routes, and target
+upgrade qualification.
