@@ -3245,6 +3245,47 @@ theorem runEffectsWithGuardsAndEnv_singleton_active_writeMap (ctx : EvalContext)
     noGuardedPageBinding, runGuardedEffectStep_active_writeMap]
   exact runGuardedActiveEffect_writeMap ctx env state name keyTy valueTy key value unbound
 
+/-- An active guarded Cell write has the ordinary protected one-effect
+transition when its target is not a bound page Map. Root and marker writes
+still run through the production paged-state protection. -/
+theorem runEffectsWithGuardsAndEnv_singleton_active_writeCell_pagesSafe
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name : String) (ty : Ty) (value : Expr ty) (guard : Expr .bool)
+    (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (active : guard.eval ctx env = .ok true) :
+    runEffectsWithGuardsAndEnv ctx [.writeCell name ty value] [some guard] env state =
+      runEffectsWithEnv ctx [.writeCell name ty value] env state := by
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    exact noMatch (beq_iff_eq.mpr pagesEq)
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage,
+    runGuardedEffectStep_active_writeCell, active]
+  exact (runGuardedEffectStep_unguarded ctx env state
+    (.writeCell name ty value)).symm.trans
+      (runGuardedEffectStep_unguarded_writeCell ctx env state name ty value)
+
+/-- An active guarded Map write has the ordinary protected one-effect
+transition when its target is not a bound page Map. -/
+theorem runEffectsWithGuardsAndEnv_singleton_active_writeMap_pagesSafe
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name : String) (keyTy valueTy : Ty) (key : Expr keyTy)
+    (value : Expr valueTy) (guard : Expr .bool)
+    (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (active : guard.eval ctx env = .ok true) :
+    runEffectsWithGuardsAndEnv ctx [.writeMap name keyTy valueTy key value]
+      [some guard] env state =
+        runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state := by
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    exact noMatch (beq_iff_eq.mpr pagesEq)
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage,
+    runGuardedEffectStep_active_writeMap, active]
+  exact (runGuardedEffectStep_unguarded ctx env state
+    (.writeMap name keyTy valueTy key value)).symm.trans
+      (runGuardedEffectStep_unguarded_writeMap ctx env state name keyTy valueTy key value)
+
 /-- An active guarded Cell read follows the reference evaluator, including its
 published OpaqueBytes root rejection. -/
 theorem runEffectsWithGuardsAndEnv_singleton_active_readCell (ctx : EvalContext)
