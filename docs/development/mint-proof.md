@@ -107,6 +107,23 @@ journal commit, ledger submission or finality occurs in this replay. It
 records the actual host failure phases and token rollback, not a full
 privacy statement for other observers.
 
+On 2026-12-14, a clean checkout of `ee3c6c07` with ConfidentialToken source
+SHA-256 `0cae34e3734b76bcd3caa8f84ca18b0ad4bc1462f0ace1b1fa938af23dd53d95`
+authenticated all 16 operation bundles and replayed the funded localnet
+observer with a temporary vendor-link launcher. Four finalized receipts
+covered three operations. The composed-call receipt passed nine mutation
+rejection checks across eight classes. The focused host rollback test
+passed with overflow, stale epoch, invalid pending state and corrected retry.
+The public observer report has SHA-256
+`ba782a5028417565830cdddbab5236ec1e54f35efa583abf25f9e6a738c419c5`.
+The sanitized local evidence summary is
+`build/experiments/98-exact-head/evidence-summary.json`, SHA-256
+`52ba556d6fe5cc59792eb617c005d9ddb843c810c1239893ce54105596ac72f5`.
+Generated bundles and isolated caches were removed after the replay. The
+assurance launcher now links the vendored Rust sources into its temporary
+checkout (`295f1e70`). The processor proof dependency and full release
+qualification remain open.
+
 Generate the bundles with the command in [the bundle prerequisite](mint-full-bundles.md),
 then run the focused test from the repository root:
 
