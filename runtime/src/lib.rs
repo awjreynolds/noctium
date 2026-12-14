@@ -10025,7 +10025,8 @@ impl PreparationCursor {
                     env.insert(read.name.clone(), value.clone());
                     produced.push(read.name.clone());
                 }
-                let mut comparison = aligned(&value, alignment)?;
+                #[allow(unused_mut)]
+                let mut paged_comparison = None;
                 #[cfg(feature = "zkir-330")]
                 if read_type == ScalarType::OpaqueBytes && alignment == "compress" {
                     if let Some((slot, keys)) = previous_index.as_ref()
@@ -10048,10 +10049,15 @@ impl PreparationCursor {
                             let Value::OpaqueBytes(bytes) = &value else {
                                 bail!("paged opaque comparison requires OpaqueBytes")
                             };
-                            comparison = field_value(opaque_paged::transcript(bytes)?);
+                            paged_comparison =
+                                Some(field_value(opaque_paged::transcript(bytes)?));
                         }
                     }
                 }
+                let comparison = match paged_comparison {
+                    Some(value) => value,
+                    None => aligned(&value, alignment)?,
+                };
                 event = Some(read_event(read, true, env, produced));
                 Op::Popeq {
                     cached: false,

@@ -1,11 +1,9 @@
-//! Versioned 330 physical storage for a bounded, two-page OpaqueBytes upload.
+//! Versioned 330 physical storage for a bounded, 33-page OpaqueBytes upload.
 //!
 //! This is a state transformer, not a ledger upload transaction. The source
 //! cell's published Field equals the Compress field of Noctium's suffix-01-v1
 //! encoded bytes. Compact's raw-byte Compress transcript is a different value.
-use crate::{
-    Db, Plan, Value, aligned_opaque_bytes, decode_state_cell, field_value, stored_opaque_bytes,
-};
+use crate::{Db, Plan, Value, decode_state_cell, field_value, stored_opaque_bytes};
 use anyhow::{Result, anyhow, bail, ensure};
 use base_crypto::{
     cost_model::RunningCost,
@@ -14,14 +12,34 @@ use base_crypto::{
 use ledger::structure::LedgerParameters;
 use onchain_runtime::state::{ChargedState, StateValue};
 use storage::{arena::Sp, storage::HashMap};
-use transient_crypto::{curve::Fr, fab::AlignedValueExt};
+use transient_crypto::{curve::Fr, fab::AlignedValueExt, hash::transient_commit};
 
-const VERSION: u64 = 0x4e4f435450473301;
+const VERSION: u64 = 0x4e4f435450473302;
 const HEADER_KEY: u64 = 1;
 const PAGE_ZERO_KEY: u64 = 2;
 const ACTIVE: u64 = 0;
 const FINAL: u64 = 1;
-const MAX_PAGE_BYTES: usize = 262_143;
+// 32,674 is 1,054 complete 31-byte chunks and leaves room for the encoded
+// cell framing under the 32 KiB serialized-cell bound. Pages arrive from high
+// byte offsets toward low offsets so future transcript continuations can hash
+// in the same direction as Ledger's reverse 31-byte field encoding.
+const MAX_UPLOAD_BYTES: usize = 1_048_576;
+const MAX_PAGE_BYTES: usize = 32_674;
+const MAX_PAGES: usize = MAX_UPLOAD_BYTES.div_ceil(MAX_PAGE_BYTES);
+
+fn page_count(length: usize) -> usize {
+    length.div_ceil(MAX_PAGE_BYTES)
+}
+
+fn expected_page_len(length: usize, index: usize) -> Result<usize> {
+    let count = page_count(length);
+    ensure!(index < count, "paged opaque page index out of range");
+    if index + 1 < count {
+        Ok(MAX_PAGE_BYTES)
+    } else {
+        Ok(length - MAX_PAGE_BYTES * (count - 1))
+    }
+}
 
 fn key(number: u64) -> AlignedValue {
     field_value(Fr::from(number))
@@ -135,12 +153,16 @@ impl Header {
             "paged opaque session is zero"
         );
         ensure!(
-            (1..=2 * MAX_PAGE_BYTES).contains(&header.length),
+            (1..=MAX_UPLOAD_BYTES).contains(&header.length),
             "paged opaque length out of range"
         );
         ensure!(
-            header.page_count <= 2,
+            header.page_count <= page_count(header.length),
             "paged opaque page count out of range"
+        );
+        ensure!(
+            header.page_count <= MAX_PAGES,
+            "paged opaque page count exceeds native limit"
         );
         ensure!(
             header.status <= FINAL as usize,
@@ -211,14 +233,17 @@ fn page(map: &HashMap<AlignedValue, StateValue<Db>, Db>, index: usize) -> Result
 }
 
 pub(crate) fn transcript(bytes: &[u8]) -> Result<Fr> {
-    let aligned = aligned_opaque_bytes(&Value::OpaqueBytes(bytes.to_vec()))?;
-    let mut fields = Vec::new();
-    aligned.value_only_field_repr(&mut fields);
     ensure!(
-        fields.len() == 1,
-        "opaque Compress transcript is not one field"
+        bytes.len() <= MAX_UPLOAD_BYTES,
+        "opaque value exceeds native limit"
     );
-    Ok(fields[0])
+    let mut encoded = bytes.to_vec();
+    if !encoded.is_empty() {
+        encoded.push(1);
+    }
+    // Compress's byte-to-field conversion accepts a byte slice wider than a
+    // single FAB atom. The physical pages stay individually FAB-sized.
+    Ok(transient_commit(&encoded[..], Fr::from(encoded.len() as u64)))
 }
 
 fn rewrite(
@@ -292,11 +317,14 @@ pub(crate) fn validate_sidecar(state: &ChargedState<Db>, declared_slots: usize) 
             "paged opaque source changed during staging"
         );
         for index in 0..record.page_count {
-            page(map, index)?;
+            ensure!(
+                page(map, index)?.len() == expected_page_len(record.length, index)?,
+                "paged opaque page length does not match its index"
+            );
         }
     } else {
         ensure!(
-            record.page_count == 2,
+            record.page_count == page_count(record.length),
             "paged opaque final page count mismatch"
         );
         let StateValue::Cell(cell) = source else {
@@ -316,9 +344,21 @@ pub(crate) fn validate_sidecar(state: &ChargedState<Db>, declared_slots: usize) 
 }
 
 fn assembled(map: &HashMap<AlignedValue, StateValue<Db>, Db>, record: &Header) -> Result<Vec<u8>> {
-    ensure!(record.page_count == 2, "paged opaque upload is incomplete");
-    let mut bytes = page(map, 0)?;
-    bytes.extend_from_slice(&page(map, 1)?);
+    ensure!(
+        record.page_count == page_count(record.length),
+        "paged opaque upload is incomplete"
+    );
+    let mut bytes = Vec::with_capacity(record.length);
+    // Page zero stores the highest offsets. Reverse page order reconstructs
+    // the original value for typed reads and the suffix-01 transcript.
+    for index in (0..record.page_count).rev() {
+        let next = page(map, index)?;
+        ensure!(
+            next.len() == expected_page_len(record.length, index)?,
+            "paged opaque page length does not match its index"
+        );
+        bytes.extend_from_slice(&next);
+    }
     ensure!(
         bytes.len() == record.length,
         "paged opaque logical length mismatch"
@@ -364,7 +404,7 @@ pub fn begin_upload(
     check_plan(plan, slot)?;
     ensure!(session != Fr::from(0u64), "paged opaque session is zero");
     ensure!(
-        (1..=2 * MAX_PAGE_BYTES).contains(&length),
+        (1..=MAX_UPLOAD_BYTES).contains(&length),
         "paged opaque length out of range"
     );
     validate_sidecar(state, plan.state.len())?;
@@ -401,7 +441,8 @@ pub fn begin_upload(
     )
 }
 
-/// Append page zero then page one. A session and index bind each stage to its upload.
+/// Append pages from high byte offsets toward low offsets. A session and index
+/// bind each stage to its upload, and each index has a fixed expected length.
 pub fn stage_page(
     plan: &Plan,
     state: &ChargedState<Db>,
@@ -420,12 +461,12 @@ pub fn stage_page(
         "paged opaque upload session mismatch or finalized"
     );
     ensure!(
-        index == record.page_count && index < 2,
+        index == record.page_count && index < page_count(record.length),
         "paged opaque page index is not contiguous"
     );
     ensure!(
-        !bytes.is_empty() && bytes.len() <= MAX_PAGE_BYTES,
-        "paged opaque page length out of range"
+        bytes.len() == expected_page_len(record.length, index)?,
+        "paged opaque page length does not match its index"
     );
     let encoded = crate::scalars::opaque_bytes_atom(bytes)?;
     let aligned = AlignedValue::new(
@@ -445,7 +486,7 @@ pub fn stage_page(
     rewrite(state, None, map, plan.state.len(), params)
 }
 
-/// Publish the logical Compress transcript after both pages pass validation.
+/// Publish the logical Compress transcript after every page passes validation.
 pub fn finalize_upload(
     plan: &Plan,
     state: &ChargedState<Db>,
@@ -473,7 +514,7 @@ pub fn finalize_upload(
     )
 }
 
-/// Decode the committed two-page value. An uncommitted upload keeps the old cell.
+/// Decode the committed value. An uncommitted upload keeps the old cell.
 pub fn read_committed(
     state: &ChargedState<Db>,
     declared_slots: usize,
