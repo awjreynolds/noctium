@@ -69,11 +69,10 @@ private theorem defineResult_scalarProjection
   unfold defineResult at accepted
   simp only [bind_ok] at accepted
   rcases accepted with ⟨identifier, outputParsed, defined⟩
-  unfold define at defined
-  simp only [bind_ok] at defined
-  rcases defined with ⟨_, _, _, _, result⟩
-  cases result
+  obtain ⟨definitions, _⟩ :=
+    ScalarValidationMeaning.define_appended_and_missing defined
   intro name found member scalarType
+  rw [definitions] at member
   simp only [List.mem_append, List.mem_singleton, Prod.mk.injEq] at member
   rcases member with prior | ⟨sameName, sameFact⟩
   · exact invariant name found prior scalarType

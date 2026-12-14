@@ -7,23 +7,30 @@ open Lean Backend.Native NativeRelation NativeRelationJson
 open Noctium.Verification.ScalarValidationMeaning
 open Noctium.Verification.ScalarValidationNativeLoop
 
+private theorem define_state_eq {state next : State} {name : String} {fact : Fact}
+    (accepted : define state name fact = .ok next) :
+    next = {state with definitions := state.definitions ++ [(name, fact)]} := by
+  unfold define at accepted
+  simp only [bind_ok] at accepted
+  rcases accepted with ⟨_, _, _, fresh, result⟩
+  have _absent := ensure_ok.mp fresh
+  by_cases budget : (state.definitions ++ [(name, fact)]).length % 16 == 0
+  · simp only [budget, ite_true] at result
+    rcases bind_ok.mp result with ⟨_, _, final⟩
+    simpa [pure, Except.pure] using final.symm
+  · simp only [budget, Bool.false_eq_true, ite_false, pure, Except.pure] at result
+    cases result
+    rfl
+
 private theorem define_inputCount {state next : State} {name : String} {fact : Fact}
     (accepted : define state name fact = .ok next) :
     next.inputCount = state.inputCount := by
-  unfold define at accepted
-  rcases bind_ok.mp accepted with ⟨_, _, accepted⟩
-  rcases bind_ok.mp accepted with ⟨_, _, result⟩
-  cases result
-  rfl
+  rw [define_state_eq accepted]
 
 private theorem define_assertionCount {state next : State} {name : String} {fact : Fact}
     (accepted : define state name fact = .ok next) :
     next.assertionCount = state.assertionCount := by
-  unfold define at accepted
-  rcases bind_ok.mp accepted with ⟨_, _, accepted⟩
-  rcases bind_ok.mp accepted with ⟨_, _, result⟩
-  cases result
-  rfl
+  rw [define_state_eq accepted]
 
 /-- The unguarded public and private branches expose both input and assertion
 counters from one producer inversion. -/
