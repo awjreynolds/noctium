@@ -23,6 +23,8 @@ def impactStep (a : Assignment) : Row → Option (Option Step)
     if guard.read a = one then
       let values := inputs.map (·.read a)
       some (some ⟨values, values, none⟩)
+    else if guard.read a = zero then
+      some (some ⟨List.replicate inputs.length zero, [], some inputs.length⟩)
     else none
   | .guardedImpact guard inputs =>
     let values := inputs.map (·.read a)
@@ -114,13 +116,15 @@ theorem scan_shape {a : Assignment} {rows : List Row} {result : Result}
 /-- Independently read the active-only tape and activity schedule from the
 decoded rows. The schedule records every Impact row, even when inactive. -/
 def activeFields (a : Assignment) : Row → List Scalar
-  | .scalar (.impact _ inputs) => inputs.map (·.read a)
+  | .scalar (.impact guard inputs) =>
+    if guard.read a = one then inputs.map (·.read a) else []
   | .guardedImpact guard inputs =>
     if a guard = one then inputs.map (·.read a) else []
   | _ => []
 
 def skipEntry (a : Assignment) : Row → List (Option Nat)
-  | .scalar (.impact ..) => [none]
+  | .scalar (.impact guard inputs) =>
+    [if guard.read a = one then none else some inputs.length]
   | .guardedImpact guard inputs =>
     [if a guard = one then none else some inputs.length]
   | _ => []
@@ -137,11 +141,20 @@ private theorem step_agrees (row : Row) (holds : Holds ctx hash w row) :
   | scalar instruction =>
     cases instruction <;> try exact ⟨none, rfl, rfl, rfl, rfl⟩
     case impact guard inputs =>
-      refine ⟨some ⟨inputs.map (·.read w.native), inputs.map (·.read w.native), none⟩,
-        ?_, rfl, ?_, rfl⟩
-      change guard.read w.native = one at holds
-      simp [impactStep, holds]
-      simp [activeFields]
+      change guard.read w.native = zero ∨ guard.read w.native = one at holds
+      rcases holds with no | yes
+      · refine ⟨some ⟨List.replicate inputs.length zero, [], some inputs.length⟩,
+          ?_, ?_, ?_, ?_⟩
+        · simp [impactStep, no, zero_ne_one]
+        · simp [impactFields, no, zero_ne_one]
+        · simp [activeFields, no, zero_ne_one]
+        · simp [skipEntry, no, zero_ne_one]
+      · refine ⟨some ⟨inputs.map (·.read w.native), inputs.map (·.read w.native), none⟩,
+          ?_, ?_, ?_, ?_⟩
+        · simp [impactStep, yes]
+        · simp [impactFields, yes]
+        · simp [activeFields, yes]
+        · simp [skipEntry, yes]
   | guardedImpact guard inputs =>
     rcases holds with no | yes
     · refine ⟨some ⟨List.replicate inputs.length zero, [], some inputs.length⟩,
@@ -284,5 +297,19 @@ example : scan sampleAssignment sampleRows ≠
 example : scan sampleAssignment
     [.scalar (.impact (.immediate one) [.reference "x", .reference "y"]),
      .guardedImpact "off" [.reference "x"]] ≠ some sampleResult := by decide
+
+private def zeroScalarRows : List Row :=
+  [.scalar (.impact (.immediate zero) [.reference "unresolved", .reference "x"])]
+
+private def zeroScalarResult : Result :=
+  ⟨[[zero, zero]], [], [some 2]⟩
+
+example : scan sampleAssignment zeroScalarRows = some zeroScalarResult := by decide
+example : check sampleAssignment zeroScalarRows [] = some zeroScalarResult := by decide
+example : check sampleAssignment zeroScalarRows [zero] = none := by decide
+example : scan sampleAssignment
+    [.scalar (.impact (.immediate (scalar 2)) [.reference "x"])] = none := by decide
+example : scan sampleAssignment zeroScalarRows ≠
+    some ⟨[[zero, zero]], [], [none]⟩ := by decide
 
 end OpenZeppelinPort.ConfidentialTokenMintProcessorTranscript

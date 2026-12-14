@@ -186,6 +186,13 @@ theorem emitImpact_active_groups {s next : ScalarState} {values : List Scalar}
       cases accepted
       rfl
 
+theorem emitImpact_inactive_groups {s next : ScalarState} {values : List Scalar}
+    (accepted : emitImpact s values .false = some next) :
+    next.groups = s.groups ++ [List.replicate values.length zero] := by
+  simp [emitImpact] at accepted
+  cases accepted
+  rfl
+
 theorem step_extends {s next : ScalarState} {row : Row}
     (accepted : step s row = some next) : ScalarExtends s next := by
   cases row with
@@ -238,11 +245,17 @@ theorem step_extends {s next : ScalarState} {row : Row}
       · cases result; exact scalar_extends_refl s
       · cases result
     case impact guard inputs =>
-      rcases Option.bind_eq_some_iff.mp accepted with ⟨_, _, rest⟩
-      rcases Option.bind_eq_some_iff.mp rest with ⟨_, _, result⟩
-      split at result
-      · exact emitImpact_extends result
-      · cases result
+      rcases Option.bind_eq_some_iff.mp accepted with ⟨value, _, rest⟩
+      by_cases active : value = one
+      · simp [active] at rest
+        rcases Option.bind_eq_some_iff.mp rest with ⟨_, _, result⟩
+        exact emitImpact_extends result
+      · by_cases inactive : value = zero
+        · simp [inactive] at rest
+          have impact : emitImpact s (List.replicate inputs.length zero) .false =
+              some next := by simpa [zero_ne_one] using rest
+          exact emitImpact_extends impact
+        · simp [active, inactive] at rest
     case «output» values =>
       cases values with
       | nil =>
@@ -351,11 +364,12 @@ theorem impact_step_holds (ctx : EvalContext) (hash : Hash)
     (accepted : step s (.scalar (.impact guard inputs)) = some next) :
     Holds ctx hash (scalarWitness next) (.scalar (.impact guard inputs)) := by
   rcases Option.bind_eq_some_iff.mp accepted with ⟨value, hRead, rest⟩
-  rcases Option.bind_eq_some_iff.mp rest with ⟨_, _, result⟩
   have hValue := operand_stable (step_extends accepted) hRead
   by_cases active : value = one
-  · simpa [Holds, Instruction.Holds, scalarWitness, hValue] using active
-  · simp [active] at result
+  · simpa [Holds, Instruction.Holds, scalarWitness, hValue] using Or.inr active
+  · by_cases inactive : value = zero
+    · simpa [Holds, Instruction.Holds, scalarWitness, hValue] using Or.inl inactive
+    · simp [active, inactive] at rest
 
 theorem add_step_holds (ctx : EvalContext) (hash : Hash)
     {s next : ScalarState} {a b : Operand} {dst : String}
@@ -429,7 +443,9 @@ def SupplyShape : Instruction → Prop
   | _ => False
 
 def supplyImpactFields (w : Assignment) : Instruction → List (List Scalar)
-  | .impact _ inputs => [inputs.map (·.read w)]
+  | .impact guard inputs =>
+    [if guard.read w = one then inputs.map (·.read w)
+      else List.replicate inputs.length zero]
   | _ => []
 
 theorem supply_step_groups_after
@@ -468,15 +484,23 @@ theorem supply_step_groups_after
       simp [supplyImpactFields]
     · simp [acceptedValue] at result
   | impact guard inputs =>
-    rcases Option.bind_eq_some_iff.mp accepted with ⟨value, _, rest⟩
-    rcases Option.bind_eq_some_iff.mp rest with ⟨fields, hFields, result⟩
+    rcases Option.bind_eq_some_iff.mp accepted with ⟨value, hGuard, rest⟩
+    have hValue := operand_stable
+      (scalar_extends_trans (step_extends accepted) later) hGuard
     by_cases active : value = one
-    · have hEmit : emitImpact s fields .true = some middle := by
-        simpa [active] using result
+    · rcases Option.bind_eq_some_iff.mp (by simpa [active] using rest) with
+        ⟨fields, hFields, hEmit⟩
       have sameFields := readMany_stable
         (scalar_extends_trans (step_extends accepted) later) hFields
-      simpa [supplyImpactFields, sameFields] using (emitImpact_active_groups hEmit)
-    · simp [active] at result
+      simpa [supplyImpactFields, hValue, active, sameFields] using
+        (emitImpact_active_groups hEmit)
+    · by_cases inactive : value = zero
+      · have hEmit : emitImpact s (List.replicate inputs.length zero) .false =
+            some middle := by simpa [active, inactive, zero_ne_one] using rest
+        have zeroNotOne : (zero : Scalar) ≠ one := by decide
+        simpa [supplyImpactFields, hValue, inactive, zeroNotOne] using
+          (emitImpact_inactive_groups hEmit)
+      · simp [active, inactive] at rest
   | «output» values =>
     cases values with
     | nil =>
@@ -539,11 +563,12 @@ theorem supply_step_holds_after (ctx : EvalContext) (hash : Hash)
     · simp [acceptedValue] at result
   | impact guard inputs =>
     rcases Option.bind_eq_some_iff.mp accepted with ⟨value, hRead, rest⟩
-    rcases Option.bind_eq_some_iff.mp rest with ⟨_, _, result⟩
     have hValue := operand_stable (scalar_extends_trans (step_extends accepted) later) hRead
     by_cases active : value = one
-    · simpa [Holds, Instruction.Holds, scalarWitness, hValue] using active
-    · simp [active] at result
+    · simpa [Holds, Instruction.Holds, scalarWitness, hValue] using Or.inr active
+    · by_cases inactive : value = zero
+      · simpa [Holds, Instruction.Holds, scalarWitness, hValue] using Or.inl inactive
+      · simp [active, inactive] at rest
   | «output» values => trivial
   | boolean operand => simp [SupplyShape] at shape
   | mul a b dst => simp [SupplyShape] at shape

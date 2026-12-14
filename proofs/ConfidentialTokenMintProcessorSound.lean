@@ -443,7 +443,8 @@ def rowPrivate (w : Assignment) : Row → List Scalar
   | _ => []
 
 def rowActive (w : Assignment) : Row → List Scalar
-  | .scalar (.impact _ inputs) => inputs.map (·.read w)
+  | .scalar (.impact guard inputs) =>
+    if guard.read w = one then inputs.map (·.read w) else []
   | .guardedImpact guard inputs =>
     if w guard = one then inputs.map (·.read w) else []
   | _ => []
@@ -452,7 +453,8 @@ def rowGroups (w : Assignment) (row : Row) : List (List Scalar) :=
   (impactFields w row).toList
 
 def rowSkips (w : Assignment) : Row → List (Option Nat)
-  | .scalar (.impact ..) => [none]
+  | .scalar (.impact guard inputs) =>
+    [if guard.read w = one then none else some inputs.length]
   | .guardedImpact guard inputs =>
     [if w guard = one then none else some inputs.length]
   | _ => []
@@ -572,22 +574,35 @@ theorem impact_step_observes {s middle final : ScalarState}
     (accepted : step s (.scalar (.impact guard inputs)) = some middle)
     (later : ScalarExtends middle final) :
     StepObserves s middle final (.scalar (.impact guard inputs)) := by
-  rcases Option.bind_eq_some_iff.mp accepted with ⟨value, _, tail⟩
-  rcases Option.bind_eq_some_iff.mp tail with ⟨fields, hFields, result⟩
+  rcases Option.bind_eq_some_iff.mp accepted with ⟨value, hRead, result⟩
+  have hExt := scalar_extends_trans (step_extends accepted) later
+  have guardFinal := operand_stable hExt hRead
   by_cases active : value = one
-  · have hEmit : emitImpact s fields .true = some middle := by
-      simpa [active] using result
+  · rcases Option.bind_eq_some_iff.mp (by simpa [active] using result) with
+      ⟨fields, hFields, hEmit⟩
     obtain ⟨publicSame, privateSame, activeTape, groups, skips⟩ :=
       emitImpact_active_effect hEmit
-    have fieldsFinal := readMany_stable
-      (scalar_extends_trans (step_extends accepted) later) hFields
+    have fieldsFinal := readMany_stable hExt hFields
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
     · simpa [rowPublic] using publicSame
     · simpa [rowPrivate] using privateSame
-    · simpa [rowActive, fieldsFinal] using activeTape
-    · simpa [rowGroups, impactFields, fieldsFinal] using groups
-    · simpa [rowSkips] using skips
-  · simp [active] at result
+    · simpa [rowActive, guardFinal, active, fieldsFinal] using activeTape
+    · simpa [rowGroups, impactFields, guardFinal, active, fieldsFinal] using groups
+    · simpa [rowSkips, guardFinal, active] using skips
+  · by_cases inactive : value = zero
+    · have hEmit : emitImpact s (List.replicate inputs.length zero) .false =
+          some middle := by simpa [active, inactive, zero_ne_one] using result
+      obtain ⟨publicSame, privateSame, activeTape, groups, skips⟩ :=
+        emitImpact_inactive_effect hEmit
+      have zeroNotOne : (zero : Scalar) ≠ one := by decide
+      refine ⟨?_, ?_, ?_, ?_, ?_⟩
+      · simpa [rowPublic] using publicSame
+      · simpa [rowPrivate] using privateSame
+      · simpa [rowActive, guardFinal, inactive, zeroNotOne] using activeTape
+      · simpa [rowGroups, impactFields, guardFinal, inactive, zeroNotOne]
+          using groups
+      · simpa [rowSkips, guardFinal, inactive, zeroNotOne] using skips
+    · simp [active, inactive] at result
 
 theorem guardedImpact_step_observes {s middle final : ScalarState}
     {guard : String} {inputs : List Operand}
@@ -923,6 +938,31 @@ theorem impactRows_eq (w : Assignment) (rows : List Row) :
     | none => simp [rowGroups, h, ih]
     | some group => simp [rowGroups, h, ih]
 
+theorem rowSkips_eq (w : Assignment) (row : Row) :
+    rowSkips w row = (impactSkip w row).toList := by
+  cases row with
+  | scalar instruction => cases instruction <;> rfl
+  | guardedImpact guard inputs => rfl
+  | fromCoordinates x y dst => rfl
+  | intoCoordinates source x y => rfl
+  | scalarFromNative value dst => rfl
+  | mulGenerator source dst => rfl
+  | pointMul source exponent dst => rfl
+  | pointAdd a b dst => rfl
+  | persistentHash alignment inputs dst => rfl
+  | bytesIntoNatives source lo hi => rfl
+  | encode source dst => rfl
+
+theorem skipRows_eq (w : Assignment) (rows : List Row) :
+    rows.flatMap (rowSkips w) = rows.filterMap (impactSkip w) := by
+  induction rows with
+  | nil => rfl
+  | cons row rest ih =>
+    rw [List.flatMap_cons, rowSkips_eq, ih]
+    cases h : impactSkip w row with
+    | none => simp [h, List.filterMap]
+    | some skip => simp [h, List.filterMap]
+
 theorem runFinished_observes {ctx : EvalContext} {initial final : TypedState}
     {rows : List Row} (accepted : runFinished ctx initial rows = some final) :
     initial.scalar.publicTape = (inputNames rows .public).map (observe final).native ∧
@@ -931,7 +971,7 @@ theorem runFinished_observes {ctx : EvalContext} {initial final : TypedState}
     final.scalar.groups = initial.scalar.groups ++
       rows.filterMap (impactFields (observe final).native) ∧
     final.scalar.skips = initial.scalar.skips ++
-      rows.flatMap (rowSkips (observe final).native) := by
+      rows.filterMap (impactSkip (observe final).native) := by
   rcases Option.bind_eq_some_iff.mp accepted with ⟨middle, ran, finished⟩
   obtain ⟨same, publicEmpty, privateEmpty, activeEmpty⟩ :=
     finishTyped_exact_tapes finished
@@ -941,6 +981,7 @@ theorem runFinished_observes {ctx : EvalContext} {initial final : TypedState}
   rw [publicRows_eq] at publicTape
   rw [privateRows_eq] at privateTape
   rw [impactRows_eq] at groups
+  rw [skipRows_eq] at skips
   exact ⟨publicTape, privateTape, activeTape, groups, skips⟩
 
 /-- Host admission binds the call header and three ordered input streams to
@@ -969,7 +1010,7 @@ theorem runFinished_satisfies (ctx : EvalContext) (hash : Hash)
     ConfidentialTokenMintNativeMeaning.Satisfies ctx hash program (observe final)
       args streams final.scalar.groups ∧
     active = program.rows.flatMap (rowActive (observe final).native) ∧
-    final.scalar.skips = program.rows.flatMap (rowSkips (observe final).native) := by
+    final.scalar.skips = program.rows.filterMap (impactSkip (observe final).native) := by
   obtain ⟨publicTape, privateTape, activeTape, groups, skips⟩ :=
     runFinished_observes accepted
   have memoryExt := (runFinished_extends accepted).scalar
@@ -1008,7 +1049,7 @@ theorem checked_run_satisfies {bytes : ArtifactBytes.Bytes}
     ConfidentialTokenMintNativeMeaning.Satisfies ctx hash program (observe final)
       args streams final.scalar.groups ∧
     active = program.rows.flatMap (rowActive (observe final).native) ∧
-    final.scalar.skips = program.rows.flatMap (rowSkips (observe final).native) := by
+    final.scalar.skips = program.rows.filterMap (impactSkip (observe final).native) := by
   obtain ⟨found, sameDecode, count, covered, _, _, typed⟩ :=
     checkedArtifact_sound checked
   rw [decoded] at sameDecode

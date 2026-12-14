@@ -256,6 +256,31 @@ def runProjectionControls (zkirPath : System.FilePath) : IO Unit := do
     throw (IO.userError "current mint processor artifact failed coverage and layout")
   let .ok program := decode (ArtifactBytes.tree bytes)
     | throw (IO.userError "mint decode failed after artifact check")
+  let raw := ArtifactBytes.tree bytes
+  let rootFields ← IO.ofExcept raw.getObj?
+  let rows ← IO.ofExcept (NativeRelationJson.arrayField raw "instructions")
+  let some originalImpact := rows[305]?
+    | throw (IO.userError "missing supply Impact mutation target")
+  let impactFieldsObj ← IO.ofExcept originalImpact.getObj?
+  let alterGuard (encoded : String) : Lean.Json :=
+    .obj (rootFields.insert "instructions" (.arr (rows.set! 305
+      (.obj (impactFieldsObj.insert "guard" (.str encoded))))))
+  let .ok zeroProgram := decode (alterGuard "0x00")
+    | throw (IO.userError "canonical zero Impact failed decoded mint program")
+  let some zeroRow := zeroProgram.rows[305]?
+    | throw (IO.userError "decoded zero Impact row disappeared")
+  match zeroRow with
+  | .scalar (.impact (.immediate guard) inputs) =>
+    if guard ≠ zero then
+      throw (IO.userError "decoded zero Impact guard changed")
+    let observedAssignment : Assignment := fun _ => scalar 7
+    if impactFields observedAssignment zeroRow ≠ some (List.replicate inputs.length zero) then
+      throw (IO.userError "decoded zero Impact padding changed")
+    if impactSkip observedAssignment zeroRow ≠ some (some inputs.length) then
+      throw (IO.userError "decoded zero Impact skip changed")
+  | _ => throw (IO.userError "decoded zero Impact changed instruction kind")
+  if (decode (alterGuard "0x02")).isOk then
+    throw (IO.userError "non-Boolean Impact guard decoded")
   let swapped := { program with
     rows := program.rows.set 90 (.bytesIntoNatives "%v11" "%v13" "%v12") }
   if decide (SeedLayout swapped) then
@@ -276,14 +301,25 @@ def runProjectionControls (zkirPath : System.FilePath) : IO Unit := do
   let maxOld := scalar (2 ^ 128 - 1)
   if (runSupply maxOld one (suffixTape maxOld one)).isSome then
     throw (IO.userError "overflowing supply accepted")
-  IO.println "mint processor: artifact and six rejection controls passed"
+  let offBefore := startSupply old amount [scalar 7]
+  let offRow : Row := .scalar (.impact (.immediate zero)
+    [.reference "%unresolved", .immediate one])
+  let .some offAfter := step offBefore offRow
+    | throw (IO.userError "inactive scalar Impact rejected unresolved operand")
+  unless offAfter.groups == [[zero, zero]] && offAfter.skips == [some 2] &&
+      offAfter.activeTape == [scalar 7] do
+    throw (IO.userError "inactive scalar Impact padding or skip changed")
+  if offAfter.skips == [none] then
+    throw (IO.userError "changed inactive scalar skip accepted")
+  if (step offBefore (.scalar (.impact (.immediate (scalar 2))
+      [.immediate one]))).isSome then
+    throw (IO.userError "non-Boolean scalar Impact guard accepted")
+  IO.println "mint processor: artifact and mutation controls passed"
 
-/-! The remaining whole-program obligation is not a frame property. A
-successful 317-row run must give NativeMeaning.Holds for every scalar and
-typed row on the same final witness, including the four typed crypto row
-families not covered by the local StepSound lemmas. It must also identify the
-full run's ordered public/private input values and Impact groups/skips with
-the decoded program. The artifact gate above pins the selected layouts and
-dispatch coverage, not every row value or Rust VM behavior. -/
+/-! `ConfidentialTokenMintProcessorSound.checked_run_satisfies` proves the
+whole decoded processor relation after an admitted successful run. The
+artifact gate pins selected layouts and dispatch coverage. Rust VM refinement,
+source behavior, ledger settlement, and a concrete accepted full run remain
+separate obligations. -/
 
 end OpenZeppelinPort.ConfidentialTokenMintProcessorWhole
