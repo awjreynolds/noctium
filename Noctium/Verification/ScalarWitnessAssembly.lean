@@ -56,7 +56,8 @@ theorem emit_impact (hash : Hash) (witness : NativeRelation.Assignment)
   obtain ⟨operands, parsed, scope⟩ := scoped_operands state.next texts scopes
   change LowerStateMeaning hash witness {state with instructions := state.instructions.push _}
   exact LowerStateMeaning.append hash witness state meaning _ _
-    (ScalarInstructionEncoding.decode_impact_instruction parsed) rfl
+    (ScalarInstructionEncoding.decode_impact_instruction parsed)
+    (by simp [Instruction.Holds, Operand.read])
     (by simpa only [instructionIdentifiers, operandIdentifiers, List.nil_append] using scope)
 
 theorem emit_output (hash : Hash) (witness : NativeRelation.Assignment)
