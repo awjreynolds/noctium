@@ -35,6 +35,55 @@ NOCTIUM_MINT_ARTIFACTS="$scratch/artifacts" \
   NOCTIUM_MINT_SOURCE_SHA256="$(shasum -a 256 examples/openzeppelin/ConfidentialToken.lean | cut -d ' ' -f 1)" \
   python3 -B scripts/proofs/run-native-assurance.py confidential_token \
   confidential_token_mint_upstream_history_matrix -- --ignored --exact --nocapture
+if [[ "$PWD" == */build/worktrees/* ]]; then
+  cache_root=$(cd ../../.. && pwd)
+else
+  cache_root=$PWD
+fi
+if [[ -d "$cache_root/build/toolchains/cargo" && -d "$cache_root/build/toolchains/rustup" ]]; then
+  export CARGO_HOME="$cache_root/build/toolchains/cargo"
+  export RUSTUP_HOME="$cache_root/build/toolchains/rustup"
+  export PATH="$CARGO_HOME/bin:$PATH"
+  export CARGO_NET_OFFLINE=true
+fi
+export CARGO_TARGET_DIR="$cache_root/runtime/target"
+cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked --offline \
+  --no-default-features --features zkir-321 --example mint_processor_oracle
+python3 -B - "$CARGO_TARGET_DIR/debug/examples/mint_processor_oracle" <<'PY'
+import hashlib
+import json
+import subprocess
+import sys
+
+sidecar = sys.argv[1]
+def call(request):
+    raw = json.dumps(request, sort_keys=True, separators=(',', ':'))
+    result = subprocess.run([sidecar], input=raw, text=True, capture_output=True)
+    if result.returncode:
+        return None
+    response = json.loads(result.stdout)
+    assert result.stdout == json.dumps(response, sort_keys=True, separators=(',', ':'))
+    return response
+
+one = '01' + '00' * 31
+zero = '00' * 32
+generator = {'x': 'e56fd518a3fe2d515f37be7f655c3104eef572b1e37ed35ea31c123a67c4a53e',
+             'y': 'cb550cd538ea0cc1138480408e6eaab9b36c613f0dd3f7784fdb6eea837b1357'}
+assert call({'op': 'mulGenerator', 'scalar': one}) == generator
+assert call({'op': 'fromCoordinates', **generator}) == generator
+assert call({'op': 'valid', **generator}) == {'valid': True}
+assert call({'op': 'encode', 'scalar': one}) == {'native': one}
+assert call({'op': 'hash', 'bytes': one}) == {'bytes': hashlib.sha256(bytes.fromhex(one)).hexdigest()}
+assert call({'op': 'fromCoordinates', 'x': zero, 'y': zero}) is None
+assert call({'op': 'valid', 'x': 'bad', 'y': zero}) is None
+assert call({'op': 'hash', 'bytes': '00', 'extra': 1}) is None
+print('mint sidecar: pinned generator, epoch hash, encoding and malformed requests passed')
+PY
+lake env lean --run scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean \
+  "$CARGO_TARGET_DIR/debug/examples/mint_processor_oracle" \
+  "$scratch/artifacts/OpenZeppelinPort.ConfidentialToken.mint.zkir" \
+  "$scratch/cases/mint-0-0.json" "$scratch/cases/mint-0-1.json" \
+  "$scratch/cases/mint-1-0.json" "$scratch/cases/mint-1-1.json"
 python3 -B - "$scratch" <<'PY'
 import hashlib
 import json
