@@ -6,6 +6,18 @@ namespace Noctium.PrivateClaimProofs
 def claimEntry : Entrypoint :=
   PrivateClaim.entrypoints.headD {name := "missing", circuit := {name := "missing"}}
 
+private theorem optionList_all_none_getD {α : Type} (guards : List (Option α))
+    (hall : guards.all Option.isNone = Bool.true) (index : Nat) :
+    guards[index]?.getD none = none := by
+  induction guards generalizing index with
+  | nil => simp
+  | cons head tail ih =>
+    have ⟨hhead, htail⟩ : head.isNone = Bool.true ∧ tail.all Option.isNone = Bool.true := by
+      simpa only [List.all_cons, Bool.and_eq_true] using hall
+    cases index with
+    | zero => cases head <;> simp_all
+    | succ index => simpa using ih htail index
+
 theorem claim_entry_guards_all_none :
     claimEntry.effectGuards = List.replicate claimEntry.effects.length none := by
   with_unfolding_all rfl
@@ -20,7 +32,7 @@ theorem runEffectsWithGuardsAndEnv_all_none (ctx : EvalContext) (effects : List 
   | cons head tail =>
     have hlen' : (head :: tail).length = effects.length := by simpa using hlen
     have hnone' : (head :: tail).all Option.isNone = Bool.true := by simpa using hnone
-    simp [runEffectsWithGuardsAndEnv, hlen', hnone']
+    simp [runEffectsWithGuardsAndEnv, hlen', hnone', optionList_all_none_getD]
 
 theorem claim_entry_run_effects (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
     runEffectsWithGuardsAndEnv ctx claimEntry.effects claimEntry.effectGuards env state =
@@ -81,7 +93,8 @@ theorem effects_accept_unspent (ctx : EvalContext) (env : EvalEnv)
     (hcRoot : root < ctx.modulus) (hcCampaign : campaign < ctx.modulus)
     (hcNullifier : nullifier < ctx.modulus)
     (hAbsent : (typedEntries values).lookup (.native nullifier) = none) :
-    runEffectsWithEnv ctx claimEntry.effects (("nullifier", .native nullifier) :: env)
+    runEffectsWithEnv {ctx with pagedBindings := claimEntry.pagedBindings}
+      claimEntry.effects (("nullifier", .native nullifier) :: env)
       (state root campaign values) = .ok
         ([ ("storedCampaign", .native campaign), ("storedRoot", .native root),
            ("nullifier", .native nullifier) ] ++ env, recorded root campaign nullifier values) := by
@@ -191,7 +204,8 @@ theorem effects_reject_recorded (ctx : EvalContext) (env : EvalEnv)
     (hCampaign : env.lookup "campaign" = some (.native campaign))
     (hcRoot : root < ctx.modulus) (hcCampaign : campaign < ctx.modulus)
     (hcNullifier : nullifier < ctx.modulus) :
-    runEffectsWithEnv ctx claimEntry.effects (("nullifier", .native nullifier) :: env)
+    runEffectsWithEnv {ctx with pagedBindings := claimEntry.pagedBindings}
+      claimEntry.effects (("nullifier", .native nullifier) :: env)
       (recorded root campaign nullifier values) = .error "state map key already present" := by
   have hr : ¬ ctx.modulus ≤ root := Nat.not_le.mpr hcRoot
   have hc : ¬ ctx.modulus ≤ campaign := Nat.not_le.mpr hcCampaign
@@ -261,7 +275,8 @@ theorem wrong_root_effects_rejected (ctx : EvalContext) (env : EvalEnv)
     (hRoot : env.lookup "root" = some (.native publicRoot))
     (hcStored : storedRoot < ctx.modulus) (hcPublic : publicRoot < ctx.modulus)
     (hMismatch : storedRoot ≠ publicRoot) :
-    runEffectsWithEnv ctx claimEntry.effects (("nullifier", .native nullifier) :: env)
+    runEffectsWithEnv {ctx with pagedBindings := claimEntry.pagedBindings}
+      claimEntry.effects (("nullifier", .native nullifier) :: env)
       (state storedRoot campaign values) = .error "state transition guard failed" := by
   have hs : ¬ ctx.modulus ≤ storedRoot := Nat.not_le.mpr hcStored
   have hp : ¬ ctx.modulus ≤ publicRoot := Nat.not_le.mpr hcPublic
@@ -291,7 +306,8 @@ theorem wrong_campaign_effects_rejected (ctx : EvalContext) (env : EvalEnv)
     (hCampaign : env.lookup "campaign" = some (.native publicCampaign))
     (hcRoot : root < ctx.modulus) (hcStored : storedCampaign < ctx.modulus)
     (hcPublic : publicCampaign < ctx.modulus) (hMismatch : storedCampaign ≠ publicCampaign) :
-    runEffectsWithEnv ctx claimEntry.effects (("nullifier", .native nullifier) :: env)
+    runEffectsWithEnv {ctx with pagedBindings := claimEntry.pagedBindings}
+      claimEntry.effects (("nullifier", .native nullifier) :: env)
       (state root storedCampaign values) = .error "state transition guard failed" := by
   have hr : ¬ ctx.modulus ≤ root := Nat.not_le.mpr hcRoot
   have hs : ¬ ctx.modulus ≤ storedCampaign := Nat.not_le.mpr hcStored
