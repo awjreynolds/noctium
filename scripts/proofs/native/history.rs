@@ -6,6 +6,10 @@ fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
     use rand::rngs::OsRng;
     use transient_crypto::{proofs::{ParamsVerifier, Zkir}, repr::FieldRepr};
 
+    fn fields(values: &[Fr]) -> Vec<String> {
+        values.iter().map(|value| hex::encode(value.as_le_bytes())).collect()
+    }
+
     let directory = mint_artifacts();
     let (fixture, circuit, registered) = ObservedMint::register(&directory)?;
     let first_inputs = fixture.inputs(&registered, 10, 1, 0x31, 2);
@@ -54,6 +58,13 @@ fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
         // the same skip positions before proof verification.
         let (commitment, _) = execution.preimage.communications_commitment.unwrap();
         let mut statement = vec![execution.preimage.binding_input, commitment];
+        let active_groups: Vec<Vec<Fr>> = execution.program.iter().map(|operation| {
+            let mut group = Vec::new();
+            operation.field_repr(&mut group);
+            group
+        }).collect();
+        let active_fields: Vec<Fr> = active_groups.iter().flatten().copied().collect();
+        assert_eq!(execution.preimage.public_transcript_inputs, active_fields);
         let mut active = execution.program.iter();
         for group in &execution.activity_schedule {
             match group {
@@ -68,6 +79,7 @@ fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
             OsRng, &parameters, prover_key.clone(), &execution.preimage))?;
         assert_eq!(proved, statement);
         assert_eq!(skips, execution.activity_schedule);
+        assert_eq!(skips.len(), 75);
         verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
         let mut changed_write = statement.clone();
         changed_write[298] = changed_write[298] + Fr::from(1u64);
@@ -88,6 +100,33 @@ fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
             insert_ciphertext_inputs(&mut changed_read, "previous", alternate);
             let bad = fixture.prepare(&state, &changed_read)?;
             assert!(check(&bad, &circuit).is_err(), "changed pending read passed upstream VM");
+        }
+        if let Some(case_dir) = std::env::var_os("NOCTIUM_MINT_CASE_DIR") {
+            let case_dir = std::path::PathBuf::from(case_dir);
+            assert!(case_dir.is_dir(), "case directory must already exist");
+            let source_sha = std::env::var("NOCTIUM_MINT_SOURCE_SHA256")?;
+            assert_eq!(source_sha.len(), 64, "source digest must be SHA-256");
+            let case = json!({
+                "schema": 1,
+                "sourceSha256": source_sha,
+                "artifactSha256": "b4d9c814a7ba02e90d2ae05a8b6617f16b16be9f158e4999c4e0f3a48e2a153e",
+                "memoPresent": memo_present,
+                "epochPresent": epoch_present,
+                "headerInputs": fields(&execution.preimage.inputs),
+                "bindingInput": hex::encode(execution.preimage.binding_input.as_le_bytes()),
+                "communicationsCommitment": hex::encode(commitment.as_le_bytes()),
+                "publicTape": fields(&execution.preimage.public_transcript_outputs),
+                "privateTape": fields(&execution.preimage.private_transcript),
+                "activeTape": fields(&execution.preimage.public_transcript_inputs),
+                "activeGroups": active_groups.iter().map(|group| fields(group)).collect::<Vec<_>>(),
+                "impactSkips": execution.activity_schedule,
+                "statementFromImpact": fields(&statement),
+                "proofPublicFields": fields(&proved),
+                "proofSkips": skips,
+                "verified": true,
+            });
+            let name = format!("mint-{}-{}.json", u8::from(memo_present), u8::from(epoch_present));
+            std::fs::write(case_dir.join(name), serde_json::to_vec(&case)?)?;
         }
         rows.push(json!({"memoPresent":memo_present,"epochPresent":epoch_present,
                          "activeOperations":execution.program.len(),"publicFields":statement.len(),
