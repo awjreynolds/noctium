@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate the two pinned Foundation source reports and their exact ledger artifacts.
+"""Generate stable, offline assurance reports for the pinned Foundation source profile.
 
 Produce each report with its existing source audit driver. Pass the report JSON
 and the corresponding fresh compiler output directory to this gate. This profile
@@ -43,7 +43,11 @@ BOUNDED_REJECTIONS = {
     "substitutedProofRole": "wrong_obligation: functional",
 }
 # Pin the admitted observer, exclusions, open requirements and both operation identities.
-PROFILE_SHA256 = "2d5da70a8c3f36772655e5445c99318a2958d1fb7d8f648634855e2fbed83864"
+PROFILE_SHA256 = "db1b54756b67a30bf402ed00c5eae36f7ceb1b2863b793339218b359516fd74d"
+ASSURANCE_ROLE_NAMES = [
+    "source-policy", "elaboration", "native-soundness", "native-completeness",
+    "privacy", "abi-witness", "artifact-bytes", "deployed-identity",
+]
 # Fresh source replays matched the reviewed Foundation reports from the
 # evaluator pin update. These identities cover only the two source roles.
 PROOF_EXPORT_PINS = {
@@ -155,6 +159,23 @@ def profile_data() -> tuple[dict[str, Any], bytes, dict[str, Any]]:
             or target.get("sha256") != target_sha256
             or any(target.get(key) != value for key, value in expected_target.items() if key != "sha256")):
         raise ValueError("foundation_profile_target_pin_mismatch")
+    assurance_roles = profile.get("assuranceRoles")
+    if (not isinstance(assurance_roles, list)
+            or [item.get("name") if isinstance(item, dict) else None for item in assurance_roles]
+            != ASSURANCE_ROLE_NAMES
+            or any(not isinstance(item.get("criterion"), str) or not item["criterion"].strip()
+                   or not isinstance(item.get("repairAction"), str) or not item["repairAction"].strip()
+                   for item in assurance_roles)):
+        raise ValueError("foundation_profile_assurance_role_set_mismatch")
+    admitted_fragment = profile.get("admittedFragment")
+    if (not isinstance(admitted_fragment, dict)
+            or not all(isinstance(admitted_fragment.get(key), str)
+                       and admitted_fragment[key].strip()
+                       for key in ("entrypointScope", "functional", "privacy"))
+            or admitted_fragment.get("excluded") != [
+                "elaboration preservation", "native soundness", "native completeness",
+                "ABI and witness conformance", "deployed identity"]):
+        raise ValueError("foundation_profile_admitted_fragment_mismatch")
     if hashlib.sha256(profile_bytes).hexdigest() != PROFILE_SHA256:
         raise ValueError("foundation_profile_pin_mismatch")
     return profile, profile_bytes, expected_target
@@ -356,7 +377,8 @@ def assumptions(operation: dict[str, Any], roles: list[dict[str, Any]]) -> list[
 
 
 def validate_report(operation: dict[str, Any], report: dict[str, Any], report_bytes: bytes,
-                    artifacts: Path, target: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
+                    artifacts: Path, target: dict[str, Any], profile: dict[str, Any],
+                    profile_digest: str) -> dict[str, Any]:
     name = operation["operation"]
     if report.get("operation") != name:
         raise fail(name, "crossed_source_operation")
@@ -439,16 +461,89 @@ def validate_report(operation: dict[str, Any], report: dict[str, Any], report_by
     if {item["file"]: item["sha256"] for item in identities} != ARTIFACT_PINS[name]:
         raise fail(name, "unreviewed_native_identity")
 
+    source_file_pins = source_files(name)
+    proof_roles = role_records
+    role_by_name = {role["role"]: role for role in proof_roles}
+    assurance_roles = []
+    for specification in profile["assuranceRoles"]:
+        role_name = specification["name"]
+        row = {
+            "schemaVersion": 1,
+            "role": role_name,
+            "operation": name,
+            "profile": profile["name"],
+            "profileSha256": profile_digest,
+            "criterion": specification["criterion"],
+        }
+        if role_name == "source-policy":
+            identity = role_by_name["functional"]
+            row.update(status="checked", dischargeEvidence={
+                "kind": "lean-source-proof-role",
+                "proofDeclaration": identity["proofDeclaration"],
+                "proposition": identity["proposition"],
+                "sourceSha256": source_file_pins,
+                "modelSha256": pin,
+                "proofExportSha256": proof_digest,
+                "kernelAxioms": identity["axioms"],
+            })
+        elif role_name == "privacy":
+            identity = role_by_name["privacy"]
+            row.update(status="checked-within-admitted-fragment", dischargeEvidence={
+                "kind": "lean-source-proof-role",
+                "proofDeclaration": identity["proofDeclaration"],
+                "proposition": identity["proposition"],
+                "sourceSha256": source_file_pins,
+                "modelSha256": pin,
+                "proofExportSha256": proof_digest,
+                "kernelAxioms": identity["axioms"],
+                "observer": {key: observation[key] for key in profile["privacyObservation"]},
+                "admittedScope": profile["admittedFragment"]["privacy"],
+            })
+        elif role_name == "artifact-bytes":
+            row.update(status="checked", dischargeEvidence={
+                "kind": "pinned-operation-artifacts",
+                "registry": registry,
+                "operationArtifacts": checked_artifacts,
+                "nativeIdentitySha256": ARTIFACT_PINS[name],
+                "targetProfile": profile["targetProfile"],
+            })
+        else:
+            row.update(status="open", dischargeEvidence=None,
+                       repairAction=specification["repairAction"])
+        assurance_roles.append(row)
+
     return {
         "operation": name,
         "reportKind": operation["reportKind"],
         "registry": registry,
-        "sourceFiles": source_files(name),
+        "statementIdentity": {
+            "subject": operation["policy"] + ".subject",
+            "policy": operation["policy"],
+            "functionalProposition": role_by_name["functional"]["proposition"],
+            "privacyProposition": role_by_name["privacy"]["proposition"],
+            "sourceSha256": source_file_pins,
+            "modelSha256": pin,
+            "proofExportSha256": proof_digest,
+            "profile": profile["name"],
+            "profileSha256": profile_digest,
+        },
+        "admittedFragment": profile["admittedFragment"],
+        "dependencies": [
+            {"proofDeclaration": role["proofDeclaration"],
+             "proposition": role["proposition"],
+             "kernelAxioms": role["axioms"],
+             "sourceSha256": source_file_pins,
+             "modelSha256": pin,
+             "proofExportSha256": proof_digest}
+            for role in proof_roles
+        ],
+        "sourceFiles": source_file_pins,
         "proofExportSha256": proof_digest,
         "assumptions": assumptions(operation, role_records),
         "sourceReportSha256": hashlib.sha256(report_bytes).hexdigest(),
         "modelSha256": pin,
         "proofRoles": role_records,
+        "assuranceRoles": assurance_roles,
         "privacyObservation": {key: observation[key] for key in profile["privacyObservation"]},
         "operationArtifacts": checked_artifacts,
         "compiledContractVerified": False,
@@ -466,7 +561,8 @@ def run_profile(reports: dict[str, Path], artifact_dirs: dict[str, Path]) -> dic
         name = operation["operation"]
         report, report_bytes = strict_object(reports[name], f"{name}_source_report")
         operations.append(validate_report(operation, report, report_bytes,
-                                          artifact_dirs[name], target, profile))
+                                          artifact_dirs[name], target, profile,
+                                          hashlib.sha256(profile_bytes).hexdigest()))
     requirements = [
         {"operation": operation["operation"], "name": requirement["name"], "status": "open",
          "requiredEvidence": requirement["requiredEvidence"],
@@ -510,6 +606,10 @@ def render_text(evidence: dict[str, Any]) -> str:
         for role in operation["proofRoles"]:
             lines.append(f"  {role['role']}: {role['proofDeclaration']} proves {role['proposition']}")
             lines.append(f"    Axioms: {', '.join(role['axioms']) or 'none'}")
+        for role in operation["assuranceRoles"]:
+            lines.append(f"  Release role {role['role']}: {role['status']} ({role['criterion']})")
+            if "repairAction" in role:
+                lines.append(f"    Repair: {role['repairAction']}")
         for assumption in operation["assumptions"]:
             proofs = ", ".join(assumption["usedBy"])
             lines.append(f"  {assumption['kind']} [{assumption['status']}]: {assumption['origin']} "
@@ -546,6 +646,8 @@ def main() -> int:
     parser.add_argument("--bounded-scalars-artifacts", type=Path, required=True,
                         help="fresh ledger compile output for examples/BoundedScalars.lean")
     parser.add_argument("--format", choices=["text", "json"], default="text")
+    parser.add_argument("--json-output", type=Path,
+                        help="also write JSON for the same validated evidence printed to stdout")
     args = parser.parse_args()
     reports = {
         "PrivateClaim.claim": args.private_claim_report,
@@ -557,6 +659,8 @@ def main() -> int:
     }
     try:
         evidence = run_profile(reports, artifact_dirs)
+        if args.json_output is not None:
+            args.json_output.write_text(render_json(evidence), encoding="utf-8")
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(str(error), file=sys.stderr)
         return 1

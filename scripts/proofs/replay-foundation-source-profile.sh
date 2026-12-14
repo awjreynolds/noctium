@@ -42,8 +42,12 @@ lake env lean --run NoctiumMain.lean compile examples/PrivateClaim.lean \
 lake env lean --run NoctiumMain.lean compile examples/BoundedScalars.lean \
   --target "$target" --emit ledger --output "$scratch/bounded-scalars-artifacts"
 
-python3 scripts/proofs/check-foundation-source-profile.py \
+profile_args=(
   --private-claim-report "$scratch/private-claim-report.json" \
   --private-claim-artifacts "$scratch/private-claim-artifacts" \
   --bounded-scalars-report "$scratch/bounded-scalars-report.json" \
   --bounded-scalars-artifacts "$scratch/bounded-scalars-artifacts"
+)
+python3 scripts/proofs/check-foundation-source-profile.py "${profile_args[@]}" \
+  --json-output "$scratch/foundation-source-v1.json" \
+  --format text | tee "$scratch/foundation-source-v1.txt"

@@ -1,8 +1,11 @@
+from contextlib import redirect_stdout
 import copy
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -151,6 +154,23 @@ class FoundationSourceProfileTests(unittest.TestCase):
             axioms = [a for a in operation["assumptions"] if a["kind"] == "kernel-axiom"]
             self.assertEqual([a["origin"] for a in axioms], PROFILE.APPROVED_AXIOMS)
             self.assertTrue(all(a["usedBy"] == declarations for a in axioms))
+            self.assertEqual(operation["statementIdentity"]["subject"],
+                             operation["statementIdentity"]["policy"] + ".subject")
+            self.assertEqual(operation["statementIdentity"]["profileSha256"], evidence["profileSha256"])
+            self.assertEqual(operation["statementIdentity"]["modelSha256"], operation["modelSha256"])
+            self.assertEqual([role["role"] for role in operation["assuranceRoles"]],
+                             PROFILE.ASSURANCE_ROLE_NAMES)
+            statuses = {role["role"]: role["status"] for role in operation["assuranceRoles"]}
+            self.assertEqual(statuses["source-policy"], "checked")
+            self.assertEqual(statuses["privacy"], "checked-within-admitted-fragment")
+            self.assertEqual(statuses["artifact-bytes"], "checked")
+            self.assertEqual(statuses["elaboration"], "open")
+            self.assertEqual(statuses["native-soundness"], "open")
+            self.assertEqual(statuses["native-completeness"], "open")
+            self.assertEqual(statuses["abi-witness"], "open")
+            self.assertEqual(statuses["deployed-identity"], "open")
+            self.assertTrue(all(role.get("repairAction") for role in operation["assuranceRoles"]
+                                if role["status"] == "open"))
             for premise in operation["assumptions"]:
                 self.assertEqual(premise["schemaVersion"], 1)
                 self.assertIn(premise["origin"], PROFILE.render_text(evidence))
@@ -160,6 +180,37 @@ class FoundationSourceProfileTests(unittest.TestCase):
                     self.assertEqual(premise["usedBy"], declarations[1:])
         self.assertEqual(PROFILE.render_json(evidence), PROFILE.render_json(repeated))
         self.assertEqual(PROFILE.render_text(evidence), PROFILE.render_text(repeated))
+
+    def test_rejects_missing_reports_and_duplicate_profile_operations(self):
+        reports, artifacts = self.inputs()
+        with self.assertRaisesRegex(ValueError, "reports_scope_mismatch"):
+            PROFILE.run_profile({"PrivateClaim.claim": reports["PrivateClaim.claim"]}, artifacts)
+
+        duplicate = copy.deepcopy(self.profile)
+        duplicate["operations"] = [duplicate["operations"][0], duplicate["operations"][0]]
+        path = self.root / "duplicate-profile.json"
+        path.write_bytes(encoded(duplicate))
+        with patch.object(PROFILE, "PROFILE_PATH", path):
+            with self.assertRaisesRegex(ValueError, "operation_set_mismatch"):
+                PROFILE.profile_data()
+
+    def test_cli_writes_json_for_the_same_text_evidence(self):
+        reports, artifacts = self.inputs()
+        evidence = PROFILE.run_profile(reports, artifacts)
+        json_path = self.root / "report.json"
+        arguments = [
+            "check-foundation-source-profile.py",
+            "--private-claim-report", str(reports["PrivateClaim.claim"]),
+            "--private-claim-artifacts", str(artifacts["PrivateClaim.claim"]),
+            "--bounded-scalars-report", str(reports["BoundedScalars.apply"]),
+            "--bounded-scalars-artifacts", str(artifacts["BoundedScalars.apply"]),
+            "--json-output", str(json_path), "--format", "text",
+        ]
+        output = io.StringIO()
+        with patch.object(sys, "argv", arguments), redirect_stdout(output):
+            self.assertEqual(PROFILE.main(), 0)
+        self.assertEqual(output.getvalue(), PROFILE.render_text(evidence))
+        self.assertEqual(json_path.read_text(encoding="utf-8"), PROFILE.render_json(evidence))
 
     def test_bounded_artifact_pins_match_retained_native_identity(self):
         reference = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read_bytes())
@@ -221,6 +272,19 @@ class FoundationSourceProfileTests(unittest.TestCase):
         with patch.object(PROFILE, "PROFILE_PATH", altered):
             with self.assertRaisesRegex(ValueError, "foundation_profile_pin_mismatch"):
                 PROFILE.run_profile(reports, artifacts)
+
+    def test_rejects_altered_observation_scope(self):
+        reports, artifacts = self.inputs()
+        for name, report_path in reports.items():
+            original = json.loads(report_path.read_text())
+            changed = copy.deepcopy(original)
+            observation_key = "specification" if name == "PrivateClaim.claim" else "privacyObservation"
+            changed[observation_key]["privacyScope"] = "all source and native executions"
+            report_path.write_bytes(encoded(changed))
+            with self.subTest(operation=name):
+                with self.assertRaisesRegex(ValueError, r"privacy_observation_mismatch:privacyScope"):
+                    PROFILE.run_profile(reports, artifacts)
+            report_path.write_bytes(encoded(original))
 
     def test_rejects_erased_dependencies_and_weakened_roles(self):
         reports, artifacts = self.inputs()
