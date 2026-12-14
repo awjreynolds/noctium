@@ -1,4 +1,5 @@
 import proofs.EligibilityEscrowComposition
+import Noctium.Verification.ScalarNormalization
 
 set_option maxRecDepth 4096
 
@@ -322,6 +323,507 @@ theorem funded_pair_source_state_invariant :
   refine ⟨sourceSuccess, ?_⟩
   simp [observedUsed, observedLocked, observedCredit, observedPayee,
     escrowAllocation, registryBefore, registryAfter, vaultBefore, vaultAfter,
+    List.lookup_cons]
+
+private theorem parameterized_source_result
+    (target : List Nat) (funded opening beneficiary tag credential : Nat)
+    (targetLength : target.length = 32)
+    (targetBytes : target.all (· ≤ 255) = _root_.Bool.true)
+    (fundedPositive : 0 < funded)
+    (fundedBound : funded ≤ 2 ^ 64 - 1)
+    (openingBound : opening < Field.modulus)
+    (beneficiaryBound : beneficiary < Field.modulus)
+    (tagBound : tag < Field.modulus)
+    (credentialBound : credential < Field.modulus)
+    (eligibility : 17 + credential + beneficiary = tag)
+    (claimBound : opening + beneficiary + tag < Field.modulus) :
+    composedAuthenticatedFor opening beneficiary tag credential
+      (childFromCall target beneficiary tag (opening + beneficiary + tag))
+      (registryStateFor beneficiary tag _root_.Bool.false)
+      (vaultStateFor target funded) =
+        .ok (registryStateFor beneficiary tag _root_.Bool.true,
+          vaultStateAfterFor target funded beneficiary) := by
+  have openingEncoding : (opening : Nat) < testContext.modulus := by
+    simpa [testContext] using openingBound
+  have beneficiaryEncoding : (beneficiary : Nat) < testContext.modulus := by
+    simpa [testContext] using beneficiaryBound
+  have tagEncoding : (tag : Nat) < testContext.modulus := by
+    simpa [testContext] using tagBound
+  have credentialEncoding : (credential : Nat) < testContext.modulus := by
+    simpa [testContext] using credentialBound
+  have hashEquation : 17 + (credential + beneficiary) = tag := by omega
+  have claimEncoding : opening + beneficiary + tag < testContext.modulus := by
+    simpa [testContext] using claimBound
+  have modulusMax : 2 ^ 64 - 1 < testContext.modulus := by
+    unfold testContext
+    decide
+  have amountEncoding : funded < testContext.modulus := by
+    exact Nat.lt_of_le_of_lt fundedBound modulusMax
+  have amountWithinUint : funded ≤ ScalarPolicy.maxUint := by
+    exact Nat.le_trans fundedBound (by decide)
+  have targetValid : target.length = 32 ∧ target.all (· ≤ 255) = _root_.Bool.true :=
+    ⟨targetLength, targetBytes⟩
+  have registryDisclosure : Disclosure.entrypoint registry = .ok () :=
+    source_operations.2.2.2.2.1
+  have registryCircuitValid : registry.circuit.validate
+      (evaluationCapabilities testContext) = .ok () := by
+    with_unfolding_all rfl
+  have registryInputNamesUnique :
+      ["beneficiary", "tag", "credential"].eraseDups.length = 3 := by decide
+  have registryInputNamesUniqueBool :
+      uniqueNames ["beneficiary", "tag", "credential"] = _root_.Bool.true := by decide
+  have registryCellsWithoutUsed :
+      List.filter (fun item : String × Value => !(item.1 == "used"))
+        [("used", .bool _root_.Bool.false), ("eligibilityTag", .native tag),
+          ("eligibleBeneficiary", .native beneficiary)] =
+        [("eligibilityTag", .native tag), ("eligibleBeneficiary", .native beneficiary)] := by
+    simp
+  have spentGuard :
+      ((Expr.ref "spent").eq (Expr.bool _root_.Bool.false)).eval testContext
+        ([("spent", .bool _root_.Bool.false), ("registeredTag", .native tag),
+          ("registeredBeneficiary", .native beneficiary)] ++
+          registryInputsFor beneficiary tag credential) = .ok _root_.Bool.true := by
+    with_unfolding_all rfl
+  let spentEnv : EvalEnv :=
+    [("spent", .bool _root_.Bool.false), ("registeredTag", .native tag),
+      ("registeredBeneficiary", .native beneficiary)] ++
+      registryInputsFor beneficiary tag credential
+  have spentStep : runEffectWithEnv testContext
+      (.require ((Expr.ref "spent").eq (Expr.bool _root_.Bool.false)))
+      spentEnv (registryStateFor beneficiary tag _root_.Bool.false) =
+        .ok (spentEnv, registryStateFor beneficiary tag _root_.Bool.false) := by
+    with_unfolding_all rfl
+  let registryEnv0 := registryInputsFor beneficiary tag credential
+  let registryEnv1 := ("registeredBeneficiary", .native beneficiary) :: registryEnv0
+  let registryEnv2 := ("registeredTag", .native tag) :: registryEnv1
+  let registryEnv3 := ("spent", .bool _root_.Bool.false) :: registryEnv2
+  let registryState0 := registryStateFor beneficiary tag _root_.Bool.false
+  have registryReadBeneficiary : runEffectWithEnv testContext
+      (.readCell "eligibleBeneficiary" "registeredBeneficiary" .native)
+      registryEnv0 registryState0 = .ok (registryEnv1, registryState0) := by
+    simp [runEffectWithEnv, registryEnv0, registryEnv1, registryState0,
+      registryInputsFor, registryStateFor, testContext, Value.as, Value.pack,
+      canonical_eq, List.lookup_cons, List.lookup_nil,
+      Except.bind, Bind.bind, Except.pure, Pure.pure,
+      beneficiaryEncoding, Nat.not_le.mpr beneficiaryBound]
+  have registryRequireBeneficiary : runEffectWithEnv testContext
+      (.require ((Expr.ref (ty := .native) "registeredBeneficiary").eq
+        (Expr.ref (ty := .native) "beneficiary")))
+      registryEnv1 registryState0 = .ok (registryEnv1, registryState0) := by
+    simp [runEffectWithEnv, registryEnv0, registryEnv1, registryState0,
+      registryInputsFor, registryStateFor, testContext, Expr.eval,
+      Value.as, Value.pack, sameValue_native_eq, canonical_eq, beneficiaryEncoding,
+      List.lookup_cons, List.lookup_nil,
+      Except.bind, Bind.bind, Except.pure, Pure.pure,
+      Nat.not_le.mpr beneficiaryBound]
+  have registryReadTag : runEffectWithEnv testContext
+      (.readCell "eligibilityTag" "registeredTag" .native)
+      registryEnv1 registryState0 = .ok (registryEnv2, registryState0) := by
+    simp [runEffectWithEnv, registryEnv0, registryEnv1, registryEnv2, registryState0,
+      registryInputsFor, registryStateFor, testContext, Value.as, Value.pack,
+      canonical_eq, List.lookup_cons, List.lookup_nil,
+      Except.bind, Bind.bind, Except.pure, Pure.pure,
+      tagEncoding, Nat.not_le.mpr tagBound]
+  have registryRequireTag : runEffectWithEnv testContext
+      (.require ((Expr.ref (ty := .native) "registeredTag").eq
+        (Expr.ref (ty := .native) "tag")))
+      registryEnv2 registryState0 = .ok (registryEnv2, registryState0) := by
+    simp [runEffectWithEnv, registryEnv0, registryEnv1, registryEnv2, registryState0,
+      registryInputsFor, registryStateFor, testContext, Expr.eval,
+      Value.as, Value.pack, sameValue_native_eq, canonical_eq, tagEncoding,
+      List.lookup_cons, List.lookup_nil,
+      Except.bind, Bind.bind, Except.pure, Pure.pure,
+      Nat.not_le.mpr tagBound]
+  have registryReadUsed : runEffectWithEnv testContext
+      (.readCell "used" "spent" .bool)
+      registryEnv2 registryState0 = .ok (registryEnv3, registryState0) := by
+    simp [runEffectWithEnv, registryEnv0, registryEnv1, registryEnv2, registryEnv3,
+      registryState0, registryInputsFor, registryStateFor, testContext,
+      Value.as, Value.pack, canonical_eq, List.lookup_cons, List.lookup_nil,
+      Except.bind, Bind.bind, Except.pure, Pure.pure]
+  have registryWriteUsed : runEffectWithEnv testContext
+      (.writeCell "used" .bool (.bool _root_.Bool.true))
+      registryEnv3 registryState0 =
+        .ok (registryEnv3, registryStateFor beneficiary tag _root_.Bool.true) := by
+    simp [runEffectWithEnv, registryEnv0, registryEnv1, registryEnv2, registryEnv3,
+      registryState0, registryInputsFor, registryStateFor, testContext,
+      Expr.eval, Value.as, Value.pack, canonical_eq, updateAssoc, registryCellsWithoutUsed,
+      List.lookup_cons, List.lookup_nil,
+      Except.bind, Bind.bind, Except.pure, Pure.pure]
+  have registryCircuit : registry.circuit.run testContext
+      (registryInputsFor beneficiary tag credential) = .ok [] := by
+    unfold Circuit.run
+    rw [registryCircuitValid]
+    simp [registry, EligibilityRegistry, authorizeEligibility,
+      registryInputsFor, testContext, uniqueNames, runConstraints,
+      Expr.eval, Value.as, Value.pack, canonical_eq,
+      sameValue_native_eq, List.lookup_cons, List.lookup_nil,
+      eligibility,
+      registryInputNamesUnique,
+      registryInputNamesUniqueBool,
+      beneficiaryEncoding, tagEncoding, credentialEncoding,
+      hashEquation,
+      Nat.not_le.mpr beneficiaryBound, Nat.not_le.mpr tagBound,
+      Nat.not_le.mpr credentialBound,
+      show ¬ Field.modulus ≤ 17 by decide,
+      Nat.not_le.mpr (show 17 + (credential + beneficiary) < Field.modulus by
+        simpa [testContext, hashEquation] using tagBound),
+      Except.bind, Bind.bind, Except.pure, Pure.pure,
+      Except.map, Functor.map,
+      Nat.add_assoc]
+  have registryStateReset :
+      ({registryStateFor beneficiary tag _root_.Bool.false with
+        unshieldedInputs := [], unshieldedOutputs := [],
+        unshieldedSpendClaims := []} : LedgerState) =
+        registryStateFor beneficiary tag _root_.Bool.false := by
+    rfl
+  have registryReturns : registry.returns = [] := by
+    with_unfolding_all rfl
+  have registryEffects : runEffectsWithGuardsAndEnv testContext
+      registry.effects registry.effectGuards
+      (registryInputsFor beneficiary tag credential)
+      (registryStateFor beneficiary tag _root_.Bool.false) =
+        .ok ([("spent", .bool _root_.Bool.false),
+          ("registeredTag", .native tag),
+          ("registeredBeneficiary", .native beneficiary)] ++
+          registryInputsFor beneficiary tag credential,
+          registryStateFor beneficiary tag _root_.Bool.true) := by
+    have effectsShape : registry.effects =
+        [.readCell "eligibleBeneficiary" "registeredBeneficiary" .native,
+         .require ((Expr.ref (ty := .native) "registeredBeneficiary").eq
+           (Expr.ref (ty := .native) "beneficiary")),
+         .readCell "eligibilityTag" "registeredTag" .native,
+         .require ((Expr.ref (ty := .native) "registeredTag").eq
+           (Expr.ref (ty := .native) "tag")),
+         .readCell "used" "spent" .bool,
+         .require ((Expr.ref "spent").eq (.bool _root_.Bool.false)),
+         .writeCell "used" .bool (.bool _root_.Bool.true)] := by
+      with_unfolding_all rfl
+    have guardsLength : registry.effectGuards.length = registry.effects.length := by
+      with_unfolding_all rfl
+    have guardsNone : registry.effectGuards.all Option.isNone = _root_.Bool.true := by
+      with_unfolding_all rfl
+    rw [show runEffectsWithGuardsAndEnv testContext registry.effects registry.effectGuards
+        (registryInputsFor beneficiary tag credential) (registryStateFor beneficiary tag _root_.Bool.false) =
+        runEffectsWithEnv testContext registry.effects
+          (registryInputsFor beneficiary tag credential)
+          (registryStateFor beneficiary tag _root_.Bool.false) by
+      simp [runEffectsWithGuardsAndEnv, guardsLength, guardsNone]]
+    rw [effectsShape]
+    simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil]
+    rw [registryReadBeneficiary]
+    simp only [Except.bind, Bind.bind]
+    rw [registryRequireBeneficiary]
+    simp only [Except.bind, Bind.bind]
+    rw [registryReadTag]
+    simp only [Except.bind, Bind.bind]
+    rw [registryRequireTag]
+    simp only [Except.bind, Bind.bind]
+    rw [registryReadUsed]
+    simp only [Except.bind, Bind.bind]
+    have spentStep' : runEffectWithEnv testContext
+        (.require ((Expr.ref "spent").eq (Expr.bool _root_.Bool.false)))
+        registryEnv3 registryState0 = .ok (registryEnv3, registryState0) := by
+      simpa [spentEnv, registryEnv3, registryEnv2, registryEnv1, registryEnv0,
+        registryState0, registryStateFor, registryInputsFor] using spentStep
+    rw [spentStep']
+    simp only [Except.bind, Bind.bind]
+    rw [registryWriteUsed]
+    rfl
+  have callerSuccess : registry.run testContext
+      (registryInputsFor beneficiary tag credential)
+      (registryStateFor beneficiary tag _root_.Bool.false) =
+        .ok ([], registryStateFor beneficiary tag _root_.Bool.true) := by
+    unfold Entrypoint.run
+    rw [registryDisclosure, registryCircuit]
+    simp only [Except.bind, Bind.bind]
+    rw [registryStateReset]
+    simp only [List.nil_append]
+    rw [registryEffects]
+    simp [Entrypoint.evalReturns, registryReturns, Except.pure, Pure.pure]
+  have vaultCircuitValid : vault.circuit.validate
+      (evaluationCapabilities testContext) = .ok () := by
+    with_unfolding_all rfl
+  have vaultInputNamesUnique :
+      ["opening", "beneficiary", "tag"].eraseDups.length = 3 := by
+    decide
+  have vaultInputNamesUniqueBool :
+      uniqueNames ["opening", "beneficiary", "tag"] = _root_.Bool.true := by
+    decide
+  have vaultCircuitSuccess : vault.circuit.run testContext
+      (vaultInputsFor opening beneficiary tag) = .ok [] := by
+    unfold Circuit.run
+    rw [vaultCircuitValid]
+    simp [vault, EscrowVault, escrowClaimInputs, vaultInputsFor,
+      testContext, uniqueNames, runConstraints, Expr.eval, Value.as,
+      Value.pack, canonical_eq, List.lookup_cons, List.lookup_nil,
+      Except.map, Functor.map,
+      vaultInputNamesUnique, vaultInputNamesUniqueBool,
+      openingEncoding, beneficiaryEncoding, tagEncoding,
+      Nat.not_le.mpr openingBound, Nat.not_le.mpr beneficiaryBound,
+      Nat.not_le.mpr tagBound]
+  let claimEnv : EvalEnv := vaultRequest target opening beneficiary tag
+  let fundedEnv : EvalEnv :=
+    ("funded", .uint (2 ^ 64 - 1) funded) :: claimEnv
+  have vaultReadEffect : runEffectWithEnv testContext
+      (.readCell "registry" "target" (.bytes 32))
+      (vaultInputsFor opening beneficiary tag)
+      (vaultStateFor target funded) =
+        .ok (claimEnv, vaultStateFor target funded) := by
+    simp [runEffectWithEnv, claimEnv, vaultRequest, vaultInputsFor,
+      vaultStateFor, testContext, Value.as, Value.pack, canonical_eq,
+      List.lookup_cons, List.lookup_nil, targetLength, targetBytes]
+    rfl
+  have vaultReadPrefix : vault.effects.take 1 =
+      [.readCell "registry" "target" (.bytes 32)] := by
+    with_unfolding_all rfl
+  have vaultReadSuccess : runEffectsWithEnv testContext (vault.effects.take 1)
+      (vaultInputsFor opening beneficiary tag) (vaultStateFor target funded) =
+        .ok (claimEnv, vaultStateFor target funded) := by
+    rw [vaultReadPrefix]
+    simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil]
+    rw [vaultReadEffect]
+    change Except.ok (claimEnv, vaultStateFor target funded) =
+      .ok (claimEnv, vaultStateFor target funded)
+    rfl
+  let sourceClaim : Claim :=
+    ⟨target, selector, opening + beneficiary + tag⟩
+  have sourceClaimSuccess : evaluateClaim testContext claimEnv = .ok sourceClaim := by
+    simpa [sourceClaim, claimEnv, vaultRequest, Nat.add_assoc] using
+      source_claim_fields target opening beneficiary tag targetLength targetBytes
+        openingBound beneficiaryBound tagBound claimBound
+  have childMatchesClaim : matchesSource testContext opening beneficiary tag
+      sourceClaim
+      (childFromCall target beneficiary tag (opening + beneficiary + tag)) := by
+    simp [matchesSource, sourceClaim, childFromCall, testContext,
+      selector_exact, Nat.add_assoc]
+  have sourceAdmission : admitted testContext opening beneficiary tag
+      sourceClaim
+      (childFromCall target beneficiary tag (opening + beneficiary + tag)) =
+        _root_.Bool.true := (admitted_iff ..).2 childMatchesClaim
+  let releaseEnv : EvalEnv :=
+    ("previousCredit", .uint (2 ^ 64 - 1) 0) :: fundedEnv
+  have uint64Policy : 2 ^ 64 - 1 ≤ ScalarPolicy.maxUint := by
+    decide
+  have zeroCanonical : 0 < Field.modulus := by
+    decide
+  have zeroContext : 0 < testContext.modulus := by
+    simpa [testContext] using zeroCanonical
+  have fundedCanonical : ¬ Field.modulus ≤ funded := by
+    simpa [testContext] using (Nat.not_le.mpr amountEncoding)
+  have fundedNotAbove : ¬ 2 ^ 64 - 1 < funded := by
+    exact Nat.not_lt.mpr fundedBound
+  have fundedNonzero : funded ≠ 0 := by
+    exact Nat.ne_of_gt fundedPositive
+  have fundedNonzeroCheck : (funded == 0) = _root_.Bool.false := by
+    exact beq_eq_false_iff_ne.mpr fundedNonzero
+  have fundedRefSuccess :
+      (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded").eval testContext fundedEnv =
+        .ok funded := by
+    simp [Expr.eval, fundedEnv, claimEnv, vaultRequest, vaultInputsFor,
+      testContext, Value.as, canonical_eq, List.lookup_cons,
+      uint64Policy, fundedBound, fundedCanonical]
+    rfl
+  have fundedCastSuccess :
+      (Expr.cast .native (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded")).eval
+        testContext fundedEnv = .ok funded := by
+    rw [Noctium.Verification.ScalarNormalization.eval_cast_scalar
+      testContext fundedEnv (Expr.ref "funded") (.uint (2 ^ 64 - 1)) .native
+      funded fundedRefSuccess]
+    simp [Noctium.Verification.ScalarNormalization.scalarCast,
+      Noctium.Verification.ScalarNormalization.number, amountEncoding]
+  have creditRefSuccess :
+      (Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit").eval
+        testContext releaseEnv = .ok 0 := by
+    simp [Expr.eval, releaseEnv, fundedEnv, claimEnv, vaultRequest,
+      vaultInputsFor, testContext, Value.as, canonical_eq,
+      List.lookup_cons, uint64Policy, zeroCanonical]
+    rfl
+  have creditCastSuccess :
+      (Expr.cast .native
+        (Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit")).eval
+        testContext releaseEnv = .ok 0 := by
+    rw [Noctium.Verification.ScalarNormalization.eval_cast_scalar
+      testContext releaseEnv (Expr.ref "previousCredit")
+      (.uint (2 ^ 64 - 1)) .native 0 creditRefSuccess]
+    simp [Noctium.Verification.ScalarNormalization.scalarCast,
+      Noctium.Verification.ScalarNormalization.number, zeroContext]
+  have fundedZeroCheck :
+      ((Expr.cast .native (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded")).eq
+        (Expr.native 0)).eval testContext fundedEnv = .ok _root_.Bool.false := by
+    simp [Expr.eval, fundedCastSuccess, sameValue_native_eq, fundedNonzero,
+      fundedNonzeroCheck, zeroContext]
+    change Except.ok (funded == 0) = Except.ok _root_.Bool.false
+    rw [fundedNonzeroCheck]
+  have fundedGuardSuccess :
+      ((((Expr.cast .native (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded")).eq
+          (Expr.native 0)).eq (.bool _root_.Bool.false)).eval testContext fundedEnv) =
+        .ok _root_.Bool.true := by
+    simp [Expr.eval, fundedZeroCheck, zeroContext]
+    rfl
+  have creditGuardSuccess :
+      (((Expr.cast .native (Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit")).eq
+          (Expr.native 0)).eval testContext releaseEnv) = .ok _root_.Bool.true := by
+    simp [Expr.eval, creditCastSuccess, sameValue_native_eq, zeroContext]
+    rfl
+  let vaultInitial : LedgerState := vaultStateFor target funded
+  let vaultLocked : LedgerState :=
+    { cells := [("locked", .uint (2 ^ 64 - 1) 0),
+      ("payee", .native 0), ("credited", .uint (2 ^ 64 - 1) 0),
+      ("registry", .bytes 32 target)] }
+  let vaultCredited : LedgerState :=
+    { cells := [("credited", .uint (2 ^ 64 - 1) funded),
+      ("locked", .uint (2 ^ 64 - 1) 0), ("payee", .native 0),
+      ("registry", .bytes 32 target)] }
+  have readFundedSuccess : runEffectWithEnv testContext
+      (.readCell "locked" "funded" (.uint (2 ^ 64 - 1)))
+      claimEnv vaultInitial = .ok (fundedEnv, vaultInitial) := by
+    simp [runEffectWithEnv, claimEnv, fundedEnv, vaultInitial,
+      vaultRequest, vaultInputsFor, vaultStateFor, testContext,
+      Value.as, Value.pack, canonical_eq, List.lookup_cons,
+      uint64Policy, fundedBound, fundedCanonical]
+    rfl
+  have requireFundedSuccess : runEffectWithEnv testContext
+      (.require ((((Expr.cast .native
+        (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded")).eq
+          (Expr.native 0)).eq (.bool _root_.Bool.false))))
+      fundedEnv vaultInitial = .ok (fundedEnv, vaultInitial) := by
+    simp [runEffectWithEnv, fundedGuardSuccess]
+    rfl
+  have readCreditSuccess : runEffectWithEnv testContext
+      (.readCell "credited" "previousCredit" (.uint (2 ^ 64 - 1)))
+      fundedEnv vaultInitial = .ok (releaseEnv, vaultInitial) := by
+    simp [runEffectWithEnv, releaseEnv, fundedEnv, claimEnv,
+      vaultInitial, vaultRequest, vaultInputsFor, vaultStateFor,
+      testContext, Value.as, Value.pack, canonical_eq,
+      List.lookup_cons, uint64Policy, zeroCanonical]
+    rfl
+  have requireCreditSuccess : runEffectWithEnv testContext
+      (.require ((Expr.cast .native
+        (Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit")).eq
+          (Expr.native 0)))
+      releaseEnv vaultInitial = .ok (releaseEnv, vaultInitial) := by
+    simp [runEffectWithEnv, creditGuardSuccess]
+    rfl
+  have writeLockedSuccess : runEffectWithEnv testContext
+      (.writeCell "locked" (.uint (2 ^ 64 - 1)) (.uint (2 ^ 64 - 1) 0))
+      releaseEnv vaultInitial = .ok (releaseEnv, vaultLocked) := by
+    simp [runEffectWithEnv, vaultLocked, vaultInitial, releaseEnv,
+      vaultStateFor, testContext, Expr.eval, Value.as, Value.pack,
+      canonical_eq, updateAssoc, List.lookup_cons, uint64Policy,
+      zeroCanonical, fundedBound]
+    rfl
+  have writeCreditedSuccess : runEffectWithEnv testContext
+      (.writeCell "credited" (.uint (2 ^ 64 - 1))
+        (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded"))
+      releaseEnv vaultLocked = .ok (releaseEnv, vaultCredited) := by
+    simp [runEffectWithEnv, vaultCredited, vaultLocked, vaultInitial,
+      releaseEnv, fundedEnv, claimEnv, vaultRequest, vaultInputsFor,
+      vaultStateFor, testContext, Expr.eval, Value.as, Value.pack,
+      canonical_eq, updateAssoc, List.lookup_cons, uint64Policy,
+      fundedBound, fundedCanonical]
+    rfl
+  have writePayeeSuccess : runEffectWithEnv testContext
+      (.writeCell "payee" .native
+        (.disclose (⟨"examples/EligibilityEscrowComposition.lean", 52, 20⟩ : SourceSpan)
+          (Expr.ref (ty := .native) "beneficiary")))
+      releaseEnv vaultCredited =
+        .ok (releaseEnv, vaultStateAfterFor target funded beneficiary) := by
+    simp [runEffectWithEnv, vaultStateAfterFor, vaultCredited,
+      vaultLocked, vaultInitial, releaseEnv, fundedEnv, claimEnv,
+      vaultRequest, vaultInputsFor, vaultStateFor, testContext,
+      Expr.eval, Value.as, Value.pack, canonical_eq, updateAssoc,
+      List.lookup_cons, beneficiaryEncoding,
+      Nat.not_le.mpr beneficiaryBound]
+    rfl
+  have vaultReleaseSuccess : runEffectsWithEnv testContext (vault.effects.drop 2)
+      claimEnv (vaultStateFor target funded) =
+        .ok (releaseEnv, vaultStateAfterFor target funded beneficiary) := by
+    have releaseEffectsShape : vault.effects.drop 2 =
+        [.readCell "locked" "funded" (.uint (2 ^ 64 - 1)),
+         .require ((((Expr.cast .native
+           (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded")).eq
+             (Expr.native 0)).eq (.bool _root_.Bool.false))),
+         .readCell "credited" "previousCredit" (.uint (2 ^ 64 - 1)),
+         .require ((Expr.cast .native
+           (Expr.ref (ty := .uint (2 ^ 64 - 1)) "previousCredit")).eq
+             (Expr.native 0)),
+         .writeCell "locked" (.uint (2 ^ 64 - 1)) (.uint (2 ^ 64 - 1) 0),
+         .writeCell "credited" (.uint (2 ^ 64 - 1))
+           (Expr.ref (ty := .uint (2 ^ 64 - 1)) "funded"),
+         .writeCell "payee" .native
+           (.disclose (⟨"examples/EligibilityEscrowComposition.lean", 52, 20⟩ : SourceSpan)
+             (Expr.ref (ty := .native) "beneficiary"))] := by
+      with_unfolding_all rfl
+    rw [releaseEffectsShape]
+    simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil]
+    rw [readFundedSuccess]
+    simp only [Except.bind, Bind.bind]
+    rw [requireFundedSuccess]
+    simp only [Except.bind, Bind.bind]
+    rw [readCreditSuccess]
+    simp only [Except.bind, Bind.bind]
+    rw [requireCreditSuccess]
+    simp only [Except.bind, Bind.bind]
+    rw [writeLockedSuccess]
+    simp only [Except.bind, Bind.bind]
+    rw [writeCreditedSuccess]
+    simp only [Except.bind, Bind.bind]
+    rw [writePayeeSuccess]
+    rfl
+  have sourceSuccess : composedAuthenticatedFor opening beneficiary tag credential
+      (childFromCall target beneficiary tag (opening + beneficiary + tag))
+      (registryStateFor beneficiary tag _root_.Bool.false)
+      (vaultStateFor target funded) =
+        .ok (registryStateFor beneficiary tag _root_.Bool.true,
+          vaultStateAfterFor target funded beneficiary) := by
+    unfold composedAuthenticatedFor
+    simp only [callerSuccess, vaultCircuitSuccess, vaultReadSuccess,
+      Except.bind, Bind.bind]
+    simp only [sourceClaimSuccess]
+    rw [sourceAdmission, vaultReleaseSuccess]
+    rfl
+  exact sourceSuccess
+
+/-- For every valid target and positive UInt64 funding amount, the two actual
+source operations authorize the registry and move the vault's full locked
+balance into credit. The host child matches the vault's evaluated claim under
+the explicit sum hash oracle in `testContext`. -/
+theorem parameterized_pair_source_state_invariant
+    (target : List Nat) (funded opening beneficiary tag credential : Nat)
+    (targetLength : target.length = 32)
+    (targetBytes : target.all (· ≤ 255) = _root_.Bool.true)
+    (fundedPositive : 0 < funded)
+    (fundedBound : funded ≤ 2 ^ 64 - 1)
+    (openingBound : opening < Field.modulus)
+    (beneficiaryBound : beneficiary < Field.modulus)
+    (tagBound : tag < Field.modulus)
+    (credentialBound : credential < Field.modulus)
+    (eligibility : 17 + credential + beneficiary = tag)
+    (claimBound : opening + beneficiary + tag < Field.modulus) :
+    let beforeRegistry := registryStateFor beneficiary tag _root_.Bool.false
+    let beforeVault := vaultStateFor target funded
+    let afterRegistry := registryStateFor beneficiary tag _root_.Bool.true
+    let afterVault := vaultStateAfterFor target funded beneficiary
+    composedAuthenticatedFor opening beneficiary tag credential
+      (childFromCall target beneficiary tag (opening + beneficiary + tag))
+      beforeRegistry beforeVault = .ok (afterRegistry, afterVault) ∧
+    observedUsed beforeRegistry = some _root_.Bool.false ∧
+    observedUsed afterRegistry = some _root_.Bool.true ∧
+    observedLocked beforeVault = some funded ∧
+    observedCredit beforeVault = some 0 ∧
+    observedLocked afterVault = some 0 ∧
+    observedCredit afterVault = some funded ∧
+    observedPayee afterVault = some beneficiary ∧
+    escrowAllocation beforeVault = some funded ∧
+    escrowAllocation afterVault = some funded := by
+  dsimp
+  have source := parameterized_source_result target funded opening beneficiary tag credential
+    targetLength targetBytes fundedPositive fundedBound openingBound beneficiaryBound tagBound
+    credentialBound eligibility claimBound
+  refine ⟨source, ?_⟩
+  simp [observedUsed, observedLocked, observedCredit, observedPayee,
+    escrowAllocation, registryStateFor, vaultStateFor, vaultStateAfterFor,
     List.lookup_cons]
 
 theorem parameterized_registry_replay_rejects (opening beneficiary tag credential : Nat)
