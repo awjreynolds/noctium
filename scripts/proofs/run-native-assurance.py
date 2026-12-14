@@ -41,7 +41,7 @@ def run(scratch, suite, funded, args):
                    cwd=scratch, check=True)
     for file in EXTENSIONS.glob("*.rs"):
         shutil.copyfile(file, tests / file.name)
-    for path in ("src", "web", "examples", "tests/fixtures", "tests/common"):
+    for path in ("src", "web", "examples", "vendor", "tests/fixtures", "tests/common"):
         (runtime / path).symlink_to(ROOT / "runtime" / path, target_is_directory=True)
     for file in ("Cargo.toml", "Cargo.lock"):
         shutil.copyfile(ROOT / "runtime" / file, runtime / file)
