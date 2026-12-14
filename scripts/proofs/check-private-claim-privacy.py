@@ -16,6 +16,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 STATE = runpy.run_path(str(ROOT / "scripts/proofs/check-private-claim-state.py"))
 run = STATE["run"]
+run_with_imports = STATE["run_with_imports"]
+lake_command_with_imports = STATE["lake_command_with_imports"]
 NS = "Noctium.PrivateClaimNativePrivacy"
 FIXTURES = "Noctium.PrivateClaimPrivacyFixtures"
 ROOTS = [f"{NS}.{name}" for name in ["privacy", "exact_source_policy", "exact_source_scope", "no_private_release",
@@ -77,7 +79,7 @@ def main() -> int:
         env = dict(os.environ, LEAN_PATH=str(imports))
 
         def build(source: str, contents: str | None = None, negative: bool = False) -> str:
-            command = ["lake", "env", "lean", "-D", "Elab.async=false", "-o",
+            command = ["lean", "-D", "Elab.async=false", "-o",
                        str(imports / Path(source).with_suffix(".olean"))]
             if contents is None:
                 command.append(source)
@@ -89,7 +91,7 @@ def main() -> int:
                 candidate = source_root / source
                 candidate.write_text(contents)
                 command += ["--root", str(source_root), str(candidate)]
-            result = subprocess.run(command, cwd=ROOT, env=env,
+            result = subprocess.run(lake_command_with_imports(imports, command), cwd=ROOT, env=env,
                                     input=contents if contents is not None and (ROOT / source).exists() else None,
                                     capture_output=True, text=True, timeout=240)
             if negative:
@@ -161,7 +163,7 @@ example : NativePrivacyObligation policy := Noctium.PrivateClaimVerification.fun
         (output / "FunctionalOnly.rejection.txt").write_text(report)
 
         def export(module: str, roots: list[str], filename: str) -> Path:
-            result = run(["lake", "env", "leanexport", module, "--", *roots], env)
+            result = run_with_imports(imports, ["leanexport", module, "--", *roots], env)
             path = output / filename
             path.write_text(result.stdout)
             return path

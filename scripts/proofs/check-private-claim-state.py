@@ -14,6 +14,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 HELPERS = runpy.run_path(str(ROOT / "scripts/proofs/check-private-claim-lowering.py"))
 run = HELPERS["run"]
+lake_command_with_imports = HELPERS["lake_command_with_imports"]
+run_with_imports = HELPERS["run_with_imports"]
 quote_tree = HELPERS["quote_tree"]
 strict_json_bytes = HELPERS["strict_json_bytes"]
 exported_axioms = HELPERS["exported_axioms"]
@@ -96,8 +98,8 @@ def main() -> int:
         environment = dict(os.environ, LEAN_PATH=str(imports))
         for source in ["examples/PrivateClaim.lean", "proofs/PrivateClaim.lean", "proofs/PrivateClaimVerification.lean",
                        "proofs/PrivateClaimLowering.lean", "proofs/PrivateClaimNativeState.lean"]:
-            built = run(["lake", "env", "lean", "-D", "Elab.async=false", "-o",
-                         str(imports / Path(source).with_suffix(".olean")), source], environment)
+            built = run_with_imports(imports, ["lean", "-D", "Elab.async=false", "-o",
+                                               str(imports / Path(source).with_suffix(".olean")), source], environment)
             if source.endswith("PrivateClaimNativeState.lean"):
                 (output / "direct-axioms.txt").write_text(built.stdout)
         emitted = output / "emitted"
@@ -116,9 +118,9 @@ def main() -> int:
             source = source_dir / "proofs" / filename
             source.write_text(contents)
             (output / filename).write_text(contents)
-            result = run(["lake", "env", "lean", "-D", "Elab.async=false", "--root", str(source_dir),
-                          "-o", str(imports / "proofs" / Path(filename).with_suffix(".olean")), str(source)],
-                         environment, allow_failure=negative is not None)
+            result = run_with_imports(imports, ["lean", "-D", "Elab.async=false", "--root", str(source_dir),
+                                                "-o", str(imports / "proofs" / Path(filename).with_suffix(".olean")),
+                                                str(source)], environment, allow_failure=negative is not None)
             if negative:
                 assert result.returncode, namespace
                 marker = "some " + ("symbolicPlan" if negative == "plan" else "callProgram") + " := by decide +kernel"
@@ -159,7 +161,8 @@ def main() -> int:
         mutants.append("InactiveGroup")
         roots = [f"{NS}.{name}" for name in PROOF_NAMES] + [
             "PrivateClaimStateCertificate." + name for name in ["planDecoded", "callDecoded", "sound", "complete"]]
-        export = run(["lake", "env", "leanexport", "proofs.PrivateClaimStateCertificate", "--", *roots], environment)
+        export = run_with_imports(imports, ["leanexport", "proofs.PrivateClaimStateCertificate", "--", *roots],
+                                  environment)
         exported = output / "proof-closure.ndjson"
         exported.write_text(export.stdout)
         axioms = exported_axioms(exported)
