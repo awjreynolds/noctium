@@ -2165,6 +2165,125 @@ theorem runEffectsWithEnv_singleton_preflightAllowed_writeMap
     protectPagedEffect, Effect.writeTarget, preflight, Bind.bind, Except.bind]
   cases runResult : runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state <;> rfl
 
+private theorem protectPagedBinding_writeCell_success_unbound
+    (ctx : EvalContext) (state : LedgerState) (name : String) (ty : Ty)
+    (value : Expr ty) (binding : PagedOpaqueBinding)
+    (successful : protectPagedBinding ctx state (.writeCell name ty value)
+      name binding = .ok ()) :
+    name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages := by
+  have markerNe : name ≠ binding.marker := by
+    intro equal
+    subst name
+    have rejected : protectPagedBinding ctx state
+        (.writeCell binding.marker ty value) binding.marker binding =
+          .error "ordinary paged OpaqueBytes marker mutation" := by
+      simp [protectPagedBinding]
+      rfl
+    rw [rejected] at successful
+    cases successful
+  have rootNe : name ≠ binding.root := by
+    intro equal
+    subst name
+    by_cases markerTest : binding.root == binding.marker
+    · have rejected : protectPagedBinding ctx state
+          (.writeCell binding.root ty value) binding.root binding =
+            .error "ordinary paged OpaqueBytes marker mutation" := by
+        simp [protectPagedBinding, markerTest]
+        rfl
+      rw [rejected] at successful
+      cases successful
+    · have rejected : protectPagedBinding ctx state
+          (.writeCell binding.root ty value) binding.root binding =
+            .error "ordinary paged OpaqueBytes root mutation" := by
+        simp [protectPagedBinding, markerTest]
+        rfl
+      rw [rejected] at successful
+      cases successful
+  have pagesNe : name ≠ binding.pages := by
+    intro equal
+    subst name
+    by_cases markerTest : binding.pages == binding.marker
+    · have rejected : protectPagedBinding ctx state
+          (.writeCell binding.pages ty value) binding.pages binding =
+            .error "ordinary paged OpaqueBytes marker mutation" := by
+        simp [protectPagedBinding, markerTest]
+        rfl
+      rw [rejected] at successful
+      cases successful
+    · by_cases rootTest : binding.pages == binding.root
+      · have rejected : protectPagedBinding ctx state
+            (.writeCell binding.pages ty value) binding.pages binding =
+              .error "ordinary paged OpaqueBytes root mutation" := by
+          simp [protectPagedBinding, markerTest, rootTest]
+          rfl
+        rw [rejected] at successful
+        cases successful
+      · have rejected : protectPagedBinding ctx state
+            (.writeCell binding.pages ty value) binding.pages binding =
+              .error "unsupported paged OpaqueBytes Map mutation" := by
+          simp [protectPagedBinding, markerTest, rootTest]
+          rfl
+        rw [rejected] at successful
+        cases successful
+  exact ⟨markerNe, rootNe, pagesNe⟩
+
+private theorem protectPagedBindings_writeCell_success_unbound
+    (ctx : EvalContext) (state : LedgerState) (name : String) (ty : Ty)
+    (value : Expr ty) (bindings : List PagedOpaqueBinding)
+    (successful : protectPagedBindings ctx state (.writeCell name ty value)
+      name bindings = .ok ()) :
+    ∀ binding ∈ bindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages := by
+  induction bindings with
+  | nil => simp
+  | cons binding rest ih =>
+      have headOk : protectPagedBinding ctx state (.writeCell name ty value)
+          name binding = .ok () := by
+        cases head : protectPagedBinding ctx state (.writeCell name ty value)
+            name binding with
+        | error err => simp [protectPagedBindings, head, Bind.bind, Except.bind] at successful
+        | ok unit => cases unit; rfl
+      have tailOk : protectPagedBindings ctx state (.writeCell name ty value)
+          name rest = .ok () := by
+        simpa [protectPagedBindings, headOk, Bind.bind, Except.bind] using successful
+      have headUnbound := protectPagedBinding_writeCell_success_unbound
+        ctx state name ty value binding headOk
+      have tailUnbound := ih tailOk
+      intro item member
+      rcases List.mem_cons.mp member with same | member
+      · subst item
+        exact headUnbound
+      · exact tailUnbound item member
+
+/-- Successful singleton Cell execution implies its target avoids every
+paged marker, root, and pages Map, as required by the production preflight. -/
+theorem runEffectsWithEnv_singleton_writeCell_success_unboundTarget
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (ty : Ty) (value : Expr ty)
+    (successful : ∃ finalEnv finalState,
+      runEffectsWithEnv ctx [.writeCell name ty value] env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have preflightOk : protectPagedEffect ctx state
+      (.writeCell name ty value) = .ok () := by
+    unfold runEffectsWithEnv at result
+    simp only [List.foldlM_cons, List.foldlM_nil,
+      Bind.bind, Except.bind] at result
+    cases preflight : protectPagedEffect ctx state
+        (.writeCell name ty value) with
+    | error err => simp [preflight] at result
+    | ok unit => cases unit; rfl
+  have bindingsOk : protectPagedBindings ctx state
+      (.writeCell name ty value) name ctx.pagedBindings = .ok () := by
+    unfold protectPagedEffect at preflightOk
+    rw [show (Effect.writeCell name ty value).writeTarget = some name from rfl]
+      at preflightOk
+    exact preflightOk
+  exact protectPagedBindings_writeCell_success_unbound
+    ctx state name ty value ctx.pagedBindings bindingsOk
+
 /-- Execute ordered effects while preserving the historical state-only result. -/
 def runEffects (ctx : EvalContext) (effects : List Effect) (env : EvalEnv)
     (state : LedgerState) : Except String LedgerState := do
