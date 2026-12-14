@@ -39,7 +39,7 @@ Lending and embedded targets are proposed pilots. Choose their economic assumpti
 
 - [Four-parent List replay](development/native-client.md#four-parent-list-replay-on-ledger-9101) reproduces the finalized states. The original receipt failure in [#791](https://github.com/awjreynolds/noctium/issues/791) still needs the signed transaction, bound prediction and canonical block data.
 - [Android qualification](https://github.com/awjreynolds/noctium/issues/1598) requires a booted ARM64 emulator before the packaged witness replay and Kotlin List pages. Map and Set pages follow List acceptance.
-- [Private OpaqueBytes disclosure](https://github.com/awjreynolds/noctium/issues/1602) now has a [source release proof and native offline proofs](development/opaque-byte-map.md#opaquebytes-witness-release) for the raw `[0, 255, 0]` success vector. A canonical suffix codec preserves the logical bytes and rejects old opaque plans and states before decoding. The earlier trailing-zero rejection receipt is historical. Current Cell, Map, List and SDK requalification is in progress; a finalized operation under the new codec remains open.
+- [Private OpaqueBytes disclosure](https://github.com/awjreynolds/noctium/issues/1602) now has a [source release proof and native offline proofs](development/opaque-byte-map.md#opaquebytes-witness-release) for the raw `[0, 255, 0]` success vector. A canonical suffix codec preserves the logical bytes and rejects old opaque plans and states before decoding. Focused Cell, Map, List, C page and macOS Swift page checks pass on this local branch. The earlier trailing-zero rejection receipt is historical. A finalized operation under the new codec and full-width ledger storage remain open.
 
 ## Delivery decisions
 
