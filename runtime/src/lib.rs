@@ -1624,8 +1624,10 @@ pub struct Plan {
 }
 
 pub(crate) const OPAQUE_BYTES_CODEC: &str = "suffix-01-v1";
+#[cfg(not(feature = "zkir-330"))]
 const OPAQUE_BYTES_STATE_MARKER: u64 = 0x4e4f435449554d01;
 
+#[cfg(not(feature = "zkir-330"))]
 fn opaque_bytes_marker_cell() -> StateValue<Db> {
     StateValue::Cell(Sp::new(field_value(Fr::from(OPAQUE_BYTES_STATE_MARKER))))
 }
@@ -1649,9 +1651,14 @@ pub(crate) fn validate_opaque_bytes_state(
     }
     ensure!(declared_slots < 16, "opaque byte state exceeds native root limit");
     ensure!(root.len() == declared_slots + 1, "opaque byte state lacks codec marker");
-    ensure!(root.get(declared_slots) == Some(&opaque_bytes_marker_cell()),
-        "opaque byte state codec marker mismatch");
-    Ok(())
+    #[cfg(feature = "zkir-330")]
+    return opaque_paged::validate_sidecar(state, declared_slots);
+    #[cfg(not(feature = "zkir-330"))]
+    {
+        ensure!(root.get(declared_slots) == Some(&opaque_bytes_marker_cell()),
+            "opaque byte state codec marker mismatch");
+        Ok(())
+    }
 }
 
 pub(crate) fn stored_opaque_bytes(state: &[StateDecl]) -> bool {
@@ -6555,6 +6562,9 @@ pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<Char
         }
     }
     if stored_opaque_bytes(&plan.state) {
+        #[cfg(feature = "zkir-330")]
+        values.push(opaque_paged::initial_sidecar());
+        #[cfg(not(feature = "zkir-330"))]
         values.push(opaque_bytes_marker_cell());
     }
     Ok(ChargedState::new(StateValue::Array(
@@ -6734,7 +6744,17 @@ fn read_state_cell(
     ty: &str,
     alignment: &str,
 ) -> Result<Value> {
-    decode_state_cell(&read_state_aligned(context, slot, keys)?, ty, alignment)
+    let stored = read_state_aligned(context, slot, keys)?;
+    #[cfg(feature = "zkir-330")]
+    if ty == "OpaqueBytes"
+        && alignment == "compress"
+        && keys.is_empty()
+        && stored.alignment == Alignment::singleton(AlignmentAtom::Field)
+    {
+        return opaque_paged::read_uploaded(&context.state, slot as usize)?
+            .ok_or_else(|| anyhow!("paged opaque Field root lacks a finalized sidecar"));
+    }
+    decode_state_cell(&stored, ty, alignment)
 }
 
 fn decode_state_cell(value: &AlignedValue, ty: &str, alignment: &str) -> Result<Value> {
@@ -10005,10 +10025,37 @@ impl PreparationCursor {
                     env.insert(read.name.clone(), value.clone());
                     produced.push(read.name.clone());
                 }
+                let mut comparison = aligned(&value, alignment)?;
+                #[cfg(feature = "zkir-330")]
+                if read_type == ScalarType::OpaqueBytes && alignment == "compress" {
+                    if let Some((slot, keys)) = previous_index.as_ref()
+                        && keys.is_empty()
+                    {
+                        if has_written {
+                            advance_native_state_prefix(
+                                prefix_context,
+                                &program,
+                                &mut materialized_prefix,
+                                mutation_boundary,
+                                cost,
+                            )?;
+                        }
+                        let read_context = if has_written { &prefix_context } else { &context };
+                        let stored = read_state_aligned(read_context, *slot, keys)?;
+                        if stored.alignment == Alignment::singleton(AlignmentAtom::Field) {
+                            ensure!(opaque_paged::read_uploaded(&read_context.state, *slot as usize)?.is_some(),
+                                "paged opaque Field root lacks a finalized sidecar");
+                            let Value::OpaqueBytes(bytes) = &value else {
+                                bail!("paged opaque comparison requires OpaqueBytes")
+                            };
+                            comparison = field_value(opaque_paged::transcript(bytes)?);
+                        }
+                    }
+                }
                 event = Some(read_event(read, true, env, produced));
                 Op::Popeq {
                     cached: false,
-                    result: aligned(&value, alignment)?,
+                    result: comparison,
                 }
             }
             Instruction::PopeqFields {
@@ -12502,6 +12549,9 @@ pub mod localnet;
 #[cfg(feature = "localnet")]
 pub mod localnet_ffi;
 #[cfg_attr(not(feature = "localnet"), allow(dead_code))]
+#[cfg(feature = "zkir-330")]
+pub mod opaque_paged;
+
 mod native_client;
 
 pub mod constructor;
