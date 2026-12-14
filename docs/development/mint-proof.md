@@ -92,6 +92,31 @@ the decision. Stale-epoch and wrong-pending guard failures both hide the
 recipient and presence in this view. Other public input fields, full ledger
 state, failure text, fees, timing and host traffic remain outside its scope.
 
+The [host-control replay](../../runtime/src/witness_execution.rs) uses the
+[complete authenticated 16-operation bundle set](mint-full-bundles.md) and
+official SRS. After preparing registration and a mint to `UInt128.max - 1`,
+it tests the next call against a synthetic admitted state token. Value 2
+and a stale epoch complete source control, then native preparation rejects
+both as `InvalidPrivateInput`. A changed pending read fails source control
+with `execution_rejected` and no authored message, then preparation rejects
+as `InvalidSource`. Cancellation returns identical state data after each
+refusal, and a corrected value-1 call completes and prepares. No proof,
+journal commit, ledger submission or finality occurs in this replay. It
+records the actual host failure phases and token rollback, not a full
+privacy statement for other observers.
+
+Generate the bundles with the command in [the bundle prerequisite](mint-full-bundles.md),
+then run the focused test from the repository root:
+
+```sh
+NOCTIUM_MINT_FAILURE_BUNDLES="$PWD/build/experiments/confidential-token-full-bundles/bundles" \
+NOCTIUM_MINT_FAILURE_PINS="$PWD/build/experiments/confidential-token-full-bundles/manifest-pins.json" \
+NOCTIUM_MINT_FAILURE_SRS="$PWD/build/verified-params/ledger-9-zkir-321" \
+cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 \
+  --lib witness_execution::tests::mint_failure_release_keeps_the_admitted_host_state \
+  -- --ignored --exact
+```
+
 [The composed observer](../../proofs/ConfidentialTokenMintPairRelease.lean)
 sees the commit decision and, on success, the reviewed destination, selector
 and commitment. The decision itself reveals information. Two requests with

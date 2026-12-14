@@ -265,6 +265,13 @@ pub struct CurrentStateContext {
     state: ContractState<Db>,
 }
 
+#[cfg(test)]
+impl CurrentStateContext {
+    pub(crate) fn data_for_test(&self) -> &onchain_runtime::state::ChargedState<Db> {
+        &self.state.data
+    }
+}
+
 /// One side of the private two-call relay path. The state token moves only after the
 /// complete, snapshot-checked composition has been prepared.
 pub(crate) struct CurrentStateCompositionCall<'target, 'state> {
@@ -1904,6 +1911,20 @@ pub struct PreparedProof {
     activity: Vec<Option<usize>>,
     required_parameters_sha256: Option<String>,
     contract_binding: Option<ContractStateBinding>,
+}
+
+#[cfg(test)]
+impl PreparedProof {
+    /// Admit the predicted state only inside host-control tests. No receipt is observed.
+    pub(crate) fn admit_predicted_state_for_test(&self) -> Result<CurrentStateContext> {
+        let binding = self.contract_binding.as_ref().ok_or(Error::BindingMismatch)?;
+        binding.admit_committed_state(
+            binding.expected_state(),
+            binding.expected_state(),
+            &"e".repeat(64),
+            false,
+        )
+    }
 }
 impl PreparedProof {
     /// Construct the source-selected call in memory using host-owned cryptographic entropy.

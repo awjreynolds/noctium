@@ -1381,6 +1381,339 @@ mod tests {
         .unwrap()
     }
 
+    #[test]
+    #[ignore = "requires the complete authenticated ConfidentialToken bundle set and official SRS"]
+    fn mint_failure_release_keeps_the_admitted_host_state() {
+        use base_crypto::fab::AlignedValue;
+        use onchain_runtime::state::StateValue;
+        use sha2::{Digest, Sha256};
+        use transient_crypto::{
+            curve::{EmbeddedFr, EmbeddedGroupAffine, Fr},
+            fab::AlignedValueExt,
+            proofs::Zkir,
+        };
+
+        fn bytes(value: &[u8; 32]) -> Json {
+            json!({"kind":"bytes","values":value})
+        }
+
+        fn drive(
+            execution: &mut WitnessExecution,
+            attempt: &str,
+            account_secret: &[u8; 32],
+            encryption_secret: &[u8; 32],
+            seed: &[u8; 32],
+        ) -> (Json, Vec<String>) {
+            let mut requests = Vec::new();
+            for _ in 0..64 {
+                let status = execution.advance().unwrap();
+                match status["status"].as_str().unwrap() {
+                    "completed" | "failed" => return (status.as_json().clone(), requests),
+                    "need_host" => {
+                        let request = &status["request"];
+                        let operation = request["operation"].as_str().unwrap();
+                        assert_ne!(operation, host::STAGE);
+                        assert_ne!(operation, host::CAS);
+                        let value = if operation == host::READ {
+                            let private = execution.private_request().unwrap();
+                            let key = private["arguments"]["key"].as_str().unwrap();
+                            assert!(key.starts_with("noctium/OpenZeppelinPort.Wallet/"));
+                            match key.rsplit('/').next().unwrap() {
+                                "accountSecret" => bytes(account_secret),
+                                "encryptionSecret" => bytes(encryption_secret),
+                                _ => panic!("unexpected wallet key"),
+                            }
+                        } else {
+                            assert_eq!(request["name"], "OpenZeppelinPort.freshSeed");
+                            bytes(seed)
+                        };
+                        requests.push(request["name"].as_str().unwrap().to_owned());
+                        let response: TypedResponse = serde_json::from_value(json!({
+                            "protocolVersion": 2,
+                            "requestId": request["requestId"],
+                            "attemptId": attempt,
+                            "outcome": "value",
+                            "operation": request["operation"],
+                            "capability": request["capability"],
+                            "schema": request["schema"],
+                            "value": value,
+                        }))
+                        .unwrap();
+                        execution.resume_typed(response).unwrap();
+                    }
+                    other => panic!("unexpected source status {other}"),
+                }
+            }
+            panic!("source exceeded callback bound")
+        }
+
+        fn pending_fields(
+            plan: &crate::Plan,
+            state: &CurrentStateContext,
+            recipient: &[u8; 32],
+        ) -> Vec<Fr> {
+            let slot = plan
+                .state
+                .iter()
+                .position(|field| field.name == "pending")
+                .unwrap();
+            let StateValue::Array(root) = state.data_for_test().get_ref() else {
+                panic!("missing root state")
+            };
+            let StateValue::Map(map) = root.get(slot).unwrap() else {
+                panic!("missing pending map")
+            };
+            let key: AlignedValue = (*recipient).into();
+            let record = map.get(&key).unwrap();
+            let StateValue::Cell(record) = &*record else {
+                panic!("missing pending record")
+            };
+            let mut fields = Vec::new();
+            record.value_only_field_repr(&mut fields);
+            assert_eq!(fields.len(), 4);
+            fields
+        }
+
+        let bundle_root = std::path::PathBuf::from(
+            std::env::var("NOCTIUM_MINT_FAILURE_BUNDLES").expect("set complete mint bundle root"),
+        );
+        let pins_bytes =
+            std::fs::read(std::env::var("NOCTIUM_MINT_FAILURE_PINS").expect("set bundle pin file"))
+                .unwrap();
+        let pins: Json = serde_json::from_slice(&pins_bytes).unwrap();
+        assert_eq!(
+            pins["sourceSha256"],
+            "136fccf3e6957aef9006b8272f844d29633488e2431d1d1e8525c02f4f00c40c"
+        );
+        assert_eq!(
+            pins["profileSha256"],
+            "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
+        );
+        let operations = pins["operations"].as_object().unwrap();
+        assert_eq!(operations.len(), 16);
+        assert_eq!(
+            operations["registerWithKey"]["verifierKeySha256"],
+            "c9f16d5a0bddb4253db0a5135235f286ad7e0e32b4efa83fb7ea747956a48cf4"
+        );
+        assert_eq!(
+            operations["mint"]["verifierKeySha256"],
+            "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633"
+        );
+        let bundles = operations
+            .iter()
+            .map(|(name, record)| {
+                let pin = record["manifestSha256"].as_str().unwrap();
+                artifacts::verify(&bundle_root.join(name), Some(pin)).unwrap()
+            })
+            .collect();
+        let set = ContractBundleSet::new(bundles).unwrap();
+        let register = set.operation("registerWithKey").unwrap();
+        let mint = set.operation("mint").unwrap();
+        let mint_plan: crate::Plan =
+            serde_json::from_slice(mint.file(crate::artifacts::Role::Plan).unwrap()).unwrap();
+        let mint_control: Json =
+            serde_json::from_slice(mint.file(crate::artifacts::Role::WitnessControl).unwrap())
+                .unwrap();
+        let srs_root = std::path::PathBuf::from(
+            std::env::var("NOCTIUM_MINT_FAILURE_SRS").expect("set official SRS root"),
+        );
+        let parameters = |bundle: &crate::artifacts::VerifiedBundle| {
+            let circuit =
+                crate::zkir::IrSource::load(bundle.file(crate::artifacts::Role::Circuit).unwrap())
+                    .unwrap();
+            let k = circuit.k();
+            let bytes = std::fs::read(srs_root.join(format!("bls_midnight_2p{k}"))).unwrap();
+            let digest = pins["srsSha256"][k.to_string()].as_str().unwrap();
+            crate::proof::TrustedParameters::from_bytes(&bytes, k, digest).unwrap()
+        };
+        let register_parameters = parameters(register);
+        let mint_parameters = parameters(mint);
+        let target = WitnessContractTarget::from_state_config(
+            set,
+            br#"{"state":{"name_":"Noctium Token","symbol_":"NOC","decimals_":"6"}}"#,
+            TTL,
+            &mut OsRng,
+        )
+        .unwrap();
+        let register_operation = target
+            .operation("registerWithKey", &register_parameters, TTL)
+            .unwrap();
+        let mint_operation = target.operation("mint", &mint_parameters, TTL).unwrap();
+
+        let account_secret = [17u8; 32];
+        let encryption_secret = [7u8; 32];
+        let recipient: [u8; 32] = Sha256::digest(account_secret).into();
+        let mut tag = [0u8; 32];
+        tag[..22].copy_from_slice(b"ElGamal:secretToScalar");
+        let digest = Sha256::digest([tag.as_slice(), encryption_secret.as_slice()].concat());
+        let secret = EmbeddedFr::from_le_bytes(&digest[..31]).unwrap();
+        let key = EmbeddedGroupAffine::generator() * secret;
+        let point = json!({
+            "kind":"jubjubPoint",
+            "x": crate::field_decimal(key.x().unwrap()),
+            "y": crate::field_decimal(key.y().unwrap()),
+        });
+        let seed = [0x31u8; 32];
+        let mut current = Some(deployment_state_context(&target, "registerWithKey", None));
+        let register_attempt = "1".repeat(64);
+        let register_control: Json = serde_json::from_slice(
+            register_operation
+                .bundle()
+                .unwrap()
+                .file(crate::artifacts::Role::WitnessControl)
+                .unwrap(),
+        )
+        .unwrap();
+        let mut registration = WitnessExecution::begin_contract_operation(
+            &register_operation,
+            &mut current,
+            BTreeMap::from([
+                ("accountId".into(), bytes(&recipient)),
+                ("pk".into(), point.clone()),
+            ]),
+            test_context(&register_control, &register_attempt),
+            &register_parameters,
+        )
+        .unwrap();
+        let (registered, reads) = drive(
+            &mut registration,
+            &register_attempt,
+            &account_secret,
+            &encryption_secret,
+            &seed,
+        );
+        assert_eq!(registered["status"], "completed");
+        assert_eq!(reads.len(), 2);
+        let registration_proof = registration.prepare_contract_proof(&mut OsRng).unwrap();
+        current = Some(
+            registration_proof
+                .prepared
+                .as_ref()
+                .unwrap()
+                .admit_predicted_state_for_test()
+                .unwrap(),
+        );
+
+        let mint_inputs =
+            |state: &CurrentStateContext, value: &str, epoch: &str, changed_read: bool| {
+                let mut fields = pending_fields(&mint_plan, state, &recipient);
+                if changed_read {
+                    fields[0] = fields[0] + Fr::from(1u64);
+                }
+                BTreeMap::from([
+                    ("recipient".into(), bytes(&recipient)),
+                    ("value".into(), json!(value)),
+                    ("recipientPk".into(), point.clone()),
+                    ("previousC1X".into(), json!(crate::field_decimal(fields[0]))),
+                    ("previousC1Y".into(), json!(crate::field_decimal(fields[1]))),
+                    ("previousC2X".into(), json!(crate::field_decimal(fields[2]))),
+                    ("previousC2Y".into(), json!(crate::field_decimal(fields[3]))),
+                    ("epoch".into(), json!(epoch)),
+                ])
+            };
+        let first_attempt = "2".repeat(64);
+        let first_inputs = mint_inputs(
+            current.as_ref().unwrap(),
+            &(u128::MAX - 1).to_string(),
+            "1",
+            false,
+        );
+        let mut first = WitnessExecution::begin_contract_operation(
+            &mint_operation,
+            &mut current,
+            first_inputs,
+            test_context(&mint_control, &first_attempt),
+            &mint_parameters,
+        )
+        .unwrap();
+        let (first_status, first_callbacks) = drive(
+            &mut first,
+            &first_attempt,
+            &account_secret,
+            &encryption_secret,
+            &seed,
+        );
+        assert_eq!(first_status["status"], "completed");
+        assert_eq!(first_callbacks, ["OpenZeppelinPort.freshSeed"]);
+        let first_proof = first.prepare_contract_proof(&mut OsRng).unwrap();
+        current = Some(
+            first_proof
+                .prepared
+                .as_ref()
+                .unwrap()
+                .admit_predicted_state_for_test()
+                .unwrap(),
+        );
+        let expected_state = current.as_ref().unwrap().data_for_test().clone();
+
+        for (case, (attempt, value, epoch, changed_read)) in [
+            ("3".repeat(64), "2", "2", false),
+            ("4".repeat(64), "1", "1", false),
+            ("5".repeat(64), "1", "2", true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let inputs = mint_inputs(current.as_ref().unwrap(), value, epoch, changed_read);
+            let mut failed = WitnessExecution::begin_contract_operation(
+                &mint_operation,
+                &mut current,
+                inputs,
+                test_context(&mint_control, &attempt),
+                &mint_parameters,
+            )
+            .unwrap();
+            let (status, callbacks) = drive(
+                &mut failed,
+                &attempt,
+                &account_secret,
+                &encryption_secret,
+                &seed,
+            );
+            assert!(callbacks.len() <= 1);
+            if case < 2 {
+                assert_eq!(status["status"], "completed");
+                assert!(matches!(
+                    failed.prepare_contract_proof(&mut OsRng),
+                    Err(Error::Proof(proof::Error::InvalidPrivateInput))
+                ));
+            } else {
+                assert_eq!(status["status"], "failed", "case {case}");
+                assert_eq!(status["error"]["code"], "execution_rejected");
+                assert!(status["error"]["message"].is_null());
+                assert!(matches!(
+                    failed.prepare_contract_proof(&mut OsRng),
+                    Err(Error::InvalidSource)
+                ));
+            }
+            let (cancelled, restored) = failed.cancel_contract_operation().unwrap();
+            assert_eq!(cancelled["status"], "cancelled");
+            assert_eq!(restored.data_for_test(), &expected_state);
+            current = Some(restored);
+        }
+
+        let retry_attempt = "6".repeat(64);
+        let inputs = mint_inputs(current.as_ref().unwrap(), "1", "2", false);
+        let mut retry = WitnessExecution::begin_contract_operation(
+            &mint_operation,
+            &mut current,
+            inputs,
+            test_context(&mint_control, &retry_attempt),
+            &mint_parameters,
+        )
+        .unwrap();
+        let (status, callbacks) = drive(
+            &mut retry,
+            &retry_attempt,
+            &account_secret,
+            &encryption_secret,
+            &seed,
+        );
+        assert_eq!(status["status"], "completed");
+        assert_eq!(callbacks, ["OpenZeppelinPort.freshSeed"]);
+        assert!(retry.prepare_contract_proof(&mut OsRng).is_ok());
+    }
+
     fn deployment_snapshot(
         target: &WitnessContractTarget,
         policy: &client::NetworkPolicy,
