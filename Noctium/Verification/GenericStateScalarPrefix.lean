@@ -189,6 +189,30 @@ private theorem scalarPairs_eval (ctx : EvalContext) (env : EvalEnv)
 field-aligned push/equality pair per public Native, Bool, or UInt input, in
 source order. The stored cells use the same native scalar conversion as the
 production `Impact` expressions. -/
+theorem publicInputPlan_scalar_eval_order_from
+    (inputs : List Input) (initial plan : Impact.Plan)
+    (ctx : EvalContext) (env : EvalEnv) (operations : List NativeState.Op)
+    (compatible : ∀ input ∈ inputs, Impact.publicInputScalarCompatible input)
+    (initialOperations : initial.operations = [])
+    (accepted : Impact.publicInputPlan inputs initial = .ok plan)
+    (evaluated : GenericStateOps.evalPlan ctx env plan = .ok operations) :
+    ∃ values,
+      (inputs.flatMap publicInputScalarExpressions).mapM
+        (fun expression => expression.eval ctx env) = .ok values ∧
+      operations = values.flatMap nativeScalarPair := by
+  have ordered := Impact.publicInputPlan_scalar_operations
+    inputs initial plan accepted compatible
+  have operationsExact : plan.operations =
+      inputs.flatMap Impact.publicInputScalarOperations := by
+    simpa [initialOperations] using ordered
+  have exactExpressions := publicInputScalarOperations_eq_expressions inputs
+  unfold GenericStateOps.evalPlan at evaluated
+  rw [operationsExact, exactExpressions] at evaluated
+  exact scalarPairs_eval ctx env (inputs.flatMap publicInputScalarExpressions)
+    operations evaluated
+
+/-- Successful evaluation of the accepted empty-start scalar input prefix
+yields one native push/equality pair per public input, in source order. -/
 theorem publicInputPlan_scalar_eval_order
     (inputs : List Input) (plan : Impact.Plan)
     (ctx : EvalContext) (env : EvalEnv) (operations : List NativeState.Op)
@@ -199,12 +223,7 @@ theorem publicInputPlan_scalar_eval_order
       (inputs.flatMap publicInputScalarExpressions).mapM
         (fun expression => expression.eval ctx env) = .ok values ∧
       operations = values.flatMap nativeScalarPair := by
-  have ordered := Impact.publicInputPlan_scalar_operations
-    inputs {} plan accepted compatible
-  have exactExpressions := publicInputScalarOperations_eq_expressions inputs
-  unfold GenericStateOps.evalPlan at evaluated
-  rw [ordered, exactExpressions] at evaluated
-  exact scalarPairs_eval ctx env (inputs.flatMap publicInputScalarExpressions)
-    operations evaluated
+  exact publicInputPlan_scalar_eval_order_from inputs {} plan ctx env operations
+    compatible rfl accepted evaluated
 
 end Noctium.Verification.GenericStateScalarPrefix
