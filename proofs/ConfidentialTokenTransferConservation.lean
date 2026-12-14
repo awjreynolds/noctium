@@ -1975,6 +1975,40 @@ theorem asserted_decrypt_from_trace {ctx : EvalContext}
     model.base.generatorMul plaintextSmall expectedOracle
   exact pointEq.symm.trans ((congrArg model.base.point same).trans expectedEq)
 
+theorem source_asserted_decrypt {ctx : EvalContext}
+    (model : TransferJubjubModel ctx G) (env outputs : EvalEnv)
+    (inputEnv keyEnv balanceEnv : EvalEnv)
+    (value plaintext senderSecret : Nat)
+    (senderKey pk owner1 owner2 recipient1 recipient2 : Nat × Nat)
+    (oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 : Nat × Nat)
+    (inputRun : extend ctx inputPrefix env = .ok inputEnv)
+    (keyRun : extend ctx keyPrefix inputEnv = .ok keyEnv)
+    (balanceRun : extend ctx balancePrefix keyEnv = .ok balanceEnv)
+    (plainIn : inputEnv.lookup "$helper22" =
+      some (.uint (2 ^ 248 - 1) plaintext))
+    (plainBound : plaintext < 2 ^ 248)
+    (facts : KeyFacts ctx keyEnv value senderSecret senderKey pk owner1 owner2
+      recipient1 recipient2 oldOwner1 oldOwner2 oldRecipient1 oldRecipient2)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    model.base.decrypt senderSecret oldOwner1 oldOwner2 =
+      model.base.encode plaintext := by
+  obtain ⟨inputEnv', keyEnv', balanceEnv', suffixEnv, p, q,
+      inputRun', keyRun', balanceRun', suffixRun, pointRun, expectedRun,
+      same⟩ := source_decrypt_equality ctx env outputs run
+  have inputEq : inputEnv' = inputEnv :=
+    Except.ok.inj (inputRun'.symm.trans inputRun)
+  subst inputEnv'
+  have keyEq : keyEnv' = keyEnv :=
+    Except.ok.inj (keyRun'.symm.trans keyRun)
+  subst keyEnv'
+  have balanceEq : balanceEnv' = balanceEnv :=
+    Except.ok.inj (balanceRun'.symm.trans balanceRun)
+  subst balanceEnv'
+  exact asserted_decrypt_from_trace model inputEnv keyEnv balanceEnv suffixEnv
+    value plaintext senderSecret senderKey pk owner1 owner2 recipient1 recipient2
+    oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 p q plainIn plainBound
+    keyRun balanceRun suffixRun facts pointRun expectedRun same
+
 /-- A successful generated subtraction rejects any value above the private
     UInt248 plaintext witness. This is obtained from the source expression. -/
 theorem checked_no_overspend (ctx : EvalContext) (env inputEnv keyEnv : EvalEnv)
@@ -2020,6 +2054,90 @@ theorem circuit_no_overspend (ctx : EvalContext) (env outputs : EvalEnv)
       plaintext < 2 ^ 248 ∧ value ≤ plaintext := by
   obtain ⟨inputEnv, keyEnv, inputRun, keyRun⟩ := key_prefix_run ctx env outputs run
   exact checked_no_overspend ctx env inputEnv keyEnv inputRun keyRun
+
+theorem checked_no_overspend_fixed (ctx : EvalContext) (env inputEnv keyEnv : EvalEnv)
+    (value plaintext : Nat)
+    (valueInput : env.lookup "value" = some (.uint uint128Max value))
+    (plainInput : env.lookup "$helper21" =
+      some (.uint (2 ^ 248 - 1) plaintext))
+    (inputRun : extend ctx inputPrefix env = .ok inputEnv)
+    (keyRun : extend ctx keyPrefix inputEnv = .ok keyEnv) :
+    value ≤ plaintext := by
+  obtain ⟨actualValue, actualPlain, foundValue, foundPlain, _, safe⟩ :=
+    checked_no_overspend ctx env inputEnv keyEnv inputRun keyRun
+  have sameValue := Option.some.inj (valueInput.symm.trans foundValue)
+  have valueEq : value = actualValue := (Value.uint.inj sameValue).2
+  have samePlain := Option.some.inj (plainInput.symm.trans foundPlain)
+  have plainEq : plaintext = actualPlain := (Value.uint.inj samePlain).2
+  simpa [valueEq, plainEq] using safe
+
+def CoordinateRoundtrip (ctx : EvalContext) : Prop :=
+  ∀ x y p, ctx.jubjub.fromCoordinates x y = .ok p → p = (x, y)
+
+/-- Successful production circuit evaluation supplies one coherent source
+    witness, both point updates, the public coordinates and the asserted
+    entering balance decryption. -/
+theorem circuit_source_package {ctx : EvalContext}
+    (model : TransferJubjubModel ctx G) (env outputs : EvalEnv)
+    (roundtrip : CoordinateRoundtrip ctx)
+    (run : transferEntry.circuit.run ctx env = .ok outputs) :
+    ∃ (inputEnv : EvalEnv) (value plaintext senderSecret debitR creditR : Nat)
+      (senderKey pk oldOwner1 oldOwner2 oldRecipient1 oldRecipient2
+        nextOwner1 nextOwner2 nextRecipient1 nextRecipient2 : Nat × Nat),
+      InputPoints env inputEnv pk oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 ∧
+      env.lookup "value" = some (.uint uint128Max value) ∧
+      env.lookup "$helper21" = some (.uint (2 ^ 248 - 1) plaintext) ∧
+      value ≤ uint128Max ∧ plaintext < 2 ^ 248 ∧ value ≤ plaintext ∧
+      Nonempty (TransferOracleCalls ctx value senderSecret debitR creditR senderKey pk
+        oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 nextOwner1 nextOwner2
+        nextRecipient1 nextRecipient2) ∧
+      CoordinateOutputs outputs nextOwner1 nextOwner2 nextRecipient1 nextRecipient2 ∧
+      model.base.decrypt senderSecret oldOwner1 oldOwner2 =
+        model.base.encode plaintext := by
+  obtain ⟨inputEnv, keyEnv, balanceEnv, outOwner1, outOwner2,
+      outRecipient1, outRecipient2, inputRun, keyRun, balanceRun,
+      outOwner1Stored, outOwner2Stored, outRecipient1Stored,
+      outRecipient2Stored, coords⟩ :=
+    circuit_coordinate_outputs ctx env outputs run
+  obtain ⟨value, plaintext, valueInput, plainInput, valueIn, plainIn,
+      plainBound, valueBound⟩ := input_values ctx env inputEnv inputRun
+  obtain ⟨pk, oldOwner1, oldOwner2, oldRecipient1, oldRecipient2, points⟩ :=
+    input_points ctx env inputEnv inputRun
+  obtain ⟨senderSecret, senderKey, owner1, owner2, recipient1, recipient2,
+      facts⟩ := key_facts ctx inputEnv keyEnv value pk oldOwner1 oldOwner2
+        oldRecipient1 oldRecipient2 points valueIn keyRun
+  have owner1Roundtrip : owner1 = oldOwner1 := by
+    simpa using roundtrip _ _ _ facts.ownerRead1
+  have owner2Roundtrip : owner2 = oldOwner2 := by
+    simpa using roundtrip _ _ _ facts.ownerRead2
+  have recipient1Roundtrip : recipient1 = oldRecipient1 := by
+    simpa using roundtrip _ _ _ facts.recipientRead1
+  have recipient2Roundtrip : recipient2 = oldRecipient2 := by
+    simpa using roundtrip _ _ _ facts.recipientRead2
+  obtain ⟨debitR, creditR, nextOwner1, nextOwner2, nextRecipient1,
+      nextRecipient2, calls, owner1Stored, owner2Stored, recipient1Stored,
+      recipient2Stored⟩ := balance_oracle_calls ctx keyEnv balanceEnv
+        value senderSecret senderKey pk owner1 owner2 recipient1 recipient2
+        oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 facts balanceRun valueBound
+        owner1Roundtrip owner2Roundtrip recipient1Roundtrip recipient2Roundtrip
+  have sameOwner1 := same_point_lookup outOwner1Stored owner1Stored
+  have sameOwner2 := same_point_lookup outOwner2Stored owner2Stored
+  have sameRecipient1 := same_point_lookup outRecipient1Stored recipient1Stored
+  have sameRecipient2 := same_point_lookup outRecipient2Stored recipient2Stored
+  subst outOwner1
+  subst outOwner2
+  subst outRecipient1
+  subst outRecipient2
+  have safe := checked_no_overspend_fixed ctx env inputEnv keyEnv value plaintext
+    valueInput plainInput inputRun keyRun
+  have asserted := source_asserted_decrypt model env outputs inputEnv keyEnv
+    balanceEnv value plaintext senderSecret senderKey pk owner1 owner2 recipient1
+    recipient2 oldOwner1 oldOwner2 oldRecipient1 oldRecipient2 inputRun keyRun
+    balanceRun plainIn plainBound facts run
+  exact ⟨inputEnv, value, plaintext, senderSecret, debitR, creditR, senderKey, pk,
+    oldOwner1, oldOwner2, oldRecipient1, oldRecipient2, nextOwner1, nextOwner2,
+    nextRecipient1, nextRecipient2, points, valueInput, plainInput, valueBound,
+    plainBound, safe, calls, coords, asserted⟩
 
 end TransferTrace
 
