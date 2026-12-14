@@ -181,7 +181,15 @@ theorem define_appended_and_missing {state next : State} {name : String} {fact :
   simp only [bind_ok] at accepted
   rcases accepted with ⟨_, _, _, fresh, result⟩
   have absent := ensure_ok.mp fresh
-  cases result
+  have nextEq : next = {state with definitions := state.definitions ++ [(name, fact)]} := by
+    by_cases budget : (state.definitions ++ [(name, fact)]).length % 16 == 0
+    · simp only [budget, ite_true] at result
+      rcases bind_ok.mp result with ⟨_, _, final⟩
+      simpa [pure, Except.pure] using final.symm
+    · simp only [budget, Bool.false_eq_true, ite_false, pure, Except.pure] at result
+      cases result
+      rfl
+  subst next
   constructor
   · rfl
   · cases lookup : state.definitions.lookup name with
@@ -352,11 +360,9 @@ theorem define_meaning {hash : Hash} {inputs witness : Assignment} {state next :
     (meaning : FactMeaning hash inputs witness fact (witness identifier))
     (accepted : define state identifier fact = .ok next) :
     StateMeaning hash inputs witness next := by
-  unfold define at accepted
-  simp only [bind_ok] at accepted
-  rcases accepted with ⟨_, _, _, fresh, result⟩
-  cases result
+  obtain ⟨definitions, _⟩ := define_appended_and_missing accepted
   intro name found member
+  rw [definitions] at member
   simp only [List.mem_append, List.mem_singleton, Prod.mk.injEq] at member
   rcases member with member | ⟨sameName, sameFact⟩
   · exact invariant name found member
