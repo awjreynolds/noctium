@@ -216,6 +216,10 @@ structure EvalContext where
   /-- Raw width-three permutation oracle for the local continuation target. -/
   poseidonPermutationV1 : Nat → Nat → Nat → Except String (Array Nat) :=
     fun _ _ _ => .error "raw Poseidon permutation oracle is unavailable"
+  /-- Source circuit evaluation rejects the raw permutation by default. Set
+  this only when evaluating a program admitted by the local 3.3 continuation
+  target. The presence of an oracle alone does not enable the capability. -/
+  enablePoseidonPermutationV1 : Bool := false
   /-- Qualified pinned native transient_hash oracle. -/
   transientHash : List Nat → Except String Nat :=
     fun _ => .error "qualified transient_hash oracle is unavailable"
@@ -1175,7 +1179,9 @@ def evaluationCapabilities (ctx : EvalContext) : Capabilities :=
   {nativeModulus := ctx.modulus, typedBoolean := true, poseidon2 := true, persistentHash32 := true,
     persistentHashVector32 := true, persistentHashNative := true,
     sha512 := true, keccak256 := true,
-    bytes32Conversions := true, hashToCurve := true, jubjub := true, foreignValues := true,
+    bytes32Conversions := true, hashToCurve := true,
+    poseidonPermutationV1 := ctx.enablePoseidonPermutationV1,
+    jubjub := true, foreignValues := true,
     foreignArithmetic := true, foreignByteConversions := true}
 
 def Circuit.run (ctx : EvalContext) (c : Circuit) (env : EvalEnv) : Except String EvalEnv := do
