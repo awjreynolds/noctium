@@ -4,25 +4,26 @@ use anyhow::{Context, Result};
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
 use noctium_runtime::{
-    artifacts, check,
+    Db, Expr, Plan, artifacts, check,
     collection_ffi::noctium_ledger_collection_page,
     create_state,
     native_ffi::{
-        noctium_native_result_copy, noctium_native_result_free, noctium_native_result_length,
-        INVALID_ARGUMENT, OK,
+        INVALID_ARGUMENT, OK, noctium_native_result_copy, noctium_native_result_free,
+        noctium_native_result_length,
     },
     prepare,
     zkir::IrSource,
-    Db, Expr, Plan,
 };
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::Path};
 
 fn fixture(directory: &Path, entry: &str) -> Result<(Plan, IrSource)> {
     let stem = format!("DeepOpaqueBytesList.{entry}");
-    let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
+    let plan: Plan =
+        serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
+    assert_eq!(plan.opaque_bytes_codec.as_deref(), Some("suffix-01-v1"));
     let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, circuit))
 }
@@ -70,8 +71,12 @@ fn assert_compress_list(mut list: &StateValue<Db>, items: &[Vec<u8>]) {
         let StateValue::Cell(head) = node.get(0).expect("List head slot") else {
             panic!("expected a standalone FAB cell for each present item");
         };
+        let mut encoded = bytes.clone();
+        if !encoded.is_empty() {
+            encoded.push(1);
+        }
         let compress = AlignedValue::new(
-            FabValue(vec![ValueAtom::from(bytes.as_slice())]),
+            FabValue(vec![ValueAtom::from(encoded.as_slice())]),
             Alignment::singleton(AlignmentAtom::Compress),
         )
         .expect("canonical opaque Compress value");
@@ -155,10 +160,12 @@ fn deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group() -> R
     let oracle: Json = serde_json::from_slice(&fs::read(env::var(
         "NOCTIUM_DEEP_OPAQUE_BYTES_LIST_COMPACT",
     )?)?)?;
-    assert!(oracle["compact"]
-        .as_str()
-        .context("Compact compiler identity")?
-        .starts_with("0.36.1 (7fa3a117c"));
+    assert!(
+        oracle["compact"]
+            .as_str()
+            .context("Compact compiler identity")?
+            .starts_with("0.36.1 (7fa3a117c")
+    );
     assert_eq!(oracle["runtime"], "0.21.0");
     let directory = Path::new(&directory);
     let (clear, clear_circuit) = fixture(directory, "clear")?;
@@ -323,6 +330,33 @@ fn deep_opaque_bytes_list_matches_compact_and_preserves_the_sibling_group() -> R
     ] {
         assert_eq!(snapshot.page(keys, 0), Err(INVALID_ARGUMENT));
     }
+
+    let trailing = run(
+        &push,
+        &push_circuit,
+        &inputs(owner, selected, Some(&[65, 0])),
+        &binary.after.state,
+    );
+    assert_compress_list(
+        &list_at(&trailing.after.state, owner, selected),
+        &[vec![65, 0], vec![0, 0xff], vec![]],
+    );
+    assert_eq!(list_at(&trailing.after.state, owner, sibling), sibling_list);
+    let trailing_snapshot = CPageSnapshot::new(
+        fs::read(directory.join("DeepOpaqueBytesList.inspect.impact.json"))?,
+        &trailing.after.state,
+    );
+    let trailing_before = trailing_snapshot.state.clone();
+    assert_eq!(
+        trailing_snapshot.page(vec![page_key(owner), page_key(selected)], 0),
+        Ok(json!({
+            "abiVersion": 1,
+            "kind": "list",
+            "entries": [{"kind":"opaqueBytes", "values":[65,0]}],
+            "nextOffset": 1,
+        }))
+    );
+    assert_eq!(trailing_snapshot.state, trailing_before);
 
     let mut changed_inspect = inspect.clone();
     changed_inspect
