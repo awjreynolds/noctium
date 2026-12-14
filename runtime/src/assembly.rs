@@ -1792,6 +1792,7 @@ mod tests {
         );
         assert_eq!(
             crate::read_state_cell(
+                &plan,
                 &QueryContext::new(predicted.data.clone(), deployment.address()),
                 1,
                 &[],
