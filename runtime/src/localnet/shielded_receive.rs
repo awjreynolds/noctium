@@ -582,7 +582,10 @@ mod tests {
         Instruction,
         Plan,
         artifacts::{self, ContractBundleSet, Role},
-        client::{ChainAdapter, FinalizedReceipt, NetworkPolicy, Submission},
+        client::{
+            ChainAdapter, ContractEvent, FinalizedReceipt, NetworkPolicy,
+            PublicTransactionReference, Submission, SubmissionAttempt,
+        },
         funding::{CONTRACT_SEGMENT, FeePolicy, SealedTransaction, UnsealedTransaction},
         localnet::{ExplicitSeal, Node, native_decode},
         proof::WitnessContractTarget,
@@ -690,6 +693,175 @@ mod tests {
         Ok(Some(directory))
     }
 
+    fn retained_deployment_directory(
+        deep_list_only: bool,
+        fresh_run: Option<&Path>,
+    ) -> Result<Option<PathBuf>> {
+        let Some(requested) = env::var_os("NOCTIUM_RECEIPT_REPLAY_RESUME_DIR") else {
+            return Ok(None);
+        };
+        ensure!(
+            deep_list_only,
+            "retained deployment resume requires deep List mode"
+        );
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).canonicalize()?;
+        let project = manifest
+            .parent()
+            .context("Cargo manifest has no project root")?;
+        let experiments = project.join("build/experiments").canonicalize()?;
+        ensure!(
+            experiments.starts_with(project),
+            "receipt replay experiments directory escapes the worktree"
+        );
+        let requested = PathBuf::from(requested);
+        let directory = if requested.is_absolute() {
+            requested
+        } else {
+            project.join(requested)
+        };
+        let directory = directory.canonicalize()?;
+        ensure!(
+            directory.parent() == Some(experiments.as_path()),
+            "resume path must be a direct child of build/experiments"
+        );
+        ensure!(
+            fresh_run != Some(directory.as_path()),
+            "resume source and fresh evidence directory must differ"
+        );
+        let metadata = fs::symlink_metadata(&directory)?;
+        ensure!(
+            metadata.file_type().is_dir(),
+            "resume path must be a regular directory"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            ensure!(
+                metadata.permissions().mode() & 0o077 == 0,
+                "resume directory permissions must exclude group and other access"
+            );
+        }
+        let deployment = directory.join("deployment");
+        let deployment_metadata = fs::symlink_metadata(&deployment)?;
+        ensure!(
+            deployment_metadata.file_type().is_dir(),
+            "resume deployment path must be a regular directory"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            ensure!(
+                deployment_metadata.permissions().mode() & 0o077 == 0,
+                "resume deployment permissions must exclude group and other access"
+            );
+        }
+        Ok(Some(directory))
+    }
+
+    fn read_private_replay_artifact(
+        directory: &Path,
+        name: &str,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>> {
+        let path = directory.join(name);
+        let metadata = fs::symlink_metadata(&path)
+            .with_context(|| format!("read retained replay artifact {name}"))?;
+        ensure!(
+            metadata.file_type().is_file() && metadata.len() <= max_bytes as u64,
+            "retained replay artifact is not a bounded regular file"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            ensure!(
+                metadata.permissions().mode() & 0o077 == 0,
+                "retained replay artifact permissions must exclude group and other access"
+            );
+        }
+        fs::read(path).map_err(Into::into)
+    }
+
+    fn resume_retained_deployment(
+        target: WitnessContractTarget,
+        node: &Node,
+        policy: NetworkPolicy,
+        source_directory: &Path,
+        ttl: u64,
+    ) -> Result<(WitnessContractTarget, BoundTransaction, FinalizedReceipt)> {
+        let deployment_directory = source_directory.join("deployment");
+        let transaction = read_private_replay_artifact(
+            &deployment_directory,
+            "sealed-transaction.bin",
+            4 * 1024 * 1024,
+        )?;
+        let pre_state =
+            read_private_replay_artifact(&deployment_directory, "pre-state.bin", 1024 * 1024)?;
+        ensure!(pre_state.is_empty(), "deployment pre-state must be empty");
+        let predicted_state = read_private_replay_artifact(
+            &deployment_directory,
+            "bound-predicted-state.bin",
+            1024 * 1024,
+        )?;
+        let receipt_state =
+            read_private_replay_artifact(&deployment_directory, "receipt-state.bin", 1024 * 1024)?;
+        ensure!(
+            predicted_state == receipt_state,
+            "retained deployment receipt state differs from its bound prediction"
+        );
+
+        // The original run retained no host journal. Rebuild a read-only public reference from
+        // its exact sealed deployment bytes, then require the node to return that finalized
+        // transaction and state before restoring the authenticated target. This attempt stays
+        // in memory and is never persisted or submitted.
+        let reference =
+            PublicTransactionReference::from_bytes(policy, &transaction, 0, &predicted_state)?;
+        ensure!(
+            reference.event() == ContractEvent::Deploy,
+            "retained resume transaction is not a deployment"
+        );
+        let bound = reference.bound_view();
+        let receipt = node
+            .finalized_receipt(&bound)?
+            .context("retained deployment is not finalized on the pinned node")?;
+        bound.check_receipt(&receipt)?;
+        receipt_block_hashes_match_node(node, &receipt)?;
+        ensure!(
+            receipt.contract_state == receipt_state,
+            "node deployment receipt state differs from retained receipt state"
+        );
+
+        let attempt_id = reference.transaction_id().to_owned();
+        let context = serde_json::from_value(json!({
+            "protocolVersion": 1,
+            "namespace": "receipt-replay",
+            "baseRevision": "receipt-replay",
+            "attemptId": attempt_id,
+            "capabilities": [{
+                "id": "store",
+                "namespace": "receipt-replay",
+                "keyPrefix": "receipt-2665/",
+                "operations": [crate::host::CAS]
+            }],
+            "operations": [],
+            "providers": [],
+            "commitCapability": "store"
+        }))?;
+        let mut runtime = crate::host::Runtime::new(
+            context,
+            &BTreeMap::new(),
+            reference.contract_address().to_owned(),
+            "receipt-replay-deployment".into(),
+        )?;
+        runtime.execution_finished(true)?;
+        let attempt = SubmissionAttempt::new(bound.clone(), &attempt_id, &mut runtime)?;
+        let target = target.restore_deployment(&attempt, ttl, &mut OsRng)?;
+        ensure!(
+            target.contract_address() == receipt.contract_address,
+            "restored target address differs from its finalized deployment receipt"
+        );
+        Ok((target, bound, receipt))
+    }
+
     fn write_private_artifact(directory: &Path, name: &str, bytes: &[u8]) -> Result<()> {
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
@@ -737,10 +909,19 @@ mod tests {
             .iter()
             .map(|(address, state)| (address.clone(), artifacts::digest(state)))
             .collect::<BTreeMap<_, _>>();
+        let policy = bound.policy();
+        let network_policy = serde_json::json!({
+            "networkId": policy.network_id,
+            "genesis": policy.genesis,
+            "specVersion": policy.spec_version,
+            "transactionVersion": policy.transaction_version,
+            "profile": policy.profile,
+            "maxDust": policy.max_dust.to_string()
+        });
         let record = serde_json::json!({
             "schemaVersion": 1,
             "step": name,
-            "networkPolicy": bound.policy(),
+            "networkPolicy": network_policy,
             "chain": receipt.chain,
             "runtimeCodeHash": runtime_code_hash,
             "metadataSha256": metadata_sha256,
@@ -1847,6 +2028,34 @@ mod tests {
                     .iter()
                     .all(|name| !has_state(name));
             let replay_directory = replay_evidence_directory(deep_list_only)?;
+            let resume_directory =
+                retained_deployment_directory(deep_list_only, replay_directory.as_deref())?;
+            ensure!(
+                resume_directory.is_none() || replay_directory.is_some(),
+                "retained deployment resume requires a fresh receipt replay directory"
+            );
+            let (target, operation, initializer, resumed_deployment) =
+                if let Some(source_directory) = &resume_directory {
+                    drop(operation);
+                    drop(initializer);
+                    let (target, bound, receipt) = resume_retained_deployment(
+                        target,
+                        &node,
+                        policy.clone(),
+                        source_directory,
+                        ttl,
+                    )?;
+                    let initializer = initialize_parameters
+                        .as_ref()
+                        .map(|parameters| {
+                            target.operation("initializeOwners", parameters, ttl)
+                        })
+                        .transpose()?;
+                    let operation = target.operation("tip", &parameters, ttl)?;
+                    (target, operation, initializer, Some((bound, receipt)))
+                } else {
+                    (target, operation, initializer, None)
+                };
             let mut retained_receipt_steps = Vec::new();
             ensure!(
                 !deep_set_only || (!deep_map && !overwrite),
@@ -1871,26 +2080,36 @@ mod tests {
             };
             let approve = |_: &UnsealedTransaction, candidate: &NetworkPolicy| *candidate == policy;
             let signer = ExplicitSeal::new(approve, StdRng::from_entropy());
-            let (_, deploy) = target
-                .deployment_intent()
-                .prove(
-                    CONTRACT_SEGMENT,
-                    builtin_zkir::LocalProvingProvider {
-                        rng: StdRng::from_entropy(),
-                        resolver: &dust,
-                        params: &dust_parameters,
-                    },
-                    &node.sync()?.state.parameters.cost_model.runtime_cost_model,
+            let (deploy, deployed) = if let Some((bound, receipt)) = resumed_deployment {
+                (bound, receipt)
+            } else {
+                let (_, deploy) = target
+                    .deployment_intent()
+                    .prove(
+                        CONTRACT_SEGMENT,
+                        builtin_zkir::LocalProvingProvider {
+                            rng: StdRng::from_entropy(),
+                            resolver: &dust,
+                            params: &dust_parameters,
+                        },
+                        &node.sync()?.state.parameters.cost_model.runtime_cost_model,
+                    )
+                    .await
+                    .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+                let deploy = BoundTransaction::prepare(
+                    &deploy,
+                    policy.clone(),
+                    &node,
+                    &make_funding(),
+                    &signer,
                 )
                 .await
-                .map_err(|error| anyhow::anyhow!("{error:?}"))?;
-            let deploy =
-                BoundTransaction::prepare(&deploy, policy.clone(), &node, &make_funding(), &signer)
+                .context("fund the receive deployment")?;
+                let deployed = finalize(&node, &deploy)
                     .await
-                    .context("fund the receive deployment")?;
-            let deployed = finalize(&node, &deploy)
-                .await
-                .context("finalize the receive deployment")?;
+                    .context("finalize the receive deployment")?;
+                (deploy, deployed)
+            };
             if let Some(directory) = &replay_directory {
                 retained_receipt_steps.push(retain_receipt_step(
                     directory,
