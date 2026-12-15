@@ -80,5 +80,16 @@ reducibility-hint changes.
 Old and current direct-axiom exports are byte-identical. Both list only
 `propext`, `Classical.choice` and `Quot.sound`. The fresh integrated export
 rejected against the old `a438…` pin with `model_pin_mismatch`, as expected.
-The exact-pin report, profile generation and rejection suite for this head
-remain pending.
+
+The exact-pin report and profile passed on clean Big Bang head `2819ddda`.
+The current model hash is `791e94f2ec288ba509154fc0b8da5ff7f3eaf9d91c62d1ae0bfdcc9bbcfe2163`;
+the proof export hash is `36e0337cbbf18da63381f3f80f30663278e4b03f1e7c031e4a109f2b54dfd454`.
+The report JSON hash is
+`f56a07b211098246f8ff8f71952700838a8b4f7aef133e3ae64d9bb78b113f66`.
+The profile JSON and Markdown hashes are
+`6f0959c8a5310a62cbd4277d04a0725ba7da8273ee1e37ef55942e31dc0bc5ab`
+and `cdbcc579671530c3da251abefcb4d69654d429ccf2963369bac13abd0a069687`.
+The wrong-policy, forged-axiom and changed-source negative controls rejected
+as expected. The report verifies source functional and successful-only privacy
+obligations under the declared policy. It does not establish native
+preservation, deployed identity or independent policy approval.
