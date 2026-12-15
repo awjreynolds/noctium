@@ -7,18 +7,6 @@ namespace Noctium.EligibilityEscrowAuthenticated
 
 open EligibilityEscrowCompositionProof
 
-private theorem testContext_cons (effect : Effect) (rest : List Effect)
-    (env : EvalEnv) (state : LedgerState) :
-    runEffectsWithEnv testContext (effect :: rest) env state = (do
-      let frame ← runEffectWithEnv testContext effect env state
-      runEffectsWithEnv testContext rest frame.1 frame.2) := by
-  rw [Verification.SourceEffects.runEffectsWithEnv_cons]
-  cases target : effect.writeTarget with
-  | none => rw [runEffectsWithEnv_singleton_no_writeTarget _ _ _ _ target]
-  | some name =>
-    rw [runEffectsWithEnv_singleton_unbound_writeTarget _ _ _ _ name target
-      (by simp [testContext]) (by simp [testContext])]
-
 private def word (value : Nat) : List Nat := value :: List.replicate 31 0
 
 /-- The child is supplied separately from the vault's source claim. The host
@@ -518,7 +506,7 @@ private theorem parameterized_source_result
           (registryStateFor beneficiary tag _root_.Bool.false) by
       with_unfolding_all rfl]
     rw [effectsShape]
-    simp only [testContext_cons]
+    simp only [Verification.SourceEffects.runEffectsWithEnv_cons_unpaged testContext rfl rfl]
     rw [registryReadBeneficiary]
     simp only [Except.bind, Bind.bind]
     rw [registryRequireBeneficiary]
@@ -593,7 +581,7 @@ private theorem parameterized_source_result
       (vaultInputsFor opening beneficiary tag) (vaultStateFor target funded) =
         .ok (claimEnv, vaultStateFor target funded) := by
     rw [vaultReadPrefix]
-    simp only [testContext_cons]
+    simp only [Verification.SourceEffects.runEffectsWithEnv_cons_unpaged testContext rfl rfl]
     rw [vaultReadEffect]
     change Except.ok (claimEnv, vaultStateFor target funded) =
       .ok (claimEnv, vaultStateFor target funded)
@@ -768,7 +756,7 @@ private theorem parameterized_source_result
              (Expr.ref (ty := .native) "beneficiary"))] := by
       with_unfolding_all rfl
     rw [releaseEffectsShape]
-    simp only [testContext_cons]
+    simp only [Verification.SourceEffects.runEffectsWithEnv_cons_unpaged testContext rfl rfl]
     rw [readFundedSuccess]
     simp only [Except.bind, Bind.bind]
     rw [requireFundedSuccess]

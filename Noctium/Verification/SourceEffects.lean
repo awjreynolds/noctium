@@ -48,6 +48,21 @@ theorem runEffectsWithEnv_cons (ctx : EvalContext) (effect : Effect) (rest : Lis
       runEffectsWithEnv ctx rest frame.1 frame.2) := by
   simp [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil]
 
+/-- With both paging tables empty, the production preflight succeeds for
+every effect. The effect itself still runs with all its normal checks. -/
+theorem runEffectsWithEnv_cons_unpaged (ctx : EvalContext)
+    (legacy : ctx.pagedBindings = []) (v2 : ctx.pagedBindingsV2 = [])
+    (effect : Effect) (rest : List Effect) (env : EvalEnv) (state : LedgerState) :
+    runEffectsWithEnv ctx (effect :: rest) env state = (do
+      let frame ← runEffectWithEnv ctx effect env state
+      runEffectsWithEnv ctx rest frame.1 frame.2) := by
+  rw [runEffectsWithEnv_cons]
+  cases target : effect.writeTarget with
+  | none => rw [runEffectsWithEnv_singleton_no_writeTarget _ _ _ _ target]
+  | some name =>
+    rw [runEffectsWithEnv_singleton_unbound_writeTarget _ _ _ _ name target
+      (by simp [legacy]) (by simp [v2])]
+
 theorem runEffectsWithEnv_eq_fold (ctx : EvalContext) (effects : List Effect)
     (env : EvalEnv) (state : LedgerState) :
     runEffectsWithEnv ctx effects env state = fold ctx effects (env, state) := by

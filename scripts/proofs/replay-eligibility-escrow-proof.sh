@@ -18,7 +18,8 @@ mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/eligibility-proof.XXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/examples" "$scratch/proofs" "$scratch/artifacts"
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics
+lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics \
+  Noctium.Verification.SourceEffects
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
 lean -o "$scratch/examples/EligibilityEscrow.olean" examples/EligibilityEscrow.lean
 lean -o "$scratch/proofs/EligibilityEscrow.olean" proofs/EligibilityEscrow.lean

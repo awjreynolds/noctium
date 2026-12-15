@@ -57,6 +57,7 @@ private theorem circuit_result (valid : Canonical ctx beneficiary tag credential
         simp [Except.bind, large, matched, beq_eq_false_iff_ne.mpr matched]
 
 private theorem effects_result (valid : Canonical ctx beneficiary tag credential)
+    (legacy : ctx.pagedBindings = []) (v2 : ctx.pagedBindingsV2 = [])
     (registeredOk : registered < ctx.modulus) (funds : locked ≤ maxAmount)
     (previous : credited ≤ maxAmount) (payee : Nat) :
     runEffectsWithGuardsAndEnv ctx release.effects release.effectGuards
@@ -73,11 +74,14 @@ private theorem effects_result (valid : Canonical ctx beneficiary tag credential
       runEffectsWithGuardsAndEnv ctx release.effects release.effectGuards env ledger =
         runEffectsWithEnv ctx release.effects env ledger := by intros; rfl
   rw [effects]
+  have doneEffects : ∀ env state, runEffectsWithEnv ctx [] env state = .ok (env, state) := by
+    intros; rfl
   have positive : 0 < ctx.modulus := by rw [valid.modulus]; decide
   by_cases authorized : registered = tag <;>
     by_cases empty : locked = 0 <;>
     by_cases unpaid : credited = 0 <;>
-    simp! [release, EligibilityEscrow, inputs, escrow, runEffectsWithEnv,
+    simp! [release, EligibilityEscrow, inputs, escrow,
+      SourceEffects.runEffectsWithEnv_cons_unpaged ctx legacy v2, doneEffects, legacy,
       runEffectWithEnv, Expr.eval, Value.as, Value.pack, sameValue_native_eq, canonical_eq,
       registeredOk, valid.beneficiary, valid.tag, funds, previous, amountOk, creditedOk,
       show maxAmount ≤ ScalarPolicy.maxUint by decide, Except.bind, Except.pure, Bind.bind,
@@ -108,11 +112,16 @@ theorem release_iff (valid : Canonical ctx beneficiary tag credential)
     simp [failed, Bind.bind, Except.bind]
   | ok publicOutputs =>
     obtain ⟨eligible, rfl⟩ := (circuit_result valid publicOutputs).mp execution
+    let bound := {ctx with
+      pagedBindings := release.pagedBindings
+      pagedBindingsV2 := release.pagedBindingsV2}
+    have boundValid : Canonical bound beneficiary tag credential :=
+      ⟨valid.modulus, valid.beneficiary, valid.tag, valid.credential⟩
     change ((do
-        let (_, next) ← runEffectsWithGuardsAndEnv ctx release.effects release.effectGuards
+        let (_, next) ← runEffectsWithGuardsAndEnv bound release.effects release.effectGuards
           (inputs beneficiary tag credential) (escrow registered locked credited payee)
         pure ([], next)) : Except String (EvalEnv × LedgerState)) = .ok (outputs, after) ↔ _
-    rw [effects_result valid registeredOk funds previous payee]
+    rw [effects_result boundValid rfl rfl registeredOk funds previous payee]
     split
     · rename_i holds
       simp [eligible, holds.1, holds.2.1, holds.2.2, Bind.bind, Except.bind, Pure.pure,
