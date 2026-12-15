@@ -6,7 +6,7 @@ Recorded 2026-12-15 on the AOSP Android 15 API 35 ARM64 emulator `noctium-api35-
 
 The replay uses `tests/WitnessSource.lean`, entrypoint `TypedWitness.ScalarWitness.claim`, the typed witness binding and control roles, and the `midnight-ledger-9-zkir-3.2.1` profile at K7. Both hosts use `tests/fixtures/k7-rust-swift-corpus.json`, including the same inputs (`expected=14`, `seed=7`) and host context. The Android source-control plan is `TypedWitness.scalarHost.control.json`. The Rust reference consumes the authenticated `claim` bundle control plan.
 
-The authenticated local proof bundle, target, and SRS came from the existing `build/experiments/1657-k7/web` qualification output. The Android host plan was compiled from `tests/WitnessSource.lean` in this worktree and compared byte-for-byte with the committed `TypedWitness.scalarHost.control.json` fixture. The runner reuses these local qualification artifacts and the #1598 AAR. It does not preserve a second copy of the bundle or generated APK.
+The authenticated local proof bundle, target, and SRS came from the existing `build/experiments/1657-k7/web` qualification output. The Android host plan was compiled from `tests/WitnessSource.lean` in this worktree and compared byte-for-byte with the committed `TypedWitness.scalarHost.control.json` fixture. The original run reused these qualification artifacts and the #1598 AAR.
 
 Android loaded the locally qualified AAR from #1598, built a fresh APK with `WitnessSmoke.kt`, then ran it on serial `emulator-5554`. No localnet call, deployment, or transaction submission occurred. The Rust host ran `packaged_swift_and_rust_verify_one_scalar_witness_statement` against the Android report and the same authenticated bundle, K7 parameters, and corpus.
 
@@ -64,6 +64,27 @@ Rust used the same proof input bundle and corpus. The runner records `runtime/Ca
 
 ## Reproduction
 
-Run `bash scripts/proofs/replay-android-rust-k7.sh` on the qualified host. The runner checks the #1598 AAR against its recorded SHA-256, checks the current bundle contents against its manifest, passes the computed manifest digest to both hosts, and records hashes for the source, corpus, lockfile, test, and temporary APK used in that run. The table above records one completed run; the runner does not compare every current input with that table. It creates a temporary APK, starts or selects the named AVD, runs the Android proof, and passes its report to the Rust cross-host test. ADB readiness and boot polling have deadlines, each ADB call has a timeout, and the runner detects an owned emulator process exiting before boot. Before installation it uses `pm list packages` and an exact package-name match to preserve any existing app data. On failure it prints the last 100 emulator and ADB readiness log lines. Cleanup bounds uninstall and emulator shutdown, then sends TERM and KILL to its own emulator PID if ADB cannot stop it. It removes the temporary experiment directory and uninstalls the test APK. It reuses the existing shared Cargo target and does not rebuild the AAR.
+Run `bash scripts/proofs/replay-android-rust-k7.sh` on the qualified host.
+The runner builds the current AAR and APK in temporary storage using the
+shared Cargo target. The original #1598 AAR predates the List API and fails
+the current class check. The runner checks the new AAR digest at packaging,
+preflight and after the Rust comparison. Preflight also compares the JNI
+library in both archives. The hashes above identify the historical run.
+
+After adding List pages, the API 35 ARM64 replay passed on `emulator-5554`.
+Rust verified Android's proof and its own fresh proof. Both hosts matched
+all 20 compared transcript fields of the 22-field public statement.
+
+| List SDK replay artifact | SHA-256 |
+| --- | --- |
+| AAR | `c6a9a6823754a765cd0739f4887852d57171f3e747c4d197b7ba14264ea180bc` |
+| APK | `f77e5ab410033cbe45ef36c491aebaa5ab8cfcadaaf5ed8c41fb7177f20ccd9a` |
+| JNI library | `c3ff58060df2885e62b10ce00d02c111b8b855a5c438f7712a12ba72504259c2` |
+
+The runner checks the authenticated bundle manifest and passes its digest
+to both hosts. ADB readiness and boot checks have deadlines. The runner
+refuses to replace an installed smoke app. Cleanup uninstalls the test APK,
+stops only an emulator started by the runner, and removes the scratch
+directory containing both packages.
 
 The emulator and host configuration are local qualification only. This result does not cover a physical Android device, another API level, a funded transaction, or deployment. The #1663 source operation, proof roles, profile and emulator are now fixed for this replay. GitHub issue state and CI were not changed.

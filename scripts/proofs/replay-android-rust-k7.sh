@@ -159,12 +159,12 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 host_plan="$repo/runtime/tests/fixtures/witness/321/TypedWitness.scalarHost.control.json"
-aar="$shared/build/experiments/android-1598/noctium-android.aar"
-[[ "$(shasum -a 256 "$aar" | awk '{print $1}')" == \
-  bfd58037fff4bf931009301d18481ccb7c90f64d7ad6919b1d44b0aa153945fb ]] || {
-  echo "Android API 35 qualification AAR does not match its recorded SHA-256" >&2
+aar="$experiment/noctium-android.aar"
+if ! bash "$repo/sdk/android/package.sh" "$aar" >"$experiment/aar-build.log" 2>&1; then
+  cat "$experiment/aar-build.log" >&2
   exit 1
-}
+fi
+aar_sha="$(shasum -a 256 "$aar" | awk '{print $1}')"
 apk="$experiment/noctium-android-k7.apk"
 if ! bash "$repo/sdk/android/tests/package-smoke.sh" \
   "$aar" "$host_plan" "$apk" "$fixture" "$corpus" >"$experiment/apk-build.log" 2>&1; then
@@ -261,7 +261,7 @@ cargo +1.100.0 test --locked --manifest-path "$repo/runtime/Cargo.toml" \
     exit 1
   }
 
-python3 - "$experiment" "$shared" "$repo" <<'PY'
+python3 - "$experiment" "$shared" "$repo" "$aar_sha" <<'PY'
 import hashlib
 import json
 import os
@@ -308,12 +308,12 @@ def digest(value):
     return hashlib.sha256(value).hexdigest()
 
 hashes = {name: digest(value) for name, value in files.items()}
-aar = shared / "build/experiments/android-1598/noctium-android.aar"
+aar = experiment / "noctium-android.aar"
 apk = experiment / "noctium-android-k7.apk"
 with zipfile.ZipFile(aar) as archive:
     jni_hash = digest(archive.read("jni/arm64-v8a/libnoctium_jni.so"))
     assert jni_hash == preflight["artifacts"]["jniSha256"]
-assert digest(aar) == preflight["artifacts"]["aarSha256"]
+assert digest(aar) == preflight["artifacts"]["aarSha256"] == sys.argv[4]
 assert digest(apk) == preflight["artifacts"]["apkSha256"]
 assert report["intent"]["publicIntentSha256"] == digest(bytes.fromhex(report["intent"]["publicIntentHex"]))
 assert report["profile"] == preflight["artifacts"]["profile"]
