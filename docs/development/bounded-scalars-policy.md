@@ -109,9 +109,19 @@ python3 scripts/proofs/check-bounded-scalars-operation.py --export-model-only \
   --output-dir build/experiments/bounded-model
 python3 scripts/proofs/check-bounded-scalars-operation.py \
   --trusted-model-export build/experiments/bounded-model/baseline-model.ndjson \
-  --trusted-model-sha256 29dbd29d163481896ff02ef1c948a91a5242426f8f5d560570e84c8695fcf48d \
+  --trusted-model-sha256 a195193fe28c5ad05dd77d660589858ea18e8900b36af7f601dee4ee3ffe95c5 \
   --output-dir build/experiments/bounded-replay
 ```
+
+The operation model at revision `2819ddda1d3b1108788821dca19b1692bd5133b5`
+has SHA-256
+`a195193fe28c5ad05dd77d660589858ea18e8900b36af7f601dee4ee3ffe95c5`. Review
+against the pinned export from `ba962f2421d3e3305e12b7af6b80f721243974f1`
+found identical types and bodies for `soundness`, `completeness`, `Execution`,
+`certifiedBytes`, `decode`, `ledgerEnv` and the registered policy. The canonical
+context uses empty V1/V2 paged bindings, and the canonical ledger state has no
+published pages. The axiom set remains `propext`, `Classical.choice` and
+`Quot.sound`.
 
 At ba962f2421d3e3305e12b7af6b80f721243974f1, the evaluator and source effects model
 admit canonical OpaqueBytes up to 1 MiB. The shared evaluator changes the
