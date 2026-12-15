@@ -1388,7 +1388,10 @@ pub(crate) fn initialize(
         .as_ref()
         .ok_or_else(|| anyhow!("artifact has no constructor"))?;
     ensure!(plan.state.len() <= 16, "state array exceeds native limit");
-    ensure!(!crate::stored_opaque_bytes(&plan.state) || plan.state.len() < 16,
+    ensure!(
+        !crate::stored_opaque_bytes(&plan.state)
+            || plan.state.len() < 16
+            || !plan.paged_opaque_v2.is_empty(),
         "opaque byte state exceeds native root limit");
     ensure!(
         constructor.parameters.len() <= 64,

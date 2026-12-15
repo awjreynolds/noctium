@@ -245,7 +245,25 @@ pub fn merkle_tree_at(
 ) -> Result<MerkleTreeSnapshot> {
     let (slot, schema, aligned_keys) = typed_schema_path(declarations, name, keys)?;
     let (depth, historic) = checked_merkle_tree_schema(schema)?;
-    let node = state_node_at_path(state, declarations, slot, &aligned_keys)?;
+    let node = state_node_at_path(state, declarations, slot, &aligned_keys, None)?;
+    merkle_tree_snapshot_from_checked_node(&node, depth, historic)
+}
+
+/// Read a MerkleTree through a strictly validated target 330 V2 snapshot.
+pub(crate) fn merkle_tree_at_with_v2_plan(
+    plan: &crate::Plan,
+    state: &ChargedState<Db>,
+    name: &str,
+    keys: &[Value],
+) -> Result<MerkleTreeSnapshot> {
+    ensure!(
+        !plan.paged_opaque_v2.is_empty(),
+        "V2 Merkle read requires pagedOpaqueV2 metadata"
+    );
+    crate::validate_declared_opaque_bytes_state(plan, state)?;
+    let (slot, schema, aligned_keys) = typed_schema_path(&plan.state, name, keys)?;
+    let (depth, historic) = checked_merkle_tree_schema(schema)?;
+    let node = state_node_at_path(state, &plan.state, slot, &aligned_keys, Some(plan))?;
     merkle_tree_snapshot_from_checked_node(&node, depth, historic)
 }
 
@@ -268,7 +286,23 @@ pub(crate) fn typed_state_path<'a>(
     keys: &[Value],
 ) -> Result<(&'a Json, Sp<StateValue<Db>>)> {
     let (slot, schema, aligned_keys) = typed_schema_path(declarations, name, keys)?;
-    let node = state_node_at_path(state, declarations, slot, &aligned_keys)?;
+    let node = state_node_at_path(state, declarations, slot, &aligned_keys, None)?;
+    Ok((schema, node))
+}
+
+pub(crate) fn typed_state_path_with_v2_plan<'a>(
+    plan: &'a crate::Plan,
+    state: &ChargedState<Db>,
+    name: &str,
+    keys: &[Value],
+) -> Result<(&'a Json, Sp<StateValue<Db>>)> {
+    ensure!(
+        !plan.paged_opaque_v2.is_empty(),
+        "V2 state path requires pagedOpaqueV2 metadata"
+    );
+    crate::validate_declared_opaque_bytes_state(plan, state)?;
+    let (slot, schema, aligned_keys) = typed_schema_path(&plan.state, name, keys)?;
+    let node = state_node_at_path(state, &plan.state, slot, &aligned_keys, Some(plan))?;
     Ok((schema, node))
 }
 
@@ -315,16 +349,24 @@ fn state_node_at_path(
     declarations: &[StateDecl],
     slot: usize,
     aligned_keys: &[AlignedValue],
+    validated_v2_plan: Option<&crate::Plan>,
 ) -> Result<Sp<StateValue<Db>>> {
     let StateValue::Array(root) = state.get_ref() else {
         bail!("contract state must be an array")
     };
     let stored_opaque_bytes = crate::stored_opaque_bytes(declarations);
     ensure!(
-        root.len() == declarations.len() + usize::from(stored_opaque_bytes),
+        root.len()
+            == declarations.len()
+                + usize::from(stored_opaque_bytes && validated_v2_plan.is_none()),
         "contract state schema mismatch"
     );
-    if stored_opaque_bytes {
+    if let Some(plan) = validated_v2_plan {
+        ensure!(
+            std::ptr::eq(plan.state.as_ptr(), declarations.as_ptr()),
+            "V2 Merkle path is not using the validated Plan declarations"
+        );
+    } else if stored_opaque_bytes {
         crate::validate_opaque_bytes_state(Some(crate::OPAQUE_BYTES_CODEC), true,
             declarations.len(), state)?;
     }

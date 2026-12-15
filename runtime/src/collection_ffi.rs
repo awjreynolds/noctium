@@ -16,6 +16,7 @@ use onchain_runtime::state::{ContractState, StateValue};
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
 use serialize::{tagged_deserialize, tagged_serialize};
+use std::collections::BTreeMap;
 use storage::arena::Sp;
 use transient_crypto::merkle_tree::{MerklePathEntry, leaf_hash};
 
@@ -140,6 +141,12 @@ struct ReadPlan {
     returns: Vec<Json>,
     #[serde(default)]
     return_views: Vec<Json>,
+    // Preserve metadata outside the lightweight read schema. Target 330 V2
+    // snapshots reparse the full Plan and run the shared strict validator.
+    #[serde(flatten)]
+    extra: BTreeMap<String, Json>,
+    #[serde(skip)]
+    v2_plan: Option<crate::Plan>,
 }
 
 fn read_plan_uses_opaque_bytes(plan: &ReadPlan) -> bool {
@@ -192,7 +199,36 @@ fn admit_snapshot<'a>(
         return Err(INVALID_ARGUMENT);
     }
 
-    let plan: ReadPlan = serde_json::from_slice(plan_bytes).map_err(|_| INVALID_ARGUMENT)?;
+    let mut plan: ReadPlan = serde_json::from_slice(plan_bytes).map_err(|_| INVALID_ARGUMENT)?;
+    let paged_opaque_v2 = plan.extra.contains_key("pagedOpaqueV2");
+    if paged_opaque_v2 {
+        const KNOWN_PLAN_FIELDS: &[&str] = &[
+            "nativeCircuitFile",
+            "contractName",
+            "entrypoint",
+            "operations",
+            "callInputs",
+            "constructor",
+            "guards",
+            "nativeRelation",
+            "pagedOpaqueV2",
+        ];
+        if plan.extra.keys().any(|field| {
+            !KNOWN_PLAN_FIELDS.contains(&field.as_str())
+                || field == "pagedOpaque"
+                || field == "publishPagedOpaque"
+        }) {
+            return Err(INVALID_ARGUMENT);
+        }
+        let parsed: crate::Plan =
+            serde_json::from_slice(plan_bytes).map_err(|_| INVALID_ARGUMENT)?;
+        if parsed.paged_opaque_v2.len() != 1
+            || crate::validate_opaque_bytes_codec(&parsed).is_err()
+        {
+            return Err(INVALID_ARGUMENT);
+        }
+        plan.v2_plan = Some(parsed);
+    }
     let uses_opaque_bytes = read_plan_uses_opaque_bytes(&plan);
     crate::validate_opaque_bytes_codec_marker(plan.opaque_bytes_codec.as_deref(),
         uses_opaque_bytes).map_err(|_| INVALID_ARGUMENT)?;
@@ -218,13 +254,23 @@ fn admit_snapshot<'a>(
     if root.len() > MAX_ROOT_WIDTH {
         return Err(LIMIT);
     }
-    if crate::validate_opaque_bytes_state(
-        plan.opaque_bytes_codec.as_deref(), crate::stored_opaque_bytes(&plan.state),
-        plan.state.len(), &state.data,
-    ).is_err() {
+    if let Some(v2_plan) = &plan.v2_plan {
+        if crate::validate_declared_opaque_bytes_state(v2_plan, &state.data).is_err() {
+            return Err(INVALID_ARGUMENT);
+        }
+    } else if crate::validate_opaque_bytes_state(
+        plan.opaque_bytes_codec.as_deref(),
+        crate::stored_opaque_bytes(&plan.state),
+        plan.state.len(),
+        &state.data,
+    )
+    .is_err()
+    {
         return Err(INVALID_ARGUMENT);
     }
-    if root.len() != plan.state.len() + usize::from(crate::stored_opaque_bytes(&plan.state)) {
+    if root.len() != plan.state.len()
+        + usize::from(crate::stored_opaque_bytes(&plan.state) && plan.v2_plan.is_none())
+    {
         return Err(INVALID_ARGUMENT);
     }
 
@@ -304,6 +350,54 @@ fn root_cell_value(declaration: &StateDecl, node: &StateValue<Db>) -> Result<Jso
     }
 
     Err(INVALID_ARGUMENT)
+}
+
+fn admitted_state_path<'a>(
+    plan: &'a ReadPlan,
+    state: &crate::ChargedState<Db>,
+    name: &str,
+    keys: &[Value],
+) -> anyhow::Result<(&'a Json, Sp<StateValue<Db>>)> {
+    if let Some(v2_plan) = &plan.v2_plan {
+        crate::merkle::typed_state_path_with_v2_plan(v2_plan, state, name, keys)
+    } else {
+        typed_state_path(&plan.state, state, name, keys)
+    }
+}
+
+fn admitted_root_cell_value(
+    plan: &ReadPlan,
+    state: &crate::ChargedState<Db>,
+    declaration: &StateDecl,
+    node: &StateValue<Db>,
+) -> Result<Json, i32> {
+    #[cfg(feature = "zkir-330")]
+    if let Some(v2_plan) = &plan.v2_plan {
+        let binding = v2_plan
+            .paged_opaque_v2
+            .first()
+            .ok_or(INVALID_ARGUMENT)?;
+        if declaration.name != binding.root {
+            return root_cell_value(declaration, node);
+        }
+        let slot = v2_plan
+            .state
+            .iter()
+            .position(|item| item.name == binding.root)
+            .ok_or(INVALID_ARGUMENT)?;
+        return crate::opaque_paged::read_declared(v2_plan, state, slot)
+            .map_err(|_| INVALID_ARGUMENT)?
+            .map(|value| value.public_json())
+            .ok_or(INVALID_ARGUMENT);
+    }
+    #[cfg(not(feature = "zkir-330"))]
+    {
+        let _ = state;
+        if plan.v2_plan.is_some() {
+            return Err(INVALID_ARGUMENT);
+        }
+    }
+    root_cell_value(declaration, node)
 }
 
 fn canonical_index(value: &str) -> Result<u64, i32> {
@@ -606,6 +700,36 @@ fn collection_map_key(key: &CollectionValueSchema, value: &Json) -> Result<Align
                 .map_err(|_| INVALID_ARGUMENT)?;
             crate::aligned_record_value(schema, &values).map_err(|_| INVALID_ARGUMENT)
         }
+    }
+}
+
+fn collection_map_lookup(
+    selected: &StateValue<Db>,
+    key_schema: &CollectionValueSchema,
+    value_schema: &CollectionValueSchema,
+    key: &Json,
+) -> Result<Json, i32> {
+    let lookup_key = collection_map_key(key_schema, key)?;
+    let StateValue::Map(map) = selected else {
+        return Err(INVALID_ARGUMENT);
+    };
+    if let Some(value) = map.get(&lookup_key) {
+        let StateValue::Cell(value) = &*value else {
+            return Err(INVALID_ARGUMENT);
+        };
+        Ok(json!({
+            "abiVersion": 1,
+            "kind": "mapLookup",
+            "found": true,
+            "value": collection_value_json(value, value_schema)?
+        }))
+    } else {
+        Ok(json!({
+            "abiVersion": 1,
+            "kind": "mapLookup",
+            "found": false,
+            "value": null
+        }))
     }
 }
 
@@ -979,7 +1103,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_page(
 
         let page = if request.merkle_path.is_none() {
             let (final_schema, selected) =
-                typed_state_path(&plan.state, &state.data, &request.name, &keys)
+                admitted_state_path(&plan, &state.data, &request.name, &keys)
                     .map_err(|_| INVALID_ARGUMENT)?;
             match collection_schema(final_schema)? {
                 Some(schema) => {
@@ -1003,8 +1127,14 @@ pub unsafe extern "C" fn noctium_ledger_collection_page(
                 }
             }
         } else {
-            let tree = merkle_tree_at(&plan.state, &state.data, &request.name, &keys)
-                .map_err(|_| INVALID_ARGUMENT)?;
+            let tree = if let Some(v2_plan) = &plan.v2_plan {
+                crate::merkle::merkle_tree_at_with_v2_plan(
+                    v2_plan, &state.data, &request.name, &keys,
+                )
+            } else {
+                merkle_tree_at(&plan.state, &state.data, &request.name, &keys)
+            }
+            .map_err(|_| INVALID_ARGUMENT)?;
             if let Some(query) = &request.merkle_path {
                 merkle_path_result(&tree, query)?
             } else {
@@ -1034,7 +1164,7 @@ mod opaque_marker_tests {
     const MAX_COMPRESSED_RAW_CHUNK: usize = 32_700;
 
     fn plan_json() -> Json {
-        json!({
+        let mut plan = json!({
             "schemaVersion":1,
             "target":crate::profile::NAME,
             "targetProfile":crate::profile::target_json(),
@@ -1043,7 +1173,178 @@ mod opaque_marker_tests {
             "circuit":{"inputs":[],"outputs":[]},
             "state":[{"name":"bytes","kind":{"cell":"OpaqueBytes"}}],
             "operations":[],"reads":[]
+        });
+        #[cfg(feature = "zkir-330")]
+        {
+            plan["nativeRelation"] = json!({
+                "version":{"major":3,"minor":3},
+                "do_communications_commitment":true,
+                "instructions":[],"inputs":[],"outputs":[]
+            });
+        }
+        plan
+    }
+
+    #[cfg(feature = "zkir-330")]
+    fn paged_v2_plan_json() -> Json {
+        json!({
+            "schemaVersion":1,
+            "target":crate::profile::NAME,
+            "targetProfile":crate::profile::target_json(),
+            "opaqueBytesCodec":"suffix-01-v1",
+            "pagedOpaqueV2":[{
+                "root":"root", "pages":"pages", "marker":"published",
+                "owner":"owner", "ownerIsContract":"ownerKind", "session":"session",
+                "cursor":"cursor", "logicalLength":"logicalLength", "lane0":"lane0",
+                "lane1":"lane1", "lane2":"lane2",
+                "pendingRatePresent":"pendingRatePresent", "pendingRateField":"pendingRateField",
+                "rawCarry":"rawCarry", "carryLength":"carryLength", "expectedRoot":"expectedRoot",
+                "layout":"opaque-bytes-full-width-stream-v2"
+            }],
+            "entrypoint":"stream",
+            "circuit":{"inputs":[],"outputs":[]},
+            "state":[
+                {"name":"root","kind":{"cell":"OpaqueBytes"}},
+                {"name":"pages","kind":{"map":["Native","Bytes<1023>"]}},
+                {"name":"published","kind":{"cell":"Bool"}},
+                {"name":"owner","kind":{"cell":"Bytes<32>"}},
+                {"name":"ownerKind","kind":{"cell":"Bool"}},
+                {"name":"session","kind":{"cell":"Bytes<32>"}},
+                {"name":"cursor","kind":{"cell":"UIntRange<18446744073709551616>"}},
+                {"name":"logicalLength","kind":{"cell":"UIntRange<18446744073709551616>"}},
+                {"name":"lane0","kind":{"cell":"Native"}},
+                {"name":"lane1","kind":{"cell":"Native"}},
+                {"name":"lane2","kind":{"cell":"Native"}},
+                {"name":"pendingRatePresent","kind":{"cell":"Bool"}},
+                {"name":"pendingRateField","kind":{"cell":"Native"}},
+                {"name":"rawCarry","kind":{"cell":"Bytes<30>"}},
+                {"name":"carryLength","kind":{"cell":"UIntRange<256>"}},
+                {"name":"expectedRoot","kind":{"cell":"Native"}}
+            ],
+            "operations":[],"reads":[],
+            "nativeRelation":{
+                "version":{"major":3,"minor":3},
+                "do_communications_commitment":true,
+                "instructions":[],"inputs":[],"outputs":[]
+            }
         })
+    }
+
+    #[cfg(feature = "zkir-330")]
+    fn paged_v2_config() -> std::collections::BTreeMap<String, Json> {
+        let bytes = |length| json!({"kind":"bytes","values":vec![0u8; length]});
+        std::collections::BTreeMap::from([
+            ("root".into(), json!({"kind":"opaqueBytes","values":[]})),
+            ("pages".into(), json!([])),
+            ("published".into(), json!(false)),
+            ("owner".into(), bytes(32)),
+            ("ownerKind".into(), json!(false)),
+            ("session".into(), bytes(32)),
+            ("cursor".into(), json!("0")),
+            ("logicalLength".into(), json!("0")),
+            ("lane0".into(), json!("0")),
+            ("lane1".into(), json!("0")),
+            ("lane2".into(), json!("0")),
+            ("pendingRatePresent".into(), json!(false)),
+            ("pendingRateField".into(), json!("0")),
+            ("rawCarry".into(), bytes(30)),
+            ("carryLength".into(), json!("0")),
+            ("expectedRoot".into(), json!("0")),
+        ])
+    }
+
+    #[cfg(feature = "zkir-330")]
+    fn published_v2_state(plan: &Plan) -> crate::ChargedState<Db> {
+        const RAW_LENGTH: usize = 1_048_576;
+        const PAGE_WIDTH: usize = 1_023;
+        const STAGE_WIDTH: usize = 4 * PAGE_WIDTH;
+        // The published value starts with the final 1,024 bytes, followed by
+        // stages 255 through 0, preserving chunk order inside each stage.
+        let mut raw = vec![0; RAW_LENGTH];
+        let stage_zero_start = RAW_LENGTH - STAGE_WIDTH;
+        // Distinct bytes in chunks 0 and 3 catch within-stage page reversal.
+        raw[stage_zero_start + 30] = 5;
+        raw[stage_zero_start + 3 * PAGE_WIDTH + 100] = 7;
+        let root_field = crate::opaque_paged::transcript(&raw).unwrap();
+        let mut pages = HashMap::new();
+        for stage in 0..256 {
+            let stage_start = RAW_LENGTH - (stage + 1) * STAGE_WIDTH;
+            for offset in 0..4 {
+                let start = stage_start + offset * PAGE_WIDTH;
+                let page = StateValue::Cell(Sp::new(
+                    crate::aligned(
+                        &Value::Bytes(raw[start..start + PAGE_WIDTH].to_vec()),
+                        "bytes:1023",
+                    )
+                    .unwrap(),
+                ));
+                let index = stage * 4 + offset;
+                pages = pages.insert(crate::field_value(Fr::from(index as u64)), page);
+            }
+        }
+        for offset in 0..4 {
+            let start = offset * 256;
+            let mut page = raw[start..start + 256].to_vec();
+            page.resize(PAGE_WIDTH, 0);
+            pages = pages.insert(
+                crate::field_value(Fr::from((1_024 + offset) as u64)),
+                StateValue::Cell(Sp::new(
+                    crate::aligned(&Value::Bytes(page), "bytes:1023").unwrap(),
+                )),
+            );
+        }
+        let cell = |value: &Value, alignment: &str| {
+            StateValue::Cell(Sp::new(crate::aligned(value, alignment).unwrap()))
+        };
+        let cursor = crate::input_value(
+            "UIntRange<18446744073709551616>",
+            &json!("256"),
+        )
+        .unwrap();
+        let length = crate::input_value(
+            "UIntRange<18446744073709551616>",
+            &json!(RAW_LENGTH.to_string()),
+        )
+        .unwrap();
+        let carry_length = crate::input_value("UIntRange<256>", &json!("30")).unwrap();
+        let initial = crate::create_state(plan, &paged_v2_config()).unwrap();
+        let StateValue::Array(root) = initial.get_ref() else {
+            panic!("V2 state must be an Array")
+        };
+        let values = root
+            .insert(0, cell(&Value::Native(root_field), "field"))
+            .unwrap()
+            .insert(1, StateValue::Map(pages))
+            .unwrap()
+            .insert(2, cell(&Value::Bool(true), "field"))
+            .unwrap()
+            .insert(3, cell(&Value::Bytes(vec![1; 32]), "bytes32"))
+            .unwrap()
+            .insert(4, cell(&Value::Bool(false), "field"))
+            .unwrap()
+            .insert(5, cell(&Value::Bytes(vec![1; 32]), "bytes32"))
+            .unwrap()
+            .insert(6, cell(&cursor, "field"))
+            .unwrap()
+            .insert(7, cell(&length, "field"))
+            .unwrap()
+            .insert(8, cell(&Value::Native(Fr::from(0u64)), "field"))
+            .unwrap()
+            .insert(9, cell(&Value::Native(Fr::from(0u64)), "field"))
+            .unwrap()
+            .insert(10, cell(&Value::Native(Fr::from(0u64)), "field"))
+            .unwrap()
+            .insert(11, cell(&Value::Bool(true), "field"))
+            .unwrap()
+            .insert(12, cell(&Value::Native(Fr::from(0u64)), "field"))
+            .unwrap()
+            .insert(13, cell(&Value::Bytes(vec![0; 30]), "bytes:30"))
+            .unwrap()
+            .insert(14, cell(&carry_length, "field"))
+            .unwrap()
+            .insert(15, cell(&Value::Native(root_field), "field"))
+            .unwrap();
+        crate::ChargedState::new(StateValue::Array(values))
     }
 
     fn snapshot(data: crate::ChargedState<Db>) -> Vec<u8> {
@@ -1052,6 +1353,112 @@ mod opaque_marker_tests {
         let mut bytes = Vec::new();
         tagged_serialize(&state, &mut bytes).unwrap();
         bytes
+    }
+
+    fn result_json(token: u64) -> Json {
+        let mut length = 0;
+        assert_eq!(
+            unsafe { crate::native_ffi::noctium_native_result_length(token, &mut length) },
+            0,
+        );
+        let mut bytes = vec![0; length];
+        let mut written = 0;
+        assert_eq!(
+            unsafe {
+                crate::native_ffi::noctium_native_result_copy(
+                    token,
+                    bytes.as_mut_ptr(),
+                    bytes.len(),
+                    &mut written,
+                )
+            },
+            0,
+        );
+        assert_eq!(written, length);
+        assert_eq!(crate::native_ffi::noctium_native_result_free(token), 0);
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    fn call_cell_get(plan: &[u8], state: &[u8], name: &str) -> Json {
+        let request = serde_json::to_vec(&json!({
+            "abiVersion": 1,
+            "planSha256": artifacts::digest(plan),
+            "stateSha256": artifacts::digest(state),
+            "name": name,
+            "keys": []
+        }))
+        .unwrap();
+        let mut token = 0;
+        assert_eq!(
+            unsafe {
+                noctium_ledger_cell_get(
+                    request.as_ptr(),
+                    request.len(),
+                    plan.as_ptr(),
+                    plan.len(),
+                    state.as_ptr(),
+                    state.len(),
+                    &mut token,
+                )
+            },
+            0,
+        );
+        result_json(token)
+    }
+
+    fn call_collection_size(plan: &[u8], state: &[u8], name: &str) -> Json {
+        let request = serde_json::to_vec(&json!({
+            "abiVersion": 1,
+            "planSha256": artifacts::digest(plan),
+            "stateSha256": artifacts::digest(state),
+            "name": name,
+            "keys": []
+        }))
+        .unwrap();
+        let mut token = 0;
+        assert_eq!(
+            unsafe {
+                noctium_ledger_collection_size(
+                    request.as_ptr(),
+                    request.len(),
+                    plan.as_ptr(),
+                    plan.len(),
+                    state.as_ptr(),
+                    state.len(),
+                    &mut token,
+                )
+            },
+            0,
+        );
+        result_json(token)
+    }
+
+    fn call_map_lookup(plan: &[u8], state: &[u8], name: &str, key: Json) -> Json {
+        let request = serde_json::to_vec(&json!({
+            "abiVersion": 1,
+            "planSha256": artifacts::digest(plan),
+            "stateSha256": artifacts::digest(state),
+            "name": name,
+            "keys": [],
+            "key": key
+        }))
+        .unwrap();
+        let mut token = 0;
+        assert_eq!(
+            unsafe {
+                noctium_ledger_map_lookup(
+                    request.as_ptr(),
+                    request.len(),
+                    plan.as_ptr(),
+                    plan.len(),
+                    state.as_ptr(),
+                    state.len(),
+                    &mut token,
+                )
+            },
+            0,
+        );
+        result_json(token)
     }
 
     #[test]
@@ -1073,11 +1480,17 @@ mod opaque_marker_tests {
                 StateValue::Cell(Sp::new(value)),
             );
         }
+        #[cfg(feature = "zkir-330")]
+        let opaque_bytes_sidecar = crate::opaque_paged::initial_sidecar();
+        #[cfg(not(feature = "zkir-330"))]
+        let opaque_bytes_sidecar = StateValue::Cell(Sp::new(crate::field_value(Fr::from(
+            0x4e4f435449554d01u64,
+        ))));
         let slots = vec![
             StateValue::Cell(Sp::new(AlignedValue::from(3u64))),
             StateValue::Map(pages),
             StateValue::Cell(Sp::new(AlignedValue::from(1u64))),
-            StateValue::Cell(Sp::new(crate::field_value(Fr::from(0x4e4f435449554d01u64)))),
+            opaque_bytes_sidecar,
         ];
 
         let state = snapshot(crate::ChargedState::new(StateValue::Array(slots.into())));
@@ -1132,6 +1545,124 @@ mod opaque_marker_tests {
                 &Value::OpaqueBytes(vec![0, 255, 0])).unwrap()))].into_iter().collect()));
         let old_state = snapshot(old_data);
         assert!(admit(&plan_bytes, &old_state).is_err());
+    }
+
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn collection_snapshot_requires_strict_v2_metadata_and_no_sidecar() {
+        let plan_json = paged_v2_plan_json();
+        let plan: Plan = serde_json::from_value(plan_json.clone()).unwrap();
+        let data = crate::create_state(&plan, &paged_v2_config()).unwrap();
+        let state = snapshot(data);
+        let plan_bytes = serde_json::to_vec(&plan_json).unwrap();
+        let admit = |plan_bytes: &[u8], state: &[u8]| {
+            admit_snapshot(
+                plan_bytes,
+                state,
+                &artifacts::digest(plan_bytes),
+                &artifacts::digest(state),
+                std::iter::empty::<(&str, &Json)>(),
+            )
+        };
+        let admitted = admit(&plan_bytes, &state).expect("valid V2 no-sidecar snapshot");
+
+        let (cursor_schema, cursor) =
+            admitted_state_path(&admitted.plan, &admitted.state.data, "cursor", &[]).unwrap();
+        assert_eq!(cursor_schema, &json!({"cell":"UIntRange<18446744073709551616>"}));
+        let cursor_declaration = plan.state.iter().find(|item| item.name == "cursor").unwrap();
+        assert_eq!(
+            admitted_root_cell_value(
+                &admitted.plan,
+                &admitted.state.data,
+                cursor_declaration,
+                &cursor,
+            )
+            .unwrap(),
+            json!("0")
+        );
+        assert_eq!(call_cell_get(&plan_bytes, &state, "cursor")["value"], json!("0"));
+        assert_eq!(
+            call_cell_get(&plan_bytes, &state, "root")["value"],
+            json!({"kind":"opaqueBytes","values":[]})
+        );
+
+        assert_eq!(
+            call_collection_size(&plan_bytes, &state, "pages"),
+            json!({"abiVersion":1,"kind":"collectionSize","collection":"map","size":"0"})
+        );
+        assert_eq!(
+            call_map_lookup(&plan_bytes, &state, "pages", json!("0")),
+            json!({"abiVersion":1,"kind":"mapLookup","found":false,"value":null})
+        );
+
+        let mut bad_metadata = plan_json.clone();
+        bad_metadata["pagedOpaqueV2"][0]["unexpected"] = json!(true);
+        let bad_metadata = serde_json::to_vec(&bad_metadata).unwrap();
+        assert!(admit(&bad_metadata, &state).is_err());
+
+        let mut bad_top_level = plan_json.clone();
+        bad_top_level["unexpected"] = json!(true);
+        let bad_top_level = serde_json::to_vec(&bad_top_level).unwrap();
+        assert!(admit(&bad_top_level, &state).is_err());
+
+        let mut mixed_layout = plan_json.clone();
+        mixed_layout["pagedOpaque"] = json!([]);
+        let mixed_layout = serde_json::to_vec(&mixed_layout).unwrap();
+        assert!(admit(&mixed_layout, &state).is_err());
+
+        let sidecar_data = decode_state(&state).unwrap().data;
+        let StateValue::Array(root) = sidecar_data.get_ref() else {
+            panic!("V2 state must be an Array")
+        };
+        let wrong_marker_data = crate::ChargedState::new(StateValue::Array(
+            root.insert(
+                2,
+                StateValue::Cell(Sp::new(crate::field_value(Fr::from(1u64)))),
+            )
+            .unwrap(),
+        ));
+        let wrong_marker_state = snapshot(wrong_marker_data);
+        assert!(admit(&plan_bytes, &wrong_marker_state).is_err());
+
+        let extra_page_map = HashMap::new().insert(
+            AlignedValue::from(0u64),
+            StateValue::Null,
+        );
+        let extra_page_data = crate::ChargedState::new(StateValue::Array(
+            root.insert(1, StateValue::Map(extra_page_map)).unwrap(),
+        ));
+        let extra_page_state = snapshot(extra_page_data);
+        assert!(admit(&plan_bytes, &extra_page_state).is_err());
+
+        let mut sidecar_slots = (0..root.len())
+            .map(|slot| root.get(slot).unwrap().clone())
+            .collect::<Vec<_>>();
+        sidecar_slots.push(StateValue::Map(HashMap::new()));
+        let sidecar_data = crate::ChargedState::new(StateValue::Array(
+            sidecar_slots.into_iter().collect(),
+        ));
+        let sidecar_state = snapshot(sidecar_data);
+        assert!(admit(&plan_bytes, &sidecar_state).is_err());
+    }
+
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn cell_get_reads_published_v2_root_from_field_storage() {
+        let plan_json = paged_v2_plan_json();
+        let plan: Plan = serde_json::from_value(plan_json.clone()).unwrap();
+        let state = snapshot(published_v2_state(&plan));
+        let plan_bytes = serde_json::to_vec(&plan_json).unwrap();
+
+        let response = call_cell_get(&plan_bytes, &state, "root");
+        assert_eq!(response["kind"], "cell");
+        assert_eq!(response["value"]["kind"], "opaqueBytes");
+        let values = response["value"]["values"].as_array().unwrap();
+        assert_eq!(values.len(), 1_048_576);
+        assert_eq!(values.first(), Some(&json!(0)));
+        assert_eq!(values.last(), Some(&json!(0)));
+        let stage_zero_start = 1_048_576 - 4 * 1_023;
+        assert_eq!(values[stage_zero_start + 30], json!(5));
+        assert_eq!(values[stage_zero_start + 3 * 1_023 + 100], json!(7));
     }
 
     #[test]
@@ -1203,7 +1734,7 @@ pub unsafe extern "C" fn noctium_ledger_counter_get(
             request.keys.iter().map(|key| (key.ty.as_str(), &key.value)),
         )?;
 
-        let (schema, selected) = typed_state_path(&plan.state, &state.data, &request.name, &keys)
+        let (schema, selected) = admitted_state_path(&plan, &state.data, &request.name, &keys)
             .map_err(|_| INVALID_ARGUMENT)?;
         if schema != &json!({"counter": true}) {
             return Err(INVALID_ARGUMENT);
@@ -1265,22 +1796,31 @@ pub unsafe extern "C" fn noctium_ledger_cell_get(
             std::iter::empty(),
         )?;
 
-        let (_, selected) = typed_state_path(&plan.state, &state.data, &request.name, &[])
+        let (_, selected) = admitted_state_path(&plan, &state.data, &request.name, &[])
             .map_err(|_| INVALID_ARGUMENT)?;
         let declaration = plan
             .state
             .iter()
             .find(|declaration| declaration.name == request.name)
             .ok_or(INVALID_ARGUMENT)?;
-        let value = root_cell_value(declaration, &selected)?;
-        let result = native_ffi::service_public_bytes(
-            serde_json::to_vec(&json!({
-                "abiVersion": 1,
-                "kind": "cell",
-                "value": value,
-            }))
-            .map_err(|_| INTERNAL)?,
-        )?;
+        let value = admitted_root_cell_value(&plan, &state.data, declaration, &selected)?;
+        let response = serde_json::to_vec(&json!({
+            "abiVersion": 1,
+            "kind": "cell",
+            "value": value,
+        }))
+        .map_err(|_| INTERNAL)?;
+        let is_v2_root = plan.v2_plan.as_ref().is_some_and(|v2_plan| {
+            v2_plan
+                .paged_opaque_v2
+                .first()
+                .is_some_and(|binding| binding.root == request.name)
+        });
+        let result = if is_v2_root {
+            native_ffi::service_public_opaque_read_bytes(response)?
+        } else {
+            native_ffi::service_public_bytes(response)?
+        };
         unsafe { out_result.write(result) };
         Ok(())
     })
@@ -1331,7 +1871,7 @@ pub unsafe extern "C" fn noctium_ledger_list_head(
         )?;
 
         let (final_schema, selected) =
-            typed_state_path(&plan.state, &state.data, &request.name, &keys)
+            admitted_state_path(&plan, &state.data, &request.name, &keys)
                 .map_err(|_| INVALID_ARGUMENT)?;
         let Some(CollectionSchema::List { element }) = collection_schema(final_schema)? else {
             return Err(INVALID_ARGUMENT);
@@ -1389,7 +1929,7 @@ pub unsafe extern "C" fn noctium_ledger_collection_size(
         )?;
 
         let (final_schema, selected) =
-            typed_state_path(&plan.state, &state.data, &request.name, &keys)
+            admitted_state_path(&plan, &state.data, &request.name, &keys)
                 .map_err(|_| INVALID_ARGUMENT)?;
         let declaration = plan
             .state
@@ -1474,7 +2014,7 @@ pub unsafe extern "C" fn noctium_ledger_map_lookup(
         )?;
 
         let (final_schema, selected) =
-            typed_state_path(&plan.state, &state.data, &request.name, &keys)
+            admitted_state_path(&plan, &state.data, &request.name, &keys)
                 .map_err(|_| INVALID_ARGUMENT)?;
         let Some(CollectionSchema::Map {
             key: key_schema,
@@ -1483,28 +2023,12 @@ pub unsafe extern "C" fn noctium_ledger_map_lookup(
         else {
             return Err(INVALID_ARGUMENT);
         };
-        let lookup_key = collection_map_key(&key_schema, &request.key)?;
-        let StateValue::Map(map) = &*selected else {
-            return Err(INVALID_ARGUMENT);
-        };
-        let result = if let Some(value) = map.get(&lookup_key) {
-            let StateValue::Cell(value) = &*value else {
-                return Err(INVALID_ARGUMENT);
-            };
-            json!({
-                "abiVersion": 1,
-                "kind": "mapLookup",
-                "found": true,
-                "value": collection_value_json(value, &value_schema)?
-            })
-        } else {
-            json!({
-                "abiVersion": 1,
-                "kind": "mapLookup",
-                "found": false,
-                "value": null
-            })
-        };
+        let result = collection_map_lookup(
+            &*selected,
+            &key_schema,
+            &value_schema,
+            &request.key,
+        )?;
         let result =
             native_ffi::service_public_bytes(serde_json::to_vec(&result).map_err(|_| INTERNAL)?)?;
         unsafe { out_result.write(result) };
@@ -1557,7 +2081,7 @@ pub unsafe extern "C" fn noctium_ledger_set_member(
         )?;
 
         let (final_schema, selected) =
-            typed_state_path(&plan.state, &state.data, &request.name, &keys)
+            admitted_state_path(&plan, &state.data, &request.name, &keys)
                 .map_err(|_| INVALID_ARGUMENT)?;
         let Some(CollectionSchema::Set { key: key_schema }) = collection_schema(final_schema)?
         else {
