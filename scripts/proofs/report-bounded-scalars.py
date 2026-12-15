@@ -15,12 +15,13 @@ ROOT = Path(__file__).resolve().parents[2]
 PROOFS = ROOT / "scripts/proofs"
 FOUNDATION = runpy.run_path(str(PROOFS / "check-foundation-source-profile.py"))
 OP = runpy.run_path(str(PROOFS / "check-bounded-scalars-operation.py"))
+PROFILE_V1 = runpy.run_path(str(PROOFS / "proof-profile-v1.py"))
 SOURCE = FOUNDATION["BOUNDED_CHECKER"]
 REFERENCE = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read_bytes())
 OPERATION_PIN = "29dbd29d163481896ff02ef1c948a91a5242426f8f5d560570e84c8695fcf48d"
 SOURCE_PINS = {
     "examples/BoundedScalars.lean": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
-    "proofs/BoundedScalarsVerification.lean": "6bb2fd1d52b8fe7aed49a0f431867741817fdd84001b6f5f5fa16e341b279496",
+    "proofs/BoundedScalarsVerification.lean": "459f16972e9e1b4bb78994623a4fffabd8cd3dc6a7879c2ea6410fc2f27ad1cc",
 }
 require = FOUNDATION["ARTIFACT_CHECKER"]["require"]
 
@@ -124,6 +125,83 @@ def render(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def proof_profile(source: dict, preservation: dict, identity: dict) -> dict:
+    """Bind the freshly replayed source roles and limits to the shared v1 contract."""
+    role_records = source["roleRecords"]
+    expected_roles = [{key: role[key] for key in (
+        "schemaVersion", "role", "obligationDeclaration", "policyDeclaration",
+        "proofDeclaration", "proposition", "policyNormalizedProposition", "axioms")}
+        for role in REFERENCE["roleRecords"]]
+    functional, privacy = (role["proofDeclaration"] for role in role_records)
+    accepted = preservation["reports"]["accepted"]
+    artifact_digests = {item["file"]: item["sha256"]
+                        for item in [identity["manifest"], *identity["artifacts"]]}
+    assumptions = PROFILE_V1["kernel_axiom_assumptions"](role_records)
+    assumptions.extend([
+        {"kind": "reviewed-source-model", "identity": source["trustedModelSha256"],
+         "status": "pinned", "description": "The source policy and obligations are bound to the reviewed model digest.",
+         "usedBy": [functional, privacy]},
+        {"kind": "source-privacy-observer", "identity": source["privacyObservation"]["privacyScope"],
+         "status": "scoped", "description": (
+             f"{source['privacyObservation']['publicObserver']}; "
+             f"{source['privacyObservation']['publicEquivalence']}; "
+             f"{source['privacyObservation']['privacyDomain']}"),
+         "usedBy": [privacy]},
+        {"kind": "external-host-input", "identity": "canonical encodings and actual initial cell",
+         "status": "assumed", "description": "The host supplies canonical encodings and the actual initial cell.",
+         "usedBy": [functional]},
+        {"kind": "external-runtime", "identity": "Rust parsing, field arithmetic, VM, proving, ledger agreement",
+         "status": "not-checked", "description": (
+             "These runtime and ledger behaviors are outside the source proof and current replay."),
+         "usedBy": [functional, privacy]},
+    ])
+    return PROFILE_V1["build"](
+        operation=source["operation"],
+        profile={"name": source["targetProfile"]["name"], "sha256": source["targetProfile"]["sha256"]},
+        role_records=role_records,
+        expected_roles=expected_roles,
+        provenance={
+            "sourceSha256": SOURCE_PINS,
+            "modelSha256": source["trustedModelSha256"],
+            "proofExportSha256": source["proofExportSha256"],
+            "artifactSha256": artifact_digests,
+            "relatedEvidenceSha256": {
+                "operation-model": accepted["trustedModelSha256"],
+                "operation-proof-export": accepted["proofExportSha256"],
+            },
+        },
+        assumptions=assumptions,
+        gates=[
+            {"name": "source-functional", "status": "checked",
+             "evidence": f"Fresh kernel replay checked `{functional}` against the pinned source model.",
+             "repairAction": None},
+            {"name": "source-privacy", "status": "checked",
+             "evidence": f"Fresh kernel replay checked `{privacy}` for successful source executions in the declared scope.",
+             "repairAction": None},
+            {"name": "operation-soundness-completeness-roles", "status": "checked",
+             "evidence": (f"Fresh checker replay passed `{accepted['soundnessRole']}` and "
+                          f"`{accepted['completenessRole']}` under model "
+                          f"`{accepted['trustedModelSha256']}` and proof export "
+                          f"`{accepted['proofExportSha256']}`. This checks named relation roles only."),
+             "repairAction": None},
+            {"name": "artifact-identity", "status": "checked",
+             "evidence": "Fresh manifest binding matched the pinned operation artifact identities.",
+             "repairAction": None},
+            {"name": "native-semantics", "status": "missing",
+             "evidence": "No native execution preservation result binds the checked source roles to ZKIR and Impact behavior.",
+             "repairAction": "Prove soundness and completeness for BoundedScalars.apply over the pinned ZKIR and Impact plan."},
+            {"name": "host-abi", "status": "missing",
+             "evidence": "Rust parsing, canonical encodings, witness layout, field arithmetic, and host state are not checked here.",
+             "repairAction": "Verify the Rust host ABI, witness layout, canonical inputs, and state mapping for BoundedScalars.apply."},
+            {"name": "finalized-ledger", "status": "missing",
+             "evidence": "No authenticated deployed identity or finalized receipt is bound to these operation bytes.",
+             "repairAction": "Bind the BoundedScalars.apply bundle to authenticated keys, deployment identity, network, and finalized receipt."},
+            {"name": "whole-compiler", "status": "missing",
+             "evidence": "The source proofs and operation-role checker do not verify the whole compiler or compiler build.",
+             "repairAction": "Prove source-to-artifact preservation for the compiler build that emits BoundedScalars.apply."},
+        ])
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -152,8 +230,13 @@ def main() -> None:
         report = assemble(json.loads(source_path.read_bytes()), json.loads(summary.read_bytes()), identity)
         subprocess.run([sys.executable, "tests/test_bounded_scalars_report.py", "--artifacts", artifacts,
                         "--source", source_path, "--preservation", summary], cwd=ROOT, check=True)
+        source = json.loads(source_path.read_bytes())
+        preservation = json.loads(summary.read_bytes())
+        profile_report = proof_profile(source, preservation, identity)
         (output / "report.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
         (output / "report.md").write_text(render(report))
+        (output / "proof-profile.json").write_text(PROFILE_V1["render_json"](profile_report))
+        (output / "proof-profile.md").write_text(PROFILE_V1["render_markdown"](profile_report))
 
 
 if __name__ == "__main__":
