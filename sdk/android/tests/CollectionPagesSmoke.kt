@@ -49,32 +49,121 @@ class CollectionPagesSmoke : Instrumentation() {
         val populated = readSnapshot(populatedMetadata)
 
         val emptyPage = LedgerSnapshot.listPage(
-            request(planDigest, emptyMetadata.getString("sha256"), 0), plan, empty,
+            request(planDigest, emptyMetadata.getString("sha256"), "values", 0), plan, empty,
         )
         assertPage(emptyPage, emptyList(), null)
 
         val firstPage = LedgerSnapshot.listPage(
-            request(planDigest, populatedMetadata.getString("sha256"), 0), plan, populated,
+            request(planDigest, populatedMetadata.getString("sha256"), "values", 0), plan, populated,
         )
         assertPage(firstPage, listOf("11", "22"), 2)
         val continuationOffset = checkNotNull(firstPage.nextOffset)
         val lastPage = LedgerSnapshot.listPage(
-            request(planDigest, populatedMetadata.getString("sha256"), continuationOffset),
+            request(planDigest, populatedMetadata.getString("sha256"), "values", continuationOffset),
             plan,
             populated,
         )
         assertPage(lastPage, listOf("33"), null)
 
+        val emptyMapPage = LedgerSnapshot.fieldBoolMapPage(
+            request(planDigest, emptyMetadata.getString("sha256"), "flags", 0), plan, empty,
+        )
+        assertMapPage(emptyMapPage, emptyList(), null)
+
+        val mapSnapshots = fixture.getJSONObject("mapSnapshots")
+        val beforeMetadata = mapSnapshots.getJSONObject("beforeOverwrite")
+        val afterMetadata = mapSnapshots.getJSONObject("afterOverwrite")
+        val before = readSnapshot(beforeMetadata)
+        val after = readSnapshot(afterMetadata)
+        val beforePage = LedgerSnapshot.fieldBoolMapPage(
+            request(planDigest, beforeMetadata.getString("sha256"), "flags", 0), plan, before,
+        )
+        assertMapPage(beforePage, listOf(entry("1", true), entry("2", true)), null)
+        val afterPage = LedgerSnapshot.fieldBoolMapPage(
+            request(planDigest, afterMetadata.getString("sha256"), "flags", 0), plan, after,
+        )
+        assertMapPage(afterPage, listOf(entry("1", true), entry("2", false)), null)
+
+        val populatedFirstMapPage = LedgerSnapshot.fieldBoolMapPage(
+            request(planDigest, populatedMetadata.getString("sha256"), "flags", 0), plan, populated,
+        )
+        assertMapPage(populatedFirstMapPage, listOf(entry("1", true), entry("2", false)), 2)
+        val mapContinuationOffset = checkNotNull(populatedFirstMapPage.nextOffset)
+        val populatedLastMapPage = LedgerSnapshot.fieldBoolMapPage(
+            request(
+                planDigest,
+                populatedMetadata.getString("sha256"),
+                "flags",
+                mapContinuationOffset,
+            ),
+            plan,
+            populated,
+        )
+        assertMapPage(populatedLastMapPage, listOf(entry("10", true)), null)
+
         val tamperedStateDigest = tamper(populatedMetadata.getString("sha256"))
         expectInvalidArgument("tampered snapshot digest") {
-            LedgerSnapshot.collectionPage(request(planDigest, tamperedStateDigest, 0), plan, populated)
+            LedgerSnapshot.collectionPage(
+                request(planDigest, tamperedStateDigest, "flags", 0),
+                plan,
+                populated,
+            )
         }
 
         expectInvalidArgument("wrong plan artifact") {
             LedgerSnapshot.collectionPage(
-                request(planDigest, populatedMetadata.getString("sha256"), 0),
+                request(planDigest, populatedMetadata.getString("sha256"), "values", 0),
                 plan + byteArrayOf('\n'.code.toByte()),
                 populated,
+            )
+        }
+
+        expectStatus("invalid page offset", LIMIT_EXCEEDED) {
+            LedgerSnapshot.collectionPage(
+                request(
+                    planDigest,
+                    populatedMetadata.getString("sha256"),
+                    "flags",
+                    INVALID_OFFSET,
+                ),
+                plan,
+                populated,
+            )
+        }
+
+        val malformedFlagsLayoutPlan = JSONObject(plan.toString(Charsets.UTF_8)).apply {
+            val declarations = getJSONArray("state")
+            val flags = declarations.getJSONObject(0)
+            check(flags.getString("name") == "flags")
+            flags.put(
+                "kind",
+                JSONObject().put("tree", JSONObject().put("list", JSONObject().put("scalar", "Native"))),
+            )
+        }.toString().toByteArray(Charsets.UTF_8)
+        expectInvalidArgument("authenticated wrong Map layout") {
+            LedgerSnapshot.collectionPage(
+                request(
+                    sha256(malformedFlagsLayoutPlan),
+                    populatedMetadata.getString("sha256"),
+                    "flags",
+                    0,
+                ),
+                malformedFlagsLayoutPlan,
+                populated,
+            )
+        }
+
+        val truncatedSnapshot = populated.copyOf(populated.size - 1)
+        expectInvalidArgument("truncated state with matching digest") {
+            LedgerSnapshot.collectionPage(
+                request(
+                    planDigest,
+                    sha256(truncatedSnapshot),
+                    "flags",
+                    0,
+                ),
+                plan,
+                truncatedSnapshot,
             )
         }
 
@@ -87,6 +176,7 @@ class CollectionPagesSmoke : Instrumentation() {
                 request(
                     sha256(wrongProfilePlan),
                     populatedMetadata.getString("sha256"),
+                    "values",
                     0,
                 ),
                 wrongProfilePlan,
@@ -102,15 +192,21 @@ class CollectionPagesSmoke : Instrumentation() {
         return bytes
     }
 
-    private fun request(planDigest: String, stateDigest: String, offset: Int): ByteArray =
+    private fun request(
+        planDigest: String,
+        stateDigest: String,
+        name: String,
+        offset: Int,
+        limit: Int = 2,
+    ): ByteArray =
         JSONObject()
             .put("abiVersion", 1)
             .put("planSha256", planDigest)
             .put("stateSha256", stateDigest)
-            .put("name", "values")
+            .put("name", name)
             .put("keys", JSONArray())
             .put("offset", offset)
-            .put("limit", 2)
+            .put("limit", limit)
             .toString()
             .toByteArray(Charsets.UTF_8)
 
@@ -122,12 +218,30 @@ class CollectionPagesSmoke : Instrumentation() {
         }
     }
 
+    private fun entry(key: String, value: Boolean): LedgerSnapshot.FieldBoolMapPage.Entry =
+        LedgerSnapshot.FieldBoolMapPage.Entry(key, value)
+
+    private fun assertMapPage(
+        page: LedgerSnapshot.FieldBoolMapPage,
+        expected: List<LedgerSnapshot.FieldBoolMapPage.Entry>,
+        nextOffset: Int?,
+    ) {
+        check(page.entries == expected) { "unexpected Map entries ${page.entries}" }
+        check(page.nextOffset == nextOffset) {
+            "expected next offset $nextOffset, got ${page.nextOffset}"
+        }
+    }
+
     private fun expectInvalidArgument(label: String, action: () -> Unit) {
+        expectStatus(label, INVALID_ARGUMENT, action)
+    }
+
+    private fun expectStatus(label: String, status: Int, action: () -> Unit) {
         try {
             action()
         } catch (error: NoctiumFailure) {
-            check(error.status == INVALID_ARGUMENT) {
-                "$label: expected status $INVALID_ARGUMENT, got ${error.status}"
+            check(error.status == status) {
+                "$label: expected status $status, got ${error.status}"
             }
             return
         }
@@ -149,6 +263,8 @@ class CollectionPagesSmoke : Instrumentation() {
         const val PASS_MARKER = "NOCTIUM_ANDROID_COLLECTION_PAGES_PASS"
         const val FAIL_MARKER = "NOCTIUM_ANDROID_COLLECTION_PAGES_FAIL"
         const val INVALID_ARGUMENT = 1
+        const val LIMIT_EXCEEDED = 5
+        const val INVALID_OFFSET = 1_048_577
         const val WRONG_PROFILE = "noctium-invalid-profile"
     }
 }

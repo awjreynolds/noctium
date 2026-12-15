@@ -22,6 +22,8 @@ REQUIRED_CLASSES = {
     "NativeProof$Companion.class",
     "LedgerSnapshot.class",
     "LedgerSnapshot$Page.class",
+    "LedgerSnapshot$FieldBoolMapPage.class",
+    "LedgerSnapshot$FieldBoolMapPage$Entry.class",
     "Native.class",
     "NoctiumFailure.class",
 }

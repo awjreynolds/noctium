@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+case "${1:-}" in
+  "") collections=false; k7=true ;;
+  --with-collections) collections=true; k7=true ;;
+  --collections-only) collections=true; k7=false ;;
+  *) echo "usage: $0 [--with-collections|--collections-only]" >&2; exit 2 ;;
+esac
+[[ $# -le 1 ]] || { echo "unexpected arguments" >&2; exit 2; }
+
 process_is_alive() {
   local running_pids
   running_pids="$(jobs -pr)"
@@ -17,30 +25,17 @@ wait_until_stopped() {
 }
 
 run_bounded() {
-  local seconds=$1
-  shift
-  "$@" &
-  local command_pid=$!
-  for ((elapsed = 0; elapsed < seconds; elapsed++)); do
-    if ! process_is_alive "$command_pid"; then
-      wait "$command_pid"
-      return $?
-    fi
-    sleep 1
-  done
-  if ! process_is_alive "$command_pid"; then
-    wait "$command_pid"
-    return $?
-  fi
+  python3 - "$@" <<'PY'
+import subprocess
+import sys
 
-  kill -TERM "$command_pid" 2>/dev/null || true
-  wait_until_stopped "$command_pid" 2 || true
-  if process_is_alive "$command_pid"; then
-    kill -KILL "$command_pid" 2>/dev/null || true
-  fi
-  wait "$command_pid" 2>/dev/null || true
-  echo "command timed out after ${seconds}s: $*" >&2
-  return 124
+try:
+    result = subprocess.run(sys.argv[2:], timeout=int(sys.argv[1]))
+except subprocess.TimeoutExpired:
+    print(f"command timed out after {sys.argv[1]}s: {sys.argv[2]}", file=sys.stderr)
+    raise SystemExit(124)
+raise SystemExit(result.returncode)
+PY
 }
 
 wait_for_device() {
@@ -109,6 +104,7 @@ report_emulator_log() {
 }
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$repo"
 source "$repo/scripts/noctium-dev-env.sh"
 shared="$NOCTIUM_CHECKOUT"
 fixture="$shared/build/experiments/1657-k7/web"
@@ -126,13 +122,18 @@ export ANDROID_SDK_ROOT ANDROID_AVD_HOME ANDROID_NDK_HOME KOTLIN_HOME JAVA_HOME 
 corpus="$shared/tests/fixtures/k7-rust-swift-corpus.json"
 avd_name=noctium-api35-arm64
 serial=emulator-5554
-for required in "$fixture/target.json" "$fixture/srs" "$fixture/bundle/manifest.json" \
-  "$corpus" "$sdk/avd/$avd_name.ini" "$sdk/avd/$avd_name.avd/config.ini"; do
+inputs=("$sdk/avd/$avd_name.ini" "$sdk/avd/$avd_name.avd/config.ini")
+if $k7; then
+  inputs+=("$fixture/target.json" "$fixture/srs" "$fixture/bundle/manifest.json" "$corpus")
+fi
+for required in "${inputs[@]}"; do
   [[ -f "$required" ]] || { echo "missing qualification input: $required" >&2; exit 2; }
 done
 
-experiment="$(mktemp -d "$shared/build/experiments/android-1663.XXXXXX")"
+mkdir -p "$shared/build/experiments"
+experiment="$(mktemp -d "$shared/build/experiments/android-replay.XXXXXX")"
 emulator_pid=
+selected_avd=
 installed=false
 cleanup() {
   status=$?
@@ -140,8 +141,10 @@ cleanup() {
   if [[ $installed == true ]]; then
     run_bounded 15 "$ADB" -s "$serial" uninstall org.noctium.sdk.tests >/dev/null 2>&1 || true
   fi
-  if [[ -n $emulator_pid ]]; then
-    run_bounded 10 "$ADB" -s "$serial" emu kill >/dev/null 2>&1 || true
+  if [[ -n $emulator_pid ]] && process_is_alive "$emulator_pid"; then
+    if [[ $selected_avd == "$avd_name" ]]; then
+      run_bounded 10 "$ADB" -s "$serial" emu kill >/dev/null 2>&1 || true
+    fi
     if ! wait_until_stopped "$emulator_pid" 10; then
       echo "ADB did not stop owned emulator; sending TERM to PID $emulator_pid" >&2
       kill -TERM "$emulator_pid" 2>/dev/null || true
@@ -156,7 +159,9 @@ cleanup() {
   rm -rf "$experiment"
   exit "$status"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 host_plan="$repo/runtime/tests/fixtures/witness/321/TypedWitness.scalarHost.control.json"
 aar="$experiment/noctium-android.aar"
@@ -165,37 +170,68 @@ if ! bash "$repo/sdk/android/package.sh" "$aar" >"$experiment/aar-build.log" 2>&
   exit 1
 fi
 aar_sha="$(shasum -a 256 "$aar" | awk '{print $1}')"
-apk="$experiment/noctium-android-k7.apk"
-if ! bash "$repo/sdk/android/tests/package-smoke.sh" \
-  "$aar" "$host_plan" "$apk" "$fixture" "$corpus" >"$experiment/apk-build.log" 2>&1; then
-  cat "$experiment/apk-build.log" >&2
-  exit 1
+if $k7; then
+  apk="$experiment/noctium-android-k7.apk"
+  if ! bash "$repo/sdk/android/tests/package-smoke.sh" \
+    "$aar" "$host_plan" "$apk" "$fixture" "$corpus" >"$experiment/apk-build.log" 2>&1; then
+    cat "$experiment/apk-build.log" >&2
+    exit 1
+  fi
+  manifest_sha="$(shasum -a 256 "$fixture/bundle/manifest.json" | awk '{print $1}')"
 fi
-manifest_sha="$(shasum -a 256 "$fixture/bundle/manifest.json" | awk '{print $1}')"
 
-if ! device_list="$(run_bounded 10 "$ADB" devices)"; then
-  echo "ADB devices query failed" >&2
-  exit 1
+if $collections; then
+  plan="$experiment/source/AndroidCollectionPages.inspect.impact.json"
+  collection_apk="$experiment/noctium-collection-pages.apk"
+  lake exe noctium compile sdk/android/tests/CollectionPages.lean \
+    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --emit ledger --output "$experiment/source"
+  unset NOCTIUM_ANDROID_COLLECTION_EXPORT
+  NOCTIUM_ANDROID_COLLECTION_PLAN="$plan" \
+    cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
+      --no-default-features --features zkir-321 --test collection_reads \
+      android_collection_snapshot_transitions -- --exact --ignored
+  bash sdk/android/tests/package-smoke.sh --collection-pages "$aar" "$plan" "$collection_apk"
+  python3 -B sdk/android/tests/check-android-aar.py "$aar"
+  python3 -B sdk/android/tests/test_check_android_aar.py
+  "$sdk/build-tools/35.0.0/apksigner" verify "$collection_apk"
+  shasum -a 256 sdk/android/tests/CollectionPages.lean "$plan" \
+    tests/fixtures/native-collection-pages/{empty,populated}.state \
+    sdk/android/tests/flags-{before,after}-overwrite.state \
+    "$aar" "$collection_apk" "$ANDROID_EMULATOR" "$sdk/avd/$avd_name.avd/config.ini"
+  unzip -p "$aar" jni/arm64-v8a/libnoctium_jni.so | shasum -a 256
 fi
-connected="$(awk -v selected="$serial" '$1 == selected && $2 == "device" {print $1}' <<<"$device_list")"
-if [[ -z $connected ]]; then
+
+device_list="$(run_bounded 10 "$ADB" devices)"
+device_state="$(awk -v selected="$serial" '$1 == selected {print $2}' <<<"$device_list")"
+if [[ -z $device_state ]]; then
   "$ANDROID_EMULATOR" -avd "$avd_name" -port 5554 -no-window -no-audio \
     -no-snapshot-save >"$experiment/emulator.log" 2>&1 &
   emulator_pid=$!
-else
-  if ! running_avd="$(run_bounded 10 "$ADB" -s "$serial" shell getprop ro.boot.qemu.avd_name)"; then
-    echo "could not identify existing emulator $serial" >&2
-    exit 1
-  fi
-  running_avd="${running_avd//$'\r'/}"
-  [[ $running_avd == "$avd_name" ]] || {
-    echo "emulator-5554 is running $running_avd, expected $avd_name" >&2
-    exit 1
-  }
+elif [[ $device_state != device ]]; then
+  echo "existing $serial is $device_state, leaving it untouched" >&2
+  exit 1
 fi
-wait_for_device 60
+wait_for_device 90
 wait_for_boot 180
+selected_avd="$(run_bounded 10 "$ADB" -s "$serial" shell getprop ro.boot.qemu.avd_name)"
+selected_avd="${selected_avd//$'\r'/}"
+[[ $selected_avd == "$avd_name" ]] || { echo "unexpected emulator on $serial" >&2; exit 1; }
+run_bounded 30 bash sdk/android/tests/check-smoke-emulator.sh "$serial"
 check_smoke_package_absent
+
+if $collections; then
+  run_bounded 120 "$ADB" -s "$serial" install "$collection_apk"
+  installed=true
+  run_bounded 300 "$ADB" -s "$serial" shell am instrument -w -r \
+    org.noctium.sdk.tests/.CollectionPagesSmoke | tee "$experiment/collections.log"
+  grep -Fq 'NOCTIUM_ANDROID_COLLECTION_PAGES_PASS' "$experiment/collections.log"
+  grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$experiment/collections.log"
+  run_bounded 15 "$ADB" -s "$serial" uninstall org.noctium.sdk.tests
+  check_smoke_package_absent
+  installed=false
+  if ! $k7; then exit 0; fi
+fi
 
 if ! python3 "$repo/sdk/android/tests/check-smoke-proof.py" "$serial" "$aar" "$apk" "$manifest_sha" \
   >"$experiment/android-preflight.json" 2>"$experiment/android-preflight.err"; then

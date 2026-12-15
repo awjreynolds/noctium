@@ -17,5 +17,15 @@
       "file": "populated.state",
       "sha256": "93cac1198dfeb5849e9f9e648a8cbff029080ec8625143db93c01651dadfd965"
     }
+  },
+  "mapSnapshots": {
+    "beforeOverwrite": {
+      "file": "flags-before-overwrite.state",
+      "sha256": "da84d808d74e4e33ebdfcae21729ea7530d56d12729fbbe2db97be585bcc6274"
+    },
+    "afterOverwrite": {
+      "file": "flags-after-overwrite.state",
+      "sha256": "a3ca8221c6b097d86bccbcb7ff64a44c60f0b27887bf95bd7f4521b9473684cb"
+    }
   }
 }

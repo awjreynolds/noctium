@@ -32,92 +32,26 @@ Each native rejection returned `INVALID_ARGUMENT` status `1`.
 | Default ARM64 AAR | `c402d4b3da30de3a334ebc2d0408a6ebdecf36b1a2e1af15ca9d2da0bf75cbde` |
 | Signed smoke APK | `76772ac12262d47e52d09537219e63d97231b4b657db1768462abd2454fb6937` |
 
-## Replay
+## Replay collection pages
 
-Run the emulator in Terminal A and leave it running. First check `adb devices`
-and confirm `emulator-5554` is unused. Terminal A pins port 5554, which gives
-this run serial `emulator-5554`. Run the remaining commands from Terminal B in
-the repository worktree. They wait for that serial to finish booting. The trap
-uninstalls the app only after this run installs it, stops the selected emulator,
-and removes the scratch directory.
+Run the [local Android replay](../../scripts/proofs/replay-android-rust-k7.sh)
+on the [qualified API 35 host](android-1598-qualification.md).
 
 ```sh
-CANONICAL_ROOT="$(cd "$(git rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
-export ANDROID_SDK_ROOT="$CANONICAL_ROOT/build/toolchains/android-sdk"
-export ANDROID_AVD_HOME="$ANDROID_SDK_ROOT/avd"
-ADB="$ANDROID_SDK_ROOT/platform-tools/adb"
-if "$ADB" devices | awk '$1 == "emulator-5554" { found=1 } END { exit !found }'; then
-  echo "emulator-5554 is already in use" >&2
-  exit 1
-fi
-
-"$ANDROID_SDK_ROOT/emulator/emulator" -avd noctium-api35-arm64 -port 5554 -no-window -no-audio \
-  -no-snapshot -no-snapshot-save -no-boot-anim
+bash scripts/proofs/replay-android-rust-k7.sh --collections-only
 ```
 
-Run this block in Terminal B. The child shell runs cleanup on exit.
+For the collection checks and the [Android/Rust K7 proof](android-rust-k7-replay-1663.md)
+together, use `--with-collections`. Both APKs share one freshly built AAR
+and one emulator session. The script uninstalls the collection APK before
+installing the K7 APK.
 
-```sh
-bash <<'ANDROID_LIST_REPLAY'
-set -euo pipefail
-CANONICAL_ROOT="$(cd "$(git rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
-export ANDROID_SDK_ROOT="$CANONICAL_ROOT/build/toolchains/android-sdk"
-export ANDROID_AVD_HOME="$ANDROID_SDK_ROOT/avd"
-export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/30.0.16248370"
-export JAVA_HOME="$CANONICAL_ROOT/build/toolchains/android-jdk21/jdk-21.0.13.1+2/Contents/Home"
-export KOTLIN_HOME="$CANONICAL_ROOT/build/toolchains/android-kotlin-1.9.24/kotlinc"
-export PATH="$JAVA_HOME/bin:$KOTLIN_HOME/bin:$ANDROID_SDK_ROOT/emulator:$ANDROID_SDK_ROOT/platform-tools:$PATH"
-export ADB="$ANDROID_SDK_ROOT/platform-tools/adb"
-mkdir -p build/experiments
-OUT="$(mktemp -d "$PWD/build/experiments/android-list-pages-1378.XXXXXX")"
-SERIAL=emulator-5554
-INSTALLED=false
-cleanup() {
-  if [[ "$INSTALLED" == true ]]; then
-    "$ADB" -s "$SERIAL" uninstall org.noctium.sdk.tests >/dev/null 2>&1 || true
-  fi
-  if [[ -n "$SERIAL" ]]; then
-    "$ADB" -s "$SERIAL" emu kill >/dev/null 2>&1 || true
-  fi
-  rm -rf -- "$OUT"
-}
-trap cleanup EXIT
-"$ADB" -s "$SERIAL" wait-for-device
-BOOT=0
-for attempt in {1..120}; do
-  BOOT="$("$ADB" -s "$SERIAL" shell getprop sys.boot_completed | tr -d '\r')"
-  [[ "$BOOT" == 1 ]] && break
-  sleep 1
-done
-test "$BOOT" = 1
+The runner regenerates the source plan and checks the native snapshot bytes
+before packaging. The [Map record](android-map-pages-1379.md) lists the
+overwrite cases and artifact hashes. Package signing uses a fresh test key,
+so compare each signed APK with its own run log.
 
-lake exe noctium compile sdk/android/tests/CollectionPages.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --emit ledger --output "$OUT/source"
-bash sdk/android/package.sh \
-  "$OUT/noctium-android.aar"
-bash sdk/android/tests/package-smoke.sh --collection-pages \
-  "$OUT/noctium-android.aar" \
-  "$OUT/source/AndroidCollectionPages.inspect.impact.json" \
-  "$OUT/noctium-collection-pages.apk"
-python3 sdk/android/tests/check-android-aar.py "$OUT/noctium-android.aar"
-"$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner" verify "$OUT/noctium-collection-pages.apk"
-shasum -a 256 sdk/android/tests/CollectionPages.lean \
-  "$OUT/source/AndroidCollectionPages.inspect.impact.json" \
-  tests/fixtures/native-collection-pages/empty.state \
-  tests/fixtures/native-collection-pages/populated.state \
-  "$OUT/noctium-android.aar" "$OUT/noctium-collection-pages.apk"
-bash sdk/android/tests/check-smoke-emulator.sh "$SERIAL"
-"$ADB" -s "$SERIAL" install "$OUT/noctium-collection-pages.apk"
-INSTALLED=true
-set -o pipefail
-"$ADB" -s "$SERIAL" shell am instrument -w -r \
-  org.noctium.sdk.tests/.CollectionPagesSmoke | tee "$OUT/instrumentation.log"
-rg -q 'INSTRUMENTATION_CODE: -1' "$OUT/instrumentation.log"
-rg -q 'NOCTIUM_ANDROID_COLLECTION_PAGES_PASS' "$OUT/instrumentation.log"
-ANDROID_LIST_REPLAY
-```
-
-The source and fixture hashes live in
-[`collection-pages-fixture.json`](../../sdk/android/tests/collection-pages-fixture.json).
-The package script verifies those pins before adding the files to the APK.
+The runner checks AVD `noctium-api35-arm64`, serial `emulator-5554`, API 35
+and ABI `arm64-v8a`. An existing smoke package stops the replay. On exit the
+runner removes its package and temporary files. Only an emulator started by
+the runner is stopped.

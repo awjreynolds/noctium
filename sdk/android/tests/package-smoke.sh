@@ -43,12 +43,14 @@ unzip -q "$1" -d "$stage/aar"
 if "$collection_pages"; then
   fixture="$repo/tests/fixtures/native-collection-pages"
   python3 "$sdk/check-collection-pages-fixture.py" \
-    "$sdk/CollectionPages.lean" "$2" "$fixture"
+    "$sdk/CollectionPages.lean" "$2" "$fixture" "$sdk"
   asset_fixture="$stage/assets/native-collection-pages"
   mkdir "$asset_fixture"
   cp "$sdk/collection-pages-fixture.json" "$asset_fixture/manifest.json"
   cp "$2" "$asset_fixture/AndroidCollectionPages.inspect.impact.json"
-  cp "$fixture/empty.state" "$fixture/populated.state" "$asset_fixture/"
+  cp "$fixture/empty.state" "$fixture/populated.state" \
+    "$sdk/flags-before-overwrite.state" "$sdk/flags-after-overwrite.state" \
+    "$asset_fixture/"
   sources=("$sdk/CollectionPagesSmoke.kt")
   instrumentation=.CollectionPagesSmoke
 else

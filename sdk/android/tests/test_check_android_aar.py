@@ -15,6 +15,7 @@ PACKAGE = "org/noctium/sdk/"
 BASE_CLASSES = (
     "WitnessSession", "WitnessSession$Companion", "NativeWitness", "NativeWitness$Companion",
     "NativeProof", "NativeProof$Companion", "LedgerSnapshot", "LedgerSnapshot$Page",
+    "LedgerSnapshot$FieldBoolMapPage", "LedgerSnapshot$FieldBoolMapPage$Entry",
     "Native", "NoctiumFailure",
 )
 DEVELOPMENT_CLASSES = (
@@ -100,6 +101,8 @@ class AndroidArchiveTests(unittest.TestCase):
             (False, "NativeProof$Companion"),
             (False, "LedgerSnapshot"),
             (False, "LedgerSnapshot$Page"),
+            (False, "LedgerSnapshot$FieldBoolMapPage"),
+            (False, "LedgerSnapshot$FieldBoolMapPage$Entry"),
             (True, "DevelopmentTransaction$Command"),
             (True, "DevelopmentTransaction$Companion"),
             (True, "DevelopmentTransactionKt"),
