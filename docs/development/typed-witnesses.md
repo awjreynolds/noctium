@@ -63,6 +63,21 @@ fixture covers finality and host persistence.
 [Funded host fixture](../../runtime/tests/private_record_stage_localnet.rs) ·
 [Exact receipt](private-record-stage-localnet-receipt.json)
 
+The [journal lifecycle model](../../proofs/JournalLifecycle.lean) starts
+with the host's validated context. It proves by induction over successful
+transitions that every staged and frozen write key stays within the original
+context's grants. The same property holds for each issued compare-and-swap
+request's journal. The `finishIssuedCas` wrapper requires the request from
+the same state and the corresponding host reply. The underlying transition
+function treats terminal events as host inputs. In the accepted example the model clears
+the frozen writes and digest. Separate traces exercise cancellation,
+rejection, crossed replies and failure before binding.
+
+The model trusts the host's reports of persistence, submission and ledger
+acceptance. Descriptor validation, digest computation and durable storage
+sit outside this proof. The Rust checks below exercise the implementation
+separately.
+
 [Delayed retry](../../proofs/JournalReplay.lean) starts from one fresh write.
 A retained receipt survives any sequence of later compare-and-swap requests.
 A retry with the same attempt, transaction and digest returns the first
@@ -79,6 +94,7 @@ The test uses a simulated store. Run these checks locally.
 
 ```sh
 lake build Noctium.Witness.HostCasCorrelation
+lake env lean proofs/JournalLifecycle.lean
 lake env lean proofs/JournalReplay.lean
 lake env lean --run tests/HostCasCorrelation.lean
 python3 -B scripts/proofs/run-native-assurance.py host_protocol
