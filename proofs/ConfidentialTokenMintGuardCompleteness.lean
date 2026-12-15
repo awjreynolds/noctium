@@ -57,7 +57,8 @@ private theorem initial_loop {frame : Frame} {items : List (Effect × Nat)}
     state.cells.lookup "initialized" = some (.bool Bool.true) := by
   rw [List.forIn_cons, first] at ok
   by_cases blocked : "initialized" ∈ state.pagedPublished ∧
-      ∃ binding ∈ ctx.pagedBindings, binding.root = "initialized"
+      ((∃ binding ∈ ctx.pagedBindings, binding.root = "initialized") ∨
+       (∃ binding ∈ ctx.pagedBindingsV2, binding.root = "initialized"))
   · simp [runEffectWithEnv, initRead, blocked, List.any_eq_true,
       Bind.bind, Except.bind,
       Functor.map, Except.map, Pure.pure, Except.pure] at ok

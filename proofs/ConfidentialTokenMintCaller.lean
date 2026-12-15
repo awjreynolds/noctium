@@ -11,12 +11,15 @@ open ConfidentialTokenMintInputCompleteness (packed)
 
 def callerEntry : Entrypoint := TokenMinter.entrypoints[0]'(by decide)
 
-/-- Entrypoint.run replaces caller-provided paged bindings with the bindings
-declared by this entry before executing effects. -/
+/-- Entrypoint.run replaces caller-provided V1 and V2 paged bindings with the
+bindings declared by this entry before executing effects. -/
 def callerEffectContext (ctx : EvalContext) : EvalContext :=
-  {ctx with pagedBindings := callerEntry.pagedBindings}
+  {ctx with pagedBindings := callerEntry.pagedBindings, pagedBindingsV2 := callerEntry.pagedBindingsV2}
 
 private theorem caller_entry_no_paged_bindings : callerEntry.pagedBindings = [] := by
+  with_unfolding_all rfl
+
+private theorem caller_entry_no_paged_bindings_v2 : callerEntry.pagedBindingsV2 = [] := by
   with_unfolding_all rfl
 
 def mintSelector : List Nat :=
@@ -392,7 +395,9 @@ theorem read_route (v : Valid ctx req target digest)
   have stored : (initial state).cells.lookup "route" = some (.bytes 32 target) := route
   have emptyBindings : (callerEffectContext ctx).pagedBindings = [] := by
     simp [callerEffectContext, caller_entry_no_paged_bindings]
-  simp only [routeRead, runEffectWithEnv, stored, emptyBindings, Value.as,
+  have emptyBindingsV2 : (callerEffectContext ctx).pagedBindingsV2 = [] := by
+    simp [callerEffectContext, caller_entry_no_paged_bindings_v2]
+  simp only [routeRead, runEffectWithEnv, stored, emptyBindings, emptyBindingsV2, Value.as,
     beq_self_eq_true, Bool.true_and, canonical_eq, valid_digest v.destination,
     ↓reduceIte]
   simp [bindings]
