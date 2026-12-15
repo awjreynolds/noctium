@@ -8,12 +8,15 @@ open Noctium
 def mintInitial (state : LedgerState) : LedgerState :=
   { state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := [] }
 
-/-- Entrypoint.run installs the entry's paged bindings before evaluating its
-effects. This mint entry has no paged bindings. -/
+/-- Entrypoint.run installs both versions of the entry's paged bindings before
+evaluating effects. This mint entry has neither version. -/
 def mintEffectContext (ctx : EvalContext) : EvalContext :=
-  { ctx with pagedBindings := [] }
+  { ctx with pagedBindings := [], pagedBindingsV2 := [] }
 
 theorem mint_entry_no_paged_bindings : mintEntry.pagedBindings = [] := by
+  with_unfolding_all rfl
+
+theorem mint_entry_no_paged_bindings_v2 : mintEntry.pagedBindingsV2 = [] := by
   with_unfolding_all rfl
 
 private theorem mint_effect_context_unbound (ctx : EvalContext) :
@@ -44,7 +47,7 @@ theorem mint_run_steps (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
     | error e => rw [c] at success; contradiction
     | ok values =>
       rw [c] at success
-      rw [mint_entry_no_paged_bindings] at success
+      rw [mint_entry_no_paged_bindings, mint_entry_no_paged_bindings_v2] at success
       change (runMintEffects (mintEffectContext ctx) (values ++ env) (mintInitial state) >>= fun frame =>
         Except.ok (values ++ [], frame.2)) = _ at success
       cases h : runMintEffects (mintEffectContext ctx) (values ++ env) (mintInitial state) with

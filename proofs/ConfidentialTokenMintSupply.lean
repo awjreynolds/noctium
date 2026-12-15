@@ -67,12 +67,14 @@ def mintSupplyWrite : Effect :=
 def mintSupplySuffix : List Effect := [mintSupplyRead, mintSupplyWrite]
 
 /-- The supply Cell must not overlap any protected name used by a paged
-OpaqueBytes binding. The production effect evaluator rejects ordinary writes
-to all three names. -/
+OpaqueBytes binding, including every reserved name in the V2 continuation.
+The production effect evaluator rejects ordinary writes to those names. -/
 def totalSupplyTargetUnbound (ctx : EvalContext) : Prop :=
-  ∀ binding ∈ ctx.pagedBindings,
+  (∀ binding ∈ ctx.pagedBindings,
     "totalSupply" ≠ binding.marker ∧ "totalSupply" ≠ binding.root ∧
-      "totalSupply" ≠ binding.pages
+      "totalSupply" ≠ binding.pages) ∧
+  (∀ binding ∈ ctx.pagedBindingsV2,
+    binding.names.contains "totalSupply" = Bool.false)
 
 private theorem totalSupplyHasNoPagedRoot (ctx : EvalContext)
     (targetUnbound : totalSupplyTargetUnbound ctx) :
@@ -80,7 +82,24 @@ private theorem totalSupplyHasNoPagedRoot (ctx : EvalContext)
   apply List.any_eq_false.mpr
   intro binding hmem
   have rootNe : binding.root ≠ "totalSupply" :=
-    Ne.symm (targetUnbound binding hmem).2.1
+    Ne.symm (targetUnbound.1 binding hmem).2.1
+  simp [rootNe]
+
+private theorem totalSupplyHasNoPagedV2Root (ctx : EvalContext)
+    (targetUnbound : totalSupplyTargetUnbound ctx) :
+    ctx.pagedBindingsV2.any (fun binding => binding.root == "totalSupply") = Bool.false := by
+  apply List.any_eq_false.mpr
+  intro binding hmem
+  have namesUnbound := targetUnbound.2 binding hmem
+  have notMember : "totalSupply" ∉ binding.names := by
+    intro hMember
+    have contradiction := namesUnbound
+    simp [List.contains_eq_mem, hMember] at contradiction
+  have rootNe : binding.root ≠ "totalSupply" := by
+    intro rootEq
+    apply notMember
+    rw [← rootEq]
+    exact by simp [PagedOpaqueV2Binding.names]
   simp [rootNe]
 
 private theorem runEffectsWithEnv_append (ctx : EvalContext)
@@ -202,9 +221,10 @@ private theorem mintSupplyRead_eval (ctx : EvalContext) (env : EvalEnv)
   have supplyField : supply < Field.modulus := by
     exact Nat.lt_of_le_of_lt supplyBound uint128_model_bounds.2.2
   have noPagedRoot := totalSupplyHasNoPagedRoot ctx targetUnbound
+  have noPagedV2Root := totalSupplyHasNoPagedV2Root ctx targetUnbound
   simp [runEffectWithEnv, mintSupplyRead, supplyCell, Value.as,
     canonical_eq, modulus, supplyBound, uint128_model_bounds.1,
-    supplyField, noPagedRoot]
+    supplyField, noPagedRoot, noPagedV2Root]
   change Except.ok (("oldSupply", .uint uint128Max supply) :: env, state) =
     Except.ok (("oldSupply", .uint uint128Max supply) :: env, state)
   rfl
@@ -249,7 +269,7 @@ theorem mint_supply_suffix_representable
     supplyCell (by simpa [representable] using expressionEval) targetUnbound
   have protectedWriteResult := runEffectsWithEnv_singleton_unbound_writeTarget
     ctx mintSupplyWrite ( ("oldSupply", .uint uint128Max supply) :: env) state
-    "totalSupply" rfl targetUnbound
+    "totalSupply" rfl targetUnbound.1 targetUnbound.2
   have writeResult' : runEffectsWithEnv ctx [mintSupplyWrite]
       (("oldSupply", .uint uint128Max supply) :: env) state =
       .ok ((("oldSupply", .uint uint128Max supply) :: env),
@@ -299,7 +319,7 @@ theorem mint_supply_suffix_overflow
       expressionEval, notFits, totalSupplyHasNoPagedRoot ctx targetUnbound] <;> rfl
   have protectedWriteError := runEffectsWithEnv_singleton_unbound_writeTarget
     ctx mintSupplyWrite ( ("oldSupply", .uint uint128Max supply) :: env) state
-    "totalSupply" rfl targetUnbound
+    "totalSupply" rfl targetUnbound.1 targetUnbound.2
   have writeError' : runEffectsWithEnv ctx [mintSupplyWrite]
       (("oldSupply", .uint uint128Max supply) :: env) state =
       .error "scalar conversion exceeds unsigned bound" := by
