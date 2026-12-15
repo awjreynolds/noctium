@@ -63,6 +63,34 @@ Run `NOCTIUM_MINT_PROOF_SRS=<official-K15-SRS> bash scripts/proofs/replay-mint-p
 
 The same replay now runs the decoded 317 rows in Lean for all four cases. Lean computes scalar wires and sends only Jubjub and SHA-256 requests to a local sidecar built from the pinned zkir-321 off-circuit primitives. An explicit `Admission` binds the three header fields and all ordered tapes. Each finished Lean run consumes its tapes and matches the Rust prover's 300 fields, 75 skip positions and every padded Impact group. Mutations of an oracle response, an active field and each tape's length reject. The sidecar and its JSON serialization remain a trusted bridge. This concrete agreement does not prove a universal Rust VM refinement or compiler preservation.
 
+## Clean local network replay
+
+On 2026-12-15 the full checker passed on a clean checkout of
+`a4cd69986f51c97709594de86655ddddc52d9cd5`. The run rebuilt the source
+proof, checked four K15 processor histories, emitted fresh artifacts and
+ran a disposable development network. The token and caller deployments
+finalized at heights 11 and 14. Registration finalized at 18, followed by
+the linked caller and mint operation at 22. All five subprocesses exited
+successfully. The canonical public report SHA-256 was
+`c7749118a34be5e51006774ddf1f76710aff7352d39fb4650c7b377d95a0a951`.
+The report excludes raw receipts and private history payloads.
+
+On the qualified development host, run the following in a clean checkout
+at the repository root or directly under `build/worktrees/`. The local
+environment needs the pinned development images, the reviewed ZKIR tool,
+the three authenticated mint bundles and the official proof parameters.
+
+```bash
+source scripts/noctium-dev-env.sh
+export NOCTIUM_MINT_PROOF_SRS="$HOME/.cache/midnight/zk-params/bls_midnight_2p15"
+python3 -B scripts/proofs/check-confidential-token-mint-case.py --full
+```
+
+The [case file](confidential-token-mint-case.json) records the historical
+basis. Its default check leaves a new revision pending. Only a successful
+full replay supplies the local network observation for the tested revision.
+Heights and report digests vary between independent networks.
+
 ## Two-call mint
 
 The same replay includes [TokenMinter.claimMint](../../examples/openzeppelin/ConfidentialTokenComposition.lean). The ordinary reference evaluator refuses cross-contract claims. The [caller proof](../../proofs/ConfidentialTokenMintCaller.lean) establishes this rejection and evaluates the actual circuit, route read, claim operands, counter update and returns around an explicit claim check. A valid request binds the opening, high byte, low 31 bytes and amount in order. An overflowing counter prevents success.
