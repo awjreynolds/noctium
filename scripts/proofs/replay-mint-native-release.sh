@@ -38,6 +38,7 @@ run_cmd do
     ``OpenZeppelinPort.ConfidentialTokenMintNativeRelease.public_presence_field_mutation_changes_policy,
     ``OpenZeppelinPort.ConfidentialTokenMintNativeRelease.source_policy_exact,
     ``OpenZeppelinPort.ConfidentialTokenMintNativeRelease.accepted_observe_exact,
+    ``OpenZeppelinPort.ConfidentialTokenMintNativeRelease.matched_observer_complete,
     ``OpenZeppelinPort.ConfidentialTokenMintNativeRelease.two_run,
     ``OpenZeppelinPort.ConfidentialTokenMintNativeRelease.two_run_iff,
     ``OpenZeppelinPort.ConfidentialTokenMintNativeRelease.changed_authorized_release_rejected,

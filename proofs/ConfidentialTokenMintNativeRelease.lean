@@ -1,5 +1,5 @@
 import proofs.ConfidentialTokenMintFailureRelease
-import proofs.ConfidentialTokenMintRustImpactRefinement
+import proofs.ConfidentialTokenMintRustImpactCompleteness
 
 /-! The accepted mint channel below covers the public success bit and the two
 membership-presence releases from the production mint entry. It binds those
@@ -366,6 +366,61 @@ theorem accepted_observe_exact (trace : NativeTrace) :
   change (_root_.Bool.true, releaseFromPublicFields trace.rustFinal.pis) = _
   rw [public_fields_release_exact]
   exact congrArg (Prod.mk _root_.Bool.true) (source_policy_exact trace).2
+
+/-- Construct the accepted observer from matched ledger reads and a satisfying
+assignment. The supplied tape carries only active fields and two external
+headers. Neither a processor result nor a successful run is a premise. -/
+theorem matched_observer_complete
+    {zkir impact : ArtifactBytes.Bytes} {program : ConfidentialTokenMintRelation.MintProgram}
+    {ctx : EvalContext} {hash : Hash} {w : Witness} {args : List Scalar}
+    {streams : InputStreams} {groups : Groups} {state : LedgerState}
+    {ms : Option (List (List Value))} {old : Option Nat}
+    (verified : ConfidentialTokenMintSoundness.check zkir impact = Bool.true)
+    (decoded : ConfidentialTokenMintRelation.decode (ArtifactBytes.tree zkir) = .ok program)
+    (coverage : ConfidentialTokenMintProcessorTyped.checkCoverage zkir = Bool.true)
+    (sat : Satisfies ctx hash program w args streams groups)
+    (matched : ConfidentialTokenMintCompleteness.Matched state w ms old)
+    (p : Preimage)
+    (active : p.activeTranscript = program.rows.flatMap (activeFields w.native)) :
+    ∃ t : NativeTrace, t.state = state ∧
+      t.address = ConfidentialTokenMintNativeReads.recipient w.native ∧
+      t.zkir = zkir ∧ t.impact = impact ∧ t.program = program ∧ t.ctx = ctx ∧
+      t.hash = hash ∧ t.w = w ∧ t.args = args ∧ t.streams = streams ∧
+      t.groups = groups ∧ t.preimage = p ∧
+      t.rustFinal.cursor = p.activeTranscript.length ∧
+      observeAccepted t = (_root_.Bool.true, some (ConfidentialTokenMintRelease.release
+        state (ConfidentialTokenMintNativeReads.recipient w.native))) := by
+  have parts := verified
+  simp only [ConfidentialTokenMintSoundness.check, Bool.and_eq_true] at parts
+  obtain ⟨⟨⟨reads, _⟩, _⟩, guards⟩ := parts
+  have readParts := reads
+  simp only [ConfidentialTokenMintNativeReads.check, Bool.and_eq_true] at readParts
+  obtain ⟨⟨⟨_, plan⟩, _⟩, _⟩ := readParts
+  have planDecoded := (ConfidentialTokenMintImpactPlan.check_sound plan).2
+  obtain ⟨result, checked, _⟩ := checked_statement reads guards plan decoded planDecoded
+    sat p p.binding p.communicationCommitment rfl rfl active
+  obtain ⟨final, _, run, _, _, exhausted, _⟩ :=
+    ConfidentialTokenMintRustImpactCompleteness.mint_impact_complete
+      reads guards plan decoded planDecoded coverage sat p active
+  let t : NativeTrace := {
+    state, address := ConfidentialTokenMintNativeReads.recipient w.native
+    groups, zkir, impact, program, ctx, hash, w, args, streams
+    memoHistory := ms, epochHistory := old, verified, decoded, sat, matched
+    recipient := rfl
+    digestValid := ConfidentialTokenMintNativeReads.recipient_valid
+      (ConfidentialTokenMintNativeGuards.check_sound guards decoded).2.1 sat
+    history := matched.account.history
+    typedCoverage := coverage, preimage := p, activeInputs := active
+    checkedOutput := (publicFields p.binding p.communicationCommitment result, result.skips)
+    checkedPreimage := checked
+    rustStart := ConfidentialTokenMintRustImpactCompleteness.initial w.native p
+    rustFinal := final
+    scalarStart := ConfidentialTokenMintRustImpactCompleteness.initialScalar w.native p
+    related := ⟨rfl, rfl, rfl, rfl, Nat.zero_le _⟩
+    scalarGroupsEmpty := rfl, scalarSkipsEmpty := rfl, rustMemory := rfl
+    cursorZero := rfl, transcript := rfl, rustAccepted := run }
+  exact ⟨t, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    exhausted, accepted_observe_exact t⟩
 
 /-- Two accepted runs expose the same decision and recipient-presence fields
 whenever those authorized source values agree. The theorem does not assume
