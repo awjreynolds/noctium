@@ -32,6 +32,7 @@ theorem checked_pair_sound {zkir impact : ArtifactBytes.Bytes}
     (modulus : ctx.modulus = Field.modulus)
     (supplyCell : state.cells.lookup "totalSupply" = some (.uint uint128Max old.val))
     (amount : env.lookup "value" = some (.uint uint128Max value.val))
+    (targetUnbound : totalSupplyTargetUnbound ctx)
     (bound : w "%input_value" = value)
     (sat : CircuitSatisfies hash call.body ⟨[old], []⟩ w publicGroups)
     (slots : List Slot) (stack : List Node) (reads : List Cell)
@@ -47,7 +48,7 @@ theorem checked_pair_sound {zkir impact : ArtifactBytes.Bytes}
         (successor slots stack reads old (scalar total)) := by
   rw [decoded_call zkirOk callDecoded] at sat
   obtain ⟨actual, ops, parsed, evaluated, rfl, transcript, source, executed⟩ :=
-    checked_supply_trace impactOk ctx env state modulus supplyCell amount bound sat
+    checked_supply_trace impactOk ctx env state modulus supplyCell amount targetUnbound bound sat
       slots stack reads found
   have same := Except.ok.inj (parsed.symm.trans planDecoded)
   subst actual
@@ -62,6 +63,7 @@ theorem checked_pair_equivalence {zkir impact : ArtifactBytes.Bytes}
     (modulus : ctx.modulus = Field.modulus)
     (supplyCell : state.cells.lookup "totalSupply" = some (.uint uint128Max old.val))
     (amount : env.lookup "value" = some (.uint uint128Max value.val))
+    (targetUnbound : totalSupplyTargetUnbound ctx)
     (oldBound : old.val ≤ uint128Max) (valueBound : value.val ≤ uint128Max)
     (slots : List Slot) (stack : List Node) (reads : List Cell)
     (found : slots[6]? = some (.cell (field old))) :
@@ -75,14 +77,15 @@ theorem checked_pair_equivalence {zkir impact : ArtifactBytes.Bytes}
           NativeState.Trace ops ⟨.vector slots :: stack, reads⟩
             (successor slots stack reads old (scalar (old.val + value.val)))) := by
   obtain ⟨call, callDecoded, equivalent⟩ := checked_supply_equivalence zkirOk hash ctx env state
-    old value modulus supplyCell amount oldBound valueBound
+    old value modulus supplyCell amount targetUnbound oldBound valueBound
   obtain ⟨plan, planDecoded, _⟩ := check_impact_sound impactOk
   refine ⟨call, plan, callDecoded, planDecoded, ?_⟩
   constructor
   · intro accepted
     obtain ⟨w, publicGroups, bound, sat⟩ := equivalent.mp accepted
     obtain ⟨evaluated, transcript, _, executed⟩ := checked_pair_sound zkirOk impactOk
-      callDecoded planDecoded ctx env state modulus supplyCell amount bound sat slots stack reads found
+      callDecoded planDecoded ctx env state modulus supplyCell amount targetUnbound bound sat
+      slots stack reads found
     rw [transcript] at sat
     exact ⟨w, _, bound, sat, evaluated, executed⟩
   · rintro ⟨w, ops, bound, sat, _, _⟩
