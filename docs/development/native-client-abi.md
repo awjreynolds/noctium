@@ -306,22 +306,28 @@ serializes each tagged snapshot. The C ABI replay checks all ten pages
 and rejects a tampered plan or snapshot hash. The Compact oracle derives
 the canonical page values independently by running the collection circuits.
 
-## Reproduce the Android Map overwrite
+## Reproduce the Android Map and Set changes
 
 The [Android collection source](../../sdk/android/tests/CollectionPages.lean)
 declares a field-to-Boolean Map. The opt-in Rust check verifies the generated
 plan digest and layout, inserts keys 2 and 1 with value true, then overwrites
 key 2 with false. The C ABI must return keys 1 and 2 in numeric order in
 both snapshots. Rust compares each serialized state byte for byte with the
-small public fixtures packaged by the Android test. These synthetic states
-exercise the SDK without a ledger transaction.
+small public fixtures packaged by the Android test.
+
+The same test builds a native Set with 32-byte members filled with 9 and 1,
+inserts the member filled with 4 twice, then removes it. Duplicate insertion
+must leave the full tagged state byte-identical. Rust checks membership via
+the C ABI and compares the empty, populated and removed snapshots with the
+shared native fixtures. These synthetic states exercise the SDK without a
+ledger transaction.
 
 ```bash
 (
   set -euo pipefail
   source scripts/noctium-dev-env.sh
   mkdir -p build/experiments
-  scratch="$(mktemp -d "$PWD/build/experiments/android-map.XXXXXX")"
+  scratch="$(mktemp -d "$PWD/build/experiments/android-collections.XXXXXX")"
   trap 'rm -rf -- "$scratch"' EXIT
   lake exe noctium compile sdk/android/tests/CollectionPages.lean \
     --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
