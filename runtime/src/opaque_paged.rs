@@ -12,7 +12,7 @@ use base_crypto::{
 use ledger::structure::LedgerParameters;
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use storage::{arena::Sp, storage::HashMap};
 use transient_crypto::{curve::Fr, fab::AlignedValueExt, hash::transient_commit};
 
@@ -28,6 +28,8 @@ const FINAL: u64 = 1;
 const MAX_UPLOAD_BYTES: usize = 1_048_576;
 const MAX_PAGE_BYTES: usize = 4_092;
 const MAX_PAGES: usize = MAX_UPLOAD_BYTES.div_ceil(MAX_PAGE_BYTES);
+const V2_INITIAL_RATE: usize = MAX_UPLOAD_BYTES + 1;
+const V2_INITIAL_FIELD_COUNT: usize = 1 + (MAX_UPLOAD_BYTES + 1 + 30) / 31;
 
 fn page_count(length: usize) -> usize {
     length.div_ceil(MAX_PAGE_BYTES)
@@ -350,6 +352,157 @@ fn validate_v2_binding(plan: &Plan, binding: &crate::PagedOpaqueV2Binding) -> Re
     ensure!(
         pages.cell_alignment.is_none(),
         "paged OpaqueBytes V2 Map has unsupported alignment"
+    );
+    Ok(())
+}
+
+/// Return the complete, canonical state configuration for a new V2 upload.
+/// The owner is a nomination only. The first stage must still authenticate it.
+pub(crate) fn v2_initial_state_config(
+    plan: &Plan,
+    owner: &[u8; 32],
+    owner_is_contract: bool,
+    session: &[u8; 32],
+    expected_root: crate::Fr,
+) -> Result<BTreeMap<String, Json>> {
+    validate_declared_plan(plan)?;
+    ensure!(
+        plan.constructor.is_none(),
+        "paged OpaqueBytes V2 initialization cannot bypass a source constructor"
+    );
+    let binding = plan
+        .paged_opaque_v2
+        .first()
+        .ok_or_else(|| anyhow!("plan lacks paged OpaqueBytes V2 binding"))?;
+    ensure!(
+        owner.iter().any(|byte| *byte != 0),
+        "paged OpaqueBytes V2 nominated owner is zero"
+    );
+    ensure!(
+        session.iter().any(|byte| *byte != 0),
+        "paged OpaqueBytes V2 session is zero"
+    );
+    ensure!(
+        crate::canonical_field(&crate::field_decimal(expected_root))? == expected_root,
+        "paged OpaqueBytes V2 expected root is not canonical"
+    );
+
+    let bytes = |value: &[u8]| json!({
+        "kind": "bytes",
+        "values": value,
+    });
+    let mut raw_carry = vec![0u8; 30];
+    raw_carry[0] = 1;
+    let mut config = BTreeMap::new();
+    config.insert(
+        binding.root.clone(),
+        json!({"kind":"opaqueBytes", "values":[]}),
+    );
+    config.insert(binding.pages.clone(), json!([]));
+    config.insert(binding.marker.clone(), Json::Bool(false));
+    config.insert(binding.owner.clone(), bytes(owner));
+    config.insert(binding.owner_is_contract.clone(), Json::Bool(owner_is_contract));
+    config.insert(binding.session.clone(), bytes(session));
+    config.insert(binding.cursor.clone(), Json::String("0".into()));
+    config.insert(
+        binding.logical_length.clone(),
+        Json::String(MAX_UPLOAD_BYTES.to_string()),
+    );
+    config.insert(binding.lane0.clone(), Json::String("0".into()));
+    config.insert(binding.lane1.clone(), Json::String("0".into()));
+    config.insert(
+        binding.lane2.clone(),
+        Json::String(V2_INITIAL_FIELD_COUNT.to_string()),
+    );
+    config.insert(binding.pending_rate_present.clone(), Json::Bool(true));
+    config.insert(
+        binding.pending_rate_field.clone(),
+        Json::String(V2_INITIAL_RATE.to_string()),
+    );
+    config.insert(binding.raw_carry.clone(), bytes(&raw_carry));
+    config.insert(binding.carry_length.clone(), Json::String("1".into()));
+    config.insert(
+        binding.expected_root.clone(),
+        Json::String(crate::field_decimal(expected_root)),
+    );
+    ensure!(
+        config.len() == 16 && config.len() == plan.state.len(),
+        "paged OpaqueBytes V2 initializer does not cover the complete state"
+    );
+    Ok(config)
+}
+
+/// Check that a constructed state exactly matches its initialization nomination.
+pub(crate) fn validate_v2_initial_state(
+    plan: &Plan,
+    state: &ChargedState<Db>,
+    owner: &[u8; 32],
+    owner_is_contract: bool,
+    session: &[u8; 32],
+    expected_root: crate::Fr,
+) -> Result<()> {
+    let bytes = declared_v2_raw(plan, state)?
+        .ok_or_else(|| anyhow!("state lacks paged OpaqueBytes V2 binding"))?;
+    ensure!(bytes.is_empty(), "paged OpaqueBytes V2 initializer is not empty");
+    let binding = plan
+        .paged_opaque_v2
+        .first()
+        .ok_or_else(|| anyhow!("plan lacks paged OpaqueBytes V2 binding"))?;
+    let slots = binding
+        .state_names()
+        .into_iter()
+        .map(|name| state_slot(plan, name))
+        .collect::<Result<Vec<_>>>()?;
+    let marker = v2_bool(
+        v2_value(state, slots[2], "Bool", "field", "marker")?,
+        "marker",
+    )?;
+    let cursor = v2_number(
+        v2_value(
+            state,
+            slots[6],
+            "UIntRange<18446744073709551616>",
+            "field",
+            "cursor",
+        )?,
+        "cursor",
+    )?;
+    let logical_length = v2_number(
+        v2_value(
+            state,
+            slots[7],
+            "UIntRange<18446744073709551616>",
+            "field",
+            "logicalLength",
+        )?,
+        "logicalLength",
+    )?;
+    ensure!(
+        !marker && cursor == 0 && logical_length == MAX_UPLOAD_BYTES,
+        "paged OpaqueBytes V2 deployment state is not cursor zero"
+    );
+    let owner_value = v2_bytes(
+        v2_value(state, slots[3], "Bytes<32>", "bytes32", "owner")?,
+        "owner",
+    )?;
+    let owner_kind_value = v2_bool(
+        v2_value(state, slots[4], "Bool", "field", "ownerIsContract")?,
+        "ownerIsContract",
+    )?;
+    let session_value = v2_bytes(
+        v2_value(state, slots[5], "Bytes<32>", "bytes32", "session")?,
+        "session",
+    )?;
+    let expected_root_value = v2_native(
+        v2_value(state, slots[15], "Native", "field", "expectedRoot")?,
+        "expectedRoot",
+    )?;
+    ensure!(
+        owner_value.as_slice() == owner.as_slice()
+            && owner_kind_value == owner_is_contract
+            && session_value.as_slice() == session.as_slice()
+            && expected_root_value == expected_root,
+        "paged OpaqueBytes V2 initialized metadata differs from its nomination"
     );
     Ok(())
 }
@@ -735,10 +888,10 @@ fn declared_v2_raw(plan: &Plan, state: &ChargedState<Db>) -> Result<Option<Vec<u
     if cursor == 0 {
         ensure!(expected_pages == 0 && !marker && root_bytes.is_none(),
             "paged OpaqueBytes V2 initial continuation state is inconsistent");
-        let field_count = 1 + (MAX_UPLOAD_BYTES + 1 + 30) / 31;
+        let field_count = V2_INITIAL_FIELD_COUNT;
         ensure!(lane0 == Fr::from(0u64) && lane1 == Fr::from(0u64)
             && lane2 == Fr::from(field_count as u64)
-            && rate == Fr::from((MAX_UPLOAD_BYTES + 1) as u64)
+            && rate == Fr::from(V2_INITIAL_RATE as u64)
             && carry_length == 1 && carry[0] == 1
             && carry[1..].iter().all(|byte| *byte == 0),
             "paged OpaqueBytes V2 initial sponge state is invalid");
@@ -1389,10 +1542,204 @@ mod v2_reconstruct_tests {
             .collect()
     }
 
+    #[test]
+    fn deployment_initializer_builds_only_the_canonical_empty_upload_state() {
+        let plan = plan();
+        let initialization = crate::constructor::PagedOpaqueV2DeploymentInit {
+            owner: [7; 32],
+            owner_is_contract: true,
+            session: [9; 32],
+            expected_root: Fr::from(17u64),
+        };
+        let state = crate::constructor::construct_paged_opaque_v2_initial_state(
+            &plan,
+            &initialization,
+        )
+        .unwrap();
+
+        assert_eq!(declared_v2_raw(&plan, &state).unwrap(), Some(Vec::new()));
+        validate_v2_initial_state(
+            &plan,
+            &state,
+            &initialization.owner,
+            initialization.owner_is_contract,
+            &initialization.session,
+            initialization.expected_root,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn deployment_state_validator_rejects_a_structurally_valid_progressed_upload() {
+        let plan = plan();
+        let initialization = crate::constructor::PagedOpaqueV2DeploymentInit {
+            owner: [7; 32],
+            owner_is_contract: false,
+            session: [9; 32],
+            expected_root: Fr::from(17u64),
+        };
+        let progressed = active_state_after_one_stage(&initialization);
+
+        assert_eq!(declared_v2_raw(&plan, &progressed).unwrap(), Some(Vec::new()));
+        assert!(validate_v2_initial_state(
+            &plan,
+            &progressed,
+            &initialization.owner,
+            initialization.owner_is_contract,
+            &initialization.session,
+            initialization.expected_root,
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn deployment_initializer_rejects_zero_identity_and_unbound_progress_configs() {
+        let plan = plan();
+        let mut initialization = crate::constructor::PagedOpaqueV2DeploymentInit {
+            owner: [7; 32],
+            owner_is_contract: false,
+            session: [9; 32],
+            expected_root: Fr::from(17u64),
+        };
+        initialization.owner = [0; 32];
+        assert!(crate::constructor::construct_paged_opaque_v2_initial_state(
+            &plan,
+            &initialization,
+        )
+        .is_err());
+
+        initialization.owner = [7; 32];
+        initialization.session = [0; 32];
+        assert!(crate::constructor::construct_paged_opaque_v2_initial_state(
+            &plan,
+            &initialization,
+        )
+        .is_err());
+
+        initialization.session = [9; 32];
+        let mut supplied_progress = v2_initial_state_config(
+            &plan,
+            &initialization.owner,
+            initialization.owner_is_contract,
+            &initialization.session,
+            initialization.expected_root,
+        )
+        .unwrap();
+        supplied_progress.insert("cursor".into(), Json::String("1".into()));
+        assert!(crate::constructor::deployment_state(&plan, &supplied_progress).is_err());
+    }
+
+    #[test]
+    fn deployment_initializer_rejects_extra_slots_and_source_constructors() {
+        let initialization = crate::constructor::PagedOpaqueV2DeploymentInit {
+            owner: [7; 32],
+            owner_is_contract: false,
+            session: [9; 32],
+            expected_root: Fr::from(17u64),
+        };
+        let mut extra_slot = plan();
+        extra_slot.state.push(
+            serde_json::from_value(json!({
+                "name": "unbound",
+                "kind": {"cell": "Bool"}
+            }))
+            .unwrap(),
+        );
+        assert!(crate::constructor::construct_paged_opaque_v2_initial_state(
+            &extra_slot,
+            &initialization,
+        )
+        .is_err());
+
+        let mut constructor_plan = plan();
+        constructor_plan.constructor = Some(
+            serde_json::from_value(json!({"parameters":[], "initializers":[]})).unwrap(),
+        );
+        assert!(crate::constructor::construct_paged_opaque_v2_initial_state(
+            &constructor_plan,
+            &initialization,
+        )
+        .is_err());
+        assert!(crate::constructor::construct_state(&constructor_plan, &BTreeMap::new()).is_err());
+    }
+
+    #[test]
+    fn deployment_state_validator_binds_all_nominated_metadata() {
+        let plan = plan();
+        let initialization = crate::constructor::PagedOpaqueV2DeploymentInit {
+            owner: [7; 32],
+            owner_is_contract: false,
+            session: [9; 32],
+            expected_root: Fr::from(17u64),
+        };
+        let state = crate::constructor::construct_paged_opaque_v2_initial_state(
+            &plan,
+            &initialization,
+        )
+        .unwrap();
+
+        for (slot, value) in [
+            (3, bytes_cell(vec![8; 32], "bytes32")),
+            (4, scalar_cell(Value::Bool(true), "field")),
+            (5, bytes_cell(vec![10; 32], "bytes32")),
+            (
+                15,
+                scalar_cell(Value::Native(Fr::from(18u64)), "field"),
+            ),
+        ] {
+            let StateValue::Array(values) = state.get_ref() else {
+                unreachable!()
+            };
+            let mut values = values.clone();
+            values = values.insert(slot, value).unwrap();
+            let changed = ChargedState::new(StateValue::Array(values));
+            assert!(validate_v2_initial_state(
+                &plan,
+                &changed,
+                &initialization.owner,
+                initialization.owner_is_contract,
+                &initialization.session,
+                initialization.expected_root,
+            )
+            .is_err());
+        }
+    }
+
     fn bytes_cell(bytes: Vec<u8>, alignment: &str) -> StateValue<Db> {
         StateValue::Cell(Sp::new(
             crate::aligned(&Value::Bytes(bytes), alignment).unwrap(),
         ))
+    }
+
+    fn active_state_after_one_stage(
+        initialization: &crate::constructor::PagedOpaqueV2DeploymentInit,
+    ) -> ChargedState<Db> {
+        let mut pages = HashMap::default();
+        for offset in 0..4 {
+            pages = pages.insert(
+                key(offset as u64),
+                bytes_cell(stage_chunk(0, offset), "bytes:1023"),
+            );
+        }
+        let values = vec![
+            scalar_cell(Value::OpaqueBytes(Vec::new()), "compress"),
+            StateValue::Map(pages),
+            scalar_cell(Value::Bool(false), "field"),
+            bytes_cell(initialization.owner.to_vec(), "bytes32"),
+            scalar_cell(Value::Bool(initialization.owner_is_contract), "field"),
+            bytes_cell(initialization.session.to_vec(), "bytes32"),
+            uint_cell("UIntRange<18446744073709551616>", 1),
+            uint_cell("UIntRange<18446744073709551616>", MAX_UPLOAD_BYTES),
+            scalar_cell(Value::Native(Fr::from(0u64)), "field"),
+            scalar_cell(Value::Native(Fr::from(0u64)), "field"),
+            scalar_cell(Value::Native(Fr::from(0u64)), "field"),
+            scalar_cell(Value::Bool(true), "field"),
+            scalar_cell(Value::Native(Fr::from(1_048_577u64)), "field"),
+            bytes_cell(vec![2; 30], "bytes:30"),
+            uint_cell("UIntRange<256>", 30),
+            scalar_cell(Value::Native(initialization.expected_root), "field"),
+        ];
+        ChargedState::new(StateValue::Array(values.into_iter().collect()))
     }
 
     fn scalar_cell(value: Value, alignment: &str) -> StateValue<Db> {

@@ -601,6 +601,25 @@ fn setting(name: &str) -> anyhow::Result<String> {
     env::var(name).with_context(|| format!("missing {name}"))
 }
 
+fn parse_v2_funded_qualification_opt_in(value: Option<&str>) -> anyhow::Result<bool> {
+    match value {
+        None => Ok(false),
+        Some("1") => Ok(true),
+        Some(_) => anyhow::bail!("NOCTIUM_V2_ALLOW_FUNDED_QUALIFICATION must be set exactly to 1"),
+    }
+}
+
+fn v2_funded_qualification_opt_in_from_env() -> anyhow::Result<bool> {
+    let value = env::var_os("NOCTIUM_V2_ALLOW_FUNDED_QUALIFICATION")
+        .map(|value| {
+            value
+                .into_string()
+                .map_err(|_| anyhow::anyhow!("NOCTIUM_V2_ALLOW_FUNDED_QUALIFICATION must be UTF-8"))
+        })
+        .transpose()?;
+    parse_v2_funded_qualification_opt_in(value.as_deref())
+}
+
 fn bytes_json(bytes: &[u8]) -> Json {
     json!({"kind":"bytes", "values":bytes})
 }
@@ -1299,7 +1318,7 @@ fn stage_inputs(
     Ok(inputs)
 }
 
-fn synthetic_v2_post_begin_state_config(
+fn synthetic_v2_noncanonical_state_config(
     owner: &[u8; 32],
     session: &[u8; 32],
     expected_root: &str,
@@ -1343,16 +1362,30 @@ fn verified_v2_bundles(
 fn synthetic_v2_target(
     bundle_root: &Path,
     pins: &BTreeMap<String, String>,
-    state_config: &Json,
+    initialization: &crate::constructor::PagedOpaqueV2DeploymentInit,
     ttl: u64,
 ) -> anyhow::Result<WitnessContractTarget> {
-    WitnessContractTarget::from_state_config(
+    WitnessContractTarget::from_paged_opaque_v2_initialization(
         verified_v2_bundles(bundle_root, pins)?,
-        &serde_json::to_vec(state_config)?,
+        initialization,
         ttl,
         &mut StdRng::seed_from_u64(0x3300_2026_1215_0002),
     )
     .map_err(Into::into)
+}
+
+fn synthetic_v2_initialization(
+    owner: [u8; 32],
+    owner_is_contract: bool,
+    session: [u8; 32],
+    expected_root: Fr,
+) -> crate::constructor::PagedOpaqueV2DeploymentInit {
+    crate::constructor::PagedOpaqueV2DeploymentInit {
+        owner,
+        owner_is_contract,
+        session,
+        expected_root,
+    }
 }
 
 fn admitted_synthetic_deployment_state(
@@ -1375,10 +1408,31 @@ fn reject_synthetic_v2_initial_state(
     label: &str,
 ) -> anyhow::Result<()> {
     ensure!(
-        synthetic_v2_target(bundle_root, pins, state_config, ttl).is_err(),
-        "V2 noncanonical synthetic initial state {label} was accepted"
+        WitnessContractTarget::from_state_config(
+            verified_v2_bundles(bundle_root, pins)?,
+            &serde_json::to_vec(state_config)?,
+            ttl,
+            &mut StdRng::seed_from_u64(0x3300_2026_1215_0002),
+        )
+        .is_err(),
+        "V2 raw state configuration {label} was accepted"
     );
-    eprintln!("V2_DEPLOY_INIT_PROBE case={label} result=rejected_at_initialization");
+    eprintln!("V2_DEPLOY_INIT_PROBE case={label} result=rejected_by_generic_v2_initializer_policy");
+    Ok(())
+}
+
+fn reject_synthetic_v2_initialization(
+    bundle_root: &Path,
+    pins: &BTreeMap<String, String>,
+    initialization: &crate::constructor::PagedOpaqueV2DeploymentInit,
+    ttl: u64,
+    label: &str,
+) -> anyhow::Result<()> {
+    ensure!(
+        synthetic_v2_target(bundle_root, pins, initialization, ttl).is_err(),
+        "V2 invalid synthetic initialization {label} was accepted"
+    );
+    eprintln!("V2_DEPLOY_INIT_PROBE case={label} result=rejected_by_typed_initializer");
     Ok(())
 }
 
@@ -1411,28 +1465,455 @@ fn reject_synthetic_v2_stage_without_caller(
     Ok(())
 }
 
+fn reject_synthetic_v2_stage_inputs(
+    target: &WitnessContractTarget,
+    stage: &crate::proof::ContractOperationTarget,
+    parameters: &crate::proof::TrustedParameters,
+    snapshot: &crate::client::Snapshot,
+    policy: &NetworkPolicy,
+    spend: &UtxoSpend,
+    inputs: BTreeMap<String, Json>,
+    label: &str,
+) -> anyhow::Result<()> {
+    let (_decoded, state) = admitted_synthetic_deployment_state(target, "stage")?;
+    let before = state.data_for_test().clone();
+    let mut current = Some(state);
+    let result = stage.prepare_call_with_unshielded_caller(
+        &mut current,
+        parameters,
+        inputs,
+        snapshot,
+        policy,
+        std::slice::from_ref(spend),
+        &mut StdRng::from_entropy(),
+    );
+    ensure!(
+        matches!(result, Err(crate::proof::Error::InvalidPrivateInput)),
+        "V2 reference evaluator did not reject synthetic stage input {label}"
+    );
+    ensure!(
+        current.is_some() && current.as_ref().unwrap().data_for_test() == &before,
+        "rejected synthetic stage input {label} consumed or changed current state"
+    );
+    eprintln!("V2_DEPLOY_INIT_PROBE case={label} result=rejected_by_reference_evaluator");
+    Ok(())
+}
+
 fn report_v2_candidate_metrics(
     label: &str,
     bound: &BoundTransaction,
-    parameters: &ledger::structure::LedgerParameters,
+    snapshot: &crate::client::Snapshot,
+    snapshot_kind: &str,
 ) -> anyhow::Result<()> {
     let transaction: crate::funding::SealedTransaction = native_decode(bound.bytes())?;
+    let parameters = &snapshot.state.parameters;
+    let serialized_size = transaction.serialized_size() as u64;
+    ensure!(
+        serialized_size > 0,
+        "prepared V2 candidate has an invalid ledger dismissal-size estimate"
+    );
+    let time_to_dismiss = transaction.time_to_dismiss(parameters)?;
+    let allowed_time_to_dismiss = std::cmp::max(
+        parameters.limits.time_to_dismiss_per_byte * serialized_size,
+        parameters.limits.min_time_to_dismiss,
+    );
+    ensure!(
+        time_to_dismiss <= allowed_time_to_dismiss,
+        "prepared V2 candidate exceeds the local time-to-dismiss limit"
+    );
+    let verified = transaction.well_formed(
+        &snapshot.state,
+        ledger::verify::WellFormedStrictness::default(),
+        snapshot.block.tblock,
+    )?;
+    let context = ledger::semantics::TransactionContext {
+        ref_state: snapshot.state.clone(),
+        block_context: snapshot.block.clone(),
+        whitelist: None,
+    };
+    let guaranteed = snapshot.state.apply_guaranteed_only(verified, &context)?;
+    let (predicted, outcome) = guaranteed.apply_fallible(&context);
+    ensure!(
+        matches!(outcome, ledger::semantics::TransactionResult::Success(_)),
+        "prepared V2 candidate failed local fallible application"
+    );
+    let address_bytes: [u8; 32] = hex::decode(bound.contract_address())?
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("prepared V2 candidate address has the wrong width"))?;
+    let address =
+        coin_structure::contract::ContractAddress(base_crypto::hash::HashOutput(address_bytes));
+    let applied_state = predicted
+        .contract
+        .get(&address)
+        .context("prepared V2 candidate did not produce its bound contract state")?;
+    let mut applied_state_bytes = Vec::new();
+    serialize::tagged_serialize(applied_state, &mut applied_state_bytes)?;
+    ensure!(
+        applied_state_bytes == bound.expected_state(),
+        "prepared V2 candidate's local apply state differs from its bound state"
+    );
     let validation = transaction.validation_cost(&parameters.cost_model);
     let (guaranteed, total) = transaction.application_cost(parameters)?;
     println!(
         "V2_DEPLOY_INIT_PROBE {}",
         json!({
             "candidate": label,
+            "snapshotKind": snapshot_kind,
             "result": "prepared",
             "submit": "skipped",
             "transactionBytes": bound.bytes().len(),
+            "timeToDismissSizeBytes": serialized_size,
             "expectedStateBytes": bound.expected_state().len(),
+            "timeToDismiss": format!("{time_to_dismiss:?}"),
+            "allowedTimeToDismiss": format!("{allowed_time_to_dismiss:?}"),
+            "normalWellFormedAndApply": "passed",
             "validationCost": format!("{validation:?}"),
             "guaranteedApplicationCost": format!("{guaranteed:?}"),
             "totalApplicationCost": format!("{total:?}")
         })
     );
     Ok(())
+}
+
+fn replay_v2_native_full_width(
+    target: &WitnessContractTarget,
+    snapshot: &crate::client::Snapshot,
+    policy: &NetworkPolicy,
+    spend: &UtxoSpend,
+    stage_parameters: &crate::proof::TrustedParameters,
+    finalize_parameters: &crate::proof::TrustedParameters,
+    plan: &crate::Plan,
+    verified_plan: &crate::client::VerifiedV2Plan,
+    owner: &UserAddress,
+    session: &[u8; 32],
+    raw: &[u8],
+    expected_root: &str,
+    ttl: u64,
+) -> anyhow::Result<()> {
+    let stage = target
+        .operation("stage", stage_parameters, ttl)
+        .context("V2 native replay could not load its stage operation target")?;
+    let finalize = target
+        .operation("finalize", finalize_parameters, ttl)
+        .context("V2 native replay could not load its finalize operation target")?;
+    let (mut simulated_contract_state, initial_state) =
+        admitted_synthetic_deployment_state(target, "stage")?;
+    let mut current = Some(initial_state);
+    let mut replay_snapshot = crate::client::Snapshot {
+        chain: snapshot.chain.clone(),
+        finalized_hash: snapshot.finalized_hash.clone(),
+        height: snapshot.height,
+        state: snapshot.state.clone(),
+        block: snapshot.block.clone(),
+    };
+    let contract_address_bytes: [u8; 32] = hex::decode(target.contract_address())?
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("V2 in-memory replay address has the wrong width"))?;
+    let contract_address = coin_structure::contract::ContractAddress(
+        base_crypto::hash::HashOutput(contract_address_bytes),
+    );
+    replay_snapshot.state.contract = replay_snapshot
+        .state
+        .contract
+        .insert(contract_address, simulated_contract_state.clone());
+
+    for cursor in 0..STAGE_COUNT {
+        let state = current
+            .as_ref()
+            .context("V2 in-memory replay state token missing")?;
+        let reported_cursor = state_cell_json(
+            state,
+            plan,
+            "cursor",
+            "UIntRange<18446744073709551616>",
+            "field",
+        )?;
+        ensure!(
+            reported_cursor == Json::String(cursor.to_string()),
+            "V2 in-memory replay cursor differs from its predicted state"
+        );
+        let inputs = stage_inputs(raw, cursor, &owner.0.0, session, state, plan)?;
+        let prepared = stage
+            .prepare_call_with_unshielded_caller(
+                &mut current,
+                stage_parameters,
+                inputs,
+                &replay_snapshot,
+                policy,
+                std::slice::from_ref(spend),
+                &mut StdRng::from_entropy(),
+            )
+            .with_context(|| {
+                format!("V2 native replay stage evaluator failed at cursor {cursor}")
+            })?;
+        let next = prepared.admit_predicted_state_for_test()?;
+        simulated_contract_state.data = next.data_for_test().clone();
+        verified_plan.validate_decoded_state(&simulated_contract_state)?;
+        let next_cursor = state_cell_json(
+            &next,
+            plan,
+            "cursor",
+            "UIntRange<18446744073709551616>",
+            "field",
+        )?;
+        ensure!(
+            next_cursor == Json::String((cursor + 1).to_string()),
+            "V2 in-memory replay failed to advance exactly one cursor"
+        );
+        replay_snapshot.state.contract = replay_snapshot
+            .state
+            .contract
+            .insert(contract_address, simulated_contract_state.clone());
+        current = Some(next);
+    }
+
+    let state = current
+        .as_ref()
+        .context("V2 in-memory replay lacks cursor-256 state")?;
+    let cursor = state_cell_json(
+        state,
+        plan,
+        "cursor",
+        "UIntRange<18446744073709551616>",
+        "field",
+    )?;
+    ensure!(
+        cursor == Json::String(STAGE_COUNT.to_string()),
+        "V2 in-memory replay did not reach cursor 256"
+    );
+    let prepared = finalize
+        .prepare_call_with_unshielded_caller(
+            &mut current,
+            finalize_parameters,
+            finalize_inputs(raw, expected_root)?,
+            &replay_snapshot,
+            policy,
+            std::slice::from_ref(spend),
+            &mut StdRng::from_entropy(),
+        )
+        .context("V2 native replay finalize evaluator failed at cursor 256")?;
+    let final_state = prepared.admit_predicted_state_for_test()?;
+    simulated_contract_state.data = final_state.data_for_test().clone();
+    verified_plan.validate_decoded_state(&simulated_contract_state)?;
+    let published = crate::opaque_paged::read_declared(plan, &simulated_contract_state.data, 0)?
+        .context("V2 in-memory finalize produced no published OpaqueBytes value")?;
+    ensure!(
+        published == crate::Value::OpaqueBytes(raw.to_vec()),
+        "V2 in-memory final readback differs from the full-width source"
+    );
+    let final_root = state_cell_json(&final_state, plan, "expectedRoot", "Native", "field")?;
+    ensure!(
+        final_root == Json::String(expected_root.into())
+            && crate::field_decimal(crate::opaque_paged::transcript(raw)?) == expected_root,
+        "V2 in-memory final readback root differs from the source transcript"
+    );
+    println!(
+        "V2_NATIVE_REPLAY scope=synthetic_offline_native_evaluator initialization=typed_canonical stages={} final_readback=exact logical_bytes={} root={} proofs=0 submit_calls=0 ledger_acceptance=not_tested",
+        STAGE_COUNT,
+        raw.len(),
+        expected_root
+    );
+    Ok(())
+}
+
+struct SyntheticPostDeploymentChain {
+    snapshot: crate::client::Snapshot,
+    submit_calls: std::cell::Cell<usize>,
+    observe_calls: std::cell::Cell<usize>,
+}
+
+impl SyntheticPostDeploymentChain {
+    fn new(snapshot: crate::client::Snapshot) -> Self {
+        Self {
+            snapshot,
+            submit_calls: std::cell::Cell::new(0),
+            observe_calls: std::cell::Cell::new(0),
+        }
+    }
+}
+
+impl crate::client::ChainAdapter for SyntheticPostDeploymentChain {
+    async fn snapshot(
+        &self,
+    ) -> std::result::Result<crate::client::Snapshot, crate::client::HostFailure> {
+        Ok(crate::client::Snapshot {
+            chain: self.snapshot.chain.clone(),
+            finalized_hash: self.snapshot.finalized_hash.clone(),
+            height: self.snapshot.height,
+            state: self.snapshot.state.clone(),
+            block: self.snapshot.block.clone(),
+        })
+    }
+
+    async fn submit(
+        &self,
+        _transaction: &BoundTransaction,
+    ) -> std::result::Result<crate::client::Submission, crate::client::HostFailure> {
+        self.submit_calls
+            .set(self.submit_calls.get().saturating_add(1));
+        Err(crate::client::HostFailure)
+    }
+
+    async fn observe(
+        &self,
+        _transaction: &BoundTransaction,
+    ) -> std::result::Result<crate::client::Observation, crate::client::HostFailure> {
+        self.observe_calls
+            .set(self.observe_calls.get().saturating_add(1));
+        Err(crate::client::HostFailure)
+    }
+}
+
+struct SyntheticPostDeploymentFunding<'a> {
+    funded: &'a FundedLedgerTest,
+    fee_policy: crate::funding::FeePolicy,
+    rng: std::cell::RefCell<Option<StdRng>>,
+}
+
+impl<'a> SyntheticPostDeploymentFunding<'a> {
+    fn new(funded: &'a FundedLedgerTest, fee_policy: crate::funding::FeePolicy) -> Self {
+        Self {
+            funded,
+            fee_policy,
+            rng: std::cell::RefCell::new(Some(StdRng::from_entropy())),
+        }
+    }
+}
+
+impl crate::client::FundingAdapter for SyntheticPostDeploymentFunding<'_> {
+    async fn fund(
+        &self,
+        _contract: &crate::proof::ProvedNativeIntent,
+        _snapshot: &crate::client::Snapshot,
+        _policy: &crate::client::NetworkPolicy,
+    ) -> std::result::Result<crate::funding::UnsealedTransaction, crate::client::HostFailure> {
+        Err(crate::client::HostFailure)
+    }
+
+    async fn fund_unshielded_caller(
+        &self,
+        contract: &crate::proof::ProvedNativeIntent,
+        snapshot: &crate::client::Snapshot,
+        policy: &crate::client::NetworkPolicy,
+    ) -> std::result::Result<crate::funding::UnsealedTransaction, crate::client::HostFailure> {
+        use crate::client::HostFailure;
+
+        policy.check(&snapshot.chain).map_err(|_| HostFailure)?;
+        if *policy != self.funded.node.policy {
+            return Err(HostFailure);
+        }
+        let dust_state = {
+            let cache = self.funded.node.cache.borrow();
+            cache.as_ref().ok_or(HostFailure)?.dust.clone()
+        };
+        let secret = self
+            .funded
+            .node
+            .dust_secret
+            .borrow()
+            .as_ref()
+            .ok_or(HostFailure)?
+            .clone();
+        let rng = self.rng.borrow_mut().take().ok_or(HostFailure)?;
+        let wallet = crate::funding::DustFunding::new(secret, dust_state);
+        let funded = wallet
+            .fund_unshielded_caller(
+                contract,
+                snapshot,
+                &policy.network_id,
+                &snapshot.state.parameters,
+                &self.funded.dust,
+                &self.funded.dust_parameters,
+                snapshot.block.tblock,
+                self.fee_policy,
+                rng,
+            )
+            .await
+            .map_err(|_| HostFailure)?;
+        Ok(funded.native().clone())
+    }
+}
+
+fn synthetic_post_deployment_snapshot(
+    real: &crate::client::Snapshot,
+    target: &WitnessContractTarget,
+) -> anyhow::Result<crate::client::Snapshot> {
+    use coin_structure::contract::ContractAddress;
+    use ledger::structure::ContractAction;
+
+    let ContractAction::Deploy(deployment) = target
+        .deployment_intent()
+        .actions
+        .iter_deref()
+        .next()
+        .context("synthetic V2 target deployment is missing")?
+    else {
+        anyhow::bail!("synthetic V2 target action is not a deployment")
+    };
+    let address_bytes: [u8; 32] = hex::decode(target.contract_address())?
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("synthetic V2 contract address has the wrong width"))?;
+    let address = ContractAddress(base_crypto::hash::HashOutput(address_bytes));
+    let mut state = real.state.clone();
+    ensure!(
+        state.contract.get(&address).is_none(),
+        "synthetic V2 target already exists in the node snapshot"
+    );
+    state.contract = state
+        .contract
+        .insert(address, deployment.initial_state.clone());
+    Ok(crate::client::Snapshot {
+        chain: real.chain.clone(),
+        finalized_hash: real.finalized_hash.clone(),
+        height: real.height,
+        state,
+        block: real.block.clone(),
+    })
+}
+
+fn synthetic_offline_v2_snapshot(
+    policy: &NetworkPolicy,
+    spend: &UtxoSpend,
+    parameters: ledger::structure::LedgerParameters,
+) -> crate::client::Snapshot {
+    use ledger::structure::{LedgerState, Utxo, UtxoMeta, UtxoState};
+
+    let mut utxos = UtxoState::<Db>::default();
+    utxos = utxos.insert(
+        Utxo::from(spend.clone()),
+        UtxoMeta {
+            ctime: base_crypto::time::Timestamp::from_secs(1),
+        },
+    );
+    let mut state = LedgerState::<Db>::new(policy.network_id.clone());
+    state.parameters = storage::arena::Sp::new(parameters);
+    state.utxo = storage::arena::Sp::new(utxos);
+
+    crate::client::Snapshot {
+        chain: crate::client::ChainIdentity {
+            network_id: policy.network_id.clone(),
+            genesis: policy.genesis.clone(),
+            spec_version: policy.spec_version,
+            transaction_version: policy.transaction_version,
+            profile: policy.profile.clone(),
+        },
+        finalized_hash: "2".repeat(64),
+        height: 1,
+        state,
+        block: onchain_runtime::context::BlockContext::default(),
+    }
+}
+
+fn load_offline_trusted_parameters(
+    cache_root: &Path,
+    k: u8,
+    expected_sha256: &str,
+) -> anyhow::Result<crate::proof::TrustedParameters> {
+    let path = cache_root.join(format!("bls_midnight_2p{k}"));
+    let bytes = fs::read(&path)
+        .with_context(|| format!("offline V2 replay requires local K{k} parameters"))?;
+    crate::proof::TrustedParameters::from_bytes(&bytes, k, expected_sha256)
+        .with_context(|| format!("offline V2 replay rejected local K{k} parameters"))
 }
 
 async fn prepare_v2_deployment_candidate(
@@ -1474,7 +1955,7 @@ async fn prepare_v2_deployment_candidate(
         BoundTransaction::prepare(&proved, policy.clone(), &funded.node, &funding, &signer).await;
     let rejection = crate::client::take_v2_prepare_rejection();
     match candidate {
-        Ok(bound) => report_v2_candidate_metrics("deployment", &bound, &snapshot.state.parameters)?,
+        Ok(bound) => report_v2_candidate_metrics("deployment", &bound, snapshot, "node_snapshot")?,
         Err(crate::client::Error::InvalidTransaction)
             if rejection == Some(crate::client::V2PrepareRejection::OutsideTimeToDismiss) =>
         {
@@ -1493,21 +1974,25 @@ async fn run_v2_deploy_init_probe(
     stage_parameters: &crate::proof::TrustedParameters,
     plan: &crate::Plan,
     verified_plan: &crate::client::VerifiedV2Plan,
+    caller: &SigningKey,
     owner: &base_crypto::schnorr::VerifyingKey,
     address: &UserAddress,
     session: &[u8; 32],
     raw: &[u8],
-    expected_root: &str,
+    expected_root: Fr,
+    expected_root_decimal: &str,
     bundle_root: &Path,
     pins: &BTreeMap<String, String>,
     ttl: u64,
+    proof_server: &LoopbackProofServer,
 ) -> anyhow::Result<()> {
     let stage = target.operation("stage", stage_parameters, ttl)?;
-    let snapshot = funded.node.sync()?;
-    let spend = caller_spend(&snapshot, owner, address)?;
+    let real_snapshot = funded.node.sync()?;
+    let snapshot = synthetic_post_deployment_snapshot(&real_snapshot, &target)?;
+    let spend = caller_spend(&real_snapshot, owner, address)?;
     let (decoded, current_state) = admitted_synthetic_deployment_state(&target, "stage")?;
     verified_plan.validate_decoded_state(&decoded)?;
-    let current = Some(current_state);
+    let mut current = Some(current_state);
     let valid_inputs = stage_inputs(
         raw,
         0,
@@ -1523,17 +2008,136 @@ async fn run_v2_deploy_init_probe(
         valid_inputs.clone(),
         "absent_caller",
     )?;
-    snapshot.validate(&funded.node.policy)?;
-    let binding = target.deployment_binding("stage")?;
-    let state_bytes = binding.expected_state().to_vec();
-    let mut current =
-        Some(binding.admit_committed_state(&state_bytes, &state_bytes, &"a".repeat(64), true)?);
-    let before = current
+    let mut invalid_inputs = valid_inputs.clone();
+    invalid_inputs.insert("sessionArg".into(), bytes_json(&[8u8; 32]));
+    reject_synthetic_v2_stage_inputs(
+        &target,
+        &stage,
+        stage_parameters,
+        &snapshot,
+        &funded.node.policy,
+        &spend,
+        invalid_inputs,
+        "wrong_session_input",
+    )?;
+    let mut invalid_inputs = valid_inputs.clone();
+    invalid_inputs.insert("rootArg".into(), Json::String("1".into()));
+    reject_synthetic_v2_stage_inputs(
+        &target,
+        &stage,
+        stage_parameters,
+        &snapshot,
+        &funded.node.policy,
+        &spend,
+        invalid_inputs,
+        "wrong_root_input",
+    )?;
+    let mut invalid_inputs = valid_inputs.clone();
+    invalid_inputs.insert("cursorArg".into(), Json::String("1".into()));
+    reject_synthetic_v2_stage_inputs(
+        &target,
+        &stage,
+        stage_parameters,
+        &snapshot,
+        &funded.node.policy,
+        &spend,
+        invalid_inputs,
+        "wrong_initial_cursor_input",
+    )?;
+
+    let different_owner = [8u8; 32];
+    let wrong_owner_init =
+        synthetic_v2_initialization(different_owner, false, *session, expected_root);
+    let wrong_owner_target = synthetic_v2_target(bundle_root, pins, &wrong_owner_init, ttl)?;
+    let wrong_owner_stage = wrong_owner_target.operation("stage", stage_parameters, ttl)?;
+    let wrong_owner_snapshot =
+        synthetic_post_deployment_snapshot(&real_snapshot, &wrong_owner_target)?;
+    let (wrong_owner_decoded, wrong_owner_state) =
+        admitted_synthetic_deployment_state(&wrong_owner_target, "stage")?;
+    verified_plan.validate_decoded_state(&wrong_owner_decoded)?;
+    let mut wrong_owner_state = Some(wrong_owner_state);
+    let wrong_owner_before = wrong_owner_state
         .as_ref()
-        .context("V2 synthetic stage state token missing")?
+        .context("V2 wrong-owner state token missing")?
         .data_for_test()
         .clone();
-    let candidate = stage.prepare_call_with_unshielded_caller(
+    let wrong_owner_inputs = stage_inputs(
+        raw,
+        0,
+        &different_owner,
+        session,
+        wrong_owner_state.as_ref().unwrap(),
+        plan,
+    )?;
+    let wrong_owner_result = wrong_owner_stage.prepare_call_with_unshielded_caller(
+        &mut wrong_owner_state,
+        stage_parameters,
+        wrong_owner_inputs,
+        &wrong_owner_snapshot,
+        &funded.node.policy,
+        std::slice::from_ref(&spend),
+        &mut StdRng::from_entropy(),
+    );
+    ensure!(
+        matches!(
+            wrong_owner_result,
+            Err(crate::proof::Error::InvalidPrivateInput)
+        ),
+        "V2 stage evaluator accepted a caller different from its nominated owner"
+    );
+    ensure!(
+        wrong_owner_state.is_some()
+            && wrong_owner_state.as_ref().unwrap().data_for_test() == &wrong_owner_before,
+        "V2 wrong-owner rejection consumed or changed current state"
+    );
+    eprintln!("V2_DEPLOY_INIT_PROBE case=wrong_caller result=rejected_by_reference_evaluator");
+
+    let wrong_kind_init = synthetic_v2_initialization(address.0.0, true, *session, expected_root);
+    let wrong_kind_target = synthetic_v2_target(bundle_root, pins, &wrong_kind_init, ttl)?;
+    let wrong_kind_stage = wrong_kind_target.operation("stage", stage_parameters, ttl)?;
+    let wrong_kind_snapshot =
+        synthetic_post_deployment_snapshot(&real_snapshot, &wrong_kind_target)?;
+    let (wrong_kind_decoded, wrong_kind_state) =
+        admitted_synthetic_deployment_state(&wrong_kind_target, "stage")?;
+    verified_plan.validate_decoded_state(&wrong_kind_decoded)?;
+    let mut wrong_kind_state = Some(wrong_kind_state);
+    let wrong_kind_before = wrong_kind_state
+        .as_ref()
+        .context("V2 wrong-kind state token missing")?
+        .data_for_test()
+        .clone();
+    let wrong_kind_inputs = stage_inputs(
+        raw,
+        0,
+        &address.0.0,
+        session,
+        wrong_kind_state.as_ref().unwrap(),
+        plan,
+    )?;
+    let wrong_kind_result = wrong_kind_stage.prepare_call_with_unshielded_caller(
+        &mut wrong_kind_state,
+        stage_parameters,
+        wrong_kind_inputs,
+        &wrong_kind_snapshot,
+        &funded.node.policy,
+        std::slice::from_ref(&spend),
+        &mut StdRng::from_entropy(),
+    );
+    ensure!(
+        matches!(
+            wrong_kind_result,
+            Err(crate::proof::Error::InvalidPrivateInput)
+        ),
+        "V2 stage evaluator accepted a contract-kind owner for a user caller"
+    );
+    ensure!(
+        wrong_kind_state.is_some()
+            && wrong_kind_state.as_ref().unwrap().data_for_test() == &wrong_kind_before,
+        "V2 wrong caller-kind rejection consumed or changed current state"
+    );
+    eprintln!("V2_DEPLOY_INIT_PROBE case=wrong_caller_kind result=rejected_by_reference_evaluator");
+    snapshot.validate(&funded.node.policy)?;
+    let prepared = stage.prepare_call_with_unshielded_caller(
         &mut current,
         stage_parameters,
         valid_inputs,
@@ -1541,21 +2145,58 @@ async fn run_v2_deploy_init_probe(
         &funded.node.policy,
         std::slice::from_ref(&spend),
         &mut StdRng::from_entropy(),
+    )?;
+    let proved = prepared
+        .prove(
+            proof_server,
+            stage_parameters,
+            PROOF_RESPONSE_LIMIT,
+            futures::future::pending(),
+        )
+        .await
+        .context("synthetic postdeployment V2 first-stage proof failed")?;
+    let chain = SyntheticPostDeploymentChain::new(synthetic_post_deployment_snapshot(
+        &real_snapshot,
+        &target,
+    )?);
+    let policy = &funded.node.policy;
+    let funding = SyntheticPostDeploymentFunding::new(
+        funded,
+        crate::funding::FeePolicy {
+            max_dust: policy.max_dust,
+            margin_blocks: 3,
+            max_spends: 8,
+        },
     );
+    let approve =
+        |_: &crate::funding::UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy;
+    let signer = ExplicitSeal::new(approve, StdRng::from_entropy())
+        .with_unshielded_caller_key(caller.clone());
+    let bound = BoundTransaction::prepare_unshielded_caller(
+        proved.native(),
+        policy.clone(),
+        &chain,
+        &funding,
+        &signer,
+    )
+    .await
+    .context("synthetic postdeployment V2 first-stage transaction preparation failed")?;
     ensure!(
-        matches!(candidate, Err(crate::proof::Error::BindingMismatch)),
-        "synthetic first-stage call did not fail at the finalized-state binding boundary"
-    );
-    ensure!(
-        current.is_some() && current.as_ref().unwrap().data_for_test() == &before,
-        "failed synthetic first-stage preparation consumed or changed the state token"
+        chain.submit_calls.get() == 0 && chain.observe_calls.get() == 0,
+        "synthetic postdeployment candidate invoked a chain write or observation"
     );
     eprintln!(
-        "V2_DEPLOY_INIT_PROBE candidate=first_stage result=blocked reason=contract_absent_from_finalized_snapshot submit=skipped"
+        "V2_DEPLOY_INIT_PROBE candidate=first_stage result=synthetic_prepared snapshot=synthetic_postdeployment_simulation submit_calls=0 observe_calls=0"
     );
+    report_v2_candidate_metrics(
+        "first_stage",
+        &bound,
+        &snapshot,
+        "synthetic_postdeployment_simulation",
+    )?;
 
     let mut noncanonical =
-        synthetic_v2_post_begin_state_config(&address.0.0, session, expected_root);
+        synthetic_v2_noncanonical_state_config(&address.0.0, session, expected_root_decimal);
     noncanonical["state"]["cursor"] = Json::String("1".into());
     reject_synthetic_v2_initial_state(
         bundle_root,
@@ -1564,16 +2205,20 @@ async fn run_v2_deploy_init_probe(
         ttl,
         "nonzero_initial_cursor",
     )?;
-    noncanonical = synthetic_v2_post_begin_state_config(&address.0.0, session, expected_root);
+    noncanonical =
+        synthetic_v2_noncanonical_state_config(&address.0.0, session, expected_root_decimal);
     noncanonical["state"]["pages"] = json!([1]);
     reject_synthetic_v2_initial_state(bundle_root, pins, &noncanonical, ttl, "nonempty_pages")?;
-    noncanonical = synthetic_v2_post_begin_state_config(&address.0.0, session, expected_root);
+    noncanonical =
+        synthetic_v2_noncanonical_state_config(&address.0.0, session, expected_root_decimal);
     noncanonical["state"]["published"] = Json::Bool(true);
     reject_synthetic_v2_initial_state(bundle_root, pins, &noncanonical, ttl, "published_marker")?;
-    noncanonical = synthetic_v2_post_begin_state_config(&address.0.0, session, expected_root);
+    noncanonical =
+        synthetic_v2_noncanonical_state_config(&address.0.0, session, expected_root_decimal);
     noncanonical["state"]["root"] = json!({"kind":"opaqueBytes", "values":[1]});
     reject_synthetic_v2_initial_state(bundle_root, pins, &noncanonical, ttl, "nonempty_root")?;
-    noncanonical = synthetic_v2_post_begin_state_config(&address.0.0, session, expected_root);
+    noncanonical =
+        synthetic_v2_noncanonical_state_config(&address.0.0, session, expected_root_decimal);
     noncanonical["state"]["lane0"] = Json::String("1".into());
     reject_synthetic_v2_initial_state(
         bundle_root,
@@ -1584,21 +2229,33 @@ async fn run_v2_deploy_init_probe(
     )?;
 
     let mut zero_owner_config =
-        synthetic_v2_post_begin_state_config(&address.0.0, session, expected_root);
+        synthetic_v2_noncanonical_state_config(&address.0.0, session, expected_root_decimal);
     zero_owner_config["state"]["owner"] = bytes_json(&[0u8; 32]);
-    reject_synthetic_v2_initial_state(bundle_root, pins, &zero_owner_config, ttl, "zero_owner")?;
+    reject_synthetic_v2_initial_state(
+        bundle_root,
+        pins,
+        &zero_owner_config,
+        ttl,
+        "raw_zero_owner_state",
+    )?;
     let zero_session_config =
-        synthetic_v2_post_begin_state_config(&address.0.0, &[0u8; 32], expected_root);
+        synthetic_v2_noncanonical_state_config(&address.0.0, &[0u8; 32], expected_root_decimal);
     reject_synthetic_v2_initial_state(
         bundle_root,
         pins,
         &zero_session_config,
         ttl,
-        "zero_session",
+        "raw_zero_session_state",
     )?;
 
+    let zero_owner_init = synthetic_v2_initialization([0u8; 32], false, *session, expected_root);
+    reject_synthetic_v2_initialization(bundle_root, pins, &zero_owner_init, ttl, "zero_owner")?;
+    let zero_session_init =
+        synthetic_v2_initialization(address.0.0, false, [0u8; 32], expected_root);
+    reject_synthetic_v2_initialization(bundle_root, pins, &zero_session_init, ttl, "zero_session")?;
+
     let mut altered_carry_config =
-        synthetic_v2_post_begin_state_config(&address.0.0, session, expected_root);
+        synthetic_v2_noncanonical_state_config(&address.0.0, session, expected_root_decimal);
     altered_carry_config["state"]["rawCarry"] = bytes_json(&[0u8; 30]);
     reject_synthetic_v2_initial_state(
         bundle_root,
@@ -1608,8 +2265,9 @@ async fn run_v2_deploy_init_probe(
         "altered_initial_carry",
     )?;
 
-    prepare_v2_deployment_candidate(funded, &target, &snapshot).await?;
-    println!("V2_DEPLOY_INIT_PROBE complete submit=skipped deployments=0");
+    println!(
+        "V2_DEPLOY_INIT_PROBE complete submit=skipped deployments=0 native_replay=separate_offline_test"
+    );
     Ok(())
 }
 
@@ -1759,8 +2417,8 @@ async fn deploy_v2_with_checkpoint(
     use crate::funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction};
 
     ensure!(
-        operation == "begin",
-        "V2 recovery checkpoint expects begin deployment"
+        operation == "stage",
+        "V2 deployment checkpoint expects the first-stage binding"
     );
     let root = checkpoint_root()?;
     let store = crate::localnet::journal::DirectoryJournal::new(
@@ -1910,8 +2568,8 @@ async fn recover_v2_with_checkpoint(
     FinalizedReceipt,
 )> {
     ensure!(
-        operation == "begin" && target_ttl > 0,
-        "V2 recovery only accepts a positive-TTL begin deployment"
+        operation == "stage" && target_ttl > 0,
+        "V2 recovery only accepts a positive-TTL deployment with the first-stage binding"
     );
     let root = checkpoint_root()?;
     let checkpoint = read_private_checkpoint(&root, attempt_id)?;
@@ -1993,7 +2651,7 @@ async fn recover_v2_with_checkpoint(
     Ok((target, state, receipt))
 }
 
-async fn diagnose_begin_before_submit(
+async fn diagnose_first_stage_before_submit(
     funded: &FundedLedgerTest,
     operation: &crate::proof::ContractOperationTarget,
     parameters: &crate::proof::TrustedParameters,
@@ -2052,10 +2710,10 @@ async fn diagnose_begin_before_submit(
     ensure!(
         matches!(ordinary, Err(crate::client::Error::InvalidTransaction))
             && ordinary_rejection == Some(crate::client::V2PrepareRejection::UnexpectedOffer),
-        "V2 begin diagnostic ordinary-funding negative control changed"
+        "V2 first-stage ordinary-funding negative control changed"
     );
     eprintln!(
-        "V2_BEGIN_DIAGNOSTIC phase=ordinary_funding result=expected_rejection reason=unexpected_offer submit=skipped"
+        "V2_STAGE_DIAGNOSTIC phase=ordinary_funding result=expected_rejection reason=unexpected_offer submit=skipped"
     );
     let signer = signer.with_unshielded_caller_key(caller.clone());
     crate::client::start_v2_prepare_rejection_capture();
@@ -2072,21 +2730,23 @@ async fn diagnose_begin_before_submit(
         Ok(bound) => {
             ensure!(
                 caller_rejection.is_none(),
-                "V2 begin diagnostic retained a stale rejection"
+                "V2 first-stage diagnostic retained a stale rejection"
             );
-            eprintln!("V2_BEGIN_DIAGNOSTIC phase=bound_prepare result=prepared submit=skipped");
+            eprintln!("V2_STAGE_DIAGNOSTIC phase=bound_prepare result=prepared submit=skipped");
             drop(bound);
         }
         Err(crate::client::Error::InvalidTransaction) => {
             ensure!(
                 caller_rejection == Some(crate::client::V2PrepareRejection::OutsideTimeToDismiss),
-                "V2 begin diagnostic failed outside the dismissal-time limit"
+                "V2 first-stage diagnostic failed outside the dismissal-time limit"
             );
             eprintln!(
-                "V2_BEGIN_DIAGNOSTIC phase=bound_prepare result=invalid_transaction reason=outside_time_to_dismiss submit=skipped"
+                "V2_STAGE_DIAGNOSTIC phase=bound_prepare result=invalid_transaction reason=outside_time_to_dismiss submit=skipped"
             );
         }
-        Err(_) => anyhow::bail!("V2 begin diagnostic failed outside the expected no-submit cases"),
+        Err(_) => {
+            anyhow::bail!("V2 first-stage diagnostic failed outside the expected no-submit cases")
+        }
     }
     Ok(())
 }
@@ -2157,8 +2817,114 @@ async fn prove_and_finalize(
     Ok((bound, receipt))
 }
 
+#[cfg(feature = "zkir-330")]
 #[test]
-#[ignore = "full qualification submits 259 transactions; NOCTIUM_V2_DEPLOY_INIT_PROBE_ONLY runs no-submit"]
+#[ignore = "long offline native 1 MiB replay; run explicitly for focused qualification"]
+fn v2_full_width_native_replay_is_offline() -> anyhow::Result<()> {
+    const BEGIN_PIN: &str = "53867c29ceec50bf3390230baf49059fa6964c24fcf2bf37024de15fa74eda90";
+    const STAGE_PIN: &str = "a553bc68531450f5cf5fe7c37416b3f3e5d787e5b4099c74ff710e09a63699fa";
+    const FINALIZE_PIN: &str = "b99e76e3959a79cade149a2134c6aa921cc5163c2169a99790f04345570aff66";
+    const STAGE_PARAMETERS_SHA256: &str =
+        "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de";
+    const FINALIZE_PARAMETERS_SHA256: &str =
+        "fc253016885ec830e97808c9ec920bb5cab5c21af590380a6cb5eb0538e2b244";
+
+    let bundle_root = PathBuf::from(setting("NOCTIUM_PAGED_V2_BUNDLE_DIR")?);
+    let pins = BTreeMap::from([
+        ("begin".to_owned(), BEGIN_PIN.to_owned()),
+        ("stage".to_owned(), STAGE_PIN.to_owned()),
+        ("finalize".to_owned(), FINALIZE_PIN.to_owned()),
+    ]);
+    let bundles = ["begin", "stage", "finalize"]
+        .into_iter()
+        .map(|name| artifacts::verify(&bundle_root.join(name), Some(&pins[name])))
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let ledger_parameters: ledger::structure::LedgerParameters =
+        native_decode(bundles[1].file(Role::LedgerParameters)?)?;
+
+    let (_, owner, owner_address) = caller_key()?;
+    let session = [9u8; 32];
+    let mut raw = vec![0u8; RAW_LENGTH];
+    StdRng::seed_from_u64(0x3300_2026_1215_0001).fill_bytes(&mut raw);
+    let expected_root = crate::opaque_paged::transcript(&raw)?;
+    let expected_root_decimal = crate::field_decimal(expected_root);
+    let ttl = 2_000_000_000;
+    let mut rng = StdRng::seed_from_u64(0x3300_2026_1215_0002);
+    let initialization = crate::constructor::PagedOpaqueV2DeploymentInit {
+        owner: owner_address.0.0,
+        owner_is_contract: false,
+        session,
+        expected_root,
+    };
+    let target = WitnessContractTarget::from_paged_opaque_v2_initialization(
+        ContractBundleSet::new(bundles)?,
+        &initialization,
+        ttl,
+        &mut rng,
+    )?;
+    let begin_bundle = target.deployment_bundle()?;
+    let plan: crate::Plan = serde_json::from_slice(begin_bundle.file(Role::Plan)?)?;
+    let address = target.contract_address().to_owned();
+    let verified_plan =
+        crate::client::VerifiedV2Plan::from_bundle(begin_bundle, BEGIN_PIN, &address)?;
+    let (decoded_initial, _) = admitted_synthetic_deployment_state(&target, "stage")?;
+    verified_plan.validate_decoded_state(&decoded_initial)?;
+
+    let policy = NetworkPolicy {
+        network_id: "noctium-offline-v2-native-replay".into(),
+        genesis: "1".repeat(64),
+        spec_version: 2_001_100,
+        transaction_version: 4,
+        profile: crate::profile::NAME.into(),
+        max_dust: 10u128.pow(22),
+    };
+    let spend = UtxoSpend {
+        value: 1_000_000_000_000,
+        type_: NIGHT,
+        intent_hash: ledger::structure::IntentHash(base_crypto::hash::HashOutput([0x55; 32])),
+        output_no: 0,
+        owner: ledger::structure::SignatureVerifyingKey::Schnorr(owner),
+    };
+    let empty_snapshot = synthetic_offline_v2_snapshot(&policy, &spend, ledger_parameters);
+    let snapshot = synthetic_post_deployment_snapshot(&empty_snapshot, &target)?;
+    let parameter_cache = PathBuf::from(setting("NOCTIUM_PAGED_V2_PARAMETER_CACHE")?);
+    let stage_parameters =
+        load_offline_trusted_parameters(&parameter_cache, 15, STAGE_PARAMETERS_SHA256)?;
+    let finalize_parameters =
+        load_offline_trusted_parameters(&parameter_cache, 14, FINALIZE_PARAMETERS_SHA256)?;
+
+    replay_v2_native_full_width(
+        &target,
+        &snapshot,
+        &policy,
+        &spend,
+        &stage_parameters,
+        &finalize_parameters,
+        &plan,
+        &verified_plan,
+        &owner_address,
+        &session,
+        &raw,
+        &expected_root_decimal,
+        ttl,
+    )
+}
+
+#[test]
+fn v2_funded_qualification_requires_exact_opt_in() -> anyhow::Result<()> {
+    ensure!(!parse_v2_funded_qualification_opt_in(None)?);
+    ensure!(parse_v2_funded_qualification_opt_in(Some("1"))?);
+    for value in ["", "0", "true", "01", "1 "] {
+        ensure!(
+            parse_v2_funded_qualification_opt_in(Some(value)).is_err(),
+            "accepted invalid funded qualification opt-in value"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "funded full-width qualification requires NOCTIUM_V2_ALLOW_FUNDED_QUALIFICATION=1; deployment probe is no-submit"]
 fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::Result<()> {
     block_on(async {
         let recovery_attempt_id = env::var_os("NOCTIUM_V2_RECOVER_DEPLOYMENT_ATTEMPT_ID")
@@ -2169,6 +2935,16 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
             })
             .transpose()?;
         let deploy_init_probe_only = env::var_os("NOCTIUM_V2_DEPLOY_INIT_PROBE_ONLY").is_some();
+        let deploy_prepare_only = env::var_os("NOCTIUM_V2_DEPLOY_PREPARE_ONLY").is_some();
+        let allow_funded_qualification = v2_funded_qualification_opt_in_from_env()?;
+        ensure!(
+            env::var_os("NOCTIUM_V2_PREFLIGHT_ONLY").is_some()
+                || deploy_prepare_only
+                || deploy_init_probe_only
+                || recovery_attempt_id.is_some()
+                || allow_funded_qualification,
+            "V2 funded qualification is disabled without NOCTIUM_V2_ALLOW_FUNDED_QUALIFICATION"
+        );
         ensure!(
             !deploy_init_probe_only
                 || (env::var_os("NOCTIUM_V2_PREFLIGHT_ONLY").is_none()
@@ -2244,10 +3020,6 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
         let funded = FundedLedgerTest::connect(&endpoint, &cache)
             .await
             .context("V2 failed to connect the pinned node and load DUST funding state")?;
-        let begin_parameters = cache
-            .parameters(circuits[0])
-            .await
-            .context("V2 failed to load begin proving parameters")?;
         let stage_parameters = cache
             .parameters(circuits[1])
             .await
@@ -2268,34 +3040,16 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
         let root = crate::field_decimal(expected_root);
         let session = [9u8; 32];
         let mut rng = StdRng::from_entropy();
-        let default_state_config = json!({
-            "state": {
-                "root": {"kind":"opaqueBytes", "values": []},
-                "pages": [],
-                "published": false,
-                "owner": bytes_json(&[0; 32]),
-                "ownerIsContract": false,
-                "session": bytes_json(&[0; 32]),
-                "cursor": "0",
-                "logicalLength": "0",
-                "lane0": "0",
-                "lane1": "0",
-                "lane2": "0",
-                "pendingPresent": false,
-                "pendingRate": "0",
-                "rawCarry": bytes_json(&[0; 30]),
-                "carryLength": "0",
-                "expectedRoot": "0"
-            }
-        });
-        let state_config = if deploy_init_probe_only {
-            synthetic_v2_post_begin_state_config(&caller_address.0.0, &session, &root)
-        } else {
-            default_state_config.clone()
+        let bundles = ContractBundleSet::new(bundles)?;
+        let initialization = crate::constructor::PagedOpaqueV2DeploymentInit {
+            owner: caller_address.0.0,
+            owner_is_contract: false,
+            session,
+            expected_root,
         };
-        let target = WitnessContractTarget::from_state_config(
-            ContractBundleSet::new(bundles)?,
-            &serde_json::to_vec(&state_config)?,
+        let target = WitnessContractTarget::from_paged_opaque_v2_initialization(
+            bundles,
+            &initialization,
             ttl,
             &mut rng,
         )?;
@@ -2336,7 +3090,7 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
                 "availableDustSpecks": available_dust_specks.to_string(),
                 "availableDustUtxoCount": available_dust_utxos,
                 "maxDustPerTransaction": funded.node.policy.max_dust.to_string(),
-                "candidateTransactions": STAGE_COUNT + 3,
+                "candidateTransactions": STAGE_COUNT + 2,
                 "proofServer": proof_server.endpoint.as_str(),
                 "circuitK": {
                     "begin": circuits[0],
@@ -2356,20 +3110,24 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
                 crate::client::VerifiedV2Plan::from_bundle(begin_bundle, &pins["begin"], &address)?;
             let (decoded, _) = admitted_synthetic_deployment_state(&target, "stage")?;
             verified_plan.validate_decoded_state(&decoded)?;
+            prepare_v2_deployment_candidate(&funded, &target, &start).await?;
             run_v2_deploy_init_probe(
                 &funded,
                 target,
                 &stage_parameters,
                 &plan,
                 &verified_plan,
+                &caller,
                 &owner,
                 &caller_address,
                 &session,
                 &raw,
+                expected_root,
                 &root,
                 &bundle_root,
                 &pins,
                 ttl,
+                &proof_server,
             )
             .await?;
             return Ok(());
@@ -2379,9 +3137,9 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
             recovery_attempt_id.as_deref()
         {
             eprintln!("V2_RECOVERY_CHECKPOINT mode=retained_attempt");
-            recover_v2_with_checkpoint(&funded, target, "begin", ttl, attempt_id).await?
+            recover_v2_with_checkpoint(&funded, target, "stage", ttl, attempt_id).await?
         } else {
-            let Some(deployment) = deploy_v2_with_checkpoint(&funded, target, "begin", ttl).await?
+            let Some(deployment) = deploy_v2_with_checkpoint(&funded, target, "stage", ttl).await?
             else {
                 return Ok(());
             };
@@ -2391,7 +3149,6 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
         let begin_bundle = target.deployment_bundle()?;
         let verified_plan =
             crate::client::VerifiedV2Plan::from_bundle(begin_bundle, &pins["begin"], &address)?;
-        let begin = target.operation("begin", &begin_parameters, ttl)?;
         let stage = target.operation("stage", &stage_parameters, ttl)?;
         let finalize = target.operation("finalize", &finalize_parameters, ttl)?;
         ensure!(
@@ -2403,61 +3160,17 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
         let deployed: ContractState<Db> = native_decode(&deployment.contract_state)?;
         verified_plan.validate_decoded_state(&deployed)?;
         let mut current = Some(deployed_state);
-        let previous_height = deployment.height;
+        let mut previous_height = deployment.height;
         println!(
             "V2_PROGRESS event=deploy finalized_height={}",
             deployment.height
-        );
-
-        let begin_inputs = BTreeMap::from([
-            ("ownerArg".into(), bytes_json(&caller_address.0.0)),
-            ("sessionArg".into(), bytes_json(&session)),
-            ("lengthArg".into(), Json::String(RAW_LENGTH.to_string())),
-            ("rootArg".into(), Json::String(root.clone())),
-        ]);
-        if recovery_attempt_id.is_some() {
-            diagnose_begin_before_submit(
-                &funded,
-                &begin,
-                &begin_parameters,
-                &mut current,
-                &caller,
-                &owner,
-                &caller_address,
-                begin_inputs,
-                &proof_server,
-            )
-            .await?;
-            return Ok(());
-        }
-        let (_, begin_receipt) = prove_and_finalize(
-            &funded,
-            &begin,
-            &begin_parameters,
-            &mut current,
-            &plan,
-            &verified_plan,
-            &caller,
-            &owner,
-            &caller_address,
-            begin_inputs,
-            &proof_server,
-        )
-        .await?;
-        ensure!(
-            begin_receipt.height > previous_height,
-            "V2 begin did not advance finality"
-        );
-        println!(
-            "V2_PROGRESS event=begin finalized_height={}",
-            begin_receipt.height
         );
 
         let first_stage_snapshot = funded.node.sync()?;
         let first_stage_spend = caller_spend(&first_stage_snapshot, &owner, &caller_address)?;
         let first_stage_context = current
             .as_ref()
-            .context("V2 initial stage state token missing")?;
+            .context("V2 initialized stage state token missing")?;
         let valid_first_stage_inputs = stage_inputs(
             &raw,
             0,
@@ -2466,6 +3179,22 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
             first_stage_context,
             &plan,
         )?;
+        if recovery_attempt_id.is_some() {
+            diagnose_first_stage_before_submit(
+                &funded,
+                &stage,
+                &stage_parameters,
+                &mut current,
+                &caller,
+                &owner,
+                &caller_address,
+                valid_first_stage_inputs,
+                &proof_server,
+            )
+            .await?;
+            return Ok(());
+        }
+
         for (label, name, value) in [
             ("wrong-session", "sessionArg", bytes_json(&[8u8; 32])),
             ("wrong-cursor", "cursorArg", Json::String("1".into())),
@@ -2489,7 +3218,6 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
             assert_rejected_without_state_change(&current, &before, prepared.is_err(), label)?;
         }
 
-        let mut previous_height = begin_receipt.height;
         for cursor in 0..STAGE_COUNT {
             let context = current.as_ref().context("V2 stage state token missing")?;
             let reported_cursor = state_cell_json(
@@ -2657,12 +3385,11 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
                 "bundleManifestSha256": pins,
                 "contractAddress": address,
                 "deploymentHeight": deployment.height,
-                "beginHeight": begin_receipt.height,
                 "stageCount": STAGE_COUNT,
                 "lastStageHeight": previous_height,
                 "finalizedHeight": final_receipt.height,
                 "fetchedHeight": fetched.height,
-                "finalizedTransactionCount": STAGE_COUNT + 3,
+                "finalizedTransactionCount": STAGE_COUNT + 2,
                 "logicalBytes": RAW_LENGTH,
                 "logicalBytesSha256": hex::encode(Sha256::digest(&raw)),
                 "expectedRoot": root,

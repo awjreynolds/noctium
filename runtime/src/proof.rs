@@ -199,6 +199,12 @@ impl Drop for StateOnly {
     }
 }
 
+enum ContractInitialState<'a> {
+    StateConfig(&'a BTreeMap<String, Json>),
+    #[cfg(feature = "zkir-330")]
+    PagedOpaqueV2(&'a crate::constructor::PagedOpaqueV2DeploymentInit),
+}
+
 struct SecretInputs(BTreeMap<String, Json>);
 impl Drop for SecretInputs {
     fn drop(&mut self) {
@@ -311,6 +317,24 @@ impl WitnessContractTarget {
         Self::from_state_config_inner(bundles, state_config, deployment_ttl, rng, None)
     }
 
+    /// Prepare a V2 target with a canonical cursor-zero deployment state.
+    /// The nominated owner is not adopted until its first authenticated stage.
+    #[cfg(feature = "zkir-330")]
+    pub fn from_paged_opaque_v2_initialization(
+        bundles: ContractBundleSet,
+        initialization: &crate::constructor::PagedOpaqueV2DeploymentInit,
+        deployment_ttl: u64,
+        rng: &mut (impl Rng + CryptoRng),
+    ) -> Result<Self> {
+        Self::from_initial_state_inner(
+            bundles,
+            ContractInitialState::PagedOpaqueV2(initialization),
+            deployment_ttl,
+            rng,
+            None,
+        )
+    }
+
     /// Bootstrap a complete authenticated contract through a smaller initial verifier map.
     /// Calls remain unavailable until every verifier is installed and the authority is locked.
     pub fn from_staged_state_config(
@@ -398,6 +422,22 @@ impl WitnessContractTarget {
         }
         let state: StateOnly =
             serde_json::from_slice(state_config).map_err(|_| Error::InvalidPrivateInput)?;
+        Self::from_initial_state_inner(
+            bundles,
+            ContractInitialState::StateConfig(&state.state),
+            deployment_ttl,
+            rng,
+            staging,
+        )
+    }
+
+    fn from_initial_state_inner(
+        bundles: ContractBundleSet,
+        initial_state: ContractInitialState<'_>,
+        deployment_ttl: u64,
+        rng: &mut (impl Rng + CryptoRng),
+        staging: Option<(&[String], base_crypto::schnorr::VerifyingKey)>,
+    ) -> Result<Self> {
         let (first_name, first_bundle) = bundles.iter().next().ok_or(Error::InvalidArtifacts)?;
         let plan_bytes = first_bundle
             .file(Role::Plan)
@@ -443,16 +483,33 @@ impl WitnessContractTarget {
                 ContractOperation::new(Some(material.verifier), None),
             ));
         }
-        let mut deployment = crate::assembly::prepare_operation_map_deployment_target(
-            &plan,
-            contract,
-            &state.state,
-            &expected_operations,
-            operations,
-            deployment_ttl,
-            rng,
-        )
-        .map_err(|_| Error::InvalidPrivateInput)?;
+        let mut deployment = match initial_state {
+            ContractInitialState::StateConfig(state_config) => {
+                crate::assembly::prepare_operation_map_deployment_target(
+                    &plan,
+                    contract,
+                    state_config,
+                    &expected_operations,
+                    operations,
+                    deployment_ttl,
+                    rng,
+                )
+                .map_err(|_| Error::InvalidPrivateInput)?
+            }
+            #[cfg(feature = "zkir-330")]
+            ContractInitialState::PagedOpaqueV2(initialization) => {
+                crate::assembly::prepare_paged_opaque_v2_deployment_target(
+                    &plan,
+                    contract,
+                    initialization,
+                    &expected_operations,
+                    operations,
+                    deployment_ttl,
+                    rng,
+                )
+                .map_err(|_| Error::InvalidPrivateInput)?
+            }
+        };
         let ready_state = deployment.ready_state().map_err(|_| Error::InvalidIntent)?;
         if let Some((names, key)) = staging {
             let installed: std::collections::BTreeSet<_> = names.iter().cloned().collect();
