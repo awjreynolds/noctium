@@ -28,6 +28,65 @@ private theorem frame_supply {recipient : List Nat} {a b : LedgerState}
   refine ⟨?_, h.otherTrees, h.otherAccounts⟩
   exact congrArg (fun s => supplyUpdatedState s n) h.outsideTrees
 
+private theorem mint_operation_circuit_success (ctx : EvalContext) (env outputs : EvalEnv)
+    (state next : LedgerState)
+    (run : mintEntry.run ctx env state = .ok (outputs, next)) :
+    mintEntry.circuit.run ctx env = .ok outputs ∧
+    ∃ (value : Nat) (pk old1 old2 next1 next2 memo : Nat × Nat)
+      (memoAmount balanceR : Nat),
+      env.lookup "value" = some (.uint uint128Max value) ∧
+      env.lookup "recipientPk" = some (.jubjubPoint pk.1 pk.2) ∧
+      env.lookup "previousC1X" = some (.native old1.1) ∧
+      env.lookup "previousC1Y" = some (.native old1.2) ∧
+      env.lookup "previousC2X" = some (.native old2.1) ∧
+      env.lookup "previousC2Y" = some (.native old2.2) ∧
+      outputs = mintCircuitOutputs next1 next2 memo memoAmount ∧
+      MintCredit ctx value pk old1 old2 next1 next2 balanceR := by
+  obtain ⟨_, circuit, _⟩ := mint_run_steps ctx env state outputs next run
+  exact ⟨circuit, mint_circuit_success ctx env outputs circuit⟩
+
+private theorem mint_operation_prefix_facts (ctx : EvalContext) (env outputs : EvalEnv)
+    (state : LedgerState) (prefEnv : EvalEnv) (prefState : LedgerState)
+    (recipient : List Nat)
+    (pk old1 old2 : Nat × Nat)
+    (inputs : MintInputBindings (outputs ++ env) recipient pk.1 pk.2
+      old1.1 old1.2 old2.1 old2.2)
+    (prefixRun : runMintPrefix (mintEffectContext ctx) (outputs ++ env) (mintInitial state) =
+      .ok (prefEnv, prefState)) :
+    MintEnteringRecords state recipient pk.1 pk.2 old1.1 old1.2 old2.1 old2.2 ∧
+    MintAccountFrame recipient (mintInitial state) prefState := by
+  have records := mint_prefix_inputs (mintEffectContext ctx) (outputs ++ env)
+    (mintInitial state) prefEnv prefState recipient pk.1 pk.2 old1.1 old1.2 old2.1 old2.2
+    inputs prefixRun
+  refine ⟨?_, mint_prefix_account_frame (mintEffectContext ctx) (outputs ++ env)
+      (mintInitial state) prefEnv prefState recipient inputs.recipientInput prefixRun⟩
+  obtain ⟨registered, pending⟩ := records
+  exact ⟨registered, pending⟩
+
+private theorem mint_operation_pending_fact (ctx : EvalContext) (env outputs : EvalEnv)
+    (state : LedgerState) (prefEnv : EvalEnv) (prefState next : LedgerState)
+    (recipient : List Nat) (supply value : Nat)
+    (next1 next2 memo : Nat × Nat) (memoAmount : Nat)
+    (recipientInput : (outputs ++ env).lookup "recipient" = some (.bytes 32 recipient))
+    (result : outputs = mintCircuitOutputs next1 next2 memo memoAmount)
+    (prefixRun : runMintPrefix (mintEffectContext ctx) (outputs ++ env) (mintInitial state) =
+      .ok (prefEnv, prefState))
+    (finalState : next = supplyUpdatedState prefState (supply + value)) :
+    mintPendingAt next recipient = some
+      (mintPendingCiphertext next1.1 next1.2 next2.1 next2.2) := by
+  rw [finalState]
+  have x1 : (outputs ++ env).lookup "result.nextC1X" = some (.native next1.1) := by
+    rw [result]; rfl
+  have y1 : (outputs ++ env).lookup "result.nextC1Y" = some (.native next1.2) := by
+    rw [result]; rfl
+  have x2 : (outputs ++ env).lookup "result.nextC2X" = some (.native next2.1) := by
+    rw [result]; rfl
+  have y2 : (outputs ++ env).lookup "result.nextC2Y" = some (.native next2.2) := by
+    rw [result]; rfl
+  exact mint_prefix_pending_lookup (mintEffectContext ctx) (outputs ++ env) (mintInitial state)
+    prefEnv prefState recipient next1.1 next1.2 next2.1 next2.2 recipientInput x1 y1 x2 y2
+    prefixRun
+
 /-- The caller supplies only the original input bindings and entering supply.
 In particular no circuit outputs, intermediate state, decryption or successful
 sub-execution are assumed. The key and previous pending coordinates come from
@@ -43,29 +102,29 @@ theorem mint_operation_success (ctx : EvalContext) (env outputs : EvalEnv)
     ∃ pk old1 old2 next1 next2 memo memoAmount balanceR,
       MintTransition ctx outputs state next recipient supply value
         pk old1 old2 next1 next2 memo memoAmount balanceR := by
-  obtain ⟨_, circuit, _⟩ := mint_run_steps ctx env state outputs next run
+  obtain ⟨circuit, facts⟩ := mint_operation_circuit_success ctx env outputs state next run
   obtain ⟨v, pk, old1, old2, next1, next2, memo, memoAmount, r, raw, key,
-      ax, ay, bx, byCoord, result, credit⟩ := mint_circuit_success ctx env outputs circuit
+      ax, ay, bx, byCoord, result, credit⟩ := facts
   rw [amount] at raw
   cases raw
   obtain ⟨fits, written, prefEnv, prefState, pre, finalState⟩ :=
     mint_run_success ctx env state outputs next supply value modulus supplyCell amount
       supplyBound credit.1 run
-  have recipientInput := (mint_output_fresh ctx env outputs circuit "recipient" (by decide)).trans address
-  have inputs : MintInputBindings (outputs ++ env) recipient pk.1 pk.2 old1.1 old1.2 old2.1 old2.2 := by
+  have recipientInput := (mint_output_fresh ctx env outputs circuit "recipient"
+    (by decide)).trans address
+  have inputs : MintInputBindings (outputs ++ env) recipient pk.1 pk.2
+      old1.1 old1.2 old2.1 old2.2 := by
     refine ⟨recipientInput, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     all_goals rw [mint_output_fresh ctx env outputs circuit _ (by decide)]
     all_goals first | assumption | exact mint_input_fresh ctx env outputs circuit _ (by decide)
-  have before := mint_prefix_inputs ctx _ _ _ _ _ _ _ _ _ _ _ inputs pre
-  have frame := mint_prefix_account_frame ctx _ _ _ _ _ recipientInput pre
-  refine ⟨pk, old1, old2, next1, next2, memo, memoAmount, r, ⟨before.registered, before.pending⟩, credit, result, ?_,
+  have prefixFacts := mint_operation_prefix_facts ctx env outputs state prefEnv prefState recipient
+    pk old1 old2 inputs pre
+  refine ⟨pk, old1, old2, next1, next2, memo, memoAmount, r, prefixFacts.1, credit, result, ?_,
     fits, written, ?_⟩
+  · apply mint_operation_pending_fact ctx env outputs state prefEnv prefState next recipient
+      supply value next1 next2 memo memoAmount recipientInput result pre finalState
   · rw [finalState]
-    apply mint_prefix_pending_lookup ctx _ _ prefEnv prefState recipient _ _ _ _
-      recipientInput _ _ _ _ pre
-    all_goals rw [result]; rfl
-  · rw [finalState]
-    exact frame_supply frame _
+    exact frame_supply prefixFacts.2 _
 
 private theorem same_records {state : LedgerState} {recipient : List Nat}
     {p q a b c d : Nat × Nat}
