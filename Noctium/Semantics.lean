@@ -1457,6 +1457,8 @@ private def v2StagePagedOpaque (ctx : EvalContext) (env : EvalEnv)
   let ownerIsContract ← v2ReadCell state binding.ownerIsContract .bool
   let session ← v2ReadExpectedCell ctx env state binding.session (.bytes 32) sessionExpr
   v2AuthenticateOwner ctx ownerIsContract owner
+  unless !session.all (· == 0) do
+    throw "paged OpaqueBytes V2 session is empty"
   let expectedRoot ← v2ReadExpectedCell ctx env state binding.expectedRoot .native expectedRootExpr
   let (cursor, logicalLength, sponge) ← v2SpongeFromCells ctx env state binding
     cursorExpr logicalLengthExpr lane0Expr lane1Expr lane2Expr pendingPresentExpr
