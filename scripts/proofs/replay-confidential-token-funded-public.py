@@ -34,7 +34,6 @@ PROFILE = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
 LEDGER = ROOT / "tests/deployment57-public/ledger.params"
 TOOL_MANIFEST = CACHE / "build/experiments/1608-zkir/build-manifest.json"
 ZKIR = CACHE / "build/experiments/1608-zkir/bin/zkir"
-BUNDLE_TOOL = CACHE / "runtime/target/debug/noctium-bundle"
 RETAINED = CACHE / "build/experiments/mint-whole/funded"
 NODE_IMAGE = "midnightntwrk/midnight-node@sha256:0c1ad548d523c1109aa1f16daab1bf72dcb78c7e17b8a8c6d97424ad0eba7b8a"
 RELAY_IMAGE = "node@sha256:e67514e5d0f6c46656005e1b693b2ec9d52e80b641307de684d4a015ba7a4eaf"
@@ -289,15 +288,47 @@ def require_clean_tree(expected_head: str | None = None) -> str:
 
 def local_env() -> dict[str, str]:
     env = os.environ.copy()
-    cargo = CACHE / "build/toolchains/cargo"
-    rustup = CACHE / "build/toolchains/rustup"
+    # Cargo runs from ROOT even when the adapter is launched from elsewhere.
+    target = env.get("CARGO_TARGET_DIR") or CACHE / "runtime/target"
+    env["CARGO_TARGET_DIR"] = str((ROOT / target).resolve())
+    env["CARGO_NET_OFFLINE"] = "true"
+    env.setdefault("CARGO_INCREMENTAL", "0")
+    env.setdefault("CARGO_PROFILE_TEST_DEBUG", "0")
+    cargo = ROOT / (env.get("CARGO_HOME") or CACHE / "build/toolchains/cargo")
+    rustup = ROOT / (env.get("RUSTUP_HOME") or CACHE / "build/toolchains/rustup")
     if (cargo / "bin/cargo").is_file() and rustup.is_dir():
-        env.update(CARGO_HOME=str(cargo), RUSTUP_HOME=str(rustup),
-                   CARGO_TARGET_DIR=str(CACHE / "runtime/target"),
-                   CARGO_NET_OFFLINE="true", CARGO_INCREMENTAL="0",
-                   CARGO_PROFILE_TEST_DEBUG="0")
+        env.update(CARGO_HOME=str(cargo), RUSTUP_HOME=str(rustup))
         env["PATH"] = str(cargo / "bin") + os.pathsep + env.get("PATH", "")
     return env
+
+
+def build_bundle_tool(env: dict[str, str]) -> Path:
+    # Cargo's configured target may put the executable under a target triple.
+    # A previous host build in debug/ is not evidence for this invocation.
+    build = run(["cargo", "+1.100.0", "build", "--offline", "--locked", "--manifest-path",
+                 "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
+                 "--bin", "noctium-bundle", "--message-format=json-render-diagnostics"],
+                env=env, timeout=1800, label="native bundle tool build")
+    executables = []
+    for line in build.stdout.splitlines():
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise ReplayError("invalid Cargo build output") from error
+        require(isinstance(message, dict), "invalid Cargo build message")
+        if message.get("reason") != "compiler-artifact":
+            continue
+        target = message.get("target")
+        if (isinstance(target, dict) and target.get("name") == "noctium-bundle"
+                and target.get("kind") == ["bin"]):
+            executables.append(message.get("executable"))
+    require(len(executables) == 1, "expected exactly one native bundle tool artifact")
+    executable = executables[0]
+    require(isinstance(executable, str) and executable, "missing native bundle tool path")
+    tool = Path(executable)
+    require(tool.is_absolute() and tool.is_file() and os.access(tool, os.X_OK),
+            "invalid native bundle tool executable")
+    return tool
 
 
 def validate_toolchain() -> None:
@@ -343,15 +374,14 @@ def selection(role: str, name: str, path: Path) -> dict[str, str]:
     return {"role": role, "name": name, "input": str(path)}
 
 
-def checked_retained_bundle(role: str) -> tuple[Path, dict, dict[str, dict]]:
+def checked_retained_bundle(role: str, env: dict[str, str],
+                            tool: Path) -> tuple[Path, dict, dict[str, dict]]:
     directory = RETAINED / f"{role}-bundle"
     manifest_path = directory / "manifest.json"
     raw = manifest_path.read_bytes()
     manifest = json.loads(raw)
-    tool_env = local_env()
-    checked = run([str(BUNDLE_TOOL), "verify", str(directory), sha256(raw)],
-                  env=tool_env, label=f"retained {role} bundle verification")
-    del checked
+    run([str(tool), "verify", str(directory), sha256(raw)],
+        env=env, label=f"retained {role} bundle verification")
     members: dict[str, dict] = {}
     for entry in manifest.get("entries", []):
         member_path = (directory / entry["path"]).resolve()
@@ -382,12 +412,8 @@ def prepare_bundles(env: dict[str, str], work: Path, revision: str) -> tuple[dic
     validate_toolchain()
     before_token_sha = file_sha(TOKEN_SOURCE)
     before_caller_sha = file_sha(CALLER_SOURCE)
-    run(["cargo", "+1.100.0", "build", "--offline", "--locked", "--manifest-path",
-         "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
-         "--bin", "noctium-bundle"], env=env, timeout=1800,
-        label="native bundle tool build")
-    require(BUNDLE_TOOL.is_file(), "native bundle tool was not built")
-    run(["lake", "build", "Noctium.Cli", "Noctium.Compiler", "Noctium.Frontend",
+    tool = build_bundle_tool(env)
+    run(["lake", "build", "Noctium:shared", "Noctium.Cli", "Noctium.Compiler", "Noctium.Frontend",
          "Noctium.Semantics"], env=env, timeout=1800, label="compiler build")
 
     # The caller imports the token. Build that import from this checkout and
@@ -451,7 +477,7 @@ def prepare_bundles(env: dict[str, str], work: Path, revision: str) -> tuple[dic
                 f"current {role} Impact plan differs from retained key plan")
         verify_circuit_degree(circuit, spec["k"], env)
 
-        retained_bundle, retained_manifest, retained_members = checked_retained_bundle(role)
+        retained_bundle, retained_manifest, retained_members = checked_retained_bundle(role, env, tool)
         require(retained_manifest.get("profile") == PROFILE_NAME,
                 f"retained {role} bundle profile changed")
         for member_role, expected in (("circuit", spec["circuitSha256"]),
@@ -499,14 +525,14 @@ def prepare_bundles(env: dict[str, str], work: Path, revision: str) -> tuple[dic
         recipe.write_text(json.dumps({"schemaVersion": 1, "compilerRevision": revision,
                                       "files": files}, sort_keys=True) + "\n")
         bundle = bundles_root / f"{role}-bundle"
-        assembled = run([str(BUNDLE_TOOL), "assemble", str(recipe), str(bundle)],
+        assembled = run([str(tool), "assemble", str(recipe), str(bundle)],
                         env=env, timeout=1800, label=f"{role} bundle assembly")
         try:
             manifest_sha = json.loads(assembled.stdout)["manifestSha256"]
         except (json.JSONDecodeError, KeyError, TypeError) as error:
             raise ReplayError(f"{role} bundle assembler returned no manifest identity") from error
         checked_hex(manifest_sha, f"{role} manifest")
-        run([str(BUNDLE_TOOL), "verify", str(bundle), manifest_sha], env=env,
+        run([str(tool), "verify", str(bundle), manifest_sha], env=env,
             timeout=1800, label=f"{role} bundle verification")
         manifest = json.loads((bundle / "manifest.json").read_text())
         require(manifest.get("compiler", {}).get("sourceRevision") == revision,

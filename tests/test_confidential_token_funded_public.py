@@ -21,6 +21,12 @@ def h(value):
     return f"{value:064x}"
 
 
+def cargo_artifact(executable, name="noctium-bundle", kind="bin"):
+    return json.dumps({"reason": "compiler-artifact",
+                       "target": {"name": name, "kind": [kind]},
+                       "executable": str(executable) if executable is not None else None})
+
+
 def sample(expected=False):
     revision = "ab" * 20
     operations = []
@@ -93,16 +99,101 @@ def sample(expected=False):
 
 
 class FundedPublicAdapterTest(unittest.TestCase):
+    def test_shared_target_without_project_toolchain(self):
+        local_env = ADAPTER["local_env"]
+        with tempfile.TemporaryDirectory() as temporary:
+            cache = Path(temporary).resolve()
+            with mock.patch.dict(local_env.__globals__, CACHE=cache), \
+                    mock.patch.dict(os.environ, {"PATH": "system"}, clear=True):
+                env = local_env()
+            self.assertEqual(env["CARGO_TARGET_DIR"], str(cache / "runtime/target"))
+            self.assertEqual(env["PATH"], "system")
+            self.assertNotIn("CARGO_HOME", env)
+            self.assertNotIn("RUSTUP_HOME", env)
+            self.assertEqual(env["CARGO_INCREMENTAL"], "0")
+            self.assertEqual(env["CARGO_PROFILE_TEST_DEBUG"], "0")
+            self.assertEqual(env["CARGO_NET_OFFLINE"], "true")
+
+    def test_target_override_with_local_toolchain_and_retained_bundle(self):
+        local_env = ADAPTER["local_env"]
+        with tempfile.TemporaryDirectory() as temporary:
+            cache = Path(temporary).resolve()
+            root = cache / "worktree"
+            root.mkdir()
+            cargo = cache / "build/toolchains/cargo/bin/cargo"
+            cargo.parent.mkdir(parents=True)
+            cargo.touch()
+            (cache / "build/toolchains/rustup").mkdir()
+            bundle = cache / "mint-bundle"
+            bundle.mkdir()
+            (bundle / "manifest.json").write_text('{"entries":[]}')
+            target = root / "custom target"
+            stale = target / "debug/noctium-bundle"
+            tool = target / "aarch64-apple-darwin/debug/noctium-bundle"
+            for binary in (stale, tool):
+                binary.parent.mkdir(parents=True)
+                binary.touch(mode=0o700)
+            stdout = "\n".join([cargo_artifact(stale, kind="example"),
+                                cargo_artifact(stale, name="another-tool"),
+                                cargo_artifact(tool),
+                                '{"reason":"build-finished","success":true}'])
+            run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout, ""))
+            with mock.patch.dict(local_env.__globals__, ROOT=root, CACHE=cache,
+                                 RETAINED=cache, run=run):
+                with mock.patch.dict(os.environ, {"CARGO_TARGET_DIR": target.name,
+                                                  "CARGO_INCREMENTAL": "1"}, clear=True):
+                    env = local_env()
+                self.assertEqual(env["CARGO_TARGET_DIR"], str(target))
+                self.assertEqual(env["CARGO_INCREMENTAL"], "1")
+                self.assertEqual(env["CARGO_HOME"], str(cargo.parent.parent))
+                built = ADAPTER["build_bundle_tool"](env)
+                self.assertEqual(built, tool)
+                self.assertIn("--message-format=json-render-diagnostics", run.call_args.args[0])
+                ADAPTER["checked_retained_bundle"]("mint", env, built)
+            self.assertEqual(run.call_args.args[0][:3],
+                             [str(tool), "verify", str(bundle)])
+            self.assertIs(run.call_args.kwargs["env"], env)
+
+    def test_rejects_missing_ambiguous_or_unusable_cargo_executables(self):
+        build = ADAPTER["build_bundle_tool"]
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary)
+            stale = target / "debug/noctium-bundle"
+            stale.parent.mkdir()
+            stale.touch(mode=0o700)
+            plain = target / "not-executable"
+            plain.touch(mode=0o600)
+            for label, stdout in {
+                "malformed": "invalid JSON",
+                "missing": '{"reason":"build-finished","success":true}',
+                "wrong kind": cargo_artifact(stale, kind="test"),
+                "wrong name": cargo_artifact(stale, name="other"),
+                "duplicate": "\n".join([cargo_artifact(stale)] * 2),
+                "null": cargo_artifact(None),
+                "relative": cargo_artifact("debug/noctium-bundle"),
+                "absent": cargo_artifact(target / "missing"),
+                "directory": cargo_artifact(target),
+                "not executable": cargo_artifact(plain),
+            }.items():
+                run = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout, ""))
+                with self.subTest(label), mock.patch.dict(build.__globals__, run=run):
+                    with self.assertRaises(ADAPTER["ReplayError"]):
+                        build({"CARGO_TARGET_DIR": str(target)})
+
     def test_caller_import_comes_from_private_build_before_emission(self):
         prepare = ADAPTER["prepare_bundles"]
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
             module = work / "oleans/examples/openzeppelin/ConfidentialToken.olean"
-            tool = work / "noctium-bundle"
-            tool.touch()
-            env = {"LEAN_PATH": "previous"}
+            target = work / "custom-target"
+            env = {"LEAN_PATH": "previous", "CARGO_TARGET_DIR": str(target)}
 
             def run(args, *, env, label, **kwargs):
+                if args[0] == "cargo":
+                    tool = Path(env["CARGO_TARGET_DIR"]) / "triple/debug/noctium-bundle"
+                    tool.parent.mkdir(parents=True)
+                    tool.touch(mode=0o700)
+                    return subprocess.CompletedProcess(args, 0, cargo_artifact(tool), "")
                 if args[:2] == ["lean", "-o"]:
                     self.assertEqual(args[2:], [str(module), str(ADAPTER["TOKEN_SOURCE"])])
                     module.touch()
@@ -114,11 +205,11 @@ class FundedPublicAdapterTest(unittest.TestCase):
                     raise StopIteration
                 return subprocess.CompletedProcess(args, 0, "lake-imports\n", "")
 
-            with mock.patch.dict(prepare.__globals__, run=run, BUNDLE_TOOL=tool,
+            with mock.patch.dict(prepare.__globals__, run=run,
                                  validate_toolchain=lambda: None):
                 with self.assertRaises(StopIteration):
                     prepare(env, work, "ab" * 20)
-            self.assertEqual(env, {"LEAN_PATH": "previous"})
+            self.assertEqual(env, {"LEAN_PATH": "previous", "CARGO_TARGET_DIR": str(target)})
 
     def validate(self, report=None):
         source, expected, revision, extrinsics = sample()
