@@ -61,7 +61,7 @@ print(archive)
 )"
 
 "$clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared \
-  "${cflags[@]}" -I "$repo/runtime/include" "$sdk/noctium_jni.c" "$archive" \
+  "${cflags[@]+"${cflags[@]}"}" -I "$repo/runtime/include" "$sdk/noctium_jni.c" "$archive" \
   -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,defs -Wl,-z,max-page-size=16384 \
   -Wl,-soname,libnoctium_jni.so -llog -ldl -lm \
   -o "$stage/aar/jni/arm64-v8a/libnoctium_jni.so"
