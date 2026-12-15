@@ -68,20 +68,25 @@ theorem native_to_source {zkir impact : ArtifactBytes.Bytes}
   have inputs := (checked_inputs reads program sat).1
   obtain ⟨circuit, returned⟩ := output_agreement reads credit seed guards program sat inputs
   obtain ⟨prefEnv, prefState, pre⟩ := checked_prefix reads guards program sat account
+  let effectCtx := mintEffectContext ctx
+  have effectModulus : effectCtx.modulus = Field.modulus := by
+    simpa [effectCtx, mintEffectContext] using sat.modulus
+  have targetUnbound : totalSupplyTargetUnbound effectCtx := by
+    simp [effectCtx, mintEffectContext, totalSupplyTargetUnbound]
   have meaning := (ConfidentialTokenMintNativeCredit.check_sound credit).1
   obtain ⟨_, _, sum, bound, _⟩ := checked_observations meaning program sat
   have fits : (w.native "%input_oldSupply").val + (w.native "%input_value").val ≤ uint128Max := by
     unfold uint128Max
     omega
-  have effects := mint_guarded_representable ctx _ (mintInitial state)
+  have effects := mint_guarded_representable effectCtx _ (mintInitial state)
     (w.native "%input_oldSupply").val (w.native "%input_value").val prefEnv prefState
-    sat.modulus supply rfl (by omega) (by omega) pre fits
+    effectModulus targetUnbound supply rfl (by omega) (by omega) pre fits
   let next := supplyUpdatedState prefState (w.native "%v137").val
   have run : mintEntry.run ctx (environment w streams) state = .ok (results w, next) := by
     unfold Entrypoint.run Entrypoint.evalReturns
     rw [mint_returns_empty, disclosure]
     simp only [Bind.bind, Except.bind, circuit]
-    change (runMintEffects ctx (results w ++ environment w streams) (mintInitial state) >>=
+    change (runMintEffects effectCtx (results w ++ environment w streams) (mintInitial state) >>=
       fun frame => Except.ok (results w ++ [], frame.2)) = _
     unfold next
     rw [effects, List.append_nil, sum]
