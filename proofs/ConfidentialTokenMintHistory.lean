@@ -38,7 +38,7 @@ theorem mint_history_success (ctx : EvalContext) (env outputs : EvalEnv)
     mint_run_success ctx env state outputs next supply value modulus supplyCell amount
       supplyBound credit.1 run
   obtain ⟨ms, es, memos, epochs, priorList, priorEpoch⟩ := history
-  have step := mint_prefix_memo_epoch ctx (outputs ++ env) (mintInitial state)
+  have step := mint_prefix_memo_epoch (mintEffectContext ctx) (outputs ++ env) (mintInitial state)
     prefEnv prefState recipient memo.1 memo.2 memoAmount epoch ms es oldMemos oldEpoch
     ((mint_output_fresh ctx env outputs circuit "recipient" (by decide)).trans address)
     (by rw [result]; rfl) (by rw [result]; rfl) (by rw [result]; rfl)
