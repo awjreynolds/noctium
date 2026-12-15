@@ -4,7 +4,9 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.os.Bundle
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
+import org.json.JSONArray
 import org.json.JSONObject
 import org.noctium.sdk.NoctiumFailure
 import org.noctium.sdk.NativeProof
@@ -12,6 +14,20 @@ import org.noctium.sdk.NativeWitness
 import org.noctium.sdk.WitnessSession
 
 open class WitnessSmoke : Instrumentation() {
+    protected data class CallbackRun(
+        val result: String,
+        val callbacks: List<String>,
+        val replyBytesHex: List<String>,
+        val valueBytesHex: List<String>,
+        val malformedReplyRejected: Boolean,
+        val crossedReplyRejected: Boolean,
+    )
+
+    private var selectedBegin: ByteArray? = null
+    private var selectedAttempt = "d".repeat(64)
+    private var proofCallbackRun: CallbackRun? = null
+    private var wrongTargetRejected = false
+
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         start()
@@ -26,17 +42,26 @@ open class WitnessSmoke : Instrumentation() {
         } catch (error: Exception) {
             val status = (error as? NoctiumFailure)?.let { " status ${it.status}" }.orEmpty()
             result.putString("stream", "Noctium Android witness failed: ${error.javaClass.simpleName} " +
-                "${error.stackTrace.firstOrNull()}$status\n")
+                "${error.message} ${error.stackTrace.firstOrNull()}$status\n")
             finish(Activity.RESULT_CANCELED, result)
         }
     }
 
     private fun runWitness(): String {
         val plan = targetContext.assets.open("plan.json").bufferedReader().use { JSONObject(it.readText()) }
-        val attempt = "b".repeat(64)
-        val sourceBegin = beginEnvelope(attempt).put("plan", plan).bytes()
+        val corpus = if (targetContext.assets.list("")?.contains("replay-corpus.json") == true) {
+            targetContext.assets.open("replay-corpus.json").bufferedReader().use { JSONObject(it.readText()) }
+        } else null
+        selectedAttempt = corpus?.getJSONObject("hostContext")?.getString("attemptId") ?: selectedAttempt
+        val begin = if (corpus != null) {
+            JSONObject().put("abiVersion", 1)
+                .put("inputs", corpus.getJSONObject("inputs"))
+                .put("hostContext", corpus.getJSONObject("hostContext"))
+        } else beginEnvelope(selectedAttempt)
+        selectedBegin = begin.bytes()
+        val sourceBegin = JSONObject(begin.toString()).put("plan", plan).bytes()
 
-        WitnessSession.open(sourceBegin).use { completeWitness(it, attempt) }
+        WitnessSession.open(sourceBegin).use { completeWitness(it, selectedAttempt) }
         WitnessSession.open(sourceBegin).use { session ->
             check(session.advance().json().getString("status") == "need_host")
             check(session.cancel().json().getString("status") == "cancelled")
@@ -80,7 +105,12 @@ open class WitnessSmoke : Instrumentation() {
             .put("hostContext", context)
     }
 
-    private fun completeWitness(session: WitnessSession, attempt: String) {
+    protected fun completeWitness(session: WitnessSession, attempt: String): CallbackRun {
+        val callbacks = mutableListOf<String>()
+        val replyBytesHex = mutableListOf<String>()
+        val valueBytesHex = mutableListOf<String>()
+        var malformedReplyRejected = false
+        var crossedReplyRejected = false
         for ((index, name) in listOf("cache", "cache", "lookup", "cache", "lookup").withIndex()) {
             val pending = session.advance()
             val step = pending.json()
@@ -94,22 +124,58 @@ open class WitnessSmoke : Instrumentation() {
             for (key in listOf("requestId", "operation", "capability", "schema")) {
                 reply.put(key, request.getString(key))
             }
+            callbacks += name
             if (index == 0) {
+                val malformed = JSONObject().put("protocolVersion", 2).put("attemptId", attempt)
+                    .put("outcome", "value").put("value", "1").bytes()
+                expectStatus(4, "malformed callback reply") { session.resume(malformed) }
+                malformedReplyRejected = true
+                check(session.advance().contentEquals(pending))
                 reply.put("attemptId", "c".repeat(64))
-                expectStatus(4) { session.resume(reply.bytes()) }
+                expectStatus(4, "crossed callback attempt") { session.resume(reply.bytes()) }
+                crossedReplyRejected = true
                 check(session.advance().contentEquals(pending))
                 reply.put("attemptId", attempt)
             }
-            check(session.resume(reply.bytes()).json().getString("status") == "ready")
+            val responseBytes = reply.bytes()
+            replyBytesHex += responseBytes.hex()
+            valueBytesHex += (if (name == "cache") "1" else "14").toByteArray(Charsets.UTF_8).hex()
+            check(session.resume(responseBytes).json().getString("status") == "ready")
         }
         val finished = session.advance().json()
         check(finished.getString("status") == "completed" && finished.getString("result") == "14")
+        return CallbackRun(finished.getString("result"), callbacks, replyBytesHex, valueBytesHex,
+            malformedReplyRejected, crossedReplyRejected)
     }
 
     protected open fun testProof(directory: File): String {
-        val attempt = "b".repeat(64)
-        prepareProof(directory, beginEnvelope(attempt).bytes(), attempt).use(::prove)
-        return "Noctium Android K7 authenticated witness proof passed\n"
+        val attempt = selectedAttempt
+        val native = prepareProof(directory, selectedBegin ?: beginEnvelope(attempt).bytes(), attempt)
+        val intent = native.use(::prove)
+        val callbacks = checkNotNull(proofCallbackRun)
+        val target = JSONObject(File(directory, "target.json").readText())
+        val schema = JSONObject(File(directory, "bundle/schema/noctium.json").readText())
+        val selected = schema.getJSONArray("hostWitnessPlans").let { plans ->
+            (0 until plans.length()).map { plans.getJSONObject(it) }.single {
+                it.optString("contract") == "TypedWitness.ScalarWitness" && it.optString("entrypoint") == "claim"
+            }
+        }
+        return JSONObject()
+            .put("message", "Noctium Android K7 authenticated witness proof passed")
+            .put("operation", "${selected.getString("contract")}.${selected.getString("entrypoint")}")
+            .put("profile", target.getString("profile"))
+            .put("k", target.getInt("k"))
+            .put("attemptId", attempt)
+            .put("result", callbacks.result)
+            .put("resultUtf8Hex", callbacks.result.toByteArray(Charsets.UTF_8).hex())
+            .put("callbacks", JSONArray(callbacks.callbacks))
+            .put("callbackReplyBytesHex", JSONArray(callbacks.replyBytesHex))
+            .put("callbackValueBytesHex", JSONArray(callbacks.valueBytesHex))
+            .put("malformedReplyRejected", callbacks.malformedReplyRejected)
+            .put("crossedReplyRejected", callbacks.crossedReplyRejected)
+            .put("wrongTargetRejected", wrongTargetRejected)
+            .put("intent", intent)
+            .toString()
     }
 
     protected fun prepareProof(directory: File, begin: ByteArray, attempt: String, ttl: Long? = null): NativeProof {
@@ -118,17 +184,23 @@ open class WitnessSmoke : Instrumentation() {
         val options = JSONObject(File(directory, "target.json").readText())
         check(options.getInt("k") == 7)
         if (ttl != null) options.put("ttl", ttl)
-        val descriptor = JSONObject(options.toString()).put("bundleDirectory", bundle.canonicalPath).bytes()
-        val plan = File(bundle, "witness/entrypoint.control.json").readBytes()
         val state = """{"state":{"total":"0"}}""".toByteArray(Charsets.UTF_8)
+        val targetDescriptor = JSONObject(options.toString()).put("bundleDirectory", bundle.canonicalPath)
+        val wrongTarget = JSONObject(targetDescriptor.toString())
+            .put("profile", "midnight-ledger-9-zkir-3.2.0").bytes()
+        expectStatus(1, "wrong proof profile") { NativeWitness.open(wrongTarget, state, srs,
+            File(bundle, "witness/entrypoint.control.json").readBytes(), begin).close() }
+        wrongTargetRejected = true
+        val descriptor = targetDescriptor.bytes()
+        val plan = File(bundle, "witness/entrypoint.control.json").readBytes()
         val proofDescriptor = options.put("proofServiceCapability", "host.prover")
             .put("maxResponseBytes", 1_048_576).bytes()
-        expectStatus(1) {
+        expectStatus(1, "malformed witness control") {
             NativeWitness.open(descriptor, state, srs, plan + byteArrayOf(10), begin).close()
         }
         NativeWitness.open(descriptor, state, srs, plan, begin).use { invocation ->
             expectStatus(3) { invocation.prepareProof(proofDescriptor).close() }
-            completeWitness(invocation.session, attempt)
+            proofCallbackRun = completeWitness(invocation.session, attempt)
             val proof = invocation.prepareProof(proofDescriptor)
             check(runCatching { invocation.session.advance() }.exceptionOrNull() is IllegalStateException)
             check(runCatching { invocation.prepareProof(proofDescriptor) }.exceptionOrNull() is IllegalStateException)
@@ -136,11 +208,14 @@ open class WitnessSmoke : Instrumentation() {
         }
     }
 
-    protected fun prove(native: NativeProof) {
+    protected fun prove(native: NativeProof): JSONObject {
         val proved = native.proveLocally().json()
         check(proved.getString("status") == "proved")
         check(!proved.getBoolean("funded") && !proved.getBoolean("submitted"))
-        check(proved.getString("publicIntentHex").isNotEmpty())
+        val publicHex = proved.getString("publicIntentHex")
+        check(publicHex.isNotEmpty())
+        check(proved.getString("publicIntentSha256") == sha256(publicHex.hexBytes()))
+        return proved
     }
 
     private fun copyAsset(path: String, destination: File) {
@@ -154,16 +229,25 @@ open class WitnessSmoke : Instrumentation() {
         }
     }
 
-    protected fun expectStatus(status: Int, action: () -> Unit) {
+    protected fun expectStatus(status: Int, context: String = "native operation", action: () -> Unit) {
         try {
             action()
         } catch (error: NoctiumFailure) {
-            check(error.status == status)
+            check(error.status == status) { "Expected native status $status for $context, got ${error.status}" }
             return
         }
-        error("Expected a native status")
+        error("Expected native status $status for $context, received success")
     }
 
     protected fun ByteArray.json() = JSONObject(toString(Charsets.UTF_8))
     protected fun JSONObject.bytes() = toString().toByteArray(Charsets.UTF_8)
+
+    private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
+
+    private fun String.hexBytes(): ByteArray {
+        check(length % 2 == 0)
+        return chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    }
+
+    private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).hex()
 }

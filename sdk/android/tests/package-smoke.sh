@@ -7,8 +7,8 @@ if [[ ${1:-} == --localnet ]]; then
   shift
 fi
 
-if (( $# < 3 || $# > 4 )) || { "$localnet" && (( $# != 4 )); }; then
-  echo "usage: bash sdk/android/tests/package-smoke.sh [--localnet] AAR HOST_CONTROL_PLAN NEW_APK [PUBLIC_PROOF_FIXTURE]" >&2
+if (( $# < 3 || $# > 5 )) || { "$localnet" && (( $# != 4 )); }; then
+  echo "usage: bash sdk/android/tests/package-smoke.sh [--localnet] AAR HOST_CONTROL_PLAN NEW_APK [PUBLIC_PROOF_FIXTURE [REPLAY_CORPUS]]" >&2
   exit 2
 fi
 sdk="$(cd "$(dirname "$0")" && pwd)"
@@ -30,6 +30,12 @@ if (( $# == 4 )); then
   mkdir "$stage/assets/proof"
   cp "$4/target.json" "$4/srs" "$stage/assets/proof/"
   cp -R "$4/bundle" "$stage/assets/proof/bundle"
+fi
+if (( $# == 5 )); then
+  mkdir "$stage/assets/proof"
+  cp "$4/target.json" "$4/srs" "$stage/assets/proof/"
+  cp -R "$4/bundle" "$stage/assets/proof/bundle"
+  cp "$5" "$stage/assets/replay-corpus.json"
 fi
 sources=("$sdk/WitnessSmoke.kt")
 instrumentation=.WitnessSmoke
