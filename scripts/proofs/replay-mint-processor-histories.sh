@@ -47,9 +47,10 @@ def visit(module):
 
 visit('proofs.ConfidentialTokenMintHistoryExamples')
 visit('proofs.ConfidentialTokenMintProcessorSound')
+visit('proofs.ConfidentialTokenMintRustImpactRefinement')
 assert len([p for p in local_order if p.startswith('examples/')]) == 1
-assert len([p for p in local_order if p.startswith('proofs/')]) == 24
-assert len([m for m in lake_roots if m.startswith('Noctium.Verification.')]) == 8
+assert len([p for p in local_order if p.startswith('proofs/')]) == 38
+assert len([m for m in lake_roots if m.startswith('Noctium.Verification.')]) == 11
 (scratch / 'lake-roots').write_text('\n'.join(sorted(lake_roots)) + '\n')
 (scratch / 'local-order').write_text('\n'.join(local_order) + '\n')
 print(f'mint source closure: {len(lake_roots)} Lake roots, {len(local_order)} isolated modules')
@@ -81,6 +82,22 @@ while IFS= read -r source; do
 done < "$scratch/local-order"
 cat > "$scratch/Controls.lean" <<'EOF'
 import proofs.ConfidentialTokenMintProcessorWhole
+import proofs.ConfidentialTokenMintRustImpactRefinement
+import Lean
+
+open Lean
+run_cmd do
+  let roots := [
+    ``OpenZeppelinPort.ConfidentialTokenMintRustImpactRefinement.rustImpactStep_refines,
+    ``OpenZeppelinPort.ConfidentialTokenMintRustImpactRefinement.rustImpactRows_refines,
+    ``OpenZeppelinPort.ConfidentialTokenMintRustImpactRefinement.rustImpactRows_refines_checked_preimage,
+    ``OpenZeppelinPort.ConfidentialTokenMintRustImpactRefinement.rustImpactRows_refines_mint_checked_output]
+  for root in roots do
+    let axioms ← Lean.collectAxioms root
+    logInfo m!"{root} axioms: {axioms}"
+    for axiomName in axioms do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains axiomName do
+        throwError "unapproved axiom {axiomName} in {root}"
 
 def main (args : List String) : IO Unit := do
   let [path] := args | throw (IO.userError "expected mint ZKIR path")
