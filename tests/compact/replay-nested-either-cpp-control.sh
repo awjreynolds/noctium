@@ -120,8 +120,8 @@ PY
   grep -Fq 'pin mismatch: NestedEitherReturn.choose.host.control.json:' "$scratch/tampered.stderr"
   printf 'Changed host-Control digest rejected before C++ control.\n'
 
-  cargo +1.100.0 build --locked --offline --manifest-path runtime/Cargo.toml \
-    --lib --no-default-features --features zkir-321
+  cargo +1.100.0 rustc --locked --offline --manifest-path runtime/Cargo.toml \
+    --lib --no-default-features --features zkir-321 --crate-type cdylib
   library="$CARGO_TARGET_DIR/debug/libnoctium_runtime.dylib"
   [[ -f $library ]]
   library_sha=$(shasum -a 256 "$library" | cut -d ' ' -f 1)

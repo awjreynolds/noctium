@@ -46,14 +46,17 @@ for target in "$@"; do
     aarch64-apple-darwin|aarch64-apple-ios|aarch64-apple-ios-sim) ;;
     *) echo "unsupported Swift SDK target: $target" >&2; exit 2 ;;
   esac
-  targets+=(--target "$target")
+  targets+=("$target")
 done
-archives="$(
-  MACOSX_DEPLOYMENT_TARGET=13.0 IPHONEOS_DEPLOYMENT_TARGET=16.0 \
-    cargo +1.100.0 build --locked --lib --manifest-path "$repo/runtime/Cargo.toml" \
-      --no-default-features --features "$features" "${targets[@]}" \
-      --message-format=json-render-diagnostics |
-    python3 -c '
+
+archives=()
+for target in "${targets[@]}"; do
+  archive="$(
+    MACOSX_DEPLOYMENT_TARGET=13.0 IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+      cargo +1.100.0 rustc --locked --lib --manifest-path "$repo/runtime/Cargo.toml" \
+        --no-default-features --features "$features" --target "$target" \
+        --crate-type staticlib --message-format=json-render-diagnostics |
+      python3 -c '
 import json
 import sys
 
@@ -62,15 +65,18 @@ for line in sys.stdin:
     item = json.loads(line)
     if item.get("reason") == "compiler-artifact" and item["target"]["name"] == "noctium_runtime":
         archives.extend(path for path in item["filenames"] if path.endswith("/libnoctium_runtime.a"))
-if len(archives) != int(sys.argv[1]):
-    sys.exit("Cargo did not emit one Noctium static library per requested target")
-print("\n".join(archives))
-' "$#"
-)"
+if len(archives) != 1:
+    sys.exit("Cargo did not emit one Noctium static library for target " + sys.argv[1])
+print(archives[0])
+' "$target"
+  )"
+  archives+=("$archive")
+done
+
 libraries=()
-while IFS= read -r archive; do
+for archive in "${archives[@]}"; do
   libraries+=(-library "$archive" -headers "$stage/headers")
-done <<< "$archives"
+done
 xcodebuild -create-xcframework "${libraries[@]}" -output "$stage/package/CNoctium.xcframework"
 mkdir "$output"
 mv "$stage/package/"* "$output/"
