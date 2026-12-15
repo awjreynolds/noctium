@@ -1612,6 +1612,8 @@ pub struct Plan {
     #[serde(default)]
     pub paged_opaque: Vec<PagedOpaqueBinding>,
     #[serde(default)]
+    pub paged_opaque_v2: Vec<PagedOpaqueV2Binding>,
+    #[serde(default)]
     pub publish_paged_opaque: Option<String>,
     #[serde(default)]
     pub native_relation: Option<Json>,
@@ -1638,6 +1640,51 @@ pub struct PagedOpaqueBinding {
     pub pages: String,
     pub marker: String,
     pub layout: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PagedOpaqueV2Binding {
+    pub root: String,
+    pub pages: String,
+    pub marker: String,
+    pub owner: String,
+    pub owner_is_contract: String,
+    pub session: String,
+    pub cursor: String,
+    pub logical_length: String,
+    pub lane0: String,
+    pub lane1: String,
+    pub lane2: String,
+    pub pending_rate_present: String,
+    pub pending_rate_field: String,
+    pub raw_carry: String,
+    pub carry_length: String,
+    pub expected_root: String,
+    pub layout: String,
+}
+
+impl PagedOpaqueV2Binding {
+    pub(crate) fn state_names(&self) -> [&str; 16] {
+        [
+            &self.root,
+            &self.pages,
+            &self.marker,
+            &self.owner,
+            &self.owner_is_contract,
+            &self.session,
+            &self.cursor,
+            &self.logical_length,
+            &self.lane0,
+            &self.lane1,
+            &self.lane2,
+            &self.pending_rate_present,
+            &self.pending_rate_field,
+            &self.raw_carry,
+            &self.carry_length,
+            &self.expected_root,
+        ]
+    }
 }
 
 pub(crate) const OPAQUE_BYTES_CODEC: &str = "suffix-01-v1";
@@ -1678,6 +1725,38 @@ pub(crate) fn validate_opaque_bytes_state(
     }
 }
 
+/// Validate OpaqueBytes state through the Plan that selected its layout.
+/// The V2 no-sidecar shape is admitted only after strict metadata validation.
+pub(crate) fn validate_declared_opaque_bytes_state(
+    plan: &Plan,
+    state: &ChargedState<Db>,
+) -> Result<()> {
+    validate_opaque_bytes_codec(plan)?;
+    if !plan.paged_opaque_v2.is_empty() {
+        #[cfg(feature = "zkir-330")]
+        {
+            ensure!(plan.state.len() == 16, "paged OpaqueBytes V2 requires 16 state slots");
+            let StateValue::Array(root) = state.get_ref() else {
+                bail!("paged OpaqueBytes V2 state requires a root array")
+            };
+            ensure!(root.len() == plan.state.len(),
+                "paged OpaqueBytes V2 state must not include a V1 sidecar");
+            return opaque_paged::validate_declared_state(plan, state);
+        }
+        #[cfg(not(feature = "zkir-330"))]
+        bail!("paged OpaqueBytes V2 requires target 330");
+    }
+    validate_opaque_bytes_state(
+        plan.opaque_bytes_codec.as_deref(),
+        stored_opaque_bytes(&plan.state),
+        plan.state.len(),
+        state,
+    )?;
+    #[cfg(feature = "zkir-330")]
+    opaque_paged::validate_declared_state(plan, state)?;
+    Ok(())
+}
+
 pub(crate) fn stored_opaque_bytes(state: &[StateDecl]) -> bool {
     state.iter().any(|decl| json_uses_opaque_bytes(&decl.kind))
 }
@@ -1714,7 +1793,7 @@ pub(crate) fn validate_opaque_bytes_codec(plan: &Plan) -> Result<()> {
     opaque_paged::validate_declared_plan(plan)?;
     #[cfg(not(feature = "zkir-330"))]
     ensure!(plan.paged_opaque.is_empty() && plan.publish_paged_opaque.is_none()
-        && plan.native_relation.is_none(),
+        && plan.paged_opaque_v2.is_empty() && plan.native_relation.is_none(),
         "paged OpaqueBytes requires target 330");
     Ok(())
 }
@@ -6500,7 +6579,8 @@ pub fn environment(plan: &Plan, inputs: &BTreeMap<String, Json>) -> Result<Envir
 pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<ChargedState<Db>> {
     validate_opaque_bytes_codec(plan)?;
     ensure!(plan.state.len() <= 16, "state array exceeds native limit");
-    ensure!(!stored_opaque_bytes(&plan.state) || plan.state.len() < 16,
+    ensure!(!stored_opaque_bytes(&plan.state) || !plan.paged_opaque_v2.is_empty()
+        || plan.state.len() < 16,
         "opaque byte state exceeds native root limit");
     ensure!(
         config.len() == plan.state.len(),
@@ -6584,7 +6664,7 @@ pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<Char
             bail!("unsupported state kind");
         }
     }
-    if stored_opaque_bytes(&plan.state) {
+    if stored_opaque_bytes(&plan.state) && plan.paged_opaque_v2.is_empty() {
         #[cfg(feature = "zkir-330")]
         values.push(opaque_paged::initial_sidecar());
         #[cfg(not(feature = "zkir-330"))]
@@ -9134,11 +9214,7 @@ impl PreparationCursor {
         has_block_time: bool,
     ) -> Result<Self> {
         validate_plan_cell_alignments(plan)?;
-        validate_opaque_bytes_state(plan.opaque_bytes_codec.as_deref(),
-            stored_opaque_bytes(&plan.state), plan.state.len(),
-            &context.state)?;
-        #[cfg(feature = "zkir-330")]
-        opaque_paged::validate_declared_state(plan, &context.state)?;
+        validate_declared_opaque_bytes_state(plan, &context.state)?;
         let env = parse_input_environment(plan, inputs, true)?;
         let supplied_inputs = inputs.keys().cloned().collect();
         let prefix_context = context.clone();
@@ -12382,9 +12458,7 @@ impl PreparationCursor {
         let queried = context.query(&program, None, cost).map_err(|_| {
             anyhow!("native state transcript rejected (spent nullifier or state mismatch)")
         })?;
-        validate_opaque_bytes_state(plan.opaque_bytes_codec.as_deref(),
-            stored_opaque_bytes(&plan.state), plan.state.len(),
-            &queried.context.state)?;
+        validate_declared_opaque_bytes_state(&plan, &queried.context.state)?;
         #[cfg(feature = "zkir-330")]
         opaque_paged::validate_declared_transition(&plan, &context.state, &queried.context.state)?;
         constructor::check_sealed_state(&plan, &context.state, &queried.context.state)?;
@@ -12705,6 +12779,85 @@ mod opaque_bytes_codec_tests {
         BTreeMap::from([("bytes".into(), json!({"kind":"opaqueBytes","values":[0,255,0]}))])
     }
 
+    #[cfg(feature = "zkir-330")]
+    fn paged_v2_plan_json() -> Json {
+        json!({
+            "schemaVersion":1,
+            "target":profile::NAME,
+            "targetProfile":profile::target_json(),
+            "opaqueBytesCodec":"suffix-01-v1",
+            "pagedOpaqueV2":[{
+                "root":"root",
+                "pages":"pages",
+                "marker":"published",
+                "owner":"owner",
+                "ownerIsContract":"ownerKind",
+                "session":"session",
+                "cursor":"cursor",
+                "logicalLength":"logicalLength",
+                "lane0":"lane0",
+                "lane1":"lane1",
+                "lane2":"lane2",
+                "pendingRatePresent":"pendingRatePresent",
+                "pendingRateField":"pendingRateField",
+                "rawCarry":"rawCarry",
+                "carryLength":"carryLength",
+                "expectedRoot":"expectedRoot",
+                "layout":"opaque-bytes-full-width-stream-v2"
+            }],
+            "entrypoint":"stream",
+            "circuit":{"inputs":[],"outputs":[]},
+            "state":[
+                {"name":"root","kind":{"cell":"OpaqueBytes"}},
+                {"name":"pages","kind":{"map":["Native","Bytes<1023>"]}},
+                {"name":"published","kind":{"cell":"Bool"}},
+                {"name":"owner","kind":{"cell":"Bytes<32>"}},
+                {"name":"ownerKind","kind":{"cell":"Bool"}},
+                {"name":"session","kind":{"cell":"Bytes<32>"}},
+                {"name":"cursor","kind":{"cell":"UIntRange<18446744073709551616>"}},
+                {"name":"logicalLength","kind":{"cell":"UIntRange<18446744073709551616>"}},
+                {"name":"lane0","kind":{"cell":"Native"}},
+                {"name":"lane1","kind":{"cell":"Native"}},
+                {"name":"lane2","kind":{"cell":"Native"}},
+                {"name":"pendingRatePresent","kind":{"cell":"Bool"}},
+                {"name":"pendingRateField","kind":{"cell":"Native"}},
+                {"name":"rawCarry","kind":{"cell":"Bytes<30>"}},
+                {"name":"carryLength","kind":{"cell":"UIntRange<256>"}},
+                {"name":"expectedRoot","kind":{"cell":"Native"}}
+            ],
+            "operations":[],"reads":[],
+            "nativeRelation":native_relation()
+        })
+    }
+
+    #[cfg(feature = "zkir-330")]
+    fn paged_v2_plan() -> Plan {
+        serde_json::from_value(paged_v2_plan_json()).unwrap()
+    }
+
+    #[cfg(feature = "zkir-330")]
+    fn paged_v2_config() -> BTreeMap<String, Json> {
+        let bytes = |length| json!({"kind":"bytes","values":vec![0u8; length]});
+        BTreeMap::from([
+            ("root".into(), json!({"kind":"opaqueBytes","values":[]})),
+            ("pages".into(), json!([])),
+            ("published".into(), json!(false)),
+            ("owner".into(), bytes(32)),
+            ("ownerKind".into(), json!(false)),
+            ("session".into(), bytes(32)),
+            ("cursor".into(), json!("0")),
+            ("logicalLength".into(), json!("0")),
+            ("lane0".into(), json!("0")),
+            ("lane1".into(), json!("0")),
+            ("lane2".into(), json!("0")),
+            ("pendingRatePresent".into(), json!(false)),
+            ("pendingRateField".into(), json!("0")),
+            ("rawCarry".into(), bytes(30)),
+            ("carryLength".into(), json!("0")),
+            ("expectedRoot".into(), json!("0")),
+        ])
+    }
+
     fn state_with_marker(marker: bool) -> ChargedState<Db> {
         let cell = StateValue::Cell(Sp::new(
             aligned_opaque_bytes(&Value::OpaqueBytes(vec![0, 255, 0])).unwrap()));
@@ -12779,12 +12932,121 @@ mod opaque_bytes_codec_tests {
             ("pages".into(), json!([])),
             ("published".into(), json!(false)),
         ]);
-        create_state(&valid_paged, &paged_config).unwrap();
+        let valid_paged_state = create_state(&valid_paged, &paged_config).unwrap();
+        let StateValue::Array(root) = valid_paged_state.get_ref() else {
+            panic!("V1 state must be a root Array")
+        };
+        let unexpected_page = StateValue::Cell(Sp::new(
+            aligned(&Value::Bytes(vec![9; 31]), "bytes:31").unwrap(),
+        ));
+        let malformed_pages = HashMap::<AlignedValue, StateValue<Db>, Db>::default()
+            .insert(field_value(Fr::from(99u64)), unexpected_page);
+        let malformed_root = root.insert(1, StateValue::Map(malformed_pages)).unwrap();
+        let malformed_paged_state = ChargedState::new(StateValue::Array(malformed_root));
+        assert!(validate_opaque_bytes_state(
+            valid_paged.opaque_bytes_codec.as_deref(),
+            true,
+            valid_paged.state.len(),
+            &malformed_paged_state,
+        )
+        .is_ok());
+        assert!(validate_declared_opaque_bytes_state(&valid_paged, &malformed_paged_state).is_err());
+        assert!(PreparationCursor::new(
+            &valid_paged,
+            &BTreeMap::new(),
+            &malformed_paged_state,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+        .is_err());
 
         let mut unsupported_layout = valid_paged;
         unsupported_layout.paged_opaque[0].layout = "legacy-layout".into();
         assert!(create_state(&unsupported_layout, &paged_config).is_err());
         assert!(environment(&unsupported_layout, &BTreeMap::new()).is_err());
+    }
+
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn paged_opaque_v2_requires_exact_metadata_and_no_sidecar_state() {
+        let plan = paged_v2_plan();
+        let state = create_state(&plan, &paged_v2_config()).unwrap();
+        let StateValue::Array(root) = state.get_ref() else {
+            panic!("V2 state must be a root Array")
+        };
+        assert_eq!(root.len(), 16);
+        validate_declared_opaque_bytes_state(&plan, &state).unwrap();
+        assert!(validate_opaque_bytes_state(
+            plan.opaque_bytes_codec.as_deref(),
+            true,
+            plan.state.len(),
+            &state,
+        )
+        .is_err());
+        assert_eq!(
+            opaque_paged::read_declared(&plan, &state, 0).unwrap(),
+            Some(Value::OpaqueBytes(Vec::new()))
+        );
+
+        let mut unsupported = plan.clone();
+        unsupported.paged_opaque_v2[0].layout = "suffix-field-then-raw31-v1".into();
+        assert!(create_state(&unsupported, &paged_v2_config()).is_err());
+
+        let mut wrong_owner_kind = plan.clone();
+        wrong_owner_kind.paged_opaque_v2[0].owner_is_contract = "owner".into();
+        assert!(create_state(&wrong_owner_kind, &paged_v2_config()).is_err());
+
+        let mut swapped_names = plan.clone();
+        swapped_names.paged_opaque_v2[0].root = "pages".into();
+        swapped_names.paged_opaque_v2[0].pages = "root".into();
+        assert!(create_state(&swapped_names, &paged_v2_config()).is_err());
+
+        let mut wrong_owner_kind_type = plan.clone();
+        wrong_owner_kind_type.state[4].kind = json!({"cell":"Native"});
+        assert!(create_state(&wrong_owner_kind_type, &paged_v2_config()).is_err());
+
+        let mut duplicate_name = plan.clone();
+        duplicate_name.paged_opaque_v2[0].lane1 = "lane0".into();
+        assert!(create_state(&duplicate_name, &paged_v2_config()).is_err());
+
+        let mut extra_state = plan.clone();
+        extra_state.state.push(StateDecl {
+            name: "extra".into(),
+            kind: json!({"cell":"Native"}),
+            sealed: false,
+            cell_alignment: None,
+        });
+        assert!(validate_opaque_bytes_codec(&extra_state).is_err());
+
+        let mut missing = paged_v2_plan_json();
+        missing["pagedOpaqueV2"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("expectedRoot");
+        assert!(serde_json::from_value::<Plan>(missing).is_err());
+    }
+
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn paged_opaque_v2_rejects_extra_map_keys_and_noncanonical_owner_kind() {
+        let plan = paged_v2_plan();
+        let state = create_state(&plan, &paged_v2_config()).unwrap();
+        let StateValue::Array(root) = state.get_ref() else {
+            panic!("V2 state must be a root Array")
+        };
+        let extra_page = StateValue::Cell(Sp::new(
+            aligned(&Value::Bytes(vec![9; 1023]), "bytes:1023").unwrap(),
+        ));
+        let map = HashMap::<AlignedValue, StateValue<Db>, Db>::default()
+            .insert(field_value(Fr::from(5u64)), extra_page);
+        let extra_values = root.insert(1, StateValue::Map(map)).unwrap();
+        let extra_key_state = ChargedState::new(StateValue::Array(extra_values));
+        assert!(opaque_paged::validate_declared_state(&plan, &extra_key_state).is_err());
+
+        let wrong_kind = StateValue::Cell(Sp::new(field_value(Fr::from(2u64))));
+        let wrong_values = root.insert(4, wrong_kind).unwrap();
+        let wrong_kind_state = ChargedState::new(StateValue::Array(wrong_values));
+        assert!(opaque_paged::validate_declared_state(&plan, &wrong_kind_state).is_err());
     }
 
     #[cfg(not(feature = "zkir-330"))]

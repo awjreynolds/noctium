@@ -12,6 +12,7 @@ use base_crypto::{
 use ledger::structure::LedgerParameters;
 use onchain_runtime::state::{ChargedState, StateValue};
 use serde_json::{Value as Json, json};
+use std::collections::BTreeSet;
 use storage::{arena::Sp, storage::HashMap};
 use transient_crypto::{curve::Fr, fab::AlignedValueExt, hash::transient_commit};
 
@@ -260,10 +261,111 @@ fn declared_slots(plan: &Plan) -> Result<Option<(usize, usize, usize)>> {
     Ok(Some((root, pages, marker)))
 }
 
+fn state_slot(plan: &Plan, name: &str) -> Result<usize> {
+    let mut matches = plan
+        .state
+        .iter()
+        .enumerate()
+        .filter(|(_, declaration)| declaration.name == name)
+        .map(|(index, _)| index);
+    let slot = matches
+        .next()
+        .ok_or_else(|| anyhow!("paged OpaqueBytes V2 state declaration missing"))?;
+    ensure!(matches.next().is_none(), "duplicate paged OpaqueBytes V2 state declaration");
+    Ok(slot)
+}
+
+fn validate_v2_binding(plan: &Plan, binding: &crate::PagedOpaqueV2Binding) -> Result<()> {
+    ensure!(
+        plan.state.len() == 16,
+        "paged OpaqueBytes V2 requires exactly 16 declared state slots"
+    );
+    ensure!(
+        plan.paged_opaque.is_empty() && plan.publish_paged_opaque.is_none(),
+        "paged OpaqueBytes V1 and V2 metadata cannot be mixed"
+    );
+    ensure!(
+        binding.layout == "opaque-bytes-full-width-stream-v2",
+        "unsupported paged OpaqueBytes V2 layout"
+    );
+    let names = binding.state_names();
+    ensure!(
+        names.iter().all(|name| !name.is_empty())
+            && names.iter().collect::<BTreeSet<_>>().len() == names.len(),
+        "paged OpaqueBytes V2 state names are empty or duplicated"
+    );
+    let all_plan_names: BTreeSet<_> = plan.state.iter().map(|declaration| &declaration.name).collect();
+    ensure!(
+        all_plan_names.len() == plan.state.len(),
+        "duplicate state declaration in paged OpaqueBytes V2 plan"
+    );
+    ensure!(
+        plan.state
+            .iter()
+            .filter(|declaration| crate::json_uses_opaque_bytes(&declaration.kind))
+            .count()
+            == 1,
+        "paged OpaqueBytes V2 cannot share state with another stored OpaqueBytes value"
+    );
+    for name in names {
+        state_slot(plan, name)?;
+    }
+
+    let expected = [
+        (&binding.root, json!({"cell": "OpaqueBytes"})),
+        (&binding.marker, json!({"cell": "Bool"})),
+        (&binding.owner, json!({"cell": "Bytes<32>"})),
+        (&binding.owner_is_contract, json!({"cell": "Bool"})),
+        (&binding.session, json!({"cell": "Bytes<32>"})),
+        (&binding.cursor, json!({"cell": "UIntRange<18446744073709551616>"})),
+        (&binding.logical_length, json!({"cell": "UIntRange<18446744073709551616>"})),
+        (&binding.lane0, json!({"cell": "Native"})),
+        (&binding.lane1, json!({"cell": "Native"})),
+        (&binding.lane2, json!({"cell": "Native"})),
+        (&binding.pending_rate_present, json!({"cell": "Bool"})),
+        (&binding.pending_rate_field, json!({"cell": "Native"})),
+        (&binding.raw_carry, json!({"cell": "Bytes<30>"})),
+        (&binding.carry_length, json!({"cell": "UIntRange<256>"})),
+        (&binding.expected_root, json!({"cell": "Native"})),
+    ];
+    for (name, kind) in expected {
+        let slot = state_slot(plan, name)?;
+        let declaration = &plan.state[slot];
+        ensure!(
+            declaration.kind == kind && !declaration.sealed,
+            "paged OpaqueBytes V2 state declaration has the wrong type or is sealed"
+        );
+        ensure!(
+            declaration.cell_alignment.is_none(),
+            "paged OpaqueBytes V2 state declaration has unsupported alignment"
+        );
+    }
+
+    let pages_slot = state_slot(plan, &binding.pages)?;
+    let pages = &plan.state[pages_slot];
+    ensure!(
+        pages.kind == json!({"map": ["Native", "Bytes<1023>"]}) && !pages.sealed,
+        "paged OpaqueBytes V2 pages must be an unsealed Native to Bytes1023 Map"
+    );
+    ensure!(
+        pages.cell_alignment.is_none(),
+        "paged OpaqueBytes V2 Map has unsupported alignment"
+    );
+    Ok(())
+}
+
 pub(crate) fn validate_declared_plan(plan: &Plan) -> Result<()> {
     ensure!(
         plan.paged_opaque.len() <= 1,
         "multiple paged OpaqueBytes bindings unsupported"
+    );
+    ensure!(
+        plan.paged_opaque_v2.len() <= 1,
+        "multiple paged OpaqueBytes V2 bindings unsupported"
+    );
+    ensure!(
+        plan.paged_opaque.is_empty() || plan.paged_opaque_v2.is_empty(),
+        "paged OpaqueBytes V1 and V2 metadata cannot be mixed"
     );
 
     // Target 3.3 plans bind their complete native relation at artifact loading.
@@ -314,6 +416,9 @@ pub(crate) fn validate_declared_plan(plan: &Plan) -> Result<()> {
             plan.publish_paged_opaque.is_none(),
             "publication lacks paged OpaqueBytes binding"
         );
+        if let Some(binding) = plan.paged_opaque_v2.first() {
+            validate_v2_binding(plan, binding)?;
+        }
         return Ok(());
     }
     let binding = &plan.paged_opaque[0];
@@ -384,6 +489,7 @@ pub(crate) fn validate_declared_plan(plan: &Plan) -> Result<()> {
                 "paged OpaqueBytes Map write lacks marker check");
         }
     }
+
     Ok(())
 }
 
@@ -452,45 +558,409 @@ fn declared_raw(plan: &Plan, state: &ChargedState<Db>) -> Result<Option<Vec<u8>>
 
 pub(crate) fn validate_declared_state(plan: &Plan, state: &ChargedState<Db>) -> Result<()> {
     declared_raw(plan, state)?;
+    declared_v2_raw(plan, state)?;
     Ok(())
 }
 
-pub(crate) fn validate_declared_transition(plan: &Plan,
-    before: &ChargedState<Db>, after: &ChargedState<Db>) -> Result<()> {
-    let Some((root_slot, pages_slot, marker_slot)) = declared_slots(plan)? else { return Ok(()) };
-    let StateValue::Array(old) = before.get_ref() else { bail!("invalid prior paged state") };
-    let StateValue::Array(new) = after.get_ref() else { bail!("invalid next paged state") };
-    let old_root = old.get(root_slot).ok_or_else(|| anyhow!("missing prior paged root"))?;
-    let new_root = new.get(root_slot).ok_or_else(|| anyhow!("missing next paged root"))?;
-    let old_marker = old.get(marker_slot).ok_or_else(|| anyhow!("missing prior paged marker"))?;
-    let new_marker = new.get(marker_slot).ok_or_else(|| anyhow!("missing next paged marker"))?;
-    let old_field = matches!(old_root, StateValue::Cell(cell)
-        if cell.alignment == Alignment::singleton(AlignmentAtom::Field));
-    let new_field = matches!(new_root, StateValue::Cell(cell)
-        if cell.alignment == Alignment::singleton(AlignmentAtom::Field));
-    if old_field {
-        ensure!(new_field && old_root == new_root && old_marker == new_marker &&
-            old.get(pages_slot) == new.get(pages_slot)
-            && plan.publish_paged_opaque.is_none(),
-            "published OpaqueBytes root or pages changed");
-    } else if new_field {
-        ensure!(plan.publish_paged_opaque.as_deref() == Some(plan.paged_opaque[0].root.as_str()),
-            "paged OpaqueBytes root changed without publication");
-        ensure!(cell_field(old_marker)? == Fr::from(0u64) &&
-            cell_field(new_marker)? == Fr::from(1u64),
-            "paged OpaqueBytes marker did not publish atomically");
-    } else {
-        ensure!(old_root == new_root && old_marker == new_marker &&
-            plan.publish_paged_opaque.is_none(),
-            "paged OpaqueBytes root changed before publication");
+fn v2_cell<'a>(state: &'a ChargedState<Db>, slot: usize, label: &str) -> Result<&'a AlignedValue> {
+    let StateValue::Array(values) = state.get_ref() else {
+        bail!("paged OpaqueBytes V2 state is not an Array")
+    };
+    let Some(StateValue::Cell(cell)) = values.get(slot) else {
+        bail!("paged OpaqueBytes V2 {label} is not a Cell")
+    };
+    Ok(cell)
+}
+
+fn v2_value(state: &ChargedState<Db>, slot: usize, ty: &str, alignment: &str, label: &str)
+    -> Result<Value> {
+    decode_state_cell(v2_cell(state, slot, label)?, ty, alignment)
+}
+
+fn v2_number(value: Value, label: &str) -> Result<usize> {
+    let Value::UInt { number, .. } = value else {
+        bail!("paged OpaqueBytes V2 {label} is not an unsigned integer")
+    };
+    usize::try_from(number).map_err(|_| anyhow!("paged OpaqueBytes V2 {label} is out of range"))
+}
+
+fn v2_bytes(value: Value, label: &str) -> Result<Vec<u8>> {
+    let Value::Bytes(bytes) = value else {
+        bail!("paged OpaqueBytes V2 {label} is not Bytes")
+    };
+    Ok(bytes)
+}
+
+fn v2_bool(value: Value, label: &str) -> Result<bool> {
+    let Value::Bool(value) = value else {
+        bail!("paged OpaqueBytes V2 {label} is not Bool")
+    };
+    Ok(value)
+}
+
+fn v2_native(value: Value, label: &str) -> Result<Fr> {
+    let Value::Native(value) = value else {
+        bail!("paged OpaqueBytes V2 {label} is not Native")
+    };
+    Ok(value)
+}
+
+fn v2_pages_map<'a>(
+    state: &'a ChargedState<Db>,
+    slot: usize,
+) -> Result<&'a HashMap<AlignedValue, StateValue<Db>, Db>> {
+    let StateValue::Array(values) = state.get_ref() else {
+        bail!("paged OpaqueBytes V2 state is not an Array")
+    };
+    let Some(StateValue::Map(map)) = values.get(slot) else {
+        bail!("paged OpaqueBytes V2 pages are not a Map")
+    };
+    Ok(map)
+}
+
+fn v2_page(map: &HashMap<AlignedValue, StateValue<Db>, Db>, index: usize) -> Result<Vec<u8>> {
+    let value = map
+        .get(&key(index as u64))
+        .ok_or_else(|| anyhow!("paged OpaqueBytes V2 page is missing"))?;
+    let StateValue::Cell(cell) = &*value else {
+        bail!("paged OpaqueBytes V2 page is not a Cell")
+    };
+    let Value::Bytes(bytes) = decode_state_cell(cell, "Bytes<1023>", "bytes:1023")? else {
+        bail!("paged OpaqueBytes V2 page is not Bytes1023")
+    };
+    ensure!(bytes.len() == 1023, "paged OpaqueBytes V2 page length mismatch");
+    Ok(bytes)
+}
+
+fn v2_reconstruct(map: &HashMap<AlignedValue, StateValue<Db>, Db>) -> Result<Vec<u8>> {
+    let mut bytes = Vec::with_capacity(MAX_UPLOAD_BYTES);
+    for index in 1024..1028 {
+        let page = v2_page(map, index)?;
+        ensure!(
+            page[256..].iter().all(|byte| *byte == 0),
+            "paged OpaqueBytes V2 final page padding is nonzero"
+        );
+        bytes.extend_from_slice(&page[..256]);
     }
+    for index in (0..1024).rev() {
+        bytes.extend_from_slice(&v2_page(map, index)?);
+    }
+    ensure!(bytes.len() == MAX_UPLOAD_BYTES, "paged OpaqueBytes V2 logical length mismatch");
+    Ok(bytes)
+}
+
+fn declared_v2_raw(plan: &Plan, state: &ChargedState<Db>) -> Result<Option<Vec<u8>>> {
+    let Some(binding) = plan.paged_opaque_v2.first() else {
+        return Ok(None);
+    };
+    let slots = binding
+        .state_names()
+        .into_iter()
+        .map(|name| state_slot(plan, name))
+        .collect::<Result<Vec<_>>>()?;
+    let [root_slot, pages_slot, marker_slot, owner_slot, owner_kind_slot, session_slot,
+        cursor_slot, length_slot, lane0_slot, lane1_slot, lane2_slot, pending_slot,
+        rate_slot, carry_slot, carry_length_slot, expected_root_slot] = slots.as_slice() else {
+        unreachable!("V2 binding field count is fixed")
+    };
+    let StateValue::Array(values) = state.get_ref() else {
+        bail!("paged OpaqueBytes V2 state is not an Array")
+    };
+    ensure!(values.len() == plan.state.len(), "paged OpaqueBytes V2 state must not include a V1 sidecar");
+    let map = v2_pages_map(state, *pages_slot)?;
+    let marker = v2_bool(v2_value(state, *marker_slot, "Bool", "field", "marker")?, "marker")?;
+    let owner = v2_bytes(v2_value(state, *owner_slot, "Bytes<32>", "bytes32", "owner")?, "owner")?;
+    let owner_kind = v2_bool(v2_value(state, *owner_kind_slot, "Bool", "field", "ownerIsContract")?, "ownerIsContract")?;
+    let session = v2_bytes(v2_value(state, *session_slot, "Bytes<32>", "bytes32", "session")?, "session")?;
+    let cursor = v2_number(v2_value(state, *cursor_slot, "UIntRange<18446744073709551616>", "field", "cursor")?, "cursor")?;
+    let logical_length = v2_number(v2_value(state, *length_slot, "UIntRange<18446744073709551616>", "field", "logicalLength")?, "logicalLength")?;
+    let lane0 = v2_native(v2_value(state, *lane0_slot, "Native", "field", "lane0")?, "lane0")?;
+    let lane1 = v2_native(v2_value(state, *lane1_slot, "Native", "field", "lane1")?, "lane1")?;
+    let lane2 = v2_native(v2_value(state, *lane2_slot, "Native", "field", "lane2")?, "lane2")?;
+    let pending = v2_bool(v2_value(state, *pending_slot, "Bool", "field", "pendingRatePresent")?, "pendingRatePresent")?;
+    let rate = v2_native(v2_value(state, *rate_slot, "Native", "field", "pendingRateField")?, "pendingRateField")?;
+    let carry = v2_bytes(v2_value(state, *carry_slot, "Bytes<30>", "bytes:30", "rawCarry")?, "rawCarry")?;
+    let carry_length = v2_number(v2_value(state, *carry_length_slot, "UIntRange<256>", "field", "carryLength")?, "carryLength")?;
+    let expected_root = v2_native(v2_value(state, *expected_root_slot, "Native", "field", "expectedRoot")?, "expectedRoot")?;
+    ensure!(owner.len() == 32 && session.len() == 32 && carry.len() == 30,
+        "paged OpaqueBytes V2 fixed-width state length mismatch");
+    ensure!(cursor <= 256, "paged OpaqueBytes V2 cursor exceeds native limit");
+
+    let root = v2_cell(state, *root_slot, "root")?;
+    let root_bytes = if root.alignment == Alignment::singleton(AlignmentAtom::Compress) {
+        let Value::OpaqueBytes(bytes) = decode_state_cell(root, "OpaqueBytes", "compress")? else {
+            bail!("paged OpaqueBytes V2 root is not OpaqueBytes")
+        };
+        ensure!(bytes.is_empty(), "unpublished paged OpaqueBytes V2 root is not empty");
+        None
+    } else {
+        ensure!(
+            root.alignment == Alignment::singleton(AlignmentAtom::Field),
+            "paged OpaqueBytes V2 root has unsupported alignment"
+        );
+        Some(cell_field(&StateValue::Cell(Sp::new(root.clone())))?)
+    };
+
+    let expected_pages = if marker { 1028 } else { cursor * 4 };
+    ensure!(map.size() == expected_pages, "paged OpaqueBytes V2 Map has extra or missing pages");
+    for index in 0..expected_pages {
+        let bytes = v2_page(map, index)?;
+        if marker && index >= 1024 {
+            ensure!(bytes[256..].iter().all(|byte| *byte == 0),
+                "paged OpaqueBytes V2 final page padding is nonzero");
+        }
+    }
+
+    if logical_length == 0 {
+        ensure!(!marker && cursor == 0 && expected_pages == 0 && root_bytes.is_none(),
+            "paged OpaqueBytes V2 pristine state is inconsistent");
+        ensure!(owner.iter().all(|byte| *byte == 0) && !owner_kind
+            && session.iter().all(|byte| *byte == 0) && lane0 == Fr::from(0u64)
+            && lane1 == Fr::from(0u64) && lane2 == Fr::from(0u64) && !pending
+            && rate == Fr::from(0u64) && carry.iter().all(|byte| *byte == 0)
+            && carry_length == 0 && expected_root == Fr::from(0u64),
+            "paged OpaqueBytes V2 pristine continuation state is not zero");
+        return Ok(Some(Vec::new()));
+    }
+    ensure!(logical_length == MAX_UPLOAD_BYTES,
+        "paged OpaqueBytes V2 logical length is not one MiB");
+    ensure!(owner.iter().any(|byte| *byte != 0) && session.iter().any(|byte| *byte != 0),
+        "paged OpaqueBytes V2 owner or session is zero");
+    ensure!(pending, "paged OpaqueBytes V2 pending rate is absent");
+
+    if cursor == 0 {
+        ensure!(expected_pages == 0 && !marker && root_bytes.is_none(),
+            "paged OpaqueBytes V2 initial continuation state is inconsistent");
+        let field_count = 1 + (MAX_UPLOAD_BYTES + 1 + 30) / 31;
+        ensure!(lane0 == Fr::from(0u64) && lane1 == Fr::from(0u64)
+            && lane2 == Fr::from(field_count as u64)
+            && rate == Fr::from((MAX_UPLOAD_BYTES + 1) as u64)
+            && carry_length == 1 && carry[0] == 1
+            && carry[1..].iter().all(|byte| *byte == 0),
+            "paged OpaqueBytes V2 initial sponge state is invalid");
+    } else {
+        ensure!(carry_length == 30, "paged OpaqueBytes V2 active carry length is invalid");
+    }
+
+    if marker {
+        ensure!(cursor == 256 && root_bytes.is_some(),
+            "published paged OpaqueBytes V2 cursor or root is invalid");
+        let bytes = v2_reconstruct(map)?;
+        let root_field = root_bytes.expect("checked Some above");
+        ensure!(root_field == expected_root,
+            "paged OpaqueBytes V2 stored root differs from expected root");
+        ensure!(transcript(&bytes)? == root_field,
+            "paged OpaqueBytes V2 root differs from reconstructed pages");
+        return Ok(Some(bytes));
+    }
+    ensure!(root_bytes.is_none(), "unpublished paged OpaqueBytes V2 root is Field aligned");
+    Ok(Some(Vec::new()))
+}
+
+fn v2_state_values(
+    state: &ChargedState<Db>,
+) -> Result<&storage::storage::Array<StateValue<Db>>> {
+    let StateValue::Array(values) = state.get_ref() else {
+        bail!("paged OpaqueBytes V2 state is not an Array")
+    };
+    Ok(values)
+}
+
+fn v2_metadata_unchanged(
+    old: &ChargedState<Db>,
+    new: &ChargedState<Db>,
+    slots: &[usize],
+) -> Result<bool> {
+    let old_values = v2_state_values(old)?;
+    let new_values = v2_state_values(new)?;
+    for slot in slots.iter().skip(3) {
+        ensure!(old_values.get(*slot).is_some() && new_values.get(*slot).is_some(),
+            "paged OpaqueBytes V2 metadata slot missing during transition");
+        if old_values.get(*slot) != new_values.get(*slot) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn v2_map_prefix_unchanged(
+    old: &ChargedState<Db>,
+    new: &ChargedState<Db>,
+    pages_slot: usize,
+    old_count: usize,
+    new_count: usize,
+) -> Result<bool> {
+    let old_map = v2_pages_map(old, pages_slot)?;
+    let new_map = v2_pages_map(new, pages_slot)?;
+    ensure!(new_count >= old_count, "paged OpaqueBytes V2 page Map shrank");
+    for index in 0..old_count {
+        if old_map.get(&key(index as u64)) != new_map.get(&key(index as u64)) {
+            return Ok(false);
+        }
+    }
+    for index in old_count..new_count {
+        if old_map.get(&key(index as u64)).is_some() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn validate_declared_v2_transition(
+    plan: &Plan,
+    before: &ChargedState<Db>,
+    after: &ChargedState<Db>,
+) -> Result<()> {
+    let Some(binding) = plan.paged_opaque_v2.first() else {
+        return Ok(());
+    };
+    declared_v2_raw(plan, before)?;
+    declared_v2_raw(plan, after)?;
+    let slots = binding
+        .state_names()
+        .into_iter()
+        .map(|name| state_slot(plan, name))
+        .collect::<Result<Vec<_>>>()?;
+    let [root_slot, pages_slot, marker_slot, ..] = slots.as_slice() else {
+        unreachable!("V2 binding field count is fixed")
+    };
+    let old_values = v2_state_values(before)?;
+    let new_values = v2_state_values(after)?;
+    let old_root = old_values
+        .get(*root_slot)
+        .ok_or_else(|| anyhow!("prior paged OpaqueBytes V2 root is missing"))?;
+    let new_root = new_values
+        .get(*root_slot)
+        .ok_or_else(|| anyhow!("next paged OpaqueBytes V2 root is missing"))?;
+    let old_marker = v2_bool(
+        v2_value(before, *marker_slot, "Bool", "field", "marker")?,
+        "marker",
+    )?;
+    let new_marker = v2_bool(
+        v2_value(after, *marker_slot, "Bool", "field", "marker")?,
+        "marker",
+    )?;
+    let old_cursor = v2_number(
+        v2_value(before, slots[6], "UIntRange<18446744073709551616>", "field", "cursor")?,
+        "cursor",
+    )?;
+    let new_cursor = v2_number(
+        v2_value(after, slots[6], "UIntRange<18446744073709551616>", "field", "cursor")?,
+        "cursor",
+    )?;
+    let old_length = v2_number(
+        v2_value(before, slots[7], "UIntRange<18446744073709551616>", "field", "logicalLength")?,
+        "logicalLength",
+    )?;
+    let new_length = v2_number(
+        v2_value(after, slots[7], "UIntRange<18446744073709551616>", "field", "logicalLength")?,
+        "logicalLength",
+    )?;
+    let old_count = old_cursor * 4;
+    let new_count = if new_marker { 1028 } else { new_cursor * 4 };
+    let cells_unchanged = v2_metadata_unchanged(before, after, &slots)?;
+    let maps_unchanged = old_values.get(*pages_slot) == new_values.get(*pages_slot);
+    let root_unchanged = old_root == new_root;
+    let field_root_before = matches!(old_root, StateValue::Cell(cell)
+        if cell.alignment == Alignment::singleton(AlignmentAtom::Field));
+
+    if field_root_before {
+        ensure!(new_marker && old_marker && root_unchanged && maps_unchanged && cells_unchanged,
+            "published paged OpaqueBytes V2 state changed");
+        return Ok(());
+    }
+
+    if new_marker {
+        ensure!(!old_marker && new_cursor == 256 && old_cursor == 256
+            && old_length == MAX_UPLOAD_BYTES && new_length == MAX_UPLOAD_BYTES
+            && cells_unchanged
+            && v2_map_prefix_unchanged(before, after, *pages_slot, 1024, 1028)?,
+            "paged OpaqueBytes V2 publication transition is invalid");
+        return Ok(());
+    }
+
+    ensure!(!old_marker && root_unchanged,
+        "unpublished paged OpaqueBytes V2 root or marker changed");
+    if cells_unchanged && maps_unchanged {
+        return Ok(());
+    }
+    if old_length == 0 {
+        ensure!(new_length == MAX_UPLOAD_BYTES && old_cursor == 0 && new_cursor == 0
+            && maps_unchanged,
+            "paged OpaqueBytes V2 begin transition is invalid");
+        return Ok(());
+    }
+    ensure!(old_length == MAX_UPLOAD_BYTES && new_length == MAX_UPLOAD_BYTES
+        && old_cursor < 256 && new_cursor == old_cursor + 1
+        && !cells_unchanged
+        && v2_map_prefix_unchanged(before, after, *pages_slot, old_count, new_count)?,
+        "paged OpaqueBytes V2 stage transition is invalid");
+    let stable_slots = [slots[3], slots[4], slots[5], slots[7], slots[15]];
+    for slot in stable_slots {
+        ensure!(old_values.get(slot) == new_values.get(slot),
+            "paged OpaqueBytes V2 stage changed owner, session, length, or expected root");
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_declared_transition(
+    plan: &Plan,
+    before: &ChargedState<Db>,
+    after: &ChargedState<Db>,
+) -> Result<()> {
+    if let Some((root_slot, pages_slot, marker_slot)) = declared_slots(plan)? {
+        let StateValue::Array(old) = before.get_ref() else {
+            bail!("invalid prior paged state")
+        };
+        let StateValue::Array(new) = after.get_ref() else {
+            bail!("invalid next paged state")
+        };
+        let old_root = old.get(root_slot).ok_or_else(|| anyhow!("missing prior paged root"))?;
+        let new_root = new.get(root_slot).ok_or_else(|| anyhow!("missing next paged root"))?;
+        let old_marker = old.get(marker_slot).ok_or_else(|| anyhow!("missing prior paged marker"))?;
+        let new_marker = new.get(marker_slot).ok_or_else(|| anyhow!("missing next paged marker"))?;
+        let old_field = matches!(old_root, StateValue::Cell(cell)
+            if cell.alignment == Alignment::singleton(AlignmentAtom::Field));
+        let new_field = matches!(new_root, StateValue::Cell(cell)
+            if cell.alignment == Alignment::singleton(AlignmentAtom::Field));
+        if old_field {
+            ensure!(new_field && old_root == new_root && old_marker == new_marker &&
+                old.get(pages_slot) == new.get(pages_slot)
+                && plan.publish_paged_opaque.is_none(),
+                "published OpaqueBytes root or pages changed");
+        } else if new_field {
+            ensure!(plan.publish_paged_opaque.as_deref() == Some(plan.paged_opaque[0].root.as_str()),
+                "paged OpaqueBytes root changed without publication");
+            ensure!(cell_field(old_marker)? == Fr::from(0u64) &&
+                cell_field(new_marker)? == Fr::from(1u64),
+                "paged OpaqueBytes marker did not publish atomically");
+        } else {
+            ensure!(old_root == new_root && old_marker == new_marker &&
+                plan.publish_paged_opaque.is_none(),
+                "paged OpaqueBytes root changed before publication");
+        }
+    }
+    validate_declared_v2_transition(plan, before, after)?;
     validate_declared_state(plan, after)
 }
 
-pub(crate) fn read_declared(plan: &Plan, state: &ChargedState<Db>, slot: usize)
-    -> Result<Option<Value>> {
-    if declared_slots(plan)?.is_none_or(|(root, _, _)| root != slot) { return Ok(None) }
-    Ok(declared_raw(plan, state)?.map(Value::OpaqueBytes))
+pub(crate) fn read_declared(
+    plan: &Plan,
+    state: &ChargedState<Db>,
+    slot: usize,
+) -> Result<Option<Value>> {
+    if let Some((root, _, _)) = declared_slots(plan)? {
+        if root == slot {
+            return Ok(declared_raw(plan, state)?.map(Value::OpaqueBytes));
+        }
+    }
+    let Some(binding) = plan.paged_opaque_v2.first() else {
+        return Ok(None);
+    };
+    if state_slot(plan, &binding.root)? != slot {
+        return Ok(None);
+    }
+    Ok(declared_v2_raw(plan, state)?.map(Value::OpaqueBytes))
 }
 
 /// Require the generated two-permutation suffix-01 circuit chain before
