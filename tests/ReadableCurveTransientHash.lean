@@ -31,6 +31,21 @@ noctium_witness_circuit hashCurvePayload using curveFabWire where
   output digest : Native := disclose(transientHashValue(payload))
 end
 
+noctium_witness_circuit pointHashQuote expose checkedCircuit where
+  public point : JubjubPoint
+  output digest : Bytes32 := disclose(persistentHashPoint(point))
+end
+
+#guard match pointHashQuote.outputs with
+  | [{name := "digest", ty := .bytes 32, span := _, value}] =>
+    match value with
+    | .letE helper (.ref "point") (.disclose _ (.persistentHashNativeVector [
+        .jubjubCoordinate (.ref leftHelper) 0,
+        .jubjubCoordinate (.ref rightHelper) 1])) =>
+      leftHelper == helper && rightHelper == helper
+    | _ => Bool.false
+  | _ => Bool.false
+
 private def compiledCurvePayload := Noctium.Witness.compile hashCurvePayload.__program
   "noctium.witness-circuit.ReadableCurveTransientHash.hashCurvePayload.v1"
 
