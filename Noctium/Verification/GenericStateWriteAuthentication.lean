@@ -27,6 +27,8 @@ theorem writeCell_chunk_source_step (ctx : EvalContext)
     (stateBound : state.length < Field.modulus)
     (unboundTarget : ∀ binding ∈ ctx.pagedBindings,
       name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (modulus : ctx.modulus = Field.modulus)
     (evaluated : (plan.operations.drop before.operations.length).mapM
         (GenericStateOps.evalOp ctx candidateEnv) =
@@ -65,7 +67,7 @@ theorem writeCell_chunk_source_step (ctx : EvalContext)
   obtain ⟨next, sourceStep, nextEncoded, nativeRun⟩ :=
     GenericStateSchemaSpans.writeCell_source_step ctx sourceEnv state current
       slots slot sourceDeclaration name ty expression value reads typedAt
-      sourceNamed sourceKind distinct encoded stateBound unboundTarget sourceEval canonical
+      sourceNamed sourceKind distinct encoded stateBound unboundTarget v2Unbound sourceEval canonical
   rw [segmentEval] at baseEval
   cases baseEval
   rw [nativeRun] at checked
@@ -93,6 +95,8 @@ theorem writeCell_candidate_source_step (ctx : EvalContext)
     (stateBound : state.length < Field.modulus)
     (unboundTarget : ∀ binding ∈ ctx.pagedBindings,
       name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (modulus : ctx.modulus = Field.modulus)
     (evaluated : (plan.operations.drop before.operations.length).mapM
         (GenericStateOps.evalOp ctx candidateEnv) =
@@ -108,7 +112,8 @@ theorem writeCell_candidate_source_step (ctx : EvalContext)
   rw [sameOps] at evaluated
   exact writeCell_chunk_source_step ctx sourceEnv candidateEnv state current slots name ty
     expression expression admission agreement before raw segment reads after appended
-    sourceDeclaration sourceFound sourceNamed sourceKind distinct encoded stateBound unboundTarget modulus evaluated checked
+    sourceDeclaration sourceFound sourceNamed sourceKind distinct encoded stateBound
+    unboundTarget v2Unbound modulus evaluated checked
 
 /-- The exact appended Map write agrees with the source when the emitted expressions
 have the original evaluation. -/
@@ -137,6 +142,8 @@ theorem writeMap_chunk_source_step (ctx : EvalContext)
         (name ≠ binding.pages ∨
           (current.cells.lookup binding.marker = some (.bool false) ∧
             ¬ current.pagedPublished.contains binding.root)))
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (modulus : ctx.modulus = Field.modulus)
     (evaluated : (plan.operations.drop before.operations.length).mapM
         (GenericStateOps.evalOp ctx candidateEnv) =
@@ -181,7 +188,7 @@ theorem writeMap_chunk_source_step (ctx : EvalContext)
       GenericStateSchemaSpans.writeMap_source_step ctx sourceEnv state current
         slots slot sourceDeclaration name keyTy valueTy keyExpr valueExpr key value
         reads typedAt sourceNamed sourceKind distinct encoded stateBound sourceTargetAllowed
-        sourceKey sourceValue keyCanonical valueCanonical
+        v2Unbound sourceKey sourceValue keyCanonical valueCanonical
     rw [segmentEval] at baseEval
     cases baseEval
     rw [nativeRun] at checked
@@ -290,7 +297,7 @@ theorem writeMap_chunk_source_step (ctx : EvalContext)
             GenericStateSchemaSpans.writeMap_source_step ctx sourceEnv state current
               slots slot sourceDeclaration name keyTy valueTy keyExpr valueExpr key value
               (reads ++ [markerCell]) typedAt sourceNamed sourceKind distinct encoded stateBound
-              sourceTargetAllowed sourceKey sourceValue keyCanonical valueCanonical
+            sourceTargetAllowed v2Unbound sourceKey sourceValue keyCanonical valueCanonical
           rw [suffixOperations, nativeRun] at checkedSuffix
           cases checkedSuffix
           exact ⟨next, _, reads ++ [markerCell], sourceStep, nextEncoded, rfl⟩
@@ -322,6 +329,8 @@ theorem writeMap_candidate_source_step (ctx : EvalContext)
         (name ≠ binding.pages ∨
           (current.cells.lookup binding.marker = some (.bool false) ∧
             ¬ current.pagedPublished.contains binding.root)))
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (modulus : ctx.modulus = Field.modulus)
     (evaluated : (plan.operations.drop before.operations.length).mapM
         (GenericStateOps.evalOp ctx candidateEnv) =
@@ -339,6 +348,6 @@ theorem writeMap_candidate_source_step (ctx : EvalContext)
   exact writeMap_chunk_source_step ctx sourceEnv candidateEnv state current slots name keyTy valueTy
     keyExpr keyExpr valueExpr valueExpr keyAdmission valueAdmission keyAgreement valueAgreement
     before raw segment reads after appended sourceDeclaration sourceFound sourceNamed sourceKind
-    distinct encoded stateBound contextBindings sourceTargetAllowed modulus evaluated checked
+    distinct encoded stateBound contextBindings sourceTargetAllowed v2Unbound modulus evaluated checked
 
 end Noctium.Verification.GenericStateWriteAuthentication

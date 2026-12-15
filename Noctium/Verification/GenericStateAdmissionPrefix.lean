@@ -9,6 +9,94 @@ private theorem bind_ok {α β : Type} {first : Except ε α} {next : α → Exc
     ∃ value, first = .ok value ∧ next value = .ok result := by
   cases first <;> simp [Bind.bind, Except.bind]
 
+private def ledgerAdmissionCaps : Capabilities :=
+  {poseidon2 := true, persistentHash32 := true, persistentHashVector32 := true,
+    persistentHashNative := true, bytes32Conversions := true, sha512 := true,
+    keccak256 := true, typedBoolean := true, hashToCurve := true,
+    foreignValues := true, foreignArithmetic := true,
+    foreignByteConversions := true, jubjub := true,
+    stateCells := true, stateMaps := true}
+
+private theorem validate_prechecks_no_paged_bindings (state : List StateDecl)
+    (entry : Entrypoint)
+    (accepted : Entrypoint.validateEffectPrechecks ledgerAdmissionCaps state entry = .ok ()) :
+    entry.pagedBindings = [] := by
+  unfold Entrypoint.validateEffectPrechecks at accepted
+  simp only [bind_ok] at accepted
+  rcases accepted with ⟨_, _, accepted⟩
+  rcases accepted with ⟨_, _, accepted⟩
+  rcases accepted with ⟨_, _, accepted⟩
+  cases views : (decide (entry.callInputViews.length ≤ 256) &&
+      uniqueNames (entry.callInputViews.map (·.name))) with
+  | false => simp [views, Bind.bind, Except.bind] at accepted
+  | true =>
+    simp only [views, ite_true] at accepted
+    simp only [bind_ok] at accepted
+    rcases accepted with ⟨_, _, accepted⟩
+    cases metadata : (entry.effectGuards.isEmpty ||
+        entry.effectGuards.length == entry.effects.length) with
+    | false => simp [metadata, Bind.bind, Except.bind] at accepted
+    | true =>
+      simp only [metadata, ite_true] at accepted
+      cases bindings : entry.pagedBindings with
+      | nil => rfl
+      | cons binding rest =>
+        have impossible : False := by
+          simp [bindings, ledgerAdmissionCaps, Bind.bind, Except.bind] at accepted
+        exact False.elim impossible
+
+private theorem validate_prechecks_no_paged_bindings_v2 (state : List StateDecl)
+    (entry : Entrypoint)
+    (accepted : Entrypoint.validateEffectPrechecks ledgerAdmissionCaps state entry = .ok ()) :
+    entry.pagedBindingsV2 = [] := by
+  have noV1 := validate_prechecks_no_paged_bindings state entry accepted
+  unfold Entrypoint.validateEffectPrechecks at accepted
+  simp only [bind_ok] at accepted
+  rcases accepted with ⟨_, _, accepted⟩
+  rcases accepted with ⟨_, _, accepted⟩
+  rcases accepted with ⟨_, _, accepted⟩
+  cases views : (decide (entry.callInputViews.length ≤ 256) &&
+      uniqueNames (entry.callInputViews.map (·.name))) with
+  | false => simp [views, Bind.bind, Except.bind] at accepted
+  | true =>
+    simp only [views, ite_true] at accepted
+    simp only [bind_ok] at accepted
+    rcases accepted with ⟨_, _, accepted⟩
+    cases metadata : (entry.effectGuards.isEmpty ||
+        entry.effectGuards.length == entry.effects.length) with
+    | false => simp [metadata, Bind.bind, Except.bind] at accepted
+    | true =>
+      simp only [metadata, ite_true] at accepted
+      cases bindings : entry.pagedBindingsV2 with
+      | nil => rfl
+      | cons binding rest =>
+        have impossible : False := by
+          simp [noV1, bindings, ledgerAdmissionCaps, uniqueNames,
+            Bind.bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+            Pure.pure, Except.pure] at accepted
+        exact False.elim impossible
+
+private theorem lower_no_paged_bindings_v2 (state : List StateDecl)
+    (entry : Entrypoint) (plan : Impact.Plan)
+    (accepted : Impact.lower state entry = .ok plan) : entry.pagedBindingsV2 = [] := by
+  unfold Impact.lower at accepted
+  cases detailed : Impact.lowerWithEffectBoundaries state entry with
+  | error message => simp [detailed, Except.map] at accepted
+  | ok output =>
+    cases output with
+    | mk candidate boundaries =>
+      simp only [detailed, Except.map] at accepted
+      have candidateEq : candidate = plan := Except.ok.inj accepted
+      subst plan
+      unfold Impact.lowerWithEffectBoundaries at detailed
+      simp only [bind_ok] at detailed
+      rcases detailed with ⟨_, validated, _, _, _⟩
+      unfold Entrypoint.validate at validated
+      rcases bind_ok.mp validated with ⟨_, prefixAccepted, _⟩
+      unfold Entrypoint.validateEffectPrefix at prefixAccepted
+      rcases bind_ok.mp prefixAccepted with ⟨_, prechecksAccepted, _⟩
+      exact validate_prechecks_no_paged_bindings_v2 state entry prechecksAccepted
+
 private def publicInputScalarValues (inputs : List Input) : List Impact.Aligned :=
   inputs.flatMap fun input =>
     match input.visibility, input.ty with
@@ -128,10 +216,19 @@ theorem lower_input_prefix (state : List StateDecl) (entry : Entrypoint)
       simp only [Functor.map, Except.map] at lowered
       have candidateEq : candidate = plan := Except.ok.inj lowered
       subst plan
+      have lowerCandidate : Impact.lower state entry = .ok candidate := by
+        unfold Impact.lower
+        rw [result]
+        rfl
       have prefixResult := Impact.lowerWithEffectBoundaries_inputPrefix state entry
         candidate boundaries result
       obtain ⟨inputPlan, inputAccepted, effectsAccepted⟩ := prefixResult
-      exact ⟨boundaries, inputPlan, rfl, inputAccepted, effectsAccepted⟩
+      have noV2 := lower_no_paged_bindings_v2 state entry candidate
+        lowerCandidate
+      have inputAcceptedV1 : Impact.publicInputPlan entry.circuit.inputs
+          {pagedBindings := entry.pagedBindings} = .ok inputPlan := by
+        simpa [noV2] using inputAccepted
+      exact ⟨boundaries, inputPlan, rfl, inputAcceptedV1, effectsAccepted⟩
 
 /-- The checked ledger lowerer yields the actual guarded effect trace after
 the accepted public-input prefix. Intermediate plans reflect the source guard. -/

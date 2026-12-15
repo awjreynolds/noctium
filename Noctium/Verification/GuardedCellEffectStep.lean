@@ -43,6 +43,7 @@ private theorem appendEffect_readCell_empty_base
     {raw with
       operations := raw.operations.drop before.operations.length
       pagedBindings := []
+      pagedBindingsV2 := []
       activityGuards := []
       reads := raw.reads.drop before.reads.length
       guards := []}
@@ -116,7 +117,8 @@ theorem checked_guarded_readCell (ctx : EvalContext) (state : List StateDecl)
     (encoded : GenericStateEncoding.encodeState state current = some slots)
     (readAvailable : active = true →
       ¬ (name ∈ current.pagedPublished ∧
-        ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name))
+        ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+         (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))))
     (modulus : ctx.modulus = Field.modulus) :
     ∃ nextEnv nextState nextSlots nextReads,
       runEffectsWithGuardsAndEnv ctx [.readCell name destination ty] [some condition]

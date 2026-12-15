@@ -91,10 +91,13 @@ theorem source_writeCell_chunk (ctx : EvalContext)
     Noctium.runEffectsWithEnv_singleton_writeCell_success_unboundTarget
       ctx sourceEnv current name ty expression
       ⟨sourceAfter.1, sourceAfter.2, by simpa [SourceEffects.step] using sourceStep⟩
+  have v2Unbound := Noctium.runEffectsWithEnv_singleton_writeCell_success_v2Unbound
+    ctx sourceEnv current name ty expression
+    ⟨sourceAfter.1, sourceAfter.2, by simpa [SourceEffects.step] using sourceStep⟩
   obtain ⟨next, sourceAgain, encodedNext, nativeRun⟩ :=
     GenericStateSchemaSpans.writeCell_source_step ctx sourceEnv state current
       slots slot sourceDeclaration name ty expression value reads declarationAt
-      named kind distinct encoded stateBound unboundTarget sourceEval canonical
+      named kind distinct encoded stateBound unboundTarget v2Unbound sourceEval canonical
   have sameFrame : sourceAfter = (sourceEnv, next) := by
     rw [sourceStep] at sourceAgain
     exact Except.ok.inj sourceAgain
@@ -204,6 +207,9 @@ theorem source_writeMap_chunk (ctx : EvalContext)
     Noctium.runEffectsWithEnv_singleton_writeMap_success_sourceTargetAllowed
       ctx sourceEnv current name keyTy valueTy keyExpr valueExpr
       ⟨sourceAfter.1, sourceAfter.2, by simpa [SourceEffects.step] using sourceStep⟩
+  have v2Unbound := Noctium.runEffectsWithEnv_singleton_writeMap_success_v2Unbound
+    ctx sourceEnv current name keyTy valueTy keyExpr valueExpr
+    ⟨sourceAfter.1, sourceAfter.2, by simpa [SourceEffects.step] using sourceStep⟩
   obtain ⟨base, compiledBase, appended⟩ :=
     GuardedEffectPrefix.appendEffect_writeMap_chunk
       state name keyTy valueTy emittedKey emittedValue before plan noPagedBinding compiled
@@ -217,7 +223,7 @@ theorem source_writeMap_chunk (ctx : EvalContext)
   obtain ⟨next, encodedEntries, sourceAgain, encodedNext, nativeRun⟩ :=
     GenericStateSchemaSpans.writeMap_source_step ctx sourceEnv state current
       slots slot sourceDeclaration name keyTy valueTy keyExpr valueExpr key value
-      reads declarationAt named kind distinct encoded stateBound sourceTargetAllowed sourceKey
+      reads declarationAt named kind distinct encoded stateBound sourceTargetAllowed v2Unbound sourceKey
       sourceValue canonicalKey canonicalValue
   have sameFrame : sourceAfter = (sourceEnv, next) := by
     rw [sourceStep] at sourceAgain
@@ -365,11 +371,14 @@ private theorem source_writeMap_paged_chunk (ctx : EvalContext)
   have declarationAt : state[slot]? = some sourceDeclaration := by
     rw [List.find?_eq_bind_findIdx?_getElem?, located] at declared
     exact declared
+  have v2Unbound := Noctium.runEffectsWithEnv_singleton_writeMap_success_v2Unbound
+    ctx sourceEnv current name keyTy valueTy keyExpr valueExpr
+    ⟨sourceAfter.1, sourceAfter.2, by simpa [SourceEffects.step] using sourceStep⟩
   obtain ⟨next, encodedEntries, sourceAgain, encodedNext, mapRun⟩ :=
     GenericStateSchemaSpans.writeMap_source_step ctx sourceEnv state current
       slots slot sourceDeclaration name keyTy valueTy keyExpr valueExpr key value
       (reads ++ [markerCell]) declarationAt named kind distinct encoded stateBound
-      sourceTargetAllowed sourceKey sourceValue canonicalKey canonicalValue
+      sourceTargetAllowed v2Unbound sourceKey sourceValue canonicalKey canonicalValue
   have sameFrame : sourceAfter = (sourceEnv, next) := by
     rw [sourceStep] at sourceAgain
     exact Except.ok.inj sourceAgain
@@ -571,6 +580,8 @@ private theorem guarded_step_active_writeCell_page_safe (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (name : String) (ty : Ty)
     (value : Expr ty) (condition : Expr .bool)
     (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (active : condition.eval ctx env = .ok true) :
     GuardedSourceEffects.step ctx (some condition) (.writeCell name ty value) (env, state) =
       SourceEffects.step ctx (.writeCell name ty value) (env, state) := by
@@ -578,12 +589,14 @@ private theorem guarded_step_active_writeCell_page_safe (ctx : EvalContext)
     [some condition] env state = Noctium.runEffectsWithEnv ctx
       [.writeCell name ty value] env state
   exact Noctium.runEffectsWithGuardsAndEnv_singleton_active_writeCell_pagesSafe
-    ctx env state name ty value condition pagesSafe active
+    ctx env state name ty value condition pagesSafe v2Unbound active
 
 private theorem guarded_step_active_writeMap_page_safe (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (name : String) (keyTy valueTy : Ty)
     (key : Expr keyTy) (value : Expr valueTy) (condition : Expr .bool)
     (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (active : condition.eval ctx env = .ok true) :
     GuardedSourceEffects.step ctx (some condition)
         (.writeMap name keyTy valueTy key value) (env, state) =
@@ -592,7 +605,7 @@ private theorem guarded_step_active_writeMap_page_safe (ctx : EvalContext)
     [some condition] env state = Noctium.runEffectsWithEnv ctx
       [.writeMap name keyTy valueTy key value] env state
   exact Noctium.runEffectsWithGuardsAndEnv_singleton_active_writeMap_pagesSafe
-    ctx env state name keyTy valueTy key value condition pagesSafe active
+    ctx env state name keyTy valueTy key value condition pagesSafe v2Unbound active
 
 private theorem guarded_write_encoded (ctx : EvalContext) (declarations : List StateDecl)
     (guard : Option (Expr .bool)) (effect : Effect) (before after : SourceEffects.Frame)
@@ -654,8 +667,11 @@ theorem guarded_source_writeCell_encoded (ctx : EvalContext) (declarations : Lis
     have pagesSafe : ctx.pagedBindings.any
         (fun binding => binding.pages == name) = false := by
       simpa [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget] using effectSafe
+    have v2Unbound := Noctium.runEffectsWithGuardsAndEnv_singleton_active_writeCell_success_v2Unbound
+      ctx env current name ty expression condition selected
+      ⟨after.1, after.2, by simpa [GuardedSourceEffects.step] using success⟩
     exact guarded_step_active_writeCell_page_safe ctx env current name ty expression
-      condition pagesSafe selected
+      condition pagesSafe v2Unbound selected
   · intro condition guardEq selected
     subst guard
     have pageWritePreflight := guarded_step_success_page_write_preflight
@@ -681,9 +697,12 @@ theorem guarded_source_writeCell_encoded (ctx : EvalContext) (declarations : Lis
       Noctium.runEffectsWithEnv_singleton_writeCell_success_unboundTarget
         ctx env current name ty expression
         ⟨after.1, after.2, by simpa [SourceEffects.step] using actual⟩
+    have v2Unbound := Noctium.runEffectsWithEnv_singleton_writeCell_success_v2Unbound
+      ctx env current name ty expression
+      ⟨after.1, after.2, by simpa [SourceEffects.step] using actual⟩
     obtain ⟨next, modeled, nextEncoded, _⟩ := GenericStateSchemaSpans.writeCell_source_step
       ctx env declarations current slots slot declaration name ty expression value []
-      indexed named kind distinct encoded slotBound unboundTarget evaluated canonical
+      indexed named kind distinct encoded slotBound unboundTarget v2Unbound evaluated canonical
     have same := Except.ok.inj (modeled.symm.trans actual)
     rw [← same]
     exact ⟨_, nextEncoded⟩
@@ -720,8 +739,11 @@ theorem guarded_source_writeMap_encoded (ctx : EvalContext) (declarations : List
     have pagesSafe : ctx.pagedBindings.any
         (fun binding => binding.pages == name) = false := by
       simpa [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget] using effectSafe
+    have v2Unbound := Noctium.runEffectsWithGuardsAndEnv_singleton_active_writeMap_success_v2Unbound
+      ctx env current name keyTy valueTy key value condition selected
+      ⟨after.1, after.2, by simpa [GuardedSourceEffects.step] using success⟩
     exact guarded_step_active_writeMap_page_safe ctx env current name keyTy valueTy key value
-      condition pagesSafe selected
+      condition pagesSafe v2Unbound selected
   · intro condition guardEq selected
     subst guard
     have pageWritePreflight := guarded_step_success_page_write_preflight
@@ -747,9 +769,12 @@ theorem guarded_source_writeMap_encoded (ctx : EvalContext) (declarations : List
       Noctium.runEffectsWithEnv_singleton_writeMap_success_sourceTargetAllowed
         ctx env current name keyTy valueTy key value
         ⟨after.1, after.2, by simpa [SourceEffects.step] using actual⟩
+    have v2Unbound := Noctium.runEffectsWithEnv_singleton_writeMap_success_v2Unbound
+      ctx env current name keyTy valueTy key value
+      ⟨after.1, after.2, by simpa [SourceEffects.step] using actual⟩
     obtain ⟨next, _, modeled, nextEncoded, _⟩ := GenericStateSchemaSpans.writeMap_source_step
       ctx env declarations current slots slot declaration name keyTy valueTy key value
-      resolved evaluated [] indexed named kind distinct encoded slotBound sourceTargetAllowed
+      resolved evaluated [] indexed named kind distinct encoded slotBound sourceTargetAllowed v2Unbound
       keyEval valueEval
       keyCanonical valueCanonical
     have same := Except.ok.inj (modeled.symm.trans actual)
@@ -843,11 +868,15 @@ theorem guarded_source_writeCell_converse (ctx : EvalContext)
               · simpa [sameFrame] using encoded
               · exact congrArg Prod.fst sameFrame
           | true =>
+              have v2Unbound := Noctium.runEffectsWithGuardsAndEnv_singleton_active_writeCell_success_v2Unbound
+                ctx sourceEnv current name ty expression condition evaluatedGuard
+                ⟨sourceAfter.1, sourceAfter.2,
+                  by simpa [GuardedSourceEffects.step] using sourceStep⟩
               have candidateGuard : condition.eval ctx candidateEnv = .ok true := by
                 rw [← guardSame]
                 exact evaluatedGuard
               have sourceActive := guarded_step_active_writeCell_page_safe
-                ctx sourceEnv current name ty expression condition pagesSafe evaluatedGuard
+                ctx sourceEnv current name ty expression condition pagesSafe v2Unbound evaluatedGuard
               have unguarded : SourceEffects.step ctx (.writeCell name ty expression)
                   (sourceEnv, current) = .ok sourceAfter := by
                 exact sourceActive.symm.trans sourceStep
@@ -971,12 +1000,16 @@ theorem guarded_source_writeMap_converse (ctx : EvalContext)
               · simpa [sameFrame] using encoded
               · exact congrArg Prod.fst sameFrame
           | true =>
+              have v2Unbound := Noctium.runEffectsWithGuardsAndEnv_singleton_active_writeMap_success_v2Unbound
+                ctx sourceEnv current name keyTy valueTy keyExpr valueExpr condition evaluatedGuard
+                ⟨sourceAfter.1, sourceAfter.2,
+                  by simpa [GuardedSourceEffects.step] using sourceStep⟩
               have candidateGuard : condition.eval ctx candidateEnv = .ok true := by
                 rw [← guardSame]
                 exact evaluatedGuard
               have sourceActive := guarded_step_active_writeMap_page_safe
                 ctx sourceEnv current name keyTy valueTy keyExpr valueExpr condition
-                pagesSafe evaluatedGuard
+                pagesSafe v2Unbound evaluatedGuard
               have unguarded : SourceEffects.step ctx
                   (.writeMap name keyTy valueTy keyExpr valueExpr)
                   (sourceEnv, current) = .ok sourceAfter := by

@@ -53,9 +53,21 @@ private theorem readCell_step_shape {ty : Ty} (scalarType : ScalarType ty)
   rw [sourceStep_eq_runEffect_of_noWriteTarget ctx (.readCell name destination ty)
     env state rfl] at success
   have notPublished : ¬ (name ∈ state.pagedPublished ∧
-      ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) := by
+      ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+       (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))) := by
     intro blocked
-    simp [runEffectWithEnv, blocked, bind, Except.bind, throw, throwThe] at success
+    rcases blocked with ⟨published, bound⟩
+    rcases bound with legacy | fullWidth
+    · have blockedLegacy : name ∈ state.pagedPublished ∧
+          ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name :=
+        ⟨published, legacy⟩
+      simp [runEffectWithEnv, blockedLegacy, bind, Except.bind,
+        throw, throwThe] at success
+    · have blockedV2 : name ∈ state.pagedPublished ∧
+          ∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name :=
+        ⟨published, fullWidth⟩
+      simp [runEffectWithEnv, blockedV2, bind, Except.bind,
+        throw, throwThe] at success
   cases found : state.cells.lookup name with
   | none =>
     simp [runEffectWithEnv, found, notPublished, bind, Except.bind,

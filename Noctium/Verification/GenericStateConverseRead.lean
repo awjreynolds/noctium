@@ -17,19 +17,27 @@ private theorem source_readCell_root_safe (ctx : EvalContext) (env : EvalEnv)
     (success : SourceEffects.step ctx (.readCell name destination ty)
       (env, state) = .ok after) :
     ¬ (name ∈ state.pagedPublished ∧
-      ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) := by
-  intro publishedRoot
+      ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+       (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))) := by
   have successfulEffect : runEffectWithEnv ctx (.readCell name destination ty) env state =
       .ok after := by
     change runEffectsWithEnv ctx [.readCell name destination ty] env state = .ok after at success
     rw [runEffectsWithEnv_singleton_no_writeTarget ctx
       (.readCell name destination ty) env state rfl] at success
     exact success
-  have published : name ∈ state.pagedPublished := publishedRoot.1
-  have bound : ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name :=
-    publishedRoot.2
-  simp [runEffectWithEnv, published, bound, Bind.bind, Except.bind,
-    throw, throwThe, pure, Except.pure] at successfulEffect
+  intro blocked
+  rcases blocked with ⟨published, bound⟩
+  rcases bound with legacy | fullWidth
+  · have blockedLegacy : name ∈ state.pagedPublished ∧
+        ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name :=
+      ⟨published, legacy⟩
+    simp [runEffectWithEnv, blockedLegacy, Bind.bind, Except.bind,
+      throw, throwThe, pure, Except.pure] at successfulEffect
+  · have blockedV2 : name ∈ state.pagedPublished ∧
+        ∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name :=
+      ⟨published, fullWidth⟩
+    simp [runEffectWithEnv, blockedV2, Bind.bind, Except.bind,
+      throw, throwThe, pure, Except.pure] at successfulEffect
 
 private theorem source_readCell_step_value (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (name destination : String) (ty : Ty)
@@ -186,7 +194,8 @@ theorem source_readCell_native (ctx : EvalContext)
     rw [rawEqual] at sourceLookup sourceTyped
     have sourceCanonicalValue := sourceCanonical ctx scalarType modulus valueCanonical
     have rootSafe : ¬ (name ∈ current.pagedPublished ∧
-        ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) :=
+        ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+         (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))) :=
       source_readCell_root_safe ctx sourceEnv current name destination ty sourceStep
     have sourceShape : sourceAfter =
         ((destination, Value.pack ty value) :: sourceEnv, current) := by
@@ -312,7 +321,8 @@ private theorem source_readCell_frame_canonical (ctx : EvalContext)
     rw [rawEqual] at sourceLookup sourceTyped
     have checkedCanonical := sourceCanonical ctx scalarType modulus valueCanonical
     have rootSafe : ¬ (name ∈ current.pagedPublished ∧
-        ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) :=
+        ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+         (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))) :=
       source_readCell_root_safe ctx env current name destination ty sourceStep
     have sourceShape : sourceAfter =
         ((destination, Value.pack ty value) :: env, current) := by

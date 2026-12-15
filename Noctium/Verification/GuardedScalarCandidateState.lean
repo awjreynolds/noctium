@@ -9,6 +9,10 @@ open Lean Backend NativeRelation ScalarNormalization
 open GenericStateCircuitParts GenericStateInputValues GenericStatePrefixEnvironment
 open ScalarGuardedPlanAdmission (ScalarEffect)
 
+private def entryEffectContext (ctx : EvalContext) (ep : Entrypoint) : EvalContext :=
+  {({ctx with pagedBindings := ep.pagedBindings}) with
+    pagedBindingsV2 := ep.pagedBindingsV2}
+
 /-- Run the active scalar operations on the initial encoded state using only
 values from source circuit execution and the artifact's decoded candidates. -/
 def runCheckedCandidates (ctx : EvalContext) (sourceEntry : Entrypoint)
@@ -64,10 +68,11 @@ theorem lower_checked_guarded_candidate_state
     (availability : ∀ sourceEnv inputPlan,
       inputPlan.pagedBindings = (Passes.pruneEntrypoint sourceEntry).pagedBindings →
       GuardedStateEffectFold.EffectAvailability
-        {ctx with pagedBindings := (Passes.pruneEntrypoint sourceEntry).pagedBindings} state
+        (entryEffectContext ctx (Passes.pruneEntrypoint sourceEntry)) state
         (Passes.pruneEntrypoint sourceEntry) (sourceEnv, initial) inputPlan
         (Passes.pruneEntrypoint sourceEntry).effects.zipIdx)
     (contextBindings : sourceEntry.pagedBindings = ctx.pagedBindings)
+    (contextBindingsV2 : sourceEntry.pagedBindingsV2 = ctx.pagedBindingsV2)
     (guardsAdmitted : ∀ condition, some condition ∈ sourceEntry.effectGuards →
       ScalarExpression condition)
     (guardAdmission : plan.guards.all
@@ -148,11 +153,12 @@ theorem lower_checked_guarded_candidate_state
   have initialAgreement := GenericStatePrefixEnvironment.initial_from_typed hash assignment
     frame.1 (GenericStateEffectValidation.initialEffectTypeEnv ep) (result ++ values)
     candidates base
-  let effectCtx := {ctx with pagedBindings := ep.pagedBindings}
+  let effectCtx := entryEffectContext ctx ep
   let complete := (result ++ values) ++ candidates
   have effectCtxEq : effectCtx = ctx := by
     cases ctx
-    simp_all [effectCtx, ep, Passes.pruneEntrypoint]
+    simp_all [effectCtx, entryEffectContext, ep, Passes.pruneEntrypoint,
+      contextBindings, contextBindingsV2]
   have evaluatedForFold :
       GuardedPlanExecution.evalPlan effectCtx complete plan = .ok operations := by
     rw [effectCtxEq]

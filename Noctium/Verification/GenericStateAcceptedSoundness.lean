@@ -11,6 +11,10 @@ open GenericStateEffectStep GenericStateEffectValidation
 open GenericStateEffectFold GuardedEffectPrefix
 open ScalarGuardedPlanAdmission (ScalarEffect)
 
+private def entryEffectContext (ctx : EvalContext) (entry : Entrypoint) : EvalContext :=
+  {({ctx with pagedBindings := entry.pagedBindings}) with
+    pagedBindingsV2 := entry.pagedBindingsV2}
+
 private theorem bind_ok {α β : Type} {first : Except ε α}
     {next : α → Except ε β} {result : β} :
     (first >>= next) = .ok result ↔
@@ -57,6 +61,36 @@ private theorem accepted_prechecks_no_paged_bindings (state : List StateDecl)
           simp [bindings, stateEffectCaps, Bind.bind, Except.bind] at accepted
         exact False.elim impossible
 
+private theorem accepted_prechecks_no_paged_bindings_v2 (state : List StateDecl)
+    (entry : Entrypoint)
+    (accepted : Entrypoint.validateEffectPrechecks stateEffectCaps state entry = .ok ()) :
+    entry.pagedBindingsV2 = [] := by
+  have noV1 := accepted_prechecks_no_paged_bindings state entry accepted
+  unfold Entrypoint.validateEffectPrechecks at accepted
+  simp only [bind_ok] at accepted
+  rcases accepted with ⟨_, _, accepted⟩
+  rcases accepted with ⟨_, _, accepted⟩
+  rcases accepted with ⟨_, _, accepted⟩
+  cases views : (decide (entry.callInputViews.length ≤ 256) &&
+      uniqueNames (entry.callInputViews.map (·.name))) with
+  | false => simp [views, Bind.bind, Except.bind] at accepted
+  | true =>
+    simp only [views, ite_true] at accepted
+    simp only [bind_ok] at accepted
+    rcases accepted with ⟨_, _, accepted⟩
+    cases metadata : (entry.effectGuards.isEmpty ||
+        entry.effectGuards.length == entry.effects.length) with
+    | false => simp [metadata, Bind.bind, Except.bind] at accepted
+    | true =>
+      simp only [metadata, ite_true] at accepted
+      cases bindings : entry.pagedBindingsV2 with
+      | nil => rfl
+      | cons binding rest =>
+        have impossible : False := by
+          simp [noV1, bindings, stateEffectCaps, uniqueNames, Bind.bind, Except.bind,
+            throw, throwThe, MonadExceptOf.throw, Pure.pure, Except.pure] at accepted
+        exact False.elim impossible
+
 /-- Default Impact lowering uses ledger capabilities, which reject every
 entrypoint with paged bindings before admitting its plan. Target-aware lowering
 has a separate theorem and does not satisfy this restriction. -/
@@ -71,10 +105,24 @@ theorem lower_no_paged_bindings (state : List StateDecl) (entry : Entrypoint)
   rcases bind_ok.mp prefixAccepted with ⟨_, prechecks, _⟩
   exact accepted_prechecks_no_paged_bindings state entry prechecks
 
+/-- Default scalar lowering disables target 330, so the IR precheck rejects
+every V2 paged-state binding for an accepted generic-state entrypoint. -/
+theorem lower_no_paged_bindings_v2 (state : List StateDecl) (entry : Entrypoint)
+    (plan : Impact.Plan) (accepted : Impact.lower state entry = .ok plan) :
+    entry.pagedBindingsV2 = [] := by
+  have validated := GenericStateEffectValidation.lower_source_validated
+    state entry plan accepted
+  unfold Entrypoint.validate at validated
+  rcases bind_ok.mp validated with ⟨_, prefixAccepted, _⟩
+  unfold Entrypoint.validateEffectPrefix at prefixAccepted
+  rcases bind_ok.mp prefixAccepted with ⟨_, prechecks, _⟩
+  exact accepted_prechecks_no_paged_bindings_v2 state entry prechecks
+
 theorem effect_availability_of_empty_paged_bindings (ctx : EvalContext)
     (state : List StateDecl) (frame : SourceEffects.Frame) (before : Impact.Plan)
     (items : List (Effect × Nat))
     (ctxEmpty : ctx.pagedBindings = []) (planEmpty : before.pagedBindings = [])
+    (ctxV2Empty : ctx.pagedBindingsV2 = [])
     (admitted : ∀ item ∈ items, ScalarStateEffect item.1) :
     EffectAvailability ctx state frame before items := by
   induction items generalizing frame before with
@@ -90,10 +138,10 @@ theorem effect_availability_of_empty_paged_bindings (ctx : EvalContext)
     have noPagedWrite : ReadTraceNoPagedMapWrite before.pagedBindings effect := by
       cases effect <;> simp [ReadTraceNoPagedMapWrite, planEmpty] <;> trivial
     refine ⟨?_, ?_, ?_⟩
-    · cases headAdmitted <;> simp [SourceReadAvailable, ctxEmpty]
+    · cases headAdmitted <;> simp [SourceReadAvailable, ctxEmpty, ctxV2Empty]
     · cases headAdmitted with
-      | writeCell => simp [SourceWriteAvailable, ctxEmpty]
-      | writeMap => simp [SourceWriteAvailable, ctxEmpty, planEmpty]
+      | writeCell => simp [SourceWriteAvailable, ctxEmpty, ctxV2Empty]
+      | writeMap => simp [SourceWriteAvailable, ctxEmpty, ctxV2Empty, planEmpty]
       | _ => trivial
     · intro nextFrame nextPlan sourceStep appendStep
       have bindingsPreserved := appendEffectWithActivity_pagedBindings state effect none
@@ -104,20 +152,23 @@ theorem effect_availability_of_empty_paged_bindings (ctx : EvalContext)
 
 
 private theorem scalarExpr_eval_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (env : EvalEnv) {ty : Ty}
-    (expression : Expr ty) (supported : ScalarExpression expression) :
-    expression.eval {ctx with pagedBindings := bindings} env = expression.eval ctx env := by
-  induction supported generalizing env <;> simp [Expr.eval, canonical_eq, *] <;> try rfl
+    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding)
+    (env : EvalEnv) {ty : Ty} (expression : Expr ty)
+    (_supported : ScalarExpression expression) :
+    expression.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env =
+      expression.eval ctx env :=
+  Expr.eval_pagedBindingMaps ctx env bindings bindingsV2 expression
 
 private theorem runConstraints_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (env : EvalEnv) (conditions : List (Expr .bool))
+    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding)
+    (env : EvalEnv) (conditions : List (Expr .bool))
     (supported : ∀ condition ∈ conditions, ScalarExpression condition) :
-    runConstraints {ctx with pagedBindings := bindings} env conditions =
+    runConstraints {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env conditions =
       runConstraints ctx env conditions := by
   induction conditions with
   | nil => rfl
   | cons condition rest ih =>
-    have head := scalarExpr_eval_pagedBindings ctx bindings env condition
+    have head := scalarExpr_eval_pagedBindings ctx bindings bindingsV2 env condition
       (supported condition (by simp))
     have restSupported : ∀ item ∈ rest, ScalarExpression item := by
       intro item member
@@ -126,16 +177,17 @@ private theorem runConstraints_pagedBindings (ctx : EvalContext)
     simp only [runConstraints, head, tail]
 
 private theorem evalOutputs_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (env : EvalEnv) (outputs : List Output)
+    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding)
+    (env : EvalEnv) (outputs : List Output)
     (supported : ∀ output ∈ outputs, ScalarExpression output.value) :
-    outputs.mapM (evalOutput {ctx with pagedBindings := bindings} env) =
+    outputs.mapM (evalOutput {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env) =
       outputs.mapM (evalOutput ctx env) := by
   induction outputs with
   | nil => rfl
   | cons output rest ih =>
-    have headEval := scalarExpr_eval_pagedBindings ctx bindings env output.value
+    have headEval := scalarExpr_eval_pagedBindings ctx bindings bindingsV2 env output.value
       (supported output (by simp))
-    have head : evalOutput {ctx with pagedBindings := bindings} env output =
+    have head : evalOutput {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env output =
         evalOutput ctx env output := by
       simp [evalOutput, headEval]
     have restSupported : ∀ item ∈ rest, ScalarExpression item.value := by
@@ -145,14 +197,15 @@ private theorem evalOutputs_pagedBindings (ctx : EvalContext)
     simp only [List.mapM_cons, head, tail]
 
 private theorem circuit_run_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (circuit : Circuit)
+    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding)
+    (circuit : Circuit)
     (values result : EvalEnv) (inputs : Assignment)
     (modulus : ctx.modulus = Field.modulus)
     (admittedInputs : CanonicalInputs circuit values inputs)
     (admitted : ScalarCircuitAdmission circuit)
     (success : circuit.run ctx values = .ok result) :
-    circuit.run {ctx with pagedBindings := bindings} values = .ok result := by
-  let effectCtx := {ctx with pagedBindings := bindings}
+    circuit.run {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} values = .ok result := by
+  let effectCtx := {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2}
   have validation : circuit.validate (evaluationCapabilities ctx) = .ok () := by
     cases validationResult : circuit.validate (evaluationCapabilities ctx) with
     | error diagnostic => simp [Circuit.run, validationResult, Bind.bind, Except.bind] at success
@@ -166,13 +219,13 @@ private theorem circuit_run_pagedBindings (ctx : EvalContext)
   have targetConstraints : runConstraints effectCtx values circuit.constraints = .ok () := by
     rw [show runConstraints effectCtx values circuit.constraints =
       runConstraints ctx values circuit.constraints by
-        simpa [effectCtx] using runConstraints_pagedBindings ctx bindings values
+        simpa [effectCtx] using runConstraints_pagedBindings ctx bindings bindingsV2 values
           circuit.constraints admitted.constraints]
     exact sourceConstraints
   have targetOutputs : circuit.outputs.mapM (evalOutput effectCtx values) = .ok result := by
     rw [show circuit.outputs.mapM (evalOutput effectCtx values) =
       circuit.outputs.mapM (evalOutput ctx values) by
-        simpa [effectCtx] using evalOutputs_pagedBindings ctx bindings values
+        simpa [effectCtx] using evalOutputs_pagedBindings ctx bindings bindingsV2 values
           circuit.outputs (fun output member => (admitted.outputs output member).choose_spec)]
     exact sourceOutputs
   have targetModulus : effectCtx.modulus = Field.modulus := by
@@ -181,10 +234,11 @@ private theorem circuit_run_pagedBindings (ctx : EvalContext)
     inputs admittedInputs targetValidation targetConstraints targetOutputs
 
 private theorem evalOp_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (env : EvalEnv) (operation : Impact.Op)
+    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding)
+    (env : EvalEnv) (operation : Impact.Op)
     (supported : GenericStateOps.ScalarOperation operation)
     (fields : ∀ field ∈ operation.fields, ScalarExpression field) :
-    GenericStateOps.evalOp {ctx with pagedBindings := bindings} env operation =
+    GenericStateOps.evalOp {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env operation =
       GenericStateOps.evalOp ctx env operation := by
   cases operation with
   | dup | index _ _ | member | insert _ => rfl
@@ -195,7 +249,7 @@ private theorem evalOp_pagedBindings (ctx : EvalContext)
         apply fields expression
         simp [Impact.Op.fields, Impact.Aligned.fields]
       simp only [GenericStateOps.evalOp, GenericStateOps.evalAligned]
-      simp [scalarExpr_eval_pagedBindings ctx bindings env expression expressionSupported]
+      simp [scalarExpr_eval_pagedBindings ctx bindings bindingsV2 env expression expressionSupported]
     | foreignKey _ _ | bit _ | bitExpr _ | bytes32 _ | bytes _ _ | compress _
       | compressString _ | nativeFields _ | counter _ | u128 _ =>
       cases supported
@@ -206,7 +260,7 @@ private theorem evalOp_pagedBindings (ctx : EvalContext)
         apply fields expression
         simp [Impact.Op.fields, Impact.Aligned.fields]
       simp only [GenericStateOps.evalOp, GenericStateOps.evalAligned]
-      simp [scalarExpr_eval_pagedBindings ctx bindings env expression expressionSupported]
+      simp [scalarExpr_eval_pagedBindings ctx bindings bindingsV2 env expression expressionSupported]
     | bit _ => rfl
     | bitExpr expression =>
       have selectSupported :
@@ -216,7 +270,7 @@ private theorem evalOp_pagedBindings (ctx : EvalContext)
       cases selectSupported with
       | select _ _ _ _ expressionSupported _ _ =>
         simp only [GenericStateOps.evalOp, GenericStateOps.evalAligned]
-        simp [scalarExpr_eval_pagedBindings ctx bindings env expression expressionSupported]
+        simp [scalarExpr_eval_pagedBindings ctx bindings bindingsV2 env expression expressionSupported]
     | _ => cases supported
   | popeq value =>
     cases value with
@@ -225,7 +279,7 @@ private theorem evalOp_pagedBindings (ctx : EvalContext)
         apply fields expression
         simp [Impact.Op.fields, Impact.Aligned.fields]
       simp only [GenericStateOps.evalOp, GenericStateOps.evalAligned]
-      simp [scalarExpr_eval_pagedBindings ctx bindings env expression expressionSupported]
+      simp [scalarExpr_eval_pagedBindings ctx bindings bindingsV2 env expression expressionSupported]
     | bit _ => rfl
     | bitExpr expression =>
       have selectSupported :
@@ -235,19 +289,20 @@ private theorem evalOp_pagedBindings (ctx : EvalContext)
       cases selectSupported with
       | select _ _ _ _ expressionSupported _ _ =>
         simp only [GenericStateOps.evalOp, GenericStateOps.evalAligned]
-        simp [scalarExpr_eval_pagedBindings ctx bindings env expression expressionSupported]
+        simp [scalarExpr_eval_pagedBindings ctx bindings bindingsV2 env expression expressionSupported]
     | _ => cases supported
   | _ => cases supported
 
 theorem evalPlan_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (env : EvalEnv) (plan : Impact.Plan)
+    (bindings : List PagedOpaqueBinding) (bindingsV2 : List PagedOpaqueV2Binding)
+    (env : EvalEnv) (plan : Impact.Plan)
     (admitted : ScalarOperationSyntax.AdmittedOps plan.operations) :
-    GenericStateOps.evalPlan {ctx with pagedBindings := bindings} env plan =
+    GenericStateOps.evalPlan {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env plan =
       GenericStateOps.evalPlan ctx env plan := by
   unfold GenericStateOps.evalPlan
   have evalOperations : ∀ operations,
       ScalarOperationSyntax.AdmittedOps operations →
-      operations.mapM (GenericStateOps.evalOp {ctx with pagedBindings := bindings} env) =
+      operations.mapM (GenericStateOps.evalOp {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env) =
         operations.mapM (GenericStateOps.evalOp ctx env) := by
     intro operations
     induction operations with
@@ -255,7 +310,7 @@ theorem evalPlan_pagedBindings (ctx : EvalContext)
     | cons operation rest ih =>
       intro admittedOperations
       have operationAdmission := admittedOperations operation (by simp)
-      have head := evalOp_pagedBindings ctx bindings env operation
+      have head := evalOp_pagedBindings ctx bindings bindingsV2 env operation
         operationAdmission.1 operationAdmission.2
       have restAdmitted : ScalarOperationSyntax.AdmittedOps rest := by
         intro item member
@@ -311,10 +366,13 @@ theorem accepted_entrypoint_run_sound (state : List StateDecl)
           (NativeState.groups native).map (List.map some) ∧
       call.body.returns witness = returned.map (fun binding => scalar (valueNumber binding.2)) := by
   let ep := Passes.pruneEntrypoint entry
-  let effectCtx := {ctx with pagedBindings := entry.pagedBindings}
+  let effectCtx := entryEffectContext ctx entry
   have noEpBindings := lower_no_paged_bindings state ep plan planAccepted
   have noBindings : entry.pagedBindings = [] := by
     simpa [ep, Passes.pruneEntrypoint] using noEpBindings
+  have noEpBindingsV2 := lower_no_paged_bindings_v2 state ep plan planAccepted
+  have noBindingsV2 : entry.pagedBindingsV2 = [] := by
+    simpa [ep, Passes.pruneEntrypoint] using noEpBindingsV2
   have noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx := by
     rw [noBindings]
     change MapWriteTargetsDisjoint [] (entry.effects.zipIdx.map Prod.fst)
@@ -326,9 +384,11 @@ theorem accepted_entrypoint_run_sound (state : List StateDecl)
     simpa only [ep, Passes.pruneEntrypoint] using noPagedMapWrites
   have effectImplementation : HashAgreement effectCtx hash := by
     refine ⟨?_, ?_⟩
-    · simpa [effectCtx] using implementation.modulus
+    · change ctx.modulus = Field.modulus
+      exact implementation.modulus
     · intro domain left right
-      simpa [effectCtx] using implementation.calls domain left right
+      change ctx.poseidon2 domain left right = Except.ok (hash [domain, left, right])
+      exact implementation.calls domain left right
   have readAdmission := (ScalarGuardedReadAdmission.lower_read_admission
     state ep plan planAccepted effects).1
   have scalarEffects := ScalarGuardedActivityAdmission.scalar_state_effects_of_admitted
@@ -346,12 +406,15 @@ theorem accepted_entrypoint_run_sound (state : List StateDecl)
         EffectAvailability effectCtx state (outputs ++ values, initial)
           inputPlan entry.effects.zipIdx := by
     intro outputs _ inputPlan inputBindings
-    have ctxEmpty : effectCtx.pagedBindings = [] := by simp [effectCtx, noBindings]
+    have ctxEmpty : effectCtx.pagedBindings = [] := by
+      simp [effectCtx, entryEffectContext, noBindings]
+    have ctxV2Empty : effectCtx.pagedBindingsV2 = [] := by
+      simp [effectCtx, entryEffectContext, noBindingsV2]
     have planEmpty : inputPlan.pagedBindings = [] := by
       rw [inputBindings, noBindings]
     exact effect_availability_of_empty_paged_bindings effectCtx state
       (outputs ++ values, initial) inputPlan entry.effects.zipIdx
-      ctxEmpty planEmpty indexedScalarEffects
+      ctxEmpty planEmpty ctxV2Empty indexedScalarEffects
   have operands (effect : Effect) (present : effect ∈ entry.effects) :=
     GuardedScalarOperands.of_admitted (effects effect present)
   have guardScope : ∀ condition, some condition ∈ ep.effectGuards →
@@ -368,14 +431,16 @@ theorem accepted_entrypoint_run_sound (state : List StateDecl)
   have outputEvaluations :
       entry.circuit.outputs.mapM (evalOutput effectCtx values) =
         entry.circuit.outputs.mapM (evalOutput ctx values) := by
-    simpa [effectCtx] using evalOutputs_pagedBindings ctx entry.pagedBindings values
+    simpa [effectCtx, entryEffectContext] using evalOutputs_pagedBindings ctx entry.pagedBindings
+      entry.pagedBindingsV2 values
       entry.circuit.outputs
       (fun output member => (circuitScope.outputs output member).choose_spec)
   have planEvaluations : ∀ environment,
       GenericStateOps.evalPlan effectCtx environment plan =
         GenericStateOps.evalPlan ctx environment plan := by
     intro environment
-    simpa [effectCtx] using evalPlan_pagedBindings ctx entry.pagedBindings
+    simpa [effectCtx, entryEffectContext] using evalPlan_pagedBindings ctx entry.pagedBindings
+      entry.pagedBindingsV2
       environment plan scalarOps
   have evaluatedEffect : (do
       let outputs ← entry.circuit.outputs.mapM (evalOutput effectCtx values)
@@ -396,15 +461,16 @@ theorem accepted_entrypoint_run_sound (state : List StateDecl)
     rw [← Passes.pruneEntrypoint_disclosure]
     exact ScalarStateSoundness.lower_disclosure state ep plan planAccepted
   have restoredCircuitRun : entry.circuit.run ctx values = .ok outputs := by
-    have restored := circuit_run_pagedBindings effectCtx ctx.pagedBindings entry.circuit
+    have restored := circuit_run_pagedBindings effectCtx ctx.pagedBindings
+      ctx.pagedBindingsV2 entry.circuit
       values outputs witness effectImplementation.modulus admittedInputs circuitScope
       effectCircuitRun
-    simpa [effectCtx] using restored
+    simpa [effectCtx, entryEffectContext] using restored
   have runContextInvariant : entry.run ctx values initial =
       entry.run effectCtx values initial := by
     unfold Entrypoint.run
-    simp [disclosure, restoredCircuitRun, effectCircuitRun, effectCtx,
-      Bind.bind, Except.bind, Pure.pure, Except.pure]
+    rw [disclosure, restoredCircuitRun, effectCircuitRun]
+    simp [effectCtx, entryEffectContext, Bind.bind, Except.bind, Pure.pure, Except.pure]
   obtain ⟨returned, source, output⟩ := returns returnScope
   have sourceOriginal : entry.run ctx values initial = .ok (outputs ++ returned, next) := by
     rw [runContextInvariant]

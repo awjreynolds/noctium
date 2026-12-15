@@ -11,23 +11,27 @@ private theorem active_writeCell_source_step (ctx : EvalContext) (env : EvalEnv)
     (guard : Expr .bool)
     (unbound : ∀ binding ∈ ctx.pagedBindings,
       name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (active : guard.eval ctx env = .ok true) :
     runEffectsWithGuardsAndEnv ctx [.writeCell name ty expression] [some guard] env current =
       SourceEffects.step ctx (.writeCell name ty expression) (env, current) := by
   exact GuardedWriteSourceStep.run_active_writeCell ctx env current name expression
-    unbound guard active
+    unbound v2Unbound guard active
 
 private theorem active_writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
     (current : LedgerState) (name : String) (keyTy valueTy : Ty)
     (key : Expr keyTy) (value : Expr valueTy) (guard : Expr .bool)
     (unbound : ∀ binding ∈ ctx.pagedBindings,
       name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (active : guard.eval ctx env = .ok true) :
     runEffectsWithGuardsAndEnv ctx
         [.writeMap name keyTy valueTy key value] [some guard] env current =
       SourceEffects.step ctx (.writeMap name keyTy valueTy key value) (env, current) := by
   exact GuardedWriteSourceStep.run_active_writeMap ctx env current name key value
-    unbound guard active
+    unbound v2Unbound guard active
 
 /-- A checked active Cell write uses the source value and the exact
 emitted suffix to determine the next source and native states. -/
@@ -52,6 +56,8 @@ theorem active_writeCell_candidate_source_step (ctx : EvalContext)
     (stateBound : state.length < Field.modulus)
     (unboundTarget : ∀ binding ∈ ctx.pagedBindings,
       name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (modulus : ctx.modulus = Field.modulus)
     (evaluated : (plan.operations.drop before.operations.length).mapM
         (GenericStateOps.evalOp ctx candidateEnv) =
@@ -67,12 +73,12 @@ theorem active_writeCell_candidate_source_step (ctx : EvalContext)
       admission guard before plan (guardAgreement.symm.trans active) modulus compiled
   rw [sameOps] at evaluated
   rw [active_writeCell_source_step ctx sourceEnv current name ty expression guard
-    unboundTarget active]
+    unboundTarget v2Unbound active]
   exact GenericStateWriteAuthentication.writeCell_chunk_source_step
     ctx sourceEnv candidateEnv state current slots name ty expression emittedValue
     admission (agreement.trans valueEval.symm) before raw segment reads after appended
     sourceDeclaration sourceFound sourceNamed sourceKind distinct encoded stateBound
-    unboundTarget modulus evaluated checked
+    unboundTarget v2Unbound modulus evaluated checked
 
 /-- A successful active source Cell write determines the emitted native
 suffix and the encoding of the same successor state. -/
@@ -111,6 +117,9 @@ theorem source_active_writeCell_emitted (ctx : EvalContext)
         ⟨[.vector slots], reads⟩ =
         some ⟨[.vector nextSlots], reads⟩ ∧
       sourceAfter.1 = sourceEnv := by
+  have v2Unbound := runEffectsWithGuardsAndEnv_singleton_active_writeCell_success_v2Unbound
+    ctx sourceEnv current name ty expression guard active
+    ⟨sourceAfter.1, sourceAfter.2, by simpa using sourceStep⟩
   have pagesSafe : ctx.pagedBindings.any
       (fun binding => binding.pages == name) = false := by
     cases pages : ctx.pagedBindings.any (fun binding => binding.pages == name) with
@@ -129,13 +138,13 @@ theorem source_active_writeCell_emitted (ctx : EvalContext)
   have unguardedStep : runEffectsWithEnv ctx [.writeCell name ty expression]
       sourceEnv current = .ok sourceAfter := by
     exact (runEffectsWithGuardsAndEnv_singleton_active_writeCell_pagesSafe
-      ctx sourceEnv current name ty expression guard pagesSafe active).symm.trans sourceStep
+      ctx sourceEnv current name ty expression guard pagesSafe v2Unbound active).symm.trans sourceStep
   have unbound : ∀ binding ∈ ctx.pagedBindings,
       name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages :=
     runEffectsWithEnv_singleton_writeCell_success_unboundTarget ctx sourceEnv current
       name ty expression ⟨sourceAfter.1, sourceAfter.2, unguardedStep⟩
   rw [active_writeCell_source_step ctx sourceEnv current name ty expression guard
-    unbound active] at sourceStep
+    unbound v2Unbound active] at sourceStep
   obtain ⟨emittedValue, valueEval, raw, appended, sameOps⟩ :=
     GuardedWriteLowering.active_writeCell_chunk ctx candidateEnv state name ty expression
       admission guard before plan (guardAgreement.symm.trans active) modulus compiled
@@ -171,6 +180,8 @@ theorem active_writeMap_candidate_source_step (ctx : EvalContext)
     (contextBindings : before.pagedBindings = ctx.pagedBindings)
     (unboundTarget : ∀ binding ∈ ctx.pagedBindings,
       name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (modulus : ctx.modulus = Field.modulus)
     (evaluated : (plan.operations.drop before.operations.length).mapM
         (GenericStateOps.evalOp ctx candidateEnv) =
@@ -223,7 +234,7 @@ theorem active_writeMap_candidate_source_step (ctx : EvalContext)
       keyAdmission valueAdmission (keyAgreement.trans keyEval.symm)
       (valueAgreement.trans valueEval.symm) before raw segment reads after appended
       sourceDeclaration sourceFound sourceNamed sourceKind distinct encoded stateBound
-      contextBindings sourceTargetAllowed modulus evaluated checked
+      contextBindings sourceTargetAllowed v2Unbound modulus evaluated checked
   obtain ⟨slot, key, value, nextSlots, located, emitted, nextEncoded, nativeRun,
       _sourceEnvSame⟩ :=
     GenericStateConverseWrite.source_writeMap_chunk ctx sourceEnv candidateEnv state current slots
@@ -239,7 +250,7 @@ theorem active_writeMap_candidate_source_step (ctx : EvalContext)
       [.writeMap name keyTy valueTy keyExpr valueExpr] [some guard] sourceEnv current =
         .ok (sourceEnv, next) := by
     rw [active_writeMap_source_step ctx sourceEnv current name keyTy valueTy keyExpr valueExpr guard
-      unboundTarget active]
+      unboundTarget v2Unbound active]
     exact sourceStep
   exact ⟨next, nextSlots, guardedResult, nextEncoded, afterShape⟩
 
@@ -314,10 +325,13 @@ theorem source_active_writeMap_emitted (ctx : EvalContext)
         List.find?_some (p := fun item : PagedOpaqueBinding => item.pages == name) bindingAt
       have noMatch := (List.any_eq_false.mp pagesSafe) binding contextMember
       exact False.elim (noMatch pagesMatch)
+  have v2Unbound := runEffectsWithGuardsAndEnv_singleton_active_writeMap_success_v2Unbound
+    ctx sourceEnv current name keyTy valueTy keyExpr valueExpr guard active
+    ⟨sourceAfter.1, sourceAfter.2, by simpa using sourceStep⟩
   have unguardedStep : runEffectsWithEnv ctx
       [.writeMap name keyTy valueTy keyExpr valueExpr] sourceEnv current = .ok sourceAfter := by
     exact (runEffectsWithGuardsAndEnv_singleton_active_writeMap_pagesSafe
-      ctx sourceEnv current name keyTy valueTy keyExpr valueExpr guard pagesSafe active).symm.trans sourceStep
+      ctx sourceEnv current name keyTy valueTy keyExpr valueExpr guard pagesSafe v2Unbound active).symm.trans sourceStep
   have sourceTargetAllowed :=
     runEffectsWithEnv_singleton_writeMap_success_sourceTargetAllowed ctx sourceEnv current name
       keyTy valueTy keyExpr valueExpr ⟨sourceAfter.1, sourceAfter.2, unguardedStep⟩
@@ -334,7 +348,7 @@ theorem source_active_writeMap_emitted (ctx : EvalContext)
         beq_iff_eq.mpr equal.symm
       exact False.elim (noMatch pagesMatch)
   rw [active_writeMap_source_step ctx sourceEnv current name keyTy valueTy keyExpr valueExpr guard
-    unbound active] at sourceStep
+    unbound v2Unbound active] at sourceStep
   obtain ⟨emittedKey, emittedValue, keyEval, valueEval, raw, appended, sameOps⟩ :=
     GuardedWriteLowering.active_writeMap_chunk ctx candidateEnv state name keyTy valueTy keyExpr valueExpr
       keyAdmission valueAdmission guard before plan (guardAgreement.symm.trans active) modulus compiled

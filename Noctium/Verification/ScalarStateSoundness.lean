@@ -14,6 +14,10 @@ open GenericStateInputValues (decodeReads scalarType?)
 open GenericStateCheckedReadTrace
   (MapWriteItemsDisjoint MapWriteTargetsDisjoint MapWriteTargetDisjoint readMetadata readChunks)
 
+private def entryEffectContext (ctx : EvalContext) (entry : Entrypoint) : EvalContext :=
+  {({ctx with pagedBindings := entry.pagedBindings}) with
+    pagedBindingsV2 := entry.pagedBindingsV2}
+
 private theorem bind_ok {α β : Type} {first : Except ε α}
     {next : α → Except ε β} {result : β} :
     (first >>= next) = .ok result ↔
@@ -250,8 +254,7 @@ theorem lowerEntrypoint_checked_state
     (noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx)
     (availability : ∀ outputs, entry.circuit.run ctx values = .ok outputs →
       ∀ inputPlan, inputPlan.pagedBindings = entry.pagedBindings →
-        GenericStateEffectFold.EffectAvailability
-          {ctx with pagedBindings := entry.pagedBindings} state
+        GenericStateEffectFold.EffectAvailability (entryEffectContext ctx entry) state
           (outputs ++ values, initial)
           inputPlan entry.effects.zipIdx)
     (operands : ∀ effect ∈ entry.effects, ScalarOperands effect)
@@ -264,7 +267,8 @@ theorem lowerEntrypoint_checked_state
       let outputs ← entry.circuit.outputs.mapM (evalOutput ctx values)
       let reads ← decodeReads
         (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)) witness
-      GenericStateOps.evalPlan ctx ((outputs ++ values) ++ reads) plan) = .ok native)
+      GenericStateOps.evalPlan (entryEffectContext ctx entry)
+        ((outputs ++ values) ++ reads) plan) = .ok native)
     (checked : NativeState.run native (GenericStateEncoding.initial slots) = some final) :
     ∃ (outputs readValues finalEnv : EvalEnv) (finalTypes : TypeEnv)
       (next : LedgerState) (finalSlots : List NativeState.Slot) (finalReads : List NativeState.Cell),
@@ -272,7 +276,8 @@ theorem lowerEntrypoint_checked_state
       decodeReads (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs))
         witness = .ok readValues ∧
       ValidatedEffects state (initialEffectTypeEnv entry) entry.effects finalTypes ∧
-      runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards (outputs ++ values)
+      runEffectsWithGuardsAndEnv (entryEffectContext ctx entry)
+        entry.effects entry.effectGuards (outputs ++ values)
         {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} =
         .ok (finalEnv, next) ∧
       GenericStateEncoding.encodeState state next = some finalSlots ∧
@@ -290,7 +295,7 @@ theorem lowerEntrypoint_checked_state
           expected.groups.map (List.map (interpret hash witness)) =
             (NativeState.groups native).map (List.map some)) ∧
       entry.run ctx values initial = (do
-        let returned ← Entrypoint.evalReturns ctx entry finalEnv
+        let returned ← Entrypoint.evalReturns (entryEffectContext ctx entry) entry finalEnv
         pure (outputs ++ returned, next)) ∧
       (((∀ output ∈ entry.returns, ∃ _ : ScalarType output.ty, ScalarExpression output.value) →
         ∃ returned, entry.run ctx values initial = .ok (outputs ++ returned, next) ∧
@@ -313,24 +318,30 @@ theorem lowerEntrypoint_checked_state
       plan lowered decoded rowsParsed profile satisfies planAccepted inputSchema inputs circuitScope
       plainReads separateReads distinctReads guardAdmission
   have evaluatedOutputs := (circuit_run_steps ctx entry.circuit values outputs source).2
-  have planEvaluated :
-      GenericStateOps.evalPlan ctx ((outputs ++ values) ++ readValues) plan = .ok native := by
-    simpa only [evaluatedOutputs, readDecoded, Bind.bind, Except.bind] using evaluated
-  have entryCtxEq : {ctx with pagedBindings := entry.pagedBindings} = ctx := by
-    cases ctx
-    cases contextBindings
-    rfl
-  have effectCtxEq : {ctx with pagedBindings := ep.pagedBindings} = ctx := by
-    simpa [ep, Passes.pruneEntrypoint] using entryCtxEq
+  let effectCtx := entryEffectContext ctx ep
+  have effectImplementation : HashAgreement effectCtx hash := by
+    refine ⟨?_, ?_⟩
+    · simpa [effectCtx, entryEffectContext] using implementation.modulus
+    · intro domain left right
+      simpa [effectCtx, entryEffectContext] using implementation.calls domain left right
   have planEvaluatedEffect :
-      GenericStateOps.evalPlan {ctx with pagedBindings := ep.pagedBindings}
+      GenericStateOps.evalPlan effectCtx
         ((outputs ++ values) ++ readValues) plan = .ok native := by
-    simpa only [effectCtxEq] using planEvaluated
+    have evaluatedEffect : (do
+        let outputs ← entry.circuit.outputs.mapM (evalOutput ctx values)
+        let reads ← decodeReads
+          (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)) witness
+        GenericStateOps.evalPlan effectCtx ((outputs ++ values) ++ reads) plan) = .ok native := by
+      simpa [effectCtx, entryEffectContext, ep, Passes.pruneEntrypoint] using evaluated
+    simpa only [evaluatedOutputs, readDecoded, Bind.bind, Except.bind] using evaluatedEffect
   have guardValuesEffect : ∀ guard ∈ plan.guards,
-      guard.eval {ctx with pagedBindings := ep.pagedBindings}
+      guard.eval effectCtx
         ((outputs ++ values ++ readValues)) = .ok true := by
     intro guard member
-    simpa only [effectCtxEq] using guards guard member
+    have evalInvariant := Expr.eval_pagedBindingMaps ctx
+      ((outputs ++ values ++ readValues)) ep.pagedBindings ep.pagedBindingsV2 guard
+    simpa [effectCtx, entryEffectContext, ep, Passes.pruneEntrypoint] using
+      evalInvariant.trans (guards guard member)
   have initialAgreement := GenericStatePrefixEnvironment.initial_from_typed hash witness frame.1
     (initialEffectTypeEnv ep) (outputs ++ values) readValues base
   have scope := GenericStateEffectFold.unguarded_read_scope ep unguarded effectScope
@@ -344,36 +355,41 @@ theorem lowerEntrypoint_checked_state
   have effectAvailability : ∀ inputPlan,
       inputPlan.pagedBindings = ep.pagedBindings →
       GenericStateEffectFold.EffectAvailability
-        {ctx with pagedBindings := ep.pagedBindings} state
+        effectCtx state
         (outputs ++ values, reset) inputPlan ep.effects.zipIdx := by
     intro inputPlan inputBindings
     have sourceRun : entry.circuit.run ctx values = .ok outputs := source
     have sourceAvailability := availability outputs sourceRun inputPlan (by
       simpa only [ep, Passes.pruneEntrypoint] using inputBindings)
-    simpa only [ep, Passes.pruneEntrypoint, resetEq] using sourceAvailability
+    simpa [effectCtx, entryEffectContext, ep, Passes.pruneEntrypoint, resetEq] using sourceAvailability
   obtain ⟨finalTypes, finalEnv, next, finalSlots, finalReads,
     validated, effects, stateEncoded, layout, agreement, finalComplete⟩ :=
-    GenericStateEffectFold.lower_checked_effects ctx state ep plan (outputs ++ values)
+    GenericStateEffectFold.lower_checked_effects effectCtx state ep plan (outputs ++ values)
       readValues witness reset slots native final planAccepted unguarded effectScope operands
       (public_inputs_scalar entry values witness inputs) readDecoded distinctReads readFacts
       noPagedPruned effectAvailability guardValuesEffect
       initialAgreement encoded admittedState.distinctDeclarations admittedState.slotBound
       implementation.modulus planEvaluatedEffect checked
   have sourceEffects :
-      runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards (outputs ++ values) reset =
+      runEffectsWithGuardsAndEnv effectCtx entry.effects entry.effectGuards
+        (outputs ++ values) reset =
         .ok (finalEnv, next) := by
-    rw [← entryCtxEq]
-    simpa only [ep, Passes.pruneEntrypoint] using effects
+    simpa [effectCtx, entryEffectContext, ep, Passes.pruneEntrypoint] using effects
   have disclosure : Disclosure.entrypoint entry = .ok () := by
     rw [← Passes.pruneEntrypoint_disclosure]
     exact lower_disclosure state ep plan planAccepted
   have sourceRun :
       entry.run ctx values initial = (do
-        let returned ← Entrypoint.evalReturns ctx entry finalEnv
+        let returned ← Entrypoint.evalReturns effectCtx entry finalEnv
         pure (outputs ++ returned, next)) := by
+    have installedEffectCtx :
+        {({ctx with pagedBindings := entry.pagedBindings}) with
+          pagedBindingsV2 := entry.pagedBindingsV2} = effectCtx := by
+      simp [effectCtx, entryEffectContext, ep, Passes.pruneEntrypoint]
     unfold Entrypoint.run
     simp only [disclosure, source, Bind.bind, Except.bind, Pure.pure, Except.pure]
-    rw [entryCtxEq, sourceEffects]
+    rw [installedEffectCtx]
+    rw [sourceEffects]
   obtain ⟨expected, expectedAccepted, requirements⟩ :=
     RangeDedupAcceptedEntrypoint.lowerEntrypoint_scalarCall_sourceRequirements
       rewrites lowered decoded rowsParsed profile inputSchema
@@ -394,16 +410,16 @@ theorem lowerEntrypoint_checked_state
         state ep expected plan planAccepted expectedAccepted scalarReads
     have sameFrame := Except.ok.inj (normalized.symm.trans frameAccepted)
     subst collectedFrame
-    have supported := GenericStateOps.evalPlan_supported ctx
-      ((outputs ++ values) ++ readValues) plan native planEvaluated
+    have supported := GenericStateOps.evalPlan_supported effectCtx
+      ((outputs ++ values) ++ readValues) plan native planEvaluatedEffect
     obtain ⟨schedule, scheduleEvaluated, nativeGroups⟩ :=
       ScalarImpactOperationMeaning.collectPlan_scalar_schedule
-        state ep plan planAccepted ctx hash implementation witness frame.1
+        state ep plan planAccepted effectCtx hash effectImplementation witness frame.1
         ((outputs ++ values) ++ readValues) typedPlan
         frame.2.1 expected.groups collectedBounds collectedAssertions supported fields
         (fun bound member => bounds bound (boundMembers bound member))
         (fun term member => assertions term (assertionMembers term member)) collected
-    have scheduleExact := Except.ok.inj (scheduleEvaluated.symm.trans planEvaluated)
+    have scheduleExact := Except.ok.inj (scheduleEvaluated.symm.trans planEvaluatedEffect)
     subst schedule
     exact ⟨expected, expectedAccepted, payloads satisfies, nativeGroups⟩
   · intro scalarReturns
@@ -439,7 +455,8 @@ theorem lowerEntrypoint_checked_state
       exact ⟨raw, value, by rw [List.lookup_append, found]; rfl, typed⟩
     obtain ⟨returned, returnEvaluation, returnMeaning⟩ :=
       ScalarReturnSoundness.normalized_scalar_return_values
-        ctx entry hash implementation witness frame.1 finalEnv ((outputs ++ values) ++ readValues)
+        effectCtx entry hash effectImplementation witness frame.1 finalEnv
+        ((outputs ++ values) ++ readValues)
         finalTypes typedFinal agreement entry.returns normalized
         (fun output member => by
           obtain ⟨support, _⟩ := scalarReturns output member
@@ -448,7 +465,8 @@ theorem lowerEntrypoint_checked_state
         validReturns normalizedReturns
         (fun bound member => bounds bound (boundMembers bound member))
         (fun term member => assertions term (assertionMembers term member))
-    have runReturns : Entrypoint.evalReturns ctx entry finalEnv = .ok returned := returnEvaluation
+    have runReturns : Entrypoint.evalReturns effectCtx entry finalEnv = .ok returned :=
+      returnEvaluation
     refine ⟨returned, ?_, ?_⟩
     · simp [sourceRun, runReturns, Bind.bind, Except.bind, Pure.pure, Except.pure]
     · have observed := observations satisfies

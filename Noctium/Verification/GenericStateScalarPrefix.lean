@@ -1,4 +1,5 @@
 import Noctium.Verification.GenericStateOps
+import Noctium.Verification.GenericStateAdmissionPrefix
 
 namespace Noctium.Verification.GenericStateScalarPrefix
 open Backend
@@ -50,11 +51,8 @@ theorem lower_scalar_operations_admitted
         GenericStateOps.ScalarOperation operation) ∧
       (∀ operation ∈ plan.operations,
         GenericStateOps.ScalarOperation operation) := by
-  obtain ⟨boundaries, detailedAccepted⟩ :=
-    lower_boundary_result state entry plan lowered
-  obtain ⟨inputPlan, inputsAccepted, effectsAccepted⟩ :=
-    Impact.lowerWithEffectBoundaries_inputPrefix state entry plan boundaries
-      detailedAccepted
+  obtain ⟨boundaries, inputPlan, detailedAccepted, inputsAccepted, effectsAccepted⟩ :=
+    GenericStateAdmissionPrefix.lower_input_prefix state entry plan lowered
   have operationsExact := Impact.publicInputPlan_scalar_operations
     entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan
     inputsAccepted compatible
@@ -83,11 +81,8 @@ theorem lower_public_input_only_scalar_supported
     (compatible : ∀ input ∈ entry.circuit.inputs,
       Impact.publicInputScalarCompatible input) :
     ∀ operation ∈ plan.operations, GenericStateOps.ScalarOperation operation := by
-  obtain ⟨boundaries, detailedAccepted⟩ :=
-    lower_boundary_result state entry plan lowered
-  obtain ⟨inputPlan, inputsAccepted, effectsAccepted⟩ :=
-    Impact.lowerWithEffectBoundaries_inputPrefix state entry plan boundaries
-      detailedAccepted
+  obtain ⟨_, inputPlan, _, inputsAccepted, effectsAccepted⟩ :=
+    GenericStateAdmissionPrefix.lower_input_prefix state entry plan lowered
   have guardsEmpty : entry.effectGuards = [] := by
     cases guards : entry.effectGuards with
     | nil => rfl

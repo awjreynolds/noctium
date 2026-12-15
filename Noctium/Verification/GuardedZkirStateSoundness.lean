@@ -11,6 +11,10 @@ open GenericStateCircuitParts GenericStateInputValues GenericStateCheckedReadTra
 open GenericStateEffectStep
 open GuardedImpactTranscript
 
+private def entryEffectContext (ctx : EvalContext) (ep : Entrypoint) : EvalContext :=
+  {({ctx with pagedBindings := ep.pagedBindings}) with
+    pagedBindingsV2 := ep.pagedBindingsV2}
+
 /-- Checked guarded ZKIR consumes the public streams of the same modeled VM
 run whose operation order and activity agree with the Impact bytes. Inactive
 and active group widths follow from the validated source plan. The guarded
@@ -43,10 +47,11 @@ theorem lowerEntrypoint_checked_guarded_state
     (availability : ∀ inputPlan,
       inputPlan.pagedBindings = (Passes.pruneEntrypoint sourceEntry).pagedBindings →
       GuardedStateEffectFold.EffectAvailability
-        {ctx with pagedBindings := (Passes.pruneEntrypoint sourceEntry).pagedBindings} state
+        (entryEffectContext ctx (Passes.pruneEntrypoint sourceEntry)) state
         (Passes.pruneEntrypoint sourceEntry) (base, initial) inputPlan
         (Passes.pruneEntrypoint sourceEntry).effects.zipIdx)
     (contextBindings : sourceEntry.pagedBindings = ctx.pagedBindings)
+    (contextBindingsV2 : sourceEntry.pagedBindingsV2 = ctx.pagedBindingsV2)
     (readAdmitted : ∀ readSpec ∈ plan.reads.drop
       (Impact.publicInputReadCount sourceEntry.circuit.inputs),
       readSpec.components = [] ∧ (scalarType? readSpec.ty).isSome = Bool.true ∧
@@ -203,11 +208,12 @@ theorem lowerEntrypoint_checked_guarded_state
       (GuardedStatementConsumption.emittedObservations_inactive_zero assignment rows emitted)
   have initialAgreement := GenericStatePrefixEnvironment.initial_from_typed hash assignment
     frame.1 (GenericStateEffectValidation.initialEffectTypeEnv ep) base decoded baseEnvironment
-  let effectCtx := {ctx with pagedBindings := ep.pagedBindings}
+  let effectCtx := entryEffectContext ctx ep
   let complete := base ++ decoded
   have effectCtxEq : effectCtx = ctx := by
     cases ctx
-    simp_all [effectCtx, ep, Passes.pruneEntrypoint]
+    simp_all [effectCtx, entryEffectContext, ep, Passes.pruneEntrypoint,
+      contextBindings, contextBindingsV2]
   have evaluatedForFold :
       GuardedPlanExecution.evalPlan effectCtx complete plan = .ok native := by
     rw [effectCtxEq]

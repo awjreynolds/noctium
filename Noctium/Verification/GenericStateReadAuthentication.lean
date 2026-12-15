@@ -37,9 +37,21 @@ theorem runEffectWithEnv_readCell_available (ctx : EvalContext)
     (after : EvalEnv × LedgerState)
     (success : runEffectWithEnv ctx (.readCell name destination ty) env state = .ok after) :
     ¬ (name ∈ state.pagedPublished ∧
-      ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) := by
+      ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+       (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))) := by
   intro blocked
-  simp [runEffectWithEnv, blocked, bind, Except.bind, throw, throwThe] at success
+  rcases blocked with ⟨published, bound⟩
+  rcases bound with legacy | fullWidth
+  · have blockedLegacy : name ∈ state.pagedPublished ∧
+        ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name :=
+      ⟨published, legacy⟩
+    simp [runEffectWithEnv, blockedLegacy,
+      bind, Except.bind, throw, throwThe] at success
+  · have blockedV2 : name ∈ state.pagedPublished ∧
+        ∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name :=
+      ⟨published, fullWidth⟩
+    simp [runEffectWithEnv, blockedV2,
+      bind, Except.bind, throw, throwThe] at success
 
 /-- Source-step spelling of `runEffectWithEnv_readCell_available`. -/
 theorem sourceStep_readCell_available (ctx : EvalContext)
@@ -47,7 +59,8 @@ theorem sourceStep_readCell_available (ctx : EvalContext)
     (after : SourceEffects.Frame)
     (success : SourceEffects.step ctx (.readCell name destination ty) (env, state) = .ok after) :
     ¬ (name ∈ state.pagedPublished ∧
-      ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) := by
+      ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+       (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))) := by
   rw [sourceStep_eq_runEffectWithEnv ctx (.readCell name destination ty) env state rfl] at success
   exact runEffectWithEnv_readCell_available ctx env state name destination ty after success
 
@@ -69,7 +82,8 @@ theorem readCell_candidate_source_step (ctx : EvalContext)
     (kind : declaration.kind = .cell ty)
     (encoded : GenericStateEncoding.encodeState state current = some slots)
     (readAvailable : ¬ (name ∈ current.pagedPublished ∧
-      ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name))
+      ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+       (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))))
     (lookup : candidateEnv.lookup destination = some (Value.pack ty candidate))
     (canonical : Canonical ty candidate)
     (modulus : ctx.modulus = Field.modulus)
@@ -150,7 +164,8 @@ theorem readCell_decoded_source_step (ctx : EvalContext)
     (kind : declaration.kind = .cell ty)
     (encoded : GenericStateEncoding.encodeState state current = some slots)
     (readAvailable : ¬ (name ∈ current.pagedPublished ∧
-      ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name))
+      ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+       (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))))
     (decoded : decodeReads base.reads witness = .ok candidateEnv)
     (typed : ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
     (bounded : (witness ("%input_" ++ destination)).val ≤ Native.sourceMaximum ty)
@@ -201,7 +216,8 @@ theorem active_guardedCell_read_decoded_source_step (ctx : EvalContext)
     (kind : declaration.kind = .cell ty)
     (encoded : GenericStateEncoding.encodeState state current = some slots)
     (readAvailable : ¬ (name ∈ current.pagedPublished ∧
-      ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name))
+      ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+       (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))))
     (decoded : decodeReads (plan.reads.drop before.reads.length) witness = .ok candidateEnv)
     (typed : ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
     (bounded : (witness ("%input_" ++ destination)).val ≤ Native.sourceMaximum ty)

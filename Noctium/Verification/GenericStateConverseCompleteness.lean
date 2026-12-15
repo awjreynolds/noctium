@@ -44,35 +44,38 @@ private theorem plain_scalar_read_no_defaults (descriptor : Impact.Read)
   subst guard
   cases scalarType <;> rfl
 
-private theorem runConstraints_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (env : EvalEnv) (conditions : List (Expr .bool)) :
-    runConstraints {ctx with pagedBindings := bindings} env conditions =
+private theorem runConstraints_entrypointBindings (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding)
+    (bindingsV2 : List PagedOpaqueV2Binding) (env : EvalEnv) (conditions : List (Expr .bool)) :
+    runConstraints {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env conditions =
       runConstraints ctx env conditions := by
   induction conditions with
   | nil => rfl
   | cons condition rest ih =>
-    have head := Expr.eval_pagedBindings ctx env bindings condition
+    have head := Expr.eval_pagedBindingMaps ctx env bindings bindingsV2 condition
     simp [runConstraints, head, ih]
 
-private theorem evalOutputs_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (env : EvalEnv) (outputs : List Output) :
-    outputs.mapM (evalOutput {ctx with pagedBindings := bindings} env) =
+private theorem evalOutputs_entrypointBindings (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding)
+    (bindingsV2 : List PagedOpaqueV2Binding) (env : EvalEnv) (outputs : List Output) :
+    outputs.mapM (evalOutput {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env) =
       outputs.mapM (evalOutput ctx env) := by
   induction outputs with
   | nil => rfl
   | cons outputItem rest ih =>
-    have head : evalOutput {ctx with pagedBindings := bindings} env outputItem =
+    have head : evalOutput {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env outputItem =
         evalOutput ctx env outputItem := by
-      simp [evalOutput, Expr.eval_pagedBindings]
+      simp [evalOutput, Expr.eval_pagedBindingMaps]
     simp [List.mapM_cons, head, ih]
 
-private theorem circuit_run_pagedBindings (ctx : EvalContext)
-    (bindings : List PagedOpaqueBinding) (circuit : Circuit) (env result : EvalEnv)
+private theorem circuit_run_entrypointBindings (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding)
+    (bindingsV2 : List PagedOpaqueV2Binding) (circuit : Circuit) (env result : EvalEnv)
     (inputs : NativeRelation.Assignment) (modulus : ctx.modulus = Field.modulus)
     (admittedInputs : CanonicalInputs circuit env inputs)
     (success : circuit.run ctx env = .ok result) :
-    circuit.run {ctx with pagedBindings := bindings} env = .ok result := by
-  let effectCtx := {ctx with pagedBindings := bindings}
+    circuit.run {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env = .ok result := by
+  let effectCtx := {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2}
   have validation : circuit.validate (evaluationCapabilities ctx) = .ok () := by
     cases validationResult : circuit.validate (evaluationCapabilities ctx) with
     | error diagnostic => simp [Circuit.run, validationResult, Bind.bind, Except.bind] at success
@@ -83,10 +86,10 @@ private theorem circuit_run_pagedBindings (ctx : EvalContext)
     ScalarNormalization.circuit_run_steps ctx circuit env result success
   have constraints : runConstraints effectCtx env circuit.constraints =
       runConstraints ctx env circuit.constraints := by
-    simpa [effectCtx] using runConstraints_pagedBindings ctx bindings env circuit.constraints
+    simpa [effectCtx] using runConstraints_entrypointBindings ctx bindings bindingsV2 env circuit.constraints
   have outputs : circuit.outputs.mapM (evalOutput effectCtx env) =
       circuit.outputs.mapM (evalOutput ctx env) := by
-    simpa [effectCtx] using evalOutputs_pagedBindings ctx bindings env circuit.outputs
+    simpa [effectCtx] using evalOutputs_entrypointBindings ctx bindings bindingsV2 env circuit.outputs
   have targetModulus : effectCtx.modulus = Field.modulus := by
     simpa [effectCtx] using modulus
   exact ScalarNormalization.circuit_run_preflight effectCtx targetModulus circuit env result
@@ -369,7 +372,7 @@ theorem accepted_entrypoint_run_complete (state : List StateDecl)
       Native.expectedEntrypoint state (Passes.pruneEntrypoint sourceEntry) = .ok expected ∧
       Native.validate expected json = .ok () ∧
       let ep := Passes.pruneEntrypoint sourceEntry
-      let effectCtx := {ctx with pagedBindings := ep.pagedBindings}
+      let effectCtx := {ctx with pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
       ScalarSourceReadTape.sourceReadInputsWithPagedMarkers effectCtx
         ep.effectGuards ep.pagedBindings ep.effects.zipIdx
         (Impact.publicInputReadCount sourceEntry.circuit.inputs)
@@ -416,7 +419,7 @@ theorem accepted_entrypoint_run_complete (state : List StateDecl)
     exact (preserved input inside).trans (admittedInputs.binding input inside value found typed)
   have prunedCircuit : ep.circuit.run ctx values = .ok outputs := by
     simpa only [ep, Passes.pruneEntrypoint, Passes.pruneCircuit_run] using circuit
-  let effectCtx := {ctx with pagedBindings := ep.pagedBindings}
+  let effectCtx := {ctx with pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope state ep plan
     planAccepted effects
   have compatible := ScalarCellPublicFields.canonical_inputs_scalar_compatible
@@ -514,7 +517,7 @@ theorem accepted_entrypoint_run_complete (state : List StateDecl)
   have opAdmission := ScalarGuardedPlanAdmission.lower_admitted_ops state ep plan planAccepted
     compatible effects guardScope
   have scalarPlanContext := GenericStateAcceptedSoundness.evalPlan_pagedBindings
-    ctx ep.pagedBindings complete plan opAdmission
+    ctx ep.pagedBindings ep.pagedBindingsV2 complete plan opAdmission
   have guardedPlanContext : GuardedPlanExecution.evalPlan effectCtx complete plan =
       GuardedPlanExecution.evalPlan ctx complete plan := by
     calc
@@ -525,7 +528,7 @@ theorem accepted_entrypoint_run_complete (state : List StateDecl)
       _ = GuardedPlanExecution.evalPlan ctx complete plan :=
         (GuardedPlanExecution.evalPlan_eq_scalar_of_unguarded ctx complete plan noActivity).symm
   have sourceCircuitEffectCtx : sourceEntry.circuit.run effectCtx values = .ok outputs :=
-    circuit_run_pagedBindings ctx ep.pagedBindings sourceEntry.circuit values outputs inputs
+    circuit_run_entrypointBindings ctx ep.pagedBindings ep.pagedBindingsV2 sourceEntry.circuit values outputs inputs
       implementation.modulus admittedInputs circuit
   have prunedCircuitEffectCtx : ep.circuit.run effectCtx values = .ok outputs := by
     simpa only [ep, Passes.pruneEntrypoint, Passes.pruneCircuit_run] using sourceCircuitEffectCtx
@@ -587,7 +590,7 @@ theorem accepted_entrypoint_run_complete (state : List StateDecl)
       assertion.eval ctx complete = .ok _root_.Bool.true := by
     intro assertion present
     have accepted := guardTruth alwaysActive assertion present
-    have evalSame := Expr.eval_pagedBindings ctx complete ep.pagedBindings assertion
+    have evalSame := Expr.eval_pagedBindingMaps ctx complete ep.pagedBindings ep.pagedBindingsV2 assertion
     simpa [effectCtx, complete] using evalSame.symm.trans accepted
   obtain ⟨assignment, frame, meaning⟩ := completes_scalar_ledger_body ctx hash implementation state ep
     plan values outputs readValues seed outputFrame planAccepted admittedSeed

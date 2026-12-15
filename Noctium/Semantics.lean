@@ -1158,9 +1158,10 @@ theorem Expr.eval_transientCommitFab_env_congr (ctx : EvalContext) (left right :
 
 private theorem fabHashFieldPreimage_pagedBindings (ctx : EvalContext)
     (env : EvalEnv) (bindings : List PagedOpaqueBinding)
+    (bindingsV2 : List PagedOpaqueV2Binding)
     (layout : Types.Layout) (item : Sigma Expr)
-    (same : item.2.eval {ctx with pagedBindings := bindings} env = item.2.eval ctx env) :
-    fabHashFieldPreimage {ctx with pagedBindings := bindings} env layout item =
+    (same : item.2.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env = item.2.eval ctx env) :
+    fabHashFieldPreimage {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env layout item =
       fabHashFieldPreimage ctx env layout item := by
   unfold fabHashFieldPreimage
   repeat' first | split
@@ -1168,10 +1169,11 @@ private theorem fabHashFieldPreimage_pagedBindings (ctx : EvalContext)
 
 private theorem fabHashFieldsPreimage_pagedBindings (ctx : EvalContext)
     (env : EvalEnv) (bindings : List PagedOpaqueBinding)
+    (bindingsV2 : List PagedOpaqueV2Binding)
     (layouts : List Types.Layout) (values : List (Sigma Expr))
     (same : ∀ item ∈ values,
-      item.2.eval {ctx with pagedBindings := bindings} env = item.2.eval ctx env) :
-    fabHashFieldsPreimage {ctx with pagedBindings := bindings} env layouts values =
+      item.2.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env = item.2.eval ctx env) :
+    fabHashFieldsPreimage {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env layouts values =
       fabHashFieldsPreimage ctx env layouts values := by
   induction layouts generalizing values with
   | nil => cases values <;> simp [fabHashFieldsPreimage]
@@ -1180,19 +1182,20 @@ private theorem fabHashFieldsPreimage_pagedBindings (ctx : EvalContext)
     | nil => simp [fabHashFieldsPreimage]
     | cons item values =>
       simp only [fabHashFieldsPreimage]
-      rw [fabHashFieldPreimage_pagedBindings ctx env bindings layout item
+      rw [fabHashFieldPreimage_pagedBindings ctx env bindings bindingsV2 layout item
         (same item (by simp))]
       have tailSame : ∀ value ∈ values,
-          value.2.eval {ctx with pagedBindings := bindings} env = value.2.eval ctx env := by
+          value.2.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env = value.2.eval ctx env := by
         intro value member
         exact same value (by simp [member])
       rw [ih values tailSame]
 
 private theorem fabAlignedFieldValues_pagedBindings (ctx : EvalContext)
     (env : EvalEnv) (bindings : List PagedOpaqueBinding)
+    (bindingsV2 : List PagedOpaqueV2Binding)
     (layout : Types.Layout) (item : Sigma Expr)
-    (same : item.2.eval {ctx with pagedBindings := bindings} env = item.2.eval ctx env) :
-    fabAlignedFieldValues {ctx with pagedBindings := bindings} env layout item =
+    (same : item.2.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env = item.2.eval ctx env) :
+    fabAlignedFieldValues {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env layout item =
       fabAlignedFieldValues ctx env layout item := by
   unfold fabAlignedFieldValues
   repeat' first | split
@@ -1200,10 +1203,11 @@ private theorem fabAlignedFieldValues_pagedBindings (ctx : EvalContext)
 
 private theorem fabAlignedFieldSequence_pagedBindings (ctx : EvalContext)
     (env : EvalEnv) (bindings : List PagedOpaqueBinding)
+    (bindingsV2 : List PagedOpaqueV2Binding)
     (layouts : List Types.Layout) (values : List (Sigma Expr))
     (same : ∀ item ∈ values,
-      item.2.eval {ctx with pagedBindings := bindings} env = item.2.eval ctx env) :
-    fabAlignedFieldSequence {ctx with pagedBindings := bindings} env layouts values =
+      item.2.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env = item.2.eval ctx env) :
+    fabAlignedFieldSequence {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env layouts values =
       fabAlignedFieldSequence ctx env layouts values := by
   induction layouts generalizing values with
   | nil => cases values <;> simp [fabAlignedFieldSequence]
@@ -1212,10 +1216,10 @@ private theorem fabAlignedFieldSequence_pagedBindings (ctx : EvalContext)
     | nil => simp [fabAlignedFieldSequence]
     | cons item values =>
       simp only [fabAlignedFieldSequence]
-      rw [fabAlignedFieldValues_pagedBindings ctx env bindings layout item
+      rw [fabAlignedFieldValues_pagedBindings ctx env bindings bindingsV2 layout item
         (same item (by simp))]
       have tailSame : ∀ value ∈ values,
-          value.2.eval {ctx with pagedBindings := bindings} env = value.2.eval ctx env := by
+          value.2.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env = value.2.eval ctx env := by
         intro value member
         exact same value (by simp [member])
       rw [ih values tailSame]
@@ -1224,10 +1228,11 @@ private theorem fabAlignedFieldSequence_pagedBindings (ctx : EvalContext)
 by an entrypoint. State and effect evaluation still receives those bindings. -/
 set_option maxHeartbeats 4000000 in
 set_option linter.unusedSimpArgs false in
-theorem Expr.eval_pagedBindings (ctx : EvalContext) (env : EvalEnv)
-    (bindings : List PagedOpaqueBinding) (expression : Expr ty) :
-    Expr.eval {ctx with pagedBindings := bindings} env expression = Expr.eval ctx env expression := by
-  let updated : EvalContext := {ctx with pagedBindings := bindings}
+theorem Expr.eval_pagedBindingMaps (ctx : EvalContext) (env : EvalEnv)
+    (bindings : List PagedOpaqueBinding)
+    (bindingsV2 : List PagedOpaqueV2Binding) (expression : Expr ty) :
+    Expr.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env expression = Expr.eval ctx env expression := by
+  let updated : EvalContext := {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2}
   suffices h : ∀ env : EvalEnv,
       Expr.eval updated env expression = Expr.eval ctx env expression by
     exact h env
@@ -1337,6 +1342,18 @@ theorem Expr.eval_pagedBindings (ctx : EvalContext) (env : EvalEnv)
       fabHashFieldPreimage_pagedBindings, fabHashFieldsPreimage_pagedBindings,
       fabAlignedFieldValues_pagedBindings, fabAlignedFieldSequence_pagedBindings]
     try rfl
+
+/-- Expression evaluation is independent of the legacy paged bindings. -/
+theorem Expr.eval_pagedBindings (ctx : EvalContext) (env : EvalEnv)
+    (bindings : List PagedOpaqueBinding) (expression : Expr ty) :
+    Expr.eval {ctx with pagedBindings := bindings} env expression = Expr.eval ctx env expression := by
+  simpa using Expr.eval_pagedBindingMaps ctx env bindings ctx.pagedBindingsV2 expression
+
+/-- Expression evaluation is independent of the full-width paged bindings. -/
+theorem Expr.eval_pagedBindingsV2 (ctx : EvalContext) (env : EvalEnv)
+    (bindings : List PagedOpaqueV2Binding) (expression : Expr ty) :
+    Expr.eval {ctx with pagedBindingsV2 := bindings} env expression = Expr.eval ctx env expression := by
+  simpa using Expr.eval_pagedBindingMaps ctx env ctx.pagedBindings bindings expression
 
 theorem Expr.eval_reverseBytes32_twice (ctx : EvalContext) (env : EvalEnv)
     (value : Expr (.bytes 32)) :
@@ -2960,6 +2977,47 @@ private theorem protectPagedV2Binding_writeMap_success_unbound
         simpa [List.contains_eq_mem] using containsTrue
       simp [protectPagedV2Binding, nameMem] at successful
 
+private theorem protectPagedV2Binding_writeCell_success_unbound
+    (state : LedgerState) (name : String) (ty : Ty) (value : Expr ty)
+    (binding : PagedOpaqueV2Binding)
+    (successful : protectPagedV2Binding state
+      (.writeCell name ty value) name binding = .ok ()) :
+    binding.names.contains name = false := by
+  cases namesTest : binding.names.contains name with
+  | false => rfl
+  | true =>
+      have nameMem : name ∈ binding.names := by
+        have containsTrue := namesTest
+        simpa [List.contains_eq_mem] using containsTrue
+      simp [protectPagedV2Binding, nameMem] at successful
+
+private theorem protectPagedV2Bindings_writeCell_success_unbound
+    (state : LedgerState) (name : String) (ty : Ty) (value : Expr ty)
+    (bindings : List PagedOpaqueV2Binding)
+    (successful : protectPagedV2Bindings state
+      (.writeCell name ty value) name bindings = .ok ()) :
+    ∀ binding ∈ bindings, binding.names.contains name = false := by
+  induction bindings with
+  | nil => simp
+  | cons binding rest ih =>
+      have headOk : protectPagedV2Binding state
+          (.writeCell name ty value) name binding = .ok () := by
+        cases head : protectPagedV2Binding state
+            (.writeCell name ty value) name binding with
+        | error err => simp [protectPagedV2Bindings, head, Bind.bind, Except.bind] at successful
+        | ok unit => cases unit; rfl
+      have tailOk : protectPagedV2Bindings state
+          (.writeCell name ty value) name rest = .ok () := by
+        simpa [protectPagedV2Bindings, headOk, Bind.bind, Except.bind] using successful
+      have headUnbound := protectPagedV2Binding_writeCell_success_unbound
+        state name ty value binding headOk
+      have tailUnbound := ih tailOk
+      intro item member
+      rcases List.mem_cons.mp member with same | member
+      · subst item
+        exact headUnbound
+      · exact tailUnbound item member
+
 private theorem protectPagedV2Bindings_writeMap_success_unbound
     (state : LedgerState) (name : String) (keyTy valueTy : Ty)
     (key : Expr keyTy) (value : Expr valueTy)
@@ -2988,7 +3046,9 @@ private theorem protectPagedV2Bindings_writeMap_success_unbound
         exact headUnbound
       · exact tailUnbound item member
 
-private theorem runEffectsWithEnv_singleton_writeMap_success_v2Unbound
+/-- Successful production Map execution proves its target is unbound by all
+active full-width paged bindings. -/
+theorem runEffectsWithEnv_singleton_writeMap_success_v2Unbound
     (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
     (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
     (successful : ∃ finalEnv finalState,
@@ -3200,6 +3260,40 @@ theorem runEffectsWithEnv_singleton_writeCell_success_unboundTarget
     | ok unit => cases unit; rfl
   exact protectPagedBindings_writeCell_success_unbound
     ctx state name ty value ctx.pagedBindings bindingsOk
+
+/-- Successful singleton Cell execution proves its target is unbound by all
+active full-width paged bindings. -/
+theorem runEffectsWithEnv_singleton_writeCell_success_v2Unbound
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (ty : Ty) (value : Expr ty)
+    (successful : ∃ finalEnv finalState,
+      runEffectsWithEnv ctx [.writeCell name ty value] env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = false := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have preflightOk : protectPagedEffect ctx state
+      (.writeCell name ty value) = .ok () := by
+    unfold runEffectsWithEnv at result
+    simp only [List.foldlM_cons, List.foldlM_nil,
+      Bind.bind, Except.bind] at result
+    cases preflight : protectPagedEffect ctx state
+        (.writeCell name ty value) with
+    | error err => simp [preflight] at result
+    | ok unit => cases unit; rfl
+  have v2Ok : protectPagedV2Effect ctx state
+      (.writeCell name ty value) = .ok () := by
+    unfold protectPagedEffect at preflightOk
+    rw [show (Effect.writeCell name ty value).writeTarget = some name from rfl]
+      at preflightOk
+    cases legacy : protectPagedBindings ctx state
+        (.writeCell name ty value) name ctx.pagedBindings with
+    | error err => simp [legacy, Bind.bind, Except.bind] at preflightOk
+    | ok unit => simpa [legacy, Bind.bind, Except.bind] using preflightOk
+  have bindingsOk : protectPagedV2Bindings state
+      (.writeCell name ty value) name ctx.pagedBindingsV2 = .ok () := by
+    simpa [protectPagedV2Effect, Effect.writeTarget] using v2Ok
+  exact protectPagedV2Bindings_writeCell_success_unbound state name ty value
+    ctx.pagedBindingsV2 bindingsOk
 
 /-- Execute ordered effects while preserving the historical state-only result. -/
 def runEffects (ctx : EvalContext) (effects : List Effect) (env : EvalEnv)
@@ -3970,6 +4064,118 @@ private theorem runGuardedEffectStep_active_require (ctx : EvalContext)
   cases step : runGuardedActiveEffect ctx env state (.require condition) with
   | error err => rfl
   | ok result => cases result <;> rfl
+
+/-- A successful active guarded Cell write proves that its target avoids all
+full-width paged-state names. -/
+theorem runEffectsWithGuardsAndEnv_singleton_active_writeCell_success_v2Unbound
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (ty : Ty) (value : Expr ty) (guard : Expr .bool)
+    (active : guard.eval ctx env = .ok true)
+    (successful : ∃ finalEnv finalState,
+      runEffectsWithGuardsAndEnv ctx [.writeCell name ty value] [some guard] env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = false := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false := by
+    cases pages : ctx.pagedBindings.any (fun binding => binding.pages == name) with
+    | false => rfl
+    | true =>
+        have pageExists : ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+          obtain ⟨binding, member, targetEq⟩ := List.any_eq_true.mp pages
+          exact ⟨binding, member, beq_iff_eq.mp targetEq⟩
+        have impossible : False := by
+          simpa [runEffectsWithGuardsAndEnv, Effect.writeTarget, pageExists, Bind.bind, Except.bind] using result
+        exact False.elim impossible
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    exact noMatch (beq_iff_eq.mpr pagesEq)
+  have stepSuccess : runGuardedEffectStep ctx env state
+      (.writeCell name ty value) (some guard) = .ok (finalEnv, finalState) := by
+    simpa [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage] using result
+  have activeSuccess : runGuardedActiveEffect ctx env state
+      (.writeCell name ty value) = .ok (finalEnv, finalState) := by
+    rw [runGuardedEffectStep_active_writeCell ctx env state name ty value guard active] at stepSuccess
+    exact stepSuccess
+  have preflightOk : protectPagedEffect ctx state
+      (.writeCell name ty value) = .ok () := by
+    unfold runGuardedActiveEffect at activeSuccess
+    simp only [Bind.bind, Except.bind] at activeSuccess
+    cases preflight : protectPagedEffect ctx state
+        (.writeCell name ty value) with
+    | error err => simp [preflight] at activeSuccess
+    | ok unit => cases unit; rfl
+  have v2Ok : protectPagedV2Effect ctx state
+      (.writeCell name ty value) = .ok () := by
+    unfold protectPagedEffect at preflightOk
+    rw [show (Effect.writeCell name ty value).writeTarget = some name from rfl]
+      at preflightOk
+    cases legacy : protectPagedBindings ctx state
+        (.writeCell name ty value) name ctx.pagedBindings with
+    | error err => simp [legacy, Bind.bind, Except.bind] at preflightOk
+    | ok unit => simpa [legacy, Bind.bind, Except.bind] using preflightOk
+  have bindingsOk : protectPagedV2Bindings state
+      (.writeCell name ty value) name ctx.pagedBindingsV2 = .ok () := by
+    simpa [protectPagedV2Effect, Effect.writeTarget] using v2Ok
+  exact protectPagedV2Bindings_writeCell_success_unbound state name ty value
+    ctx.pagedBindingsV2 bindingsOk
+
+/-- A successful active guarded Map write proves that its target avoids all
+full-width paged-state names. -/
+theorem runEffectsWithGuardsAndEnv_singleton_active_writeMap_success_v2Unbound
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (guard : Expr .bool)
+    (active : guard.eval ctx env = .ok true)
+    (successful : ∃ finalEnv finalState,
+      runEffectsWithGuardsAndEnv ctx
+        [.writeMap name keyTy valueTy key value] [some guard] env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = false := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false := by
+    cases pages : ctx.pagedBindings.any (fun binding => binding.pages == name) with
+    | false => rfl
+    | true =>
+        have pageExists : ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+          obtain ⟨binding, member, targetEq⟩ := List.any_eq_true.mp pages
+          exact ⟨binding, member, beq_iff_eq.mp targetEq⟩
+        have impossible : False := by
+          simpa [runEffectsWithGuardsAndEnv, Effect.writeTarget, pageExists, Bind.bind, Except.bind] using result
+        exact False.elim impossible
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    exact noMatch (beq_iff_eq.mpr pagesEq)
+  have stepSuccess : runGuardedEffectStep ctx env state
+      (.writeMap name keyTy valueTy key value) (some guard) = .ok (finalEnv, finalState) := by
+    simpa [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage] using result
+  have activeSuccess : runGuardedActiveEffect ctx env state
+      (.writeMap name keyTy valueTy key value) = .ok (finalEnv, finalState) := by
+    rw [runGuardedEffectStep_active_writeMap ctx env state name keyTy valueTy key value guard active] at stepSuccess
+    exact stepSuccess
+  have preflightOk : protectPagedEffect ctx state
+      (.writeMap name keyTy valueTy key value) = .ok () := by
+    unfold runGuardedActiveEffect at activeSuccess
+    simp only [Bind.bind, Except.bind] at activeSuccess
+    cases preflight : protectPagedEffect ctx state
+        (.writeMap name keyTy valueTy key value) with
+    | error err => simp [preflight] at activeSuccess
+    | ok unit => cases unit; rfl
+  have v2Ok : protectPagedV2Effect ctx state
+      (.writeMap name keyTy valueTy key value) = .ok () := by
+    unfold protectPagedEffect at preflightOk
+    rw [show (Effect.writeMap name keyTy valueTy key value).writeTarget = some name from rfl]
+      at preflightOk
+    cases legacy : protectPagedBindings ctx state
+        (.writeMap name keyTy valueTy key value) name ctx.pagedBindings with
+    | error err => simp [legacy, Bind.bind, Except.bind] at preflightOk
+    | ok unit => simpa [legacy, Bind.bind, Except.bind] using preflightOk
+  have bindingsOk : protectPagedV2Bindings state
+      (.writeMap name keyTy valueTy key value) name ctx.pagedBindingsV2 = .ok () := by
+    simpa [protectPagedV2Effect, Effect.writeTarget] using v2Ok
+  exact protectPagedV2Bindings_writeMap_success_unbound state name keyTy valueTy key value
+    ctx.pagedBindingsV2 bindingsOk
 
 /-- An active guarded Cell write outside paged protected names is the same
 production transition as its unguarded one-effect evaluator. -/

@@ -152,6 +152,7 @@ private theorem appendEffect_readCell_empty_base
     {raw with
       operations := raw.operations.drop before.operations.length,
       pagedBindings := [],
+      pagedBindingsV2 := [],
       activityGuards := [],
       reads := raw.reads.drop before.reads.length,
       guards := []}

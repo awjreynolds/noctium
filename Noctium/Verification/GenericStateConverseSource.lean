@@ -13,6 +13,10 @@ open ScalarGuardedPlanAdmission (ScalarEffect)
 open ScalarSourceReadTape (CanonicalReadAt sourceReadValuesCanonical)
 open ScalarCellWitnessReadSeed (seedReadValues)
 
+private def entryEffectContext (ctx : EvalContext) (entry : Entrypoint) : EvalContext :=
+  {({ctx with pagedBindings := entry.pagedBindings}) with
+    pagedBindingsV2 := entry.pagedBindingsV2}
+
 def ReadDestinationAgrees (effect : Effect) (after : SourceEffects.Frame)
     (candidate : EvalEnv) : Prop :=
   match effect with
@@ -188,7 +192,7 @@ theorem accepted_entrypoint_reads_canonical (ctx : EvalContext) (state : List St
     (admitted : AdmittedState state initial slots) (modulus : ctx.modulus = Field.modulus)
     (success : entry.run ctx values initial = .ok (result, next)) :
     ∀ outputs, entry.circuit.run ctx values = .ok outputs →
-      sourceReadValuesCanonical {ctx with pagedBindings := entry.pagedBindings}
+      sourceReadValuesCanonical (entryEffectContext ctx entry)
         entry.effectGuards entry.effects.zipIdx
         (outputs ++ values,
           {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) := by
@@ -204,7 +208,7 @@ theorem accepted_entrypoint_reads_canonical (ctx : EvalContext) (state : List St
   obtain ⟨_, validated, _⟩ := lower_validated_guarded_effects_and_returns state ep plan lowered scalarEffects
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope state ep plan lowered effects
   have encoded := admitted.encoded
-  let sourceCtx := {ctx with pagedBindings := entry.pagedBindings}
+  let sourceCtx := entryEffectContext ctx entry
   exact canonical_fold sourceCtx state ep validated admitted.distinctDeclarations admitted.slotBound
     modulus _ (finalEnv, next) slots
     (fun item present => effects item.1 (List.fst_mem_of_mem_zipIdx present)) scope encoded folded
@@ -222,10 +226,10 @@ theorem source_assignment_of_entry_run (ctx : EvalContext) (state : List StateDe
     let reads := plan.reads.drop cutoff
     ∃ outputs finalEnv returned records readValues,
       entry.circuit.run ctx values = .ok outputs ∧
-      entry.evalReturns {ctx with pagedBindings := entry.pagedBindings} finalEnv =
+      entry.evalReturns (entryEffectContext ctx entry) finalEnv =
         .ok returned ∧ result = outputs ++ returned ∧
       ScalarSourceReadTape.sourceReadInputsWithPagedMarkers
-        {ctx with pagedBindings := entry.pagedBindings}
+        (entryEffectContext ctx entry)
         entry.effectGuards entry.pagedBindings entry.effects.zipIdx cutoff
         (outputs ++ values,
           {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =

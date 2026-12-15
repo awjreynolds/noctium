@@ -14,6 +14,10 @@ open GenericStateCheckedReadTrace GenericStateEffectStep GenericStateEffectValid
 open GenericStateInputValues GenericStatePrefixEnvironment
 open GuardedEffectEvaluation
 
+private def entryEffectContext (ctx : EvalContext) (entry : Entrypoint) : EvalContext :=
+  {({ctx with pagedBindings := entry.pagedBindings}) with
+    pagedBindingsV2 := entry.pagedBindingsV2}
+
 /-- The unguarded case needs both source-side availability checks. A guarded
 Cell read needs the read check only when its guard selects the native read.
 Guarded writes also need their exact target exclusions, since their source
@@ -21,12 +25,14 @@ runner rejects writes to protected paged fields. -/
 def GuardedWriteTargetAvailable (ctx : EvalContext) (before : Impact.Plan) :
     Effect → Prop
   | .writeCell name _ _ =>
-      ∀ binding ∈ ctx.pagedBindings,
-        name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages
+      (∀ binding ∈ ctx.pagedBindings,
+        name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages) ∧
+      (∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = false)
   | .writeMap name _ _ _ _ =>
       before.pagedBindings = ctx.pagedBindings ∧
-        ∀ binding ∈ ctx.pagedBindings,
-          name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages
+        (∀ binding ∈ ctx.pagedBindings,
+          name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages) ∧
+        (∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = false)
   | _ => True
 
 def GuardedEffectStepAvailability (ctx : EvalContext) (frame : SourceEffects.Frame)
@@ -378,7 +384,8 @@ private theorem checked_step (ctx : EvalContext) (state : List StateDecl)
     | readCell _ name destination ty =>
       have readAvailable : active = true →
           ¬ (name ∈ current.pagedPublished ∧
-            ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) := by
+            ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+             (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))) := by
         intro activeTrue
         have sourceGuardEval : condition.eval ctx sourceEnv = .ok active :=
           sameGuard.trans completeGuard
@@ -417,7 +424,8 @@ private theorem checked_step (ctx : EvalContext) (state : List StateDecl)
         | false => rfl
         | true =>
           obtain ⟨binding, member, pageMatch⟩ := List.any_eq_true.mp pages
-          exact False.elim ((writeAvailable binding member).2.2 (beq_iff_eq.mp pageMatch).symm)
+          exact False.elim
+            ((writeAvailable.1 binding member).2.2 (beq_iff_eq.mp pageMatch).symm)
       cases enabled : active with
       | false =>
         cases validated
@@ -426,12 +434,12 @@ private theorem checked_step (ctx : EvalContext) (state : List StateDecl)
             notPagedMap condition (by simpa [enabled] using sourceGuard),
           encoded, emptyRun enabled, agrees⟩
       | true =>
-        have unboundTarget := writeAvailable
+        obtain ⟨unboundTarget, v2Unbound⟩ := writeAvailable
         obtain ⟨nextEnv, nextState, nextSlots, nextReads, source, encoding, machine, agreement, _, _⟩ :=
           GuardedWriteEffectStep.checked_active_writeCell_step ctx state types nextTypes sourceEnv
             complete current slots reads name ty expression condition validated operands agrees
             (by simpa [enabled] using sourceGuard) sameGuard before plan segment after compiled
-            (suffix enabled) checked encoded distinct stateBound unboundTarget modulus
+            (suffix enabled) checked encoded distinct stateBound unboundTarget v2Unbound modulus
         exact ⟨nextEnv, nextState, nextSlots, nextReads, source, encoding, machine, agreement⟩
     | writeMap _ name keyTy valueTy key value =>
       have notPagedMap : ctx.pagedBindings.any
@@ -440,7 +448,7 @@ private theorem checked_step (ctx : EvalContext) (state : List StateDecl)
         | false => rfl
         | true =>
           obtain ⟨binding, member, pageMatch⟩ := List.any_eq_true.mp pages
-          exact False.elim ((writeAvailable.2 binding member).2.2
+          exact False.elim ((writeAvailable.2.1 binding member).2.2
             (beq_iff_eq.mp pageMatch).symm)
       cases enabled : active with
       | false =>
@@ -450,13 +458,13 @@ private theorem checked_step (ctx : EvalContext) (state : List StateDecl)
             notPagedMap (by simpa [enabled] using sourceGuard),
           encoded, emptyRun enabled, agrees⟩
       | true =>
-        obtain ⟨contextBindings, unboundTarget⟩ := writeAvailable
+        obtain ⟨contextBindings, unboundTarget, v2Unbound⟩ := writeAvailable
         obtain ⟨nextEnv, nextState, nextSlots, nextReads, source, encoding, machine, agreement, _, _⟩ :=
           GuardedWriteEffectStep.checked_active_writeMap_step ctx state types nextTypes sourceEnv
             complete current slots reads name keyTy valueTy key value condition validated
             operands.1 operands.2 agrees (by simpa [enabled] using sourceGuard) sameGuard
             before plan segment after compiled (suffix enabled) checked encoded distinct stateBound
-            contextBindings unboundTarget modulus
+            contextBindings unboundTarget v2Unbound modulus
         exact ⟨nextEnv, nextState, nextSlots, nextReads, source, encoding, machine, agreement⟩
 
 /-- Checked active chunks preserve the ordered typed source execution.
@@ -636,24 +644,24 @@ theorem lower_checked_guarded_effects (ctx : EvalContext) (state : List StateDec
       | _ => True)
     (inactiveZero : ∀ item ∈ entry.effects.zipIdx, ∀ condition,
       entry.effectGuardAt item.2 = some condition →
-      condition.eval {ctx with pagedBindings := entry.pagedBindings} (base ++ decoded) = .ok false → match item.1 with
+      condition.eval (entryEffectContext ctx entry) (base ++ decoded) = .ok false → match item.1 with
       | .readCell _ destination _ | .readMap _ destination _ _ _ =>
         witness ("%input_" ++ destination) = zero
       | _ => True)
     (assertions : ∀ expression ∈ plan.guards,
-      expression.eval {ctx with pagedBindings := entry.pagedBindings} (base ++ decoded) = .ok true)
+      expression.eval (entryEffectContext ctx entry) (base ++ decoded) = .ok true)
     (initialAgreement : AgreesOnTypes (initialEffectTypeEnv entry) base (base ++ decoded))
     (encoded : GenericStateEncoding.encodeState state initial = some slots)
     (distinct : state.Pairwise (fun left right => left.name ≠ right.name))
     (stateBound : state.length < Field.modulus) (modulus : ctx.modulus = Field.modulus)
     (availability : ∀ inputPlan, inputPlan.pagedBindings = entry.pagedBindings →
-      EffectAvailability {ctx with pagedBindings := entry.pagedBindings} state entry
+      EffectAvailability (entryEffectContext ctx entry) state entry
         (base, initial) inputPlan entry.effects.zipIdx)
     (evaluated : GuardedPlanExecution.evalPlan
-      {ctx with pagedBindings := entry.pagedBindings} (base ++ decoded) plan = .ok native)
+      (entryEffectContext ctx entry) (base ++ decoded) plan = .ok native)
     (checked : NativeState.run native ⟨[.vector slots], []⟩ = some final) :
     ∃ finalTypes finalEnv finalState finalSlots finalReads,
-      runEffectsWithGuardsAndEnv {ctx with pagedBindings := entry.pagedBindings}
+      runEffectsWithGuardsAndEnv (entryEffectContext ctx entry)
         entry.effects entry.effectGuards base initial =
         .ok (finalEnv, finalState) ∧
       GenericStateEncoding.encodeState state finalState = some finalSlots ∧
@@ -661,7 +669,7 @@ theorem lower_checked_guarded_effects (ctx : EvalContext) (state : List StateDec
       AgreesOnTypes finalTypes finalEnv (base ++ decoded) ∧
       GuardValidatedEffects state entry (initialEffectTypeEnv entry) entry.effects.zipIdx finalTypes ∧
       ∀ output ∈ entry.returns, output.value.validate stateEffectCaps finalTypes = .ok () := by
-  let effectCtx := {ctx with pagedBindings := entry.pagedBindings}
+  let effectCtx := entryEffectContext ctx entry
   obtain ⟨finalTypes, validated, returns⟩ :=
     lower_validated_guarded_effects_and_returns state entry plan lowered admitted
   obtain ⟨offsets, inputPlan, chunks, _, groups, publicReads, _, _, inputBindings,

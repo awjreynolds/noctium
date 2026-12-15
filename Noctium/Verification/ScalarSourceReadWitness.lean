@@ -10,6 +10,10 @@ open GenericStateCheckedReadTrace (readMetadata)
 open ScalarGuardedPlanAdmission (ScalarEffect)
 open ScalarCellWitnessReadSeed (seedReadValues)
 
+private def entryEffectContext (ctx : EvalContext) (entry : Entrypoint) : EvalContext :=
+  {({ctx with pagedBindings := entry.pagedBindings}) with
+    pagedBindingsV2 := entry.pagedBindingsV2}
+
 private theorem forIn_agree_on {α β ε : Type} (items : List α) (current : β)
     (left right : α → β → Except ε (ForInStep β))
     (same : ∀ item ∈ items, ∀ frame, left item frame = right item frame) :
@@ -24,94 +28,153 @@ private theorem forIn_agree_on {α β ε : Type} (items : List α) (current : β
     | done frame => rfl
     | yield frame => exact ih frame (fun item member => same item (by simp [member]))
 
-private def inlineRunnerPagePreflight (ctx : EvalContext)
-    (guards : List (Option (Expr .bool))) (items : List (Effect × Nat)) :
-    Except String Unit :=
-  forIn items PUnit.unit (fun item _ => do
-    if (guards[item.2]?.getD none).isSome = true then
-      if let some target := item.1.writeTarget then
-        if ctx.pagedBindings.any (fun binding => binding.pages == target) = true then
-          throw "guarded paged OpaqueBytes Map writes unsupported"
-    pure (.yield ()))
+private def actualGuardedPreflightCallback (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) :
+    (Effect × Nat) → PUnit → Except String (ForInStep PUnit) := fun item _ => do
+  if (guards[item.2]?.getD none).isSome then
+    match item.1 with
+    | .beginPagedOpaqueV2 .. | .stagePagedOpaqueV2 .. | .finalizePagedOpaqueV2 .. =>
+      throw "paged OpaqueBytes V2 effects cannot have scalar guards"
+    | _ => pure ()
+    if let some target := item.1.writeTarget then
+      if ctx.pagedBindings.any (fun binding => binding.pages == target) then
+        throw "guarded paged OpaqueBytes Map writes unsupported"
+  pure (.yield ())
 
-private theorem inlineRunnerPagePreflightCallback_eq (ctx : EvalContext)
-    (guards : List (Option (Expr .bool))) (item : Effect × Nat) (unit : Unit) :
-    (fun item _ => do
-      if (guards[item.2]?.getD none).isSome = true then
-        if let some target := item.1.writeTarget then
-          if ctx.pagedBindings.any (fun binding => binding.pages == target) = true then
-            throw "guarded paged OpaqueBytes Map writes unsupported"
-      pure (.yield ())) item unit =
-      GuardedSourceEffects.guardedPageWritePreflightCallback ctx guards item unit := by
+private def actualGuardedPreflight (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (items : List (Effect × Nat)) :
+    Except String PUnit :=
+  forIn items PUnit.unit (actualGuardedPreflightCallback ctx guards)
+
+private theorem actualGuardedPreflightCallback_eq_pageWriteCallback (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (item : Effect × Nat)
+    (scope : GenericStateCheckedReadTrace.GuardedScalarReadEffect
+      (guards[item.2]?.getD none) item.1) :
+    actualGuardedPreflightCallback ctx guards item PUnit.unit =
+      GuardedSourceEffects.guardedPageWritePreflightCallback ctx guards item PUnit.unit := by
   rcases item with ⟨effect, index⟩
-  by_cases guard : (guards[index]?.getD none).isSome = true
-  · cases target : effect.writeTarget with
-    | none => simp [GuardedSourceEffects.guardedPageWritePreflightCallback,
-        guard, target, Bind.bind, Except.bind, Pure.pure, Except.pure]
-    | some name =>
-      cases binding : ctx.pagedBindings.any (fun item => item.pages == name) <;>
-        simp [GuardedSourceEffects.guardedPageWritePreflightCallback,
-          guard, target, binding, Bind.bind, Except.bind, Pure.pure, Except.pure,
-          Functor.map, Except.map, MonadExceptOf.throw, throw, throwThe]
-  · simp [GuardedSourceEffects.guardedPageWritePreflightCallback,
-      guard, Bind.bind, Except.bind, Pure.pure, Except.pure]
+  have admitted := scope
+  generalize gateAt : guards[index]?.getD none = gate at admitted ⊢
+  cases admitted with
+  | unguarded scalar =>
+    cases scalar <;>
+      simp [actualGuardedPreflightCallback,
+        GuardedSourceEffects.guardedPageWritePreflightCallback,
+        gateAt, Effect.writeTarget, Bind.bind, Except.bind, Pure.pure, Except.pure,
+        throw, throwThe, MonadExceptOf.throw]
+  | require condition required =>
+    simp [actualGuardedPreflightCallback,
+      GuardedSourceEffects.guardedPageWritePreflightCallback,
+      gateAt, Effect.writeTarget, Bind.bind, Except.bind, Pure.pure, Except.pure,
+      throw, throwThe, MonadExceptOf.throw]
+  | readCell condition name destination ty =>
+    simp [actualGuardedPreflightCallback,
+      GuardedSourceEffects.guardedPageWritePreflightCallback,
+      gateAt, Effect.writeTarget, Bind.bind, Except.bind, Pure.pure, Except.pure,
+      throw, throwThe, MonadExceptOf.throw]
+  | readMap condition name destination keyTy valueTy key =>
+    simp [actualGuardedPreflightCallback,
+      GuardedSourceEffects.guardedPageWritePreflightCallback,
+      gateAt, Effect.writeTarget, Bind.bind, Except.bind, Pure.pure, Except.pure,
+      throw, throwThe, MonadExceptOf.throw]
+  | writeCell condition name ty value =>
+    simp [actualGuardedPreflightCallback,
+      GuardedSourceEffects.guardedPageWritePreflightCallback,
+      gateAt, Effect.writeTarget, Bind.bind, Except.bind, Pure.pure, Except.pure,
+      throw, throwThe, MonadExceptOf.throw]
+  | writeMap condition name keyTy valueTy key value =>
+    simp [actualGuardedPreflightCallback,
+      GuardedSourceEffects.guardedPageWritePreflightCallback,
+      gateAt, Effect.writeTarget, Bind.bind, Except.bind, Pure.pure, Except.pure,
+      throw, throwThe, MonadExceptOf.throw]
 
-private theorem inlineRunnerPagePreflight_eq_guarded (ctx : EvalContext)
-    (guards : List (Option (Expr .bool))) (items : List (Effect × Nat)) :
-    inlineRunnerPagePreflight ctx guards items =
+private theorem actualGuardedPreflight_eq_pageWritePreflight (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (items : List (Effect × Nat))
+    (scope : GenericStateCheckedReadTrace.GuardedScalarReadEffects guards items) :
+    actualGuardedPreflight ctx guards items =
       GuardedSourceEffects.guardedPageWritePreflight ctx guards items := by
-  unfold GuardedSourceEffects.guardedPageWritePreflight inlineRunnerPagePreflight
+  unfold actualGuardedPreflight GuardedSourceEffects.guardedPageWritePreflight
   apply forIn_agree_on
   intro item member unit
-  exact inlineRunnerPagePreflightCallback_eq ctx guards item unit
+  cases unit
+  exact actualGuardedPreflightCallback_eq_pageWriteCallback ctx guards item
+    (scope item member)
 
 private theorem guardedPageWritePreflight_of_run_success (ctx : EvalContext)
     (effects : List Effect) (guards : List (Option (Expr .bool)))
     (env : EvalEnv) (state : LedgerState) (final : EvalEnv × LedgerState)
+    (scope : GenericStateCheckedReadTrace.GuardedScalarReadEffects guards effects.zipIdx)
     (success : runEffectsWithGuardsAndEnv ctx effects guards env state = .ok final) :
     GuardedSourceEffects.guardedPageWritePreflight ctx guards (effects.zipIdx) = .ok () := by
-  by_cases metadataValid : guards.isEmpty || guards.length == effects.length
-  · have success' := success
+  by_cases metadataValid : guards.isEmpty ∨ guards.length = effects.length
+  · have valid : (guards.isEmpty || guards.length == effects.length) = true := by
+      rcases metadataValid with empty | lengths
+      · simp [empty]
+      · simp [lengths]
+    have success' := success
     unfold runEffectsWithGuardsAndEnv at success'
-    rw [if_pos metadataValid] at success'
-    change Except.bind (inlineRunnerPagePreflight ctx guards effects.zipIdx) _ = .ok final at success'
-    cases preflight : inlineRunnerPagePreflight ctx guards effects.zipIdx with
-    | error message =>
-      rw [preflight] at success'
-      simp [Except.bind] at success'
+    change (do
+      unless guards.isEmpty || guards.length == effects.length do
+        throw "effect guard metadata length mismatch"
+      let _ ← actualGuardedPreflight ctx guards effects.zipIdx
+      if guards.all Option.isNone then
+        runEffectsWithEnv ctx effects env state
+      else
+        (show Except String (EvalEnv × LedgerState) from _)) = .ok final at success'
+    rw [valid] at success'
+    cases preflight : actualGuardedPreflight ctx guards effects.zipIdx with
+    | error message => simp [preflight, Bind.bind, Except.bind] at success'
     | ok unit =>
       cases unit
-      have inlinePreflight : inlineRunnerPagePreflight ctx guards effects.zipIdx = .ok () := by
-        exact preflight
-      exact (inlineRunnerPagePreflight_eq_guarded ctx guards effects.zipIdx).symm.trans
-        inlinePreflight
+      have pagePreflight := actualGuardedPreflight_eq_pageWritePreflight ctx guards
+        effects.zipIdx scope
+      rw [pagePreflight] at preflight
+      exact preflight
   · have success' := success
     unfold runEffectsWithGuardsAndEnv at success'
-    simp only [metadataValid, Bind.bind, Except.bind] at success'
-    cases success'
+    have invalid : (guards.isEmpty || guards.length == effects.length) = false := by
+      have notEmpty : guards.isEmpty = false := by
+        cases h : guards.isEmpty with
+        | false => rfl
+        | true => exact False.elim (metadataValid (Or.inl h))
+      have notLength : guards.length ≠ effects.length := by
+        intro lengths
+        exact metadataValid (Or.inr lengths)
+      simp [notEmpty, notLength]
+    rw [invalid] at success'
+    simp [Bind.bind, Except.bind, throw] at success'
 
 private theorem guardedPageWritePreflight_of_fold_success (ctx : EvalContext)
     (guards : List (Option (Expr .bool))) (items : List (Effect × Nat))
     (initial final : SourceEffects.Frame)
+    (scope : GenericStateCheckedReadTrace.GuardedScalarReadEffects guards items)
     (success : GuardedSourceEffects.fold ctx guards items initial = .ok final) :
     GuardedSourceEffects.guardedPageWritePreflight ctx guards items = .ok () := by
   induction items generalizing initial final with
   | nil => rfl
   | cons item rest ih =>
     rw [GuardedSourceEffects.fold_cons] at success
+    have tailScope : GenericStateCheckedReadTrace.GuardedScalarReadEffects guards rest := by
+      intro target member
+      exact scope target (by simp [member])
     cases stepSuccess : GuardedSourceEffects.step ctx
         (guards[item.2]?.getD none) item.1 initial with
     | error message => simp [stepSuccess, Except.bind] at success
     | ok middle =>
       have restSuccess : GuardedSourceEffects.fold ctx guards rest middle = .ok final := by
         simpa [stepSuccess, Except.bind] using success
-      have tailPreflight := ih (initial := middle) (final := final) restSuccess
+      have tailPreflight := ih (initial := middle) (final := final) tailScope restSuccess
       have tailSafe := GuardedSourceEffects.guardedPageWritePreflight_ok_implies_targetSafe
         ctx guards rest tailPreflight
       have headPreflight : GuardedSourceEffects.guardedPageWritePreflight ctx
           [guards[item.2]?.getD none] [(item.1, 0)] = .ok () := by
         exact guardedPageWritePreflight_of_run_success ctx [item.1]
           [guards[item.2]?.getD none] initial.1 initial.2 middle
+          (by
+            intro candidate member
+            have candidateEq : candidate = (item.1, 0) := by simpa using member
+            cases candidateEq
+            exact scope item (by simp))
           (by simpa [GuardedSourceEffects.step] using stepSuccess)
       have headSafe := GuardedSourceEffects.guardedPageWritePreflight_ok_implies_targetSafe
         ctx [guards[item.2]?.getD none] [(item.1, 0)] headPreflight
@@ -135,12 +198,12 @@ theorem accepted_entrypoint_source_fold (state : List StateDecl) (entry : Entryp
     (success : entry.run ctx values initial = .ok (result, next)) :
     ∃ outputs finalEnv returned,
       entry.circuit.run ctx values = .ok outputs ∧
-      GuardedSourceEffects.fold {ctx with pagedBindings := entry.pagedBindings}
+      GuardedSourceEffects.fold (entryEffectContext ctx entry)
         entry.effectGuards entry.effects.zipIdx
         (outputs ++ values,
           {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
         .ok (finalEnv, next) ∧
-      entry.evalReturns {ctx with pagedBindings := entry.pagedBindings} finalEnv =
+      entry.evalReturns (entryEffectContext ctx entry) finalEnv =
         .ok returned ∧ result = outputs ++ returned := by
   obtain ⟨outputs, finalEnv, returned, circuit, runEffects, returns, resultEq⟩ :=
     ScalarLedgerWitnessSource.entrypoint_run_steps ctx entry values result initial next success
@@ -149,23 +212,31 @@ theorem accepted_entrypoint_source_fold (state : List StateDecl) (entry : Entryp
     state ep plan lowered effects
   have guardMetadata := GenericStateEffectValidation.lower_guard_metadata_valid
     state ep plan lowered
+  have entryScope : GenericStateCheckedReadTrace.GuardedScalarReadEffects
+      entry.effectGuards entry.effects.zipIdx := by
+    simpa [ep, Passes.pruneEntrypoint] using scope
   have pagePreflight := guardedPageWritePreflight_of_run_success
-    {ctx with pagedBindings := entry.pagedBindings} entry.effects entry.effectGuards
+    (entryEffectContext ctx entry) entry.effects entry.effectGuards
     (outputs ++ values)
     {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
-    (finalEnv, next) runEffects
+    (finalEnv, next) entryScope runEffects
   have prunedPagePreflight :
       GuardedSourceEffects.guardedPageWritePreflight
-        {ctx with pagedBindings := entry.pagedBindings} ep.effectGuards
+        (entryEffectContext ctx ep) ep.effectGuards
           (ep.effects.zipIdx) = .ok () := by
-    simpa [ep, Passes.pruneEntrypoint] using pagePreflight
+    simpa [entryEffectContext, ep, Passes.pruneEntrypoint] using pagePreflight
   let frame : SourceEffects.Frame :=
     (outputs ++ values,
       {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []})
   have exactFold := GuardedSourceEffects.runEffectsWithGuardsAndEnv_eq_fold
-    {ctx with pagedBindings := entry.pagedBindings} ep.effects ep.effectGuards frame
+    (entryEffectContext ctx ep) ep.effects ep.effectGuards frame
     (by simpa using guardMetadata) scope prunedPagePreflight
-  have folded := exactFold.symm.trans (by simpa [ep, Passes.pruneEntrypoint] using runEffects)
+  have runEffectsContext := runEffects
+  change runEffectsWithGuardsAndEnv (entryEffectContext ctx entry)
+      entry.effects entry.effectGuards frame.fst frame.snd = .ok (finalEnv, next)
+    at runEffectsContext
+  have folded := exactFold.symm.trans
+    (by simpa [entryEffectContext, ep, Passes.pruneEntrypoint] using runEffectsContext)
   exact ⟨outputs, finalEnv, returned, circuit, folded, returns, resultEq⟩
 
 /-- Seed the witness bindings for the accepted plan with the reads recorded
@@ -177,11 +248,11 @@ theorem lower_source_read_witness (state : List StateDecl) (ep : Entrypoint)
     (lowered : Impact.lower state ep = .ok plan)
     (effects : ∀ effect ∈ ep.effects, ScalarEffect state effect)
     (recorded : ScalarSourceReadTape.sourceReadInputsWithPagedMarkers
-      {ctx with pagedBindings := ep.pagedBindings} ep.effectGuards ep.pagedBindings
+      (entryEffectContext ctx ep) ep.effectGuards ep.pagedBindings
       ep.effects.zipIdx (Impact.publicInputReadCount ep.circuit.inputs) initial =
         .ok (records, final)) :
     let reads := plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)
-    runEffectsWithGuardsAndEnv {ctx with pagedBindings := ep.pagedBindings}
+    runEffectsWithGuardsAndEnv (entryEffectContext ctx ep)
       ep.effects ep.effectGuards initial.1 initial.2 = .ok final ∧
     reads.map readMetadata = (records.map Prod.fst).map readMetadata ∧
     (∀ input ∈ ep.circuit.inputs,
@@ -196,7 +267,7 @@ theorem lower_source_read_witness (state : List StateDecl) (ep : Entrypoint)
           some (Value.pack record.1.ty (GenericStateInputValues.sourceValue support record.2)) := by
   let ordinal := Impact.publicInputReadCount ep.circuit.inputs
   let reads := plan.reads.drop ordinal
-  let sourceCtx := {ctx with pagedBindings := ep.pagedBindings}
+  let sourceCtx := entryEffectContext ctx ep
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope
     state ep plan lowered effects
   obtain ⟨folded, order, canonical⟩ := ScalarSourceReadTape.sourceReadInputsWithPagedMarkers_sound
@@ -233,7 +304,7 @@ theorem lower_source_read_witness (state : List StateDecl) (ep : Entrypoint)
     (fun descriptor present collision => fresh descriptor present (List.mem_append_left _ collision))
   have effectGuardsValid := GenericStateEffectValidation.lower_guard_metadata_valid state ep plan lowered
   have pagePreflight := guardedPageWritePreflight_of_fold_success
-    sourceCtx ep.effectGuards ep.effects.zipIdx initial final folded
+    sourceCtx ep.effectGuards ep.effects.zipIdx initial final scope folded
   rw [GuardedSourceEffects.runEffectsWithGuardsAndEnv_eq_fold sourceCtx ep.effects ep.effectGuards
     initial (by simpa using effectGuardsValid) scope pagePreflight]
   exact ⟨folded, metadata, preserved, ScalarCellReadDecoding.decode_seeded_source_cell_reads
@@ -249,7 +320,7 @@ theorem accepted_entrypoint_source_read_witness (state : List StateDecl) (entry 
     (success : entry.run ctx values initial = .ok (result, next))
     (canonicalReads : ∀ outputs, entry.circuit.run ctx values = .ok outputs →
       ScalarSourceReadTape.sourceReadValuesCanonical
-        {ctx with pagedBindings := entry.pagedBindings}
+        (entryEffectContext ctx entry)
         entry.effectGuards entry.effects.zipIdx
         (outputs ++ values,
           {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []})) :
@@ -257,10 +328,10 @@ theorem accepted_entrypoint_source_read_witness (state : List StateDecl) (entry 
     let reads := plan.reads.drop cutoff
     ∃ outputs finalEnv returned records readValues,
       entry.circuit.run ctx values = .ok outputs ∧
-      entry.evalReturns {ctx with pagedBindings := entry.pagedBindings} finalEnv =
+      entry.evalReturns (entryEffectContext ctx entry) finalEnv =
         .ok returned ∧ result = outputs ++ returned ∧
       ScalarSourceReadTape.sourceReadInputsWithPagedMarkers
-        {ctx with pagedBindings := entry.pagedBindings}
+        (entryEffectContext ctx entry)
         entry.effectGuards entry.pagedBindings entry.effects.zipIdx cutoff
         (outputs ++ values,
           {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
@@ -280,9 +351,10 @@ theorem accepted_entrypoint_source_read_witness (state : List StateDecl) (entry 
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope
     state ep plan lowered effects
   have reached := canonicalReads outputs circuit
-  let sourceCtx := {ctx with pagedBindings := entry.pagedBindings}
+  let sourceCtx := entryEffectContext ctx entry
   have pagePreflight := guardedPageWritePreflight_of_fold_success
-    sourceCtx entry.effectGuards entry.effects.zipIdx frame (finalEnv, next) folded
+    sourceCtx entry.effectGuards entry.effects.zipIdx frame (finalEnv, next)
+    (by simpa [ep, Passes.pruneEntrypoint] using scope) folded
   obtain ⟨records, recorded, _, _⟩ :=
     ScalarSourceReadTape.sourceReadInputsWithPagedMarkers_complete sourceCtx
       entry.effectGuards entry.pagedBindings entry.effects.zipIdx
@@ -296,7 +368,8 @@ theorem accepted_entrypoint_source_read_witness (state : List StateDecl) (entry 
   obtain ⟨_, metadata, preserved, readValues, decoded, order, _⟩ :=
     lower_source_read_witness state ep plan
       sourceCtx inputs frame (finalEnv, next) records lowered effects
-      (by simpa only [sourceCtx, ep, Passes.pruneEntrypoint, inputCutoff] using recorded)
+      (by simpa only [sourceCtx, entryEffectContext, ep, Passes.pruneEntrypoint, inputCutoff]
+        using recorded)
   exact ⟨outputs, finalEnv, returned, records, readValues, circuit, returns, resultEq,
     recorded, metadata, preserved, decoded, order⟩
 

@@ -17,6 +17,10 @@ open GuardedStatementConsumption (Inputs)
 open ScalarCellWitnessReadSeed (seedReadValues)
 open ScalarNormalization
 
+private def entryEffectContext (ctx : EvalContext) (entry : Entrypoint) : EvalContext :=
+  {({ctx with pagedBindings := entry.pagedBindings}) with
+    pagedBindingsV2 := entry.pagedBindingsV2}
+
 /-- An assignment to the exact guarded scalar rows accepted by the artifact
 checker. The ordinary constraints and both transcript streams are checked
 independently of assignment construction. -/
@@ -585,7 +589,7 @@ theorem Checked.source_read_values (state : List StateDecl)
     (effects : ∀ effect ∈ ep.effects, ScalarGuardedPlanAdmission.ScalarEffect state effect)
     (inputTypes : ∀ input ∈ ep.circuit.inputs, Nonempty (ScalarType input.ty))
     (recorded : ScalarSourceReadTape.sourceReadInputsWithPagedMarkers
-       {ctx with pagedBindings := (Passes.pruneEntrypoint ep).pagedBindings}
+       (entryEffectContext ctx (Passes.pruneEntrypoint ep))
        (Passes.pruneEntrypoint ep).effectGuards
        (Passes.pruneEntrypoint ep).pagedBindings
        (Passes.pruneEntrypoint ep).effects.zipIdx
@@ -603,13 +607,10 @@ theorem Checked.source_read_values (state : List StateDecl)
   let reads := plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)
   have frame := built.source_input_frame state ep plan rewrites inputs records lowered effects
     inputTypes emitted
-  let sourceCtx := {ctx with pagedBindings := pruned.pagedBindings}
-  have inputCutoff : Impact.publicInputReadCount pruned.circuit.inputs =
-      Impact.publicInputReadCount ep.circuit.inputs := rfl
   obtain ⟨_, _, preserved, readValues, decoded, order, _⟩ :=
-    ScalarSourceReadWitness.lower_source_read_witness state pruned plan sourceCtx inputs
+    ScalarSourceReadWitness.lower_source_read_witness state pruned plan ctx inputs
       initial final records lowered effects
-      (by simpa [sourceCtx, pruned, inputCutoff] using recorded)
+      recorded
   refine ⟨fun input present => (frame input.name
     (List.mem_append_left _ (List.mem_map_of_mem present))).trans (preserved input present),
     readValues, ?_, order⟩

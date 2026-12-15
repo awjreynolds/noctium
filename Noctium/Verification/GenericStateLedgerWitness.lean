@@ -71,7 +71,7 @@ theorem lowered_body_source_witness
     (producerProfile : ∀ outputs finalEnv records base,
       sourceEntry.circuit.run ctx values = .ok outputs →
       ScalarSourceReadTape.sourceReadInputsWithPagedMarkers
-        {ctx with pagedBindings := sourceEntry.pagedBindings}
+        {ctx with pagedBindings := sourceEntry.pagedBindings, pagedBindingsV2 := sourceEntry.pagedBindingsV2}
         sourceEntry.effectGuards sourceEntry.pagedBindings sourceEntry.effects.zipIdx
         (Impact.publicInputReadCount sourceEntry.circuit.inputs) (outputs ++ values, initial) =
           .ok (records, (finalEnv, next)) →
@@ -79,7 +79,7 @@ theorem lowered_body_source_witness
       checkProducerProfile hash (seedReadValues base records) view rawRows = _root_.Bool.true) :
     ∃ plan outputs finalEnv records base readValues operations finalSlots finalReads built,
       let ep := Passes.pruneEntrypoint sourceEntry
-      let effectCtx := {ctx with pagedBindings := ep.pagedBindings}
+      let effectCtx := {ctx with pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
       let body := ((Zkir.lowerEntrypointBody ep plan).run {}).2
       Impact.lower state ep = .ok plan ∧
       body.instructions = rawRows ∧
@@ -112,7 +112,7 @@ theorem lowered_body_source_witness
         GuardedScalarInput.activeReadValues
           (GuardedInputTranscript.emittedPublicReads built.checked.assignment view.rows) := by
   let ep := Passes.pruneEntrypoint sourceEntry
-  let effectCtx := {ctx with pagedBindings := ep.pagedBindings}
+  let effectCtx := {ctx with pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
   have scalarInputs : ∀ input ∈ sourceEntry.circuit.inputs, Nonempty (ScalarType input.ty) := by
     intro input present
     obtain ⟨_, _, canonical⟩ := admittedInputs.complete input present
@@ -150,6 +150,13 @@ theorem lowered_body_source_witness
   | ok checked =>
     have checkedBuilt : GuardedScalarWitness.buildSourceCall effectCtx hash state sourceEntry values
         initial bytes = .ok ⟨json, seedReadValues base records, transcript, checked⟩ := by
+      change GuardedScalarWitness.buildSourceCall
+        {ctx with pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
+        hash state sourceEntry values initial bytes =
+          .ok ⟨json, seedReadValues base records, transcript, checked⟩
+      change GuardedScalarWitness.buildSourceCall
+        {ctx with pagedBindings := ep.pagedBindings, pagedBindingsV2 := ep.pagedBindingsV2}
+        hash state sourceEntry values initial bytes = _ at reduced
       rw [reduced]
       change (GuardedScalarWitness.build hash (seedReadValues base records) bytes json
         transcript).map _ = _

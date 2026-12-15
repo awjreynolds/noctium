@@ -28,11 +28,13 @@ private theorem sourceStep_eq_runEffect_unboundWriteTarget (ctx : EvalContext)
     (effect : Effect) (env : EvalEnv) (state : LedgerState) (name : String)
     (writeTarget : effect.writeTarget = some name)
     (unbound : ∀ binding ∈ ctx.pagedBindings,
-      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages) :
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false) :
     SourceEffects.step ctx effect (env, state) = runEffectWithEnv ctx effect env state := by
   change runEffectsWithEnv ctx [effect] env state = runEffectWithEnv ctx effect env state
   exact runEffectsWithEnv_singleton_unbound_writeTarget ctx effect env state name
-    writeTarget unbound
+    writeTarget unbound v2Unbound
 
 def readCellOps (slot : Nat) (expected : Cell) : List Op :=
   [.dup, .index slot false, .popeq expected]
@@ -271,15 +273,17 @@ private theorem sourceCanonical (ctx : EvalContext) (ty : Ty)
 
 /-- A successful checked read segment executes the corresponding original
 source effect with the same typed value and unchanged tentative ledger state.
-The source preflight rejects ordinary reads of published paged roots, so the
-caller supplies that the named cell is not such a root. -/
+The source preflight rejects ordinary reads of published roots protected by
+either paged-binding generation, so the caller supplies that the named cell is
+not such a root. -/
 theorem readCell_source_step (ctx : EvalContext) (env : EvalEnv)
     (declarations : List StateDecl) (state : LedgerState)
     (items : List Slot) (slot : Nat) (name destination : String) (ty : Ty)
     (expected : Cell) (reads : List Cell) (after : Machine)
     (modulus : ctx.modulus = Field.modulus)
     (notPublishedRoot : ¬ (name ∈ state.pagedPublished ∧
-      ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name))
+      ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+       (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))))
     (declaration : declarations[slot]? = some {name, kind := .cell ty})
     (encoded : encodeState declarations state = some items)
     (accepted : run (readCellOps slot expected) ⟨[.vector items], reads⟩ = some after) :
@@ -294,17 +298,25 @@ theorem readCell_source_step (ctx : EvalContext) (env : EvalEnv)
   have checked := sourceCanonical ctx ty value modulus canonical
   have noProtectedRead :
       (state.pagedPublished.contains name &&
-        ctx.pagedBindings.any (fun binding => binding.root == name)) = false := by
+        (ctx.pagedBindings.any (fun binding => binding.root == name) ||
+          ctx.pagedBindingsV2.any (fun binding => binding.root == name))) = false := by
     cases hPublished : state.pagedPublished.contains name with
     | false => simp [hPublished]
     | true =>
       cases hRoot : ctx.pagedBindings.any (fun binding => binding.root == name) with
-      | false => simp [hPublished, hRoot]
       | true =>
         have published : name ∈ state.pagedPublished := by simpa using hPublished
         have bound : ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name := by
           simpa using hRoot
-        exact False.elim (notPublishedRoot ⟨published, bound⟩)
+        exact False.elim (notPublishedRoot ⟨published, Or.inl bound⟩)
+      | false =>
+        cases hRootV2 : ctx.pagedBindingsV2.any (fun binding => binding.root == name) with
+        | false => simp [hPublished, hRoot, hRootV2]
+        | true =>
+          have published : name ∈ state.pagedPublished := by simpa using hPublished
+          have bound : ∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name := by
+            simpa using hRootV2
+          exact False.elim (notPublishedRoot ⟨published, Or.inr bound⟩)
   refine ⟨value, ?_, fieldValue, final⟩
   rw [sourceStep_eq_runEffect_noWriteTarget ctx (.readCell name destination ty)
     env state rfl]
@@ -446,6 +458,8 @@ theorem writeCell_source_step (ctx : EvalContext) (env : EvalEnv)
     (slotBound : declarations.length < Field.modulus)
     (unboundTarget : ∀ binding ∈ ctx.pagedBindings,
       name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (evaluated : expression.eval ctx env = .ok value)
     (canonical : ScalarNormalization.Canonical ty value) :
     ∃ next,
@@ -496,7 +510,7 @@ theorem writeCell_source_step (ctx : EvalContext) (env : EvalEnv)
           have hroot := (unboundTarget binding member).2.1.symm
           simp [hroot])
     rw [sourceStep_eq_runEffect_unboundWriteTarget ctx
-      (.writeCell name ty expression) env state name rfl unboundTarget]
+      (.writeCell name ty expression) env state name rfl unboundTarget v2Unbound]
     simp only [runEffectWithEnv, oldLookup, evaluated, noPagedRoot,
       Bool.false_eq_true, ↓reduceIte]
     rw [ScalarNormalization.number_pack_as ty oldValue oldCanonical]
@@ -557,6 +571,8 @@ theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
         (name ≠ binding.pages ∨
           (state.cells.lookup binding.marker = some (.bool false) ∧
             ¬ state.pagedPublished.contains binding.root)))
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (keyEval : keyExpr.eval ctx env = .ok key)
     (valueEval : valueExpr.eval ctx env = .ok value)
     (keyCanonical : ScalarNormalization.Canonical keyTy key)
@@ -654,7 +670,7 @@ theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
           runEffectWithEnv ctx (.writeMap name keyTy valueTy keyExpr valueExpr) env state := by
       change runEffectsWithEnv ctx [.writeMap name keyTy valueTy keyExpr valueExpr] env state = _
       exact runEffectsWithEnv_singleton_preflightAllowed_writeMap ctx env state name
-        keyTy valueTy keyExpr valueExpr preflightAllowed
+        keyTy valueTy keyExpr valueExpr preflightAllowed v2Unbound
     rw [sourceEquation]
     simp only [runEffectWithEnv, keyEval, valueEval, mapLookup,
       noPublishedPageWrite, Bool.false_eq_true, ↓reduceIte, bind, Except.bind]

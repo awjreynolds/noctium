@@ -391,6 +391,8 @@ theorem writeCell_source_step (ctx : EvalContext) (env : EvalEnv)
     (slotBound : declarations.length < Field.modulus)
     (unboundTarget : ∀ binding ∈ ctx.pagedBindings,
       name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (evaluated : expression.eval ctx env = .ok value)
     (canonical : ScalarNormalization.Canonical ty value) :
     ∃ next,
@@ -412,7 +414,7 @@ theorem writeCell_source_step (ctx : EvalContext) (env : EvalEnv)
       (erased_at_cell declarations slot declaration name ty found named kind alignment)
       (eraseSpans_distinct declarations distinct)
       (by rw [encodeState_eraseSpans]; exact encoded)
-      (by simpa [eraseSpans_length] using slotBound) unboundTarget evaluated canonical
+      (by simpa [eraseSpans_length] using slotBound) unboundTarget v2Unbound evaluated canonical
   exact ⟨next, source, by simpa only [encodeState_eraseSpans] using successor,
     native⟩
 
@@ -436,6 +438,8 @@ theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
         (name ≠ binding.pages ∨
           (state.cells.lookup binding.marker = some (.bool false) ∧
             ¬ state.pagedPublished.contains binding.root)))
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
     (keyEval : keyExpr.eval ctx env = .ok key)
     (valueEval : valueExpr.eval ctx env = .ok value)
     (keyCanonical : ScalarNormalization.Canonical keyTy key)
@@ -466,7 +470,7 @@ theorem writeMap_source_step (ctx : EvalContext) (env : EvalEnv)
       (eraseSpans_distinct declarations distinct)
       (by rw [encodeState_eraseSpans]; exact encoded)
       (by simpa [eraseSpans_length] using slotBound)
-      sourceTargetAllowed keyEval valueEval keyCanonical valueCanonical
+      sourceTargetAllowed v2Unbound keyEval valueEval keyCanonical valueCanonical
   exact ⟨next, entries, source,
     by simpa only [encodeState_eraseSpans] using successor, native⟩
 

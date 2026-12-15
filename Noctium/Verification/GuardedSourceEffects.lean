@@ -48,6 +48,60 @@ def guardedPageWritePreflight (ctx : EvalContext)
     Except String Unit :=
   forIn items PUnit.unit (guardedPageWritePreflightCallback ctx guards)
 
+private def actualGuardedPreflightCallback (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) :
+    (Effect × Nat) → PUnit → Except String (ForInStep PUnit) := fun item _ => do
+  if (guards[item.2]?.getD none).isSome then
+    match item.1 with
+    | .beginPagedOpaqueV2 .. | .stagePagedOpaqueV2 .. | .finalizePagedOpaqueV2 .. =>
+      throw "paged OpaqueBytes V2 effects cannot have scalar guards"
+    | _ => pure ()
+    if let some target := item.1.writeTarget then
+      if ctx.pagedBindings.any (fun binding => binding.pages == target) then
+        throw "guarded paged OpaqueBytes Map writes unsupported"
+  pure (.yield ())
+
+private def actualGuardedPreflight (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (items : List (Effect × Nat)) :
+    Except String PUnit :=
+  forIn items PUnit.unit (actualGuardedPreflightCallback ctx guards)
+
+private theorem actualGuardedPreflightCallback_eq_pageWriteCallback
+    (ctx : EvalContext) (guards : List (Option (Expr .bool)))
+    (item : Effect × Nat)
+    (scope : GuardedScalarReadEffect (guards[item.2]?.getD none) item.1) :
+    actualGuardedPreflightCallback ctx guards item PUnit.unit =
+      guardedPageWritePreflightCallback ctx guards item PUnit.unit := by
+  rcases item with ⟨effect, index⟩
+  have admitted := scope
+  generalize gateAt : guards[index]?.getD none = gate at admitted ⊢
+  cases admitted with
+  | unguarded scalar =>
+    cases scalar <;>
+      simp [actualGuardedPreflightCallback, guardedPageWritePreflightCallback,
+        gateAt, Effect.writeTarget, Bind.bind, Except.bind, Pure.pure, Except.pure,
+        throw, throwThe, MonadExceptOf.throw]
+  | require condition required =>
+    simp [actualGuardedPreflightCallback, guardedPageWritePreflightCallback,
+      gateAt, Effect.writeTarget, Bind.bind, Except.bind, Pure.pure, Except.pure,
+      throw, throwThe, MonadExceptOf.throw]
+  | readCell condition name destination ty =>
+    simp [actualGuardedPreflightCallback, guardedPageWritePreflightCallback,
+      gateAt, Effect.writeTarget, Bind.bind, Except.bind, Pure.pure, Except.pure,
+      throw, throwThe, MonadExceptOf.throw]
+  | readMap condition name destination keyTy valueTy key =>
+    simp [actualGuardedPreflightCallback, guardedPageWritePreflightCallback,
+      gateAt, Effect.writeTarget, Bind.bind, Except.bind, Pure.pure, Except.pure,
+      throw, throwThe, MonadExceptOf.throw]
+  | writeCell condition name ty value =>
+    simp [actualGuardedPreflightCallback, guardedPageWritePreflightCallback,
+      gateAt, Effect.writeTarget, Bind.bind, Except.bind, Pure.pure, Except.pure,
+      throw, throwThe, MonadExceptOf.throw]
+  | writeMap condition name keyTy valueTy key value =>
+    simp [actualGuardedPreflightCallback, guardedPageWritePreflightCallback,
+      gateAt, Effect.writeTarget, Bind.bind, Except.bind, Pure.pure, Except.pure,
+      throw, throwThe, MonadExceptOf.throw]
+
 /-- No selected guarded effect writes to a page map owned by a paged binding. -/
 def GuardedPageWritePreflightTargetSafe (ctx : EvalContext)
     (guards : List (Option (Expr .bool))) (items : List (Effect × Nat)) : Prop :=
@@ -77,6 +131,17 @@ private theorem forIn_agree_on {α β ε : Type} (items : List α) (current : β
     cases step with
     | done frame => rfl
     | yield frame => exact ih frame (fun item member => same item (by simp [member]))
+
+private theorem actualGuardedPreflight_eq_pageWritePreflight (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (items : List (Effect × Nat))
+    (scope : GuardedScalarReadEffects guards items) :
+    actualGuardedPreflight ctx guards items = guardedPageWritePreflight ctx guards items := by
+  unfold actualGuardedPreflight guardedPageWritePreflight
+  apply forIn_agree_on
+  intro item member current
+  cases current
+  exact actualGuardedPreflightCallback_eq_pageWriteCallback ctx guards item
+    (scope item member)
 
 theorem step_unguarded (ctx : EvalContext) (effect : Effect) (frame : Frame) :
     step ctx none effect frame = SourceEffects.step ctx effect frame := by
@@ -257,16 +322,19 @@ theorem runEffectsWithGuardsAndEnv_eq_fold (ctx : EvalContext)
         simp
   · have valid : (guards.isEmpty || guards.length == effects.length) = true := by
       simp [lengths]
+    have combinedPreflight : actualGuardedPreflight ctx guards (effects.zipIdx) = .ok () := by
+      rw [actualGuardedPreflight_eq_pageWritePreflight ctx guards (effects.zipIdx) scope]
+      exact pagePreflight
     change (do
       unless guards.isEmpty || guards.length == effects.length do
         throw "effect guard metadata length mismatch"
-      let _ ← guardedPageWritePreflight ctx guards (effects.zipIdx)
+      let _ ← actualGuardedPreflight ctx guards (effects.zipIdx)
       if guards.all Option.isNone then
         runEffectsWithEnv ctx effects frame.1 frame.2
       else
         (show Except String Frame from _)) =
       fold ctx guards (effects.zipIdx) frame
-    rw [valid, pagePreflight]
+    rw [valid, combinedPreflight]
     have pageTargetsSafe := guardedPageWritePreflight_ok_implies_targetSafe
       ctx guards (effects.zipIdx) pagePreflight
     cases allNone : guards.all Option.isNone with

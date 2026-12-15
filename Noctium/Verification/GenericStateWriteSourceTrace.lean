@@ -44,6 +44,8 @@ theorem writeCell_step_value (ctx : EvalContext) (env : EvalEnv)
       exact ⟨finalEnv, finalState, by simpa [SourceEffects.step] using success⟩
   have unboundTarget := runEffectsWithEnv_singleton_writeCell_success_unboundTarget
     ctx env state name ty expression successful
+  have v2Unbound := runEffectsWithEnv_singleton_writeCell_success_v2Unbound
+    ctx env state name ty expression successful
   have noPagedRoot : ctx.pagedBindings.any
       (fun binding => binding.root == name) = false :=
     list_any_eq_false_of_forall ctx.pagedBindings
@@ -55,7 +57,7 @@ theorem writeCell_step_value (ctx : EvalContext) (env : EvalEnv)
       (env, state) = runEffectWithEnv ctx (.writeCell name ty expression) env state := by
     change runEffectsWithEnv ctx [.writeCell name ty expression] env state = _
     exact runEffectsWithEnv_singleton_unbound_writeTarget ctx
-      (.writeCell name ty expression) env state name rfl unboundTarget
+      (.writeCell name ty expression) env state name rfl unboundTarget v2Unbound
   rw [sourceStepEq] at success
   cases found : state.cells.lookup name with
   | none =>
@@ -113,6 +115,8 @@ theorem writeMap_step_values (ctx : EvalContext) (env : EvalEnv)
   have sourceTargetAllowed :=
     runEffectsWithEnv_singleton_writeMap_success_sourceTargetAllowed
       ctx env state name keyTy valueTy keyExpr valueExpr successful
+  have v2Unbound := runEffectsWithEnv_singleton_writeMap_success_v2Unbound
+    ctx env state name keyTy valueTy keyExpr valueExpr successful
   have preflightAllowed : ∀ binding ∈ ctx.pagedBindings,
       name ≠ binding.marker ∧ name ≠ binding.root ∧
         (name ≠ binding.pages ∨
@@ -150,7 +154,7 @@ theorem writeMap_step_values (ctx : EvalContext) (env : EvalEnv)
     change runEffectsWithEnv ctx
       [.writeMap name keyTy valueTy keyExpr valueExpr] env state = _
     exact runEffectsWithEnv_singleton_preflightAllowed_writeMap ctx env state
-      name keyTy valueTy keyExpr valueExpr preflightAllowed
+      name keyTy valueTy keyExpr valueExpr preflightAllowed v2Unbound
   rw [sourceStepEq] at success
   cases keyEval : keyExpr.eval ctx env with
   | error message =>
