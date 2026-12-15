@@ -267,6 +267,14 @@ digests, the measured delta and the certificate name.
 scripts/proofs/replay-bounded-scalars-cost.sh "$ZKIR_BUILD_DIR"
 ```
 
+A fresh local replay on 15 December 2026 used the compiler and test inputs
+from `72441586`. All 134 Lean build jobs passed. The byte certificate and
+both K7 proofs reproduced the values above, including the 12-row and
+58-byte reductions. Both proofs bound the same ordered statement. The
+native checks accepted 510, rejected 509 and rejected both exchanged
+verifier keys. This replay measured circuit size only. The timing sample
+below comes from the preceding day.
+
 ## Local proving-cost measurement
 
 On 2026-12-14, the ignored [measurement harness](../../runtime/tests/bounded_scalars_cost.rs)
