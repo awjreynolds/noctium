@@ -29,7 +29,7 @@ theorem accepted_circuit (ctx : EvalContext) (input : InputValues)
 theorem effects_reject_existing (ctx : EvalContext) (input : InputValues)
     (values : List (Nat × _root_.Bool)) (canonical : CanonicalInputs ctx input)
     (value : Value) (present : (typedEntries values).lookup (.native input.nullifier) = some value) :
-    runEffectsWithEnv {ctx with pagedBindings := claimEntry.pagedBindings}
+    runEffectsWithEnv {ctx with pagedBindings := claimEntry.pagedBindings, pagedBindingsV2 := claimEntry.pagedBindingsV2}
       claimEntry.effects (("nullifier", .native input.nullifier) :: inputEnvironment input)
       (state input.root input.campaign values) = .error "state map key already present" := by
   have hr := Nat.not_le.mpr canonical.root

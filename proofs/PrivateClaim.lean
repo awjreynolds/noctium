@@ -93,7 +93,7 @@ theorem effects_accept_unspent (ctx : EvalContext) (env : EvalEnv)
     (hcRoot : root < ctx.modulus) (hcCampaign : campaign < ctx.modulus)
     (hcNullifier : nullifier < ctx.modulus)
     (hAbsent : (typedEntries values).lookup (.native nullifier) = none) :
-    runEffectsWithEnv {ctx with pagedBindings := claimEntry.pagedBindings}
+    runEffectsWithEnv {ctx with pagedBindings := claimEntry.pagedBindings, pagedBindingsV2 := claimEntry.pagedBindingsV2}
       claimEntry.effects (("nullifier", .native nullifier) :: env)
       (state root campaign values) = .ok
         ([ ("storedCampaign", .native campaign), ("storedRoot", .native root),
@@ -204,7 +204,7 @@ theorem effects_reject_recorded (ctx : EvalContext) (env : EvalEnv)
     (hCampaign : env.lookup "campaign" = some (.native campaign))
     (hcRoot : root < ctx.modulus) (hcCampaign : campaign < ctx.modulus)
     (hcNullifier : nullifier < ctx.modulus) :
-    runEffectsWithEnv {ctx with pagedBindings := claimEntry.pagedBindings}
+    runEffectsWithEnv {ctx with pagedBindings := claimEntry.pagedBindings, pagedBindingsV2 := claimEntry.pagedBindingsV2}
       claimEntry.effects (("nullifier", .native nullifier) :: env)
       (recorded root campaign nullifier values) = .error "state map key already present" := by
   have hr : ¬ ctx.modulus ≤ root := Nat.not_le.mpr hcRoot
@@ -275,7 +275,7 @@ theorem wrong_root_effects_rejected (ctx : EvalContext) (env : EvalEnv)
     (hRoot : env.lookup "root" = some (.native publicRoot))
     (hcStored : storedRoot < ctx.modulus) (hcPublic : publicRoot < ctx.modulus)
     (hMismatch : storedRoot ≠ publicRoot) :
-    runEffectsWithEnv {ctx with pagedBindings := claimEntry.pagedBindings}
+    runEffectsWithEnv {ctx with pagedBindings := claimEntry.pagedBindings, pagedBindingsV2 := claimEntry.pagedBindingsV2}
       claimEntry.effects (("nullifier", .native nullifier) :: env)
       (state storedRoot campaign values) = .error "state transition guard failed" := by
   have hs : ¬ ctx.modulus ≤ storedRoot := Nat.not_le.mpr hcStored
@@ -306,7 +306,7 @@ theorem wrong_campaign_effects_rejected (ctx : EvalContext) (env : EvalEnv)
     (hCampaign : env.lookup "campaign" = some (.native publicCampaign))
     (hcRoot : root < ctx.modulus) (hcStored : storedCampaign < ctx.modulus)
     (hcPublic : publicCampaign < ctx.modulus) (hMismatch : storedCampaign ≠ publicCampaign) :
-    runEffectsWithEnv {ctx with pagedBindings := claimEntry.pagedBindings}
+    runEffectsWithEnv {ctx with pagedBindings := claimEntry.pagedBindings, pagedBindingsV2 := claimEntry.pagedBindingsV2}
       claimEntry.effects (("nullifier", .native nullifier) :: env)
       (state root storedCampaign values) = .error "state transition guard failed" := by
   have hr : ¬ ctx.modulus ≤ root := Nat.not_le.mpr hcRoot
