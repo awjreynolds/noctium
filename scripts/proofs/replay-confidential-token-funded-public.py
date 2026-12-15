@@ -390,13 +390,24 @@ def prepare_bundles(env: dict[str, str], work: Path, revision: str) -> tuple[dic
     run(["lake", "build", "Noctium.Cli", "Noctium.Compiler", "Noctium.Frontend",
          "Noctium.Semantics"], env=env, timeout=1800, label="compiler build")
 
+    # The caller imports the token. Build that import from this checkout and
+    # prefer it to any existing example module, including on a warm builder.
+    modules = work / "oleans"
+    token_module = modules / TOKEN_SOURCE.relative_to(ROOT).with_suffix(".olean")
+    token_module.parent.mkdir(parents=True)
+    lake_path = run(["lake", "env", "printenv", "LEAN_PATH"], env=env,
+                    label="resolve Lean imports").stdout.strip()
+    lean_env = dict(env, LEAN_PATH=str(modules) + os.pathsep + lake_path)
+    run(["lean", "-o", str(token_module), str(TOKEN_SOURCE)], env=lean_env,
+        label="build caller token import")
+
     emissions: dict[str, tuple[Path, dict]] = {}
     for label, source in (("caller", CALLER_SOURCE), ("token", TOKEN_SOURCE)):
         output = work / f"emitted-{label}"
         output.mkdir()
-        run(["lake", "env", "lean", "--run", "NoctiumMain.lean", "compile",
+        run(["lean", "--run", "NoctiumMain.lean", "compile",
              str(source), "--target", str(PROFILE), "--emit", "ledger", "--emit",
-             "witness", "--output", str(output)], env=env, timeout=1800,
+             "witness", "--output", str(output)], env=lean_env, timeout=1800,
             label=f"{label} source emission")
         metadata = json.loads((output / "noctium.json").read_text())
         emissions[label] = (output, metadata)

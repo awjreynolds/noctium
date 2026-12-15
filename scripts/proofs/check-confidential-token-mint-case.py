@@ -59,7 +59,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/replay-mint-processor-histories.sh":
         "1853f822339c625a87e5db5c24cef73eebb82e190ec2140cbe180ea0a759f436",
     "scripts/proofs/replay-confidential-token-funded-public.py":
-        "28160ed0f8574ab03f1620cd6cca820f4346398182bfd70b8eed2811ff4ed33b",
+        "1beff610ddbefe606b50869cd553317422af414543082677e639adced389286b",
     "proofs/ConfidentialTokenMintGuardCompleteness.lean":
         "31f0fd60f905713a312d907e4c30f0d1bee9aadb8feeca7d290562a9f610fde0",
 }

@@ -93,6 +93,33 @@ def sample(expected=False):
 
 
 class FundedPublicAdapterTest(unittest.TestCase):
+    def test_caller_import_comes_from_private_build_before_emission(self):
+        prepare = ADAPTER["prepare_bundles"]
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            module = work / "oleans/examples/openzeppelin/ConfidentialToken.olean"
+            tool = work / "noctium-bundle"
+            tool.touch()
+            env = {"LEAN_PATH": "previous"}
+
+            def run(args, *, env, label, **kwargs):
+                if args[:2] == ["lean", "-o"]:
+                    self.assertEqual(args[2:], [str(module), str(ADAPTER["TOKEN_SOURCE"])])
+                    module.touch()
+                if "compile" in args:
+                    self.assertIn(str(ADAPTER["CALLER_SOURCE"]), args)
+                    self.assertTrue(module.is_file())
+                    self.assertEqual(env["LEAN_PATH"].split(os.pathsep),
+                                     [str(work / "oleans"), "lake-imports"])
+                    raise StopIteration
+                return subprocess.CompletedProcess(args, 0, "lake-imports\n", "")
+
+            with mock.patch.dict(prepare.__globals__, run=run, BUNDLE_TOOL=tool,
+                                 validate_toolchain=lambda: None):
+                with self.assertRaises(StopIteration):
+                    prepare(env, work, "ab" * 20)
+            self.assertEqual(env, {"LEAN_PATH": "previous"})
+
     def validate(self, report=None):
         source, expected, revision, extrinsics = sample()
         return (ADAPTER["validate_report"](report or source, expected, revision),
