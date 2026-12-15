@@ -7,6 +7,18 @@ source scripts/noctium-dev-env.sh
 unset LEAN_PATH LEAN_SRC_PATH
 export CARGO_NET_OFFLINE=true
 export CARGO_PROFILE_TEST_DEBUG=0
+tests=(--test eligibility_escrow_composition)
+case "$#:${1:-}" in
+  0:) ;;
+  1:--with-proofs)
+    export NOCTIUM_ELIGIBILITY_PAIR_SRS_DIR="$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321"
+    for k in 8 9; do
+      parameter="$NOCTIUM_ELIGIBILITY_PAIR_SRS_DIR/bls_midnight_2p$k"
+      [[ -s "$parameter" ]] || { echo "missing parameter: $parameter" >&2; exit 1; }
+    done
+    tests+=(--test eligibility_escrow_proof_pair) ;;
+  *) echo "usage: $0 [--with-proofs]" >&2; exit 2 ;;
+esac
 
 mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/eligibility-pair.XXXXXX")"
@@ -59,5 +71,5 @@ lean --run NoctiumMain.lean compile "$scratch/EligibilityEscrowCompositionMutati
 export NOCTIUM_ELIGIBILITY_PAIR_DIR="$scratch/artifacts"
 export NOCTIUM_ELIGIBILITY_MUTANT_DIR="$scratch/mutant"
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
-  --no-default-features --features zkir-321 --test eligibility_escrow_composition \
+  --no-default-features --features zkir-321 "${tests[@]}" \
   -- --ignored --exact --nocapture
