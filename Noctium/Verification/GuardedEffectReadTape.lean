@@ -40,6 +40,7 @@ inductive GuardedEffectReadChunkTrace (state : List StateDecl)
 private theorem accepted_step_read_chunk (state : List StateDecl) (guards : List (Option (Expr .bool)))
     (item : Effect × Nat) (before after : Impact.Plan)
     (scope : GuardedScalarReadEffect (guards[item.2]?.getD none) item.1)
+    (noPagedMapWrite : MapWriteTargetDisjoint before.pagedBindings item.1)
     (accepted : Impact.appendEffectWithActivity state item.1
       (guards[item.2]?.getD none) before = .ok after) :
     ∃ readChunk : List Impact.Read,
@@ -48,9 +49,9 @@ private theorem accepted_step_read_chunk (state : List StateDecl) (guards : List
       (∀ read ∈ readChunk, read.guard = guards[item.2]?.getD none) := by
   obtain ⟨readChunk, readSuffix, descriptorFacts⟩ :=
     GuardedReadDescriptorTrace.appendEffectWithActivity_guarded_reads_append
-      state item.1 (guards[item.2]?.getD none) scope before after accepted
+      state item.1 (guards[item.2]?.getD none) scope before after noPagedMapWrite accepted
   have metadata := GenericStateCheckedReadTrace.appendEffectWithActivity_guarded_read_chunk
-    state item.1 (guards[item.2]?.getD none) scope before after accepted
+    state item.1 (guards[item.2]?.getD none) scope before after noPagedMapWrite accepted
   change after.reads.map readMetadata =
       before.reads.map readMetadata ++ effectReadChunk item.1 before.reads.length at metadata
   rw [readSuffix, List.map_append] at metadata
@@ -65,6 +66,7 @@ theorem of_operation_chunks {state : List StateDecl}
     {initial result : Impact.Plan} {offsets : List Nat}
     {operationChunks : List (List Impact.Op)}
     (scope : GuardedScalarReadEffects guards items)
+    (noPagedMapWrites : MapWriteItemsDisjoint initial.pagedBindings items)
     (operationTrace : GuardedEffectOperationChunks state guards items initial result
       offsets operationChunks) :
     ∃ descriptorChunks,
@@ -79,11 +81,23 @@ theorem of_operation_chunks {state : List StateDecl}
     have tailScope : GuardedScalarReadEffects guards rest := by
       intro found member
       exact scope found (List.mem_cons_of_mem item member)
+    have noPagedHead : MapWriteTargetDisjoint before.pagedBindings item.1 := by
+      apply noPagedMapWrites item.1
+      simp
+    have readScope := GenericStateCheckedReadTrace.guardedScalarReadEffect_prefixScope headScope
+    have nextBindings := GuardedEffectPrefix.appendEffectWithActivity_pagedBindings
+      state item.1 (guards[item.2]?.getD none) before next readScope noPagedHead accepted
+    have tailNoPaged : MapWriteItemsDisjoint next.pagedBindings rest := by
+      intro effect member
+      change MapWriteTargetDisjoint next.pagedBindings effect
+      rw [nextBindings]
+      apply noPagedMapWrites effect
+      simp [member]
     obtain ⟨readChunk, readSuffix, metadataExact, guardExact⟩ :=
-      accepted_step_read_chunk state guards item before next headScope accepted
+      accepted_step_read_chunk state guards item before next headScope noPagedHead accepted
     have assertionSuffix := GuardedPlanAssertions.appendEffectWithActivity_guarded_assertion_chunk
-      state item.1 (guards[item.2]?.getD none) headScope before next accepted
-    obtain ⟨readChunks, tailTrace⟩ := ih tailScope
+      state item.1 (guards[item.2]?.getD none) headScope before next noPagedHead accepted
+    obtain ⟨readChunks, tailTrace⟩ := ih tailScope tailNoPaged
     exact ⟨readChunk :: readChunks, .cons accepted operationSuffix readSuffix
       metadataExact guardExact assertionSuffix tailTrace⟩
 

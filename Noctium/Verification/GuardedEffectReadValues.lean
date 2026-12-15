@@ -151,6 +151,7 @@ private theorem appendEffect_readCell_empty_base
   let base : Impact.Plan :=
     {raw with
       operations := raw.operations.drop before.operations.length,
+      pagedBindings := [],
       activityGuards := [],
       reads := raw.reads.drop before.reads.length,
       guards := []}
@@ -471,6 +472,8 @@ private theorem accepted_writeMap_chunk_no_popeq
     (key : Expr keyTy) (value : Expr valueTy)
     (guard : Option (Expr .bool)) (before after : Impact.Plan)
     (chunk : List Impact.Op) (keyScalar : ScalarCellType keyTy) (valueScalar : ScalarCellType valueTy)
+    (noPagedMapWrite : MapWriteTargetDisjoint before.pagedBindings
+      (.writeMap name keyTy valueTy key value))
     (accepted : Impact.appendEffectWithActivity state
       (.writeMap name keyTy valueTy key value) guard before = .ok after)
     (chunkShape : after.operations = before.operations ++ chunk) :
@@ -493,10 +496,12 @@ private theorem accepted_writeMap_chunk_no_popeq
         raw, appended, operations⟩
   obtain ⟨emittedKey, emittedValue, raw, appended, operations⟩ := rawStep
   obtain ⟨base, baseAccepted, rawShape⟩ := GuardedEffectPrefix.appendEffect_writeMap_chunk
-    state name keyTy valueTy emittedKey emittedValue before raw appended
+    state name keyTy valueTy emittedKey emittedValue before raw (by
+      simpa [MapWriteTargetDisjoint, GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
+        using noPagedMapWrite) appended
   obtain ⟨_, baseShape, _⟩ := GenericStateMapOperations.append_write_map_scalar_supported
     state {} base name keyTy valueTy emittedKey emittedValue keyScalar valueScalar
-    baseAccepted (by simp)
+    (by simp) baseAccepted (by simp)
   have sameChunk := List.append_cancel_left (chunkShape.symm.trans (operations.trans rawShape))
   rw [sameChunk, baseShape]
   rfl
@@ -526,6 +531,7 @@ theorem evaluated_chunk_reads
     (descriptors : List Impact.Read) (activity : Option _root_.Bool)
     (native : List NativeState.Op)
     (source : ScalarEffect state effect)
+    (noPagedMapWrite : MapWriteTargetDisjoint before.pagedBindings effect)
     (accepted : Impact.appendEffectWithActivity state effect guard before = .ok after)
     (operations : after.operations = before.operations ++ chunk)
     (metadata : descriptors.map readMetadata = effectReadChunk effect before.reads.length)
@@ -578,7 +584,7 @@ theorem evaluated_chunk_reads
     subst descriptors
     exact no_read_chunk_of_comparisons ctx assignment values guard chunk activity native
       evaluated (accepted_writeMap_chunk_no_popeq state name keyTy valueTy key value guard before after
-        chunk keySupport valueSupport accepted operations)
+          chunk keySupport valueSupport noPagedMapWrite accepted operations)
   | require condition _ =>
     have empty := empty_descriptors descriptors metadata
     subst descriptors

@@ -442,6 +442,52 @@ theorem sourceReadInputsWithPagedMarkers_noBindings (ctx : EvalContext)
         boundPagedMarkerEntries_noBindings, ih,
         Bind.bind, Except.bind, Pure.pure, Except.pure]
 
+private theorem boundPagedMarkerEntries_noPagedWrite (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding) (guard : Option (Expr .bool))
+    (effect : Effect) (ordinal : Nat)
+    (noPagedWrite : GenericStateCheckedReadTrace.MapWriteTargetDisjoint bindings effect) :
+    boundPagedMarkerEntries ctx bindings guard effect ordinal = .ok [] := by
+  cases effect with
+  | writeMap name keyTy valueTy key value =>
+    have noBinding : bindings.find? (fun binding => binding.pages == name) = none := by
+      simpa [GenericStateCheckedReadTrace.MapWriteTargetDisjoint,
+        GuardedEffectPrefix.ReadTraceNoPagedMapWrite] using noPagedWrite
+    simp [boundPagedMarkerEntries, noBinding]
+  | _ => simp [boundPagedMarkerEntries]
+
+/-- Without writes to bound pages, marker-aware recording reduces to the
+ordinary source recorder, even when the entry carries unrelated bindings. -/
+theorem sourceReadInputsWithPagedMarkers_noPagedWrites (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (bindings : List PagedOpaqueBinding)
+    (items : List (Effect × Nat)) (ordinal : Nat) (before : SourceEffects.Frame)
+    (noPagedWrites : GenericStateCheckedReadTrace.MapWriteItemsDisjoint bindings items) :
+    sourceReadInputsWithPagedMarkers ctx guards bindings items ordinal before =
+      sourceReadInputs ctx guards items ordinal before := by
+  induction items generalizing ordinal before with
+  | nil => rfl
+  | cons item rest ih =>
+    rcases item with ⟨effect, index⟩
+    have noHead : GenericStateCheckedReadTrace.MapWriteTargetDisjoint bindings effect :=
+      noPagedWrites effect (by simp)
+    have noTail : GenericStateCheckedReadTrace.MapWriteItemsDisjoint bindings rest := by
+      intro found member
+      exact noPagedWrites found (by simp [member])
+    cases first : GuardedSourceEffects.step ctx (guards[index]?.getD none) effect before with
+    | error message =>
+      simp [sourceReadInputsWithPagedMarkers, sourceReadInputs, first,
+        Bind.bind, Except.bind]
+    | ok middle =>
+      cases head : effectEntries (guards[index]?.getD none) effect ordinal middle with
+      | error message =>
+        simp [sourceReadInputsWithPagedMarkers, sourceReadInputs, first, head,
+          Bind.bind, Except.bind]
+      | ok records =>
+        have markerEmpty := boundPagedMarkerEntries_noPagedWrite ctx bindings
+          (guards[index]?.getD none) effect (ordinal + records.length) noHead
+        have tailEq := ih noTail (ordinal := ordinal + records.length) (before := middle)
+        simp [sourceReadInputsWithPagedMarkers, sourceReadInputs, first, head, markerEmpty,
+          tailEq, Bind.bind, Except.bind]
+
 private theorem pagedMarkerZero_canonical (ordinal : Nat) :
     ScalarCellSourceReads.CanonicalReadRecord
       ({name := boundPagedMarkerName ordinal, ty := .bool}, zero) := by
@@ -561,11 +607,14 @@ theorem sourceReadInputsWithPagedMarkers_cons_inversion (ctx : EvalContext)
       entries = head ++ tail ∧
       (head.map Prod.fst).map GenericStateCheckedReadTrace.readMetadata =
         effectReadChunkWithPagedMarkers bindings item.1 ordinal ∧
-      (∀ record ∈ head, ScalarCellSourceReads.CanonicalReadRecord record) := by
+      (∀ record ∈ head, ScalarCellSourceReads.CanonicalReadRecord record) ∧
+      SourceReadHeadValue item.1 middle head := by
   obtain ⟨middle, sourceHead, markerHead, tail, first, recorded, markerRecorded,
     later, entriesShape⟩ := sourceReadInputsWithPagedMarkers_cons ctx guards
       bindings item rest ordinal before after entries success
   have sourceProperties := effectEntries_properties
+    (guards[item.2]?.getD none) item.1 ordinal middle sourceHead recorded
+  have sourceValue := effectEntries_sourceReadHeadValue
     (guards[item.2]?.getD none) item.1 ordinal middle sourceHead recorded
   have markerProperties := boundPagedMarkerEntries_properties ctx bindings
     (guards[item.2]?.getD none) item.1 (ordinal + sourceHead.length)
@@ -592,9 +641,59 @@ theorem sourceReadInputsWithPagedMarkers_cons_inversion (ctx : EvalContext)
     rcases member with sourceMember | markerMember
     · exact sourceProperties.2 record sourceMember
     · exact markerProperties.2 record markerMember
+  have headValue : SourceReadHeadValue item.1 middle head := by
+    cases effect : item.1 with
+    | readCell name destination ty =>
+      have markerAccepted : boundPagedMarkerEntries ctx bindings
+          (guards[item.2]?.getD none) (.readCell name destination ty)
+          (ordinal + sourceHead.length) = .ok markerHead := by
+        simpa [effect] using markerRecorded
+      have markerEmpty : markerHead = [] := by
+        simpa [boundPagedMarkerEntries] using (Except.ok.inj markerAccepted).symm
+      simpa [effect, head, markerEmpty] using sourceValue
+    | readMap name destination keyTy valueTy key =>
+      have markerAccepted : boundPagedMarkerEntries ctx bindings
+          (guards[item.2]?.getD none) (.readMap name destination keyTy valueTy key)
+          (ordinal + sourceHead.length) = .ok markerHead := by
+        simpa [effect] using markerRecorded
+      have markerEmpty : markerHead = [] := by
+        simpa [boundPagedMarkerEntries] using (Except.ok.inj markerAccepted).symm
+      simpa [effect, head, markerEmpty] using sourceValue
+    | _ => simp [SourceReadHeadValue, effect]
   refine ⟨middle, head, tail, nextOrdinal, first, ?_, later', entriesShape', metadata,
-    canonical⟩
+    canonical, headValue⟩
   rfl
+
+/-- The marker-aware recorder retains the generated false-valued Boolean for
+an unguarded absence check. A page marker cannot be attached to this effect. -/
+theorem sourceReadInputsWithPagedMarkers_cons_absence (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (bindings : List PagedOpaqueBinding)
+    (name : String) (keyTy : Ty) (key : Expr keyTy) (index ordinal : Nat)
+    (rest : List (Effect × Nat)) (before after : SourceEffects.Frame)
+    (entries : List (Impact.Read × NativeRelation.Scalar))
+    (unguarded : guards[index]?.getD none = none)
+    (success : sourceReadInputsWithPagedMarkers ctx guards bindings
+      ((.requireAbsent name keyTy key, index) :: rest) ordinal before =
+        .ok (entries, after)) :
+    ({name := "_noctium_absence_" ++ toString ordinal, ty := .bool}, zero) ∈ entries := by
+  obtain ⟨middle, head, marker, tail, _, recorded, markerRecorded, _, entriesShape⟩ :=
+    sourceReadInputsWithPagedMarkers_cons ctx guards bindings
+      (.requireAbsent name keyTy key, index) rest ordinal before after entries success
+  have sourceHead : head =
+      [({name := "_noctium_absence_" ++ toString ordinal, ty := .bool}, zero)] := by
+    have recorded' : (Except.ok
+        [({name := "_noctium_absence_" ++ toString ordinal, ty := .bool}, zero)] :
+          Except String (List (Impact.Read × NativeRelation.Scalar))) =
+          Except.ok head := by
+      simpa [effectEntries, unguarded] using recorded
+    exact (Except.ok.inj recorded').symm
+  have markerEmpty : marker = [] := by
+    have markerRecorded' : (.ok [] : Except String (List (Impact.Read × NativeRelation.Scalar))) =
+        .ok marker := by
+      simpa [boundPagedMarkerEntries] using markerRecorded
+    exact (Except.ok.inj markerRecorded').symm
+  rw [entriesShape, sourceHead, markerEmpty]
+  simp
 
 /-- One metadata chunk per source effect, including a bound page marker read
 when production emits one. Later source ordinals use the expanded chunk size. -/
@@ -692,7 +791,7 @@ theorem sourceReadInputsWithPagedMarkers_sound (ctx : EvalContext)
       simp at member
   | cons item rest ih =>
     obtain ⟨middle, head, tail, nextOrdinal, first, ordinalEq, later,
-      entriesShape, headMetadata, headCanonical⟩ :=
+      entriesShape, headMetadata, headCanonical, _⟩ :=
       sourceReadInputsWithPagedMarkers_cons_inversion ctx guards bindings item rest
         ordinal initial final entries success
     obtain ⟨foldLater, metadataLater, canonicalLater⟩ :=
@@ -888,6 +987,40 @@ theorem sourceReadInputsWithPagedMarkers_boundPagedMapWrite_cons_inversion
     · exact falseMarker
   refine ⟨(finalEnv, finalState), tail, ?_, later', entriesShape', markerFalse⟩
   simpa [unguarded] using first
+
+/-- A successful marker-aware recorder rejects an activity-guarded write to
+one of its bound pages. -/
+theorem sourceReadInputsWithPagedMarkers_boundPagedMapWrite_unguarded
+    (ctx : EvalContext) (guards : List (Option (Expr .bool)))
+    (bindings : List PagedOpaqueBinding) (binding : PagedOpaqueBinding)
+    (name : String) (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (index ordinal : Nat) (rest : List (Effect × Nat))
+    (before after : SourceEffects.Frame)
+    (entries : List (Impact.Read × NativeRelation.Scalar))
+    (bindingFound : bindings.find? (fun candidate => candidate.pages == name) =
+      some binding)
+    (contextBindingMember : binding ∈ ctx.pagedBindings)
+    (success : sourceReadInputsWithPagedMarkers ctx guards bindings
+      ((.writeMap name keyTy valueTy key value, index) :: rest) ordinal before =
+        .ok (entries, after)) :
+    guards[index]?.getD none = none := by
+  obtain ⟨_, sourceHead, markerHead, _, _, sourceRecorded, markerRecorded, _, _⟩ :=
+    sourceReadInputsWithPagedMarkers_cons ctx guards bindings
+      (.writeMap name keyTy valueTy key value, index) rest ordinal before after entries success
+  have sourceHeadEmpty : sourceHead = [] := by
+    simp [effectEntries] at sourceRecorded
+    exact sourceRecorded
+  have contextBound : ctx.pagedBindings.any
+      (fun candidate => samePagedOpaqueBinding candidate binding) = true :=
+    pagedBinding_matches_of_mem binding ctx.pagedBindings contextBindingMember
+  cases guard : guards[index]?.getD none with
+  | none => rfl
+  | some condition =>
+    have impossible : boundPagedMarkerEntries ctx bindings (some condition)
+        (.writeMap name keyTy valueTy key value) ordinal = .ok markerHead := by
+      rw [sourceHeadEmpty] at markerRecorded
+      simpa [guard, bindingFound] using markerRecorded
+    simp [boundPagedMarkerEntries, bindingFound, contextBound] at impossible
 
 /-- A candidate supplied for the generated page-marker read evaluates to the
 native zero consumed by the bound Map write operation. -/
