@@ -22,6 +22,18 @@ source claim operation. The source evaluator gives the visible tuple
 target, selector or commitment tuple. A source pair-model control rejects the
 swapped caller/callee order.
 
+## Callee failure
+
+The [rollback theorem](../../proofs/ConfidentialTokenMintPairRollback.lean)
+starts with an admitted review, a fresh intent identifier and matching inputs.
+The source caller succeeds and emits the expected claim. If the source mint
+entry returns an error, the pair has no commit and the settled snapshot
+equals the entering snapshot, including both contracts and the spent IDs.
+The overflow example satisfies those premises together, even with an
+accepting host decision. The model takes the review and initial snapshot as
+inputs. This result covers source settlement and does not authenticate a
+ledger receipt.
+
 ## Ordered calls and selected observations
 
 `ConfidentialTokenMintComposition.lean` models the two-call case of

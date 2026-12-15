@@ -18,15 +18,19 @@ else
 fi
 
 check_composition_proofs() {
-source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintComposition
+source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintComposition \
+  proofs.ConfidentialTokenMintPairRollback
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
 import proofs.ConfidentialTokenMintComposition
+import proofs.ConfidentialTokenMintPairRollback
 
 open Lean
 
 run_cmd do
   let roots := [
+    ``OpenZeppelinPort.ConfidentialTokenMintPairRollback.reviewed_callee_failure_rolls_back,
+    ``OpenZeppelinPort.ConfidentialTokenMintPairRollback.reviewed_overflow_is_nonvacuous,
     ``OpenZeppelinPort.ConfidentialTokenMintComposition.compositionParentsTwo_rejects_duplicate_commitment,
     ``OpenZeppelinPort.ConfidentialTokenMintComposition.compositionParentsTwo_success_matches,
     ``OpenZeppelinPort.ConfidentialTokenMintComposition.compositionParentsTwo_linked_iff,
