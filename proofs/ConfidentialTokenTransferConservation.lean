@@ -465,7 +465,7 @@ private theorem rebuild (n : Nat) {ty : Ty} (expression : Expr ty) :
       simpa only [stepsFuel, tailFuel, wrapTrace] using
         congrArg (Expr.letE name value) (ih body)
 
-private theorem eval_wrap (ctx : EvalContext) (env : EvalEnv)
+theorem eval_wrap (ctx : EvalContext) (env : EvalEnv)
     (bindings : List Step) (expression : Expr ty) :
     (wrapTrace bindings expression).eval ctx env =
       (extend ctx bindings env >>= fun next => expression.eval ctx next) := by
@@ -510,7 +510,7 @@ set_option maxHeartbeats 2000000 in
 private theorem output_expr : firstOutput.value = wrapTrace firstSteps firstTail := by
   exact rebuild 128 firstOutput.value
 
-private theorem head_ok {ctx : EvalContext} {env out : EvalEnv}
+theorem head_ok {ctx : EvalContext} {env out : EvalEnv}
     {o : Output} {rest : List Output}
     (h : evalOutputs ctx env (o :: rest) = .ok out) :
     ∃ value restOut, o.value.eval ctx env = .ok value ∧
@@ -1083,7 +1083,7 @@ theorem balance_prefix_run (ctx : EvalContext) (env outputs : EvalEnv)
   obtain ⟨inputEnv, inputRun, keyRun⟩ := bind_ok headRun
   exact ⟨inputEnv, keyEnv, balanceEnv, inputRun, keyRun, balanceRun⟩
 
-private theorem ref_wide_ok {ctx : EvalContext} {env : EvalEnv} {n : String} {x : Nat}
+theorem ref_wide_ok {ctx : EvalContext} {env : EvalEnv} {n : String} {x : Nat}
     (run : (Expr.ref n : Expr (.uint (2 ^ 248 - 1))).eval ctx env = .ok x) :
     env.lookup n = some (.uint (2 ^ 248 - 1) x) := by
   rw [Expr.eval.eq_65] at run
@@ -1097,7 +1097,7 @@ private theorem ref_wide_ok {ctx : EvalContext} {env : EvalEnv} {n : String} {x 
       rw [lookup]
       cases raw <;> simp [Value.as] at obtained ⊢ <;> simp_all
 
-private theorem wide_bound {ctx : EvalContext} {env : EvalEnv} {n : String} {x : Nat}
+theorem wide_bound {ctx : EvalContext} {env : EvalEnv} {n : String} {x : Nat}
     (run : (Expr.ref n : Expr (.uint (2 ^ 248 - 1))).eval ctx env = .ok x) :
     x < 2 ^ 248 := by
   have found := ref_wide_ok run
@@ -1434,7 +1434,7 @@ theorem circuit_owner_key_outputs (ctx : EvalContext) (env outputs : EvalEnv)
     by simp [transferSingle, Value.pack],
     by simp [transferSingle, List.lookup_cons, Value.pack]⟩
 
-private theorem cast_uint128_wide {ctx : EvalContext} {env : EvalEnv} {n : String}
+theorem cast_uint128_wide {ctx : EvalContext} {env : EvalEnv} {n : String}
     {value result : Nat}
     (evaluated : (Expr.cast (.uint (2 ^ 248 - 1))
       (.ref n : Expr (.uint uint128Max))).eval ctx env = .ok result)
@@ -1462,7 +1462,7 @@ private theorem usub_inputs {ctx : EvalContext} {env : EvalEnv} {maximum : Nat}
   · simp [underflow, Bind.bind, Except.bind] at evaluated
   · exact ⟨a, b, ha, hb, Nat.le_of_not_gt underflow⟩
 
-private theorem neg_ok {ctx : EvalContext} {env : EvalEnv}
+theorem neg_ok {ctx : EvalContext} {env : EvalEnv}
     {point : Expr .jubjubPoint} {result : Nat × Nat}
     (evaluated : (Expr.jubjubNeg point).eval ctx env = .ok result) :
     ∃ input, point.eval ctx env = .ok input ∧
@@ -1844,7 +1844,7 @@ theorem balance_oracle_calls (ctx : EvalContext) (keyEnv balanceEnv : EvalEnv)
     debit.next1Stored, debit.next2Stored,
     credit.next1Stored, credit.next2Stored⟩
 
-private theorem constraints_run {ctx : EvalContext} {env outputs : EvalEnv}
+theorem constraints_run {ctx : EvalContext} {env outputs : EvalEnv}
     {c : Circuit} (success : c.run ctx env = .ok outputs) :
     runConstraints ctx env c.constraints = .ok () := by
   unfold Circuit.run at success
@@ -1856,7 +1856,7 @@ private theorem constraints_run {ctx : EvalContext} {env outputs : EvalEnv}
   obtain ⟨_, checked, _⟩ := bind_ok success
   exact checked
 
-private theorem constraint_cons {ctx : EvalContext} {env : EvalEnv}
+theorem constraint_cons {ctx : EvalContext} {env : EvalEnv}
     {test : Expr .bool} {rest : List (Expr .bool)}
     (success : runConstraints ctx env (test :: rest) = .ok ()) :
     test.eval ctx env = .ok Bool.true ∧
@@ -1865,7 +1865,7 @@ private theorem constraint_cons {ctx : EvalContext} {env : EvalEnv}
   split at success <;> try contradiction
   exact ⟨by assumption, success⟩
 
-private theorem constraints_drop {ctx : EvalContext} {env : EvalEnv}
+theorem constraints_drop {ctx : EvalContext} {env : EvalEnv}
     (conditions : List (Expr .bool)) (n : Nat)
     (success : runConstraints ctx env conditions = .ok ()) :
     runConstraints ctx env (conditions.drop n) = .ok () := by
@@ -1974,7 +1974,7 @@ private theorem decrypt_tail_shape : decryptTail =
   unfold OpenZeppelinPort.transferValue
   with_unfolding_all rfl
 
-private theorem bool_eq_true {ctx : EvalContext} {env : EvalEnv}
+theorem bool_eq_true {ctx : EvalContext} {env : EvalEnv}
     {left : Expr .bool}
     (run : (Expr.eq left (.bool Bool.true)).eval ctx env = .ok Bool.true) :
     left.eval ctx env = .ok Bool.true := by
@@ -1993,7 +1993,7 @@ private theorem bool_eq_true {ctx : EvalContext} {env : EvalEnv}
     exact beq_iff_eq.mp same
   exact valueEq ▸ leftRun
 
-private theorem point_eq_true {ctx : EvalContext} {env : EvalEnv}
+theorem point_eq_true {ctx : EvalContext} {env : EvalEnv}
     {left right : Expr .jubjubPoint}
     (run : (Expr.eq left right).eval ctx env = .ok Bool.true) :
     ∃ p q, left.eval ctx env = .ok p ∧ right.eval ctx env = .ok q ∧ p = q := by
@@ -2046,7 +2046,7 @@ private theorem key_no_shadow22 :
   unfold keyPrefix
   decide
 
-private theorem value_cast_wide_native {ctx : EvalContext} {env : EvalEnv}
+theorem value_cast_wide_native {ctx : EvalContext} {env : EvalEnv}
     {name : String} {value result : Nat}
     (run : (Expr.cast .native (.ref name : Expr (.uint (2 ^ 248 - 1)))).eval ctx env =
       .ok result)
