@@ -98,12 +98,12 @@ cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
 ## Transfer and direct burn
 
 Run `bash scripts/proofs/replay-confidential-token-transfer.sh` for a local
-source and native replay. The script builds the shared Lean dependencies
-once, checks the theorem dependencies against the standard axiom list and
-emits all sixteen entrypoints. The Rust lifecycle test embeds files at
-compile time, so the replay places a copy of the test next to the fresh
-artifacts under a distinct Cargo test name. Both histories use those
-artifacts. Temporary files are removed on exit.
+source and native replay. The script checks the theorem dependencies against
+the standard Lean axiom list and emits all sixteen entrypoints. The native
+supply getter proof reads the fresh files during elaboration. The Rust
+driver embeds fixtures at compile time, so the replay builds the driver
+beside the same fresh artifacts. All three histories share one test binary.
+The script removes its temporary files on exit.
 
 The [transfer theorem](../../proofs/ConfidentialTokenTransferOperation.lean)
 starts from a successful source call. The sender's registered key matches
@@ -116,20 +116,29 @@ The [ledger proof](../../proofs/ConfidentialTokenTransferLedger.lean)
 derives ordered traces through the memo and epoch effects. Exact memo and
 epoch values also require the matching prior records and input bindings.
 
-The [burn theorem](../../proofs/ConfidentialTokenBurnSupply.lean) checks
-the direct `burn` operation. Given the field modulus and canonical UInt128
-supply and amount bindings, every successful call subtracts exactly the
-amount from public supply and preserves the other cells. Underflow rules
-out a successful successor. The [input proof](../../proofs/ConfidentialTokenOutputFrame.lean)
-uses circuit validation to show no output shadows the amount. The theorem
-does not establish the encrypted debit or cover delegated `burnFrom`.
+The [direct burn proof](../../proofs/ConfidentialTokenBurnOperation.lean)
+relates the encrypted debit to the public supply decrease. Assume the stated
+Jubjub model and field modulus, matching account and amount inputs, and a
+canonical UInt128 supply cell. From a successful call the proof derives the
+registered key, the old balance and the ciphertext written to the ledger.
+The two decryptions equal generator multiples of the private UInt248
+balance witness and the balance minus the burn amount. The public supply
+falls by the same amount. A burn above the witness balance or above supply
+has no successful successor. The [supply proof](../../proofs/ConfidentialTokenBurnSupply.lean)
+also preserves other cells. Delegated `burnFrom` has separate authorization
+and escrow effects outside this proof.
 
 The first native history starts with 12 spendable and 7 pending. A transfer
 of 5 leaves 7 spendable, 12 pending and supply 19. An attempt to spend 13
 from the original snapshot fails. The second history starts with 12 minted,
 transfers 5 and burns 2. Supply falls to 10, with 5 spendable and 5 pending.
-These checks exercise the native relations with synthetic keys. They do not
-establish a compiler preservation theorem, proof generation or settlement.
+The third history starts with 12 spendable, 5 pending and supply 17. Burns
+of 0, 2 and 12 from separate copies of the same state preserve the pending
+ciphertext. The decrypted balance and the public getter each fall by the
+burn amount. Witness collection rejects 13. Changing the private balance
+from 12 to 13 on a burn of 2 fails the native check. These checks use
+synthetic keys. Compiler preservation for transfer and burn, proof
+generation and settlement require separate evidence.
 
 ## Composed mint
 
@@ -303,16 +312,7 @@ source entrypoint. This is source interpreter evidence. It does not qualify
 native bytes, deployed keys, mint or burn invariants, or a release policy for
 other entrypoints.
 
-Replay the checked source module with:
-
-```sh
-source .lake/noctium-dev.env
-lake build Noctium
-mkdir -p .lake/build/lib/lean/examples/openzeppelin
-lake env lean -o .lake/build/lib/lean/examples/openzeppelin/ConfidentialToken.olean \
-  examples/openzeppelin/ConfidentialToken.lean
-lake env lean proofs/ConfidentialTokenTotalSupply.lean
-```
+The transfer and burn replay below checks both getter proofs.
 
 ### Native `totalSupply` read and return proof
 
@@ -322,22 +322,14 @@ and records the exact field in the read trace. The range instruction bounds
 any satisfying assignment to UInt128, and the output returns the same field.
 The proof assumes the processor encodes the current source supply in slot 6.
 
-After building the example as above, replay the source and native proof
-against freshly emitted artifacts:
+Run the following command from the checkout root. The script builds both
+proofs in a temporary directory and uses the shared dependency caches.
 
 ```sh
-mkdir -p .lake/build/lib/lean/proofs
-lake env lean -o .lake/build/lib/lean/proofs/ConfidentialTokenTotalSupply.olean \
-  proofs/ConfidentialTokenTotalSupply.lean
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend
-lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --emit ledger --emit witness --output build/experiments/total-supply-proof
-NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$PWD/build/experiments/total-supply-proof" \
-  lake env lean proofs/ConfidentialTokenTotalSupplyNative.lean
+bash scripts/proofs/replay-confidential-token-transfer.sh
 ```
 
-The fresh ZKIR matches the retained relation byte for byte. The retained
+The decoded fresh ZKIR must equal the checked native program. The retained
 Impact metadata gives the circuit file name, which fresh embedded circuit
 metadata omits. The proof checks the exact operation sequence, read type,
 return binding, and target identity in both forms.
