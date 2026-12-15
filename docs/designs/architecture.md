@@ -52,7 +52,7 @@ The selected claim now has a [qualified source/key/deployment identity join](../
 
 ## Scope and growth
 
-The current source slice includes `Native`, `Bool`, bounded unsigned scalars, [typed helpers](../development/named-helpers.md) and [lazy host control](../development/structured-control.md). Host control does not enable guarded native circuit or ledger execution. Composite layouts and codecs have checked foundations. [Component-aware source helper outputs](../development/component-disclosure.md) now preserve origins through checked flattening to native scalar leaves. General aggregate ledger effects and native private-state operations remain separate.
+The current source slice includes `Native`, `Bool`, bounded unsigned scalars, [typed helpers](../development/named-helpers.md) and [lazy host control](../development/structured-control.md). Host control schedules witness work but does not itself add a guarded native circuit or ledger effect. The separate [native helper route](../development/native-helper-branches.md) has focused native evidence for specific guarded effects. Composite layouts and codecs have checked foundations. [Component-aware source helper outputs](../development/component-disclosure.md) now preserve origins through checked flattening to native scalar leaves. General aggregate ledger effects and native private-state operations remain separate.
 
 The [capability goal](../compatibility/GOAL.md) follows the full native ZKIR v3 and ledger interfaces. Compact supplies comparison cases and compiler engineering lessons, with no compiler or runtime dependency. [Capability inventories](../compatibility/zkir-feature-matrix.json) track the target surface separately from implemented and qualified source features.
 
