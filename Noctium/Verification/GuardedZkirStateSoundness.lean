@@ -38,6 +38,15 @@ theorem lowerEntrypoint_checked_guarded_state
     (baseEnvironment : TypedEnvironment hash assignment frame.1 base
       (GenericStateEffectValidation.initialEffectTypeEnv (Passes.pruneEntrypoint sourceEntry)))
     (scope : GuardedScalarReadEffects sourceEntry.effectGuards sourceEntry.effects.zipIdx)
+    (noPagedMapWrites : MapWriteItemsDisjoint sourceEntry.pagedBindings
+      sourceEntry.effects.zipIdx)
+    (availability : ∀ inputPlan,
+      inputPlan.pagedBindings = (Passes.pruneEntrypoint sourceEntry).pagedBindings →
+      GuardedStateEffectFold.EffectAvailability
+        {ctx with pagedBindings := (Passes.pruneEntrypoint sourceEntry).pagedBindings} state
+        (Passes.pruneEntrypoint sourceEntry) (base, initial) inputPlan
+        (Passes.pruneEntrypoint sourceEntry).effects.zipIdx)
+    (contextBindings : sourceEntry.pagedBindings = ctx.pagedBindings)
     (readAdmitted : ∀ readSpec ∈ plan.reads.drop
       (Impact.publicInputReadCount sourceEntry.circuit.inputs),
       readSpec.components = [] ∧ (scalarType? readSpec.ty).isSome = Bool.true ∧
@@ -125,7 +134,7 @@ theorem lowerEntrypoint_checked_guarded_state
     GuardedZkirPlanSoundness.lowerEntrypoint_guardedArtifactRequirements
       state sourceEntry rewrites ctx hash implementation assignment zkirBytes json rows plan expected
       frame base initial lowered artifactChecked holds planAccepted expectedAccepted inputSchema
-      frameAccepted baseEnvironment scope readAdmitted readFresh readDistinct readAliases
+      frameAccepted baseEnvironment scope noPagedMapWrites readAdmitted readFresh readDistinct readAliases
       readGuards guardAdmission
   have sameDecoded : values = decoded :=
     Except.ok.inj (readDecoded.symm.trans decodedReads)
@@ -194,13 +203,51 @@ theorem lowerEntrypoint_checked_guarded_state
       (GuardedStatementConsumption.emittedObservations_inactive_zero assignment rows emitted)
   have initialAgreement := GenericStatePrefixEnvironment.initial_from_typed hash assignment
     frame.1 (GenericStateEffectValidation.initialEffectTypeEnv ep) base decoded baseEnvironment
+  let effectCtx := {ctx with pagedBindings := ep.pagedBindings}
+  let complete := base ++ decoded
+  have effectCtxEq : effectCtx = ctx := by
+    cases ctx
+    simp_all [effectCtx, ep, Passes.pruneEntrypoint]
+  have evaluatedForFold :
+      GuardedPlanExecution.evalPlan effectCtx complete plan = .ok native := by
+    rw [effectCtxEq]
+    simpa [complete] using evaluated
   obtain ⟨finalTypes, finalEnv, finalState, finalSlots, finalReads, sourceRun,
     finalEncoded, layout, agreement, validated, returns⟩ :=
     GuardedStateEffectFold.lower_checked_guarded_effects ctx state ep plan base decoded assignment
-      initial slots native final planAccepted effectsAdmitted scope operands publicCompatible
-      decodedReads readDistinct readFacts inactiveZero assertions initialAgreement encoded
-      distinct stateBound implementation.modulus evaluated checked
-  refine ⟨exactRows, ?_, ?_, finalTypes, finalEnv, finalState, finalSlots, finalReads, sourceRun,
+      initial slots native final planAccepted effectsAdmitted scope
+      (by simpa [ep, Passes.pruneEntrypoint] using noPagedMapWrites)
+      operands publicCompatible decodedReads readDistinct readFacts
+      (by
+        intro item present condition selected inactive
+        have sourceMember : item ∈ sourceEntry.effects.zipIdx := by
+          simpa [ep, Passes.pruneEntrypoint] using present
+        have sourceSelected : sourceEntry.effectGuardAt item.2 = some condition := by
+          simpa [Entrypoint.effectGuardAt, ep, Passes.pruneEntrypoint] using selected
+        have sourceInactive :=
+          (congrArg (fun evaluationContext => condition.eval evaluationContext complete)
+            effectCtxEq).symm.trans inactive
+        have sourceZero := inactiveZero item sourceMember condition sourceSelected sourceInactive
+        cases item with
+        | mk effect index => cases effect <;> exact sourceZero)
+      (by
+        intro expression present
+        change Expr.eval effectCtx complete expression = _
+        rw [effectCtxEq]
+        simpa [complete] using assertions expression present)
+      initialAgreement encoded distinct stateBound implementation.modulus
+      availability
+      evaluatedForFold checked
+  have sourceEffectsRan :
+      runEffectsWithGuardsAndEnv ctx sourceEntry.effects sourceEntry.effectGuards base initial =
+        .ok (finalEnv, finalState) := by
+    have effectRun : runEffectsWithGuardsAndEnv ctx ep.effects ep.effectGuards base initial =
+        .ok (finalEnv, finalState) := by
+      rw [← effectCtxEq]
+      exact sourceRun
+    simpa [ep, Passes.pruneEntrypoint] using effectRun
+  refine ⟨exactRows, ?_, ?_, finalTypes, finalEnv, finalState, finalSlots, finalReads,
+    sourceEffectsRan,
     finalEncoded, layout, agreement, validated, returns⟩
   · exact ⟨emitted, impactStream, readStream, readDefaults⟩
   · obtain ⟨minimum, agrees⟩ := ImpactPlanStatementAgreement.evaluations_fromBytes_agree
