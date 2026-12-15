@@ -14,25 +14,169 @@ open GenericStateCheckedReadTrace GenericStateEffectStep GenericStateEffectValid
 open GenericStateInputValues GenericStatePrefixEnvironment
 open GuardedEffectEvaluation
 
+/-- The unguarded case needs both source-side availability checks. A guarded
+Cell read needs the read check only when its guard selects the native read.
+Guarded writes also need their exact target exclusions, since their source
+runner rejects writes to protected paged fields. -/
+def GuardedWriteTargetAvailable (ctx : EvalContext) (before : Impact.Plan) :
+    Effect → Prop
+  | .writeCell name _ _ =>
+      ∀ binding ∈ ctx.pagedBindings,
+        name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages
+  | .writeMap name _ _ _ _ =>
+      before.pagedBindings = ctx.pagedBindings ∧
+        ∀ binding ∈ ctx.pagedBindings,
+          name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages
+  | _ => True
+
+def GuardedEffectStepAvailability (ctx : EvalContext) (frame : SourceEffects.Frame)
+    (before : Impact.Plan) (guard : Option (Expr .bool)) (effect : Effect) : Prop :=
+  match guard with
+  | none =>
+      SourceReadAvailable ctx frame.2 effect ∧
+      SourceWriteAvailable ctx frame.2 before effect
+  | some condition =>
+      (∀ active, condition.eval ctx frame.1 = .ok active → active = true →
+        SourceReadAvailable ctx frame.2 effect) ∧
+      GuardedWriteTargetAvailable ctx before effect
+
+/-- Availability follows each successful source transition and corresponding
+compiler append, so later reads and writes are checked against their actual
+ledger state and plan prefix. -/
+def EffectAvailability (ctx : EvalContext) (state : List StateDecl)
+    (entry : Entrypoint) (frame : SourceEffects.Frame) (before : Impact.Plan) :
+    List (Effect × Nat) → Prop
+  | [] => True
+  | item :: rest =>
+      let guard := entry.effectGuardAt item.2
+      GuardedEffectStepAvailability ctx frame before guard item.1 ∧
+      ∀ nextFrame nextPlan,
+        GuardedSourceEffects.step ctx guard item.1 frame = .ok nextFrame →
+        Impact.appendEffectWithActivity state item.1 guard before = .ok nextPlan →
+        EffectAvailability ctx state entry nextFrame nextPlan rest
+
 private theorem bind_ok {α β : Type} {first : Except ε α}
     {next : α → Except ε β} {result : β} :
     (first >>= next) = .ok result ↔
       ∃ value, first = .ok value ∧ next value = .ok result := by
   cases first <;> simp [Bind.bind, Except.bind]
 
+private theorem guarded_step_success_page_write_target_safe (ctx : EvalContext)
+    (guard : Option (Expr .bool)) (effect : Effect) (frame : SourceEffects.Frame)
+    (next : SourceEffects.Frame)
+    (supported : GuardedScalarReadEffect guard effect)
+    (success : GuardedSourceEffects.step ctx guard effect frame = .ok next) :
+    guard.isSome → GuardedSourceEffects.PagedPageWriteTargetSafe ctx effect := by
+  cases guard with
+  | none => simp
+  | some condition =>
+    intro _
+    cases supported with
+    | require _ _ => simp [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget]
+    | readCell _ _ _ _ =>
+      simp [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget]
+    | readMap _ _ _ _ _ _ =>
+      simp [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget]
+    | writeCell _ name ty value =>
+      have pagesSafe : ctx.pagedBindings.any
+          (fun binding => binding.pages == name) = false := by
+        cases pages : ctx.pagedBindings.any (fun binding => binding.pages == name) with
+        | false => rfl
+        | true =>
+          obtain ⟨binding, member, pageMatch⟩ := List.any_eq_true.mp pages
+          have pageBound : ∃ binding ∈ ctx.pagedBindings, binding.pages = name :=
+            ⟨binding, member, beq_iff_eq.mp pageMatch⟩
+          have failed : GuardedSourceEffects.step ctx (some condition)
+              (.writeCell name ty value) frame =
+              .error "guarded paged OpaqueBytes Map writes unsupported" := by
+            change runEffectsWithGuardsAndEnv ctx [.writeCell name ty value]
+              [some condition] frame.1 frame.2 =
+              .error "guarded paged OpaqueBytes Map writes unsupported"
+            simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, pageBound] <;> rfl
+          rw [failed] at success
+          simp at success
+      simpa [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget]
+        using pagesSafe
+    | writeMap _ name keyTy valueTy key value =>
+      have pagesSafe : ctx.pagedBindings.any
+          (fun binding => binding.pages == name) = false := by
+        cases pages : ctx.pagedBindings.any (fun binding => binding.pages == name) with
+        | false => rfl
+        | true =>
+          obtain ⟨binding, member, pageMatch⟩ := List.any_eq_true.mp pages
+          have pageBound : ∃ binding ∈ ctx.pagedBindings, binding.pages = name :=
+            ⟨binding, member, beq_iff_eq.mp pageMatch⟩
+          have failed : GuardedSourceEffects.step ctx (some condition)
+              (.writeMap name keyTy valueTy key value) frame =
+              .error "guarded paged OpaqueBytes Map writes unsupported" := by
+            change runEffectsWithGuardsAndEnv ctx
+              [.writeMap name keyTy valueTy key value] [some condition]
+              frame.1 frame.2 =
+              .error "guarded paged OpaqueBytes Map writes unsupported"
+            simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, pageBound] <;> rfl
+          rw [failed] at success
+          simp at success
+      simpa [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget]
+        using pagesSafe
+
+private theorem guarded_fold_success_page_write_target_safe (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (items : List (Effect × Nat))
+    (frame : SourceEffects.Frame) (final : SourceEffects.Frame)
+    (scope : GuardedScalarReadEffects guards items)
+    (success : GuardedSourceEffects.fold ctx guards items frame = .ok final) :
+    GuardedSourceEffects.GuardedPageWritePreflightTargetSafe ctx guards items := by
+  induction items generalizing frame final with
+  | nil =>
+    intro item member
+    simp at member
+  | cons item rest ih =>
+    rw [GuardedSourceEffects.fold_cons] at success
+    obtain ⟨middle, headSuccess, tailSuccess⟩ := (bind_ok.mp success)
+    have headScope := scope item (by simp)
+    have headSafe := guarded_step_success_page_write_target_safe ctx
+      (guards[item.2]?.getD none) item.1 frame middle headScope headSuccess
+    have tailScope : GuardedScalarReadEffects guards rest := by
+      intro next member
+      exact scope next (by simp [member])
+    have tailSafe := ih _ _ tailScope tailSuccess
+    intro next member guardActive
+    rcases List.mem_cons.mp member with equal | member
+    · cases equal
+      exact headSafe guardActive
+    · exact tailSafe next member guardActive
+
 private theorem assertion_prefix {state : List StateDecl} {guards : List (Option (Expr .bool))}
     {items : List (Effect × Nat)} {before plan : Impact.Plan} {offsets : List Nat}
     {chunks : List (List Impact.Op)}
     (compiled : GuardedEffectOperationChunks state guards items before plan offsets chunks)
-    (scope : GuardedScalarReadEffects guards items) :
+    (scope : GuardedScalarReadEffects guards items)
+    (noPagedMapWrites : MapWriteItemsDisjoint before.pagedBindings items) :
     ∀ expression ∈ before.guards, expression ∈ plan.guards := by
   induction compiled with
   | nil _ => exact fun _ member => member
   | @cons item rest before next plan offsets chunk chunks step _ _ ih =>
     intro expression member
-    apply ih (fun found present => scope found (by simp [present]))
+    have headScope := scope item (by simp)
+    have tailScope : GuardedScalarReadEffects guards rest := by
+      intro found present
+      exact scope found (by simp [present])
+    have headNoPaged : MapWriteTargetDisjoint before.pagedBindings item.1 := by
+      apply noPagedMapWrites item.1
+      simp
+    have nextBindings := GuardedEffectPrefix.appendEffectWithActivity_pagedBindings
+      state item.1 (guards[item.2]?.getD none) before next
+      (guardedScalarReadEffect_prefixScope headScope)
+      (by simpa [GuardedEffectPrefix.ReadTraceNoPagedMapWrite,
+        MapWriteTargetDisjoint] using headNoPaged) step
+    have tailNoPaged : MapWriteItemsDisjoint next.pagedBindings rest := by
+      intro found present
+      change MapWriteTargetDisjoint next.pagedBindings found
+      rw [nextBindings]
+      apply noPagedMapWrites found
+      simp [present]
+    apply ih tailScope tailNoPaged
     have appended := GuardedPlanAssertions.appendEffectWithActivity_guarded_assertion_chunk
-      state item.1 (guards[item.2]?.getD none) (scope item (by simp)) before next step
+      state item.1 (guards[item.2]?.getD none) headScope before next headNoPaged step
     rw [appended]
     exact List.mem_append_left _ member
 
@@ -171,6 +315,7 @@ private theorem checked_step (ctx : EvalContext) (state : List StateDecl)
     (scope : GuardedScalarReadEffect guard effect)
     (operands : ScalarOperands effect) (agrees : AgreesOnTypes types sourceEnv complete)
     (candidate : ReadCandidate effect complete)
+    (availability : GuardedEffectStepAvailability ctx (sourceEnv, current) before guard effect)
     (guardValid : ∀ condition, guard = some condition →
       condition.validate stateEffectCaps types = .ok ())
     (inactiveCandidate : ∀ condition, guard = some condition →
@@ -193,6 +338,7 @@ private theorem checked_step (ctx : EvalContext) (state : List StateDecl)
       AgreesOnTypes nextTypes nextEnv complete := by
   cases guard with
   | none =>
+    obtain ⟨readAvailable, writeAvailable⟩ := availability
     have noneActivity : activity = none := (Except.ok.inj
       (show (Except.ok none : Except String (Option Bool)) = .ok activity from activation)).symm
     subst activity
@@ -204,9 +350,11 @@ private theorem checked_step (ctx : EvalContext) (state : List StateDecl)
         simp
     rw [unguarded_singleton]
     exact checked_effect_step ctx state types nextTypes effect sourceEnv complete current
-      slots reads before plan segment after validated operands agrees candidate guardHolds
+      slots reads before plan segment after validated operands agrees candidate
+      readAvailable writeAvailable guardHolds
       compiled evaluated checked encoded distinct stateBound modulus
   | some condition =>
+    rcases availability with ⟨readAvailableForActive, writeAvailable⟩
     obtain ⟨active, activityShape, completeGuard⟩ := guard_some_eval ctx complete condition
       activity activation
     subst activity
@@ -228,12 +376,20 @@ private theorem checked_step (ctx : EvalContext) (state : List StateDecl)
       simpa [enabled] using evaluated
     cases scope with
     | readCell _ name destination ty =>
+      have readAvailable : active = true →
+          ¬ (name ∈ current.pagedPublished ∧
+            ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) := by
+        intro activeTrue
+        have sourceGuardEval : condition.eval ctx sourceEnv = .ok active :=
+          sameGuard.trans completeGuard
+        have available := readAvailableForActive active sourceGuardEval activeTrue
+        simpa [SourceReadAvailable] using available
       obtain ⟨nextEnv, nextState, nextSlots, nextReads, source, encoding, machine, agreement, _⟩ :=
         GuardedCellEffectStep.checked_guarded_readCell ctx state types nextTypes sourceEnv complete
           current slots reads name destination ty condition active validated agrees candidate
           valid completeGuard
           (fun inactive => inactiveCandidate condition rfl (by simpa [inactive] using completeGuard))
-          before plan segment after compiled suffix skipped checked encoded modulus
+          before plan segment after compiled suffix skipped checked encoded readAvailable modulus
       exact ⟨nextEnv, nextState, nextSlots, nextReads, source, encoding, machine, agreement⟩
     | require _ required =>
       cases validated with
@@ -255,34 +411,52 @@ private theorem checked_step (ctx : EvalContext) (state : List StateDecl)
             compiled evaluated checked encoded modulus
         exact ⟨nextEnv, current, slots, nextReads, source, encoded, machine, agreement⟩
     | writeCell _ name ty expression =>
+      have notPagedMap : ctx.pagedBindings.any
+          (fun binding => binding.pages == name) = false := by
+        cases pages : ctx.pagedBindings.any (fun binding => binding.pages == name) with
+        | false => rfl
+        | true =>
+          obtain ⟨binding, member, pageMatch⟩ := List.any_eq_true.mp pages
+          exact False.elim ((writeAvailable binding member).2.2 (beq_iff_eq.mp pageMatch).symm)
       cases enabled : active with
       | false =>
         cases validated
         exact ⟨sourceEnv, current, slots, reads,
-          GuardedWriteSourceStep.run_inactive_writeCell ctx sourceEnv current name expression condition
-            (by simpa [enabled] using sourceGuard),
+          GuardedWriteSourceStep.run_inactive_writeCell ctx sourceEnv current name expression
+            notPagedMap condition (by simpa [enabled] using sourceGuard),
           encoded, emptyRun enabled, agrees⟩
       | true =>
+        have unboundTarget := writeAvailable
         obtain ⟨nextEnv, nextState, nextSlots, nextReads, source, encoding, machine, agreement, _, _⟩ :=
           GuardedWriteEffectStep.checked_active_writeCell_step ctx state types nextTypes sourceEnv
             complete current slots reads name ty expression condition validated operands agrees
             (by simpa [enabled] using sourceGuard) sameGuard before plan segment after compiled
-            (suffix enabled) checked encoded distinct stateBound modulus
+            (suffix enabled) checked encoded distinct stateBound unboundTarget modulus
         exact ⟨nextEnv, nextState, nextSlots, nextReads, source, encoding, machine, agreement⟩
     | writeMap _ name keyTy valueTy key value =>
+      have notPagedMap : ctx.pagedBindings.any
+          (fun binding => binding.pages == name) = false := by
+        cases pages : ctx.pagedBindings.any (fun binding => binding.pages == name) with
+        | false => rfl
+        | true =>
+          obtain ⟨binding, member, pageMatch⟩ := List.any_eq_true.mp pages
+          exact False.elim ((writeAvailable.2 binding member).2.2
+            (beq_iff_eq.mp pageMatch).symm)
       cases enabled : active with
       | false =>
         cases validated
         exact ⟨sourceEnv, current, slots, reads,
           GuardedWriteSourceStep.run_inactive_writeMap ctx sourceEnv current name key value condition
-            (by simpa [enabled] using sourceGuard),
+            notPagedMap (by simpa [enabled] using sourceGuard),
           encoded, emptyRun enabled, agrees⟩
       | true =>
+        obtain ⟨contextBindings, unboundTarget⟩ := writeAvailable
         obtain ⟨nextEnv, nextState, nextSlots, nextReads, source, encoding, machine, agreement, _, _⟩ :=
           GuardedWriteEffectStep.checked_active_writeMap_step ctx state types nextTypes sourceEnv
             complete current slots reads name keyTy valueTy key value condition validated
             operands.1 operands.2 agrees (by simpa [enabled] using sourceGuard) sameGuard
-            before plan segment after compiled (suffix enabled) checked encoded distinct stateBound modulus
+            before plan segment after compiled (suffix enabled) checked encoded distinct stateBound
+            contextBindings unboundTarget modulus
         exact ⟨nextEnv, nextState, nextSlots, nextReads, source, encoding, machine, agreement⟩
 
 /-- Checked active chunks preserve the ordered typed source execution.
@@ -295,6 +469,8 @@ theorem checked_effects_fold (ctx : EvalContext) (state : List StateDecl) (entry
     (before plan : Impact.Plan) (offsets : List Nat) (chunks : List (List Impact.Op))
     (segments : List (Option Bool × List NativeState.Op)) (final : NativeState.Machine)
     (validated : GuardValidatedEffects state entry types items finalTypes)
+    (availability : EffectAvailability ctx state entry (sourceEnv, current) before items)
+    (noPagedMapWrites : MapWriteItemsDisjoint before.pagedBindings items)
     (compiled : GuardedEffectOperationChunks state entry.effectGuards items before plan offsets chunks)
     (evaluated : (items.zip chunks).mapM (fun (item, chunk) =>
       GuardedPlanExecution.evalChunk ctx complete (entry.effectGuardAt item.2) chunk) = .ok segments)
@@ -317,11 +493,13 @@ theorem checked_effects_fold (ctx : EvalContext) (state : List StateDecl) (entry
   induction compiled generalizing types finalTypes sourceEnv current slots reads segments final with
   | nil before =>
     cases validated
+    cases availability
     change Except.ok [] = Except.ok segments at evaluated
     cases evaluated
     cases trace
     exact ⟨sourceEnv, current, slots, reads, rfl, encoded, rfl, agrees⟩
   | @cons item rest before next plan offsets chunk chunks step operations tail ih =>
+    obtain ⟨headAvailability, tailAvailability⟩ := availability
     cases validated with
     | cons validatedHead validGuard validatedTail =>
       simp only [List.zip_cons_cons, List.mapM_cons, bind_ok] at evaluated
@@ -332,13 +510,27 @@ theorem checked_effects_fold (ctx : EvalContext) (state : List StateDecl) (entry
         have headScope := scope item (by simp)
         have tailScope : GuardedScalarReadEffects entry.effectGuards rest :=
           fun found member => scope found (by simp [member])
+        have headNoPaged : MapWriteTargetDisjoint before.pagedBindings item.1 := by
+          apply noPagedMapWrites item.1
+          simp
+        have nextBindings := GuardedEffectPrefix.appendEffectWithActivity_pagedBindings
+          state item.1 (entry.effectGuardAt item.2) before next
+          (guardedScalarReadEffect_prefixScope headScope)
+          (by simpa [GuardedEffectPrefix.ReadTraceNoPagedMapWrite,
+            MapWriteTargetDisjoint] using headNoPaged) step
+        have tailNoPaged : MapWriteItemsDisjoint next.pagedBindings rest := by
+          intro found member
+          change MapWriteTargetDisjoint next.pagedBindings found
+          rw [nextBindings]
+          apply noPagedMapWrites found
+          simp [member]
         have assertionShape := GuardedPlanAssertions.appendEffectWithActivity_guarded_assertion_chunk
-          state item.1 (entry.effectGuardAt item.2) headScope before next step
+          state item.1 (entry.effectGuardAt item.2) headScope before next headNoPaged step
         have headAssertions : ∀ expression ∈ GuardedPlanAssertions.guardedEffectAssertionChunk
             (entry.effectGuardAt item.2) item.1 before.reads.length,
             expression.eval ctx complete = .ok true := by
           intro expression member
-          apply assertions expression (assertion_prefix tail tailScope expression ?_)
+          apply assertions expression (assertion_prefix tail tailScope tailNoPaged expression ?_)
           rw [assertionShape]
           exact List.mem_append_right _ member
         obtain ⟨activation, segmentEvaluation⟩ := GuardedPlanExecution.evalChunk_success
@@ -350,13 +542,15 @@ theorem checked_effects_fold (ctx : EvalContext) (state : List StateDecl) (entry
         obtain ⟨nextEnv, nextState, nextSlots, nextReads, firstStep, nextEncoded, middleShape, nextAgrees⟩ :=
           checked_step ctx state types _ item.1 (entry.effectGuardAt item.2) sourceEnv complete
             current slots reads before next head middle validatedHead headScope
-            (operands item (by simp)) agrees (candidates item (by simp)) validGuard
+            (operands item (by simp)) agrees (candidates item (by simp)) headAvailability validGuard
             (inactive item (by simp)) headAssertions step activity activation exactSuffix
             firstRun encoded distinct stateBound modulus
         subst middle
         obtain ⟨finalEnv, finalState, finalSlots, finalReads, restFold, finalEncoded, finalShape, finalAgrees⟩ :=
           ih _ finalTypes nextEnv nextState nextSlots nextReads remaining final validatedTail
-            tailEvaluation restRun tailScope (fun found member => operands found (by simp [member]))
+            (tailAvailability _ _ (by simpa [GuardedSourceEffects.step] using firstStep) step)
+            tailNoPaged tailEvaluation restRun tailScope
+            (fun found member => operands found (by simp [member]))
             (fun found member => candidates found (by simp [member]))
             (fun found member => inactive found (by simp [member])) assertions nextAgrees nextEncoded
         refine ⟨finalEnv, finalState, finalSlots, finalReads, ?_, finalEncoded, finalShape, finalAgrees⟩
@@ -418,7 +612,8 @@ private theorem decoded_candidates (ctx : EvalContext) (state : List StateDecl) 
 
 /-- A checked run of an accepted scalar Impact plan preserves ordered guarded
 source effects. Reads authenticate the decoded candidates against current state.
-The caller supplies the assertion and inactive-lane checks from the relation. -/
+The caller supplies source availability, paged-map write disjointness, assertion
+and inactive-lane checks from the accepted relation. -/
 theorem lower_checked_guarded_effects (ctx : EvalContext) (state : List StateDecl)
     (entry : Entrypoint) (plan : Impact.Plan) (base decoded : EvalEnv)
     (witness : Assignment) (initial : LedgerState) (slots : List NativeState.Slot)
@@ -426,6 +621,7 @@ theorem lower_checked_guarded_effects (ctx : EvalContext) (state : List StateDec
     (lowered : Impact.lower state entry = .ok plan)
     (admitted : ScalarStateEffects entry.effects)
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
+    (noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx)
     (operands : ∀ effect ∈ entry.effects, ScalarOperands effect)
     (publicCompatible : ∀ input ∈ entry.circuit.inputs, Impact.publicInputScalarCompatible input)
     (decodedReads : decodeReads (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs))
@@ -440,48 +636,66 @@ theorem lower_checked_guarded_effects (ctx : EvalContext) (state : List StateDec
       | _ => True)
     (inactiveZero : ∀ item ∈ entry.effects.zipIdx, ∀ condition,
       entry.effectGuardAt item.2 = some condition →
-      condition.eval ctx (base ++ decoded) = .ok false → match item.1 with
+      condition.eval {ctx with pagedBindings := entry.pagedBindings} (base ++ decoded) = .ok false → match item.1 with
       | .readCell _ destination _ | .readMap _ destination _ _ _ =>
         witness ("%input_" ++ destination) = zero
       | _ => True)
-    (assertions : ∀ expression ∈ plan.guards, expression.eval ctx (base ++ decoded) = .ok true)
+    (assertions : ∀ expression ∈ plan.guards,
+      expression.eval {ctx with pagedBindings := entry.pagedBindings} (base ++ decoded) = .ok true)
     (initialAgreement : AgreesOnTypes (initialEffectTypeEnv entry) base (base ++ decoded))
     (encoded : GenericStateEncoding.encodeState state initial = some slots)
     (distinct : state.Pairwise (fun left right => left.name ≠ right.name))
     (stateBound : state.length < Field.modulus) (modulus : ctx.modulus = Field.modulus)
-    (evaluated : GuardedPlanExecution.evalPlan ctx (base ++ decoded) plan = .ok native)
+    (availability : ∀ inputPlan, inputPlan.pagedBindings = entry.pagedBindings →
+      EffectAvailability {ctx with pagedBindings := entry.pagedBindings} state entry
+        (base, initial) inputPlan entry.effects.zipIdx)
+    (evaluated : GuardedPlanExecution.evalPlan
+      {ctx with pagedBindings := entry.pagedBindings} (base ++ decoded) plan = .ok native)
     (checked : NativeState.run native ⟨[.vector slots], []⟩ = some final) :
     ∃ finalTypes finalEnv finalState finalSlots finalReads,
-      runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards base initial =
+      runEffectsWithGuardsAndEnv {ctx with pagedBindings := entry.pagedBindings}
+        entry.effects entry.effectGuards base initial =
         .ok (finalEnv, finalState) ∧
       GenericStateEncoding.encodeState state finalState = some finalSlots ∧
       final = ⟨[.vector finalSlots], finalReads⟩ ∧
       AgreesOnTypes finalTypes finalEnv (base ++ decoded) ∧
       GuardValidatedEffects state entry (initialEffectTypeEnv entry) entry.effects.zipIdx finalTypes ∧
       ∀ output ∈ entry.returns, output.value.validate stateEffectCaps finalTypes = .ok () := by
+  let effectCtx := {ctx with pagedBindings := entry.pagedBindings}
   obtain ⟨finalTypes, validated, returns⟩ :=
     lower_validated_guarded_effects_and_returns state entry plan lowered admitted
-  obtain ⟨offsets, inputPlan, chunks, _, groups, publicReads, _, _, compiled, _,
-    effectEvaluated, _, _, trace⟩ :=
-    GuardedPlanTrace.lower_checked_effect_chunks state entry plan ctx (base ++ decoded)
-      native slots final lowered scope publicCompatible evaluated assertions checked
+  obtain ⟨offsets, inputPlan, chunks, _, groups, publicReads, _, _, inputBindings,
+    compiled, _, effectEvaluated, _, _, trace⟩ :=
+    GuardedPlanTrace.lower_checked_effect_chunks state entry plan effectCtx (base ++ decoded)
+      native slots final lowered scope noPagedMapWrites publicCompatible evaluated assertions checked
   have admittedOperand : ∀ item ∈ entry.effects.zipIdx, ScalarOperands item.1 := by
     intro item present
     apply operands
     simpa only [List.zipIdx_map_fst] using List.mem_map_of_mem (f := Prod.fst) present
-  have facts := decoded_candidates ctx state entry plan base decoded witness lowered
+  have facts := decoded_candidates effectCtx state entry plan base decoded witness lowered
     scope decodedReads distinctReads readFacts inactiveZero
+  have scopedAvailability : EffectAvailability effectCtx state entry
+      (base, initial) inputPlan entry.effects.zipIdx := by
+    simpa [effectCtx] using availability inputPlan inputBindings
+  have noPagedInput : MapWriteItemsDisjoint inputPlan.pagedBindings entry.effects.zipIdx := by
+    rw [inputBindings]
+    exact noPagedMapWrites
   obtain ⟨finalEnv, finalState, finalSlots, finalReads, folded, finalEncoded, layout, agrees⟩ :=
-    checked_effects_fold ctx state entry entry.effects.zipIdx (initialEffectTypeEnv entry)
+    checked_effects_fold effectCtx state entry entry.effects.zipIdx (initialEffectTypeEnv entry)
       finalTypes base (base ++ decoded) initial slots publicReads inputPlan plan offsets chunks groups
-      final validated compiled effectEvaluated trace scope admittedOperand
+      final validated scopedAvailability noPagedInput compiled effectEvaluated trace scope admittedOperand
       (fun item member => (facts item member).1) (fun item member => (facts item member).2)
       assertions initialAgreement encoded distinct stateBound modulus
   refine ⟨finalTypes, finalEnv, finalState, finalSlots, finalReads, ?_, finalEncoded, layout,
     agrees, validated, returns⟩
   have guardLength := lower_guard_metadata_valid state entry plan lowered
-  rw [GuardedSourceEffects.runEffectsWithGuardsAndEnv_eq_fold ctx entry.effects
-    entry.effectGuards (base, initial) (by simpa using guardLength) scope]
+  have pageTargetsSafe := guarded_fold_success_page_write_target_safe effectCtx
+    entry.effectGuards (entry.effects.zipIdx) (base, initial) (finalEnv, finalState)
+    scope folded
+  have pagePreflight := GuardedSourceEffects.guardedPageWritePreflight_ok_of_targetSafe
+    effectCtx entry.effectGuards (entry.effects.zipIdx) pageTargetsSafe
+  rw [GuardedSourceEffects.runEffectsWithGuardsAndEnv_eq_fold effectCtx entry.effects
+    entry.effectGuards (base, initial) (by simpa using guardLength) scope pagePreflight]
   exact folded
 
 end Noctium.Verification.GuardedStateEffectFold
