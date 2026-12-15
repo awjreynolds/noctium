@@ -12,6 +12,87 @@ open Lean Backend NativeRelation NativeRelationJson ScalarLowering ScalarNormali
 open ScalarAllocationOutputFrame ScalarLedgerWitnessPreflight
 open ScalarValidationOpcodeProfile (checkedScalarOpcodeProfile)
 
+private theorem scalarExpr_eval_pagedBindings (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding) (env : EvalEnv) {ty : Ty}
+    (expression : Expr ty) (supported : ScalarExpression expression) :
+    expression.eval {ctx with pagedBindings := bindings} env = expression.eval ctx env := by
+  induction supported generalizing env <;> simp [Expr.eval, canonical_eq, *] <;> try rfl
+
+private theorem runConstraints_pagedBindings (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding) (env : EvalEnv) (conditions : List (Expr .bool))
+    (supported : ∀ condition ∈ conditions, ScalarExpression condition) :
+    runConstraints {ctx with pagedBindings := bindings} env conditions =
+      runConstraints ctx env conditions := by
+  induction conditions with
+  | nil => rfl
+  | cons condition rest ih =>
+    have head := scalarExpr_eval_pagedBindings ctx bindings env condition
+      (supported condition (by simp))
+    have restSupported : ∀ item ∈ rest, ScalarExpression item := by
+      intro item member
+      exact supported item (by simp [member])
+    have tail := ih restSupported
+    simp only [runConstraints, head, tail]
+
+private theorem evalOutputs_pagedBindings (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding) (env : EvalEnv) (outputs : List Output)
+    (supported : ∀ output ∈ outputs, ScalarExpression output.value) :
+    outputs.mapM (evalOutput {ctx with pagedBindings := bindings} env) =
+      outputs.mapM (evalOutput ctx env) := by
+  induction outputs with
+  | nil => rfl
+  | cons output rest ih =>
+    have headEval := scalarExpr_eval_pagedBindings ctx bindings env output.value
+      (supported output (by simp))
+    have head : evalOutput {ctx with pagedBindings := bindings} env output =
+        evalOutput ctx env output := by
+      simp [evalOutput, headEval]
+    have restSupported : ∀ item ∈ rest, ScalarExpression item.value := by
+      intro item member
+      exact supported item (by simp [member])
+    have tail := ih restSupported
+    simp only [List.mapM_cons, head, tail]
+
+/-- Scalar circuit execution does not inspect the paged binding list. Input
+canonicality depends on the scalar value and modulus, while admitted
+constraints and outputs use only the scalar expression fragment. -/
+private theorem circuit_run_pagedBindings (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding) (circuit : Circuit)
+    (values result : EvalEnv) (inputs : Assignment)
+    (modulus : ctx.modulus = Field.modulus)
+    (admittedInputs : CanonicalInputs circuit values inputs)
+    (admitted : ScalarCircuitAdmission circuit)
+    (success : circuit.run ctx values = .ok result) :
+    circuit.run {ctx with pagedBindings := bindings} values = .ok result := by
+  let effectCtx := {ctx with pagedBindings := bindings}
+  have validation : circuit.validate (evaluationCapabilities ctx) = .ok () := by
+    cases validationResult : circuit.validate (evaluationCapabilities ctx) with
+    | error diagnostic =>
+      simp [Circuit.run, validationResult, bind, Except.bind] at success
+    | ok validationValue =>
+      have valueEq : validationValue = () := Subsingleton.elim _ _
+      rw [valueEq] at validationResult
+  have targetValidation : circuit.validate (evaluationCapabilities effectCtx) = .ok () := by
+    simpa [effectCtx, evaluationCapabilities] using validation
+  obtain ⟨sourceConstraints, sourceOutputs⟩ :=
+    circuit_run_steps ctx circuit values result success
+  have targetConstraints : runConstraints effectCtx values circuit.constraints = .ok () := by
+    rw [show runConstraints effectCtx values circuit.constraints =
+      runConstraints ctx values circuit.constraints by
+        simpa [effectCtx] using runConstraints_pagedBindings ctx bindings values
+          circuit.constraints admitted.constraints]
+    exact sourceConstraints
+  have targetOutputs : circuit.outputs.mapM (evalOutput effectCtx values) = .ok result := by
+    rw [show circuit.outputs.mapM (evalOutput effectCtx values) =
+      circuit.outputs.mapM (evalOutput ctx values) by
+        simpa [effectCtx] using evalOutputs_pagedBindings ctx bindings values
+          circuit.outputs (fun output member => (admitted.outputs output member).choose_spec)]
+    exact sourceOutputs
+  have targetModulus : effectCtx.modulus = Field.modulus := by
+    simpa [effectCtx] using modulus
+  exact circuit_run_preflight effectCtx targetModulus circuit values result inputs
+    admittedInputs targetValidation targetConstraints targetOutputs
+
 /-- Seed the accepted program from a successful scalar-cell source call,
 construct its witness, and bind the strict decoded body to the ordered public,
 private and raw inputs. The compiled plan evaluates on the same source values. -/
@@ -35,7 +116,8 @@ theorem lowerEntrypoint_construct_scalar_cell_witness
     ∃ expected outputs finalEnv entries witness,
       Native.expectedEntrypoint declarations (Passes.pruneEntrypoint entry) = .ok expected ∧
       entry.circuit.run ctx values = .ok outputs ∧
-      ScalarCellSourceReads.sourceReadInputs ctx entry.effects
+      ScalarCellSourceReads.sourceReadInputs
+        {ctx with pagedBindings := entry.pagedBindings} entry.effects
         (Impact.publicInputReadCount entry.circuit.inputs)
         (outputs ++ values, {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
         .ok (entries, (finalEnv, next)) ∧
@@ -47,15 +129,16 @@ theorem lowerEntrypoint_construct_scalar_cell_witness
           ScalarValidatedProgram.inputValues expected .private seed⟩
         witness (call.body.groups witness) ∧
       call.arguments.map witness = expected.rawInputs.map (fun input => seed input.identifier) := by
+  let effectCtx := {ctx with pagedBindings := entry.pagedBindings}
   let ep := Passes.pruneEntrypoint entry
   obtain ⟨outputs, finalEnv, returned, entries, circuitSuccess, returnSuccess, _, tape, metadata, canonical⟩ :=
     ScalarLedgerWitnessSource.lowerEntrypoint_source_cell_read_tape ctx declarations entry plan
       values result initial next implementation.modulus planAccepted unguarded cellScope operandScope success
   let seed := ScalarCellWitnessReadSeed.seedReadValues inputs entries
   obtain ⟨preserved, facts⟩ := ScalarCellWitnessReadSeed.seed_source_cell_read_assignment_from_tape
-    declarations ctx inputs entry plan entries _ _ cellScope planAccepted metadata canonical tape
+    declarations effectCtx inputs entry plan entries _ _ cellScope planAccepted metadata canonical tape
   obtain ⟨_, fresh⟩ := ScalarCellWitnessReadSeed.lower_source_cell_read_names declarations entry plan
-    entries _ _ ctx cellScope planAccepted metadata tape
+    entries _ _ effectCtx cellScope planAccepted metadata tape
   let reads := plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)
   obtain ⟨activity, readScope⟩ :=
     ScalarCellPlanScope.lower_scope declarations ep plan planAccepted unguarded cellScope
@@ -79,7 +162,7 @@ theorem lowerEntrypoint_construct_scalar_cell_witness
       (fun expected accepted => ScalarLedgerScalarSchema.accepted_nonforeign_input_schema
         declarations ep plan expected planAccepted accepted scalarInputs scalarReadBindings)
   obtain ⟨readValues, readSuccess, readValuesFacts⟩ := decode_seeded_scalar_reads reads seed facts
-  have planEvaluation := lower_cell_plan_evaluation ctx declarations entry plan
+  have planEvaluation := lower_cell_plan_evaluation ctx effectCtx declarations entry plan
     values outputs returned readValues inputs _ _ entries rfl planAccepted unguarded
     cellScope operandScope admittedInputs circuitSuccess returnSuccess implementation.modulus
     tape metadata canonical readSuccess
@@ -123,11 +206,20 @@ theorem lowerEntrypoint_construct_scalar_cell_witness
     simp only [GenericStateEffectValidation.initialEffectTypeEnv, List.map_append, List.map_map,
       Function.comp_def]
     exact List.mem_append_right _ outputMember
-  have prunedSuccess : ep.circuit.run ctx values = .ok outputs := by
-    simpa only [ep, Passes.pruneEntrypoint, Passes.pruneCircuit_run] using circuitSuccess
-  obtain ⟨witness, frame, meaning⟩ := completes_scalar_ledger_body ctx hash implementation declarations ep
+  have scopedCircuitSuccess : entry.circuit.run effectCtx values = .ok outputs := by
+    exact circuit_run_pagedBindings ctx entry.pagedBindings entry.circuit values outputs inputs
+      implementation.modulus admittedInputs circuitAdmission circuitSuccess
+  have scopedPrunedSuccess : ep.circuit.run effectCtx values = .ok outputs := by
+    simpa only [ep, Passes.pruneEntrypoint, Passes.pruneCircuit_run] using scopedCircuitSuccess
+  have scopedImplementation : HashAgreement effectCtx hash := by
+    refine ⟨?_, ?_⟩
+    · simpa [effectCtx] using implementation.modulus
+    · intro domain left right
+      simpa [effectCtx] using implementation.calls domain left right
+  obtain ⟨witness, frame, meaning⟩ := completes_scalar_ledger_body effectCtx hash
+    scopedImplementation declarations ep
     plan values outputs readValues seed outputFrame planAccepted epInputs
-    (circuitAdmission.pruneCircuit entry.circuit) planAdmission prunedSuccess normalized validInputs
+    (circuitAdmission.pruneCircuit entry.circuit) planAdmission scopedPrunedSuccess normalized validInputs
     readFacts readsPlain facts validReads planEvaluation.guards activity planEvaluation.operationFields
     planEvaluation.returnsValid ⟨returned, planEvaluation.returns⟩ capacity
   have inputAgreement (requirement : Native.InputRequirement)
