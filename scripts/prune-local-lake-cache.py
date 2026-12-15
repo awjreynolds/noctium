@@ -7,9 +7,29 @@ script never visits source trees, private state, or other build directories.
 
 import argparse
 import json
+import re
 import subprocess
 import time
 from pathlib import Path
+
+
+def check_roots(cache: Path) -> None:
+    for path in (cache.parent, cache, cache / "outputs", cache / "artifacts"):
+        if path.is_symlink() or not path.is_dir():
+            raise RuntimeError(f"expected a real Lake cache directory: {path}")
+
+
+def output_records(directory: Path) -> list[Path]:
+    # An incomplete scan would leave some referenced blobs unprotected.
+    records = []
+    for path in directory.iterdir():
+        if path.is_symlink():
+            raise RuntimeError(f"unexpected link in Lake outputs: {path}")
+        if path.is_dir():
+            records.extend(output_records(path))
+        elif path.suffix == ".json":
+            records.append(path)
+    return records
 
 
 def shared_cache() -> Path:
@@ -34,10 +54,10 @@ def artifact_references(value: object, names: set[str]) -> set[str]:
 
 def unchanged(path: Path, size: int, mtime_ns: int) -> bool:
     try:
-        current = path.stat()
+        current = path.lstat()
     except FileNotFoundError:
         return False
-    return current.st_size == size and current.st_mtime_ns == mtime_ns
+    return not path.is_symlink() and current.st_size == size and current.st_mtime_ns == mtime_ns
 
 
 def main() -> int:
@@ -51,18 +71,22 @@ def main() -> int:
     cache = shared_cache()
     outputs = cache / "outputs"
     artifacts = cache / "artifacts"
-    if not outputs.is_dir() or not artifacts.is_dir():
-        parser.error(f"expected shared Lake cache at {cache}")
+    check_roots(cache)
 
     cutoff = time.time() - args.days * 86400
-    blobs = {path.name: path for path in artifacts.iterdir() if path.is_file()}
-    manifests = sorted(outputs.rglob("*.json"))
+    blobs = {
+        path.name: path for path in artifacts.iterdir()
+        if re.fullmatch(r"[0-9a-f]{16}(?:\.(?:olean|ilean|c|o|dylib|so|dll|exe|a))?", path.name)
+        and not path.is_symlink() and path.is_file()
+    }
+    manifests = output_records(outputs)
     old_manifests: list[tuple[Path, int, int]] = []
     retained_manifests: list[tuple[Path, int, int]] = []
     protected: set[str] = set()
     for path in manifests:
         stat = path.stat()
-        if stat.st_mtime < cutoff:
+        owned = path.parent == outputs / "noctium" and re.fullmatch(r"[0-9a-f]{16}\.json", path.name)
+        if owned and stat.st_mtime < cutoff:
             old_manifests.append((path, stat.st_size, stat.st_mtime_ns))
         else:
             retained_manifests.append((path, stat.st_size, stat.st_mtime_ns))
@@ -86,7 +110,8 @@ def main() -> int:
 
     # A changed manifest or artifact means a build touched the cache during
     # the scan. Fail before removing anything. Run only after Lean is idle.
-    if set(outputs.rglob("*.json")) != set(manifests):
+    check_roots(cache)
+    if set(output_records(outputs)) != set(manifests):
         raise RuntimeError("Lake outputs changed during scan; retry when builds are idle")
     for path, size, mtime_ns in old_manifests + retained_manifests + old_blobs:
         if not unchanged(path, size, mtime_ns):

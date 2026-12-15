@@ -251,8 +251,11 @@ compiler and shared library in each worktree.
 
 The shared cache keeps old build variants until pruned. After Lean builds stop,
 run `python3 scripts/prune-local-lake-cache.py` to preview entries older than
-14 days, then run it with `--apply` to remove old output records and artifacts
-unused by retained records. Keep Rust builds on one shared `runtime/target` and
+14 days, then run it with `--apply` to remove old Noctium output records and
+old Lake artifacts unused by retained records. Records from other packages
+also protect their artifacts. The pruner refuses linked cache directories.
+Run `python3 -B tests/test_local_lake_pruning.py` for disposable cache tests.
+Keep Rust builds on one shared `runtime/target` and
 use `cargo clean --manifest-path runtime/Cargo.toml -p noctium-runtime --dry-run`
 to preview package cleanup when Rust builds stop. Remove completed worktrees
 with `git worktree remove` after checking their source changes and private
