@@ -47,6 +47,27 @@ ZKIR; compiler provenance depends on the independently trusted manifest pin.
 These are offline checks. They do not establish 1 MiB uploads, ledger
 settlement, or authenticity for arbitrary untrusted plan and relation pairs.
 
+### Staged 1 MiB target 3.3 path
+
+An isolated local V2 branch emits begin, stage and finalize operations from
+real Lean source. Its authenticated bundles bind all three Plans and ZKIR
+relations. A native replay applies begin, 256 ordered 4092-byte stages and
+finalize, then reconstructs the original 1 MiB value and suffix-01 root.
+Offline proofs for the exact begin, selected stages and finalize verify under
+the pinned K11, K15 and K14 keys. Altered statements, relations, cursor,
+root and page order reject. The local proof server returned verified proofs
+for stage and finalize; a retained begin fixture also verifies against its
+authenticated key and pinned K11 parameters.
+
+The funded localnet path uses one deployment, then separately finalized begin,
+stage and finalize calls. Three attempts finalized deployment but stopped
+before begin. Source review found the current client sends raw JSON circuit
+bytes in a field the proof server decodes as tagged ZKIR. A no-ledger raw-byte
+control returned HTTP 400. The tagged fixture succeeds. The production wire
+repair, a settled full upload and live Node readback remain open. See the
+[dated qualification record](roadmap-local-qualification-2026-12-15.md) for
+exact local status and limits.
+
 Rebuild the generated fixture before running the ignored tests:
 
 ```sh
