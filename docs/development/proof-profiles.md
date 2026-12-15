@@ -69,3 +69,41 @@ ledger claim follows from this report.
 
 These scripts run locally. This increment does not add a GitHub Actions job or
 change CI.
+
+## Verified BoundedScalars snapshot
+
+A fresh full report ran at commit
+`55cfe1339a309ff12afb7bda9ab743fa84cec543`. The shared profile contains four
+roles. Each role has the exact axiom closure `[propext, Classical.choice,
+Quot.sound]`.
+
+| Role | Proof declaration | Proposition SHA-256 | Model SHA-256 | Proof-export SHA-256 |
+| --- | --- | --- | --- | --- |
+| `functional` | `Noctium.BoundedScalarsVerification.functional` | `686224e5e672bdeca2008ea8f9a4cb77889362d2419d41e76ed8a4766ab6ec5f` | `f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f` | `236ea43d5e2f245f9a2d7ef2327b06866abf30111cfd7f5daf76be247ff2c4f4` |
+| `privacy` | `Noctium.BoundedScalarsVerification.privacy` | `eae82866076eb4e52f13c35e1fdb2a5fa46ba5f93a3b557a353eab34b00a3577` | `f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f` | `236ea43d5e2f245f9a2d7ef2327b06866abf30111cfd7f5daf76be247ff2c4f4` |
+| `operation-soundness` | `BoundedScalarsAuditFixtures.soundness` | `67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f` | `a195193fe28c5ad05dd77d660589858ea18e8900b36af7f601dee4ee3ffe95c5` | `5d7458afada0e8006fa54f4922ccd3ca7cea02b8080e90fd173a9df5d8ed3ba6` |
+| `operation-completeness` | `BoundedScalarsAuditFixtures.completeness` | `db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3` | `a195193fe28c5ad05dd77d660589858ea18e8900b36af7f601dee4ee3ffe95c5` | `5d7458afada0e8006fa54f4922ccd3ca7cea02b8080e90fd173a9df5d8ed3ba6` |
+
+The operation rows name the audited wrapper declarations. Each wrapper has the
+original theorem's type and a proof term referring to that theorem. The
+proposition hashes come from fresh inspection of the original soundness and
+completeness declarations.
+
+The run checked source-functional, source-privacy, the named operation roles,
+and artifact identity. Native semantic preservation, host ABI, finalized
+ledger identity, and whole-compiler preservation remain missing.
+
+Report SHA-256 values:
+
+| Output | SHA-256 |
+| --- | --- |
+| `report.json` | `ee3529e15aa9b0f30f321bd2b6b64ece43486c914208ffc3bb599d4d99ed9328` |
+| `report.md` | `6bba1fde84b4083144811263bbda346a74afdac5efca312207fae0ec25fce076` |
+| `proof-profile.json` | `c6a84df275dfc173dd559556587f632c9c90ad5ba8d0268e3b9fff8d45fde3ee` |
+| `proof-profile.md` | `93dbee0b66b53e50a6dc589e7acd014e5562c8c0c1f3ce30745763d6b6b7550e` |
+
+The profile renderer emits deterministic JSON and Markdown from a validated
+in-memory profile. An in-process four-role probe rendered the same object twice
+in both formats and got byte-identical output. The focused Python test also
+confirms byte-identical JSON across repeated builds. Temporary report outputs
+are removed after their hashes are recorded.
