@@ -30,13 +30,13 @@ def check_file(path: Path, expected: dict[str, str], label: str) -> bytes:
 
 
 def main() -> int:
-    if len(sys.argv) != 5:
+    if len(sys.argv) != 6:
         print(
-            "usage: check-collection-pages-fixture.py SOURCE PLAN LIST_SNAPSHOT_DIR MAP_SNAPSHOT_DIR",
+            "usage: check-collection-pages-fixture.py SOURCE PLAN LIST_SNAPSHOT_DIR MAP_SNAPSHOT_DIR SET_SNAPSHOT_DIR",
             file=sys.stderr,
         )
         return 2
-    source, plan_path, snapshot_dir, map_snapshot_dir = map(Path, sys.argv[1:])
+    source, plan_path, snapshot_dir, map_snapshot_dir, set_snapshot_dir = map(Path, sys.argv[1:])
     try:
         manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
         if manifest.get("schemaVersion") != 1:
@@ -54,6 +54,8 @@ def main() -> int:
             check_file(snapshot_dir / entry["file"], entry, f"{name} snapshot")
         for name, entry in manifest["mapSnapshots"].items():
             check_file(map_snapshot_dir / entry["file"], entry, f"{name} Map snapshot")
+        for name, entry in manifest["setSnapshots"].items():
+            check_file(set_snapshot_dir / entry["file"], entry, f"{name} Set snapshot")
     except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
         print(f"Android collection fixture: {error}", file=sys.stderr)
         return 1

@@ -196,7 +196,7 @@ if $collections; then
   python3 -B sdk/android/tests/test_check_android_aar.py
   "$sdk/build-tools/35.0.0/apksigner" verify "$collection_apk"
   shasum -a 256 sdk/android/tests/CollectionPages.lean "$plan" \
-    tests/fixtures/native-collection-pages/{empty,populated}.state \
+    tests/fixtures/native-collection-pages/{empty,populated,removed}.state \
     sdk/android/tests/flags-{before,after}-overwrite.state \
     "$aar" "$collection_apk" "$ANDROID_EMULATOR" "$sdk/avd/$avd_name.avd/config.ini"
   unzip -p "$aar" jni/arm64-v8a/libnoctium_jni.so | shasum -a 256

@@ -101,6 +101,48 @@ class CollectionPagesSmoke : Instrumentation() {
         )
         assertMapPage(populatedLastMapPage, listOf(entry("10", true)), null)
 
+        val emptySetPage = LedgerSnapshot.bytes32SetPage(
+            request(planDigest, emptyMetadata.getString("sha256"), "members", 0), plan, empty,
+        )
+        assertSetPage(emptySetPage, emptyList(), null)
+
+        val setSnapshots = fixture.getJSONObject("setSnapshots")
+        val insertedMetadata = setSnapshots.getJSONObject("inserted")
+        val duplicateMetadata = setSnapshots.getJSONObject("duplicate")
+        val removedMetadata = setSnapshots.getJSONObject("removed")
+        val insertedSnapshot = readSnapshot(insertedMetadata)
+        val duplicateSnapshot = readSnapshot(duplicateMetadata)
+        check(insertedSnapshot.contentEquals(duplicateSnapshot)) {
+            "duplicate Set insertion changed the tagged snapshot bytes"
+        }
+        val insertedSetPage = LedgerSnapshot.bytes32SetPage(
+            request(planDigest, insertedMetadata.getString("sha256"), "members", 0),
+            plan,
+            insertedSnapshot,
+        )
+        assertSetPage(insertedSetPage, listOf(bytes32(1), bytes32(4)), 2)
+        val insertedSetLastPage = LedgerSnapshot.bytes32SetPage(
+            request(planDigest, insertedMetadata.getString("sha256"), "members", 2),
+            plan,
+            insertedSnapshot,
+        )
+        assertSetPage(insertedSetLastPage, listOf(bytes32(9)), null)
+
+        val duplicateSetPage = LedgerSnapshot.bytes32SetPage(
+            request(planDigest, duplicateMetadata.getString("sha256"), "members", 0),
+            plan,
+            duplicateSnapshot,
+        )
+        assertSetPage(duplicateSetPage, insertedSetPage.members, insertedSetPage.nextOffset)
+
+        val removedSnapshot = readSnapshot(removedMetadata)
+        val removedSetPage = LedgerSnapshot.bytes32SetPage(
+            request(planDigest, removedMetadata.getString("sha256"), "members", 0),
+            plan,
+            removedSnapshot,
+        )
+        assertSetPage(removedSetPage, listOf(bytes32(1), bytes32(9)), null)
+
         val tamperedStateDigest = tamper(populatedMetadata.getString("sha256"))
         expectInvalidArgument("tampered snapshot digest") {
             LedgerSnapshot.collectionPage(
@@ -110,11 +152,24 @@ class CollectionPagesSmoke : Instrumentation() {
             )
         }
 
+        expectInvalidArgument("tampered Set snapshot digest") {
+            LedgerSnapshot.bytes32SetPage(
+                request(
+                    planDigest,
+                    tamper(insertedMetadata.getString("sha256")),
+                    "members",
+                    0,
+                ),
+                plan,
+                insertedSnapshot,
+            )
+        }
+
         expectInvalidArgument("wrong plan artifact") {
-            LedgerSnapshot.collectionPage(
-                request(planDigest, populatedMetadata.getString("sha256"), "values", 0),
+            LedgerSnapshot.bytes32SetPage(
+                request(planDigest, insertedMetadata.getString("sha256"), "members", 0),
                 plan + byteArrayOf('\n'.code.toByte()),
-                populated,
+                insertedSnapshot,
             )
         }
 
@@ -153,13 +208,13 @@ class CollectionPagesSmoke : Instrumentation() {
             )
         }
 
-        val truncatedSnapshot = populated.copyOf(populated.size - 1)
+        val truncatedSnapshot = insertedSnapshot.copyOf(insertedSnapshot.size - 1)
         expectInvalidArgument("truncated state with matching digest") {
-            LedgerSnapshot.collectionPage(
+            LedgerSnapshot.bytes32SetPage(
                 request(
                     planDigest,
                     sha256(truncatedSnapshot),
-                    "flags",
+                    "members",
                     0,
                 ),
                 plan,
@@ -172,11 +227,11 @@ class CollectionPagesSmoke : Instrumentation() {
             getJSONObject("targetProfile").put("name", WRONG_PROFILE)
         }.toString().toByteArray(Charsets.UTF_8)
         expectInvalidArgument("wrong target profile") {
-            LedgerSnapshot.collectionPage(
+            LedgerSnapshot.bytes32SetPage(
                 request(
                     sha256(wrongProfilePlan),
-                    populatedMetadata.getString("sha256"),
-                    "values",
+                    insertedMetadata.getString("sha256"),
+                    "members",
                     0,
                 ),
                 wrongProfilePlan,
@@ -227,6 +282,22 @@ class CollectionPagesSmoke : Instrumentation() {
         nextOffset: Int?,
     ) {
         check(page.entries == expected) { "unexpected Map entries ${page.entries}" }
+        check(page.nextOffset == nextOffset) {
+            "expected next offset $nextOffset, got ${page.nextOffset}"
+        }
+    }
+
+    private fun bytes32(byte: Int): String {
+        check(byte in 0..255)
+        return byte.toString(16).padStart(2, '0').repeat(32)
+    }
+
+    private fun assertSetPage(
+        page: LedgerSnapshot.Bytes32SetPage,
+        expected: List<String>,
+        nextOffset: Int?,
+    ) {
+        check(page.members == expected) { "unexpected Set members ${page.members}" }
         check(page.nextOffset == nextOffset) {
             "expected next offset $nextOffset, got ${page.nextOffset}"
         }

@@ -20,6 +20,9 @@ object LedgerSnapshot {
         data class Entry(val key: String, val value: Boolean)
     }
 
+    /** A typed page from a Set<Bytes32> ledger declaration. Members use lowercase hex. */
+    data class Bytes32SetPage(val members: List<String>, val nextOffset: Int?)
+
     /**
      * Reads the native collection page ABI. The request must pin the exact plan and state
      * bytes with independently trusted SHA-256 digests.
@@ -59,6 +62,36 @@ object LedgerSnapshot {
         return FieldBoolMapPage(entries, nextOffset(result))
     }
 
+    /** Reads and decodes one authenticated Set<Bytes32> page. */
+    @JvmStatic
+    fun bytes32SetPage(request: ByteArray, plan: ByteArray, snapshot: ByteArray): Bytes32SetPage {
+        val result = JSONObject(collectionPage(request, plan, snapshot).toString(Charsets.UTF_8))
+        check(result.getInt("abiVersion") == 1) { "Unsupported Noctium page ABI" }
+        val kind = result.getString("kind")
+        check(kind == "set") { "Expected a Noctium Set page, got $kind" }
+        val sourceEntries = result.getJSONArray("entries")
+        val members = List(sourceEntries.length()) { index ->
+            val entry = sourceEntries.getJSONObject(index)
+            check(entry.length() == 2) { "Invalid Noctium Set entry" }
+            check(entry.getString("kind") == "bytes") { "Expected a Bytes32 Set member" }
+            val bytes = entry.getJSONArray("values")
+            check(bytes.length() == 32) { "Invalid Bytes32 Set member length" }
+            buildString(64) {
+                for (byteIndex in 0 until bytes.length()) {
+                    val number = bytes.get(byteIndex) as? Number
+                        ?: error("Invalid Noctium Bytes32 byte")
+                    val byte = number.toInt()
+                    check(byte in 0..255 && number.toDouble() == byte.toDouble()) {
+                        "Invalid Noctium Bytes32 byte"
+                    }
+                    append(HEX_DIGITS[byte ushr 4])
+                    append(HEX_DIGITS[byte and 0x0f])
+                }
+            }
+        }
+        return Bytes32SetPage(members, nextOffset(result))
+    }
+
     private fun nextOffset(result: JSONObject): Int? {
         val next = result.get("nextOffset")
         if (next === JSONObject.NULL) return null
@@ -77,4 +110,6 @@ object LedgerSnapshot {
         ) return false
         return BigInteger(value) < FIELD_MODULUS
     }
+
+    private const val HEX_DIGITS = "0123456789abcdef"
 }

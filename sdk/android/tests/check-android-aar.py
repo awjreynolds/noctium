@@ -24,6 +24,7 @@ REQUIRED_CLASSES = {
     "LedgerSnapshot$Page.class",
     "LedgerSnapshot$FieldBoolMapPage.class",
     "LedgerSnapshot$FieldBoolMapPage$Entry.class",
+    "LedgerSnapshot$Bytes32SetPage.class",
     "Native.class",
     "NoctiumFailure.class",
 }
