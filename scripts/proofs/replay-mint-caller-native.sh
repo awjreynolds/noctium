@@ -77,13 +77,29 @@ fi
 
 target=profiles/midnight-ledger-9-zkir-3.2.1-target.json
 artifacts="$scratch/artifacts"
-mkdir -p "$artifacts" .lake/build/lib/lean/examples/openzeppelin
-lake build noctium
-lake env lean -o .lake/build/lib/lean/examples/openzeppelin/ConfidentialToken.olean \
-  examples/openzeppelin/ConfidentialToken.lean
-.lake/build/bin/noctium compile examples/openzeppelin/ConfidentialToken.lean \
+mkdir -p "$artifacts" "$scratch/oleans/examples/openzeppelin"
+# The proof closure already compiled the token. Native-only runs need the
+# same import, scoped to this invocation so it cannot mask missing inputs.
+if [[ $native_only == 1 ]]; then
+  lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics
+  base_lean_path=$(lake env printenv LEAN_PATH)
+fi
+export LEAN_PATH="$scratch/oleans:$base_lean_path"
+token_module="$scratch/oleans/examples/openzeppelin/ConfidentialToken.olean"
+if [[ $native_only == 1 ]]; then
+  lean -o "$token_module" examples/openzeppelin/ConfidentialToken.lean
+fi
+[[ -s "$token_module" && ! -L "$token_module" ]]
+# The CLI launches the source frontend through Lake, which prepends the
+# project library path. Reject a stale project import before reading plans.
+lake env lean --deps examples/openzeppelin/ConfidentialTokenComposition.lean > "$scratch/imports"
+if ! grep -Fxq "$token_module" "$scratch/imports"; then
+  echo 'The caller resolves a different token module. Check .lake/build/lib/lean/examples for stale outputs.' >&2
+  exit 1
+fi
+lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
   --target "$target" --emit ledger --emit witness --output "$artifacts/callee"
-.lake/build/bin/noctium compile examples/openzeppelin/ConfidentialTokenComposition.lean \
+lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialTokenComposition.lean \
   --target "$target" --emit ledger --emit witness --output "$artifacts/caller"
 
 shasum -a 256 \
