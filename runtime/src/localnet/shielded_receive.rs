@@ -879,6 +879,17 @@ mod tests {
         Ok(())
     }
 
+    fn retained_network_policy(policy: &NetworkPolicy) -> serde_json::Value {
+        serde_json::json!({
+            "networkId": policy.network_id,
+            "genesis": policy.genesis,
+            "specVersion": policy.spec_version,
+            "transactionVersion": policy.transaction_version,
+            "profile": policy.profile,
+            "maxDust": policy.max_dust.to_string()
+        })
+    }
+
     fn retain_receipt_step(
         root: &Path,
         name: &str,
@@ -909,15 +920,7 @@ mod tests {
             .iter()
             .map(|(address, state)| (address.clone(), artifacts::digest(state)))
             .collect::<BTreeMap<_, _>>();
-        let policy = bound.policy();
-        let network_policy = serde_json::json!({
-            "networkId": policy.network_id,
-            "genesis": policy.genesis,
-            "specVersion": policy.spec_version,
-            "transactionVersion": policy.transaction_version,
-            "profile": policy.profile,
-            "maxDust": policy.max_dust.to_string()
-        });
+        let network_policy = retained_network_policy(bound.policy());
         let record = serde_json::json!({
             "schemaVersion": 1,
             "step": name,
@@ -2937,7 +2940,7 @@ mod tests {
                         &serde_json::to_vec_pretty(&serde_json::json!({
                             "schemaVersion": 1,
                             "scope": "funded two-call receipt and cold charged-state replay",
-                            "chainPolicy": policy,
+                            "chainPolicy": retained_network_policy(&policy),
                             "receiptSteps": retained_receipt_steps,
                             "freshReplay": replay_evidence
                         }))?,
