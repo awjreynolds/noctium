@@ -34,4 +34,36 @@ The [focused Rust case](../../runtime/tests/guarded_witness.rs) drives both prov
 
 Existing straight-line schema-1 artifacts supply byte-comparison checks. These checks do not establish general lowering correctness, provider honesty or private-store persistence. No new keys, proofs, deployments, K benchmark or mobile/WASM qualification accompany this prerequisite slice. The existing witness semantic model does not qualify the new guarded binding format.
 
-The 73-job compiler/Claim build and Source export pass. The end-to-end and malformed-guard cases pass in 0.01 seconds. The legacy unit/empty-call runtime case also passes, and 20 existing artifacts remain byte-identical. The new relation contains 48 instructions, seven static calls and five private witness fields. The binding occupies 9,060 bytes. These are structural counts, not proving-time measurements.
+The earlier retained relation contains 48 instructions, seven static calls
+and five private witness fields. Its binding occupies 9,060 bytes. The
+retained tests still cover this version.
+
+## Comparison reuse in the current compiler
+
+Run `bash scripts/proofs/replay-guarded-witness-comparison.sh` with the
+pinned 3.2.1 tool build available locally. An optional argument selects
+the build directory containing `build-manifest.json` and `bin/zkir`.
+
+For `GuardedWitness.claim`, the default and `--dedup-range-checks` builds
+both emitted 47 instructions, eight assertions and zero `less_than`
+instructions. Both relations measured 4,200 bytes and 92 rows at K7 with
+`zkir mock-compile`. The option saved no rows on this operation.
+
+The [Lean checker](../../scripts/proofs/GuardedWitnessComparison.lean)
+reconstructs both emissions from the selected source and compares the
+ZKIR, Impact, witness binding and control bytes. The replay rejects a changed
+binding, a dropped assertion and a changed write, including when both inputs
+carry the same mutation. The native test exercises both provider branches,
+inactive transcript tampering and malformed guards against both fresh builds.
+
+| Same in both builds | SHA-256 |
+| --- | --- |
+| Source | `595102efbe6e2f940c91d44786c1f8d3237b8a01ee1b914d6274757e5b4cb1ee` |
+| ZKIR | `ae9c1dfd4c301dec377089e4512645313677e304f72efc2b8f2821cd8fe36001` |
+| Impact | `0cfe81d157a3ae1e9e723fbd9112ae3a7d55920efa20ae8d6aa65dc17ae89f3b` |
+| Witness binding | `f98c78ccc326463c8858c2e6590fc913d2e03687d09028a423b7729eab9d2bb8` |
+| Host control | `1ad46259922e34880380e948d0c9bf690c88657a68e390a6c319a67dca96775e` |
+| Manifest | `c035689c6bd9192fe3c1197d8fbda1effc25225c4eef8f291f845157f4ddedc8` |
+
+This check establishes byte identity for one source operation and profile.
+Mock compilation omits proof generation, verification and timing.

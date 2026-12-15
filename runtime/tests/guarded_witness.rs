@@ -184,14 +184,18 @@ fn state_native(state: &onchain_runtime::state::ChargedState<noctium_runtime::Db
 
 #[test]
 fn guarded_branch_binding_checks_selected_providers_and_native_constraints() {
-    let native_plan: Plan = serde_json::from_str(NATIVE_PLAN).unwrap();
-    let circuit = IrSource::load(CIRCUIT).unwrap();
+    check_selected_providers(SOURCE, NATIVE_PLAN, CIRCUIT);
+}
+
+fn check_selected_providers(source: &str, plan: &str, relation: &[u8]) {
+    let native_plan: Plan = serde_json::from_str(plan).unwrap();
+    let circuit = IrSource::load(relation).unwrap();
     let initial = create_state(
         &native_plan,
         &BTreeMap::from([("total".into(), json!("0"))]),
     )
     .unwrap();
-    let plan_json: Json = serde_json::from_str(SOURCE).unwrap();
+    let plan_json: Json = serde_json::from_str(source).unwrap();
     let control = binding(&plan_json);
     assert_eq!(control["calls"].as_array().unwrap().len(), 7);
     assert_eq!(
@@ -205,7 +209,7 @@ fn guarded_branch_binding_checks_selected_providers_and_native_constraints() {
     );
 
     for (choose, attempt) in [(true, "a".repeat(64)), (false, "b".repeat(64))] {
-        let (mut session, plan) = bound_session(SOURCE, "7", &attempt);
+        let (mut session, plan) = bound_session(source, "7", &attempt);
         let mut callbacks = Vec::new();
         loop {
             let status = session.advance().unwrap();
@@ -306,12 +310,16 @@ fn guarded_branch_binding_checks_selected_providers_and_native_constraints() {
 
 #[test]
 fn guarded_call_rejects_malformed_guard_before_requesting_a_provider() {
+    check_malformed_guards(SOURCE);
+}
+
+fn check_malformed_guards(source: &str) {
     let attempt = "c".repeat(64);
     for guard in [
         json!({"tag":"constant","value":"1"}),
         json!({"tag":"reference","name":"unavailable"}),
     ] {
-        let mut plan: Json = serde_json::from_str(SOURCE).unwrap();
+        let mut plan: Json = serde_json::from_str(source).unwrap();
         let mut control = binding(&plan);
         control["calls"][0]["guard"] = guard;
         plan["binding"] = json!(serde_json::to_string(&control).unwrap());
@@ -340,4 +348,30 @@ fn guarded_call_rejects_malformed_guard_before_requesting_a_provider() {
             }
         }
     }
+}
+
+#[test]
+#[ignore = "requires freshly compiled GuardedWitness comparison artifacts"]
+fn guarded_witness_comparison_replays_both_modes() -> anyhow::Result<()> {
+    let root = std::path::PathBuf::from(std::env::var("NOCTIUM_GUARDED_COMPARISON_DIR")?);
+    for mode in ["baseline", "optimized"] {
+        let dir = root.join(mode);
+        let read = |suffix: &str| {
+            std::fs::read_to_string(dir.join(format!("GuardedWitness.claim.{suffix}")))
+        };
+        let source = read("witness.control.json")?;
+        let plan = read("impact.json")?;
+        let relation = read("zkir")?;
+        let control: Json = serde_json::from_str(&source)?;
+        let witness = read("witness.json")?;
+        assert_eq!(control["binding"].as_str(), Some(witness.as_str()));
+        let declared: Json = serde_json::from_str(&witness)?;
+        assert_eq!(
+            declared["nativeRelation"],
+            serde_json::from_str::<Json>(&relation)?
+        );
+        check_selected_providers(&source, &plan, relation.as_bytes());
+        check_malformed_guards(&source);
+    }
+    Ok(())
 }
