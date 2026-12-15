@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/noctium-dev-env.sh
 
 if [[ $# -ne 2 ]]; then
   echo "usage: $0 <compactc-0.36.1> <compact-runtime-0.21.0>" >&2

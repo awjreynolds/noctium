@@ -3,6 +3,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
+source scripts/noctium-dev-env.sh
 mkdir -p build/experiments
 scratch="$(mktemp -d "$repo_root/build/experiments/bounded-scalars-replay.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
@@ -70,7 +71,6 @@ if actual != expected:
     raise SystemExit("BoundedScalars.apply differs from the retained operation record")
 PY
 
-CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$repo_root/runtime/target}" \
 NOCTIUM_BOUNDED_SCALARS_REPLAY_DIR="$generated" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml \
     --no-default-features --features zkir-321 --test bounded_scalars_replay \

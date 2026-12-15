@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+source scripts/noctium-dev-env.sh
 receipt=docs/development/two-byte-uint-codec-receipt.json
 
 : "${COMPACTC_0361:?Set the absolute path to the Compact compiler launcher}"
