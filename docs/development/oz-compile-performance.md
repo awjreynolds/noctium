@@ -285,6 +285,34 @@ is ignored in normal runs. Its sanitized local record is
 This proves one synthetic frame in each mode; it does not measure proving
 speed or qualify every #93 pilot.
 
+The [local payment benchmark](../../scripts/proofs/replay-inspect-payment-cost.sh)
+in `20775df4` measures the same relations with fresh proofs. Run
+`bash scripts/proofs/replay-inspect-payment-cost.sh` for one warm-up pair
+and 20 measured pairs in alternating order. Use `--smoke` to check the
+procedure with one measured pair. The script removes temporary keys and
+compiler output on exit. Redirect stdout to keep the small JSON report.
+
+On 15 December 2026, the ARM64 macOS host ran a separate local ledger
+upload during this benchmark. Both metrics improved in all 20 paired
+observations. The table shows the medians for each mode.
+
+| Measure | Default K10 | Comparison reuse K9 |
+| --- | ---: | ---: |
+| ZKIR bytes | 14,082 | 12,255 |
+| Circuit rows | 708 | 330 |
+| Proving time | 86.47 ms | 61.97 ms |
+| Peak worker memory | 34.05 MiB | 27.48 MiB |
+
+The timer surrounds the native prove call. Each fresh worker's peak
+resident memory includes input and key loading, proving, verification
+and rejection checks. A separate process generates the keys before
+timing. All 42 proofs verified with the same ordered statement. Both
+modes rejected the altered private frame and the wrong public commitment.
+The measurements cover one synthetic payment on this host. They do
+not predict speed or memory use for other operations or end-to-end calls.
+The local report `build/experiments/93-inspect-payment-cost/20775df4.json`
+has SHA-256 `f45fcd6bda7073eee28170cec7ae8ed181ef76bc89fd3682dd7d2f52560f25df`.
+
 A matched OpenZeppelin token run on the same M3 Max compiled all 16 ledger
 entrypoints and witness artifacts in 4.75 s with the flag off and 4.67 s with
 it on. `transferFrom` used 63,110 and 61,798 rows respectively at K16. The
