@@ -10,6 +10,9 @@ if [[ -e "$output" || -L "$output" ]]; then
   echo "Web package destination already exists: $output" >&2
   exit 1
 fi
+sdk="$(cd "$(dirname "$0")" && pwd)"
+repo="$(cd "$sdk/../.." && pwd)"
+source "$repo/scripts/noctium-dev-env.sh"
 if [[ $(wasm-bindgen --version) != "wasm-bindgen 0.2.130" ]]; then
   echo "Install wasm-bindgen CLI 0.2.130 to match the locked runtime." >&2
   exit 2
@@ -18,8 +21,6 @@ fi
 export CC_wasm32_unknown_unknown="${CC_wasm32_unknown_unknown:-clang}"
 export AR_wasm32_unknown_unknown="${AR_wasm32_unknown_unknown:-llvm-ar}"
 
-sdk="$(cd "$(dirname "$0")" && pwd)"
-repo="$(cd "$sdk/../.." && pwd)"
 parent="$(dirname "$output")"
 mkdir -p "$parent"
 stage="$(mktemp -d "$parent/.noctium-web.XXXXXX")"
