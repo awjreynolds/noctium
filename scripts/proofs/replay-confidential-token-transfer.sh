@@ -9,7 +9,8 @@ mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/token-transfer.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenTransferOperation \
-  proofs.ConfidentialTokenBurnOperation proofs.ConfidentialTokenTotalSupply
+  proofs.ConfidentialTokenBurnOperation proofs.ConfidentialTokenBurnFromSupply \
+  proofs.ConfidentialTokenTotalSupply
 
 isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
@@ -25,6 +26,7 @@ cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
 import proofs.ConfidentialTokenTransferOperation
 import proofs.ConfidentialTokenBurnOperation
+import proofs.ConfidentialTokenBurnFromSupply
 import proofs.ConfidentialTokenTotalSupplyNative
 
 open Lean OpenZeppelinPort
@@ -50,6 +52,10 @@ run_cmd do
     ``ConfidentialTokenBurn.burn_written_ciphertext,
     ``ConfidentialTokenBurn.burn_debit_matches_supply,
     ``ConfidentialTokenBurn.burn_overspend_no_successor,
+    ``ConfidentialTokenBurnFrom.burnFrom_operations,
+    ``ConfidentialTokenBurnFrom.burnFrom_subtract,
+    ``ConfidentialTokenBurnFrom.burnFrom_decreases_supply,
+    ``ConfidentialTokenBurnFrom.burnFrom_underflow_no_successor,
     ``transfer_preserves_supply, ``circuit_no_overspend,
     ``transfer_written_ciphertexts, ``transfer_error_no_successor,
     ``successful_memo_source_trace, ``transfer_memo_from_entering,
@@ -65,7 +71,7 @@ EOF
 isolated_lean --root="$scratch" "$scratch/Axioms.lean"
 (
   cd "$scratch/artifacts"
-  shasum -a 256 OpenZeppelinPort.ConfidentialToken.{transfer,burn}.{zkir,impact.json,witness.control.json} \
+  shasum -a 256 OpenZeppelinPort.ConfidentialToken.{transfer,burn,burnFrom}.{zkir,impact.json,witness.control.json} \
     OpenZeppelinPort.ConfidentialToken.totalSupply.{zkir,impact.json}
 )
 
@@ -74,7 +80,7 @@ isolated_lean --root="$scratch" "$scratch/Axioms.lean"
 runtime="$scratch/runtime"
 mkdir -p "$runtime/tests/fixtures/confidential-token"
 cp runtime/Cargo.toml runtime/Cargo.lock "$runtime/"
-cat runtime/tests/confidential_token.rs scripts/proofs/native/burn.rs > "$runtime/tests/token_current.rs"
+cat runtime/tests/confidential_token.rs scripts/proofs/native/{burn,burn_from}.rs > "$runtime/tests/token_current.rs"
 for part in src web examples vendor; do
   ln -s "$PWD/runtime/$part" "$runtime/$part"
 done
@@ -91,3 +97,4 @@ run_case() {
 run_case confidential_token_transfer_native_observation --ignored
 run_case confidential_token_registration_pending_sweep_and_transfer_use_native_relations
 run_case direct_burn_checks_spendable_amount_against_larger_supply
+run_case delegated_burn_checks_spender_escrow_and_supply
