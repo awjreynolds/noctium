@@ -1226,8 +1226,9 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
     use ledger::structure::INITIAL_PARAMETERS;
     use noctium_runtime::{
         Execution,
-        assembly::{CheckedNativeCall, assemble_checked_calls},
+        assembly::{CheckedNativeCall, CompositionOffer, assemble_checked_calls},
         create_state,
+        proof::{CompositionDraft, Error as CompositionError, IndependentComposition},
     };
     use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
     use rand::rngs::OsRng;
@@ -1335,7 +1336,8 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
             ("issuanceCount".into(), json!("0")),
         ]),
     )?;
-    let prepare_caller = |recipient: &[u8; 32], amount: u64| -> anyhow::Result<Execution> {
+    let prepare_caller_from =
+        |recipient: &[u8; 32], amount: u64, initial: &ChargedState<Db>| -> anyhow::Result<Execution> {
         let execution = prepare(
             &caller_plan,
             &BTreeMap::from([
@@ -1343,7 +1345,7 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
                 ("recipient".into(), bytes(recipient)),
                 ("value".into(), json!(amount.to_string())),
             ]),
-            &caller_initial,
+            initial,
             &INITIAL_PARAMETERS,
             caller,
         )?;
@@ -1354,6 +1356,8 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
         );
         Ok(execution)
     };
+    let prepare_caller =
+        |recipient: &[u8; 32], amount: u64| prepare_caller_from(recipient, amount, &caller_initial);
     let assemble = |execution: &Execution| {
         assemble_checked_calls(
             &[
@@ -1383,6 +1387,140 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
     let mint_call = calls.next().expect("checked mint");
     assert!(caller_call.calls(mint_call));
     assert!(calls.next().is_none());
+
+    let caller_execution = prepare_caller(&recipient, amount)?;
+    let caller_offer = CheckedNativeCall {
+        execution: &caller_execution,
+        circuit: &caller_circuit,
+        initial_context: QueryContext::new(caller_initial.clone(), caller),
+        entry_point: EntryPointBuf(b"claimMint".to_vec()),
+        communication_commitment_rand: Fr::from(53u64),
+    }
+    .composition_offer(&INITIAL_PARAMETERS)?;
+    let mint_offer = CheckedNativeCall {
+        execution: &mint_execution,
+        circuit: &mint_circuit,
+        initial_context: QueryContext::new(mint_initial.clone(), callee),
+        entry_point: EntryPointBuf(b"mint".to_vec()),
+        communication_commitment_rand: opening,
+    }
+    .composition_offer(&INITIAL_PARAMETERS)?;
+
+    let caller_offer_bytes = caller_offer.public_bytes()?;
+    let mint_offer_bytes = mint_offer.public_bytes()?;
+    let caller_offer = CompositionOffer::from_public_bytes(&caller_offer_bytes)?;
+    let mint_offer = CompositionOffer::from_public_bytes(&mint_offer_bytes)?;
+    assert_eq!(caller_offer.public_bytes()?, caller_offer_bytes);
+    assert_eq!(mint_offer.public_bytes()?, mint_offer_bytes);
+    assert!(
+        CompositionOffer::from_public_bytes(&caller_offer_bytes[..caller_offer_bytes.len() - 1])
+            .is_err()
+    );
+    assert!(CompositionOffer::from_public_bytes(&[]).is_err());
+
+    let mut ledger_snapshot = ledger::structure::LedgerState::<Db>::new("local");
+    let mut caller_contract = onchain_runtime::state::ContractState::<Db>::default();
+    caller_contract.data = caller_initial.clone();
+    let mut mint_contract = onchain_runtime::state::ContractState::<Db>::default();
+    mint_contract.data = mint_initial.clone();
+    ledger_snapshot.contract = ledger_snapshot.contract.insert(caller, caller_contract);
+    ledger_snapshot.contract = ledger_snapshot.contract.insert(callee, mint_contract);
+
+    let offers = [caller_offer.clone(), mint_offer.clone()];
+    let ttl = 1_800_000_000;
+    let coordinator = IndependentComposition::freeze(&offers, &ledger_snapshot, ttl, &mut OsRng)?;
+    let draft = CompositionDraft::from_offers(
+        &offers,
+        &ledger_snapshot,
+        coordinator.draft().binding_commitment(),
+        ttl,
+    )?;
+    let draft_bytes = draft.public_bytes()?;
+    let restored_draft = CompositionDraft::from_public_bytes(&draft_bytes, &ledger_snapshot)?;
+    assert_eq!(restored_draft.public_bytes()?, draft_bytes);
+    assert!(draft.calls()[0].calls(&draft.calls()[1]));
+    assert_eq!(draft.calls()[0].address, caller);
+    assert_eq!(draft.calls()[1].address, callee);
+    assert_eq!(draft.calls()[0].entry_point.0, b"claimMint");
+    assert_eq!(draft.calls()[1].entry_point.0, b"mint");
+
+    let mut malformed_draft = draft_bytes.clone();
+    malformed_draft.truncate(malformed_draft.len() - 1);
+    assert_eq!(
+        CompositionDraft::from_public_bytes(&malformed_draft, &ledger_snapshot).err(),
+        Some(CompositionError::InvalidIntent)
+    );
+
+    let binding = draft.binding_commitment();
+    assert_eq!(
+        CompositionDraft::from_offers(
+            &[mint_offer.clone(), caller_offer.clone()],
+            &ledger_snapshot,
+            binding,
+            ttl,
+        )
+        .err(),
+        Some(CompositionError::InvalidIntent)
+    );
+
+    let mint_with_changed_randomness = CheckedNativeCall {
+        execution: &mint_execution,
+        circuit: &mint_circuit,
+        initial_context: QueryContext::new(mint_initial.clone(), callee),
+        entry_point: EntryPointBuf(b"mint".to_vec()),
+        communication_commitment_rand: Fr::from(114u64),
+    }
+    .composition_offer(&INITIAL_PARAMETERS)?;
+    let changed_commitment_bytes = mint_with_changed_randomness.public_bytes()?;
+    let changed_commitment_offer = CompositionOffer::from_public_bytes(&changed_commitment_bytes)?;
+    assert_ne!(
+        changed_commitment_offer.commitment(),
+        mint_offer.commitment()
+    );
+    assert_eq!(
+        CompositionDraft::from_offers(
+            &[caller_offer.clone(), changed_commitment_offer],
+            &ledger_snapshot,
+            binding,
+            ttl,
+        )
+        .err(),
+        Some(CompositionError::InvalidIntent)
+    );
+
+    let other_callee = ContractAddress(HashOutput([0xab; 32]));
+    let other_route_initial = create_state(
+        &caller_plan,
+        &BTreeMap::from([
+            ("route".into(), bytes(&other_callee.0.0)),
+            ("issuanceCount".into(), json!("0")),
+        ]),
+    )?;
+    let caller_with_changed_route = prepare_caller_from(&recipient, amount, &other_route_initial)?;
+    let changed_route_offer = CheckedNativeCall {
+        execution: &caller_with_changed_route,
+        circuit: &caller_circuit,
+        initial_context: QueryContext::new(other_route_initial, caller),
+        entry_point: EntryPointBuf(b"claimMint".to_vec()),
+        communication_commitment_rand: Fr::from(53u64),
+    }
+    .composition_offer(&INITIAL_PARAMETERS)?;
+    let changed_route_bytes = changed_route_offer.public_bytes()?;
+    let changed_route_offer = CompositionOffer::from_public_bytes(&changed_route_bytes)?;
+    assert_ne!(
+        changed_route_offer.public_bytes()?,
+        caller_offer.public_bytes()?
+    );
+    assert_eq!(
+        CompositionDraft::from_offers(
+            &[changed_route_offer, mint_offer.clone()],
+            &ledger_snapshot,
+            binding,
+            ttl,
+        )
+        .err(),
+        Some(CompositionError::InvalidIntent)
+    );
 
     let other_recipient = account_id(&[18; 32]);
     for (changed_recipient, changed_amount) in
