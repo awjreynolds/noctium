@@ -21,7 +21,7 @@ REFERENCE = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read
 OPERATION_PIN = "29dbd29d163481896ff02ef1c948a91a5242426f8f5d560570e84c8695fcf48d"
 SOURCE_PINS = {
     "examples/BoundedScalars.lean": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
-    "proofs/BoundedScalarsVerification.lean": "459f16972e9e1b4bb78994623a4fffabd8cd3dc6a7879c2ea6410fc2f27ad1cc",
+    "proofs/BoundedScalarsVerification.lean": "9bf898d9d388b3d64dc9dc0e533c4b0d62523618ba7a026cd28f6c8cceb30691",
 }
 require = FOUNDATION["ARTIFACT_CHECKER"]["require"]
 

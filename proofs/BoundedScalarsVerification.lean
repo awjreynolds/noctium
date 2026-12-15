@@ -34,7 +34,7 @@ def context : EvalContext :=
   { pagedBindings := [], modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused" }
 
 private theorem context_with_entry_bindings :
-    ({context with pagedBindings := applyEntry.pagedBindings} : EvalContext) = context := by
+    ({context with pagedBindings := applyEntry.pagedBindings, pagedBindingsV2 := applyEntry.pagedBindingsV2} : EvalContext) = context := by
   simp [context, applyEntry, BoundedScalars]
 
 private theorem source_step_without_write_target (ctx : EvalContext) (effect : Effect)
@@ -56,6 +56,11 @@ private theorem source_step_write_cell (name : String) (ty : Ty) (value : Expr t
     intro binding hmem
     change binding ∈ ([] : List PagedOpaqueBinding) at hmem
     cases hmem
+  have v2Unbound : ∀ binding ∈ context.pagedBindingsV2,
+      binding.names.contains name = Bool.false := by
+    intro binding hmem
+    change binding ∈ ([] : List PagedOpaqueV2Binding) at hmem
+    cases hmem
   let guard : Expr .bool := Expr.bool _root_.Bool.true
   have active : guard.eval context env = .ok _root_.Bool.true := by
     simp [guard, Expr.eval]
@@ -65,10 +70,10 @@ private theorem source_step_write_cell (name : String) (ty : Ty) (value : Expr t
     _ = runEffectsWithGuardsAndEnv context [.writeCell name ty value]
         [some guard] env ledger :=
           (runEffectsWithGuardsAndEnv_singleton_active_writeCell_pagesSafe
-            context env ledger name ty value guard pagesSafe active).symm
+            context env ledger name ty value guard pagesSafe v2Unbound active).symm
     _ = runEffectWithEnv context (.writeCell name ty value) env ledger :=
           runEffectsWithGuardsAndEnv_singleton_active_writeCell
-            context env ledger name ty value guard unbound active
+            context env ledger name ty value guard unbound v2Unbound active
 
 def state (total : Nat) : LedgerState := { cells := [("total", .uint 510 total)] }
 
