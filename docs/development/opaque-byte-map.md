@@ -61,10 +61,11 @@ authenticated key and pinned K11 parameters.
 
 The funded localnet path uses one deployment, then separately finalized begin,
 stage and finalize calls. Three attempts finalized deployment but stopped
-before begin. Source review found the current client sends raw JSON circuit
-bytes in a field the proof server decodes as tagged ZKIR. A no-ledger raw-byte
-control returned HTTP 400. The tagged fixture succeeds. The production wire
-repair, a settled full upload and live Node readback remain open. See the
+before begin. Source review found the prior client sent raw JSON circuit
+bytes in a field the proof server decodes as tagged ZKIR. A paired no-ledger
+control returned HTTP 400 for raw JSON and HTTP 200 with a verified proof for
+the authenticated tagged form. The reviewed local wire repair now sends that
+tagged form. A settled full upload and live Node readback remain open. See the
 [dated qualification record](roadmap-local-qualification-2026-12-15.md) for
 exact local status and limits.
 
