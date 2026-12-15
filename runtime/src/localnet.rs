@@ -1917,6 +1917,11 @@ impl<F: Fn(&crate::funding::UnsealedTransaction, &NetworkPolicy) -> bool>
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "zkir-321")]
+    mod opaque_byte_witness_cell_test {
+        include!("localnet/opaque_byte_witness_cell_test.rs");
+    }
+
     #[cfg(feature = "zkir-330")]
     mod paged_opaque_v2_funded_test {
         include!("localnet/paged_opaque_v2_funded_test.rs");
