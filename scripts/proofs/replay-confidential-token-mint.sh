@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 cd "$(dirname "$0")/../.."
+source scripts/noctium-dev-env.sh
+unset LEAN_PATH LEAN_SRC_PATH
 mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/mint.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
@@ -17,7 +20,7 @@ replay() {
 }
 replay examples/openzeppelin/ConfidentialToken
 replay examples/openzeppelin/ConfidentialTokenComposition
-for part in Supply Guarded Frame Effects Examples Circuit Run Inputs AccountFrame \
+for part in Supply Comparison Guarded Frame Effects Examples Circuit Run Inputs AccountFrame \
     Pending Memo History RunExamples Observer Decryption Operation Witness \
     NativeSupply NativeImpact NativeBridge Relation NativeMeaning ImpactPlan Agreement HistoryExamples \
     Assignment Candidate NativeCredit NativeGuards NativeSeed NativeBalance NativeMemo \
@@ -33,9 +36,16 @@ for part in Supply Guarded Frame Effects Examples Circuit Run Inputs AccountFram
   replay "proofs/ConfidentialTokenMint$part"
 done
 
-lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --emit ledger --emit witness --output "$scratch/artifacts"
-python3 -B scripts/proofs/check-confidential-token-mint.py --artifacts "$scratch/artifacts"
+emit_mint() {
+  local output=$1
+  shift
+  lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
+    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --emit ledger --emit witness "$@" --output "$output"
+  python3 -B scripts/proofs/check-confidential-token-mint.py --artifacts "$output"
+}
+emit_mint "$scratch/artifacts"
+emit_mint "$scratch/comparison" --dedup-range-checks
 lean --run scripts/proofs/ConfidentialTokenMintReplay.lean \
-  "$scratch/artifacts/OpenZeppelinPort.ConfidentialToken.mint"
+  "$scratch/artifacts/OpenZeppelinPort.ConfidentialToken.mint" \
+  "$scratch/comparison/OpenZeppelinPort.ConfidentialToken.mint"

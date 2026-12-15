@@ -6154,4 +6154,34 @@ theorem lowerEntrypoint_instructions (state : List StateDecl) (entry : Entrypoin
     lowerEntrypoint_validation_and_instructions state entry program accepted
   exact ⟨plan, planAccepted, instructions⟩
 
+/-- If comparison reuse leaves the accepted instructions unchanged, enabling
+the pass preserves the complete ledger lowering, including producer validation,
+the Impact plan, the JSON header and the communication commitment. -/
+theorem lowerPrunedEntrypoint_comparison_fixed
+    (state : List StateDecl) (entry : Entrypoint) (plan : Impact.Plan)
+    (program : Json) (rows : Array Json)
+    (accepted : lowerPrunedEntrypoint state (Passes.pruneEntrypoint entry)
+      .rangeAndAssertions = .ok (plan, program))
+    (instructions : Native.arrayField program "instructions" = .ok rows)
+    (fixed : RangeDedup.reuseComparisons rows = rows) :
+    lowerPrunedEntrypoint state (Passes.pruneEntrypoint entry)
+      .includingComparisons = .ok (plan, program) := by
+  have lifted : lowerEntrypoint state entry .rangeAndAssertions = .ok program := by
+    rw [lowerEntrypoint, accepted]
+    rfl
+  obtain ⟨actual, _, lowered, _, _, emitted⟩ :=
+    lowerEntrypoint_validation_and_instructions_with_rewrites state entry
+      .rangeAndAssertions program lifted
+  have same := Except.ok.inj (instructions.symm.trans emitted)
+  subst rows
+  cases produced : (lowerEntrypointBody (Passes.pruneEntrypoint entry) actual).run {} with
+  | mk value result =>
+    simp only [produced, optimizedInstructions,
+      RangeDedup.reuseComparisons_removeDuplicateAssertions] at fixed
+    rw [← accepted]
+    unfold lowerPrunedEntrypoint
+    rw [lowered]
+    simp only [bind, Except.bind, produced, optimizedInstructions, fixed]
+    rfl
+
 end Noctium.Backend.Zkir

@@ -415,6 +415,16 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         with mock.patch.dict(CHECKER["CURRENT_FILE_SHA256"], {relative: "0" * 64}):
             self.rejected(deepcopy(self.baseline), f"stale_file:{relative}")
 
+    def test_rejects_changed_comparison_and_processor_inputs(self) -> None:
+        for relative in ("scripts/proofs/mint-source-closure.sh",
+                         "scripts/proofs/ConfidentialTokenMintReplay.lean",
+                         "proofs/ConfidentialTokenMintComparison.lean",
+                         "scripts/proofs/replay-mint-processor-histories.sh",
+                         "scripts/proofs/replay-confidential-token-funded-public.py"):
+            with self.subTest(path=relative), mock.patch.dict(
+                    CHECKER["CURRENT_FILE_SHA256"], {relative: "0" * 64}):
+                self.rejected(deepcopy(self.baseline), f"stale_file:{relative}")
+
     def test_rejects_stale_processor_theorem_file_hash(self) -> None:
         case = deepcopy(self.baseline)
         case["files"]["proofs/ConfidentialTokenMintProcessorOperation.lean"] = "0" * 64

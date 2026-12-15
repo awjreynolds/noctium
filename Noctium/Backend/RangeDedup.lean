@@ -1047,4 +1047,46 @@ theorem preserves_observations (instructions : Array Json) (observe : Json → L
     (run instructions).toList.flatMap observe = instructions.toList.flatMap observe := by
   simpa [run, Array.foldl_toList] using fold_observations observe instructions.toList {} silent
 
+/-- Comparison reuse only acts on repeated ordered operands of the same width. -/
+def comparisonKeys (items : List Json) : List (String × String × Nat) :=
+  items.filterMap fun item => (comparison? item).map Prod.fst
+
+private theorem keepDistinct (items : List Json) (state : ComparisonState)
+    (distinct : (comparisonKeys items).Nodup)
+    (fresh : ∀ key ∈ comparisonKeys items, state.seen[key]? = none) :
+    (items.foldl comparisonStep state).retained.toList = state.retained.toList ++ items := by
+  induction items generalizing state with
+  | nil => simp
+  | cons item rest ih =>
+    cases parsed : comparison? item with
+    | none =>
+      have keys : comparisonKeys (item :: rest) = comparisonKeys rest := by
+        simp [comparisonKeys, parsed]
+      rw [keys] at distinct fresh
+      rw [List.foldl_cons, ih (comparisonStep state item) distinct
+        (by simpa [comparisonStep, parsed] using fresh)]
+      simp [comparisonStep, parsed]
+    | some pair =>
+      obtain ⟨key, output⟩ := pair
+      have keys : comparisonKeys (item :: rest) = key :: comparisonKeys rest := by
+        simp [comparisonKeys, parsed]
+      rw [keys, List.nodup_cons] at distinct
+      rw [keys] at fresh
+      have unseen := fresh key (by simp)
+      have next : ∀ other ∈ comparisonKeys rest,
+          (comparisonStep state item).seen[other]? = none := by
+        intro other member
+        have different : key ≠ other := fun eq => distinct.1 (eq.symm ▸ member)
+        simp [comparisonStep, parsed, unseen, Std.HashMap.getElem?_insert, different,
+          fresh other (List.mem_cons_of_mem _ member)]
+      rw [List.foldl_cons, ih _ distinct.2 next]
+      simp [comparisonStep, parsed, unseen]
+
+theorem reuseComparisons_of_distinct (instructions : Array Json)
+    (distinct : (comparisonKeys instructions.toList).Nodup) :
+    reuseComparisons instructions = instructions := by
+  apply Array.toList_inj.mp
+  simpa [reuseComparisons, Array.foldl_toList] using
+    keepDistinct instructions.toList {} distinct (by simp)
+
 end Noctium.Backend.RangeDedup

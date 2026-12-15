@@ -3,6 +3,7 @@ import proofs.ConfidentialTokenMintFailureRelease
 import proofs.ConfidentialTokenMintPairRelease
 import proofs.ConfidentialTokenMintPairExamples
 import proofs.ConfidentialTokenMintPreservation
+import proofs.ConfidentialTokenMintComparison
 import proofs.ConfidentialTokenMintCompleteness
 import proofs.ConfidentialTokenMintReplayWitness
 import proofs.ConfidentialTokenMintConstraintControls
@@ -47,6 +48,7 @@ run_cmd do
       ``OpenZeppelinPort.ConfidentialTokenMintPairExamples.substituted_identity,
       ``OpenZeppelinPort.ConfidentialTokenMintPreservation.source_execution,
       ``OpenZeppelinPort.ConfidentialTokenMintPreservation.mint_preservation,
+      ``OpenZeppelinPort.ConfidentialTokenMintComparison.check_sound,
       ``OpenZeppelinPort.ConfidentialTokenMintSupply.mint_recipient_credit] do
     unless (env.find? root).any (·.isTheorem) do
       throwError "missing mint theorem {root}"
@@ -64,11 +66,15 @@ run_cmd do
 open OpenZeppelinPort
 
 def main (args : List String) : IO Unit := do
-  let [base] := args | throw (IO.userError "expected one mint artifact prefix")
+  let [original, base] := args | throw (IO.userError "expected default and comparison mint prefixes")
+  let baseline ← ConfidentialTokenMintComparison.readFiles original
+  let optimized ← ConfidentialTokenMintComparison.readFiles base
+  unless ConfidentialTokenMintComparison.check baseline optimized do
+    throw (IO.userError "mint comparison lowering or source binding changed")
+  IO.println "Mint comparison reuse preserved the source-bound relation, Impact, binding and control"
   let zkir := System.FilePath.mk (base ++ ".zkir")
   let impact := System.FilePath.mk (base ++ ".impact.json")
-  unless ConfidentialTokenMintSoundness.check (← IO.FS.readBinFile zkir).data.toList
-      (← IO.FS.readBinFile impact).data.toList do
+  unless ConfidentialTokenMintSoundness.check optimized.relation.toList optimized.impact.toList do
     throw (IO.userError "mint preservation checks failed")
   ConfidentialTokenMintNativeSupply.run zkir
   ConfidentialTokenMintNativeImpact.run impact

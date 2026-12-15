@@ -51,7 +51,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/check-confidential-token-mint.py":
         "416bee24b3fe4588e985af4152c58c7443f89a1f4af1242706a6030c66410ce0",
     "scripts/proofs/replay-confidential-token-mint.sh":
-        "af380e40ad987ed754bbda5fa47a69f190be89de653cf85fbb4d8f027f501515",
+        "8015fda25c84a56b31e27d4cb5753159c48c33dfea4127f01f4f8b39b0602551",
     "scripts/proofs/run-native-assurance.py":
         "4dbeff7af873fffe57ac015826f7ac0fed2444f65750ff7fa38fb174766bb318",
     "runtime/tests/confidential_token.rs":
@@ -61,7 +61,13 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintSoundness.lean":
         "7c0e11fc84f702016e05cef38bb454e0b41b0e7682c67e43cbb4a64d2bb2ad1a",
     "scripts/proofs/replay-mint-processor-histories.sh":
-        "1853f822339c625a87e5db5c24cef73eebb82e190ec2140cbe180ea0a759f436",
+        "aa99214c7dada540a36252f2ef285e5e5177ec0b656ea06fbfb7dc4126ec0f89",
+    "scripts/proofs/mint-source-closure.sh":
+        "8ae6caef0047c7d71bd87df843206cd34c1c3ab58416799cd2f5e826e0977e64",
+    "scripts/proofs/ConfidentialTokenMintReplay.lean":
+        "a29d8530d7976510696850e5c51e289b0c2cc3a1f082d63484421692cee09bc7",
+    "proofs/ConfidentialTokenMintComparison.lean":
+        "1bb44fd45ea57810fc32eaded92e15075cf7f4a185b709fbea169e93ebcb61c4",
     "scripts/proofs/replay-confidential-token-funded-public.py":
         "1beff610ddbefe606b50869cd553317422af414543082677e639adced389286b",
     "proofs/ConfidentialTokenMintGuardCompleteness.lean":
@@ -220,9 +226,10 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
             "basis_release_profile_mismatch")
 
     same_hashes(case["files"], BASIS_FILE_SHA256, "file_digest_map_mismatch")
-    for relative, expected in BASIS_FILE_SHA256.items():
-        require(digest(checked_file(root, relative)) == CURRENT_FILE_SHA256[relative],
+    for relative, expected in CURRENT_FILE_SHA256.items():
+        require(digest(checked_file(root, relative)) == expected,
                 f"stale_file:{relative}")
+    for relative, expected in BASIS_FILE_SHA256.items():
         require(git_blob_sha(str(root), revision, relative) == expected,
                 f"basis_revision_file_mismatch:{relative}")
 
@@ -309,8 +316,6 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
                 == BASIS_FILE_SHA256[relative],
                 f"processor_content_commit_mismatch:{relative}")
     guard_repair = "proofs/ConfidentialTokenMintGuardCompleteness.lean"
-    require(digest(checked_file(root, guard_repair)) == CURRENT_FILE_SHA256[guard_repair],
-            f"stale_file:{guard_repair}")
     require(git_blob_sha(str(root), proof["executionCommit"], guard_repair)
             == HISTORICAL_GUARD_REPAIR_SHA256, "processor_guard_repair_mismatch")
 
@@ -412,7 +417,7 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
         "status": result_status,
         "caseId": CASE_ID,
         "basisRevision": revision,
-        "sourceAndProofFilesChecked": len(BASIS_FILE_SHA256),
+        "sourceAndProofFilesChecked": len(CURRENT_FILE_SHA256),
         "emittedArtifactPayloadChecked": artifacts_dir is not None,
         "historicalProcessorHistories": 4,
         "historicalFundedReceipts": 4,

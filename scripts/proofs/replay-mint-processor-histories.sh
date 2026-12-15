@@ -7,79 +7,21 @@ test -f "${NOCTIUM_MINT_PROOF_SRS:?set the official K15 SRS path}"
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/mint-processor.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
-python3 -B - "$scratch" <<'PY'
-from pathlib import Path
-import sys
+source scripts/noctium-dev-env.sh
+unset LEAN_PATH LEAN_SRC_PATH
+source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintHistoryExamples \
+  proofs.ConfidentialTokenMintProcessorSound proofs.ConfidentialTokenMintRustImpactRefinement
+test "$(grep -c '^examples/' "$scratch/local-order")" = 1
+test "$(grep -c '^proofs/' "$scratch/local-order")" = 38
+test "$(grep -c '^Noctium\.Verification\.' "$scratch/lake-roots")" = 11
 
-scratch = Path(sys.argv[1])
-seen = set()
-visiting = set()
-local_order = []
-lake_roots = {'Noctium.Cli', 'Noctium.Compiler', 'Noctium.Frontend', 'Noctium.Semantics'}
-
-def visit(module):
-    if module in seen:
-        return
-    if module in visiting:
-        raise SystemExit(f'cyclic mint proof import: {module}')
-    if module in ('Lean', 'Init') or module.startswith(('Lean.', 'Init.')):
-        return
-    if not module.startswith(('Noctium.', 'proofs.', 'examples.')):
-        raise SystemExit(f'unreviewed mint proof import: {module}')
-    source = Path(module.replace('.', '/') + '.lean')
-    if not source.is_file():
-        raise SystemExit(f'missing mint proof source: {source}')
-    if module.startswith('Noctium.') and not module.startswith('Noctium.Verification.'):
-        lake_roots.add(module)
-        seen.add(module)
-        return  # Lake builds the complete core dependency graph.
-    visiting.add(module)
-    for line in source.read_text().splitlines():
-        if line.startswith('import '):
-            for dependency in line.split()[1:]:
-                visit(dependency)
-    visiting.remove(module)
-    seen.add(module)
-    if module.startswith('Noctium.Verification.'):
-        lake_roots.add(module)
-    else:
-        local_order.append(str(source))
-
-visit('proofs.ConfidentialTokenMintHistoryExamples')
-visit('proofs.ConfidentialTokenMintProcessorSound')
-visit('proofs.ConfidentialTokenMintRustImpactRefinement')
-assert len([p for p in local_order if p.startswith('examples/')]) == 1
-assert len([p for p in local_order if p.startswith('proofs/')]) == 38
-assert len([m for m in lake_roots if m.startswith('Noctium.Verification.')]) == 11
-(scratch / 'lake-roots').write_text('\n'.join(sorted(lake_roots)) + '\n')
-(scratch / 'local-order').write_text('\n'.join(local_order) + '\n')
-print(f'mint source closure: {len(lake_roots)} Lake roots, {len(local_order)} isolated modules')
-PY
-lake_roots=()
-while IFS= read -r module; do lake_roots+=("$module"); done < "$scratch/lake-roots"
-lake build "${lake_roots[@]}"
-mkdir "$scratch/artifacts"
+# The paired source replay checks both modes. Exercise the opt-in compiler
+# output through all four upstream proof histories using the same byte pins.
 mkdir "$scratch/cases"
-lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
+isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --emit ledger --emit witness --output "$scratch/artifacts"
-python3 -B scripts/proofs/check-confidential-token-mint.py \
-  --artifacts "$scratch/artifacts"
-mkdir -p "$scratch/oleans"
-# Rebuild the full source example and proof import closure inside the owned
-# package root. Lean resolves imports from this root before shared caches.
-base_lean_path=$(lake env printenv LEAN_PATH)
-isolated_lean() {
-  lake env env LEAN_PATH="$scratch/oleans:$base_lean_path" lean "$@"
-}
-while IFS= read -r source; do
-  target="$scratch/oleans/${source%.lean}.olean"
-  test ! -e "$target" && test ! -L "$target"
-  mkdir -p "$(dirname "$target")"
-  shasum -a 256 "$source"
-  isolated_lean -o "$target" "$source"
-  test -s "$target" && test ! -L "$target"
-done < "$scratch/local-order"
+  --dedup-range-checks --emit ledger --emit witness --output "$scratch/artifacts"
+python3 -B scripts/proofs/check-confidential-token-mint.py --artifacts "$scratch/artifacts"
 cat > "$scratch/Controls.lean" <<'EOF'
 import proofs.ConfidentialTokenMintProcessorWhole
 import proofs.ConfidentialTokenMintRustImpactRefinement
@@ -112,18 +54,6 @@ NOCTIUM_MINT_ARTIFACTS="$scratch/artifacts" \
   NOCTIUM_MINT_SOURCE_SHA256="$(shasum -a 256 examples/openzeppelin/ConfidentialToken.lean | cut -d ' ' -f 1)" \
   python3 -B scripts/proofs/run-native-assurance.py confidential_token \
   confidential_token_mint_upstream_history_matrix -- --ignored --exact --nocapture
-if [[ "$PWD" == */build/worktrees/* ]]; then
-  cache_root=$(cd ../../.. && pwd)
-else
-  cache_root=$PWD
-fi
-if [[ -d "$cache_root/build/toolchains/cargo" && -d "$cache_root/build/toolchains/rustup" ]]; then
-  export CARGO_HOME="$cache_root/build/toolchains/cargo"
-  export RUSTUP_HOME="$cache_root/build/toolchains/rustup"
-  export PATH="$CARGO_HOME/bin:$PATH"
-  export CARGO_NET_OFFLINE=true
-fi
-export CARGO_TARGET_DIR="$cache_root/runtime/target"
 cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked --offline \
   --no-default-features --features zkir-321 --example mint_processor_oracle
 python3 -B - "$CARGO_TARGET_DIR/debug/examples/mint_processor_oracle" <<'PY'
