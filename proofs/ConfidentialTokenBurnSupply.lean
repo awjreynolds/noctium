@@ -114,13 +114,13 @@ private theorem effects_success (ctx : EvalContext) (env env' : EvalEnv)
   rw [cells] at result
   exact result
 
-private def initial (state : LedgerState) : LedgerState :=
+def initial (state : LedgerState) : LedgerState :=
   {state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
 
-private def installed (ctx : EvalContext) : EvalContext :=
+def installed (ctx : EvalContext) : EvalContext :=
   {ctx with pagedBindings := burnEntry.pagedBindings, pagedBindingsV2 := burnEntry.pagedBindingsV2}
 
-private theorem run_steps (ctx : EvalContext) (env outputs : EvalEnv) (state next : LedgerState)
+theorem run_steps (ctx : EvalContext) (env outputs : EvalEnv) (state next : LedgerState)
     (success : burnEntry.run ctx env state = .ok (outputs, next)) :
     ∃ values finalEnv, burnEntry.circuit.run ctx env = .ok values ∧
       runEffectsWithGuardsAndEnv (installed ctx) burnEntry.effects burnEntry.effectGuards

@@ -6,7 +6,7 @@ namespace OpenZeppelinPort.ConfidentialTokenOutputFrame
 open Noctium ConfidentialTokenMintSupply
 open Verification.GenericStateAliases
 
-private theorem output_names (ctx : EvalContext) (env out : EvalEnv) (outputs : List Output)
+theorem output_names (ctx : EvalContext) (env out : EvalEnv) (outputs : List Output)
     (run : MintTrace.evalOutputs ctx env outputs = .ok out) :
     out.map Prod.fst = outputs.map Output.name := by
   induction outputs generalizing out with
@@ -21,7 +21,7 @@ private theorem output_names (ctx : EvalContext) (env out : EvalEnv) (outputs : 
     cases doneEval
     exact congrArg (List.cons resultDecl.name) (ih results evaluated)
 
-private theorem input_schema (ctx : EvalContext) (c : Circuit) (env out : EvalEnv)
+theorem input_schema (ctx : EvalContext) (c : Circuit) (env out : EvalEnv)
     (success : c.run ctx env = .ok out) :
     c.validate (evaluationCapabilities ctx) = .ok () ∧
     ∀ binding ∈ env, ∃ input ∈ c.inputs, input.name = binding.1 := by

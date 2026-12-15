@@ -232,7 +232,7 @@ private theorem retains_append {initial : EvalEnv} {frame : Frame}
   rfl
 
 /-- The sender balance path resolves to the supplied account identifier. -/
-private theorem sender_path (ctx : EvalContext) (env : EvalEnv) (span : SourceSpan)
+theorem sender_path (ctx : EvalContext) (env : EvalEnv) (span : SourceSpan)
     (account : List Nat) (keys : List Value)
     (input : env.lookup "accountId" = some (.bytes 32 account))
     (evaluated : (mint_semantics_helper% evaluatePath) ctx env
@@ -627,7 +627,7 @@ def spendableCiphertext (a b c d : Nat) : LedgerValue :=
   .composite (.structure "OpenZeppelinPort.ConfidentialToken.SpendableCiphertext")
     [.native a, .native b, .native c, .native d]
 
-private theorem four_field_write (ctx : EvalContext) (env env' : EvalEnv)
+theorem four_field_write (ctx : EvalContext) (env env' : EvalEnv)
     (state state' : LedgerState) (name : String) (keys : List PathKey)
     (ty : Types.CompositeType) (key : Value) (a b c d : String)
     (w x y z : Nat)
@@ -673,7 +673,7 @@ private theorem four_field_write (ctx : EvalContext) (env env' : EvalEnv)
     · cases success
   · cases success
 
-private theorem write_path_of_success (ctx : EvalContext) (env env' : EvalEnv)
+theorem write_path_of_success (ctx : EvalContext) (env env' : EvalEnv)
     (state state' : LedgerState) (name : String) (keys : List PathKey)
     (ty : Types.CompositeType) (fields : List LedgerFieldExpr)
     (success : runEffectWithEnv ctx (.writeCompositePath name keys ty fields) env state =

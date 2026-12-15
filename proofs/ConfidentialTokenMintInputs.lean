@@ -159,7 +159,7 @@ private theorem input_checks_run (ctx : EvalContext) (env : EvalEnv) (state : Le
     repeat' first | rfl | contradiction | split
 
 
-private theorem next_input {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
+theorem next_input {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
     {head : Effect} {tail : List Effect} {after : InputFrame}
     (noWriteTarget : head.writeTarget = none)
     (success : runEffectsWithEnv ctx (head :: tail) env state = .ok after) :
@@ -171,7 +171,7 @@ private theorem next_input {ctx : EvalContext} {env : EvalEnv} {state : LedgerSt
   obtain ⟨⟨e, s⟩, he, hs⟩ := bind_inputs success
   exact ⟨e, s, he, hs⟩
 
-private theorem require_input {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
+theorem require_input {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
     {guard : Expr .bool} {tail : List Effect} {after : InputFrame}
     (success : runEffectsWithEnv ctx (.require guard :: tail) env state = .ok after) :
     guard.eval ctx env = .ok _root_.Bool.true ∧
@@ -262,7 +262,7 @@ private theorem read_record {ctx : EvalContext} {env e : EvalEnv} {state s : Led
   cases success
   exact ⟨entries, fields, _, rootLookup, selected, by assumption, rfl, rfl⟩
 
-private theorem native_fields {ctx : EvalContext} {names : List String}
+theorem native_fields {ctx : EvalContext} {names : List String}
     {values : List Value} {added : EvalEnv} {te ce : String}
     (success : (mint_semantics_helper% checkedRecordBindings) ctx
        (names.map fun n => (n, Ty.native)) values te ce = .ok added) :
@@ -297,7 +297,7 @@ private theorem native_fields {ctx : EvalContext} {names : List String}
       exact ⟨n :: nums, by simp [count], by simp [hvs], by simp [eqPairs, Value.pack]⟩
 
 
-private theorem matched_field {ctx : EvalContext} {env : EvalEnv}
+theorem matched_field {ctx : EvalContext} {env : EvalEnv}
     {left right : String} {x y : Nat}
     (guard : (Expr.eq (ty := .native) (.ref left) (.ref right)).eval ctx env =
       .ok _root_.Bool.true)
