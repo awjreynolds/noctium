@@ -491,11 +491,26 @@ def native_agreement(bundle: Path, cargo: Path, checker: Path | None) -> dict:
     env = clean_env(Path(tools["root"]), source / ".lake/build/lib/lean")
     lean = run([str(Path(tools["root"]) / "bin/lean"), "--run", "tests/ArtifactBytes.lean", *paths], source, env)
     native_env = os.environ.copy()
-    compiled = run([str(cargo), "build", "--offline", "--locked", "--manifest-path",
-                    str(ROOT / "scripts/proofs/artifact-json-native/Cargo.toml"), "--target-dir", str(samples / "native-target")],
-                   env=native_env)
-    (samples / "native-build.txt").write_text(compiled.stdout + compiled.stderr)
-    rust = run([str(samples / "native-target/debug/noctium-artifact-json-probe"), *paths])
+    with tempfile.TemporaryDirectory(prefix="noctium-artifact-json-native-") as target_dir:
+        try:
+            compiled = run([str(cargo), "build", "--offline", "--locked", "--manifest-path",
+                            str(ROOT / "scripts/proofs/artifact-json-native/Cargo.toml"), "--target-dir", target_dir],
+                           env=native_env, failure=True)
+        except subprocess.TimeoutExpired as error:
+            stdout = error.stdout if error.stdout is not None else error.output
+
+            def captured_text(value: str | bytes | None) -> str:
+                if value is None:
+                    return ""
+                return value.decode(errors="replace") if isinstance(value, bytes) else value
+
+            log = ("native_parser_build_timed_out\nstdout:\n" + captured_text(stdout)
+                   + "\nstderr:\n" + captured_text(error.stderr) + "\n")
+            (samples / "native-build.txt").write_text(log)
+            raise
+        (samples / "native-build.txt").write_text(compiled.stdout + compiled.stderr)
+        assert compiled.returncode == 0, f"native_parser_build_failed\n{compiled.stdout}\n{compiled.stderr}"
+        rust = run([str(Path(target_dir) / "debug/noctium-artifact-json-probe"), *paths])
     assert [HELPERS["strict_json_bytes"](line.encode()) for line in lean.stdout.splitlines()] == [
         HELPERS["strict_json_bytes"](line.encode()) for line in rust.stdout.splitlines()], "native_parser_sample_mismatch"
     result = {"scope": "accepted actual artifact subset samples, not a proof of Rust/serde", "acceptedSamples": len(paths),
