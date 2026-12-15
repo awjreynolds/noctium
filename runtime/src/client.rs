@@ -34,6 +34,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 const MAX_TRANSACTION: usize = 4 * 1024 * 1024;
 const MAX_STATE: usize = crate::native_ffi::MAX_CONTRACT_STATE_BYTES;
+const MAX_UNPLANNED_STATE: usize = 1_048_576;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
     Policy,
@@ -366,6 +367,77 @@ struct BoundData {
 #[derive(Clone)]
 pub struct BoundTransaction {
     data: BoundData,
+}
+
+/// Plan provenance for V2 state readback. Construct this from a bundle whose
+/// manifest digest matches an independently trusted caller-supplied pin, and
+/// the caller associates that Plan with the intended deployed contract address.
+pub struct VerifiedV2Plan {
+    plan: crate::Plan,
+    contract_address: String,
+}
+impl VerifiedV2Plan {
+    pub fn from_bundle(
+        bundle: &crate::artifacts::VerifiedBundle,
+        trusted_manifest_sha256: &str,
+        contract_address: &str,
+    ) -> Result<Self> {
+        require(
+            bundle.authenticated_manifest_sha256() == Some(trusted_manifest_sha256)
+                && canonical_hash(trusted_manifest_sha256)
+                && canonical_hash(contract_address),
+            Error::Policy,
+        )?;
+        let plan: crate::Plan = serde_json::from_slice(
+            bundle
+                .file(crate::artifacts::Role::Plan)
+                .map_err(|_| Error::Policy)?,
+        )
+        .map_err(|_| Error::InvalidTransaction)?;
+        Self::from_plan(plan, contract_address)
+    }
+
+    fn from_plan(plan: crate::Plan, contract_address: &str) -> Result<Self> {
+        require(
+            plan.paged_opaque_v2.len() == 1
+                && plan.paged_opaque.is_empty()
+                && canonical_hash(contract_address),
+            Error::Policy,
+        )?;
+        crate::validate_opaque_bytes_codec(&plan).map_err(|_| Error::Policy)?;
+        Ok(Self {
+            plan,
+            contract_address: contract_address.into(),
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn from_test_plan(
+        plan: crate::Plan,
+        contract_address: &str,
+    ) -> Result<Self> {
+        Self::from_plan(plan, contract_address)
+    }
+
+    pub(crate) fn matches_contract_address(&self, address: &str) -> bool {
+        hex::decode(address).is_ok_and(|bytes| self.contract_address == hex::encode(bytes))
+    }
+
+    pub(crate) fn validate_state_bytes(&self, bytes: &[u8]) -> Result<()> {
+        require(bytes.len() <= MAX_STATE, Error::InvalidTransaction)?;
+        let state: onchain_runtime::state::ContractState<Db> =
+            tagged_deserialize(bytes).map_err(|_| Error::InvalidTransaction)?;
+        require(encode(&state)? == bytes, Error::InvalidTransaction)?;
+        self.validate_decoded_state(&state)
+    }
+
+    pub(crate) fn validate_decoded_state(
+        &self,
+        state: &onchain_runtime::state::ContractState<Db>,
+    ) -> Result<()> {
+        crate::validate_declared_opaque_bytes_state(&self.plan, &state.data)
+            .map_err(|_| Error::InvalidTransaction)
+    }
 }
 
 #[cfg(feature = "localnet")]
@@ -1396,6 +1468,7 @@ fn decode_public_transaction(
     transaction: &[u8],
     after_height: u64,
     state_lengths: &[usize],
+    state_limits: &[usize],
 ) -> Result<SealedTransaction> {
     policy.validate()?;
     let state_bytes = state_lengths
@@ -1405,7 +1478,11 @@ fn decode_public_transaction(
     require(
         !transaction.is_empty()
             && transaction.len() <= MAX_TRANSACTION
-            && state_lengths.iter().all(|length| *length <= MAX_STATE)
+            && state_lengths.len() == state_limits.len()
+            && state_lengths
+                .iter()
+                .zip(state_limits)
+                .all(|(length, limit)| *length <= *limit)
             && state_bytes <= MAX_TRANSACTION
             && after_height < u64::MAX,
         Error::InvalidTransaction,
@@ -1454,8 +1531,53 @@ impl PublicTransactionReference {
         after_height: u64,
         expected_state: &[u8],
     ) -> Result<Self> {
-        let native =
-            decode_public_transaction(&policy, transaction, after_height, &[expected_state.len()])?;
+        Self::from_bytes_with_state_limit(
+            policy,
+            transaction,
+            after_height,
+            expected_state,
+            MAX_UNPLANNED_STATE,
+        )
+    }
+
+    /// Bind a larger finalized state only when an authenticated V2 Plan validates
+    /// the exact canonical ContractState supplied by the caller.
+    pub fn from_bytes_with_v2_plan(
+        policy: NetworkPolicy,
+        transaction: &[u8],
+        after_height: u64,
+        expected_state: &[u8],
+        plan: &VerifiedV2Plan,
+    ) -> Result<Self> {
+        plan.validate_state_bytes(expected_state)?;
+        let reference = Self::from_bytes_with_state_limit(
+            policy,
+            transaction,
+            after_height,
+            expected_state,
+            MAX_STATE,
+        )?;
+        require(
+            plan.matches_contract_address(reference.contract_address()),
+            Error::Identity,
+        )?;
+        Ok(reference)
+    }
+
+    fn from_bytes_with_state_limit(
+        policy: NetworkPolicy,
+        transaction: &[u8],
+        after_height: u64,
+        expected_state: &[u8],
+        state_limit: usize,
+    ) -> Result<Self> {
+        let native = decode_public_transaction(
+            &policy,
+            transaction,
+            after_height,
+            &[expected_state.len()],
+            &[state_limit],
+        )?;
         let Transaction::Standard(stx) = &native else {
             return Err(Error::InvalidTransaction);
         };
@@ -1512,8 +1634,57 @@ impl PublicTransactionReference {
         after_height: u64,
         expected_calls: [(&[u8], &[u8], &[u8]); 2],
     ) -> Result<Self> {
+        Self::from_composed_calls_with_limits(
+            policy,
+            transaction,
+            after_height,
+            expected_calls,
+            [MAX_UNPLANNED_STATE; 2],
+        )
+    }
+
+    /// Bind one larger state in a composed receipt to its authenticated V2 Plan.
+    /// The other call state retains the legacy one MiB limit.
+    pub fn from_composed_calls_with_v2_plan(
+        policy: NetworkPolicy,
+        transaction: &[u8],
+        after_height: u64,
+        expected_calls: [(&[u8], &[u8], &[u8]); 2],
+        v2_call_index: usize,
+        plan: &VerifiedV2Plan,
+    ) -> Result<Self> {
+        require(v2_call_index < 2, Error::InvalidTransaction)?;
+        require(
+            hex::encode(expected_calls[v2_call_index].0) == plan.contract_address,
+            Error::Identity,
+        )?;
+        plan.validate_state_bytes(expected_calls[v2_call_index].2)?;
+        let mut limits = [MAX_UNPLANNED_STATE; 2];
+        limits[v2_call_index] = MAX_STATE;
+        Self::from_composed_calls_with_limits(
+            policy,
+            transaction,
+            after_height,
+            expected_calls,
+            limits,
+        )
+    }
+
+    fn from_composed_calls_with_limits(
+        policy: NetworkPolicy,
+        transaction: &[u8],
+        after_height: u64,
+        expected_calls: [(&[u8], &[u8], &[u8]); 2],
+        state_limits: [usize; 2],
+    ) -> Result<Self> {
         let state_lengths = [expected_calls[0].2.len(), expected_calls[1].2.len()];
-        let native = decode_public_transaction(&policy, transaction, after_height, &state_lengths)?;
+        let native = decode_public_transaction(
+            &policy,
+            transaction,
+            after_height,
+            &state_lengths,
+            &state_limits,
+        )?;
         let Transaction::Standard(stx) = &native else {
             return Err(Error::InvalidTransaction);
         };
@@ -2458,7 +2629,7 @@ pub(crate) mod tests {
             secondary_states: tx.secondary_states().clone(),
         }
     }
-    fn synthetic_public_call_reference() -> PublicTransactionReference {
+    fn synthetic_public_call_transaction() -> Vec<u8> {
         use ledger::structure::{ContractCall, ProofVersioned};
         use onchain_runtime::{state::EntryPointBuf, transcript::Transcript};
         use transient_crypto::{curve::Fr, proofs::Proof};
@@ -2489,9 +2660,13 @@ pub(crate) mod tests {
             ttl: Timestamp::from_secs(2_000_000_000),
         };
         let sealed = crate::funding::one_intent("undeployed", CONTRACT_SEGMENT, intent).seal(rng);
+        encode(&sealed).unwrap()
+    }
+    fn synthetic_public_call_reference() -> PublicTransactionReference {
+        let transaction = synthetic_public_call_transaction();
         PublicTransactionReference::from_bytes(
             policy(),
-            &encode(&sealed).unwrap(),
+            &transaction,
             20,
             &[1, 2, 3],
         )
@@ -3508,6 +3683,21 @@ pub(crate) mod tests {
         assert!(PublicTransactionReference::from_bytes(wrong, bound.bytes(), 20, &state).is_err());
     }
 
+    #[test]
+    fn public_reference_from_bytes_enforces_unplanned_state_cap_for_calls() {
+        let transaction = synthetic_public_call_transaction();
+        assert!(
+            PublicTransactionReference::from_bytes(policy(), &transaction, 20, &[1, 2, 3])
+                .is_ok()
+        );
+
+        let oversized_state = vec![0; MAX_UNPLANNED_STATE + 1];
+        assert!(matches!(
+            PublicTransactionReference::from_bytes(policy(), &transaction, 20, &oversized_state),
+            Err(Error::InvalidTransaction)
+        ));
+    }
+
     #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     fn public_composed_reference_checks_two_ordered_calls_and_exact_receipt_state() {
@@ -3658,7 +3848,7 @@ pub(crate) mod tests {
             30_431,
             expanded_calls,
         )
-        .is_ok());
+        .is_err());
         assert!(rejects(bound().bytes(), 20, expected));
         let oversized_state = vec![0; MAX_STATE + 1];
         assert!(rejects(
