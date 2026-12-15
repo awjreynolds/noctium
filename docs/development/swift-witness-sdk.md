@@ -443,6 +443,24 @@ The native test uses the `TypedWitness.ScalarWitness.claim` ledger entrypoint fr
 
 Both tests passed on Apple Silicon macOS and the arm64 iOS 27.0 simulator. The iPhone slice linked for iOS 16.
 
+For a local K9 proof without funding, use the [PrivateClaim fixture and
+manifest review procedure](android-1598-qualification.md#k9-privateclaim-proof-on-android).
+Run the following command on Apple Silicon macOS with Xcode and the
+`aarch64-apple-darwin` Rust target.
+
+```bash
+bash sdk/swift/replay-private-claim-proof.sh "$TRUSTED_MANIFEST_SHA256"
+```
+
+On 15 December 2026, Swift verified the same K9 bundle used by the Android
+emulator with compiler checkout `bca3be60`. Each local replay ran one
+XCTest. The test rejected the changed secret, verified a fresh proof,
+checked the public intent digest and confirmed no funding or submission.
+Fresh intents had different digests. The shared identity here is the
+bundle manifest. The wrapper removes its fixture, package, Swift build
+outputs and temporary module caches. This run used explicit claim inputs
+and covered macOS only.
+
 The development transaction test uses the same K7 source witness. It deploys and calls the contract on the isolated chain, rejects an altered signing request, and requires durable detach. It reopens the journal with a fresh client and adapter using no wallet seed, checks the exact recovered sealed bytes, and commits staged private state after finality. Both runs match all 1,482 finalized contract-state bytes by SHA-256 with the reference typed-witness run. The macOS deployment and call finalized at blocks 28961 and 28964. The iOS simulator deployment and call finalized at 28977 and 28980. [Public receipts](swift-localnet-receipts.json)
 
 To run this test, build with `--localnet`. Set `NOCTIUM_SWIFT_LOCALNET_FIXTURE` to the proof fixture directory with additional `client.json` and `localnet.json` files in the native header's formats. The test uses the funded public development seed and creates its own journal under the fixture directory. Use `TEST_RUNNER_NOCTIUM_SWIFT_LOCALNET_FIXTURE` with Xcode. Execute funded integration tests against the same seed serially.

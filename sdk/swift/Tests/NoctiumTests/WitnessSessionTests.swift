@@ -1,9 +1,7 @@
 import Foundation
 import Noctium
 import XCTest
-#if NOCTIUM_LOCALNET
 import CryptoKit
-#endif
 
 final class WitnessSessionTests: XCTestCase {
     func testTypedWitnessAndCancellation() throws {
@@ -48,6 +46,88 @@ final class WitnessSessionTests: XCTestCase {
         }
     }
 
+    func testK9PrivateClaimProofOnly() throws {
+        guard let directory = ProcessInfo.processInfo.environment["NOCTIUM_SWIFT_PRIVATE_CLAIM_PROOF_FIXTURE"] else {
+            throw XCTSkip("Set NOCTIUM_SWIFT_PRIVATE_CLAIM_PROOF_FIXTURE to a generated K9 fixture")
+        }
+        let root = URL(fileURLWithPath: directory, isDirectory: true)
+        let bundle = root.appendingPathComponent("bundle", isDirectory: true)
+        let targetBytes = try Data(contentsOf: root.appendingPathComponent("target.json"))
+        let target = try decode(targetBytes)
+        let manifestBytes = try Data(contentsOf: bundle.appendingPathComponent("manifest.json"))
+        let manifestDigest = SHA256.hash(data: manifestBytes).map { String(format: "%02x", $0) }.joined()
+
+        XCTAssertEqual(target["abiVersion"] as? Int, 1)
+        XCTAssertEqual(target["profile"] as? String, "midnight-ledger-9-zkir-3.2.1")
+        XCTAssertEqual(target["k"] as? Int, 9)
+        XCTAssertEqual(
+            target["proofParametersSha256"] as? String,
+            "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd"
+        )
+        XCTAssertEqual(target["trustedManifestSha256"] as? String, manifestDigest)
+
+        let manifest = try decode(manifestBytes)
+        let entries = try XCTUnwrap(manifest["entries"] as? [[String: Any]])
+        let expectedEntries = [
+            ("source", "examples/PrivateClaim.lean", "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201"),
+            ("plan", "PrivateClaim.claim.impact.json", "24dfcc5374cbe947f5418c5f1afb3dbb9a14c7c4a8cdf43b19114c306e8fee1c"),
+            ("circuit", "PrivateClaim.claim.zkir", "8053020c4aad988696b0e22938d14747404646b772e08421d61aa71da779717e"),
+            ("profile", "target.json", "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"),
+        ]
+        for (role, name, expectedDigest) in expectedEntries {
+            let entry = try XCTUnwrap(entries.first {
+                $0["role"] as? String == role && $0["name"] as? String == name
+            }, "Missing authenticated bundle entry \(role):\(name)")
+            XCTAssertEqual(entry["sha256"] as? String, expectedDigest)
+        }
+
+        let schemaBytes = try Data(contentsOf: bundle.appendingPathComponent("schema/noctium.json"))
+        let schema = try decode(schemaBytes)
+        let targetProfile = try XCTUnwrap(schema["targetProfile"] as? [String: Any])
+        XCTAssertEqual(targetProfile["name"] as? String, "midnight-ledger-9-zkir-3.2.1")
+        let contracts = try XCTUnwrap(schema["contracts"] as? [[String: Any]])
+        let contract = try XCTUnwrap(contracts.first { $0["name"] as? String == "PrivateClaim" })
+        let entrypoints = try XCTUnwrap(contract["entrypoints"] as? [[String: Any]])
+        XCTAssertTrue(entrypoints.contains { $0["name"] as? String == "claim" })
+
+        let parameters = try Data(contentsOf: root.appendingPathComponent("srs"))
+        let parameterDigest = SHA256.hash(data: parameters).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(parameterDigest, target["proofParametersSha256"] as? String)
+        let configuration = try Data(contentsOf: root.appendingPathComponent("synthetic-claim.json"))
+        var descriptor = target
+        descriptor["bundleDirectory"] = bundle.standardizedFileURL.resolvingSymlinksInPath().path
+        descriptor["proofServiceCapability"] = "host.prover"
+        descriptor["maxResponseBytes"] = 1_048_576
+        let proofDescriptor = try encode(descriptor)
+
+        try assertPrivateClaimRejectsZeroSecret(
+            descriptor: proofDescriptor, configuration: configuration, parameters: parameters
+        )
+
+        let proof = try NativeProof(
+            descriptor: proofDescriptor, configuration: configuration, parameters: parameters
+        )
+        let outcome = try decode(proof.proveLocally())
+        XCTAssertEqual(outcome["status"] as? String, "proved")
+        XCTAssertEqual(outcome["profile"] as? String, "midnight-ledger-9-zkir-3.2.1")
+        XCTAssertEqual(outcome["funded"] as? Bool, false)
+        XCTAssertEqual(outcome["submitted"] as? Bool, false)
+        let publicIntentHex = try XCTUnwrap(outcome["publicIntentHex"] as? String)
+        XCTAssertFalse(publicIntentHex.isEmpty)
+        let publicIntent = try data(fromHex: publicIntentHex)
+        let publicIntentDigest = SHA256.hash(data: publicIntent).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(outcome["publicIntentSha256"] as? String, publicIntentDigest)
+
+        let report = try encode([
+            "status": "proved", "proofVerified": true, "operation": "PrivateClaim.claim",
+            "profile": "midnight-ledger-9-zkir-3.2.1", "k": 9,
+            "manifestSha256": manifestDigest, "proofParametersSha256": parameterDigest,
+            "publicIntentSha256": publicIntentDigest, "wrongSecretRejected": true,
+            "funded": false, "submitted": false, "transactionSubmitted": false,
+        ])
+        print("NOCTIUM_SWIFT_PRIVATE_CLAIM_PROOF_ONLY \(String(decoding: report, as: UTF8.self))")
+    }
+
 #if NOCTIUM_LOCALNET
     func testOriginalPrivateClaimLocalnet() throws {
         guard let directory = ProcessInfo.processInfo.environment["NOCTIUM_SWIFT_PRIVATE_CLAIM_FIXTURE"] else {
@@ -68,16 +148,9 @@ final class WitnessSessionTests: XCTestCase {
         let proofDescriptor = try encode(options)
         let parameters = try Data(contentsOf: root.appendingPathComponent("srs"))
         let configuration = try Data(contentsOf: root.appendingPathComponent("runtime-config.json"))
-        var invalid = try decode(configuration)
-        var inputs = try XCTUnwrap(invalid["inputs"] as? [String: Any])
-        XCTAssertNotEqual(inputs["secret"] as? String, "0")
-        inputs["secret"] = "0"
-        invalid["inputs"] = inputs
-        XCTAssertThrowsError(try NativeProof(
-            descriptor: proofDescriptor, configuration: encode(invalid), parameters: parameters
-        )) {
-            XCTAssertEqual($0 as? WitnessSession.Failure, .nativeStatus(1))
-        }
+        try assertPrivateClaimRejectsZeroSecret(
+            descriptor: proofDescriptor, configuration: configuration, parameters: parameters
+        )
         let proof = try NativeProof(
             descriptor: proofDescriptor, configuration: configuration, parameters: parameters
         )
@@ -229,6 +302,35 @@ final class WitnessSessionTests: XCTestCase {
         (UUID().uuidString + UUID().uuidString).replacingOccurrences(of: "-", with: "").lowercased()
     }
 #endif
+
+    private func assertPrivateClaimRejectsZeroSecret(
+        descriptor: Data, configuration: Data, parameters: Data
+    ) throws {
+        var invalid = try decode(configuration)
+        var inputs = try XCTUnwrap(invalid["inputs"] as? [String: Any])
+        let secret = try XCTUnwrap(inputs["secret"] as? String)
+        XCTAssertNotEqual(secret, "0")
+        inputs["secret"] = "0"
+        invalid["inputs"] = inputs
+        XCTAssertThrowsError(try NativeProof(
+            descriptor: descriptor, configuration: try encode(invalid), parameters: parameters
+        )) {
+            XCTAssertEqual($0 as? WitnessSession.Failure, .nativeStatus(1))
+        }
+    }
+
+    private func data(fromHex hex: String) throws -> Data {
+        let bytes = Array(hex.utf8)
+        guard bytes.count.isMultiple(of: 2) else { throw WitnessSession.Failure.invalidResult }
+        var decoded = Data()
+        decoded.reserveCapacity(bytes.count / 2)
+        for index in stride(from: 0, to: bytes.count, by: 2) {
+            let pair = String(decoding: bytes[index..<(index + 2)], as: UTF8.self)
+            guard let byte = UInt8(pair, radix: 16) else { throw WitnessSession.Failure.invalidResult }
+            decoded.append(byte)
+        }
+        return decoded
+    }
 
     private func prepareFixture(
         root: URL, attemptID: String, namespace: String = "noctium",
