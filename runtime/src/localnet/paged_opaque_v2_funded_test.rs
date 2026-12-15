@@ -192,6 +192,111 @@ fn assert_rejected_without_state_change(
     Ok(())
 }
 
+fn dust_wallet_balance(
+    funded: &FundedLedgerTest,
+    snapshot: &crate::client::Snapshot,
+) -> anyhow::Result<u128> {
+    let cache = funded.node.cache.borrow();
+    let cache = cache
+        .as_ref()
+        .context("V2 node has no retained DUST wallet state")?;
+    Ok(cache.dust.wallet_balance(snapshot.block.tblock))
+}
+
+fn signed_dust_spend(
+    bound: &crate::client::BoundTransaction,
+    receipt: &crate::client::FinalizedReceipt,
+) -> anyhow::Result<u128> {
+    bound.check_receipt(receipt)?;
+    let transaction: crate::funding::SealedTransaction = native_decode(bound.bytes())?;
+    let ledger::structure::Transaction::Standard(transaction) = transaction else {
+        anyhow::bail!("V2 finalized transaction is not a standard transaction")
+    };
+    let spent = transaction.intents.iter().try_fold(0u128, |total, item| {
+        item.1.dust_actions.as_ref().map_or(Ok(total), |dust| {
+            dust.spends.iter_deref().try_fold(total, |sum, spend| {
+                sum.checked_add(spend.v_fee)
+                    .context("V2 signed DUST spend overflow")
+            })
+        })
+    })?;
+    ensure!(
+        spent > 0,
+        "V2 finalized transaction has no signed DUST spend"
+    );
+    ensure!(
+        spent <= bound.policy().max_dust,
+        "V2 signed DUST spend exceeds the transaction policy"
+    );
+    Ok(spent)
+}
+
+fn projected_dust_reserve(
+    signed_stage_spend: u128,
+    remaining_transactions: u128,
+) -> anyhow::Result<u128> {
+    ensure!(
+        signed_stage_spend > 0,
+        "V2 signed stage DUST spend must be positive"
+    );
+    signed_stage_spend
+        .checked_mul(remaining_transactions)
+        .and_then(|required| required.checked_mul(2))
+        .context("V2 projected DUST reserve overflow")
+}
+
+fn ensure_dust_reserve(
+    available_specks: u128,
+    signed_stage_spend: u128,
+    remaining_transactions: u128,
+) -> anyhow::Result<u128> {
+    let required = projected_dust_reserve(signed_stage_spend, remaining_transactions)?;
+    ensure!(
+        available_specks >= required,
+        "V2 remaining DUST balance is below twice the measured first-stage run rate"
+    );
+    Ok(required)
+}
+
+#[test]
+fn v2_dust_projection_uses_signed_spend_when_wallet_balance_changes() {
+    let signed_spend = 7u128;
+    let remaining_transactions = 3u128;
+    let required = 42u128;
+    let wallet_balance_before_stage = 100u128;
+    let wallet_balance_after_generation = 125u128;
+    let wallet_balance_after_decay = 90u128;
+
+    assert!(wallet_balance_after_generation > wallet_balance_before_stage);
+    assert_eq!(
+        ensure_dust_reserve(
+            wallet_balance_after_generation,
+            signed_spend,
+            remaining_transactions
+        )
+        .unwrap(),
+        required,
+        "DUST generation must not change the signed-spend projection"
+    );
+
+    assert!(wallet_balance_after_decay < wallet_balance_before_stage);
+    assert_eq!(
+        ensure_dust_reserve(
+            wallet_balance_after_decay,
+            signed_spend,
+            remaining_transactions
+        )
+        .unwrap(),
+        required,
+        "DUST decay must not change the signed-spend projection"
+    );
+
+    assert!(
+        ensure_dust_reserve(required - 1, signed_spend, remaining_transactions).is_err(),
+        "available DUST reserve below the signed-spend projection must reject"
+    );
+}
+
 fn state_value_json(value: crate::Value) -> anyhow::Result<Json> {
     Ok(match value {
         crate::Value::Native(field) => Json::String(crate::field_decimal(field)),
@@ -525,11 +630,43 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
             setting("NOCTIUM_PAGED_V2_PARAMETER_CACHE")?.into(),
             "https://srs.midnight.network/".parse()?,
         )?;
-        let funded = FundedLedgerTest::connect(&endpoint, &cache).await?;
-        let begin_parameters = cache.parameters(circuits[0]).await?;
-        let stage_parameters = cache.parameters(circuits[1]).await?;
-        let finalize_parameters = cache.parameters(circuits[2]).await?;
-        let start = funded.node.sync()?;
+        if env::var_os("NOCTIUM_V2_PREFLIGHT_ONLY").is_some() {
+            let dust = cache
+                .dust()
+                .await
+                .context("V2 preflight failed to load pinned DUST proving material")?;
+            cache.parameters(dust.k()).await.with_context(|| {
+                format!("V2 preflight failed to load DUST K{} parameters", dust.k())
+            })?;
+            for (name, k) in [
+                ("begin", circuits[0]),
+                ("stage", circuits[1]),
+                ("finalize", circuits[2]),
+            ] {
+                cache.parameters(k).await.with_context(|| {
+                    format!("V2 preflight failed to load {name} K{k} parameters")
+                })?;
+            }
+        }
+        let funded = FundedLedgerTest::connect(&endpoint, &cache)
+            .await
+            .context("V2 failed to connect the pinned node and load DUST funding state")?;
+        let begin_parameters = cache
+            .parameters(circuits[0])
+            .await
+            .context("V2 failed to load begin proving parameters")?;
+        let stage_parameters = cache
+            .parameters(circuits[1])
+            .await
+            .context("V2 failed to load stage proving parameters")?;
+        let finalize_parameters = cache
+            .parameters(circuits[2])
+            .await
+            .context("V2 failed to load finalize proving parameters")?;
+        let start = funded
+            .node
+            .sync()
+            .context("V2 failed to replay the pinned local node to finalized head")?;
         let ttl = start.block.tblock.to_secs() + 1800;
         let mut rng = StdRng::from_entropy();
         let state_config = serde_json::to_vec(&json!({
@@ -572,6 +709,44 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
         let verified_plan =
             crate::client::VerifiedV2Plan::from_bundle(begin_bundle, &pins["begin"], &address)?;
         let (caller, owner, caller_address) = caller_key()?;
+        let spendable_night = start
+            .state
+            .utxo
+            .utxos
+            .iter()
+            .map(|entry| entry.0.clone())
+            .filter(|utxo| utxo.owner == caller_address && utxo.type_ == NIGHT && utxo.value > 0)
+            .try_fold(0u128, |total, utxo| total.checked_add(utxo.value))
+            .context("V2 caller NIGHT balance overflow")?;
+        let _first_spend = caller_spend(&start, &owner, &caller_address)?;
+        let available_dust_specks = dust_wallet_balance(&funded, &start)?;
+        let available_dust_utxos = {
+            let cache = funded.node.cache.borrow();
+            let cache = cache
+                .as_ref()
+                .context("V2 node has no retained DUST wallet state")?;
+            cache.dust.utxos().count()
+        };
+        println!(
+            "V2_PREFLIGHT {}",
+            json!({
+                "genesis": start.chain.genesis,
+                "runtimeSpecVersion": start.chain.spec_version,
+                "runtimeTransactionVersion": start.chain.transaction_version,
+                "finalizedHeight": start.height,
+                "callerHasSpendableNight": true,
+                "callerNightAtomicUnits": spendable_night.to_string(),
+                "availableDustSpecks": available_dust_specks.to_string(),
+                "availableDustUtxoCount": available_dust_utxos,
+                "maxDustPerTransaction": funded.node.policy.max_dust.to_string(),
+                "candidateTransactions": STAGE_COUNT + 3,
+                "proofServer": proof_server.endpoint.as_str(),
+                "bundleManifestSha256": pins,
+            })
+        );
+        if env::var_os("NOCTIUM_V2_PREFLIGHT_ONLY").is_some() {
+            return Ok(());
+        }
         let mut raw = vec![0u8; RAW_LENGTH];
         StdRng::seed_from_u64(0x3300_2026_1215_0001).fill_bytes(&mut raw);
         let expected_root = crate::opaque_paged::transcript(&raw)?;
@@ -589,6 +764,10 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
         verified_plan.validate_decoded_state(&deployed)?;
         let mut current = Some(deployed_state);
         let previous_height = deployment.height;
+        println!(
+            "V2_PROGRESS event=deploy finalized_height={}",
+            deployment.height
+        );
 
         let begin_inputs = BTreeMap::from([
             ("ownerArg".into(), bytes_json(&caller_address.0.0)),
@@ -613,6 +792,10 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
         ensure!(
             begin_receipt.height > previous_height,
             "V2 begin did not advance finality"
+        );
+        println!(
+            "V2_PROGRESS event=begin finalized_height={}",
+            begin_receipt.height
         );
 
         let first_stage_snapshot = funded.node.sync()?;
@@ -666,7 +849,7 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
                 "V2 stage cursor does not match the finalized receipt"
             );
             let inputs = stage_inputs(&raw, cursor, &caller_address.0.0, &session, context, &plan)?;
-            let (_, receipt) = prove_and_finalize(
+            let (bound, receipt) = prove_and_finalize(
                 &funded,
                 &stage,
                 &stage_parameters,
@@ -686,6 +869,30 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
                 "V2 stage did not advance finality"
             );
             previous_height = receipt.height;
+            if cursor == 0 {
+                let after_first_stage = funded.node.sync()?;
+                let available_dust = dust_wallet_balance(&funded, &after_first_stage)?;
+                let signed_stage_spend = signed_dust_spend(&bound, &receipt)?;
+                let remaining_transactions = STAGE_COUNT as u128;
+                let projected_dust_reserve = ensure_dust_reserve(
+                    available_dust,
+                    signed_stage_spend,
+                    remaining_transactions,
+                )?;
+                println!(
+                    "V2_PROGRESS event=dust_projection cursor=0 finalized_height={} available_height={} signed_stage_spend_specks={} available_reserve_specks={} remaining_transactions={} doubled_projection_specks={}",
+                    receipt.height,
+                    after_first_stage.height,
+                    signed_stage_spend,
+                    available_dust,
+                    remaining_transactions,
+                    projected_dust_reserve
+                );
+            }
+            println!(
+                "V2_PROGRESS event=stage cursor={} finalized_height={}",
+                cursor, receipt.height
+            );
         }
 
         let final_inputs = finalize_inputs(&raw, &root)?;
@@ -742,6 +949,10 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
             final_receipt.height > previous_height,
             "V2 finalization did not advance finality"
         );
+        println!(
+            "V2_PROGRESS event=finalize finalized_height={}",
+            final_receipt.height
+        );
         let receipt_state: ContractState<Db> = native_decode(&final_receipt.contract_state)?;
         verified_plan.validate_decoded_state(&receipt_state)?;
 
@@ -763,6 +974,10 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
         ensure!(
             published == crate::Value::OpaqueBytes(raw.clone()),
             "fetched V2 bytes differ from the high-entropy source"
+        );
+        println!(
+            "V2_PROGRESS event=fetched_readback height={}",
+            fetched.height
         );
         let root_slot = plan
             .state

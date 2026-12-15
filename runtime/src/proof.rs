@@ -1870,6 +1870,19 @@ struct Material {
     parameters: LedgerParameters,
     entrypoint: String,
 }
+
+fn retained_parameters_at_snapshot(
+    retained: &LedgerParameters,
+    snapshot: &LedgerParameters,
+) -> Result<LedgerParameters> {
+    let mut effective = retained.clone();
+    effective.fee_prices = snapshot.fee_prices.clone();
+    if effective != *snapshot {
+        return Err(Error::InvalidParameters);
+    }
+    Ok(effective)
+}
+
 impl Material {
     fn retained(bundle: &VerifiedBundle) -> Result<Self> {
         if bundle.authenticated_manifest_sha256().is_none() {
@@ -2101,13 +2114,12 @@ impl PreparedProof {
         if !target.context_matches(current) {
             return Err(Error::BindingMismatch);
         }
-        let material = target.selected_material()?;
+        let mut material = target.selected_material()?;
         if let Some(scope) = unshielded_scope {
             let snapshot = &scope.snapshot().state;
             ensure_current_state_matches_snapshot(target, current, snapshot)?;
-            if *snapshot.parameters != material.parameters {
-                return Err(Error::InvalidParameters);
-            }
+            material.parameters =
+                retained_parameters_at_snapshot(&material.parameters, &snapshot.parameters)?;
         }
         let bundle = target.bundle()?;
         if bundle.authenticated_manifest_sha256() != Some(target.manifest.as_str()) {
@@ -2980,7 +2992,123 @@ impl<S: ProofService> CheckedProvider<'_, S> {
 mod tests {
     use super::*;
     use futures::{executor::block_on, future::pending};
-    use rand::{SeedableRng, rngs::OsRng};
+    use rand::{
+        SeedableRng,
+        rngs::{OsRng, StdRng},
+    };
+
+    #[test]
+    fn retained_parameters_accept_only_live_fee_price_drift() {
+        use base_crypto::cost_model::FixedPoint;
+
+        let retained = ledger::structure::INITIAL_PARAMETERS.clone();
+        assert_eq!(
+            retained_parameters_at_snapshot(&retained, &retained).unwrap(),
+            retained
+        );
+
+        let mut live = retained.clone();
+        live.fee_prices.overall_price = FixedPoint::from_u64_div(11, 1);
+        let effective = retained_parameters_at_snapshot(&retained, &live).unwrap();
+        assert_eq!(effective, live);
+        assert_eq!(effective.cost_model, retained.cost_model);
+        assert_eq!(effective.limits, retained.limits);
+        assert_eq!(effective.dust, retained.dust);
+
+        let mut changed_cost_model = live.clone();
+        changed_cost_model.cost_model.validation_factor = FixedPoint::ZERO;
+        assert!(matches!(
+            retained_parameters_at_snapshot(&retained, &changed_cost_model),
+            Err(Error::InvalidParameters)
+        ));
+
+        let mut changed_limits = live.clone();
+        changed_limits.limits.transaction_byte_limit += 1;
+        assert!(matches!(
+            retained_parameters_at_snapshot(&retained, &changed_limits),
+            Err(Error::InvalidParameters)
+        ));
+
+        let mut changed_dust = live;
+        changed_dust.dust.night_dust_ratio += 1;
+        assert!(matches!(
+            retained_parameters_at_snapshot(&retained, &changed_dust),
+            Err(Error::InvalidParameters)
+        ));
+    }
+
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn live_fee_price_drift_keeps_the_native_call_statement() {
+        use base_crypto::cost_model::FixedPoint;
+
+        let mut plan_value: Json =
+            serde_json::from_str(include_str!("../tests/fixtures/unsigned/plan.json")).unwrap();
+        plan_value["target"] = Json::String(crate::profile::NAME.into());
+        plan_value["targetProfile"] = crate::profile::target_json();
+        let mut plan: Plan = serde_json::from_value(plan_value).unwrap();
+        let mut relation: Json =
+            serde_json::from_slice(include_bytes!("../tests/fixtures/unsigned/circuit.zkir"))
+                .unwrap();
+        relation["version"] = serde_json::json!({"major":3,"minor":3});
+        let circuit = IrSource::load(serde_json::to_vec(&relation).unwrap().as_slice()).unwrap();
+        plan.native_relation = Some(relation);
+        let config: Config = serde_json::from_value(serde_json::json!({
+            "inputs": {"left":"255","right":"255","expected":"510"},
+            "state": {"total":"0"}
+        }))
+        .unwrap();
+        let ttl = 2_000_000_000;
+        let mut target_rng = StdRng::seed_from_u64(41);
+        let target = crate::assembly::prepare_operation_map_deployment_target(
+            &plan,
+            "BoundedScalars",
+            &config.state,
+            &["apply".into()],
+            vec![("apply".into(), ContractOperation::new(None, None))],
+            ttl,
+            &mut target_rng,
+        )
+        .unwrap();
+        let ready = target.ready_state().unwrap();
+
+        let mut retained = ledger::structure::INITIAL_PARAMETERS.clone();
+        let mut live = retained.clone();
+        live.fee_prices.overall_price = FixedPoint::from_u64_div(11, 1);
+        let prepare_statement = |parameters: &LedgerParameters| {
+            let mut rng = StdRng::seed_from_u64(42);
+            let (intent, _) = crate::assembly::prepare_call_for_ready_state(
+                &plan,
+                "BoundedScalars",
+                "apply",
+                &config,
+                parameters,
+                ContractOperation::new(None, None),
+                &circuit,
+                ttl,
+                &target,
+                &ready,
+                &ready,
+                &Map::new(),
+                None,
+                None,
+                &mut rng,
+            )
+            .unwrap();
+            let Some(ContractAction::Call(call)) = intent.actions.iter_deref().next() else {
+                panic!("expected native call")
+            };
+            call.public_inputs(intent.binding_commitment.into())
+                .unwrap()
+        };
+
+        let retained_statement = prepare_statement(&retained);
+        let effective = retained_parameters_at_snapshot(&retained, &live).unwrap();
+        let live_statement = prepare_statement(&effective);
+        assert_eq!(retained_statement, live_statement);
+        retained.fee_prices = live.fee_prices.clone();
+        assert_eq!(retained_statement, prepare_statement(&retained));
+    }
 
     #[test]
     fn authority_rotation_abi_fixture() {
