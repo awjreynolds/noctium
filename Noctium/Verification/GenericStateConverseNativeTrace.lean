@@ -12,6 +12,93 @@ open GenericStateEffectValidation GenericStateCheckedReadTrace
 open ScalarCellWitnessReadSeed (seedReadValues)
 open ScalarGuardedPlanAdmission (ScalarEffect)
 
+private theorem expression_eval_pagedBindings (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding) (env : EvalEnv) {ty : Ty}
+    (expression : Expr ty) :
+    expression.eval {ctx with pagedBindings := bindings} env = expression.eval ctx env := by
+  exact Expr.eval_pagedBindings ctx env bindings expression
+
+private theorem runConstraints_pagedBindings (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding) (env : EvalEnv) (conditions : List (Expr .bool)) :
+    runConstraints {ctx with pagedBindings := bindings} env conditions =
+      runConstraints ctx env conditions := by
+  induction conditions with
+  | nil => rfl
+  | cons condition rest ih =>
+    have head := expression_eval_pagedBindings ctx bindings env condition
+    simp [runConstraints, head, ih]
+
+private theorem evalOutputs_pagedBindings (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding) (env : EvalEnv) (outputs : List Output) :
+    outputs.mapM (evalOutput {ctx with pagedBindings := bindings} env) =
+      outputs.mapM (evalOutput ctx env) := by
+  induction outputs with
+  | nil => rfl
+  | cons outputItem rest ih =>
+    have head : evalOutput {ctx with pagedBindings := bindings} env outputItem =
+        evalOutput ctx env outputItem := by
+      simp [evalOutput, expression_eval_pagedBindings]
+    simp [List.mapM_cons, head, ih]
+
+private theorem evalAligned_pagedBindings (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding) (env : EvalEnv) (aligned : Impact.Aligned) :
+    GenericStateOps.evalAligned {ctx with pagedBindings := bindings} env aligned =
+      GenericStateOps.evalAligned ctx env aligned := by
+  cases aligned with
+  | field expression => simp [GenericStateOps.evalAligned, expression_eval_pagedBindings]
+  | bit value => rfl
+  | bitExpr expression => simp [GenericStateOps.evalAligned, expression_eval_pagedBindings]
+  | _ => simp [GenericStateOps.evalAligned]
+
+private theorem evalOp_pagedBindings (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding) (env : EvalEnv) (operation : Impact.Op) :
+    GenericStateOps.evalOp {ctx with pagedBindings := bindings} env operation =
+      GenericStateOps.evalOp ctx env operation := by
+  cases operation with
+  | mapIndex slot key => cases key <;>
+      simp [GenericStateOps.evalOp, GenericStateOps.evalAligned,
+        expression_eval_pagedBindings]
+  | push aligned storage =>
+      simp [GenericStateOps.evalOp, evalAligned_pagedBindings]
+  | popeq aligned => simp [GenericStateOps.evalOp, evalAligned_pagedBindings]
+  | _ => simp [GenericStateOps.evalOp]
+
+private theorem evalOps_pagedBindings (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding) (env : EvalEnv) (operations : List Impact.Op) :
+    operations.mapM (GenericStateOps.evalOp {ctx with pagedBindings := bindings} env) =
+      operations.mapM (GenericStateOps.evalOp ctx env) := by
+  induction operations with
+  | nil => rfl
+  | cons operation rest ih =>
+      simp only [List.mapM_cons, evalOp_pagedBindings, ih]
+
+private theorem circuit_run_pagedBindings (ctx : EvalContext)
+    (bindings : List PagedOpaqueBinding) (circuit : Circuit) (env result : EvalEnv)
+    (inputs : Assignment) (modulus : ctx.modulus = Field.modulus)
+    (admittedInputs : CanonicalInputs circuit env inputs)
+    (success : circuit.run ctx env = .ok result) :
+    circuit.run {ctx with pagedBindings := bindings} env = .ok result := by
+  let effectCtx := {ctx with pagedBindings := bindings}
+  have validation : circuit.validate (evaluationCapabilities ctx) = .ok () := by
+    cases validationResult : circuit.validate (evaluationCapabilities ctx) with
+    | error diagnostic => simp [Circuit.run, validationResult, Bind.bind, Except.bind] at success
+    | ok validationValue => cases validationValue; rfl
+  have targetValidation : circuit.validate (evaluationCapabilities effectCtx) = .ok () := by
+    simpa [effectCtx, evaluationCapabilities] using validation
+  obtain ⟨sourceConstraints, sourceOutputs⟩ :=
+    ScalarNormalization.circuit_run_steps ctx circuit env result success
+  have constraints : runConstraints effectCtx env circuit.constraints =
+      runConstraints ctx env circuit.constraints := by
+    simpa [effectCtx] using runConstraints_pagedBindings ctx bindings env circuit.constraints
+  have outputs : circuit.outputs.mapM (evalOutput effectCtx env) =
+      circuit.outputs.mapM (evalOutput ctx env) := by
+    simpa [effectCtx] using evalOutputs_pagedBindings ctx bindings env circuit.outputs
+  have targetModulus : effectCtx.modulus = Field.modulus := by
+    simpa [effectCtx] using modulus
+  exact ScalarNormalization.circuit_run_preflight effectCtx targetModulus circuit env result
+    inputs admittedInputs targetValidation (by rw [constraints]; exact sourceConstraints)
+    (by rw [outputs]; exact sourceOutputs)
+
 /-- A successful source call constructs the ordered scalar read lanes and a
 checked run of its actual emitted guarded plan. The final native root encodes
 the source successor. -/
@@ -27,10 +114,14 @@ theorem source_call_native_trace (state : List StateDecl)
     (success : sourceEntry.run ctx values initial = .ok (result, next)) :
     let cutoff := Impact.publicInputReadCount sourceEntry.circuit.inputs
     let reads := plan.reads.drop cutoff
+    let effectCtx := {ctx with pagedBindings := (Passes.pruneEntrypoint sourceEntry).pagedBindings}
     ∃ outputs finalEnv returned records readValues finalSlots finalReads,
       sourceEntry.circuit.run ctx values = .ok outputs ∧
-      sourceEntry.evalReturns ctx finalEnv = .ok returned ∧ result = outputs ++ returned ∧
-      ScalarSourceReadTape.sourceReadInputs ctx sourceEntry.effectGuards sourceEntry.effects.zipIdx cutoff
+      sourceEntry.evalReturns effectCtx finalEnv = .ok returned ∧ result = outputs ++ returned ∧
+      ScalarSourceReadTape.sourceReadInputsWithPagedMarkers effectCtx
+        (Passes.pruneEntrypoint sourceEntry).effectGuards
+        (Passes.pruneEntrypoint sourceEntry).pagedBindings
+        (Passes.pruneEntrypoint sourceEntry).effects.zipIdx cutoff
         (outputs ++ values,
           {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
         .ok (records, (finalEnv, next)) ∧
@@ -39,24 +130,32 @@ theorem source_call_native_trace (state : List StateDecl)
       (∀ input ∈ sourceEntry.circuit.inputs,
         seedReadValues inputs records ("%input_" ++ input.name) = inputs ("%input_" ++ input.name)) ∧
       GenericStateInputValues.decodeReads reads (seedReadValues inputs records) = .ok readValues ∧
-      GenericStateCheckedSchedule.CheckedPlan ctx (Passes.pruneEntrypoint sourceEntry)
+      GenericStateCheckedSchedule.CheckedPlan effectCtx (Passes.pruneEntrypoint sourceEntry)
         plan values (seedReadValues inputs records) slots ⟨[.vector finalSlots], finalReads⟩ ∧
       GenericStateEncoding.encodeState state next = some finalSlots ∧
       (sourceEntry.effectGuards.all Option.isNone = _root_.Bool.true →
-        ∀ assertion ∈ plan.guards, assertion.eval ctx ((outputs ++ values) ++ readValues) = .ok _root_.Bool.true) := by
+        ∀ assertion ∈ plan.guards,
+          assertion.eval effectCtx ((outputs ++ values) ++ readValues) = .ok _root_.Bool.true) := by
   let ep := Passes.pruneEntrypoint sourceEntry
+  let effectCtx := {ctx with pagedBindings := ep.pagedBindings}
+  have noEpBindings := GenericStateAcceptedSoundness.lower_no_paged_bindings
+    state ep plan lowered
   obtain ⟨outputs, finalEnv, returned, records, readValues, circuit, returns, resultShape,
     recorded, metadata, preserved, decoded, _⟩ :=
     GenericStateConverseSource.source_assignment_of_entry_run ctx state sourceEntry plan
       values result initial next slots inputs lowered effects admittedState modulus success
-  have canonical := (ScalarSourceReadTape.sourceReadInputs_sound ctx sourceEntry.effectGuards
-    sourceEntry.effects.zipIdx (Impact.publicInputReadCount sourceEntry.circuit.inputs) _
+  have canonical := (ScalarSourceReadTape.sourceReadInputsWithPagedMarkers_sound effectCtx
+    ep.effectGuards ep.pagedBindings ep.effects.zipIdx
+    (Impact.publicInputReadCount sourceEntry.circuit.inputs) _
     (finalEnv, next) records recorded).2.2
   have prunedRun : ep.circuit.run ctx values = .ok outputs := by
     simpa only [ep, Passes.pruneEntrypoint, Passes.pruneCircuit_run] using circuit
   have prunedInputs : CanonicalInputs ep.circuit values inputs := by
     exact ⟨admittedInputs.unique, admittedInputs.declared, admittedInputs.complete,
       admittedInputs.binding⟩
+  have prunedRunEffectCtx : ep.circuit.run effectCtx values = .ok outputs := by
+    exact circuit_run_pagedBindings ctx ep.pagedBindings ep.circuit values outputs inputs modulus
+      prunedInputs prunedRun
   have circuitValid := lower_circuit_validated_source state ep plan lowered
   rw [GenericStateCaps.circuit_validate_source_crypto] at circuitValid
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope
@@ -82,6 +181,20 @@ theorem source_call_native_trace (state : List StateDecl)
     prefixEval, _, prefixRun⟩ :=
     GenericStateConversePublicPrefix.source_public_prefix state ep plan ctx values outputs
       readValues inputs [.vector slots] [] lowered prunedInputs prunedRun modulus
+  have prefixAcceptedEmpty : Impact.publicInputPlan ep.circuit.inputs {} = .ok inputPlan := by
+    simpa [noEpBindings] using prefixAccepted
+  have inputPlanBindings : inputPlan.pagedBindings = ep.pagedBindings := by
+    simpa using Impact.publicInputPlan_pagedBindings ep.circuit.inputs
+      {pagedBindings := ep.pagedBindings} inputPlan prefixAccepted
+  have publicPrefixEval : inputPlan.operations.mapM
+      (GenericStateOps.evalOp effectCtx ((outputs ++ values) ++ readValues)) = .ok publicNative := by
+    rw [show inputPlan.operations.mapM
+        (GenericStateOps.evalOp effectCtx ((outputs ++ values) ++ readValues)) =
+      inputPlan.operations.mapM
+        (GenericStateOps.evalOp ctx ((outputs ++ values) ++ readValues)) by
+          simpa [effectCtx] using evalOps_pagedBindings ctx ep.pagedBindings
+            ((outputs ++ values) ++ readValues) inputPlan.operations]
+    exact prefixEval
   obtain ⟨offsets, chunkPrefix, chunks, _, chunkPrefixAccepted, compiled, _⟩ :=
     GuardedPlanActivity.lower_field_guards state ep plan lowered scope
   have prefixEq := Except.ok.inj (chunkPrefixAccepted.symm.trans prefixAccepted)
@@ -93,24 +206,28 @@ theorem source_call_native_trace (state : List StateDecl)
     rw [← List.zipIdx_map_fst 0 ep.effects]
     exact List.mem_map_of_mem present
   obtain ⟨groups, finalSlots, finalReads, evaluated, trace, encoded, _, assertions⟩ :=
-    GenericStateConverseEffectFold.source_effects_native ctx state ep ep.effects.zipIdx
+    GenericStateConverseEffectFold.source_effects_native effectCtx state ep ep.effects.zipIdx
       (initialEffectTypeEnv ep) finalTypes _ (finalEnv, next)
       (Impact.publicInputReadCount ep.circuit.inputs) records ((outputs ++ values) ++ readValues)
       slots publicCells inputPlan plan offsets chunks validated compiled admittedItems scope
-      recorded candidates initialAgrees admittedState.encoded admittedState.distinctDeclarations
-      admittedState.slotBound modulus
-  have checked := GenericStateConverseCheckedPlan.checked_of_constructed_trace state ep plan ctx
+      rfl inputPlanBindings
+      (GenericStateAdmissionPrefix.publicInputPlan_readCount ep.circuit.inputs inputPlan
+        prefixAcceptedEmpty).symm recorded candidates initialAgrees admittedState.encoded
+      admittedState.distinctDeclarations admittedState.slotBound modulus
+  have checked := GenericStateConverseCheckedPlan.checked_of_constructed_trace state ep plan effectCtx
     values (seedReadValues inputs records) outputs readValues slots
     ⟨[.vector finalSlots], finalReads⟩ offsets inputPlan chunks publicNative groups publicCells
-    scope prunedRun decoded prefixAccepted compiled prefixEval evaluated prefixRun trace
+    scope prunedRunEffectCtx decoded prefixAcceptedEmpty compiled publicPrefixEval evaluated
+    prefixRun trace
   refine ⟨outputs, finalEnv, returned, records, readValues, finalSlots, finalReads,
     circuit, returns, resultShape, recorded, metadata, canonical, preserved, decoded,
     checked, encoded, ?_⟩
   intro alwaysActive
   apply assertions alwaysActive
   · exact (GenericStateAdmissionPrefix.publicInputPlan_readCount ep.circuit.inputs
-      inputPlan prefixAccepted).symm
-  · rw [Impact.publicInputPlan_guards ep.circuit.inputs {} inputPlan prefixAccepted]
+      inputPlan prefixAcceptedEmpty).symm
+  · rw [Impact.publicInputPlan_guards ep.circuit.inputs
+      {pagedBindings := ep.pagedBindings} inputPlan prefixAccepted]
     simp
 
 local instance : ReflBEq Ty where
@@ -139,8 +256,10 @@ theorem source_call_build_reduces_to_artifact (state : List StateDecl)
       let seed := seedReadValues base records
       let transcript : GuardedStatementConsumption.Inputs :=
         ⟨operations.flatMap ImpactStatementScalar.opFields, finalReads.map Cell.value⟩
+      let effectCtx := {ctx with pagedBindings := ep.pagedBindings}
       sourceEntry.circuit.run ctx values = .ok outputs ∧
-      ScalarSourceReadTape.sourceReadInputs ctx ep.effectGuards ep.effects.zipIdx
+      ScalarSourceReadTape.sourceReadInputsWithPagedMarkers effectCtx
+        ep.effectGuards ep.pagedBindings ep.effects.zipIdx
         (Impact.publicInputReadCount ep.circuit.inputs) (outputs ++ values, initial) =
         .ok (records, (finalEnv, next)) ∧
       CanonicalInputs sourceEntry.circuit values base ∧
@@ -149,14 +268,15 @@ theorem source_call_build_reduces_to_artifact (state : List StateDecl)
       Impact.lower state ep = .ok plan ∧
       GenericStateInputValues.decodeReads
         (plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)) seed = .ok readValues ∧
-      GuardedPlanExecution.evalPlan ctx ((outputs ++ values) ++ readValues) plan = .ok operations ∧
+      GuardedPlanExecution.evalPlan effectCtx ((outputs ++ values) ++ readValues) plan = .ok operations ∧
       NativeState.run operations (GenericStateEncoding.initial slots) =
         some ⟨[.vector finalSlots], finalReads⟩ ∧
       GenericStateEncoding.encodeState state next = some finalSlots ∧
-      GuardedScalarWitness.buildSourceCall ctx hash state sourceEntry values initial bytes rewrites =
+      GuardedScalarWitness.buildSourceCall effectCtx hash state sourceEntry values initial bytes rewrites =
         (GuardedScalarWitness.build hash seed bytes artifact transcript).map
           (fun built => ⟨artifact, seed, transcript, built⟩) := by
   let ep := Passes.pruneEntrypoint sourceEntry
+  let effectCtx := {ctx with pagedBindings := ep.pagedBindings}
   have prunedInputs : CanonicalInputs ep.circuit values inputs :=
     ⟨admittedInputs.unique, admittedInputs.declared, admittedInputs.complete, admittedInputs.binding⟩
   obtain ⟨sourceInputs, sourceInputsRun, runtimeInputs⟩ :=
@@ -173,14 +293,25 @@ theorem source_call_build_reduces_to_artifact (state : List StateDecl)
       baseAdmitted admittedState lowered effects modulus success
   have prunedRun : ep.circuit.run ctx values = .ok outputs := by
     simpa only [ep, Passes.pruneEntrypoint, Passes.pruneCircuit_run] using circuit
+  have prunedRunEffectCtx : ep.circuit.run effectCtx values = .ok outputs := by
+    simpa [effectCtx] using
+      circuit_run_pagedBindings ctx ep.pagedBindings ep.circuit values outputs base modulus
+        (by exact ⟨baseAdmitted.unique, baseAdmitted.declared,
+          baseAdmitted.complete, baseAdmitted.binding⟩) prunedRun
+  have sourceCircuitEffectCtx : sourceEntry.circuit.run effectCtx values = .ok outputs := by
+    exact circuit_run_pagedBindings ctx ep.pagedBindings sourceEntry.circuit values outputs base modulus
+      baseAdmitted circuit
+  have noEpBindings := GenericStateAcceptedSoundness.lower_no_paged_bindings
+    state ep plan lowered
   obtain ⟨operations, evaluated, nativeRun⟩ :=
-    GuardedScalarCandidateState.run_of_checked_candidates ctx ep plan values
+    GuardedScalarCandidateState.run_of_checked_candidates effectCtx ep plan values
       (seedReadValues base records) slots outputs readValues ⟨[.vector finalSlots], finalReads⟩
-      prunedRun decoded checked
+      prunedRunEffectCtx decoded checked
   rw [admittedState.unshielded_frame] at recorded
   refine ⟨plan, outputs, finalEnv, records, base, readValues, operations, finalSlots, finalReads,
     circuit, recorded, baseAdmitted, preserved, lowered, decoded, evaluated, nativeRun, encoded, ?_⟩
-  change ScalarSourceReadTape.sourceReadInputs ctx ep.effectGuards ep.effects.zipIdx
+  change ScalarSourceReadTape.sourceReadInputsWithPagedMarkers effectCtx
+    ep.effectGuards ep.pagedBindings ep.effects.zipIdx
     (Impact.publicInputReadCount ep.circuit.inputs) (outputs ++ values, initial) =
     .ok (records, (finalEnv, next)) at recorded
   change (plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs)).map readMetadata =
@@ -188,11 +319,36 @@ theorem source_call_build_reduces_to_artifact (state : List StateDecl)
   change GenericStateInputValues.decodeReads
     (plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs))
     (seedReadValues base records) = .ok readValues at decoded
-  dsimp only [ep, base] at sourceInputsRun recorded metadata decoded
+  have recordedPlain : ScalarSourceReadTape.sourceReadInputs effectCtx
+      ep.effectGuards ep.effects.zipIdx (Impact.publicInputReadCount ep.circuit.inputs)
+      (outputs ++ values, initial) = .ok (records, (finalEnv, next)) := by
+    rw [← ScalarSourceReadTape.sourceReadInputsWithPagedMarkers_noBindings effectCtx
+      ep.effectGuards ep.effects.zipIdx (Impact.publicInputReadCount ep.circuit.inputs)
+      (outputs ++ values, initial)]
+    simpa [noEpBindings] using recorded
+  have evaluatedEffectCtx : GuardedPlanExecution.evalPlan effectCtx
+      (outputs ++ values ++ readValues) plan = .ok operations := by
+    simpa [effectCtx] using evaluated
+  have sourceCircuitEffectCtx' : sourceEntry.circuit.run
+      {ctx with pagedBindings := (Passes.pruneEntrypoint sourceEntry).pagedBindings} values =
+        .ok outputs := by
+    simpa [effectCtx, ep] using sourceCircuitEffectCtx
+  have recordedPlainEffectCtx' : ScalarSourceReadTape.sourceReadInputs
+      {ctx with pagedBindings := (Passes.pruneEntrypoint sourceEntry).pagedBindings}
+      (Passes.pruneEntrypoint sourceEntry).effectGuards
+      (Passes.pruneEntrypoint sourceEntry).effects.zipIdx
+      (Impact.publicInputReadCount (Passes.pruneEntrypoint sourceEntry).circuit.inputs)
+      (outputs ++ values, initial) = .ok (records, (finalEnv, next)) := by
+    simpa [effectCtx, ep] using recordedPlain
+  have evaluatedEffectCtx' : GuardedPlanExecution.evalPlan
+      {ctx with pagedBindings := (Passes.pruneEntrypoint sourceEntry).pagedBindings}
+      (outputs ++ values ++ readValues) plan = .ok operations := by
+    simpa [effectCtx, ep] using evaluatedEffectCtx
+  dsimp only [ep, base] at sourceInputsRun recorded recordedPlain metadata decoded
   unfold GuardedScalarWitness.buildSourceCall
-  simp only [loweredArtifact, lowered, sourceInputsRun, circuit, recorded,
+  simp only [loweredArtifact, lowered, sourceInputsRun, sourceCircuitEffectCtx', recordedPlainEffectCtx',
     List.map_map, metadata, beq_self_eq_true, ite_true,
-    base, decoded, evaluated, admittedState.initialEncoded,
+    base, decoded, evaluatedEffectCtx', admittedState.initialEncoded,
     nativeRun, encoded, Except.mapError, Bind.bind, Except.bind, Pure.pure, Except.pure,
     Except.map, GenericStateEncoding.initial]
 
@@ -278,7 +434,11 @@ theorem source_call_build_of_satisfying_extension (state : List StateDecl)
     (extension : ∀ plan outputs finalEnv records base,
       Impact.lower state (Passes.pruneEntrypoint sourceEntry) = .ok plan →
       sourceEntry.circuit.run ctx values = .ok outputs →
-      ScalarSourceReadTape.sourceReadInputs ctx sourceEntry.effectGuards sourceEntry.effects.zipIdx
+      ScalarSourceReadTape.sourceReadInputsWithPagedMarkers
+        {ctx with pagedBindings := (Passes.pruneEntrypoint sourceEntry).pagedBindings}
+        (Passes.pruneEntrypoint sourceEntry).effectGuards
+        (Passes.pruneEntrypoint sourceEntry).pagedBindings
+        (Passes.pruneEntrypoint sourceEntry).effects.zipIdx
         (Impact.publicInputReadCount sourceEntry.circuit.inputs) (outputs ++ values, initial) =
           .ok (records, (finalEnv, next)) →
       CanonicalInputs sourceEntry.circuit values base →
@@ -288,17 +448,26 @@ theorem source_call_build_of_satisfying_extension (state : List StateDecl)
         ∀ name ∈ sourceEntry.circuit.inputs.map (·.name) ++
           (plan.reads.drop (Impact.publicInputReadCount sourceEntry.circuit.inputs)).map (·.name),
           target ("%input_" ++ name) = seed ("%input_" ++ name)) :
+    let effectCtx := {ctx with pagedBindings := (Passes.pruneEntrypoint sourceEntry).pagedBindings}
     ∃ built,
-      GuardedScalarWitness.buildSourceCall ctx hash state sourceEntry values initial bytes rewrites =
+      GuardedScalarWitness.buildSourceCall effectCtx hash state sourceEntry values initial bytes rewrites =
         .ok built := by
   obtain ⟨sourceOutputs, _, _, sourceCircuit, _, _, _⟩ :=
     ScalarLedgerWitnessSource.entrypoint_run_steps ctx sourceEntry values result initial next success
   obtain ⟨inputs, admittedInputs⟩ := canonicalInputs_of_run ctx sourceEntry.circuit values
     sourceOutputs implementation.modulus inputTypes sourceCircuit
+  let ep := Passes.pruneEntrypoint sourceEntry
+  let effectCtx := {ctx with pagedBindings := ep.pagedBindings}
+  have effectImplementation : HashAgreement effectCtx hash := by
+    refine ⟨?_, ?_⟩
+    · simpa [effectCtx] using implementation.modulus
+    · intro domain left right
+      simpa [effectCtx] using implementation.calls domain left right
   obtain ⟨plan, outputs, finalEnv, records, base, readValues, operations, finalSlots, finalReads,
     circuit, recorded, baseAdmitted, preserved, lowered, decoded, evaluated, nativeRun, _, build⟩ :=
     source_call_build_reduces_to_artifact state sourceEntry ctx hash values result inputs initial
-      next slots bytes rewrites json admittedInputs admittedState emitted effects implementation.modulus success
+      next slots bytes rewrites json admittedInputs admittedState emitted effects
+      implementation.modulus success
   obtain ⟨target, ordinary, sourceAgreement⟩ :=
     extension plan outputs finalEnv records base lowered circuit recorded baseAdmitted
   let seed := seedReadValues base records
@@ -316,18 +485,34 @@ theorem source_call_build_of_satisfying_extension (state : List StateDecl)
       (fun descriptor present => sourceAgreement descriptor.name
         (List.mem_append_right _ (List.mem_map_of_mem present)))).trans decoded
   let final : NativeState.Machine := ⟨[.vector finalSlots], finalReads⟩
-  have checked : GuardedScalarCandidateState.runCheckedCandidates ctx sourceEntry plan
+  have sourceCircuitEffectCtx : sourceEntry.circuit.run effectCtx values = .ok outputs := by
+    exact circuit_run_pagedBindings ctx sourceEntry.pagedBindings sourceEntry.circuit values outputs
+      base implementation.modulus baseAdmitted circuit
+  have evaluatedEffectCtx : GuardedPlanExecution.evalPlan effectCtx
+      ((outputs ++ values) ++ readValues) plan = .ok operations := by
+    simpa [effectCtx] using evaluated
+  have checked : GuardedScalarCandidateState.runCheckedCandidates effectCtx sourceEntry plan
       values target slots = some final := by
-    simpa [GuardedScalarCandidateState.runCheckedCandidates, circuit, targetDecoded, evaluated,
-      Except.toOption, GenericStateEncoding.initial, final, -List.append_assoc] using nativeRun
+    simpa [GuardedScalarCandidateState.runCheckedCandidates, sourceCircuitEffectCtx, targetDecoded,
+      evaluatedEffectCtx, Except.toOption, GenericStateEncoding.initial, final,
+      -List.append_assoc] using nativeRun
   obtain ⟨_, shape, _, expectedAccepted, _, _⟩ :=
     Zkir.lowerEntrypoint_validation_and_instructions_with_rewrites state sourceEntry rewrites
       json emitted
+  have noEpBindings := GenericStateAcceptedSoundness.lower_no_paged_bindings
+    state ep plan lowered
+  have noPagedMapWrites : MapWriteItemsDisjoint ep.pagedBindings ep.effects.zipIdx := by
+    rw [noEpBindings]
+    change MapWriteTargetsDisjoint [] (ep.effects.zipIdx.map Prod.fst)
+    rw [List.zipIdx_map_fst]
+    intro effect present
+    cases effect <;> simp [MapWriteTargetDisjoint,
+      GuardedEffectPrefix.ReadTraceNoPagedMapWrite]
   have schema := (GuardedScalarCandidateSchedule.lower_checked_guarded_source_frame
-    state sourceEntry rewrites shape plan ctx hash implementation values target bytes json view.rows
+    state sourceEntry rewrites shape plan effectCtx hash effectImplementation values target bytes json view.rows
     emitted artifact ordinary lowered expectedAccepted targetInputs admitted effects).2.1
   have scalarGuards := GuardedPlanAssertions.lower_plan_guards_scalar state
-    (Passes.pruneEntrypoint sourceEntry) plan lowered effects guards
+    ep plan lowered effects guards noPagedMapWrites
   have guardAdmission : plan.guards.all
       (fun guard => (ScalarExpressionAdmission.certify guard).isSome) = _root_.Bool.true :=
     List.all_eq_true.mpr (fun condition present =>
@@ -335,10 +520,10 @@ theorem source_call_build_of_satisfying_extension (state : List StateDecl)
   obtain ⟨_, actualOutputs, actualReads, actualOps, observations, actualCircuit, actualDecoded,
     actualEvaluated, _, _, _, consumed⟩ :=
     GuardedVmReadTranscript.lower_checked_guarded_statement_consumes
-      state sourceEntry rewrites shape plan ctx hash implementation values target bytes json view.rows
+      state sourceEntry rewrites shape plan effectCtx hash effectImplementation values target bytes json view.rows
       slots final emitted artifact ordinary lowered expectedAccepted targetInputs admitted effects
       guards guardAdmission checked
-  have sameOutputs := Except.ok.inj (actualCircuit.symm.trans circuit)
+  have sameOutputs := Except.ok.inj (actualCircuit.symm.trans sourceCircuitEffectCtx)
   subst actualOutputs
   have sameReads := Except.ok.inj (actualDecoded.symm.trans targetDecoded)
   subst actualReads
@@ -361,6 +546,10 @@ theorem source_call_build_of_satisfying_extension (state : List StateDecl)
     ⟨operations.flatMap ImpactStatementScalar.opFields, finalReads.map Cell.value⟩ view rawRows
     emitted expectedAccepted schema parsed artifact pinned raw inputAgreement
     (fun _ present => ordinary _ present) observations consumed
+  change ∃ built,
+    GuardedScalarWitness.buildSourceCall
+      {ctx with pagedBindings := (Passes.pruneEntrypoint sourceEntry).pagedBindings}
+      hash state sourceEntry values initial bytes rewrites = .ok built
   rw [build, assembled]
   exact ⟨_, rfl⟩
 
@@ -389,7 +578,9 @@ theorem source_call_build_of_remaining_constraints (state : List StateDecl)
     (success : sourceEntry.run ctx values initial = .ok (result, next))
     (remaining : ∀ outputs finalEnv records base,
       sourceEntry.circuit.run ctx values = .ok outputs →
-      ScalarSourceReadTape.sourceReadInputs ctx sourceEntry.effectGuards sourceEntry.effects.zipIdx
+      ScalarSourceReadTape.sourceReadInputsWithPagedMarkers
+        {ctx with pagedBindings := (Passes.pruneEntrypoint sourceEntry).pagedBindings}
+        sourceEntry.effectGuards sourceEntry.pagedBindings sourceEntry.effects.zipIdx
         (Impact.publicInputReadCount sourceEntry.circuit.inputs) (outputs ++ values, initial) =
           .ok (records, (finalEnv, next)) →
       CanonicalInputs sourceEntry.circuit values base →
@@ -397,8 +588,9 @@ theorem source_call_build_of_remaining_constraints (state : List StateDecl)
           view.header.arguments rawRows.toList view.rows = .ok candidate →
         ∀ pair ∈ rawRows.toList.zip view.rows,
           GuardedScalarWitnessAssembly.ExplicitConstraint hash candidate.val pair.1 pair.2) :
+    let effectCtx := {ctx with pagedBindings := (Passes.pruneEntrypoint sourceEntry).pagedBindings}
     ∃ built,
-      GuardedScalarWitness.buildSourceCall ctx hash state sourceEntry values initial bytes rewrites =
+      GuardedScalarWitness.buildSourceCall effectCtx hash state sourceEntry values initial bytes rewrites =
         .ok built := by
   apply source_call_build_of_satisfying_extension state sourceEntry ctx hash implementation
     values result initial next slots bytes rewrites json view inputTypes admittedState emitted
