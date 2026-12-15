@@ -226,14 +226,18 @@ Choose a new or empty output directory and remove it after the check. Use `lake 
 
 ## Reuse Lean builds across worktrees
 
-Point each local worktree at the same absolute Lake cache directory. Keep the
-cache under the main checkout's ignored `.lake/` directory.
+Source the local environment helper from any worktree. It finds the shared
+main checkout and sets common Lake and Cargo caches. It also selects the pinned
+project toolchains when they are installed. Caller-provided paths take priority.
 
 ```sh
-export LAKE_CACHE_DIR=/absolute/path/to/noctium/.lake/artifact-cache
-export LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true
+source scripts/noctium-dev-env.sh
 lake build noctium Noctium:shared
 ```
+
+For an isolated build, set `LAKE_CACHE_DIR` or `CARGO_TARGET_DIR` before
+sourcing the helper. Package scripts use the shared Cargo target by default and
+respect an explicit `CARGO_TARGET_DIR`.
 
 The first build populates the cache. Lake matches artifacts to their build
 inputs, so branches reuse the matching modules and rebuild changed ones and
@@ -245,10 +249,9 @@ run `python3 scripts/prune-local-lake-cache.py` to preview entries older than
 14 days, then run it with `--apply` to remove old output records and artifacts
 unused by retained records. Keep Rust builds on one shared `runtime/target` and
 use `cargo clean --manifest-path runtime/Cargo.toml -p noctium-runtime --dry-run`
-to preview package cleanup when
-Rust builds stop. Remove completed worktrees with `git worktree remove` after
-checking their source changes and private state. Do not delete Cargo's internal
-hash directories by hand.
+to preview package cleanup when Rust builds stop. Remove completed worktrees
+with `git worktree remove` after checking their source changes and private
+state. Do not delete Cargo's internal hash directories by hand.
 
 On one arm64 macOS host with Lean 4.35.0, a cold build at `927da217` took
 255.71 seconds. A fresh worktree restored the same targets in 0.49 seconds
