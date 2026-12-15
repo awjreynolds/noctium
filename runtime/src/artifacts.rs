@@ -881,10 +881,108 @@ fn one(payloads: &Payloads, role: Role) -> Result<(&str, &[u8])> {
     Ok((&values[0].0, &values[0].1))
 }
 
+const PAGED_OPAQUE_V2_LAYOUT: &str = "opaque-bytes-full-width-stream-v2";
+const NATIVE_PLAN_FIELDS: &[&str] = &[
+    "schemaVersion",
+    "nativeCircuitFile",
+    "contractName",
+    "entrypoint",
+    "operations",
+    "reads",
+    "returns",
+    "returnViews",
+    "callInputs",
+    "constructor",
+    "state",
+    "circuit",
+    "guards",
+    "target",
+    "targetProfile",
+    "opaqueBytesCodec",
+    "pagedOpaque",
+    "pagedOpaqueV2",
+    "publishPagedOpaque",
+    "nativeRelation",
+];
+
+fn validate_paged_opaque_v2_metadata(plan: &Value) -> Result<()> {
+    let Some(metadata) = plan.get("pagedOpaqueV2") else {
+        return Ok(());
+    };
+    let bindings = metadata
+        .as_array()
+        .ok_or_else(|| error("plan_mismatch", "pagedOpaqueV2 metadata must be an array"))?;
+    require(
+        !bindings.is_empty(),
+        "plan_mismatch",
+        "pagedOpaqueV2 metadata must contain at least one binding",
+    )?;
+    const FIELDS: &[&str] = &[
+        "root",
+        "pages",
+        "marker",
+        "owner",
+        "ownerIsContract",
+        "session",
+        "cursor",
+        "logicalLength",
+        "lane0",
+        "lane1",
+        "lane2",
+        "pendingRatePresent",
+        "pendingRateField",
+        "rawCarry",
+        "carryLength",
+        "expectedRoot",
+        "layout",
+    ];
+    for binding in bindings {
+        let object = binding
+            .as_object()
+            .ok_or_else(|| error("plan_mismatch", "pagedOpaqueV2 binding must be an object"))?;
+        require(
+            object.len() == FIELDS.len() && object.keys().all(|key| FIELDS.contains(&key.as_str())),
+            "plan_mismatch",
+            "pagedOpaqueV2 binding has missing or unknown fields",
+        )?;
+        for field in FIELDS.iter().copied().filter(|field| *field != "layout") {
+            require(
+                object
+                    .get(field)
+                    .and_then(Value::as_str)
+                    .is_some_and(|name| !name.is_empty()),
+                "plan_mismatch",
+                "pagedOpaqueV2 state binding must be a nonempty string",
+            )?;
+        }
+        require(
+            object.get("layout").and_then(Value::as_str) == Some(PAGED_OPAQUE_V2_LAYOUT),
+            "plan_mismatch",
+            "unsupported or missing pagedOpaqueV2 layout",
+        )?;
+    }
+    require(
+        plan.get("opaqueBytesCodec") == Some(&Value::String(crate::OPAQUE_BYTES_CODEC.into())),
+        "plan_mismatch",
+        "pagedOpaqueV2 plan lacks the supported opaque byte codec",
+    )
+}
+
 fn validate_plan_profile_and_relation(plan: &Value, circuit: &Value) -> Result<()> {
-    let has_paged_metadata =
-        plan.get("pagedOpaque").is_some() || plan.get("publishPagedOpaque").is_some();
+    validate_paged_opaque_v2_metadata(plan)?;
+    let has_paged_v2 = plan.get("pagedOpaqueV2").is_some();
+    let has_paged_metadata = plan.get("pagedOpaque").is_some()
+        || has_paged_v2
+        || plan.get("publishPagedOpaque").is_some();
     let has_native_relation = plan.get("nativeRelation").is_some();
+
+    if has_paged_v2 {
+        require(
+            has_native_relation,
+            "plan_mismatch",
+            "pagedOpaqueV2 plan lacks its native relation binding",
+        )?;
+    }
 
     if has_paged_metadata {
         require(
@@ -1073,30 +1171,7 @@ fn validate_payloads(payloads: &Payloads, omit_prover_key: bool) -> Result<()> {
     )?;
     let (plan_name, plan_bytes) = one(payloads, Role::Plan)?;
     let plan = json(plan_bytes)?;
-    only_fields(
-        &plan,
-        &[
-            "schemaVersion",
-            "nativeCircuitFile",
-            "contractName",
-            "entrypoint",
-            "operations",
-            "reads",
-            "returns",
-            "returnViews",
-            "callInputs",
-            "constructor",
-            "state",
-            "circuit",
-            "guards",
-            "target",
-            "targetProfile",
-            "opaqueBytesCodec",
-            "pagedOpaque",
-            "publishPagedOpaque",
-            "nativeRelation",
-        ],
-    )?;
+    only_fields(&plan, NATIVE_PLAN_FIELDS)?;
     if let Some(target) = plan.get("target") {
         require(
             target.is_string(),
@@ -2166,6 +2241,67 @@ mod plan_profile_and_relation_tests {
     }
 
     #[cfg(feature = "zkir-330")]
+    fn paged_v2_bindings() -> Value {
+        json!([{
+            "root": "payload",
+            "pages": "pages",
+            "marker": "published",
+            "owner": "owner",
+            "ownerIsContract": "owner_is_contract",
+            "session": "session",
+            "cursor": "cursor",
+            "logicalLength": "logical_length",
+            "lane0": "lane0",
+            "lane1": "lane1",
+            "lane2": "lane2",
+            "pendingRatePresent": "pending_rate_present",
+            "pendingRateField": "pending_rate_field",
+            "rawCarry": "raw_carry",
+            "carryLength": "carry_length",
+            "expectedRoot": "expected_root",
+            "layout": PAGED_OPAQUE_V2_LAYOUT
+        }])
+    }
+
+    #[test]
+    fn bundle_plan_allowlist_admits_v2_metadata_and_rejects_unknown_fields() {
+        assert!(only_fields(&json!({"pagedOpaqueV2": []}), NATIVE_PLAN_FIELDS).is_ok());
+        assert!(
+            only_fields(
+                &json!({"pagedOpaqueV2": [], "unknown": true}),
+                NATIVE_PLAN_FIELDS
+            )
+            .is_err()
+        );
+    }
+
+    #[cfg(feature = "zkir-330")]
+    fn valid_paged_v2_plan(circuit: &Value) -> Value {
+        let mut plan = plan(crate::profile::NAME, Some(circuit.clone()));
+        plan["opaqueBytesCodec"] = json!(crate::OPAQUE_BYTES_CODEC);
+        plan["pagedOpaqueV2"] = paged_v2_bindings();
+        plan["state"] = json!([
+            {"name":"payload", "kind":{"cell":"OpaqueBytes"}},
+            {"name":"pages", "kind":{"map":["Native", "Bytes<1023>"]}},
+            {"name":"published", "kind":{"cell":"Bool"}},
+            {"name":"owner", "kind":{"cell":"Bytes<32>"}},
+            {"name":"owner_is_contract", "kind":{"cell":"Bool"}},
+            {"name":"session", "kind":{"cell":"Bytes<32>"}},
+            {"name":"cursor", "kind":{"cell":"UIntRange<18446744073709551616>"}},
+            {"name":"logical_length", "kind":{"cell":"UIntRange<18446744073709551616>"}},
+            {"name":"lane0", "kind":{"cell":"Native"}},
+            {"name":"lane1", "kind":{"cell":"Native"}},
+            {"name":"lane2", "kind":{"cell":"Native"}},
+            {"name":"pending_rate_present", "kind":{"cell":"Bool"}},
+            {"name":"pending_rate_field", "kind":{"cell":"Native"}},
+            {"name":"raw_carry", "kind":{"cell":"Bytes<30>"}},
+            {"name":"carry_length", "kind":{"cell":"UIntRange<256>"}},
+            {"name":"expected_root", "kind":{"cell":"Native"}}
+        ]);
+        plan
+    }
+
+    #[cfg(feature = "zkir-330")]
     #[test]
     fn target330_unpaged_plan_requires_selected_native_relation() {
         let circuit = relation();
@@ -2218,6 +2354,116 @@ mod plan_profile_and_relation_tests {
         }]);
         assert_eq!(
             validate_plan_profile_and_relation(&malformed_paging, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+    }
+
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn target330_paged_v2_metadata_requires_exact_layout_codec_and_relation() {
+        let circuit = relation();
+        let valid_shape = valid_paged_v2_plan(&circuit);
+        validate_plan_profile_and_relation(&valid_shape, &circuit).unwrap();
+
+        let mut different_circuit = circuit.clone();
+        different_circuit["instructions"] = json!([{"op":"different"}]);
+        assert_eq!(
+            validate_plan_profile_and_relation(&valid_shape, &different_circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut missing_relation = valid_shape.clone();
+        missing_relation
+            .as_object_mut()
+            .unwrap()
+            .remove("nativeRelation");
+        assert_eq!(
+            validate_plan_profile_and_relation(&missing_relation, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut missing_layout = valid_shape.clone();
+        missing_layout["pagedOpaqueV2"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("layout");
+        assert_eq!(
+            validate_plan_profile_and_relation(&missing_layout, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut unsupported_layout = valid_shape.clone();
+        unsupported_layout["pagedOpaqueV2"][0]["layout"] = json!("legacy-layout");
+        assert_eq!(
+            validate_plan_profile_and_relation(&unsupported_layout, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut missing_binding = valid_shape.clone();
+        missing_binding["pagedOpaqueV2"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("carryLength");
+        assert_eq!(
+            validate_plan_profile_and_relation(&missing_binding, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut unknown_binding = valid_shape.clone();
+        unknown_binding["pagedOpaqueV2"][0]["extra"] = json!("ignored");
+        assert_eq!(
+            validate_plan_profile_and_relation(&unknown_binding, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut wrong_binding_type = valid_shape.clone();
+        wrong_binding_type["pagedOpaqueV2"][0]["ownerIsContract"] = json!(true);
+        assert_eq!(
+            validate_plan_profile_and_relation(&wrong_binding_type, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut empty_bindings = valid_shape.clone();
+        empty_bindings["pagedOpaqueV2"] = json!([]);
+        assert_eq!(
+            validate_plan_profile_and_relation(&empty_bindings, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut missing_codec = valid_shape.clone();
+        missing_codec
+            .as_object_mut()
+            .unwrap()
+            .remove("opaqueBytesCodec");
+        assert_eq!(
+            validate_plan_profile_and_relation(&missing_codec, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut wrong_codec = valid_shape;
+        wrong_codec["opaqueBytesCodec"] = json!("suffix-00-v0");
+        assert_eq!(
+            validate_plan_profile_and_relation(&wrong_codec, &circuit)
                 .unwrap_err()
                 .code,
             "plan_mismatch"
