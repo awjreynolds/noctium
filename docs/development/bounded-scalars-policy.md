@@ -26,7 +26,7 @@ The registered policy and proof names are
 `Noctium.BoundedScalarsVerification.policy`, `functional` and `privacy`
 under the same namespace. The [Foundation source profile](../../profiles/foundation-source-v1.json)
 pins the `bounded-scalars-source-audit-v1` report kind and model SHA-256
-`9dfd9e7a875f63a9166cf825c49442f490efd42d4800a75c88ed724cadad319a`.
+`f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f`.
 The registered functional theorem covers canonical source inputs and states.
 The source privacy theorem compares successful outcomes under the pinned
 precondition, with equal public input, initial state and evaluation context.
@@ -70,7 +70,7 @@ the models stays external. These roles cover only this operation and profile.
 | Reviewed input | SHA-256 |
 | --- | --- |
 | examples/BoundedScalars.lean | e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e |
-| proofs/BoundedScalarsVerification.lean | 6bb2fd1d52b8fe7aed49a0f431867741817fdd84001b6f5f5fa16e341b279496 |
+| proofs/BoundedScalarsVerification.lean | 9bf898d9d388b3d64dc9dc0e533c4b0d62523618ba7a026cd28f6c8cceb30691 |
 | Target profile | 02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093 |
 | BoundedScalars.apply.zkir | 42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364 |
 | BoundedScalars.apply.impact.json | e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c |

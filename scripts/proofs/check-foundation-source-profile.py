@@ -43,7 +43,7 @@ BOUNDED_REJECTIONS = {
     "substitutedProofRole": "wrong_obligation: functional",
 }
 # Pin the admitted observer, exclusions, open requirements and both operation identities.
-PROFILE_SHA256 = "8205f4bbe40136fc25f36a771913e4ec5059d6cd49222b15ecfa9fb7e7b4a34f"
+PROFILE_SHA256 = "173d14d714fdf89c29866a270c22aa06e85d326bbcf8954f947f4fb08c5730b4"
 ASSURANCE_ROLE_NAMES = [
     "source-policy", "elaboration", "native-soundness", "native-completeness",
     "privacy", "abi-witness", "artifact-bytes", "deployed-identity",
@@ -52,7 +52,7 @@ ASSURANCE_ROLE_NAMES = [
 # evaluator pin update. These identities cover only the two source roles.
 PROOF_EXPORT_PINS = {
     "PrivateClaim.claim": "3f5e9a3890a3068ac79bcb0432754cf371deb640deb693b3050cd2d333c689d6",
-    "BoundedScalars.apply": "de44eadc67a62209507c064dc34fe36bf888b2a8ab153001e6b7500ceb995f9f",
+    "BoundedScalars.apply": "236ea43d5e2f245f9a2d7ef2327b06866abf30111cfd7f5daf76be247ff2c4f4",
 }
 SOURCE_PINS = {
     "PrivateClaim.claim": {
@@ -62,12 +62,12 @@ SOURCE_PINS = {
     },
     "BoundedScalars.apply": {
         "examples/BoundedScalars.lean": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
-        "proofs/BoundedScalarsVerification.lean": "6bb2fd1d52b8fe7aed49a0f431867741817fdd84001b6f5f5fa16e341b279496",
+        "proofs/BoundedScalarsVerification.lean": "9bf898d9d388b3d64dc9dc0e533c4b0d62523618ba7a026cd28f6c8cceb30691",
     },
 }
 # PrivateClaim's native pair matches private-claim-model-review-1771.md.
-# BoundedScalars uses only the emitted identities from the historical fixture.
-# Its old model and proof hashes are outside the current profile.
+# BoundedScalars native identities remain from its historical fixture; its
+# source model and proof exports use the current pins above.
 ARTIFACT_PINS = {
     "PrivateClaim.claim": {
         "noctium.json": "e33208e7c23d9446cf1db66c69e6329f5296ab8afcac5fac555f054956a66f51",
