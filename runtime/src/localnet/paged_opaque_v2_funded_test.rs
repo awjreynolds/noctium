@@ -1721,7 +1721,7 @@ fn replay_v2_native_full_width(
 }
 
 /// The probe prepares and checks each candidate against one immutable snapshot.
-/// The deployment uses the real finalized state. The stage adds a synthetic deployment.
+/// Only the deployment-init stage simulation adds a synthetic deployment.
 struct ProbeSnapshotChain {
     snapshot: crate::client::Snapshot,
     submit_calls: std::cell::Cell<usize>,
@@ -2705,15 +2705,10 @@ async fn diagnose_first_stage_before_submit(
     );
     let approve = |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy;
     let signer = ExplicitSeal::new(approve, StdRng::from_entropy());
+    let chain = ProbeSnapshotChain::new(snapshot);
     crate::client::start_v2_prepare_rejection_capture();
-    let ordinary = BoundTransaction::prepare(
-        proved.native(),
-        policy.clone(),
-        &funded.node,
-        &funding,
-        &signer,
-    )
-    .await;
+    let ordinary =
+        BoundTransaction::prepare(proved.native(), policy.clone(), &chain, &funding, &signer).await;
     let ordinary_rejection = crate::client::take_v2_prepare_rejection();
     ensure!(
         matches!(ordinary, Err(crate::client::Error::InvalidTransaction))
@@ -2728,12 +2723,16 @@ async fn diagnose_first_stage_before_submit(
     let caller_result = BoundTransaction::prepare_unshielded_caller(
         proved.native(),
         policy.clone(),
-        &funded.node,
+        &chain,
         &funding,
         &signer,
     )
     .await;
     let caller_rejection = crate::client::take_v2_prepare_rejection();
+    ensure!(
+        chain.submit_calls.get() == 0 && chain.observe_calls.get() == 0,
+        "V2 recovery diagnostic invoked a chain write or observation"
+    );
     match caller_result {
         Ok(bound) => {
             ensure!(
@@ -2759,9 +2758,21 @@ async fn diagnose_first_stage_before_submit(
     Ok(())
 }
 
+// The whole upload outlives a single intent. Start each new intent's usual
+// 30-minute window at its own finalized block, without extending a signed call.
+fn v2_intent_ttl(snapshot: &crate::client::Snapshot) -> anyhow::Result<u64> {
+    snapshot
+        .block
+        .tblock
+        .to_secs()
+        .checked_add(1800)
+        .context("V2 intent expiry overflow")
+}
+
 async fn prove_and_finalize(
     funded: &FundedLedgerTest,
-    operation: &crate::proof::ContractOperationTarget,
+    target: &WitnessContractTarget,
+    entrypoint: &str,
     parameters: &crate::proof::TrustedParameters,
     current: &mut Option<crate::proof::CurrentStateContext>,
     plan: &crate::Plan,
@@ -2775,6 +2786,7 @@ async fn prove_and_finalize(
     let snapshot = funded.node.sync()?;
     let spend = caller_spend(&snapshot, owner, address)?;
     let mut rng = StdRng::from_entropy();
+    let operation = target.operation(entrypoint, parameters, v2_intent_ttl(&snapshot)?)?;
     let prepared = operation.prepare_call_with_unshielded_caller(
         current,
         parameters,
@@ -3040,7 +3052,7 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
             .node
             .sync()
             .context("V2 failed to replay the pinned local node to finalized head")?;
-        let ttl = start.block.tblock.to_secs() + 1800;
+        let ttl = v2_intent_ttl(&start)?;
         let (caller, owner, caller_address) = caller_key()?;
         let mut raw = vec![0u8; RAW_LENGTH];
         StdRng::seed_from_u64(0x3300_2026_1215_0001).fill_bytes(&mut raw);
@@ -3158,7 +3170,6 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
         let verified_plan =
             crate::client::VerifiedV2Plan::from_bundle(begin_bundle, &pins["begin"], &address)?;
         let stage = target.operation("stage", &stage_parameters, ttl)?;
-        let finalize = target.operation("finalize", &finalize_parameters, ttl)?;
         ensure!(
             deployment.event == ContractEvent::Deploy
                 && deployment.contract_address == address
@@ -3242,7 +3253,8 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
             let inputs = stage_inputs(&raw, cursor, &caller_address.0.0, &session, context, &plan)?;
             let (bound, receipt) = prove_and_finalize(
                 &funded,
-                &stage,
+                &target,
+                "stage",
                 &stage_parameters,
                 &mut current,
                 &plan,
@@ -3288,6 +3300,11 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
 
         let final_inputs = finalize_inputs(&raw, &root)?;
         let final_snapshot = funded.node.sync()?;
+        let finalize = target.operation(
+            "finalize",
+            &finalize_parameters,
+            v2_intent_ttl(&final_snapshot)?,
+        )?;
         let final_spend = caller_spend(&final_snapshot, &owner, &caller_address)?;
         for (label, name) in [
             ("altered-final-root", "root"),
@@ -3324,7 +3341,8 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
         }
         let (_, final_receipt) = prove_and_finalize(
             &funded,
-            &finalize,
+            &target,
+            "finalize",
             &finalize_parameters,
             &mut current,
             &plan,
