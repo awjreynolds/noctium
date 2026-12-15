@@ -1725,42 +1725,54 @@ async fn diagnose_begin_before_submit(
     );
     let approve = |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy;
     let signer = ExplicitSeal::new(approve, StdRng::from_entropy());
-    ensure!(
-        matches!(
-            BoundTransaction::prepare(
-                proved.native(),
-                policy.clone(),
-                &funded.node,
-                &funding,
-                &signer,
-            )
-            .await,
-            Err(crate::client::Error::InvalidTransaction)
-        ),
-        "V2 begin diagnostic did not reject ordinary funding"
-    );
-    let signer = signer.with_unshielded_caller_key(caller.clone());
-    match BoundTransaction::prepare_unshielded_caller(
+    crate::client::start_v2_prepare_rejection_capture();
+    let ordinary = BoundTransaction::prepare(
         proved.native(),
         policy.clone(),
         &funded.node,
         &funding,
         &signer,
     )
-    .await
-    {
+    .await;
+    let ordinary_rejection = crate::client::take_v2_prepare_rejection();
+    ensure!(
+        matches!(ordinary, Err(crate::client::Error::InvalidTransaction))
+            && ordinary_rejection == Some(crate::client::V2PrepareRejection::UnexpectedOffer),
+        "V2 begin diagnostic ordinary-funding negative control changed"
+    );
+    eprintln!(
+        "V2_BEGIN_DIAGNOSTIC phase=ordinary_funding result=expected_rejection reason=unexpected_offer submit=skipped"
+    );
+    let signer = signer.with_unshielded_caller_key(caller.clone());
+    crate::client::start_v2_prepare_rejection_capture();
+    let caller_result = BoundTransaction::prepare_unshielded_caller(
+        proved.native(),
+        policy.clone(),
+        &funded.node,
+        &funding,
+        &signer,
+    )
+    .await;
+    let caller_rejection = crate::client::take_v2_prepare_rejection();
+    match caller_result {
         Ok(bound) => {
+            ensure!(
+                caller_rejection.is_none(),
+                "V2 begin diagnostic retained a stale rejection"
+            );
             eprintln!("V2_BEGIN_DIAGNOSTIC phase=bound_prepare result=prepared submit=skipped");
             drop(bound);
         }
         Err(crate::client::Error::InvalidTransaction) => {
+            ensure!(
+                caller_rejection == Some(crate::client::V2PrepareRejection::OutsideTimeToDismiss),
+                "V2 begin diagnostic failed outside the dismissal-time limit"
+            );
             eprintln!(
-                "V2_BEGIN_DIAGNOSTIC phase=bound_prepare result=invalid_transaction submit=skipped"
+                "V2_BEGIN_DIAGNOSTIC phase=bound_prepare result=invalid_transaction reason=outside_time_to_dismiss submit=skipped"
             );
         }
-        Err(_) => {
-            eprintln!("V2_BEGIN_DIAGNOSTIC phase=bound_prepare result=error submit=skipped");
-        }
+        Err(_) => anyhow::bail!("V2 begin diagnostic failed outside the expected no-submit cases"),
     }
     Ok(())
 }
@@ -1994,6 +2006,11 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
                 "maxDustPerTransaction": funded.node.policy.max_dust.to_string(),
                 "candidateTransactions": STAGE_COUNT + 3,
                 "proofServer": proof_server.endpoint.as_str(),
+                "circuitK": {
+                    "begin": circuits[0],
+                    "stage": circuits[1],
+                    "finalize": circuits[2],
+                },
                 "bundleManifestSha256": pins,
             })
         );

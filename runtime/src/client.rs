@@ -56,6 +56,103 @@ pub enum Error {
     CancellationAfterBroadcast,
     StorageConflict,
 }
+
+#[cfg(all(test, feature = "localnet"))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum V2PrepareRejection {
+    UnexpectedOffer,
+    OutsideTimeToDismiss,
+}
+
+#[cfg(all(test, feature = "localnet"))]
+std::thread_local! {
+    static CAPTURE_V2_PREPARE_REJECTION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LAST_V2_PREPARE_REJECTION:
+        std::cell::Cell<Option<V2PrepareRejection>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(all(test, feature = "localnet"))]
+pub(crate) fn start_v2_prepare_rejection_capture() {
+    LAST_V2_PREPARE_REJECTION.with(|last| last.set(None));
+    CAPTURE_V2_PREPARE_REJECTION.with(|capture| capture.set(true));
+}
+
+#[cfg(all(test, feature = "localnet"))]
+pub(crate) fn take_v2_prepare_rejection() -> Option<V2PrepareRejection> {
+    CAPTURE_V2_PREPARE_REJECTION.with(|capture| capture.set(false));
+    LAST_V2_PREPARE_REJECTION.with(|last| last.take())
+}
+
+#[cfg(all(test, feature = "localnet"))]
+fn record_v2_prepare_gate_rejection(phase: &'static str) {
+    if CAPTURE_V2_PREPARE_REJECTION.with(|capture| capture.get()) && phase == "unexpected_offer" {
+        LAST_V2_PREPARE_REJECTION.with(|last| last.set(Some(V2PrepareRejection::UnexpectedOffer)));
+    }
+}
+
+#[cfg(all(test, feature = "localnet"))]
+fn record_v2_well_formed_rejection(
+    error: &ledger::error::MalformedTransaction<Db>,
+    transaction: &SealedTransaction,
+    parameters: &ledger::structure::LedgerParameters,
+) -> bool {
+    if !CAPTURE_V2_PREPARE_REJECTION.with(|capture| capture.get()) {
+        return false;
+    }
+    if let ledger::error::MalformedTransaction::FeeCalculation(
+        ledger::error::FeeCalculationError::OutsideTimeToDismiss {
+            time_to_dismiss,
+            allowed_time_to_dismiss,
+            size,
+        },
+    ) = error
+    {
+        LAST_V2_PREPARE_REJECTION.with(|last| {
+            last.set(Some(V2PrepareRejection::OutsideTimeToDismiss));
+        });
+        let validation = transaction.validation_cost(&parameters.cost_model);
+        let application = transaction.application_cost(parameters);
+        let (night_inputs, night_outputs) = match transaction {
+            Transaction::Standard(standard) => {
+                standard
+                    .intents
+                    .iter()
+                    .fold((0usize, 0usize), |(inputs, outputs), item| {
+                        let Some(offer) = item.1.guaranteed_unshielded_offer.as_deref() else {
+                            return (inputs, outputs);
+                        };
+                        (
+                            inputs
+                                + offer
+                                    .inputs
+                                    .iter_deref()
+                                    .filter(|spend| spend.type_ == coin_structure::coin::NIGHT)
+                                    .count(),
+                            outputs
+                                + offer
+                                    .outputs
+                                    .iter_deref()
+                                    .filter(|output| output.type_ == coin_structure::coin::NIGHT)
+                                    .count(),
+                        )
+                    })
+            }
+            Transaction::ClaimRewards(_) => (0, 0),
+        };
+        match application {
+            Ok((guaranteed, total)) => eprintln!(
+                "V2_PREPARE_REJECT phase=well_formed reason=outside_time_to_dismiss size={size} time_to_dismiss={time_to_dismiss:?} allowed={allowed_time_to_dismiss:?} validation_cost={validation:?} guaranteed_application_cost={guaranteed:?} total_application_cost={total:?} night_inputs={night_inputs} night_outputs={night_outputs}"
+            ),
+            Err(_) => eprintln!(
+                "V2_PREPARE_REJECT phase=well_formed reason=outside_time_to_dismiss size={size} time_to_dismiss={time_to_dismiss:?} allowed={allowed_time_to_dismiss:?} application_cost=unavailable night_inputs={night_inputs} night_outputs={night_outputs}"
+            ),
+        }
+        true
+    } else {
+        false
+    }
+}
+
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "noctium_client_{self:?}")
@@ -95,6 +192,7 @@ fn require(valid: bool, error: Error) -> Result<()> {
 fn prepare_gate_error(error: Error, phase: &'static str) -> Error {
     if error == Error::InvalidTransaction {
         eprintln!("V2_PREPARE_REJECT phase={phase}");
+        record_v2_prepare_gate_rejection(phase);
     }
     error
 }
@@ -1292,7 +1390,13 @@ impl BoundTransaction {
                 WellFormedStrictness::default(),
                 snapshot.block.tblock,
             )
-            .map_err(|_| prepare_gate_error(Error::InvalidTransaction, "well_formed"))?;
+            .map_err(|error| {
+                #[cfg(all(test, feature = "localnet"))]
+                if record_v2_well_formed_rejection(&error, &approved, &snapshot.state.parameters) {
+                    return Error::InvalidTransaction;
+                }
+                prepare_gate_error(Error::InvalidTransaction, "well_formed")
+            })?;
         let context = TransactionContext {
             ref_state: snapshot.state.clone(),
             block_context: snapshot.block.clone(),
