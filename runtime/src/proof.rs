@@ -2775,16 +2775,38 @@ pub struct ProofRequest<'a> {
     expected_statement: &'a [Fr],
     expected_activity: &'a [Option<usize>],
 }
+
+fn private_proof_wire_payload(
+    preimage: &ProofPreimage,
+    material: &ProvingKeyMaterial,
+) -> Result<zeroize::Zeroizing<Vec<u8>>> {
+    let circuit = IrSource::load(&material.ir_source[..]).map_err(|_| Error::InvalidArtifacts)?;
+    let mut tagged_ir = Vec::new();
+    tagged_serialize(&circuit, &mut tagged_ir).map_err(|_| Error::InvalidArtifacts)?;
+    let round_trip = IrSource::load_ir_from_tagged(std::io::Cursor::new(&tagged_ir))
+        .map_err(|_| Error::InvalidArtifacts)?;
+    if round_trip != circuit {
+        return Err(Error::InvalidArtifacts);
+    }
+
+    let wire_material = ProvingKeyMaterial {
+        prover_key: material.prover_key.clone(),
+        verifier_key: material.verifier_key.clone(),
+        ir_source: tagged_ir,
+    };
+    encode(&(
+        ProofPreimageVersioned::V2(Arc::new(preimage.clone())),
+        Some(wire_material),
+        Option::<Fr>::None,
+    ))
+    .map(zeroize::Zeroizing::new)
+}
+
 impl ProofRequest<'_> {
     /// Official /prove wire payload: (versioned preimage, retained keys+IR, no binding override).
     /// Binding is already replaced by the upstream native intent prover's exact value.
     pub fn private_wire_payload(&self) -> Result<zeroize::Zeroizing<Vec<u8>>> {
-        encode(&(
-            ProofPreimageVersioned::V2(std::sync::Arc::new(self.preimage.clone())),
-            Some(self.material.clone()),
-            Option::<Fr>::None,
-        ))
-        .map(zeroize::Zeroizing::new)
+        private_proof_wire_payload(self.preimage, self.material)
     }
     /// Run the selected pinned native prover with host-supplied entropy and parameters.
     pub async fn prove_locally(
@@ -3108,6 +3130,190 @@ mod tests {
         assert_eq!(retained_statement, live_statement);
         retained.fee_prices = live.fee_prices.clone();
         assert_eq!(retained_statement, prepare_statement(&retained));
+    }
+
+    #[cfg(all(feature = "localnet", feature = "zkir-330"))]
+    #[test]
+    #[ignore = "uses a retained private fixture and loopback proof server; submits no ledger transaction"]
+    fn authenticated_json_circuit_is_tagged_before_private_wire() -> anyhow::Result<()> {
+        use std::{collections::BTreeMap, env, io::Read, path::Path, time::Duration};
+
+        let bundle_root = Path::new(&env::var("NOCTIUM_PAGED_V2_BUNDLE_DIR")?).to_path_buf();
+        let pins: BTreeMap<String, String> =
+            serde_json::from_str(&env::var("NOCTIUM_PAGED_V2_BUNDLE_MANIFESTS")?)?;
+        let bundle = crate::artifacts::verify(&bundle_root.join("begin"), Some(&pins["begin"]))?;
+        let circuit_json = bundle.file(Role::Circuit)?;
+        let circuit = IrSource::load(circuit_json)?;
+
+        let fixture = std::fs::read(env::var("NOCTIUM_V2_BEGIN_PROVE_REQUEST")?)?;
+        let mut reader = fixture.as_slice();
+        let (versioned, fixture_material, binding): (
+            ProofPreimageVersioned,
+            Option<ProvingKeyMaterial>,
+            Option<Fr>,
+        ) = tagged_deserialize(&mut reader)?;
+        anyhow::ensure!(reader.is_empty(), "begin fixture has trailing bytes");
+        anyhow::ensure!(binding.is_none(), "begin fixture overrides its binding");
+        let preimage = match versioned {
+            ProofPreimageVersioned::V2(preimage) => preimage,
+            _ => anyhow::bail!("begin fixture uses an unsupported proof version"),
+        };
+        let fixture_material = fixture_material
+            .ok_or_else(|| anyhow::anyhow!("begin fixture omits proving-key material"))?;
+        anyhow::ensure!(
+            fixture_material.prover_key == bundle.file(Role::ProverKey)?,
+            "begin fixture prover key differs from the authenticated bundle"
+        );
+        anyhow::ensure!(
+            fixture_material.verifier_key == bundle.file(Role::VerifierKey)?,
+            "begin fixture verifier key differs from the authenticated bundle"
+        );
+        let fixture_ir = IrSource::load_ir_from_tagged(std::io::Cursor::new(
+            fixture_material.ir_source.as_slice(),
+        ))?;
+        anyhow::ensure!(fixture_ir == circuit, "begin fixture circuit differs");
+        let mut canonical_ir = Vec::new();
+        tagged_serialize(&circuit, &mut canonical_ir)?;
+        anyhow::ensure!(
+            fixture_material.ir_source == canonical_ir,
+            "begin fixture IR is not the canonical tagged circuit"
+        );
+
+        let raw_material = ProvingKeyMaterial {
+            prover_key: fixture_material.prover_key.clone(),
+            verifier_key: fixture_material.verifier_key.clone(),
+            ir_source: circuit_json.to_vec(),
+        };
+        let raw_payload = encode(&(
+            ProofPreimageVersioned::V2(Arc::clone(&preimage)),
+            Some(raw_material.clone()),
+            Option::<Fr>::None,
+        ))?;
+
+        let endpoint = reqwest::Url::parse(&env::var("NOCTIUM_V2_PROOF_SERVER_URL")?)?;
+        anyhow::ensure!(
+            endpoint.scheme() == "http"
+                && matches!(endpoint.host_str(), Some("127.0.0.1" | "[::1]" | "::1"))
+                && endpoint.port().is_some_and(|port| port != 0)
+                && endpoint.username().is_empty()
+                && endpoint.password().is_none()
+                && endpoint.path() == "/"
+                && endpoint.query().is_none()
+                && endpoint.fragment().is_none(),
+            "proof server endpoint is not a loopback origin"
+        );
+        let prove_url = endpoint.join("prove")?;
+        let client = reqwest::blocking::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(120))
+            .build()?;
+        let post = |payload: Vec<u8>| -> anyhow::Result<(reqwest::StatusCode, Vec<u8>)> {
+            anyhow::ensure!(
+                !payload.is_empty() && payload.len() <= 64 * 1024 * 1024,
+                "proof request exceeds its local bound"
+            );
+            let response = client
+                .post(prove_url.clone())
+                .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+                .body(payload)
+                .send()?;
+            let status = response.status();
+            anyhow::ensure!(
+                response
+                    .content_length()
+                    .is_none_or(|length| length <= MAX_RESPONSE as u64),
+                "proof response exceeds its declared bound"
+            );
+            let mut body = Vec::new();
+            response
+                .take(MAX_RESPONSE as u64 + 1)
+                .read_to_end(&mut body)?;
+            anyhow::ensure!(
+                body.len() <= MAX_RESPONSE,
+                "proof response exceeds its bound"
+            );
+            Ok((status, body))
+        };
+
+        let raw_request_bytes = raw_payload.len();
+        let raw_request_sha256 = hex::encode(Sha256::digest(&raw_payload));
+        let (raw_status, raw_response) = post(raw_payload)?;
+        eprintln!(
+            "V2_WIRE_REGRESSION variant=raw_bundle_json status={} request_bytes={} request_sha256={} response_bytes={} response_sha256={}",
+            raw_status.as_u16(),
+            raw_request_bytes,
+            raw_request_sha256,
+            raw_response.len(),
+            hex::encode(Sha256::digest(&raw_response))
+        );
+        anyhow::ensure!(
+            raw_status == reqwest::StatusCode::BAD_REQUEST,
+            "raw bundle JSON IR variant was not rejected"
+        );
+
+        let normalized_payload = private_proof_wire_payload(&preimage, &raw_material)?;
+        let normalized_request_bytes = normalized_payload.len();
+        let normalized_request_sha256 = hex::encode(Sha256::digest(&normalized_payload));
+        let (wire_versioned, wire_material, wire_binding): (
+            ProofPreimageVersioned,
+            Option<ProvingKeyMaterial>,
+            Option<Fr>,
+        ) = decode(&normalized_payload)?;
+        anyhow::ensure!(
+            wire_binding.is_none(),
+            "normalized request overrides its binding"
+        );
+        let wire_material = wire_material
+            .ok_or_else(|| anyhow::anyhow!("normalized request omits key material"))?;
+        anyhow::ensure!(
+            wire_material.ir_source == canonical_ir,
+            "wire request IR is not the canonical tagged circuit"
+        );
+        anyhow::ensure!(
+            wire_material.prover_key == fixture_material.prover_key
+                && wire_material.verifier_key == fixture_material.verifier_key,
+            "wire normalization changed authenticated key bytes"
+        );
+        anyhow::ensure!(
+            encode(&wire_versioned)? == encode(&ProofPreimageVersioned::V2(Arc::clone(&preimage)))?,
+            "wire normalization changed the proof preimage"
+        );
+        let (normalized_status, normalized_response) = post(normalized_payload.to_vec())?;
+        eprintln!(
+            "V2_WIRE_REGRESSION variant=canonical_tagged status={} request_bytes={} request_sha256={} response_bytes={} response_sha256={}",
+            normalized_status.as_u16(),
+            normalized_request_bytes,
+            normalized_request_sha256,
+            normalized_response.len(),
+            hex::encode(Sha256::digest(&normalized_response))
+        );
+        anyhow::ensure!(
+            normalized_status == reqwest::StatusCode::OK && !normalized_response.is_empty(),
+            "canonical tagged IR variant was not accepted"
+        );
+
+        let versioned_proof: ProofVersioned = decode(&normalized_response)?;
+        let proof = match versioned_proof {
+            ProofVersioned::V2(proof) => proof,
+            _ => anyhow::bail!("proof server returned an unsupported proof version"),
+        };
+        let statement =
+            decode::<Vec<Fr>>(&std::fs::read(env::var("NOCTIUM_V2_BEGIN_STATEMENT")?)?)?;
+        let verifier: VerifierKey = decode(bundle.file(Role::VerifierKey)?)?;
+        let cache_root = Path::new(&env::var("NOCTIUM_PAGED_V2_PARAMETER_CACHE")?).to_path_buf();
+        let srs = std::fs::read(cache_root.join("bls_midnight_2p11"))?;
+        anyhow::ensure!(
+            hex::encode(Sha256::digest(&srs))
+                == "9901589d7956ff58be0d85569b2f455b77b58c3758026ffb5bbe4807000b96d1",
+            "begin SRS differs from the authenticated K11 parameter"
+        );
+        let parameters = ParamsVerifier::read(srs.as_slice())?;
+        verifier
+            .verify(&parameters, &proof, statement.iter().copied())
+            .map_err(|_| anyhow::anyhow!("canonical tagged proof failed K11 verification"))?;
+        eprintln!("V2_WIRE_REGRESSION verification=ok k=11");
+        Ok(())
     }
 
     #[test]
