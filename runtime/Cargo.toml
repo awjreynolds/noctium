@@ -11,7 +11,7 @@ default-members = ["."]
 exclude = ["vendor/zkir-continuation", "vendor/midnight-circuits-continuation", "vendor/midnight-zk-stdlib-continuation"]
 
 [lib]
-crate-type = ["rlib", "cdylib", "staticlib"]
+crate-type = ["rlib"]
 
 [features]
 default = ["zkir-320"]

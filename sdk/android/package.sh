@@ -42,9 +42,9 @@ fi
 archive="$(
   CC_aarch64_linux_android="$clang" AR_aarch64_linux_android="$toolchain/llvm-ar" \
     CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$clang" \
-    cargo +1.100.0 build --locked --lib --manifest-path "$repo/runtime/Cargo.toml" \
+    cargo +1.100.0 rustc --locked --lib --manifest-path "$repo/runtime/Cargo.toml" \
       --no-default-features --features "$features" --target aarch64-linux-android \
-      --message-format=json-render-diagnostics |
+      --crate-type staticlib --message-format=json-render-diagnostics |
     python3 -c '
 import json
 import sys

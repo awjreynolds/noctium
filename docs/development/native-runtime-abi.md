@@ -89,6 +89,7 @@ Build with the pinned Rust toolchain. `QUALIFIED_ARTIFACTS` denotes the accepted
 cd runtime
 cargo build --locked
 cargo test --locked
+cargo +1.100.0 rustc --locked --lib --crate-type cdylib
 cd ..
 python3 runtime/tests/prepare_abi_fixture.py "$QUALIFIED_ARTIFACTS" /tmp/noctium-abi-public.json
 ```
@@ -111,7 +112,7 @@ The C harness checks symbol linkage, version, null inputs and invalid tokens. Th
 The host-protocol C++ harness uses the unsigned source fixture and shares the descriptor fixture with Rust tests. Its host-CAS check also consumes the shared 15-case corpus. Eleven malformed or mismatched replies must leave the pending request and private journal unchanged. The remaining cases check a committed reply, a conflict reply, and duplicate replies after either terminal state.
 
 ```sh
-cargo +1.100.0 build --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321
+cargo +1.100.0 rustc --locked --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 --lib --crate-type cdylib
 python3 runtime/tests/prepare_abi_fixture.py "$QUALIFIED_ARTIFACTS" /tmp/noctium-abi-unsigned.json --unsigned-fixture
 clang++ -std=c++17 -Wall -Wextra -Werror -I runtime/include runtime/tests/cpp_host_smoke.cpp \
   -L "$RUNTIME_LIB" -lnoctium_runtime -Wl,-rpath,"$RUNTIME_LIB" -o /tmp/noctium-cpp-host-smoke
