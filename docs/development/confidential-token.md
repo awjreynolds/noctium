@@ -95,6 +95,44 @@ cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
   confidential_token_registration_pending_sweep_and_transfer_use_native_relations -- --exact
 ```
 
+## Transfer and direct burn
+
+Run `bash scripts/proofs/replay-confidential-token-transfer.sh` for a local
+source and native replay. The script builds the shared Lean dependencies
+once, checks the theorem dependencies against the standard axiom list and
+emits all sixteen entrypoints. The Rust lifecycle test embeds files at
+compile time, so the replay places a copy of the test next to the fresh
+artifacts under a distinct Cargo test name. Both histories use those
+artifacts. Temporary files are removed on exit.
+
+The [transfer theorem](../../proofs/ConfidentialTokenTransferOperation.lean)
+starts from a successful source call. The sender's registered key matches
+the circuit's derived key. The sender loses the amount the recipient gains
+in pending funds, and public supply stays fixed. This requires the stated
+Jubjub and coordinate laws, the entering account and ciphertext records,
+matching input bindings, recipient key and prior plaintext, and UInt128
+bounds on the initial sender balance and final recipient balance.
+The [ledger proof](../../proofs/ConfidentialTokenTransferLedger.lean)
+derives ordered traces through the memo and epoch effects. Exact memo and
+epoch values also require the matching prior records and input bindings.
+
+The [burn theorem](../../proofs/ConfidentialTokenBurnSupply.lean) checks
+the direct `burn` operation. Given the field modulus and canonical UInt128
+supply and amount bindings, every successful call subtracts exactly the
+amount from public supply and preserves the other cells. Underflow rules
+out a successful successor. The [input proof](../../proofs/ConfidentialTokenOutputFrame.lean)
+uses circuit validation to show no output shadows the amount. The theorem
+does not establish the encrypted debit or cover delegated `burnFrom`.
+
+The first native history starts with 12 spendable and 7 pending. A transfer
+of 5 leaves 7 spendable, 12 pending and supply 19. An attempt to spend 13
+from the original snapshot fails. The second history starts with 12 minted,
+transfers 5 and burns 2. Supply falls to 10, with 5 spendable and 5 pending.
+These checks exercise the native relations with synthetic keys. They do not
+establish a compiler preservation theorem, proof generation or settlement.
+
+## Composed mint
+
 `TokenMinter.claimMint` binds the ordered `Bytes32` recipient and `UInt 128`
 amount to the actual `ConfidentialToken.mint` call. The caller discloses the
 commitment. The callee discloses the recipient for its ledger map operations
