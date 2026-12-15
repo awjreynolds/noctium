@@ -419,6 +419,9 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         for relative in ("scripts/proofs/mint-source-closure.sh",
                          "scripts/proofs/ConfidentialTokenMintReplay.lean",
                          "proofs/ConfidentialTokenMintComparison.lean",
+                         "proofs/ConfidentialTokenMintRustImpactCompleteness.lean",
+                         "proofs/ConfidentialTokenMintCompilerImpact.lean",
+                         "scripts/proofs/native/history.rs",
                          "scripts/proofs/replay-mint-processor-histories.sh",
                          "scripts/proofs/replay-confidential-token-funded-public.py"):
             with self.subTest(path=relative), mock.patch.dict(

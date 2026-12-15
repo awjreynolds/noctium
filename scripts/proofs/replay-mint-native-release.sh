@@ -15,7 +15,7 @@ cleanup() {
 trap cleanup EXIT
 
 source scripts/noctium-dev-env.sh
-source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintNativeRelease \
+source scripts/proofs/mint-source-closure.sh --proof-only proofs.ConfidentialTokenMintNativeRelease \
   proofs.ConfidentialTokenMintRunFailure
 
 cat > "$scratch/Controls.lean" <<'EOF'

@@ -9,7 +9,7 @@ scratch="$(mktemp -d "$PWD/build/experiments/mint.XXXXXX")"
 trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$scratch"/{examples/openzeppelin,proofs}
 
-lake build Noctium.Verification.AtomicPair Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics \
+lake build Noctium:shared Noctium.Verification.AtomicPair Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics \
   Noctium.Verification.GuardedSourceEffects \
   Noctium.Verification.NativeRelationJson Noctium.Verification.NativeState \
   Noctium.Verification.ArtifactBytes Noctium.Verification.ImpactScheduleComparison
@@ -32,7 +32,7 @@ for part in Supply Comparison Guarded Frame Effects Examples Circuit Run Inputs 
     MachineTrace MachineLaws PlanEvaluation GroupAgreement ProcessorTranscript RootEncoding Updates PostEncoding Preservation \
     Caller Pair JointCredit Admission PairExamples Release FailureRelease PairRelease \
     ProcessorScalar ProcessorTyped ProcessorStepSound ProcessorRun ProcessorWhole ProcessorSound \
-    ProcessorOperation; do
+    ProcessorOperation RustImpactRefinement RustImpactCompleteness CompilerImpact; do
   replay "proofs/ConfidentialTokenMint$part"
 done
 

@@ -3,7 +3,7 @@ import proofs.ConfidentialTokenMintFailureRelease
 import proofs.ConfidentialTokenMintPairRelease
 import proofs.ConfidentialTokenMintPairExamples
 import proofs.ConfidentialTokenMintPreservation
-import proofs.ConfidentialTokenMintComparison
+import proofs.ConfidentialTokenMintCompilerImpact
 import proofs.ConfidentialTokenMintCompleteness
 import proofs.ConfidentialTokenMintReplayWitness
 import proofs.ConfidentialTokenMintConstraintControls
@@ -49,6 +49,10 @@ run_cmd do
       ``OpenZeppelinPort.ConfidentialTokenMintPreservation.source_execution,
       ``OpenZeppelinPort.ConfidentialTokenMintPreservation.mint_preservation,
       ``OpenZeppelinPort.ConfidentialTokenMintComparison.check_sound,
+      ``OpenZeppelinPort.ConfidentialTokenMintRustImpactCompleteness.run_of_scan,
+      ``OpenZeppelinPort.ConfidentialTokenMintRustImpactCompleteness.mint_impact_complete,
+      ``OpenZeppelinPort.ConfidentialTokenMintRustImpactCompleteness.changed_tape_no_finished_run,
+      ``OpenZeppelinPort.ConfidentialTokenMintCompilerImpact.source_impact_complete,
       ``OpenZeppelinPort.ConfidentialTokenMintSupply.mint_recipient_credit] do
     unless (env.find? root).any (·.isTheorem) do
       throwError "missing mint theorem {root}"
@@ -74,8 +78,10 @@ def main (args : List String) : IO Unit := do
   IO.println "Mint comparison reuse preserved the source-bound relation, Impact, binding and control"
   let zkir := System.FilePath.mk (base ++ ".zkir")
   let impact := System.FilePath.mk (base ++ ".impact.json")
-  unless ConfidentialTokenMintSoundness.check optimized.relation.toList optimized.impact.toList do
+  unless ConfidentialTokenMintSoundness.check baseline.relation.toList baseline.impact.toList do
     throw (IO.userError "mint preservation checks failed")
+  unless ConfidentialTokenMintProcessorTyped.checkCoverage optimized.relation.toList do
+    throw (IO.userError "optimized mint processor coverage failed")
   ConfidentialTokenMintNativeSupply.run zkir
   ConfidentialTokenMintNativeImpact.run impact
   ConfidentialTokenMintRelation.run zkir

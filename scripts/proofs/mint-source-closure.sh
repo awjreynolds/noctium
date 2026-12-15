@@ -1,5 +1,12 @@
 # Sourced by the mint replay scripts after creating private scratch.
 # The caller owns the EXIT trap and uses isolated_lean for its axiom scan.
+# Emission needs an up-to-date shared compiler. Theorem-only runs skip it.
+lake_roots=()
+if [[ ${1:-} == --proof-only ]]; then
+  shift
+else
+  lake_roots+=(Noctium:shared)
+fi
 python3 -B - "$scratch" "$@" <<'PY'
 from pathlib import Path
 import sys
@@ -48,7 +55,6 @@ print(f'mint source closure: {len(lake_roots)} Lake roots, '
       f'{len(local_order)} isolated modules')
 PY
 
-lake_roots=()
 while IFS= read -r module; do lake_roots+=("$module"); done < "$scratch/lake-roots"
 if ! lake build "${lake_roots[@]}" >"$scratch/lake-build.log" 2>&1; then
   cat "$scratch/lake-build.log" >&2

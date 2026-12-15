@@ -81,6 +81,15 @@ fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
         assert_eq!(skips, execution.activity_schedule);
         assert_eq!(skips.len(), 75);
         verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
+        // Both header fields precede the padded Impact groups. The Lean model
+        // accepts them as parameters, so check their order at the proof boundary.
+        assert_ne!(statement[0], statement[1], "header swap would be vacuous");
+        let mut swapped = statement.clone();
+        swapped.swap(0, 1);
+        assert!(
+            verifier_key.verify(&verifier_parameters, &proof, swapped.into_iter()).is_err(),
+            "proof accepted swapped binding and communication commitment"
+        );
         let mut changed_write = statement.clone();
         changed_write[298] = changed_write[298] + Fr::from(1u64);
         assert!(verifier_key.verify(&verifier_parameters, &proof,
