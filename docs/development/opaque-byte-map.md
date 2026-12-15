@@ -91,11 +91,25 @@ The original separate begin transaction exceeded the ledger's dismissal
 limit. The current [local test](../../runtime/src/localnet/paged_opaque_v2_funded_test.rs)
 binds the owner, session and expected root during deployment. A stage starts
 from the previous finalized state and uses its own 30-minute intent window.
-The full sequence requires 258 transactions, including deployment and
-finalization. The local deployment finalized at height 11,253 and the first
-stage at 11,259. Full settlement and live Node readback still need evidence.
-See the [qualification record](roadmap-local-qualification-2026-12-15.md)
-for the measured timing limits and proof-server checks.
+On 15 December 2026, the synthetic local test at `d358b115` finalized
+258 transactions in 6,249.53 seconds of test time. Deployment finalized at
+height 11,253. All 256 stages followed in cursor order, from height 11,259
+through 12,283. Publication and the live Node readback both reached 12,288.
+The fetched state matched the final receipt byte for byte. The getter
+recovered all 1,048,576 input bytes and the root cell matched the source
+transcript. The test rejected a wrong session, wrong cursor, changed final
+root and nonzero tail padding without advancing the corresponding state.
+
+The [local test summary](opaque-byte-v2-local-summary.json) records the
+stage heights, input digest, root and build identifiers. The local run
+checkpoint supplied the source revision and proof-server binary digest.
+The test log supplied the heights and results. A separate SHA-256 check
+of the server executable reproduced the recorded digest. This summary
+does not authenticate the chain history independently. The run used the
+pinned continuation target and a local proof server. It covers neither the
+ordinary unpaged Cell codec nor a public network. See the
+[qualification record](roadmap-local-qualification-2026-12-15.md) for the
+timing limits and proof-server checks.
 
 ### Other opaque values
 
