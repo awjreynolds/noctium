@@ -438,18 +438,22 @@ pub(crate) struct PreparedDeployment {
     pub(crate) entrypoint: String,
 }
 
-pub(crate) struct PreparedOperationMapDeployment {
+pub struct PreparedOperationMapDeployment {
     intent: NativeIntent,
     address: String,
     contract: String,
 }
 impl PreparedOperationMapDeployment {
-    pub(crate) fn intent(&self) -> &NativeIntent {
+    pub fn intent(&self) -> &NativeIntent {
         &self.intent
     }
 
-    pub(crate) fn address(&self) -> &str {
+    pub fn address(&self) -> &str {
         &self.address
+    }
+
+    pub fn contract(&self) -> &str {
+        &self.contract
     }
 
     pub(crate) fn ready_state(&self) -> Result<ContractState<Db>> {
@@ -673,6 +677,41 @@ pub(crate) fn prepare_operation_map_deployment_target(
     );
 
     let data = crate::constructor::deployment_state(plan, state)?;
+    let deployment = deployment_with_operations(data, operations, rng);
+    let address = hex::encode(deployment.address().0.0);
+    let intent = NativeIntent::empty(rng, Timestamp::from_secs(ttl)).add_deploy(deployment);
+    Ok(PreparedOperationMapDeployment {
+        intent,
+        address,
+        contract: contract.to_owned(),
+    })
+}
+
+/// Prepare a V2 deployment using only the canonical cursor-zero state derived
+/// from the nominated owner, session, and expected root. This builds a local
+/// intent; it does not submit or authorize the deployer as owner.
+#[cfg(feature = "zkir-330")]
+pub fn prepare_paged_opaque_v2_deployment_target(
+    plan: &Plan,
+    contract: &str,
+    initialization: &crate::constructor::PagedOpaqueV2DeploymentInit,
+    expected_operations: &[String],
+    operations: Vec<(String, ContractOperation)>,
+    ttl: u64,
+    rng: &mut (impl Rng + CryptoRng),
+) -> Result<PreparedOperationMapDeployment> {
+    ensure!(ttl > 0, "TTL must be explicit Unix seconds");
+    ensure!(
+        !contract.is_empty() && contract.len() <= 4096,
+        "invalid contract name"
+    );
+    ensure!(valid_operation_name(&plan.entrypoint), "invalid entrypoint");
+    let operations = checked_operation_names(expected_operations, operations)?;
+    ensure!(
+        operations.contains_key(&plan.entrypoint),
+        "selected operation missing from contract"
+    );
+    let data = crate::constructor::construct_paged_opaque_v2_initial_state(plan, initialization)?;
     let deployment = deployment_with_operations(data, operations, rng);
     let address = hex::encode(deployment.address().0.0);
     let intent = NativeIntent::empty(rng, Timestamp::from_secs(ttl)).add_deploy(deployment);
