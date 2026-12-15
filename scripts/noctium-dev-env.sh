@@ -28,6 +28,10 @@ fi
 export NOCTIUM_CHECKOUT
 
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$NOCTIUM_CHECKOUT/runtime/target}
+# Standalone tool and experiment manifests do not inherit runtime/Cargo.toml.
+# Keep dependency reuse without per-workspace incremental graphs and symbols.
+export CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0}
+export CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-0}
 export LAKE_CACHE_DIR=${LAKE_CACHE_DIR:-$NOCTIUM_CHECKOUT/.lake/artifact-cache}
 export LAKE_ARTIFACT_CACHE=${LAKE_ARTIFACT_CACHE:-true}
 export LAKE_RESTORE_ARTIFACTS=${LAKE_RESTORE_ARTIFACTS:-true}

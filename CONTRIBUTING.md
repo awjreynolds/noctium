@@ -229,6 +229,11 @@ Choose a new or empty output directory and remove it after the check. Use `lake 
 Source the local environment helper from any worktree. It finds the shared
 main checkout and sets common Lake and Cargo caches. It also selects the pinned
 project toolchains when they are installed. Caller-provided paths take priority.
+Standalone Cargo tools and experiments share the runtime's lean development
+settings. The helper disables incremental compilation and debug symbols by
+default. Set `CARGO_INCREMENTAL=1` or `CARGO_PROFILE_DEV_DEBUG=2` before
+sourcing the helper when a local debugging session needs those outputs.
+These settings leave debug assertions and overflow checks unchanged.
 
 ```sh
 source scripts/noctium-dev-env.sh
