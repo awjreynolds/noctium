@@ -392,6 +392,21 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         self.rejected(case,
                       "current_file_pin_mismatch:scripts/proofs/replay-confidential-token-funded-public.py")
 
+    def test_historical_guard_repair_and_live_source_have_separate_pins(self) -> None:
+        relative = "proofs/ConfidentialTokenMintGuardCompleteness.lean"
+        proof = self.baseline["processorProofReplay"]
+        historical = CHECKER["git_blob_sha"](
+            str(ROOT), proof["executionCommit"], relative)
+        current = hashlib.sha256((ROOT / relative).read_bytes()).hexdigest()
+        self.assertEqual(historical, CHECKER["HISTORICAL_GUARD_REPAIR_SHA256"])
+        self.assertEqual(current, CHECKER["CURRENT_FILE_SHA256"][relative])
+        self.assertNotEqual(historical, current)
+
+    def test_rejects_changed_live_guard_repair_source(self) -> None:
+        relative = "proofs/ConfidentialTokenMintGuardCompleteness.lean"
+        with mock.patch.dict(CHECKER["CURRENT_FILE_SHA256"], {relative: "0" * 64}):
+            self.rejected(deepcopy(self.baseline), f"stale_file:{relative}")
+
     def test_rejects_stale_processor_theorem_file_hash(self) -> None:
         case = deepcopy(self.baseline)
         case["files"]["proofs/ConfidentialTokenMintProcessorOperation.lean"] = "0" * 64

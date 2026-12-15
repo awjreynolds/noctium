@@ -64,7 +64,7 @@ index 3c06a3c8..1a67fcac 100644
 
      let account_secret = [17; 32];
      let encryption_secret = [7; 32];
-@@ -1305,11 +1323,9 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
+@@ -1305,9 +1323,7 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
          )
      };
      let matched = assemble(&prepare_caller(&recipient, amount)?)?;
@@ -77,8 +77,6 @@ index 3c06a3c8..1a67fcac 100644
 +    assert_eq!(calls.len(), 2);
 +    assert!(calls[0].calls(calls[1]));
 
-     let other_recipient = account_id(&[18; 32]);
-     for (changed_recipient, changed_amount) in
 @@ -1329,9 +1345,11 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
              "{error:#}"
          );

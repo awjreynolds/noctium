@@ -42,17 +42,28 @@ BASIS_FILE_SHA256 = {
     "scripts/proofs/run-native-assurance.py": "32033c5db5977074dc7a50e9423a08efeca8735caaa0c99d305186dbc3831ad4",
     "runtime/tests/confidential_token.rs": "f011883bc21d6b12a5086a42d4cdf4b9242058190b42b50dc6c892ec535065c1",
 }
-# The case's file map remains bound to its historical basis revision. The
-# current live replay also pins the updated native assurance wrapper separately.
+# The case's file map remains bound to its historical basis revision. Reviewed
+# live proof sources, assurance drivers, and funded adapter use separate pins.
 CURRENT_FILE_SHA256 = {
     **BASIS_FILE_SHA256,
     "scripts/proofs/run-native-assurance.py":
-        "9127752ac3c46f2d23d9c0c6b70080470be1e81cfc28cca7a9208eb1d7687711",
+        "4dbeff7af873fffe57ac015826f7ac0fed2444f65750ff7fa38fb174766bb318",
     "runtime/tests/confidential_token.rs":
-        "d9168c3e8311640eaf8b75ebbe6a0c6cb617601fdaf20b075c4f511e45b7aacc",
+        "7b44922bba69283e49b5ce85bde640365ac15c5df3ff71f800cc18718237009a",
+    "proofs/ConfidentialTokenMintOperation.lean":
+        "fa1058a2f29740395dbfea93068de37ad63eb0a94fbcff0fdb730269f1c927ae",
+    "proofs/ConfidentialTokenMintSoundness.lean":
+        "7c0e11fc84f702016e05cef38bb454e0b41b0e7682c67e43cbb4a64d2bb2ad1a",
+    "scripts/proofs/replay-mint-processor-histories.sh":
+        "1853f822339c625a87e5db5c24cef73eebb82e190ec2140cbe180ea0a759f436",
     "scripts/proofs/replay-confidential-token-funded-public.py":
         "28160ed0f8574ab03f1620cd6cca820f4346398182bfd70b8eed2811ff4ed33b",
+    "proofs/ConfidentialTokenMintGuardCompleteness.lean":
+        "31f0fd60f905713a312d907e4c30f0d1bee9aadb8feeca7d290562a9f610fde0",
 }
+HISTORICAL_GUARD_REPAIR_SHA256 = (
+    "50baffe8ca37b46cc567cb03bef6596050806d4166f9d91c3896b5ea30888233"
+)
 ARTIFACT_SHA256 = {
     "noctium.json": "143108c4c373c973e0bede2e28f3dbe4edac23dbd4c64bf56b740e5a927f1f53",
     "OpenZeppelinPort.ConfidentialToken.mint.impact.json": "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0",
@@ -291,10 +302,11 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
         require(git_blob_sha(str(root), proof["workingTreeContentCommit"], relative)
                 == BASIS_FILE_SHA256[relative],
                 f"processor_content_commit_mismatch:{relative}")
-    require(git_blob_sha(str(root), proof["executionCommit"],
-                         "proofs/ConfidentialTokenMintGuardCompleteness.lean")
-            == digest(checked_file(root, "proofs/ConfidentialTokenMintGuardCompleteness.lean")),
-            "processor_guard_repair_mismatch")
+    guard_repair = "proofs/ConfidentialTokenMintGuardCompleteness.lean"
+    require(digest(checked_file(root, guard_repair)) == CURRENT_FILE_SHA256[guard_repair],
+            f"stale_file:{guard_repair}")
+    require(git_blob_sha(str(root), proof["executionCommit"], guard_repair)
+            == HISTORICAL_GUARD_REPAIR_SHA256, "processor_guard_repair_mismatch")
 
     history = case["processorHistoryReplay"]
     expected_history = {
