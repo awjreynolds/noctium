@@ -123,6 +123,28 @@ context uses empty V1/V2 paged bindings, and the canonical ledger state has no
 published pages. The axiom set remains `propext`, `Classical.choice` and
 `Quot.sound`.
 
+### Fresh report at revision `0aa3fc77`
+
+The exact-head replay produced these outputs:
+
+| Output | SHA-256 |
+| --- | --- |
+| report.json | a04fbc078f78fca070ceb2139824ccda975c0ac66e86a8ccff909d84cab9fbaf |
+| report.md | ec41200ba491ca93ec233c23ecf1742086649f33f3bb7c336819acf0d6a5273a |
+| proof-profile.json | a1e159675a94ed9c0e58c13f763078d2c8483ef59664429b83a6b34c1571c4b9 |
+| proof-profile.md | d432f56a68a213c5d9ea0e1b490a5dc763781e88f52a7d2f4434726e21307ee9 |
+
+The report marks `sourcePolicy`, `scopedPrivacy`, `artifactIdentity`,
+`completeness`, `soundness` and `nativeChecker` passed. It leaves
+`nativeProof`, `host`, `finalizedLedger` and `wholeCompiler` missing. The
+profile marks `source-functional`, `source-privacy`,
+`operation-soundness-completeness-roles` and `artifact-identity` checked. It
+leaves `native-semantics`, `host-abi`, `finalized-ledger` and `whole-compiler`
+missing. All operation proof rejection controls and report mutation checks
+passed. The native replay tests passed 2/2.
+
+### Historical model reviews
+
 At ba962f2421d3e3305e12b7af6b80f721243974f1, the evaluator and source effects model
 admit canonical OpaqueBytes up to 1 MiB. The shared evaluator changes the
 source, operation and PrivateClaim export digests. Comparison with the prior
