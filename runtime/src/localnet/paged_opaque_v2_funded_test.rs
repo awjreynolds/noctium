@@ -1299,6 +1299,320 @@ fn stage_inputs(
     Ok(inputs)
 }
 
+fn synthetic_v2_post_begin_state_config(
+    owner: &[u8; 32],
+    session: &[u8; 32],
+    expected_root: &str,
+) -> Json {
+    let mut carry = [0u8; 30];
+    carry[0] = 1;
+    let sponge_fields = 1 + (RAW_LENGTH + 1 + 30) / 31;
+    json!({
+        "state": {
+            "root": {"kind":"opaqueBytes", "values": []},
+            "pages": [],
+            "published": false,
+            "owner": bytes_json(owner),
+            "ownerIsContract": false,
+            "session": bytes_json(session),
+            "cursor": "0",
+            "logicalLength": RAW_LENGTH.to_string(),
+            "lane0": "0",
+            "lane1": "0",
+            "lane2": sponge_fields.to_string(),
+            "pendingPresent": true,
+            "pendingRate": (RAW_LENGTH + 1).to_string(),
+            "rawCarry": bytes_json(&carry),
+            "carryLength": "1",
+            "expectedRoot": expected_root
+        }
+    })
+}
+
+fn verified_v2_bundles(
+    bundle_root: &Path,
+    pins: &BTreeMap<String, String>,
+) -> anyhow::Result<ContractBundleSet> {
+    let bundles = ["begin", "stage", "finalize"]
+        .into_iter()
+        .map(|name| artifacts::verify(&bundle_root.join(name), Some(&pins[name])))
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(ContractBundleSet::new(bundles)?)
+}
+
+fn synthetic_v2_target(
+    bundle_root: &Path,
+    pins: &BTreeMap<String, String>,
+    state_config: &Json,
+    ttl: u64,
+) -> anyhow::Result<WitnessContractTarget> {
+    WitnessContractTarget::from_state_config(
+        verified_v2_bundles(bundle_root, pins)?,
+        &serde_json::to_vec(state_config)?,
+        ttl,
+        &mut StdRng::seed_from_u64(0x3300_2026_1215_0002),
+    )
+    .map_err(Into::into)
+}
+
+fn admitted_synthetic_deployment_state(
+    target: &WitnessContractTarget,
+    operation: &str,
+) -> anyhow::Result<(ContractState<Db>, crate::proof::CurrentStateContext)> {
+    let binding = target.deployment_binding(operation)?;
+    let state_bytes = binding.expected_state().to_vec();
+    let decoded = native_decode(&state_bytes)?;
+    let current =
+        binding.admit_committed_state(&state_bytes, &state_bytes, &"a".repeat(64), true)?;
+    Ok((decoded, current))
+}
+
+fn reject_synthetic_v2_initial_state(
+    bundle_root: &Path,
+    pins: &BTreeMap<String, String>,
+    state_config: &Json,
+    ttl: u64,
+    label: &str,
+) -> anyhow::Result<()> {
+    ensure!(
+        synthetic_v2_target(bundle_root, pins, state_config, ttl).is_err(),
+        "V2 noncanonical synthetic initial state {label} was accepted"
+    );
+    eprintln!("V2_DEPLOY_INIT_PROBE case={label} result=rejected_at_initialization");
+    Ok(())
+}
+
+fn reject_synthetic_v2_stage_without_caller(
+    target: &WitnessContractTarget,
+    stage: &crate::proof::ContractOperationTarget,
+    parameters: &crate::proof::TrustedParameters,
+    inputs: BTreeMap<String, Json>,
+    label: &str,
+) -> anyhow::Result<()> {
+    let binding = target.deployment_binding("stage")?;
+    let state_bytes = binding.expected_state().to_vec();
+    let mut current =
+        Some(binding.admit_committed_state(&state_bytes, &state_bytes, &"a".repeat(64), true)?);
+    let before = current
+        .as_ref()
+        .context("V2 synthetic stage state token missing")?
+        .data_for_test()
+        .clone();
+    let rejected = stage
+        .prepare_call(
+            &mut current,
+            parameters,
+            inputs,
+            &mut StdRng::from_entropy(),
+        )
+        .is_err();
+    assert_rejected_without_state_change(&current, &before, rejected, label)?;
+    eprintln!("V2_DEPLOY_INIT_PROBE case={label} result=rejected_without_caller");
+    Ok(())
+}
+
+fn report_v2_candidate_metrics(
+    label: &str,
+    bound: &BoundTransaction,
+    parameters: &ledger::structure::LedgerParameters,
+) -> anyhow::Result<()> {
+    let transaction: crate::funding::SealedTransaction = native_decode(bound.bytes())?;
+    let validation = transaction.validation_cost(&parameters.cost_model);
+    let (guaranteed, total) = transaction.application_cost(parameters)?;
+    println!(
+        "V2_DEPLOY_INIT_PROBE {}",
+        json!({
+            "candidate": label,
+            "result": "prepared",
+            "submit": "skipped",
+            "transactionBytes": bound.bytes().len(),
+            "expectedStateBytes": bound.expected_state().len(),
+            "validationCost": format!("{validation:?}"),
+            "guaranteedApplicationCost": format!("{guaranteed:?}"),
+            "totalApplicationCost": format!("{total:?}")
+        })
+    );
+    Ok(())
+}
+
+async fn prepare_v2_deployment_candidate(
+    funded: &FundedLedgerTest,
+    target: &WitnessContractTarget,
+    snapshot: &crate::client::Snapshot,
+) -> anyhow::Result<()> {
+    use crate::funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction};
+
+    let (_, proved) = target
+        .deployment_intent()
+        .prove(
+            CONTRACT_SEGMENT,
+            builtin_zkir::LocalProvingProvider {
+                rng: StdRng::from_entropy(),
+                resolver: &funded.dust,
+                params: &funded.dust_parameters,
+            },
+            &snapshot.state.parameters.cost_model.runtime_cost_model,
+        )
+        .await
+        .context("synthetic V2 deployment proof failed")?;
+    let policy = &funded.node.policy;
+    let funding = DevelopmentFunding::new(
+        &funded.node,
+        &funded.dust,
+        &funded.dust_parameters,
+        FeePolicy {
+            max_dust: policy.max_dust,
+            margin_blocks: 3,
+            max_spends: 8,
+        },
+        StdRng::from_entropy(),
+    );
+    let approve = |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy;
+    let signer = ExplicitSeal::new(approve, StdRng::from_entropy());
+    crate::client::start_v2_prepare_rejection_capture();
+    let candidate =
+        BoundTransaction::prepare(&proved, policy.clone(), &funded.node, &funding, &signer).await;
+    let rejection = crate::client::take_v2_prepare_rejection();
+    match candidate {
+        Ok(bound) => report_v2_candidate_metrics("deployment", &bound, &snapshot.state.parameters)?,
+        Err(crate::client::Error::InvalidTransaction)
+            if rejection == Some(crate::client::V2PrepareRejection::OutsideTimeToDismiss) =>
+        {
+            eprintln!(
+                "V2_DEPLOY_INIT_PROBE candidate=deployment result=invalid_transaction reason=outside_time_to_dismiss submit=skipped"
+            );
+        }
+        Err(error) => anyhow::bail!("synthetic V2 deployment candidate failed: {error:?}"),
+    }
+    Ok(())
+}
+
+async fn run_v2_deploy_init_probe(
+    funded: &FundedLedgerTest,
+    target: WitnessContractTarget,
+    stage_parameters: &crate::proof::TrustedParameters,
+    plan: &crate::Plan,
+    verified_plan: &crate::client::VerifiedV2Plan,
+    owner: &base_crypto::schnorr::VerifyingKey,
+    address: &UserAddress,
+    session: &[u8; 32],
+    raw: &[u8],
+    expected_root: &str,
+    bundle_root: &Path,
+    pins: &BTreeMap<String, String>,
+    ttl: u64,
+) -> anyhow::Result<()> {
+    let stage = target.operation("stage", stage_parameters, ttl)?;
+    let snapshot = funded.node.sync()?;
+    let spend = caller_spend(&snapshot, owner, address)?;
+    let (decoded, current_state) = admitted_synthetic_deployment_state(&target, "stage")?;
+    verified_plan.validate_decoded_state(&decoded)?;
+    let current = Some(current_state);
+    let valid_inputs = stage_inputs(
+        raw,
+        0,
+        &address.0.0,
+        session,
+        current.as_ref().unwrap(),
+        plan,
+    )?;
+    reject_synthetic_v2_stage_without_caller(
+        &target,
+        &stage,
+        stage_parameters,
+        valid_inputs.clone(),
+        "absent_caller",
+    )?;
+    snapshot.validate(&funded.node.policy)?;
+    let binding = target.deployment_binding("stage")?;
+    let state_bytes = binding.expected_state().to_vec();
+    let mut current =
+        Some(binding.admit_committed_state(&state_bytes, &state_bytes, &"a".repeat(64), true)?);
+    let before = current
+        .as_ref()
+        .context("V2 synthetic stage state token missing")?
+        .data_for_test()
+        .clone();
+    let candidate = stage.prepare_call_with_unshielded_caller(
+        &mut current,
+        stage_parameters,
+        valid_inputs,
+        &snapshot,
+        &funded.node.policy,
+        std::slice::from_ref(&spend),
+        &mut StdRng::from_entropy(),
+    );
+    ensure!(
+        matches!(candidate, Err(crate::proof::Error::BindingMismatch)),
+        "synthetic first-stage call did not fail at the finalized-state binding boundary"
+    );
+    ensure!(
+        current.is_some() && current.as_ref().unwrap().data_for_test() == &before,
+        "failed synthetic first-stage preparation consumed or changed the state token"
+    );
+    eprintln!(
+        "V2_DEPLOY_INIT_PROBE candidate=first_stage result=blocked reason=contract_absent_from_finalized_snapshot submit=skipped"
+    );
+
+    let mut noncanonical =
+        synthetic_v2_post_begin_state_config(&address.0.0, session, expected_root);
+    noncanonical["state"]["cursor"] = Json::String("1".into());
+    reject_synthetic_v2_initial_state(
+        bundle_root,
+        pins,
+        &noncanonical,
+        ttl,
+        "nonzero_initial_cursor",
+    )?;
+    noncanonical = synthetic_v2_post_begin_state_config(&address.0.0, session, expected_root);
+    noncanonical["state"]["pages"] = json!([1]);
+    reject_synthetic_v2_initial_state(bundle_root, pins, &noncanonical, ttl, "nonempty_pages")?;
+    noncanonical = synthetic_v2_post_begin_state_config(&address.0.0, session, expected_root);
+    noncanonical["state"]["published"] = Json::Bool(true);
+    reject_synthetic_v2_initial_state(bundle_root, pins, &noncanonical, ttl, "published_marker")?;
+    noncanonical = synthetic_v2_post_begin_state_config(&address.0.0, session, expected_root);
+    noncanonical["state"]["root"] = json!({"kind":"opaqueBytes", "values":[1]});
+    reject_synthetic_v2_initial_state(bundle_root, pins, &noncanonical, ttl, "nonempty_root")?;
+    noncanonical = synthetic_v2_post_begin_state_config(&address.0.0, session, expected_root);
+    noncanonical["state"]["lane0"] = Json::String("1".into());
+    reject_synthetic_v2_initial_state(
+        bundle_root,
+        pins,
+        &noncanonical,
+        ttl,
+        "altered_initial_sponge",
+    )?;
+
+    let mut zero_owner_config =
+        synthetic_v2_post_begin_state_config(&address.0.0, session, expected_root);
+    zero_owner_config["state"]["owner"] = bytes_json(&[0u8; 32]);
+    reject_synthetic_v2_initial_state(bundle_root, pins, &zero_owner_config, ttl, "zero_owner")?;
+    let zero_session_config =
+        synthetic_v2_post_begin_state_config(&address.0.0, &[0u8; 32], expected_root);
+    reject_synthetic_v2_initial_state(
+        bundle_root,
+        pins,
+        &zero_session_config,
+        ttl,
+        "zero_session",
+    )?;
+
+    let mut altered_carry_config =
+        synthetic_v2_post_begin_state_config(&address.0.0, session, expected_root);
+    altered_carry_config["state"]["rawCarry"] = bytes_json(&[0u8; 30]);
+    reject_synthetic_v2_initial_state(
+        bundle_root,
+        pins,
+        &altered_carry_config,
+        ttl,
+        "altered_initial_carry",
+    )?;
+
+    prepare_v2_deployment_candidate(funded, &target, &snapshot).await?;
+    println!("V2_DEPLOY_INIT_PROBE complete submit=skipped deployments=0");
+    Ok(())
+}
+
 fn finalize_inputs(raw: &[u8], expected_root: &str) -> anyhow::Result<BTreeMap<String, Json>> {
     let mut inputs = BTreeMap::new();
     for (offset, chunk) in final_tail_pages(raw)?.into_iter().enumerate() {
@@ -1844,7 +2158,7 @@ async fn prove_and_finalize(
 }
 
 #[test]
-#[ignore = "submits 259 finalized localnet transactions for a one MiB V2 upload"]
+#[ignore = "full qualification submits 259 transactions; NOCTIUM_V2_DEPLOY_INIT_PROBE_ONLY runs no-submit"]
 fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::Result<()> {
     block_on(async {
         let recovery_attempt_id = env::var_os("NOCTIUM_V2_RECOVER_DEPLOYMENT_ATTEMPT_ID")
@@ -1854,10 +2168,18 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
                     .map_err(|_| anyhow::anyhow!("V2 recovery attempt id must be valid UTF-8"))
             })
             .transpose()?;
+        let deploy_init_probe_only = env::var_os("NOCTIUM_V2_DEPLOY_INIT_PROBE_ONLY").is_some();
+        ensure!(
+            !deploy_init_probe_only
+                || (env::var_os("NOCTIUM_V2_PREFLIGHT_ONLY").is_none()
+                    && env::var_os("NOCTIUM_V2_DEPLOY_PREPARE_ONLY").is_none()),
+            "V2 deployment-initialization probe cannot be combined with another prepare mode"
+        );
         ensure!(
             recovery_attempt_id.is_none()
                 || (env::var_os("NOCTIUM_V2_PREFLIGHT_ONLY").is_none()
-                    && env::var_os("NOCTIUM_V2_DEPLOY_PREPARE_ONLY").is_none()),
+                    && env::var_os("NOCTIUM_V2_DEPLOY_PREPARE_ONLY").is_none()
+                    && !deploy_init_probe_only),
             "V2 recovery mode cannot be combined with preflight or deployment preparation mode"
         );
         let endpoint = setting("NOCTIUM_PAGED_V2_NODE")?;
@@ -1939,8 +2261,14 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
             .sync()
             .context("V2 failed to replay the pinned local node to finalized head")?;
         let ttl = start.block.tblock.to_secs() + 1800;
+        let (caller, owner, caller_address) = caller_key()?;
+        let mut raw = vec![0u8; RAW_LENGTH];
+        StdRng::seed_from_u64(0x3300_2026_1215_0001).fill_bytes(&mut raw);
+        let expected_root = crate::opaque_paged::transcript(&raw)?;
+        let root = crate::field_decimal(expected_root);
+        let session = [9u8; 32];
         let mut rng = StdRng::from_entropy();
-        let state_config = serde_json::to_vec(&json!({
+        let default_state_config = json!({
             "state": {
                 "root": {"kind":"opaqueBytes", "values": []},
                 "pages": [],
@@ -1959,10 +2287,15 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
                 "carryLength": "0",
                 "expectedRoot": "0"
             }
-        }))?;
+        });
+        let state_config = if deploy_init_probe_only {
+            synthetic_v2_post_begin_state_config(&caller_address.0.0, &session, &root)
+        } else {
+            default_state_config.clone()
+        };
         let target = WitnessContractTarget::from_state_config(
             ContractBundleSet::new(bundles)?,
-            &state_config,
+            &serde_json::to_vec(&state_config)?,
             ttl,
             &mut rng,
         )?;
@@ -1973,7 +2306,6 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
             "authenticated begin Plan lacks the single V2 binding"
         );
 
-        let (caller, owner, caller_address) = caller_key()?;
         let spendable_night = start
             .state
             .utxo
@@ -2017,11 +2349,31 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
         if env::var_os("NOCTIUM_V2_PREFLIGHT_ONLY").is_some() {
             return Ok(());
         }
-        let mut raw = vec![0u8; RAW_LENGTH];
-        StdRng::seed_from_u64(0x3300_2026_1215_0001).fill_bytes(&mut raw);
-        let expected_root = crate::opaque_paged::transcript(&raw)?;
-        let root = crate::field_decimal(expected_root);
-        let session = [9u8; 32];
+        if deploy_init_probe_only {
+            let address = target.contract_address().to_owned();
+            let begin_bundle = target.deployment_bundle()?;
+            let verified_plan =
+                crate::client::VerifiedV2Plan::from_bundle(begin_bundle, &pins["begin"], &address)?;
+            let (decoded, _) = admitted_synthetic_deployment_state(&target, "stage")?;
+            verified_plan.validate_decoded_state(&decoded)?;
+            run_v2_deploy_init_probe(
+                &funded,
+                target,
+                &stage_parameters,
+                &plan,
+                &verified_plan,
+                &owner,
+                &caller_address,
+                &session,
+                &raw,
+                &root,
+                &bundle_root,
+                &pins,
+                ttl,
+            )
+            .await?;
+            return Ok(());
+        }
 
         let (target, deployed_state, deployment) = if let Some(attempt_id) =
             recovery_attempt_id.as_deref()
