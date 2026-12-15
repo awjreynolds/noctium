@@ -153,6 +153,13 @@ paged layouts and a slot index below the field modulus. The model takes
 the compressor as an input. The fixture's numerical projections are
 synthetic. Native replay checks the real compressor separately.
 
+The [round trip](../../proofs/OpaqueByteCellRoundtrip.lean) links that
+slot to the full encoded atom in the checked witness program. Given
+compressor bindings for the old and new bytes, writing then reading
+recovers the new bytes and the same field projection in both models.
+The theorem is conditional on those bindings. The two native fixtures
+exercise the actual encoding and compressor for the named payloads.
+
 Run `scripts/proofs/replay-opaque-byte-witness.sh` for the Lean and artifact
 checks. Set `NOCTIUM_OPAQUE_BYTE_WITNESS_SRS_DIR` to a local directory containing
 the official `bls_midnight_2p6` to include the four offline proofs.

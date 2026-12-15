@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source scripts/noctium-dev-env.sh
+unset LEAN_PATH LEAN_SRC_PATH
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/opaque-witness.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
@@ -11,12 +12,13 @@ lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.So
   Noctium.Verification.NativeState
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
 for module in tests/OpaqueByteWitnessCell proofs/OpaqueByteWitnessDisclosure \
-  proofs/OpaqueByteWitnessNative proofs/OpaqueByteCellPreservation; do
+  proofs/OpaqueByteWitnessNative proofs/OpaqueByteCellPreservation \
+  proofs/OpaqueByteCellRoundtrip; do
   lean -D Elab.async=false -o "$scratch/$module.olean" "$module.lean"
 done
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
-import proofs.OpaqueByteCellPreservation
+import proofs.OpaqueByteCellRoundtrip
 
 open Lean OpaqueByteCellPreservation
 
@@ -28,7 +30,7 @@ run_cmd do
     ``OpaqueByteWitnessDisclosure.malformed_rejected, ``OpaqueByteWitnessDisclosure.altered_binding,
     ``OpaqueByteWitnessNative.checked_roundtrip, ``OpaqueByteWitnessNative.standalone,
     ``OpaqueByteWitnessNative.altered_public_rejected, ``OpaqueByteWitnessNative.raw_substitution_rejected,
-    ``write_preserves, ``read_preserves,
+    ``write_preserves, ``read_preserves, ``OpaqueByteCellRoundtrip.write_read_roundtrip,
     ``fixture_empty_binding, ``fixture_empty_encoding,
     ``fixture_trailing_zero_write_read, ``fixture_trailing_zero_readback,
     ``fixture_source_entrypoints]
