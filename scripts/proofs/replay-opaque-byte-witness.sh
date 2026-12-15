@@ -1,16 +1,45 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source scripts/noctium-dev-env.sh
 mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/opaque-witness.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch"/{tests,proofs}
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.SourceEffects \
-  Noctium.Verification.ArtifactBytes Noctium.Verification.NativeRelationJson
+  Noctium.Verification.ArtifactBytes Noctium.Verification.NativeRelationJson \
+  Noctium.Verification.NativeState
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
-for module in tests/OpaqueByteWitnessCell proofs/OpaqueByteWitnessDisclosure proofs/OpaqueByteWitnessNative; do
+for module in tests/OpaqueByteWitnessCell proofs/OpaqueByteWitnessDisclosure \
+  proofs/OpaqueByteWitnessNative proofs/OpaqueByteCellPreservation; do
   lean -D Elab.async=false -o "$scratch/$module.olean" "$module.lean"
 done
+cat > "$scratch/Axioms.lean" <<'EOF'
+import Lean
+import proofs.OpaqueByteCellPreservation
+
+open Lean OpaqueByteCellPreservation
+
+run_cmd do
+  let roots := [
+    ``OpaqueByteWitnessDisclosure.authorized, ``OpaqueByteWitnessDisclosure.two_run,
+    ``OpaqueByteWitnessDisclosure.empty, ``OpaqueByteWitnessDisclosure.trailing_zero,
+    ``OpaqueByteWitnessDisclosure.unauthorized_rejected, ``OpaqueByteWitnessDisclosure.wrong_kind,
+    ``OpaqueByteWitnessDisclosure.malformed_rejected, ``OpaqueByteWitnessDisclosure.altered_binding,
+    ``OpaqueByteWitnessNative.checked_roundtrip, ``OpaqueByteWitnessNative.standalone,
+    ``OpaqueByteWitnessNative.altered_public_rejected, ``OpaqueByteWitnessNative.raw_substitution_rejected,
+    ``write_preserves, ``read_preserves,
+    ``fixture_empty_binding, ``fixture_empty_encoding,
+    ``fixture_trailing_zero_write_read, ``fixture_trailing_zero_readback,
+    ``fixture_source_entrypoints]
+  for root in roots do
+    let axioms ← Lean.collectAxioms root
+    logInfo m!"{root} axioms: {axioms}"
+    for name in axioms do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains name do
+        throwError "unapproved axiom {name} in {root}"
+EOF
+lean "$scratch/Axioms.lean"
 compile=(lean --run NoctiumMain.lean compile tests/OpaqueByteWitnessCell.lean
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json)
 "${compile[@]}" --output "$scratch/full"

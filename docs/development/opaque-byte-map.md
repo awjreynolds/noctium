@@ -144,6 +144,15 @@ the encoded state, logical readback and projection. It generates and verifies a 
 proof and a read proof for each of `[]` and `[0, 255, 0]`. Each proof fails
 with a changed public projection.
 
+The [Cell preservation proof](../../proofs/OpaqueByteCellPreservation.lean)
+relates a typed source Cell to its native field slot. Given the same
+`RawBinding` as the witness proof, a write updates the selected slot and
+preserves the relation. A read recovers the source bytes and checks the
+native field projection. The proof requires an ordinary Cell outside the
+paged layouts and a slot index below the field modulus. The model takes
+the compressor as an input. The fixture's numerical projections are
+synthetic. Native replay checks the real compressor separately.
+
 Run `scripts/proofs/replay-opaque-byte-witness.sh` for the Lean and artifact
 checks. Set `NOCTIUM_OPAQUE_BYTE_WITNESS_SRS_DIR` to a local directory containing
 the official `bls_midnight_2p6` to include the four offline proofs.
