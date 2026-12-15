@@ -4,31 +4,21 @@ The [source contract](../../examples/EligibilityEscrow.lean) holds one grant in 
 
 The [Lean proof](../../proofs/EligibilityEscrow.lean) covers the actual source entrypoint. `release_iff` characterizes successful execution for any canonical input and any supplied Poseidon oracle, including oracle failure. `release_once` proves the credit, frame and replay property. The kernel checks wrong credential, wrong registration and insufficient funding examples. These statements assume the supplied hash oracle and a canonical four-cell initial state. They do not assert collision resistance or transfer funds outside this contract.
 
-Run the source and native checks from the repository root with the pinned Lean and Rust toolchains.
-
-```sh
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics
-mkdir -p .lake/build/lib/lean/examples .lake/build/lib/lean/proofs build/experiments
-lake env lean -o .lake/build/lib/lean/examples/EligibilityEscrow.olean examples/EligibilityEscrow.lean
-lake env lean -o .lake/build/lib/lean/proofs/EligibilityEscrow.olean proofs/EligibilityEscrow.lean
-artifacts=$(mktemp -d "$PWD/build/experiments/eligibility-escrow.XXXXXX")
-lake env lean --run NoctiumMain.lean compile examples/EligibilityEscrow.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --emit ledger --emit witness --output "$artifacts"
-NOCTIUM_ELIGIBILITY_ESCROW_DIR="$artifacts" cargo +1.100.0 test \
-  --manifest-path runtime/Cargo.toml --offline --locked --no-default-features \
-  --features zkir-321 --test eligibility_escrow -- --ignored --exact
-```
+Run `bash scripts/proofs/replay-eligibility-escrow-proof.sh` from the repository root with the pinned Lean and Rust toolchains and the official K8 parameters. The script uses the shared build caches, compiles both source files in a temporary directory and checks the native transition and proof against one set of emitted artifacts. The directory is removed on exit.
 
 The [native test](../../runtime/tests/eligibility_escrow.rs) checks the emitted ZKIR and Impact state transition. It rejects a wrong credential, changed beneficiary, wrong registration, existing credit, empty escrow, replay and altered public credit.
 
-Run `bash scripts/proofs/replay-eligibility-escrow-proof.sh` for a fresh offline K8 proof. The [proof test](../../runtime/tests/eligibility_escrow_proof.rs) pins the circuit and official SRS bytes, verifies the native proof for a credit of 42, and rejects a changed public credit and a verifier key for an altered hash domain. The operation has no deployed verifier or finalized receipt. Independent authors and reviewers are still needed for the roadmap acceptance gate.
+The [offline K8 test](../../runtime/tests/eligibility_escrow_proof.rs) pins the circuit and official SRS bytes, verifies the native proof for a credit of 42, and rejects a changed public credit and a verifier key for an altered hash domain. The single operation has no deployed verifier or finalized receipt. Independent authors and reviewers are still needed for the roadmap acceptance gate.
 
 ## Two-contract composition
 
 The [registry and vault source](../../examples/EligibilityEscrowComposition.lean) separates private eligibility authorization from the public escrow credit. `EligibilityRegistry.authorize` verifies the credential and marks its record used. `EscrowVault.release` reads the registry address and claims that authorization before it writes the credit. The [Lean proof](../../proofs/EligibilityEscrowComposition.lean) checks the actual effect order and selector, proves that the ordinary single-contract evaluator cannot execute the vault operation alone, and rejects a changed registry address at the evaluated-claim boundary.
 
-The same proof contains a source composition pilot for two stateful attempts. `composed` runs the actual registry entrypoint, vault circuit, registry-cell read and vault effects after the claim under one explicit admission rule for the pilot request. It commits both owner states only on success. The first attempt sets `used` and credits 42; replay refuses and retains both post-states. `droppedCredit` removes the actual credited write from the source effect list. A typed observer reads the public UInt64 `credited` cell as 42 for the source operation and 0 for the mutation at the first accepted step. The one-request prefix is the reduced public counterexample. The admission rule assumes the registry operation sits at the fixed pilot address and compares the evaluated claim with that request. General claim authentication, a source-to-native sequence bridge and independent policy review remain open.
+The two-attempt pilot commits both owner states only on success. The first attempt sets `used` and credits 42. Replay refuses and retains both post-states. The `droppedCredit` mutation removes the credited write. A typed observer sees a public credit of 42 for the original and 0 for the mutation after one accepted request. This one-request prefix distinguishes the policies.
+
+The [authenticated source proof](../../proofs/EligibilityEscrowAuthenticated.lean) checks the child against the evaluated claim and supplied call. For a funded vault, a matching unused registration and the stated field bounds, the operation credits the full locked amount to the beneficiary and preserves the sum of locked and credited funds. The model uses sum oracles and assumes the host authenticates the installed child and commits both states atomically.
+
+The [history proof](../../proofs/EligibilityEscrowHistory.lean) starts with a canonical three-cell registration and any vault state. Each request supplies field-bounded registry inputs, an opening and a child. Across any finite sequence, either all attempts fail and both states stay unchanged, or exactly one request commits and its entire result survives the suffix. The [registry success criterion](../../proofs/EligibilityRegistryVerification.lean) rules out a second success even if callers change their inputs. One checked sequence rejects a changed child, credits 42 on the next attempt and retains both states across arbitrary retries. The theorem assumes serial execution without intervening writes. It does not prove that native execution implements the host rule. Independent policy review and a source-to-native sequence proof remain open.
 
 Run `bash scripts/proofs/replay-eligibility-escrow-composition.sh` for fresh compiler output and the [native assembly check](../../runtime/tests/eligibility_escrow_composition.rs). The test checks both exact first post-states and one parent-child intent. Each operation rejects a second check from its first post-state; a second pair built from those replay executions is rejected, so no second checked intent is adopted. The replay also compiles a source copy with only `write credited := funded` removed. Its separately pinned ZKIR and Impact files assemble a first pair with public credit 0. The one-request prefix distinguishes the policies in source and native checks. Changed target, committed tag, selector, opening and missing child reject. This local assembly check stops before cryptographic proof or ledger submission. The changed source copy has no funded receipt.
 

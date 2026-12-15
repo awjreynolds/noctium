@@ -3,23 +3,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 repo="$PWD"
-cache="$repo"
-if [[ "$repo" == */build/worktrees/* ]]; then
-  cache="$(cd "$repo/../../.." && pwd)"
-fi
-export CARGO_HOME="${CARGO_HOME:-$cache/build/toolchains/cargo}"
-export RUSTUP_HOME="${RUSTUP_HOME:-$cache/build/toolchains/rustup}"
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$cache/runtime/target}"
+source scripts/noctium-dev-env.sh
+unset LEAN_PATH LEAN_SRC_PATH
 export CARGO_NET_OFFLINE=true
-export CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=0
-export PATH="$CARGO_HOME/bin:$PATH"
+export CARGO_PROFILE_TEST_DEBUG=0
 
 mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/eligibility-pair.XXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/examples" "$scratch/proofs" "$scratch/artifacts"
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics \
-  Noctium.Verification.SourceEffects
+  Noctium.Verification Noctium.Verification.SourceEffects
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
 lean -o "$scratch/examples/EligibilityEscrowComposition.olean" \
   examples/EligibilityEscrowComposition.lean
@@ -27,6 +21,24 @@ lean -D Elab.async=false -o "$scratch/proofs/EligibilityEscrowComposition.olean"
   proofs/EligibilityEscrowComposition.lean
 lean -D Elab.async=false -o "$scratch/proofs/EligibilityEscrowAuthenticated.olean" \
   proofs/EligibilityEscrowAuthenticated.lean
+lean -D Elab.async=false -o "$scratch/proofs/EligibilityRegistryVerification.olean" \
+  proofs/EligibilityRegistryVerification.lean
+lean -D Elab.async=false -o "$scratch/proofs/EligibilityEscrowHistory.olean" \
+  proofs/EligibilityEscrowHistory.lean
+cat > "$scratch/Axioms.lean" <<'EOF'
+import Lean
+import proofs.EligibilityEscrowHistory
+open Lean Noctium.EligibilityEscrowAuthenticated
+run_cmd do
+  for root in [``parameterized_pair_source_state_invariant, ``spent_history,
+      ``history_one_release, ``changed_child_then_funded] do
+    let axioms ← Lean.collectAxioms root
+    logInfo m!"{root} axioms: {axioms}"
+    for name in axioms do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains name do
+        throwError "unapproved axiom {name} in {root}"
+EOF
+lean --root="$scratch" "$scratch/Axioms.lean"
 lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --emit witness --output "$scratch/artifacts"
