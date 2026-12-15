@@ -450,7 +450,7 @@ theorem lower_checked_guarded_call_artifacts
     GuardedVmReadTranscript.lower_checked_guarded_statement_consumes
       state sourceEntry .disabled expected plan ctx hash implementation values assignment
       zkirBytes json rows slots final emitted artifact ordinary planAccepted expectedAccepted
-      inputs admitted effects noPagedMapWrites guardsAdmitted guardAdmission checked
+      inputs admitted effects guardsAdmitted guardAdmission checked
   obtain ⟨_, schema, compatible, plainReads, distinctReads, scalarReads, frame, framedResult, framedCandidates,
     normalized, framedExecuted, framedDecoded, baseTyped, typedPlan, fresh, aliases, _⟩ :=
     GuardedScalarCandidateSchedule.lower_checked_guarded_source_frame
