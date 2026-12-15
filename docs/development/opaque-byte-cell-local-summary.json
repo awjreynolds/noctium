@@ -1,0 +1,61 @@
+{
+  "codec": "suffix-01-v1",
+  "compilerRevision": "b7aedb5755df081b0ced96c5f97400cb856ac405",
+  "evidenceKind": "synthetic-local-test-summary",
+  "funded": true,
+  "initialPayload": [
+    42
+  ],
+  "manifestSha256": {
+    "publish": "edf080c8941b7ce768a88fcf17ffdd5d7ef4ba0704ef35b6de5e7bf63ed1ca14",
+    "readBytes": "a97a6fcf179929f6bbf212ad12443a5c094ab96ac22095f1b80f5502c4ffcba1"
+  },
+  "network": "local-development",
+  "payloads": [
+    [],
+    [
+      0,
+      255,
+      0
+    ]
+  ],
+  "receipts": [
+    {
+      "entry": "deploy",
+      "finalizedHash": "4d73f8799d83f2c3e36157b8774b137f5a22d366b567582814df54f186315422",
+      "height": 12416,
+      "stateSha256": "6ff2ca2c5d938aec2e297c12b4b146312f6b38293b85a216ff6e35e81d94b90b",
+      "transactionId": "11d16e02c87d3708d36f05a1cdeec663686503daf3e02994ff928f2df2acb3b0"
+    },
+    {
+      "entry": "publish",
+      "finalizedHash": "0ad60ea9962a12c22e3a4b5818a1d77410be713d8712b52b9b050f78d8720e22",
+      "height": 12419,
+      "stateSha256": "b83c0bbb558559b43c28cf17d9a6cd3eea9b5f4168403868a54df98ebeeab36a",
+      "transactionId": "2bd39c51ec70b909e534fae33227d60a6dec0dde49bc5dbcfa7781467bc9a935"
+    },
+    {
+      "entry": "readBytes",
+      "finalizedHash": "f12c54b593263fc2c32e1f73a90db301a89830f29346cbafed56f7a271a7b46a",
+      "height": 12422,
+      "stateSha256": "b83c0bbb558559b43c28cf17d9a6cd3eea9b5f4168403868a54df98ebeeab36a",
+      "transactionId": "dd4ef6b51d7eb71b9cc06b3942909d9d63a2c82ec1a63ffcbc8e7e274abef17c"
+    },
+    {
+      "entry": "publish",
+      "finalizedHash": "c1a946826818f61ecc3ceedfce0e10612a432facb539ab106b1f9bbdbc3223b0",
+      "height": 12425,
+      "stateSha256": "abb8b119327cdf08ad23b0bff46e49729bff1ccdf9b3ac7183bf122149181bbb",
+      "transactionId": "aa687e03364f90aa21c6ed0260578f0112311f67fc41c8e803d55d8fc32bc305"
+    },
+    {
+      "entry": "readBytes",
+      "finalizedHash": "7684e8527febcc4a9fcf5ea435671828336d241f861e42e12f436bee9225ec57",
+      "height": 12428,
+      "stateSha256": "abb8b119327cdf08ad23b0bff46e49729bff1ccdf9b3ac7183bf122149181bbb",
+      "transactionId": "0f49ad4599385106340dc0e80886430714d0125f3ecf86ed55d2b789d655d8be"
+    }
+  ],
+  "verifiedOfflineProofs": 4,
+  "verifiedProofs": 4
+}

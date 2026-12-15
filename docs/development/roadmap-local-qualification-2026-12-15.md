@@ -64,7 +64,7 @@ The current local batch is on `codex/roadmap-bigbang`. The records below cite th
 
 ## Remaining proof and execution gates
 
-The [staged upload](opaque-byte-map.md#staged-1-mib-target-33-path) qualifies one synthetic 1 MiB value on the local target. Independent review of the changed target and proof server remains open. The ordinary unpaged `suffix-01-v1` Cell needs separate finalized evidence.
+The [staged upload](opaque-byte-map.md#staged-1-mib-target-33-path) qualifies one synthetic 1 MiB value on the local target. Independent review of the changed target and proof server remains open. At `b7aedb57`, the [ordinary unpaged Cell](opaque-byte-map.md#finalized-witness-cell) separately finalized deployment and two publish/read pairs on 3.2.1. The local Node returned exact receipt bytes after each call. The two payloads were empty bytes and `[0, 255, 0]`.
 
 The named mint and GenericState source-first replays and standard-axiom scans now pass at their recorded heads. Exact native artifact checks, affected native rejection cases, proof verification and settlement remain separate qualification work. These scoped Lean results do not establish broader compiler preservation.
 

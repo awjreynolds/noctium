@@ -182,8 +182,28 @@ The requested `[0, 255, 0]` success in [#1602](https://github.com/awjreynolds/no
 now uses the canonical atom `[0, 255, 0, 1]`. The source publish and read proofs,
 native checker, and offline publish and read proofs accept the raw logical
 payload. Wrong kinds, unauthorized writes, malformed atoms and changed public
-bindings reject. This is offline evidence; a finalized deployment under the new
-codec remains open. Old opaque plan and state bytes are not migrated.
+bindings reject. Old opaque plan and state bytes are not migrated.
+
+### Finalized witness Cell
+
+At `b7aedb57`, a synthetic deployment of `OpaqueByteWitnessCell` on the
+local development ledger started with `[42]` at block 12,416. The ordinary
+3.2.1 target used the `suffix-01-v1` codec. Empty bytes published at 12,419
+and read back at 12,422. The second publication at 12,425 stored the atom
+`[0, 255, 0, 1]`. The read at 12,428 returned `[0, 255, 0]`.
+
+The [Rust test](../../runtime/src/localnet/opaque_byte_witness_cell_test.rs)
+checked four proofs, both public projections and the exact encoded Cells.
+After each call the finalized Node state matched the receipt. Both reads
+preserved their preceding state bytes. The [local summary](opaque-byte-cell-local-summary.json)
+records the five transaction identifiers, finalized block hashes and state
+digests. The offline run used the same two bundle manifests. These checks
+cover the two named inputs on one development network.
+
+Run `bash scripts/proofs/replay-opaque-byte-cell-local.sh` with the local
+3.2.1 toolchain manifest and verified parameter cache for the offline test.
+The explicit `--funded` option submits five synthetic transactions to a
+development node at `127.0.0.1:19944`. Run one funded test at a time.
 
 ### Deployed root Cells
 
