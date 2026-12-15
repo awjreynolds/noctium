@@ -7,6 +7,18 @@ namespace Noctium.EligibilityEscrowAuthenticated
 
 open EligibilityEscrowCompositionProof
 
+private theorem testContext_cons (effect : Effect) (rest : List Effect)
+    (env : EvalEnv) (state : LedgerState) :
+    runEffectsWithEnv testContext (effect :: rest) env state = (do
+      let frame ← runEffectWithEnv testContext effect env state
+      runEffectsWithEnv testContext rest frame.1 frame.2) := by
+  rw [Verification.SourceEffects.runEffectsWithEnv_cons]
+  cases target : effect.writeTarget with
+  | none => rw [runEffectsWithEnv_singleton_no_writeTarget _ _ _ _ target]
+  | some name =>
+    rw [runEffectsWithEnv_singleton_unbound_writeTarget _ _ _ _ name target
+      (by simp [testContext]) (by simp [testContext])]
+
 private def word (value : Nat) : List Nat := value :: List.replicate 31 0
 
 /-- The child is supplied separately from the vault's source claim. The host
@@ -499,18 +511,14 @@ private theorem parameterized_source_result
          .require ((Expr.ref "spent").eq (.bool _root_.Bool.false)),
          .writeCell "used" .bool (.bool _root_.Bool.true)] := by
       with_unfolding_all rfl
-    have guardsLength : registry.effectGuards.length = registry.effects.length := by
-      with_unfolding_all rfl
-    have guardsNone : registry.effectGuards.all Option.isNone = _root_.Bool.true := by
-      with_unfolding_all rfl
     rw [show runEffectsWithGuardsAndEnv testContext registry.effects registry.effectGuards
         (registryInputsFor beneficiary tag credential) (registryStateFor beneficiary tag _root_.Bool.false) =
         runEffectsWithEnv testContext registry.effects
           (registryInputsFor beneficiary tag credential)
           (registryStateFor beneficiary tag _root_.Bool.false) by
-      simp [runEffectsWithGuardsAndEnv, guardsLength, guardsNone]]
+      with_unfolding_all rfl]
     rw [effectsShape]
-    simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil]
+    simp only [testContext_cons]
     rw [registryReadBeneficiary]
     simp only [Except.bind, Bind.bind]
     rw [registryRequireBeneficiary]
@@ -539,7 +547,11 @@ private theorem parameterized_source_result
     simp only [Except.bind, Bind.bind]
     rw [registryStateReset]
     simp only [List.nil_append]
-    rw [registryEffects]
+    have bound : {testContext with
+        pagedBindings := registry.pagedBindings
+        pagedBindingsV2 := registry.pagedBindingsV2} = testContext := by
+      with_unfolding_all rfl
+    rw [bound, registryEffects]
     simp [Entrypoint.evalReturns, registryReturns, Except.pure, Pure.pure]
   have vaultCircuitValid : vault.circuit.validate
       (evaluationCapabilities testContext) = .ok () := by
@@ -581,7 +593,7 @@ private theorem parameterized_source_result
       (vaultInputsFor opening beneficiary tag) (vaultStateFor target funded) =
         .ok (claimEnv, vaultStateFor target funded) := by
     rw [vaultReadPrefix]
-    simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil]
+    simp only [testContext_cons]
     rw [vaultReadEffect]
     change Except.ok (claimEnv, vaultStateFor target funded) =
       .ok (claimEnv, vaultStateFor target funded)
@@ -756,7 +768,7 @@ private theorem parameterized_source_result
              (Expr.ref (ty := .native) "beneficiary"))] := by
       with_unfolding_all rfl
     rw [releaseEffectsShape]
-    simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil]
+    simp only [testContext_cons]
     rw [readFundedSuccess]
     simp only [Except.bind, Bind.bind]
     rw [requireFundedSuccess]

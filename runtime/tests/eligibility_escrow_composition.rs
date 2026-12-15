@@ -225,14 +225,9 @@ fn eligibility_registry_authorizes_one_bound_escrow_credit() -> anyhow::Result<(
         Err(error) => error,
         Ok(_) => panic!("second checked registry/vault intent accepted"),
     };
-    assert!(
-        matches!(
-            second_error.to_string().as_str(),
-            "native execution does not replay from the supplied context"
-                | "native call preimage failed the official circuit checker"
-        ),
-        "{second_error:#}"
-    );
+    // Assembly checks the vault's bound relation before constructing its offer.
+    // Require the same rejection as the standalone vault replay above.
+    assert_eq!(second_error.to_string(), vault_error.to_string());
 
     // Compile the same source with only its credited write removed. Both
     // changed native artifacts have their own fixed digests.

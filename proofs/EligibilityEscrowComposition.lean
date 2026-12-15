@@ -58,7 +58,10 @@ theorem vault_cannot_run_alone (ctx : EvalContext) (env : EvalEnv) (state : Ledg
   split at success <;> try contradiction
   obtain ⟨outputs, _, success⟩ := bind_ok success
   obtain ⟨frame, effects, _⟩ := bind_ok success
-  change runEffectsWithEnv ctx vault.effects (outputs ++ env)
+  let bound := {ctx with
+    pagedBindings := vault.pagedBindings
+    pagedBindingsV2 := vault.pagedBindingsV2}
+  change runEffectsWithEnv bound vault.effects (outputs ++ env)
     (initial state) = .ok frame at effects
   unfold runEffectsWithEnv at effects
   have order : vault.effects =
@@ -69,7 +72,7 @@ theorem vault_cannot_run_alone (ctx : EvalContext) (env : EvalEnv) (state : Ledg
   obtain ⟨_, _, tail⟩ := bind_ok effects
   rw [List.foldlM_cons] at tail
   obtain ⟨_, claimOk, _⟩ := bind_ok tail
-  change runEffectWithEnv ctx claimEffect _ _ = .ok _ at claimOk
+  obtain ⟨_, _, claimOk⟩ := bind_ok claimOk
   rw [reference_refuses_claim] at claimOk
   contradiction
 
