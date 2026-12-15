@@ -60,8 +60,17 @@ private theorem require_frame (ctx : EvalContext) (guard : Option (Expr .bool))
   | some condition =>
     cases evaluated : condition.eval ctx env with
     | error message =>
+      have pageWritePreflight : GuardedSourceEffects.guardedPageWritePreflight ctx
+          [some condition] [(.require required, 0)] = .ok () :=
+        GuardedSourceEffects.guardedPageWritePreflight_ok_of_targetSafe ctx
+          [some condition] [(.require required, 0)] (by
+            intro item member _
+            have itemEq : item = (.require required, 0) := by
+              simpa using member
+            cases itemEq
+            simp [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget])
       rw [GuardedSourceEffects.step_guard_error ctx condition (.require required) (env, current)
-        message (.require condition required) evaluated] at success
+        message (.require condition required) pageWritePreflight evaluated] at success
       cases success
     | ok selected =>
       change runEffectsWithGuardsAndEnv ctx [.require required] [some condition]
@@ -179,7 +188,8 @@ theorem accepted_entrypoint_reads_canonical (ctx : EvalContext) (state : List St
     (admitted : AdmittedState state initial slots) (modulus : ctx.modulus = Field.modulus)
     (success : entry.run ctx values initial = .ok (result, next)) :
     ∀ outputs, entry.circuit.run ctx values = .ok outputs →
-      sourceReadValuesCanonical ctx entry.effectGuards entry.effects.zipIdx
+      sourceReadValuesCanonical {ctx with pagedBindings := entry.pagedBindings}
+        entry.effectGuards entry.effects.zipIdx
         (outputs ++ values,
           {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) := by
   intro outputs source
@@ -194,7 +204,8 @@ theorem accepted_entrypoint_reads_canonical (ctx : EvalContext) (state : List St
   obtain ⟨_, validated, _⟩ := lower_validated_guarded_effects_and_returns state ep plan lowered scalarEffects
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope state ep plan lowered effects
   have encoded := admitted.encoded
-  exact canonical_fold ctx state ep validated admitted.distinctDeclarations admitted.slotBound
+  let sourceCtx := {ctx with pagedBindings := entry.pagedBindings}
+  exact canonical_fold sourceCtx state ep validated admitted.distinctDeclarations admitted.slotBound
     modulus _ (finalEnv, next) slots
     (fun item present => effects item.1 (List.fst_mem_of_mem_zipIdx present)) scope encoded folded
 
@@ -211,8 +222,11 @@ theorem source_assignment_of_entry_run (ctx : EvalContext) (state : List StateDe
     let reads := plan.reads.drop cutoff
     ∃ outputs finalEnv returned records readValues,
       entry.circuit.run ctx values = .ok outputs ∧
-      entry.evalReturns ctx finalEnv = .ok returned ∧ result = outputs ++ returned ∧
-      ScalarSourceReadTape.sourceReadInputs ctx entry.effectGuards entry.effects.zipIdx cutoff
+      entry.evalReturns {ctx with pagedBindings := entry.pagedBindings} finalEnv =
+        .ok returned ∧ result = outputs ++ returned ∧
+      ScalarSourceReadTape.sourceReadInputsWithPagedMarkers
+        {ctx with pagedBindings := entry.pagedBindings}
+        entry.effectGuards entry.pagedBindings entry.effects.zipIdx cutoff
         (outputs ++ values,
           {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
         .ok (records, (finalEnv, next)) ∧
