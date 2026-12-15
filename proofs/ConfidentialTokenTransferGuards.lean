@@ -1,9 +1,11 @@
 import proofs.ConfidentialTokenTransferConservation
+import Noctium.Verification.SourceEffects
 
 namespace OpenZeppelinPort.ConfidentialTokenTransferGuards
 
 open Noctium
 open ConfidentialTokenTransferConservation
+open ConfidentialTokenMintSupply (mintEffectContext)
 
 private abbrev Frame := EvalEnv × LedgerState
 private abbrev Step := (Effect × Nat) → Frame → Except String (ForInStep Frame)
@@ -64,19 +66,34 @@ private theorem key_prefix_unguarded :
   unfold keyPrefix keyEffect transferEntry
   with_unfolding_all rfl
 
+/-- These four read and assertion forms have no write target. The guarded
+evaluator takes the ordinary effect path when the corresponding guard is absent. -/
+private theorem key_action (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
+    (state : LedgerState) (kind : keyEffect effect = _root_.Bool.true) :
+    (mint_semantics_helper% runGuardedEffectStep) ctx env state effect none =
+      runEffectWithEnv ctx effect env state := by
+  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
+  mint_unfold_semantics runGuardedActiveEffect
+  mint_unfold_semantics protectPagedEffect
+  cases effect <;> simp only [keyEffect, _root_.Bool.false_eq_true] at kind
+  all_goals
+    simp [Effect.writeTarget, runEffectWithEnv, Bind.bind, Except.bind]
+    rfl
+
 private theorem first_checks (ctx : EvalContext) (items rest : List (Effect × Nat))
     (step : Step) (start finish : Frame)
     (success : forIn (items ++ rest) start step = .ok finish)
     (same : ∀ item ∈ items, ∀ frame, step item frame =
-      ForInStep.yield <$> runEffectWithEnv ctx item.1 frame.1 frame.2) :
-    ∃ after, runEffectsWithEnv ctx (items.map Prod.fst) start.1 start.2 = .ok after := by
+      ForInStep.yield <$> runEffectWithEnv (mintEffectContext ctx) item.1 frame.1 frame.2) :
+    ∃ after, runEffectsWithEnv (mintEffectContext ctx) (items.map Prod.fst)
+      start.1 start.2 = .ok after := by
   induction items generalizing start with
   | nil => exact ⟨_, rfl⟩
   | cons head tail ih =>
     rw [List.cons_append, List.forIn_cons, same head List.mem_cons_self] at success
-    change ∃ after, ((runEffectWithEnv ctx head.1 start.1 start.2).bind fun frame =>
-      runEffectsWithEnv ctx (tail.map Prod.fst) frame.1 frame.2) = .ok after
-    cases action : runEffectWithEnv ctx head.1 start.1 start.2 with
+    rw [List.map_cons,
+      Verification.SourceEffects.runEffectsWithEnv_cons_unpaged (mintEffectContext ctx) rfl rfl]
+    cases action : runEffectWithEnv (mintEffectContext ctx) head.1 start.1 start.2 with
     | error => rw [action] at success; contradiction
     | ok middle =>
       rw [action] at success
@@ -89,7 +106,7 @@ theorem successful_key_prefix (ctx : EvalContext) (env outputs : EvalEnv)
     (run : transferEntry.run ctx env state = .ok (outputs, next)) :
     ∃ circuitOutputs after,
       transferEntry.circuit.run ctx env = .ok circuitOutputs ∧
-      runEffectsWithEnv ctx (keyPrefix.map Prod.fst)
+      runEffectsWithEnv (mintEffectContext ctx) (keyPrefix.map Prod.fst)
         (circuitOutputs ++ env) (transferInitial state) = .ok after := by
   obtain ⟨circuitOutputs, finalEnv, _, circuitRun, effectsRun, _, _⟩ :=
     transfer_run_steps ctx env outputs state next run
@@ -103,6 +120,8 @@ theorem successful_key_prefix (ctx : EvalContext) (env outputs : EvalEnv)
     unfold transferEntry
     with_unfolding_all rfl
   rw [runEffectsWithGuardsAndEnv, aligned, guarded] at effectsRun
+  simp only [ite_true] at effectsRun
+  mint_peel_success effectsRun
   change ((forIn (m := Except String) transferEntry.effects.zipIdx
     (circuitOutputs ++ env, transferInitial state) (_ : Step)) >>= fun
       (frame : Frame) => (pure (frame.1, frame.2) : Except String Frame)) = _
@@ -127,12 +146,10 @@ theorem successful_key_prefix (ctx : EvalContext) (env outputs : EvalEnv)
         simpa using checked
       dsimp only [Prod.fst, Prod.snd] at noGuard kind ⊢
       simp only [Option.isNone_iff_eq_none] at noGuard
-      rw [noGuard]
-      cases effect <;> simp only [keyEffect, _root_.Bool.false_eq_true] at kind
-      all_goals
-        dsimp [runEffectWithEnv, Option.isSome, Pure.pure, Except.pure,
-          Functor.map, Except.map, Bind.bind, Except.bind]
-        repeat' first | rfl | contradiction | split)
+      rw [noGuard, key_action _ _ _ _ kind]
+      cases runEffectWithEnv (mintEffectContext ctx) effect frame.1 frame.2 with
+      | error => rfl
+      | ok result => cases result; rfl)
   exact ⟨circuitOutputs, after, circuitRun, prefixRun⟩
 
 theorem successful_key_checks (ctx : EvalContext) (env outputs : EvalEnv)
@@ -140,7 +157,7 @@ theorem successful_key_checks (ctx : EvalContext) (env outputs : EvalEnv)
     (run : transferEntry.run ctx env state = .ok (outputs, next)) :
     ∃ circuitOutputs after,
       transferEntry.circuit.run ctx env = .ok circuitOutputs ∧
-      runEffectsWithEnv ctx keyChecks
+      runEffectsWithEnv (mintEffectContext ctx) keyChecks
         (circuitOutputs ++ env) (transferInitial state) = .ok after := by
   obtain ⟨circuitOutputs, after, circuitRun, checksRun⟩ :=
     successful_key_prefix ctx env outputs state next run
@@ -154,22 +171,23 @@ private theorem bind_ok {α β : Type} {first : Except String α}
 
 private theorem next_check {ctx : EvalContext} {env : EvalEnv}
     {state : LedgerState} {head : Effect} {tail : List Effect} {after : Frame}
-    (success : runEffectsWithEnv ctx (head :: tail) env state = .ok after) :
-    ∃ env' state', runEffectWithEnv ctx head env state = .ok (env', state') ∧
-      runEffectsWithEnv ctx tail env' state' = .ok after := by
-  change ((runEffectWithEnv ctx head env state) >>= fun frame =>
-    runEffectsWithEnv ctx tail frame.1 frame.2) = .ok after at success
+    (success : runEffectsWithEnv (mintEffectContext ctx) (head :: tail) env state = .ok after) :
+    ∃ env' state', runEffectWithEnv (mintEffectContext ctx) head env state = .ok (env', state') ∧
+      runEffectsWithEnv (mintEffectContext ctx) tail env' state' = .ok after := by
+  rw [Verification.SourceEffects.runEffectsWithEnv_cons_unpaged (mintEffectContext ctx)
+    rfl rfl] at success
   obtain ⟨⟨e, s⟩, he, hs⟩ := bind_ok success
   exact ⟨e, s, he, hs⟩
 
 private theorem required_check {ctx : EvalContext} {env : EvalEnv}
     {state : LedgerState} {guard : Expr .bool} {tail : List Effect}
     {after : Frame}
-    (success : runEffectsWithEnv ctx (.require guard :: tail) env state = .ok after) :
-    guard.eval ctx env = .ok _root_.Bool.true ∧
-      runEffectsWithEnv ctx tail env state = .ok after := by
+    (success : runEffectsWithEnv (mintEffectContext ctx) (.require guard :: tail)
+      env state = .ok after) :
+    guard.eval (mintEffectContext ctx) env = .ok _root_.Bool.true ∧
+      runEffectsWithEnv (mintEffectContext ctx) tail env state = .ok after := by
   obtain ⟨e, s, he, hs⟩ := next_check success
-  cases evaluated : guard.eval ctx env with
+  cases evaluated : guard.eval (mintEffectContext ctx) env with
   | error => simp [runEffectWithEnv, evaluated, Bind.bind, Except.bind] at he
   | ok b =>
     cases b <;> simp [runEffectWithEnv, evaluated, Bind.bind, Except.bind,
@@ -180,9 +198,9 @@ private theorem required_check {ctx : EvalContext} {env : EvalEnv}
 
 private theorem before_sender_read {ctx : EvalContext} {env : EvalEnv}
     {state : LedgerState} {after : Frame}
-    (success : runEffectsWithEnv ctx keyChecks env state = .ok after) :
+    (success : runEffectsWithEnv (mintEffectContext ctx) keyChecks env state = .ok after) :
     ∃ init senderRegistered recipientRegistered,
-      runEffectsWithEnv ctx (keyChecks.drop 7)
+      runEffectsWithEnv (mintEffectContext ctx) (keyChecks.drop 7)
         (("recipientRegistered", .bool recipientRegistered) ::
          ("senderRegistered", .bool senderRegistered) ::
          ("isInitialized", .bool init) :: env) state = .ok after := by

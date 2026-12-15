@@ -1,5 +1,6 @@
 import proofs.ConfidentialTokenTransferConservation
 import proofs.ConfidentialTokenMintPending
+import Noctium.Verification.SourceEffects
 
 namespace OpenZeppelinPort.ConfidentialTokenTransferLedger
 
@@ -189,25 +190,23 @@ private theorem before_epoch_has_guard :
   unfold transferEntry
   with_unfolding_all rfl
 
-private theorem before_epoch_index_lt {item : Effect × Nat}
-    (belongs : item ∈ beforeEpoch) : item.2 < 27 := by
-  have taken : item ∈ transferEntry.effects.zipIdx.take 27 := by
-    simpa [beforeEpoch] using belongs
-  rw [List.mem_take_iff_getElem] at taken
-  obtain ⟨i, iLt, selected⟩ := taken
+private theorem prefix_index_lt (count : Nat) {item : Effect × Nat}
+    (belongs : item ∈ transferEntry.effects.zipIdx.take count) : item.2 < count := by
+  rw [List.mem_take_iff_getElem] at belongs
+  obtain ⟨i, iLt, selected⟩ := belongs
   have iLtFull : i < (transferEntry.effects.zipIdx).length :=
-    Nat.lt_of_lt_of_le iLt (Nat.min_le_right 27 _)
+    Nat.lt_of_lt_of_le iLt (Nat.min_le_right count _)
   have indexEq := congrArg Prod.snd selected
   rw [List.getElem_zipIdx iLtFull] at indexEq
   simp only [Nat.zero_add] at indexEq
   omega
 
-private theorem before_epoch_guard_at {effect : Effect} {index : Nat}
-    (belongs : (effect, index) ∈ beforeEpoch) :
-    (transferEntry.effectGuards.take 27)[index]?.getD none =
+private theorem prefix_guard_at (count : Nat) {effect : Effect} {index : Nat}
+    (belongs : (effect, index) ∈ transferEntry.effects.zipIdx.take count) :
+    (transferEntry.effectGuards.take count)[index]?.getD none =
       transferEntry.effectGuards[index]?.getD none := by
-  have indexLt : index < 27 := by
-    simpa using before_epoch_index_lt belongs
+  have indexLt : index < count := by
+    simpa using prefix_index_lt count belongs
   simp [indexLt]
 
 private theorem retains_cons {initial : EvalEnv} {frame : Frame}
@@ -253,20 +252,60 @@ private theorem sender_path (ctx : EvalContext) (env : EvalEnv) (span : SourceSp
     cases evaluated
   rfl
 
+private theorem active_retains (ctx : EvalContext) (initial : EvalEnv) (frame after : Frame)
+    (effect : Effect) (admitted : keepsNames effect = _root_.Bool.true)
+    (kept : retains initial frame)
+    (active : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2 effect =
+      .ok after) : retains initial after := by
+  mint_unfold_semantics runGuardedActiveEffect
+  cases effect <;> simp only [keepsNames, _root_.Bool.false_eq_true] at admitted
+  all_goals
+    dsimp only at active
+    repeat' first
+      | exact kept
+      | exact retains_cons kept _ _ admitted
+      | exact retains_append kept _
+      | contradiction
+      | mint_peel_success active
+      | split at active
+
+private theorem step_retains (ctx : EvalContext) (initial : EvalEnv) (frame after : Frame)
+    (effect : Effect) (guard : Option (Expr .bool))
+    (admitted : keepsNames effect = _root_.Bool.true)
+    (supported : transferGuardAllowed effect guard = _root_.Bool.true)
+    (kept : retains initial frame)
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 effect guard =
+      .ok after) : retains initial after := by
+  cases guard with
+  | none =>
+    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    exact active_retains ctx initial frame after effect admitted kept success
+  | some condition =>
+    cases effect <;> simp [transferGuardAllowed] at supported
+    all_goals
+      mint_unfold_semantics runGuardedEffectStep
+      dsimp only at success
+      repeat' first
+        | exact kept
+        | (apply active_retains ctx initial frame _ _ admitted kept; assumption)
+        | contradiction
+        | mint_peel_success success
+        | split at success
+
 private theorem suffix_source (ctx : EvalContext) (items : List (Effect × Nat))
     (step : Step) (initial : Frame)
     (same : ∀ item ∈ items, ∀ frame,
       step item frame = ForInStep.yield <$>
-        runEffectWithEnv ctx item.1 frame.1 frame.2) :
+        runEffectWithEnv (mintEffectContext ctx) item.1 frame.1 frame.2) :
     forIn items initial step =
-      runEffectsWithEnv ctx (items.map Prod.fst) initial.1 initial.2 := by
+      runEffectsWithEnv (mintEffectContext ctx) (items.map Prod.fst) initial.1 initial.2 := by
   induction items generalizing initial with
   | nil => cases initial; rfl
   | cons item rest ih =>
     rw [List.forIn_cons, same item List.mem_cons_self]
-    change _ = (runEffectWithEnv ctx item.1 initial.1 initial.2).bind
-      (fun frame => runEffectsWithEnv ctx (rest.map Prod.fst) frame.1 frame.2)
-    cases runEffectWithEnv ctx item.1 initial.1 initial.2 with
+    rw [List.map_cons, Verification.SourceEffects.runEffectsWithEnv_cons_unpaged
+      (mintEffectContext ctx) rfl rfl]
+    cases runEffectWithEnv (mintEffectContext ctx) item.1 initial.1 initial.2 with
     | error => rfl
     | ok next =>
       exact ih next (fun x h => same x (List.mem_cons_of_mem item h))
@@ -322,15 +361,15 @@ private theorem ordinary_cons (ctx : EvalContext) (effect : Effect)
     ∃ nextEnv nextState,
       runEffectWithEnv ctx effect env state = .ok (nextEnv, nextState) ∧
       runEffectsWithEnv ctx rest nextEnv nextState = .ok final := by
-  change (runEffectWithEnv ctx effect env state >>= fun frame =>
-    runEffectsWithEnv ctx rest frame.1 frame.2) = .ok final at success
-  cases first : runEffectWithEnv ctx effect env state with
-  | error message => rw [first] at success; contradiction
-  | ok next =>
-    obtain ⟨nextEnv, nextState⟩ := next
-    rw [first] at success
-    refine ⟨nextEnv, nextState, rfl, ?_⟩
-    simpa only [Bind.bind, Except.bind] using success
+  rw [Verification.SourceEffects.runEffectsWithEnv_cons] at success
+  obtain ⟨⟨nextEnv, nextState⟩, headOk, tailOk⟩ := MintTrace.bind_ok success
+  refine ⟨nextEnv, nextState, ?_, tailOk⟩
+  unfold runEffectsWithEnv at headOk
+  rw [List.foldlM_cons] at headOk
+  obtain ⟨result, single, doneRun⟩ := MintTrace.bind_ok headOk
+  change Except.ok result = Except.ok (nextEnv, nextState) at doneRun
+  cases doneRun
+  exact (MintTrace.bind_ok single).choose_spec.2
 
 set_option maxHeartbeats 3000000
 
@@ -342,15 +381,19 @@ theorem successful_suffix (ctx : EvalContext) (env outputs : EvalEnv)
     (run : transferEntry.run ctx env state = .ok (outputs, next)) :
     ∃ circuitOutputs preEnv preState senderEnv senderState recipientEnv recipientState memoEnv,
       transferEntry.circuit.run ctx env = .ok circuitOutputs ∧
+      runBeforeWrites (mintEffectContext ctx) (circuitOutputs ++ env) (transferInitial state) =
+        .ok (preEnv, preState) ∧
       retains (circuitOutputs ++ env) (preEnv, preState) ∧
-      runEffectWithEnv ctx senderWrite preEnv preState = .ok (senderEnv, senderState) ∧
-      runEffectWithEnv ctx recipientWrite senderEnv senderState =
+      runEffectWithEnv (mintEffectContext ctx) senderWrite preEnv preState = .ok (senderEnv, senderState) ∧
+      runEffectWithEnv (mintEffectContext ctx) recipientWrite senderEnv senderState =
         .ok (recipientEnv, recipientState) ∧
-      runEffectWithEnv ctx memoPush recipientEnv recipientState =
+      runEffectWithEnv (mintEffectContext ctx) memoPush recipientEnv recipientState =
         .ok (memoEnv, next) := by
   obtain ⟨circuitOutputs, finalEnv, _, circuit, effects, _, _⟩ :=
     transfer_run_steps ctx env outputs state next run
   rw [runEffectsWithGuardsAndEnv, guards_aligned, has_guard] at effects
+  simp only [ite_true] at effects
+  mint_peel_success effects
   change ((forIn (m := Except String) transferEntry.effects.zipIdx
     (circuitOutputs ++ env, transferInitial state) (_ : Step)) >>= fun
       (frame : Frame) => (pure (frame.1, frame.2) : Except String Frame)) = _ at effects
@@ -361,27 +404,50 @@ theorem successful_suffix (ctx : EvalContext) (env outputs : EvalEnv)
     cases frame
     rfl
   rw [project, bind_pure, source_suffix] at effects
-  obtain ⟨mid, preserved, tail⟩ := mint_forIn_suffix _ _ _ _ _
-    (retains (circuitOutputs ++ env)) (by intro _ _ _ h; exact h) effects (by
+  obtain ⟨mid, preserved, prefixLoop, tail⟩ := forIn_prefix_result transferPrefix
+    [(senderWrite, 30), (recipientWrite, 31), (memoPush, 32)] _
+    (retains (circuitOutputs ++ env)) (circuitOutputs ++ env, transferInitial state)
+    (finalEnv, next) (by intro _ _ _ h; exact h) effects (by
       intro item belongs frame progress kept stepped
       rcases item with ⟨effect, index⟩
       have admitted := List.all_eq_true.mp prefix_keeps_names (effect,index) belongs
-      cases effect <;> simp only [keepsNames, _root_.Bool.false_eq_true] at admitted
-      all_goals
-        dsimp only [Prod.fst, Prod.snd] at stepped
-        generalize transferEntry.effectGuards[index]?.getD none = guard at stepped
-        cases guard <;> simp only [Option.isSome, _root_.Bool.false_eq_true,
-          ite_false, ite_true, bind_pure_comp, pure_bind] at stepped
-      all_goals
-        repeat' first
-          | exact ⟨_, rfl, kept⟩
-          | exact ⟨_, rfl, retains_cons kept _ _ admitted⟩
-          | exact ⟨_, rfl, retains_append kept _⟩
-          | contradiction
-          | mint_peel_success stepped
-          | split at stepped)
+      have supported := List.all_eq_true.mp transfer_guard_shape (effect, index)
+        (List.mem_of_mem_take belongs)
+      dsimp only [Prod.fst, Prod.snd] at stepped supported
+      obtain ⟨after, active, yielded⟩ := MintTrace.bind_ok stepped
+      cases yielded
+      exact ⟨_, rfl, step_retains (mintEffectContext ctx) _ frame after effect _
+        admitted supported kept active⟩)
   obtain ⟨preEnv, preState⟩ := mid
-  have ordinary : runEffectsWithEnv ctx [senderWrite, recipientWrite, memoPush]
+  have sourcePrefix : runBeforeWrites (mintEffectContext ctx) (circuitOutputs ++ env)
+      (transferInitial state) = .ok (preEnv, preState) := by
+    unfold runBeforeWrites
+    rw [runEffectsWithGuardsAndEnv]
+    have aligned : ((transferEntry.effectGuards.take 30).isEmpty ||
+        (transferEntry.effectGuards.take 30).length == (transferEntry.effects.take 30).length) =
+        _root_.Bool.true := by with_unfolding_all rfl
+    have guarded : (transferEntry.effectGuards.take 30).all Option.isNone =
+        _root_.Bool.false := by with_unfolding_all rfl
+    have indices : (transferEntry.effects.take 30).zipIdx = transferPrefix := by
+      with_unfolding_all rfl
+    rw [aligned, guarded, indices]
+    change ((forIn (m := Except String) transferPrefix
+      (circuitOutputs ++ env, transferInitial state) (_ : Step)) >>= fun
+        (frame : Frame) => (pure (frame.1, frame.2) : Except String Frame)) = _
+
+    have project : (fun (frame : Frame) =>
+        (pure (frame.1, frame.2) : Except String Frame)) =
+        (pure : Frame → Except String Frame) := by
+      funext frame
+      cases frame
+      rfl
+    rw [project, bind_pure, ← prefixLoop]
+    apply forIn_congr_items
+    intro item belongs frame
+    rcases item with ⟨effect, index⟩
+    dsimp only
+    rw [prefix_guard_at 30 belongs]
+  have ordinary : runEffectsWithEnv (mintEffectContext ctx) [senderWrite, recipientWrite, memoPush]
       preEnv preState = .ok (finalEnv, next) := by
     refine (suffix_source ctx
       [(senderWrite, 30), (recipientWrite, 31), (memoPush, 32)] _
@@ -395,35 +461,22 @@ theorem successful_suffix (ctx : EvalContext) (env outputs : EvalEnv)
         first | rw [source_unguarded.1] | rw [source_unguarded.2.1] |
           rw [source_unguarded.2.2]
         first | rw [sender_shape] | rw [recipient_shape] | rw [memo_shape]
-        dsimp [runEffectWithEnv, Option.isSome, Pure.pure, Except.pure,
+        rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
+        mint_unfold_semantics runGuardedActiveEffect
+        mint_unfold_semantics protectPagedEffect
+        dsimp [Effect.writeTarget, mintEffectContext, runEffectWithEnv, Option.isSome, Pure.pure, Except.pure,
           Functor.map, Except.map, Bind.bind, Except.bind]
         repeat' first | rfl | contradiction | split
-  simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil,
-    bind_pure] at ordinary
-  change (runEffectWithEnv ctx senderWrite preEnv preState >>= fun sender =>
-    runEffectWithEnv ctx recipientWrite sender.1 sender.2 >>= fun recipient =>
-    runEffectWithEnv ctx memoPush recipient.1 recipient.2) = .ok (finalEnv, next)
-    at ordinary
-  cases first : runEffectWithEnv ctx senderWrite preEnv preState with
-  | error message => rw [first] at ordinary; contradiction
-  | ok sender =>
-    obtain ⟨senderEnv, senderState⟩ := sender
-    rw [first] at ordinary
-    simp only [Bind.bind, Except.bind] at ordinary
-    cases second : runEffectWithEnv ctx recipientWrite senderEnv senderState with
-    | error message => rw [second] at ordinary; contradiction
-    | ok recipient =>
-      obtain ⟨recipientEnv, recipientState⟩ := recipient
-      rw [second] at ordinary
-      simp only [] at ordinary
-      cases third : runEffectWithEnv ctx memoPush recipientEnv recipientState with
-      | error message => rw [third] at ordinary; contradiction
-      | ok last =>
-        obtain ⟨memoEnv, memoState⟩ := last
-        rw [third] at ordinary
-        cases ordinary
-        exact ⟨circuitOutputs, preEnv, preState, senderEnv, senderState,
-          recipientEnv, recipientState, finalEnv, circuit, preserved, first, second, third⟩
+  obtain ⟨senderEnv, senderState, first, rest⟩ := ordinary_cons (mintEffectContext ctx)
+    senderWrite [recipientWrite, memoPush] preEnv preState (finalEnv, next) ordinary
+  obtain ⟨recipientEnv, recipientState, second, rest⟩ := ordinary_cons (mintEffectContext ctx)
+    recipientWrite [memoPush] senderEnv senderState (finalEnv, next) rest
+  obtain ⟨memoEnv, memoState, third, doneRun⟩ := ordinary_cons (mintEffectContext ctx)
+    memoPush [] recipientEnv recipientState (finalEnv, next) rest
+  change Except.ok (memoEnv, memoState) = Except.ok (finalEnv, next) at doneRun
+  cases doneRun
+  exact ⟨circuitOutputs, preEnv, preState, senderEnv, senderState,
+    recipientEnv, recipientState, finalEnv, circuit, sourcePrefix, preserved, first, second, third⟩
 
 /-- A successful source call links the exact effects before index 27 to the
 pre-adjust frame, then executes its checked epoch suffix. -/
@@ -433,14 +486,16 @@ private theorem successful_epoch_source_parts (ctx : EvalContext) (env outputs :
     ∃ circuitOutputs preEnv preState finalEnv,
       transferEntry.circuit.run ctx env = .ok circuitOutputs ∧
       retains (circuitOutputs ++ env) (preEnv, preState) ∧
-      runBeforeEpoch ctx (circuitOutputs ++ env) (transferInitial state) =
+      runBeforeEpoch (mintEffectContext ctx) (circuitOutputs ++ env) (transferInitial state) =
         .ok (preEnv, preState) ∧
-      runEffectsWithEnv ctx
+      runEffectsWithEnv (mintEffectContext ctx)
         [epochAdjust, epochRead, epochCheck, senderWrite, recipientWrite, memoPush]
         preEnv preState = .ok (finalEnv, next) := by
   obtain ⟨circuitOutputs, finalEnv, _, circuit, effects, _, _⟩ :=
     transfer_run_steps ctx env outputs state next run
   rw [runEffectsWithGuardsAndEnv, guards_aligned, has_guard] at effects
+  simp only [ite_true] at effects
+  mint_peel_success effects
   change ((forIn (m := Except String) transferEntry.effects.zipIdx
     (circuitOutputs ++ env, transferInitial state) (_ : Step)) >>= fun
       (frame : Frame) => (pure (frame.1, frame.2) : Except String Frame)) = _ at effects
@@ -461,22 +516,15 @@ private theorem successful_epoch_source_parts (ctx : EvalContext) (env outputs :
       intro item belongs frame progress kept stepped
       rcases item with ⟨effect, index⟩
       have admitted := List.all_eq_true.mp before_epoch_keeps_names (effect,index) belongs
-      cases effect <;> simp only [keepsNames, _root_.Bool.false_eq_true] at admitted
-      all_goals
-        dsimp only [Prod.fst, Prod.snd] at stepped
-        generalize transferEntry.effectGuards[index]?.getD none = guard at stepped
-        cases guard <;> simp only [Option.isSome, _root_.Bool.false_eq_true,
-          ite_false, ite_true, bind_pure_comp, pure_bind] at stepped
-      all_goals
-        repeat' first
-          | exact ⟨_, rfl, kept⟩
-          | exact ⟨_, rfl, retains_cons kept _ _ admitted⟩
-          | exact ⟨_, rfl, retains_append kept _⟩
-          | contradiction
-          | mint_peel_success stepped
-          | split at stepped)
+      have supported := List.all_eq_true.mp transfer_guard_shape (effect, index)
+        (List.mem_of_mem_take belongs)
+      dsimp only [Prod.fst, Prod.snd] at stepped supported
+      obtain ⟨after, active, yielded⟩ := MintTrace.bind_ok stepped
+      cases yielded
+      exact ⟨_, rfl, step_retains (mintEffectContext ctx) _ frame after effect _
+        admitted supported kept active⟩)
   obtain ⟨preEnv, preState⟩ := mid
-  have sourcePrefix : runBeforeEpoch ctx (circuitOutputs ++ env)
+  have sourcePrefix : runBeforeEpoch (mintEffectContext ctx) (circuitOutputs ++ env)
       (transferInitial state) = .ok (preEnv, preState) := by
     unfold runBeforeEpoch
     rw [runEffectsWithGuardsAndEnv, before_epoch_guards_aligned,
@@ -496,8 +544,8 @@ private theorem successful_epoch_source_parts (ctx : EvalContext) (env outputs :
     intro item belongs frame
     rcases item with ⟨effect, index⟩
     dsimp only
-    rw [before_epoch_guard_at belongs]
-  have ordinary : runEffectsWithEnv ctx
+    rw [prefix_guard_at 27 belongs]
+  have ordinary : runEffectsWithEnv (mintEffectContext ctx)
       [epochAdjust, epochRead, epochCheck, senderWrite, recipientWrite, memoPush]
       preEnv preState = .ok (finalEnv, next) := by
     refine (suffix_source ctx
@@ -515,7 +563,10 @@ private theorem successful_epoch_source_parts (ctx : EvalContext) (env outputs :
       first | rw [epoch_adjust_shape] | rw [epoch_read_shape] |
         rw [epoch_check_shape] | rw [sender_shape] | rw [recipient_shape] |
         rw [memo_shape]
-      dsimp [runEffectWithEnv, Option.isSome, Pure.pure, Except.pure,
+      rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)]
+      mint_unfold_semantics runGuardedActiveEffect
+      mint_unfold_semantics protectPagedEffect
+      dsimp [Effect.writeTarget, mintEffectContext, runEffectWithEnv, Option.isSome, Pure.pure, Except.pure,
         Functor.map, Except.map, Bind.bind, Except.bind]
       repeat' first | rfl | contradiction | split
   exact ⟨circuitOutputs, preEnv, preState, finalEnv, circuit, preserved,
@@ -529,7 +580,7 @@ theorem successful_epoch_suffix (ctx : EvalContext) (env outputs : EvalEnv)
     ∃ circuitOutputs preEnv preState finalEnv,
       transferEntry.circuit.run ctx env = .ok circuitOutputs ∧
       retains (circuitOutputs ++ env) (preEnv, preState) ∧
-      runEffectsWithEnv ctx
+      runEffectsWithEnv (mintEffectContext ctx)
         [epochAdjust, epochRead, epochCheck, senderWrite, recipientWrite, memoPush]
         preEnv preState = .ok (finalEnv, next) := by
   obtain ⟨circuitOutputs, preEnv, preState, finalEnv, circuit, kept, _, suffix⟩ :=
@@ -545,23 +596,23 @@ theorem successful_epoch_steps (ctx : EvalContext) (env outputs : EvalEnv)
       checkedEnv checkedState finalEnv,
       transferEntry.circuit.run ctx env = .ok circuitOutputs ∧
       retains (circuitOutputs ++ env) (preEnv, preState) ∧
-      runEffectWithEnv ctx epochAdjust preEnv preState =
+      runEffectWithEnv (mintEffectContext ctx) epochAdjust preEnv preState =
         .ok (adjustedEnv, adjustedState) ∧
-      runEffectWithEnv ctx epochRead adjustedEnv adjustedState =
+      runEffectWithEnv (mintEffectContext ctx) epochRead adjustedEnv adjustedState =
         .ok (readEnv, readState) ∧
-      runEffectWithEnv ctx epochCheck readEnv readState =
+      runEffectWithEnv (mintEffectContext ctx) epochCheck readEnv readState =
         .ok (checkedEnv, checkedState) ∧
-      runEffectsWithEnv ctx [senderWrite, recipientWrite, memoPush]
+      runEffectsWithEnv (mintEffectContext ctx) [senderWrite, recipientWrite, memoPush]
         checkedEnv checkedState = .ok (finalEnv, next) := by
   obtain ⟨circuitOutputs, preEnv, preState, finalEnv, circuit, kept, ordinary⟩ :=
     successful_epoch_suffix ctx env outputs state next run
-  obtain ⟨adjustedEnv, adjustedState, adjustRun, rest⟩ := ordinary_cons ctx
+  obtain ⟨adjustedEnv, adjustedState, adjustRun, rest⟩ := ordinary_cons (mintEffectContext ctx)
     epochAdjust [epochRead, epochCheck, senderWrite, recipientWrite, memoPush]
     preEnv preState (finalEnv, next) ordinary
-  obtain ⟨readEnv, readState, readRun, rest⟩ := ordinary_cons ctx
+  obtain ⟨readEnv, readState, readRun, rest⟩ := ordinary_cons (mintEffectContext ctx)
     epochRead [epochCheck, senderWrite, recipientWrite, memoPush]
     adjustedEnv adjustedState (finalEnv, next) rest
-  obtain ⟨checkedEnv, checkedState, checkedRun, rest⟩ := ordinary_cons ctx
+  obtain ⟨checkedEnv, checkedState, checkedRun, rest⟩ := ordinary_cons (mintEffectContext ctx)
     epochCheck [senderWrite, recipientWrite, memoPush]
     readEnv readState (finalEnv, next) rest
   exact ⟨circuitOutputs, preEnv, preState, adjustedEnv, adjustedState,
@@ -867,22 +918,22 @@ theorem transfer_written_ciphertexts (ctx : EvalContext) (env outputs : EvalEnv)
     mintPendingAt next recipient = some (mintPendingCiphertext
       recipient1.1 recipient1.2 recipient2.1 recipient2.2) := by
   obtain ⟨circuitOutputs, preEnv, preState, senderEnv, senderState,
-    recipientEnv, recipientState, memoEnv, circuit, kept, senderRun, recipientRun,
+    recipientEnv, recipientState, memoEnv, circuit, _, kept, senderRun, recipientRun,
     memoRun⟩ := successful_suffix ctx env outputs state next run
   have input := prefix_write_bindings kept (bindings circuitOutputs circuit)
-  obtain ⟨senderEnvEq, senderStored⟩ := sender_write_lookup ctx preEnv senderEnv
+  obtain ⟨senderEnvEq, senderStored⟩ := sender_write_lookup (mintEffectContext ctx) preEnv senderEnv
     preState senderState account owner1.1 owner1.2 owner2.1 owner2.2
     input.accountId input.ownerC1X input.ownerC1Y input.ownerC2X input.ownerC2Y
     senderRun
   subst senderEnv
-  obtain ⟨recipientEnvEq, recipientStored⟩ := recipient_write_lookup ctx preEnv
+  obtain ⟨recipientEnvEq, recipientStored⟩ := recipient_write_lookup (mintEffectContext ctx) preEnv
     recipientEnv senderState recipientState recipient recipient1.1 recipient1.2
     recipient2.1 recipient2.2 input.recipientId input.recipientC1X input.recipientC1Y
     input.recipientC2X input.recipientC2Y recipientRun
   subst recipientEnv
-  have recipientFrame := recipient_write_preserves_balances ctx preEnv preEnv
+  have recipientFrame := recipient_write_preserves_balances (mintEffectContext ctx) preEnv preEnv
     senderState recipientState recipientRun
-  have memoFrame := memo_push_preserves_ciphertext_trees ctx preEnv memoEnv
+  have memoFrame := memo_push_preserves_ciphertext_trees (mintEffectContext ctx) preEnv memoEnv
     recipientState next memoRun
   refine ⟨transfer_preserves_supply ctx env outputs state next run, ?_, ?_⟩
   · unfold spendableAt at senderStored ⊢
@@ -988,15 +1039,27 @@ structure MemoSourceTrace (ctx : EvalContext) (env : EvalEnv)
   beforeMemo : LedgerState
   memoEnv : EvalEnv
   circuit : transferEntry.circuit.run ctx env = .ok circuitOutputs
-  prefixRun : runBeforeWrites ctx (circuitOutputs ++ env) (transferInitial state) =
+  prefixRun : runBeforeWrites (mintEffectContext ctx) (circuitOutputs ++ env) (transferInitial state) =
     .ok (preEnv, preState)
   kept : retains (circuitOutputs ++ env) (preEnv, preState)
-  sender : runEffectWithEnv ctx senderWrite preEnv preState =
+  sender : runEffectWithEnv (mintEffectContext ctx) senderWrite preEnv preState =
     .ok (senderEnv, senderState)
-  recipient : runEffectWithEnv ctx recipientWrite senderEnv senderState =
+  recipient : runEffectWithEnv (mintEffectContext ctx) recipientWrite senderEnv senderState =
     .ok (recipientEnv, beforeMemo)
-  memo : runEffectWithEnv ctx memoPush recipientEnv beforeMemo =
+  memo : runEffectWithEnv (mintEffectContext ctx) memoPush recipientEnv beforeMemo =
     .ok (memoEnv, next)
+
+/-- Every successful transfer supplies the actual pre-memo state and both
+ciphertext writes. No intermediate-state witness is assumed. -/
+theorem successful_memo_source_trace (ctx : EvalContext) (env outputs : EvalEnv)
+    (state next : LedgerState)
+    (run : transferEntry.run ctx env state = .ok (outputs, next)) :
+    Nonempty (MemoSourceTrace ctx env state next) := by
+  obtain ⟨circuitOutputs, preEnv, preState, senderEnv, senderState, recipientEnv,
+    beforeMemo, memoEnv, circuit, prefixRun, kept, sender, recipient, memo⟩ :=
+    successful_suffix ctx env outputs state next run
+  exact ⟨⟨circuitOutputs, preEnv, preState, senderEnv, senderState, recipientEnv,
+    beforeMemo, memoEnv, circuit, prefixRun, kept, sender, recipient, memo⟩⟩
 
 /-- With a prefix-linked pre-push state and its matching list record, the
 successful source call fixes the exact final memo payload. -/
@@ -1017,15 +1080,15 @@ theorem transfer_memo_from_entering (ctx : EvalContext) (env outputs : EvalEnv)
   have amountInput := trace.kept "result.memoAmount" (by decide) _ bindings.memoAmount
   have senderRun := trace.sender
   rw [sender_shape] at senderRun
-  have senderEnvEq := composite_write_preserves_env ctx trace.preEnv trace.senderEnv
+  have senderEnvEq := composite_write_preserves_env (mintEffectContext ctx) trace.preEnv trace.senderEnv
     trace.preState trace.senderState "balances" _ _ _ senderRun
   have recipientRun := trace.recipient
   rw [recipient_shape] at recipientRun
-  have recipientEnvEq := composite_write_preserves_env ctx trace.senderEnv
+  have recipientEnvEq := composite_write_preserves_env (mintEffectContext ctx) trace.senderEnv
     trace.recipientEnv trace.senderState trace.beforeMemo "pending" _ _ _ recipientRun
   have memoRun := trace.memo
   rw [recipientEnvEq, senderEnvEq] at memoRun
-  exact (memo_push_lookup ctx trace.preEnv trace.memoEnv trace.beforeMemo next
+  exact (memo_push_lookup (mintEffectContext ctx) trace.preEnv trace.memoEnv trace.beforeMemo next
     recipient entries old x y amount address root prior xInput yInput amountInput
     memoRun).2
 
@@ -1165,16 +1228,16 @@ structure EpochSourceTrace (ctx : EvalContext) (env : EvalEnv)
   checkedState : LedgerState
   finalEnv : EvalEnv
   circuit : transferEntry.circuit.run ctx env = .ok circuitOutputs
-  prefixRun : runBeforeEpoch ctx (circuitOutputs ++ env) (transferInitial state) =
+  prefixRun : runBeforeEpoch (mintEffectContext ctx) (circuitOutputs ++ env) (transferInitial state) =
     .ok (preEnv, preState)
   kept : retains (circuitOutputs ++ env) (preEnv, preState)
-  adjust : runEffectWithEnv ctx epochAdjust preEnv preState =
+  adjust : runEffectWithEnv (mintEffectContext ctx) epochAdjust preEnv preState =
     .ok (adjustedEnv, adjustedState)
-  readRun : runEffectWithEnv ctx epochRead adjustedEnv adjustedState =
+  readRun : runEffectWithEnv (mintEffectContext ctx) epochRead adjustedEnv adjustedState =
     .ok (readEnv, readState)
-  check : runEffectWithEnv ctx epochCheck readEnv readState =
+  check : runEffectWithEnv (mintEffectContext ctx) epochCheck readEnv readState =
     .ok (checkedEnv, checkedState)
-  writes : runEffectsWithEnv ctx [senderWrite, recipientWrite, memoPush]
+  writes : runEffectsWithEnv (mintEffectContext ctx) [senderWrite, recipientWrite, memoPush]
     checkedEnv checkedState = .ok (finalEnv, next)
 
 /-- Every successful transfer has a source trace from the original ledger
@@ -1185,13 +1248,13 @@ theorem successful_epoch_source_trace (ctx : EvalContext) (env outputs : EvalEnv
     Nonempty (EpochSourceTrace ctx env state next) := by
   obtain ⟨circuitOutputs, preEnv, preState, finalEnv, circuit, kept, prefixRun,
       ordinary⟩ := successful_epoch_source_parts ctx env outputs state next run
-  obtain ⟨adjustedEnv, adjustedState, adjustRun, rest⟩ := ordinary_cons ctx
+  obtain ⟨adjustedEnv, adjustedState, adjustRun, rest⟩ := ordinary_cons (mintEffectContext ctx)
     epochAdjust [epochRead, epochCheck, senderWrite, recipientWrite, memoPush]
     preEnv preState (finalEnv, next) ordinary
-  obtain ⟨readEnv, readState, readRun, rest⟩ := ordinary_cons ctx
+  obtain ⟨readEnv, readState, readRun, rest⟩ := ordinary_cons (mintEffectContext ctx)
     epochRead [epochCheck, senderWrite, recipientWrite, memoPush]
     adjustedEnv adjustedState (finalEnv, next) rest
-  obtain ⟨checkedEnv, checkedState, checkedRun, writes⟩ := ordinary_cons ctx
+  obtain ⟨checkedEnv, checkedState, checkedRun, writes⟩ := ordinary_cons (mintEffectContext ctx)
     epochCheck [senderWrite, recipientWrite, memoPush]
     readEnv readState (finalEnv, next) rest
   exact ⟨{
@@ -1229,7 +1292,7 @@ theorem transfer_epoch_from_entering (ctx : EvalContext) (env outputs : EvalEnv)
     epochAt next recipient = some (.scalar (.uint (2 ^ 64 - 1) epoch)) := by
   have address := trace.kept "recipient" (by decide) _ bindings.recipientId
   have epochInput := trace.kept "epoch" (by decide) _ bindings.epochInput
-  obtain ⟨fits, adjustedEnvEq, adjustedRoot⟩ := epoch_adjust_lookup ctx
+  obtain ⟨fits, adjustedEnvEq, adjustedRoot⟩ := epoch_adjust_lookup (mintEffectContext ctx)
     trace.preEnv trace.adjustedEnv trace.preState trace.adjustedState recipient
     entries old address root present trace.adjust
   have presentNext : (updateAssoc (.bytes 32 recipient)
@@ -1243,17 +1306,17 @@ theorem transfer_epoch_from_entering (ctx : EvalContext) (env outputs : EvalEnv)
     rw [updateAssoc, List.lookup_cons, same]
   have readRun := trace.readRun
   rw [adjustedEnvEq] at readRun
-  obtain ⟨readEnvEq, readStateEq⟩ := epoch_read_lookup ctx trace.preEnv
+  obtain ⟨readEnvEq, readStateEq⟩ := epoch_read_lookup (mintEffectContext ctx) trace.preEnv
     trace.readEnv trace.adjustedState trace.readState recipient _ (old + 1)
     address adjustedRoot presentNext readRun
   have checkRun := trace.check
   rw [readEnvEq, readStateEq] at checkRun
-  obtain ⟨matched, checkedEnvEq, checkedStateEq⟩ := epoch_check_equal ctx
+  obtain ⟨matched, checkedEnvEq, checkedStateEq⟩ := epoch_check_equal (mintEffectContext ctx)
     trace.preEnv trace.checkedEnv trace.adjustedState trace.checkedState
     (old + 1) epoch epochInput checkRun
   have tailRun := trace.writes
   rw [checkedStateEq] at tailRun
-  have finalEpoch := write_suffix_preserves_epoch ctx trace.checkedEnv trace.finalEnv
+  have finalEpoch := write_suffix_preserves_epoch (mintEffectContext ctx) trace.checkedEnv trace.finalEnv
     trace.adjustedState next tailRun
   refine ⟨fits, matched.symm, ?_⟩
   rw [← matched]

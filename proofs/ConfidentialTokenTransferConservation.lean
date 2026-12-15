@@ -15,6 +15,14 @@ variable {G : Type}
 def transferEntry : Entrypoint :=
   OpenZeppelinPort.ConfidentialToken.entrypoints[3]'(by decide)
 
+private theorem transfer_entry_no_paged_bindings : transferEntry.pagedBindings = [] := by
+  unfold transferEntry
+  with_unfolding_all rfl
+
+private theorem transfer_entry_no_paged_bindings_v2 : transferEntry.pagedBindingsV2 = [] := by
+  unfold transferEntry
+  with_unfolding_all rfl
+
 def transferInitial (state : LedgerState) : LedgerState :=
   mintInitial state
 
@@ -27,6 +35,18 @@ private def transferAllowed : Effect → _root_.Bool
 private theorem transfer_effects_allowed :
     transferEntry.effects.all transferAllowed = _root_.Bool.true := by
   unfold transferEntry
+  with_unfolding_all rfl
+
+def transferGuardAllowed (effect : Effect) (guard : Option (Expr .bool)) : _root_.Bool :=
+  match effect with
+  | .listReset .. | .counterReset .. => _root_.Bool.true
+  | _ => guard.isNone
+
+theorem transfer_guard_shape :
+    transferEntry.effects.zipIdx.all (fun item =>
+      transferGuardAllowed item.1 (transferEntry.effectGuards[item.2]?.getD none)) =
+      _root_.Bool.true := by
+  unfold transferGuardAllowed transferEntry
   with_unfolding_all rfl
 
 private abbrev Frame := EvalEnv × LedgerState
@@ -59,6 +79,41 @@ private theorem forIn_cells {α : Type} (items : List α) (before after : Frame)
         exact (ih next success (fun current membership =>
           preserves current (List.mem_cons_of_mem item membership))).trans same
 
+private theorem transfer_active_cells (ctx : EvalContext) (frame result : Frame)
+    (effect : Effect) (admitted : transferAllowed effect = _root_.Bool.true)
+    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2 effect =
+      .ok result) : result.2.cells = frame.2.cells := by
+  mint_unfold_semantics runGuardedActiveEffect
+  cases effect <;> simp only [transferAllowed, _root_.Bool.false_eq_true] at admitted
+  all_goals
+    dsimp only at success
+    repeat' first
+      | (cases success; rfl)
+      | mint_peel_success success
+      | split at success
+
+private theorem transfer_step_cells (ctx : EvalContext) (frame result : Frame)
+    (effect : Effect) (guard : Option (Expr .bool))
+    (admitted : transferAllowed effect = _root_.Bool.true)
+    (supported : transferGuardAllowed effect guard = _root_.Bool.true)
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2 effect guard =
+      .ok result) : result.2.cells = frame.2.cells := by
+  cases guard with
+  | none =>
+    rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+    exact transfer_active_cells ctx frame result effect admitted success
+  | some condition =>
+    cases effect <;> simp [transferGuardAllowed] at supported
+    all_goals
+      mint_unfold_semantics runGuardedEffectStep
+      dsimp only at success
+      repeat' first
+        | (cases success; rfl)
+        | (apply transfer_active_cells ctx frame _ _ admitted; assumption)
+        | contradiction
+        | mint_peel_success success
+        | split at success
+
 private theorem effects_preserve_cells (ctx : EvalContext) (env env' : EvalEnv)
     (state next : LedgerState)
     (run : runEffectsWithGuardsAndEnv ctx transferEntry.effects transferEntry.effectGuards
@@ -72,6 +127,8 @@ private theorem effects_preserve_cells (ctx : EvalContext) (env env' : EvalEnv)
     unfold transferEntry
     with_unfolding_all rfl
   rw [runEffectsWithGuardsAndEnv, valid, guarded] at run
+  simp only [ite_true] at run
+  mint_peel_success run
   change ((forIn (m := Except String) transferEntry.effects.zipIdx (env, state)
     (_ : Effect × Nat → Frame → Except String (ForInStep Frame))) >>= fun
       (frame : Frame) => (pure (frame.1, frame.2) : Except String Frame)) = _ at run
@@ -86,14 +143,13 @@ private theorem effects_preserve_cells (ctx : EvalContext) (env env' : EvalEnv)
   rintro ⟨effect, index⟩ membership frame next stepped
   have admitted := List.all_eq_true.mp transfer_effects_allowed effect
     (List.fst_mem_of_mem_zipIdx membership)
+  have supported := List.all_eq_true.mp transfer_guard_shape (effect, index) membership
   clear membership run
-  cases effect <;> simp only [transferAllowed, _root_.Bool.false_eq_true] at admitted
-  all_goals
-    dsimp only [Prod.fst, Prod.snd] at stepped
-    generalize transferEntry.effectGuards[index]?.getD none = guard at stepped
-    cases guard <;> simp only [Option.isSome, _root_.Bool.false_eq_true, ite_false, ite_true,
-      bind_pure_comp, pure_bind] at stepped
-    repeat' first | rfl | mint_peel_success stepped | split at stepped
+  dsimp only [Prod.fst, Prod.snd] at stepped
+  obtain ⟨after, active, yielded⟩ := MintTrace.bind_ok stepped
+  cases yielded
+  exact transfer_step_cells ctx frame after effect
+    (transferEntry.effectGuards[index]?.getD none) admitted supported active
 
 /-- Every successful source transfer leaves every cell untouched, including
     totalSupply. The result uses the source effects rather than a supply premise. -/
@@ -112,27 +168,33 @@ theorem transfer_preserves_supply (ctx : EvalContext) (env outputs : EvalEnv)
     | error message => rw [circuit] at run; contradiction
     | ok values =>
       rw [circuit] at run
+      rw [transfer_entry_no_paged_bindings, transfer_entry_no_paged_bindings_v2] at run
       dsimp only at run
-      cases effects : runEffectsWithGuardsAndEnv ctx transferEntry.effects
+      cases effects : runEffectsWithGuardsAndEnv (mintEffectContext ctx) transferEntry.effects
           transferEntry.effectGuards (values ++ env) (transferInitial state) with
       | error message =>
-        simp only [transferInitial, mintInitial] at effects
+        simp only [transferInitial, mintInitial, mintEffectContext] at effects
         rw [effects] at run
         contradiction
       | ok frame =>
         obtain ⟨finalEnv, finalState⟩ := frame
-        simp only [transferInitial, mintInitial] at effects
+        simp only [transferInitial, mintInitial, mintEffectContext] at effects
         rw [effects] at run
         dsimp only at run
-        cases returns : Entrypoint.evalReturns ctx transferEntry finalEnv with
-        | error message => rw [returns] at run; contradiction
-        | ok returned =>
+        cases returns : Entrypoint.evalReturns (mintEffectContext ctx) transferEntry finalEnv with
+        | error message =>
+          unfold mintEffectContext at returns
           rw [returns] at run
-          have same := effects_preserve_cells ctx (values ++ env) finalEnv
+          contradiction
+        | ok returned =>
+          unfold mintEffectContext at returns
+          rw [returns] at run
+          have same := effects_preserve_cells (mintEffectContext ctx) (values ++ env) finalEnv
             (transferInitial state) finalState (by
-              simpa only [transferInitial, mintInitial] using effects)
+              simpa only [transferInitial, mintInitial, mintEffectContext] using effects)
           cases run
-          exact congrArg (fun cells => cells.lookup "totalSupply") same
+          simpa only [transferInitial, mintInitial, mintEffectContext] using
+            congrArg (fun cells => cells.lookup "totalSupply") same
 
 private theorem zero_add (g : MintGroup G) (x : G) : g.add g.zero x = x := by
   rw [g.comm, g.add_zero]
@@ -331,11 +393,15 @@ theorem transfer_run_steps (ctx : EvalContext) (env outputs : EvalEnv)
     (run : transferEntry.run ctx env state = .ok (outputs, next)) :
     ∃ circuitOutputs finalEnv returned,
       transferEntry.circuit.run ctx env = .ok circuitOutputs ∧
-      runEffectsWithGuardsAndEnv ctx transferEntry.effects transferEntry.effectGuards
+      runEffectsWithGuardsAndEnv (mintEffectContext ctx)
+        transferEntry.effects transferEntry.effectGuards
         (circuitOutputs ++ env) (transferInitial state) = .ok (finalEnv, next) ∧
-      Entrypoint.evalReturns ctx transferEntry finalEnv = .ok returned ∧
+      Entrypoint.evalReturns (mintEffectContext ctx) transferEntry finalEnv = .ok returned ∧
       outputs = circuitOutputs ++ returned := by
   unfold Entrypoint.run at run
+  have legacy : transferEntry.pagedBindings = [] := by with_unfolding_all rfl
+  have v2 : transferEntry.pagedBindingsV2 = [] := by with_unfolding_all rfl
+  rw [legacy, v2] at run
   cases disclosure : Disclosure.entrypoint transferEntry with
   | error diagnostic => rw [disclosure] at run; contradiction
   | ok value =>
@@ -347,24 +413,28 @@ theorem transfer_run_steps (ctx : EvalContext) (env outputs : EvalEnv)
     | ok circuitOutputs =>
       rw [circuit] at run
       dsimp only at run
-      cases effects : runEffectsWithGuardsAndEnv ctx transferEntry.effects
+      cases effects : runEffectsWithGuardsAndEnv (mintEffectContext ctx) transferEntry.effects
           transferEntry.effectGuards (circuitOutputs ++ env) (transferInitial state) with
       | error message =>
-        simp only [transferInitial, mintInitial] at effects
+        simp only [transferInitial, mintInitial, mintEffectContext] at effects
         rw [effects] at run
         contradiction
       | ok frame =>
         obtain ⟨finalEnv, finalState⟩ := frame
-        simp only [transferInitial, mintInitial] at effects
+        simp only [transferInitial, mintInitial, mintEffectContext] at effects
         rw [effects] at run
         dsimp only at run
-        cases returns : Entrypoint.evalReturns ctx transferEntry finalEnv with
-        | error message => rw [returns] at run; contradiction
+        cases returns : Entrypoint.evalReturns (mintEffectContext ctx) transferEntry finalEnv with
+        | error message =>
+          unfold mintEffectContext at returns
+          rw [returns] at run
+          contradiction
         | ok returned =>
+          unfold mintEffectContext at returns
           rw [returns] at run
           cases run
           exact ⟨circuitOutputs, finalEnv, returned, rfl, by
-            simpa only [transferInitial, mintInitial] using effects, returns, rfl⟩
+            simpa only [transferInitial, mintInitial, mintEffectContext] using effects, returns, rfl⟩
 
 namespace TransferTrace
 
