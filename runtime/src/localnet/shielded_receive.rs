@@ -890,6 +890,48 @@ mod tests {
         })
     }
 
+    fn replay_manifest_bytes(
+        policy: &NetworkPolicy,
+        steps: &[Value],
+        replay: &Value,
+    ) -> Result<Vec<u8>> {
+        Ok(serde_json::to_vec_pretty(&json!({
+            "schemaVersion": 1,
+            "scope": "funded two-call receipt and cold charged-state replay",
+            "chainPolicy": retained_network_policy(policy),
+            "receiptSteps": steps,
+            "freshReplay": replay
+        }))?)
+    }
+
+    #[test]
+    #[ignore = "offline four-parent receipt manifest qualification"]
+    fn replay_manifest_retains_full_dust_limit() -> Result<()> {
+        // The funded run uses 10^22, above serde_json::Value's u64 range. Exercise
+        // the final writer without repeating any of the four submissions.
+        for max_dust in [10u128.pow(22), u128::MAX] {
+            let policy = NetworkPolicy {
+                network_id: "undeployed".into(),
+                genesis: DEVELOPMENT_GENESIS.into(),
+                spec_version: 2_001_100,
+                transaction_version: 4,
+                profile: crate::profile::NAME.into(),
+                max_dust,
+            };
+            let steps = ["deploy", "initialize", "first", "second"].map(
+                |step| json!({"step": step, "networkPolicy": retained_network_policy(&policy)}),
+            );
+            let replay = json!({"replayedFromGenesis": true});
+            let bytes = replay_manifest_bytes(&policy, &steps, &replay)?;
+            let report: Value = serde_json::from_slice(&bytes)?;
+            assert_eq!(report["chainPolicy"]["maxDust"], max_dust.to_string());
+            assert_eq!(report["chainPolicy"], steps[0]["networkPolicy"]);
+            assert_eq!(report["receiptSteps"], json!(steps));
+            assert_eq!(report["freshReplay"], replay);
+        }
+        Ok(())
+    }
+
     fn retain_receipt_step(
         root: &Path,
         name: &str,
@@ -2937,13 +2979,7 @@ mod tests {
                     write_private_artifact(
                         directory,
                         "run-manifest.json",
-                        &serde_json::to_vec_pretty(&serde_json::json!({
-                            "schemaVersion": 1,
-                            "scope": "funded two-call receipt and cold charged-state replay",
-                            "chainPolicy": retained_network_policy(&policy),
-                            "receiptSteps": retained_receipt_steps,
-                            "freshReplay": replay_evidence
-                        }))?,
+                        &replay_manifest_bytes(&policy, &retained_receipt_steps, &replay_evidence)?,
                     )?;
                 }
                 Some(replay_evidence)
