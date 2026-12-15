@@ -65,6 +65,29 @@ def _checked_provenance(provenance: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _expected_role_provenance(expected_roles: list[dict[str, Any]],
+                              shared: dict[str, Any] | None = None) -> dict[str, dict[str, Any]] | None:
+    """Read explicit role pins while retaining the original shared-pin contract."""
+    declared = ["provenance" in role for role in expected_roles]
+    _require(not any(declared) or all(declared), "partial_role_provenance_expectations")
+    if not any(declared):
+        return None
+
+    result = {}
+    for role in expected_roles:
+        name = role["role"]
+        result[name] = _checked_provenance(role["provenance"])
+    first = next(iter(result.values()))
+    _require(all(item["sourceSha256"] == first["sourceSha256"]
+                 and item["artifactSha256"] == first["artifactSha256"]
+                 for item in result.values()), "inconsistent_role_source_or_artifact_provenance")
+    if shared is not None:
+        _require(all(item["sourceSha256"] == shared["sourceSha256"]
+                     and item["artifactSha256"] == shared["artifactSha256"]
+                     for item in result.values()), "role_source_or_artifact_provenance_mismatch")
+    return result
+
+
 def _check_roles(records: Any, expected_roles: list[dict[str, Any]]) -> list[dict[str, Any]]:
     _require(isinstance(records, list), "roles_must_be_array")
     expected_names = [item.get("role") for item in expected_roles]
@@ -199,18 +222,21 @@ def build(*, operation: str, profile: dict[str, Any], role_records: list[dict[st
     _digest(profile["sha256"], "profile")
     checked_roles = _check_roles(role_records, expected_roles)
     checked_provenance = _checked_provenance(provenance)
+    role_provenance = _expected_role_provenance(expected_roles, checked_provenance)
     checked_assumptions = _check_assumptions(assumptions, checked_roles)
     checked_gates = _check_gates(gates)
     role_entries = []
     for role in checked_roles:
         identity = _role_identity(role)
+        selected_provenance = (checked_provenance if role_provenance is None
+                               else role_provenance[role["role"]])
         role_entries.append({
             **identity,
             "provenance": {
                 "operation": operation,
                 "profile": dict(profile),
                 "roleIdentitySha256": hashlib.sha256(_stable(identity).encode()).hexdigest(),
-                **checked_provenance,
+                **selected_provenance,
             },
         })
     report = {
@@ -245,6 +271,7 @@ def validate(report: dict[str, Any], expected_roles: list[dict[str, Any]]) -> No
                  "invalid_profile_role_fields")
     roles = _check_roles([{key: value for key, value in role.items() if key != "provenance"}
                           for role in original_roles], expected_roles)
+    expected_provenance = _expected_role_provenance(expected_roles)
     assumptions = _check_assumptions(report["assumptions"], roles)
     gates = _check_gates(report["gates"])
     _require(assumptions == report["assumptions"], "assumptions_not_canonical")
@@ -263,10 +290,20 @@ def validate(report: dict[str, Any], expected_roles: list[dict[str, Any]]) -> No
         stripped = {key: provenance[key] for key in _PROVENANCE_KEYS}
         checked_provenance = _checked_provenance(stripped)
         _require(checked_provenance == stripped, f"invalid_role_provenance:{role['role']}")
-        if shared_provenance is None:
-            shared_provenance = checked_provenance
+        if expected_provenance is not None:
+            _require(checked_provenance == expected_provenance[role["role"]],
+                     f"role_provenance_mismatch:{role['role']}")
+            if shared_provenance is None:
+                shared_provenance = checked_provenance
+            else:
+                _require(checked_provenance["sourceSha256"] == shared_provenance["sourceSha256"]
+                         and checked_provenance["artifactSha256"] == shared_provenance["artifactSha256"],
+                         "inconsistent_role_source_or_artifact_provenance")
         else:
-            _require(checked_provenance == shared_provenance, "inconsistent_role_provenance")
+            if shared_provenance is None:
+                shared_provenance = checked_provenance
+            else:
+                _require(checked_provenance == shared_provenance, "inconsistent_role_provenance")
 
 
 def render_json(report: dict[str, Any]) -> str:
@@ -300,14 +337,16 @@ def render_markdown(report: dict[str, Any]) -> str:
             lines.append(f"  Repair: {gate['repairAction']}")
     lines.extend(["", "## Provenance", ""])
     provenance = report["roles"][0]["provenance"]
-    lines.extend([
-        f"- Model SHA-256 `{provenance['modelSha256']}`",
-        f"- Proof export SHA-256 `{provenance['proofExportSha256']}`",
-    ])
+    for role in report["roles"]:
+        role_provenance = role["provenance"]
+        lines.extend([
+            f"- Role `{role['role']}` model SHA-256 `{role_provenance['modelSha256']}`",
+            f"  Proof export SHA-256 `{role_provenance['proofExportSha256']}`",
+        ])
+        for name, digest in role_provenance["relatedEvidenceSha256"].items():
+            lines.append(f"  Related checked evidence `{name}` SHA-256 `{digest}`")
     for name, digest in provenance["sourceSha256"].items():
         lines.append(f"- Source `{name}` SHA-256 `{digest}`")
     for name, digest in provenance["artifactSha256"].items():
         lines.append(f"- Artifact `{name}` SHA-256 `{digest}`")
-    for name, digest in provenance["relatedEvidenceSha256"].items():
-        lines.append(f"- Related checked evidence `{name}` SHA-256 `{digest}`")
     return "\n".join(lines) + "\n"

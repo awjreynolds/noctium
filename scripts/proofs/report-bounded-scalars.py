@@ -19,9 +19,16 @@ PROFILE_V1 = runpy.run_path(str(PROOFS / "proof-profile-v1.py"))
 SOURCE = FOUNDATION["BOUNDED_CHECKER"]
 REFERENCE = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read_bytes())
 OPERATION_PIN = "a195193fe28c5ad05dd77d660589858ea18e8900b36af7f601dee4ee3ffe95c5"
+# Captured from the checked operation declarations and accepted wrapper export.
+OPERATION_PROOF_EXPORT_PIN = "5d7458afada0e8006fa54f4922ccd3ca7cea02b8080e90fd173a9df5d8ed3ba6"
+OPERATION_ROLE_PROPOSITION_SHA256 = {
+    "operation-soundness": "67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f",
+    "operation-completeness": "db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3",
+}
 SOURCE_PINS = {
     "examples/BoundedScalars.lean": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
     "proofs/BoundedScalarsVerification.lean": "9bf898d9d388b3d64dc9dc0e533c4b0d62523618ba7a026cd28f6c8cceb30691",
+    "proofs/BoundedScalarsOperation.lean": "04febca78913781de017ff16df2f352ef90de76bbc9488fe3551a0c9188b7460",
 }
 require = FOUNDATION["ARTIFACT_CHECKER"]["require"]
 
@@ -31,6 +38,62 @@ def bind(artifacts: Path, profile: Path) -> dict:
         artifacts, profile, SOURCE["TARGET_PROFILE_SHA256"], "BoundedScalars", "apply")
     require(identity == REFERENCE["operationArtifacts"], "unreviewed native identity")
     return identity
+
+
+def checked_operation_roles(preservation: dict, accepted: dict) -> list[dict]:
+    records = preservation.get("roleRecords")
+    binding = preservation.get("roleBinding")
+    require(isinstance(records, list) and len(records) == 2, "operation_role_records_missing")
+    require(isinstance(binding, dict), "operation_role_binding_missing")
+    require(preservation.get("trustedModelSha256") == OPERATION_PIN
+            and accepted.get("trustedModelSha256") == OPERATION_PIN,
+            "operation_role_model_provenance_mismatch")
+    require(accepted.get("proofExportSha256") == OPERATION_PROOF_EXPORT_PIN,
+            "operation_role_proof_export_pin_mismatch")
+    declarations = [OP["SOUND"], OP["COMPLETE"]]
+    roles = ["operation-soundness", "operation-completeness"]
+    wrappers = [OP["FIXTURE"] + ".soundness", OP["FIXTURE"] + ".completeness"]
+    require(accepted.get("soundnessRole") == declarations[0]
+            and accepted.get("completenessRole") == declarations[1]
+            and accepted.get("soundnessProof") == wrappers[0]
+            and accepted.get("completenessProof") == wrappers[1],
+            "operation_role_wrapper_mismatch")
+    for record, role, declaration, proof in zip(records, roles, declarations, wrappers, strict=True):
+        require(isinstance(record, dict) and set(record) == {
+            "schemaVersion", "role", "obligationDeclaration", "policyDeclaration",
+            "proofDeclaration", "proposition", "policyNormalizedProposition", "axioms",
+        }, "invalid_operation_role_fields")
+        require(type(record["schemaVersion"]) is int and record["schemaVersion"] == 1
+                and record["role"] == role and record["obligationDeclaration"] == declaration
+                and record["proofDeclaration"] == proof
+                and record["policyDeclaration"] == "Noctium.BoundedScalarsVerification.policy",
+                f"operation_role_identity_mismatch:{role}")
+        proposition = record["proposition"]
+        normalized = record["policyNormalizedProposition"]
+        require(isinstance(proposition, str) and proposition.startswith(declaration)
+                and " : " in " ".join(proposition.split()),
+                f"missing_checked_operation_proposition:{role}")
+        require(hashlib.sha256(proposition.encode()).hexdigest() ==
+                OPERATION_ROLE_PROPOSITION_SHA256[role],
+                f"operation_proposition_pin_mismatch:{role}")
+        require(isinstance(normalized, str) and normalized == " ".join(proposition.split()),
+                f"operation_proposition_normalization_mismatch:{role}")
+        axioms = record["axioms"]
+        require(axioms == OP["AXIOMS"], f"invalid_operation_role_axioms:{role}")
+
+    require(set(axiom for role in records for axiom in role["axioms"]) == set(accepted.get("axioms", [])),
+            "operation_role_axiom_aggregate_mismatch")
+    expected_binding = {
+        "modelSha256": OPERATION_PIN,
+        "proofExportSha256": OPERATION_PROOF_EXPORT_PIN,
+        "soundnessWrapper": OP["FIXTURE"] + ".soundness",
+        "completenessWrapper": OP["FIXTURE"] + ".completeness",
+    }
+    expected_binding["sha256"] = OP["role_binding_digest"](
+        records, expected_binding["modelSha256"], expected_binding["proofExportSha256"],
+        expected_binding["soundnessWrapper"], expected_binding["completenessWrapper"])
+    require(binding == expected_binding, "operation_role_provenance_mismatch")
+    return records
 
 
 def assemble(source: dict, preservation: dict, identity: dict) -> dict:
@@ -68,6 +131,7 @@ def assemble(source: dict, preservation: dict, identity: dict) -> dict:
     for key, value in expected.items():
         require(accepted.get(key) == value and type(accepted[key]) is type(value), f"changed {key}")
     require(accepted.get("axioms") == OP["AXIOMS"], "unexpected operation axioms")
+    operation_roles = checked_operation_roles(preservation, accepted)
     for control in ("wrongPin", "missing", "swapped", "weakened", "forgedAxiom"):
         require(checks.get(control, {}).get("status") == "rejected", f"missing rejection {control}")
     return {
@@ -126,21 +190,56 @@ def render(report: dict) -> str:
 
 
 def proof_profile(source: dict, preservation: dict, identity: dict) -> dict:
-    """Bind the freshly replayed source roles and limits to the shared v1 contract."""
-    role_records = source["roleRecords"]
+    """Bind fresh source and operation roles to the shared v1 contract."""
+    source_roles = source["roleRecords"]
+    accepted = preservation["reports"]["accepted"]
+    operation_roles = checked_operation_roles(preservation, accepted)
+    role_records = source_roles + operation_roles
     expected_roles = [{key: role[key] for key in (
         "schemaVersion", "role", "obligationDeclaration", "policyDeclaration",
         "proofDeclaration", "proposition", "policyNormalizedProposition", "axioms")}
         for role in REFERENCE["roleRecords"]]
-    functional, privacy = (role["proofDeclaration"] for role in role_records)
-    accepted = preservation["reports"]["accepted"]
     artifact_digests = {item["file"]: item["sha256"]
                         for item in [identity["manifest"], *identity["artifacts"]]}
+    source_provenance = {
+        "sourceSha256": SOURCE_PINS,
+        "modelSha256": source["trustedModelSha256"],
+        "proofExportSha256": source["proofExportSha256"],
+        "artifactSha256": artifact_digests,
+        "relatedEvidenceSha256": {},
+    }
+    operation_provenance = {
+        "sourceSha256": SOURCE_PINS,
+        "modelSha256": OPERATION_PIN,
+        "proofExportSha256": accepted["proofExportSha256"],
+        "artifactSha256": artifact_digests,
+        "relatedEvidenceSha256": {},
+    }
+    for role in expected_roles:
+        role["provenance"] = source_provenance
+    operation_expected = []
+    for role in operation_roles:
+        expected = {key: role[key] for key in (
+            "schemaVersion", "role", "obligationDeclaration", "policyDeclaration",
+            "proofDeclaration", "proposition", "policyNormalizedProposition", "axioms")}
+        expected["provenance"] = operation_provenance
+        operation_expected.append(expected)
+    expected_roles.extend(operation_expected)
+    functional, privacy = (role["proofDeclaration"] for role in source_roles)
+    operation_proofs = [role["proofDeclaration"] for role in operation_roles]
+    all_checked_roles = [functional, privacy, *operation_proofs]
     assumptions = PROFILE_V1["kernel_axiom_assumptions"](role_records)
     assumptions.extend([
         {"kind": "reviewed-source-model", "identity": source["trustedModelSha256"],
          "status": "pinned", "description": "The source policy and obligations are bound to the reviewed model digest.",
          "usedBy": [functional, privacy]},
+        {"kind": "reviewed-operation-model", "identity": OPERATION_PIN,
+         "status": "pinned", "description": "Operation soundness and completeness are bound to the reviewed relation model.",
+         "usedBy": operation_proofs},
+        {"kind": "operation-proof-export", "identity": accepted["proofExportSha256"],
+         "status": "freshly-replayed", "description": (
+             "The checker replayed the exported wrappers against the exact operation role declarations."),
+         "usedBy": operation_proofs},
         {"kind": "source-privacy-observer", "identity": source["privacyObservation"]["privacyScope"],
          "status": "scoped", "description": (
              f"{source['privacyObservation']['publicObserver']}; "
@@ -148,28 +247,19 @@ def proof_profile(source: dict, preservation: dict, identity: dict) -> dict:
              f"{source['privacyObservation']['privacyDomain']}"),
          "usedBy": [privacy]},
         {"kind": "external-host-input", "identity": "canonical encodings and actual initial cell",
-         "status": "assumed", "description": "The host supplies canonical encodings and the actual initial cell.",
-         "usedBy": [functional]},
+         "status": "assumed", "description": "The host supplies canonical encodings and the actual initial cell outside these proof replays.",
+         "usedBy": all_checked_roles},
         {"kind": "external-runtime", "identity": "Rust parsing, field arithmetic, VM, proving, ledger agreement",
          "status": "not-checked", "description": (
-             "These runtime and ledger behaviors are outside the source proof and current replay."),
-         "usedBy": [functional, privacy]},
+             "These runtime and ledger behaviors are outside the source and relation proof replays."),
+         "usedBy": all_checked_roles},
     ])
     return PROFILE_V1["build"](
         operation=source["operation"],
         profile={"name": source["targetProfile"]["name"], "sha256": source["targetProfile"]["sha256"]},
         role_records=role_records,
         expected_roles=expected_roles,
-        provenance={
-            "sourceSha256": SOURCE_PINS,
-            "modelSha256": source["trustedModelSha256"],
-            "proofExportSha256": source["proofExportSha256"],
-            "artifactSha256": artifact_digests,
-            "relatedEvidenceSha256": {
-                "operation-model": accepted["trustedModelSha256"],
-                "operation-proof-export": accepted["proofExportSha256"],
-            },
-        },
+        provenance=source_provenance,
         assumptions=assumptions,
         gates=[
             {"name": "source-functional", "status": "checked",
@@ -182,7 +272,7 @@ def proof_profile(source: dict, preservation: dict, identity: dict) -> dict:
              "evidence": (f"Fresh checker replay passed `{accepted['soundnessRole']}` and "
                           f"`{accepted['completenessRole']}` under model "
                           f"`{accepted['trustedModelSha256']}` and proof export "
-                          f"`{accepted['proofExportSha256']}`. This checks named relation roles only."),
+                          f"`{accepted['proofExportSha256']}`. The profile records each exact proposition and axiom closure."),
              "repairAction": None},
             {"name": "artifact-identity", "status": "checked",
              "evidence": "Fresh manifest binding matched the pinned operation artifact identities.",

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -18,6 +20,7 @@ SOUND = "Noctium.BoundedScalarsOperation.soundness"
 COMPLETE = "Noctium.BoundedScalarsOperation.completeness"
 AXIOMS = ["propext", "Classical.choice", "Quot.sound"]
 FIXTURE = "BoundedScalarsAuditFixtures"
+POLICY = "Noctium.BoundedScalarsVerification.policy"
 
 
 def producer_env(imports: Path) -> dict[str, str]:
@@ -50,6 +53,75 @@ def compile_module(module: str, source_root: Path, env: dict[str, str]) -> None:
         if source_root == ROOT else (source_root / relative).with_suffix(".lean")
     TOOLS["command"](["lean", "-D", "Elab.async=false",
                       "--root", str(source_root), "-o", str(target), str(source)], env)
+
+
+def inspect_role(declaration: str, scratch: Path, env: dict[str, str]) -> dict:
+    """Read the original role proposition and axiom closure from fresh Lean output."""
+    source = scratch / f"inspect-{declaration.rsplit('.', 1)[-1]}.lean"
+    source.write_text(
+        f"import {MODULE}\n"
+        "set_option pp.all true\n"
+        f"#check {declaration}\n"
+        "set_option pp.all false\n"
+        f"#print axioms {declaration}\n"
+    )
+    output = TOOLS["command"](["lean", "-D", "Elab.async=false", str(source)], env)
+    return parse_role_inspection(declaration, output)
+
+
+def parse_role_inspection(declaration: str, output: str) -> dict:
+    """Fail closed on missing, duplicate, malformed, or unexpected Lean output."""
+    marker = f"'{declaration}' depends on axioms: "
+    lines = [(index, line) for index, line in enumerate(output.splitlines())
+             if line.startswith(marker)]
+    if len(lines) != 1:
+        raise AssertionError(f"missing or duplicate axiom output for {declaration}")
+    line_index, axiom_line = lines[0]
+    match = re.fullmatch(re.escape(marker) + r"\[(.*?)\]", axiom_line)
+    if match is None or line_index != len(output.splitlines()) - 1:
+        raise AssertionError(f"malformed role inspection output for {declaration}")
+    proposition = "\n".join(output.splitlines()[:line_index]).strip()
+    normalized = " ".join(proposition.split())
+    if not proposition.startswith(declaration) or " : " not in normalized:
+        raise AssertionError(f"missing checked proposition for {declaration}")
+    axioms = [item.strip() for item in match.group(1).split(",") if item.strip()]
+    if not axioms or len(axioms) != len(set(axioms)) or not set(axioms).issubset(AXIOMS):
+        raise AssertionError(f"unexpected role axiom closure for {declaration}: {axioms}")
+    return {"proposition": proposition, "policyNormalizedProposition": normalized,
+            "axioms": axioms}
+
+
+def operation_role_records(scratch: Path, env: dict[str, str],
+                           soundness_proof: str | None = None,
+                           completeness_proof: str | None = None) -> list[dict]:
+    records = []
+    for role, declaration, proof in (
+        ("operation-soundness", SOUND, soundness_proof or SOUND),
+        ("operation-completeness", COMPLETE, completeness_proof or COMPLETE),
+    ):
+        checked = inspect_role(declaration, scratch, env)
+        records.append({
+            "schemaVersion": 1,
+            "role": role,
+            "obligationDeclaration": declaration,
+            "policyDeclaration": POLICY,
+            "proofDeclaration": proof,
+            **checked,
+        })
+    return records
+
+
+def role_binding_digest(records: list[dict], model_sha256: str, proof_export_sha256: str,
+                        soundness_wrapper: str, completeness_wrapper: str) -> str:
+    payload = {
+        "roleRecords": records,
+        "modelSha256": model_sha256,
+        "proofExportSha256": proof_export_sha256,
+        "soundnessWrapper": soundness_wrapper,
+        "completenessWrapper": completeness_wrapper,
+    }
+    encoded = json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def fixtures(scratch: Path, env: dict[str, str]) -> None:
@@ -115,6 +187,11 @@ def replay(model: Path, pin: str, output: Path, scratch: Path, env: dict[str, st
         return report
 
     reports = {"accepted": audit(positive)}
+    accepted = reports["accepted"]
+    role_records = operation_role_records(
+        scratch, env, accepted["soundnessProof"], accepted["completenessProof"])
+    if set(axiom for role in role_records for axiom in role["axioms"]) != set(accepted["axioms"]):
+        raise AssertionError("role axiom closures differ from the audited aggregate")
     bad_pin = ("1" if pin.startswith("0") else "0") + pin[1:]
     reports["wrongPin"] = audit(positive, digest=bad_pin, error="model_pin_mismatch")
     reports["swapped"] = audit(positive, complete, sound, error="wrong_statement: soundness")
@@ -125,8 +202,17 @@ def replay(model: Path, pin: str, output: Path, scratch: Path, env: dict[str, st
     export(invalid, FIXTURE, [weak, forged, complete], env)
     reports["weakened"] = audit(invalid, weak, error="wrong_statement: soundness")
     reports["forgedAxiom"] = audit(invalid, forged, error=f"forbidden_axiom: {FIXTURE}.forbidden")
+    role_binding = {
+        "modelSha256": pin,
+        "proofExportSha256": accepted["proofExportSha256"],
+        "soundnessWrapper": sound,
+        "completenessWrapper": complete,
+    }
+    role_binding["sha256"] = role_binding_digest(
+        role_records, pin, accepted["proofExportSha256"], sound, complete)
     return {"status": "passed", "scope": "BoundedScalars.apply theorem roles only",
-            "compiledContractVerified": False, "trustedModelSha256": pin, "reports": reports}
+            "compiledContractVerified": False, "trustedModelSha256": pin,
+            "roleRecords": role_records, "roleBinding": role_binding, "reports": reports}
 
 
 def main() -> int:
@@ -159,7 +245,8 @@ def main() -> int:
             model = output / "baseline-model.ndjson"
             export(model, MODULE, [SOUND, COMPLETE, *AXIOMS], env)
             report = {"status": "exported-for-review", "modelSha256": TOOLS["digest"](model),
-                      "soundnessRole": SOUND, "completenessRole": COMPLETE}
+                      "soundnessRole": SOUND, "completenessRole": COMPLETE,
+                      "roleRecords": operation_role_records(scratch, env)}
         else:
             report = replay(args.trusted_model_export.absolute(), args.trusted_model_sha256,
                             output, scratch, env)

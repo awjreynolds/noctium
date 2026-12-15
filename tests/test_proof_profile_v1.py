@@ -1,4 +1,5 @@
 import copy
+from hashlib import sha256
 import importlib.util
 import json
 from pathlib import Path
@@ -124,6 +125,31 @@ class ProofProfileV1Tests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "inconsistent_role_provenance"):
                     PROFILE.validate(changed, self.expected)
 
+    def test_role_specific_model_and_proof_pins_remain_strict(self):
+        expected = copy.deepcopy(self.expected)
+        expected[0]["provenance"] = copy.deepcopy(self.provenance)
+        expected[1]["provenance"] = copy.deepcopy(self.provenance)
+        expected[1]["provenance"]["modelSha256"] = "9" * 64
+        expected[1]["provenance"]["proofExportSha256"] = "8" * 64
+        records = copy.deepcopy(self.roles)
+        report = self.build(expected_roles=expected, role_records=records)
+        self.assertEqual(report["roles"][0]["provenance"]["modelSha256"], "c" * 64)
+        self.assertEqual(report["roles"][1]["provenance"]["modelSha256"], "9" * 64)
+        self.assertIn("Role `privacy` model SHA-256 `" + "9" * 64 + "`",
+                      PROFILE.render_markdown(report))
+        PROFILE.validate(report, expected)
+
+        changed = copy.deepcopy(report)
+        changed["roles"][1]["provenance"]["proofExportSha256"] = "7" * 64
+        with self.assertRaisesRegex(ValueError, "role_provenance_mismatch:privacy"):
+            PROFILE.validate(changed, expected)
+
+    def test_role_specific_provenance_must_be_expected_for_every_role(self):
+        expected = copy.deepcopy(self.expected)
+        expected[0]["provenance"] = copy.deepcopy(self.provenance)
+        with self.assertRaisesRegex(ValueError, "partial_role_provenance_expectations"):
+            self.build(expected_roles=expected)
+
     def test_missing_gate_requires_operation_specific_repair(self):
         changed = copy.deepcopy(self.gates)
         changed[1]["repairAction"] = ""
@@ -136,14 +162,110 @@ class ProofProfileV1Tests(unittest.TestCase):
         source = dict(reference, roleRecords=copy.deepcopy(reference["roleRecords"]))
         source.update(operation="BoundedScalars.apply", trustedModelSha256="1" * 64,
                       proofExportSha256="2" * 64)
-        accepted = {"soundnessRole": "Noctium.BoundedScalarsOperation.soundness",
-                    "completenessRole": "Noctium.BoundedScalarsOperation.completeness",
-                    "trustedModelSha256": "3" * 64, "proofExportSha256": "4" * 64}
+        operation_checker = runpy.run_path(str(ROOT / "scripts/proofs/check-bounded-scalars-operation.py"))
+        report_globals = bounded["checked_operation_roles"].__globals__
+        proposition_pins = report_globals["OPERATION_ROLE_PROPOSITION_SHA256"]
+        self.assertEqual(proposition_pins["operation-soundness"],
+                         "67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f")
+        self.assertEqual(proposition_pins["operation-completeness"],
+                         "db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3")
+        self.assertEqual(bounded["OPERATION_PROOF_EXPORT_PIN"],
+                         "5d7458afada0e8006fa54f4922ccd3ca7cea02b8080e90fd173a9df5d8ed3ba6")
+        inspected = operation_checker["parse_role_inspection"](
+            operation_checker["SOUND"],
+            f"{operation_checker['SOUND']} : checked proposition\n"
+            f"'{operation_checker['SOUND']}' depends on axioms: "
+            "[propext, Classical.choice, Quot.sound]\n",
+        )
+        self.assertEqual(inspected["axioms"], operation_checker["AXIOMS"])
+        with self.assertRaisesRegex(AssertionError, "unexpected role axiom closure"):
+            operation_checker["parse_role_inspection"](
+                operation_checker["SOUND"],
+                f"{operation_checker['SOUND']} : checked proposition\n"
+                f"'{operation_checker['SOUND']}' depends on axioms: "
+                "[propext, Classical.choice.{u}, Quot.sound.{u}]\n",
+            )
+        accepted = {"soundnessRole": operation_checker["SOUND"],
+                    "completenessRole": operation_checker["COMPLETE"],
+                    "soundnessProof": operation_checker["FIXTURE"] + ".soundness",
+                    "completenessProof": operation_checker["FIXTURE"] + ".completeness",
+                    "trustedModelSha256": bounded["OPERATION_PIN"],
+                    "proofExportSha256": bounded["OPERATION_PROOF_EXPORT_PIN"],
+                    "axioms": operation_checker["AXIOMS"]}
+        operation_roles = []
+        for role_name, declaration in (("operation-soundness", operation_checker["SOUND"]),
+                                       ("operation-completeness", operation_checker["COMPLETE"])):
+            proposition = f"{declaration} : checked proposition"
+            proof = operation_checker["FIXTURE"] + (
+                ".soundness" if role_name == "operation-soundness" else ".completeness")
+            operation_roles.append({
+                "schemaVersion": 1, "role": role_name, "obligationDeclaration": declaration,
+                "policyDeclaration": "Noctium.BoundedScalarsVerification.policy",
+                "proofDeclaration": proof, "proposition": proposition,
+                "policyNormalizedProposition": proposition, "axioms": operation_checker["AXIOMS"],
+            })
+        report_globals["OPERATION_ROLE_PROPOSITION_SHA256"] = {
+            role["role"]: sha256(role["proposition"].encode()).hexdigest()
+            for role in operation_roles
+        }
+        binding = {
+            "modelSha256": accepted["trustedModelSha256"],
+            "proofExportSha256": accepted["proofExportSha256"],
+            "soundnessWrapper": accepted["soundnessProof"],
+            "completenessWrapper": accepted["completenessProof"],
+        }
+        binding["sha256"] = operation_checker["role_binding_digest"](
+            operation_roles, binding["modelSha256"], binding["proofExportSha256"],
+            binding["soundnessWrapper"], binding["completenessWrapper"])
+        preservation = {"status": "passed", "trustedModelSha256": accepted["trustedModelSha256"],
+                        "reports": {"accepted": accepted}, "roleRecords": operation_roles,
+                        "roleBinding": binding}
         bounded_report = bounded["proof_profile"](
-            source, {"reports": {"accepted": accepted}}, reference["operationArtifacts"])
+            source, preservation, reference["operationArtifacts"])
         self.assertEqual(bounded_report["operation"], "BoundedScalars.apply")
+        self.assertEqual([item["role"] for item in bounded_report["roles"]], [
+            "functional", "privacy", "operation-soundness", "operation-completeness",
+        ])
+        self.assertNotEqual(bounded_report["roles"][0]["provenance"]["modelSha256"],
+                            bounded_report["roles"][2]["provenance"]["modelSha256"])
+        self.assertEqual(bounded_report["roles"][2]["provenance"]["proofExportSha256"],
+                         bounded["OPERATION_PROOF_EXPORT_PIN"])
         self.assertTrue(any(gate["name"] == "native-semantics" and gate["status"] == "missing"
                             for gate in bounded_report["gates"]))
+
+        for field, change in (("role", "operation-completeness"),
+                              ("proposition", "True")):
+            mutated = copy.deepcopy(preservation)
+            mutated["roleRecords"][0][field] = change
+            with self.subTest(operation_field=field), self.assertRaises(ValueError):
+                bounded["checked_operation_roles"](mutated, accepted)
+        mutated = copy.deepcopy(preservation)
+        mutated["roleBinding"]["proofExportSha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "operation_role_provenance_mismatch"):
+            bounded["checked_operation_roles"](mutated, accepted)
+        mutated = copy.deepcopy(preservation)
+        mutated["reports"]["accepted"]["proofExportSha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "operation_role_proof_export_pin_mismatch"):
+            bounded["checked_operation_roles"](mutated, mutated["reports"]["accepted"])
+
+        forged = copy.deepcopy(preservation)
+        forged["roleRecords"][0]["proposition"] = f"{operation_checker['SOUND']} : True"
+        forged["roleRecords"][0]["policyNormalizedProposition"] = forged["roleRecords"][0]["proposition"]
+        forged["roleBinding"]["sha256"] = operation_checker["role_binding_digest"](
+            forged["roleRecords"], forged["roleBinding"]["modelSha256"],
+            forged["roleBinding"]["proofExportSha256"], forged["roleBinding"]["soundnessWrapper"],
+            forged["roleBinding"]["completenessWrapper"])
+        with self.assertRaisesRegex(ValueError, "operation_proposition_pin_mismatch:operation-soundness"):
+            bounded["checked_operation_roles"](forged, accepted)
+
+        forged["reports"]["accepted"]["proofExportSha256"] = "0" * 64
+        forged["roleBinding"]["proofExportSha256"] = "0" * 64
+        forged["roleBinding"]["sha256"] = operation_checker["role_binding_digest"](
+            forged["roleRecords"], forged["roleBinding"]["modelSha256"], "0" * 64,
+            forged["roleBinding"]["soundnessWrapper"], forged["roleBinding"]["completenessWrapper"])
+        with self.assertRaisesRegex(ValueError, "operation_role_proof_export_pin_mismatch"):
+            bounded["checked_operation_roles"](forged, forged["reports"]["accepted"])
+        report_globals["OPERATION_ROLE_PROPOSITION_SHA256"] = proposition_pins
 
         private = runpy.run_path(str(ROOT / "scripts/proofs/check-private-claim-audit.py"))
         roles = []

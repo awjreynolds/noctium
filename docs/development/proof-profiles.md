@@ -1,11 +1,14 @@
 # Shared proof profile reports
 
 `scripts/proofs/proof-profile-v1.py` defines a deterministic JSON and Markdown
-report contract for checked source proof roles. Each report binds one operation
-and target profile to an exact set of roles. A role records its obligation,
+report contract for checked proof roles. Each report binds one operation and
+target profile to an exact set of roles. A role records its obligation,
 policy, proof declaration, proposition, normalized proposition, kernel axioms,
 and provenance. Provenance includes source, model, proof-export, target-profile,
-and emitted artifact SHA-256 identities.
+and emitted artifact SHA-256 identities. Roles can carry separately expected
+model and proof-export pins while sharing the same source and artifact pins.
+Profiles that omit those role-specific expectations keep the original shared
+provenance check.
 
 The validator rejects missing, duplicate, unexpected, or crossed roles. It
 checks every role's axiom list against the assumption list and checks that each
@@ -44,12 +47,13 @@ require an empty destination and write local generated evidence only.
 
 ## Scope and limits
 
-The shared profile's proof-role list covers the freshly replayed source
-functional and privacy propositions. BoundedScalars also runs the separate
-generic state soundness and completeness checker. The profile records that
-checker’s model and proof-export digests as related evidence. Its pass only
-checks the named generic relation roles. It does not establish that native
-ZKIR or Impact execution preserves the source operation.
+The BoundedScalars profile includes the freshly replayed source functional and
+privacy propositions, plus the generic relation soundness and completeness
+propositions. Lean prints each operation proposition and its own axiom closure
+during the fresh checker run. The checker pins the exact operation model and
+proof-export digests, then verifies the exported wrappers against the named
+roles. This only checks those generic relation roles. It does not establish
+that native ZKIR or Impact execution preserves the source operation.
 
 The profile marks native semantic preservation, Rust host and ABI behavior,
 finalized ledger identity, and whole-compiler preservation as missing. Each
