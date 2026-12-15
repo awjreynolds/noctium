@@ -1,7 +1,10 @@
 use super::*;
 use crate::{
     artifacts::{self, ContractBundleSet, Role},
-    client::ContractEvent,
+    client::{
+        BoundTransaction, ContractEvent, JournalStore, ObservedReceipt, Submission,
+        SubmissionAttempt,
+    },
     proof::{ProofRequest, ProofService, ServiceError, WitnessContractTarget},
     zkir::IrSource,
 };
@@ -10,14 +13,23 @@ use coin_structure::coin::{NIGHT, UserAddress};
 use futures::executor::block_on;
 use ledger::structure::{ProofPreimageVersioned, ProofVersioned, SigningKey, UtxoSpend};
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
-use rand::{RngCore, SeedableRng, rngs::StdRng};
+use rand::{Rng, RngCore, SeedableRng, rngs::StdRng};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, env, io::Read, path::Path, time::Duration};
+use std::{
+    collections::BTreeMap,
+    env,
+    fs::{self, File, OpenOptions},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
 use transient_crypto::{
     curve::Fr,
     proofs::{ParamsVerifier, ProvingKeyMaterial, VerifierKey, WrappedIr, Zkir},
 };
+use zeroize::Zeroizing;
 
 const RAW_LENGTH: usize = 1_048_576;
 const PAGE_WIDTH: usize = 1_023;
@@ -27,6 +39,374 @@ const FINAL_TAIL_LENGTH: usize = 1_024;
 const STAGE_CIRCUIT_K: u8 = 15;
 const PROOF_RESPONSE_LIMIT: usize = 1_048_576;
 const PREFLIGHT_RESPONSE_LIMIT: usize = 32;
+const DEPLOYMENT_JOURNAL_NAMESPACE: &str = "v2_opaque_deployment";
+const DIAGNOSTIC_JOURNAL_KIND: &str = "synthetic_empty_test_runtime";
+const PRIVATE_CHECKPOINT_LIMIT: usize = 64 * 1024;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum V2CheckpointPhase {
+    Prepared,
+    Committed,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct V2DeploymentCheckpoint {
+    version: u32,
+    phase: V2CheckpointPhase,
+    target_ttl: u64,
+    attempt_id: String,
+    transaction_id: String,
+    contract_address: String,
+    network_id: String,
+    genesis: String,
+    journal_digest: String,
+    attempt_immutable_sha256: String,
+    expected_state_sha256: String,
+    journal_kind: String,
+    receipt_inclusion_sha256: Option<String>,
+    finalized_height: Option<u64>,
+    finalized_hash: Option<String>,
+}
+
+fn canonical_sha256(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn finalized_receipt_inclusion_sha256(receipt: &FinalizedReceipt) -> anyhow::Result<String> {
+    let encoded = Zeroizing::new(serde_json::to_vec(&(
+        &receipt.chain,
+        &receipt.block_hash,
+        receipt.height,
+        &receipt.extrinsic_hash,
+        receipt.extrinsic_index,
+        &receipt.transaction_id,
+        &receipt.intent_id,
+        &receipt.contract_address,
+        receipt.event,
+        &receipt.contract_state,
+        &receipt.secondary_states,
+    ))?);
+    let mut digest = Sha256::new();
+    digest.update(b"noctium.v2-deployment-inclusion-checkpoint.v1\0");
+    digest.update(&*encoded);
+    Ok(hex::encode(digest.finalize()))
+}
+
+fn checkpoint_for_attempt(
+    attempt: &SubmissionAttempt,
+    target_ttl: u64,
+    receipt: Option<&FinalizedReceipt>,
+) -> anyhow::Result<V2DeploymentCheckpoint> {
+    let transaction = attempt.transaction();
+    ensure!(
+        transaction.event() == ContractEvent::Deploy && target_ttl > 0,
+        "V2 checkpoint requires a deployment attempt and positive TTL"
+    );
+    let (receipt_inclusion_sha256, finalized_height, finalized_hash) =
+        if let Some(receipt) = receipt {
+            (
+                Some(finalized_receipt_inclusion_sha256(receipt)?),
+                Some(receipt.finalized_height),
+                Some(receipt.finalized_hash.clone()),
+            )
+        } else {
+            (None, None, None)
+        };
+    let policy = transaction.policy();
+    let checkpoint = V2DeploymentCheckpoint {
+        version: 1,
+        phase: if receipt_inclusion_sha256.is_some() {
+            V2CheckpointPhase::Committed
+        } else {
+            V2CheckpointPhase::Prepared
+        },
+        target_ttl,
+        attempt_id: attempt.record().identity().attempt_id.clone(),
+        transaction_id: transaction.transaction_id().to_owned(),
+        contract_address: transaction.contract_address().to_owned(),
+        network_id: policy.network_id.clone(),
+        genesis: policy.genesis.clone(),
+        journal_digest: attempt.record().identity().journal_digest.clone(),
+        attempt_immutable_sha256: attempt.record().immutable_digest()?,
+        expected_state_sha256: hex::encode(Sha256::digest(transaction.expected_state())),
+        journal_kind: DIAGNOSTIC_JOURNAL_KIND.into(),
+        receipt_inclusion_sha256,
+        finalized_height,
+        finalized_hash,
+    };
+    validate_checkpoint(&checkpoint, attempt)?;
+    if let Some(receipt) = receipt {
+        validate_checkpoint_receipt(
+            &checkpoint,
+            &transaction,
+            receipt,
+            &receipt.finalized_hash,
+            receipt.finalized_height,
+            receipt.finalized_height,
+        )?;
+    }
+    Ok(checkpoint)
+}
+
+fn validate_checkpoint(
+    checkpoint: &V2DeploymentCheckpoint,
+    attempt: &SubmissionAttempt,
+) -> anyhow::Result<()> {
+    let transaction = attempt.transaction();
+    ensure!(
+        checkpoint.version == 1
+            && checkpoint.target_ttl > 0
+            && canonical_sha256(&checkpoint.attempt_id)
+            && canonical_sha256(&checkpoint.transaction_id)
+            && canonical_sha256(&checkpoint.contract_address)
+            && canonical_sha256(&checkpoint.genesis)
+            && canonical_sha256(&checkpoint.journal_digest)
+            && canonical_sha256(&checkpoint.attempt_immutable_sha256)
+            && canonical_sha256(&checkpoint.expected_state_sha256)
+            && checkpoint.journal_kind == DIAGNOSTIC_JOURNAL_KIND,
+        "V2 private checkpoint metadata is invalid"
+    );
+    ensure!(
+        transaction.event() == ContractEvent::Deploy
+            && checkpoint.attempt_id == attempt.record().identity().attempt_id
+            && checkpoint.transaction_id == transaction.transaction_id()
+            && checkpoint.contract_address == transaction.contract_address()
+            && checkpoint.network_id == transaction.policy().network_id
+            && checkpoint.genesis == transaction.policy().genesis
+            && checkpoint.journal_digest == attempt.record().identity().journal_digest
+            && checkpoint.attempt_immutable_sha256 == attempt.record().immutable_digest()?
+            && checkpoint.expected_state_sha256
+                == hex::encode(Sha256::digest(transaction.expected_state())),
+        "V2 checkpoint does not match its bound deployment attempt"
+    );
+    let journal: Json = serde_json::from_slice(attempt.record().journal_bytes())?;
+    ensure!(
+        journal["contractAddress"] == transaction.contract_address()
+            && journal["entrypoint"] == "begin"
+            && journal["writes"]
+                .as_object()
+                .is_some_and(|writes| writes.is_empty()),
+        "V2 diagnostic deployment journal is not the expected empty begin journal"
+    );
+    match checkpoint.phase {
+        V2CheckpointPhase::Prepared => ensure!(
+            checkpoint.receipt_inclusion_sha256.is_none()
+                && checkpoint.finalized_height.is_none()
+                && checkpoint.finalized_hash.is_none(),
+            "prepared V2 checkpoint unexpectedly includes a receipt"
+        ),
+        V2CheckpointPhase::Committed => {
+            ensure!(
+                attempt.record().phase() == crate::lifecycle::Phase::Committed,
+                "committed V2 checkpoint lacks a committed attempt record"
+            );
+            let receipt_inclusion_sha256 = checkpoint
+                .receipt_inclusion_sha256
+                .as_deref()
+                .context("committed V2 checkpoint has no inclusion digest")?;
+            let finalized_height = checkpoint
+                .finalized_height
+                .context("committed V2 checkpoint has no finalized height")?;
+            let finalized_hash = checkpoint
+                .finalized_hash
+                .as_deref()
+                .context("committed V2 checkpoint has no finality hash")?;
+            ensure!(
+                canonical_sha256(receipt_inclusion_sha256)
+                    && finalized_height > transaction.after_height()
+                    && canonical_sha256(finalized_hash),
+                "V2 committed checkpoint receipt digest or finality is invalid"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn validate_checkpoint_receipt(
+    checkpoint: &V2DeploymentCheckpoint,
+    transaction: &BoundTransaction,
+    receipt: &FinalizedReceipt,
+    canonical_anchor_hash: &str,
+    canonical_anchor_height: u64,
+    current_finalized_height: u64,
+) -> anyhow::Result<()> {
+    ensure!(
+        checkpoint.phase == V2CheckpointPhase::Committed,
+        "V2 receipt requires a committed deployment checkpoint"
+    );
+    transaction.check_receipt(receipt)?;
+    let receipt_inclusion_sha256 = checkpoint
+        .receipt_inclusion_sha256
+        .as_deref()
+        .context("committed V2 checkpoint has no inclusion digest")?;
+    let anchor_hash = checkpoint
+        .finalized_hash
+        .as_deref()
+        .context("committed V2 checkpoint has no finality hash")?;
+    let anchor_height = checkpoint
+        .finalized_height
+        .context("committed V2 checkpoint has no finalized height")?;
+    let actual_receipt_inclusion_sha256 = finalized_receipt_inclusion_sha256(receipt)?;
+    ensure!(
+        receipt_inclusion_sha256 == actual_receipt_inclusion_sha256.as_str()
+            && receipt.height <= anchor_height
+            && anchor_height == canonical_anchor_height
+            && anchor_hash == canonical_anchor_hash
+            && canonical_sha256(canonical_anchor_hash)
+            && canonical_sha256(anchor_hash)
+            && anchor_height <= receipt.finalized_height
+            && receipt.finalized_height <= current_finalized_height,
+        "V2 checkpoint differs from the verified deployment inclusion or finality anchor"
+    );
+    Ok(())
+}
+
+fn checkpoint_root() -> anyhow::Result<PathBuf> {
+    let root = env::var_os("NOCTIUM_V2_DEPLOYMENT_CHECKPOINT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .ancestors()
+                .nth(4)
+                .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")))
+                .join("build/experiments/target330-v2-funded/private")
+        });
+    ensure!(
+        root.is_absolute(),
+        "V2 checkpoint directory must be absolute"
+    );
+    Ok(root)
+}
+
+#[cfg(unix)]
+fn verify_private_checkpoint_directory(root: &Path) -> anyhow::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let metadata = fs::symlink_metadata(root)?;
+    ensure!(
+        metadata.file_type().is_dir() && metadata.permissions().mode() & 0o777 == 0o700,
+        "V2 checkpoint directory must be a private mode0700 directory"
+    );
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn verify_private_checkpoint_directory(_: &Path) -> anyhow::Result<()> {
+    anyhow::bail!("V2 private checkpoints require Unix filesystem permissions")
+}
+
+fn checkpoint_filename(checkpoint: &V2DeploymentCheckpoint) -> String {
+    let phase = match checkpoint.phase {
+        V2CheckpointPhase::Prepared => "prepared",
+        V2CheckpointPhase::Committed => "committed",
+    };
+    format!("v2-deployment-{}-{phase}.json", checkpoint.attempt_id)
+}
+
+#[cfg(unix)]
+fn write_private_checkpoint(
+    root: &Path,
+    checkpoint: &V2DeploymentCheckpoint,
+) -> anyhow::Result<PathBuf> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    verify_private_checkpoint_directory(root)?;
+    let path = root.join(checkpoint_filename(checkpoint));
+    let temporary = root.join(format!(
+        ".v2-checkpoint-{}-{}.tmp",
+        std::process::id(),
+        rand::random::<u64>()
+    ));
+    let encoded = Zeroizing::new(serde_json::to_vec(checkpoint)?);
+    let mut options = OpenOptions::new();
+    options
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    let mut file = options.open(&temporary)?;
+    let result = (|| -> anyhow::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+        let metadata = file.metadata()?;
+        ensure!(
+            metadata.file_type().is_file() && metadata.permissions().mode() & 0o777 == 0o600,
+            "V2 checkpoint temporary file must be mode0600"
+        );
+        ensure!(
+            encoded.len() <= PRIVATE_CHECKPOINT_LIMIT,
+            "V2 checkpoint exceeds its size limit"
+        );
+        file.write_all(&encoded)?;
+        file.sync_all()?;
+        fs::hard_link(&temporary, &path)?;
+        Ok(())
+    })();
+    drop(file);
+    let _ = fs::remove_file(&temporary);
+    result?;
+    File::open(root)?.sync_all()?;
+    Ok(path)
+}
+
+#[cfg(not(unix))]
+fn write_private_checkpoint(_: &Path, _: &V2DeploymentCheckpoint) -> anyhow::Result<PathBuf> {
+    anyhow::bail!("V2 private checkpoints require Unix filesystem permissions")
+}
+
+#[cfg(unix)]
+fn read_private_checkpoint(
+    root: &Path,
+    attempt_id: &str,
+) -> anyhow::Result<V2DeploymentCheckpoint> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
+    verify_private_checkpoint_directory(root)?;
+    ensure!(
+        canonical_sha256(attempt_id),
+        "V2 checkpoint attempt id is invalid"
+    );
+    let committed = root.join(format!("v2-deployment-{attempt_id}-committed.json"));
+    let prepared = root.join(format!("v2-deployment-{attempt_id}-prepared.json"));
+    let path = if committed.exists() {
+        committed
+    } else {
+        prepared
+    };
+    let mut options = OpenOptions::new();
+    options
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    let mut file = options.open(&path)?;
+    let metadata = file.metadata()?;
+    ensure!(
+        metadata.file_type().is_file() && metadata.permissions().mode() & 0o777 == 0o600,
+        "V2 checkpoint file must be a private mode0600 regular file"
+    );
+    let mut bytes = Zeroizing::new(Vec::new());
+    Read::by_ref(&mut file)
+        .take(PRIVATE_CHECKPOINT_LIMIT as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(
+        bytes.len() <= PRIVATE_CHECKPOINT_LIMIT,
+        "V2 checkpoint exceeds its size limit"
+    );
+    let checkpoint: V2DeploymentCheckpoint = serde_json::from_slice(&bytes)?;
+    ensure!(
+        checkpoint.attempt_id == attempt_id,
+        "V2 checkpoint attempt id differs from its file name"
+    );
+    Ok(checkpoint)
+}
+
+#[cfg(not(unix))]
+fn read_private_checkpoint(_: &Path, _: &str) -> anyhow::Result<V2DeploymentCheckpoint> {
+    anyhow::bail!("V2 private checkpoints require Unix filesystem permissions")
+}
 
 /// This adapter sends the same SCALE payload as the local continuation server `/prove` API.
 /// The supplied endpoint must use loopback so witness material stays on the local host.
@@ -361,6 +741,281 @@ fn v2_dust_projection_uses_signed_spend_when_wallet_balance_changes() {
         ensure_dust_reserve(required - 1, signed_spend, remaining_transactions).is_err(),
         "available DUST reserve below the signed-spend projection must reject"
     );
+}
+
+#[cfg(unix)]
+fn synthetic_deployment_bound(nonce_byte: u8) -> anyhow::Result<BoundTransaction> {
+    use base_crypto::{hash::HashOutput, time::Timestamp};
+    use ledger::structure::{ContractAction, ContractDeploy, Intent};
+    let mut rng = StdRng::from_seed([7; 32]);
+    let initial_state = ContractState::<Db>::default();
+    let deploy = ContractDeploy {
+        initial_state: initial_state.clone(),
+        nonce: HashOutput([nonce_byte; 32]),
+    };
+    let contract: crate::proof::ProvedNativeIntent = Intent {
+        actions: vec![ContractAction::Deploy(storage::arena::Sp::new(deploy))].into(),
+        guaranteed_unshielded_offer: None,
+        fallible_unshielded_offer: None,
+        dust_actions: None,
+        binding_commitment: rng.r#gen(),
+        ttl: Timestamp::from_secs(2_000_000_000),
+    };
+    let sealed =
+        crate::funding::one_intent("undeployed", crate::funding::CONTRACT_SEGMENT, contract)
+            .seal(rng);
+    let mut transaction_bytes = Vec::new();
+    serialize::tagged_serialize(&sealed, &mut transaction_bytes)?;
+    let mut state_bytes = Vec::new();
+    serialize::tagged_serialize(&initial_state, &mut state_bytes)?;
+    let policy = crate::client::NetworkPolicy {
+        network_id: "undeployed".into(),
+        genesis: DEVELOPMENT_GENESIS.into(),
+        spec_version: 2_001_100,
+        transaction_version: 4,
+        profile: crate::profile::NAME.into(),
+        max_dust: 10u128.pow(22),
+    };
+    let reference = crate::client::PublicTransactionReference::from_bytes(
+        policy,
+        &transaction_bytes,
+        20,
+        &state_bytes,
+    )?;
+    reference
+        .development_submission_view()
+        .map_err(|_| anyhow::anyhow!("test deployment reference was rejected"))
+}
+
+fn synthetic_deployment_receipt(transaction: &BoundTransaction) -> FinalizedReceipt {
+    let policy = transaction.policy();
+    let height = transaction.after_height() + 1;
+    FinalizedReceipt {
+        chain: crate::client::ChainIdentity {
+            network_id: policy.network_id.clone(),
+            genesis: policy.genesis.clone(),
+            spec_version: policy.spec_version,
+            transaction_version: policy.transaction_version,
+            profile: policy.profile.clone(),
+        },
+        block_hash: "a".repeat(64),
+        height,
+        finalized_hash: "b".repeat(64),
+        finalized_height: height + 1,
+        extrinsic_hash: "c".repeat(64),
+        extrinsic_index: 0,
+        transaction_id: transaction.transaction_id().into(),
+        intent_id: transaction.intent_id().into(),
+        contract_address: transaction.contract_address().into(),
+        event: ContractEvent::Deploy,
+        contract_state: transaction.expected_state().to_vec(),
+        secondary_states: transaction.secondary_states().clone(),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn v2_private_deployment_checkpoint_round_trips_and_rejects_mismatches() -> anyhow::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = std::env::temp_dir().join(format!(
+        "noctium-v2-checkpoint-{}-{}",
+        std::process::id(),
+        rand::random::<u64>()
+    ));
+    let result = (|| -> anyhow::Result<()> {
+        let store = crate::localnet::journal::DirectoryJournal::new(
+            &root.join("deployment-journal"),
+            Duration::from_secs(2),
+        )
+        .map_err(|_| anyhow::anyhow!("test deployment journal is unavailable"))?;
+        verify_private_checkpoint_directory(&root)?;
+        let base_revision = store
+            .revision(DEPLOYMENT_JOURNAL_NAMESPACE)
+            .map_err(|_| anyhow::anyhow!("test deployment journal revision is unavailable"))?;
+        let bound = synthetic_deployment_bound(3)?;
+        let attempt_id = deployment_attempt_id(&bound);
+        let address = bound.contract_address().to_owned();
+        let mut runtime = empty_deployment_runtime(&attempt_id, &address, base_revision.clone())?;
+        let attempt = SubmissionAttempt::new(bound, &attempt_id, &mut runtime)?;
+        let ack = block_on(store.persist(attempt.record(), None))
+            .map_err(|_| anyhow::anyhow!("test recovery record was not retained"))?;
+        ensure!(ack.revision == 1, "test recovery record revision changed");
+        let recovered = block_on(SubmissionAttempt::recover(&store, &attempt_id))?;
+        ensure!(
+            recovered.record().identity().attempt_id == attempt_id
+                && recovered.transaction().transaction_id()
+                    == attempt.record().identity().transaction_id,
+            "recovered deployment attempt identity changed"
+        );
+
+        let checkpoint = checkpoint_for_attempt(&recovered, 1_234, None)?;
+        let path = write_private_checkpoint(&root, &checkpoint)?;
+        ensure!(
+            fs::symlink_metadata(path)?.permissions().mode() & 0o777 == 0o600,
+            "V2 checkpoint file mode is not 0600"
+        );
+        let loaded = read_private_checkpoint(&root, &attempt_id)?;
+        validate_checkpoint(&loaded, &recovered)?;
+        ensure!(
+            loaded.phase == V2CheckpointPhase::Prepared,
+            "V2 checkpoint round-trip changed its phase"
+        );
+
+        let transaction = recovered.transaction();
+        let receipt = synthetic_deployment_receipt(&transaction);
+        let mut committed = checkpoint_for_attempt(&recovered, 1_234, None)?;
+        committed.phase = V2CheckpointPhase::Committed;
+        committed.receipt_inclusion_sha256 = Some(finalized_receipt_inclusion_sha256(&receipt)?);
+        committed.finalized_height = Some(receipt.finalized_height);
+        committed.finalized_hash = Some(receipt.finalized_hash.clone());
+        let mut advanced_receipt = receipt.clone();
+        advanced_receipt.finalized_height += 10;
+        advanced_receipt.finalized_hash = "d".repeat(64);
+        validate_checkpoint_receipt(
+            &committed,
+            &transaction,
+            &advanced_receipt,
+            &receipt.finalized_hash,
+            receipt.finalized_height,
+            advanced_receipt.finalized_height,
+        )?;
+
+        let mut wrong = committed.clone();
+        wrong.receipt_inclusion_sha256 = Some("9".repeat(64));
+        ensure!(
+            validate_checkpoint_receipt(
+                &wrong,
+                &transaction,
+                &advanced_receipt,
+                &receipt.finalized_hash,
+                receipt.finalized_height,
+                advanced_receipt.finalized_height,
+            )
+            .is_err(),
+            "checkpoint accepted an altered deployment inclusion digest"
+        );
+        let mut wrong = committed.clone();
+        wrong.finalized_height = Some(receipt.finalized_height + 1);
+        ensure!(
+            validate_checkpoint_receipt(
+                &wrong,
+                &transaction,
+                &advanced_receipt,
+                &receipt.finalized_hash,
+                receipt.finalized_height,
+                advanced_receipt.finalized_height,
+            )
+            .is_err(),
+            "checkpoint accepted an altered canonical anchor height"
+        );
+        let mut wrong = committed.clone();
+        wrong.finalized_hash = Some("8".repeat(64));
+        ensure!(
+            validate_checkpoint_receipt(
+                &wrong,
+                &transaction,
+                &advanced_receipt,
+                &receipt.finalized_hash,
+                receipt.finalized_height,
+                advanced_receipt.finalized_height,
+            )
+            .is_err(),
+            "checkpoint accepted an altered canonical anchor hash"
+        );
+        let mut changed_inclusion = advanced_receipt.clone();
+        changed_inclusion.block_hash = "9".repeat(64);
+        ensure!(
+            validate_checkpoint_receipt(
+                &committed,
+                &transaction,
+                &changed_inclusion,
+                &receipt.finalized_hash,
+                receipt.finalized_height,
+                advanced_receipt.finalized_height,
+            )
+            .is_err(),
+            "checkpoint accepted changed deployment inclusion"
+        );
+        let mut wrong_chain = advanced_receipt.clone();
+        wrong_chain.chain.genesis = "f".repeat(64);
+        ensure!(
+            validate_checkpoint_receipt(
+                &committed,
+                &transaction,
+                &wrong_chain,
+                &receipt.finalized_hash,
+                receipt.finalized_height,
+                advanced_receipt.finalized_height,
+            )
+            .is_err(),
+            "checkpoint accepted a receipt from a different chain"
+        );
+        ensure!(
+            validate_checkpoint_receipt(
+                &committed,
+                &transaction,
+                &advanced_receipt,
+                &"e".repeat(64),
+                receipt.finalized_height,
+                advanced_receipt.finalized_height,
+            )
+            .is_err(),
+            "checkpoint accepted a noncanonical retained finality anchor"
+        );
+
+        let mut wrong = checkpoint_for_attempt(&recovered, 1_234, None)?;
+        wrong.attempt_id = "f".repeat(64);
+        ensure!(
+            validate_checkpoint(&wrong, &recovered).is_err(),
+            "checkpoint accepted a different attempt id"
+        );
+        let mut wrong = checkpoint_for_attempt(&recovered, 1_234, None)?;
+        wrong.transaction_id = "e".repeat(64);
+        ensure!(
+            validate_checkpoint(&wrong, &recovered).is_err(),
+            "checkpoint accepted a different transaction id"
+        );
+        let mut wrong = checkpoint_for_attempt(&recovered, 1_234, None)?;
+        wrong.journal_digest = "d".repeat(64);
+        ensure!(
+            validate_checkpoint(&wrong, &recovered).is_err(),
+            "checkpoint accepted a different journal digest"
+        );
+        let mut wrong = checkpoint_for_attempt(&recovered, 1_234, None)?;
+        wrong.expected_state_sha256 = "c".repeat(64);
+        ensure!(
+            validate_checkpoint(&wrong, &recovered).is_err(),
+            "checkpoint accepted a different expected deployment state"
+        );
+        let mut wrong = checkpoint_for_attempt(&recovered, 1_234, None)?;
+        wrong.journal_kind = "production_runtime".into();
+        ensure!(
+            validate_checkpoint(&wrong, &recovered).is_err(),
+            "checkpoint accepted a non-diagnostic journal kind"
+        );
+
+        let changed_bound = synthetic_deployment_bound(4)?;
+        let changed_id = deployment_attempt_id(&changed_bound);
+        let mut changed_runtime =
+            empty_deployment_runtime(&changed_id, changed_bound.contract_address(), base_revision)?;
+        let changed_attempt =
+            SubmissionAttempt::new(changed_bound, &changed_id, &mut changed_runtime)?;
+        let changed_ack = block_on(store.persist(changed_attempt.record(), None))
+            .map_err(|_| anyhow::anyhow!("altered deployment control was not retained"))?;
+        ensure!(
+            changed_ack.revision == 1,
+            "altered control revision changed"
+        );
+        let changed_recovered = block_on(SubmissionAttempt::recover(&store, &changed_id))?;
+        ensure!(
+            validate_checkpoint(&loaded, &changed_recovered).is_err(),
+            "checkpoint accepted an altered deployment identity"
+        );
+        Ok(())
+    })();
+    let _ = fs::remove_dir_all(&root);
+    result
 }
 
 #[test]
@@ -737,6 +1392,379 @@ fn caller_key() -> anyhow::Result<(SigningKey, base_crypto::schnorr::VerifyingKe
     Ok((SigningKey::Schnorr(secret), owner, address))
 }
 
+fn deployment_attempt_id(bound: &BoundTransaction) -> String {
+    let mut digest = Sha256::new();
+    digest.update(b"noctium.v2-deployment-attempt.v1\0");
+    digest.update(bound.transaction_id().as_bytes());
+    digest.update(bound.after_height().to_le_bytes());
+    hex::encode(digest.finalize())
+}
+
+fn empty_deployment_runtime(
+    attempt_id: &str,
+    address: &str,
+    base_revision: String,
+) -> anyhow::Result<crate::host::Runtime> {
+    let context = serde_json::from_value(json!({
+        "protocolVersion": 1,
+        "namespace": DEPLOYMENT_JOURNAL_NAMESPACE,
+        "baseRevision": base_revision,
+        "attemptId": attempt_id,
+        "capabilities": [{
+            "id": "store",
+            "namespace": DEPLOYMENT_JOURNAL_NAMESPACE,
+            "keyPrefix": "claims/",
+            "operations": [crate::host::CAS]
+        }],
+        "operations": [],
+        "providers": [],
+        "commitCapability": "store"
+    }))?;
+    let mut runtime = crate::host::Runtime::new(
+        context,
+        &BTreeMap::new(),
+        address.to_owned(),
+        "begin".into(),
+    )?;
+    runtime.execution_finished(true)?;
+    Ok(runtime)
+}
+
+async fn deploy_v2_with_checkpoint(
+    funded: &FundedLedgerTest,
+    target: WitnessContractTarget,
+    operation: &str,
+    target_ttl: u64,
+) -> anyhow::Result<
+    Option<(
+        WitnessContractTarget,
+        crate::proof::CurrentStateContext,
+        FinalizedReceipt,
+    )>,
+> {
+    use crate::funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction};
+
+    ensure!(
+        operation == "begin",
+        "V2 recovery checkpoint expects begin deployment"
+    );
+    let root = checkpoint_root()?;
+    let store = crate::localnet::journal::DirectoryJournal::new(
+        &root.join("deployment-journal"),
+        Duration::from_secs(2),
+    )
+    .map_err(|_| anyhow::anyhow!("V2 private deployment journal is unavailable"))?;
+    verify_private_checkpoint_directory(&root)?;
+    let base_revision = store
+        .revision(DEPLOYMENT_JOURNAL_NAMESPACE)
+        .map_err(|_| anyhow::anyhow!("V2 private deployment journal revision is unavailable"))?;
+    let (_, deployment) = target
+        .deployment_intent()
+        .prove(
+            CONTRACT_SEGMENT,
+            builtin_zkir::LocalProvingProvider {
+                rng: StdRng::from_entropy(),
+                resolver: &funded.dust,
+                params: &funded.dust_parameters,
+            },
+            &funded
+                .node
+                .sync()?
+                .state
+                .parameters
+                .cost_model
+                .runtime_cost_model,
+        )
+        .await
+        .map_err(|_| anyhow::anyhow!("V2 deployment proof failed"))?;
+    let policy = &funded.node.policy;
+    let funding = DevelopmentFunding::new(
+        &funded.node,
+        &funded.dust,
+        &funded.dust_parameters,
+        FeePolicy {
+            max_dust: policy.max_dust,
+            margin_blocks: 3,
+            max_spends: 8,
+        },
+        StdRng::from_entropy(),
+    );
+    let approve = |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy;
+    let signer = ExplicitSeal::new(approve, StdRng::from_entropy());
+    let bound =
+        BoundTransaction::prepare(&deployment, policy.clone(), &funded.node, &funding, &signer)
+            .await?;
+    let attempt_id = deployment_attempt_id(&bound);
+    let address = bound.contract_address().to_owned();
+    let mut runtime = empty_deployment_runtime(&attempt_id, &address, base_revision.clone())?;
+    let attempt = SubmissionAttempt::new(bound, &attempt_id, &mut runtime)?;
+    ensure!(
+        attempt.record().phase() == crate::lifecycle::Phase::Prepared,
+        "V2 deployment checkpoint did not start in prepared phase"
+    );
+    let record_bytes = attempt.record().private_bytes()?;
+    let record_sha256 = hex::encode(Sha256::digest(&*record_bytes));
+    let acknowledgement = store
+        .persist(attempt.record(), None)
+        .await
+        .map_err(|_| anyhow::anyhow!("V2 private deployment record was not retained"))?;
+    ensure!(
+        acknowledgement.identity.attempt_id == attempt_id
+            && acknowledgement.identity.transaction_id == attempt.transaction().transaction_id()
+            && acknowledgement.identity.journal_digest
+                == attempt.record().identity().journal_digest
+            && acknowledgement.record_sha256 == record_sha256
+            && acknowledgement.revision == 1,
+        "V2 deployment recovery record was not durably retained"
+    );
+    drop(runtime);
+    drop(attempt);
+
+    let prepared_attempt = SubmissionAttempt::recover(&store, &attempt_id).await?;
+    let prepared_checkpoint = checkpoint_for_attempt(&prepared_attempt, target_ttl, None)?;
+    write_private_checkpoint(&root, &prepared_checkpoint)?;
+    eprintln!("V2_RECOVERY_CHECKPOINT phase=prepared journal=diagnostic_only");
+
+    let mut runtime = empty_deployment_runtime(&attempt_id, &address, base_revision)?;
+    let mut attempt = SubmissionAttempt::recover(&store, &attempt_id).await?;
+    attempt.restore_runtime(&mut runtime)?;
+    if env::var_os("NOCTIUM_V2_DEPLOY_PREPARE_ONLY").is_some() {
+        eprintln!("V2_RECOVERY_CHECKPOINT submit=skipped mode=prepare_only");
+        return Ok(None);
+    }
+    let bound = attempt.transaction();
+    ensure!(
+        attempt
+            .submit_once(&mut runtime, &funded.node, &store)
+            .await?
+            != Submission::Rejected,
+        "localnet rejected deployment"
+    );
+    let deadline = Instant::now() + Duration::from_secs(90);
+    let receipt = loop {
+        if funded.node.finalized_receipt(&bound)?.is_some() {
+            match attempt
+                .observe_once(&mut runtime, &funded.node, &store)
+                .await?
+            {
+                Some(ObservedReceipt::Full(receipt)) => break receipt,
+                Some(ObservedReceipt::Partial(_)) => {
+                    anyhow::bail!("V2 deployment unexpectedly produced a partial receipt")
+                }
+                None => {}
+            }
+        }
+        ensure!(Instant::now() < deadline, "receipt did not finalize");
+        std::thread::sleep(Duration::from_millis(500));
+    };
+    bound.check_receipt(&receipt)?;
+    let cas = attempt.commit_private(&mut runtime, &store, 1).await?;
+    ensure!(
+        cas.committed,
+        "V2 diagnostic deployment journal CAS conflicted"
+    );
+    let committed_checkpoint = checkpoint_for_attempt(&attempt, target_ttl, Some(&receipt))?;
+    write_private_checkpoint(&root, &committed_checkpoint)?;
+    eprintln!("V2_RECOVERY_CHECKPOINT phase=committed journal=diagnostic_only");
+
+    let mut restore_rng = StdRng::from_entropy();
+    let target = target.restore_deployment(&attempt, target_ttl, &mut restore_rng)?;
+    ensure!(
+        target.contract_address() == bound.contract_address(),
+        "restored V2 deployment target address differs from the bound transaction"
+    );
+    let state = target
+        .deployment_binding(operation)?
+        .admit_committed_state(
+            &receipt.contract_state,
+            bound.expected_state(),
+            &receipt.finalized_hash,
+            true,
+        )?;
+    Ok(Some((target, state, receipt)))
+}
+
+async fn recover_v2_with_checkpoint(
+    funded: &FundedLedgerTest,
+    target: WitnessContractTarget,
+    operation: &str,
+    target_ttl: u64,
+    attempt_id: &str,
+) -> anyhow::Result<(
+    WitnessContractTarget,
+    crate::proof::CurrentStateContext,
+    FinalizedReceipt,
+)> {
+    ensure!(
+        operation == "begin" && target_ttl > 0,
+        "V2 recovery only accepts a positive-TTL begin deployment"
+    );
+    let root = checkpoint_root()?;
+    let checkpoint = read_private_checkpoint(&root, attempt_id)?;
+    ensure!(
+        checkpoint.phase == V2CheckpointPhase::Committed,
+        "V2 recovery requires a committed deployment checkpoint"
+    );
+    let store = crate::localnet::journal::DirectoryJournal::new(
+        &root.join("deployment-journal"),
+        Duration::from_secs(2),
+    )
+    .map_err(|_| anyhow::anyhow!("V2 private deployment journal is unavailable"))?;
+    let attempt = SubmissionAttempt::recover(&store, attempt_id).await?;
+    validate_checkpoint(&checkpoint, &attempt)?;
+    let bound = attempt.transaction();
+    ensure!(
+        bound.policy() == &funded.node.policy,
+        "V2 recovered deployment policy differs from the connected node"
+    );
+    let anchor_height = checkpoint
+        .finalized_height
+        .context("committed V2 checkpoint has no finalized height")?;
+    let canonical_anchor_hash = hash_text(
+        &funded
+            .node
+            .rpc
+            .call("chain_getBlockHash", json!([anchor_height]))?,
+    )?;
+    let anchor_header = funded.node.rpc.call(
+        "chain_getHeader",
+        json!([format!("0x{canonical_anchor_hash}")]),
+    )?;
+    let canonical_anchor_height = u64::from_str_radix(
+        anchor_header["number"]
+            .as_str()
+            .context("V2 retained finality anchor header has no height")?
+            .trim_start_matches("0x"),
+        16,
+    )?;
+    ensure!(
+        canonical_anchor_height == anchor_height,
+        "V2 retained finality anchor height differs from its canonical header"
+    );
+    funded.node.check_runtime(&canonical_anchor_hash)?;
+    let receipt = funded
+        .node
+        .finalized_receipt(&bound)?
+        .context("V2 retained deployment has no fresh finalized receipt")?;
+    bound.check_receipt(&receipt)?;
+    let snapshot = funded.node.sync()?;
+    snapshot.validate(bound.policy())?;
+    ensure!(
+        snapshot.height >= receipt.finalized_height,
+        "V2 connected node has not finalized the retained deployment receipt"
+    );
+    validate_checkpoint_receipt(
+        &checkpoint,
+        &bound,
+        &receipt,
+        &canonical_anchor_hash,
+        canonical_anchor_height,
+        snapshot.height,
+    )?;
+
+    let mut restore_rng = StdRng::from_entropy();
+    let target = target.restore_deployment(&attempt, target_ttl, &mut restore_rng)?;
+    ensure!(
+        target.contract_address() == bound.contract_address(),
+        "restored V2 deployment target address differs from the retained transaction"
+    );
+    let state = target
+        .deployment_binding(operation)?
+        .admit_committed_state(
+            &receipt.contract_state,
+            bound.expected_state(),
+            &receipt.finalized_hash,
+            true,
+        )?;
+    Ok((target, state, receipt))
+}
+
+async fn diagnose_begin_before_submit(
+    funded: &FundedLedgerTest,
+    operation: &crate::proof::ContractOperationTarget,
+    parameters: &crate::proof::TrustedParameters,
+    current: &mut Option<crate::proof::CurrentStateContext>,
+    caller: &SigningKey,
+    owner: &base_crypto::schnorr::VerifyingKey,
+    address: &UserAddress,
+    inputs: BTreeMap<String, Json>,
+    proof_server: &LoopbackProofServer,
+) -> anyhow::Result<()> {
+    use crate::funding::{FeePolicy, UnsealedTransaction};
+
+    let snapshot = funded.node.sync()?;
+    let spend = caller_spend(&snapshot, owner, address)?;
+    let prepared = operation.prepare_call_with_unshielded_caller(
+        current,
+        parameters,
+        inputs,
+        &snapshot,
+        &funded.node.policy,
+        std::slice::from_ref(&spend),
+        &mut StdRng::from_entropy(),
+    )?;
+    let proved = prepared
+        .prove(
+            proof_server,
+            parameters,
+            PROOF_RESPONSE_LIMIT,
+            futures::future::pending(),
+        )
+        .await?;
+    let policy = &funded.node.policy;
+    let funding = DevelopmentFunding::new(
+        &funded.node,
+        &funded.dust,
+        &funded.dust_parameters,
+        FeePolicy {
+            max_dust: policy.max_dust,
+            margin_blocks: 3,
+            max_spends: 8,
+        },
+        StdRng::from_entropy(),
+    );
+    let approve = |_: &UnsealedTransaction, candidate: &NetworkPolicy| candidate == policy;
+    let signer = ExplicitSeal::new(approve, StdRng::from_entropy());
+    ensure!(
+        matches!(
+            BoundTransaction::prepare(
+                proved.native(),
+                policy.clone(),
+                &funded.node,
+                &funding,
+                &signer,
+            )
+            .await,
+            Err(crate::client::Error::InvalidTransaction)
+        ),
+        "V2 begin diagnostic did not reject ordinary funding"
+    );
+    let signer = signer.with_unshielded_caller_key(caller.clone());
+    match BoundTransaction::prepare_unshielded_caller(
+        proved.native(),
+        policy.clone(),
+        &funded.node,
+        &funding,
+        &signer,
+    )
+    .await
+    {
+        Ok(bound) => {
+            eprintln!("V2_BEGIN_DIAGNOSTIC phase=bound_prepare result=prepared submit=skipped");
+            drop(bound);
+        }
+        Err(crate::client::Error::InvalidTransaction) => {
+            eprintln!(
+                "V2_BEGIN_DIAGNOSTIC phase=bound_prepare result=invalid_transaction submit=skipped"
+            );
+        }
+        Err(_) => {
+            eprintln!("V2_BEGIN_DIAGNOSTIC phase=bound_prepare result=error submit=skipped");
+        }
+    }
+    Ok(())
+}
+
 async fn prove_and_finalize(
     funded: &FundedLedgerTest,
     operation: &crate::proof::ContractOperationTarget,
@@ -807,6 +1835,19 @@ async fn prove_and_finalize(
 #[ignore = "submits 259 finalized localnet transactions for a one MiB V2 upload"]
 fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::Result<()> {
     block_on(async {
+        let recovery_attempt_id = env::var_os("NOCTIUM_V2_RECOVER_DEPLOYMENT_ATTEMPT_ID")
+            .map(|value| {
+                value
+                    .into_string()
+                    .map_err(|_| anyhow::anyhow!("V2 recovery attempt id must be valid UTF-8"))
+            })
+            .transpose()?;
+        ensure!(
+            recovery_attempt_id.is_none()
+                || (env::var_os("NOCTIUM_V2_PREFLIGHT_ONLY").is_none()
+                    && env::var_os("NOCTIUM_V2_DEPLOY_PREPARE_ONLY").is_none()),
+            "V2 recovery mode cannot be combined with preflight or deployment preparation mode"
+        );
         let endpoint = setting("NOCTIUM_PAGED_V2_NODE")?;
         ensure!(
             endpoint == "http://127.0.0.1:19944",
@@ -913,9 +1954,6 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
             ttl,
             &mut rng,
         )?;
-        let begin = target.operation("begin", &begin_parameters, ttl)?;
-        let stage = target.operation("stage", &stage_parameters, ttl)?;
-        let finalize = target.operation("finalize", &finalize_parameters, ttl)?;
         let begin_bundle = target.deployment_bundle()?;
         let plan: crate::Plan = serde_json::from_slice(begin_bundle.file(Role::Plan)?)?;
         ensure!(
@@ -923,9 +1961,6 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
             "authenticated begin Plan lacks the single V2 binding"
         );
 
-        let address = target.contract_address().to_owned();
-        let verified_plan =
-            crate::client::VerifiedV2Plan::from_bundle(begin_bundle, &pins["begin"], &address)?;
         let (caller, owner, caller_address) = caller_key()?;
         let spendable_night = start
             .state
@@ -971,7 +2006,25 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
         let root = crate::field_decimal(expected_root);
         let session = [9u8; 32];
 
-        let (deployed_state, deployment) = funded.deploy(&target, "begin").await?;
+        let (target, deployed_state, deployment) = if let Some(attempt_id) =
+            recovery_attempt_id.as_deref()
+        {
+            eprintln!("V2_RECOVERY_CHECKPOINT mode=retained_attempt");
+            recover_v2_with_checkpoint(&funded, target, "begin", ttl, attempt_id).await?
+        } else {
+            let Some(deployment) = deploy_v2_with_checkpoint(&funded, target, "begin", ttl).await?
+            else {
+                return Ok(());
+            };
+            deployment
+        };
+        let address = target.contract_address().to_owned();
+        let begin_bundle = target.deployment_bundle()?;
+        let verified_plan =
+            crate::client::VerifiedV2Plan::from_bundle(begin_bundle, &pins["begin"], &address)?;
+        let begin = target.operation("begin", &begin_parameters, ttl)?;
+        let stage = target.operation("stage", &stage_parameters, ttl)?;
+        let finalize = target.operation("finalize", &finalize_parameters, ttl)?;
         ensure!(
             deployment.event == ContractEvent::Deploy
                 && deployment.contract_address == address
@@ -993,6 +2046,21 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
             ("lengthArg".into(), Json::String(RAW_LENGTH.to_string())),
             ("rootArg".into(), Json::String(root.clone())),
         ]);
+        if recovery_attempt_id.is_some() {
+            diagnose_begin_before_submit(
+                &funded,
+                &begin,
+                &begin_parameters,
+                &mut current,
+                &caller,
+                &owner,
+                &caller_address,
+                begin_inputs,
+                &proof_server,
+            )
+            .await?;
+            return Ok(());
+        }
         let (_, begin_receipt) = prove_and_finalize(
             &funded,
             &begin,
