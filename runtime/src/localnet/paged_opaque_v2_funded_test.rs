@@ -1505,6 +1505,10 @@ fn report_v2_candidate_metrics(
     snapshot: &crate::client::Snapshot,
     snapshot_kind: &str,
 ) -> anyhow::Result<()> {
+    ensure!(
+        bound.after_height() == snapshot.height,
+        "V2 candidate metrics require the preparation snapshot height"
+    );
     let transaction: crate::funding::SealedTransaction = native_decode(bound.bytes())?;
     let parameters = &snapshot.state.parameters;
     let serialized_size = transaction.serialized_size() as u64;
@@ -1716,13 +1720,15 @@ fn replay_v2_native_full_width(
     Ok(())
 }
 
-struct SyntheticPostDeploymentChain {
+/// The probe prepares and checks each candidate against one immutable snapshot.
+/// The deployment uses the real finalized state. The stage adds a synthetic deployment.
+struct ProbeSnapshotChain {
     snapshot: crate::client::Snapshot,
     submit_calls: std::cell::Cell<usize>,
     observe_calls: std::cell::Cell<usize>,
 }
 
-impl SyntheticPostDeploymentChain {
+impl ProbeSnapshotChain {
     fn new(snapshot: crate::client::Snapshot) -> Self {
         Self {
             snapshot,
@@ -1732,7 +1738,7 @@ impl SyntheticPostDeploymentChain {
     }
 }
 
-impl crate::client::ChainAdapter for SyntheticPostDeploymentChain {
+impl crate::client::ChainAdapter for ProbeSnapshotChain {
     async fn snapshot(
         &self,
     ) -> std::result::Result<crate::client::Snapshot, crate::client::HostFailure> {
@@ -1919,10 +1925,11 @@ fn load_offline_trusted_parameters(
 async fn prepare_v2_deployment_candidate(
     funded: &FundedLedgerTest,
     target: &WitnessContractTarget,
-    snapshot: &crate::client::Snapshot,
 ) -> anyhow::Result<()> {
     use crate::funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction};
 
+    let chain = ProbeSnapshotChain::new(funded.node.sync()?);
+    let snapshot = &chain.snapshot;
     let (_, proved) = target
         .deployment_intent()
         .prove(
@@ -1952,8 +1959,12 @@ async fn prepare_v2_deployment_candidate(
     let signer = ExplicitSeal::new(approve, StdRng::from_entropy());
     crate::client::start_v2_prepare_rejection_capture();
     let candidate =
-        BoundTransaction::prepare(&proved, policy.clone(), &funded.node, &funding, &signer).await;
+        BoundTransaction::prepare(&proved, policy.clone(), &chain, &funding, &signer).await;
     let rejection = crate::client::take_v2_prepare_rejection();
+    ensure!(
+        chain.submit_calls.get() == 0 && chain.observe_calls.get() == 0,
+        "deployment probe invoked a chain write or observation"
+    );
     match candidate {
         Ok(bound) => report_v2_candidate_metrics("deployment", &bound, snapshot, "node_snapshot")?,
         Err(crate::client::Error::InvalidTransaction)
@@ -2155,10 +2166,7 @@ async fn run_v2_deploy_init_probe(
         )
         .await
         .context("synthetic postdeployment V2 first-stage proof failed")?;
-    let chain = SyntheticPostDeploymentChain::new(synthetic_post_deployment_snapshot(
-        &real_snapshot,
-        &target,
-    )?);
+    let chain = ProbeSnapshotChain::new(snapshot);
     let policy = &funded.node.policy;
     let funding = SyntheticPostDeploymentFunding::new(
         funded,
@@ -2191,7 +2199,7 @@ async fn run_v2_deploy_init_probe(
     report_v2_candidate_metrics(
         "first_stage",
         &bound,
-        &snapshot,
+        &chain.snapshot,
         "synthetic_postdeployment_simulation",
     )?;
 
@@ -3110,7 +3118,7 @@ fn finalizes_full_width_paged_opaque_v2_and_reads_published_bytes() -> anyhow::R
                 crate::client::VerifiedV2Plan::from_bundle(begin_bundle, &pins["begin"], &address)?;
             let (decoded, _) = admitted_synthetic_deployment_state(&target, "stage")?;
             verified_plan.validate_decoded_state(&decoded)?;
-            prepare_v2_deployment_candidate(&funded, &target, &start).await?;
+            prepare_v2_deployment_candidate(&funded, &target).await?;
             run_v2_deploy_init_probe(
                 &funded,
                 target,
