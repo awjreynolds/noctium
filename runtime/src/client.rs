@@ -91,6 +91,17 @@ impl ReceiptCheckReason {
 fn require(valid: bool, error: Error) -> Result<()> {
     if valid { Ok(()) } else { Err(error) }
 }
+#[cfg(all(test, feature = "localnet"))]
+fn prepare_gate_error(error: Error, phase: &'static str) -> Error {
+    if error == Error::InvalidTransaction {
+        eprintln!("V2_PREPARE_REJECT phase={phase}");
+    }
+    error
+}
+#[cfg(not(all(test, feature = "localnet")))]
+fn prepare_gate_error(error: Error, _: &'static str) -> Error {
+    error
+}
 fn hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
@@ -1134,12 +1145,13 @@ impl BoundTransaction {
                 && contract.dust_actions.is_none()
                 && contract.fallible_unshielded_offer.is_none(),
             Error::InvalidTransaction,
-        )?;
+        )
+        .map_err(|error| prepare_gate_error(error, "precondition"))?;
         let (address, event) = match contract
             .actions
             .iter_deref()
             .next()
-            .ok_or(Error::InvalidTransaction)?
+            .ok_or_else(|| prepare_gate_error(Error::InvalidTransaction, "action_missing"))?
         {
             ContractAction::Deploy(deploy) => (deploy.address(), ContractEvent::Deploy),
             ContractAction::Call(call) => (call.address, ContractEvent::Call),
@@ -1148,12 +1160,14 @@ impl BoundTransaction {
         let funded = match &offer {
             ContractFunding::UnshieldedCaller => {
                 crate::unshielded_caller::validate_guaranteed_caller_offer(&snapshot, contract)
-                    .map_err(|_| Error::InvalidTransaction)?;
-                funding.fund_unshielded_caller(contract, &snapshot, &policy).await
+                    .map_err(|_| prepare_gate_error(Error::InvalidTransaction, "caller_offer"))?;
+                funding
+                    .fund_unshielded_caller(contract, &snapshot, &policy)
+                    .await
             }
             ContractFunding::UnshieldedMint => {
                 crate::unshielded_mint::validate_user_output_offer(contract)
-                    .map_err(|_| Error::InvalidTransaction)?;
+                    .map_err(|_| prepare_gate_error(Error::InvalidTransaction, "mint_offer"))?;
                 funding.fund(contract, &snapshot, &policy).await
             }
             #[cfg(all(test, feature = "localnet"))]
@@ -1161,7 +1175,11 @@ impl BoundTransaction {
                 funding.fund(contract, &snapshot, &policy).await
             }
             _ => {
-                require(contract.guaranteed_unshielded_offer.is_none(), Error::InvalidTransaction)?;
+                require(
+                    contract.guaranteed_unshielded_offer.is_none(),
+                    Error::InvalidTransaction,
+                )
+                .map_err(|error| prepare_gate_error(error, "unexpected_offer"))?;
                 funding.fund(contract, &snapshot, &policy).await
             }
         }
@@ -1174,14 +1192,24 @@ impl BoundTransaction {
                 && funded_stx
                     .intents
                     .get(&CONTRACT_SEGMENT)
-                    .map(|intent| encode(&*intent))
+                    .map(|intent| {
+                        encode(&*intent)
+                            .map_err(|error| prepare_gate_error(error, "funded_intent_encode"))
+                    })
                     .transpose()?
-                    == Some(encode(contract)?),
+                    == Some(
+                        encode(contract)
+                            .map_err(|error| prepare_gate_error(error, "contract_intent_encode"))?,
+                    ),
             Error::AlteredTransaction,
         )?;
         let guaranteed_offer_matches = match offer {
             #[cfg(feature = "localnet")]
-            ContractFunding::Shielded(expected) => body(&funded_stx.guaranteed_coins)? == expected,
+            ContractFunding::Shielded(expected) => {
+                body(&funded_stx.guaranteed_coins)
+                    .map_err(|error| prepare_gate_error(error, "funded_guaranteed_offer_encode"))?
+                    == expected
+            }
             _ => funded_stx.guaranteed_coins.is_none(),
         };
         require(
@@ -1226,14 +1254,24 @@ impl BoundTransaction {
                 .get(&*item.0)
                 .ok_or(Error::AlteredTransaction)?;
             require(
-                encode(&public_intent(&*item.1).erase_signatures())?
-                    == encode(&public_intent(&*signed_intent).erase_signatures())?,
+                encode(&public_intent(&*item.1).erase_signatures())
+                    .map_err(|error| prepare_gate_error(error, "funded_public_intent_encode"))?
+                    == encode(&public_intent(&*signed_intent).erase_signatures()).map_err(
+                        |error| prepare_gate_error(error, "signed_public_intent_encode"),
+                    )?,
                 Error::AlteredTransaction,
             )?;
         }
         require(
-            body(&funded_stx.guaranteed_coins)? == body(&signed.guaranteed_coins)?
-                && body(&funded_stx.fallible_coins)? == body(&signed.fallible_coins)?,
+            body(&funded_stx.guaranteed_coins)
+                .map_err(|error| prepare_gate_error(error, "funded_guaranteed_offer_encode"))?
+                == body(&signed.guaranteed_coins)
+                    .map_err(|error| prepare_gate_error(error, "signed_guaranteed_offer_encode"))?
+                && body(&funded_stx.fallible_coins)
+                    .map_err(|error| prepare_gate_error(error, "funded_fallible_offer_encode"))?
+                    == body(&signed.fallible_coins).map_err(|error| {
+                        prepare_gate_error(error, "signed_fallible_offer_encode")
+                    })?,
             Error::AlteredTransaction,
         )?;
         let fees = approved
@@ -1254,7 +1292,7 @@ impl BoundTransaction {
                 WellFormedStrictness::default(),
                 snapshot.block.tblock,
             )
-            .map_err(|_| Error::InvalidTransaction)?;
+            .map_err(|_| prepare_gate_error(Error::InvalidTransaction, "well_formed"))?;
         let context = TransactionContext {
             ref_state: snapshot.state.clone(),
             block_context: snapshot.block.clone(),
@@ -1263,16 +1301,16 @@ impl BoundTransaction {
         let guaranteed = snapshot
             .state
             .apply_guaranteed_only(verified, &context)
-            .map_err(|_| Error::InvalidTransaction)?;
+            .map_err(|_| prepare_gate_error(Error::InvalidTransaction, "apply_guaranteed"))?;
         let checkpoint = checkpoint_call(&approved)
             .map(|(_, entrypoint, segments)| {
-                let state = encode(
-                    &*guaranteed
-                        .contract
-                        .get(&address)
-                        .ok_or(Error::InvalidTransaction)?,
-                )?;
-                require(state.len() <= MAX_STATE, Error::InvalidTransaction)?;
+                let state = guaranteed.contract.get(&address).ok_or_else(|| {
+                    prepare_gate_error(Error::InvalidTransaction, "checkpoint_state_missing")
+                })?;
+                let state = encode(&*state)
+                    .map_err(|error| prepare_gate_error(error, "checkpoint_state_encode"))?;
+                require(state.len() <= MAX_STATE, Error::InvalidTransaction)
+                    .map_err(|error| prepare_gate_error(error, "checkpoint_state_limit"))?;
                 Ok(CheckpointPrefix {
                     entrypoint,
                     segments,
@@ -1284,13 +1322,13 @@ impl BoundTransaction {
         require(
             matches!(outcome, TransactionResult::Success(_)),
             Error::InvalidTransaction,
-        )?;
-        let expected_state = encode(
-            &*predicted
-                .contract
-                .get(&address)
-                .ok_or(Error::InvalidTransaction)?,
-        )?;
+        )
+        .map_err(|error| prepare_gate_error(error, "apply_fallible"))?;
+        let predicted_state = predicted.contract.get(&address).ok_or_else(|| {
+            prepare_gate_error(Error::InvalidTransaction, "predicted_state_missing")
+        })?;
+        let expected_state = encode(&*predicted_state)
+            .map_err(|error| prepare_gate_error(error, "predicted_state_encode"))?;
         let mut call_counts = BTreeMap::new();
         let mut secondary_states = BTreeMap::new();
         let mut state_bytes = expected_state.len();
@@ -1300,27 +1338,33 @@ impl BoundTransaction {
                 let count = call_counts.entry(encoded.clone()).or_insert(0);
                 *count += 1;
                 if *count == 1 && call.address != address {
-                    let state = predicted
-                        .contract
-                        .get(&call.address)
-                        .ok_or(Error::InvalidTransaction)?;
-                    let bytes = encode(&*state)?;
-                    state_bytes = state_bytes
-                        .checked_add(bytes.len())
-                        .ok_or(Error::InvalidTransaction)?;
+                    let state = predicted.contract.get(&call.address).ok_or_else(|| {
+                        prepare_gate_error(Error::InvalidTransaction, "secondary_state_missing")
+                    })?;
+                    let bytes = encode(&*state)
+                        .map_err(|error| prepare_gate_error(error, "secondary_state_encode"))?;
+                    state_bytes = state_bytes.checked_add(bytes.len()).ok_or_else(|| {
+                        prepare_gate_error(
+                            Error::InvalidTransaction,
+                            "secondary_state_size_overflow",
+                        )
+                    })?;
                     require(
                         bytes.len() <= MAX_STATE && state_bytes <= MAX_TRANSACTION,
                         Error::InvalidTransaction,
-                    )?;
+                    )
+                    .map_err(|error| prepare_gate_error(error, "secondary_state_size_limit"))?;
                     secondary_states.insert(encoded, bytes);
                 }
             }
         }
-        let transaction = encode(&approved)?;
+        let transaction = encode(&approved)
+            .map_err(|error| prepare_gate_error(error, "bound_transaction_encode"))?;
         require(
             transaction.len() <= MAX_TRANSACTION && expected_state.len() <= MAX_STATE,
             Error::InvalidTransaction,
-        )?;
+        )
+        .map_err(|error| prepare_gate_error(error, "bound_size_limit"))?;
         let intent_id = hex::encode(
             signed
                 .intents
