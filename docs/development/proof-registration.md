@@ -56,6 +56,18 @@ successful outcomes. The counterexample changes a single credential,
 turning success into failure with the same public inputs and starting
 state. This rules out the analogous all-outcomes guarantee.
 
+The exercise also checks [three policy challenges](../../proofs/EligibilityRegistryAdequacy.lean).
+Disabling every invocation makes progress vacuous and fails nonvacuity.
+Enabling every invocation demands success even for the admissible wrong
+credential, so progress fails. A synthetic observer hides the same error
+and returns an empty output with unchanged state. A weak unchanged-state
+check accepts this pair. The real success postcondition requires the
+registration to become used and rejects the pair.
+
+The exercise checks the axiom dependencies of the roles and challenges.
+The [profile export](proof-profiles.md#eligibility-registry-in-a-two-contract-build)
+keeps the challenges separate from the policy and its two proof roles.
+
 Selecting the vault with the registry policy fails before scaffolding.
 See the [composition replay](eligibility-escrow.md#two-contract-composition)
 for the separate claim and linked intent checks. The author exercise

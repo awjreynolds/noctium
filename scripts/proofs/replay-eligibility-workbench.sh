@@ -73,6 +73,28 @@ if [[ $mode != exercise ]]; then
   if [[ $mode == --profile ]]; then cat "$work/proof-profile.json"; else cat "$work/proof-profile.md"; fi
   exit 0
 fi
+
+# Keep challenges outside the model and role exports.
+lean -D Elab.async=false -o "$work/proofs/EligibilityRegistryAdequacy.olean" \
+  proofs/EligibilityRegistryAdequacy.lean
+cat > "$work/Challenges.lean" <<'EOF'
+import Lean
+import proofs.EligibilityRegistryAdequacy
+open Lean Noctium.EligibilityRegistryVerification Noctium.EligibilityRegistryAdequacy
+run_cmd do
+  for root in [``functional, ``privacy, ``all_outcomes_counterexample,
+      ``impossible_enabled_invalidates_nonvacuity, ``impossible_enabled_progress_is_vacuous,
+      ``overbroad_progress_fails_for_admissible_wrong_credential,
+      ``overbroad_enabled_invalidates_progress,
+      ``statusless_failure_is_not_the_real_postcondition] do
+    let axioms ← Lean.collectAxioms root
+    logInfo m!"{root} axioms: {axioms}"
+    for name in axioms do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains name do
+        throwError "unapproved axiom {name} in {root}"
+EOF
+lean --root="$work" "$work/Challenges.lean"
+
 proof scaffold "$module" "$operation" "$policy" functional >"$work/scaffold"
 grep -F "$operation (entrypoint index 0) at $location" "$work/scaffold"
 grep -Fx "theorem $policy.functionalScaffold : Noctium.Verification.FunctionalObligation $policy := by" "$work/scaffold"
