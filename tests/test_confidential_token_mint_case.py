@@ -407,6 +407,14 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
         with mock.patch.dict(CHECKER["CURRENT_FILE_SHA256"], {relative: "0" * 64}):
             self.rejected(deepcopy(self.baseline), f"stale_file:{relative}")
 
+    def test_live_processor_replay_is_pinned_separately_from_basis(self) -> None:
+        relative = "scripts/proofs/replay-confidential-token-mint.sh"
+        current = hashlib.sha256((ROOT / relative).read_bytes()).hexdigest()
+        self.assertEqual(current, CHECKER["CURRENT_FILE_SHA256"][relative])
+        self.assertNotEqual(current, self.baseline["files"][relative])
+        with mock.patch.dict(CHECKER["CURRENT_FILE_SHA256"], {relative: "0" * 64}):
+            self.rejected(deepcopy(self.baseline), f"stale_file:{relative}")
+
     def test_rejects_stale_processor_theorem_file_hash(self) -> None:
         case = deepcopy(self.baseline)
         case["files"]["proofs/ConfidentialTokenMintProcessorOperation.lean"] = "0" * 64

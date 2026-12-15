@@ -46,6 +46,8 @@ BASIS_FILE_SHA256 = {
 # live proof sources, assurance drivers, and funded adapter use separate pins.
 CURRENT_FILE_SHA256 = {
     **BASIS_FILE_SHA256,
+    "scripts/proofs/replay-confidential-token-mint.sh":
+        "af380e40ad987ed754bbda5fa47a69f190be89de653cf85fbb4d8f027f501515",
     "scripts/proofs/run-native-assurance.py":
         "4dbeff7af873fffe57ac015826f7ac0fed2444f65750ff7fa38fb174766bb318",
     "runtime/tests/confidential_token.rs":

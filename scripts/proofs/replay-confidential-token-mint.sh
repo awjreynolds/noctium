@@ -7,6 +7,7 @@ trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$scratch"/{examples/openzeppelin,proofs}
 
 lake build Noctium.Verification.AtomicPair Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics \
+  Noctium.Verification.GuardedSourceEffects \
   Noctium.Verification.NativeRelationJson Noctium.Verification.NativeState \
   Noctium.Verification.ArtifactBytes Noctium.Verification.ImpactScheduleComparison
 # Put the fresh proof modules ahead of any previous in-tree builds.
