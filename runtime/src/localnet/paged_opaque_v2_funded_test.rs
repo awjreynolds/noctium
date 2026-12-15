@@ -8,13 +8,16 @@ use crate::{
 use anyhow::{Context, ensure};
 use coin_structure::coin::{NIGHT, UserAddress};
 use futures::executor::block_on;
-use ledger::structure::{SigningKey, UtxoSpend};
+use ledger::structure::{ProofPreimageVersioned, ProofVersioned, SigningKey, UtxoSpend};
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
 use rand::{RngCore, SeedableRng, rngs::StdRng};
 use serde_json::{Value as Json, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, io::Read, path::Path, time::Duration};
-use transient_crypto::proofs::Zkir;
+use transient_crypto::{
+    curve::Fr,
+    proofs::{ParamsVerifier, ProvingKeyMaterial, VerifierKey, WrappedIr, Zkir},
+};
 
 const RAW_LENGTH: usize = 1_048_576;
 const PAGE_WIDTH: usize = 1_023;
@@ -71,7 +74,99 @@ impl LoopbackProofServer {
         Ok(self.endpoint.join(route)?)
     }
 
-    /// `/k` must parse the exact authenticated stage circuit and report its K before deployment.
+    fn post_bounded(
+        &self,
+        route: &str,
+        payload: Vec<u8>,
+        response_limit: usize,
+    ) -> anyhow::Result<(reqwest::StatusCode, Vec<u8>)> {
+        ensure!(
+            response_limit > 0 && response_limit <= PROOF_RESPONSE_LIMIT,
+            "V2 proof server response limit is out of bounds"
+        );
+        let response = self
+            .client
+            .post(self.url(route)?)
+            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+            .body(payload)
+            .send()
+            .with_context(|| format!("V2 proof server {route} request failed"))?;
+        let status = response.status();
+        ensure!(
+            response
+                .content_length()
+                .is_none_or(|length| length <= response_limit as u64),
+            "V2 proof server {route} response exceeds its declared limit"
+        );
+        let mut bytes = Vec::new();
+        response
+            .take(response_limit as u64 + 1)
+            .read_to_end(&mut bytes)
+            .with_context(|| format!("V2 proof server {route} response read failed"))?;
+        ensure!(
+            bytes.len() <= response_limit,
+            "V2 proof server {route} response exceeds its limit"
+        );
+        Ok((status, bytes))
+    }
+
+    fn prove_payload(
+        &self,
+        payload: Vec<u8>,
+        response_limit: usize,
+    ) -> std::result::Result<(reqwest::StatusCode, Vec<u8>), ServiceError> {
+        if payload.is_empty() || response_limit == 0 || response_limit > PROOF_RESPONSE_LIMIT {
+            eprintln!("V2_PROOF_CLIENT phase=validate result=error class=request_bounds");
+            return Err(ServiceError);
+        }
+        let url = self.url("prove").map_err(|_| {
+            eprintln!("V2_PROOF_CLIENT phase=url result=error class=invalid_route");
+            ServiceError
+        })?;
+        let response = self
+            .client
+            .post(url)
+            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+            .body(payload)
+            .send()
+            .map_err(|_| {
+                eprintln!("V2_PROOF_CLIENT phase=http result=error class=transport");
+                ServiceError
+            })?;
+        let status = response.status();
+        eprintln!("V2_PROOF_CLIENT phase=http status_code={}", status.as_u16());
+        if !status.is_success() {
+            eprintln!("V2_PROOF_CLIENT phase=http result=error class=status");
+            return Err(ServiceError);
+        }
+        if response
+            .content_length()
+            .is_some_and(|length| length > response_limit as u64)
+        {
+            eprintln!("V2_PROOF_CLIENT phase=response result=error class=declared_size");
+            return Err(ServiceError);
+        }
+        let mut bytes = Vec::new();
+        response
+            .take(response_limit as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| {
+                eprintln!("V2_PROOF_CLIENT phase=response result=error class=read");
+                ServiceError
+            })?;
+        if bytes.is_empty() || bytes.len() > response_limit {
+            eprintln!("V2_PROOF_CLIENT phase=response result=error class=size");
+            return Err(ServiceError);
+        }
+        eprintln!(
+            "V2_PROOF_CLIENT phase=response result=ok status_code={} response_bytes={}",
+            status.as_u16(),
+            bytes.len()
+        );
+        Ok((status, bytes))
+    }
+
+    /// `/k` must parse the exact authenticated circuit and report its K before use.
     fn preflight(&self, circuit: &[u8], expected_k: u8) -> anyhow::Result<()> {
         let ir = IrSource::load(circuit)?;
         ensure!(
@@ -80,27 +175,11 @@ impl LoopbackProofServer {
         );
         let mut tagged_ir = Vec::new();
         serialize::tagged_serialize(&ir, &mut tagged_ir)?;
-        let response = self
-            .client
-            .post(self.url("k")?)
-            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
-            .body(tagged_ir)
-            .send()
-            .context("continuation proof server K preflight failed")?;
+        let (status, bytes) = self.post_bounded("k", tagged_ir, PREFLIGHT_RESPONSE_LIMIT)?;
         ensure!(
-            response.status().is_success(),
+            status.is_success(),
             "proof server rejected the V2 continuation circuit"
         );
-        ensure!(
-            response
-                .content_length()
-                .is_none_or(|length| length <= PREFLIGHT_RESPONSE_LIMIT as u64),
-            "proof server K preflight response exceeds its limit"
-        );
-        let mut bytes = Vec::new();
-        response
-            .take(PREFLIGHT_RESPONSE_LIMIT as u64 + 1)
-            .read_to_end(&mut bytes)?;
         ensure!(
             !bytes.is_empty() && bytes.len() <= PREFLIGHT_RESPONSE_LIMIT,
             "invalid proof server K preflight response length"
@@ -113,40 +192,27 @@ impl LoopbackProofServer {
             reported_k == expected_k,
             "proof server K differs from the authenticated stage circuit"
         );
+        eprintln!(
+            "V2_PROOF_PREFLIGHT route=k http_status={} response_bytes={} reported_k={}",
+            status.as_u16(),
+            bytes.len(),
+            reported_k
+        );
         Ok(())
     }
 }
 
 impl ProofService for LoopbackProofServer {
     async fn prove(&self, request: ProofRequest<'_>) -> std::result::Result<Vec<u8>, ServiceError> {
-        let payload = request.private_wire_payload().map_err(|_| ServiceError)?;
-        let response_limit = request.max_response_bytes;
-        if payload.is_empty() || response_limit == 0 || response_limit > PROOF_RESPONSE_LIMIT {
-            return Err(ServiceError);
-        }
-        let response = self
-            .client
-            .post(self.url("prove").map_err(|_| ServiceError)?)
-            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
-            .body(payload.to_vec())
-            .send()
-            .map_err(|_| ServiceError)?
-            .error_for_status()
-            .map_err(|_| ServiceError)?;
-        if response
-            .content_length()
-            .is_some_and(|length| length > response_limit as u64)
-        {
-            return Err(ServiceError);
-        }
-        let mut bytes = Vec::new();
-        response
-            .take(response_limit as u64 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| ServiceError)?;
-        if bytes.is_empty() || bytes.len() > response_limit {
-            return Err(ServiceError);
-        }
+        let payload = request.private_wire_payload().map_err(|_| {
+            eprintln!("V2_PROOF_CLIENT phase=serialize result=error class=encoding");
+            ServiceError
+        })?;
+        eprintln!(
+            "V2_PROOF_CLIENT phase=serialize result=ok request_bytes={}",
+            payload.len()
+        );
+        let (_, bytes) = self.prove_payload(payload.to_vec(), request.max_response_bytes)?;
         Ok(bytes)
     }
 }
@@ -295,6 +361,158 @@ fn v2_dust_projection_uses_signed_spend_when_wallet_balance_changes() {
         ensure_dust_reserve(required - 1, signed_spend, remaining_transactions).is_err(),
         "available DUST reserve below the signed-spend projection must reject"
     );
+}
+
+#[test]
+#[ignore = "sends the retained begin fixture to loopback proof endpoints; submits no ledger transaction"]
+fn v2_private_begin_fixture_passes_loopback_proof_preflight() -> anyhow::Result<()> {
+    let bundle_root = Path::new(&setting("NOCTIUM_PAGED_V2_BUNDLE_DIR")?).to_path_buf();
+    let pins: BTreeMap<String, String> =
+        serde_json::from_str(&setting("NOCTIUM_PAGED_V2_BUNDLE_MANIFESTS")?)?;
+    let begin_bundle = artifacts::verify(&bundle_root.join("begin"), Some(&pins["begin"]))?;
+    let begin_circuit = begin_bundle.file(Role::Circuit)?;
+    let parsed_circuit = IrSource::load(begin_circuit)?;
+    ensure!(
+        parsed_circuit.k() == 11,
+        "authenticated begin circuit is not K11"
+    );
+
+    let proof_server = LoopbackProofServer::new()?;
+    proof_server.preflight(begin_circuit, 11)?;
+
+    let cache_root = Path::new(&setting("NOCTIUM_PAGED_V2_PARAMETER_CACHE")?).to_path_buf();
+    let cache = ProofCache::new(cache_root.clone(), "https://srs.midnight.network/".parse()?)?;
+    let _trusted_parameters = block_on(cache.parameters(11))?;
+
+    let request_bytes = std::fs::read(setting("NOCTIUM_V2_BEGIN_PROVE_REQUEST")?)?;
+    ensure!(
+        !request_bytes.is_empty() && request_bytes.len() <= 64 * 1024 * 1024,
+        "retained begin prove request exceeds the bounded request size"
+    );
+    let mut request_reader = request_bytes.as_slice();
+    let (preimage_versioned, material, binding_input): (
+        ProofPreimageVersioned,
+        Option<ProvingKeyMaterial>,
+        Option<Fr>,
+    ) = serialize::tagged_deserialize(&mut request_reader)?;
+    ensure!(
+        request_reader.is_empty(),
+        "retained begin request has trailing bytes"
+    );
+    ensure!(
+        binding_input.is_none(),
+        "retained begin request overrides its binding"
+    );
+    let preimage = match preimage_versioned {
+        ProofPreimageVersioned::V2(preimage) => preimage,
+        _ => anyhow::bail!("retained begin request uses an unsupported proof version"),
+    };
+    let material = material.context("retained begin request omitted proof key material")?;
+    let request_ir = IrSource::load_ir_from_tagged(std::io::Cursor::new(&material.ir_source[..]))?;
+    let request_ir_sha256 = hex::encode(Sha256::digest(&material.ir_source));
+    let bundle_ir_sha256 = hex::encode(Sha256::digest(begin_circuit));
+    let request_ir_matches_bundle = request_ir == parsed_circuit;
+    eprintln!(
+        "V2_PROOF_PREFLIGHT fixture_ir_matches_bundle={} request_ir_bytes={} request_ir_sha256={} bundle_ir_bytes={} bundle_ir_sha256={}",
+        request_ir_matches_bundle,
+        material.ir_source.len(),
+        request_ir_sha256,
+        begin_circuit.len(),
+        bundle_ir_sha256
+    );
+    ensure!(
+        request_ir_matches_bundle,
+        "retained begin request IR differs from the authenticated bundle"
+    );
+    ensure!(
+        material.prover_key.as_slice() == begin_bundle.file(Role::ProverKey)?,
+        "retained begin prover key differs from the authenticated bundle"
+    );
+    ensure!(
+        material.verifier_key.as_slice() == begin_bundle.file(Role::VerifierKey)?,
+        "retained begin verifier key differs from the authenticated bundle"
+    );
+    let ir = request_ir;
+    ensure!(ir.k() == 11, "retained begin key material is not K11");
+
+    let check_payload = {
+        let check_request = (
+            ProofPreimageVersioned::V2(std::sync::Arc::clone(&preimage)),
+            Some(WrappedIr(material.ir_source.clone())),
+        );
+        let mut bytes = Vec::new();
+        serialize::tagged_serialize(&check_request, &mut bytes)?;
+        bytes
+    };
+    let (check_status, check_response) =
+        proof_server.post_bounded("check", check_payload, 64 * 1024)?;
+    let check_sha256 = hex::encode(Sha256::digest(&check_response));
+    eprintln!(
+        "V2_PROOF_PREFLIGHT route=check http_status={} response_bytes={} response_sha256={}",
+        check_status.as_u16(),
+        check_response.len(),
+        check_sha256
+    );
+    ensure!(
+        check_status.is_success(),
+        "proof server rejected retained begin check"
+    );
+    let check_activity: Vec<Option<u64>> =
+        serialize::tagged_deserialize(check_response.as_slice())?;
+    let expected_activity = preimage
+        .check(&ir)?
+        .into_iter()
+        .map(|slot| slot.map(|slot| slot as u64))
+        .collect::<Vec<_>>();
+    ensure!(
+        check_activity == expected_activity,
+        "proof server begin check differs from local runtime check"
+    );
+
+    let (prove_status, proof_response) = proof_server
+        .prove_payload(request_bytes, PROOF_RESPONSE_LIMIT)
+        .map_err(|_| anyhow::anyhow!("loopback begin proof preflight failed"))?;
+    let proof_sha256 = hex::encode(Sha256::digest(&proof_response));
+    eprintln!(
+        "V2_PROOF_PREFLIGHT route=prove http_status={} response_bytes={} response_sha256={}",
+        prove_status.as_u16(),
+        proof_response.len(),
+        proof_sha256
+    );
+    ensure!(
+        prove_status.is_success(),
+        "proof server rejected retained begin proof"
+    );
+    ensure!(
+        !proof_response.is_empty() && proof_response.len() <= PROOF_RESPONSE_LIMIT,
+        "proof server begin response exceeds its bound"
+    );
+
+    let versioned_proof: ProofVersioned = serialize::tagged_deserialize(proof_response.as_slice())?;
+    let proof = match versioned_proof {
+        ProofVersioned::V2(proof) => proof,
+        _ => anyhow::bail!("proof server returned an unsupported proof version"),
+    };
+    let statement_bytes = std::fs::read(setting("NOCTIUM_V2_BEGIN_STATEMENT")?)?;
+    let statement: Vec<Fr> = serialize::tagged_deserialize(statement_bytes.as_slice())?;
+    let verifier: VerifierKey = serialize::tagged_deserialize(material.verifier_key.as_slice())?;
+    let srs_bytes = std::fs::read(cache_root.join("bls_midnight_2p11"))?;
+    let srs_sha256 = hex::encode(Sha256::digest(&srs_bytes));
+    ensure!(
+        srs_sha256 == "9901589d7956ff58be0d85569b2f455b77b58c3758026ffb5bbe4807000b96d1",
+        "proof server K11 SRS differs from the pinned authenticated parameter"
+    );
+    let verifier_parameters = ParamsVerifier::read(srs_bytes.as_slice())?;
+    verifier
+        .verify(&verifier_parameters, &proof, statement.iter().copied())
+        .map_err(|_| {
+            anyhow::anyhow!("retained begin proof failed verifier-key/K11 verification")
+        })?;
+    eprintln!(
+        "V2_PROOF_PREFLIGHT route=prove verification=ok k=11 verifier=authenticated_bundle srs_sha256={}",
+        srs_sha256
+    );
+    Ok(())
 }
 
 fn state_value_json(value: crate::Value) -> anyhow::Result<Json> {
