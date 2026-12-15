@@ -20,6 +20,8 @@ REQUIRED_CLASSES = {
     "NativeWitness$Companion.class",
     "NativeProof.class",
     "NativeProof$Companion.class",
+    "LedgerSnapshot.class",
+    "LedgerSnapshot$Page.class",
     "Native.class",
     "NoctiumFailure.class",
 }

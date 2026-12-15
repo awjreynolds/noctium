@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "file": "CollectionPages.lean",
+    "sha256": "0c6949f2ef5824683542d7be9b48c4995862ccfc229b24a17d871cf9af9800cf"
+  },
+  "plan": {
+    "file": "AndroidCollectionPages.inspect.impact.json",
+    "sha256": "cfb83447d09668cbce212083a83fdbe921a7694766de1f96ea3f0a340fbfd342"
+  },
+  "snapshots": {
+    "empty": {
+      "file": "empty.state",
+      "sha256": "dcaddae632fe51a9cf078590bc57684fd9d2031d5692ee8c4d5a9a9fb09c7998"
+    },
+    "populated": {
+      "file": "populated.state",
+      "sha256": "93cac1198dfeb5849e9f9e648a8cbff029080ec8625143db93c01651dadfd965"
+    }
+  }
+}

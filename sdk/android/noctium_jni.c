@@ -3,7 +3,14 @@
 #include "noctium_control.h"
 #include "noctium_native.h"
 
-enum { CONTROL_BYTES = 1024 * 1024, DESCRIPTOR_BYTES = 64 * 1024, SRS_BYTES = 128 * 1024 * 1024 };
+enum {
+    CONTROL_BYTES = 1024 * 1024,
+    DESCRIPTOR_BYTES = 64 * 1024,
+    SRS_BYTES = 128 * 1024 * 1024,
+    COLLECTION_REQUEST_BYTES = 64 * 1024,
+    COLLECTION_PLAN_BYTES = 1024 * 1024,
+    COLLECTION_SNAPSHOT_BYTES = 2 * 1024 * 1024,
+};
 
 static void fail(JNIEnv *env, int32_t status) {
     if ((*env)->ExceptionCheck(env)) return;
@@ -305,6 +312,29 @@ JNIEXPORT void JNICALL Java_org_noctium_sdk_Native_proofClose(JNIEnv *env, jobje
     (void)self;
     int32_t status = noctium_native_free((uint64_t)proof);
     if (status != NOCTIUM_NATIVE_OK) fail(env, status);
+}
+
+JNIEXPORT jbyteArray JNICALL Java_org_noctium_sdk_Native_collectionPage(
+        JNIEnv *env, jobject self, jbyteArray request, jbyteArray plan, jbyteArray snapshot) {
+    (void)self;
+    Input inputs[] = {
+        {.array = request, .limit = COLLECTION_REQUEST_BYTES},
+        {.array = plan, .limit = COLLECTION_PLAN_BYTES},
+        {.array = snapshot, .limit = COLLECTION_SNAPSHOT_BYTES},
+    };
+    if (!borrow_inputs(env, inputs, 3)) return NULL;
+    uint64_t result = 0;
+    int32_t status = noctium_ledger_collection_page(
+        (const uint8_t *)inputs[0].bytes, (size_t)inputs[0].length,
+        (const uint8_t *)inputs[1].bytes, (size_t)inputs[1].length,
+        (const uint8_t *)inputs[2].bytes, (size_t)inputs[2].length,
+        &result);
+    release_inputs(env, inputs, 3);
+    if (status != NOCTIUM_NATIVE_OK) {
+        fail(env, status);
+        return NULL;
+    }
+    return take_result(env, result, &native_result);
 }
 
 #ifdef NOCTIUM_LOCALNET
