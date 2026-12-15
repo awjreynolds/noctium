@@ -306,6 +306,39 @@ serializes each tagged snapshot. The C ABI replay checks all ten pages
 and rejects a tampered plan or snapshot hash. The Compact oracle derives
 the canonical page values independently by running the collection circuits.
 
+## Reproduce the Android Map overwrite
+
+The [Android collection source](../../sdk/android/tests/CollectionPages.lean)
+declares a field-to-Boolean Map. The opt-in Rust check verifies the generated
+plan digest and layout, inserts keys 2 and 1 with value true, then overwrites
+key 2 with false. The C ABI must return keys 1 and 2 in numeric order in
+both snapshots. Rust compares each serialized state byte for byte with the
+small public fixtures packaged by the Android test. These synthetic states
+exercise the SDK without a ledger transaction.
+
+```bash
+(
+  set -euo pipefail
+  source scripts/noctium-dev-env.sh
+  mkdir -p build/experiments
+  scratch="$(mktemp -d "$PWD/build/experiments/android-map.XXXXXX")"
+  trap 'rm -rf -- "$scratch"' EXIT
+  lake exe noctium compile sdk/android/tests/CollectionPages.lean \
+    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --emit ledger --output "$scratch/plan"
+  unset NOCTIUM_ANDROID_COLLECTION_EXPORT
+  NOCTIUM_ANDROID_COLLECTION_PLAN="$scratch/plan/AndroidCollectionPages.inspect.impact.json" \
+    cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
+      --no-default-features --features zkir-321 --test collection_reads \
+      android_collection_snapshot_transitions -- --exact --ignored
+)
+```
+
+For fixture regeneration, replace the `unset` line with
+`export NOCTIUM_ANDROID_COLLECTION_EXPORT="$scratch/export"` and compare
+the new directory with the two `flags-*-overwrite.state` files before
+leaving the subshell. The export path must be new.
+
 ## Read Map pages with Bytes33 keys
 
 The paired replay uses the existing `Map<Bytes33, Native>` source state.

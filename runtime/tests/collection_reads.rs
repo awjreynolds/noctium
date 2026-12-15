@@ -2902,6 +2902,55 @@ fn host_map_is_empty_matches_compact_after_updates() -> anyhow::Result<()> {
 }
 
 #[test]
+#[ignore = "requires a fresh AndroidCollectionPages.inspect plan"]
+fn android_collection_snapshot_transitions() -> anyhow::Result<()> {
+    let _guard = PAGE_TESTS.lock().unwrap();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let fixture = root.join("sdk/android/tests");
+    let manifest: Value = serde_json::from_slice(&std::fs::read(
+        fixture.join("collection-pages-fixture.json"),
+    )?)?;
+    let plan = std::fs::read(std::env::var("NOCTIUM_ANDROID_COLLECTION_PLAN")?)?;
+    assert_eq!(artifacts::digest(&plan), manifest["plan"]["sha256"]);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&plan)?["state"],
+        native_collection_page_plan()["state"]
+    );
+
+    let key = |n: u64| field_value(Fr::from(n));
+    let flag = |b: bool| StateValue::Cell(Sp::new(field_value(Fr::from(u64::from(b)))));
+    let flags = HashMap::new()
+        .insert(key(2), flag(true))
+        .insert(key(1), flag(true));
+    let before = native_collection_page_snapshot_with_flags(&plan, flags.clone(), &[], &[]);
+    let after = native_collection_page_snapshot_with_flags(
+        &plan,
+        flags.insert(key(2), flag(false)),
+        &[],
+        &[],
+    );
+    let export =
+        std::env::var_os("NOCTIUM_ANDROID_COLLECTION_EXPORT").map(std::path::PathBuf::from);
+    if let Some(directory) = &export {
+        std::fs::create_dir(directory)?;
+    }
+    for (name, snapshot, value) in [("before", before, true), ("after", after, false)] {
+        assert_eq!(
+            snapshot.page("flags", 0, 2),
+            json!({"abiVersion":1, "kind":"map", "nextOffset":null,
+                "entries":[{"key":"1","value":true},{"key":"2","value":value}]})
+        );
+        let file = format!("flags-{name}-overwrite.state");
+        if let Some(directory) = &export {
+            std::fs::write(directory.join(file), snapshot.state)?;
+        } else {
+            assert_eq!(std::fs::read(fixture.join(file))?, snapshot.state);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn retained_collection_snapshot_pages_match_c_abi() -> anyhow::Result<()> {
     let _guard = PAGE_TESTS.lock().unwrap();
     let fixture_directory = match std::env::var_os("NOCTIUM_COLLECTION_FIXTURE_EXPORT") {
