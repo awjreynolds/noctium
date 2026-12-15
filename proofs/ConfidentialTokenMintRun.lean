@@ -8,6 +8,18 @@ open Noctium
 def mintInitial (state : LedgerState) : LedgerState :=
   { state with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := [] }
 
+/-- Entrypoint.run installs the entry's paged bindings before evaluating its
+effects. This mint entry has no paged bindings. -/
+def mintEffectContext (ctx : EvalContext) : EvalContext :=
+  { ctx with pagedBindings := [] }
+
+theorem mint_entry_no_paged_bindings : mintEntry.pagedBindings = [] := by
+  with_unfolding_all rfl
+
+private theorem mint_effect_context_unbound (ctx : EvalContext) :
+    totalSupplyTargetUnbound (mintEffectContext ctx) := by
+  simp [mintEffectContext, totalSupplyTargetUnbound]
+
 theorem mint_returns_empty : mintEntry.returns = [] := by
   with_unfolding_all rfl
 
@@ -18,7 +30,8 @@ theorem mint_run_steps (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
     (success : mintEntry.run ctx env state = .ok (outputs, next)) :
     Disclosure.entrypoint mintEntry = .ok () ∧
     mintEntry.circuit.run ctx env = .ok outputs ∧
-    ∃ finalEnv, runMintEffects ctx (outputs ++ env) (mintInitial state) = .ok (finalEnv, next) := by
+    ∃ finalEnv, runMintEffects (mintEffectContext ctx) (outputs ++ env)
+      (mintInitial state) = .ok (finalEnv, next) := by
   unfold Entrypoint.run Entrypoint.evalReturns at success
   rw [mint_returns_empty] at success
   cases d : Disclosure.entrypoint mintEntry with
@@ -31,9 +44,10 @@ theorem mint_run_steps (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
     | error e => rw [c] at success; contradiction
     | ok values =>
       rw [c] at success
-      change (runMintEffects ctx (values ++ env) (mintInitial state) >>= fun frame =>
+      rw [mint_entry_no_paged_bindings] at success
+      change (runMintEffects (mintEffectContext ctx) (values ++ env) (mintInitial state) >>= fun frame =>
         Except.ok (values ++ [], frame.2)) = _ at success
-      cases h : runMintEffects ctx (values ++ env) (mintInitial state) with
+      cases h : runMintEffects (mintEffectContext ctx) (values ++ env) (mintInitial state) with
       | error e => rw [h] at success; contradiction
       | ok frame =>
         obtain ⟨finalEnv, last⟩ := frame
@@ -83,19 +97,21 @@ theorem mint_run_success (ctx : EvalContext) (env : EvalEnv) (state : LedgerStat
     supply + value ≤ uint128Max ∧
     next.cells.lookup "totalSupply" = some (.uint uint128Max (supply + value)) ∧
     ∃ prefEnv prefState,
-      runMintPrefix ctx (outputs ++ env) (mintInitial state) = .ok (prefEnv, prefState) ∧
+      runMintPrefix (mintEffectContext ctx) (outputs ++ env) (mintInitial state) = .ok (prefEnv, prefState) ∧
       next = supplyUpdatedState prefState (supply + value) := by
   obtain ⟨_, circuit, finalEnv, effects⟩ := mint_run_steps ctx env state outputs next success
   have amount := (mint_output_fresh ctx env outputs circuit "value" (by decide)).trans valueInput
-  obtain ⟨fits, written⟩ := mint_guarded_success ctx _ (mintInitial state) supply value finalEnv
-    next modulus supplyCell amount supplyBound valueBound effects
+  obtain ⟨fits, written⟩ := mint_guarded_success (mintEffectContext ctx) _
+    (mintInitial state) supply value finalEnv next modulus (mint_effect_context_unbound ctx)
+    supplyCell amount supplyBound valueBound effects
   refine ⟨fits, written, ?_⟩
-  cases pre : runMintPrefix ctx (outputs ++ env) (mintInitial state) with
+  cases pre : runMintPrefix (mintEffectContext ctx) (outputs ++ env) (mintInitial state) with
   | error message => rw [mint_guarded_split, pre] at effects; contradiction
   | ok frame =>
     obtain ⟨prefEnv, prefState⟩ := frame
-    rw [mint_guarded_representable ctx _ (mintInitial state) supply value prefEnv prefState
-      modulus supplyCell amount supplyBound valueBound pre fits] at effects
+    rw [mint_guarded_representable (mintEffectContext ctx) _ (mintInitial state)
+      supply value prefEnv prefState modulus (mint_effect_context_unbound ctx) supplyCell
+      amount supplyBound valueBound pre fits] at effects
     cases effects
     exact ⟨prefEnv, prefState, rfl, rfl⟩
 
