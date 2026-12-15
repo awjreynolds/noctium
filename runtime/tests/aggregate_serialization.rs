@@ -268,6 +268,32 @@ fn mixed_payment_returns_keep_their_own_fields() -> Result<()> {
 #[test]
 #[ignore = "requires fresh default and comparison-reuse artifacts plus official K9/K10 SRS"]
 fn comparison_reuse_variants_generate_and_verify_the_same_payment_statement() -> Result<()> {
+    check_payment_proofs(PaymentTrial::Paired)
+}
+
+enum PaymentTrial {
+    Paired,
+    Keygen,
+    Prove(String),
+}
+
+#[test]
+#[ignore = "only for scripts/proofs/replay-inspect-payment-cost.sh"]
+fn inspect_payment_cost_worker() -> Result<()> {
+    let task = std::env::var("NOCTIUM_PAYMENT_COST_TASK")?;
+    check_payment_proofs(match task.as_str() {
+        "keygen" => PaymentTrial::Keygen,
+        "default" | "comparison" => PaymentTrial::Prove(task),
+        _ => anyhow::bail!("unexpected inspectPayment task"),
+    })
+}
+
+fn check_payment_proofs(trial: PaymentTrial) -> Result<()> {
+    use serialize::{tagged_deserialize, tagged_serialize};
+    use std::io::{BufReader, Write};
+    use std::time::Instant;
+    use transient_crypto::proofs::{ProverKey, VerifierKey};
+
     const DEFAULT_RELATION_SHA256: &str =
         "a70f2f66bfb89f48e76ed482170b1a6e6db273ff322c534271d718d9482dc2a2";
     const COMPARISON_RELATION_SHA256: &str =
@@ -311,6 +337,9 @@ fn comparison_reuse_variants_generate_and_verify_the_same_payment_statement() ->
     let mut circuits = Vec::with_capacity(modes.len());
     let mut expected_statement: Option<Vec<Fr>> = None;
     for (mode, expected_k, relation_pin, srs_pin) in modes {
+        if matches!(&trial, PaymentTrial::Prove(selected) if selected != mode) {
+            continue;
+        }
         let mode_root = root.join(mode);
         let impact = fs::read(mode_root.join(format!("{expected_name}.impact.json")))?;
         assert_eq!(
@@ -328,16 +357,61 @@ fn comparison_reuse_variants_generate_and_verify_the_same_payment_statement() ->
         let parameters = TrustedParameters::from_bytes(&srs_bytes, expected_k, srs_pin)?;
         assert_eq!(parameters.sha256(), srs_pin);
         let verifier_parameters = ParamsVerifier::read(srs_bytes.as_slice())?;
-        let (prover_key, verifier_key) = block_on(circuit.keygen(&parameters))?;
+        let pk = mode_root.join("payment.pk");
+        let vk = mode_root.join("payment.vk");
+        let (prover_key, verifier_key): (ProverKey<IrSource>, VerifierKey) = match trial {
+            PaymentTrial::Paired => block_on(circuit.keygen(&parameters))?,
+            PaymentTrial::Keygen => {
+                let (prover, verifier) = block_on(circuit.keygen(&parameters))?;
+                let mut bytes = Vec::new();
+                tagged_serialize(&prover, &mut bytes)?;
+                fs::File::create_new(pk)?.write_all(&bytes)?;
+                bytes.clear();
+                tagged_serialize(&verifier, &mut bytes)?;
+                fs::File::create_new(vk)?.write_all(&bytes)?;
+                continue;
+            }
+            PaymentTrial::Prove(_) => (
+                tagged_deserialize(BufReader::new(fs::File::open(pk)?))?,
+                tagged_deserialize(BufReader::new(fs::File::open(vk)?))?,
+            ),
+        };
+        let start = Instant::now();
         let (proof, statement, activity) =
             block_on(circuit.prove(OsRng, &parameters, prover_key, &execution.preimage))?;
+        let elapsed = start.elapsed();
         assert_eq!(activity, execution.activity_schedule);
+        let (commitment, _) = execution.preimage.communications_commitment.unwrap();
+        assert!(execution.preimage.public_transcript_inputs.is_empty());
+        assert_eq!(statement, [execution.preimage.binding_input, commitment]);
         if let Some(expected) = &expected_statement {
             assert_eq!(&statement, expected, "{mode} public statement");
         } else {
             expected_statement = Some(statement.clone());
         }
         verifier_key.verify(&verifier_parameters, &proof, statement.iter().copied())?;
+        if matches!(trial, PaymentTrial::Prove(_)) {
+            let mut wrong = statement.clone();
+            wrong[1] = Fr::from(0u64);
+            assert_ne!(wrong, statement);
+            assert!(
+                verifier_key
+                    .verify(&verifier_parameters, &proof, wrong.into_iter())
+                    .is_err()
+            );
+            let mut bytes = Vec::new();
+            for field in &statement {
+                tagged_serialize(field, &mut bytes)?;
+            }
+            println!(
+                "PAYMENT_COST {}",
+                json!({
+                    "mode": mode, "proveNanoseconds": elapsed.as_nanos(),
+                    "statementSha256": hex::encode(Sha256::digest(&bytes)),
+                    "relationSha256": relation_pin, "srsSha256": srs_pin,
+                })
+            );
+        }
         println!(
             "verified inspectPayment proof: mode={mode}, k={expected_k}, relation_sha256={relation_pin}, srs_sha256={srs_pin}, statement_fields={}",
             statement.len()
