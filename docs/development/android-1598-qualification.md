@@ -11,54 +11,35 @@ remain available for reuse.
 
 Use Android SDK Platform 35, Build Tools 35.0.0, Emulator 37.3.10, NDK
 30.0.16248370, Rust 1.100.0 with `aarch64-linux-android`, and an AOSP API 35
-ARM64 AVD named `noctium-api35-arm64`. Start it in a separate terminal with
-`emulator -avd noctium-api35-arm64`, then select its serial from the output of
-`adb devices -l`. The AVD files live at
-`$REPO_ROOT/build/toolchains/android-sdk/avd`.
-The package script must use the shared Cargo target directory so parallel
-worktrees reuse one build cache.
+ARM64 AVD named `noctium-api35-arm64`. The qualified host keeps
+the AVD under `build/toolchains/android-sdk/avd` in the main checkout.
+The [K7 fixture](typed-witness-qualification.md) supplies the public bundle,
+parameters and target under `build/experiments/1657-k7/web`.
 
-Compile `tests/WitnessSource.lean` for the pinned K7 control target. The
-authenticated public proof fixture must contain its `bundle/`, K7 parameters
-in `srs`, and pinned `target.json`. Set the SDK variables for the local
-install, and set Cargo to the canonical shared target directory. Run these
-commands from the repository root with a fresh output directory:
+Use the [Android and Rust replay](android-rust-k7-replay-1663.md) for the
+current SDK. The following commands check the freshly generated host plan
+against the fixture before running the emulator test.
 
-See [typed witness qualification](typed-witness-qualification.md) for the K7
-fixture workflow.
-
-```sh
-export REPO_ROOT="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-export ANDROID_SDK_ROOT="$REPO_ROOT/build/toolchains/android-sdk"
-export ANDROID_AVD_HOME="$ANDROID_SDK_ROOT/avd"
-export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/30.0.16248370"
-export KOTLIN_HOME=/path/to/kotlin
-export CARGO_TARGET_DIR="$REPO_ROOT/runtime/target"
-export CARGO_HOME="$REPO_ROOT/build/toolchains/cargo"
-export RUSTUP_HOME="$REPO_ROOT/build/toolchains/rustup"
-export PATH="$ANDROID_SDK_ROOT/emulator:$ANDROID_SDK_ROOT/platform-tools:$CARGO_HOME/bin:$PATH"
-mkdir -p "$REPO_ROOT/build/experiments/android-1598/replay"
-emulator -avd noctium-api35-arm64 \
-  > "$REPO_ROOT/build/experiments/android-1598/replay/emulator.log" 2>&1 &
-adb devices -l
-export ANDROID_SERIAL=emulator-5554 # Use the serial listed above.
-adb -s "$ANDROID_SERIAL" wait-for-device
-lake exe noctium compile tests/WitnessSource.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --emit control --output "$REPO_ROOT/build/experiments/android-1598/replay/plans"
-bash sdk/android/package.sh "$REPO_ROOT/build/experiments/android-1598/replay/noctium-android.aar"
-bash sdk/android/tests/package-smoke.sh \
-  "$REPO_ROOT/build/experiments/android-1598/replay/noctium-android.aar" \
-  "$REPO_ROOT/build/experiments/android-1598/replay/plans/TypedWitness.scalarHost.control.json" \
-  "$REPO_ROOT/build/experiments/android-1598/replay/noctium-smoke.apk" \
-  "$REPO_ROOT/build/experiments/1657-k7/web"
-adb -s "$ANDROID_SERIAL" install -r "$REPO_ROOT/build/experiments/android-1598/replay/noctium-smoke.apk"
-adb -s "$ANDROID_SERIAL" shell am instrument -w -r org.noctium.sdk.tests/.WitnessSmoke
+```bash
+(
+  set -euo pipefail
+  source scripts/noctium-dev-env.sh
+  mkdir -p build/experiments
+  scratch="$(mktemp -d "$PWD/build/experiments/android-host-plan.XXXXXX")"
+  trap 'rm -rf -- "$scratch"' EXIT
+  lake exe noctium compile tests/WitnessSource.lean \
+    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --emit control --output "$scratch/plans"
+  cmp "$scratch/plans/TypedWitness.scalarHost.control.json" \
+    runtime/tests/fixtures/witness/321/TypedWitness.scalarHost.control.json
+  bash scripts/proofs/replay-android-rust-k7.sh
+)
 ```
 
-The package script supports macOS Bash 3.2 and handles an empty optional
-compiler flag array. The focused smoke checks the authenticated K7 witness
-proof on the emulator.
+The runner shares the Cargo cache, builds fresh packages, checks the
+emulator on port 5554 and refuses to overwrite a pre-existing test app.
+Cleanup removes the test app and packages and stops an emulator started
+by the runner. The archive hashes below record the original qualification.
 
 ## Recorded artifacts and terms
 
