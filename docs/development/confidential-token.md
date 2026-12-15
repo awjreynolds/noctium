@@ -102,7 +102,7 @@ source and native replay. The script checks the theorem dependencies against
 the standard Lean axiom list and emits all sixteen entrypoints. The native
 supply getter proof reads the fresh files during elaboration. The Rust
 driver embeds fixtures at compile time, so the replay builds the driver
-beside the same fresh artifacts. All three histories share one test binary.
+beside the same fresh artifacts. All four histories share one test binary.
 The script removes its temporary files on exit.
 
 The [transfer theorem](../../proofs/ConfidentialTokenTransferOperation.lean)
@@ -125,8 +125,15 @@ The two decryptions equal generator multiples of the private UInt248
 balance witness and the balance minus the burn amount. The public supply
 falls by the same amount. A burn above the witness balance or above supply
 has no successful successor. The [supply proof](../../proofs/ConfidentialTokenBurnSupply.lean)
-also preserves other cells. Delegated `burnFrom` has separate authorization
-and escrow effects outside this proof.
+also preserves other cells.
+
+The [delegated burn proof](../../proofs/ConfidentialTokenBurnFromSupply.lean)
+covers `burnFrom` with the production field modulus, a canonical UInt128
+supply cell and a canonical UInt128 amount input. The first 33 effects
+preserve the cells and amount, including both guarded initializers for
+the spend epoch. A successful call subtracts exactly the amount from
+supply and preserves all other cells. Underflow rules out success.
+Spender authorization and the encrypted escrow debit still need proofs.
 
 The first native history starts with 12 spendable and 7 pending. A transfer
 of 5 leaves 7 spendable, 12 pending and supply 19. An attempt to spend 13
@@ -136,9 +143,16 @@ The third history starts with 12 spendable, 5 pending and supply 17. Burns
 of 0, 2 and 12 from separate copies of the same state preserve the pending
 ciphertext. The decrypted balance and the public getter each fall by the
 burn amount. Witness collection rejects 13. Changing the private balance
-from 12 to 13 on a burn of 2 fails the native check. These checks use
-synthetic keys. Compiler preservation for transfer and burn, proof
-generation and settlement require separate evidence.
+from 12 to 13 on a burn of 2 fails the native check.
+
+The fourth history approves 5 out of 12 for a spender. Delegated burns
+of 0, 2 and 5 start from separate copies of the approved state. Both
+escrow ciphertexts and the owner memo decrypt to the remainder. Supply
+falls by the amount, the spend epoch advances to 1 and both accounts keep
+their liquid and pending balances. The native checks reject a spend of 6,
+the owner's secret in place of the spender's and a skipped epoch. These
+checks use synthetic keys. Compiler preservation for transfer and burn,
+proof generation and settlement require separate evidence.
 
 ## Composed mint
 

@@ -6,7 +6,7 @@ Run the local check from the repository root with the pinned Lean toolchain and 
 scripts/proofs/replay-confidential-token-mint.sh
 ```
 
-The script rebuilds the example and proofs in a temporary import tree, ahead of cached proof modules. Each Lean process checks one module. The [replay driver](../../scripts/proofs/ConfidentialTokenMintReplay.lean) checks transitive theorem dependencies in the imported mint proof modules against propext, Classical.choice and Quot.sound. The compiler emits ledger and witness files for all sixteen entrypoints. The [host checker](../../scripts/proofs/check-confidential-token-mint.py) pins seven files by SHA-256, checks the selected manifest entry and compares the witness relation and embedded binding. Altering any file or substituting the control file for the witness fails. File identity relies on the host, filesystem and digest implementation.
+The script rebuilds the example and proofs in a temporary import tree, ahead of cached proof modules. Each Lean process checks one module. The [replay driver](../../scripts/proofs/ConfidentialTokenMintReplay.lean) checks transitive theorem dependencies in the imported mint proof modules against propext, Classical.choice and Quot.sound. The replay builds the shared compiler once and emits ledger and witness files for all sixteen entrypoints twice, with default settings and with comparison reuse enabled. The [host checker](../../scripts/proofs/check-confidential-token-mint.py) pins seven files by SHA-256, checks the selected manifest entry and compares the witness relation and embedded binding. Altering any file or substituting the control file for the witness fails. File identity relies on the host, filesystem and digest implementation.
 
 ## Source result
 
@@ -40,26 +40,57 @@ The [relation decoder](../../proofs/ConfidentialTokenMintRelation.lean) checks 3
 
 The encoder requires twelve slots, unique byte keys and valid entries across the four affected maps, including old memo payloads. It preserves unrelated values and omits transaction-local queues. Matching account reads, supply, epoch and presence flags remain explicit on the native side. The source examples with malformed history fall outside this projection.
 
-Optimized builds, agreement with the upstream processor, production cryptography and settlement require separate evidence. The emitted manifest marks this build as non-deployable. See [native integration](confidential-token.md) for runtime tests and their distinct setup.
+### Comparison reuse and processor execution
+
+The replay compiles the token twice on 3.2.1, first with the default range
+and assertion passes and then with `--dedup-range-checks`. The second mode
+also reuses identical comparisons. Mint has one less-than instruction.
+The [comparison proof](../../proofs/ConfidentialTokenMintComparison.lean)
+checks distinct ordered operands and widths in the default lowering.
+For such instructions, the compiler produces the same plan and relation
+with comparison reuse enabled. Lean rebuilds the relation, Impact plan,
+witness binding and control program from the imported source and compares
+all four files with both fresh builds. This establishes no cost reduction
+and leaves cases with repeated comparisons open.
+
+The [source-to-processor proof](../../proofs/ConfidentialTokenMintCompilerImpact.lean)
+uses the witness from the successful source call for both the ledger update
+and the comparison build's [modeled Impact run](../../proofs/ConfidentialTokenMintRustImpactCompleteness.lean).
+Given the source assumptions above and the checked artifacts, the model
+consumes exactly the active fields and emits 300 public fields and 75 skip
+positions. A changed, missing or extra active field rules out a finished run.
+The model reads field values from the satisfying assignment. The caller
+supplies the binding and communication commitment. The proof does not
+derive those headers or model how upstream Rust computes the other wires.
+
+Production cryptography and settlement require separate evidence. The
+manifest marks this build as non-deployable. See [native integration](confidential-token.md).
 
 ## Offline verification
 
-Set NOCTIUM_MINT_PROOF_SRS to the local official bls_midnight_2p15 file. The [native test](../../runtime/tests/confidential_token.rs) pins its SHA-256 and the emitted mint relation, Impact plan and witness control. With the locked Rust dependencies cached, run the following from the repository root.
+Export `NOCTIUM_MINT_PROOF_SRS` to the local official bls_midnight_2p15 file. The [native test](../../scripts/proofs/native/mint.rs) pins its SHA-256 and the emitted mint relation, Impact plan and witness control. With the locked Rust dependencies cached, run the following from the repository root.
 
-```sh
-export NOCTIUM_MINT_ARTIFACTS="$(mktemp -d "$PWD/build/experiments/mint-native.XXXXXX")"
+```bash
+(
+set -eu
+source scripts/noctium-dev-env.sh
+lake build Noctium:shared Noctium.Cli Noctium.Compiler Noctium.Frontend
+mkdir -p build/experiments
+NOCTIUM_MINT_ARTIFACTS="$(mktemp -d "$PWD/build/experiments/mint-native.XXXXXX")"
+export NOCTIUM_MINT_ARTIFACTS
+trap 'rm -rf -- "$NOCTIUM_MINT_ARTIFACTS"' EXIT
 lake env lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --emit witness --output "$NOCTIUM_MINT_ARTIFACTS"
 python3 -B scripts/proofs/check-confidential-token-mint.py --artifacts "$NOCTIUM_MINT_ARTIFACTS"
-cargo test --manifest-path runtime/Cargo.toml --offline --locked --no-default-features \
-  --features zkir-321 --test confidential_token \
+python3 -B scripts/proofs/run-native-assurance.py confidential_token \
   confidential_token_mint_proves_and_binds_native_statement -- --ignored --exact --nocapture
+)
 ```
 
 The second mint advances supply from 10 to 17. The test constructs the 300 public fields independently of the prover from the binding input, communication commitment, 67 active groups and eight zero-padded groups. The verifier accepts the proof and rejects changes to the commitment, padding or final supply. Key generation takes place locally. This offline example supplies no deployed verifier identity or finalized receipt. A separate [funded localnet run](confidential-token.md#funded-cross-contract-mint-on-localnet) checked a composed mint against both finalized contract states.
 
-Run `NOCTIUM_MINT_PROOF_SRS=<official-K15-SRS> bash scripts/proofs/replay-mint-processor-histories.sh` to replay all four memo and epoch presence combinations through the pinned upstream ZKIR processor. Each history produces a 300-field public statement, matching activity positions and a verified K15 proof for supply 17. The focused controls reject a stale epoch, changed pending read and changed public supply. The replay compares the prover's complete public field vector and 75 skip positions with the independently built Impact statement. It writes the call header, three distinct ordered transcript streams, active groups, and proof outputs into temporary JSON cases. The exit trap removes those cases, including private inputs, and prints only a case digest and stream lengths.
+Run `NOCTIUM_MINT_PROOF_SRS=<official-K15-SRS> bash scripts/proofs/replay-mint-processor-histories.sh` to replay all four memo and epoch presence combinations using the comparison-enabled build and the pinned upstream ZKIR processor. Each history produces a 300-field public statement, matching activity positions and a verified K15 proof for supply 17. The focused controls reject a stale epoch, changed pending read, swapped binding and commitment, and changed public supply. The replay compares the prover's complete public field vector and 75 skip positions with the independently built Impact statement. It writes the call header, three distinct ordered transcript streams, active groups, and proof outputs into temporary JSON cases. The replay prints public summaries, hashes and stream lengths. The exit trap removes temporary cases, including private inputs.
 
 The same replay now runs the decoded 317 rows in Lean for all four cases. Lean computes scalar wires and sends only Jubjub and SHA-256 requests to a local sidecar built from the pinned zkir-321 off-circuit primitives. An explicit `Admission` binds the three header fields and all ordered tapes. Each finished Lean run consumes its tapes and matches the Rust prover's 300 fields, 75 skip positions and every padded Impact group. Mutations of an oracle response, an active field and each tape's length reject. The sidecar and its JSON serialization remain a trusted bridge. This concrete agreement does not prove a universal Rust VM refinement or compiler preservation.
 

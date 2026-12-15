@@ -34,11 +34,15 @@ This result does not prove noninterference for every public field. It omits the
 other Impact fields, `piSkips`, timing, fees, proof metadata, host or provider
 traffic, and ledger finality from the selected observer. The checked-output
 refinement still verifies `piSkips`, but the release observer does not expose
-them as release fields. The source trace assumes the checked artifact, witness,
-and matched ledger transition represented by `NativeTrace`.
+them as release fields.
 
-The native execution premise is the handwritten Rust Impact and transcript
-model. This theorem does not execute or qualify compiled Rust, prove native
-hash, arithmetic, or curve implementations, or establish runtime acceptance by
-a Midnight ledger. It proves only the named mint release channel under the
-modeled run and checked-plan assumptions.
+The [trace construction](../../proofs/ConfidentialTokenMintNativeRelease.lean)
+in `matched_observer_complete` starts from the checked artifacts, typed row
+coverage, a satisfying assignment, matching ledger reads and the exact active
+transcript. The caller supplies both header fields. The satisfying assignment
+fixes the padded groups. The proof derives the modeled processor run, complete
+transcript consumption, the final public vector and the selected release.
+
+The model covers the Impact branch. Compiled Rust, the header origin, native
+hash and curve arithmetic, and Midnight ledger acceptance require separate
+evidence.
