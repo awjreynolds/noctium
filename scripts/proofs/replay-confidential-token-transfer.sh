@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check the source theorem and exercise today's emitted plans in two native histories.
+# Check the source theorems against freshly emitted transfer and burn histories.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
@@ -9,12 +9,23 @@ mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/token-transfer.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenTransferOperation \
-  proofs.ConfidentialTokenBurnSupply
+  proofs.ConfidentialTokenBurnOperation proofs.ConfidentialTokenTotalSupply
+
+isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
+  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+  --emit ledger --emit witness --output "$scratch/artifacts"
+# The native getter checks the emitted ZKIR and Impact files during elaboration.
+lake build Noctium.Verification Noctium.Verification.GenericStateVM \
+  Noctium.Verification.NativeRelationJson Noctium.Verification.NativeState
+export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/artifacts"
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenTotalSupplyNative.olean" \
+  proofs/ConfidentialTokenTotalSupplyNative.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
 import proofs.ConfidentialTokenTransferOperation
-import proofs.ConfidentialTokenBurnSupply
+import proofs.ConfidentialTokenBurnOperation
+import proofs.ConfidentialTokenTotalSupplyNative
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -22,10 +33,23 @@ open ConfidentialTokenTransferLedger ConfidentialTokenTransferOperation
 
 run_cmd do
   let roots := [
+    ``ConfidentialTokenTotalSupply.functional, ``ConfidentialTokenTotalSupply.privacy,
+    ``ConfidentialTokenTotalSupply.totalSupply_run,
+    ``ConfidentialTokenTotalSupply.malformed_missing_supply_rejected,
+    ``ConfidentialTokenTotalSupply.changed_output_rejected,
+    ``ConfidentialTokenTotalSupplyNative.native_sound_arbitrary,
+    ``ConfidentialTokenTotalSupplyNative.native_complete,
+    ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
+    ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
     ``ConfidentialTokenOutputFrame.input_unshadowed,
     ``ConfidentialTokenBurn.burn_prefix_preserves, ``ConfidentialTokenBurn.burn_operations,
     ``ConfidentialTokenBurn.burn_subtract, ``ConfidentialTokenBurn.burn_decreases_supply,
     ``ConfidentialTokenBurn.burn_underflow_no_successor,
+    ``ConfidentialTokenBurn.debit_constraints, ``ConfidentialTokenBurn.burn_circuit_debit,
+    ``ConfidentialTokenBurn.burn_projections, ``ConfidentialTokenBurn.burn_checked_records,
+    ``ConfidentialTokenBurn.burn_written_ciphertext,
+    ``ConfidentialTokenBurn.burn_debit_matches_supply,
+    ``ConfidentialTokenBurn.burn_overspend_no_successor,
     ``transfer_preserves_supply, ``circuit_no_overspend,
     ``transfer_written_ciphertexts, ``transfer_error_no_successor,
     ``successful_memo_source_trace, ``transfer_memo_from_entering,
@@ -39,12 +63,10 @@ run_cmd do
         throwError "unapproved axiom {name} in {root}"
 EOF
 isolated_lean --root="$scratch" "$scratch/Axioms.lean"
-isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --emit ledger --emit witness --output "$scratch/artifacts"
 (
   cd "$scratch/artifacts"
-  shasum -a 256 OpenZeppelinPort.ConfidentialToken.{transfer,burn}.{zkir,impact.json,witness.control.json}
+  shasum -a 256 OpenZeppelinPort.ConfidentialToken.{transfer,burn}.{zkir,impact.json,witness.control.json} \
+    OpenZeppelinPort.ConfidentialToken.totalSupply.{zkir,impact.json}
 )
 
 # The full Rust history embeds fixtures relative to the driver at compile time.
@@ -52,7 +74,7 @@ isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialT
 runtime="$scratch/runtime"
 mkdir -p "$runtime/tests/fixtures/confidential-token"
 cp runtime/Cargo.toml runtime/Cargo.lock "$runtime/"
-cp runtime/tests/confidential_token.rs "$runtime/tests/token_current.rs"
+cat runtime/tests/confidential_token.rs scripts/proofs/native/burn.rs > "$runtime/tests/token_current.rs"
 for part in src web examples vendor; do
   ln -s "$PWD/runtime/$part" "$runtime/$part"
 done
@@ -68,3 +90,4 @@ run_case() {
 }
 run_case confidential_token_transfer_native_observation --ignored
 run_case confidential_token_registration_pending_sweep_and_transfer_use_native_relations
+run_case direct_burn_checks_spendable_amount_against_larger_supply

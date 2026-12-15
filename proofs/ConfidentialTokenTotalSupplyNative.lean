@@ -219,10 +219,12 @@ theorem native_complete (supply : Nat) (bounded : supply ≤ supplyMaximum) :
       simp [Operand.read, supplyWitness, inputName]
       rw [scalar_no_wrap supply supplyField]
       exact supplyLt
-    · rw [h3]
-      rfl
-    · cases h4 <;> trivial
-    · cases h5 <;> trivial
+    · cases h3
+      exact Or.inr rfl
+    · cases h4
+      exact Or.inr rfl
+    · cases h5
+      exact Or.inr rfl
     · rcases h6 with h6 | h6
       · cases h6
         trivial

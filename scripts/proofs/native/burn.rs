@@ -1,0 +1,107 @@
+// Included in the temporary token driver beside the fresh 3.2.1 artifacts.
+#[test]
+fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result<()> {
+    let dir = std::path::PathBuf::from(std::env::var("NOCTIUM_TRANSFER_ARTIFACTS")?);
+    let plan = generated_plan(&dir, "burn");
+    let circuit = generated_circuit(&dir, "burn");
+    let control = generated_control(&dir, "burn");
+    let owner = [17u8; 32];
+    let secret = [7u8; 32];
+    let account = account_id(&owner);
+    let key = encryption_scalar(&secret);
+    let pk = EmbeddedGroupAffine::generator() * key;
+    let mut state = initial_state(&generated_plan(&dir, "registerWithKey"));
+    let run = |entry: &str, values, seeds: &[[u8; 32]], attempt, snapshot: &ChargedState<Db>| {
+        run_generated_entry(
+            &dir, entry, values, &owner, &secret, seeds, attempt, snapshot,
+        )
+        .map(|answer| answer.0)
+        .map_err(anyhow::Error::msg)
+    };
+    let identity = || BTreeMap::from([("accountId".to_string(), bytes(&account))]);
+    let mut register = identity();
+    register.insert("pk".into(), point_json(pk));
+    state = run("registerWithKey", register, &[], 1, &state)?;
+    let ciphertext = |snapshot: &ChargedState<Db>, name: &str| {
+        ciphertext_from_fields(&map_record(&plan, snapshot, name, &account), 0)
+    };
+    // Only the first credit becomes spendable. Five more tokens stay pending.
+    for (epoch, amount, seed) in [(1, 12, 0x31), (2, 5, 0x32)] {
+        let mut mint = BTreeMap::from([
+            ("recipient".into(), bytes(&account)),
+            ("recipientPk".into(), point_json(pk)),
+            ("value".into(), json!(amount.to_string())),
+            ("epoch".into(), json!(epoch.to_string())),
+        ]);
+        insert_ciphertext_inputs(&mut mint, "previous", ciphertext(&state, "pending"));
+        state = run("mint", mint, &[[seed; 32]], epoch * 2, &state)?;
+        if epoch == 1 {
+            let mut sweep = identity();
+            insert_ciphertext_inputs(&mut sweep, "balance", ciphertext(&state, "balances"));
+            insert_ciphertext_inputs(&mut sweep, "pending", ciphertext(&state, "pending"));
+            state = run("sweep", sweep, &[], 3, &state)?;
+        }
+    }
+    let spendable = ciphertext(&state, "balances");
+    let pending = ciphertext(&state, "pending");
+    assert_eq!(decrypt_small(spendable, key, 64), 12);
+    assert_eq!(decrypt_small(pending, key, 64), 5);
+    assert_eq!(view("totalSupply", None, &state)["supply"], "17");
+    let inputs = |amount: u64| {
+        let mut values = identity();
+        values.insert("value".into(), json!(amount.to_string()));
+        insert_ciphertext_inputs(&mut values, "balance", spendable);
+        collect_native_inputs_result(
+            "burn",
+            &control,
+            values,
+            &owner,
+            &secret,
+            &[[0x33; 32]],
+            Some(spendable),
+            5,
+        )
+    };
+    let rejected = inputs(13).expect_err("pending credit cannot fund an overspend");
+    let status: Json = serde_json::from_str(&rejected)?;
+    assert_eq!(status["status"], "failed");
+    assert_eq!(status["error"]["code"], "execution_rejected");
+    let execute = |args: &BTreeMap<String, Json>| {
+        prepare(
+            &plan,
+            args,
+            &state,
+            &ledger::structure::INITIAL_PARAMETERS,
+            coin_structure::contract::ContractAddress::default(),
+        )
+    };
+    for amount in [0, 2, 12] {
+        let args = inputs(amount).map_err(anyhow::Error::msg)?;
+        let execution = execute(&args)?;
+        assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
+        assert_eq!(execution.returns_json()["caller"], bytes(&account));
+        let after = &execution.after.state;
+        assert_eq!(
+            view("totalSupply", None, after)["supply"],
+            (17 - amount).to_string()
+        );
+        assert_eq!(
+            decrypt_small(ciphertext(after, "balances"), key, 64),
+            12 - amount
+        );
+        assert_ciphertext(&plan, after, "pending", &account, pending);
+        if amount == 2 {
+            let mut changed = args;
+            assert_eq!(
+                changed.insert("$helper14".into(), json!("13")),
+                Some(json!("12"))
+            );
+            let wrong_balance = execute(&changed)?;
+            assert!(
+                check(&wrong_balance, &circuit).is_err(),
+                "accepted changed plaintext"
+            );
+        }
+    }
+    Ok(())
+}
