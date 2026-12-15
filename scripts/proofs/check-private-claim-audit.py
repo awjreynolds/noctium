@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import tempfile
 
@@ -24,6 +25,7 @@ OPERATION_ROOTS = ["Noctium.Contract.name", "Noctium.Entrypoint.name"]
 SOURCE_COVERAGE_PREFIX = "NOCTIUM_SOURCE_PROOF_COVERAGE "
 FUNCTIONAL_OBLIGATION = "Noctium.Verification.FunctionalObligation"
 PRIVACY_OBLIGATION = "Noctium.Verification.PrivacyObligation"
+PROFILE_V1 = runpy.run_path(str(ROOT / "scripts/proofs/proof-profile-v1.py"))
 
 
 def expected_source_operations(metadata: dict) -> list[tuple[str, int, str]]:
@@ -166,6 +168,87 @@ def validate_role_records(result: dict, report: str, roles: list[tuple[str, str,
         raise AssertionError("aggregate axiom identity changed from role records")
 
 
+def build_proof_profile(source_report: dict, lean_report: str, target_profile_sha256: str,
+                        operation_artifacts: dict) -> dict:
+    role_records = source_report["roleRecords"]
+    expected_roles = []
+    for role, obligation, proof in [
+        ("functional", FUNCTIONAL_OBLIGATION, f"{NS}.functional"),
+        ("privacy", PRIVACY_OBLIGATION, f"{NS}.privacy"),
+    ]:
+        expected_roles.append({
+            "schemaVersion": 1, "role": role, "obligationDeclaration": obligation,
+            "policyDeclaration": f"{NS}.policy", "proofDeclaration": proof,
+            "proposition": f"{obligation} {NS}.policy",
+            "axioms": direct_axioms(lean_report, proof),
+        })
+    proof_names = [role["proofDeclaration"] for role in role_records]
+    artifacts = {item["file"]: item["sha256"] for item in [
+        operation_artifacts["manifest"], *operation_artifacts["artifacts"]]}
+    source_files = {
+        path: hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+        for path in ("examples/PrivateClaim.lean", "proofs/PrivateClaim.lean",
+                     "proofs/PrivateClaimVerification.lean")
+    }
+    specification = source_report["specification"]
+    observation = {key: specification[key] for key in (
+        "privacyDomain", "privacyScope", "publicEquivalence", "publicObserver", "releasePolicy")}
+    assumptions = PROFILE_V1["kernel_axiom_assumptions"](role_records)
+    assumptions.extend([
+        {"kind": "reviewed-source-model", "identity": source_report["trustedModelSha256"],
+         "status": "pinned", "description": "The source policy and both obligations are bound to the checked model digest.",
+         "usedBy": proof_names},
+        {"kind": "application-policy-review", "identity": source_report["policy"],
+         "status": "not-verified", "description": "The replay checks proof identity, not independent review of the business policy.",
+         "usedBy": proof_names},
+        {"kind": "source-privacy-observer", "identity": observation["privacyScope"],
+         "status": "scoped", "description": (
+             f"{observation['publicObserver']}; {observation['publicEquivalence']}; "
+             f"{observation['privacyDomain']}; release policy {observation['releasePolicy']}"),
+         "usedBy": [f"{NS}.privacy"]},
+    ])
+    operation = source_report["operation"]
+    return PROFILE_V1["build"](
+        operation=operation,
+        profile={"name": source_report["targetProfile"]["name"], "sha256": target_profile_sha256},
+        role_records=role_records,
+        expected_roles=expected_roles,
+        provenance={
+            "sourceSha256": source_files,
+            "modelSha256": source_report["trustedModelSha256"],
+            "proofExportSha256": source_report["proofExportSha256"],
+            "artifactSha256": artifacts,
+            "relatedEvidenceSha256": {},
+        },
+        assumptions=assumptions,
+        gates=[
+            {"name": "source-functional", "status": "checked",
+             "evidence": f"Fresh kernel replay checked `{NS}.functional` against the pinned source model.",
+             "repairAction": None},
+            {"name": "source-privacy", "status": "checked",
+             "evidence": f"Fresh kernel replay checked `{NS}.privacy` for successful source executions in the declared observer scope.",
+             "repairAction": None},
+            {"name": "artifact-identity", "status": "checked",
+             "evidence": "Fresh compiler output was associated with the PrivateClaim.claim entrypoint and pinned target.",
+             "repairAction": None},
+            {"name": "native-semantics", "status": "missing",
+             "evidence": "No native execution preservation result binds the source propositions to ZKIR and Impact behavior.",
+             "repairAction": "Prove soundness and completeness for PrivateClaim.claim over the pinned ZKIR and Impact plan."},
+            {"name": "host-abi", "status": "missing",
+             "evidence": "Rust parsing, canonical encodings, witness layout, and host state are outside this source audit.",
+             "repairAction": "Verify the Rust host ABI, witness layout, canonical inputs, and state mapping for PrivateClaim.claim."},
+            {"name": "finalized-ledger", "status": "missing",
+             "evidence": "No authenticated deployed identity or finalized receipt is bound to these operation bytes.",
+             "repairAction": "Bind the PrivateClaim.claim bundle to authenticated keys, deployment identity, network, and finalized receipt."},
+            {"name": "whole-compiler", "status": "missing",
+             "evidence": "Source replay and operation artifact association do not verify the whole compiler or compiler build.",
+             "repairAction": "Prove source-to-artifact preservation for the compiler build that emits PrivateClaim.claim."},
+            {"name": "independent-policy-review", "status": "missing",
+             "evidence": "The report does not establish independent review of the PrivateClaim business policy or privacy observer.",
+             "repairAction": "Record independent review of the PrivateClaim policy, admitted assumptions, and public observer."},
+        ])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path)
@@ -173,6 +256,8 @@ def main() -> int:
     parser.add_argument("--proof-export", type=Path, help="candidate data export for --report")
     parser.add_argument("--trusted-model-export", type=Path)
     parser.add_argument("--trusted-model-sha256")
+    parser.add_argument("--proof-profile-output-dir", type=Path,
+                        help="write shared proof-profile-v1 JSON and Markdown after the fresh --report replay")
     args = parser.parse_args()
     if bool(args.trusted_model_export) != bool(args.trusted_model_sha256):
         parser.error("external model export and SHA256 must be supplied together")
@@ -180,6 +265,12 @@ def main() -> int:
         parser.error("--report uses the checked-in fixture model pin")
     if args.proof_export and not args.report:
         parser.error("--proof-export requires --report")
+    if args.proof_profile_output_dir and not args.report:
+        parser.error("--proof-profile-output-dir requires --report")
+    profile_output = args.proof_profile_output_dir.resolve() if args.proof_profile_output_dir else None
+    if profile_output is not None:
+        if profile_output.exists() and any(profile_output.iterdir()):
+            parser.error("use an empty proof profile output directory")
     run(["lake", "build", "Noctium", "Noctium.Cli", "Noctium.Compiler", "Noctium.Frontend",
          "Noctium.Verification.ExportAudit"])
     with tempfile.TemporaryDirectory(prefix="noctium-private-claim-audit-") as directory:
@@ -334,6 +425,13 @@ end PrivateClaimAuditNegative
                 "sha256": profile_sha256,
             })
             accepted["operationArtifacts"] = association
+            if profile_output is not None:
+                shared = build_proof_profile(accepted, report, profile_sha256, association)
+                profile_output.mkdir(parents=True, exist_ok=True)
+                if any(profile_output.iterdir()):
+                    parser.error("use an empty proof profile output directory")
+                (profile_output / "proof-profile.json").write_text(PROFILE_V1["render_json"](shared))
+                (profile_output / "proof-profile.md").write_text(PROFILE_V1["render_markdown"](shared))
             print(json.dumps(accepted, indent=2, sort_keys=True))
             return 0
         run([*audit_tool, "leanchecker", "--from-export", str(proof)], environment)
