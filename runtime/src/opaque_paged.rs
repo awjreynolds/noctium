@@ -642,8 +642,12 @@ fn v2_reconstruct(map: &HashMap<AlignedValue, StateValue<Db>, Db>) -> Result<Vec
         );
         bytes.extend_from_slice(&page[..256]);
     }
-    for index in (0..1024).rev() {
-        bytes.extend_from_slice(&v2_page(map, index)?);
+    // Reverse the 256 stage groups while preserving the four chunk offsets
+    // within each 4,092-byte stage.
+    for stage in (0..256).rev() {
+        for offset in 0..4 {
+            bytes.extend_from_slice(&v2_page(map, stage * 4 + offset)?);
+        }
     }
     ensure!(bytes.len() == MAX_UPLOAD_BYTES, "paged OpaqueBytes V2 logical length mismatch");
     Ok(bytes)
@@ -1310,4 +1314,145 @@ pub(crate) fn read_uploaded(state: &ChargedState<Db>, slot: usize) -> Result<Opt
     }
     validate_sidecar(state, declared_slots)?;
     Ok(Some(Value::OpaqueBytes(assembled(map, &record)?)))
+}
+
+#[cfg(all(test, feature = "zkir-330"))]
+mod v2_reconstruct_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn plan() -> Plan {
+        serde_json::from_value(json!({
+            "schemaVersion": 1,
+            "target": crate::profile::NAME,
+            "targetProfile": crate::profile::target_json(),
+            "opaqueBytesCodec": crate::OPAQUE_BYTES_CODEC,
+            "pagedOpaqueV2": [{
+                "root": "root",
+                "pages": "pages",
+                "marker": "published",
+                "owner": "owner",
+                "ownerIsContract": "ownerKind",
+                "session": "session",
+                "cursor": "cursor",
+                "logicalLength": "logicalLength",
+                "lane0": "lane0",
+                "lane1": "lane1",
+                "lane2": "lane2",
+                "pendingRatePresent": "pendingRatePresent",
+                "pendingRateField": "pendingRateField",
+                "rawCarry": "rawCarry",
+                "carryLength": "carryLength",
+                "expectedRoot": "expectedRoot",
+                "layout": "opaque-bytes-full-width-stream-v2"
+            }],
+            "entrypoint": "stream",
+            "circuit": {"inputs": [], "outputs": []},
+            "state": [
+                {"name":"root", "kind":{"cell":"OpaqueBytes"}},
+                {"name":"pages", "kind":{"map":["Native", "Bytes<1023>"]}},
+                {"name":"published", "kind":{"cell":"Bool"}},
+                {"name":"owner", "kind":{"cell":"Bytes<32>"}},
+                {"name":"ownerKind", "kind":{"cell":"Bool"}},
+                {"name":"session", "kind":{"cell":"Bytes<32>"}},
+                {"name":"cursor", "kind":{"cell":"UIntRange<18446744073709551616>"}},
+                {"name":"logicalLength", "kind":{"cell":"UIntRange<18446744073709551616>"}},
+                {"name":"lane0", "kind":{"cell":"Native"}},
+                {"name":"lane1", "kind":{"cell":"Native"}},
+                {"name":"lane2", "kind":{"cell":"Native"}},
+                {"name":"pendingRatePresent", "kind":{"cell":"Bool"}},
+                {"name":"pendingRateField", "kind":{"cell":"Native"}},
+                {"name":"rawCarry", "kind":{"cell":"Bytes<30>"}},
+                {"name":"carryLength", "kind":{"cell":"UIntRange<256>"}},
+                {"name":"expectedRoot", "kind":{"cell":"Native"}}
+            ],
+            "operations": [],
+            "reads": [],
+            "nativeRelation": {
+                "version": {"major": 3, "minor": 3},
+                "do_communications_commitment": true,
+                "instructions": [], "inputs": [], "outputs": []
+            }
+        }))
+        .unwrap()
+    }
+
+    fn stage_chunk(stage: usize, offset: usize) -> Vec<u8> {
+        (0..1023)
+            .map(|byte| ((stage * 17 + offset * 61 + byte * 13) % 251) as u8)
+            .collect()
+    }
+
+    fn tail_chunk(offset: usize) -> Vec<u8> {
+        (0..256)
+            .map(|byte| ((offset * 47 + byte * 11 + 5) % 251) as u8)
+            .collect()
+    }
+
+    fn bytes_cell(bytes: Vec<u8>, alignment: &str) -> StateValue<Db> {
+        StateValue::Cell(Sp::new(
+            crate::aligned(&Value::Bytes(bytes), alignment).unwrap(),
+        ))
+    }
+
+    fn scalar_cell(value: Value, alignment: &str) -> StateValue<Db> {
+        StateValue::Cell(Sp::new(crate::aligned(&value, alignment).unwrap()))
+    }
+
+    fn uint_cell(ty: &str, number: usize) -> StateValue<Db> {
+        let value = crate::input_value(ty, &json!(number.to_string())).unwrap();
+        scalar_cell(value, "field")
+    }
+
+    #[test]
+    fn published_v2_reconstruction_preserves_chunk_order_and_root() {
+        let mut pages = HashMap::default();
+        for stage in 0..256 {
+            for offset in 0..4 {
+                pages = pages.insert(
+                    key((stage * 4 + offset) as u64),
+                    bytes_cell(stage_chunk(stage, offset), "bytes:1023"),
+                );
+            }
+        }
+
+        let mut expected = Vec::with_capacity(MAX_UPLOAD_BYTES);
+        for offset in 0..4 {
+            let tail = tail_chunk(offset);
+            let mut page = tail.clone();
+            page.resize(1023, 0);
+            pages = pages.insert(key((1024 + offset) as u64), bytes_cell(page, "bytes:1023"));
+            expected.extend_from_slice(&tail);
+        }
+        for stage in (0..256).rev() {
+            for offset in 0..4 {
+                expected.extend_from_slice(&stage_chunk(stage, offset));
+            }
+        }
+        assert_eq!(expected.len(), MAX_UPLOAD_BYTES);
+        let root = transcript(&expected).unwrap();
+        let mut values = vec![
+            scalar_cell(Value::Native(root), "field"),
+            StateValue::Map(pages),
+            scalar_cell(Value::Bool(true), "field"),
+            bytes_cell(vec![1; 32], "bytes32"),
+            scalar_cell(Value::Bool(false), "field"),
+            bytes_cell(vec![2; 32], "bytes32"),
+            uint_cell("UIntRange<18446744073709551616>", 256),
+            uint_cell("UIntRange<18446744073709551616>", MAX_UPLOAD_BYTES),
+            scalar_cell(Value::Native(Fr::from(0u64)), "field"),
+            scalar_cell(Value::Native(Fr::from(0u64)), "field"),
+            scalar_cell(Value::Native(Fr::from(0u64)), "field"),
+            scalar_cell(Value::Bool(true), "field"),
+            scalar_cell(Value::Native(Fr::from(0u64)), "field"),
+            bytes_cell(vec![0; 30], "bytes:30"),
+            uint_cell("UIntRange<256>", 30),
+            scalar_cell(Value::Native(root), "field"),
+        ];
+        let state = ChargedState::new(StateValue::Array(values.drain(..).collect()));
+
+        let reconstructed = declared_v2_raw(&plan(), &state).unwrap().unwrap();
+        assert_eq!(transcript(&reconstructed).unwrap(), root);
+        assert_eq!(reconstructed, expected);
+    }
 }
