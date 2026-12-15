@@ -23,15 +23,6 @@ private def compilerPlan : Plan :=
 private def productionWrapper :=
   Backend.Zkir.lowerPrunedEntrypoint OpenZeppelinPort.TokenMinter.state compilerEntry
 
-private def sourceClaimOperation : Op :=
-  match claimEffect with
-  | .claimContractCall address selector commitment =>
-      .claimContractCall address selector commitment
-  | _ => .checkpoint
-
-private def emittedClaimRow : Lean.Json :=
-  (((Compiler.nativeOperationsJson compilerPlan).getArr?.toOption.getD #[])[3]!)
-
 theorem caller_lowering_succeeds :
     (Backend.Impact.lower OpenZeppelinPort.TokenMinter.state compilerEntry).isOk = Bool.true := by
   decide +kernel
@@ -79,12 +70,14 @@ theorem caller_source_claim_effect :
   actual_effects.2.1
 
 theorem caller_plan_claim_operation :
-    compilerPlan.operations[3]? = some sourceClaimOperation := by
+    compilerPlan.operations[3]? =
+      some (.claimContractCall (.ref "target") (.bytes32Literal mintSelector) commitment) := by
   with_unfolding_all rfl
 
 theorem compiler_native_operations_claim_row :
     (((Compiler.nativeOperationsJson compilerPlan).getArr?.toOption.getD #[])[3]!) =
-      Compiler.nativeOperationJson none sourceClaimOperation := by
+      Compiler.nativeOperationJson none
+        (.claimContractCall (.ref "target") (.bytes32Literal mintSelector) commitment) := by
   with_unfolding_all rfl
 
 theorem production_plan_json_operations :

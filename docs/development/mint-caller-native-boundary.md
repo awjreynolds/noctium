@@ -1,14 +1,8 @@
 # Mint caller native boundary
 
-This local slice binds the source caller's checked `claimContractCall` operation
-to the exact JSON operation row emitted by the compiler. It keeps the caller's
-visible target, selector and commitment tuple separate from proof of the mint
-callee's private preimage.
-
-The worktree started from local Big Bang HEAD `c874c22f`. The proof source SHA256
-is `9335df545dba6453b295394cf94335f4727e42afce1a44c0c35ac1cf2d9e777c`.
-The final replay script SHA256 is
-`14fcf741ecb6753d9349c9b829701966aa3a35da303e68c11d923ee82a8c8783`.
+The compiler emits the caller's checked `claimContractCall` operation at JSON
+row 3. For an accepted two-call link, the Lean model connects the source
+claim to the mint call's address, entry hash and public commitment.
 
 ## Lean boundary
 
@@ -28,21 +22,30 @@ source claim operation. The source evaluator gives the visible tuple
 target, selector or commitment tuple. A source pair-model control rejects the
 swapped caller/callee order.
 
-## Offline native replay
+## Ordered calls and selected observations
 
-The fresh-artifact replay passed at runner SHA256
-`309e1052f6c5edc6a3b58c2b30472576f73c30518f3a29a4bf806f8ff10dfbc2`.
-It built a 64-module isolated proof closure, scanned 12 theorem roots with no
-axioms outside `[propext, Classical.choice, Quot.sound]`, emitted
-the caller and callee plans, and passed
-`confidential_token_mint_binds_recipient_and_amount_across_calls` with 1 passed,
-0 failed. The final runner adds `caller_source_claim_effect` as a 13th axiom
-root. That unchanged `actual_effects.2.1` theorem was separately scanned from
-the earlier source-first OLEAN at
-`build/experiments/caller-native-proof.ICu4VJ/oleans` and reported only
-`[propext]`. That temporary OLEAN directory will be removed after review. The
-final runner's syntax check passed. Its artifact generation and Rust test
-command are unchanged from the successful full replay.
+`ConfidentialTokenMintComposition.lean` models the two-call case of
+`runtime/src/assembly.rs::composition_parents`. Distinct commitments and
+two empty claim lists give two independent calls. A link requires a single
+matching claim from the first call, no claims from the second and distinct
+addresses. The checker rejects a reversed link, duplicate commitments,
+extra claims, reentry and changes to any of the three matching fields.
+
+`successful_composition_binds_source_claim` starts with a valid caller
+request, an accepted mint `NativeTrace` and a successful link in this model.
+The theorem relates the evaluated claim to the supplied callee address,
+the hash of the mint entry name and the commitment at index 1 in the
+checked public inputs. The compiler-row result still requires successful
+production lowering.
+
+`two_run_selected_observation` compares two accepted links with equal
+caller targets, claim digests and authorized mint releases. The proof
+derives equality of the checked commitment fields and of the selected
+observations. These cover the parent indices, caller claim, public
+commitment and accepted callee release. They exclude timing, fees,
+failures, proof bytes and other ledger fields.
+
+## Offline native replay
 
 The generated plan JSON hashes from the successful replay were:
 
@@ -51,16 +54,18 @@ The generated plan JSON hashes from the successful replay were:
 - Callee `OpenZeppelinPort.ConfidentialToken.mint.impact.json`:
   `665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0`
 
-The replay summary transcribed from completed tool output is retained temporarily at
-`build/experiments/mint-caller-native-review.log` for independent review.
-
 Run the full source-first proof, axiom scan and native replay with:
 
 ```sh
 scripts/proofs/replay-mint-caller-native.sh
 ```
 
-The script runs this Rust check with its fresh temporary artifact directory:
+For changes confined to the Rust integration test, use
+`scripts/proofs/replay-mint-caller-native.sh --native-only`. This builds the
+compiler and generates both plans from source. It skips the isolated Lean
+proof build and axiom scan. Use the default command for proof evidence.
+
+The script runs the following Rust check with fresh temporary artifacts.
 
 ```sh
 NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
@@ -72,27 +77,21 @@ NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
 
 The script writes OLEANs and fresh caller/callee artifacts beneath a unique
 `build/experiments/mint-caller-native.*` directory and removes that directory on
-exit. It reuses `.lake/` and `runtime/target/` caches. The only retained project
-changes are the proof source, replay script and this focused note.
+exit. Both modes reuse the Lake and Cargo caches.
 
-The Rust test decodes the fresh JSON with serde, checks the caller and mint
-circuits, accepts the caller claim followed by the matching mint, and rejects
-caller executions with a changed recipient or amount. It asserts the successful
-caller-to-mint call relation. It does not submit a reversed call list or mutate
-the native selector or route as integration negatives. Those negatives exist in
-the Lean source tuple and source pair model only.
+The Rust test checks both circuits, assembles the caller and mint, and
+rejects a changed recipient or amount. It also decodes and re-encodes both
+public offers and the ordered draft. Truncated bytes fail decoding.
+Reversing the offers, changing the target route or changing the mint
+commitment fails draft construction. The altered selector control runs in
+the Lean model only.
 
 ## Limits
 
-The Lean proof does not formalize Rust serde decoding or `CompositionOffer`
-assembly. The native replay exercises those Rust paths as an integration test;
-it does not make their code a Lean theorem.
-
-The proof does not establish equality of the caller and callee private
-preimages. To connect this boundary to a mint `NativeTrace`, a later proof needs
-to relate the decoded caller row to the accepted Rust call tree, bind the
-caller target and selector to the actual callee address and mint entrypoint,
-and relate both uses of the commitment to the same recipient and amount. A
-commitment alone does not reveal its preimage. Any inference from equal digests
-to equal private arguments also needs an explicit canonical-encoding and
-collision-resistance assumption. No such assumption is introduced here.
+The model takes the offer addresses, callee entry hash and caller
+commitment as inputs.
+The native test exercises Rust decoding and offer assembly. The Lean proof
+does not verify those implementations, authenticate the offer headers, or
+prove ledger acceptance. A link between equal commitments supplies no
+proof of equal private recipients and amounts. Such an inference would
+require a separate argument about encoding and collision resistance.
