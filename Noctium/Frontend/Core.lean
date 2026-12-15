@@ -459,6 +459,9 @@ scoped syntax (name := circuitCommand) "noctium_circuit" ident "where" nlcstmt* 
 
 declare_syntax_cat nlstate
 scoped syntax "pagedOpaque(" ident "," ident "," ident ")" : nlstate
+scoped syntax "pagedOpaqueV2(" ident "," ident "," ident ","
+  ident "," ident "," ident "," ident "," ident "," ident "," ident ","
+  ident "," ident "," ident "," ident "," ident "," ident ")" : nlstate
 scoped syntax "cell" ident ":" nltype : nlstate
 scoped syntax "cell" ident ":" nltype "alignedBytes" : nlstate
 scoped syntax "sealed" "cell" ident ":" nltype : nlstate
@@ -660,6 +663,14 @@ scoped syntax "require" nlexpr : nleffect
 scoped syntax "absent" ident "[" nlexpr "]" : nleffect
 scoped syntax "write" ident ":=" nlexpr : nleffect
 scoped syntax "publishOpaque(" ident "," ident "," nlexpr "," nlexpr ")" : nleffect
+scoped syntax "beginPagedOpaqueV2(" nlexpr "," nlexpr "," nlexpr "," nlexpr ")" : nleffect
+scoped syntax "stagePagedOpaqueV2(" ident "," ident ","
+  nlexpr "," nlexpr "," nlexpr "," nlexpr ","
+  nlexpr "," nlexpr "," nlexpr "," nlexpr ","
+  nlexpr "," nlexpr "," nlexpr "," nlexpr ","
+  nlexpr "," nlexpr "," nlexpr "," nlexpr ")" : nleffect
+scoped syntax "finalizePagedOpaqueV2(" ident "," ident ","
+  nlexpr "," nlexpr "," nlexpr "," nlexpr "," nlexpr ")" : nleffect
 scoped syntax "write" ident ":=" nlleaves : nleffect
 scoped syntax "insert" ident "[" nlexpr "]" ":=" nlexpr : nleffect
 scoped syntax "insert" ident "[" nlexpr "]" "[" nlleaves "]" ":=" nlexpr : nleffect
@@ -5258,6 +5269,80 @@ private def elaborateEffect (schema : List (String × StateKind))
       $(stringTerm readName))
     state := ← bindReadName {updated with terms := updated.terms.push term}
       destination.getId.toString readName .opaqueBytes
+  | `(nleffect| beginPagedOpaqueV2($owner:nlexpr, $session:nlexpr,
+      $logicalLength:nlexpr, $expectedRoot:nlexpr)) => do
+    unless depth == 0 do
+      throwErrorAt effect "paged OpaqueBytes V2 operations must be top-level"
+    match guard with
+    | `(term| none) => pure ()
+    | _ => throwErrorAt effect "paged OpaqueBytes V2 operations must be unguarded"
+    let owner ← checkedExpression state.env owner (.bytes 32)
+    let session ← checkedExpression state.env session (.bytes 32)
+    let logicalLength ← checkedExpression state.env logicalLength (.uint (2 ^ 64 - 1))
+    let expectedRoot ← checkedExpression state.env expectedRoot .native
+    let term ← `(Noctium.Effect.beginPagedOpaqueV2
+      $owner $session $logicalLength $expectedRoot)
+    state := {state with terms := state.terms.push term}
+  | `(nleffect| stagePagedOpaqueV2($root:ident, $pages:ident,
+      $chunk0:nlexpr, $chunk1:nlexpr, $chunk2:nlexpr, $chunk3:nlexpr,
+      $owner:nlexpr, $session:nlexpr, $cursor:nlexpr, $logicalLength:nlexpr,
+      $lane0:nlexpr, $lane1:nlexpr, $lane2:nlexpr,
+      $pendingRatePresent:nlexpr, $pendingRateField:nlexpr,
+      $rawCarry:nlexpr, $carryLength:nlexpr, $expectedRoot:nlexpr)) => do
+    unless depth == 0 do
+      throwErrorAt effect "paged OpaqueBytes V2 operations must be top-level"
+    match guard with
+    | `(term| none) => pure ()
+    | _ => throwErrorAt effect "paged OpaqueBytes V2 operations must be unguarded"
+    let rootName := root.getId.toString
+    let pagesName := pages.getId.toString
+    unless schema.lookup rootName == some (.cell .opaqueBytes) &&
+        schema.lookup pagesName == some (.map .native (.bytes 1023)) do
+      throwErrorAt effect "paged OpaqueBytes V2 declaration mismatch"
+    let chunk0 ← checkedExpression state.env chunk0 (.bytes 1023)
+    let chunk1 ← checkedExpression state.env chunk1 (.bytes 1023)
+    let chunk2 ← checkedExpression state.env chunk2 (.bytes 1023)
+    let chunk3 ← checkedExpression state.env chunk3 (.bytes 1023)
+    let owner ← checkedExpression state.env owner (.bytes 32)
+    let session ← checkedExpression state.env session (.bytes 32)
+    let cursor ← checkedExpression state.env cursor (.uint (2 ^ 64 - 1))
+    let logicalLength ← checkedExpression state.env logicalLength (.uint (2 ^ 64 - 1))
+    let lane0 ← checkedExpression state.env lane0 .native
+    let lane1 ← checkedExpression state.env lane1 .native
+    let lane2 ← checkedExpression state.env lane2 .native
+    let pendingRatePresent ← checkedExpression state.env pendingRatePresent .bool
+    let pendingRateField ← checkedExpression state.env pendingRateField .native
+    let rawCarry ← checkedExpression state.env rawCarry (.bytes 30)
+    let carryLength ← checkedExpression state.env carryLength (.uint 255)
+    let expectedRoot ← checkedExpression state.env expectedRoot .native
+    let term ← `(Noctium.Effect.stagePagedOpaqueV2
+      $(stringTerm rootName) $(stringTerm pagesName)
+      $chunk0 $chunk1 $chunk2 $chunk3 $owner $session $cursor $logicalLength
+      $lane0 $lane1 $lane2 $pendingRatePresent $pendingRateField
+      $rawCarry $carryLength $expectedRoot)
+    state := {state with terms := state.terms.push term}
+  | `(nleffect| finalizePagedOpaqueV2($root:ident, $pages:ident,
+      $chunk0:nlexpr, $chunk1:nlexpr, $chunk2:nlexpr, $chunk3:nlexpr,
+      $computedRoot:nlexpr)) => do
+    unless depth == 0 do
+      throwErrorAt effect "paged OpaqueBytes V2 operations must be top-level"
+    match guard with
+    | `(term| none) => pure ()
+    | _ => throwErrorAt effect "paged OpaqueBytes V2 operations must be unguarded"
+    let rootName := root.getId.toString
+    let pagesName := pages.getId.toString
+    unless schema.lookup rootName == some (.cell .opaqueBytes) &&
+        schema.lookup pagesName == some (.map .native (.bytes 1023)) do
+      throwErrorAt effect "paged OpaqueBytes V2 declaration mismatch"
+    let chunk0 ← checkedExpression state.env chunk0 (.bytes 1023)
+    let chunk1 ← checkedExpression state.env chunk1 (.bytes 1023)
+    let chunk2 ← checkedExpression state.env chunk2 (.bytes 1023)
+    let chunk3 ← checkedExpression state.env chunk3 (.bytes 1023)
+    let computedRoot ← checkedExpression state.env computedRoot .native
+    let term ← `(Noctium.Effect.finalizePagedOpaqueV2
+      $(stringTerm rootName) $(stringTerm pagesName)
+      $chunk0 $chunk1 $chunk2 $chunk3 $computedRoot)
+    state := {state with terms := state.terms.push term}
   | `(nleffect| read $path:nlpath as $destination:ident)
   | `(nleffect| when $_:nlexpr read $path:nlpath as $destination:ident) =>
     state := ← elaborateNamedPathRead schema "read" path destination depth guard state
@@ -7345,6 +7430,8 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
     let mut concreteSchema : List StateDecl := []
     let mut pagedBindings : List PagedOpaqueBinding := []
     let mut pagedBindingTerms : Array (TSyntax `term) := #[]
+    let mut pagedBindingsV2 : List PagedOpaqueV2Binding := []
+    let mut pagedBindingV2Terms : Array (TSyntax `term) := #[]
     let mut stateDeclarations : Array (TSyntax `nlstate) := #[]
     let mut constructorSyntax? : Option (TSyntax `nlstate) := none
     for state in states do
@@ -7363,6 +7450,55 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
         pagedBindings := pagedBindings ++ [{root := rootName, pages := pagesName, marker := markerName}]
         pagedBindingTerms := pagedBindingTerms.push
           (← `(({ root := $(stringTerm rootName), pages := $(stringTerm pagesName), marker := $(stringTerm markerName) } : Noctium.PagedOpaqueBinding)))
+      | `(nlstate| pagedOpaqueV2($root:ident, $pages:ident, $marker:ident,
+          $owner:ident, $ownerIsContract:ident, $session:ident, $cursor:ident,
+          $logicalLength:ident, $lane0:ident, $lane1:ident, $lane2:ident,
+          $pendingRatePresent:ident, $pendingRateField:ident, $rawCarry:ident,
+          $carryLength:ident, $expectedRoot:ident)) => do
+        let binding : PagedOpaqueV2Binding := {
+          root := root.getId.toString
+          pages := pages.getId.toString
+          marker := marker.getId.toString
+          owner := owner.getId.toString
+          ownerIsContract := ownerIsContract.getId.toString
+          session := session.getId.toString
+          cursor := cursor.getId.toString
+          logicalLength := logicalLength.getId.toString
+          lane0 := lane0.getId.toString
+          lane1 := lane1.getId.toString
+          lane2 := lane2.getId.toString
+          pendingRatePresent := pendingRatePresent.getId.toString
+          pendingRateField := pendingRateField.getId.toString
+          rawCarry := rawCarry.getId.toString
+          carryLength := carryLength.getId.toString
+          expectedRoot := expectedRoot.getId.toString
+        }
+        let names := binding.names
+        let priorNames := pagedBindings.flatMap fun prior =>
+          [prior.root, prior.pages, prior.marker] ++
+            pagedBindingsV2.flatMap PagedOpaqueV2Binding.names
+        unless names.all (fun name => !priorNames.contains name) do
+          throwErrorAt state "duplicate or overlapping paged OpaqueBytes V2 state name"
+        unless pagedBindingsV2.isEmpty do
+          throwErrorAt state "multiple paged OpaqueBytes V2 bindings unsupported"
+        pagedBindingsV2 := [binding]
+        let bindingRoot := binding.root
+        let bindingPages := binding.pages
+        let bindingMarker := binding.marker
+        let bindingOwner := binding.owner
+        let bindingOwnerIsContract := binding.ownerIsContract
+        let bindingSession := binding.session
+        let bindingCursor := binding.cursor
+        let bindingLogicalLength := binding.logicalLength
+        let bindingLane0 := binding.lane0
+        let bindingLane1 := binding.lane1
+        let bindingLane2 := binding.lane2
+        let bindingPendingRatePresent := binding.pendingRatePresent
+        let bindingPendingRateField := binding.pendingRateField
+        let bindingRawCarry := binding.rawCarry
+        let bindingCarryLength := binding.carryLength
+        let bindingExpectedRoot := binding.expectedRoot
+        pagedBindingV2Terms := pagedBindingV2Terms.push (← `(({ root := $(stringTerm bindingRoot), pages := $(stringTerm bindingPages), marker := $(stringTerm bindingMarker), owner := $(stringTerm bindingOwner), ownerIsContract := $(stringTerm bindingOwnerIsContract), session := $(stringTerm bindingSession), cursor := $(stringTerm bindingCursor), logicalLength := $(stringTerm bindingLogicalLength), lane0 := $(stringTerm bindingLane0), lane1 := $(stringTerm bindingLane1), lane2 := $(stringTerm bindingLane2), pendingRatePresent := $(stringTerm bindingPendingRatePresent), pendingRateField := $(stringTerm bindingPendingRateField), rawCarry := $(stringTerm bindingRawCarry), carryLength := $(stringTerm bindingCarryLength), expectedRoot := $(stringTerm bindingExpectedRoot) } : Noctium.PagedOpaqueV2Binding)))
       | _ => stateDeclarations := stateDeclarations.push state
     for state in stateDeclarations do
       let merkle ← (merkleDeclaration? state).mapM fun (id, keys, spec, historic) => do
@@ -7971,6 +8107,28 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
           schema.lookup binding.pages == some (.map .native (.bytes 31)) &&
           schema.lookup binding.marker == some (.cell .bool) do
         throwError "paged OpaqueBytes binding requires OpaqueBytes Cell, Native to Bytes31 Map, and Bool marker Cell"
+    for binding in pagedBindingsV2 do
+      let expected : List (String × StateKind) := [
+        (binding.root, .cell .opaqueBytes),
+        (binding.pages, .map .native (.bytes 1023)),
+        (binding.marker, .cell .bool),
+        (binding.owner, .cell (.bytes 32)),
+        (binding.ownerIsContract, .cell .bool),
+        (binding.session, .cell (.bytes 32)),
+        (binding.cursor, .cell (.uint (2 ^ 64 - 1))),
+        (binding.logicalLength, .cell (.uint (2 ^ 64 - 1))),
+        (binding.lane0, .cell .native),
+        (binding.lane1, .cell .native),
+        (binding.lane2, .cell .native),
+        (binding.pendingRatePresent, .cell .bool),
+        (binding.pendingRateField, .cell .native),
+        (binding.rawCarry, .cell (.bytes 30)),
+        (binding.carryLength, .cell (.uint 255)),
+        (binding.expectedRoot, .cell .native)]
+      unless expected.all (fun (name, kind) =>
+          schema.lookup name == some kind && concreteSchema.any (fun decl =>
+            decl.name == name && decl.kind == kind && !decl.sealed)) do
+        throwError "paged OpaqueBytes V2 binding requires its exact unsealed 16-cell state layout"
     let entryNominalUIntMaps := directNominalUIntMaps schema nominalCollections
     let entryNominalFieldCells := nominalFieldCells.map fun (storage, field) => (storage, field.name)
     let entryNominalFieldMapKeys := directNominalFieldMapLabels schema nominalCollections
@@ -8102,7 +8260,7 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
         let entrySpan ← spanTerm entryStx
         entryTerms := entryTerms.push (← `(Noctium.Entrypoint.mk $entryName $circuitTerm
           [$callInputTerms,*] [$callInputViews,*] [$lowered.terms,*] [$lowered.returns,*] [$lowered.returnViews,*] $entrySpan
-          [$lowered.spans,*] [$lowered.guards,*] [$pagedBindingTerms,*]))
+          [$lowered.spans,*] [$lowered.guards,*] [$pagedBindingTerms,*] [$pagedBindingV2Terms,*]))
       | `(nlentry| entry $id:ident uses $circuit:ident where $statements:nlstatement* $returns:nlreturn* end) =>
         if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
         entryNames := id.getId :: entryNames
@@ -8145,7 +8303,7 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
           resultNominalFields := lowered.returnNominalFields
         }]
         let circuitTerm := mkCIdentFrom circuit info.declName
-        entryTerms := entryTerms.push (← `({ name := $(stringTerm id.getId.toString), circuit := $circuitTerm, effects := [$lowered.terms,*], returns := [$lowered.returns,*], returnViews := [$lowered.returnViews,*], span := $(← spanTerm entryStx), effectSpans := [$lowered.spans,*], effectGuards := [$lowered.guards,*], pagedBindings := [$pagedBindingTerms,*] : Noctium.Entrypoint }))
+        entryTerms := entryTerms.push (← `({ name := $(stringTerm id.getId.toString), circuit := $circuitTerm, effects := [$lowered.terms,*], returns := [$lowered.returns,*], returnViews := [$lowered.returnViews,*], span := $(← spanTerm entryStx), effectSpans := [$lowered.spans,*], effectGuards := [$lowered.guards,*], pagedBindings := [$pagedBindingTerms,*], pagedBindingsV2 := [$pagedBindingV2Terms,*] : Noctium.Entrypoint }))
       | `(nlentry| entry $id:ident from $source:ident entry $exportName:str end) =>
         if entryNames.contains id.getId then throwErrorAt id "duplicate Noctium entrypoint"
         entryNames := id.getId :: entryNames
@@ -8196,8 +8354,8 @@ private def entryCircuit (circuit : Ident) : CommandElabM CircuitInfo := do
         let circuitTerm := mkCIdent fullCircuitName
         entryTerms := entryTerms.push (← `(
           match Noctium.Witness.compileStateEntrypoint $taggedProgram $exportName [$stateTerms,*] with
-          | .ok compiledEntry => {compiledEntry with name := $(stringTerm id.getId.toString), circuit := $circuitTerm, pagedBindings := [$pagedBindingTerms,*]}
-          | .error _ => {name := $(stringTerm id.getId.toString), circuit := $circuitTerm, pagedBindings := [$pagedBindingTerms,*]}))
+          | .ok compiledEntry => {compiledEntry with name := $(stringTerm id.getId.toString), circuit := $circuitTerm, pagedBindings := [$pagedBindingTerms,*], pagedBindingsV2 := [$pagedBindingV2Terms,*]}
+          | .error _ => {name := $(stringTerm id.getId.toString), circuit := $circuitTerm, pagedBindings := [$pagedBindingTerms,*], pagedBindingsV2 := [$pagedBindingV2Terms,*]}))
       | _ => throwErrorAt entryStx "unsupported Noctium entrypoint"
     let span ← spanTerm stx
     let fullName := (← getCurrNamespace) ++ name.getId
