@@ -582,7 +582,10 @@ mod tests {
         Instruction,
         Plan,
         artifacts::{self, ContractBundleSet, Role},
-        client::{ChainAdapter, FinalizedReceipt, NetworkPolicy, Submission},
+        client::{
+            ChainAdapter, ContractEvent, FinalizedReceipt, NetworkPolicy,
+            PublicTransactionReference, Submission, SubmissionAttempt,
+        },
         funding::{CONTRACT_SEGMENT, FeePolicy, SealedTransaction, UnsealedTransaction},
         localnet::{ExplicitSeal, Node, native_decode},
         proof::WitnessContractTarget,
@@ -593,12 +596,16 @@ mod tests {
     use coin_structure::transfer::{Recipient, SenderEvidence};
     use ledger::structure::Transaction;
     use onchain_runtime::state::{ContractState, StateValue};
+    use parity_scale_codec::Decode;
     use rand::{SeedableRng, rngs::OsRng};
     use serde_json::json;
     use std::{
         borrow::Cow,
         env,
+        fs::{self, OpenOptions},
+        io::Write,
         path::Path,
+        path::PathBuf,
         thread,
         time::{Duration, Instant},
     };
@@ -627,6 +634,412 @@ mod tests {
             );
             thread::sleep(Duration::from_millis(500));
         }
+    }
+
+    fn replay_evidence_directory(deep_list_only: bool) -> Result<Option<PathBuf>> {
+        let Some(requested) = env::var_os("NOCTIUM_RECEIPT_REPLAY_DIR") else {
+            return Ok(None);
+        };
+        ensure!(
+            deep_list_only,
+            "receipt replay retention requires deep List mode"
+        );
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).canonicalize()?;
+        let project = manifest
+            .parent()
+            .context("Cargo manifest has no project root")?;
+        let build = project.join("build");
+        fs::create_dir_all(&build)?;
+        let build = build.canonicalize()?;
+        ensure!(
+            build.starts_with(project),
+            "build directory escapes the worktree"
+        );
+        let experiments = build.join("experiments");
+        fs::create_dir_all(&experiments)?;
+        let experiments = experiments.canonicalize()?;
+        ensure!(
+            experiments.starts_with(&build),
+            "experiment directory escapes worktree build"
+        );
+        let requested = PathBuf::from(requested);
+        let directory = if requested.is_absolute() {
+            requested
+        } else {
+            project.join(requested)
+        };
+        let relative = directory
+            .strip_prefix(&experiments)
+            .context("receipt replay path must be inside build/experiments")?;
+        ensure!(
+            relative.components().count() == 1
+                && matches!(
+                    relative.components().next(),
+                    Some(std::path::Component::Normal(_))
+                ),
+            "receipt replay path must name a new direct child of build/experiments"
+        );
+        fs::create_dir(&directory).context("create fresh receipt replay directory")?;
+        let directory = directory.canonicalize()?;
+        ensure!(
+            directory.parent() == Some(experiments.as_path()),
+            "receipt replay directory escapes build/experiments"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
+        }
+        Ok(Some(directory))
+    }
+
+    fn retained_deployment_directory(
+        deep_list_only: bool,
+        fresh_run: Option<&Path>,
+    ) -> Result<Option<PathBuf>> {
+        let Some(requested) = env::var_os("NOCTIUM_RECEIPT_REPLAY_RESUME_DIR") else {
+            return Ok(None);
+        };
+        ensure!(
+            deep_list_only,
+            "retained deployment resume requires deep List mode"
+        );
+        let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).canonicalize()?;
+        let project = manifest
+            .parent()
+            .context("Cargo manifest has no project root")?;
+        let experiments = project.join("build/experiments").canonicalize()?;
+        ensure!(
+            experiments.starts_with(project),
+            "receipt replay experiments directory escapes the worktree"
+        );
+        let requested = PathBuf::from(requested);
+        let directory = if requested.is_absolute() {
+            requested
+        } else {
+            project.join(requested)
+        };
+        let directory = directory.canonicalize()?;
+        ensure!(
+            directory.parent() == Some(experiments.as_path()),
+            "resume path must be a direct child of build/experiments"
+        );
+        ensure!(
+            fresh_run != Some(directory.as_path()),
+            "resume source and fresh evidence directory must differ"
+        );
+        let metadata = fs::symlink_metadata(&directory)?;
+        ensure!(
+            metadata.file_type().is_dir(),
+            "resume path must be a regular directory"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            ensure!(
+                metadata.permissions().mode() & 0o077 == 0,
+                "resume directory permissions must exclude group and other access"
+            );
+        }
+        let deployment = directory.join("deployment");
+        let deployment_metadata = fs::symlink_metadata(&deployment)?;
+        ensure!(
+            deployment_metadata.file_type().is_dir(),
+            "resume deployment path must be a regular directory"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            ensure!(
+                deployment_metadata.permissions().mode() & 0o077 == 0,
+                "resume deployment permissions must exclude group and other access"
+            );
+        }
+        Ok(Some(directory))
+    }
+
+    fn read_private_replay_artifact(
+        directory: &Path,
+        name: &str,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>> {
+        let path = directory.join(name);
+        let metadata = fs::symlink_metadata(&path)
+            .with_context(|| format!("read retained replay artifact {name}"))?;
+        ensure!(
+            metadata.file_type().is_file() && metadata.len() <= max_bytes as u64,
+            "retained replay artifact is not a bounded regular file"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            ensure!(
+                metadata.permissions().mode() & 0o077 == 0,
+                "retained replay artifact permissions must exclude group and other access"
+            );
+        }
+        fs::read(path).map_err(Into::into)
+    }
+
+    fn resume_retained_deployment(
+        target: WitnessContractTarget,
+        node: &Node,
+        policy: NetworkPolicy,
+        source_directory: &Path,
+        ttl: u64,
+    ) -> Result<(WitnessContractTarget, BoundTransaction, FinalizedReceipt)> {
+        let deployment_directory = source_directory.join("deployment");
+        let transaction = read_private_replay_artifact(
+            &deployment_directory,
+            "sealed-transaction.bin",
+            4 * 1024 * 1024,
+        )?;
+        let pre_state =
+            read_private_replay_artifact(&deployment_directory, "pre-state.bin", 1024 * 1024)?;
+        ensure!(pre_state.is_empty(), "deployment pre-state must be empty");
+        let predicted_state = read_private_replay_artifact(
+            &deployment_directory,
+            "bound-predicted-state.bin",
+            1024 * 1024,
+        )?;
+        let receipt_state =
+            read_private_replay_artifact(&deployment_directory, "receipt-state.bin", 1024 * 1024)?;
+        ensure!(
+            predicted_state == receipt_state,
+            "retained deployment receipt state differs from its bound prediction"
+        );
+
+        // The original run retained no host journal. Rebuild a read-only public reference from
+        // its exact sealed deployment bytes, then require the node to return that finalized
+        // transaction and state before restoring the authenticated target. This attempt stays
+        // in memory and is never persisted or submitted.
+        let reference =
+            PublicTransactionReference::from_bytes(policy, &transaction, 0, &predicted_state)?;
+        ensure!(
+            reference.event() == ContractEvent::Deploy,
+            "retained resume transaction is not a deployment"
+        );
+        let bound = reference.bound_view();
+        let receipt = node
+            .finalized_receipt(&bound)?
+            .context("retained deployment is not finalized on the pinned node")?;
+        bound.check_receipt(&receipt)?;
+        receipt_block_hashes_match_node(node, &receipt)?;
+        ensure!(
+            receipt.contract_state == receipt_state,
+            "node deployment receipt state differs from retained receipt state"
+        );
+
+        let attempt_id = reference.transaction_id().to_owned();
+        let context = serde_json::from_value(json!({
+            "protocolVersion": 1,
+            "namespace": "receipt-replay",
+            "baseRevision": "receipt-replay",
+            "attemptId": attempt_id,
+            "capabilities": [{
+                "id": "store",
+                "namespace": "receipt-replay",
+                "keyPrefix": "receipt-2665/",
+                "operations": [crate::host::CAS]
+            }],
+            "operations": [],
+            "providers": [],
+            "commitCapability": "store"
+        }))?;
+        let mut runtime = crate::host::Runtime::new(
+            context,
+            &BTreeMap::new(),
+            reference.contract_address().to_owned(),
+            "receipt-replay-deployment".into(),
+        )?;
+        runtime.execution_finished(true)?;
+        let attempt = SubmissionAttempt::new(bound.clone(), &attempt_id, &mut runtime)?;
+        let target = target.restore_deployment(&attempt, ttl, &mut OsRng)?;
+        ensure!(
+            target.contract_address() == receipt.contract_address,
+            "restored target address differs from its finalized deployment receipt"
+        );
+        Ok((target, bound, receipt))
+    }
+
+    fn write_private_artifact(directory: &Path, name: &str, bytes: &[u8]) -> Result<()> {
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let path = directory.join(name);
+        let mut file = options
+            .open(&path)
+            .with_context(|| format!("create {}", path.display()))?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        Ok(())
+    }
+
+    fn retained_network_policy(policy: &NetworkPolicy) -> serde_json::Value {
+        serde_json::json!({
+            "networkId": policy.network_id,
+            "genesis": policy.genesis,
+            "specVersion": policy.spec_version,
+            "transactionVersion": policy.transaction_version,
+            "profile": policy.profile,
+            "maxDust": policy.max_dust.to_string()
+        })
+    }
+
+    fn retain_receipt_step(
+        root: &Path,
+        name: &str,
+        bound: &BoundTransaction,
+        pre_state: &[u8],
+        receipt: &FinalizedReceipt,
+        node: &Node,
+    ) -> Result<serde_json::Value> {
+        bound.check_receipt(receipt)?;
+        let directory = root.join(name);
+        fs::create_dir(&directory)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
+        }
+
+        let transaction = bound.bytes();
+        let expected_state = bound.expected_state();
+        write_private_artifact(&directory, "sealed-transaction.bin", transaction)?;
+        write_private_artifact(&directory, "pre-state.bin", pre_state)?;
+        write_private_artifact(&directory, "bound-predicted-state.bin", expected_state)?;
+        write_private_artifact(&directory, "receipt-state.bin", &receipt.contract_state)?;
+
+        let (runtime_code_hash, metadata_sha256) = node.runtime_fingerprint();
+        let secondary_state_sha256 = receipt
+            .secondary_states
+            .iter()
+            .map(|(address, state)| (address.clone(), artifacts::digest(state)))
+            .collect::<BTreeMap<_, _>>();
+        let network_policy = retained_network_policy(bound.policy());
+        let record = serde_json::json!({
+            "schemaVersion": 1,
+            "step": name,
+            "networkPolicy": network_policy,
+            "chain": receipt.chain,
+            "runtimeCodeHash": runtime_code_hash,
+            "metadataSha256": metadata_sha256,
+            "transactionId": receipt.transaction_id,
+            "intentId": receipt.intent_id,
+            "contractAddress": receipt.contract_address,
+            "event": receipt.event,
+            "inclusion": {
+                "height": receipt.height,
+                "blockHash": receipt.block_hash,
+                "extrinsicHash": receipt.extrinsic_hash,
+                "extrinsicIndex": receipt.extrinsic_index
+            },
+            "finalization": {
+                "height": receipt.finalized_height,
+                "blockHash": receipt.finalized_hash
+            },
+            "files": {
+                "sealedTransaction": {"name": "sealed-transaction.bin", "bytes": transaction.len(), "sha256": artifacts::digest(transaction)},
+                "preState": {"name": "pre-state.bin", "bytes": pre_state.len(), "sha256": artifacts::digest(pre_state)},
+                "boundPredictedState": {"name": "bound-predicted-state.bin", "bytes": expected_state.len(), "sha256": artifacts::digest(expected_state)},
+                "receiptState": {"name": "receipt-state.bin", "bytes": receipt.contract_state.len(), "sha256": artifacts::digest(&receipt.contract_state)},
+                "secondaryStates": secondary_state_sha256
+            }
+        });
+        write_private_artifact(
+            &directory,
+            "receipt.json",
+            &serde_json::to_vec_pretty(&record)?,
+        )?;
+        Ok(record)
+    }
+
+    fn receipt_block_hashes_match_node(node: &Node, receipt: &FinalizedReceipt) -> Result<()> {
+        let block_hash = |height| -> Result<String> {
+            let value = node.rpc.call("chain_getBlockHash", json!([height]))?;
+            let value = value
+                .as_str()
+                .context("node block hash RPC did not return text")?;
+            let bytes = hex::decode(value.strip_prefix("0x").unwrap_or(value))?;
+            ensure!(bytes.len() == 32, "node returned a malformed block hash");
+            Ok(hex::encode(bytes))
+        };
+        ensure!(
+            receipt.block_hash == block_hash(receipt.height)?,
+            "receipt inclusion hash differs from the node's block at that height"
+        );
+        ensure!(
+            receipt.finalized_hash == block_hash(receipt.finalized_height)?,
+            "receipt finalization hash differs from the node's block at that height"
+        );
+        Ok(())
+    }
+
+    fn reject_altered_receipts(
+        node: &Node,
+        bound: &BoundTransaction,
+        receipt: &FinalizedReceipt,
+    ) -> Result<()> {
+        receipt_block_hashes_match_node(node, receipt)?;
+        let mut changed_transaction = receipt.clone();
+        changed_transaction.transaction_id = "0".repeat(64);
+        ensure!(
+            bound.check_receipt(&changed_transaction).is_err(),
+            "receipt accepted a changed transaction id"
+        );
+
+        let mut changed_inclusion = receipt.clone();
+        let mut inclusion = hex::decode(&changed_inclusion.block_hash)?;
+        inclusion[0] ^= 1;
+        changed_inclusion.block_hash = hex::encode(inclusion);
+        ensure!(
+            receipt_block_hashes_match_node(node, &changed_inclusion).is_err(),
+            "node block identity check accepted a changed inclusion hash"
+        );
+
+        let mut changed_finality = receipt.clone();
+        let mut finalized = hex::decode(&changed_finality.finalized_hash)?;
+        finalized[0] ^= 1;
+        changed_finality.finalized_hash = hex::encode(finalized);
+        ensure!(
+            receipt_block_hashes_match_node(node, &changed_finality).is_err(),
+            "node block identity check accepted a changed finalized hash"
+        );
+
+        let mut changed_state = receipt.clone();
+        ensure!(
+            !changed_state.contract_state.is_empty(),
+            "receipt state is unexpectedly empty"
+        );
+        changed_state.contract_state[0] ^= 1;
+        ensure!(
+            bound.check_receipt(&changed_state).is_err(),
+            "receipt accepted a changed charged state"
+        );
+        Ok(())
+    }
+
+    fn assert_zswap_leaf(
+        snapshot: &Snapshot,
+        index: u64,
+        commitment: &[u8; 32],
+        owner: &ContractAddress,
+    ) -> Result<()> {
+        let leaf = snapshot
+            .state
+            .zswap
+            .coin_coms
+            .index(index)
+            .context("finalized Zswap output leaf missing")?;
+        ensure!(
+            leaf.0.0 == *commitment && leaf.1.as_deref() == Some(owner),
+            "finalized Zswap leaf identity differs"
+        );
+        Ok(())
     }
 
     fn offer_from_bound(bound: &BoundTransaction) -> Result<Offer<Proof, Db>> {
@@ -1617,6 +2030,36 @@ mod tests {
                 && ["coinSets", "deepCoinSets", "coinLists", "rootCoinMap", "coinMaps"]
                     .iter()
                     .all(|name| !has_state(name));
+            let replay_directory = replay_evidence_directory(deep_list_only)?;
+            let resume_directory =
+                retained_deployment_directory(deep_list_only, replay_directory.as_deref())?;
+            ensure!(
+                resume_directory.is_none() || replay_directory.is_some(),
+                "retained deployment resume requires a fresh receipt replay directory"
+            );
+            let (target, operation, initializer, resumed_deployment) =
+                if let Some(source_directory) = &resume_directory {
+                    drop(operation);
+                    drop(initializer);
+                    let (target, bound, receipt) = resume_retained_deployment(
+                        target,
+                        &node,
+                        policy.clone(),
+                        source_directory,
+                        ttl,
+                    )?;
+                    let initializer = initialize_parameters
+                        .as_ref()
+                        .map(|parameters| {
+                            target.operation("initializeOwners", parameters, ttl)
+                        })
+                        .transpose()?;
+                    let operation = target.operation("tip", &parameters, ttl)?;
+                    (target, operation, initializer, Some((bound, receipt)))
+                } else {
+                    (target, operation, initializer, None)
+                };
+            let mut retained_receipt_steps = Vec::new();
             ensure!(
                 !deep_set_only || (!deep_map && !overwrite),
                 "a Set-only bundle does not use Map-depth or overwrite mode"
@@ -1640,26 +2083,46 @@ mod tests {
             };
             let approve = |_: &UnsealedTransaction, candidate: &NetworkPolicy| *candidate == policy;
             let signer = ExplicitSeal::new(approve, StdRng::from_entropy());
-            let (_, deploy) = target
-                .deployment_intent()
-                .prove(
-                    CONTRACT_SEGMENT,
-                    builtin_zkir::LocalProvingProvider {
-                        rng: StdRng::from_entropy(),
-                        resolver: &dust,
-                        params: &dust_parameters,
-                    },
-                    &node.sync()?.state.parameters.cost_model.runtime_cost_model,
+            let (deploy, deployed) = if let Some((bound, receipt)) = resumed_deployment {
+                (bound, receipt)
+            } else {
+                let (_, deploy) = target
+                    .deployment_intent()
+                    .prove(
+                        CONTRACT_SEGMENT,
+                        builtin_zkir::LocalProvingProvider {
+                            rng: StdRng::from_entropy(),
+                            resolver: &dust,
+                            params: &dust_parameters,
+                        },
+                        &node.sync()?.state.parameters.cost_model.runtime_cost_model,
+                    )
+                    .await
+                    .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+                let deploy = BoundTransaction::prepare(
+                    &deploy,
+                    policy.clone(),
+                    &node,
+                    &make_funding(),
+                    &signer,
                 )
                 .await
-                .map_err(|error| anyhow::anyhow!("{error:?}"))?;
-            let deploy =
-                BoundTransaction::prepare(&deploy, policy.clone(), &node, &make_funding(), &signer)
+                .context("fund the receive deployment")?;
+                let deployed = finalize(&node, &deploy)
                     .await
-                    .context("fund the receive deployment")?;
-            let deployed = finalize(&node, &deploy)
-                .await
-                .context("finalize the receive deployment")?;
+                    .context("finalize the receive deployment")?;
+                (deploy, deployed)
+            };
+            if let Some(directory) = &replay_directory {
+                retained_receipt_steps.push(retain_receipt_step(
+                    directory,
+                    "deployment",
+                    &deploy,
+                    &[],
+                    &deployed,
+                    &node,
+                )?);
+            }
             let deployment_entry = if nested { "initializeOwners" } else { "tip" };
             let mut current = Some(
                 target
@@ -1728,6 +2191,16 @@ mod tests {
                 let receipt = finalize(&node, &bound)
                     .await
                     .context("finalize the owner initializer")?;
+                if let Some(directory) = &replay_directory {
+                    retained_receipt_steps.push(retain_receipt_step(
+                        directory,
+                        "initialization",
+                        &bound,
+                        &deployed.contract_state,
+                        &receipt,
+                        &node,
+                    )?);
+                }
                 if deep_map || deep_set_only || deep_list_only {
                     initialization_inclusion = Some(json!({
                         "height": receipt.height,
@@ -1911,6 +2384,19 @@ mod tests {
             let receipt = finalize(&node, &bound)
                 .await
                 .context("finalize the shielded mint and write")?;
+            if let Some(directory) = replay_directory.as_ref().filter(|_| !deep_list_only) {
+                retained_receipt_steps.push(retain_receipt_step(
+                    directory,
+                    "first-call",
+                    &bound,
+                    &before_funded_call,
+                    &receipt,
+                    &node,
+                )?);
+            }
+            if deep_list_only {
+                reject_altered_receipts(&node, &bound, &receipt)?;
+            }
             if overwrite || deep_list_only {
                 current = call_binding.admit_committed_state(
                     &receipt.contract_state,
@@ -2071,6 +2557,11 @@ mod tests {
                     .contains_key(&commitment)
             );
             let mut replacement_inclusion = None;
+            let mut last_deep_list_call: Option<(BoundTransaction, FinalizedReceipt, Vec<u8>)> = None;
+            if deep_list_only {
+                last_deep_list_call = Some((bound.clone(), receipt.clone(), before_funded_call.clone()));
+            }
+            let mut replacement_leaf: Option<(u64, [u8; 32])> = None;
             let overwrite_evidence = if overwrite || deep_list_only {
                 let replacement = Info::new(&mut OsRng, coin.value, coin.type_);
                 ensure!(
@@ -2101,6 +2592,50 @@ mod tests {
                 let replacement_receipt = finalize(&node, &replacement_bound)
                     .await
                     .context("finalize the replacement shielded mint and write")?;
+                if deep_list_only {
+                    let later_receipt = node
+                        .finalized_receipt(&bound)?
+                        .context("first call receipt disappeared after the second finalized call")?;
+                    ensure!(
+                        later_receipt.height == receipt.height
+                            && later_receipt.block_hash == receipt.block_hash,
+                        "later first-call receipt changed its inclusion identity"
+                    );
+                    ensure!(
+                        later_receipt.finalized_height > later_receipt.height,
+                        "later first-call receipt does not have a finalization head beyond inclusion"
+                    );
+                    reject_altered_receipts(&node, &bound, &later_receipt)?;
+                    if let Some(directory) = &replay_directory {
+                        retained_receipt_steps.push(retain_receipt_step(
+                            directory,
+                            "first-call",
+                            &bound,
+                            &before_funded_call,
+                            &later_receipt,
+                            &node,
+                        )?);
+                    }
+                }
+                if let Some(directory) = &replay_directory {
+                    retained_receipt_steps.push(retain_receipt_step(
+                        directory,
+                        "second-call",
+                        &replacement_bound,
+                        &receipt.contract_state,
+                        &replacement_receipt,
+                        &node,
+                    )?);
+                }
+                if deep_list_only {
+                    reject_altered_receipts(&node, &replacement_bound, &replacement_receipt)?;
+                    last_deep_list_call = Some((
+                        replacement_bound.clone(),
+                        replacement_receipt.clone(),
+                        receipt.contract_state.clone(),
+                    ));
+                    replacement_leaf = Some((replacement_index, replacement_commitment.0.0));
+                }
                 let replacement_contract =
                     node.finalized_contract_state(target.contract_address())?;
                 ensure!(
@@ -2155,6 +2690,32 @@ mod tests {
                         && replacement_output.1.as_deref() == Some(&address),
                     "finalized Zswap leaves do not match both contract-owned mints"
                 );
+                assert_zswap_leaf(
+                    &replacement_finalized,
+                    finalized_index,
+                    &commitment.0.0,
+                    &address,
+                )?;
+                assert_zswap_leaf(
+                    &replacement_finalized,
+                    replacement_index,
+                    &replacement_commitment.0.0,
+                    &address,
+                )?;
+                if deep_list_only {
+                    let mut wrong_leaf = replacement_commitment.0.0;
+                    wrong_leaf[0] ^= 1;
+                    ensure!(
+                        assert_zswap_leaf(
+                            &replacement_finalized,
+                            replacement_index,
+                            &wrong_leaf,
+                            &address,
+                        )
+                        .is_err(),
+                        "replay accepted an altered Zswap leaf commitment"
+                    );
+                }
                 ensure!(
                     replacement_finalized
                         .state
@@ -2259,6 +2820,133 @@ mod tests {
                     replacement_evidence["otherOwnerGroupsRemainEmpty"] = json!(true);
                 }
                 Some(replacement_evidence)
+            } else {
+                None
+            };
+            let fresh_replay_evidence = if deep_list_only {
+                let (last_bound, last_receipt, pre_state) = last_deep_list_call
+                    .as_ref()
+                    .context("deep List final call replay material missing")?;
+                ensure!(
+                    pre_state == &receipt.contract_state,
+                    "second call replay pre-state differs from the first receipt"
+                );
+                last_bound.check_receipt(last_receipt)?;
+                let fresh_node = Node::connect(
+                    &setting("NOCTIUM_RECEIVE_NODE")?,
+                    policy.clone(),
+                    Duration::from_secs(15),
+                    64 * 1024 * 1024,
+                    100_000,
+                )?;
+                ensure!(
+                    fresh_node.cache.borrow().is_none(),
+                    "fresh replay node unexpectedly has a warm cache"
+                );
+                let replayed = fresh_node.replay_to(
+                    &last_receipt.finalized_hash,
+                    &mut fresh_node.cache.borrow_mut(),
+                    None,
+                )?;
+                ensure!(
+                    replayed.finalized_hash == last_receipt.finalized_hash
+                        && replayed.height == last_receipt.finalized_height,
+                    "cold replay did not stop at the receipt's finalized block"
+                );
+                let replayed_contract = replayed
+                    .state
+                    .contract
+                    .get(&address)
+                    .context("cold replay is missing the receipt contract")?;
+                let mut replayed_contract_bytes = Vec::new();
+                serialize::tagged_serialize(replayed_contract, &mut replayed_contract_bytes)?;
+                ensure!(
+                    replayed_contract_bytes == last_receipt.contract_state,
+                    "cold replay charged contract state differs from the receipt"
+                );
+                let (second_index, second_commitment) = replacement_leaf
+                    .as_ref()
+                    .context("deep List second Zswap leaf identity missing")?;
+                assert_zswap_leaf(&replayed, finalized_index, &commitment.0.0, &address)?;
+                assert_zswap_leaf(&replayed, *second_index, second_commitment, &address)?;
+                let mut ledger_state_bytes = Vec::new();
+                serialize::tagged_serialize(&replayed.state, &mut ledger_state_bytes)?;
+                let encoded_root = fresh_node.rpc.call(
+                    "state_call",
+                    json!([
+                        "MidnightRuntimeApi_get_ledger_state_root",
+                        "0x",
+                        format!("0x{}", replayed.finalized_hash)
+                    ]),
+                )?;
+                let encoded_root = encoded_root
+                    .as_str()
+                    .context("ledger state root RPC did not return hex")?;
+                let encoded_root =
+                    hex::decode(encoded_root.strip_prefix("0x").unwrap_or(encoded_root))?;
+                let mut root_reader = encoded_root.as_slice();
+                ensure!(
+                    u8::decode(&mut root_reader)? == 0,
+                    "ledger state root RPC returned an error"
+                );
+                let node_ledger_root = Vec::<u8>::decode(&mut root_reader)?;
+                ensure!(
+                    root_reader.is_empty(),
+                    "ledger state root RPC has trailing bytes"
+                );
+                let native_key = storage::storage::default_storage::<Db>()
+                    .arena
+                    .alloc(replayed.state.clone());
+                let replayed_ledger_root =
+                    crate::localnet::native_bytes(&native_key.as_typed_key())?;
+                ensure!(
+                    replayed_ledger_root == node_ledger_root,
+                    "cold replay charged ledger root differs from the finalized node root"
+                );
+                let (runtime_code_hash, metadata_sha256) = fresh_node.runtime_fingerprint();
+                let replay_evidence = serde_json::json!({
+                    "freshNodeConnection": true,
+                    "cacheWasEmptyAtReplayStart": true,
+                    "replayedFromGenesis": true,
+                    "chain": replayed.chain,
+                    "runtimeCodeHash": runtime_code_hash,
+                    "metadataSha256": metadata_sha256,
+                    "finalizedHeight": replayed.height,
+                    "finalizedBlockHash": replayed.finalized_hash,
+                    "receiptFinalizedHeight": last_receipt.finalized_height,
+                    "receiptFinalizedBlockHash": last_receipt.finalized_hash,
+                    "contractAddress": last_receipt.contract_address,
+                    "receiptStateSha256": artifacts::digest(&last_receipt.contract_state),
+                    "replayedChargedContractStateSha256": artifacts::digest(&replayed_contract_bytes),
+                    "fullChargedLedgerStateSha256": artifacts::digest(&ledger_state_bytes),
+                    "nodeLedgerStateRootSha256": artifacts::digest(&node_ledger_root),
+                    "replayedLedgerStateRootSha256": artifacts::digest(&replayed_ledger_root),
+                    "nativeStoredLedgerRootMatchedRuntime": true,
+                    "firstOutputIndex": finalized_index,
+                    "firstOutputCommitment": hex::encode(commitment.0.0),
+                    "secondOutputIndex": second_index,
+                    "secondOutputCommitment": hex::encode(second_commitment),
+                    "bothZswapLeavesBelongToContract": true
+                });
+                if let Some(directory) = &replay_directory {
+                    write_private_artifact(
+                        directory,
+                        "fresh-replay.json",
+                        &serde_json::to_vec_pretty(&replay_evidence)?,
+                    )?;
+                    write_private_artifact(
+                        directory,
+                        "run-manifest.json",
+                        &serde_json::to_vec_pretty(&serde_json::json!({
+                            "schemaVersion": 1,
+                            "scope": "funded two-call receipt and cold charged-state replay",
+                            "chainPolicy": retained_network_policy(&policy),
+                            "receiptSteps": retained_receipt_steps,
+                            "freshReplay": replay_evidence
+                        }))?,
+                    )?;
+                }
+                Some(replay_evidence)
             } else {
                 None
             };
@@ -2420,6 +3108,9 @@ mod tests {
                 } else {
                     evidence["overwrite"] = overwrite;
                 }
+            }
+            if let Some(replay) = fresh_replay_evidence {
+                evidence["freshChargedStateReplay"] = replay;
             }
             println!("{evidence}");
             Ok(())
