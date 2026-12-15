@@ -3,6 +3,15 @@ set -euo pipefail
 
 localnet=false
 collection_pages=false
+private_claim=false
+if [[ ${1:-} == --private-claim ]]; then
+  private_claim=true
+  shift
+  if (( $# != 4 )) || [[ $1 == --* ]]; then
+    echo "usage: bash sdk/android/tests/package-smoke.sh --private-claim AAR HOST_CONTROL_PLAN NEW_APK PUBLIC_CLAIM_FIXTURE" >&2
+    exit 2
+  fi
+fi
 if [[ ${1:-} == --collection-pages ]]; then
   collection_pages=true
   shift
@@ -68,6 +77,11 @@ else
   fi
   sources=("$sdk/WitnessSmoke.kt")
   instrumentation=.WitnessSmoke
+  if "$private_claim"; then
+    cp "$4/synthetic-claim.json" "$stage/assets/proof/"
+    sources+=("$sdk/PrivateClaimSmoke.kt")
+    instrumentation=.PrivateClaimSmoke
+  fi
 fi
 permission=
 app_settings=

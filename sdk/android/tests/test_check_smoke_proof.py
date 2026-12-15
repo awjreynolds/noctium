@@ -87,6 +87,45 @@ class ProofPreflightTests(unittest.TestCase):
         os.environ["FAKE_ADB_SCENARIO"] = json.dumps(self.device)
         return CHECK.preflight(SERIAL, self.aar, self.apk, pin)
 
+    def test_claim_requires_explicit_mode_and_checked_artifacts(self):
+        plan_path = "plan/entrypoint.impact.json"
+        plan = json.loads(self.files[plan_path])
+        plan.update(contractName="PrivateClaim", nativeCircuitFile="PrivateClaim.claim.zkir")
+        self.files[plan_path] = encoded(plan)
+        self.files.pop("witness/entrypoint.binding.json")
+        self.files.pop("witness/entrypoint.control.json")
+        claim = "assets/proof/synthetic-claim.json"
+        inputs = b"synthetic development inputs"
+        pins = {
+            "K9_SHA256": CHECK.digest(SRS),
+            "CLAIM_PLAN": CHECK.digest(self.files[plan_path]),
+            "CLAIM_CIRCUIT": CHECK.digest(self.files["circuit/entrypoint.zkir"]),
+            "CLAIM_INPUTS": CHECK.digest(inputs),
+        }
+        with patch.multiple(CHECK, **pins):
+            def prepare(**changes):
+                return self.package(target={"k": 9}, changes={claim: inputs, **changes})
+
+            def check(pin):
+                return CHECK.packages(self.aar, self.apk, pin, private_claim=True)
+
+            pin = prepare()
+            with self.assertRaisesRegex(ValueError, "K7 witness"):
+                self.check(pin)
+            self.assertEqual(check(pin)["operation"], "PrivateClaim.claim")
+            with self.assertRaisesRegex(ValueError, "manifest digest"):
+                check("0" * 64)
+            with self.assertRaisesRegex(ValueError, "proof parameters"):
+                check(prepare(**{"assets/proof/srs": b"other parameters"}))
+            with self.assertRaisesRegex(ValueError, "synthetic PrivateClaim"):
+                check(prepare(**{claim: b"other inputs"}))
+            for path in (plan_path, "circuit/entrypoint.zkir"):
+                with self.subTest(path=path), patch.dict(self.files):
+                    self.files[path] += b" "
+                    with self.assertRaisesRegex(ValueError, "PrivateClaim plan or circuit"):
+                        check(prepare())
+            self.assertFalse(self.log.exists())
+
     def test_records_identity_and_replay_argv_without_installing(self):
         pin = self.package()
         record = self.check(pin)

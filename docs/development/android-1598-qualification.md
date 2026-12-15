@@ -41,6 +41,43 @@ emulator on port 5554 and refuses to overwrite a pre-existing test app.
 Cleanup removes the test app and packages and stops an emulator started
 by the runner. The archive hashes below record the original qualification.
 
+## K9 PrivateClaim proof on Android
+
+On 15 December 2026 the API 35 ARM64 emulator rejected an altered
+credential and generated and verified a proof for the public
+[PrivateClaim fixture](../../scripts/zkir/claim-config.mjs). The test
+checked the returned public intent digest and required both funding and
+submission flags to be false. The claim takes explicit inputs. The
+separate K7 check covers typed witness callbacks. Neither run exercises
+private-state recovery or physical hardware.
+
+The [fixture generator](../../scripts/zkir/prepare-private-claim-proof.sh)
+rebuilds the selected compiler modules and checks the emitted plan and
+relation against the reviewed source profile. The shared checkout must
+contain the pinned ZKIR build and public ledger parameters under
+`build/experiments/1608-zkir`, the K9 SRS in
+`build/experiments/mint-whole/funded/params` and the local
+`runtime/target/debug/noctium-bundle` assembler. Offline npm uses the
+locked ledger-v9 1.0.2 package for synthetic inputs.
+
+Run the generator without arguments to inspect a candidate manifest digest.
+Review the source, toolchain and bundle independently before supplying a
+trusted digest. The manifest includes the compiler checkout revision.
+Changing HEAD changes the digest even when the circuit stays identical.
+
+```bash
+bash scripts/zkir/prepare-private-claim-proof.sh
+bash scripts/proofs/replay-android-rust-k7.sh --private-claim "$TRUSTED_MANIFEST_SHA256"
+```
+
+At compiler checkout `bca3be60`, two local generations reproduced
+`ca2462255ef041ad6184314d66de06c570c42fedbb5210bd0baafb52d23526d9`.
+The APK test returned the matching manifest marker and instrumentation
+code `-1`. The runner removed the test app, packages and generated fixture.
+An incorrect manifest digest failed before packaging. This is a local
+fixture check. The [earlier funded claim](android-witness-sdk.md) used a
+separate deployment.
+
 ## Recorded artifacts and terms
 
 | Artifact | SHA-256 |

@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+claim=false
 case "${1:-}" in
   "") collections=false; k7=true ;;
   --with-collections) collections=true; k7=true ;;
   --collections-only) collections=true; k7=false ;;
-  *) echo "usage: $0 [--with-collections|--collections-only]" >&2; exit 2 ;;
+  --private-claim)
+    [[ $# == 2 && ${2:-} =~ ^[0-9a-f]{64}$ ]] || {
+      echo "usage: $0 --private-claim TRUSTED_MANIFEST_SHA256" >&2; exit 2;
+    }
+    claim=true; collections=false; k7=false
+    manifest_sha=$2
+    shift
+    ;;
+  *) echo "usage: $0 [--with-collections|--collections-only|--private-claim TRUSTED_MANIFEST_SHA256]" >&2; exit 2 ;;
 esac
 [[ $# -le 1 ]] || { echo "unexpected arguments" >&2; exit 2; }
 
@@ -135,6 +144,7 @@ experiment="$(mktemp -d "$shared/build/experiments/android-replay.XXXXXX")"
 emulator_pid=
 selected_avd=
 installed=false
+claim_fixture=
 cleanup() {
   status=$?
   trap - EXIT INT TERM
@@ -156,6 +166,7 @@ cleanup() {
     wait "$emulator_pid" 2>/dev/null || true
   fi
   if ((status != 0)); then report_emulator_log; fi
+  if [[ -n $claim_fixture ]]; then rm -rf -- "$claim_fixture"; fi
   rm -rf "$experiment"
   exit "$status"
 }
@@ -164,6 +175,12 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 host_plan="$repo/runtime/tests/fixtures/witness/321/TypedWitness.scalarHost.control.json"
+if $claim; then
+  fixture_name="${experiment##*/}-k9"
+  bash scripts/zkir/prepare-private-claim-proof.sh --output-dir "$fixture_name" \
+    --trusted-manifest-sha256 "$manifest_sha" >"$experiment/k9-summary.json"
+  claim_fixture="$shared/build/experiments/$fixture_name"
+fi
 aar="$experiment/noctium-android.aar"
 if ! bash "$repo/sdk/android/package.sh" "$aar" >"$experiment/aar-build.log" 2>&1; then
   cat "$experiment/aar-build.log" >&2
@@ -178,6 +195,12 @@ if $k7; then
     exit 1
   fi
   manifest_sha="$(shasum -a 256 "$fixture/bundle/manifest.json" | awk '{print $1}')"
+fi
+
+if $claim; then
+  apk="$experiment/noctium-android-k9.apk"
+  bash sdk/android/tests/package-smoke.sh --private-claim "$aar" "$host_plan" "$apk" "$claim_fixture"
+  "$sdk/build-tools/35.0.0/apksigner" verify "$apk"
 fi
 
 if $collections; then
@@ -233,7 +256,14 @@ if $collections; then
   if ! $k7; then exit 0; fi
 fi
 
-if ! python3 "$repo/sdk/android/tests/check-smoke-proof.py" "$serial" "$aar" "$apk" "$manifest_sha" \
+preflight=()
+instrumentation=.WitnessSmoke
+if $claim; then
+  preflight=(--private-claim)
+  instrumentation=.PrivateClaimSmoke
+fi
+if ! python3 -B "$repo/sdk/android/tests/check-smoke-proof.py" \
+  ${preflight[@]+"${preflight[@]}"} "$serial" "$aar" "$apk" "$manifest_sha" \
   >"$experiment/android-preflight.json" 2>"$experiment/android-preflight.err"; then
   cat "$experiment/android-preflight.err" "$experiment/android-preflight.json" >&2
   exit 1
@@ -244,9 +274,19 @@ if ! run_bounded 120 "$ADB" -s "$serial" install "$apk" >"$experiment/install.lo
 fi
 installed=true
 if ! run_bounded 300 "$ADB" -s "$serial" shell am instrument -w -r \
-  org.noctium.sdk.tests/.WitnessSmoke >"$experiment/android-instrumentation.log" 2>&1; then
+  "org.noctium.sdk.tests/$instrumentation" >"$experiment/android-instrumentation.log" 2>&1; then
   cat "$experiment/android-instrumentation.log" >&2
   exit 1
+fi
+
+if $claim; then
+  grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$experiment/android-instrumentation.log"
+  grep -Ex "NOCTIUM_ANDROID_K9_CLAIM_PASS ${manifest_sha}[[:space:]]*" "$experiment/android-instrumentation.log"
+  cat "$experiment/android-preflight.json"
+  run_bounded 15 "$ADB" -s "$serial" uninstall org.noctium.sdk.tests
+  check_smoke_package_absent
+  installed=false
+  exit 0
 fi
 
 python3 - "$experiment/android-instrumentation.log" "$experiment/android-report.json" <<'PY'
@@ -286,7 +326,8 @@ PY
 export NOCTIUM_WITNESS_PUBLIC_BUNDLE="$fixture/bundle"
 export NOCTIUM_WITNESS_PUBLIC_MANIFEST_SHA256="$manifest_sha"
 export NOCTIUM_WITNESS_PUBLIC_PARAMETERS="$fixture/srs"
-export NOCTIUM_WITNESS_PUBLIC_PARAMETERS_SHA256="$(shasum -a 256 "$fixture/srs" | awk '{print $1}')"
+NOCTIUM_WITNESS_PUBLIC_PARAMETERS_SHA256="$(shasum -a 256 "$fixture/srs" | awk '{print $1}')"
+export NOCTIUM_WITNESS_PUBLIC_PARAMETERS_SHA256
 export NOCTIUM_SWIFT_RUST_CORPUS="$corpus"
 export NOCTIUM_SWIFT_RUST_REPORT="$experiment/android-report.json"
 cargo +1.100.0 test --locked --manifest-path "$repo/runtime/Cargo.toml" \
