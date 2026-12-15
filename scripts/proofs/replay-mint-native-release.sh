@@ -15,15 +15,21 @@ cleanup() {
 trap cleanup EXIT
 
 source scripts/noctium-dev-env.sh
-source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintNativeRelease
+source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintNativeRelease \
+  proofs.ConfidentialTokenMintRunFailure
 
 cat > "$scratch/Controls.lean" <<'EOF'
 import proofs.ConfidentialTokenMintNativeRelease
+import proofs.ConfidentialTokenMintRunFailure
 import Lean
 
 open Lean
 run_cmd do
   let roots := [
+    ``OpenZeppelinPort.ConfidentialTokenMintSupply.mint_run_effect_error,
+    ``OpenZeppelinPort.ConfidentialTokenMintSupply.mint_run_prefix_error,
+    ``OpenZeppelinPort.ConfidentialTokenMintSupply.mint_run_supply_overflow,
+    ``OpenZeppelinPort.ConfidentialTokenMintSupply.mint_run_overflow_via_effect_lift,
     ``OpenZeppelinPort.ConfidentialTokenMintNativeRelease.success_signal_is_authorized,
     ``OpenZeppelinPort.ConfidentialTokenMintNativeRelease.source_success,
     ``OpenZeppelinPort.ConfidentialTokenMintNativeRelease.checked_fields_exact,

@@ -94,6 +94,14 @@ the decision. Stale-epoch and wrong-pending guard failures both hide the
 recipient and presence in this view. Other public input fields, full ledger
 state, failure text, fees, timing and host traffic remain outside its scope.
 
+The [source error proofs](../../proofs/ConfidentialTokenMintRunFailure.lean)
+show how a successful circuit followed by a failing guard or effect returns
+the exact error through `mintEntry.run`. The evaluator returns no successor
+state. The maximum-supply example reaches the guard successfully, then
+rejects a one-unit increase. Run `scripts/proofs/replay-mint-native-release.sh`
+to rebuild these proofs and scan their axioms. Ledger rollback lies outside
+this result.
+
 The [host-control replay](../../runtime/src/witness_execution.rs) uses the
 [complete authenticated 16-operation bundle set](mint-full-bundles.md) and
 official SRS. After preparing registration and a mint to `UInt128.max - 1`,
