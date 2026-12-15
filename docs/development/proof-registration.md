@@ -30,6 +30,38 @@ Run `#noctium_source_proof_coverage MyContract` after registration to list the c
 
 The final policy and proof declarations must be closed instances without uninstantiated universe parameters. Generic lemmas remain unrestricted; a small ordinary Lean theorem instantiates them for the concrete audited subject and policy. The transport does not silently choose universe arguments or discharge missing theorem hypotheses.
 
+## Author exercise with the eligibility registry
+
+Run `bash scripts/proofs/replay-eligibility-workbench.sh` locally. The
+script builds the [two-contract example](../../examples/EligibilityEscrowComposition.lean)
+in a temporary directory and selects `EligibilityRegistry.authorize` at
+line 19, column 3. The workbench generates an ordinary Lean theorem and
+registration for the functional role. The script fills only the proof
+body, compiles the result and checks both proof roles against the same
+policy.
+
+The [functional specification](../../proofs/EligibilityRegistryVerification.lean)
+admits canonical inputs before checking eligibility. The success theorem
+derives the credential oracle result, matching beneficiary and tag, and
+an unused registration. The final state sets the used bit and a repeat
+request fails. Separate examples change the credential, registered tag
+and beneficiary. The proof assumes the supplied oracle and the modeled
+three-cell registry state.
+
+To inspect a failed obligation, follow the `wrong_obligation` case in
+the script. Submitting the functional theorem for the privacy role prints
+the source location and expected `PrivacyObligation`. The
+[privacy theorem](../../proofs/EligibilityRegistryPrivacy.lean) compares
+successful outcomes. The counterexample changes a single credential,
+turning success into failure with the same public inputs and starting
+state. This rules out the analogous all-outcomes guarantee.
+
+Selecting the vault with the registry policy fails before scaffolding.
+See the [composition replay](eligibility-escrow.md#two-contract-composition)
+for the separate claim and linked intent checks. The author exercise
+provides local source checks only. Independent authors, a reviewed model
+pin and cold release replay are separate qualification steps.
+
 ## Privacy scope
 
 The source observer is fixed to `Outcome`: named public outputs and final public `LedgerState`, with errors included only in the selected outcome scope. Public equivalence derives from actual declared public inputs in declaration order, the same public state and the same `EvalContext`. An author cannot substitute a constant observer or add private-input equality to public equivalence.

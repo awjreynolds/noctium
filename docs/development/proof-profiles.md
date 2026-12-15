@@ -45,6 +45,35 @@ The command still prints its source audit JSON. The directory contains the
 shared `proof-profile.json` and `proof-profile.md` pair. Both output commands
 require an empty destination and write local generated evidence only.
 
+## Eligibility registry in a two-contract build
+
+Run the [author exercise](proof-registration.md#author-exercise-with-the-eligibility-registry)
+to check the functional and privacy roles against the real source.
+To inspect the model digest or render the selected operation's report,
+run one of these commands.
+
+```sh
+bash scripts/proofs/replay-eligibility-workbench.sh --model-digest
+bash scripts/proofs/replay-eligibility-workbench.sh --profile "$MODEL_SHA256"
+bash scripts/proofs/replay-eligibility-workbench.sh --markdown "$MODEL_SHA256"
+```
+
+The first command prints a candidate digest. For a trusted review, supply
+a digest from an independently approved model export. Recomputing a digest
+and passing the value straight back checks consistency only. The two report
+commands export both roles from fresh source modules, replay the exports,
+check the selected registration and compare the emitted registry plan and
+circuit with the [escrow receipt](eligibility-escrow-funded-receipt.json).
+Each command removes the temporary exports and artifacts on exit. Redirect
+stdout to retain the JSON or Markdown.
+
+The 15 December local replay used model SHA-256
+`36890c6d154dfaee3a5afdc4543b802b6c1bed8a003a201a9572c4b2e7509a3b`.
+The report covers `EligibilityRegistry.authorize` only. Independent model
+and policy review, native preservation, host behavior, deployment identity
+and whole-compiler preservation are open. The source privacy result
+excludes failures. The report makes no claim for `EscrowVault.release`.
+
 ## Scope and limits
 
 The BoundedScalars profile includes the freshly replayed source functional and
