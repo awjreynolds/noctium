@@ -248,7 +248,9 @@ theorem malformed_missing_supply_rejected :
       (throw (toString "missing state cell '" ++ toString "totalSupply" ++ toString "'") :
         Except String Unit) = .error "missing state cell 'totalSupply'" := by rfl
   rw [missingError]
-  simp only [Bind.bind, Except.bind, Except.pure, instMonadExceptOfExcept]
+  -- The entry installs empty paging bindings, so the read passes preflight
+  -- before reporting the missing supply Cell.
+  rfl
 
 theorem changed_output_rejected :
     totalSupplyEntry.run sourceContext [] (sourceState 0) ≠
