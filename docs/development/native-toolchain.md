@@ -27,6 +27,15 @@ node scripts/zkir/bootstrap-native.mjs /private/tmp/noctium-native-zkir
 
 The helper clones the independent upstream source, checks its exact revision and tracked-file cleanliness, builds with the lockfile, checks the CLI version, and writes `bin/zkir` plus `build-manifest.json` under the supplied directory. Set `NOCTIUM_ZKIR_SOURCE` to reuse an existing clean checkout at the pinned revision. `NOCTIUM_CARGO` chooses the Cargo executable.
 
+Repeated installs share `runtime/target/zkir/<revision>` in the primary checkout.
+Both 3.2.0 and 3.2.1 report the same CLI version. Separate revision directories
+prevent Cargo from reusing an executable from the other source tree.
+`NOCTIUM_CHECKOUT` selects the primary checkout. An explicit `CARGO_TARGET_DIR`
+sets the cache root instead. A separate `CARGO_BUILD_BUILD_DIR` selects the
+intermediate build root. The helper adds `zkir/<revision>` to each root.
+Relative Cargo paths resolve from the upstream source directory.
+Run `python3 -B tests/test_zkir_bootstrap_cache.py` for offline path checks.
+
 The verified session installed Rust into isolated temporary directories without changing the user's PATH or global Rust setup. The official Apple ARM64 rustup installer had SHA-256 `63752a1919a3a4793173ec70f8f212621a7ce38ba6a246095984482f4de20f9f`, matching the [official installer checksum](https://static.rust-lang.org/rustup/dist/aarch64-apple-darwin/rustup-init.sha256). With that isolated installation, the tested bootstrap command was:
 
 ```sh
