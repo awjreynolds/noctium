@@ -81,6 +81,19 @@ all 20 compared transcript fields of the 22-field public statement.
 | APK | `f77e5ab410033cbe45ef36c491aebaa5ab8cfcadaaf5ed8c41fb7177f20ccd9a` |
 | JNI library | `c3ff58060df2885e62b10ce00d02c111b8b855a5c438f7712a12ba72504259c2` |
 
+The SDK from `71eaa737` passed the combined replay on the same emulator.
+Run `bash scripts/proofs/replay-android-rust-k7.sh --with-collections` to
+build one AAR for both APKs. The first APK checked List, Map and Set pages.
+The runner removed the first package before installing the proof APK.
+Both K7 proofs verified and all 20 compared transcript fields matched.
+
+| Combined replay artifact | SHA-256 |
+| --- | --- |
+| Shared AAR | `ba2099c47a0f68e5930db6952dca14339ed79b8adba25b297c2cf702d6707a14` |
+| Collections APK | `ca1dc1e07d7bc21a85145a31c6263cd2047dcd9c2006bd2ed3cc4b537c5a3df6` |
+| K7 APK | `36980941d842d6f7919768796944efea1620cb6450dad85cd7b411726fe3f8a5` |
+| JNI library | `c3ff58060df2885e62b10ce00d02c111b8b855a5c438f7712a12ba72504259c2` |
+
 The runner checks the authenticated bundle manifest and passes its digest
 to both hosts. ADB readiness and boot checks have deadlines. The runner
 refuses to replace an installed smoke app. Cleanup uninstalls the test APK,
