@@ -18,6 +18,8 @@ fi
 
 sdk="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$sdk/../.." && pwd)"
+# Share Cargo artifacts across worktrees unless the caller selected an isolated target.
+source "$repo/scripts/noctium-dev-env.sh"
 ndk="$(cd "${ANDROID_NDK_HOME:?Set ANDROID_NDK_HOME to the installed Android NDK}" && pwd)"
 platform="${ANDROID_SDK_ROOT:?Set ANDROID_SDK_ROOT to the installed Android SDK}/platforms/android-35/android.jar"
 case "$(uname -s)" in

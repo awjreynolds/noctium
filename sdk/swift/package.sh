@@ -13,6 +13,8 @@ fi
 
 sdk="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$sdk/../.." && pwd)"
+# Share Cargo artifacts across worktrees unless the caller selected an isolated target.
+source "$repo/scripts/noctium-dev-env.sh"
 output=$1
 shift
 if [[ -e "$output" || -L "$output" ]]; then
