@@ -47,47 +47,57 @@ ZKIR; compiler provenance depends on the independently trusted manifest pin.
 These are offline checks. They do not establish 1 MiB uploads, ledger
 settlement, or authenticity for arbitrary untrusted plan and relation pairs.
 
-### Staged 1 MiB target 3.3 path
+To reproduce the 31-byte pilot, set `NOCTIUM_PAGED_BRIDGE_SRS_DIR` to the
+directory containing the official K10 parameters. Run this block from the
+repository root. The child shell removes its temporary Lean module and all
+four generated entrypoints on exit.
 
-An isolated local V2 branch emits begin, stage and finalize operations from
-real Lean source. Its authenticated bundles bind all three Plans and ZKIR
-relations. A native replay applies begin, 256 ordered 4092-byte stages and
-finalize, then reconstructs the original 1 MiB value and suffix-01 root.
-Offline proofs for the exact begin, selected stages and finalize verify under
-the pinned K11, K15 and K14 keys. Altered statements, relations, cursor,
-root and page order reject. The local proof server returned verified proofs
-for stage and finalize; a retained begin fixture also verifies against its
-authenticated key and pinned K11 parameters.
-
-The funded localnet path uses one deployment, then separately finalized begin,
-stage and finalize calls. Four attempts finalized deployment but stopped
-before begin. Source review found the prior client sent raw JSON circuit
-bytes in a field the proof server decodes as tagged ZKIR. A paired no-ledger
-control returned HTTP 400 for raw JSON and HTTP 200 with a verified proof for
-the authenticated tagged form. The reviewed local wire repair now sends that
-tagged form. The fourth attempt obtained a live begin proof, then client
-transaction preparation returned `InvalidTransaction` before node submission.
-A settled full upload and live Node readback remain open. See the
-[dated qualification record](roadmap-local-qualification-2026-12-15.md) for
-exact local status and limits.
-
-Rebuild the generated fixture before running the ignored tests:
-
-```sh
-lake build Noctium.Cli Noctium.Compiler
-mkdir -p .lake/build/lib/lean/tests build/experiments/paged-opaque-bridge/native
-lake env lean -o .lake/build/lib/lean/tests/PagedOpaqueBridge.olean tests/PagedOpaqueBridge.lean
-lake env lean tests/PagedOpaqueBridgeSemantics.lean
-lake env lean --run NoctiumMain.lean compile tests/PagedOpaqueBridge.lean \
-  --target profiles/midnight-ledger-9-zkir-continuation-3.3.0-target.json \
-  --emit ledger --output build/experiments/paged-opaque-bridge/native
+```bash
+(
+  set -euo pipefail
+  source scripts/noctium-dev-env.sh
+  : "${NOCTIUM_PAGED_BRIDGE_SRS_DIR:?Set the directory containing bls_midnight_2p10}"
+  mkdir -p build/experiments
+  scratch="$(mktemp -d "$PWD/build/experiments/paged-opaque-bridge.XXXXXX")"
+  trap 'rm -rf -- "$scratch"' EXIT
+  lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics Noctium.Disclosure
+  mkdir -p "$scratch/tests"
+  export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
+  lean -o "$scratch/tests/PagedOpaqueBridge.olean" tests/PagedOpaqueBridge.lean
+  lean tests/PagedOpaqueBridgeSemantics.lean
+  export NOCTIUM_PAGED_BRIDGE_DIR="$scratch/native"
+  lean --run NoctiumMain.lean compile tests/PagedOpaqueBridge.lean \
+    --target profiles/midnight-ledger-9-zkir-continuation-3.3.0-target.json \
+    --emit ledger --output "$NOCTIUM_PAGED_BRIDGE_DIR"
+  cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
+    --no-default-features --features zkir-330 \
+    --test paged_opaque_declared --test paged_opaque_bundle -- --ignored
+)
 ```
 
-Set `NOCTIUM_PAGED_BRIDGE_DIR` to that native directory. For the proof test,
-set `NOCTIUM_PAGED_BRIDGE_SRS_DIR` to the directory containing the official
-K10 file. Run the ignored `paged_opaque_declared` and `paged_opaque_bundle`
-tests with `--no-default-features --features zkir-330`. Remove the generated
-fixture after the run.
+### Staged 1 MiB target 3.3 path
+
+The [V2 source](../../tests/opaque/PagedOpaqueV2Frontend.lean) emits begin,
+stage and finalize operations. The authenticated bundles bind all three Plans
+and ZKIR relations. Offline replay starts from the initialized deployment,
+processes 256 groups of 4,092 bytes from the end of the payload toward the
+start, then consumes the first 1,024 bytes and publishes the root.
+The replay recovered all 1,048,576 original
+bytes. Separate K11, K15 and K14 proofs verified for begin, stage and
+finalize respectively. Altered statements, relations, cursor, root and page
+order reject.
+
+The original separate begin transaction exceeded the ledger's dismissal
+limit. The current [local test](../../runtime/src/localnet/paged_opaque_v2_funded_test.rs)
+binds the owner, session and expected root during deployment. A stage starts
+from the previous finalized state and uses its own 30-minute intent window.
+The full sequence requires 258 transactions, including deployment and
+finalization. The local deployment finalized at height 11,253 and the first
+stage at 11,259. Full settlement and live Node readback still need evidence.
+See the [qualification record](roadmap-local-qualification-2026-12-15.md)
+for the measured timing limits and proof-server checks.
+
+### Other opaque values
 
 Use `OpaqueString` as a public value in a root `Bytes32` Map. The native host
 accepts and returns `{"kind":"opaqueString","value":"é\u0000λ"}`. Storage
