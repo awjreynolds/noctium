@@ -190,7 +190,7 @@ noctium_witness_circuit transferValue expose checkedCircuit where
   output memoAmount : Native := disclose(memoValue)
 end
 
-noctium_witness_circuit debitBalance where
+noctium_witness_circuit debitBalance expose checkedCircuit where
   read private Wallet.accountSecret as accountSecret
   read private Wallet.encryptionSecret as encryptionSecret
   public accountId : Bytes32

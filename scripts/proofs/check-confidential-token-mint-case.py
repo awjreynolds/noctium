@@ -46,6 +46,10 @@ BASIS_FILE_SHA256 = {
 # live proof sources, assurance drivers, and funded adapter use separate pins.
 CURRENT_FILE_SHA256 = {
     **BASIS_FILE_SHA256,
+    "examples/openzeppelin/ConfidentialToken.lean":
+        "78c0add38fc7943c5c08a8fa25bb6f07f4bc3feed9fe6087aaf5def5ecfadd3a",
+    "scripts/proofs/check-confidential-token-mint.py":
+        "416bee24b3fe4588e985af4152c58c7443f89a1f4af1242706a6030c66410ce0",
     "scripts/proofs/replay-confidential-token-mint.sh":
         "af380e40ad987ed754bbda5fa47a69f190be89de653cf85fbb4d8f027f501515",
     "scripts/proofs/run-native-assurance.py":
@@ -74,7 +78,7 @@ ARTIFACT_SHA256 = {
     "OpenZeppelinPort.ConfidentialToken.mint.witness.control.json": "1368771e764e41629e54739a1d62f3f3da5eba996baef68cd9ae5370faf49052",
 }
 MINT_CHECKER_PINS = {
-    "examples/openzeppelin/ConfidentialToken.lean": BASIS_FILE_SHA256[
+    "examples/openzeppelin/ConfidentialToken.lean": CURRENT_FILE_SHA256[
         "examples/openzeppelin/ConfidentialToken.lean"],
     "profiles/midnight-ledger-9-zkir-3.2.1-target.json": BASIS_FILE_SHA256[
         "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
@@ -261,7 +265,7 @@ def validate_case(case: dict[str, Any], root: Path = ROOT,
     checker = runpy.run_path(str(root / "scripts/proofs/check-confidential-token-mint.py"))
     checker_pins = checker["PINS"]
     require(checker_pins == {
-        checker["SOURCE"]: BASIS_FILE_SHA256[checker["SOURCE"]],
+        checker["SOURCE"]: CURRENT_FILE_SHA256[checker["SOURCE"]],
         checker["PROFILE"]: BASIS_FILE_SHA256[checker["PROFILE"]],
         checker["MANIFEST"]: ARTIFACT_SHA256[checker["MANIFEST"]],
         checker["IMPACT"]: ARTIFACT_SHA256[checker["IMPACT"]],
