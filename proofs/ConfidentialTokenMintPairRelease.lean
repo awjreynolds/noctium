@@ -37,15 +37,20 @@ This projection makes no assertion about delivery over a network. -/
 def preview (a : Attempt) : Option Claim :=
   (do
     let outputs ← callerEntry.circuit.run a.ctx a.req.env
-    let (bindings, _) ← runEffectWithEnv a.ctx routeRead (outputs ++ a.req.env)
+    let (bindings, _) ← runEffectWithEnv (callerEffectContext a.ctx) routeRead
+      (outputs ++ a.req.env)
       (initial a.start.caller)
-    evaluateClaim a.ctx bindings claimEffect : Except String Claim).toOption
+    evaluateClaim (callerEffectContext a.ctx) bindings claimEffect : Except String Claim).toOption
 
 theorem preview_of_valid {a : Attempt} {target : List Nat} {digest : Nat}
     (v : Valid a.ctx a.req target digest)
     (route : a.start.caller.cells.lookup "route" = some (.bytes 32 target)) :
     preview a = some ⟨target, mintSelector, digest⟩ := by
-  simp only [preview, circuit_ok v, List.nil_append, read_route v route, claim_prepared v,
+  have effectValid : Valid (callerEffectContext a.ctx) a.req target digest := by
+    refine ⟨v.modulus, v.opening, v.recipient, v.value, v.destination, ?_, v.digestRange⟩
+    exact v.hashed
+  simp only [preview, circuit_ok v, List.nil_append,
+    read_route v route, claim_prepared effectValid,
     Bind.bind, Except.bind]
   rfl
 

@@ -134,18 +134,30 @@ private theorem publicInputScalarOperation_fields_admitted (input : Input)
 
 /-- Each real accepted scalar public-input operation carries only scalar
 expressions in its transcript groups. The theorem follows the production
-input fold and projects Native, Bool, and UInt source references explicitly. -/
+input fold and projects Native, Bool, and UInt source references explicitly.
+The initial plan may retain the entrypoint's paged bindings, provided it has
+not already contributed operations. -/
+theorem publicInputPlan_fields_admitted_from (inputs : List Input)
+    (initial plan : Impact.Plan) (initialOperations : initial.operations = [])
+    (compatible : ∀ input ∈ inputs, Impact.publicInputScalarCompatible input)
+    (accepted : Impact.publicInputPlan inputs initial = .ok plan) :
+    ∀ operation ∈ plan.operations, ∀ group ∈ operation.fieldGroups,
+      ∀ field ∈ group, ScalarExpression field := by
+  have operations := Impact.publicInputPlan_scalar_operations inputs initial plan
+    accepted compatible
+  intro operation member
+  rw [operations] at member
+  rw [initialOperations] at member
+  simp only [List.nil_append] at member
+  obtain ⟨input, inputMember, operationMember⟩ := List.mem_flatMap.mp member
+  exact publicInputScalarOperation_fields_admitted input operation operationMember
+
+/-- Empty-prefix spelling for callers that start from the default plan. -/
 theorem publicInputPlan_fields_admitted (inputs : List Input) (plan : Impact.Plan)
     (compatible : ∀ input ∈ inputs, Impact.publicInputScalarCompatible input)
     (accepted : Impact.publicInputPlan inputs {} = .ok plan) :
     ∀ operation ∈ plan.operations, ∀ group ∈ operation.fieldGroups,
       ∀ field ∈ group, ScalarExpression field := by
-  have operations := Impact.publicInputPlan_scalar_operations inputs {} plan
-    accepted compatible
-  intro operation member
-  rw [operations] at member
-  simp only [List.nil_append] at member
-  obtain ⟨input, inputMember, operationMember⟩ := List.mem_flatMap.mp member
-  exact publicInputScalarOperation_fields_admitted input operation operationMember
+  exact publicInputPlan_fields_admitted_from inputs {} plan rfl compatible accepted
 
 end Noctium.Verification.ScalarCellPublicAdmission

@@ -91,9 +91,11 @@ theorem lower_admission (state : List StateDecl) (entry : Entrypoint)
   obtain ⟨_, inputPlan, _, inputAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan accepted
   have prefixSupported := GenericStateOps.publicInputPlan_scalar_supported
-    entry.circuit.inputs {} inputPlan inputAccepted compatible (by simp)
-  have prefixFields := ScalarCellPublicAdmission.publicInputPlan_fields_admitted
-    entry.circuit.inputs inputPlan compatible inputAccepted
+    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan inputAccepted
+    compatible (by simp)
+  have prefixFields := ScalarCellPublicAdmission.publicInputPlan_fields_admitted_from
+    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan rfl
+    compatible inputAccepted
   have source : ∀ item ∈ entry.effects.zipIdx, ScalarCellEffect state item.1 := by
     intro item member
     apply cellEffects item.1

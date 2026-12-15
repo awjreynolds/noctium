@@ -80,9 +80,27 @@ private def beforePendingEffect : Effect → _root_.Bool
     name != "pending"
   | _ => _root_.Bool.false
 
+private def pendingGuardShape (item : Effect × Nat) : _root_.Bool :=
+  let present := (mintPrefixGuards[item.2]?.getD none).isSome
+  match item.1 with
+  | .listReset .. | .counterReset .. => present
+  | _ => !present
+
+private theorem pending_map_success {α β : Type} (mapper : α → β)
+    {action : Except String α} {final : β}
+    (success : (mapper <$> action) = .ok final) :
+    ∃ value, action = .ok value ∧ mapper value = final := by
+  cases action with
+  | error message => cases success
+  | ok value => exact ⟨value, rfl, Except.ok.inj success⟩
+
 private def initialEffects := mintPrefixEffects.take 20
 
 private theorem beforePendingEffects : initialEffects.all beforePendingEffect = _root_.Bool.true := by
+  with_unfolding_all rfl
+
+private theorem initialGuardShapes :
+    initialEffects.zipIdx.all pendingGuardShape = _root_.Bool.true := by
   with_unfolding_all rfl
 
 private theorem beforePending_cons {env state} {current : PendingFrame}
@@ -133,6 +151,97 @@ private theorem beforePending_update {env state} {current : PendingFrame}
       { current.2 with trees := updateAssoc name replacement current.2.trees }) :=
   ⟨(pending_update_other _ _ _ (bne_iff_ne.mp other)).trans preserved.1, preserved.2⟩
 
+private theorem pending_counterReset_active_preserves (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (current result : PendingFrame)
+    (name : String) (keys : List PathKey) (notPending : name ≠ "pending")
+    (preserved : beforePending env state current)
+    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx current.1 current.2
+      (.counterReset name keys) = .ok result) :
+    beforePending env state result := by
+  mint_unfold_semantics runGuardedActiveEffect
+  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx current.2
+      (.counterReset name keys) with
+  | error message => simp [preflight, Except.bind, Bind.bind] at success
+  | ok ignored =>
+    cases path : (mint_semantics_helper% evaluatePath) ctx current.1 keys with
+    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
+    | ok evaluated =>
+      cases rootLookup : current.2.trees.lookup name with
+      | none => simp [preflight, path, rootLookup, Except.bind, Bind.bind] at success
+      | some root =>
+        cases updated : (mint_semantics_helper% treeSet) root evaluated
+            (.scalar (.uint (2 ^ 64 - 1) 0)) with
+        | none => simp [preflight, path, rootLookup, updated, Except.bind,
+            Bind.bind] at success
+        | some nextTree =>
+          simp [preflight, path, rootLookup, updated, Except.bind, Bind.bind] at success
+          cases success
+          exact beforePending_update preserved _ (bne_iff_ne.mpr notPending)
+
+private theorem pending_listReset_active_preserves (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (current result : PendingFrame)
+    (name : String) (keys : List PathKey) (notPending : name ≠ "pending")
+    (preserved : beforePending env state current)
+    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx current.1 current.2
+      (.listReset name keys) = .ok result) :
+    beforePending env state result := by
+  mint_unfold_semantics runGuardedActiveEffect
+  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx current.2
+      (.listReset name keys) with
+  | error message => simp [preflight, Except.bind, Bind.bind] at success
+  | ok ignored =>
+    cases path : (mint_semantics_helper% evaluatePath) ctx current.1 keys with
+    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
+    | ok evaluated =>
+      cases rootLookup : current.2.trees.lookup name with
+      | none => simp [preflight, path, rootLookup, Except.bind, Bind.bind] at success
+      | some root =>
+        cases updated : (mint_semantics_helper% treeSet) root evaluated (.list []) with
+        | none => simp [preflight, path, rootLookup, updated, Except.bind,
+            Bind.bind] at success
+        | some nextTree =>
+          simp [preflight, path, rootLookup, updated, Except.bind, Bind.bind] at success
+          cases success
+          exact beforePending_update preserved _ (bne_iff_ne.mpr notPending)
+
+private theorem pending_counterReset_some_preserves (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (current result : PendingFrame)
+    (name : String) (keys : List PathKey) (guard : Expr .bool)
+    (notPending : name ≠ "pending") (preserved : beforePending env state current)
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx current.1 current.2
+      (.counterReset name keys) (some guard) = .ok result) :
+    beforePending env state result := by
+  mint_unfold_semantics runGuardedEffectStep
+  mint_unfold_semantics runGuardedActiveEffect
+  dsimp only at success
+  repeat' first
+    | (cases success; exact preserved)
+    | mint_peel_success success
+    | split at success
+  all_goals
+    first
+    | (apply pending_counterReset_active_preserves <;> assumption; done)
+    | simp_all [Option.isSome]
+
+private theorem pending_listReset_some_preserves (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (current result : PendingFrame)
+    (name : String) (keys : List PathKey) (guard : Expr .bool)
+    (notPending : name ≠ "pending") (preserved : beforePending env state current)
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx current.1 current.2
+      (.listReset name keys) (some guard) = .ok result) :
+    beforePending env state result := by
+  mint_unfold_semantics runGuardedEffectStep
+  mint_unfold_semantics runGuardedActiveEffect
+  dsimp only at success
+  repeat' first
+    | (cases success; exact preserved)
+    | mint_peel_success success
+    | split at success
+  all_goals
+    first
+    | (apply pending_listReset_active_preserves <;> assumption; done)
+    | simp_all [Option.isSome]
+
 private def pendingSpan : SourceSpan :=
   { file := "examples/openzeppelin/ConfidentialToken.lean", line := 607, column := 19 }
 
@@ -147,6 +256,20 @@ private def pendingWrite : Effect :=
   .writeCompositePath "pending" [.mk (.bytes 32) (.disclose pendingSpan (.ref "recipient"))]
     pendingType pendingFields
 
+private theorem pending_write_active_success (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) (result : PendingFrame)
+    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx env state pendingWrite =
+      .ok result) :
+    runEffectWithEnv ctx pendingWrite env state = .ok result := by
+  mint_unfold_semantics runGuardedActiveEffect
+  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx state pendingWrite with
+  | error message => simp [preflight, Except.bind, Bind.bind] at success
+  | ok ignored =>
+    simp only [preflight, Except.bind, Bind.bind] at success
+    dsimp [pendingWrite] at success ⊢
+    unfold runEffectWithEnv
+    simpa [Bind.bind, Except.bind, Pure.pure, Except.pure] using success
+
 private theorem pendingSplit :
     mintPrefixEffects.zipIdx = initialEffects.zipIdx ++ [(pendingWrite, 20)] := by
   with_unfolding_all rfl
@@ -154,16 +277,7 @@ private theorem pendingSplit :
 private theorem pendingUnguarded : mintPrefixGuards[20]?.getD none = none := by
   with_unfolding_all rfl
 
-private theorem single_yield (step : PendingStep) (initial final : PendingFrame)
-    (result : Except String PendingFrame)
-    (success : forIn [(pendingWrite, 20)] initial step = .ok final)
-    (same : step (pendingWrite, 20) initial = ForInStep.yield <$> result) :
-    result = .ok final := by
-  rw [List.forIn_cons, same] at success
-  cases result with
-  | error => cases success
-  | ok frame => exact success
-
+set_option linter.unusedSimpArgs false in
 set_option maxHeartbeats 2200000 in
 /-- Before the unconditional write, only the memo list and credit counter have
 changed. Reads preserve the supplied recipient and ciphertext outputs. -/
@@ -172,42 +286,109 @@ private theorem pending_write_reached (ctx : EvalContext) (env : EvalEnv) (state
     (success : runMintPrefix ctx env state = .ok (env', state')) :
     ∃ mid, beforePending env state mid ∧
       runEffectWithEnv ctx pendingWrite mid.1 mid.2 = .ok (env', state') := by
-  change ((forIn (m := Except String) mintPrefixEffects.zipIdx (env, state) (_ : PendingStep))
-      >>= fun (frame : PendingFrame) => (pure (frame.1, frame.2) : Except String PendingFrame)) =
-      _ at success
+  have valid : (mintPrefixGuards.isEmpty ||
+      mintPrefixGuards.length == mintPrefixEffects.length) = _root_.Bool.true := by
+    with_unfolding_all rfl
+  have guarded : mintPrefixGuards.all Option.isNone = _root_.Bool.false := by
+    with_unfolding_all rfl
+  unfold runMintPrefix at success
+  rw [runEffectsWithGuardsAndEnv, valid, guarded] at success
+  simp only [ite_true] at success
+  mint_peel_success success
+  change ((forIn (m := Except String) mintPrefixEffects.zipIdx (env, state)
+      (_ : PendingStep)) >>= fun (frame : PendingFrame) => pure (frame.1, frame.2)) =
+      .ok (env', state') at success
   have project : (fun (frame : PendingFrame) =>
       (pure (frame.1, frame.2) : Except String PendingFrame)) =
       (pure : PendingFrame → Except String PendingFrame) := by
     funext frame
     cases frame
     rfl
-  rw [project, bind_pure, pendingSplit] at success
+  rw [project, bind_pure] at success
+  rw [pendingSplit] at success
   have start : beforePending env state (env, state) := ⟨rfl, fun _ _ _ h => h⟩
   obtain ⟨mid, kept, last⟩ := mint_forIn_suffix _ _ _ _ _ _ start success (by
     rintro ⟨effect, index⟩ membership current next preserved stepped
     have admitted := List.all_eq_true.mp beforePendingEffects effect
       (List.fst_mem_of_mem_zipIdx membership)
+    have guardAdmitted := List.all_eq_true.mp initialGuardShapes (effect, index) membership
     clear membership success
     cases effect <;> simp only [beforePendingEffect, _root_.Bool.false_eq_true] at admitted
+    case counterReset name keys =>
+      dsimp only [Prod.fst, Prod.snd] at stepped guardAdmitted
+      generalize guardValue : mintPrefixGuards[index]?.getD none = guard at stepped guardAdmitted
+      cases guard with
+      | none => simp [pendingGuardShape, guardValue] at guardAdmitted
+      | some condition =>
+        simp [pendingGuardShape, guardValue] at guardAdmitted
+        simp only [Option.isSome, _root_.Bool.false_eq_true, ite_false, ite_true,
+          bind_pure_comp, pure_bind] at stepped
+        obtain ⟨frame, stepSuccess, frameIsNext⟩ := pending_map_success _ stepped
+        cases frameIsNext
+        refine ⟨frame, rfl, ?_⟩
+        exact pending_counterReset_some_preserves ctx env state current frame name keys
+          condition (bne_iff_ne.mp admitted) preserved stepSuccess
+    case listReset name keys =>
+      dsimp only [Prod.fst, Prod.snd] at stepped guardAdmitted
+      generalize guardValue : mintPrefixGuards[index]?.getD none = guard at stepped guardAdmitted
+      cases guard with
+      | none => simp [pendingGuardShape, guardValue] at guardAdmitted
+      | some condition =>
+        simp [pendingGuardShape, guardValue] at guardAdmitted
+        simp only [Option.isSome, _root_.Bool.false_eq_true, ite_false, ite_true,
+          bind_pure_comp, pure_bind] at stepped
+        obtain ⟨frame, stepSuccess, frameIsNext⟩ := pending_map_success _ stepped
+        cases frameIsNext
+        refine ⟨frame, rfl, ?_⟩
+        exact pending_listReset_some_preserves ctx env state current frame name keys
+          condition (bne_iff_ne.mp admitted) preserved stepSuccess
     all_goals
-      dsimp only [Prod.fst, Prod.snd] at stepped
-      generalize mintPrefixGuards[index]?.getD none = guard at stepped
-      cases guard <;> simp only [Option.isSome, _root_.Bool.false_eq_true, ite_false, ite_true,
-        bind_pure_comp, pure_bind] at stepped
-      repeat' first
-        | exact ⟨_, rfl, preserved⟩
-        | exact ⟨_, rfl, beforePending_cons preserved _ admitted⟩
-        | exact ⟨_, rfl, beforePending_append preserved _⟩
-        | exact ⟨_, rfl, beforePending_update preserved _ admitted⟩
-        | mint_peel_success stepped
-        | split at stepped)
+      dsimp only [Prod.fst, Prod.snd] at stepped guardAdmitted
+      generalize guardValue : mintPrefixGuards[index]?.getD none = guard at stepped guardAdmitted
+      cases guard <;> simp [pendingGuardShape, guardValue] at guardAdmitted <;>
+        simp only [Option.isSome, _root_.Bool.false_eq_true, ite_false, ite_true,
+          bind_pure_comp, pure_bind] at stepped
+      all_goals
+        try (simp [guardValue] at guardAdmitted)
+        try (simp [guardAdmitted] at guardValue)
+        obtain ⟨frame, stepSuccess, frameIsNext⟩ := pending_map_success _ stepped
+        cases frameIsNext
+        refine ⟨frame, rfl, ?_⟩
+        try (rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at stepSuccess)
+        try mint_unfold_semantics runGuardedEffectStep
+        mint_unfold_semantics runGuardedActiveEffect
+        mint_unfold_semantics protectPagedEffect
+        dsimp [Effect.writeTarget] at stepSuccess
+        repeat' first
+          | mint_peel_success stepSuccess
+          | split at stepSuccess
+        all_goals
+          first
+          | exact preserved
+          | exact beforePending_cons preserved _ admitted
+          | exact beforePending_append preserved _
+          | exact beforePending_update preserved _ admitted
+          | (simp_all [beforePending, List.lookup_cons, updateAssoc,
+              List.lookup_append, beq_false_of_ne, Bool.or_eq_true, beq_iff_eq,
+              Bind.bind, Except.bind, Pure.pure, Except.pure])
+    )
   refine ⟨mid, kept, ?_⟩
-  apply single_yield _ _ _ _ last
-  dsimp only [Prod.fst, Prod.snd]
-  rw [pendingUnguarded]
-  dsimp [pendingWrite, runEffectWithEnv, Option.isSome, Pure.pure, Except.pure,
-    Functor.map, Except.map, Bind.bind, Except.bind]
-  repeat' first | rfl | contradiction | split
+  have reached : (mint_semantics_helper% runGuardedEffectStep) ctx mid.1 mid.2
+      pendingWrite none = .ok (env', state') := by
+    cases runnerValue : (mint_semantics_helper% runGuardedEffectStep) ctx mid.1 mid.2
+        pendingWrite none with
+    | error message =>
+      simp only [List.forIn_cons, List.forIn_nil, pendingUnguarded, runnerValue,
+        Bind.bind, Except.bind, Pure.pure, Except.pure] at last
+      cases last
+    | ok frame =>
+      simp only [List.forIn_cons, List.forIn_nil, pendingUnguarded, runnerValue,
+        Bind.bind, Except.bind, Pure.pure, Except.pure] at last
+      cases last
+      cases frame
+      rfl
+  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at reached
+  exact pending_write_active_success ctx mid.1 mid.2 (env', state') reached
 
 /-- Peel one supplied native output from a successful ledger record evaluation. -/
 theorem mint_native_cons (ctx : EvalContext) (env : EvalEnv) (name : String)

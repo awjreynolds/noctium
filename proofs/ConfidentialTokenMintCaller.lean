@@ -11,6 +11,14 @@ open ConfidentialTokenMintInputCompleteness (packed)
 
 def callerEntry : Entrypoint := TokenMinter.entrypoints[0]'(by decide)
 
+/-- Entrypoint.run replaces caller-provided paged bindings with the bindings
+declared by this entry before executing effects. -/
+def callerEffectContext (ctx : EvalContext) : EvalContext :=
+  {ctx with pagedBindings := callerEntry.pagedBindings}
+
+private theorem caller_entry_no_paged_bindings : callerEntry.pagedBindings = [] := by
+  with_unfolding_all rfl
+
 def mintSelector : List Nat :=
   [135,100,207,96,25,29,17,160,49,163,217,96,185,52,240,70,
    198,104,99,141,22,135,34,98,240,118,29,85,157,251,105,106]
@@ -80,13 +88,14 @@ def run (ctx : EvalContext) (submit : Claim → Except String Unit)
   | .error diagnostic => throw diagnostic.message
   | .ok _ => pure ()
   let outputs ← callerEntry.circuit.run ctx req.env
+  let effectCtx := callerEffectContext ctx
   let ([first, middle, last], [none, none, none]) :=
     (callerEntry.effects, callerEntry.effectGuards) | throw "unexpected caller schedule"
-  let (bindings, current) ← runEffectWithEnv ctx first (outputs ++ req.env) (initial state)
-  let claim ← evaluateClaim ctx bindings middle
+  let (bindings, current) ← runEffectWithEnv effectCtx first (outputs ++ req.env) (initial state)
+  let claim ← evaluateClaim effectCtx bindings middle
   submit claim
-  let (finalEnv, next) ← runEffectWithEnv ctx last bindings current
-  let _ ← Entrypoint.evalReturns ctx callerEntry finalEnv
+  let (finalEnv, next) ← runEffectWithEnv effectCtx last bindings current
+  let _ ← Entrypoint.evalReturns effectCtx callerEntry finalEnv
   return (claim, next)
 
 def countCell (n : Nat) := LedgerValue.scalar (.uint (2 ^ 64 - 1) n)
@@ -110,8 +119,13 @@ theorem reference_rejects (ctx : EvalContext) (env : EvalEnv) (state : LedgerSta
   split at ok <;> try contradiction
   obtain ⟨outputs, _, ok⟩ := ConfidentialTokenMintSupply.MintTrace.bind_ok ok
   obtain ⟨frame, effects, _⟩ := ConfidentialTokenMintSupply.MintTrace.bind_ok ok
-  change runEffectsWithEnv ctx [routeRead, claimEffect, incrementCount] (outputs ++ env)
-    (initial state) = .ok frame at effects
+  change runEffectsWithGuardsAndEnv (callerEffectContext ctx) callerEntry.effects
+    callerEntry.effectGuards (outputs ++ env) (initial state) = .ok frame at effects
+  rw [actual_effects.2.1, actual_effects.2.2.1] at effects
+  simp only [runEffectsWithGuardsAndEnv] at effects
+  change runEffectsWithEnv (callerEffectContext ctx)
+      [routeRead, claimEffect, incrementCount] (outputs ++ env) (initial state) =
+    .ok frame at effects
   unfold runEffectsWithEnv at effects
   rw [List.foldlM_cons] at effects
   obtain ⟨_, _, tail⟩ := ConfidentialTokenMintSupply.MintTrace.bind_ok effects
@@ -128,10 +142,11 @@ theorem run_steps (ctx : EvalContext) (submit : Claim → Except String Unit)
     (req : Request) (state : LedgerState) :
     run ctx submit req state = (do
       let outputs ← callerEntry.circuit.run ctx req.env
-      let (bindings, current) ← runEffectWithEnv ctx routeRead (outputs ++ req.env) (initial state)
-      let called ← evaluateClaim ctx bindings claimEffect
+      let (bindings, current) ← runEffectWithEnv (callerEffectContext ctx) routeRead
+        (outputs ++ req.env) (initial state)
+      let called ← evaluateClaim (callerEffectContext ctx) bindings claimEffect
       submit called
-      let (_, after) ← runEffectWithEnv ctx incrementCount bindings current
+      let (_, after) ← runEffectWithEnv (callerEffectContext ctx) incrementCount bindings current
       return (called, after)) := by
   with_unfolding_all rfl
 
@@ -231,6 +246,11 @@ structure Valid (ctx : EvalContext) (req : Request) (target : List Nat) (digest 
   destination : ValidDigest target
   hashed : ctx.transientHash req.preimage = .ok digest
   digestRange : digest < Field.modulus
+
+private theorem valid_effect_context (v : Valid ctx req target digest) :
+    Valid (callerEffectContext ctx) req target digest := by
+  refine ⟨v.modulus, v.opening, v.recipient, v.value, v.destination, ?_, v.digestRange⟩
+  exact v.hashed
 
 variable {target : List Nat} {digest : Nat}
 
@@ -367,20 +387,29 @@ theorem claim_prepared (v : Valid ctx req target digest) :
 
 theorem read_route (v : Valid ctx req target digest)
     (route : state.cells.lookup "route" = some (.bytes 32 target)) :
-    runEffectWithEnv ctx routeRead req.env (initial state) = .ok (bindings req target, initial state) := by
+    runEffectWithEnv (callerEffectContext ctx) routeRead req.env (initial state) =
+      .ok (bindings req target, initial state) := by
   have stored : (initial state).cells.lookup "route" = some (.bytes 32 target) := route
-  simp only [routeRead, runEffectWithEnv, stored, Value.as, beq_self_eq_true, Bool.true_and,
-    canonical_eq, valid_digest v.destination, ↓reduceIte]
+  have emptyBindings : (callerEffectContext ctx).pagedBindings = [] := by
+    simp [callerEffectContext, caller_entry_no_paged_bindings]
+  simp only [routeRead, runEffectWithEnv, stored, emptyBindings, Value.as,
+    beq_self_eq_true, Bool.true_and, canonical_eq, valid_digest v.destination,
+    ↓reduceIte]
+  simp [bindings]
+  change Except.ok (("target", .bytes 32 target) :: req.env, initial state) =
+    Except.ok (bindings req target, initial state)
   rfl
 
 theorem prepared_steps (v : Valid ctx req target digest)
     (route : state.cells.lookup "route" = some (.bytes 32 target)) :
     run ctx submit req state = (do
       submit ⟨target, mintSelector, digest⟩
-      let (_, after) ← runEffectWithEnv ctx incrementCount (bindings req target) (initial state)
+      let (_, after) ← runEffectWithEnv (callerEffectContext ctx) incrementCount
+        (bindings req target) (initial state)
       return (⟨target, mintSelector, digest⟩, after)) := by
   rw [run_steps]
-  simp only [circuit_ok v, List.nil_append, read_route v route, claim_prepared v, Bind.bind, Except.bind]
+  simp only [circuit_ok v, List.nil_append, read_route v route,
+    claim_prepared (valid_effect_context v), Bind.bind, Except.bind]
 
 theorem rejection {message : String} (v : Valid ctx req target digest)
     (route : state.cells.lookup "route" = some (.bytes 32 target))
@@ -397,7 +426,8 @@ theorem issued (v : Valid ctx req target digest)
     run ctx submit req state = .ok (⟨target, mintSelector, digest⟩, successor state n) := by
   have small : n < ctx.modulus := by rw [v.modulus]; exact Nat.lt_trans room (by decide)
   have one : 1 < ctx.modulus := by rw [v.modulus]; decide
-  have increased := runEffectWithEnv_counterAdjust_top_increment ctx (bindings req target)
+  have increased := runEffectWithEnv_counterAdjust_top_increment (callerEffectContext ctx)
+    (bindings req target)
     (initial state) "issuanceCount" n count small room one
   rw [prepared_steps v route, accepted]
   unfold incrementCount

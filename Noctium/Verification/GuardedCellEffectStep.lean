@@ -42,6 +42,7 @@ private theorem appendEffect_readCell_empty_base
   let base : Impact.Plan :=
     {raw with
       operations := raw.operations.drop before.operations.length
+      pagedBindings := []
       activityGuards := []
       reads := raw.reads.drop before.reads.length
       guards := []}
@@ -113,6 +114,9 @@ theorem checked_guarded_readCell (ctx : EvalContext) (state : List StateDecl)
     (inactiveEmpty : active = false → segment = [])
     (checked : NativeState.run segment ⟨[.vector slots], reads⟩ = some after)
     (encoded : GenericStateEncoding.encodeState state current = some slots)
+    (readAvailable : active = true →
+      ¬ (name ∈ current.pagedPublished ∧
+        ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name))
     (modulus : ctx.modulus = Field.modulus) :
     ∃ nextEnv nextState nextSlots nextReads,
       runEffectsWithGuardsAndEnv ctx [.readCell name destination ty] [some condition]
@@ -161,6 +165,7 @@ theorem checked_guarded_readCell (ctx : EvalContext) (state : List StateDecl)
     | true =>
       have sourceActive : condition.eval ctx sourceEnv = .ok true := by
         rw [guardAgreement, guardEval]
+      have readCellAvailable := readAvailable rfl
       have baseEvaluation : base.operations.mapM
           (GenericStateOps.evalOp ctx complete) = .ok segment := by
         have suffixIdentity : plan.operations.drop before.operations.length = base.operations := by
@@ -172,15 +177,26 @@ theorem checked_guarded_readCell (ctx : EvalContext) (state : List StateDecl)
         GenericStateReadAuthentication.readCell_candidate_source_step ctx
           sourceEnv complete state current slots name destination ty base segment slot
           candidate reads after baseCompiled located declaration declarationAt named kind
-          encoded candidateLookup canonical modulus baseEvaluation checked
-      have guardedSource := GuardedScalarInput.run_active_scalarCell_read
-        ctx sourceEnv current name destination support condition sourceActive
-      rw [guardedSource]
+          encoded readCellAvailable candidateLookup canonical modulus baseEvaluation checked
+      have sourceStep_eq_runEffect :
+          SourceEffects.step ctx (.readCell name destination ty) (sourceEnv, current) =
+            runEffectWithEnv ctx (.readCell name destination ty) sourceEnv current := by
+        change runEffectsWithEnv ctx [.readCell name destination ty] sourceEnv current = _
+        exact runEffectsWithEnv_singleton_no_writeTarget ctx
+          (.readCell name destination ty) sourceEnv current rfl
+      have unguardedResult :
+          runEffectWithEnv ctx (.readCell name destination ty) sourceEnv current =
+            .ok ((destination, Value.pack ty candidate) :: sourceEnv, current) := by
+        rw [← sourceStep_eq_runEffect]
+        exact sourceStep
+      have guardedResult :=
+        (GuardedScalarInput.run_active_scalarCell_read ctx sourceEnv current name
+          destination support condition sourceActive).trans unguardedResult
       have agreement := GenericStatePrefixEnvironment.extend_read types sourceEnv complete
         destination ty (Value.pack ty candidate) agrees fresh candidateLookup
       exact ⟨(destination, Value.pack ty candidate) :: sourceEnv, current, slots,
         reads ++ [NativeState.field (scalar (GenericStateEncoding.number ty candidate))],
-        sourceStep, encoded, nativeStep, agreement,
+        guardedResult, encoded, nativeStep, agreement,
         ⟨candidate, candidateLookup, canonical, rfl⟩⟩
 
 end Noctium.Verification.GuardedCellEffectStep

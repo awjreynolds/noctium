@@ -72,6 +72,20 @@ def effectGuardChunkWithPagedMarkers (bindings : List PagedOpaqueBinding)
     (effect : Effect) (ordinal : Nat) : List (Expr .bool) :=
   effectGuardChunk effect ordinal ++ boundPagedMarkerGuardChunk bindings effect ordinal
 
+/-- Effects that do not write a bound paged Map retain the source guard chunk.
+Bound page writes still contribute their marker-false guard. -/
+theorem effectGuardChunkWithPagedMarkers_noPagedMapWrite (bindings : List PagedOpaqueBinding)
+    (effect : Effect) (ordinal : Nat)
+    (noPagedMapWrite : GuardedEffectPrefix.ReadTraceNoPagedMapWrite bindings effect) :
+    effectGuardChunkWithPagedMarkers bindings effect ordinal = effectGuardChunk effect ordinal := by
+  cases effect with
+  | writeMap name keyTy valueTy key value =>
+    have noBinding : bindings.find? (fun binding => binding.pages == name) = none := by
+      simpa [GuardedEffectPrefix.ReadTraceNoPagedMapWrite] using noPagedMapWrite
+    simp [effectGuardChunkWithPagedMarkers, boundPagedMarkerGuardChunk, noBinding]
+  | _ =>
+    simp [effectGuardChunkWithPagedMarkers, boundPagedMarkerGuardChunk]
+
 private theorem appendEffectWithActivity_boundPagedMapWrite_plan_shape
     (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
     (key : Expr keyTy) (value : Expr valueTy) (guard : Option (Expr .bool))

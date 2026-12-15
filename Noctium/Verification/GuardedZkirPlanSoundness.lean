@@ -108,6 +108,7 @@ theorem lowerEntrypoint_guardedPlanRequirements
     (baseEnvironment : TypedEnvironment hash witness frame.1 base
       (GenericStateEffectValidation.initialEffectTypeEnv (Passes.pruneEntrypoint entry)))
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
+    (noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx)
     (readAdmitted : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       read.components = [] ∧ (scalarType? read.ty).isSome = true ∧
         read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
@@ -139,6 +140,25 @@ theorem lowerEntrypoint_guardedPlanRequirements
           witness ("%input_" ++ destination) = zero
         | _ => True := by
   let ep := Passes.pruneEntrypoint entry
+  have noPagedPruned : MapWriteItemsDisjoint ep.pagedBindings ep.effects.zipIdx := by
+    simpa [ep, Passes.pruneEntrypoint] using noPagedMapWrites
+  have noPagedTargets : ∀ inputPlan,
+      Impact.publicInputPlan ep.circuit.inputs {pagedBindings := ep.pagedBindings} = .ok inputPlan →
+      MapWriteTargetsDisjoint inputPlan.pagedBindings ep.effects := by
+    intro inputPlan inputAccepted
+    have inputBindings := Impact.publicInputPlan_pagedBindings ep.circuit.inputs
+      {pagedBindings := ep.pagedBindings} inputPlan inputAccepted
+    have noPagedInput : MapWriteItemsDisjoint inputPlan.pagedBindings ep.effects.zipIdx := by
+      rw [inputBindings]
+      exact noPagedPruned
+    have zippedEffects : (ep.effects.zipIdx).map Prod.fst = ep.effects := by
+      induction ep.effects with
+      | nil => rfl
+      | cons effect rest ih => simp
+    change MapWriteTargetsDisjoint inputPlan.pagedBindings
+      ((ep.effects.zipIdx).map Prod.fst) at noPagedInput
+    rw [zippedEffects] at noPagedInput
+    exact noPagedInput
   have schema : ∀ specimen, Native.expectedEntrypoint state ep = .ok specimen →
       ∀ requirement ∈ specimen.rawInputs ++ specimen.inputs, requirement.ty.isForeign = false := by
     intro specimen accepted
@@ -182,12 +202,12 @@ theorem lowerEntrypoint_guardedPlanRequirements
   case readCell name destination ty =>
     obtain ⟨read, descriptor, nameEq, _, activity⟩ :=
       GuardedReadDescriptorTrace.lower_readCell_descriptor state ep plan index condition
-        name destination ty planAccepted scope member selected
+        name destination ty planAccepted scope noPagedTargets member selected
     simpa only [nameEq] using zeroRead read descriptor condition activity inactive
   case readMap name destination keyTy ty key =>
     obtain ⟨read, descriptor, nameEq, _, activity⟩ :=
       GuardedReadDescriptorTrace.lower_readMap_descriptor state ep plan index condition
-        name destination keyTy ty key planAccepted scope member selected
+        name destination keyTy ty key planAccepted scope noPagedTargets member selected
     simpa only [nameEq] using zeroRead read descriptor condition activity inactive
 
 /-- A checked artifact ties the ordinary guarded rows used by plan soundness
@@ -210,6 +230,7 @@ theorem lowerEntrypoint_guardedArtifactRequirements
     (baseEnvironment : TypedEnvironment hash witness frame.1 base
       (GenericStateEffectValidation.initialEffectTypeEnv (Passes.pruneEntrypoint entry)))
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
+    (noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx)
     (readAdmitted : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       read.components = [] ∧ (scalarType? read.ty).isSome = true ∧
         read.ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok ())
@@ -261,12 +282,14 @@ theorem lowerEntrypoint_guardedArtifactRequirements
   obtain ⟨values, readDecoded, environment, readFacts, planAssertions, inactiveReads⟩ :=
     lowerEntrypoint_guardedPlanRequirements state entry rewrites ctx hash implementation
     witness json instructions rows plan expected frame base lowered parsed decoded holds
-    planAccepted expectedAccepted inputSchema frameAccepted baseEnvironment scope readAdmitted
+    planAccepted expectedAccepted inputSchema frameAccepted baseEnvironment scope noPagedMapWrites readAdmitted
     readFresh readDistinct readAliases readGuards guardAdmitted
   refine ⟨values, readDecoded, environment, readFacts, planAssertions, inactiveReads, ?_⟩
   let ep := Passes.pruneEntrypoint entry
   have prunedScope : GuardedScalarReadEffects ep.effectGuards ep.effects.zipIdx := by
     simpa [ep, Passes.pruneEntrypoint] using scope
+  have noPagedPruned : MapWriteItemsDisjoint ep.pagedBindings ep.effects.zipIdx := by
+    simpa [ep, Passes.pruneEntrypoint] using noPagedMapWrites
   intro item member condition guard effectEq selected admitted
   rcases item with ⟨effect, index⟩
   have itemMember : (effect, index) ∈ ep.effects.zipIdx := by
@@ -278,7 +301,7 @@ theorem lowerEntrypoint_guardedArtifactRequirements
   have selectedIndex : ep.effectGuards[index]?.getD none = some guard := by
     simpa [Entrypoint.effectGuardAt] using selected
   exact GuardedRequireActivity.lower_guarded_require_step_of_assertions state ep plan ctx
-    (base ++ values) ledger condition guard index planAccepted prunedScope occurrence
+    (base ++ values) ledger condition guard index planAccepted prunedScope noPagedPruned occurrence
     selectedIndex admitted implementation.modulus planAssertions
 
 end Noctium.Verification.GuardedZkirPlanSoundness

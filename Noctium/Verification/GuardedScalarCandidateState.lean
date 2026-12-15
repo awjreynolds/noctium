@@ -59,6 +59,15 @@ theorem lower_checked_guarded_candidate_state
     (inputs : CanonicalInputs sourceEntry.circuit values assignment)
     (admitted : ScalarCircuitAdmission sourceEntry.circuit)
     (effects : ∀ effect ∈ sourceEntry.effects, ScalarEffect state effect)
+    (noPagedMapWrites : GenericStateCheckedReadTrace.MapWriteItemsDisjoint
+      sourceEntry.pagedBindings sourceEntry.effects.zipIdx)
+    (availability : ∀ sourceEnv inputPlan,
+      inputPlan.pagedBindings = (Passes.pruneEntrypoint sourceEntry).pagedBindings →
+      GuardedStateEffectFold.EffectAvailability
+        {ctx with pagedBindings := (Passes.pruneEntrypoint sourceEntry).pagedBindings} state
+        (Passes.pruneEntrypoint sourceEntry) (sourceEnv, initial) inputPlan
+        (Passes.pruneEntrypoint sourceEntry).effects.zipIdx)
+    (contextBindings : sourceEntry.pagedBindings = ctx.pagedBindings)
     (guardsAdmitted : ∀ condition, some condition ∈ sourceEntry.effectGuards →
       ScalarExpression condition)
     (guardAdmission : plan.guards.all
@@ -89,6 +98,24 @@ theorem lower_checked_guarded_candidate_state
   let ep := Passes.pruneEntrypoint sourceEntry
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope
     state ep plan planAccepted effects
+  have noPagedTargets : ∀ inputPlan,
+      Impact.publicInputPlan ep.circuit.inputs {pagedBindings := ep.pagedBindings} = .ok inputPlan →
+      GenericStateCheckedReadTrace.MapWriteTargetsDisjoint inputPlan.pagedBindings ep.effects := by
+    intro inputPlan inputAccepted
+    have inputBindings := Impact.publicInputPlan_pagedBindings ep.circuit.inputs
+      {pagedBindings := ep.pagedBindings} inputPlan inputAccepted
+    have noPagedInput : GenericStateCheckedReadTrace.MapWriteItemsDisjoint
+        inputPlan.pagedBindings ep.effects.zipIdx := by
+      rw [inputBindings]
+      simpa [ep, Passes.pruneEntrypoint] using noPagedMapWrites
+    have zippedEffects : (ep.effects.zipIdx).map Prod.fst = ep.effects := by
+      induction ep.effects with
+      | nil => rfl
+      | cons effect rest ih => simp
+    change GenericStateCheckedReadTrace.MapWriteTargetsDisjoint inputPlan.pagedBindings
+      ((ep.effects.zipIdx).map Prod.fst) at noPagedInput
+    rw [zippedEffects] at noPagedInput
+    exact noPagedInput
   have scalarEffects := ScalarGuardedActivityAdmission.scalar_state_effects_of_admitted
     state sourceEntry.effects effects
   have operands (effect : Effect) (present : effect ∈ sourceEntry.effects) :=
@@ -98,7 +125,7 @@ theorem lower_checked_guarded_candidate_state
       (condition : Expr .bool) (selected : readSpec.guard = some condition) :
       ScalarExpression condition :=
     guardsAdmitted condition (GuardedReadDescriptorTrace.lower_post_public_read_guard_mem
-      state ep plan planAccepted scope readSpec present condition selected)
+      state ep plan planAccepted scope noPagedTargets readSpec present condition selected)
   obtain ⟨exactRows, schema, compatible, plainReads, distinctReads,
       _, frame, result, candidates, normalized, executed, decoded,
       base, _, fresh, aliases, _⟩ :=
@@ -111,7 +138,8 @@ theorem lower_checked_guarded_candidate_state
     GuardedZkirPlanSoundness.lowerEntrypoint_guardedArtifactRequirements
       state sourceEntry rewrites ctx hash implementation assignment bytes json rows plan expected
       frame (result ++ values) initial emitted artifact ordinary planAccepted expectedAccepted
-      schema normalized base scope plainReads fresh distinctReads aliases readGuards guardAdmission
+      schema normalized base scope noPagedMapWrites plainReads fresh distinctReads aliases
+      readGuards guardAdmission
   have sameCandidates := Except.ok.inj (actualDecoded.symm.trans decoded)
   subst actualCandidates
   obtain ⟨operations, evaluated, checkedRun⟩ :=
@@ -120,14 +148,51 @@ theorem lower_checked_guarded_candidate_state
   have initialAgreement := GenericStatePrefixEnvironment.initial_from_typed hash assignment
     frame.1 (GenericStateEffectValidation.initialEffectTypeEnv ep) (result ++ values)
     candidates base
+  let effectCtx := {ctx with pagedBindings := ep.pagedBindings}
+  let complete := (result ++ values) ++ candidates
+  have effectCtxEq : effectCtx = ctx := by
+    cases ctx
+    simp_all [effectCtx, ep, Passes.pruneEntrypoint]
+  have evaluatedForFold :
+      GuardedPlanExecution.evalPlan effectCtx complete plan = .ok operations := by
+    rw [effectCtxEq]
+    simpa [complete, List.append_assoc] using evaluated
   obtain ⟨finalTypes, finalEnv, finalState, finalSlots, finalReads, effectsRan, finalEncoded,
       finalShape, agree, validated, returns⟩ :=
     GuardedStateEffectFold.lower_checked_guarded_effects ctx state ep plan (result ++ values)
-      candidates assignment initial slots operations final planAccepted scalarEffects scope operands
-      compatible decoded distinctReads readFacts inactiveZero assertions initialAgreement
-      encoded distinct stateBound implementation.modulus evaluated checkedRun
+      candidates assignment initial slots operations final planAccepted scalarEffects scope
+      noPagedMapWrites operands compatible decoded distinctReads readFacts
+      (by
+        intro item present condition selected inactive
+        have sourceMember : item ∈ sourceEntry.effects.zipIdx := by
+          simpa [ep, Passes.pruneEntrypoint] using present
+        have sourceSelected : sourceEntry.effectGuardAt item.2 = some condition := by
+          simpa [Entrypoint.effectGuardAt, ep, Passes.pruneEntrypoint] using selected
+        have sourceInactive :=
+          (congrArg (fun evaluationContext => condition.eval evaluationContext complete)
+            effectCtxEq).symm.trans inactive
+        have sourceZero := inactiveZero item sourceMember condition sourceSelected sourceInactive
+        cases item with
+        | mk effect index => cases effect <;> exact sourceZero)
+      (by
+        intro expression present
+        change Expr.eval effectCtx complete expression = _
+        rw [effectCtxEq]
+        simpa [complete, List.append_assoc] using assertions expression present)
+      initialAgreement
+      encoded distinct stateBound implementation.modulus
+      (fun inputPlan bindings => availability (result ++ values) inputPlan bindings)
+      evaluatedForFold checkedRun
+  have sourceEffectsRan :
+      runEffectsWithGuardsAndEnv ctx sourceEntry.effects sourceEntry.effectGuards
+        (result ++ values) initial = .ok (finalEnv, finalState) := by
+    have effectRun : runEffectsWithGuardsAndEnv ctx ep.effects ep.effectGuards
+        (result ++ values) initial = .ok (finalEnv, finalState) := by
+      rw [← effectCtxEq]
+      exact effectsRan
+    simpa [ep, Passes.pruneEntrypoint] using effectRun
   exact ⟨exactRows, result, candidates, operations, finalTypes, finalEnv, finalState, finalSlots,
-    finalReads, sourceRun, decoded, evaluated, checkedRun, effectsRan, finalEncoded, finalShape,
+    finalReads, sourceRun, decoded, evaluated, checkedRun, sourceEffectsRan, finalEncoded, finalShape,
     agree, validated, returns⟩
 
 end Noctium.Verification.GuardedScalarCandidateState

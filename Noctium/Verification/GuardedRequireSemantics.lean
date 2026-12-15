@@ -92,20 +92,16 @@ theorem run_guarded_require (ctx : EvalContext) (env : EvalEnv) (state : LedgerS
     runEffectsWithGuardsAndEnv ctx [.require required] [some gate] env state =
       if active then SourceEffects.step ctx (.require required) (env, state)
       else .ok (env, state) := by
-  dsimp [runEffectsWithGuardsAndEnv, List.zipIdx, List.all,
-    List.isEmpty, List.length, Option.isNone, Option.getD, Option.isSome,
-    Bind.bind, Except.bind, Pure.pure, Except.pure]
-  rw [List.forIn_cons]
-  dsimp [List.getElem?_cons_zero, Option.getD, Option.isSome,
-    Bind.bind, Except.bind, Pure.pure, Except.pure]
-  rw [gateEval]
   cases active with
-  | false => rfl
+  | false =>
+    exact runEffectsWithGuardsAndEnv_singleton_inactive_require
+      ctx env state required gate gateEval
   | true =>
-    dsimp [SourceEffects.step, runEffectWithEnv, Bind.bind, Except.bind, Pure.pure, Except.pure]
-    cases evaluated : required.eval ctx env with
-    | error message => rfl
-    | ok passes => cases passes <;> rfl
+    rw [SourceEffects.step,
+      runEffectsWithEnv_singleton_no_writeTarget ctx (.require required)
+        env state rfl]
+    exact runEffectsWithGuardsAndEnv_singleton_active_require
+      ctx env state required gate gateEval
 
 /-- The active assertion emitted by the actual compiler succeeds exactly
 when the guarded source requirement preserves the source frame. -/
@@ -214,8 +210,17 @@ theorem source_guarded_require_chunk (ctx : EvalContext) (state : List StateDecl
   | some condition =>
     cases evaluated : condition.eval ctx env with
     | error message =>
+      have pageWritePreflight : GuardedSourceEffects.guardedPageWritePreflight ctx
+          [some condition] [(.require required, 0)] = .ok () :=
+        GuardedSourceEffects.guardedPageWritePreflight_ok_of_targetSafe ctx
+          [some condition] [(.require required, 0)] (by
+            intro item member _
+            have itemEq : item = (.require required, 0) := by
+              simpa using member
+            cases itemEq
+            simp [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget])
       rw [GuardedSourceEffects.step_guard_error ctx condition (.require required) (env, current)
-        message (.require condition required) evaluated] at success
+        message (.require condition required) pageWritePreflight evaluated] at success
       cases success
     | ok selected =>
       have candidateSelected := (agree condition rfl).trans evaluated

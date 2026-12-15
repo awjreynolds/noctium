@@ -1,5 +1,7 @@
 # Noctium roadmap
 
+For the current local work, checked results, failed approaches and open qualification limits, read the [15 December 2026 status](development/roadmap-local-qualification-2026-12-15.md). This page sets the long-term proof order; the dated record separates merged evidence from work still on local branches.
+
 We chose Lean so an author could state a financial rule beside a contract, prove the rule over the code people run, and give an auditor a way to check the link to Midnight. Start with one question. If a mint succeeds, did the recipient receive exactly the amount added to public supply?
 
 **A successful source mint credits the recipient by the increase in public supply.** The [circuit equivalence proof](../proofs/ConfidentialTokenMintCompleteness.lean) constructs a native witness for every admitted source mint. The [ledger proof](../proofs/ConfidentialTokenMintPreservation.lean) links the same assignment to all fifteen reads and the encoded successor. An [offline proof](development/mint-proof.md#offline-verification) verifies one native mint. A synthetic funded localnet run finalized the composed mint and checked both exact post-states. Independent deployment certification remains open. [Replay the mint proof](development/mint-proof.md) · [Release criteria](compatibility/GOAL.md#delivery-goals-and-exit-gates) · [Live work and ownership](https://github.com/awjreynolds/noctium/issues/1)
@@ -37,7 +39,7 @@ Lending and embedded targets are proposed pilots. Choose their economic assumpti
 
 ## Outstanding evidence
 
-- [Four-parent List replay](development/native-client.md#four-parent-list-replay-on-ledger-9101) reproduces the finalized states. The original receipt failure in [#791](https://github.com/awjreynolds/noctium/issues/791) still needs the signed transaction, bound prediction and canonical block data.
+- [Four-parent List replay](development/native-client.md#four-parent-list-replay-on-ledger-9101) reproduces the finalized states. The original receipt in [#791](https://github.com/awjreynolds/noctium/issues/791) cannot be replayed because its signed transaction, bound prediction and matching node archive are unavailable. [#2665](https://github.com/awjreynolds/noctium/issues/2665) owns a fresh four-transaction local replay. It matches the second finalized receipt's contract state and ledger root from genesis, with altered receipt and state controls. The feature stays open until the reviewed branch enters the final batch.
 - [Android qualification](https://github.com/awjreynolds/noctium/issues/1598) requires a booted ARM64 emulator before the packaged witness replay and Kotlin List pages. Map and Set pages follow List acceptance.
 - [Private OpaqueBytes disclosure](https://github.com/awjreynolds/noctium/issues/1602) now has a [source release proof and native offline proofs](development/opaque-byte-map.md#opaquebytes-witness-release) for the raw `[0, 255, 0]` success vector. A canonical suffix codec preserves the logical bytes and rejects old opaque plans and states before decoding. Focused Cell, Map, List, C page and macOS Swift page checks pass on this local branch. The earlier trailing-zero rejection receipt is historical. A finalized operation under the new codec and full-width ledger storage remain open.
 

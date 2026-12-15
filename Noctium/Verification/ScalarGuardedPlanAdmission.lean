@@ -76,6 +76,130 @@ private theorem guarded_trace_admitted_ops {state : List StateDecl}
     exact ih (fun remaining member => effects remaining (List.mem_cons_of_mem item member))
       nextAdmitted
 
+private theorem publicInputFieldFieldsAdmitted (expression : Expr .native)
+    (admitted : ScalarExpression expression) :
+    ∀ field ∈ (Impact.Aligned.field expression).fields, ScalarExpression field := by
+  intro field member
+  change field ∈ [.native 1, .native (Field.modulus - 2), expression] at member
+  simp only [List.mem_cons] at member
+  rcases member with first | second | last
+  · subst field
+    exact ScalarExpression.native 1
+  · subst field
+    exact ScalarExpression.native (Field.modulus - 2)
+  · have same : field = expression := by simpa using last
+    subst field
+    exact admitted
+
+private theorem publicInputPushFieldsAdmitted (expression : Expr .native)
+    (admitted : ScalarExpression expression) :
+    ∀ field ∈ (Impact.Op.push (.field expression)).fields,
+      ScalarExpression field := by
+  intro field member
+  change field ∈ [.native 0x10, .native 1] ++
+    (Impact.Aligned.field expression).fields at member
+  rw [List.mem_append] at member
+  rcases member with header | payload
+  · simp only [List.mem_cons] at header
+    rcases header with opcode | count
+    · subst field
+      exact ScalarExpression.native 0x10
+    · have same : field = .native 1 := by simpa using count
+      subst field
+      exact ScalarExpression.native 1
+  · exact publicInputFieldFieldsAdmitted expression admitted field payload
+
+private theorem publicInputPopEqFieldsAdmitted (expression : Expr .native)
+    (admitted : ScalarExpression expression) :
+    ∀ field ∈ (Impact.Op.popeq (.field expression)).fields,
+      ScalarExpression field := by
+  intro field member
+  change field ∈ [.native 0x0c] ++
+    (Impact.Aligned.field expression).fields at member
+  rw [List.mem_append] at member
+  rcases member with header | payload
+  · have same : field = .native 0x0c := by simpa using header
+    subst field
+    exact ScalarExpression.native 0x0c
+  · exact publicInputFieldFieldsAdmitted expression admitted field payload
+
+private theorem publicInputScalarOperationFieldsAdmitted (input : Input)
+    (operation : Impact.Op)
+    (member : operation ∈ Impact.publicInputScalarOperations input)
+    (compatible : Impact.publicInputScalarCompatible input) :
+    ∀ group ∈ operation.fieldGroups, ∀ field ∈ group, ScalarExpression field := by
+  cases input with
+  | mk name ty visibility span =>
+    cases visibility with
+    | «private» => simp [Impact.publicInputScalarOperations] at member
+    | «public» =>
+      cases ty with
+      | native =>
+        simp [Impact.publicInputScalarOperations] at member
+        rcases member with push | popeq
+        · cases push
+          intro group groupMember field fieldMember
+          have groupEq : group = (Impact.Op.push (.field (.ref name)) false).fields := by
+            simpa [Impact.Op.fieldGroups] using groupMember
+          subst group
+          exact publicInputPushFieldsAdmitted (.ref name)
+            (ScalarExpression.ref name .native) field fieldMember
+        · cases popeq
+          intro group groupMember field fieldMember
+          have groupEq : group = (Impact.Op.popeq (.field (.ref name))).fields := by
+            simpa [Impact.Op.fieldGroups] using groupMember
+          subst group
+          exact publicInputPopEqFieldsAdmitted (.ref name)
+            (ScalarExpression.ref name .native) field fieldMember
+      | bool =>
+        simp [Impact.publicInputScalarOperations] at member
+        rcases member with push | popeq
+        · cases push
+          intro group groupMember field fieldMember
+          have groupEq : group = (Impact.Op.push
+              (.field (.cast .native (.ref (ty := .bool) name))) false).fields := by
+            simpa [Impact.Op.fieldGroups] using groupMember
+          subst group
+          exact publicInputPushFieldsAdmitted
+            (.cast .native (.ref (ty := .bool) name))
+            (ScalarExpression.cast (.ref name) .bool .native
+              (ScalarExpression.ref name .bool)) field fieldMember
+        · cases popeq
+          intro group groupMember field fieldMember
+          have groupEq : group = (Impact.Op.popeq
+              (.field (.cast .native (.ref (ty := .bool) name)))).fields := by
+            simpa [Impact.Op.fieldGroups] using groupMember
+          subst group
+          exact publicInputPopEqFieldsAdmitted
+            (.cast .native (.ref (ty := .bool) name))
+            (ScalarExpression.cast (.ref name) .bool .native
+              (ScalarExpression.ref name .bool)) field fieldMember
+      | uint maximum =>
+        simp [Impact.publicInputScalarOperations] at member
+        rcases member with push | popeq
+        · cases push
+          intro group groupMember field fieldMember
+          have groupEq : group = (Impact.Op.push
+              (.field (.cast .native (.ref (ty := .uint maximum) name))) false).fields := by
+            simpa [Impact.Op.fieldGroups] using groupMember
+          subst group
+          exact publicInputPushFieldsAdmitted
+            (.cast .native (.ref (ty := .uint maximum) name))
+            (ScalarExpression.cast (.ref name) (.uint maximum) .native
+              (ScalarExpression.ref name (.uint maximum))) field fieldMember
+        · cases popeq
+          intro group groupMember field fieldMember
+          have groupEq : group = (Impact.Op.popeq
+              (.field (.cast .native (.ref (ty := .uint maximum) name)))).fields := by
+            simpa [Impact.Op.fieldGroups] using groupMember
+          subst group
+          exact publicInputPopEqFieldsAdmitted
+            (.cast .native (.ref (ty := .uint maximum) name))
+            (ScalarExpression.cast (.ref name) (.uint maximum) .native
+              (ScalarExpression.ref name (.uint maximum))) field fieldMember
+      | bytes _ | opaqueBytes | opaqueString | jubjubScalar | jubjubPoint | foreign _ =>
+        simp [Impact.publicInputScalarCompatible] at compatible
+
 /-- The exact accepted public-input and effect trace preserves both opcode
 support and field-expression admission. Interpreter success plays no role. -/
 theorem lower_admitted_ops (state : List StateDecl) (entry : Entrypoint)
@@ -86,10 +210,23 @@ theorem lower_admitted_ops (state : List StateDecl) (entry : Entrypoint)
       ScalarExpression condition) : AdmittedOps plan.operations := by
   obtain ⟨_, inputPlan, _, inputAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan lowered
+  let initial : Impact.Plan := {pagedBindings := entry.pagedBindings}
+  have initialSupported :
+      ∀ operation ∈ initial.operations, GenericStateOps.ScalarOperation operation := by
+    simp [initial]
   have initialSupported := GenericStateOps.publicInputPlan_scalar_supported
-    entry.circuit.inputs {} inputPlan inputAccepted compatible (by simp)
-  have initialFields := ScalarCellPublicAdmission.publicInputPlan_fields_admitted
-    entry.circuit.inputs inputPlan compatible inputAccepted
+    entry.circuit.inputs initial inputPlan inputAccepted compatible initialSupported
+  have actualOperations := Impact.publicInputPlan_scalar_operations
+    entry.circuit.inputs initial inputPlan inputAccepted compatible
+  have initialFields :
+      ∀ operation ∈ inputPlan.operations, ∀ group ∈ operation.fieldGroups,
+        ∀ field ∈ group, ScalarExpression field := by
+    intro operation member group groupMember field fieldMember
+    rw [actualOperations] at member
+    simp only [initial, List.nil_append] at member
+    obtain ⟨input, inputMember, operationMember⟩ := List.mem_flatMap.mp member
+    exact publicInputScalarOperationFieldsAdmitted input operation operationMember
+      (compatible input inputMember) group groupMember field fieldMember
   have initialAdmitted : AdmittedOps inputPlan.operations := by
     intro operation member
     exact ⟨initialSupported operation member,

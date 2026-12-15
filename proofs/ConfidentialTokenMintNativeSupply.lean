@@ -134,6 +134,7 @@ theorem supply_to_source {hash : Hash} {old value : Scalar} {w : Assignment}
     (modulus : ctx.modulus = Field.modulus)
     (supplyCell : state.cells.lookup "totalSupply" = some (.uint uint128Max old.val))
     (amount : env.lookup "value" = some (.uint uint128Max value.val))
+    (targetUnbound : totalSupplyTargetUnbound ctx)
     (bound : w "%input_value" = value)
     (sat : CircuitSatisfies hash supplyProgram ⟨[old], []⟩ w publicGroups) :
     (w "%v137").val = old.val + value.val ∧
@@ -145,7 +146,7 @@ theorem supply_to_source {hash : Hash} {old value : Scalar} {w : Assignment}
   have tapeRead : w "%input_oldSupply" = old := (List.cons.inj tape).1.symm
   rw [bound, tapeRead] at sumEq fits transcript
   exact ⟨sumEq, transcript, mint_supply_suffix_representable ctx env state old.val value.val
-    modulus supplyCell amount (tapeRead ▸ oldBound) (bound ▸ valueBound) fits⟩
+    modulus supplyCell amount (tapeRead ▸ oldBound) (bound ▸ valueBound) targetUnbound fits⟩
 
 /-- Compare source acceptance with satisfiability of the program decoded from
 the checked byte projection. The host separately pins the complete file.
@@ -155,6 +156,7 @@ theorem checked_supply_equivalence {bytes : ArtifactBytes.Bytes} (checked : chec
     (modulus : ctx.modulus = Field.modulus)
     (supplyCell : state.cells.lookup "totalSupply" = some (.uint uint128Max old.val))
     (amount : env.lookup "value" = some (.uint uint128Max value.val))
+    (targetUnbound : totalSupplyTargetUnbound ctx)
     (oldBound : old.val ≤ uint128Max) (valueBound : value.val ≤ uint128Max) :
     ∃ call, (ArtifactBytes.parse bytes).bind project = .ok call ∧
       ((∃ result, runEffectsWithEnv ctx mintSupplySuffix env state = .ok result) ↔
@@ -170,12 +172,12 @@ theorem checked_supply_equivalence {bytes : ArtifactBytes.Bytes} (checked : chec
       apply Nat.le_of_not_gt
       intro h
       rw [mint_supply_suffix_overflow ctx env state old.val value.val modulus supplyCell amount
-        oldBound valueBound h] at success
+        oldBound valueBound targetUnbound h] at success
       contradiction
     let base : Assignment := fun name => if name = "%input_oldSupply" then old else value
     exact ⟨extend base, _, rfl, supply_complete hash base fits⟩
   · rintro ⟨w, publicGroups, bound, sat⟩
-    exact ⟨_, (supply_to_source ctx env state modulus supplyCell amount bound sat).2.2⟩
+    exact ⟨_, (supply_to_source ctx env state modulus supplyCell amount targetUnbound bound sat).2.2⟩
 
 /-- Change only the final range constraint into a second widened constraint.
 The altered row is well formed, so rejection must occur at the equality check. -/

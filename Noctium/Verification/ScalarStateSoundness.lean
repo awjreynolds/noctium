@@ -11,7 +11,8 @@ open GenericStateEffectValidation
   (ScalarStateEffects initialEffectTypeEnv ValidatedEffects scalarReadDestinations)
 open GenericStateEffectStep (ScalarOperands)
 open GenericStateInputValues (decodeReads scalarType?)
-open GenericStateCheckedReadTrace (readMetadata readChunks)
+open GenericStateCheckedReadTrace
+  (MapWriteItemsDisjoint MapWriteTargetsDisjoint MapWriteTargetDisjoint readMetadata readChunks)
 
 private theorem bind_ok {α β : Type} {first : Except ε α}
     {next : α → Except ε β} {result : β} :
@@ -48,6 +49,82 @@ private theorem encoding_clear_unshielded (state : List StateDecl) (initial : Le
   unfold GenericStateEncoding.encodeState
   congr 1
 
+private theorem readChunksWithPagedMarkers_eq_readChunks
+    (bindings : List PagedOpaqueBinding) (effects : List Effect) (ordinal : Nat)
+    (scope : ScalarStateEffects effects)
+    (noPagedMapWrites : MapWriteTargetsDisjoint bindings effects) :
+    ScalarSourceReadTape.readChunksWithPagedMarkers bindings effects ordinal =
+      readChunks effects ordinal := by
+  induction scope generalizing ordinal with
+  | nil => rfl
+  | @cons effect rest headScope tailScope ih =>
+    have noPagedHead : MapWriteTargetDisjoint bindings effect :=
+      noPagedMapWrites effect (by simp)
+    have noPagedTail : MapWriteTargetsDisjoint bindings rest := by
+      intro later member
+      exact noPagedMapWrites later (by simp [member])
+    have tailChunks : ∀ offset, MapWriteTargetsDisjoint bindings rest →
+        GenericStateGuardTape.readChunksWithPagedMarkers bindings rest offset =
+          readChunks rest offset := by
+      intro offset tailNoPaged
+      exact ih offset tailNoPaged
+    cases headScope with
+    | readCell name destination ty =>
+      have tailEq := tailChunks (ordinal + 1) noPagedTail
+      simp [ScalarSourceReadTape.readChunksWithPagedMarkers,
+        GenericStateGuardTape.readChunksWithPagedMarkers,
+        GenericStateGuardTape.effectReadChunkWithPagedMarkers,
+        GenericStateGuardTape.boundPagedMarkerReadChunk,
+        GenericStateCheckedReadTrace.readChunks,
+        GenericStateCheckedReadTrace.readMetadata,
+        GenericStateCheckedReadTrace.effectReadChunk, tailEq]
+    | readMap name destination keyTy valueTy key =>
+      have tailEq := tailChunks (ordinal + 1) noPagedTail
+      simp [ScalarSourceReadTape.readChunksWithPagedMarkers,
+        GenericStateGuardTape.readChunksWithPagedMarkers,
+        GenericStateGuardTape.effectReadChunkWithPagedMarkers,
+        GenericStateGuardTape.boundPagedMarkerReadChunk,
+        GenericStateCheckedReadTrace.readChunks,
+        GenericStateCheckedReadTrace.readMetadata,
+        GenericStateCheckedReadTrace.effectReadChunk, tailEq]
+    | requireAbsent name keyTy key =>
+      have tailEq := tailChunks (ordinal + 1) noPagedTail
+      simp [ScalarSourceReadTape.readChunksWithPagedMarkers,
+        GenericStateGuardTape.readChunksWithPagedMarkers,
+        GenericStateGuardTape.effectReadChunkWithPagedMarkers,
+        GenericStateGuardTape.boundPagedMarkerReadChunk,
+        GenericStateCheckedReadTrace.readChunks,
+        GenericStateCheckedReadTrace.readMetadata,
+        GenericStateCheckedReadTrace.effectReadChunk, tailEq]
+    | require condition =>
+      have tailEq := tailChunks ordinal noPagedTail
+      simp [ScalarSourceReadTape.readChunksWithPagedMarkers,
+        GenericStateGuardTape.readChunksWithPagedMarkers,
+        GenericStateGuardTape.effectReadChunkWithPagedMarkers,
+        GenericStateGuardTape.boundPagedMarkerReadChunk,
+        GenericStateCheckedReadTrace.readChunks,
+        GenericStateCheckedReadTrace.effectReadChunk, tailEq]
+    | writeCell name ty value =>
+      have tailEq := tailChunks ordinal noPagedTail
+      simp [ScalarSourceReadTape.readChunksWithPagedMarkers,
+        GenericStateGuardTape.readChunksWithPagedMarkers,
+        GenericStateGuardTape.effectReadChunkWithPagedMarkers,
+        GenericStateGuardTape.boundPagedMarkerReadChunk,
+        GenericStateCheckedReadTrace.readChunks,
+        GenericStateCheckedReadTrace.effectReadChunk, tailEq]
+    | writeMap name keyTy valueTy key value =>
+      have tailEq := tailChunks ordinal noPagedTail
+      have noPagedFind : bindings.find? (fun binding => binding.pages == name) = none := by
+        simpa [MapWriteTargetDisjoint, GuardedEffectPrefix.ReadTraceNoPagedMapWrite] using
+          noPagedHead
+      simp [ScalarSourceReadTape.readChunksWithPagedMarkers,
+        GenericStateGuardTape.readChunksWithPagedMarkers,
+        GenericStateGuardTape.effectReadChunkWithPagedMarkers,
+        GenericStateGuardTape.boundPagedMarkerReadChunk,
+        noPagedFind,
+        GenericStateCheckedReadTrace.readChunks,
+        GenericStateCheckedReadTrace.effectReadChunk, tailEq]
+
 private theorem scalar_source_names_clear (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (accepted : Impact.lower state entry = .ok plan) :
     ∀ name ∈ entry.circuit.inputs.map (·.name) ++ entry.circuit.outputs.map (·.name) ++
@@ -76,7 +153,9 @@ private theorem scalar_source_names_clear (state : List StateDecl) (entry : Entr
 
 private theorem actual_read_name_scope (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (accepted : Impact.lower state entry = .ok plan)
-    (unguarded : entry.effectGuards.all Option.isNone = true) (scalar : ScalarStateEffects entry.effects) :
+    (unguarded : entry.effectGuards.all Option.isNone = true)
+    (scalar : ScalarStateEffects entry.effects)
+    (noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx) :
     let reads := plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)
     reads.Pairwise (fun left right => left.name ≠ right.name) ∧
       ∀ read ∈ reads,
@@ -96,9 +175,29 @@ private theorem actual_read_name_scope (state : List StateDecl) (entry : Entrypo
     entry.effects ordinal scalar distinctDestinations destinationsClear
   have metadata := ScalarEffectReadFacts.lower_postPublic_read_metadata state entry plan accepted
     (GenericStateEffectFold.unguarded_read_scope entry unguarded scalar)
+  obtain ⟨inputPlan, prefixAccepted, metadata⟩ := metadata
+  have noPagedTargets : MapWriteTargetsDisjoint entry.pagedBindings entry.effects := by
+    intro effect member
+    apply noPagedMapWrites effect
+    simpa only [List.zipIdx_map_fst] using member
+  have inputBindings : inputPlan.pagedBindings = entry.pagedBindings :=
+    Impact.publicInputPlan_pagedBindings entry.circuit.inputs
+      {pagedBindings := entry.pagedBindings} inputPlan prefixAccepted
+  have noPagedInput : MapWriteTargetsDisjoint inputPlan.pagedBindings entry.effects := by
+    rw [inputBindings]
+    exact noPagedTargets
+  have markerChunks := readChunksWithPagedMarkers_eq_readChunks inputPlan.pagedBindings
+    entry.effects inputPlan.reads.length scalar noPagedInput
+  have inputReadCount := GenericStateAdmissionPrefix.publicInputPlan_readCount_from
+    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan rfl prefixAccepted
   have names : reads.map Impact.Read.name = (readChunks entry.effects ordinal).flatten.map Prod.fst := by
-    simpa only [List.map_map, Function.comp_def, readMetadata] using congrArg
-      (List.map Prod.fst) metadata
+    have markerNames : reads.map Impact.Read.name =
+        (ScalarSourceReadTape.readChunksWithPagedMarkers inputPlan.pagedBindings
+          entry.effects inputPlan.reads.length).flatten.map Prod.fst := by
+      simpa only [List.map_map, Function.comp_def, readMetadata] using
+        congrArg (List.map Prod.fst) metadata
+    rw [markerChunks, inputReadCount] at markerNames
+    exact markerNames
   constructor
   · apply List.Pairwise.of_map (fun read : Impact.Read => read.name)
     · intro left right different
@@ -145,8 +244,16 @@ theorem lowerEntrypoint_checked_state
         ∀ required ∈ expected.rawInputs ++ expected.inputs, required.ty.isForeign = false)
     (inputs : CanonicalInputs entry.circuit values witness)
     (circuitScope : ScalarCircuitAdmission entry.circuit)
+    (contextBindings : ctx.pagedBindings = entry.pagedBindings)
     (unguarded : entry.effectGuards.all Option.isNone = true)
     (effectScope : ScalarStateEffects entry.effects)
+    (noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx)
+    (availability : ∀ outputs, entry.circuit.run ctx values = .ok outputs →
+      ∀ inputPlan, inputPlan.pagedBindings = entry.pagedBindings →
+        GenericStateEffectFold.EffectAvailability
+          {ctx with pagedBindings := entry.pagedBindings} state
+          (outputs ++ values, initial)
+          inputPlan entry.effects.zipIdx)
     (operands : ∀ effect ∈ entry.effects, ScalarOperands effect)
     (plainReads : ∀ read ∈ plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs),
       read.components = [] ∧ (scalarType? read.ty).isSome = true ∧
@@ -195,8 +302,11 @@ theorem lowerEntrypoint_checked_state
   let ep := Passes.pruneEntrypoint entry
   let reset := {initial with
     unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}
+  have resetEq : reset = initial := admittedState.unshielded_frame
+  have noPagedPruned : MapWriteItemsDisjoint ep.pagedBindings ep.effects.zipIdx := by
+    simpa only [ep, Passes.pruneEntrypoint] using noPagedMapWrites
   obtain ⟨distinctReads, separateReads⟩ :=
-    actual_read_name_scope state ep plan planAccepted unguarded effectScope
+    actual_read_name_scope state ep plan planAccepted unguarded effectScope noPagedPruned
   obtain ⟨frame, outputs, readValues, source, readDecoded, base, typedPlan, readBounds, guards, readFresh, frameAccepted⟩ :=
     ScalarSourceFrame.lowerEntrypoint_sourceFrame_and_guards
       state entry rewrites ctx hash implementation values witness streams groups json call rows
@@ -206,6 +316,21 @@ theorem lowerEntrypoint_checked_state
   have planEvaluated :
       GenericStateOps.evalPlan ctx ((outputs ++ values) ++ readValues) plan = .ok native := by
     simpa only [evaluatedOutputs, readDecoded, Bind.bind, Except.bind] using evaluated
+  have entryCtxEq : {ctx with pagedBindings := entry.pagedBindings} = ctx := by
+    cases ctx
+    cases contextBindings
+    rfl
+  have effectCtxEq : {ctx with pagedBindings := ep.pagedBindings} = ctx := by
+    simpa [ep, Passes.pruneEntrypoint] using entryCtxEq
+  have planEvaluatedEffect :
+      GenericStateOps.evalPlan {ctx with pagedBindings := ep.pagedBindings}
+        ((outputs ++ values) ++ readValues) plan = .ok native := by
+    simpa only [effectCtxEq] using planEvaluated
+  have guardValuesEffect : ∀ guard ∈ plan.guards,
+      guard.eval {ctx with pagedBindings := ep.pagedBindings}
+        ((outputs ++ values ++ readValues)) = .ok true := by
+    intro guard member
+    simpa only [effectCtxEq] using guards guard member
   have initialAgreement := GenericStatePrefixEnvironment.initial_from_typed hash witness frame.1
     (initialEffectTypeEnv ep) (outputs ++ values) readValues base
   have scope := GenericStateEffectFold.unguarded_read_scope ep unguarded effectScope
@@ -216,16 +341,29 @@ theorem lowerEntrypoint_checked_state
     rw [show GenericStateEncoding.encodeState state reset =
       GenericStateEncoding.encodeState state initial from encoding_clear_unshielded state initial]
     exact admittedState.encoded
+  have effectAvailability : ∀ inputPlan,
+      inputPlan.pagedBindings = ep.pagedBindings →
+      GenericStateEffectFold.EffectAvailability
+        {ctx with pagedBindings := ep.pagedBindings} state
+        (outputs ++ values, reset) inputPlan ep.effects.zipIdx := by
+    intro inputPlan inputBindings
+    have sourceRun : entry.circuit.run ctx values = .ok outputs := source
+    have sourceAvailability := availability outputs sourceRun inputPlan (by
+      simpa only [ep, Passes.pruneEntrypoint] using inputBindings)
+    simpa only [ep, Passes.pruneEntrypoint, resetEq] using sourceAvailability
   obtain ⟨finalTypes, finalEnv, next, finalSlots, finalReads,
     validated, effects, stateEncoded, layout, agreement, finalComplete⟩ :=
     GenericStateEffectFold.lower_checked_effects ctx state ep plan (outputs ++ values)
       readValues witness reset slots native final planAccepted unguarded effectScope operands
-      (public_inputs_scalar entry values witness inputs) readDecoded distinctReads readFacts guards
+      (public_inputs_scalar entry values witness inputs) readDecoded distinctReads readFacts
+      noPagedPruned effectAvailability guardValuesEffect
       initialAgreement encoded admittedState.distinctDeclarations admittedState.slotBound
-      implementation.modulus planEvaluated checked
+      implementation.modulus planEvaluatedEffect checked
   have sourceEffects :
       runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards (outputs ++ values) reset =
-        .ok (finalEnv, next) := effects
+        .ok (finalEnv, next) := by
+    rw [← entryCtxEq]
+    simpa only [ep, Passes.pruneEntrypoint] using effects
   have disclosure : Disclosure.entrypoint entry = .ok () := by
     rw [← Passes.pruneEntrypoint_disclosure]
     exact lower_disclosure state ep plan planAccepted
@@ -235,9 +373,7 @@ theorem lowerEntrypoint_checked_state
         pure (outputs ++ returned, next)) := by
     unfold Entrypoint.run
     simp only [disclosure, source, Bind.bind, Except.bind, Pure.pure, Except.pure]
-    rw [show runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards (outputs ++ values)
-          {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} =
-        .ok (finalEnv, next) from sourceEffects]
+    rw [entryCtxEq, sourceEffects]
   obtain ⟨expected, expectedAccepted, requirements⟩ :=
     RangeDedupAcceptedEntrypoint.lowerEntrypoint_scalarCall_sourceRequirements
       rewrites lowered decoded rowsParsed profile inputSchema

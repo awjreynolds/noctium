@@ -244,6 +244,15 @@ inputs, so branches reuse the matching modules and rebuild changed ones and
 their affected dependents. This command uses the local cache and restores the
 compiler and shared library in each worktree.
 
+The shared cache keeps old build variants until pruned. After Lean builds stop,
+run `python3 scripts/prune-local-lake-cache.py` to preview entries older than
+14 days, then run it with `--apply` to remove old output records and artifacts
+unused by retained records. Keep Rust builds on one shared `runtime/target` and
+use `cargo clean --manifest-path runtime/Cargo.toml -p noctium-runtime --dry-run`
+to preview package cleanup when Rust builds stop. Remove completed worktrees
+with `git worktree remove` after checking their source changes and private
+state. Do not delete Cargo's internal hash directories by hand.
+
 On one arm64 macOS host with Lean 4.35.0, a cold build at `927da217` took
 255.71 seconds. A fresh worktree restored the same targets in 0.49 seconds
 and emitted byte-identical PrivateClaim metadata, Impact and ZKIR. Changing

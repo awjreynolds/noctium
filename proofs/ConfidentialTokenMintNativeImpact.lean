@@ -236,6 +236,7 @@ theorem checked_supply_trace {bytes : ArtifactBytes.Bytes} (checked : checkImpac
     (modulus : ctx.modulus = Field.modulus)
     (supplyCell : state.cells.lookup "totalSupply" = some (.uint uint128Max old.val))
     (amount : env.lookup "value" = some (.uint uint128Max value.val))
+    (targetUnbound : totalSupplyTargetUnbound ctx)
     (bound : w "%input_value" = value)
     (sat : CircuitSatisfies hash supplyProgram ⟨[old], []⟩ w publicGroups)
     (slots : List Slot) (stack : List NativeState.Node) (reads : List Cell)
@@ -262,7 +263,8 @@ theorem checked_supply_trace {bytes : ArtifactBytes.Bytes} (checked : checkImpac
     have same : scalar old.val = old := Fin.ext (scalar_no_wrap _ old.isLt)
     rw [evaluate_supply plan matched ctx afterRead modulus _ _ observed kept ho hv,
       ite_eq_left fits, same]
-  · exact mint_supply_suffix_representable ctx env state _ _ modulus supplyCell amount ho hv fits
+  · exact mint_supply_suffix_representable ctx env state _ _ modulus supplyCell amount
+      ho hv targetUnbound fits
   · exact (trace_iff_run _ _ _).mpr (supply_execution _ _ _ _ _ found)
 
 /-- Exercise the byte parser and the production decoder before checking

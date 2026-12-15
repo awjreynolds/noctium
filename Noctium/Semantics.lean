@@ -1156,6 +1156,188 @@ theorem Expr.eval_transientCommitFab_env_congr (ctx : EvalContext) (left right :
   simp [Expr.eval, openingSame,
     fabAlignedFieldSequence_env_congr ctx left right _ values same]
 
+private theorem fabHashFieldPreimage_pagedBindings (ctx : EvalContext)
+    (env : EvalEnv) (bindings : List PagedOpaqueBinding)
+    (layout : Types.Layout) (item : Sigma Expr)
+    (same : item.2.eval {ctx with pagedBindings := bindings} env = item.2.eval ctx env) :
+    fabHashFieldPreimage {ctx with pagedBindings := bindings} env layout item =
+      fabHashFieldPreimage ctx env layout item := by
+  unfold fabHashFieldPreimage
+  repeat' first | split
+  all_goals first | rfl | rw [same]
+
+private theorem fabHashFieldsPreimage_pagedBindings (ctx : EvalContext)
+    (env : EvalEnv) (bindings : List PagedOpaqueBinding)
+    (layouts : List Types.Layout) (values : List (Sigma Expr))
+    (same : ∀ item ∈ values,
+      item.2.eval {ctx with pagedBindings := bindings} env = item.2.eval ctx env) :
+    fabHashFieldsPreimage {ctx with pagedBindings := bindings} env layouts values =
+      fabHashFieldsPreimage ctx env layouts values := by
+  induction layouts generalizing values with
+  | nil => cases values <;> simp [fabHashFieldsPreimage]
+  | cons layout layouts ih =>
+    cases values with
+    | nil => simp [fabHashFieldsPreimage]
+    | cons item values =>
+      simp only [fabHashFieldsPreimage]
+      rw [fabHashFieldPreimage_pagedBindings ctx env bindings layout item
+        (same item (by simp))]
+      have tailSame : ∀ value ∈ values,
+          value.2.eval {ctx with pagedBindings := bindings} env = value.2.eval ctx env := by
+        intro value member
+        exact same value (by simp [member])
+      rw [ih values tailSame]
+
+private theorem fabAlignedFieldValues_pagedBindings (ctx : EvalContext)
+    (env : EvalEnv) (bindings : List PagedOpaqueBinding)
+    (layout : Types.Layout) (item : Sigma Expr)
+    (same : item.2.eval {ctx with pagedBindings := bindings} env = item.2.eval ctx env) :
+    fabAlignedFieldValues {ctx with pagedBindings := bindings} env layout item =
+      fabAlignedFieldValues ctx env layout item := by
+  unfold fabAlignedFieldValues
+  repeat' first | split
+  all_goals first | rfl | rw [same]
+
+private theorem fabAlignedFieldSequence_pagedBindings (ctx : EvalContext)
+    (env : EvalEnv) (bindings : List PagedOpaqueBinding)
+    (layouts : List Types.Layout) (values : List (Sigma Expr))
+    (same : ∀ item ∈ values,
+      item.2.eval {ctx with pagedBindings := bindings} env = item.2.eval ctx env) :
+    fabAlignedFieldSequence {ctx with pagedBindings := bindings} env layouts values =
+      fabAlignedFieldSequence ctx env layouts values := by
+  induction layouts generalizing values with
+  | nil => cases values <;> simp [fabAlignedFieldSequence]
+  | cons layout layouts ih =>
+    cases values with
+    | nil => simp [fabAlignedFieldSequence]
+    | cons item values =>
+      simp only [fabAlignedFieldSequence]
+      rw [fabAlignedFieldValues_pagedBindings ctx env bindings layout item
+        (same item (by simp))]
+      have tailSame : ∀ value ∈ values,
+          value.2.eval {ctx with pagedBindings := bindings} env = value.2.eval ctx env := by
+        intro value member
+        exact same value (by simp [member])
+      rw [ih values tailSame]
+
+/- Expression evaluation is independent of the paged-state bindings installed
+by an entrypoint. State and effect evaluation still receives those bindings. -/
+set_option maxHeartbeats 4000000 in
+set_option linter.unusedSimpArgs false in
+theorem Expr.eval_pagedBindings (ctx : EvalContext) (env : EvalEnv)
+    (bindings : List PagedOpaqueBinding) (expression : Expr ty) :
+    Expr.eval {ctx with pagedBindings := bindings} env expression = Expr.eval ctx env expression := by
+  let updated : EvalContext := {ctx with pagedBindings := bindings}
+  suffices h : ∀ env : EvalEnv,
+      Expr.eval updated env expression = Expr.eval ctx env expression by
+    exact h env
+  apply Expr.rec
+      (motive_1 := fun _ expression => ∀ env : EvalEnv,
+        Expr.eval updated env expression = Expr.eval ctx env expression)
+      (motive_2 := fun values => ∀ (env : EvalEnv),
+        (∀ (α : Type) (step : α → Ty.Denote (.bytes 32) → Except String α) (init : α),
+          List.foldlM (fun acc expression => do
+            step acc (← Expr.eval updated env expression)) init values =
+          List.foldlM (fun acc expression => do
+            step acc (← Expr.eval ctx env expression)) init values) ∧
+        (∀ (α : Type)
+          (step : α → Expr (.bytes 32) → Ty.Denote (.bytes 32) → Except String (ForInStep α))
+          (init : α),
+          forIn values init (fun expression acc => do
+            step acc expression (← Expr.eval updated env expression)) =
+          forIn values init (fun expression acc => do
+            step acc expression (← Expr.eval ctx env expression))) )
+      (motive_3 := fun values => ∀ (env : EvalEnv),
+        (∀ (α : Type) (step : α → Ty.Denote .native → Except String α) (init : α),
+          List.foldlM (fun acc expression => do
+            step acc (← Expr.eval updated env expression)) init values =
+          List.foldlM (fun acc expression => do
+            step acc (← Expr.eval ctx env expression)) init values) ∧
+        (∀ (α : Type)
+          (step : α → Expr .native → Ty.Denote .native → Except String (ForInStep α))
+          (init : α),
+          forIn values init (fun expression acc => do
+            step acc expression (← Expr.eval updated env expression)) =
+          forIn values init (fun expression acc => do
+            step acc expression (← Expr.eval ctx env expression))) )
+      (motive_4 := fun values => ∀ (env : EvalEnv),
+        (∀ layouts, fabHashFieldsPreimage updated env layouts values =
+          fabHashFieldsPreimage ctx env layouts values) ∧
+        (∀ layouts, fabAlignedFieldSequence updated env layouts values =
+          fabAlignedFieldSequence ctx env layouts values) ∧
+        (∀ item ∈ values, item.2.eval updated env = item.2.eval ctx env))
+      (motive_5 := fun item => ∀ env : EvalEnv,
+        Expr.eval updated env item.2 = Expr.eval ctx env item.2)
+  case persistentHashVector32 =>
+    intros values values_ih env
+    by_cases h : values = [] ∨ 32 < values.length
+    · simp [Expr.eval, updated, h] <;> rfl
+    ·
+      simp only [Expr.eval, updated]
+      let step : List Nat → Expr (.bytes 32) → List Nat → Except String (ForInStep (List Nat)) :=
+        fun acc _ bytes => pure (.yield (acc ++ bytes))
+      have hfor := (values_ih env).2 (List Nat) step []
+      dsimp [step] at hfor
+      rw [hfor]
+      rfl
+  case persistentHashNativeVector =>
+    intros values values_ih env
+    by_cases h : values = [] ∨ 32 < values.length
+    · simp [Expr.eval, updated, h] <;> rfl
+    ·
+      simp only [Expr.eval, updated]
+      let step : List Nat → Expr .native → Nat → Except String (ForInStep (List Nat)) :=
+        fun acc _ value => pure (.yield (acc ++ nativeFieldBytesLE value))
+      have hfor := (values_ih env).2 (List Nat) step []
+      dsimp [step] at hfor
+      rw [hfor]
+      rfl
+  case toBytes32 =>
+    intros source value value_ih env
+    cases source <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+  case fromBytes32 =>
+    intros target value value_ih env
+    cases target <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+  case fromBytes =>
+    intros target length value value_ih env
+    cases target <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+  case foreignUnary =>
+    intros operation value value_ih env
+    cases operation with
+    | neg kind => cases kind <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+    | inv kind => cases kind <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+    | mulGenerator curve => simp only [Expr.eval] <;> rw [value_ih env] <;> rfl
+    | x curve => simp only [Expr.eval] <;> rw [value_ih env] <;> rfl
+    | y curve => simp only [Expr.eval] <;> rw [value_ih env] <;> rfl
+  case foreignBinary =>
+    intros operation left right left_ih right_ih env
+    cases operation with
+    | add kind => cases kind <;> simp only [Expr.eval] <;> rw [left_ih env, right_ih env] <;> rfl
+    | sub kind => cases kind <;> simp only [Expr.eval] <;> rw [left_ih env, right_ih env] <;> rfl
+    | mul kind => cases kind <;> simp only [Expr.eval] <;> rw [left_ih env, right_ih env] <;> rfl
+    | ecMul curve => simp only [Expr.eval] <;> rw [left_ih env, right_ih env] <;> rfl
+    | fromCoordinates curve => simp only [Expr.eval] <;> rw [left_ih env, right_ih env] <;> rfl
+  case foreignToBytes =>
+    intros kind value value_ih env
+    cases kind <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+  case foreignFromBytes =>
+    intros kind length value value_ih env
+    cases kind <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+  case inv =>
+    intros ty value value_ih env
+    cases ty <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+  all_goals
+    intros
+    try dsimp [updated] at *
+    try simp_all [Expr.eval, List.foldlM_cons, List.forIn_cons, canonical, scalarCast,
+      checkedPrimeFieldInverse, checkedJubjubPoint, checkedForeignPoint,
+      checkedForeignUnary, checkedForeignBinary, checkedForeignToBytes,
+      checkedForeignFromBytes, fabHashFieldPreimage, fabHashFieldsPreimage,
+      fabAlignedFieldValues, fabAlignedFieldSequence,
+      fabHashFieldPreimage_pagedBindings, fabHashFieldsPreimage_pagedBindings,
+      fabAlignedFieldValues_pagedBindings, fabAlignedFieldSequence_pagedBindings]
+    try rfl
+
 theorem Expr.eval_reverseBytes32_twice (ctx : EvalContext) (env : EvalEnv)
     (value : Expr (.bytes 32)) :
     (Expr.reverseBytes32 (Expr.reverseBytes32 value)).eval ctx env = value.eval ctx env := by
@@ -3952,6 +4134,26 @@ private theorem runGuardedEffectStep_inactive_readMap
       .ok ((destination, Value.pack valueTy (defaultDenote valueTy)) :: env, state) := by
   dsimp only [runGuardedEffectStep, Option.isSome_some]
   simp [inactive, defaultValid, Except.bind, Bind.bind, Pure.pure, Except.pure]
+
+private theorem runGuardedEffectStep_inactive_require
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false) :
+    runGuardedEffectStep ctx env state (.require condition) (some guard) =
+      .ok (env, state) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [inactive, Except.bind, Bind.bind, Pure.pure, Except.pure]
+
+/-- An inactive guarded require leaves the source frame unchanged without
+evaluating its condition. -/
+theorem runEffectsWithGuardsAndEnv_singleton_inactive_require
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false) :
+    runEffectsWithGuardsAndEnv ctx [.require condition] [some guard] env state =
+      .ok (env, state) := by
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget,
+    runGuardedEffectStep_inactive_require, inactive]
 
 /-- An inactive guarded Cell write preserves the source frame. The static
 pages-map preflight still runs before the guard. -/
