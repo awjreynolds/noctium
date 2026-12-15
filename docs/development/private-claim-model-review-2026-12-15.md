@@ -1,5 +1,10 @@
 # PrivateClaim source-model review (2026-12-15)
 
+## Historical comparison at f70f7880
+
+This section records the earlier f70f7880 review. It does not validate the
+integrated V2 head, which has its own comparison below.
+
 The fresh export at `f7f6c824` reproduced the previous model pin
 `6d9cf8bc7e9d31d242b4cb7dcf3da61cb128c6918d08548c9bd296bab16a7054`.
 The fresh export at `f70f7880` is
@@ -44,3 +49,36 @@ pin, the stale proof export rejected with
 `forbidden_axiom: PrivateClaimAuditNegative.forbiddenFunctional`. The new
 export also rejected with `model_pin_mismatch` when checked against the old
 pin.
+
+## Integrated V2 comparison at 7614a6a4
+
+The prior reviewed export at commit `05952d23` reproduces model pin
+`a438a564143b83dd5b584a1c15fcae4060e2a8feefcc84cf12529afc9ddfab7e`.
+The fresh export at integrated head `7614a6a4951f70145b9c5ca6e1980616ceecfaae`
+is `791e94f2ec288ba509154fc0b8da5ff7f3eaf9d91c62d1ae0bfdcc9bbcfe2163`.
+Both use Lean 4.35.0 and lean4export 3.1.0. The target profile remains
+`02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093`.
+
+The model export comparison resolves Name, Level and Expr references, expands
+inductive types, constructors and recursors, then compares declarations by
+name. The model export has 6,939 old and 7,019 current declarations, with 83
+additions, 3 removals and 144 changed declarations. The proof export has 7,507
+old and 7,587 current declarations, with 85 additions, 5 removals and 171
+changed declarations. The proof closure includes the model changes, so these
+per-export counts are separate and must not be added together.
+
+The model additions cover V2 paged bindings and their evaluator context. The
+exported `PrivateClaim` value gains an empty V2 binding list. Its fixture also
+uses empty V1 and V2 bindings. The `effects_reject_existing` helper now records
+the V2 binding context installed by `Entrypoint.run`. The contract source,
+functional conditions, privacy observer and release policy stay unchanged.
+`FunctionalObligation` and the functional and privacy proof declarations keep
+their exported types and values. The policy, subject, specification,
+postcondition and `PrivacyObligation` keep their types and bodies, with only
+reducibility-hint changes.
+
+Old and current direct-axiom exports are byte-identical. Both list only
+`propext`, `Classical.choice` and `Quot.sound`. The fresh integrated export
+rejected against the old `a438…` pin with `model_pin_mismatch`, as expected.
+The exact-pin report, profile generation and rejection suite for this head
+remain pending.

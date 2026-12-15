@@ -51,14 +51,14 @@ ASSURANCE_ROLE_NAMES = [
 # Fresh source replays matched the reviewed Foundation reports from the
 # evaluator pin update. These identities cover only the two source roles.
 PROOF_EXPORT_PINS = {
-    "PrivateClaim.claim": "3f5e9a3890a3068ac79bcb0432754cf371deb640deb693b3050cd2d333c689d6",
+    "PrivateClaim.claim": "36e0337cbbf18da63381f3f80f30663278e4b03f1e7c031e4a109f2b54dfd454",
     "BoundedScalars.apply": "236ea43d5e2f245f9a2d7ef2327b06866abf30111cfd7f5daf76be247ff2c4f4",
 }
 SOURCE_PINS = {
     "PrivateClaim.claim": {
         "examples/PrivateClaim.lean": "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201",
-        "proofs/PrivateClaim.lean": "7bcf2c5dad68e7be7480151cffa4b22ffcb87874a0a1bf3f2d7cd41d691de222",
-        "proofs/PrivateClaimVerification.lean": "f5128ad4f1d0e432be95779c7e3540184294332069adad14f4875bf3159d1f4d",
+        "proofs/PrivateClaim.lean": "625d6846f3c3075dbe6d5e0c5c0f33601ded817705d21fa45726ecdc599e5a76",
+        "proofs/PrivateClaimVerification.lean": "1be046b059b168b3e28896240aa636a19bcd6fc9c7f29164062a2e07a363f7e8",
     },
     "BoundedScalars.apply": {
         "examples/BoundedScalars.lean": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
