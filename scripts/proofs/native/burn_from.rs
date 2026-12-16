@@ -200,6 +200,44 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
                 "mismatched registered spender key",
             );
 
+            // Keep the approved witness and both map keys. Replace one stored
+            // spender point at a time with the owner's valid point in that slot.
+            let escrow_slot = plan
+                .state
+                .iter()
+                .position(|slot| slot.name == "escrow")
+                .unwrap();
+            let StateValue::Map(owners) = root.get(escrow_slot).unwrap() else {
+                panic!("expected escrow owner map")
+            };
+            let StateValue::Map(spenders) = &*owners.get(&AlignedValue::from(owner)).unwrap()
+            else {
+                panic!("expected escrow spender map")
+            };
+            let StateValue::Cell(record) = &*spenders.get(&AlignedValue::from(spender)).unwrap()
+            else {
+                panic!("expected escrow cell")
+            };
+            let original = escrow_record(&plan, &state, &owner, &spender);
+            for offset in [0, 2] {
+                let mut replaced = (**record).clone();
+                let (points, rest) = replaced.value.0.split_at_mut(4);
+                points[offset..offset + 2].clone_from_slice(&rest[offset..offset + 2]);
+                let cell = StateValue::Cell(storage::arena::Sp::new(replaced));
+                let child = StateValue::Map(spenders.insert(spender.into(), cell));
+                let tree = StateValue::Map(owners.insert(owner.into(), child));
+                let changed =
+                    ChargedState::new(StateValue::Array(root.insert(escrow_slot, tree).unwrap()));
+                let mut expected = original.clone();
+                expected.copy_within(4 + offset..6 + offset, offset);
+                assert_ne!(original, expected);
+                assert_eq!(escrow_record(&plan, &changed, &owner, &spender), expected);
+                reject(
+                    &execute(&plan, &args, &changed)?,
+                    "mismatched spender escrow point",
+                );
+            }
+
             let mut owner_return = plan.clone();
             owner_return.returns[0].expression = noctium_runtime::Expr::Reference {
                 name: "fromAddress".into(),
