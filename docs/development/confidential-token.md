@@ -794,7 +794,28 @@ the origin of the computed values.
 The registration and argument checks reject fourteen altered artifacts.
 They inspect 45 and 36 circuit rows respectively. Seven overlap the input
 declarations, bringing the total to 299 distinct rows out of 669. This
-count includes declarations. The full circuit relation remains open.
+count includes declarations. The [typed decoder](../../proofs/ConfidentialTokenBurnFromRelation.lean)
+now checks all 669 instructions in the fresh ZKIR, including point negation,
+point equality and field conversion to 32 little-endian bytes. This circuit
+uses a 96 KiB parser limit. The default stays at 64 KiB.
+
+The [projection proof](../../proofs/ConfidentialTokenBurnFromFullCircuit.lean)
+derives eight ledger fragments and the escrow producers from one satisfying
+assignment. The layout check fixes the order of the public and private inputs,
+Impact groups, skips and returned spender limbs. It checks selected operands
+by position. Type checking alone does not fix every operand in the circuit.
+
+The [opening proof](../../proofs/ConfidentialTokenBurnFromNativeOpening.lean)
+uses the same secret for the incoming and outgoing spender ciphertexts.
+Under the Jubjub model, they decrypt to encodings of the old balance and
+the old balance minus the debit. Public supply falls by that same amount.
+Both subtractions stay in range. Five altered opening operands pass the
+ledger layout check and fail the additional opening check.
+
+These results assume a satisfying assignment and the specified oracles.
+They leave witness construction, the link between the secret and the
+registered spender, owner ciphertexts, mask derivation and the complete
+source-to-ledger correspondence open.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
