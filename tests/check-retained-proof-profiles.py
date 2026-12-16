@@ -73,11 +73,47 @@ def exercise(operation, directory, other, scratch):
     print(f"{operation} passed, including {len(gaps)} missing gate diagnostics")
 
 
+def foundation(private, bounded):
+    def run(policy, status, *records):
+        command = [sys.executable, "-B", str(CLI.with_name("review-foundation-records.py")),
+                   "--policy", policy]
+        for record in records:
+            command.extend(["--record", record])
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode != status:
+            raise AssertionError((records, result.returncode, result.stderr))
+        return result
+
+    claim = f"PrivateClaim.claim={private}"
+    apply = f"BoundedScalars.apply={bounded}"
+    source = run("source-v1", 0, claim, apply)
+    if run("source-v1", 0, apply, claim).stdout != source.stdout:
+        raise AssertionError("review depends on argument order")
+    for records in [(claim,), (apply,), (claim, claim, apply), (claim, apply, f"alias={private}"),
+                    (claim, f"BoundedScalars.apply={private}")]:
+        run("source-v1", 2, *records)
+    strict = run("strict-v1", 1, claim, apply)
+    result = json.loads(strict.stdout)
+    if [r["operation"] for r in result["records"]] != ["PrivateClaim.claim", "BoundedScalars.apply"]:
+        raise AssertionError("incomplete registry")
+    for record in result["records"]:
+        expected = {g["name"] for g in record["gates"] if g["status"] == "missing"}
+        expected.update("foundation/" + item["name"] for item in result["openRequirements"])
+        if "foundation/source-elaboration" not in expected or set(record["unmet"]) != expected:
+            raise AssertionError(record)
+        for name in expected:
+            if not any(record["operation"] in line and f"strict-v1 {name}: " in line
+                       for line in strict.stderr.splitlines()):
+                raise AssertionError(name)
+    print("Foundation passed source-v1 and rejected incomplete coverage under strict-v1")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--private", type=Path, required=True)
     parser.add_argument("--bounded", type=Path, required=True)
     args = parser.parse_args()
+    foundation(args.private, args.bounded)
     with tempfile.TemporaryDirectory(dir=ROOT / "build/experiments") as tmp:
         exercise("PrivateClaim.claim", args.private, args.bounded, Path(tmp))
         exercise("BoundedScalars.apply", args.bounded, args.private, Path(tmp))

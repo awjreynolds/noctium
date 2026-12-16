@@ -71,6 +71,29 @@ lists unmet requirements and repairs. Exit 2 signals invalid input or drift.
 The JSON output names the proof declarations and propositions. Offline review
 does not run Lean, rebuild artifacts, inspect a live ledger or approve release.
 
+### Check both Foundation operations together
+
+Using the same directories, run the local policy check from the repository root.
+
+```sh
+python3 -B scripts/proofs/review-foundation-records.py --policy source-v1 \
+  --record "PrivateClaim.claim=$private" --record "BoundedScalars.apply=$bounded"
+```
+
+`source-v1` requires the exact operation set, registered functional and privacy
+declarations, policy identities, target, and checked source and artifact gates.
+Privacy covers the successful source executions specified in each report.
+Missing, repeated, extra or crossed records fail. Output follows the pinned
+Foundation order regardless of argument order.
+
+Use `--policy strict-v1` to require all operation gates and discharge of every
+open Foundation requirement. Both operations currently fail. The
+`foundation/` entries identify broader obligations, including elaboration and
+independent review. Some overlap with individual gates. Each diagnostic names
+the affected operation and required evidence. A retained record alone cannot
+discharge an open Foundation requirement. Both policies exclude constructors,
+generic operations, generated operations and aliases.
+
 ## Eligibility registry in a two-contract build
 
 Run the [author exercise](proof-registration.md#author-exercise-with-the-eligibility-registry)
