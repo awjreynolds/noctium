@@ -55,9 +55,16 @@ and the supplied hash of the opening, beneficiary and tag. The transcript
 clears the locked amount, credits the full balance and records the beneficiary.
 The [85 public fields](../../proofs/EscrowVaultGroups.lean) determine the
 two address limbs, low selector limb, commitment, funding, prior credit
-and beneficiary. The replay checks seven altered circuits. This result
-covers circuit soundness. It does not prove vault ledger execution or
-the existence of a full witness for every valid input.
+and beneficiary. The [reverse proof](../../proofs/EscrowVaultCompleteness.lean)
+constructs a satisfying assignment for every valid input and the specified
+transcript. The replay checks seven altered circuits.
+
+With `--with-proofs`, the replay compares all 85 vault fields against Lean
+for the 42-unit payout to beneficiary 7. The verified vault claim and
+registry statement share the same commitment. Changing the claim
+commitment, credit or payee separately invalidates the vault proof.
+The temporary vault file contains the public commitment and operation
+groups. General vault ledger execution still needs a separate proof.
 
 The [registry and vault source](../../examples/EligibilityEscrowComposition.lean) separates private eligibility authorization from the public escrow credit. `EligibilityRegistry.authorize` verifies the credential and marks its record used. `EscrowVault.release` reads the registry address and claims that authorization before it writes the credit. The [Lean proof](../../proofs/EligibilityEscrowComposition.lean) checks the actual effect order and selector, proves that the ordinary single-contract evaluator cannot execute the vault operation alone, and rejects a changed registry address at the evaluated-claim boundary.
 

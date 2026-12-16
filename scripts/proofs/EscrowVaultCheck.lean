@@ -1,10 +1,10 @@
-import proofs.EscrowVaultRelation
+import proofs.EscrowVaultCompleteness
 
 open Lean Noctium Noctium.Verification EscrowVaultRelation
 open EligibilityRegistryIdentity (decode fileBytes)
 
 run_cmd do
-  for root in [``checked_sound, ``sound, ``dimensions, ``EscrowVaultSelector.exact_selector,
+  for root in [``checked_sound, ``sound, ``satisfies_iff, ``dimensions, ``EscrowVaultSelector.exact_selector,
       ``EscrowVaultGroups.flatten_injective, ``EscrowVaultGroups.groups_injective,
       ``EscrowVaultGroups.dimensions, ``EscrowVaultGuards.exists_iff] do
     for name in ← Lean.collectAxioms root do

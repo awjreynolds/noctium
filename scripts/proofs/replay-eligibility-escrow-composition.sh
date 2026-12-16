@@ -56,7 +56,7 @@ lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --emit witness --output "$scratch/artifacts"
 bash scripts/proofs/check-eligibility-registry-native.sh "$scratch"
-for module in EscrowVault{Groups,Guards,Selector,Relation}; do
+for module in EscrowVault{Groups,Guards,Selector,Relation,Completeness}; do
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/proofs/$module.olean" "proofs/$module.lean"
 done
@@ -79,9 +79,11 @@ lean --run NoctiumMain.lean compile "$scratch/EligibilityEscrowCompositionMutati
 export NOCTIUM_ELIGIBILITY_PAIR_DIR="$scratch/artifacts"
 export NOCTIUM_ELIGIBILITY_MUTANT_DIR="$scratch/mutant"
 export NOCTIUM_REGISTRY_FIELDS="$scratch/registry-fields.json"
+export NOCTIUM_VAULT_FIELDS="$scratch/vault-fields.json"
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
   --no-default-features --features zkir-321 "${tests[@]}" \
   -- --ignored --exact --nocapture
 if [[ ${1:-} == --with-proofs ]]; then
-  lean -D warningAsError=true --run scripts/proofs/EligibilityRegistryFields.lean "$NOCTIUM_REGISTRY_FIELDS"
+  lean -D warningAsError=true --run scripts/proofs/EligibilityRegistryFields.lean \
+    "$NOCTIUM_REGISTRY_FIELDS" "$NOCTIUM_VAULT_FIELDS"
 fi

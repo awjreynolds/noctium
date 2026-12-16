@@ -292,7 +292,8 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
         assert_eq!(statement[1..], other_statement[1..]);
         slot.verifier
             .verify(&slot.verifier_params, proof, statement.iter().copied())?;
-        if index == 1 {
+        let commitment = transient_hash(&[Fr::from(11u64), beneficiary, tag]);
+        let (execution, offsets, output, public_value) = if index == 1 {
             assert_eq!(call.address, registry);
             assert_eq!(call.entry_point.0, b"authorize");
             let preimage = &registry_execution.preimage;
@@ -302,52 +303,76 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
                 preimage.public_transcript_outputs == [beneficiary, tag, Fr::from(0u64)]
             );
             assert_eq!(registry_execution.activity_schedule, vec![None; 12]);
-            let groups = registry_execution
-                .guaranteed
-                .iter()
-                .chain(&registry_execution.fallible)
-                .flat_map(|part| part.program.iter_deref())
-                .map(|op| {
-                    let mut fields = Vec::new();
-                    op.field_repr(&mut fields);
-                    fields
-                })
-                .collect::<Vec<_>>();
             assert_eq!(statement.len(), 40);
-            assert_eq!(
-                statement[1],
-                transient_hash(&[Fr::from(11u64), beneficiary, tag])
+            assert_eq!(statement[1], commitment);
+            // Commitment, old spent flag, new flag.
+            (
+                &registry_execution,
+                [1, 28, 38],
+                "NOCTIUM_REGISTRY_FIELDS",
+                tag,
+            )
+        } else {
+            assert_eq!(call.address, vault);
+            assert_eq!(call.entry_point.0, b"release");
+            let preimage = &vault_execution.preimage;
+            anyhow::ensure!(preimage.inputs.is_empty());
+            anyhow::ensure!(preimage.private_transcript == [Fr::from(11u64), beneficiary, tag]);
+            assert_eq!(vault_execution.activity_schedule, vec![None; 27]);
+            assert_eq!(statement.len(), 87);
+            assert_eq!(statement[29], commitment);
+            assert_eq!(statement[74], Fr::from(42u64));
+            assert_eq!(statement[85], beneficiary);
+            // Registry commitment, credit, payee.
+            (
+                &vault_execution,
+                [29, 74, 85],
+                "NOCTIUM_VAULT_FIELDS",
+                commitment,
+            )
+        };
+        let preimage = &execution.preimage;
+        let groups = execution
+            .guaranteed
+            .iter()
+            .chain(&execution.fallible)
+            .flat_map(|part| part.program.iter_deref())
+            .map(|op| {
+                let mut fields = Vec::new();
+                op.field_repr(&mut fields);
+                fields
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            groups
+                .iter()
+                .flatten()
+                .eq(preimage.public_transcript_inputs.iter())
+        );
+        assert_eq!(statement[2..], preimage.public_transcript_inputs);
+        for offset in offsets {
+            let mut altered = statement.clone();
+            altered[offset] = if statement[offset] == Fr::from(0u64) {
+                Fr::from(1u64)
+            } else {
+                Fr::from(0u64)
+            };
+            anyhow::ensure!(
+                slot.verifier
+                    .verify(&slot.verifier_params, proof, altered.into_iter())
+                    .is_err(),
+                "proof {index} accepted a change at field {offset}"
             );
-            assert!(
-                groups
-                    .iter()
-                    .flatten()
-                    .eq(preimage.public_transcript_inputs.iter())
-            );
-            assert_eq!(statement[2..], preimage.public_transcript_inputs);
-            // Change the commitment, spent read and written flag separately.
-            for offset in [1, 28, 38] {
-                let mut altered = statement.clone();
-                altered[offset] = if offset == 38 {
-                    Fr::from(0u64)
-                } else {
-                    Fr::from(1u64)
-                };
-                assert_ne!(altered[offset], statement[offset]);
-                anyhow::ensure!(
-                    slot.verifier
-                        .verify(&slot.verifier_params, proof, altered.into_iter())
-                        .is_err(),
-                    "registry proof accepted a change at field {offset}"
-                );
-            }
-            if let Some(path) = env::var_os("NOCTIUM_REGISTRY_FIELDS") {
-                let public = groups
-                    .into_iter()
-                    .map(|g| g.into_iter().map(field_decimal).collect::<Vec<_>>())
-                    .collect::<Vec<_>>();
-                serde_json::to_writer(fs::File::create_new(path)?, &(tag_text.as_str(), public))?;
-            }
+        }
+        if let Some(path) = env::var_os(output) {
+            let public = groups
+                .into_iter()
+                .map(|g| g.into_iter().map(field_decimal).collect::<Vec<_>>())
+                .collect::<Vec<_>>();
+            serde_json::to_writer(
+                fs::File::create_new(path)?,
+                &(field_decimal(public_value), public),
+            )?;
         }
         assert!(
             slot.verifier
