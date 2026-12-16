@@ -72,6 +72,10 @@ lean --run NoctiumMain.lean compile "$scratch/EligibilityEscrowCompositionMutati
   --emit ledger --emit witness --output "$scratch/mutant"
 export NOCTIUM_ELIGIBILITY_PAIR_DIR="$scratch/artifacts"
 export NOCTIUM_ELIGIBILITY_MUTANT_DIR="$scratch/mutant"
+export NOCTIUM_REGISTRY_FIELDS="$scratch/registry-fields.json"
 cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
   --no-default-features --features zkir-321 "${tests[@]}" \
   -- --ignored --exact --nocapture
+if [[ ${1:-} == --with-proofs ]]; then
+  lean -D warningAsError=true --run scripts/proofs/EligibilityRegistryFields.lean "$NOCTIUM_REGISTRY_FIELDS"
+fi

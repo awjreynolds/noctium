@@ -18,7 +18,7 @@ use rand::rngs::OsRng;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
-use transient_crypto::{curve::Fr, hash::transient_hash};
+use transient_crypto::{curve::Fr, hash::transient_hash, repr::FieldRepr};
 
 fn bytes(value: &[u8; 32]) -> serde_json::Value {
     json!({"kind":"bytes", "values": value.as_slice()})
@@ -292,6 +292,63 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
         assert_eq!(statement[1..], other_statement[1..]);
         slot.verifier
             .verify(&slot.verifier_params, proof, statement.iter().copied())?;
+        if index == 1 {
+            assert_eq!(call.address, registry);
+            assert_eq!(call.entry_point.0, b"authorize");
+            let preimage = &registry_execution.preimage;
+            anyhow::ensure!(preimage.inputs == [beneficiary, tag]);
+            anyhow::ensure!(preimage.private_transcript == [credential]);
+            anyhow::ensure!(
+                preimage.public_transcript_outputs == [beneficiary, tag, Fr::from(0u64)]
+            );
+            assert_eq!(registry_execution.activity_schedule, vec![None; 12]);
+            let groups = registry_execution
+                .guaranteed
+                .iter()
+                .chain(&registry_execution.fallible)
+                .flat_map(|part| part.program.iter_deref())
+                .map(|op| {
+                    let mut fields = Vec::new();
+                    op.field_repr(&mut fields);
+                    fields
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(statement.len(), 40);
+            assert_eq!(
+                statement[1],
+                transient_hash(&[Fr::from(11u64), beneficiary, tag])
+            );
+            assert!(
+                groups
+                    .iter()
+                    .flatten()
+                    .eq(preimage.public_transcript_inputs.iter())
+            );
+            assert_eq!(statement[2..], preimage.public_transcript_inputs);
+            // Change the commitment, spent read and written flag separately.
+            for offset in [1, 28, 38] {
+                let mut altered = statement.clone();
+                altered[offset] = if offset == 38 {
+                    Fr::from(0u64)
+                } else {
+                    Fr::from(1u64)
+                };
+                assert_ne!(altered[offset], statement[offset]);
+                anyhow::ensure!(
+                    slot.verifier
+                        .verify(&slot.verifier_params, proof, altered.into_iter())
+                        .is_err(),
+                    "registry proof accepted a change at field {offset}"
+                );
+            }
+            if let Some(path) = env::var_os("NOCTIUM_REGISTRY_FIELDS") {
+                let public = groups
+                    .into_iter()
+                    .map(|g| g.into_iter().map(field_decimal).collect::<Vec<_>>())
+                    .collect::<Vec<_>>();
+                serde_json::to_writer(fs::File::create_new(path)?, &(tag_text.as_str(), public))?;
+            }
+        }
         assert!(
             slot.verifier
                 .verify(&slot.verifier_params, swapped, statement.into_iter())

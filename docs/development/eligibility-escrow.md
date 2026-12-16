@@ -31,6 +31,14 @@ The [ledger proof](../../proofs/EligibilityRegistryImpact.lean) checks the
 operations, reads and final stack. The replay rejects reversed arguments,
 each of four missing assertions, a false write, a changed slot and a missing insert.
 
+With `--with-proofs`, the [native pair test](../../runtime/tests/eligibility_escrow_proof_pair.rs)
+checks the registry inputs, commitment and all 38 transcript fields against
+the verified statement. Changing the commitment, old spent flag or new flag
+individually invalidates the proof. [Lean](../../scripts/proofs/EligibilityRegistryFields.lean)
+compares all 12 operation groups with both models for beneficiary 7 and the
+fixture's public tag. The temporary comparison file contains only the tag
+and public groups. This checks one execution.
+
 The model assumes agreement between the source and native hash oracles,
 canonical scalar encodings and the selected state layout. The proof does
 not cover the Rust implementation, proof verification, the vault circuit
