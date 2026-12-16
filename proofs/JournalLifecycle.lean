@@ -377,35 +377,31 @@ theorem apply_preserves_authorizedWritesFrom (context : Context) (state : State)
       | exact frozenAuthorized
       | exact ⟨stagedAuthorized, frozenAuthorized⟩
 
+private theorem run_preserves (P : State → Prop)
+    (preserved : ∀ state event step, P state → apply state event = some step → P step.state)
+    (state : State) (events : List Event) (result : State × Effect)
+    (invariant : P state) (ran : run state events = some result) : P result.1 := by
+  induction events generalizing state with
+  | nil =>
+    cases Option.some.inj ran
+    exact invariant
+  | cons event events ih =>
+    cases applied : apply state event with
+    | none => simp [run, applied] at ran
+    | some step =>
+      have next := preserved state event step invariant applied
+      cases events with
+      | nil =>
+        have same : (step.state, step.effect) = result := by simpa [run, applied] using ran
+        exact same ▸ next
+      | cons _ _ => exact ih step.state next (by simpa [run, applied] using ran)
+
 theorem run_preserves_authorizedWritesFrom (context : Context) (state : State)
     (events : List Event) (result : State × Effect)
     (invariant : state.authorizedWritesFrom context)
     (ran : run state events = some result) : result.1.authorizedWritesFrom context := by
-  induction events generalizing state result with
-  | nil =>
-    cases result with
-    | mk finalState finalEffect =>
-      simp [run] at ran
-      rcases ran with ⟨stateEq, _⟩
-      subst finalState
-      exact invariant
-  | cons event events inductionHypothesis =>
-    cases applied : apply state event with
-    | none => simp [run, applied] at ran
-    | some step =>
-      cases events with
-      | nil =>
-        cases result with
-        | mk finalState finalEffect =>
-          simp [run, applied] at ran
-          rcases ran with ⟨stateEq, _⟩
-          subst finalState
-          exact apply_preserves_authorizedWritesFrom context state event step
-            invariant applied
-      | cons next rest =>
-        simp [run, applied] at ran
-        exact inductionHypothesis step.state result
-          (apply_preserves_authorizedWritesFrom context state event step invariant applied) ran
+  exact run_preserves (fun s => s.authorizedWritesFrom context)
+    (apply_preserves_authorizedWritesFrom context) state events result invariant ran
 
 theorem reachable_authorizedWritesFrom (context : Context) (state : State)
     (history : Reachable context state) : state.authorizedWritesFrom context := by
@@ -417,6 +413,61 @@ theorem reachable_authorizedWritesFrom (context : Context) (state : State)
       simpa [runFrom, start] using ran
     exact run_preserves_authorizedWritesFrom context initialState events
       (state, effect) (initial_authorizedWritesFrom context initialState start) runEq
+
+private def State.hasJournal (state : State) : Prop :=
+  state.stagedWrites = [] ∧ state.successfulExecution = true ∧
+  state.accepted = false ∧ state.terminalRevision = none ∧
+  ∃ writes digest, state.frozenWrites = some writes ∧ state.journalDigest = some digest ∧
+    canonicalHash digest = true
+
+private def State.recoveryInvariant (state : State) : Prop :=
+  (state.phase = .open → state.accepted = false ∧ state.terminalRevision = none) ∧
+  (state.phase = .prepared → state.hasJournal) ∧
+  (state.phase = .submitted ∨ state.phase = .uncertain ∨ state.phase = .partiallyAccepted →
+    state.hasJournal ∧ state.persisted = true ∧ state.submitted = true ∧
+    ∃ tx, state.transactionId = some tx ∧ canonicalHash tx = true)
+
+private theorem recovery_step (state : State) (event : Event) (step : Step)
+    (inv : state.recoveryInvariant) (made : apply state event = some step) :
+    step.state.recoveryInvariant := by
+  have pending := fun (p : state.phase = .submitted ∨ state.phase = .uncertain) =>
+    inv.2.2 (p.imp_right Or.inl)
+  cases event <;> dsimp [apply, transitionStep] at made
+  all_goals
+    repeat' split at made
+    all_goals
+      cases made <;> first
+      | exact inv
+      | simp_all [State.recoveryInvariant, State.hasJournal, State.identityMatches]
+
+/-- A reachable partial outcome retains an authorized journal, even if no
+private writes were needed. Host notices are trusted, not authenticated here. -/
+theorem reachable_partial_recovery (context : Context) (state : State)
+    (history : Reachable context state) (partialPhase : state.phase = .partiallyAccepted) :
+    state.context = context ∧ state.stagedWrites = [] ∧ state.successfulExecution = true ∧
+    state.persisted = true ∧ state.submitted = true ∧ state.accepted = false ∧
+    state.terminalRevision = none ∧
+    ∃ tx writes digest, state.transactionId = some tx ∧ canonicalHash tx = true ∧
+      state.frozenWrites = some writes ∧ AuthorizedWrites context writes ∧
+      state.journalDigest = some digest ∧ canonicalHash digest = true := by
+  obtain ⟨same, _, granted⟩ := reachable_authorizedWritesFrom context state history
+  obtain ⟨events, effect, ran⟩ := history
+  cases init : initial context with
+  | none => simp [runFrom, init] at ran
+  | some start =>
+    have ok : start.recoveryInvariant := by
+      unfold initial at init
+      split at init
+      · cases init
+        simp [State.recoveryInvariant]
+      · contradiction
+    have current := run_preserves State.recoveryInvariant recovery_step start events
+      (state, effect) ok (by simpa [runFrom, init] using ran)
+    obtain ⟨journal, persisted, submitted, tx, bound, canonical⟩ :=
+      current.2.2 (Or.inr (Or.inr partialPhase))
+    obtain ⟨empty, success, unaccepted, noRevision, writes, digest, frozen, recorded, valid⟩ := journal
+    exact ⟨same, empty, success, persisted, submitted, unaccepted, noRevision, tx, writes,
+      digest, bound, canonical, frozen, granted writes frozen, recorded, valid⟩
 
 def State.evidence (state : State) : Evidence := {
   phaseAwaitingCas := state.phase == .awaitingCas
@@ -893,6 +944,28 @@ theorem crossed_digest_reply_cannot_finalize_lifecycle : crossedDigestCompletion
     State.casReady, State.evidence, State.issuedCas, finishIssuedCas, finishCas,
     complete, validReply, replyCorrelates, replyOutcome, makeReply, Outcome.abiValue]
 
+theorem partial_retry_retains_write :
+    ∃ state, Reachable fixtureContext state ∧ state.phase = .partiallyAccepted ∧
+      state.frozenWrites = some [("claims/used", "8675309")] ∧
+      state.journalDigest = some fixtureDigest ∧
+      apply state (.accepted fixtureTransaction fixtureAttempt) = none := by
+  let events : List Event := [
+    .stage "claims/used" "8675309", .executionSucceeded fixtureDigest,
+    .bind fixtureTransaction fixtureAttempt, .persisted fixtureTransaction fixtureAttempt,
+    .submitted fixtureTransaction fixtureAttempt, .uncertain fixtureTransaction fixtureAttempt,
+    .partiallyAccepted fixtureTransaction fixtureAttempt,
+    .partiallyAccepted fixtureTransaction fixtureAttempt]
+  suffices ∃ state, runFrom fixtureContext events = some (state, .none) ∧
+      state.phase = .partiallyAccepted ∧ state.frozenWrites = some [("claims/used", "8675309")] ∧
+      state.journalDigest = some fixtureDigest ∧
+      apply state (.accepted fixtureTransaction fixtureAttempt) = none by
+    obtain ⟨state, ran, rest⟩ := this
+    exact ⟨state, ⟨events, .none, ran⟩, rest⟩
+  simp [events, runFrom, run, initial, fixture_context_is_valid,
+    fixture_context_attempt_id, fixture_attempt_is_canonical, fixture_transaction_is_canonical,
+    fixture_digest_is_canonical, fixture_stage_key_is_authorized, apply, transitionStep,
+    State.identityMatches, upsertWrite]
+
 def rejectedTrace := runFrom fixtureContext [
   .stage "claims/used" "8675309",
   .executionSucceeded fixtureDigest,
@@ -985,6 +1058,8 @@ theorem out_of_scope_write_is_rejected : outOfScopeTrace = none := by
   simp [outOfScopeTrace, runFrom, run, initial, fixture_context_is_valid,
     fixture_neighbor_key_is_denied, apply, transitionStep]
 
+#print axioms partial_retry_retains_write
+#print axioms reachable_partial_recovery
 #print axioms partial_acceptance_keeps_journal
 #print axioms partiallyAccepted_apply_is_final
 #print axioms partiallyAccepted_run_is_final

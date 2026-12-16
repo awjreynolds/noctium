@@ -75,7 +75,14 @@ rejection, crossed replies and failure before binding.
 
 For a submitted or uncertain transaction, a matching partial acceptance
 changes only the phase. The frozen writes and digest stay available for
-recovery. `partiallyAccepted_run_is_final` proves every successful sequence
+recovery. Starting from a validated context, `reachable_partial_recovery`
+proves each partial outcome retains authorized writes, a transaction ID
+and a digest. Execution, persistence and submission succeeded in the model.
+Full acceptance and a terminal private revision are absent. In
+`partial_retry_retains_write`, two partial notices after uncertainty preserve
+the original `claims/used` write and a later full acceptance fails.
+
+`partiallyAccepted_run_is_final` proves every successful sequence
 of later events preserves the full state and issues no compare-and-swap
 request for any request ID. Invalid events yield no step. The
 [checkpoint replay](native-contract.md#finalize-and-recover-a-checkpoint-prefix)
