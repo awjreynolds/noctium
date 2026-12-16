@@ -45,6 +45,7 @@ six retained host records against the tracked state bytes. The checker
 also compares the Rust bundle, Impact plan, parameters, compiler revision
 and chain with the [K7 host reference](k7-host-recovery-receipt.json).
 The historical C++ record lacks restart evidence and a circuit digest.
+The checker keeps those results separate from the funded C++ replay below.
 Offline consistency checks do not authenticate chain history.
 
 Compile `tests/WitnessSource.lean` for ZKIR 3.2.1 and assemble the scalar
@@ -62,6 +63,38 @@ NOCTIUM_TYPED_WITNESS_JOURNAL=PATH_TO_OWNER_ONLY_JOURNAL \
   --no-default-features --features zkir-321,localnet --test typed_witness_localnet \
   rust_typed_witness_k7_finalizes_and_commits -- --ignored --exact --nocapture
 ```
+
+## C++ scalar recovery
+
+The [C++ host](../../runtime/tests/witness_cpp_smoke.cpp) at `311ed3ff`
+used the same authenticated K7 bundle as Rust on a separate disposable
+development chain. The [public record](cpp-scalar-k7-recovery.json)
+shows deployment at block 5 and the call at block 8. Both full-state
+digests match the tracked 3.2.1 bytes.
+
+Rust drops the client before delivering an acknowledgement. C++ replaces
+the acknowledgement with a service failure and checks for `Uncertain`.
+The C++ test detaches the client, reopens the local adapter, reloads the
+journal and compares the signed transaction byte for byte. The recovered ID
+matches the finalized receipt. The private entry stays absent until commit.
+Both tests retain the recovery context in process memory.
+
+Run from the repository root with Docker, Clang, Rust 1.100.0, the cached
+[development images](../../scripts/proofs/replay-bounded-scalars-finality.py),
+the [funding cache](../../scripts/proofs/replay-eligibility-escrow-funded.py),
+K7 and K8 parameters, and port 39944 free.
+
+```sh
+source scripts/noctium-dev-env.sh
+python3 -B scripts/proofs/replay-cpp-scalar-recovery.py
+```
+
+The [runner](../../scripts/proofs/replay-cpp-scalar-recovery.py) reads
+`build/experiments/1657-k7/web/bundle` in the main checkout by default.
+Set `NOCTIUM_TYPED_WITNESS_BUNDLE` to another location for the same pinned
+bundle. The build reuses the shared Rust target and requests only a dynamic
+library. The runner removes the C++ executable, journal, temporary files
+and chain on exit.
 
 ## Guarded calls on one deployment
 

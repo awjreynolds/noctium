@@ -5,7 +5,8 @@ This offline check covers the recorded scalar-witness deployment and final
 state for Rust, C++, Chrome, Swift on macOS and iOS simulator, and Kotlin on an
 Android emulator. It checks JSON state lengths and SHA-256 values against
 tests/witness62-public/states/321-{deploy,call}.bin, receipt ordering, profile
-identity where recorded, and retained recovery fields. The historical
+identity where recorded, and retained recovery fields. The current C++ run
+uses the Rust bundle and checks recovery separately. The historical
 C++ record lacks recovery evidence. The C++ profile also omits a
 circuit digest, so the current manifest is not treated as its artifact proof.
 The later C ABI recovery record is excluded because it records different state
@@ -244,9 +245,24 @@ def validate(data: dict[str, Any], deploy_state: bytes, call_state: bytes) -> di
     hosts["Rust"].update(profile=PROFILE, recovery=recovery,
                          circuitSha256=circuit_digest)
 
-    hosts["C++"] = validate_cpp(required(data, "qualification", "records"), circuit_digest,
-                                  required(data, "manifestSha256", "records"),
-                                  deploy_state, call_state)
+    history = validate_cpp(required(data, "qualification", "records"), circuit_digest,
+                           required(data, "manifestSha256", "records"), deploy_state, call_state)
+    cpp = required(data, "cpp", "records")
+    check_profile(cpp, "C++ recovery")
+    check_k7(cpp, "C++ recovery", circuit_digest)
+    pair = check_pair(cpp.get("deployment"), cpp.get("call"), "C++ recovery", deploy_state, call_state)
+    transaction = required(cpp, "recoveredTransactionId", "C++ recovery")
+    require(isinstance(transaction, str) and re.fullmatch("[0-9a-f]{64}", transaction) is not None
+            and transaction == cpp["call"].get("transactionId")
+            and transaction != cpp["deployment"].get("transactionId")
+            and cpp.get("contractAddress") == pair["contractAddress"]
+            and cpp.get("providerCallCount") == 5 and cpp.get("sourcePrivateValueMatched") is True
+            and cpp.get("recoveredAfterLostAck") is True and cpp.get("sameTransactionBytes") is True,
+            "C++ recovery: missing or unrelated recovered call")
+    for key in ("manifestSha256", "parametersSha256"):
+        require(cpp.get(key) == rust[key], f"C++ recovery: different {key}")
+    hosts["C++"] = dict(pair, profile=PROFILE, circuitSha256=circuit_digest, historicalRun=history,
+                        recovery={"recoveredAfterLostAck": True, "transactionId": transaction})
 
     web = required(data, "web", "records")
     check_profile(web, "Chrome receipt")
@@ -346,6 +362,13 @@ def expect_rejected(name: str, data: dict[str, Any], deploy_state: bytes,
 
 def check_mutations(data: dict[str, Any], deploy_state: bytes, call_state: bytes) -> list[str]:
     cases = []
+    for key, value in (("recoveredTransactionId", data["cpp"]["deployment"]["transactionId"]),
+                       ("sameTransactionBytes", False), ("sourcePrivateValueMatched", False),
+                       ("recoveredAfterLostAck", False), ("manifestSha256", data["manifestSha256"])):
+        changed = copy.deepcopy(data)
+        changed["cpp"][key] = value
+        expect_rejected(key, changed, deploy_state, call_state, "C++ recovery:")
+        cases.append(f"changed C++ {key} rejected")
     crossed = copy.deepcopy(data)
     crossed["rust"]["manifestSha256"] = data["manifestSha256"]
     expect_rejected("crossed bundle", crossed, deploy_state, call_state,
@@ -394,6 +417,7 @@ def main() -> int:
     manifest_bytes = manifest_path.read_bytes()
     data = {
         "rust": load_json(ROOT / "docs/development/rust-typed-witness-localnet-receipt.json"),
+        "cpp": load_json(ROOT / "docs/development/cpp-scalar-k7-recovery.json"),
         "hostReference": load_json(ROOT / "docs/development/k7-host-recovery-receipt.json"),
         "qualification": load_json(ROOT / "tests/witness62-public/qualification-evidence.json"),
         "manifest": json.loads(manifest_bytes),
