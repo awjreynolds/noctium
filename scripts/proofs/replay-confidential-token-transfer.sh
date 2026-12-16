@@ -52,6 +52,14 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromReadGroups.ole
   proofs/ConfidentialTokenBurnFromReadGroups.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromStreams.olean" \
   proofs/ConfidentialTokenBurnFromStreams.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromRegistration.olean" \
+  proofs/ConfidentialTokenBurnFromRegistration.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromRegistrationGroups.olean" \
+  proofs/ConfidentialTokenBurnFromRegistrationGroups.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromArguments.olean" \
+  proofs/ConfidentialTokenBurnFromArguments.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromImpactRun.olean" \
+  proofs/ConfidentialTokenBurnFromImpactRun.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -78,6 +86,10 @@ import proofs.ConfidentialTokenBurnFromOwnerGroups
 import proofs.ConfidentialTokenBurnFromEscrowRead
 import proofs.ConfidentialTokenBurnFromReadGroups
 import proofs.ConfidentialTokenBurnFromStreams
+import proofs.ConfidentialTokenBurnFromRegistration
+import proofs.ConfidentialTokenBurnFromRegistrationGroups
+import proofs.ConfidentialTokenBurnFromArguments
+import proofs.ConfidentialTokenBurnFromImpactRun
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -140,6 +152,21 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.Streams.bind_all,
     ``ConfidentialTokenBurnFrom.Streams.read_from_stream,
     ``ConfidentialTokenBurnFrom.Streams.epoch_and_debit,
+    ``ConfidentialTokenBurnFrom.Registration.run_iff,
+    ``ConfidentialTokenBurnFrom.Registration.evaluate_reads,
+    ``ConfidentialTokenBurnFrom.Registration.bind_inputs,
+    ``ConfidentialTokenBurnFrom.Registration.required,
+    ``ConfidentialTokenBurnFrom.Registration.groups,
+    ``ConfidentialTokenBurnFrom.Registration.source_initialized,
+    ``ConfidentialTokenBurnFrom.Registration.source_keys,
+    ``ConfidentialTokenBurnFrom.Registration.source_iff,
+    ``ConfidentialTokenBurnFrom.Registration.checked,
+    ``ConfidentialTokenBurnFrom.Arguments.run,
+    ``ConfidentialTokenBurnFrom.Arguments.coordinate_agreement,
+    ``ConfidentialTokenBurnFrom.Arguments.groups,
+    ``ConfidentialTokenBurnFrom.Arguments.evaluate_args,
+    ``ConfidentialTokenBurnFrom.ImpactRun.supply_eval,
+    ``ConfidentialTokenBurnFrom.ImpactRun.checked,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
