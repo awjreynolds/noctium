@@ -407,6 +407,14 @@ struct State {
     durable: bool,
     cancelled: bool,
 }
+#[cfg(all(test, feature = "zkir-321"))]
+pub(crate) fn restore_test_runtime(
+    context: &[u8],
+    attempt: &SubmissionAttempt,
+) -> Result<host::Runtime, client::Error> {
+    restored_runtime(context, attempt)
+}
+
 fn restored_runtime(
     context: &[u8],
     attempt: &SubmissionAttempt,
@@ -431,17 +439,6 @@ fn restored_runtime(
         .as_str()
         .ok_or(client::Error::Identity)?
         .into();
-    let capabilities: Vec<_> = ctx
-        .capabilities
-        .iter()
-        .map(|c| {
-            (
-                c.id.clone(),
-                c.key_prefix.clone(),
-                c.operations.contains(&host::STAGE.into()),
-            )
-        })
-        .collect();
     let mut runtime = if recovery {
         host::Runtime::from_recovery_context(context_json).map_err(|_| client::Error::Identity)?
     } else {
@@ -456,14 +453,13 @@ fn restored_runtime(
         .as_object()
         .ok_or(client::Error::Identity)?
     {
-        let cap = capabilities
-            .iter()
-            .find(|(_, prefix, stage)| *stage && key.starts_with(prefix))
-            .ok_or(client::Error::Identity)?;
         let stage = host::Stage {
             abi_version: if typed_registry.is_some() { 2 } else { 1 },
             operation: host::STAGE.into(),
-            capability: cap.0.clone(),
+            capability: runtime
+                .stage_capability_for(key)
+                .ok_or(client::Error::Identity)?
+                .into(),
             key: key.clone(),
             ty: write["type"]
                 .as_str()

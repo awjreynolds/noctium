@@ -7923,6 +7923,9 @@ mod aggregate_budget_tests {
 
 #[cfg(test)]
 mod completed_invocation_tests {
+    #[cfg(feature = "zkir-321")]
+    mod guarded_journal;
+
     #[test]
     fn typed_record_ledger_inputs_follow_fab_field_order() {
         let plan = serde_json::json!({

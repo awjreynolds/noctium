@@ -2810,7 +2810,7 @@ pub(crate) mod tests {
         let sealed = crate::funding::one_intent("undeployed", CONTRACT_SEGMENT, intent).seal(rng);
         encode(&sealed).unwrap()
     }
-    fn synthetic_public_call_reference() -> PublicTransactionReference {
+    pub(crate) fn synthetic_public_call_reference() -> PublicTransactionReference {
         let transaction = synthetic_public_call_transaction();
         PublicTransactionReference::from_bytes(
             policy(),
@@ -2820,6 +2820,106 @@ pub(crate) mod tests {
         )
         .unwrap()
     }
+    #[cfg(feature = "zkir-321")]
+    pub(crate) async fn guarded_restart(
+        tx: BoundTransaction,
+        attempt_id: &str,
+        mut runtime: host::Runtime,
+        journal: &serde_json::Value,
+    ) {
+        use crate::native_client::restore_test_runtime;
+
+        let context = serde_json::to_vec(&runtime.recovery_context().unwrap()).unwrap();
+        let chain = FakeChain::new();
+        let store = MemoryStore::default();
+        let mut attempt = SubmissionAttempt::new(tx, attempt_id, &mut runtime).unwrap();
+        assert_eq!(runtime.private_journal().unwrap(), *journal);
+        assert_eq!(
+            attempt
+                .submit_once(&mut runtime, &chain, &store)
+                .await
+                .unwrap(),
+            Submission::Uncertain
+        );
+        drop((attempt, runtime));
+
+        let mut recovered = SubmissionAttempt::recover(&store, attempt_id)
+            .await
+            .unwrap();
+        // An exact parent key alone does not cover the nested write.
+        let mut exact_only: serde_json::Value = serde_json::from_slice(&context).unwrap();
+        for grant in exact_only["context"]["capabilities"].as_array_mut().unwrap() {
+            if grant["id"] == "private" {
+                grant["keyPrefix"] = serde_json::json!("guarded");
+            }
+        }
+        assert!(matches!(
+            restore_test_runtime(&serde_json::to_vec(&exact_only).unwrap(), &recovered),
+            Err(Error::Identity)
+        ));
+        let mut restored = restore_test_runtime(&context, &recovered).unwrap();
+        assert_eq!(restored.public_status()["phase"], "uncertain");
+        assert_eq!(restored.private_journal().unwrap(), *journal);
+        assert!(restored.typed_registry().is_some());
+        assert_eq!(
+            recovered
+                .commit_private(&mut restored, &store, 8)
+                .await
+                .err(),
+            Some(Error::State)
+        );
+        assert_eq!(store.cas_calls.get(), 0);
+        chain.submission.set(Submission::Broadcast);
+        recovered
+            .submit_once(&mut restored, &chain, &store)
+            .await
+            .unwrap();
+        assert_eq!(chain.sent.borrow().len(), 2);
+        assert_eq!(chain.sent.borrow()[0], chain.sent.borrow()[1]);
+        recovered
+            .observe_once(&mut restored, &chain, &store)
+            .await
+            .unwrap();
+        assert_eq!(restored.private_journal().unwrap(), *journal);
+
+        // Lose the terminal record after the store has applied its first CAS.
+        store.fail_committed_persist.set(true);
+        assert_eq!(
+            recovered
+                .commit_private(&mut restored, &store, 8)
+                .await
+                .err(),
+            Some(Error::Persistence)
+        );
+        assert_eq!(store.applies.get(), 1);
+        assert_eq!(restored.private_arguments().unwrap()["journal"], *journal);
+        drop((recovered, restored));
+
+        let mut retry = SubmissionAttempt::recover(&store, attempt_id)
+            .await
+            .unwrap();
+        let mut restored = restore_test_runtime(&context, &retry).unwrap();
+        assert_eq!(restored.private_journal().unwrap(), *journal);
+        assert_eq!(
+            retry.commit_private(&mut restored, &store, 9).await.err(),
+            Some(Error::Receipt)
+        );
+        retry
+            .observe_once(&mut restored, &chain, &store)
+            .await
+            .unwrap();
+        let receipt = retry
+            .commit_private(&mut restored, &store, 9)
+            .await
+            .unwrap();
+        assert!(receipt.committed);
+        assert_eq!(receipt.identity.journal_digest, journal["journalDigest"]);
+        assert_eq!(restored.public_status()["phase"], "committed");
+        assert_eq!(store.cas_calls.get(), 2);
+        assert_eq!(store.applies.get(), 1);
+        assert_eq!(chain.sent.borrow().len(), 2);
+    }
+
     impl ChainAdapter for FakeChain {
         async fn snapshot(&self) -> std::result::Result<Snapshot, HostFailure> {
             Ok(Snapshot {

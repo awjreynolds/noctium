@@ -70,6 +70,13 @@ NOCTIUM_GUARDED_COMPARISON_DIR="$scratch" \
     -- --exact --ignored --color never --format pretty | tee "$scratch/native.log" >&2
 grep -Fxq "test $case_name ... ok" "$scratch/native.log"
 
+case_name=control::completed_invocation_tests::guarded_journal::guarded_journal_retries
+NOCTIUM_GUARDED_COMPARISON_DIR="$scratch" \
+  cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
+    --no-default-features --features zkir-321 --lib "$case_name" \
+    -- --exact --ignored --color never --format pretty | tee "$scratch/journal.log" >&2
+grep -Fxq "test $case_name ... ok" "$scratch/journal.log"
+
 if (( prove )); then
   case_name=guarded_witness_proves_both_branches
   NOCTIUM_GUARDED_COMPARISON_DIR="$scratch" \
@@ -167,6 +174,7 @@ print(json.dumps({
     "observerCertificates": ["Noctium.GuardedWitnessDisclosure." + name
                              for name in ("callbacks_iff", "staged_iff", "same_statement_iff")],
     "recorderCertificate": "Noctium.Witness.Semantics.recordInvocation_replayInvocation_matches",
+    "journalReplay": {"test": "guarded_journal_retries", "chain": "synthetic", "store": "in-memory"},
     "journalCertificates": ["Noctium.GuardedWitnessJournal." + name
                             for name in ("outcome", "issued_requires_completion", "issuance_possible_iff")],
     "modes": ["rangeAndAssertions", "includingComparisons"], "both": baseline,

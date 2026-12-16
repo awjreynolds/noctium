@@ -225,6 +225,34 @@ statement for the completed provider run. Host notices are model inputs.
 The theorem verifies neither the digest computation nor a receipt,
 durable storage or Rust implementation equivalence.
 
+### Rust journal recovery
+
+The [guarded journal test](../../runtime/src/control/completed_invocation_tests/guarded_journal.rs)
+uses both fresh compiler modes and the completed-invocation handoff from
+proof preparation. Each branch runs with expected values 0 and 7. The
+test independently reconstructs the typed `guarded/last` write and
+its journal digest. Amount and tail failures leave no host runtime to
+hand off. On success, repeated acceptance preserves the pending request.
+Replies with a different request ID, attempt, transaction, digest or
+base revision leave the original request available.
+
+The [restart test](../../runtime/src/client.rs) drops the live runtime
+after an uncertain submission. Recovery restores the typed journal from
+the saved record and recovery context. A retry sends identical transaction
+bytes. A second restart follows a successful store update whose terminal
+record failed to persist. Recovery requires a fresh observation before
+retrying the commit. Two compare-and-swap calls produce one store update.
+
+Recovery once selected the first textual prefix, so an exact key
+`guarded` before the directory grant `guarded/` broke restoration of
+`guarded/last`. Recovery now uses the live staging rule. The exact
+parent key alone still fails.
+
+These tests use a synthetic call transaction, a simulated chain and an
+in-memory store. The transaction carries a placeholder proof. The separate
+native proof replay below checks the actual circuit. No ledger submission
+or physical storage recovery occurs here.
+
 ## Native proofs for both branches
 
 Run `bash scripts/proofs/replay-guarded-witness-comparison.sh --with-proofs`

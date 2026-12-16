@@ -468,6 +468,15 @@ impl Runtime {
     fn provider(&self, input: &str) -> Option<&Provider> {
         self.context.providers.iter().find(|p| p.input == input)
     }
+    /// Recovery selects a staging capability under the same key rules as a live write.
+    pub(crate) fn stage_capability_for(&self, key: &str) -> Option<&str> {
+        self.context
+            .capabilities
+            .iter()
+            .find(|cap| self.check_grant(cap, STAGE, Some(key)).is_ok())
+            .map(|cap| cap.id.as_str())
+    }
+
     fn grant(&self, id: &str, operation: &str, key: Option<&str>) -> Result<()> {
         let capability = self
             .context
@@ -475,6 +484,15 @@ impl Runtime {
             .iter()
             .find(|c| c.id == id)
             .ok_or(Error::Denied)?;
+        self.check_grant(capability, operation, key)
+    }
+
+    fn check_grant(
+        &self,
+        capability: &Capability,
+        operation: &str,
+        key: Option<&str>,
+    ) -> Result<()> {
         require(
             capability.namespace == self.context.namespace
                 && capability.operations.iter().any(|op| op == operation),
