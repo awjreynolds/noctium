@@ -155,9 +155,30 @@ Under the same Jubjub group model as direct burn, the
 derives the decryption of the two input points and of the two points
 reported by all four returned coordinates. With the same encryption scalar,
 the first pair decrypts to the generator multiple of the witness amount
-and the second to the generator multiple of the remainder. The public
-supply falls by the difference. Linking those points to the actual nested
-escrow read and write, and proving the owner's copy agrees, remain open.
+and the second to the generator multiple of the remainder.
+
+The [ledger theorem](../../proofs/ConfidentialTokenBurnFromLedger.lean)
+connects both pairs to the same owner and spender in the nested escrow
+map. The proof derives the owner address from the circuit trace. The
+[read proof](../../proofs/ConfidentialTokenBurnFromRead.lean) rules out
+earlier bindings hiding any of the eight stored ciphertext coordinates. The
+[write proof](../../proofs/ConfidentialTokenBurnFromWrite.lean) selects
+the same two keys after the guarded epoch updates. The final supply
+effects preserve the updated tree. The spender’s stored balance therefore
+falls by the public supply decrease. Missing or mismatched spender records
+rule out success.
+
+The record holds four spender coordinates, four owner coordinates and
+three memo fields. The [owner key check](../../proofs/ConfidentialTokenBurnFromOwnerKey.lean)
+binds both public key coordinates to the owner's registration. For any
+secret matching this key, the [owner debit](../../proofs/ConfidentialTokenBurnFromOwnerDebit.lean)
+subtracts the same encoded amount. The two decryptions agree after the
+burn if and only if they agreed before. A burn therefore preserves an
+existing agreement and also preserves an existing discrepancy.
+
+The theorem does not require an owner secret as an execution input or prove
+one exists. Establishing initial agreement at approval and proving the owner
+memo encodes the remaining balance are separate obligations.
 
 The first native history starts with 12 spendable and 7 pending. A transfer
 of 5 leaves 7 spendable, 12 pending and supply 19. An attempt to spend 13
@@ -175,8 +196,10 @@ escrow ciphertexts and the owner memo decrypt to the remainder. Supply
 falls by the amount, the spend epoch advances to 1 and both accounts keep
 their liquid and pending balances. Witness collection rejects a spend of 6.
 The [native checks](../../scripts/proofs/native/burn_from.rs) reject separate
-changes to the account secret, encryption secret and registered spender key.
-They also reject returning the owner as caller and skipping a spend epoch.
+changes to the account secret, encryption secret and each registered key.
+Replacing any one of the four stored points with the corresponding point
+from the other ciphertext also fails with the original witness. The checks
+reject returning the owner as caller and skipping a spend epoch.
 These checks use synthetic keys. Compiler preservation for transfer and burn,
 proof generation and settlement require separate evidence.
 
