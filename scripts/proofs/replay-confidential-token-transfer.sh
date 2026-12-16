@@ -50,6 +50,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEscrowRead.ole
   proofs/ConfidentialTokenBurnFromEscrowRead.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromReadGroups.olean" \
   proofs/ConfidentialTokenBurnFromReadGroups.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromStreams.olean" \
+  proofs/ConfidentialTokenBurnFromStreams.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -75,6 +77,7 @@ import proofs.ConfidentialTokenBurnFromEpochOwner
 import proofs.ConfidentialTokenBurnFromOwnerGroups
 import proofs.ConfidentialTokenBurnFromEscrowRead
 import proofs.ConfidentialTokenBurnFromReadGroups
+import proofs.ConfidentialTokenBurnFromStreams
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -130,6 +133,13 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.EscrowRead.source_read,
     ``ConfidentialTokenBurnFrom.EscrowRead.prepend_iff,
     ``ConfidentialTokenBurnFrom.EscrowRead.checked_suffix,
+    ``ConfidentialTokenBurnFrom.Streams.lengths,
+    ``ConfidentialTokenBurnFrom.Streams.slices,
+    ``ConfidentialTokenBurnFrom.Streams.declaration_order,
+    ``ConfidentialTokenBurnFrom.Streams.bound_iff,
+    ``ConfidentialTokenBurnFrom.Streams.bind_all,
+    ``ConfidentialTokenBurnFrom.Streams.read_from_stream,
+    ``ConfidentialTokenBurnFrom.Streams.epoch_and_debit,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
