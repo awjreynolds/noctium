@@ -1,5 +1,5 @@
 import proofs.ConfidentialTokenMintInputCursors
-import proofs.ConfidentialTokenMintBitProcessor
+import proofs.ConfidentialTokenMintRustScalar
 
 /-! Concrete replay of the pinned mint processor with crypto results requested
 from the zkir-321 sidecar. This is an executable comparison, not a Rust VM
@@ -214,10 +214,10 @@ private def requireRejected {α : Type} (label : String) (candidate : Option α)
 private def finished (ctx : EvalContext) (initial : TypedState) (rows : List Row) :
     IO { final : TypedState // runFinished ctx initial rows = some final } := do
   if widths : rows.all ConfidentialTokenMintBitProcessor.supported = _root_.Bool.true then
-    match result : ConfidentialTokenMintBitProcessor.byteFinished ctx initial rows with
+    match result : ConfidentialTokenMintRustScalar.fieldFinished .checked ctx initial rows with
     | some final =>
-      return ⟨final, (ConfidentialTokenMintBitProcessor.finished_eq ctx initial rows widths).symm.trans result⟩
-    | none => throw (IO.userError "byte-level mint processor run rejected")
+      return ⟨final, (ConfidentialTokenMintRustScalar.checked_finished_eq ctx initial rows widths).symm.trans result⟩
+    | none => throw (IO.userError "scalar mint processor run rejected")
   else throw (IO.userError "unsupported bit width in mint processor")
 
 private def runCaseChecked (sidecar : String) (program : MintProgram)
@@ -236,7 +236,8 @@ private def runCaseChecked (sidecar : String) (program : MintProgram)
   let mut trace : Trace := {}
   for row in program.rows do
     trace ← extend sidecar trace state row
-    state ← needed (stepTyped (context trace) state row) "mint processor step rejected"
+    state ← needed (ConfidentialTokenMintRustScalar.fieldStep .insert (context trace) state row)
+      "mint scalar map step rejected"
   let acceptedRun ← finished (context trace) initial program.rows
   let final := acceptedRun.val
   have _consumed := runFinished_observes acceptedRun.property

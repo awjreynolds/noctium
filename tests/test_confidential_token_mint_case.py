@@ -503,6 +503,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                          "proofs/ConfidentialTokenMintProcessorReplay.lean",
                          "proofs/ConfidentialTokenMintByteBits.lean",
                          "proofs/ConfidentialTokenMintRustBits.lean",
+                         "proofs/ConfidentialTokenMintRustScalar.lean",
                          "proofs/ConfidentialTokenMintBitProcessor.lean",
                          "proofs/ConfidentialTokenMintInputCursors.lean",
                          "proofs/ConfidentialTokenMintPartialImpact.lean",

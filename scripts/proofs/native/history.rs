@@ -1,36 +1,44 @@
-// Exercise the pinned VM directly. Keep range checks separate from comparison
-// so a preceding constraint cannot hide a missing bound on either operand.
-fn check_mint_bit_widths() -> anyhow::Result<()> {
+fn mint_vm_preimage(label: &'static str) -> transient_crypto::proofs::ProofPreimage {
     use transient_crypto::proofs::{KeyLocation, ProofPreimage};
-    assert_eq!(transient_crypto::curve::FR_BITS, 255);
-    let zero = Fr::from(0u64);
-    let one = Fr::from(1u64);
-    let mut limit = one;
-    let mut preimage = ProofPreimage {
+    ProofPreimage {
         inputs: vec![],
         private_transcript: vec![],
         public_transcript_inputs: vec![],
         public_transcript_outputs: vec![],
-        binding_input: zero,
+        binding_input: Fr::from(0u64),
         communications_commitment: None,
-        key_location: KeyLocation("mint-bit-controls".into()),
-    };
-    let load = |instructions: Json| {
-        let ir = json!({
-            "version": {"major": 3, "minor": 2}, "inputs": [], "outputs": [],
-            "do_communications_commitment": false, "instructions": instructions
-        });
-        IrSource::load(ir.to_string().as_bytes())
-    };
-    let input = |name: &str| json!({
-        "op": "public_input", "guard": null, "type": "Scalar<BLS12-381>", "output": name
+        key_location: KeyLocation(label.into()),
+    }
+}
+
+fn mint_vm_load(instructions: Json) -> anyhow::Result<IrSource> {
+    let ir = json!({
+        "version": {"major": 3, "minor": 2}, "inputs": [], "outputs": [],
+        "do_communications_commitment": false, "instructions": instructions
     });
+    Ok(IrSource::load(ir.to_string().as_bytes())?)
+}
+
+fn mint_vm_input(name: &str) -> Json {
+    json!({
+        "op": "public_input", "guard": null, "type": "Scalar<BLS12-381>", "output": name
+    })
+}
+
+// Exercise the pinned VM directly. Keep range checks separate from comparison
+// so a preceding constraint cannot hide a missing bound on either operand.
+fn check_mint_bit_widths() -> anyhow::Result<()> {
+    assert_eq!(transient_crypto::curve::FR_BITS, 255);
+    let zero = Fr::from(0u64);
+    let one = Fr::from(1u64);
+    let mut limit = one;
+    let mut preimage = mint_vm_preimage("mint-bit-controls");
     for width in 1..=248 {
         let midpoint = limit;
         limit = limit + limit;
         let high = limit - one;
-        let range = load(json!([
-            input("%a"), {"op":"constrain_bits","bits":width,"val":"%a"},
+        let range = mint_vm_load(json!([
+            mint_vm_input("%a"), {"op":"constrain_bits","bits":width,"val":"%a"},
             {"op":"output","vals":[]}
         ]))?;
         preimage.public_transcript_inputs.clear();
@@ -39,8 +47,8 @@ fn check_mint_bit_widths() -> anyhow::Result<()> {
         preimage.public_transcript_outputs = vec![limit];
         assert!(preimage.check(&range).is_err(), "range overflow at width {width}");
 
-        let comparison = load(json!([
-            input("%a"), input("%b"),
+        let comparison = mint_vm_load(json!([
+            mint_vm_input("%a"), mint_vm_input("%b"),
             {"op":"less_than","bits":width,"a":"%a","b":"%b","output":"%result"},
             {"op":"impact","guard":"0x01","inputs":["%result"]},
             {"op":"output","vals":[]}
@@ -77,6 +85,75 @@ fn confidential_token_mint_bit_widths() -> anyhow::Result<()> {
     check_mint_bit_widths()
 }
 
+fn check_mint_scalar_controls() -> anyhow::Result<()> {
+    let [zero, one, two, three, five, six] = [0u64, 1, 2, 3, 5, 6].map(Fr::from);
+    let high = zero - one;
+    let mut preimage = mint_vm_preimage("mint-scalar-controls");
+    let impact = json!({"op":"impact","guard":"0x01","inputs":["%result"]});
+    let end = json!({"op":"output","vals":[]});
+    let mut check_output = |ir: &IrSource, args: Vec<Fr>, correct: Fr, wrong: Fr| -> anyhow::Result<()> {
+        preimage.public_transcript_outputs = args;
+        preimage.public_transcript_inputs = vec![correct];
+        assert_eq!(preimage.check(ir)?, [None]);
+        preimage.public_transcript_inputs = vec![wrong];
+        assert!(preimage.check(ir).is_err(), "accepted an incorrect scalar Impact field");
+        Ok(())
+    };
+    // Independent constants distinguish addition from multiplication. The
+    // second case for each arithmetic operator crosses the field modulus.
+    for (op, a, b, correct, wrong) in [
+        ("add", two, three, five, six),
+        ("add", high, one, zero, one),
+        ("mul", two, three, six, five),
+        ("mul", high, high, one, zero),
+        ("test_eq", high, high, one, zero),
+        ("test_eq", two, three, zero, one),
+    ] {
+        let ir = mint_vm_load(json!([
+            mint_vm_input("%a"), mint_vm_input("%b"),
+            {"op":op,"a":"%a","b":"%b","output":"%result"}, impact, end
+        ]))?;
+        check_output(&ir, vec![a, b], correct, wrong)?;
+    }
+    let select = json!({"op":"cond_select","bit":"%bit","a":"%a","b":"%b","output":"%result"});
+    let selection = mint_vm_load(json!([
+        mint_vm_input("%bit"), mint_vm_input("%a"), mint_vm_input("%b"), select, impact, end
+    ]))?;
+    check_output(&selection, vec![zero, two, three], three, two)?;
+    check_output(&selection, vec![one, two, three], two, three)?;
+
+    // Omit Impact here so a mismatched field cannot mask acceptance of an
+    // invalid selector. Each predicate also runs without any prior constraint.
+    preimage.public_transcript_inputs.clear();
+    let selector = mint_vm_load(json!([
+        mint_vm_input("%bit"), mint_vm_input("%a"), mint_vm_input("%b"), select, end
+    ]))?;
+    let equal = mint_vm_load(json!([
+        mint_vm_input("%a"), mint_vm_input("%b"), {"op":"constrain_eq","a":"%a","b":"%b"}, end
+    ]))?;
+    let boolean = mint_vm_load(json!([mint_vm_input("%a"), {"op":"constrain_to_boolean","val":"%a"}, end]))?;
+    let assertion = mint_vm_load(json!([mint_vm_input("%a"), {"op":"assert","cond":"%a"}, end]))?;
+    for bit in [zero, one, two] {
+        preimage.public_transcript_outputs = vec![bit, two, three];
+        assert_eq!(preimage.check(&selector).is_ok(), bit != two, "cond_select");
+        preimage.public_transcript_outputs = vec![bit];
+        assert_eq!(preimage.check(&boolean).is_ok(), bit != two, "constrain_to_boolean");
+        assert_eq!(preimage.check(&assertion).is_ok(), bit == one, "assert");
+    }
+    preimage.public_transcript_outputs = vec![high, high];
+    assert!(preimage.check(&equal)?.is_empty());
+    preimage.public_transcript_outputs = vec![high, zero];
+    assert!(preimage.check(&equal).is_err());
+    println!("Rust scalar controls: 7 opcodes, field wrap, invalid selectors and wrong Impact fields checked");
+    Ok(())
+}
+
+#[test]
+#[ignore = "local upstream ZKIR scalar predicates"]
+fn confidential_token_mint_scalar_controls() -> anyhow::Result<()> {
+    check_mint_scalar_controls()
+}
+
 #[test]
 #[ignore = "requires fresh pinned mint artifacts and the official K15 SRS"]
 fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
@@ -90,6 +167,7 @@ fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
     }
 
     check_mint_bit_widths()?;
+    check_mint_scalar_controls()?;
     let directory = mint_artifacts();
     let (fixture, circuit, registered) = ObservedMint::register(&directory)?;
     let first_inputs = fixture.inputs(&registered, 10, 1, 0x31, 2);

@@ -73,7 +73,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean":
         "ca821c0b19487349f347edea4131565b6a8e64dee33aba57b044647df48a6ad5",
     "proofs/ConfidentialTokenMintProcessorCases.lean":
-        "21f14d40aa1ccbadffac8a80609f7a629a3b6fbf30c11e687fea0de9098fe7b1",
+        "0a800d089b5aa9d5d86c7961f71715d50f798fd2b4c27b5b442b9aa58daea8a6",
     "runtime/examples/mint_processor_oracle.rs":
         "4ff01e1d06021ae1fac14253657364fb6e29595a2db383c70cebacbdbe7df02c",
     "examples/openzeppelin/ConfidentialToken.lean":
@@ -91,7 +91,7 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintSoundness.lean":
         "7c0e11fc84f702016e05cef38bb454e0b41b0e7682c67e43cbb4a64d2bb2ad1a",
     "scripts/proofs/replay-mint-processor-histories.sh":
-        "424724fc960e5a5869f42d7a1382a44f1efd167ebc5c19a5cae17a4c3ee69136",
+        "30aca7ed2bc812012e0359343d6c9440e6d27b941eab76861afa2bb8339de1ae",
     "scripts/proofs/ConfidentialTokenRewriteChecks.lean":
         "f24e5b021bac8eb33ad29724ac23b098b245bb457995bef7026bae1427b2c1f8",
     "proofs/ConfidentialTokenMintProcessorComparison.lean":
@@ -115,13 +115,15 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/ConfidentialTokenMintReplay.lean":
         "33c650d56b526e8a8dc8503ffe65fb52bd9e835f25c80f7922bb2761d61b307c",
     "scripts/proofs/native/history.rs":
-        "1d14d58dbcf910545bb91fb284ae914b1073e815bb0998220696e7dc0b6b4d66",
+        "f834ee7a363ae6a1fe5a54359af35fe5169a215f86c9800b3dc761e4627aab44",
     "proofs/ConfidentialTokenMintRustImpactCompleteness.lean":
         "40bf76735c4b729541e6da0a84d6c70418c27480c6e3c6dfd74fe6f8caeb798d",
     "proofs/ConfidentialTokenMintByteBits.lean":
         "1a641201d2e4f303253ee7ac9a83e108797cf1cddf280f2e0a3ba9ba5489eb10",
     "proofs/ConfidentialTokenMintRustBits.lean":
         "db335278ee57a0d6a2a6ac554c5dc75f3f5381a66c6f814b1cdb4d1831992271",
+    "proofs/ConfidentialTokenMintRustScalar.lean":
+        "5f4b5cbf930c442b919574f44488bde02e9ba35ddb7099d638a7d741e10e7ea6",
     "proofs/ConfidentialTokenMintBitProcessor.lean":
         "960475b3d92bfe35e813e38d5dbf41b622b3ef130010191ff047d8a8d0d3a9c3",
     "proofs/ConfidentialTokenMintInputCursors.lean":

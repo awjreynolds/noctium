@@ -172,6 +172,27 @@ python3 -B scripts/proofs/run-native-assurance.py confidential_token \
   confidential_token_mint_bit_widths -- --ignored --exact --nocapture
 ```
 
+The [scalar proof](../../proofs/ConfidentialTokenMintRustScalar.lean)
+adds native field addition, multiplication, TestEq, ConstrainEq,
+ConstrainToBoolean, Assert and CondSelect. The model uses modular field
+arithmetic and requires both selection operands, even when only one is
+chosen. With write-once outputs, the combined scalar and bit model
+preserves the entire typed result for supported widths, including failure.
+For every accepted run, replacing the four new result writes with map
+insertion gives the same final state. An occupied destination demonstrates
+why map insertion alone does not enforce the decoder's SSA rule.
+
+The history replay collects oracle responses using map insertion, then
+runs the checked model with the collected responses. The two runs use
+different oracle contexts during collection. The equivalence theorem
+compares runs under one fixed context. Curves and hashes still rely on
+the supplied oracles. Run the 27 direct VM scalar checks separately with
+
+```bash
+python3 -B scripts/proofs/run-native-assurance.py confidential_token \
+  confidential_token_mint_scalar_controls -- --ignored --exact --nocapture
+```
+
 Production cryptography and settlement require separate evidence. The
 manifest marks this build as non-deployable. See [native integration](confidential-token.md).
 
