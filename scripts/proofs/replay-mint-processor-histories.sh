@@ -13,7 +13,7 @@ source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintHistory
   proofs.ConfidentialTokenMintProcessorReplay proofs.ConfidentialTokenMintRustImpactRefinement \
   proofs.ConfidentialTokenMintProcessorCases proofs.BoundedScalarsProcessorReuse
 test "$(grep -c '^examples/' "$scratch/local-order")" = 2
-test "$(grep -c '^proofs/' "$scratch/local-order")" = 61
+test "$(grep -c '^proofs/' "$scratch/local-order")" = 63
 # The Bytes32 chunk proof uses source_low31 from the balance construction.
 grep -Fxq 'proofs/ConfidentialTokenMintBalanceConstruction.lean' "$scratch/local-order"
 test "$(grep -c '^Noctium\.Verification\.' "$scratch/lake-roots")" = 13
@@ -101,6 +101,8 @@ run_cmd do
     ``OpenZeppelinPort.ConfidentialTokenMintDecoderSSA.decoded_packed,
     ``OpenZeppelinPort.ConfidentialTokenMintOracleStep.fieldStep_extends,
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorAgreement.consistent_extends,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorAgreement.qualified_laws,
+    ``OpenZeppelinPort.ConfidentialTokenMintVMReverse.agreement,
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorAgreement.collected_state_eq,
     ``OpenZeppelinPort.ConfidentialTokenMintRustScalar.occupied_output,
     ``OpenZeppelinPort.ConfidentialTokenMintRustScalar.missing_unselected_operand,

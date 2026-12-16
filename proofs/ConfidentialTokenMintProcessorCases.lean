@@ -1,6 +1,6 @@
 import proofs.ConfidentialTokenMintInputCursors
 import proofs.ConfidentialTokenMintOracleStep
-import proofs.ConfidentialTokenMintDecoderSSA
+import proofs.ConfidentialTokenMintVMReverse
 
 /-! Concrete replay of the pinned mint processor with crypto results requested
 from the zkir-321 sidecar. This is an executable comparison, not a Rust VM
@@ -54,13 +54,6 @@ def request (sidecar : String) (data : Json) : IO Json := do
 private def pointRequest (sidecar : String) (data : Json) : IO (Nat × Nat) := do
   IO.ofExcept (pointResult (← request sidecar data))
 
-private def verifiedPoint (sidecar : String) (p : Nat × Nat) : IO Unit := do
-  let result ← request sidecar (Json.mkObj [
-    ("op", toJson "valid"), ("x", toJson (nativeHex p.1)),
-    ("y", toJson (nativeHex p.2))])
-  unless (← IO.ofExcept (result.getObjValAs? _root_.Bool "valid")) do
-    throw (IO.userError "sidecar returned an invalid Jubjub point")
-
 private structure Trace where
   valid : List (Nat × Nat) := []
   coordinates : List ((Nat × Nat) × (Nat × Nat)) := []
@@ -95,6 +88,59 @@ private def context (trace : Trace) : EvalContext := {
     optionExcept (lookup trace.hashes preimage) "unknown hash request"
 }
 
+/-- Check the finite response table, including results not subsequently
+consumed by another row. Missing requests still return errors. -/
+private def qualified (t : Trace) : _root_.Bool :=
+  t.valid.all (fun p => lookup t.coordinates p == some p) &&
+  t.generators.all (fun e => validPoint (context t) e.2) &&
+  t.products.all (fun e => validPoint (context t) e.2) &&
+  t.sums.all (fun e => validPoint (context t) e.2) &&
+  t.hashes.all (fun e => validDigest e.2)
+
+private theorem result_checked [BEq α] {entries : List (α × β)}
+    {key : α} {value : β} {msg : String} {test : β → _root_.Bool}
+    (checked : entries.all (fun pair => test pair.2) = _root_.Bool.true)
+    (found : (optionExcept (lookup entries key) msg).toOption = some value) :
+    test value = _root_.Bool.true := by
+  cases h : lookup entries key with
+  | none => simp [h, optionExcept, Except.toOption] at found
+  | some v =>
+    have same : v = value := by simpa [h, optionExcept, Except.toOption] using found
+    obtain ⟨pair, search, result⟩ := Option.map_eq_some_iff.mp h
+    rw [← same, ← result]
+    exact List.all_eq_true.mp checked pair (List.mem_of_find?_eq_some search)
+
+/-- These laws describe the responses in this finite context. They do
+not certify the implementation of any cryptographic primitive. -/
+theorem qualified_laws {t : Trace} (ok : qualified t = _root_.Bool.true) :
+    ConfidentialTokenMintVMReverse.OracleLaws (context t) := by
+  simp only [qualified, Bool.and_eq_true] at ok
+  obtain ⟨⟨⟨⟨coords, gens⟩, products⟩, sums⟩, hashes⟩ := ok
+  constructor
+  · intro x y admitted
+    change (if t.valid.contains (x.val, y.val) then Except.ok ()
+      else Except.error "unknown point").isOk = _ at admitted
+    split at admitted <;> try contradiction
+    rename_i mem
+    have answer := eq_of_beq (List.all_eq_true.mp coords _ (List.contains_iff_mem.mp mem))
+    change (optionExcept (lookup t.coordinates (x.val, y.val))
+      "unknown coordinate request").toOption = _
+    rw [answer]
+    rfl
+  · exact fun _ _ found => result_checked gens found
+  · exact fun _ _ _ _ found => result_checked products found
+  · exact fun _ _ _ _ _ found => result_checked sums found
+  · exact fun _ _ found => result_checked hashes found
+
+/-- Ask the pinned constructor to read the coordinates back. The previous
+validity query called the same constructor but discarded its output. -/
+private def recordPoint (sidecar : String) (trace : Trace) (p : Nat × Nat) : IO Trace := do
+  let answer ← pointRequest sidecar (Json.mkObj [
+    ("op", toJson "fromCoordinates"), ("x", toJson (nativeHex p.1)),
+    ("y", toJson (nativeHex p.2))])
+  unless answer == p do throw (IO.userError "coordinate sidecar changed inputs")
+  return { trace with valid := p :: trace.valid, coordinates := (p, answer) :: trace.coordinates }
+
 def needed (value : Option α) (message : String) : IO α :=
   IO.ofExcept (optionExcept value message)
 
@@ -104,19 +150,13 @@ private def extend (sidecar : String) (trace : Trace) (state : TypedState)
   | .fromCoordinates x y _ =>
     let a ← needed (readOperand state.scalar x) "missing coordinate x"
     let b ← needed (readOperand state.scalar y) "missing coordinate y"
-    let p ← pointRequest sidecar (Json.mkObj [
-      ("op", toJson "fromCoordinates"), ("x", toJson (nativeHex a.val)),
-      ("y", toJson (nativeHex b.val))])
-    unless p == (a.val, b.val) do throw (IO.userError "coordinate sidecar changed inputs")
-    verifiedPoint sidecar p
-    return { trace with valid := p :: trace.valid, coordinates :=
-      ((a.val, b.val), p) :: trace.coordinates }
+    recordPoint sidecar trace (a.val, b.val)
   | .mulGenerator source _ =>
     let exponent ← needed (state.exponent source) "missing generator exponent"
     let p ← pointRequest sidecar (Json.mkObj [
       ("op", toJson "mulGenerator"), ("scalar", toJson (nativeHex exponent.val))])
-    verifiedPoint sidecar p
-    return { trace with valid := p :: trace.valid, generators :=
+    let checked ← recordPoint sidecar trace p
+    return { checked with generators :=
       (exponent.val, p) :: trace.generators }
   | .pointMul source exponentName _ =>
     let p ← needed (state.point source) "missing multiplication point"
@@ -124,8 +164,8 @@ private def extend (sidecar : String) (trace : Trace) (state : TypedState)
     let result ← pointRequest sidecar (Json.mkObj [
       ("op", toJson "mul"), ("x", toJson (nativeHex p.1)),
       ("y", toJson (nativeHex p.2)), ("scalar", toJson (nativeHex exponent.val))])
-    verifiedPoint sidecar result
-    return { trace with valid := result :: trace.valid, products :=
+    let checked ← recordPoint sidecar trace result
+    return { checked with products :=
       ((p, exponent.val), result) :: trace.products }
   | .pointAdd left right _ =>
     let a ← needed (state.point left) "missing addition point a"
@@ -134,8 +174,8 @@ private def extend (sidecar : String) (trace : Trace) (state : TypedState)
       ("op", toJson "add"), ("ax", toJson (nativeHex a.1)),
       ("ay", toJson (nativeHex a.2)), ("bx", toJson (nativeHex b.1)),
       ("by", toJson (nativeHex b.2))])
-    verifiedPoint sidecar result
-    return { trace with valid := result :: trace.valid, sums :=
+    let checked ← recordPoint sidecar trace result
+    return { checked with sums :=
       ((a, b), result) :: trace.sums }
   | .persistentHash alignment inputs _ =>
     let values ← needed (readMany state.scalar inputs) "missing hash operand"
@@ -312,6 +352,20 @@ private def oracleControls : IO Unit := do
   let repeated := { original with generators := (7, (1, 2)) :: original.generators }
   let changed := { original with generators := (7, (2, 1)) :: original.generators }
   let digest := { original with hashes := ([3], [5]) :: original.hashes }
+  let p := (1, 2)
+  let q := (3, 4)
+  let sample : Trace := {
+    valid := [p], coordinates := [(p, p)], generators := [(7, p)],
+    products := [((p, 7), p)], sums := [((p, p), p)], hashes := [([3], List.replicate 32 0)] }
+  unless qualified sample &&
+      !qualified { sample with coordinates := [] } &&
+      !qualified { sample with coordinates := [(p, q)] } &&
+      !qualified { sample with generators := [(7, q)] } &&
+      !qualified { sample with products := [((p, 7), q)] } &&
+      !qualified { sample with sums := [((p, p), q)] } &&
+      !qualified { sample with hashes := [([3], [4])] } &&
+      !qualified { sample with hashes := [([3], List.replicate 32 256)] } do
+    throw (IO.userError "mint oracle law controls failed")
   unless consistent original repeated && !consistent original changed &&
       !consistent original digest && !consistent original {} do
     throw (IO.userError "mint oracle consistency controls failed")
@@ -320,18 +374,25 @@ open ConfidentialTokenMintTaggedMemory in
 private def finished {initial : TypedState} {program : MintProgram} {artifact : Json}
     (decoded : ConfidentialTokenMintRelation.decode artifact = .ok program)
     (collected : Collected {} initial program.rows)
+    (empty : ∀ k, emptyAux initial k)
     (start : Separate initial) (bound : ConfidentialTokenMintWireStep.Bound initial program.arguments) :
     IO { final : TypedState // runFinished (context collected.trace) initial program.rows = some final ∧
       collected.state = final ∧
-      (packedRun (context collected.trace) (pack initial) program.rows).map unpack = some final } := do
+      ConfidentialTokenMintVMReverse.OracleLaws (context collected.trace) ∧
+      ConfidentialTokenMintVMReverse.finished (context collected.trace) initial program.rows = some final } := do
   let ctx := context collected.trace
   let rows := program.rows
   have widths := (ConfidentialTokenMintDecoderSSA.decoded_valid decoded).2
   match result : ConfidentialTokenMintRustScalar.fieldFinished .checked ctx initial rows with
   | some final =>
     have accepted := (checked_finished_eq ctx initial rows widths).symm.trans result
-    return ⟨final, accepted, collected_state_eq widths collected.ran accepted,
-      ConfidentialTokenMintDecoderSSA.decoded_packed decoded start bound accepted⟩
+    if checked : qualified collected.trace = _root_.Bool.true then
+      have laws := qualified_laws checked
+      have same := ConfidentialTokenMintVMReverse.agreement decoded laws
+        (ConfidentialTokenMintVMValues.initial empty) start bound
+      return ⟨final, accepted, collected_state_eq widths collected.ran accepted, laws,
+        same.trans accepted⟩
+    else throw (IO.userError "mint oracle response table failed qualification")
   | none => throw (IO.userError "scalar mint processor run rejected")
 
 private def runCaseChecked (sidecar : String) (program : MintProgram)
@@ -359,7 +420,7 @@ private def runCaseChecked (sidecar : String) (program : MintProgram)
     refine ⟨?_, rfl, rfl, rfl⟩
     simp [names, argumentNames] at outside
     simp [initial, startCase, outside.1, outside.2.1, outside.2.2]
-  let acceptedRun ← finished decoded collected start bound
+  let acceptedRun ← finished decoded collected (fun _ => ⟨rfl, rfl, rfl⟩) start bound
   let final := acceptedRun.val
   have _consumed := runFinished_observes acceptedRun.property.1
   let proofFields ← IO.ofExcept (fields (← IO.ofExcept (json.getObjVal? "proofPublicFields")))

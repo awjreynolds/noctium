@@ -215,8 +215,16 @@ The [collector](../../proofs/ConfidentialTokenMintProcessorCases.lean) checks
 every previous answer after each request. It rejects conflicting repeats
 and lost responses. The collector supplies a proof of the whole run under
 the final table. Its final state equals the checked replay across all memory
-lanes and tapes. A consistently wrong answer still requires an independent
-check of the curve or hash implementation.
+lanes and tapes.
+
+For every point returned by generation, multiplication or addition, replay
+asks the pinned constructor to read the coordinates back. It records the
+returned pair and requires an exact match. The finite table check covers
+every admitted coordinate pair, all three point operations and all hash
+outputs, including unused results. The Lean theorem `qualified_laws`
+derives the five interface laws for this table. Missing requests return
+errors. A consistently wrong arithmetic result or a wrong 32-byte digest
+still requires an independent check of the underlying implementation.
 
 Run the 27 direct VM scalar checks separately with
 
@@ -315,8 +323,10 @@ point and digest validity through each checked step.
 The proof assumes admitted coordinates reconstruct the same point,
 successful generator, product and sum operations return valid points for
 valid inputs, and successful hash calls return 32 bytes. These are laws of
-the evaluation context. The four example histories do not prove these
-laws for Rust or resolve the [coordinate discrepancy](#jubjub-points).
+the evaluation context. Each successful history replay proves these laws
+for its own recorded table and uses the agreement theorem to derive the
+tagged result. The four examples do not establish these laws for arbitrary
+Rust inputs or resolve the [coordinate discrepancy](#jubjub-points).
 
 [checked_mint](../../proofs/ConfidentialTokenMintProcessorStatement.lean)
 starts from a successful typed execution of the checked mint program.
