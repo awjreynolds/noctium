@@ -11,12 +11,12 @@ source scripts/noctium-dev-env.sh
 unset LEAN_PATH LEAN_SRC_PATH
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintHistoryExamples \
   proofs.ConfidentialTokenMintProcessorReplay proofs.ConfidentialTokenMintRustImpactRefinement \
-  proofs.ConfidentialTokenMintProcessorCases
+  proofs.ConfidentialTokenMintProcessorCases proofs.BoundedScalarsProcessorReuse
 test "$(grep -c '^examples/' "$scratch/local-order")" = 1
-test "$(grep -c '^proofs/' "$scratch/local-order")" = 42
+test "$(grep -c '^proofs/' "$scratch/local-order")" = 45
 # The Bytes32 chunk proof uses source_low31 from the balance construction.
 grep -Fxq 'proofs/ConfidentialTokenMintBalanceConstruction.lean' "$scratch/local-order"
-test "$(grep -c '^Noctium\.Verification\.' "$scratch/lake-roots")" = 11
+test "$(grep -c '^Noctium\.Verification\.' "$scratch/lake-roots")" = 13
 
 # The paired source replay checks both modes. Exercise the opt-in compiler
 # output through all four upstream proof histories using the same byte pins.
@@ -25,8 +25,19 @@ isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialT
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --dedup-range-checks --emit ledger --emit witness --output "$scratch/artifacts"
 python3 -B scripts/proofs/check-confidential-token-mint.py --artifacts "$scratch/artifacts"
+# Mint has one comparison. Exercise both real replacements in BoundedScalars.
+emit_scalars() {
+  local mode=$1
+  shift
+  isolated_lean --run NoctiumMain.lean compile examples/BoundedScalars.lean \
+    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --emit ledger "$@" --output "$scratch/$mode"
+}
+emit_scalars baseline
+emit_scalars optimized --dedup-range-checks
 cat > "$scratch/Controls.lean" <<'EOF'
 import proofs.ConfidentialTokenMintProcessorWhole
+import proofs.BoundedScalarsProcessorReuse
 import proofs.ConfidentialTokenMintProcessorReplay
 import proofs.ConfidentialTokenMintRustImpactRefinement
 import Lean
@@ -34,6 +45,16 @@ import Lean
 open Lean
 run_cmd do
   let roots := [
+    ``Noctium.Backend.RangeDedup.reuseComparisons_push,
+    ``Noctium.BoundedScalarsProcessorReuse.execution_preserved,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.checkComparisons_sound,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.reuse_preserves_array,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.emitted_copy,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.duplicate_step,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.reuse_preserves_run,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.emitted_pair_preserves_run,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.missing_source_rejected,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.occupied_destination_rejected,
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorReplay.runFinished_replays_partial_impact,
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorReplay.mixed_partial_replay,
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorReplay.initial_memory_rejected,
@@ -50,13 +71,15 @@ run_cmd do
         throwError "unapproved axiom {axiomName} in {root}"
 
 def main (args : List String) : IO Unit := do
-  let [path] := args | throw (IO.userError "expected mint ZKIR path")
+  let [path, baseline, optimized] := args | throw (IO.userError "expected mint and scalar ZKIR paths")
+  Noctium.BoundedScalarsProcessorReuse.replay baseline optimized
   OpenZeppelinPort.ConfidentialTokenMintRelation.run path
   OpenZeppelinPort.ConfidentialTokenMintProcessorTyped.runCoverage path
   OpenZeppelinPort.ConfidentialTokenMintProcessorWhole.runProjectionControls path
 EOF
 isolated_lean --run "$scratch/Controls.lean" \
-  "$scratch/artifacts/OpenZeppelinPort.ConfidentialToken.mint.zkir"
+  "$scratch/artifacts/OpenZeppelinPort.ConfidentialToken.mint.zkir" \
+  "$scratch/baseline/BoundedScalars.apply.zkir" "$scratch/optimized/BoundedScalars.apply.zkir"
 NOCTIUM_MINT_ARTIFACTS="$scratch/artifacts" \
   NOCTIUM_MINT_CASE_DIR="$scratch/cases" \
   NOCTIUM_MINT_SOURCE_SHA256="$(shasum -a 256 examples/openzeppelin/ConfidentialToken.lean | cut -d ' ' -f 1)" \

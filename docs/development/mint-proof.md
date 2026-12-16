@@ -50,8 +50,28 @@ checks distinct ordered operands and widths in the default lowering.
 For such instructions, the compiler produces the same plan and relation
 with comparison reuse enabled. Lean rebuilds the relation, Impact plan,
 witness binding and control program from the imported source and compares
-all four files with both fresh builds. This establishes no cost reduction
-and leaves cases with repeated comparisons open.
+all four files with both fresh builds. Mint shows no cost reduction.
+
+The [comparison execution proof](../../proofs/ConfidentialTokenMintProcessorComparison.lean)
+distinguishes an allocating Copy from an equality check. A retained comparison
+checks both operand bounds and stores its result in write-once memory.
+Accepted intervening rows preserve both operands and the result. A missing
+source or occupied destination rejects the copy.
+
+The [array theorem](../../proofs/ConfidentialTokenMintProcessorReuse.lean)
+covers every replacement made by the production `reuseComparisons` pass.
+Each recognized comparison must decode, and both runs use the same decoder
+for the other non-Copy rows. For every initial typed state, both executions
+reject or return the same complete state, including tape positions, memory,
+Impact groups and skips. Unsupported rows can reject in both runs. This
+result does not establish decoder coverage, cost savings or correspondence
+with every upstream Rust instruction.
+
+The [BoundedScalars replay](../../proofs/BoundedScalarsProcessorReuse.lean)
+compares the pass output with all 35 instructions from a fresh optimized
+build. Two of five comparisons become copies. Both modes accept sums 0,
+255 and 510 with the expected eight Impact groups. Both reject a wrong
+sum, stale ledger read, oversized private input and out-of-range result.
 
 The [source-to-processor proof](../../proofs/ConfidentialTokenMintCompilerImpact.lean)
 uses the witness from the successful source call for both the ledger update

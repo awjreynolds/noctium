@@ -742,6 +742,32 @@ private theorem comparisonStep_sources (source : List Json) (state : ComparisonS
       · exact sources retained (by simpa using next) recognized
       · simp [next, comparisonCopy_no_key] at recognized
 
+/-- Appending an instruction preserves the optimized prefix. A replacement
+copy always names the output of a matching comparison in the input prefix. -/
+theorem reuseComparisons_push (prior : Array Json) (item : Json) :
+    reuseComparisons (prior.push item) = (reuseComparisons prior).push item ∨
+    ∃ earlier ∈ prior.toList, ∃ key first output,
+      comparison? earlier = some (key, first) ∧ comparison? item = some (key, output) ∧
+      reuseComparisons (prior.push item) =
+        (reuseComparisons prior).push (comparisonCopyJson first output) := by
+  simp only [reuseComparisons, Array.foldl_push]
+  simp only [← Array.foldl_toList]
+  cases parsed : comparison? item with
+  | none => exact .inl (by simp only [comparisonStep, parsed])
+  | some entry =>
+    obtain ⟨key, output⟩ := entry
+    cases cached : (prior.toList.foldl comparisonStep {}).seen[key]? with
+    | none => exact .inl (by simp only [comparisonStep, parsed, cached])
+    | some first =>
+      obtain ⟨earlier, member, found, pushed⟩ :=
+        reuseComparisons_duplicate_step prior.toList item key output first parsed cached
+      have sources : ComparisonSources prior.toList (prior.toList.foldl comparisonStep {}) := by
+        apply List.foldlRecOn
+        · simp [ComparisonSources]
+        · exact fun state ih next h => comparisonStep_sources prior.toList state next h ih
+      exact .inr ⟨earlier, sources earlier member (by simp [found]), key, first, output,
+        found, rfl, pushed⟩
+
 private theorem comparisonStep_prefix_satisfaction (source : Array Json)
     (prior rest : List Json) (state : ComparisonState) (item : Json)
     (tracks : ComparisonTracks state) (sources : ComparisonSources prior state)
