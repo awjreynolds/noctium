@@ -76,16 +76,22 @@ private theorem first_checks (ctx : EvalContext) (items rest : List (Effect × N
 
 /-- Extract an unguarded prefix of reads and assertions from the guarded
 entry. Later conditional epoch writes cannot affect these checks. -/
-theorem read_checks_from_run (count : Nat) (unguarded : unguardedChecks count = _root_.Bool.true)
+theorem entry_checks_from_run (ep : Entrypoint) (count : Nat)
+    (legacy : ep.pagedBindings = []) (v2 : ep.pagedBindingsV2 = [])
+    (aligned : (ep.effectGuards.isEmpty ||
+      ep.effectGuards.length == ep.effects.length) = _root_.Bool.true)
+    (guarded : ep.effectGuards.all Option.isNone = _root_.Bool.false)
+    (unguarded : (ep.effects.zipIdx.take count).all (fun item =>
+      (ep.effectGuards[item.2]?.getD none).isNone && readCheck item.1) = _root_.Bool.true)
     (ctx : EvalContext) (env outputs : EvalEnv)
     (state next : LedgerState)
-    (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
+    (run : ep.run ctx env state = .ok (outputs, next)) :
     ∃ values returned after,
-      burnFromEntry.circuit.run ctx env = .ok values ∧ outputs = values ++ returned ∧
-      runEffectsWithEnv (mintEffectContext ctx) (burnFromEntry.effects.take count)
+      ep.circuit.run ctx env = .ok values ∧ outputs = values ++ returned ∧
+      runEffectsWithEnv (mintEffectContext ctx) (ep.effects.take count)
         (values ++ env) (ConfidentialTokenBurn.initial state) = .ok after := by
   unfold Entrypoint.run at run
-  cases disclosure : Disclosure.entrypoint burnFromEntry with
+  cases disclosure : Disclosure.entrypoint ep with
   | error diagnostic => rw [disclosure] at run; contradiction
   | ok accepted =>
     cases accepted
@@ -95,14 +101,13 @@ theorem read_checks_from_run (count : Nat) (unguarded : unguardedChecks count = 
     obtain ⟨⟨finalEnv, finalState⟩, effects, returned⟩ := bind_ok remaining
     obtain ⟨results, _, doneRun⟩ := bind_ok returned
     cases doneRun
-    obtain ⟨_, legacy, v2, aligned, guarded, _⟩ := burnFrom_operations
     rw [legacy, v2] at effects
-    change runEffectsWithGuardsAndEnv (mintEffectContext ctx) burnFromEntry.effects
-      burnFromEntry.effectGuards (values ++ env) (ConfidentialTokenBurn.initial state) = _ at effects
+    change runEffectsWithGuardsAndEnv (mintEffectContext ctx) ep.effects
+      ep.effectGuards (values ++ env) (ConfidentialTokenBurn.initial state) = _ at effects
     rw [runEffectsWithGuardsAndEnv, aligned, guarded] at effects
     simp only [ite_true] at effects
     mint_peel_success effects
-    change ((forIn (m := Except String) burnFromEntry.effects.zipIdx
+    change ((forIn (m := Except String) ep.effects.zipIdx
       (values ++ env, ConfidentialTokenBurn.initial state) (_ : KeyStep)) >>= fun
         (frame : KeyFrame) => (pure (frame.1, frame.2) : Except String KeyFrame)) = _
       at effects
@@ -112,16 +117,16 @@ theorem read_checks_from_run (count : Nat) (unguarded : unguardedChecks count = 
       funext frame
       cases frame
       rfl
-    rw [project, bind_pure, ← List.take_append_drop count burnFromEntry.effects.zipIdx]
+    rw [project, bind_pure, ← List.take_append_drop count ep.effects.zipIdx]
       at effects
-    obtain ⟨after, prefixRun⟩ := first_checks ctx (burnFromEntry.effects.zipIdx.take count)
-      (burnFromEntry.effects.zipIdx.drop count) _
+    obtain ⟨after, prefixRun⟩ := first_checks ctx (ep.effects.zipIdx.take count)
+      (ep.effects.zipIdx.drop count) _
       (values ++ env, ConfidentialTokenBurn.initial state) _ effects (by
         rintro ⟨effect, index⟩ belongs frame
         have checked := List.all_eq_true.mp unguarded
           (effect, index) belongs
         have ⟨noGuard, kind⟩ :
-            (burnFromEntry.effectGuards[index]?.getD none).isNone =
+            (ep.effectGuards[index]?.getD none).isNone =
               _root_.Bool.true ∧ readCheck effect = _root_.Bool.true := by
           simpa using checked
         dsimp only [Prod.fst, Prod.snd] at noGuard kind ⊢
@@ -132,6 +137,17 @@ theorem read_checks_from_run (count : Nat) (unguarded : unguardedChecks count = 
         | ok result => cases result; rfl)
     simp only [List.map_take, List.zipIdx_map_fst] at prefixRun
     exact ⟨values, results, after, circuit, rfl, prefixRun⟩
+
+theorem read_checks_from_run (count : Nat) (unguarded : unguardedChecks count = _root_.Bool.true)
+    (ctx : EvalContext) (env outputs : EvalEnv)
+    (state next : LedgerState)
+    (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
+    ∃ values returned after,
+      burnFromEntry.circuit.run ctx env = .ok values ∧ outputs = values ++ returned ∧
+      runEffectsWithEnv (mintEffectContext ctx) (burnFromEntry.effects.take count)
+        (values ++ env) (ConfidentialTokenBurn.initial state) = .ok after := by
+  obtain ⟨_, legacy, v2, aligned, guarded, _⟩ := burnFrom_operations
+  exact entry_checks_from_run _ count legacy v2 aligned guarded unguarded ctx env outputs state next run
 
 private theorem key_checks_from_run (ctx : EvalContext) (env outputs : EvalEnv)
     (state next : LedgerState)
@@ -147,11 +163,11 @@ private def readNames := ["storedSpenderKey_x", "storedSpenderKey_y"]
 
 /-- Circuit validation and output evaluation exclude earlier bindings which
 would shadow a record field appended by the ledger read. -/
-theorem read_fresh {ctx : EvalContext} {env values : EvalEnv}
-    (circuit : burnFromEntry.circuit.run ctx env = .ok values)
+theorem circuit_read_fresh {c : Circuit} {ctx : EvalContext} {env values : EvalEnv}
+    (circuit : c.run ctx env = .ok values)
     (readNames : List String)
-    (unused : (burnFromEntry.circuit.inputs.map Input.name ++
-      burnFromEntry.circuit.outputs.map Output.name).all
+    (unused : (c.inputs.map Input.name ++
+      c.outputs.map Output.name).all
         (fun n => !(readNames.contains n)) = _root_.Bool.true)
     (name : String) (isRead : name ∈ readNames) :
     (values ++ env).lookup name = none := by
@@ -161,8 +177,8 @@ theorem read_fresh {ctx : EvalContext} {env values : EvalEnv}
   intro binding mem
   apply bne_iff_ne.mpr
   intro same
-  have declared : binding.1 ∈ burnFromEntry.circuit.inputs.map Input.name ++
-      burnFromEntry.circuit.outputs.map Output.name := by
+  have declared : binding.1 ∈ c.inputs.map Input.name ++
+      c.outputs.map Output.name := by
     rcases List.mem_append.mp mem with out | inp
     · rw [← outputNames]
       exact List.mem_append_right _ (List.mem_map.mpr ⟨binding, out, rfl⟩)
@@ -170,6 +186,16 @@ theorem read_fresh {ctx : EvalContext} {env values : EvalEnv}
       exact List.mem_append_left _ (List.mem_map.mpr ⟨arg, aMem, equal⟩)
   have bad := List.all_eq_true.mp unused _ declared
   simp [← same, isRead] at bad
+
+theorem read_fresh {ctx : EvalContext} {env values : EvalEnv}
+    (circuit : burnFromEntry.circuit.run ctx env = .ok values)
+    (readNames : List String)
+    (unused : (burnFromEntry.circuit.inputs.map Input.name ++
+      burnFromEntry.circuit.outputs.map Output.name).all
+        (fun n => !(readNames.contains n)) = _root_.Bool.true)
+    (name : String) (isRead : name ∈ readNames) :
+    (values ++ env).lookup name = none := by
+  exact circuit_read_fresh circuit readNames unused name isRead
 
 private theorem before_key {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
     {after : KeyFrame} (success : runEffectsWithEnv ctx keyChecks env state = .ok after) :

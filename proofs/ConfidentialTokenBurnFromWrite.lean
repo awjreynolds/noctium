@@ -19,7 +19,7 @@ theorem burnFrom_write_shape : burnFromEntry.effects[32]? = some burnFromWrite :
   unfold burnFromEntry burnFromWrite escrowPath
   with_unfolding_all rfl
 
-private theorem field_count {ctx : EvalContext} {env : EvalEnv}
+theorem field_count {ctx : EvalContext} {env : EvalEnv}
     {fields : List LedgerFieldExpr} {leaves : List Value}
     (evaluated : fields.mapM ((mint_semantics_helper% evalLedgerField) ctx env) = .ok leaves) :
     leaves.length = fields.length := by
@@ -40,7 +40,7 @@ private theorem updated_key {key : List Nat} {value : LedgerValue}
     simp
   rw [updateAssoc, List.lookup_cons, same]
 
-private theorem written_escrow {root updated payload : LedgerValue} {owner spender : List Nat}
+theorem written_escrow {root updated payload : LedgerValue} {owner spender : List Nat}
     (written : (mint_semantics_helper% treeSet) root [.bytes 32 owner, .bytes 32 spender]
       payload = some updated) :
     ∃ owners spenders, updated = .map owners ∧
