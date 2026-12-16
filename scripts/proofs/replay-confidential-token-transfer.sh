@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check the source theorems against freshly emitted transfer and burn histories.
+# Check the source theorems against freshly emitted approval, transfer and burn histories.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
@@ -10,7 +10,7 @@ scratch=$(mktemp -d "$PWD/build/experiments/token-transfer.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenTransferOperation \
   proofs.ConfidentialTokenBurnOperation proofs.ConfidentialTokenBurnFromLedger \
-  proofs.ConfidentialTokenTotalSupply
+  proofs.ConfidentialTokenApproveBurn proofs.ConfidentialTokenTotalSupply
 
 isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
@@ -27,6 +27,7 @@ import Lean
 import proofs.ConfidentialTokenTransferOperation
 import proofs.ConfidentialTokenBurnOperation
 import proofs.ConfidentialTokenBurnFromLedger
+import proofs.ConfidentialTokenApproveBurn
 import proofs.ConfidentialTokenTotalSupplyNative
 
 open Lean OpenZeppelinPort
@@ -91,6 +92,20 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.burnFrom_owner_outputs,
     ``ConfidentialTokenBurnFrom.owner_agreement_iff,
     ``ConfidentialTokenBurnFrom.burnFrom_escrow_debit_matches_supply,
+    ``ConfidentialTokenApprove.approve_source,
+    ``ConfidentialTokenApprove.approve_operations,
+    ``ConfidentialTokenApprove.approval_ids,
+    ``ConfidentialTokenApprove.approve_registered_keys,
+    ``ConfidentialTokenApprove.approval_owner_key_exists,
+    ``ConfidentialTokenApprove.approval_encrypts_value,
+    ``ConfidentialTokenApprove.approval_trace,
+    ``ConfidentialTokenApprove.approval_coordinates,
+    ``ConfidentialTokenApprove.approve_write_shape,
+    ``ConfidentialTokenApprove.approve_write_escrow,
+    ``ConfidentialTokenApprove.approve_written_escrow,
+    ``ConfidentialTokenApprove.approve_establishes_agreement,
+    ``ConfidentialTokenApprove.approve_frame,
+    ``ConfidentialTokenApprove.approve_then_burn,
     ``transfer_preserves_supply, ``circuit_no_overspend,
     ``transfer_written_ciphertexts, ``transfer_error_no_successor,
     ``successful_memo_source_trace, ``transfer_memo_from_entering,
@@ -106,7 +121,7 @@ EOF
 isolated_lean --root="$scratch" "$scratch/Axioms.lean"
 (
   cd "$scratch/artifacts"
-  shasum -a 256 OpenZeppelinPort.ConfidentialToken.{transfer,burn,burnFrom}.{zkir,impact.json,witness.control.json} \
+  shasum -a 256 OpenZeppelinPort.ConfidentialToken.{approve,transfer,burn,burnFrom}.{zkir,impact.json,witness.control.json} \
     OpenZeppelinPort.ConfidentialToken.totalSupply.{zkir,impact.json}
 )
 
@@ -115,7 +130,7 @@ isolated_lean --root="$scratch" "$scratch/Axioms.lean"
 runtime="$scratch/runtime"
 mkdir -p "$runtime/tests/fixtures/confidential-token"
 cp runtime/Cargo.toml runtime/Cargo.lock "$runtime/"
-cat runtime/tests/confidential_token.rs scripts/proofs/native/{burn,burn_from}.rs > "$runtime/tests/token_current.rs"
+cat runtime/tests/confidential_token.rs scripts/proofs/native/{approve,burn,burn_from}.rs > "$runtime/tests/token_current.rs"
 for part in src web examples vendor; do
   ln -s "$PWD/runtime/$part" "$runtime/$part"
 done
@@ -132,4 +147,5 @@ run_case() {
 run_case confidential_token_transfer_native_observation --ignored
 run_case confidential_token_registration_pending_sweep_and_transfer_use_native_relations
 run_case direct_burn_checks_spendable_amount_against_larger_supply
+run_case approval_initializes_both_escrow_copies
 run_case delegated_burn_checks_spender_escrow_and_supply

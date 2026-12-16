@@ -15,67 +15,28 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
     let spender_scalar = encryption_scalar(&spender_encryption);
     let owner_pk = EmbeddedGroupAffine::generator() * owner_scalar;
     let spender_pk = EmbeddedGroupAffine::generator() * spender_scalar;
-    let mut state = initial_state(&generated_plan(&dir, "registerWithKey"));
-    for (attempt, id, secret, encryption, pk) in [
-        (1, owner, &owner_secret, &owner_encryption, owner_pk),
-        (2, spender, &spender_secret, &spender_encryption, spender_pk),
-    ] {
-        let inputs = BTreeMap::from([
-            ("accountId".into(), bytes(&id)),
-            ("pk".into(), point_json(pk)),
-        ]);
-        state = run_entry(
-            "registerWithKey",
-            inputs,
-            secret,
-            encryption,
-            &[],
-            None,
-            attempt,
-            &state,
-        )
-        .map_err(anyhow::Error::msg)?
-        .0;
-    }
-    let owner_ct = |snapshot: &ChargedState<Db>, name: &str| {
-        ciphertext_from_fields(&map_record(&plan, snapshot, name, &owner), 0)
-    };
-    let owner_call =
-        |entry: &str, inputs, seeds: &[[u8; 32]], balance, attempt, snapshot: &ChargedState<Db>| {
-            run_entry(
-                entry,
-                inputs,
-                &owner_secret,
-                &owner_encryption,
-                seeds,
-                balance,
-                attempt,
-                snapshot,
-            )
-            .map(|result| result.0)
-            .map_err(anyhow::Error::msg)
-        };
-    let mut mint = BTreeMap::from([
-        ("recipient".into(), bytes(&owner)),
-        ("recipientPk".into(), point_json(owner_pk)),
-        ("value".into(), json!("12")),
-        ("epoch".into(), json!("1")),
-    ]);
-    insert_ciphertext_inputs(&mut mint, "previous", owner_ct(&state, "pending"));
-    state = owner_call("mint", mint, &[[0x31; 32]], None, 3, &state)?;
-    let mut sweep = BTreeMap::from([("accountId".into(), bytes(&owner))]);
-    insert_ciphertext_inputs(&mut sweep, "balance", owner_ct(&state, "balances"));
-    insert_ciphertext_inputs(&mut sweep, "pending", owner_ct(&state, "pending"));
-    state = owner_call("sweep", sweep, &[], None, 4, &state)?;
-    state = owner_call(
-        "approve",
-        approve_inputs(&plan, &state, &owner, &spender, spender_pk, 5, false),
-        &[[0x35; 32]],
-        Some(owner_ct(&state, "balances")),
-        5,
-        &state,
+    let ready = approval_start(
+        &dir,
+        &owner_secret,
+        &spender_secret,
+        &owner_encryption,
+        &spender_encryption,
     )?;
-    let balance = owner_ct(&state, "balances");
+    let owner_balance = |snapshot: &ChargedState<Db>| {
+        ciphertext_from_fields(&map_record(&plan, snapshot, "balances", &owner), 0)
+    };
+    let (state, _) = run_entry(
+        "approve",
+        approve_inputs(&plan, &ready, &owner, &spender, spender_pk, 5, false),
+        &owner_secret,
+        &owner_encryption,
+        &[[0x35; 32]],
+        Some(owner_balance(&ready)),
+        5,
+        &ready,
+    )
+    .map_err(anyhow::Error::msg)?;
+    let balance = owner_balance(&state);
     let escrow = |snapshot: &ChargedState<Db>| {
         escrow_ciphertexts(&escrow_record(&plan, snapshot, &owner, &spender))
     };
@@ -162,52 +123,12 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
                 reject(&execute(&plan, &changed, &state)?, input);
             }
 
-            // Keep both IDs, escrow and witness fixed. Change only the
-            // key stored at that ID to another registered, valid curve point.
+            assert_escrow_key_binding(
+                &plan, &circuit, &state, &args, owner, spender, owner_pk, spender_pk,
+            )?;
             let StateValue::Array(root) = state.get_ref() else {
                 panic!("expected root array")
             };
-            let key_slot = plan
-                .state
-                .iter()
-                .position(|slot| slot.name == "encryptionKeys")
-                .unwrap();
-            let StateValue::Map(keys) = root.get(key_slot).unwrap() else {
-                panic!("expected key map")
-            };
-            assert_ne!(coordinates(spender_pk), coordinates(owner_pk));
-            for (id, other, current, replacement, reason) in [
-                (
-                    spender,
-                    owner,
-                    spender_pk,
-                    owner_pk,
-                    "mismatched registered spender key",
-                ),
-                (
-                    owner,
-                    spender,
-                    owner_pk,
-                    spender_pk,
-                    "mismatched registered owner key",
-                ),
-            ] {
-                let record = (*keys.get(&AlignedValue::from(other)).unwrap()).clone();
-                let changed_keys = StateValue::Map(keys.insert(id.into(), record));
-                let changed = ChargedState::new(StateValue::Array(
-                    root.insert(key_slot, changed_keys).unwrap(),
-                ));
-                assert_record(&plan, &state, "encryptionKeys", &id, &coordinates(current));
-                assert_record(
-                    &plan,
-                    &changed,
-                    "encryptionKeys",
-                    &id,
-                    &coordinates(replacement),
-                );
-                reject(&execute(&plan, &args, &changed)?, reason);
-            }
-
             // Keep the approved witness and both map keys. Replace one stored
             // point at a time with its counterpart from the other ciphertext.
             let escrow_slot = plan
