@@ -134,8 +134,31 @@ to equal the circuit input. The five operations compare the public input
 and replace slot zero without reading the old total. The checker rejects
 a changed write and a substitution of the result for the public input.
 The model covers a single Native cell, the Midnight field modulus and
-the checked emission. Provider selection and private journal persistence
-remain separate obligations.
+the checked emission.
+
+## Provider order and staged values
+
+The [control proof](../../proofs/GuardedWitnessControl.lean) matches the
+entry ID, complete function body and seven ordered site, provider and
+input-slot triples in the fresh control file. Two static routes share
+the tail site. The true branch uses `$helper9` for its reply and the
+false branch uses `$helper16`. The checker rejects a crossed tail slot,
+an early unit call, an early stage and a missing tail assertion.
+
+For well-typed replies and an empty staged journal, `schedule` proves
+which callbacks run and which staged value each sees. The true branch
+requests flag, yesAmount, unit and tail. The false branch requests
+flag, empty, noAmount and tail. A wrong amount stops execution immediately
+after the amount callback. Only tail sees the staged amount. A wrong
+tail reply prevents completion even though tail saw the write.
+
+`completion_iff` characterizes the exact trace, staged value and private
+fields for every successful path. `completed_native` proves acceptance
+of those fields and the corresponding write by the matched circuit and
+ledger plan. The Rust replay checks the private trace and pending writes
+at every callback, including both failure paths. The Lean interpreter
+covers this fixed function. Rust session equivalence, durable persistence
+and transaction finality require separate evidence.
 
 ## Native proofs for both branches
 

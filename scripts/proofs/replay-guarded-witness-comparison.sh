@@ -28,7 +28,7 @@ lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/proofs/Guar
   proofs/GuardedWitnessRelation.lean >&2
 module="$scratch/imports/tests/GuardedWitness.olean"
 lean -D Elab.async=false -o "$module" "$source_file" >&2
-for proof in GuardedWitnessSource GuardedWitnessImpact GuardedWitnessOperation; do
+for proof in GuardedWitnessSource GuardedWitnessImpact GuardedWitnessOperation GuardedWitnessControl; do
   lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/proofs/$proof.olean" \
     "proofs/$proof.lean" >&2
 done
@@ -144,6 +144,7 @@ print(json.dumps({
     "relationCertificate": "Noctium.GuardedWitnessRelation.decoded_iff",
     "operationCertificate": "Noctium.GuardedWitnessOperation.preservation",
     "acceptanceCertificate": "Noctium.GuardedWitnessOperation.source_native_iff",
+    "providerCertificate": "Noctium.GuardedWitnessControl.schedule",
     "modes": ["rangeAndAssertions", "includingComparisons"], "both": baseline,
     "method": "zkir mock-compile", "proofsGenerated": proofs is not None,
     **({"nativeProofs": proofs} if proofs is not None else {}),

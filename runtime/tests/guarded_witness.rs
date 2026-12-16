@@ -187,6 +187,65 @@ fn guarded_branch_binding_checks_selected_providers_and_native_constraints() {
     check_selected_providers(SOURCE, NATIVE_PLAN, CIRCUIT, |_, _, _| {});
 }
 
+fn staged_write(expected: &str) -> Json {
+    json!({"guarded/last":{"type":"Native","value":expected}})
+}
+
+fn provider_replies(
+    choose: bool,
+    expected: &str,
+    amount: &str,
+    tail: &str,
+) -> Vec<(&'static str, Json)> {
+    let mut replies = vec![("flag", json!(choose))];
+    if choose {
+        replies.push(("yesAmount", json!(amount)));
+        if amount == expected {
+            replies.push(("unit", json!({"kind":"unit"})));
+        }
+    } else {
+        replies.push((
+            "empty",
+            json!({"kind":"struct","id":"GuardedWitness.Empty","fields":[]}),
+        ));
+        replies.push(("noAmount", json!(amount)));
+    }
+    if amount == expected {
+        replies.push(("tail", json!(tail)));
+    }
+    replies
+}
+
+fn check_provider_view(
+    session: &mut Session,
+    request: &Json,
+    name: &str,
+    expected: &str,
+    events: &mut Vec<String>,
+) {
+    assert_eq!(request["name"], name);
+    let private = session.private_request().unwrap();
+    for key in ["requestId", "attemptId", "name", "operation", "capability"] {
+        assert_eq!(private[key], request[key]);
+    }
+    assert!(request.get("invocationWrites").is_none());
+    if name == "tail" {
+        events.push("stage".into());
+        assert_eq!(
+            request["arguments"],
+            json!([{"name":"expected","type":"Native"}])
+        );
+        assert_eq!(private["arguments"], json!({"expected":expected}));
+        assert_eq!(private["invocationWrites"], staged_write(expected));
+    } else {
+        assert_eq!(request["arguments"], json!([]));
+        assert_eq!(private["arguments"], json!({}));
+        assert_eq!(private["invocationWrites"], json!({}));
+    }
+    events.push(format!("witness:{name}"));
+    assert_eq!(session.private_trace()["events"], json!(events));
+}
+
 fn check_selected_providers(
     source: &str,
     plan: &str,
@@ -197,7 +256,26 @@ fn check_selected_providers(
     let circuit = IrSource::load(relation).unwrap();
     let plan_json: Json = serde_json::from_str(source).unwrap();
     let control = binding(&plan_json);
-    assert_eq!(control["calls"].as_array().unwrap().len(), 7);
+    // The request exposes the provider name. The binding distinguishes the
+    // two static continuations of the same source site.
+    let sites = [
+        ("flag", "choice"),
+        ("yesAmount", "yes-amount"),
+        ("unit", "yes-unit"),
+        ("tail", "after"),
+        ("empty", "no-empty"),
+        ("noAmount", "no-amount"),
+        ("tail", "after"),
+    ];
+    let calls = control["calls"].as_array().unwrap();
+    assert_eq!(calls.len(), sites.len());
+    for (ordinal, (name, site)) in sites.into_iter().enumerate() {
+        let call = &calls[ordinal];
+        assert_eq!(call["ordinal"], ordinal.to_string());
+        assert_eq!(call["name"], name);
+        assert_eq!(call["site"], site);
+        assert_eq!(call["path"], json!(["s0d0"]));
+    }
     assert_eq!(
         native_plan
             .circuit
@@ -220,54 +298,24 @@ fn check_selected_providers(
         .unwrap();
         for (choose, attempt) in [(true, "a".repeat(64)), (false, "b".repeat(64))] {
             let (mut session, plan) = bound_session(source, &expected, &attempt);
-            let mut callbacks = Vec::new();
-            loop {
+            let mut events = Vec::new();
+            for (name, value) in provider_replies(choose, &expected, &expected, &expected) {
                 let status = session.advance().unwrap();
-                if status["status"] != "need_host" {
-                    assert_eq!(status["status"], "completed", "{status}");
-                    assert_eq!(status["result"], expected);
-                    break;
-                }
+                assert_eq!(status["status"], "need_host");
                 let request = &status["request"];
-                let name = request["name"].as_str().unwrap();
-                callbacks.push(name.to_owned());
-                let value = match name {
-                    "flag" => json!(choose),
-                    "yesAmount" if choose => json!(expected),
-                    "unit" if choose => json!({"kind":"unit"}),
-                    "empty" if !choose => {
-                        json!({"kind":"struct","id":"GuardedWitness.Empty","fields":[]})
-                    }
-                    "noAmount" if !choose => json!(expected),
-                    "tail" => {
-                        assert_eq!(
-                            session.private_request().unwrap()["arguments"]["expected"],
-                            expected
-                        );
-                        json!(expected)
-                    }
-                    other => panic!("unexpected provider callback {other} for {choose}"),
-                };
+                check_provider_view(&mut session, request, name, &expected, &mut events);
                 session
                     .resume_typed(reply(request, &attempt, value))
                     .unwrap();
             }
-            let expected_callbacks = if choose {
-                vec!["flag", "yesAmount", "unit", "tail"]
-            } else {
-                vec!["flag", "empty", "noAmount", "tail"]
-            };
-            assert_eq!(
-                callbacks,
-                expected_callbacks
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect::<Vec<_>>()
-            );
+            let status = session.advance().unwrap();
+            assert_eq!(status["status"], "completed", "{status}");
+            assert_eq!(status["result"], expected);
+            assert_eq!(session.private_trace()["events"], json!(events));
 
             let relation = binding(&plan)["nativeRelation"].clone();
             let completion = session.private_completion(&relation).unwrap();
-            assert_eq!(completion["hostWrites"]["guarded/last"]["value"], expected);
+            assert_eq!(completion["hostWrites"], staged_write(&expected));
             let native_inputs: BTreeMap<String, Json> =
                 serde_json::from_value(completion["inputs"].clone()).unwrap();
             assert_eq!(native_inputs.len(), native_plan.circuit.inputs.len());
@@ -367,35 +415,14 @@ fn check_malformed_guards(source: &str) {
 fn failing_branch(source: &str, choose: bool, amount: &str, tail: &str) -> Vec<Json> {
     let attempt = "a".repeat(64);
     let (mut session, plan) = bound_session(source, "7", &attempt);
-    let mut replies = vec![("flag", json!(choose))];
-    if choose {
-        replies.push(("yesAmount", json!(amount)));
-        if amount == "7" {
-            replies.push(("unit", json!({"kind":"unit"})));
-        }
-    } else {
-        replies.push((
-            "empty",
-            json!({"kind":"struct","id":"GuardedWitness.Empty","fields":[]}),
-        ));
-        replies.push(("noAmount", json!(amount)));
-    }
-    if amount == "7" {
-        replies.push(("tail", json!(tail)));
-    }
+    let mut events = Vec::new();
     let mut public = Vec::new();
     let mut previous_id = 0;
-    for (name, value) in replies {
+    for (name, value) in provider_replies(choose, "7", amount, tail) {
         let mut status = session.advance().unwrap();
         assert_eq!(status["status"], "need_host");
         let request = &status["request"];
-        assert_eq!(request["name"], name);
-        let private = session.private_request().unwrap();
-        if name == "tail" {
-            assert_eq!(private["invocationWrites"]["guarded/last"]["value"], "7");
-        } else {
-            assert_eq!(private["invocationWrites"], json!({}));
-        }
+        check_provider_view(&mut session, request, name, "7", &mut events);
         let resumed = session
             .resume_typed(reply(request, &attempt, value))
             .unwrap();
@@ -415,6 +442,7 @@ fn failing_branch(source: &str, choose: bool, amount: &str, tail: &str) -> Vec<J
         public.extend([status, resumed]);
     }
     let failed = session.advance().unwrap();
+    assert_eq!(session.private_trace()["events"], json!(events));
     assert_eq!(
         failed,
         json!({"abiVersion":1,"status":"failed","error":{"code":"execution_rejected"}})

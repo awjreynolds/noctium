@@ -1,11 +1,11 @@
 import tests.GuardedWitness
 import Noctium.Compiler
-import proofs.GuardedWitnessOperation
+import proofs.GuardedWitnessControl
 
 /-! The two production rewrite modes are a no-op relative to one another
 for this operation. Recompute all four products from the imported source.
-Check the shared relation and ledger schedule independently. Provider
-scheduling and host persistence remain outside the certificate. -/
+Check the shared relation, ledger schedule and provider paths independently.
+Host persistence remains outside the certificate. -/
 namespace Noctium.GuardedWitnessComparison
 
 open Lean Backend
@@ -58,11 +58,11 @@ private def parse (raw : Array UInt8) : Except String Json := do
   Json.parse content
 
 def operation (files : Files) : _root_.Bool :=
-  match parse files.impact, parse files.relation with
-  | .ok raw, .ok call =>
+  match parse files.impact, parse files.relation, parse files.control with
+  | .ok raw, .ok call, .ok control =>
       Verification.ImpactScheduleComparison.«matches» 4 raw GuardedWitnessImpact.referencePlan &&
-      GuardedWitnessRelation.checked call
-  | _, _ => Bool.false
+      GuardedWitnessRelation.checked call && GuardedWitnessControl.checked control
+  | _, _, _ => Bool.false
 
 def check (baseline optimized : Files) : _root_.Bool :=
   operation baseline && decide (emitted .rangeAndAssertions = some baseline ∧
@@ -72,15 +72,18 @@ theorem check_sound {baseline optimized : Files} (ok : check baseline optimized 
     emitted .rangeAndAssertions = some baseline ∧
     emitted .includingComparisons = some optimized ∧
     (∀ {α : Type} (observe : Files → α), observe baseline = observe optimized) ∧
-    ∃ raw call, parse baseline.impact = .ok raw ∧ parse baseline.relation = .ok call ∧
-      GuardedWitnessImpact.Matches raw ∧ GuardedWitnessRelation.checked call = Bool.true := by
+    ∃ raw call control, parse baseline.impact = .ok raw ∧ parse baseline.relation = .ok call ∧
+      parse baseline.control = .ok control ∧ GuardedWitnessImpact.Matches raw ∧
+      GuardedWitnessRelation.checked call = Bool.true ∧ GuardedWitnessControl.checked control = Bool.true := by
   unfold check at ok
   obtain ⟨op, ok⟩ := Bool.and_eq_true_iff.mp ok
   obtain ⟨before, after, same⟩ := of_decide_eq_true ok
   refine ⟨before, after, fun observe => congrArg observe same, ?_⟩
   unfold operation at op
   split at op
-  · exact ⟨_, _, by assumption, by assumption, Bool.and_eq_true_iff.mp op⟩
+  · obtain ⟨native, host⟩ := Bool.and_eq_true_iff.mp op
+    obtain ⟨ledger, relation⟩ := Bool.and_eq_true_iff.mp native
+    exact ⟨_, _, _, by assumption, by assumption, by assumption, ledger, relation, host⟩
   · contradiction
 
 run_cmd do
@@ -88,7 +91,8 @@ run_cmd do
       ``GuardedWitnessRelation.complete, ``GuardedWitnessRelation.decoded_iff,
       ``GuardedWitnessSource.claim_run, ``GuardedWitnessImpact.accepted_iff,
       ``GuardedWitnessOperation.preservation, ``GuardedWitnessOperation.both_branches,
-      ``GuardedWitnessOperation.source_native_iff] do
+      ``GuardedWitnessOperation.source_native_iff, ``GuardedWitnessControl.schedule,
+      ``GuardedWitnessControl.completion_iff, ``GuardedWitnessControl.completed_native] do
     for ax in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
         throwError "unapproved axiom {ax} in {root}"
@@ -116,6 +120,21 @@ private def controls (files : Files) : Except String (List (String × Files)) :=
   unless (← binding.getObjValAs? String "sourceExport") == "claim" do
     throw "source export changed"
   let rebound ← bindFiles (← replace binding "sourceExport" (.str "other"))
+  for body in [
+      GuardedWitnessControl.functions [.yesAmount, .unit, .checkAmount, .stage]
+        GuardedWitnessControl.no GuardedWitnessControl.rest,
+      GuardedWitnessControl.functions GuardedWitnessControl.yes
+        [.empty, .noAmount, .stage, .checkAmount] GuardedWitnessControl.rest,
+      GuardedWitnessControl.functions GuardedWitnessControl.yes GuardedWitnessControl.no
+        [.tail, .finish]] do
+    if GuardedWitnessControl.checked (← replace control "functions" body) then
+      throw "accepted changed provider order, staging or tail assertion"
+  let calls ← binding.getObjValAs? (Array Json) "calls"
+  let some tail := calls[3]? | throw "missing selected tail"
+  let crossedTail ← replace tail "inputs" (json% ["$helper16"])
+  let changedBinding ← replace binding "calls" (.arr (calls.set! 3 crossedTail))
+  if GuardedWitnessControl.checked (← replace control "binding" (.str changedBinding.compress)) then
+    throw "accepted crossed tail slot"
   let rows ← relation.getObjValAs? (Array Json) "instructions"
   let some assertion := rows[40]? | throw "missing assertion"
   unless (← assertion.getObjValAs? String "op") == "assert" do throw "expected final assertion"
@@ -164,7 +183,7 @@ def replay (root : System.FilePath) : IO Unit := do
   for (name, mutant) in ← IO.ofExcept (controls before) do
     if check mutant mutant || check mutant after || check before mutant then
       throw (IO.userError s!"accepted {name}")
-  IO.println "GuardedWitness.claim matched 47 instructions and 5 operations. Rejected 4 relation, 2 schedule and 3 artifact controls."
+  IO.println "GuardedWitness.claim matched 47 instructions and 5 operations. Rejected 4 relation, 2 schedule, 4 provider and 3 artifact controls."
 
 end Noctium.GuardedWitnessComparison
 
