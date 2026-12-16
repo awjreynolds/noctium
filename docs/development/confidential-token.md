@@ -738,9 +738,34 @@ Lean checks the emitted JSON during elaboration. The projections cover
 107 of 669 ZKIR instructions, including the separate record producer checks.
 The combined theorem assumes canonical source fields and a matching ledger
 path, well-formed optional counter entries in slot 8, the original supply
-and agreement between operands and selected wires. Each projection has its
-own input stream. Binding the full stream, deriving the private balance,
-points and mask, and verifying the full ledger encoder remain open.
+and agreement between operands and selected wires.
+
+### Delegated burn input order
+
+The [stream proof](../../proofs/ConfidentialTokenBurnFromStreams.lean)
+checks the positions, visibility and order of all 39 public and 98 private
+input declarations. Nineteen declarations overlap the 107 rows above.
+Together the checks inspect 225 distinct rows. Declaration checks alone
+do not prove the computation using those inputs.
+
+Given a witness bound to the two ordered streams, `bind_all` derives the
+input slices for the escrow read, owner setup, spender setup, increment
+and supply update. The row constraints and group values for each fragment
+remain separate obligations. The following positions start at zero.
+
+| Stream | Positions | Meaning |
+| --- | --- | --- |
+| Public | 14 and 37 | Requested and observed spend counters, equal on success |
+| Public | 22 through 34 | Two membership flags and eleven escrow fields |
+| Public | 35 and 36 | Owner and spender counter presence |
+| Public | 38 | Original supply |
+| Private | 0 | Debit |
+| Private | 65 | Private balance input |
+
+The replay rejects an extra declaration, reordered public keys, reordered
+private bytes, changed balance visibility and a renamed counter. Proving
+the complete witness relation, deriving the private balance, points and
+mask, and verifying the full ledger encoder remain open.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
