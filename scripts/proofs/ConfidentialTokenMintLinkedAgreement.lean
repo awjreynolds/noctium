@@ -1,8 +1,8 @@
 import proofs.ConfidentialTokenMintProcessorCases
 import proofs.ConfidentialTokenMintProcessorStatement
+import proofs.ConfidentialTokenClaimProcessor
 
-/-! Compare the verified callee of one linked proof pair with the typed
-mint processor and a fresh reconstruction of both public header fields.
+/-! Replay each verified call and reconstruct both public header fields.
 Read the private case only inside the replay's temporary directory. -/
 
 namespace OpenZeppelinPort.ConfidentialTokenMintLinkedAgreement
@@ -31,7 +31,7 @@ private def partition (json : Json) (remaining : List (List Scalar)) :
     effects := ← raw json "effects" }
   return (some part, some metadata, remaining.drop count)
 
-private def preview (json : Json) : Except String
+private def preview (json : Json) (entryName : String) : Except String
     (ImpactPreviewGas.CostModel × ImpactPreviewBinding.Metadata × CallTranscripts (List Scalar)) := do
   let cost : ImpactPreviewGas.CostModel :=
     ⟨← json.getObjValAs? Nat "noopConstant", ← json.getObjValAs? Nat "noopCoefficient"⟩
@@ -41,13 +41,14 @@ private def preview (json : Json) : Except String
   unless trailing.isEmpty do throw "unassigned active operations"
   let metadata : ImpactPreviewBinding.Metadata :=
     ⟨← raw json "address", ← raw json "entryPoint", gm, fm, ← raw json "parentPedersen"⟩
-  unless metadata.entryPoint == mintEntry.name.toUTF8 do throw "wrong linked mint entrypoint"
+  unless metadata.entryPoint == entryName.toUTF8 do throw "wrong linked entrypoint"
   return (cost, metadata, ⟨g, f⟩)
 
 private def commitment (sidecar : String) (opening : Scalar) (args : List Scalar) : IO Scalar := do
   let inputs := (opening :: args).map (fun x => nativeHex x.val)
-  let response ← request sidecar (Json.mkObj [("op", toJson "mintCommitment"),
-    ("inputs", toJson inputs)])
+  let response ← request sidecar (if args.isEmpty then
+    Json.mkObj [("op", toJson "callerCommitment"), ("opening", toJson (nativeHex opening.val))]
+    else Json.mkObj [("op", toJson "mintCommitment"), ("inputs", toJson inputs)])
   IO.ofExcept (field (← IO.ofExcept (response.getObjVal? "native")))
 
 private def rebuild (cost : ImpactPreviewGas.CostModel) (metadata : ImpactPreviewBinding.Metadata)
@@ -57,23 +58,55 @@ private def rebuild (cost : ImpactPreviewGas.CostModel) (metadata : ImpactPrevie
   let header ← ImpactPreviewBinding.header metadata after digest
   ImpactCallStatement.publicInputs id header after
 
+private def checkCaller (sidecar : String) (zkir : ArtifactBytes.Bytes) (json : Json)
+    (activity : List (Option Nat)) (verified : List Scalar) : IO Unit := do
+  let tape := fun key => IO.ofExcept do fields (← json.getObjVal? key)
+  let pub ← tape "publicTape"
+  let priv ← tape "privateTape"
+  let active ← tape "activeTape"
+  let expected ← IO.ofExcept (groups (← IO.ofExcept (json.getObjVal? "activeGroups")))
+  unless pub.length == 2 && priv.length == 34 && expected.length == 15 &&
+      activity.all Option.isNone do throw (IO.userError "unexpected caller tapes")
+  let opening ← needed priv[0]? "missing opening"
+  let high ← needed priv[32]? "missing high byte"
+  let amount ← needed priv[33]? "missing amount"
+  let target ← needed pub[0]? "missing target"
+  let low := scalar (NativeRelationJson.littleEndianValue ((priv.drop 1 |>.take 31).map Fin.val))
+  let args := [high, low, amount]
+  let digest ← commitment sidecar opening args
+  let run := fun p w d => ConfidentialTokenClaimProcessor.replay zkir p w active (opening :: args) d
+  let final ← needed (run pub priv digest) "caller processor rejected linked case"
+  let binding ← IO.ofExcept (field (← IO.ofExcept (json.getObjVal? "bindingInput")))
+  let comm ← IO.ofExcept (field (← IO.ofExcept (json.getObjVal? "communicationsCommitment")))
+  unless final.groups == expected && final.skips == activity &&
+      [binding, comm] ++ final.groups.flatten == verified do
+    throw (IO.userError "caller processor differs from verified statement")
+  let bump := fun x : Scalar => scalar (x.val + 1)
+  let acceptsCase := fun p w d => (run p w d).any (fun s => s.groups == expected && s.skips == activity)
+  if acceptsCase pub (priv.set 33 (bump amount)) digest ||
+      acceptsCase pub (priv.set 1 (scalar 256)) digest || acceptsCase pub priv (bump digest) ||
+      acceptsCase (pub.set 0 (bump target)) priv digest || acceptsCase pub.tail priv digest then
+    throw (IO.userError "caller accepted changed inputs")
+  IO.println "Lean/Rust claimMint case: 208 rows, 43 fields, 15 skips"
+
 def checkLinked (sidecar : String) (artifact casePath : System.FilePath) : IO Unit := do
   let zkir := (← IO.FS.readBinFile artifact).data.toList
-  unless ConfidentialTokenMintProcessorWhole.checkedArtifact zkir do
-    throw (IO.userError "unexpected mint relation")
-  let p ← IO.ofExcept (ConfidentialTokenMintRelation.decode (ArtifactBytes.tree zkir))
+  let caller := casePath.fileName == some "claim-linked.json"
+  unless caller || casePath.fileName == some "mint-linked.json" do
+    throw (IO.userError "unknown linked case")
   let json ← IO.ofExcept (Json.parse (← IO.FS.readFile casePath))
-  let (cost, metadata, call) ← IO.ofExcept (preview json)
+  let (cost, metadata, call) ← IO.ofExcept (preview json (if caller then "claimMint" else mintEntry.name))
   let args ← IO.ofExcept (fields (← IO.ofExcept (json.getObjVal? "headerInputs")))
   let opening ← IO.ofExcept (field (← IO.ofExcept (json.getObjVal? "opening")))
   let activity ← IO.ofExcept (skips (← IO.ofExcept (json.getObjVal? "proofSkips")))
   let verified ← IO.ofExcept (fields (← IO.ofExcept (json.getObjVal? "proofPublicFields")))
-  unless args.length == 3 && opening != zero && activity.length == 75 && verified.length == 300 do
+  unless args.length == (if caller then 0 else 3) && opening != zero &&
+      activity.length == (if caller then 15 else 75) && verified.length == (if caller then 43 else 300) do
     throw (IO.userError "wrong linked mint input shape or zero opening")
   let digest ← commitment sidecar opening args
   let result := rebuild cost metadata call activity
   unless result digest == some verified do
-    throw (IO.userError "reconstructed preview differs from the verified callee statement")
+    throw (IO.userError "reconstructed preview differs from the verified statement")
   let changed := { metadata with
     parentPedersen := metadata.parentPedersen.set! 0 (metadata.parentPedersen[0]! ^^^ 1) }
   let different ← needed (rebuild cost changed call activity digest) "changed parent did not serialize"
@@ -84,6 +117,13 @@ def checkLinked (sidecar : String) (artifact casePath : System.FilePath) : IO Un
   unless altered.head? == verified.head? && altered[1]? != verified[1]? &&
       altered.drop 2 == verified.drop 2 do
     throw (IO.userError "opening change did not isolate the commitment field")
+  if caller then
+    checkCaller sidecar zkir json activity verified
+    IO.println "linked claimMint: rebuilt both headers and 43 verified fields, parent and opening controls passed"
+    return
+  unless ConfidentialTokenMintProcessorWhole.checkedArtifact zkir do
+    throw (IO.userError "unexpected mint relation")
+  let p ← IO.ofExcept (ConfidentialTokenMintRelation.decode (ArtifactBytes.tree zkir))
   runCase sidecar p json
   IO.println "linked mint: rebuilt both headers and 300 verified fields, parent and opening controls passed"
 

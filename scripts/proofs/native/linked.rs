@@ -114,7 +114,6 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
         }
     }
     let (intent, caller, mint) = prepare_linked_mint()?;
-    assert_eq!(mint.instructions.len(), 317);
     let slots = [
         Slot::new(
             caller,
@@ -158,6 +157,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
     // address, entrypoint, costs and effects. Only the first field changes
     // when the same call is checked against a different intent commitment.
     let other = NativeIntent::empty(&mut OsRng, intent.ttl);
+    let mut statements = Vec::with_capacity(calls.len());
     for (index, (before, call)) in intent.calls().zip(&calls).enumerate() {
         assert_eq!(call.address, before.address);
         assert_eq!(call.entry_point, before.entry_point);
@@ -190,29 +190,32 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
                 .is_err(),
             "attached proof verified against a different intent"
         );
-        if index != 1 {
-            continue;
-        }
+        statements.push(statement);
+    }
 
-        // The callee is last. Both proofs have now passed positive and negative
-        // checks. Keep the original program and gas, before the ledger adds Noops.
+    // Verify both proofs and both rejection controls before exporting either
+    // role. Keep the original programs and gas, before the ledger adds Noops.
+    for (index, (before, statement)) in intent.calls().zip(&statements).enumerate() {
         let ProofPreimageVersioned::V2(preimage) = &before.proof else {
-            anyhow::bail!("expected a v2 mint preimage");
+            anyhow::bail!("expected a v2 linked preimage");
         };
+        let key = location(&before.address.0.0, &before.entry_point.0);
         anyhow::ensure!(
-            before.entry_point.0 == b"mint"
-                && preimage.key_location == location(&before.address.0.0, b"mint"),
-            "unexpected linked mint identity"
+            preimage.key_location == key,
+            "unexpected linked call identity"
         );
-        let (binding, skips) = slot.proved_inputs.get().expect("mint proof inputs");
+        let slot = &materials[&key];
+        let (binding, skips) = slot.proved_inputs.get().expect("linked proof inputs");
         let (commitment, opening) = preimage
             .communications_commitment
-            .ok_or_else(|| anyhow::anyhow!("missing mint commitment"))?;
+            .ok_or_else(|| anyhow::anyhow!("missing linked commitment"))?;
         anyhow::ensure!(
             commitment == before.communication_commitment,
-            "mint commitment changed"
+            "linked commitment changed"
         );
         LinkedMintCase {
+            index,
+            instructions: slot.circuit.instructions.len(),
             preimage,
             guaranteed: before.guaranteed_transcript.as_deref(),
             fallible: before.fallible_transcript.as_deref(),
@@ -223,7 +226,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
             binding: *binding,
             commitment,
             opening,
-            statement: &statement,
+            statement,
             skips,
         }
         .check_and_write(case_dir.as_deref())?;
@@ -243,6 +246,8 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
 // Use the original, unpadded transcript and the header from the proved call.
 // The execution-only preimage has diagnostic binding and opening placeholders.
 struct LinkedMintCase<'a> {
+    index: usize,
+    instructions: usize,
     preimage: &'a transient_crypto::proofs::ProofPreimage,
     guaranteed: Option<&'a onchain_runtime::transcript::Transcript<Db>>,
     fallible: Option<&'a onchain_runtime::transcript::Transcript<Db>>,
@@ -258,7 +263,7 @@ struct LinkedMintCase<'a> {
 }
 
 impl LinkedMintCase<'_> {
-    fn check_and_write(self, case_dir: Option<&std::path::Path>) -> anyhow::Result<()> {
+    fn check_and_write(self, case_dir: Option<&std::path::Path>) -> anyhow::Result<&'static str> {
         use onchain_runtime::transcript::Transcript;
         use serialize::Serializable;
         use transient_crypto::repr::FieldRepr;
@@ -288,6 +293,8 @@ impl LinkedMintCase<'_> {
         }
 
         let Self {
+            index,
+            instructions,
             preimage,
             guaranteed,
             fallible,
@@ -306,10 +313,31 @@ impl LinkedMintCase<'_> {
             binding != zero && commitment != zero && opening != zero,
             "invalid linked mint header"
         );
-        anyhow::ensure!(
-            preimage.inputs.len() == 3 && statement.len() == 300 && skips.len() == 75,
-            "linked mint dimensions changed"
-        );
+        let filename = match (index, entry_point) {
+            (0, b"claimMint") => {
+                anyhow::ensure!(
+                    instructions == 208
+                        && preimage.inputs.is_empty()
+                        && preimage.private_transcript.len() == 34
+                        && preimage.public_transcript_outputs.len() == 2
+                        && statement.len() == 43
+                        && skips.len() == 15,
+                    "linked claimMint dimensions changed"
+                );
+                "claim-linked.json"
+            }
+            (1, b"mint") => {
+                anyhow::ensure!(
+                    instructions == 317
+                        && preimage.inputs.len() == 3
+                        && statement.len() == 300
+                        && skips.len() == 75,
+                    "linked mint dimensions changed"
+                );
+                "mint-linked.json"
+            }
+            _ => anyhow::bail!("unexpected linked mint slot or entry point"),
+        };
         let groups = guaranteed
             .iter()
             .chain(fallible.iter())
@@ -325,7 +353,7 @@ impl LinkedMintCase<'_> {
                 .iter()
                 .flatten()
                 .eq(preimage.public_transcript_inputs.iter()),
-            "mint operation fields differ from active inputs"
+            "linked operation fields differ from active inputs"
         );
         let mut active = groups.iter();
         let mut expected = vec![binding, commitment];
@@ -334,14 +362,14 @@ impl LinkedMintCase<'_> {
                 None => expected.extend_from_slice(
                     active
                         .next()
-                        .ok_or_else(|| anyhow::anyhow!("missing mint operation"))?,
+                        .ok_or_else(|| anyhow::anyhow!("missing linked operation"))?,
                 ),
                 Some(width) => expected.extend(std::iter::repeat_n(zero, *width)),
             }
         }
         anyhow::ensure!(
             active.next().is_none() && expected == statement,
-            "mint proof schedule differs from verified ledger fields"
+            "linked proof schedule differs from verified ledger fields"
         );
         if let Some(dir) = case_dir {
             let case = json!({
@@ -367,10 +395,10 @@ impl LinkedMintCase<'_> {
             options.write(true).create_new(true);
             #[cfg(unix)]
             std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-            let file = options.open(dir.join("mint-linked.json"))?;
+            let file = options.open(dir.join(filename))?;
             serde_json::to_writer(file, &case)?;
         }
-        Ok(())
+        Ok(filename)
     }
 }
 

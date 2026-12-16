@@ -341,14 +341,20 @@ The test compares both serialized verifier keys with SHA-256 pins from a
 separate upstream zkir compile at revision 7a51b3385bbf4bce3604df87a7c70867c9ab43c0.
 That compiler reports 423 rows at K9 for claimMint and 25,126 at K15 for mint.
 The test uses fresh local keys, synthetic contexts and an unfunded intent.
-After both proofs verify, the test records the mint's original operations,
-resource counters, serialized effects, parent commitment and processor
-inputs in a private temporary file. The [Lean replay](../../scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean)
-recomputes the preview and binding. It uses the pinned Rust hash primitive
-to recompute the commitment from the opening and three arguments. Changing
-the parent bytes changes only the first field. Changing the opening changes
-only the second. The typed processor checks all 317 rows, 300 public fields
-and 75 skip positions against the same verified call.
+After both proofs verify, the test records each call's operations, counters,
+effects, parent commitment and processor inputs in a private temporary file.
+The [Lean replay](../../scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean)
+recomputes each preview and binding. The Rust hash primitive takes the
+caller's opening alone for its header and the mint opening plus three
+arguments for the callee. Changing the parent bytes changes only the
+first field. Changing the opening changes only the second.
+
+The [caller processor](../../proofs/ConfidentialTokenClaimProcessor.lean)
+checks 208 instructions, 43 public fields and 15 skip positions. Lean packs
+the recipient bytes and checks the mint opening, recipient and amount
+against the hash operands. Given the observed hash result, a successful
+run satisfies the decoded scalar circuit and its activity schedule.
+The typed mint processor checks 317 instructions, 300 fields and 75 skips.
 
 The replay removes the temporary files on exit. The native serializers,
 JSON exchange and cryptographic sidecar remain trusted. See the

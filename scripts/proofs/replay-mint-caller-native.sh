@@ -26,10 +26,11 @@ fi
 check_composition_proofs() {
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintComposition \
   proofs.ConfidentialTokenMintPairRollback proofs.ConfidentialTokenMintProcessorStatement \
-  proofs.ConfidentialTokenMintProcessorCases
+  proofs.ConfidentialTokenMintProcessorCases proofs.ConfidentialTokenClaimProcessor
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
 import proofs.ConfidentialTokenMintComposition
+import proofs.ConfidentialTokenClaimProcessor
 import proofs.ConfidentialTokenMintPairRollback
 import proofs.ConfidentialTokenMintProcessorStatement
 
@@ -58,6 +59,9 @@ run_cmd do
     ``OpenZeppelinPort.ConfidentialTokenMintPreview.source_preview_complete,
     ``OpenZeppelinPort.ConfidentialTokenMintPairRollback.reviewed_callee_failure_rolls_back,
     ``OpenZeppelinPort.ConfidentialTokenMintPairRollback.reviewed_overflow_is_nonvacuous,
+    ``OpenZeppelinPort.ConfidentialTokenClaimProcessor.replay_bound,
+    ``OpenZeppelinPort.ConfidentialTokenClaimProcessor.replay_satisfies_and_schedule,
+    ``OpenZeppelinPort.ConfidentialTokenClaimProcessor.replay_satisfies,
     ``OpenZeppelinPort.ConfidentialTokenMintComposition.compositionParentsTwo_rejects_duplicate_commitment,
     ``OpenZeppelinPort.ConfidentialTokenMintComposition.compositionParentsTwo_success_matches,
     ``OpenZeppelinPort.ConfidentialTokenMintComposition.compositionParentsTwo_linked_iff,
@@ -192,4 +196,8 @@ if [[ $linked == 1 ]]; then
     "$CARGO_TARGET_DIR/debug/examples/mint_processor_oracle" \
     "$artifacts/callee/OpenZeppelinPort.ConfidentialToken.mint.zkir" \
     "$scratch/cases/mint-linked.json"
+  isolated_lean --run scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean \
+    "$CARGO_TARGET_DIR/debug/examples/mint_processor_oracle" \
+    "$artifacts/caller/OpenZeppelinPort.TokenMinter.claimMint.zkir" \
+    "$scratch/cases/claim-linked.json"
 fi

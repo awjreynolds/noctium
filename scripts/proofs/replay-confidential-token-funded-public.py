@@ -722,17 +722,20 @@ def prepare_field_checker(env: dict[str, str], work: Path) -> Path:
     root.mkdir(mode=0o700)
     circuit = work / "emitted-token/OpenZeppelinPort.ConfidentialToken.mint.zkir"
     require(file_sha(circuit) == PINS["mint"]["circuitSha256"], "wrong field replay circuit")
+    caller = work / "emitted-caller/OpenZeppelinPort.TokenMinter.claimMint.zkir"
+    require(file_sha(caller) == PINS["caller"]["circuitSha256"], "wrong caller replay circuit")
     tool = build_tool(env, "mint_processor_oracle", "example")
     run(["bash", "-euo", "pipefail", "-c", """
         unset LEAN_PATH LEAN_SRC_PATH
         scratch=$1
         source scripts/proofs/mint-source-closure.sh --proof-only \\
-            proofs.ConfidentialTokenMintProcessorCases proofs.ConfidentialTokenMintProcessorStatement
+            proofs.ConfidentialTokenMintProcessorCases proofs.ConfidentialTokenMintProcessorStatement \\
+            proofs.ConfidentialTokenClaimProcessor
         printf '%s' "$scratch/oleans:$base_lean_path" > "$scratch/lean-path"
     """, "mint-fields", str(root)], env=env, timeout=1800, label="field replay build")
     env.update(NOCTIUM_MINT_FIELD_CHECKER=str(ROOT / "scripts/proofs/check-owner-mint-fields.py"),
                NOCTIUM_MINT_FIELD_DIR=str(root), NOCTIUM_MINT_FIELD_ORACLE=str(tool))
-    return root / "passed"
+    return root
 
 
 def run_funded_test(env: dict[str, str]) -> str:
@@ -844,8 +847,10 @@ def run_replay() -> dict:
         try:
             start_localnet(name, owned, localnet_port, rpc_call)
             raw_report = parse_test_report(run_funded_test(env))
-            require(field_check.is_file() and field_check.read_bytes() == b"passed",
-                    "missing owner-local mint field comparison")
+            for role in ("mint", "claim"):
+                marker = field_check / f"{role}-passed"
+                require(marker.is_file() and marker.read_bytes() == b"passed",
+                        f"missing owner-local {role} field comparison")
             public = validate_report(raw_report, expected_operations, revision)
             verify_receipts_live(public, rpc_call)
             require_clean_tree(revision)

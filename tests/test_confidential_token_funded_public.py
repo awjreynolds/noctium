@@ -105,7 +105,7 @@ class FundedPublicAdapterTest(unittest.TestCase):
         linked = b"linked mint: rebuilt both headers and 300 verified fields, parent and opening controls passed\n"
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            marker = root / "passed"
+            marker = root / "mint-passed"
             (root / "lean-path").write_text("fresh")
             with mock.patch.dict(os.environ, NOCTIUM_MINT_FIELD_DIR=temporary,
                                  NOCTIUM_MINT_FIELD_ORACLE="oracle"), \
@@ -113,15 +113,30 @@ class FundedPublicAdapterTest(unittest.TestCase):
                 for code, output in [(1, typed + linked), (0, typed), (0, linked),
                                      (0, typed + typed + linked), (0, b"")]:
                     run.return_value = subprocess.CompletedProcess([], code, output, b"")
-                    self.assertNotEqual(check("owner.json"), 0)
+                    self.assertNotEqual(check("mint-linked.json"), 0)
                     self.assertFalse(marker.exists())
                 run.return_value = subprocess.CompletedProcess([], 0, typed + linked, b"")
-                self.assertEqual(check("owner.json"), 0)
+                self.assertEqual(check("mint-linked.json"), 0)
                 self.assertEqual(marker.read_bytes(), b"passed")
                 self.assertTrue(run.call_args.kwargs["capture_output"])
                 self.assertEqual(run.call_args.kwargs["env"]["LEAN_PATH"], "fresh")
                 with self.assertRaises(FileExistsError):
-                    check("owner.json")
+                    check("mint-linked.json")
+
+                self.assertNotEqual(check("unknown.json"), 0)
+                self.assertNotEqual(check("claim-linked.json"), 0)
+                claim = root / "claim-passed"
+                self.assertFalse(claim.exists())
+                caller = (b"Lean/Rust claimMint case: 208 rows, 43 fields, 15 skips\n"
+                          b"linked claimMint: rebuilt both headers and 43 verified fields, "
+                          b"parent and opening controls passed\n")
+                run.return_value = subprocess.CompletedProcess([], 0, caller, b"")
+                self.assertNotEqual(check("mint-linked.json"), 0)
+                self.assertEqual(check("claim-linked.json"), 0)
+                self.assertEqual(claim.read_bytes(), b"passed")
+                self.assertTrue(run.call_args.args[0][-2].endswith("TokenMinter.claimMint.zkir"))
+                with self.assertRaises(FileExistsError):
+                    check("claim-linked.json")
 
     def test_shared_target_without_project_toolchain(self):
         local_env = ADAPTER["local_env"]

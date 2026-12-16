@@ -1,6 +1,7 @@
-// This runs inside the callee owner. No transcript, opening or checker output
+// This runs inside each proof owner. No transcript, opening or checker output
 // crosses the owner protocol. Cargo runs the test inside the disposable harness.
 fn check_funded_mint_fields(
+    index: usize,
     draft: &noctium_runtime::proof::CompositionDraft,
     call: &noctium_runtime::assembly::CheckedNativeCall<'_>,
     offer: &noctium_runtime::assembly::CompositionOffer,
@@ -11,24 +12,27 @@ fn check_funded_mint_fields(
     let Some(checker) = std::env::var_os("NOCTIUM_MINT_FIELD_CHECKER") else {
         return Ok(());
     };
-    let mint = &draft.calls()[1];
+    let linked = draft
+        .calls()
+        .get(index)
+        .ok_or_else(|| anyhow::anyhow!("missing funded mint slot"))?;
     anyhow::ensure!(
-        mint.address == call.initial_context.address
-            && mint.entry_point == call.entry_point
-            && mint.entry_point.0 == b"mint"
-            && mint.communication_commitment == offer.commitment()
-            && call.circuit.instructions.len() == 317,
+        linked.address == call.initial_context.address
+            && linked.entry_point == call.entry_point
+            && linked.communication_commitment == offer.commitment(),
         "unexpected funded mint call"
     );
     let parent = draft.binding_commitment();
-    let statement = mint.public_inputs(parent)?;
+    let statement = linked.public_inputs(parent)?;
     let execution = call.execution;
     let case = LinkedMintCase {
+        index,
+        instructions: call.circuit.instructions.len(),
         preimage: &execution.preimage,
         guaranteed: execution.guaranteed.as_ref(),
         fallible: execution.fallible.as_ref(),
-        address: &mint.address.0.0,
-        entry_point: &mint.entry_point.0,
+        address: &linked.address.0.0,
+        entry_point: &linked.entry_point.0,
         parent,
         costs,
         binding: statement[0],
@@ -38,7 +42,7 @@ fn check_funded_mint_fields(
         skips: &execution.activity_schedule,
     };
     with_private_mint_directory(|directory| {
-        case.check_and_write(Some(directory))?;
+        let filename = case.check_and_write(Some(directory))?;
         let mut command = Command::new(checker);
         command.env_clear();
         for key in [
@@ -54,7 +58,7 @@ fn check_funded_mint_fields(
             }
         }
         let status = command
-            .arg(directory.join("mint-linked.json"))
+            .arg(directory.join(filename))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
