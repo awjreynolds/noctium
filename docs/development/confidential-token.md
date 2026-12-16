@@ -812,9 +812,16 @@ the old balance minus the debit. Public supply falls by that same amount.
 Both subtractions stay in range. Five altered opening operands pass the
 ledger layout check and fail the additional opening check.
 
+The [record proof](../../proofs/ConfidentialTokenBurnFromNativeRecord.lean)
+binds all eight stored ciphertext coordinates to the four input points.
+The same secret used for the two openings generates the spender key
+read by the registration fragment. The owner key coordinates match the
+owner point. Five substitutions pass the earlier layout checks and fail
+the record check.
+
 These results assume a satisfying assignment and the specified oracles.
-They leave witness construction, the link between the secret and the
-registered spender, owner ciphertexts, mask derivation and the complete
+They leave witness construction, secret derivation from private bytes,
+the owner ciphertext update, mask derivation and the complete
 source-to-ledger correspondence open.
 
 Run the following command from the checkout root. The script builds the
