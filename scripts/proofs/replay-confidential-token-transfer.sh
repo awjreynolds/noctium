@@ -10,7 +10,7 @@ scratch=$(mktemp -d "$PWD/build/experiments/token-transfer.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenTransferOperation \
   proofs.ConfidentialTokenBurnOperation proofs.ConfidentialTokenBurnFromLedger \
-  proofs.ConfidentialTokenApproveBurn proofs.ConfidentialTokenTotalSupply
+  proofs.ConfidentialTokenApproveReplacement proofs.ConfidentialTokenTotalSupply
 
 isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
@@ -27,7 +27,7 @@ import Lean
 import proofs.ConfidentialTokenTransferOperation
 import proofs.ConfidentialTokenBurnOperation
 import proofs.ConfidentialTokenBurnFromLedger
-import proofs.ConfidentialTokenApproveBurn
+import proofs.ConfidentialTokenApproveReplacement
 import proofs.ConfidentialTokenTotalSupplyNative
 
 open Lean OpenZeppelinPort
@@ -106,6 +106,18 @@ run_cmd do
     ``ConfidentialTokenApprove.approve_establishes_agreement,
     ``ConfidentialTokenApprove.approve_frame,
     ``ConfidentialTokenApprove.approve_then_burn,
+    ``ConfidentialTokenApprove.approval_refund_inputs,
+    ``ConfidentialTokenApprove.approval_liquid_decryptions,
+    ``ConfidentialTokenApprove.approval_balance_coordinates,
+    ``ConfidentialTokenApprove.approve_spendable_before,
+    ``ConfidentialTokenApprove.approve_spendable_after,
+    ``ConfidentialTokenApprove.approve_previous_owner,
+    ``ConfidentialTokenApprove.approve_conserves,
+    ``ConfidentialTokenApprove.ApprovalAccounting.exact_amounts,
+    ``ConfidentialTokenApprove.approval_overspend_no_successor,
+    ``ConfidentialTokenBurnFrom.burnFrom_frame,
+    ``ConfidentialTokenApprove.approve_burn_replace,
+    ``ConfidentialTokenApprove.stale_refund_no_successor,
     ``transfer_preserves_supply, ``circuit_no_overspend,
     ``transfer_written_ciphertexts, ``transfer_error_no_successor,
     ``successful_memo_source_trace, ``transfer_memo_from_entering,
