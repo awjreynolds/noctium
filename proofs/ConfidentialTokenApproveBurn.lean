@@ -25,7 +25,7 @@ private theorem points_unique {p q r s : Nat × Nat} {left right : List Value}
   simp only [List.cons.injEq, Value.native.injEq] at same
   exact ⟨Prod.ext same.1 same.2.1, Prod.ext same.2.2.1 same.2.2.2.1⟩
 
-private theorem spender_unique {state : LedgerState} {owner spender : List Nat}
+theorem spender_unique {state : LedgerState} {owner spender : List Nat}
     {p q r s : Nat × Nat} (first : SpenderEscrow state owner spender p q)
     (second : SpenderEscrow state owner spender r s) : p = r ∧ q = s := by
   obtain ⟨_, _, _, root, child, selected, _⟩ := first

@@ -180,6 +180,37 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
 
             let skipped = inputs(amount, 2).map_err(anyhow::Error::msg)?;
             reject(&execute(&plan, &skipped, &state)?, "skipped spend epoch");
+
+            // Continue from the actual post-burn ledger. Supply is still 10,
+            // but the spender has only 3 left under the same approval.
+            let second = collect_native_inputs_result(
+                "burnFrom",
+                &control,
+                escrow_spend_inputs(&plan, after, &owner, &spender, owner_pk, 3, 2),
+                &spender_secret,
+                &spender_encryption,
+                &[[0x3a; 32]],
+                Some(spent),
+                7,
+            )
+            .map_err(anyhow::Error::msg)?;
+            let final_run = execute(&plan, &second, after)?;
+            assert_eq!(check(&final_run, &circuit)?, final_run.activity_schedule);
+            assert_eq!(final_run.returns_json()["caller"], bytes(&spender));
+            let end = &final_run.after.state;
+            let (spent_end, owned_end, memo_end) = escrow(end);
+            assert_eq!(decrypt_small(spent_end, spender_scalar, 64), 0);
+            assert_eq!(decrypt_small(owned_end, owner_scalar, 64), 0);
+            assert_eq!(decrypt_owner_memo(memo_end, owner_scalar, 64), 0);
+            assert_eq!(view("totalSupply", None, end)["supply"], "7");
+            assert_eq!(
+                escrow_spend_epoch_record(&plan, end, &owner, &spender),
+                vec![Fr::from(2u64)]
+            );
+            assert_rejects_spend_overspend(&plan, &circuit, &second, after, 4);
+            let mut stale = second.clone();
+            assert_eq!(stale.insert("$helper18".into(), json!("5")), Some(json!("3")));
+            reject(&execute(&plan, &stale, after)?, "stale pre-burn allowance");
         }
     }
     Ok(())

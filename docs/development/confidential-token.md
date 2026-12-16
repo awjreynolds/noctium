@@ -191,6 +191,20 @@ amount less the burn. Public supply falls by the same amount. The result
 requires two successful calls in one evaluation context, the transfer
 Jubjub model, the production field modulus and an initial UInt128 supply.
 
+The [history proof](../../proofs/ConfidentialTokenApproveHistory.lean)
+extends this result to any number of consecutive successful `burnFrom`
+calls for the same owner and spender under those assumptions.
+`approve_burn_history` derives the starting allowance from approval and
+the debits from the actual call inputs. Their sum fits both the allowance
+and supply. The owner's registered secret opens the final owner copy to
+the remainder. Every matching spender scalar below the group order opens
+the other copy to the same amount. Supply falls by the sum of the debits.
+
+`invalid_next_burn` rules out a successful next call with an excessive
+request or an incorrect plaintext witness, even if supply covers the
+request. The proof makes no liveness claim. It excludes unrelated calls,
+replacement approvals within the sequence and changes of context.
+
 ### Approval refunds and replacement
 
 The [refund proof](../../proofs/ConfidentialTokenApproveConservation.lean)
@@ -276,6 +290,13 @@ changes to the account secret, encryption secret and each registered key.
 Replacing any one of the four stored points with the corresponding point
 from the other ciphertext also fails with the original witness. The checks
 reject returning the owner as caller and skipping a spend epoch.
+
+Continuing from the burn of 2, a second burn of 3 advances the epoch to 2.
+Both escrow copies and the memo decrypt to zero. Supply falls from 10 to 7.
+The same intermediate state rejects a request for 4. Changing only the
+second burn's plaintext witness from 3 to the original 5 fails the native
+circuit check.
+
 These checks use synthetic keys. Compiler preservation for transfer,
 approval and both burns, proof generation and settlement require separate
 evidence.

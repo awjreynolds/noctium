@@ -11,7 +11,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenTransferOperation \
   proofs.ConfidentialTokenBurnOperation proofs.ConfidentialTokenBurnFromLedger \
   proofs.ConfidentialTokenApproveReplacement proofs.ConfidentialTokenApproveMemoOpen \
-  proofs.ConfidentialTokenTotalSupply
+  proofs.ConfidentialTokenTotalSupply proofs.ConfidentialTokenApproveHistory
 
 isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
@@ -29,6 +29,7 @@ import proofs.ConfidentialTokenTransferOperation
 import proofs.ConfidentialTokenBurnOperation
 import proofs.ConfidentialTokenBurnFromLedger
 import proofs.ConfidentialTokenApproveReplacement
+import proofs.ConfidentialTokenApproveHistory
 import proofs.ConfidentialTokenApproveMemoOpen
 import proofs.ConfidentialTokenTotalSupplyNative
 
@@ -108,6 +109,8 @@ run_cmd do
     ``ConfidentialTokenApprove.approve_establishes_agreement,
     ``ConfidentialTokenApprove.approve_frame,
     ``ConfidentialTokenApprove.approve_then_burn,
+    ``ConfidentialTokenApprove.approve_burn_history,
+    ``ConfidentialTokenApprove.invalid_next_burn,
     ``ConfidentialTokenEscrowMemo.memo_trace,
     ``ConfidentialTokenEscrowMemo.readMemo_recovers,
     ``ConfidentialTokenApprove.write_owner_memo,
