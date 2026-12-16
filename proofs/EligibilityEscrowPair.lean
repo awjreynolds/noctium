@@ -20,6 +20,7 @@ structure Request where
   beneficiary : Scalar
   tag : Scalar
   credential : Scalar
+  deriving DecidableEq
 
 structure State where
   address : Address
