@@ -184,6 +184,10 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceArtifact
   proofs/ConfidentialTokenBurnFromSourceArtifact.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromMapUpdate.olean" \
   proofs/ConfidentialTokenBurnFromMapUpdate.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourceState.olean" \
+  proofs/ConfidentialTokenBurnSourceState.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSuccessor.olean" \
+  proofs/ConfidentialTokenBurnSuccessor.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEncodedEscrow.olean" \
   proofs/ConfidentialTokenBurnFromEncodedEscrow.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceFrame.olean" \
@@ -202,7 +206,7 @@ import Lean
 import proofs.ConfidentialTokenTransferOperation
 import proofs.ConfidentialTokenBurnOperation
 import proofs.ConfidentialTokenBurnSettlement
-import proofs.ConfidentialTokenBurnImpactBytes
+import proofs.ConfidentialTokenBurnSuccessor
 import proofs.ConfidentialTokenBurnFromLedger
 import proofs.ConfidentialTokenApproveReplacement
 import proofs.ConfidentialTokenApproveHistory
@@ -294,6 +298,10 @@ run_cmd do
     ``ConfidentialTokenBurn.NativeProgram.checked_burn,
     ``ConfidentialTokenBurn.NativeProgram.checked_execution,
     ``ConfidentialTokenBurn.ImpactBytes.run_iff,
+    ``ConfidentialTokenBurn.burn_tree_update,
+    ``ConfidentialTokenBurn.SourceState.source_executes,
+    ``ConfidentialTokenBurn.SourceState.successor_iff,
+    ``ConfidentialTokenBurn.SourceState.source_successor,
     ``ConfidentialTokenBurnFrom.NativeSupply.exact_debit,
     ``ConfidentialTokenBurnFrom.NativeSupply.preserves,
     ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,

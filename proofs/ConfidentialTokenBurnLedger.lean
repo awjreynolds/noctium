@@ -94,21 +94,16 @@ private theorem written_lookup (ctx : EvalContext) (env env' : EvalEnv)
     simp
   rw [updateAssoc, List.lookup_cons, same]
 
-/-- The complete successful burn stores exactly the four coordinates from
-its debit circuit under the caller's account, even after the supply write. -/
-theorem burn_written_ciphertext (ctx : EvalContext) (env outputs values : EvalEnv)
-    (state next : LedgerState) (account : List Nat) (w x y z : Nat)
-    (address : env.lookup "accountId" = some (.bytes 32 account))
-    (circuit : burnEntry.circuit.run ctx env = .ok values)
-    (wInput : values.lookup "result.nextC1X" = some (.native w))
-    (xInput : values.lookup "result.nextC1Y" = some (.native x))
-    (yInput : values.lookup "result.nextC2X" = some (.native y))
-    (zInput : values.lookup "result.nextC2Y" = some (.native z))
+private theorem split_write {ctx : EvalContext} {env outputs : EvalEnv}
+    {state next : LedgerState}
     (run : burnEntry.run ctx env state = .ok (outputs, next)) :
-    spendableAt next account = some (spendableCiphertext w x y z) := by
-  obtain ⟨results, finalEnv, same, effects⟩ := run_steps ctx env outputs state next run
-  rw [circuit] at same
-  cases same
+    ∃ values preEnv writtenEnv writtenState,
+      burnEntry.circuit.run ctx env = .ok values ∧
+      runEffectsWithEnv (installed ctx) (burnEntry.effects.take 13)
+        (values ++ env) (initial state) = .ok (preEnv, initial state) ∧
+      runEffectWithEnv (installed ctx) balanceWrite preEnv (initial state) =
+        .ok (writtenEnv, writtenState) ∧ next.trees = writtenState.trees := by
+  obtain ⟨values, finalEnv, circuit, effects⟩ := run_steps ctx env outputs state next run
   obtain ⟨_, _, _, noGuards, aligned, _⟩ := burn_operations
   rw [runEffectsWithGuardsAndEnv, aligned, noGuards] at effects
   have completed : runEffectsWithEnv (installed ctx) burnEntry.effects
@@ -129,8 +124,29 @@ theorem burn_written_ciphertext (ctx : EvalContext) (env outputs values : EvalEn
   change Except.ok (doneEnv, doneState) = Except.ok (ε := String) (finalEnv, next) at doneRun
   cases doneRun
   have trees := supply_preserves_trees _ _ _ _ _ supply
+  have unchanged := reads_preserve "accountId" (installed ctx) rfl rfl
+    (burnEntry.effects.take 13) (values ++ env) preEnv (initial state) preState
+    (by unfold burnEntry; with_unfolding_all rfl) before
+  rw [unchanged.1] at before balanceRun
+  exact ⟨values, preEnv, writtenEnv, writtenState, circuit, before, balanceRun, trees⟩
+
+/-- The complete successful burn stores exactly the four coordinates from
+its debit circuit under the caller's account, even after the supply write. -/
+theorem burn_written_ciphertext (ctx : EvalContext) (env outputs values : EvalEnv)
+    (state next : LedgerState) (account : List Nat) (w x y z : Nat)
+    (address : env.lookup "accountId" = some (.bytes 32 account))
+    (circuit : burnEntry.circuit.run ctx env = .ok values)
+    (wInput : values.lookup "result.nextC1X" = some (.native w))
+    (xInput : values.lookup "result.nextC1Y" = some (.native x))
+    (yInput : values.lookup "result.nextC2X" = some (.native y))
+    (zInput : values.lookup "result.nextC2Y" = some (.native z))
+    (run : burnEntry.run ctx env state = .ok (outputs, next)) :
+    spendableAt next account = some (spendableCiphertext w x y z) := by
+  obtain ⟨results, preEnv, _, _, same, before, balanceRun, trees⟩ := split_write run
+  rw [circuit] at same
+  cases same
   have keep := binding_prefix ctx (burnEntry.effects.take 13)
-    (values ++ env) preEnv (initial state) preState
+    (values ++ env) preEnv (initial state) (initial state)
   have accountKept := ConfidentialTokenOutputFrame.input_unshadowed ctx burnEntry.circuit
     env values "accountId" circuit (by simp [address])
   unfold spendableAt
@@ -141,5 +157,39 @@ theorem burn_written_ciphertext (ctx : EvalContext) (env outputs values : EvalEn
   · exact keep _ _ (by unfold burnEntry; with_unfolding_all rfl) (by rw [List.lookup_append, xInput]; rfl) before
   · exact keep _ _ (by unfold burnEntry; with_unfolding_all rfl) (by rw [List.lookup_append, yInput]; rfl) before
   · exact keep _ _ (by unfold burnEntry; with_unfolding_all rfl) (by rw [List.lookup_append, zInput]; rfl) before
+
+/-- When a direct burn succeeds, the spendable map changes at exactly
+one key. The returned map preserves the order of all other entries. -/
+theorem burn_tree_update {ctx : EvalContext} {env outputs : EvalEnv}
+    {state next : LedgerState} {account : List Nat} {src : List (Value × LedgerValue)}
+    {value : LedgerValue}
+    (address : env.lookup "accountId" = some (.bytes 32 account))
+    (prior : state.trees.lookup "balances" = some (.map src))
+    (written : spendableAt next account = some value)
+    (run : burnEntry.run ctx env state = .ok (outputs, next)) :
+    next.trees = updateAssoc "balances" (.map (updateAssoc (.bytes 32 account) value src)) state.trees := by
+  obtain ⟨values, preEnv, _, _, circuit, before, balanceRun, trees⟩ := split_write run
+  have kept := ConfidentialTokenOutputFrame.input_unshadowed ctx burnEntry.circuit
+    env values "accountId" circuit (by simp [address])
+  have key := binding_prefix ctx (burnEntry.effects.take 13) _ _ _ _ "accountId" _
+    (by unfold burnEntry; with_unfolding_all rfl) (kept.trans address) before
+  dsimp only [balanceWrite, runEffectWithEnv] at balanceRun
+  mint_peel_success balanceRun
+  rename_i path evaluated
+  have pathEq := sender_path (installed ctx) preEnv _ account path key evaluated
+  subst path
+  mint_peel_success balanceRun
+  rename_i fields obtained
+  simp only [initial, prior] at balanceRun
+  cases balanceRun
+  unfold spendableAt at written
+  rw [trees] at written ⊢
+  change (updateAssoc (.bytes 32 account)
+    (.composite (.structure "OpenZeppelinPort.ConfidentialToken.SpendableCiphertext") fields)
+    src).lookup (.bytes 32 account) = some value at written
+  rw [updateAssoc, List.lookup_cons, show (Value.bytes 32 account == Value.bytes 32 account) =
+    _root_.Bool.true by change (32 == 32 && account == account) = _root_.Bool.true; simp] at written
+  cases written
+  rfl
 
 end OpenZeppelinPort.ConfidentialTokenBurn

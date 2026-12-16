@@ -186,6 +186,21 @@ and embedded circuit body uninterpreted. A satisfying assignment, the curve laws
 hash interface are premises. Constructing every wire from source success,
 authenticating storage and proving general Rust execution remain open.
 
+The [source encoder](../../proofs/ConfidentialTokenBurnSourceState.lean)
+reuses the delegated burn snapshot and decodes the spendable map. Every
+account must have a distinct 32-byte key and four canonical balance fields.
+Seven negative examples include a malformed record under an unused key.
+The [successor proof](../../proofs/ConfidentialTokenBurnSuccessor.lean)
+starts with a successful source burn, matching inputs and an accepted
+snapshot. Under the stated field and curve assumptions, the checked plan
+runs with reconstructed source operands. The source changes only the
+selected balance and total supply across the twelve slots. Other balance
+entries keep their order. Re-encoding all twelve slots and matching the
+modeled result succeeds exactly when all four output coordinates are below
+the field modulus. This condition matters because the abstract curve API
+returns natural numbers. Reducing an oversized value would hide an invalid
+source record. This result does not construct a full circuit witness.
+
 The [native comparison](../../scripts/proofs/DirectBurnNative.lean) takes
 the entering key and balance and the resulting ciphertext from Rust.
 It compares all 34 Lean operation groups and the last ten projected
