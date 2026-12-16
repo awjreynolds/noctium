@@ -1007,5 +1007,91 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
             RUNNER["canonical_json"](with_path)))
 
 
+class MintAssuranceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.reporter = runpy.run_path(str(ROOT / "scripts/proofs/report-confidential-token-mint.py"))
+
+    def setUp(self):
+        self.revision = "a" * 40
+        self.evidence = make_checker_full_evidence(self.revision)
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.directory = Path(self.temp.name) / "report"
+
+        def clean(command, **_kwargs):
+            if command[:2] == ["git", "rev-parse"]:
+                return subprocess.CompletedProcess(command, 0, self.revision + "\n", "")
+            if command[:2] == ["git", "status"]:
+                return subprocess.CompletedProcess(command, 0, "", "")
+            raise AssertionError(command)
+
+        patch = mock.patch.object(subprocess, "run", side_effect=clean)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def publish(self):
+        report = self.reporter["build"](self.evidence)
+        pin = self.reporter["publish"](self.directory, report)
+        return report, pin
+
+    def test_pinned_public_report_round_trip(self):
+        report, pin = self.publish()
+        self.assertEqual(self.reporter["review"](self.directory, pin), report)
+        self.assertEqual(report["revision"], self.revision)
+        self.assertEqual(report["operation"], CHECKER["OPERATION"])
+        self.assertEqual(report["source"]["sha256"],
+                         CHECKER["CURRENT_FILE_SHA256"][CHECKER["SOURCE_POLICY"]["sourceFile"]])
+        self.assertFalse(report["releaseApproved"])
+        self.assertEqual(len(report["openGates"]), 5)
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            self.reporter["publish"](self.directory, report)
+        with self.assertRaisesRegex(ValueError, "digest mismatch"):
+            self.reporter["review"](self.directory, "0" * 64)
+        md = self.directory / self.reporter["MD_FILE"]
+        self.assertIn(self.evidence["fundedPublicReport"]["canonicalReportSha256"], md.read_text())
+        md.write_text("Release approved")
+        with self.assertRaisesRegex(ValueError, "differs"):
+            self.reporter["review"](self.directory, pin)
+
+    def test_rehashed_claims_and_removed_gaps_rejected(self):
+        report, _ = self.publish()
+        for key, value in (("releaseApproved", True), ("openGates", {}),
+                           ("revision", "b" * 40), ("operation", "Other.mint"),
+                           ("claims", {"compiler": "unconditional"})):
+            with self.subTest(key=key):
+                data = self.reporter["encode"]({**report, key: value})
+                (self.directory / self.reporter["JSON_FILE"]).write_bytes(data)
+                with self.assertRaisesRegex(ValueError, "differs"):
+                    self.reporter["review"](self.directory, hashlib.sha256(data).hexdigest())
+
+    def test_incomplete_or_crossed_replay_rejected(self):
+        for field in ("revision", "fundedObserver", "freshArtifactSha256", "fundedPublicReport"):
+            changed = deepcopy(self.evidence)
+            changed[field] = "b" * 40 if field == "revision" else {}
+            with self.subTest(field=field), self.assertRaises(self.reporter["CHECK"]["CaseError"]):
+                self.reporter["build"](changed)
+
+    def test_cli_reviews_without_launching_a_second_replay(self):
+        replay = mock.Mock(return_value=self.evidence)
+        def invoke(*options):
+            output = StringIO()
+            with mock.patch("sys.argv", ["report", *options, str(self.directory)]), redirect_stdout(output):
+                status = self.reporter["main"]()
+            return status, json.loads(output.getvalue())
+
+        with mock.patch.dict(self.reporter["CHECK"], {"validate_case": lambda *_: None}), \
+             mock.patch.object(runpy, "run_path", return_value={"replay": replay}) as launch:
+            status, generated = invoke("--full")
+            self.assertEqual(status, 0, generated)
+            self.assertEqual(generated["status"], "generated")
+            status, reviewed = invoke("--verify-sha256", generated["sha256"])
+            self.assertEqual(status, 0, reviewed)
+            self.assertEqual(reviewed, {**generated, "status": "reviewed"})
+            self.assertEqual(invoke("--full")[0], 1)
+            launch.assert_called_once()
+            replay.assert_called_once_with(full=True)
+
+
 if __name__ == "__main__":
     unittest.main()

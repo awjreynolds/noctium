@@ -81,7 +81,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/check-confidential-token-mint.py":
         "8751a5e3f9ab96954c504310258b99fe35fd8ffa4d5bbd2b205d3fe3ffb8c578",
     "scripts/proofs/replay-confidential-token-mint.sh":
-        "39b930aae4738121388ff9a5bda87ac4468e9b02e9acc871a33558d060560e45",
+        "0ab256151af26cffc80e951e85dc296ac1539c07e23e934414de0ef24848ab4d",
     "scripts/proofs/run-native-assurance.py":
         "4dbeff7af873fffe57ac015826f7ac0fed2444f65750ff7fa38fb174766bb318",
     "runtime/tests/confidential_token.rs":
@@ -111,7 +111,7 @@ CURRENT_FILE_SHA256 = {
     "Noctium/Verification/BoundedScalarsRelation.lean":
         "aed24a83a9c002227db1554ad06df65afd0c908ad997d2af5186987d3aeed1e1",
     "scripts/proofs/mint-source-closure.sh":
-        "3ae19b31e0c4601220df69ddb69c1832f37a747aea065db6ad6e8c6bdf76abb9",
+        "123fcd6495a30b7f050fd2dc11886b4beea95b1efc5776656e34d22f32807ad5",
     "scripts/proofs/ConfidentialTokenMintReplay.lean":
         "33c650d56b526e8a8dc8503ffe65fb52bd9e835f25c80f7922bb2761d61b307c",
     "scripts/proofs/native/history.rs":

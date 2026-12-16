@@ -11,6 +11,11 @@ if [[ ${1:-} == --proof-only ]]; then
 else
   lake_roots+=(Noctium:shared)
 fi
+sync_elab=0
+if [[ ${1:-} == --sync-elab ]]; then
+  sync_elab=1
+  shift
+fi
 python3 -B - "$scratch" "$@" <<'PY' || exit 1
 import hashlib
 import json
@@ -90,7 +95,7 @@ isolated_lean() {
   LEAN_PATH="$scratch/oleans:$base_lean_path" lean "$@"
 }
 LEAN_PATH="$scratch/oleans:$base_lean_path" \
-  python3 -B - "$scratch" "${NOCTIUM_PROOF_JOBS-1}" <<'PY' || exit 1
+  python3 -B - "$scratch" "${NOCTIUM_PROOF_JOBS-1}" "$sync_elab" <<'PY' || exit 1
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import hashlib
 import json
@@ -101,6 +106,7 @@ import sys
 
 scratch = Path(sys.argv[1])
 jobs = int(sys.argv[2])
+lean_flags = ['-D', 'Elab.async=false'] if sys.argv[3] == '1' else []
 dependencies, digests = json.loads((scratch / 'local-inputs.json').read_text())
 targets = {src: (scratch / 'oleans' / src).with_suffix('.olean') for src in dependencies}
 
@@ -124,7 +130,7 @@ def compile_module(src):
         raise SystemExit(f'pre-existing isolated Lean output: {target}')
     log = target.with_suffix('.olean.log')
     with log.open('xb') as diagnostics:
-        result = subprocess.run(['lean', '-o', target, src], stdout=diagnostics,
+        result = subprocess.run(['lean', *lean_flags, '-o', target, src], stdout=diagnostics,
                                 stderr=subprocess.STDOUT)
     if result.returncode:
         sys.stderr.buffer.write(log.read_bytes())

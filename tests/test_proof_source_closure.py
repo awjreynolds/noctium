@@ -47,6 +47,11 @@ case "$1" in
 esac
 """)
         self.tool("lean", r"""
+if [[ "$MODE" = synchronous ]]; then
+  test "$1" = -D
+  test "$2" = Elab.async=false
+  shift 2
+fi
 test "$1" = -o
 target=$2
 module=$(basename "$3" .lean)
@@ -113,6 +118,9 @@ echo compiled > "$target"
         self.check_success(self.replay())
         self.assertEqual((self.base / "started").read_text().splitlines(),
                          ["Base", "Left", "Right", "Final"])
+
+    def test_synchronous_elaboration_for_each_worker(self):
+        self.check_success(self.replay("2", "synchronous", ("--sync-elab", "proofs.Final")))
 
     def test_independent_siblings_overlap_and_join_before_final(self):
         self.check_success(self.replay("2", "parallel"))

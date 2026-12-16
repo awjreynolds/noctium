@@ -6,6 +6,11 @@ Run the local check from the repository root with the pinned Lean toolchain and 
 scripts/proofs/replay-confidential-token-mint.sh
 ```
 
+Set `NOCTIUM_PROOF_JOBS=4` to compile independent modules in parallel.
+The default uses one worker. Each module keeps synchronous elaboration.
+The replay checks the complete import list against the explicit module list
+and removes its temporary outputs on exit.
+
 The script rebuilds the example and proofs in a temporary import tree, ahead of cached proof modules. Each Lean process checks one module. The [replay driver](../../scripts/proofs/ConfidentialTokenMintReplay.lean) checks transitive theorem dependencies in the imported mint proof modules against propext, Classical.choice and Quot.sound. The replay builds the shared compiler once and emits ledger and witness files for all sixteen entrypoints twice, with default settings and with comparison reuse enabled. The [host checker](../../scripts/proofs/check-confidential-token-mint.py) pins seven files by SHA-256, checks the selected manifest entry and compares the witness relation and embedded binding. Altering any file or substituting the control file for the witness fails. File identity relies on the host, filesystem and digest implementation.
 
 ## Source result
@@ -243,6 +248,28 @@ The [case file](confidential-token-mint-case.json) records the historical
 basis. Its default check leaves a new revision pending. Only a successful
 full replay supplies the local network observation for the tested revision.
 Heights and report digests vary between independent networks.
+
+### Save and review a public mint report
+
+With the same environment and a clean checkout, run the following command
+in place of the full check above. Choose a new output directory.
+
+```bash
+python3 -B scripts/proofs/report-confidential-token-mint.py --full build/experiments/mint-assurance
+```
+
+Keep the printed JSON digest in a separate trusted record. To check both
+files offline on the same clean revision, set `trusted_sha256` from this
+record and run
+
+```bash
+python3 -B scripts/proofs/report-confidential-token-mint.py --verify-sha256 "$trusted_sha256" build/experiments/mint-assurance
+```
+
+Review validates the recorded evidence and regenerates the Markdown without
+starting a node. The digest binds the files to the trusted record. Independent
+reproduction requires a fresh full run. The report lists open release
+requirements even after a successful local replay.
 
 ## Two-call mint
 

@@ -1,5 +1,10 @@
 # Shared proof profile reports
 
+The [public mint summary](mint-proof.md#save-and-review-a-public-mint-report)
+uses a separate schema, `noctium-mint-assurance-v1`. Its replay evidence
+supports bounded claims. A shared proof profile also requires declaration
+exports, proposition identities and axiom provenance for each role.
+
 `scripts/proofs/proof-profile-v1.py` defines a deterministic JSON and Markdown
 report contract for checked proof roles. Each report binds one operation and
 target profile to an exact set of roles. A role records its obligation,
