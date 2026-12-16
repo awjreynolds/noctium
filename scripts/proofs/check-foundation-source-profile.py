@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Gate the two pinned Foundation source reports and their exact ledger artifacts.
+"""Generate stable, offline assurance reports for the pinned Foundation source profile.
 
 Produce each report with its existing source audit driver. Pass the report JSON
 and the corresponding fresh compiler output directory to this gate. This profile
-checks source proof identities, model pins, the successful-only observer, and the
-manifest association with the emitted ZKIR and Impact bytes.
+checks the source and proof export pins, the successful-only observer and the
+complete manifest inventory against each operation's reviewed native digests.
+It rejects additional constructors or operations outside this source profile.
 
 The reports must come from check-private-claim-audit.py --report and
 check-bounded-scalars-audit.py --trusted-model-export. This gate checks report
@@ -30,10 +31,63 @@ PRIVATE_CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-private-claim-
 BOUNDED_CHECKER = runpy.run_path(str(ROOT / "scripts/proofs/check-bounded-scalars-audit.py"))
 APPROVED_AXIOMS = ["propext", "Classical.choice", "Quot.sound"]
 EXPECTED_OPERATIONS = ["PrivateClaim.claim", "BoundedScalars.apply"]
+# Both source audit drivers preserve this ordered list from ExportAudit.lean.
+REMAINING_GATES = [
+    "native preservation",
+    "exact artifact certificate",
+    "deployed identity",
+    "reviewed privacy/native observation correspondence",
+]
+BOUNDED_REJECTIONS = {
+    "missingRequestedPrivacyProof": "unknown_proof: privacy",
+    "substitutedProofRole": "wrong_obligation: functional",
+}
+# Pin the admitted observer, exclusions, open requirements and both operation identities.
+PROFILE_SHA256 = "173d14d714fdf89c29866a270c22aa06e85d326bbcf8954f947f4fb08c5730b4"
+ASSURANCE_ROLE_NAMES = [
+    "source-policy", "elaboration", "native-soundness", "native-completeness",
+    "privacy", "abi-witness", "artifact-bytes", "deployed-identity",
+]
+# Fresh source replays matched the reviewed Foundation reports from the
+# evaluator pin update. These identities cover only the two source roles.
+PROOF_EXPORT_PINS = {
+    "PrivateClaim.claim": "36e0337cbbf18da63381f3f80f30663278e4b03f1e7c031e4a109f2b54dfd454",
+    "BoundedScalars.apply": "236ea43d5e2f245f9a2d7ef2327b06866abf30111cfd7f5daf76be247ff2c4f4",
+}
+SOURCE_PINS = {
+    "PrivateClaim.claim": {
+        "examples/PrivateClaim.lean": "060fc202fc93997c65bf68f144d9aa4047a1fa1e80692444e6cd0bb5ac550201",
+        "proofs/PrivateClaim.lean": "625d6846f3c3075dbe6d5e0c5c0f33601ded817705d21fa45726ecdc599e5a76",
+        "proofs/PrivateClaimVerification.lean": "1be046b059b168b3e28896240aa636a19bcd6fc9c7f29164062a2e07a363f7e8",
+    },
+    "BoundedScalars.apply": {
+        "examples/BoundedScalars.lean": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
+        "proofs/BoundedScalarsVerification.lean": "9bf898d9d388b3d64dc9dc0e533c4b0d62523618ba7a026cd28f6c8cceb30691",
+    },
+}
+# PrivateClaim's native pair matches private-claim-model-review-1771.md.
+# BoundedScalars native identities remain from its historical fixture; its
+# source model and proof exports use the current pins above.
+ARTIFACT_PINS = {
+    "PrivateClaim.claim": {
+        "noctium.json": "e33208e7c23d9446cf1db66c69e6329f5296ab8afcac5fac555f054956a66f51",
+        "PrivateClaim.claim.impact.json": "24dfcc5374cbe947f5418c5f1afb3dbb9a14c7c4a8cdf43b19114c306e8fee1c",
+        "PrivateClaim.claim.zkir": "8053020c4aad988696b0e22938d14747404646b772e08421d61aa71da779717e",
+    },
+    "BoundedScalars.apply": {
+        "noctium.json": "3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208",
+        "BoundedScalars.apply.impact.json": "e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c",
+        "BoundedScalars.apply.zkir": "42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364",
+    },
+}
 
 
 def fail(operation: str, reason: str) -> ValueError:
-    return ValueError(f"{operation}: foundation-source-v1: {reason}")
+    if any(term in reason for term in ("artifact", "native", "registry", "inventory", "constructor")):
+        repair = "Re-emit the selected source with --emit ledger and the pinned ZKIR 3.2.1 target."
+    else:
+        repair = "Replay both registered source proofs against the reviewed policy and model."
+    return ValueError(f"{operation}: foundation-source-v1: {reason}. {repair}")
 
 
 def strict_object(path: Path, label: str) -> tuple[dict[str, Any], bytes]:
@@ -49,16 +103,34 @@ def stable_json(value: Any) -> str:
 
 def profile_data() -> tuple[dict[str, Any], bytes, dict[str, Any]]:
     profile, profile_bytes = strict_object(PROFILE_PATH, "foundation_profile")
-    if type(profile.get("schemaVersion")) is not int or profile.get("schemaVersion") != 1:
+    if type(profile.get("schemaVersion")) is not int or profile.get("schemaVersion") != 2:
         raise ValueError("unsupported_foundation_profile_schema")
     if profile.get("name") != "foundation-source-v1":
         raise ValueError("foundation_profile_name_mismatch")
     operations = profile.get("operations")
-    if (not isinstance(operations, list)
-            or [item.get("operation") if isinstance(item, dict) else None for item in operations]
-            != EXPECTED_OPERATIONS):
+    operation_names = [item.get("operation") if isinstance(item, dict) else None
+                       for item in operations] if isinstance(operations, list) else []
+    if (not operation_names or any(not isinstance(name, str) or not name for name in operation_names)
+            or len(operation_names) != len(set(operation_names))):
         raise ValueError("foundation_profile_operation_set_mismatch")
-    private, bounded = operations
+    if set(operation_names) != set(EXPECTED_OPERATIONS):
+        raise ValueError("foundation_profile_operation_set_mismatch")
+    private = next(item for item in operations if item["operation"] == "PrivateClaim.claim")
+    bounded = next(item for item in operations if item["operation"] == "BoundedScalars.apply")
+    if private.get("sourceFile") != "examples/PrivateClaim.lean":
+        raise ValueError("foundation_profile_private_claim_source_file_mismatch")
+    replay = bounded.get("replay")
+    if (bounded.get("sourceFile"), replay.get("proofModuleSource") if isinstance(replay, dict) else None,
+            replay.get("proofModule") if isinstance(replay, dict) else None,
+            replay.get("policy") if isinstance(replay, dict) else None,
+            replay.get("functionalObligation") if isinstance(replay, dict) else None,
+            replay.get("privacyObligation") if isinstance(replay, dict) else None,
+            replay.get("allowedAxioms") if isinstance(replay, dict) else None) != (
+            "examples/BoundedScalars.lean", "proofs/BoundedScalarsVerification.lean",
+            "proofs.BoundedScalarsVerification", bounded.get("policy"),
+            "Noctium.Verification.FunctionalObligation", "Noctium.Verification.PrivacyObligation",
+            APPROVED_AXIOMS):
+        raise ValueError("foundation_profile_bounded_scalars_replay_config_mismatch")
     if (private.get("contract"), private.get("entrypoint"), private.get("policy"),
             private.get("functionalProof"), private.get("privacyProof"),
             private.get("modelPinPath")) != (
@@ -105,6 +177,25 @@ def profile_data() -> tuple[dict[str, Any], bytes, dict[str, Any]]:
             or target.get("sha256") != target_sha256
             or any(target.get(key) != value for key, value in expected_target.items() if key != "sha256")):
         raise ValueError("foundation_profile_target_pin_mismatch")
+    assurance_roles = profile.get("assuranceRoles")
+    if (not isinstance(assurance_roles, list)
+            or [item.get("name") if isinstance(item, dict) else None for item in assurance_roles]
+            != ASSURANCE_ROLE_NAMES
+            or any(not isinstance(item.get("criterion"), str) or not item["criterion"].strip()
+                   or not isinstance(item.get("repairAction"), str) or not item["repairAction"].strip()
+                   for item in assurance_roles)):
+        raise ValueError("foundation_profile_assurance_role_set_mismatch")
+    admitted_fragment = profile.get("admittedFragment")
+    if (not isinstance(admitted_fragment, dict)
+            or not all(isinstance(admitted_fragment.get(key), str)
+                       and admitted_fragment[key].strip()
+                       for key in ("entrypointScope", "functional", "privacy"))
+            or admitted_fragment.get("excluded") != [
+                "elaboration preservation", "native soundness", "native completeness",
+                "ABI and witness conformance", "deployed identity"]):
+        raise ValueError("foundation_profile_admitted_fragment_mismatch")
+    if hashlib.sha256(profile_bytes).hexdigest() != PROFILE_SHA256:
+        raise ValueError("foundation_profile_pin_mismatch")
     return profile, profile_bytes, expected_target
 
 
@@ -137,6 +228,19 @@ def expected_roles(operation: dict[str, Any]) -> list[dict[str, str]]:
     ]
 
 
+def normalized_statement(role: str, policy: str) -> str:
+    """Presentation check only. Kernel replay checks the declaration and type."""
+    subject = f"{policy}.subject"
+    if role == "functional":
+        return f"Noctium.Verification.Correctness {subject}"
+    left, right = f"({subject}.execute left)", f"({subject}.execute right)"
+    return (f"∀ (left right : Noctium.Verification.Invocation), "
+            f"{subject}.admissible left → {subject}.admissible right → "
+            f"{subject}.publicEquivalent left right → {policy}.privacy.releases.agrees left right → "
+            f"{policy}.privacy.scope.covers {left} {right} → "
+            f"@Eq Noctium.Verification.Outcome {left} {right}")
+
+
 def validate_role_records(operation: str, report: dict[str, Any],
                           expected: list[dict[str, str]]) -> list[dict[str, Any]]:
     records = report.get("roleRecords")
@@ -159,12 +263,13 @@ def validate_role_records(operation: str, report: dict[str, Any],
                 or any(record.get(key) != value for key, value in fields.items())):
             raise fail(operation, f"{role}_role_identity_mismatch")
         normalized_proposition = record.get("policyNormalizedProposition")
-        if not isinstance(normalized_proposition, str) or identity["policy"] not in normalized_proposition:
-            raise fail(operation, f"{role}_normalized_policy_missing")
+        if (not isinstance(normalized_proposition, str)
+                or " ".join(normalized_proposition.split()) != normalized_statement(role, identity["policy"])):
+            raise fail(operation, f"{role}_normalized_policy_mismatch")
         axioms = record.get("axioms")
-        if (not isinstance(axioms, list) or any(not isinstance(item, str) for item in axioms)
-                or len(axioms) != len(set(axioms)) or set(axioms) - set(APPROVED_AXIOMS)
-                or axioms != [item for item in APPROVED_AXIOMS if item in axioms]):
+        # All four reviewed roles use exactly these dependencies. A subset
+        # would silently erase provenance, even with a matching aggregate.
+        if axioms != APPROVED_AXIOMS:
             raise fail(operation, f"{role}_axiom_provenance_mismatch")
         all_axioms.update(axioms)
         normalized.append({"schemaVersion": 1, **fields, "axioms": axioms})
@@ -218,8 +323,80 @@ def validate_private_registration(operation: dict[str, Any], report: dict[str, A
             raise fail(name, f"{role}_source_registration_mismatch")
 
 
+def selected_registry(operation: dict[str, Any], artifacts: Path) -> dict[str, Any]:
+    """Decode the complete manifest inventory before joining any submitted roles.
+
+    The pinned fixture for each operation emits one ledger entry and no
+    constructor. An additional alias or generated entry still needs its own
+    profile row, even when it calls the already covered circuit.
+    """
+    name = operation["operation"]
+    manifest, contents = strict_object(artifacts / "noctium.json", "registry_manifest")
+    inventory = ARTIFACT_CHECKER["named_inventory"]
+    contracts = inventory(manifest.get("contracts"), "name", "contract")
+    if set(contracts) != {operation["contract"]}:
+        raise ValueError(f"contract_registry_mismatch:{sorted(contracts)}")
+    contract = contracts[operation["contract"]]
+    if "constructor" in contract:
+        raise ValueError("unenrolled_constructor")
+    if any(manifest.get(key, []) != [] for key in ("circuits", "hostWitnessPlans", "hostControlPlans")):
+        raise ValueError("unenrolled_operation_inventory")
+    entries = inventory(contract.get("entrypoints"), "name", "entrypoint")
+    if set(entries) != {operation["entrypoint"]}:
+        raise ValueError(f"entrypoint_registry_mismatch:{sorted(entries)}")
+    entry = entries[operation["entrypoint"]]
+    if entry.get("circuit") != operation["circuit"]:
+        raise ValueError("selected_circuit_identity_mismatch")
+    files = inventory(manifest.get("artifacts"), "file", "artifact")
+    if (set(files) != {name + ".zkir", name + ".impact.json"}
+            or any(item.get("role") != "ledger" for item in files.values())):
+        raise ValueError(f"ledger_inventory_mismatch:{sorted(files)}")
+    return {"kind": "entrypoint", "index": 0, "contract": contract["name"],
+            "entrypoint": entry["name"], "circuit": entry["circuit"],
+            "manifestSha256": hashlib.sha256(contents).hexdigest()}
+
+
+def source_files(name: str) -> dict[str, str]:
+    for path, digest in SOURCE_PINS[name].items():
+        _, source = ARTIFACT_CHECKER["safe_artifact"](ROOT, path, "foundation_source")
+        if hashlib.sha256(source).hexdigest() != digest:
+            raise fail(name, f"reviewed_source_mismatch:{path}")
+    return SOURCE_PINS[name].copy()
+
+
+def assumptions(operation: dict[str, Any], roles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Point each trust or domain premise at its declarations in this operation's model."""
+    policy = operation["policy"]
+    namespace = policy.removesuffix(".policy")
+    private = operation["operation"] == "PrivateClaim.claim"
+    records = [
+        {"kind": "kernel-axiom", "origin": axiom, "status": "trusted",
+         "usedBy": [role["proofDeclaration"] for role in roles if axiom in role["axioms"]]}
+        for axiom in APPROVED_AXIOMS
+    ]
+    both = [operation["functionalProof"], operation["privacyProof"]]
+    for declaration, description, proofs in [
+        ("initial", "Canonical configured claim state with an empty spent map." if private else
+         "The initial total is zero.", [operation["functionalProof"]]),
+        ("invariant", "Canonical configured claim state with unique spent keys." if private else
+         "The total cell is canonical and at most 510.", both),
+        ("precondition", "Canonical claim inputs and the native field modulus." if private else
+         "The fixed evaluation context, expected at most 510 and operands at most 255.", both),
+        ("enabled", "Progress requires a matching hash trace, configured inputs and an unused key."
+         if private else "Progress requires zero total and expected equal to the sum.",
+         [operation["functionalProof"]]),
+    ]:
+        records.append({"kind": "source-domain", "origin": f"{namespace}.{declaration}",
+                        "status": "premise", "description": description, "usedBy": proofs})
+    records.append({"kind": "observer", "origin": policy + ".privacy", "status": "scoped",
+                    "description": "Only successful source outcomes under the pinned precondition.",
+                    "usedBy": [operation["privacyProof"]]})
+    return [{"schemaVersion": 1, **record} for record in records]
+
+
 def validate_report(operation: dict[str, Any], report: dict[str, Any], report_bytes: bytes,
-                    artifacts: Path, target: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
+                    artifacts: Path, target: dict[str, Any], profile: dict[str, Any],
+                    profile_digest: str) -> dict[str, Any]:
     name = operation["operation"]
     if report.get("operation") != name:
         raise fail(name, "crossed_source_operation")
@@ -238,8 +415,12 @@ def validate_report(operation: dict[str, Any], report: dict[str, Any], report_by
             raise fail(name, "target_profile_mismatch")
     if name == "BoundedScalars.apply" and report_target.get("path") != profile["targetProfile"]["path"]:
         raise fail(name, "target_profile_path_mismatch")
+    if report.get("remainingGates") != REMAINING_GATES:
+        raise fail(name, "source_remaining_gates_mismatch")
 
     if name == "PrivateClaim.claim":
+        if type(report.get("schemaVersion")) is not int or report["schemaVersion"] != 1:
+            raise fail(name, "private_claim_report_schema_mismatch")
         if (report.get("status") != "source-functional-and-scoped-privacy-checked"
                 or report.get("sourceFunctionalChecked") is not True
                 or report.get("sourcePrivacyChecked") is not True):
@@ -252,6 +433,14 @@ def validate_report(operation: dict[str, Any], report: dict[str, Any], report_by
         if (report.get("status") != "passed" or report.get("scope") != name
                 or report.get("operationSubjectCheckedByKernel") is not True):
             raise fail(name, "source_proof_report_incomplete")
+        if report.get("externalModelRoots") != BOUNDED_CHECKER["MODEL_ROOTS"]:
+            raise fail(name, "bounded_scalars_model_roots_mismatch")
+        if report.get("reviewedModelRevision") != BOUNDED_CHECKER["REVIEWED_MODEL_REVISION"]:
+            raise fail(name, "bounded_scalars_model_revision_mismatch")
+        if report.get("byteStableAuditReport") is not True:
+            raise fail(name, "bounded_scalars_unstable_audit_report")
+        if report.get("rejections") != BOUNDED_REJECTIONS:
+            raise fail(name, "bounded_scalars_rejections_mismatch")
         observation = report.get("privacyObservation")
         if not isinstance(observation, dict):
             raise fail(name, "privacy_observation_missing")
@@ -268,8 +457,14 @@ def validate_report(operation: dict[str, Any], report: dict[str, Any], report_by
 
     expected = expected_roles(operation)
     role_records = validate_role_records(name, report, expected)
+    proof_digest = report.get("proofExportSha256")
+    if not isinstance(proof_digest, str) or not re.fullmatch("[0-9a-f]{64}", proof_digest):
+        raise fail(name, "invalid_proof_export_digest")
+    if proof_digest != PROOF_EXPORT_PINS[name]:
+        raise fail(name, "unreviewed_proof_export")
     actual_artifacts = report.get("operationArtifacts")
     try:
+        registry = selected_registry(operation, artifacts)
         checked_artifacts = ARTIFACT_CHECKER["bind_operation"](
             artifacts, ROOT / profile["targetProfile"]["path"], profile["targetProfile"]["sha256"],
             operation["contract"], operation["entrypoint"],
@@ -278,15 +473,95 @@ def validate_report(operation: dict[str, Any], report: dict[str, Any], report_by
         raise fail(name, f"operation_artifact_check_failed:{error}") from error
     if stable_json(actual_artifacts) != stable_json(checked_artifacts):
         raise fail(name, "reported_operation_artifact_identity_mismatch")
-    if checked_artifacts.get("operation", {}).get("circuit") != operation["circuit"]:
-        raise fail(name, "selected_circuit_identity_mismatch")
+    if checked_artifacts["manifest"]["sha256"] != registry["manifestSha256"]:
+        raise fail(name, "manifest_changed_during_binding")
+    identities = [checked_artifacts["manifest"], *checked_artifacts["artifacts"]]
+    if {item["file"]: item["sha256"] for item in identities} != ARTIFACT_PINS[name]:
+        raise fail(name, "unreviewed_native_identity")
+
+    source_file_pins = source_files(name)
+    proof_roles = role_records
+    role_by_name = {role["role"]: role for role in proof_roles}
+    assurance_roles = []
+    for specification in profile["assuranceRoles"]:
+        role_name = specification["name"]
+        row = {
+            "schemaVersion": 1,
+            "role": role_name,
+            "operation": name,
+            "profile": profile["name"],
+            "profileSha256": profile_digest,
+            "criterion": specification["criterion"],
+        }
+        if role_name == "source-policy":
+            identity = role_by_name["functional"]
+            row.update(status="checked", dischargeEvidence={
+                "kind": "lean-source-proof-role",
+                "proofDeclaration": identity["proofDeclaration"],
+                "proposition": identity["proposition"],
+                "sourceSha256": source_file_pins,
+                "modelSha256": pin,
+                "proofExportSha256": proof_digest,
+                "kernelAxioms": identity["axioms"],
+            })
+        elif role_name == "privacy":
+            identity = role_by_name["privacy"]
+            row.update(status="checked-within-admitted-fragment", dischargeEvidence={
+                "kind": "lean-source-proof-role",
+                "proofDeclaration": identity["proofDeclaration"],
+                "proposition": identity["proposition"],
+                "sourceSha256": source_file_pins,
+                "modelSha256": pin,
+                "proofExportSha256": proof_digest,
+                "kernelAxioms": identity["axioms"],
+                "observer": {key: observation[key] for key in profile["privacyObservation"]},
+                "admittedScope": profile["admittedFragment"]["privacy"],
+            })
+        elif role_name == "artifact-bytes":
+            row.update(status="checked", dischargeEvidence={
+                "kind": "pinned-operation-artifacts",
+                "registry": registry,
+                "operationArtifacts": checked_artifacts,
+                "nativeIdentitySha256": ARTIFACT_PINS[name],
+                "targetProfile": profile["targetProfile"],
+            })
+        else:
+            row.update(status="open", dischargeEvidence=None,
+                       repairAction=specification["repairAction"])
+        assurance_roles.append(row)
 
     return {
         "operation": name,
         "reportKind": operation["reportKind"],
+        "registry": registry,
+        "statementIdentity": {
+            "subject": operation["policy"] + ".subject",
+            "policy": operation["policy"],
+            "functionalProposition": role_by_name["functional"]["proposition"],
+            "privacyProposition": role_by_name["privacy"]["proposition"],
+            "sourceSha256": source_file_pins,
+            "modelSha256": pin,
+            "proofExportSha256": proof_digest,
+            "profile": profile["name"],
+            "profileSha256": profile_digest,
+        },
+        "admittedFragment": profile["admittedFragment"],
+        "dependencies": [
+            {"proofDeclaration": role["proofDeclaration"],
+             "proposition": role["proposition"],
+             "kernelAxioms": role["axioms"],
+             "sourceSha256": source_file_pins,
+             "modelSha256": pin,
+             "proofExportSha256": proof_digest}
+            for role in proof_roles
+        ],
+        "sourceFiles": source_file_pins,
+        "proofExportSha256": proof_digest,
+        "assumptions": assumptions(operation, role_records),
         "sourceReportSha256": hashlib.sha256(report_bytes).hexdigest(),
         "modelSha256": pin,
         "proofRoles": role_records,
+        "assuranceRoles": assurance_roles,
         "privacyObservation": {key: observation[key] for key in profile["privacyObservation"]},
         "operationArtifacts": checked_artifacts,
         "compiledContractVerified": False,
@@ -296,17 +571,23 @@ def validate_report(operation: dict[str, Any], report: dict[str, Any], report_by
 
 def run_profile(reports: dict[str, Path], artifact_dirs: dict[str, Path]) -> dict[str, Any]:
     profile, profile_bytes, target = profile_data()
+    operation_names = [item["operation"] for item in profile["operations"]]
+    for label, paths in (("reports", reports), ("artifact_dirs", artifact_dirs)):
+        if set(paths) != set(operation_names):
+            raise ValueError(f"foundation-source-v1: {label}_scope_mismatch:{sorted(paths)}")
     operations = []
     for operation in profile["operations"]:
         name = operation["operation"]
         report, report_bytes = strict_object(reports[name], f"{name}_source_report")
         operations.append(validate_report(operation, report, report_bytes,
-                                          artifact_dirs[name], target, profile))
+                                          artifact_dirs[name], target, profile,
+                                          hashlib.sha256(profile_bytes).hexdigest()))
     requirements = [
         {"operation": operation["operation"], "name": requirement["name"], "status": "open",
-         "requiredEvidence": requirement["requiredEvidence"]}
+         "requiredEvidence": requirement["requiredEvidence"],
+         "origin": f"profiles/foundation-source-v1.json#/openRequirements/{index}"}
         for operation in profile["operations"]
-        for requirement in profile["openRequirements"]
+        for index, requirement in enumerate(profile["openRequirements"])
     ]
     return {
         "schemaVersion": 1,
@@ -315,7 +596,7 @@ def run_profile(reports: dict[str, Path], artifact_dirs: dict[str, Path]) -> dic
         "status": "source-evidence-checked",
         "targetProfile": target,
         "scope": {
-            "operations": EXPECTED_OPERATIONS,
+            "operations": operation_names,
             "evidence": "Pinned Lean functional and successful-only privacy roles plus exact emitted operation artifacts.",
             "excluded": profile["excludedScope"],
         },
@@ -329,22 +610,42 @@ def render_text(evidence: dict[str, Any]) -> str:
     lines = [f"{evidence['profile']}: {evidence['status']}",
              f"Profile SHA-256: {evidence['profileSha256']}",
              f"Target: {target['name']} (Ledger {target['ledger']}, ZKIR {target['zkir']})",
-             "Scope: source proof roles and exact emitted operation artifacts."]
+             "Scope: source proof roles and exact emitted operation artifacts.",
+             "Excluded: " + ", ".join(evidence["scope"]["excluded"])]
     for operation in evidence["operations"]:
+        registry = operation["registry"]
         lines.extend(["", operation["operation"],
+                      f"  Entrypoint {registry['index']} uses {registry['circuit']}",
                       f"  Source report SHA-256: {operation['sourceReportSha256']}",
-                      f"  Fixture model SHA-256: {operation['modelSha256']}"])
+                      f"  Fixture model SHA-256: {operation['modelSha256']}",
+                      f"  Proof export SHA-256: {operation['proofExportSha256']}",
+                      f"  Manifest SHA-256: {operation['registry']['manifestSha256']}"])
+        for path, digest in sorted(operation["sourceFiles"].items()):
+            lines.append(f"  Source: {path} (SHA-256 {digest})")
         for role in operation["proofRoles"]:
             lines.append(f"  {role['role']}: {role['proofDeclaration']} proves {role['proposition']}")
             lines.append(f"    Axioms: {', '.join(role['axioms']) or 'none'}")
+        for role in operation["assuranceRoles"]:
+            lines.append(f"  Release role {role['role']}: {role['status']} ({role['criterion']})")
+            if "repairAction" in role:
+                lines.append(f"    Repair: {role['repairAction']}")
+        for assumption in operation["assumptions"]:
+            proofs = ", ".join(assumption["usedBy"])
+            lines.append(f"  {assumption['kind']} [{assumption['status']}]: {assumption['origin']} "
+                         f"used by {proofs}")
+            if "description" in assumption:
+                lines.append(f"    {assumption['description']}")
         observer = operation["privacyObservation"]
         lines.append(f"  Privacy scope: {observer['privacyScope']}, release policy {observer['releasePolicy']}")
         lines.append(f"  Public observer: {observer['publicObserver']}")
+        lines.append(f"  Public equivalence: {observer['publicEquivalence']}")
+        lines.append(f"  Privacy domain: {observer['privacyDomain']}")
         for artifact in operation["operationArtifacts"]["artifacts"]:
             lines.append(f"  {artifact['role']}: {artifact['file']} ({artifact['bytes']} bytes, SHA-256 {artifact['sha256']})")
     lines.extend(["", f"Open requirements: {len(evidence['openRequirements'])}"])
     for requirement in evidence["openRequirements"]:
         lines.append(f"  {requirement['operation']} [{requirement['name']}]: {requirement['requiredEvidence']}")
+        lines.append(f"    Profile requirement: {requirement['origin']}")
     lines.append("Native execution, deployment, and independent review require separate evidence.")
     return "\n".join(lines) + "\n"
 
@@ -353,28 +654,41 @@ def render_json(evidence: dict[str, Any]) -> str:
     return json.dumps(evidence, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
 
+def operation_paths(values: list[str], label: str) -> dict[str, Path]:
+    paths: dict[str, Path] = {}
+    for value in values:
+        operation, separator, path = value.partition("=")
+        if not separator or not operation or not path:
+            raise ValueError(f"{label}_argument_must_be_OPERATION_EQUALS_PATH")
+        if operation in paths:
+            raise ValueError(f"{label}_duplicate_operation:{operation}")
+        paths[operation] = Path(path)
+    return paths
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--private-claim-report", type=Path, required=True,
-                        help="JSON output from check-private-claim-audit.py --report")
-    parser.add_argument("--private-claim-artifacts", type=Path, required=True,
-                        help="fresh ledger compile output for examples/PrivateClaim.lean")
-    parser.add_argument("--bounded-scalars-report", type=Path, required=True,
-                        help="JSON output from check-bounded-scalars-audit.py --trusted-model-export")
-    parser.add_argument("--bounded-scalars-artifacts", type=Path, required=True,
-                        help="fresh ledger compile output for examples/BoundedScalars.lean")
+    parser.add_argument("--report", action="append", default=[], metavar="OPERATION=PATH",
+                        help="source audit JSON; repeat once for every profile operation")
+    parser.add_argument("--artifacts", action="append", default=[], metavar="OPERATION=DIR",
+                        help="fresh ledger compile output; repeat for every profile operation")
+    parser.add_argument("--validate-profile", action="store_true",
+                        help="validate the pinned profile before a replay reads its paths")
     parser.add_argument("--format", choices=["text", "json"], default="text")
+    parser.add_argument("--json-output", type=Path,
+                        help="also write JSON for the same validated evidence printed to stdout")
     args = parser.parse_args()
-    reports = {
-        "PrivateClaim.claim": args.private_claim_report,
-        "BoundedScalars.apply": args.bounded_scalars_report,
-    }
-    artifact_dirs = {
-        "PrivateClaim.claim": args.private_claim_artifacts,
-        "BoundedScalars.apply": args.bounded_scalars_artifacts,
-    }
     try:
+        if args.validate_profile:
+            profile_data()
+            return 0
+        if not args.report or not args.artifacts:
+            raise ValueError("reports_and_artifacts_required_unless_validating_profile")
+        reports = operation_paths(args.report, "reports")
+        artifact_dirs = operation_paths(args.artifacts, "artifact_dirs")
         evidence = run_profile(reports, artifact_dirs)
+        if args.json_output is not None:
+            args.json_output.write_text(render_json(evidence), encoding="utf-8")
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(str(error), file=sys.stderr)
         return 1

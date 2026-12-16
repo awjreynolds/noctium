@@ -20,6 +20,49 @@ I counted the committed public `transferFrom` fixtures, whose ZKIR last changed 
 | [Impact plan](../../runtime/tests/fixtures/confidential-token/321/OpenZeppelinPort.ConfidentialToken.transferFrom.impact.json) | 1,402,729 bytes. The embedded circuit schema contains 1,555 `let` nodes. Four structurally distinct guard trees cover 14 guarded operations out of 326 operations. | How much time goes into building closed expressions, printing them, parsing them and evaluating them? |
 | [Witness control](../../runtime/tests/fixtures/confidential-token/321/OpenZeppelinPort.ConfidentialToken.transferFrom.witness.control.json) | 267,328 bytes. The control plan embeds a binding string, whose decoded object includes the native relation. The smaller guarded fixture binds seven call ordinals, including two calls named `tail`. | Would sharing authenticated data save host work without changing which provider is invoked at each ordinal? [Guarded witness](../../runtime/tests/fixtures/guarded-witness/321/GuardedWitness.claim.witness.control.json) |
 
+## Cost of a generated Rust module
+
+On 16 December 2026, revision `155af313` compiled
+[`PrivateStateCounter`](../../examples/PrivateStateCounter.lean) with the
+3.2.1 target. [The measurement](../../scripts/proofs/measure-witness-bindings.py)
+rotated the order across three rounds. Each row reports the median wall
+time for three fresh CLI processes. Sizes include `noctium.json`.
+
+| Requested outputs | Files | Bytes | Median seconds |
+| --- | ---: | ---: | ---: |
+| Default | 9 | 35,919 | 1.511 |
+| Ledger and witness | 5 | 21,845 | 1.419 |
+| Ledger, witness and Rust module | 6 | 24,345 | 1.469 |
+
+The extra 2,500 bytes comprise 2,317 bytes of Rust and 183 bytes of
+inventory metadata. The selected ledger and witness files were identical
+across the two explicit selections. Removing the Rust inventory row gave
+the same metadata. The module matched the [compiled fixture](../../runtime/tests/witness_execution_public.rs).
+Three samples do not establish a reliable timing difference. These figures
+exclude the Rust runtime, packaged SDKs and building the compiler itself.
+
+```sh
+source scripts/noctium-dev-env.sh
+lake build noctium Noctium:shared
+python3 -B scripts/proofs/measure-witness-bindings.py
+```
+
+## Frontend rebuild experiment
+
+Lake took 179 seconds to compile the generated `Noctium/Frontend/Core.c`
+with Clang at `-O3`. Linking the shared library took 215 ms. In an isolated
+macOS experiment with the same Clang flags except for `-O0`, compilation
+took 8.82 seconds. The object grew from 8,584,224 to 21,703,544 bytes.
+The alternate library used the same link response file with only this
+object replaced. Two runs per library produced identical output bytes
+for all nine PrivateStateCounter files and eight GuardedWitness files.
+
+An earlier `leanc` invocation produced a deployment target warning.
+Using the Clang arguments recorded by Lake removed the warning.
+The experiment left the normal build at `-O3`. Lake applies the library's
+compiler flags to every module. The two examples give no performance or
+equivalence result for a library-wide change.
+
 ## Implementation order
 
 **1. Measure one compile and the work requested.** Use the same source, pinned 3.2.1 profile and a fresh output directory. Time each frontend process. Within them, label source elaboration, source reconstruction and inspection, helper/witness compilation, Impact lowering, ZKIR emission, producer validation, JSON formatting and writing. Record call counts, output roles and bytes. Lean 4.35’s `trace.profiler` records timed trace nodes and supports a Firefox profile. Separate nested time from time spent directly in a phase. Repeat this one profile after each relevant change. The benchmark supplies no phase split or predicted speedup. [CLI](../../Noctium/Cli.lean#L45-L75) · [Pinned profiler options](https://github.com/leanprover/lean4/blob/eb6cafb7290e8bd5f2937522d8d804f58f02bafc/src/Lean/Util/Trace.lean#L175-L199)

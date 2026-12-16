@@ -3,15 +3,17 @@
 use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use coin_structure::contract::ContractAddress;
-use noctium_runtime::{check, create_state, prepare, zkir::IrSource, Db, Plan};
+use noctium_runtime::{Db, Plan, artifacts, check, create_state, prepare, zkir::IrSource};
 use onchain_runtime::state::{ChargedState, ContractState, StateValue};
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 use serialize::tagged_serialize;
 use std::{collections::BTreeMap, env, fs, path::Path};
 
 fn fixture(directory: &Path, entry: &str) -> Result<(Plan, IrSource)> {
     let stem = format!("DeepOpaqueBytesList.{entry}");
-    let plan = serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
+    let plan: Plan =
+        serde_json::from_slice(&fs::read(directory.join(format!("{stem}.impact.json")))?)?;
+    assert_eq!(plan.opaque_bytes_codec.as_deref(), Some("suffix-01-v1"));
     let circuit = IrSource::load(fs::File::open(directory.join(format!("{stem}.zkir")))?)?;
     Ok((plan, circuit))
 }
@@ -59,8 +61,12 @@ fn assert_list(mut list: &StateValue<Db>, items: &[Vec<u8>]) {
         let StateValue::Cell(head) = node.get(0).expect("head") else {
             panic!("expected FAB head")
         };
+        let mut encoded = bytes.clone();
+        if !encoded.is_empty() {
+            encoded.push(1);
+        }
         let expected = AlignedValue::new(
-            FabValue(vec![ValueAtom::from(bytes.as_slice())]),
+            FabValue(vec![ValueAtom::from(encoded.as_slice())]),
             Alignment::singleton(AlignmentAtom::Compress),
         )
         .expect("canonical opaque value");
@@ -83,17 +89,40 @@ fn tagged_state(state: &ChargedState<Db>) -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "requires fresh DeepOpaqueBytesList artifacts and pinned Compact oracle"]
-fn deep_opaque_bytes_trailing_zero_rejects_without_mutation_then_retries() -> Result<()> {
+#[ignore = "requires fresh suffix-01-v1 DeepOpaqueBytesList artifacts"]
+fn deep_opaque_bytes_trailing_zero_round_trips_and_preserves_sibling() -> Result<()> {
     let directory = env::var("NOCTIUM_DEEP_OPAQUE_BYTES_TRAILING_ZERO_DIR")?;
-    let oracle: Json = serde_json::from_slice(&fs::read(env::var(
-        "NOCTIUM_DEEP_OPAQUE_BYTES_TRAILING_ZERO_COMPACT",
-    )?)?)?;
-    assert!(oracle["compact"]
-        .as_str()
-        .unwrap()
-        .starts_with("0.36.1 (7fa3a117c"));
-    assert_eq!(oracle["runtime"], "0.21.0");
+    let historical: Json = serde_json::from_str(include_str!(
+        "../../docs/development/deep-opaque-bytes-trailing-zero-receipt.json"
+    ))?;
+    assert_eq!(
+        historical["compact"]["compiler"],
+        "0.36.1 (7fa3a117c 2026-11-11)"
+    );
+    assert_eq!(historical["compact"]["runtime"], "0.21.0");
+    assert_eq!(
+        historical["observations"]["compactError"],
+        "aligned value is not in normal form (has trailing zero bytes)"
+    );
+    assert_eq!(
+        historical["observations"]["stateAndHeadsUnchangedAfterRejection"],
+        true
+    );
+    assert_eq!(historical["observations"]["rejectedInput"], json!([65, 0]));
+    assert_eq!(
+        historical["compact"]["oracleOutputSha256"],
+        "bb51c53661cfd45cb9d997d90a828e4d94c74eb91f3cc47b87d1986eb26d1ede"
+    );
+    let oracle_bytes = fs::read(env::var("NOCTIUM_DEEP_OPAQUE_BYTES_TRAILING_ZERO_COMPACT")?)?;
+    assert_eq!(
+        artifacts::digest(&oracle_bytes),
+        historical["compact"]["oracleOutputSha256"]
+            .as_str()
+            .expect("pinned Compact oracle digest")
+    );
+    let oracle: Json = serde_json::from_slice(&oracle_bytes)?;
+    assert_eq!(oracle["compact"], historical["compact"]["compiler"]);
+    assert_eq!(oracle["runtime"], historical["compact"]["runtime"]);
     assert_eq!(
         oracle["rejected"],
         "aligned value is not in normal form (has trailing zero bytes)"
@@ -137,63 +166,58 @@ fn deep_opaque_bytes_trailing_zero_rejects_without_mutation_then_retries() -> Re
         &inputs(0x62, Some(&[65, 0, 66])),
         &sibling_seed.after.state,
     );
-    let before_rejection = tagged_state(&seeded.after.state);
-
-    let invalid = inputs(0x62, Some(&[65, 0]));
-    let error = match prepare(&push, &invalid, &seeded.after.state, parameters, address) {
-        Ok(_) => panic!("trailing zero push prepared"),
-        Err(error) => error,
-    };
-    assert!(
-        format!("{error:#}")
-            .contains("invalid input 'bytes': opaque byte value has trailing zero bytes"),
-        "{error:#}"
-    );
-    assert_eq!(tagged_state(&seeded.after.state), before_rejection);
-
-    let retry = run(
+    let before = tagged_state(&seeded.after.state);
+    // The pinned Compact run rejected [65, 0]; the current native codec preserves it.
+    let trailing = run(
         &push,
         &push_circuit,
-        &inputs(0x62, Some(&[65, 0, 67])),
+        &inputs(0x62, Some(&[65, 0])),
         &seeded.after.state,
     );
-    let popped = run(&pop, &pop_circuit, &selected_path, &retry.after.state);
-    assert_eq!(tagged_state(&popped.after.state), before_rejection);
-    for (stage, state) in [
-        ("seeded", &seeded.after.state),
-        ("afterRetry", &retry.after.state),
-        ("afterPop", &popped.after.state),
-    ] {
-        for (name, group, path) in [
-            ("selected", 0x62, &selected_path),
-            ("sibling", 0x63, &sibling_path),
-        ] {
-            let expected = &oracle[stage][name];
-            let items: Vec<Vec<u8>> = serde_json::from_value(expected["items"].clone())?;
-            assert_list(&list_at(state, group), &items);
-            let head = run(&inspect, &inspect_circuit, path, state);
-            assert_eq!(tagged_state(&head.after.state), tagged_state(state));
-            assert_eq!(
-                head.returns_json()["bytesHead"],
-                json!({
-                    "kind":"struct",
-                    "id":"DeepOpaqueBytesList.MaybeOpaqueBytes",
-                    "fields":[
-                        {"name":"is_some", "value":{"kind":"bool", "value":expected["is_some"]}},
-                        {"name":"value", "value":{"kind":"opaqueBytes", "values":expected["value"]}},
-                    ],
-                }),
-                "{stage}.{name}"
-            );
-        }
-    }
-    assert_eq!(
-        list_at(&seeded.after.state, 0x62),
-        list_at(&popped.after.state, 0x62)
+    assert_list(
+        &list_at(&trailing.after.state, 0x62),
+        &[vec![65, 0], vec![65, 0, 66]],
     );
+    assert_list(&list_at(&trailing.after.state, 0x63), &[vec![128, 0, 254]]);
+    let read = run(
+        &inspect,
+        &inspect_circuit,
+        &selected_path,
+        &trailing.after.state,
+    );
+    assert_eq!(
+        tagged_state(&read.after.state),
+        tagged_state(&trailing.after.state)
+    );
+    assert_eq!(
+        read.returns_json()["bytesHead"],
+        json!({
+            "kind":"struct",
+            "id":"DeepOpaqueBytesList.MaybeOpaqueBytes",
+            "fields":[
+                {"name":"is_some", "value":{"kind":"bool", "value":true}},
+                {"name":"value", "value":{"kind":"opaqueBytes", "values":[65,0]}},
+            ],
+        }),
+    );
+
+    let popped = run(&pop, &pop_circuit, &selected_path, &trailing.after.state);
+    assert_eq!(tagged_state(&popped.after.state), before);
+    assert_list(&list_at(&popped.after.state, 0x62), &[vec![65, 0, 66]]);
     assert_eq!(
         list_at(&seeded.after.state, 0x63),
-        list_at(&retry.after.state, 0x63)
+        list_at(&trailing.after.state, 0x63)
     );
+    let restored = run(
+        &inspect,
+        &inspect_circuit,
+        &selected_path,
+        &popped.after.state,
+    );
+    assert_eq!(
+        restored.returns_json()["bytesHead"]["fields"][1]["value"]["values"],
+        json!([65, 0, 66])
+    );
+    assert_eq!(tagged_state(&restored.after.state), before);
     Ok(())
 }

@@ -13,12 +13,26 @@ fi
 
 sdk="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$sdk/../.." && pwd)"
+# Share Cargo artifacts across worktrees unless the caller selected an isolated target.
+source "$repo/scripts/noctium-dev-env.sh"
 output=$1
 shift
 if [[ -e "$output" || -L "$output" ]]; then
   echo "Swift package destination already exists: $output" >&2
   exit 1
 fi
+targets=()
+for target in "$@"; do
+  case "$target" in
+    aarch64-apple-darwin|aarch64-apple-ios|aarch64-apple-ios-sim) ;;
+    *) echo "unsupported Swift SDK target: $target" >&2; exit 2 ;;
+  esac
+  if [[ " ${targets[*]-} " == *" $target "* ]]; then
+    echo "duplicate Swift SDK target: $target" >&2
+    exit 2
+  fi
+  targets+=("$target")
+done
 mkdir -p "$(dirname "$output")"
 stage="$(mktemp -d "$(dirname "$output")/.noctium-swift.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
@@ -40,20 +54,14 @@ if [[ $features == *,localnet ]]; then
   sed -i '' 's/let localnet = false/let localnet = true/' "$stage/package/Package.swift"
 fi
 
-targets=()
-for target in "$@"; do
-  case "$target" in
-    aarch64-apple-darwin|aarch64-apple-ios|aarch64-apple-ios-sim) ;;
-    *) echo "unsupported Swift SDK target: $target" >&2; exit 2 ;;
-  esac
-  targets+=(--target "$target")
-done
-archives="$(
-  MACOSX_DEPLOYMENT_TARGET=13.0 IPHONEOS_DEPLOYMENT_TARGET=16.0 \
-    cargo +1.100.0 build --locked --lib --manifest-path "$repo/runtime/Cargo.toml" \
-      --no-default-features --features "$features" "${targets[@]}" \
-      --message-format=json-render-diagnostics |
-    python3 -c '
+archives=()
+for target in "${targets[@]}"; do
+  archive="$(
+    MACOSX_DEPLOYMENT_TARGET=13.0 IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+      cargo +1.100.0 rustc --locked --lib --manifest-path "$repo/runtime/Cargo.toml" \
+        --no-default-features --features "$features" --target "$target" \
+        --crate-type staticlib --message-format=json-render-diagnostics |
+      python3 -c '
 import json
 import sys
 
@@ -62,15 +70,39 @@ for line in sys.stdin:
     item = json.loads(line)
     if item.get("reason") == "compiler-artifact" and item["target"]["name"] == "noctium_runtime":
         archives.extend(path for path in item["filenames"] if path.endswith("/libnoctium_runtime.a"))
-if len(archives) != int(sys.argv[1]):
-    sys.exit("Cargo did not emit one Noctium static library per requested target")
-print("\n".join(archives))
-' "$#"
-)"
+if len(archives) != 1:
+    sys.exit("Cargo did not emit one Noctium static library for target " + sys.argv[1])
+print(archives[0])
+' "$target"
+  )"
+  archives+=("$archive")
+done
+
 libraries=()
-while IFS= read -r archive; do
+for archive in "${archives[@]}"; do
   libraries+=(-library "$archive" -headers "$stage/headers")
-done <<< "$archives"
+done
 xcodebuild -create-xcframework "${libraries[@]}" -output "$stage/package/CNoctium.xcframework"
+python3 - "$stage/package/CNoctium.xcframework" "${targets[@]}" <<'PY'
+from pathlib import Path
+import plistlib
+import sys
+
+framework = Path(sys.argv[1])
+platforms = {
+    "aarch64-apple-darwin": ("macos", ""),
+    "aarch64-apple-ios": ("ios", ""),
+    "aarch64-apple-ios-sim": ("ios", "simulator"),
+}
+expected = sorted(platforms[target] for target in sys.argv[2:])
+actual = []
+for entry in plistlib.loads((framework / "Info.plist").read_bytes())["AvailableLibraries"]:
+    library = framework / entry["LibraryIdentifier"] / entry["LibraryPath"]
+    if entry["SupportedArchitectures"] != ["arm64"] or not library.is_file():
+        sys.exit("Missing Swift SDK library or unexpected architecture")
+    actual.append((entry["SupportedPlatform"], entry.get("SupportedPlatformVariant", "")))
+if sorted(actual) != expected:
+    sys.exit(f"Expected Swift SDK platforms {expected}, got {actual}")
+PY
 mkdir "$output"
 mv "$stage/package/"* "$output/"

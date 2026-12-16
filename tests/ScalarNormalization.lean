@@ -13,6 +13,7 @@ private inductive LegacyTerm where
   | binary (opcode : String) (left right : LegacyTerm)
   | select (condition yes no : LegacyTerm)
   | hash (values : List LegacyTerm)
+  | bytes (values : List LegacyTerm)
   deriving BEq
 
 private def legacy : Term → LegacyTerm
@@ -22,13 +23,15 @@ private def legacy : Term → LegacyTerm
   | .binary opcode left right => .binary opcode (legacy left) (legacy right)
   | .select condition yes no => .select (legacy condition) (legacy yes) (legacy no)
   | .hash values => .hash (values.map legacy)
+  | .bytes values => .bytes (values.map legacy)
 
 private def terms : List Term := [
   .constant 0, .constant 1, .input "a", .input "b", .unary "neg" (.constant 0),
   .unary "not" (.constant 0), .binary "add" (.input "a") (.input "b"),
   .binary "mul" (.input "a") (.input "b"), .select (.constant 1) (.input "a") (.input "b"),
   .hash [], .hash [.constant 0], .hash [.constant 0, .constant 1],
-  .hash [.hash [.constant 0], .hash [.input "a", .input "b"]]]
+  .hash [.hash [.constant 0], .hash [.input "a", .input "b"]],
+  .bytes [], .bytes [.constant 0, .input "a"]]
 
 #guard terms.all fun left => terms.all fun right =>
   (left == right) == (legacy left == legacy right)

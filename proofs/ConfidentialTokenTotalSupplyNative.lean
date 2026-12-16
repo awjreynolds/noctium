@@ -143,13 +143,35 @@ example : missingRangeProgram ≠ supplyProgram := by decide
 example : staleReadProgram ≠ supplyProgram := by decide
 example : wrongOutputProgram ≠ supplyProgram := by decide
 
+/-- The successful read forces both input streams, even when the caller
+supplies an arbitrary candidate stream and assignment. -/
+theorem native_inputs_forced {items : List Slot} {afterVm : Machine} {stored : Scalar}
+    {assignment : Assignment} {streams : InputStreams} {groups : List (List Scalar)}
+    (slot6 : items[6]? = some (.cell (field stored)))
+    (nativeRead : run (readCellOps 6 (field (assignment inputName)))
+      ⟨[.vector items], []⟩ = some afterVm)
+    (sat : CircuitSatisfies (fun _ => zero) supplyProgram streams assignment groups) :
+    assignment inputName = stored ∧ streams = ⟨[stored], []⟩ := by
+  have readSlot := (readCell_sound_prefix items 6 (field (assignment inputName)) []
+    afterVm nativeRead).1
+  have same := Slot.cell.inj (Option.some.inj (readSlot.symm.trans slot6))
+  have bound := (field_inj _ _).mp same
+  have pub : [assignment inputName] = streams.publicValues := sat.publicInputs
+  have priv : [] = streams.privateValues := sat.privateInputs
+  rw [bound] at pub
+  refine ⟨bound, ?_⟩
+  cases streams
+  cases pub
+  cases priv
+  rfl
+
 /-- Soundness for any satisfying assignment. The native processor premise maps
 the canonical typed slot-6 value to its decoded vector entry. The accepted VM
 read then binds that entry to the public input and proves its read-only vector
 frame. The circuit itself checks the width and returns the same field. -/
 theorem native_sound_arbitrary (state : LedgerState) (items : List Slot)
     (afterVm : Machine) (supply : Nat) (assignment : Assignment)
-    (publicGroups : List (List Scalar))
+    (streams : InputStreams) (publicGroups : List (List Scalar))
     (slot6Decodes : state.cells.lookup "totalSupply" =
       some (.uint supplyMaximum supply))
     (slot6Encoding : items[6]? = some (.cell (field (scalar supply))))
@@ -158,25 +180,17 @@ theorem native_sound_arbitrary (state : LedgerState) (items : List Slot)
       state.unshieldedSpendClaims = [])
     (nativeRead : run (readCellOps 6 (field (assignment inputName)))
       ⟨[.vector items], []⟩ = some afterVm)
-    (sat : CircuitSatisfies (fun _ => zero) supplyProgram
-      {publicValues := [scalar supply], privateValues := []}
-      assignment publicGroups) :
-    supply ≤ supplyMaximum ∧
+    (sat : CircuitSatisfies (fun _ => zero) supplyProgram streams assignment publicGroups) :
+    streams = ⟨[scalar supply], []⟩ ∧ supply ≤ supplyMaximum ∧
     supplyProgram.returns assignment = [scalar supply] ∧
     publicGroups = supplyImpactGroups supply ∧
     state.cells.lookup "totalSupply" = some (.uint supplyMaximum supply) ∧
     afterVm = ⟨[.vector items], [field (scalar supply)]⟩ ∧
     sourceEntry.run OpenZeppelinPort.ConfidentialTokenTotalSupply.sourceContext [] state =
       .ok ([("supply", .uint supplyMaximum supply)], state) := by
-  obtain ⟨readSlot, vmFrame⟩ := readCell_sound_prefix items 6
+  obtain ⟨nativeReadBinds, streamEq⟩ := native_inputs_forced slot6Encoding nativeRead sat
+  obtain ⟨_, vmFrame⟩ := readCell_sound_prefix items 6
     (field (assignment inputName)) [] afterVm nativeRead
-  have cellBinding : field (assignment inputName) = field (scalar supply) := by
-    have equality := readSlot.symm.trans slot6Encoding
-    have slotEquality : Slot.cell (field (assignment inputName)) =
-        Slot.cell (field (scalar supply)) := Option.some.inj equality
-    injection slotEquality
-  have nativeReadBinds : assignment inputName = scalar supply := by
-    exact (field_inj _ _).mp cellBinding
   have widthMember : .bits (.reference inputName) 128 ∈ supplyProgram.instructions := by
     simp [supplyProgram]
   have widthHolds := sat.instructions _ widthMember
@@ -192,7 +206,7 @@ theorem native_sound_arbitrary (state : LedgerState) (items : List Slot)
     simp [nativeReadBinds]
   have observedGroups : supplyProgram.groups assignment = supplyImpactGroups supply := by
     simp [Program.groups, supplyProgram, supplyImpactGroups, Operand.read, nativeReadBinds]
-  refine ⟨bounded, ?_, ?_, slot6Decodes, observedFrame,
+  refine ⟨streamEq, bounded, ?_, ?_, slot6Decodes, observedFrame,
     source_exact_run state supply slot6Decodes bounded clean⟩
   simp [Program.returns, supplyProgram, Operand.read, nativeReadBinds]
   simpa [supplyImpactGroups] using sat.groups.symm.trans observedGroups
@@ -219,10 +233,12 @@ theorem native_complete (supply : Nat) (bounded : supply ≤ supplyMaximum) :
       simp [Operand.read, supplyWitness, inputName]
       rw [scalar_no_wrap supply supplyField]
       exact supplyLt
-    · rw [h3]
-      rfl
-    · cases h4 <;> trivial
-    · cases h5 <;> trivial
+    · cases h3
+      exact Or.inr rfl
+    · cases h4
+      exact Or.inr rfl
+    · cases h5
+      exact Or.inr rfl
     · rcases h6 with h6 | h6
       · cases h6
         trivial
@@ -249,6 +265,41 @@ theorem complete_for_encoded_state (state : LedgerState) (items : List Slot)
       .ok ([("supply", .uint supplyMaximum supply)], state) :=
   ⟨native_complete supply bounded, rfl, readCell_exact items 6 (field (scalar supply)) []
     slot6Encoding, source_exact_run state supply slot6Decodes bounded clean⟩
+
+/-- Acceptance of the native getter from the actual vector alone. Neither a
+source execution nor an expected input stream is a premise. -/
+theorem native_read_iff (items : List Slot) (stored : Scalar)
+    (slot6 : items[6]? = some (.cell (field stored)))
+    (streams : InputStreams) (groups : List (List Scalar)) (returns : List Scalar)
+    (afterVm : Machine) :
+    (∃ assignment, run (readCellOps 6 (field (assignment inputName)))
+      ⟨[.vector items], []⟩ = some afterVm ∧
+      Satisfies (fun _ => zero) supplyProgram streams assignment groups returns) ↔
+    stored.val ≤ supplyMaximum ∧ streams = ⟨[stored], []⟩ ∧
+    groups = supplyImpactGroups stored.val ∧ returns = [stored] ∧
+    afterVm = ⟨[.vector items], [field stored]⟩ := by
+  have canonical : scalar stored.val = stored := Fin.ext (scalar_no_wrap _ stored.isLt)
+  constructor
+  · rintro ⟨assignment, accepted, sat⟩
+    obtain ⟨bound, inputs⟩ := native_inputs_forced slot6 accepted sat.circuit
+    have width := sat.instructions (.bits (.reference inputName) 128) (by simp [supplyProgram])
+    change (assignment inputName).val < 2 ^ 128 at width
+    rw [bound] at width accepted
+    refine ⟨by unfold supplyMaximum; omega, inputs, ?_, ?_, ?_⟩
+    · rw [← sat.groups]
+      simp [Program.groups, supplyProgram, supplyImpactGroups, Operand.read, bound, canonical]
+    · rw [← sat.outputs]
+      simp [Program.returns, supplyProgram, Operand.read, bound]
+    · exact Option.some.inj (accepted.symm.trans (readCell_exact items 6 _ [] slot6))
+  · rintro ⟨bounded, rfl, rfl, rfl, rfl⟩
+    refine ⟨supplyWitness stored.val, ?_, ?_⟩
+    · change run (readCellOps 6 (field (scalar stored.val))) _ = _
+      rw [canonical]
+      exact readCell_exact items 6 _ [] slot6
+    · have observed := (native_complete stored.val bounded).withObservedReturns
+      change Satisfies _ _ _ _ _ [scalar stored.val] at observed
+      rw [canonical] at observed
+      exact observed
 
 /-- A read claiming a different field value cannot pass the slot-6 comparison. -/
 theorem stale_slot_value_rejected (items : List Slot) (stored claimed : Scalar)

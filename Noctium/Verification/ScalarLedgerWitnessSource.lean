@@ -10,6 +10,10 @@ private theorem bind_ok {first : Except ε α} {next : α → Except ε β} {res
     (first >>= next) = .ok result ↔ ∃ value, first = .ok value ∧ next value = .ok result := by
   cases first <;> simp [Bind.bind, Except.bind]
 
+private def entryEffectContext (ctx : EvalContext) (entry : Entrypoint) : EvalContext :=
+  {({ctx with pagedBindings := entry.pagedBindings}) with
+    pagedBindingsV2 := entry.pagedBindingsV2}
+
 /-- A successful source call exposes the real circuit output, ledger
 transition and return stages in order, using the production reset frame. -/
 theorem entrypoint_run_steps (ctx : EvalContext) (entry : Entrypoint)
@@ -17,10 +21,12 @@ theorem entrypoint_run_steps (ctx : EvalContext) (entry : Entrypoint)
     (success : entry.run ctx values initial = .ok (result, next)) :
     ∃ outputs finalEnv returned,
       entry.circuit.run ctx values = .ok outputs ∧
-      runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards (outputs ++ values)
+      runEffectsWithGuardsAndEnv (entryEffectContext ctx entry)
+        entry.effects entry.effectGuards (outputs ++ values)
         {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []} =
         .ok (finalEnv, next) ∧
-      entry.evalReturns ctx finalEnv = .ok returned ∧ result = outputs ++ returned := by
+      entry.evalReturns (entryEffectContext ctx entry) finalEnv =
+        .ok returned ∧ result = outputs ++ returned := by
   unfold Entrypoint.run at success
   cases checked : Disclosure.entrypoint entry with
   | error diagnostic => simp [checked, Bind.bind, Except.bind, throw] at success
@@ -49,8 +55,10 @@ theorem lowerEntrypoint_source_cell_read_tape (ctx : EvalContext)
     (success : entry.run ctx values initial = .ok (result, next)) :
     ∃ outputs finalEnv returned entries,
       entry.circuit.run ctx values = .ok outputs ∧
-      entry.evalReturns ctx finalEnv = .ok returned ∧ result = outputs ++ returned ∧
-      ScalarCellSourceReads.sourceReadInputs ctx entry.effects
+      entry.evalReturns (entryEffectContext ctx entry) finalEnv =
+        .ok returned ∧ result = outputs ++ returned ∧
+      ScalarCellSourceReads.sourceReadInputs
+        (entryEffectContext ctx entry) entry.effects
         (Impact.publicInputReadCount entry.circuit.inputs)
         (outputs ++ values, {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
         .ok (entries, (finalEnv, next)) ∧
@@ -78,10 +86,12 @@ theorem lowerEntrypoint_source_cell_read_tape (ctx : EvalContext)
       exact ⟨bounds, rfl⟩
   obtain ⟨inputPlan, entries, inputAccepted, tape, metadata, canonical⟩ :=
     ScalarCellSourceReads.lowerWithEffectBoundaries_source_cell_read_metadata
-      ctx state pruned plan bounds (outputs ++ values, reset) (finalEnv, next)
+      (entryEffectContext ctx pruned) state pruned plan bounds
+      (outputs ++ values, reset) (finalEnv, next)
       cellScope operandScope modulus actual unguarded effects
-  have cutoff := GenericStateAdmissionPrefix.publicInputPlan_readCount
-    pruned.circuit.inputs inputPlan inputAccepted
+  have cutoff := GenericStateAdmissionPrefix.publicInputPlan_readCount_from
+    pruned.circuit.inputs {pagedBindings := pruned.pagedBindings}
+      inputPlan (by rfl) inputAccepted
   change inputPlan.reads.length = Impact.publicInputReadCount entry.circuit.inputs at cutoff
   rw [cutoff] at tape metadata
   exact ⟨outputs, finalEnv, returned, entries, circuit, returns, resultEq, tape,

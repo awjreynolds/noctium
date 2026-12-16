@@ -31,6 +31,8 @@ private partial def termReferences (term : Term) : List String :=
   | .binary _ left right | .boolAnd left right | .boolOr left right | .boolXor left right
   | .eq left right | .poseidon2 _ left right | .andThen left right | .orElse left right =>
     appendUnique (termReferences left) (termReferences right)
+  | .poseidonPermutationV1 _ a b c =>
+    appendMany [termReferences a, termReferences b, termReferences c]
   | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
   | .project value _ | .bytesAt value _ => termReferences value
   | .select condition yes no | .ite condition yes no =>
@@ -100,6 +102,7 @@ private partial def termNames (term : Term) : List String :=
   | .binary _ left right | .boolAnd left right | .boolOr left right | .boolXor left right
   | .eq left right | .poseidon2 _ left right | .andThen left right | .orElse left right
   | .index left right => appendUnique (termNames left) (termNames right)
+  | .poseidonPermutationV1 _ a b c => appendMany [termNames a, termNames b, termNames c]
   | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .at _ value | .bytesAt value _ => termNames value
   | .select condition yes no | .ite condition yes no =>
     appendMany [termNames condition, termNames yes, termNames no]
@@ -140,6 +143,10 @@ private partial def termCallsHiddenBy (hidden : List String) (span : SourceSpan)
   | .index left right => do
     termCallsHiddenBy hidden span left
     termCallsHiddenBy hidden span right
+  | .poseidonPermutationV1 _ a b c => do
+    termCallsHiddenBy hidden span a
+    termCallsHiddenBy hidden span b
+    termCallsHiddenBy hidden span c
   | .cast _ value | .castNominalUInt _ value | .castNominalField _ value | .disclose _ value | .effect _ _ value | .at _ value
   | .project value _ | .bytesAt value _ => termCallsHiddenBy hidden span value
   | .select condition yes no | .ite condition yes no => do

@@ -118,7 +118,7 @@ theorem scalar_projection (hash : Hash) (input : Inputs) (sr sc presence : Scala
     simp only [program, List.mem_cons, List.not_mem_nil, or_false] at membership
     rcases membership with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
     all_goals subst instruction
-    all_goals first | trivial | exact sat.instructions _ (by decide +kernel)
+    all_goals first | trivial | exact Or.inr rfl | exact sat.instructions _ (by decide +kernel)
   · have hp := sat.publicInputs
     change [w "%input_root", w "%input_campaign", w "%input_suppliedNullifier",
       w "%input_storedRoot", w "%input_storedCampaign", w "%input__noctium_absence_5"] =

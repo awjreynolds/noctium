@@ -8,14 +8,16 @@ publish = false
 [workspace]
 members = ["web"]
 default-members = ["."]
+exclude = ["vendor/zkir-continuation", "vendor/midnight-circuits-continuation", "vendor/midnight-zk-stdlib-continuation"]
 
 [lib]
-crate-type = ["rlib", "cdylib", "staticlib"]
+crate-type = ["rlib"]
 
 [features]
 default = ["zkir-320"]
 zkir-320 = ["dep:zkir-320"]
 zkir-321 = ["dep:zkir-321"]
+zkir-330 = ["dep:zkir-330", "dep:midnight-zk-stdlib-continuation", "dep:midnight-circuits-continuation"]
 localnet = ["dep:reqwest", "dep:bip32", "dep:frame-metadata", "dep:scale-info", "dep:parity-scale-codec", "dep:scale-value", "dep:blake2", "dep:libc", "dep:zswap"]
 
 [dependencies]
@@ -31,6 +33,8 @@ rand = "0.8"
 futures = "0.3"
 midnight-proofs = "=0.8.3"
 midnight-zk-stdlib = "=2.4.0"
+midnight-zk-stdlib-continuation = { package = "midnight-zk-stdlib", path = "vendor/midnight-zk-stdlib-continuation", optional = true }
+midnight-circuits-continuation = { package = "midnight-circuits", path = "vendor/midnight-circuits-continuation", optional = true }
 builtin-zkir = { package = "midnight-zkir", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74" }
 reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "rustls"], optional = true }
 bip32 = { version = "0.5.3", optional = true }
@@ -50,6 +54,7 @@ storage = { package = "midnight-storage", git = "https://github.com/midnightntwr
 coin-structure = { package = "midnight-coin-structure", git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74" }
 zkir-320 = { package = "midnight-zkir", git = "https://github.com/midnightntwrk/midnight-zkir", rev = "446c7fecc6bd41dab99ebe89ab404e9d077d11a9", optional = true }
 zkir-321 = { package = "midnight-zkir", git = "https://github.com/midnightntwrk/midnight-zkir", rev = "7a51b3385bbf4bce3604df87a7c70867c9ab43c0", optional = true }
+zkir-330 = { package = "midnight-zkir", path = "vendor/zkir-continuation/zkir", optional = true }
 
 [patch.crates-io]
 midnight-base-crypto = { git = "https://github.com/midnightntwrk/midnight-ledger", rev = "a2b30128ca4b660b73a068e29b56b48ede8c9a74" }

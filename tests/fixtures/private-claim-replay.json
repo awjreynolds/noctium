@@ -1,0 +1,23 @@
+{
+  "operation": "PrivateClaim.claim",
+  "fixture": "public synthetic claim-config.mjs",
+  "inputs": {
+    "root": "28399696706114328615841781920356350076672934126225635254148383513591039775413",
+    "campaign": "9",
+    "suppliedNullifier": "16533581147424469099777953019315187868248076859940057971562926865714239641352",
+    "secret": "42",
+    "sibling0": "17",
+    "sibling1": "23",
+    "direction0": false,
+    "direction1": true
+  },
+  "hashTrace": {
+    "leaf": "1082518872019621331943973154275074015113783887089473624992784855177925755681",
+    "node": "12121850227235200008413541270582093464718106924127765164724200008113963971325"
+  },
+  "initial": {"acceptedRoot": "inputs.root", "campaignId": "inputs.campaign", "spent": []},
+  "repeatedClaim": [
+    {"accepted": true, "spent": true},
+    {"accepted": false, "spent": true}
+  ]
+}

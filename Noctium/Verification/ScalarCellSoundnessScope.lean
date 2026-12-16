@@ -79,6 +79,47 @@ private theorem readChunks_scalar_cell_member (state : List StateDecl)
           exact ⟨readName, readDestination, readTy,
             List.mem_cons_of_mem _ effectMember, same, support⟩
 
+private theorem readChunksWithPagedMarkers_eq_readChunks_of_cells
+    (bindings : List PagedOpaqueBinding) (state : List StateDecl)
+    (effects : List Effect) (ordinal : Nat)
+    (scope : ScalarCellEffects state effects) :
+    ScalarSourceReadTape.readChunksWithPagedMarkers bindings effects ordinal =
+      GenericStateCheckedReadTrace.readChunks effects ordinal := by
+  induction effects generalizing ordinal with
+  | nil => rfl
+  | cons effect rest ih =>
+      have headScope := scope effect (by simp)
+      have restScope : ScalarCellEffects state rest := by
+        intro later member
+        exact scope later (List.mem_cons_of_mem _ member)
+      cases headScope with
+      | readCell name destination ty _ _ =>
+          have tailEq := ih (ordinal + 1) restScope
+          have tailGuardEq : GenericStateGuardTape.readChunksWithPagedMarkers
+              bindings rest (ordinal + 1) =
+                GenericStateCheckedReadTrace.readChunks rest (ordinal + 1) := by
+            simpa [ScalarSourceReadTape.readChunksWithPagedMarkers] using tailEq
+          simp [ScalarSourceReadTape.readChunksWithPagedMarkers,
+            GenericStateGuardTape.readChunksWithPagedMarkers,
+            GenericStateGuardTape.effectReadChunkWithPagedMarkers,
+            GenericStateGuardTape.boundPagedMarkerReadChunk,
+            GenericStateCheckedReadTrace.readChunks,
+            GenericStateCheckedReadTrace.effectReadChunk,
+            GenericStateCheckedReadTrace.readMetadata,
+            tailGuardEq]
+      | writeCell name ty value _ _ =>
+          have tailEq := ih ordinal restScope
+          have tailGuardEq : GenericStateGuardTape.readChunksWithPagedMarkers
+              bindings rest ordinal = GenericStateCheckedReadTrace.readChunks rest ordinal := by
+            simpa [ScalarSourceReadTape.readChunksWithPagedMarkers] using tailEq
+          simp [ScalarSourceReadTape.readChunksWithPagedMarkers,
+            GenericStateGuardTape.readChunksWithPagedMarkers,
+            GenericStateGuardTape.effectReadChunkWithPagedMarkers,
+            GenericStateGuardTape.boundPagedMarkerReadChunk,
+            GenericStateCheckedReadTrace.readChunks,
+            GenericStateCheckedReadTrace.effectReadChunk,
+            tailGuardEq]
+
 /-- Accepted scalar-cell lowering supplies the source-scope premises for the
 checked soundness theorem. Type validity comes from the selected cell type
 and the accepted plan's exact post-public read metadata. -/
@@ -117,7 +158,8 @@ theorem lowerEntrypoint_premises (state : List StateDecl) (entry : Entrypoint)
     simpa [ep, Passes.pruneEntrypoint] using effectScope
   have guardedScope := GenericStateEffectFold.unguarded_read_scope ep
     unguardedAll scalarEffects
-  have metadata := ScalarEffectReadFacts.lower_postPublic_read_metadata state ep plan
+  obtain ⟨inputPlan, inputPlanAccepted, metadata⟩ :=
+    ScalarEffectReadFacts.lower_postPublic_read_metadata state ep plan
     accepted guardedScope
   have sameInputs : ep.circuit.inputs = entry.circuit.inputs := rfl
   refine ⟨effectScope, operandScope, ?_⟩
@@ -126,11 +168,20 @@ theorem lowerEntrypoint_premises (state : List StateDecl) (entry : Entrypoint)
       plan.reads.drop (Impact.publicInputReadCount ep.circuit.inputs) := by
     simpa only [sameInputs] using member
   have scopeFacts := scope read epMember
+  have inputReadCount := GenericStateAdmissionPrefix.publicInputPlan_readCount_from
+    ep.circuit.inputs {pagedBindings := ep.pagedBindings} inputPlan rfl inputPlanAccepted
+  have markerChunks := readChunksWithPagedMarkers_eq_readChunks_of_cells
+    inputPlan.pagedBindings state ep.effects inputPlan.reads.length epCellEffects
   have metadataMember : GenericStateCheckedReadTrace.readMetadata read ∈
       (GenericStateCheckedReadTrace.readChunks ep.effects
         (Impact.publicInputReadCount ep.circuit.inputs)).flatten := by
-    rw [← metadata]
-    exact List.mem_map_of_mem epMember
+    have markerMember : GenericStateCheckedReadTrace.readMetadata read ∈
+        (ScalarSourceReadTape.readChunksWithPagedMarkers inputPlan.pagedBindings
+          ep.effects inputPlan.reads.length).flatten := by
+      rw [← metadata]
+      exact List.mem_map_of_mem epMember
+    rw [markerChunks, inputReadCount] at markerMember
+    exact markerMember
   obtain ⟨name, destination, ty, sourceMember, signature, support⟩ :=
     readChunks_scalar_cell_member state ep.effects
       (Impact.publicInputReadCount ep.circuit.inputs) epCellEffects

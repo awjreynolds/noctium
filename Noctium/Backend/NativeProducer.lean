@@ -9,6 +9,7 @@ def maxInstructions : Nat := 8192
 def maxInputs : Nat := Noctium.nativeInputLimit
 def maxVectorLength : Nat := Noctium.nativeOperandLimit
 def maxSymbolicNodes : Nat := 65536
+def maxSymbolicEdges : Nat := 65536
 def maxSymbolicDepth : Nat := 256
 
 def ensure (condition : Bool) (message : String) : Except String Unit :=
@@ -96,12 +97,27 @@ structure State where
   requiredCoordinateEqualities : List (Term × Term) := []
   establishedCoordinateEqualities : List (Term × Term) := []
 
+/-- Validation starts with no assertions. Only the newly asserted term
+can repeat, so keep its first occurrence without comparing every prior pair. -/
+def State.assertionsWith (state : State) (term : Term) : List Term :=
+  term :: state.establishedAssertions.filter fun previous => previous != term
+
 def combine (term : Term) (maximum : Nat) (children : List Fact) : Except String Fact := do
-  let nodes := 1 + (children.map (·.nodes)).sum
+  let (nodes, edges) := Term.dagStats [term]
   let depth := 1 + (children.map (·.depth)).foldl max 0
-  unless nodes ≤ maxSymbolicNodes && depth ≤ maxSymbolicDepth do
-    throw s!"native symbolic expression resource limit exceeded ({nodes} nodes, depth {depth})"
+  unless nodes ≤ maxSymbolicNodes && edges ≤ maxSymbolicEdges && depth ≤ maxSymbolicDepth do
+    throw s!"native symbolic expression resource limit exceeded ({nodes} nodes, {edges} edges, depth {depth})"
   pure {term, maximum, nodes, depth}
+
+private def expectedTerms (expected : Expected) : List Term :=
+  expected.returns ++ expected.assertions ++ expected.groups.flatten ++
+    expected.groupGuards ++ expected.bounds.map Prod.fst ++
+    (expected.inputs ++ expected.rawInputs).filterMap (·.activityGuard)
+
+private def ensureGraphBudget (terms : List Term) : Except String Unit := do
+  let (nodes, edges) := Term.dagStats terms
+  ensure (nodes ≤ maxSymbolicNodes && edges ≤ maxSymbolicEdges)
+    s!"native symbolic graph resource limit exceeded ({nodes} nodes, {edges} edges)"
 
 def operand (state : State) (text : String) : Except String Fact := do
   if text.startsWith "0x" then
@@ -143,7 +159,12 @@ private def nativeArgument (state : State) (instruction : Json) (name : String) 
 def define (state : State) (name : String) (fact : Fact) : Except String State := do
   ensure (validIdentifier name) "invalid native SSA definition"
   ensure ((state.definitions.lookup name).isNone) s!"duplicate native SSA definition: {name}"
-  pure {state with definitions := state.definitions ++ [(name, fact)]}
+  let definitions := state.definitions ++ [(name, fact)]
+  -- Check periodically so one large transcript cannot defer the aggregate
+  -- graph limit until its final output. Each vector has its own 4096 cap.
+  if definitions.length % 16 == 0 then
+    ensureGraphBudget (definitions.map (·.2.term))
+  pure {state with definitions}
 
 def defineResult (state : State) (instruction : Json) (fact : Fact) : Except String State := do
   define state (← stringField instruction "output") fact
@@ -151,7 +172,8 @@ def defineResult (state : State) (instruction : Json) (fact : Fact) : Except Str
 /-- Count the names declared by one checked Native instruction. -/
 def outputDefinitionsInInstruction (instruction : Json) : Nat :=
   match stringField instruction "op" with
-  | .ok "encode" | .ok "bytes_into_natives" | .ok "into_coordinates" =>
+  | .ok "encode" | .ok "bytes_into_natives" | .ok "into_coordinates"
+  | .ok "poseidon_permutation_v1" =>
     (arrayField instruction "outputs").toOption.map Array.size |>.getD 0
   | _ => if (stringField instruction "output").isOk then 1 else 0
 
@@ -170,8 +192,13 @@ private theorem define_inputCount {state next : State} {name : String} {fact : F
   unfold define at accepted
   rcases bind_ok.mp accepted with ⟨_, _, accepted⟩
   rcases bind_ok.mp accepted with ⟨_, _, result⟩
-  cases result
-  rfl
+  dsimp only at result
+  split at result
+  · rcases bind_ok.mp result with ⟨_, _, final⟩
+    cases final
+    rfl
+  · cases result
+    rfl
 
 private theorem forIn_preserves_inputCount {α : Type} {items : List α}
     {initial final : State} {step : α → State → Except String State}
@@ -659,7 +686,7 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
     requireBoolean value
     let state := if expected.assertions[state.assertionCount]? == some value.term then
       {state with assertionCount := state.assertionCount + 1} else state
-    let state := {state with establishedAssertions := (value.term :: state.establishedAssertions).eraseDups}
+    let state := {state with establishedAssertions := state.assertionsWith value.term}
     if let some (identifier, exclusive) := value.assertedLessThan then
       ensure (exclusive > 0) "asserted less_than has an impossible zero bound"
       refine state identifier (exclusive - 1)
@@ -937,6 +964,22 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
       | some term => combine term (Field.modulus - 1) (values.take 1)
       | none => combine (.hash terms) (Field.modulus - 1) values
     defineResult state instruction fact
+  | "poseidon_permutation_v1" => do
+    ensure (expected.irMinor == 3) "raw Poseidon permutation requires IR minor 3"
+    let values ← nativeArguments state instruction "inputs"
+    ensure (values.length == 3) "raw Poseidon permutation requires three Native inputs"
+    let outputs ← arrayField instruction "outputs"
+    ensure (outputs.size == 3) "raw Poseidon permutation requires three outputs"
+    let terms := values.map (·.term)
+    let first ← combine (poseidonPermutationV1LaneTerm ⟨0, by decide⟩ terms)
+      (Field.modulus - 1) values
+    let state ← define state (← outputs[0]!.getStr?) first
+    let second ← combine (poseidonPermutationV1LaneTerm ⟨1, by decide⟩ terms)
+      (Field.modulus - 1) values
+    let state ← define state (← outputs[1]!.getStr?) second
+    let third ← combine (poseidonPermutationV1LaneTerm ⟨2, by decide⟩ terms)
+      (Field.modulus - 1) values
+    define state (← outputs[2]!.getStr?) third
   | "impact" =>
     ensure (descriptor.privacy == .publicBindingSink) "native Impact lacks a public binding policy"
     let guardText ← stringField instruction "guard"
@@ -1271,6 +1314,30 @@ theorem into_coordinates_output_definitions_bound
   rw [into_coordinates_output_definitions_eq_two opcode accepted]
   decide
 
+theorem poseidon_permutation_v1_output_definitions_bound
+    {expected : Expected} {state next : State} {instruction : Json}
+    (opcode : stringField instruction "op" = .ok "poseidon_permutation_v1")
+    (accepted : validateInstruction expected state instruction = .ok next) :
+    outputDefinitionsInInstruction instruction ≤ maxVectorLength := by
+  unfold validateInstruction at accepted
+  rcases bind_ok.mp accepted with ⟨parsedOpcode, parsedOpcodeOk, accepted⟩
+  have parsedOpcodeEq : parsedOpcode = "poseidon_permutation_v1" := by
+    have h := parsedOpcodeOk.symm.trans opcode
+    injection h
+  subst parsedOpcode
+  rcases bind_ok.mp accepted with ⟨descriptor, descriptorOk, accepted⟩
+  rcases bind_ok.mp accepted with ⟨_, fieldsOk, accepted⟩
+  rcases bind_ok.mp accepted with ⟨_, minorOk, accepted⟩
+  rcases bind_ok.mp accepted with ⟨_, inputsOk, accepted⟩
+  rcases bind_ok.mp accepted with ⟨_, inputCountOk, accepted⟩
+  rcases bind_ok.mp accepted with ⟨outputs, outputsOk, accepted⟩
+  rcases bind_ok.mp accepted with ⟨_, outputCountOk, _⟩
+  have outputsSize : outputs.size = 3 := eq_of_beq (ensure_ok.mp outputCountOk)
+  have count : outputDefinitionsInInstruction instruction = outputs.size := by
+    simp [outputDefinitionsInInstruction, opcode, outputsOk, Except.toOption]
+  rw [count, outputsSize]
+  decide
+
 theorem bytes_into_natives_output_definitions_bound
     {expected : Expected} {state next : State} {instruction : Json}
     (opcode : stringField instruction "op" = .ok "bytes_into_natives")
@@ -1372,14 +1439,18 @@ theorem validateInstruction_output_definitions_bound
         · have opcodeOk : stringField instruction "op" = .ok "into_coordinates" := by
             rw [parsedOpcode, coordinates]
           exact into_coordinates_output_definitions_bound opcodeOk accepted
-        · cases parsedOutput : stringField instruction "output" with
-          | error _ =>
-            simp [outputDefinitionsInInstruction, parsedOpcode, encode, bytes, coordinates,
-              parsedOutput, Except.isOk, Except.toBool] <;> decide
-          | ok _ =>
-            simp [outputDefinitionsInInstruction, parsedOpcode, encode, bytes, coordinates,
-              parsedOutput, Except.isOk, Except.toBool]
-            decide
+        · by_cases permutation : opcode = "poseidon_permutation_v1"
+          · have opcodeOk : stringField instruction "op" = .ok "poseidon_permutation_v1" := by
+              rw [parsedOpcode, permutation]
+            exact poseidon_permutation_v1_output_definitions_bound opcodeOk accepted
+          · cases parsedOutput : stringField instruction "output" with
+            | error _ =>
+              simp [outputDefinitionsInInstruction, parsedOpcode, encode, bytes,
+                coordinates, permutation, parsedOutput, Except.isOk, Except.toBool] <;> decide
+            | ok _ =>
+              simp [outputDefinitionsInInstruction, parsedOpcode, encode, bytes,
+                coordinates, permutation, parsedOutput, Except.isOk, Except.toBool]
+              decide
 
 theorem validatedInstructions_output_definitions_bound
     {expected : Expected} {instructions : List Json}
@@ -1436,6 +1507,13 @@ def checkBound (state : State) (term : Term) (maximum : Nat) : Except String Uni
     | _ => state.definitions.any fun (_, fact) => fact.term == term && fact.maximum ≤ maximum
   ensure bounded "typed source range/Boolean requirement is absent from native constraints"
 
+/-- Check the same exact relation as `checkBound` for all source bounds in one
+canonical arena. This avoids repeatedly traversing a large shared term DAG. -/
+def checkBounds (state : State) (bounds : List (Term × Nat)) : Except String Unit :=
+  ensure (Term.boundsCovered
+    (state.definitions.map fun (_, fact) => (fact.term, fact.maximum)) bounds)
+    "typed source range/Boolean requirement is absent from native constraints"
+
 /-- Validate the source type and required constraints for a bound input. -/
 def checkInputRequirement (state : State) (input : InputRequirement) : Except String Unit := do
   ensure (!input.ty.isBytes) "Bytes32 must be expanded into UInt8 native inputs"
@@ -1455,12 +1533,15 @@ def checkInputRequirement (state : State) (input : InputRequirement) : Except St
 /-- Validate a generated Native-scalar program against an independently derived
 typed statement/schedule. This does not authenticate a raw caller's Expected. -/
 def validate (expected : Expected) (program : Json) : Except String Unit := do
+  ensureGraphBudget (expectedTerms expected)
   ensure (expected.groupGuards.isEmpty || expected.groupGuards.length == expected.groups.length)
     "source activity guard schedule length mismatch"
   fields program ["version", "inputs", "outputs", "do_communications_commitment", "instructions"]
   let version ← program.getObjVal? "version"
   fields version ["major", "minor"]
-  ensure ((← natField version "major") == 3 && (← natField version "minor") == 2)
+  ensure ((← natField version "major") == 3 &&
+    (expected.irMinor == 2 || expected.irMinor == 3) &&
+    (← natField version "minor") == expected.irMinor)
     "unsupported native producer IR version"
   let instructions ← arrayField program "instructions"
   ensure (instructions.size ≤ maxInstructions &&
@@ -1483,6 +1564,7 @@ def validate (expected : Expected) (program : Json) : Except String Unit := do
     (expected.mode == .ledgerCall)) "native communication commitment policy mismatch"
   requireFinalOutput instructions.toList
   state ← validateInstructionLoop expected instructions.toList.zipIdx state
+  ensureGraphBudget (expectedTerms expected ++ state.definitions.map (·.2.term))
   ensure (state.inputCount == expected.inputs.length) "missing native transcript input"
   ensure (state.groupCount == expected.groups.length) "missing native transcript activity group"
   ensure (state.assertionCount == expected.assertions.length) "missing or reordered typed source assertion"
@@ -1491,7 +1573,8 @@ def validate (expected : Expected) (program : Json) : Except String Unit := do
   for pair in state.requiredCoordinateEqualities do
     ensure (state.establishedCoordinateEqualities.contains pair)
       "Jubjub FromCoordinates lacks exact Native x/y roundtrip constraints"
-  for (term, maximum) in expected.bounds do checkBound state term maximum
+  checkBounds state expected.bounds
+  pure ()
 
 /-- Producer admission bounds the row count and the output slots separately.
 A row may define several names, up to the validated vector limit. -/
@@ -1503,7 +1586,7 @@ theorem validate_instruction_and_output_bounds {expected : Expected} {program : 
       outputDefinitionsInInstructions instructions.toList ≤ instructions.size * maxVectorLength := by
   unfold validate at accepted
   simp only [bind_ok] at accepted
-  rcases accepted with ⟨guardValue, guardParsed, programFields, programFieldsParsed,
+  rcases accepted with ⟨initialGraph, initialGraphParsed, guardValue, guardParsed, programFields, programFieldsParsed,
     versionJson, versionParsed, versionFields, versionFieldsParsed,
     major, majorParsed, minor, minorParsed, versionCheck, versionCheckParsed,
     instructions, parsedInstructions, resources, resourceParsed,
@@ -1513,7 +1596,7 @@ theorem validate_instruction_and_output_bounds {expected : Expected} {program : 
     outputTypes, outputTypesParsed,
     commitmentJson, commitmentParsed, commitment, commitmentParsedBool,
     commitmentCheck, commitmentCheckParsed, finalOutput, finalOutputParsed,
-    finalState, instructionTrace,
+    finalState, instructionTrace, graphBudget, graphBudgetParsed,
     inputCount, inputCountParsed, groupCount, groupCountParsed,
     assertionCount, assertionCountParsed,
     inputChecks, inputChecksParsed, coordinateChecks, coordinateChecksParsed,

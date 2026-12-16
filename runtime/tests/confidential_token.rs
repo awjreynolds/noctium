@@ -20,6 +20,79 @@ use transient_crypto::{
     fab::AlignedValueExt,
 };
 
+#[cfg(feature = "localnet")]
+const CONFIDENTIAL_MINT_DEFAULT_LOCALNET_PORT: u16 = 19944;
+
+#[cfg(feature = "localnet")]
+fn confidential_mint_localnet_port(port: Option<&str>) -> anyhow::Result<u16> {
+    let port = match port {
+        Some(port) => port.parse::<u16>().map_err(|_| {
+            anyhow::anyhow!("NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT must be a nonzero TCP port")
+        })?,
+        None => CONFIDENTIAL_MINT_DEFAULT_LOCALNET_PORT,
+    };
+    anyhow::ensure!(
+        port != 0,
+        "NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT must be a nonzero TCP port"
+    );
+    Ok(port)
+}
+
+#[cfg(feature = "localnet")]
+fn validate_confidential_mint_endpoint(endpoint: &str, port: Option<&str>) -> anyhow::Result<()> {
+    let expected = format!(
+        "http://127.0.0.1:{}",
+        confidential_mint_localnet_port(port)?
+    );
+    anyhow::ensure!(
+        endpoint == expected,
+        "funded confidential-mint test only permits {expected}"
+    );
+    Ok(())
+}
+
+#[cfg(feature = "localnet")]
+fn confidential_mint_localnet_endpoint() -> anyhow::Result<String> {
+    let port = match std::env::var("NOCTIUM_CONFIDENTIAL_MINT_LOCALNET_PORT") {
+        Ok(port) => Some(port),
+        Err(std::env::VarError::NotPresent) => None,
+        Err(error) => return Err(error.into()),
+    };
+    let endpoint = std::env::var("NOCTIUM_CONFIDENTIAL_MINT_NODE")?;
+    validate_confidential_mint_endpoint(&endpoint, port.as_deref())?;
+    Ok(endpoint)
+}
+
+#[cfg(feature = "localnet")]
+#[test]
+fn confidential_mint_localnet_endpoint_is_loopback_and_port_bound() {
+    assert_eq!(confidential_mint_localnet_port(None).unwrap(), 19944);
+    assert_eq!(
+        confidential_mint_localnet_port(Some("24117")).unwrap(),
+        24117
+    );
+    assert!(validate_confidential_mint_endpoint("http://127.0.0.1:19944", None).is_ok());
+    assert!(validate_confidential_mint_endpoint("http://127.0.0.1:24117", Some("24117")).is_ok());
+
+    for invalid_port in ["", "0", "65536", "abc", " 24117"] {
+        assert!(
+            confidential_mint_localnet_port(Some(invalid_port)).is_err(),
+            "accepted invalid port {invalid_port:?}"
+        );
+    }
+    for invalid_endpoint in [
+        "http://127.0.0.1:19945",
+        "http://localhost:19944",
+        "http://0.0.0.0:19944",
+        "https://127.0.0.1:19944",
+    ] {
+        assert!(
+            validate_confidential_mint_endpoint(invalid_endpoint, None).is_err(),
+            "accepted nonpinned endpoint {invalid_endpoint:?}"
+        );
+    }
+}
+
 fn artifacts(entry: &str) -> (&'static str, &'static str, &'static [u8]) {
     match entry {
         "registerWithKey" => (
@@ -1153,8 +1226,9 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
     use ledger::structure::INITIAL_PARAMETERS;
     use noctium_runtime::{
         Execution,
-        assembly::{CheckedNativeCall, assemble_checked_calls},
+        assembly::{CheckedNativeCall, CompositionOffer, assemble_checked_calls},
         create_state,
+        proof::{CompositionDraft, Error as CompositionError, IndependentComposition},
     };
     use onchain_runtime::{context::QueryContext, state::EntryPointBuf};
     use rand::rngs::OsRng;
@@ -1262,7 +1336,8 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
             ("issuanceCount".into(), json!("0")),
         ]),
     )?;
-    let prepare_caller = |recipient: &[u8; 32], amount: u64| -> anyhow::Result<Execution> {
+    let prepare_caller_from =
+        |recipient: &[u8; 32], amount: u64, initial: &ChargedState<Db>| -> anyhow::Result<Execution> {
         let execution = prepare(
             &caller_plan,
             &BTreeMap::from([
@@ -1270,7 +1345,7 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
                 ("recipient".into(), bytes(recipient)),
                 ("value".into(), json!(amount.to_string())),
             ]),
-            &caller_initial,
+            initial,
             &INITIAL_PARAMETERS,
             caller,
         )?;
@@ -1281,6 +1356,8 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
         );
         Ok(execution)
     };
+    let prepare_caller =
+        |recipient: &[u8; 32], amount: u64| prepare_caller_from(recipient, amount, &caller_initial);
     let assemble = |execution: &Execution| {
         assemble_checked_calls(
             &[
@@ -1310,6 +1387,140 @@ fn confidential_token_mint_binds_recipient_and_amount_across_calls() -> anyhow::
     let mint_call = calls.next().expect("checked mint");
     assert!(caller_call.calls(mint_call));
     assert!(calls.next().is_none());
+
+    let caller_execution = prepare_caller(&recipient, amount)?;
+    let caller_offer = CheckedNativeCall {
+        execution: &caller_execution,
+        circuit: &caller_circuit,
+        initial_context: QueryContext::new(caller_initial.clone(), caller),
+        entry_point: EntryPointBuf(b"claimMint".to_vec()),
+        communication_commitment_rand: Fr::from(53u64),
+    }
+    .composition_offer(&INITIAL_PARAMETERS)?;
+    let mint_offer = CheckedNativeCall {
+        execution: &mint_execution,
+        circuit: &mint_circuit,
+        initial_context: QueryContext::new(mint_initial.clone(), callee),
+        entry_point: EntryPointBuf(b"mint".to_vec()),
+        communication_commitment_rand: opening,
+    }
+    .composition_offer(&INITIAL_PARAMETERS)?;
+
+    let caller_offer_bytes = caller_offer.public_bytes()?;
+    let mint_offer_bytes = mint_offer.public_bytes()?;
+    let caller_offer = CompositionOffer::from_public_bytes(&caller_offer_bytes)?;
+    let mint_offer = CompositionOffer::from_public_bytes(&mint_offer_bytes)?;
+    assert_eq!(caller_offer.public_bytes()?, caller_offer_bytes);
+    assert_eq!(mint_offer.public_bytes()?, mint_offer_bytes);
+    assert!(
+        CompositionOffer::from_public_bytes(&caller_offer_bytes[..caller_offer_bytes.len() - 1])
+            .is_err()
+    );
+    assert!(CompositionOffer::from_public_bytes(&[]).is_err());
+
+    let mut ledger_snapshot = ledger::structure::LedgerState::<Db>::new("local");
+    let mut caller_contract = onchain_runtime::state::ContractState::<Db>::default();
+    caller_contract.data = caller_initial.clone();
+    let mut mint_contract = onchain_runtime::state::ContractState::<Db>::default();
+    mint_contract.data = mint_initial.clone();
+    ledger_snapshot.contract = ledger_snapshot.contract.insert(caller, caller_contract);
+    ledger_snapshot.contract = ledger_snapshot.contract.insert(callee, mint_contract);
+
+    let offers = [caller_offer.clone(), mint_offer.clone()];
+    let ttl = 1_800_000_000;
+    let coordinator = IndependentComposition::freeze(&offers, &ledger_snapshot, ttl, &mut OsRng)?;
+    let draft = CompositionDraft::from_offers(
+        &offers,
+        &ledger_snapshot,
+        coordinator.draft().binding_commitment(),
+        ttl,
+    )?;
+    let draft_bytes = draft.public_bytes()?;
+    let restored_draft = CompositionDraft::from_public_bytes(&draft_bytes, &ledger_snapshot)?;
+    assert_eq!(restored_draft.public_bytes()?, draft_bytes);
+    assert!(draft.calls()[0].calls(&draft.calls()[1]));
+    assert_eq!(draft.calls()[0].address, caller);
+    assert_eq!(draft.calls()[1].address, callee);
+    assert_eq!(draft.calls()[0].entry_point.0, b"claimMint");
+    assert_eq!(draft.calls()[1].entry_point.0, b"mint");
+
+    let mut malformed_draft = draft_bytes.clone();
+    malformed_draft.truncate(malformed_draft.len() - 1);
+    assert_eq!(
+        CompositionDraft::from_public_bytes(&malformed_draft, &ledger_snapshot).err(),
+        Some(CompositionError::InvalidIntent)
+    );
+
+    let binding = draft.binding_commitment();
+    assert_eq!(
+        CompositionDraft::from_offers(
+            &[mint_offer.clone(), caller_offer.clone()],
+            &ledger_snapshot,
+            binding,
+            ttl,
+        )
+        .err(),
+        Some(CompositionError::InvalidIntent)
+    );
+
+    let mint_with_changed_randomness = CheckedNativeCall {
+        execution: &mint_execution,
+        circuit: &mint_circuit,
+        initial_context: QueryContext::new(mint_initial.clone(), callee),
+        entry_point: EntryPointBuf(b"mint".to_vec()),
+        communication_commitment_rand: Fr::from(114u64),
+    }
+    .composition_offer(&INITIAL_PARAMETERS)?;
+    let changed_commitment_bytes = mint_with_changed_randomness.public_bytes()?;
+    let changed_commitment_offer = CompositionOffer::from_public_bytes(&changed_commitment_bytes)?;
+    assert_ne!(
+        changed_commitment_offer.commitment(),
+        mint_offer.commitment()
+    );
+    assert_eq!(
+        CompositionDraft::from_offers(
+            &[caller_offer.clone(), changed_commitment_offer],
+            &ledger_snapshot,
+            binding,
+            ttl,
+        )
+        .err(),
+        Some(CompositionError::InvalidIntent)
+    );
+
+    let other_callee = ContractAddress(HashOutput([0xab; 32]));
+    let other_route_initial = create_state(
+        &caller_plan,
+        &BTreeMap::from([
+            ("route".into(), bytes(&other_callee.0.0)),
+            ("issuanceCount".into(), json!("0")),
+        ]),
+    )?;
+    let caller_with_changed_route = prepare_caller_from(&recipient, amount, &other_route_initial)?;
+    let changed_route_offer = CheckedNativeCall {
+        execution: &caller_with_changed_route,
+        circuit: &caller_circuit,
+        initial_context: QueryContext::new(other_route_initial, caller),
+        entry_point: EntryPointBuf(b"claimMint".to_vec()),
+        communication_commitment_rand: Fr::from(53u64),
+    }
+    .composition_offer(&INITIAL_PARAMETERS)?;
+    let changed_route_bytes = changed_route_offer.public_bytes()?;
+    let changed_route_offer = CompositionOffer::from_public_bytes(&changed_route_bytes)?;
+    assert_ne!(
+        changed_route_offer.public_bytes()?,
+        caller_offer.public_bytes()?
+    );
+    assert_eq!(
+        CompositionDraft::from_offers(
+            &[changed_route_offer, mint_offer.clone()],
+            &ledger_snapshot,
+            binding,
+            ttl,
+        )
+        .err(),
+        Some(CompositionError::InvalidIntent)
+    );
 
     let other_recipient = account_id(&[18; 32]);
     for (changed_recipient, changed_amount) in
@@ -1343,7 +1554,9 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
     use noctium_runtime::{
         artifacts::{self, Role, VerifiedBundle},
         assembly::{CheckedNativeCall, CompositionOffer, NativeIntent},
-        client::{BoundTransaction, ChainAdapter, NetworkPolicy, Submission},
+        client::{
+            BoundTransaction, ChainAdapter, NetworkPolicy, PublicTransactionReference, Submission,
+        },
         create_state,
         funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
         localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
@@ -1583,7 +1796,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         dust: &noctium_runtime::funding::DustMaterial,
         dust_parameters: &TrustedParameters,
         intent: &noctium_runtime::proof::ProvedNativeIntent,
-    ) -> anyhow::Result<noctium_runtime::client::FinalizedReceipt> {
+    ) -> anyhow::Result<(noctium_runtime::client::FinalizedReceipt, BoundTransaction)> {
         let funding = DevelopmentFunding::new(
             node,
             dust,
@@ -1612,7 +1825,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         loop {
             if let Some(receipt) = node.finalized_receipt(&bound)? {
                 bound.check_receipt(&receipt)?;
-                return Ok(receipt);
+                return Ok((receipt, bound));
             }
             anyhow::ensure!(
                 Instant::now() < deadline,
@@ -1628,11 +1841,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         let role = env::var(OWNER_ROLE)?;
         let bundles_root = Path::new(&env::var("NOCTIUM_CONFIDENTIAL_MINT_BUNDLES")?).to_path_buf();
         let srs_dir = Path::new(&env::var("NOCTIUM_CONFIDENTIAL_MINT_SRS")?).to_path_buf();
-        let endpoint = env::var("NOCTIUM_CONFIDENTIAL_MINT_NODE")?;
-        anyhow::ensure!(
-            endpoint == "http://127.0.0.1:19944",
-            "proof owner only permits the isolated development localnet"
-        );
+        let endpoint = confidential_mint_localnet_endpoint()?;
         let opening = Fr::from(env::var(OWNER_OPENING_FIXTURE)?.parse::<u64>()?);
         let policy = NetworkPolicy {
             network_id: "undeployed".into(),
@@ -1989,11 +2198,7 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
             return owner_worker().await;
         }
         let setting = |name: &str| env::var(name).map_err(anyhow::Error::from);
-        let endpoint = setting("NOCTIUM_CONFIDENTIAL_MINT_NODE")?;
-        anyhow::ensure!(
-            endpoint == "http://127.0.0.1:19944",
-            "funded confidential-mint test only permits http://127.0.0.1:19944"
-        );
+        let endpoint = confidential_mint_localnet_endpoint()?;
         let bundles_root = Path::new(&setting("NOCTIUM_CONFIDENTIAL_MINT_BUNDLES")?).to_path_buf();
         let srs_dir = Path::new(&setting("NOCTIUM_CONFIDENTIAL_MINT_SRS")?).to_path_buf();
         let policy = NetworkPolicy {
@@ -2054,7 +2259,9 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         let callee_deploy =
             prove_deployment(&callee_deploy, ttl, &node, &dust, &dust_parameters).await?;
         let callee_deploy_receipt =
-            finalize(&node, &policy, &dust, &dust_parameters, &callee_deploy).await?;
+            finalize(&node, &policy, &dust, &dust_parameters, &callee_deploy)
+                .await?
+                .0;
         anyhow::ensure!(
             callee_deploy_receipt.contract_address == hex::encode(callee.0.0),
             "callee deployment finalized at another address"
@@ -2062,7 +2269,9 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
         let caller_deploy =
             prove_deployment(&caller_deploy, ttl, &node, &dust, &dust_parameters).await?;
         let caller_deploy_receipt =
-            finalize(&node, &policy, &dust, &dust_parameters, &caller_deploy).await?;
+            finalize(&node, &policy, &dust, &dust_parameters, &caller_deploy)
+                .await?
+                .0;
         anyhow::ensure!(
             caller_deploy_receipt.contract_address == hex::encode(caller_address.0.0),
             "caller deployment finalized at another address"
@@ -2141,7 +2350,8 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
             &dust_parameters,
             registration_proved.native(),
         )
-        .await?;
+        .await?
+        .0;
         anyhow::ensure!(
             registration_receipt.contract_address == hex::encode(callee.0.0),
             "registration finalized at another contract address"
@@ -2250,7 +2460,62 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
             coordinator.attach(&[caller_proof, mint_proof], &snapshot.state, &materials)?;
         caller_owner.finish()?;
         callee_owner.finish()?;
-        let receipt = finalize(&node, &policy, &dust, &dust_parameters, proved.native()).await?;
+        let (receipt, bound) =
+            finalize(&node, &policy, &dust, &dust_parameters, proved.native()).await?;
+        let expected_calls = [
+            (
+                caller_address.0.0.as_slice(),
+                &b"claimMint"[..],
+                caller_expected_state.as_slice(),
+            ),
+            (
+                callee.0.0.as_slice(),
+                &b"mint"[..],
+                mint_expected_state.as_slice(),
+            ),
+        ];
+        let reference = PublicTransactionReference::from_composed_calls(
+            policy.clone(),
+            bound.bytes(),
+            bound.after_height(),
+            expected_calls,
+        )?;
+        reference.check_receipt(&receipt)?;
+        anyhow::ensure!(
+            PublicTransactionReference::from_composed_calls(
+                policy.clone(),
+                bound.bytes(),
+                bound.after_height(),
+                [expected_calls[1], expected_calls[0]],
+            )
+            .is_err(),
+            "swapped caller and token call slots were accepted"
+        );
+        let mut changed_callee = receipt.clone();
+        let callee_key = hex::encode(callee.0.0);
+        changed_callee
+            .secondary_states
+            .get_mut(&callee_key)
+            .ok_or_else(|| {
+                anyhow::anyhow!("checked pair receipt omitted the token post-state")
+            })?
+            .push(0);
+        anyhow::ensure!(
+            reference.check_receipt(&changed_callee).is_err(),
+            "changed token post-state was accepted"
+        );
+        let mut crossed_intent = receipt.clone();
+        crossed_intent.intent_id.push('0');
+        anyhow::ensure!(
+            reference.check_receipt(&crossed_intent).is_err(),
+            "crossed receipt intent was accepted"
+        );
+        let mut crossed_address = receipt.clone();
+        crossed_address.contract_address = callee_key.clone();
+        anyhow::ensure!(
+            reference.check_receipt(&crossed_address).is_err(),
+            "crossed receipt caller address was accepted"
+        );
         anyhow::ensure!(
             receipt.contract_address == hex::encode(caller_address.0.0),
             "checked pair finalized at another contract address"
@@ -2273,7 +2538,6 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
                 == &AlignedValue::from(1u64),
             "finalized caller state has the wrong issuanceCount"
         );
-        let callee_key = hex::encode(callee.0.0);
         let callee_bytes = receipt
             .secondary_states
             .get(&callee_key)

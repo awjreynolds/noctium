@@ -112,7 +112,30 @@ private def fixturePreserved : Bool :=
 #guard fails (root [] (outputs := Json.arr #[toJson ("Bool" : String)]))
 #guard fails (root [] (commitment := toJson ("false" : String)))
 
-#guard fails (root [instruction "impact" [("guard", toJson ("0x00" : String)),
+#guard match Noctium.Verification.NativeRelationJson.decode
+    (root [instruction "impact" [("guard", toJson ("0x00" : String)),
+      ("inputs", toJson (["0x02"] : List String))]]) with
+  | .ok program => match program.instructions with
+    | [.impact (.immediate guard) [.immediate field]] =>
+      guard == zero && field == scalar 2 && program.groups witness == [[zero]] &&
+        program.skips witness == [some 1]
+    | _ => false
+  | .error _ => false
+#guard match Noctium.Verification.NativeRelationJson.decode
+    (root [instruction "impact" [("guard", toJson ("0x01" : String)),
+      ("inputs", toJson (["0x02"] : List String))]]) with
+  | .ok program => match program.instructions with
+    | [.impact (.immediate guard) [.immediate field]] =>
+      guard == one && field == scalar 2 && program.groups witness == [[scalar 2]] &&
+        program.skips witness == [none]
+    | _ => false
+  | .error _ => false
+#guard match Noctium.Verification.NativeRelationJson.decode
+    (root [instruction "impact" [("guard", toJson ("0x00" : String)),
+      ("inputs", toJson ([] : List String))]]) with
+  | .ok program => program.groups witness == [[]] && program.skips witness == [some 0]
+  | .error _ => false
+#guard fails (root [instruction "impact" [("guard", toJson ("0x02" : String)),
   ("inputs", toJson ([] : List String))]])
 #guard fails (root [instruction "impact" [("guard", toJson ("%guard" : String)),
   ("inputs", toJson ([] : List String))]])

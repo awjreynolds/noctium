@@ -1,6 +1,8 @@
 //! Native execution of the bounded Noctium plan schema. No process or JavaScript API.
 use crate::aggregates::Schema;
 use crate::zkir::IrSource;
+#[cfg(feature = "zkir-330")]
+use crate::zkir::ir::IrMinorVersion;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use base_crypto::fab::{
     AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom, ValueSlice,
@@ -18,6 +20,10 @@ use ledger::{
     structure::LedgerParameters,
 };
 use num_bigint::BigUint;
+#[cfg(feature = "zkir-330")]
+use midnight_circuits_continuation::hash::poseidon::{
+    permutation_cpu, round_skips::PreComputedRoundCPU,
+};
 use onchain_runtime::result_mode::{GatherEvent, ResultModeGather};
 use onchain_runtime::{
     context::QueryContext,
@@ -33,6 +39,8 @@ use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
 };
+#[cfg(feature = "zkir-330")]
+use std::sync::OnceLock;
 use storage::{arena::Sp, db::InMemoryDB, storage::HashMap};
 use transient_crypto::{
     curve::{EmbeddedFr, EmbeddedGroupAffine, Fr},
@@ -66,7 +74,7 @@ pub enum Value {
     OpaqueString(String),
     JubjubScalar(EmbeddedFr),
     JubjubPoint(EmbeddedGroupAffine),
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     Foreign(foreign::ForeignValue),
 }
 impl Value {
@@ -138,7 +146,7 @@ fn aligned_opaque_bytes(value: &Value) -> Result<AlignedValue> {
     let Value::OpaqueBytes(bytes) = value else {
         bail!("expected opaque bytes value")
     };
-    aligned_compressed_atom(ValueAtom(bytes.clone()))
+    aligned_compressed_atom(scalars::opaque_bytes_atom(bytes)?)
 }
 
 fn aligned_opaque_string(value: &Value) -> Result<AlignedValue> {
@@ -311,15 +319,12 @@ fn aligned(value: &Value, alignment: &str) -> Result<AlignedValue> {
     }
     match alignment {
         "compress" => match value {
-            Value::OpaqueBytes(bytes) => {
-                value.validate()?;
-                aligned_compressed_atom(ValueAtom(bytes.clone()))
-            }
+            Value::OpaqueBytes(_) => aligned_opaque_bytes(value),
             Value::OpaqueString(_) => aligned_opaque_string(value),
             _ => bail!("Compress alignment requires an opaque byte or string value"),
         },
         "field" => match value {
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Value::Foreign(value) => Ok(aligned_fields(&value.encode()?)),
             _ => Ok(field_value(value.field_encoding()?)),
         },
@@ -364,32 +369,32 @@ pub enum Expr {
     Constant {
         value: String,
     },
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignConstant")]
     ForeignConstant {
         #[serde(rename = "type")]
         ty: String,
         encoding: Vec<String>,
     },
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignUnary")]
     ForeignUnary {
         operation: String,
         value: Box<Expr>,
     },
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignBinary")]
     ForeignBinary {
         operation: String,
         left: Box<Expr>,
         right: Box<Expr>,
     },
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignToBytes")]
     ForeignToBytes {
         value: Box<Expr>,
     },
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignFromBytes")]
     ForeignFromBytes {
         #[serde(rename = "type")]
@@ -527,7 +532,7 @@ pub enum Expr {
         value: Box<Expr>,
         index: usize,
     },
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[serde(rename = "foreignEncodedField")]
     ForeignEncodedField {
         value: Box<Expr>,
@@ -578,6 +583,12 @@ pub enum Expr {
     #[serde(rename = "transientHash")]
     TransientHash {
         values: Vec<TransientHashOperand>,
+    },
+    #[cfg(feature = "zkir-330")]
+    #[serde(rename = "poseidonPermutationV1Lane")]
+    PoseidonPermutationV1Lane {
+        lane: usize,
+        inputs: Vec<Expr>,
     },
     #[serde(rename = "hashToCurve")]
     HashToCurve {
@@ -794,7 +805,7 @@ fn fab_curve_alignments(ty: &ScalarType) -> Result<Vec<FabCurveAlignment>> {
     Ok(match ty {
         ScalarType::JubjubScalar => vec![Field],
         ScalarType::JubjubPoint => vec![Field, Field],
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => {
             use crate::foreign::{ForeignFamily, ForeignRole};
             match (ty.family(), ty.role()) {
@@ -1108,7 +1119,7 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             Value::Native(evaluate(left, env)?.field()? - evaluate(right, env)?.field()?)
         }
         Expr::Constant { value } => Value::Native(canonical_field(value)?),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignConstant { ty, encoding } => {
             let ScalarType::Foreign(ty) = ScalarType::parse(ty)? else {
                 bail!("foreign constant requires a foreign source type")
@@ -1123,14 +1134,14 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                 .collect::<Result<Vec<_>>>()?;
             Value::Foreign(foreign::ForeignValue::decode(ty, &encoded)?)
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignUnary { operation, value } => {
             let Value::Foreign(value) = evaluate(value, env)? else {
                 bail!("foreign unary operation requires a foreign value")
             };
             Value::Foreign(value.unary(foreign::ForeignUnaryOp::parse(operation)?)?)
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignBinary {
             operation,
             left,
@@ -1144,14 +1155,14 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             };
             Value::Foreign(left.binary(foreign::ForeignBinaryOp::parse(operation)?, &right)?)
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignToBytes { value } => {
             let Value::Foreign(value) = evaluate(value, env)? else {
                 bail!("foreign ToBytes requires a foreign value")
             };
             Value::Bytes(value.to_bytes()?)
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignFromBytes { ty, length, value } => {
             ensure!(
                 *length <= scalars::MAX_BYTE_OPERATION_LENGTH,
@@ -1205,7 +1216,7 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                     .ok_or_else(|| anyhow!("byte field index out of range"))?,
             )
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::ForeignEncodedField { value, index } => {
             let Value::Foreign(value) = evaluate(value, env)? else {
                 bail!("foreign encoded field projection requires a foreign value")
@@ -1302,6 +1313,26 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                 .collect::<Result<Vec<_>>>()?;
             Value::Native(transient_hash(&fields))
         }
+        #[cfg(feature = "zkir-330")]
+        Expr::PoseidonPermutationV1Lane { lane, inputs } => {
+            ensure!(*lane < 3 && inputs.len() == 3, "invalid Poseidon permutation lane");
+            let fields = inputs
+                .iter()
+                .map(|input| {
+                    let value = evaluate(input, env)?;
+                    ensure!(
+                        value.scalar_type() == ScalarType::Native,
+                        "Poseidon permutation requires Native inputs"
+                    );
+                    value.field()
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let mut state = [fields[0].0, fields[1].0, fields[2].0];
+            static ROUNDS: OnceLock<PreComputedRoundCPU<transient_crypto::curve::outer::Scalar>> =
+                OnceLock::new();
+            permutation_cpu(ROUNDS.get_or_init(PreComputedRoundCPU::init), &mut state);
+            Value::Native(Fr(state[*lane]))
+        }
         Expr::HashToCurve { values } => {
             ensure!(
                 values.len() <= MAX_HASH_TO_CURVE_FIELDS,
@@ -1385,7 +1416,7 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
                 sha3::Keccak256::digest(evaluated_operation_bytes(value, *length, env)?).to_vec(),
             )
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Expr::Keccak256Secp256k1Point { value } => {
             let Value::Foreign(point) = evaluate(value, env)? else {
                 bail!("keccak256Secp256k1Point requires a typed foreign point")
@@ -1418,7 +1449,7 @@ pub fn evaluate(expr: &Expr, env: &Environment) -> Result<Value> {
             );
             Value::Bytes(sha3::Keccak256::digest(preimage).to_vec())
         }
-        #[cfg(not(feature = "zkir-321"))]
+        #[cfg(not(any(feature = "zkir-321", feature = "zkir-330")))]
         Expr::Keccak256Secp256k1Point { .. } => {
             bail!("keccak256Secp256k1Point requires the ZKIR 3.2.1 runtime")
         }
@@ -1576,6 +1607,16 @@ pub struct Plan {
     pub target: Option<String>,
     #[serde(default)]
     pub target_profile: Option<Json>,
+    #[serde(default)]
+    pub opaque_bytes_codec: Option<String>,
+    #[serde(default)]
+    pub paged_opaque: Vec<PagedOpaqueBinding>,
+    #[serde(default)]
+    pub paged_opaque_v2: Vec<PagedOpaqueV2Binding>,
+    #[serde(default)]
+    pub publish_paged_opaque: Option<String>,
+    #[serde(default)]
+    pub native_relation: Option<Json>,
     pub schema_version: u32,
     pub entrypoint: String,
     pub circuit: Circuit,
@@ -1590,6 +1631,171 @@ pub struct Plan {
     pub return_views: Vec<ReturnView>,
     #[serde(default)]
     pub constructor: Option<constructor::Constructor>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PagedOpaqueBinding {
+    pub root: String,
+    pub pages: String,
+    pub marker: String,
+    pub layout: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PagedOpaqueV2Binding {
+    pub root: String,
+    pub pages: String,
+    pub marker: String,
+    pub owner: String,
+    pub owner_is_contract: String,
+    pub session: String,
+    pub cursor: String,
+    pub logical_length: String,
+    pub lane0: String,
+    pub lane1: String,
+    pub lane2: String,
+    pub pending_rate_present: String,
+    pub pending_rate_field: String,
+    pub raw_carry: String,
+    pub carry_length: String,
+    pub expected_root: String,
+    pub layout: String,
+}
+
+impl PagedOpaqueV2Binding {
+    pub(crate) fn state_names(&self) -> [&str; 16] {
+        [
+            &self.root,
+            &self.pages,
+            &self.marker,
+            &self.owner,
+            &self.owner_is_contract,
+            &self.session,
+            &self.cursor,
+            &self.logical_length,
+            &self.lane0,
+            &self.lane1,
+            &self.lane2,
+            &self.pending_rate_present,
+            &self.pending_rate_field,
+            &self.raw_carry,
+            &self.carry_length,
+            &self.expected_root,
+        ]
+    }
+}
+
+pub(crate) const OPAQUE_BYTES_CODEC: &str = "suffix-01-v1";
+#[cfg(not(feature = "zkir-330"))]
+const OPAQUE_BYTES_STATE_MARKER: u64 = 0x4e4f435449554d01;
+
+#[cfg(not(feature = "zkir-330"))]
+fn opaque_bytes_marker_cell() -> StateValue<Db> {
+    StateValue::Cell(Sp::new(field_value(Fr::from(OPAQUE_BYTES_STATE_MARKER))))
+}
+
+pub(crate) fn validate_opaque_bytes_state(
+    marker: Option<&str>,
+    stored: bool,
+    declared_slots: usize,
+    state: &ChargedState<Db>,
+) -> Result<()> {
+    if !stored && marker.is_none() {
+        return Ok(());
+    }
+    ensure!(marker == Some(OPAQUE_BYTES_CODEC), "unsupported opaque byte codec");
+    let StateValue::Array(root) = state.get_ref() else {
+        bail!("opaque byte state requires a root array")
+    };
+    if !stored {
+        ensure!(root.len() == declared_slots, "opaque byte input-only state shape mismatch");
+        return Ok(());
+    }
+    ensure!(declared_slots < 16, "opaque byte state exceeds native root limit");
+    ensure!(root.len() == declared_slots + 1, "opaque byte state lacks codec marker");
+    #[cfg(feature = "zkir-330")]
+    return opaque_paged::validate_sidecar(state, declared_slots);
+    #[cfg(not(feature = "zkir-330"))]
+    {
+        ensure!(root.get(declared_slots) == Some(&opaque_bytes_marker_cell()),
+            "opaque byte state codec marker mismatch");
+        Ok(())
+    }
+}
+
+/// Validate OpaqueBytes state through the Plan that selected its layout.
+/// The V2 no-sidecar shape is admitted only after strict metadata validation.
+pub(crate) fn validate_declared_opaque_bytes_state(
+    plan: &Plan,
+    state: &ChargedState<Db>,
+) -> Result<()> {
+    validate_opaque_bytes_codec(plan)?;
+    if !plan.paged_opaque_v2.is_empty() {
+        #[cfg(feature = "zkir-330")]
+        {
+            ensure!(plan.state.len() == 16, "paged OpaqueBytes V2 requires 16 state slots");
+            let StateValue::Array(root) = state.get_ref() else {
+                bail!("paged OpaqueBytes V2 state requires a root array")
+            };
+            ensure!(root.len() == plan.state.len(),
+                "paged OpaqueBytes V2 state must not include a V1 sidecar");
+            return opaque_paged::validate_declared_state(plan, state);
+        }
+        #[cfg(not(feature = "zkir-330"))]
+        bail!("paged OpaqueBytes V2 requires target 330");
+    }
+    validate_opaque_bytes_state(
+        plan.opaque_bytes_codec.as_deref(),
+        stored_opaque_bytes(&plan.state),
+        plan.state.len(),
+        state,
+    )?;
+    #[cfg(feature = "zkir-330")]
+    opaque_paged::validate_declared_state(plan, state)?;
+    Ok(())
+}
+
+pub(crate) fn stored_opaque_bytes(state: &[StateDecl]) -> bool {
+    state.iter().any(|decl| json_uses_opaque_bytes(&decl.kind))
+}
+
+pub(crate) fn json_uses_opaque_bytes(value: &Json) -> bool {
+    match value {
+        Json::String(name) => name == "OpaqueBytes",
+        Json::Array(items) => items.iter().any(json_uses_opaque_bytes),
+        Json::Object(fields) => fields.iter().any(|(name, item)| {
+            (name == "opaqueBytes" && item == &Json::Bool(true)) || json_uses_opaque_bytes(item)
+        }),
+        _ => false,
+    }
+}
+
+pub(crate) fn validate_opaque_bytes_codec_marker(marker: Option<&str>, uses: bool) -> Result<()> {
+    ensure!(marker.is_none_or(|value| value == OPAQUE_BYTES_CODEC), "unsupported opaque byte codec");
+    ensure!(!uses || marker == Some(OPAQUE_BYTES_CODEC), "opaque byte plan lacks codec marker");
+    Ok(())
+}
+
+pub(crate) fn validate_opaque_bytes_codec(plan: &Plan) -> Result<()> {
+    let uses = stored_opaque_bytes(&plan.state)
+        || plan.circuit.inputs.iter().any(|input| input.ty == "OpaqueBytes")
+        || plan.circuit.outputs.iter().any(|output| output.ty == "OpaqueBytes")
+        || plan.reads.iter().any(|read| {
+            read.ty == "OpaqueBytes" || read.schema.as_ref().is_some_and(json_uses_opaque_bytes)
+        })
+        || plan.returns.iter().any(|output| output.ty == "OpaqueBytes")
+        || plan.return_views.iter().any(|view| json_uses_opaque_bytes(&view.schema));
+    validate_opaque_bytes_codec_marker(plan.opaque_bytes_codec.as_deref(), uses)?;
+    ensure!(uses == plan.opaque_bytes_codec.is_some(), "opaque byte codec marker mismatch");
+    #[cfg(feature = "zkir-330")]
+    opaque_paged::validate_declared_plan(plan)?;
+    #[cfg(not(feature = "zkir-330"))]
+    ensure!(plan.paged_opaque.is_empty() && plan.publish_paged_opaque.is_none()
+        && plan.paged_opaque_v2.is_empty() && plan.native_relation.is_none(),
+        "paged OpaqueBytes requires target 330");
+    Ok(())
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -2369,7 +2575,7 @@ fn ledger_key_aligned_field_count(ty: &ScalarType) -> usize {
     match ty {
         ScalarType::Bytes32 => 4,
         ScalarType::Bytes(length) => 2 + length.div_ceil(31),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => 1 + 2 * ty.native_type().encoded_len(),
         _ => 3,
     }
@@ -2398,14 +2604,14 @@ fn validate_ledger_key_value(ty: &ScalarType, value: &Value) -> Result<()> {
         }
         _ => {}
     }
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     if matches!(ty, ScalarType::Foreign(_)) || matches!(value, Value::Foreign(_)) {
         ensure!(value.scalar_type() == *ty, "map key type mismatch");
     }
     Ok(())
 }
 
-#[cfg(feature = "zkir-321")]
+#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
 fn foreign_key_projection<'a>(expressions: &'a [Expr], ty: &ScalarType) -> Result<&'a Expr> {
     let ScalarType::Foreign(ty) = ty else {
         bail!("foreign key projections require a foreign type")
@@ -2435,7 +2641,7 @@ fn foreign_key_projection<'a>(expressions: &'a [Expr], ty: &ScalarType) -> Resul
     source.ok_or_else(|| anyhow!("foreign key requires encoded fields"))
 }
 
-#[cfg(feature = "zkir-321")]
+#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
 fn validate_foreign_key_pushes(plan: &Plan) -> Result<()> {
     let mut previous_index = None;
     for operation in &plan.operations {
@@ -2935,12 +3141,12 @@ fn token_accumulation_fields(key_push: usize) -> [usize; 16] {
 }
 
 fn reject_unqualified_foreign_storage(ty: &ScalarType) -> Result<()> {
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     ensure!(
         !matches!(ty, ScalarType::Foreign(_)),
         "foreign ledger storage is unsupported"
     );
-    #[cfg(not(feature = "zkir-321"))]
+    #[cfg(not(any(feature = "zkir-321", feature = "zkir-330")))]
     let _ = ty;
     Ok(())
 }
@@ -3690,11 +3896,11 @@ fn validate_shielded_coin_set(plan: &Plan, slot: u32, keys: &[PathPart]) -> Resu
 fn validate_tree_scalar_type(ty: &str) -> Result<ScalarType> {
     let ty = ScalarType::parse(ty)?;
     validate_storage_scalar_type(&ty)?;
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     if !matches!(&ty, ScalarType::Foreign(_)) {
         reject_unqualified_foreign_storage(&ty)?;
     }
-    #[cfg(not(feature = "zkir-321"))]
+    #[cfg(not(any(feature = "zkir-321", feature = "zkir-330")))]
     reject_unqualified_foreign_storage(&ty)?;
     Ok(ty)
 }
@@ -5424,7 +5630,7 @@ fn typed_scalar_schema_token(schema: &Json) -> Option<&str> {
 fn is_typed_scalar(ty: &ScalarType) -> bool {
     match ty {
         ScalarType::JubjubScalar | ScalarType::JubjubPoint => true,
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(_) => true,
         _ => false,
     }
@@ -5434,7 +5640,7 @@ fn typed_scalar_field_count(ty: &ScalarType) -> Result<usize> {
     Ok(match ty {
         ScalarType::JubjubScalar => 1,
         ScalarType::JubjubPoint => 2,
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => ty.native_type().encoded_len(),
         _ => bail!("unsupported typed storage scalar"),
     })
@@ -5444,7 +5650,7 @@ fn typed_scalar_fields(value: &Value) -> Result<Vec<Fr>> {
     Ok(match value {
         Value::JubjubScalar(value) => vec![jubjub::scalar_native(*value)?],
         Value::JubjubPoint(value) => jubjub::coordinates(*value)?.to_vec(),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Value::Foreign(value) => value.encode()?,
         _ => bail!("expected typed storage scalar"),
     })
@@ -5460,7 +5666,7 @@ fn decode_typed_scalar(ty: &ScalarType, fields: &[Fr]) -> Result<Value> {
             ensure!(fields.len() == 2, "JubjubPoint storage requires two fields");
             Value::JubjubPoint(jubjub::point(fields[0], fields[1])?)
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => Value::Foreign(foreign::ForeignValue::decode(*ty, fields)?),
         _ => bail!("unsupported typed storage scalar"),
     })
@@ -5474,7 +5680,7 @@ fn aligned_storage_cell(value: &Value) -> Result<AlignedValue> {
         Value::JubjubScalar(_) | Value::JubjubPoint(_) => {
             Ok(aligned_fields(&typed_scalar_fields(value)?))
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Value::Foreign(_) => Ok(aligned_fields(&typed_scalar_fields(value)?)),
         _ => aligned(value, "field"),
     }
@@ -5690,7 +5896,7 @@ fn inactive_read_value(ty: &str) -> Result<Value> {
         ScalarType::JubjubPoint => {
             Value::JubjubPoint(jubjub::point(Fr::from(0u64), Fr::from(1u64))?)
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => Value::Foreign(foreign::ForeignValue::zero(ty)?),
     })
 }
@@ -5850,7 +6056,7 @@ fn input_value(ty: &str, json: &Json) -> Result<Value> {
             )?;
             Ok(Value::JubjubPoint(jubjub::point(x, y)?))
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => {
             let object = json
                 .as_object()
@@ -5899,6 +6105,7 @@ fn validate_circuit_input_byte_scope(input: &Input) -> Result<()> {
 }
 
 fn validate_environment_schema(plan: &Plan) -> Result<()> {
+    validate_opaque_bytes_codec(plan)?;
     let expected_schema = if plan.circuit.shared_bindings.is_empty() { 1 } else { 2 };
     ensure!(plan.schema_version == expected_schema, "unsupported plan schema");
     ensure!(
@@ -5921,7 +6128,7 @@ fn validate_environment_schema(plan: &Plan) -> Result<()> {
     }
     call_input_header(&plan.circuit.inputs, &plan.call_inputs)?;
     validate_record_operation_schemas(plan)?;
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     validate_foreign_key_pushes(plan)?;
     let mut output_names = BTreeSet::new();
     for output in &plan.circuit.outputs {
@@ -6003,7 +6210,7 @@ fn call_input_header(inputs: &[Input], call_inputs: &[String]) -> Result<Vec<(St
                         header.push((format!("%input_{name}_{axis}"), native.clone()));
                     }
                 }
-                #[cfg(feature = "zkir-321")]
+                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 ScalarType::Foreign(ty) => {
                     header.push((
                         format!("%input_{name}"),
@@ -6370,7 +6577,11 @@ pub fn environment(plan: &Plan, inputs: &BTreeMap<String, Json>) -> Result<Envir
     Ok(env)
 }
 pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<ChargedState<Db>> {
+    validate_opaque_bytes_codec(plan)?;
     ensure!(plan.state.len() <= 16, "state array exceeds native limit");
+    ensure!(!stored_opaque_bytes(&plan.state) || !plan.paged_opaque_v2.is_empty()
+        || plan.state.len() < 16,
+        "opaque byte state exceeds native root limit");
     ensure!(
         config.len() == plan.state.len(),
         "initial state schema mismatch"
@@ -6453,9 +6664,18 @@ pub fn create_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<Char
             bail!("unsupported state kind");
         }
     }
-    Ok(ChargedState::new(StateValue::Array(
+    if stored_opaque_bytes(&plan.state) && plan.paged_opaque_v2.is_empty() {
+        #[cfg(feature = "zkir-330")]
+        values.push(opaque_paged::initial_sidecar());
+        #[cfg(not(feature = "zkir-330"))]
+        values.push(opaque_bytes_marker_cell());
+    }
+    let state = ChargedState::new(StateValue::Array(
         values.into_iter().collect(),
-    )))
+    ));
+    #[cfg(feature = "zkir-330")]
+    opaque_paged::validate_declared_state(plan, &state)?;
+    Ok(state)
 }
 
 fn checked_merkle_tree_schema(schema: &Json) -> Result<(u8, bool)> {
@@ -6624,13 +6844,28 @@ fn read_state_aligned(
 }
 
 fn read_state_cell(
+    plan: &Plan,
     context: &QueryContext<Db>,
     slot: u32,
     keys: &[AlignedValue],
     ty: &str,
     alignment: &str,
 ) -> Result<Value> {
-    decode_state_cell(&read_state_aligned(context, slot, keys)?, ty, alignment)
+    let stored = read_state_aligned(context, slot, keys)?;
+    #[cfg(feature = "zkir-330")]
+    if ty == "OpaqueBytes"
+        && keys.is_empty()
+        && stored.alignment == Alignment::singleton(AlignmentAtom::Field)
+    {
+        if let Some(value) = opaque_paged::read_declared(plan, &context.state, slot as usize)? {
+            ensure!(alignment == "field", "published OpaqueBytes requires explicit typed read");
+            return Ok(value);
+        }
+        ensure!(alignment == "compress", "opaque Field read has unsupported alignment");
+        return opaque_paged::read_uploaded(&context.state, slot as usize)?
+            .ok_or_else(|| anyhow!("paged opaque Field root lacks a finalized sidecar"));
+    }
+    decode_state_cell(&stored, ty, alignment)
 }
 
 fn decode_state_cell(value: &AlignedValue, ty: &str, alignment: &str) -> Result<Value> {
@@ -6667,7 +6902,7 @@ fn decode_state_cell(value: &AlignedValue, ty: &str, alignment: &str) -> Result<
         ensure!(value.value.0.len() == 1, "invalid opaque atom count");
         let atom = &value.value.0[0];
         let decoded = if parsed == ScalarType::OpaqueBytes {
-            Value::OpaqueBytes(atom.0.clone())
+            Value::OpaqueBytes(scalars::decode_opaque_bytes_atom(atom)?)
         } else {
             scalars::validate_opaque_string_atom(atom)?;
             Value::OpaqueString(String::from_utf8(atom.0.clone())?)
@@ -6719,13 +6954,13 @@ fn decode_state_cell(value: &AlignedValue, ty: &str, alignment: &str) -> Result<
             ScalarType::JubjubScalar | ScalarType::JubjubPoint => {
                 decode_typed_scalar(&parsed, &fields)?
             }
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             ScalarType::Foreign(_) => decode_typed_scalar(&parsed, &fields)?,
         }
     };
     let typed_scalar = match &parsed {
         ScalarType::JubjubScalar | ScalarType::JubjubPoint => true,
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(_) => true,
         _ => false,
     };
@@ -6810,7 +7045,7 @@ fn scalar_storage_alignment(ty: &ScalarType) -> String {
 fn list_scalar_atom_count(ty: &ScalarType) -> usize {
     match ty {
         ScalarType::JubjubPoint => 2,
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => ty.native_type().encoded_len(),
         _ => 1,
     }
@@ -6821,7 +7056,7 @@ fn scalar_payload_field_count(ty: &ScalarType) -> usize {
         ScalarType::Bytes32 => 2,
         ScalarType::Bytes(length) => length.div_ceil(31),
         ScalarType::JubjubPoint => 2,
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => ty.native_type().encoded_len(),
         _ => 1,
     }
@@ -7444,7 +7679,7 @@ fn aligned_call_values<'a>(values: impl Iterator<Item = &'a Value>) -> Result<Al
             }
             Value::JubjubScalar(value) => fields.push(jubjub::scalar_native(*value)?),
             Value::JubjubPoint(value) => fields.extend(jubjub::coordinates(*value)?),
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Value::Foreign(value) => fields.extend(value.encode()?),
             _ => fields.push(value.field_encoding()?),
         }
@@ -7836,9 +8071,19 @@ mod packed_return_view_tests {
             &serde_json::to_vec(&optional_opaque_schema("OpaqueBytes", "O")).unwrap(),
         )
         .unwrap();
-        let malformed = json!({"kind":"tuple", "items":[
+        let trailing_zero = json!({"kind":"tuple", "items":[
             {"kind":"bool", "value":false},
             {"kind":"opaqueBytes", "values":[7, 0]}
+        ]});
+        let trailing_zero = serde_json::to_vec(&trailing_zero).unwrap();
+        schema.validate_value_json(&trailing_zero).unwrap();
+        assert_eq!(
+            schema.flatten_leaves_json(&trailing_zero).unwrap(),
+            [json!(false), json!({"kind":"opaqueBytes", "values":[7, 0]})]
+        );
+        let malformed = json!({"kind":"tuple", "items":[
+            {"kind":"bool", "value":false},
+            {"kind":"opaqueBytes", "values":[7, 256]}
         ]});
         assert!(
             schema
@@ -7867,6 +8112,10 @@ pub struct Execution {
     return_values: Vec<(String, Value)>,
     logical_return_views: Vec<(String, Json)>,
     grouped_return_fields: BTreeSet<String>,
+    #[cfg(feature = "zkir-330")]
+    paged_publish: bool,
+    #[cfg(feature = "zkir-330")]
+    native_relation: Option<Json>,
 }
 impl Execution {
     /// Ordered descriptors staged by receiveShielded, sendShielded and
@@ -8965,6 +9214,7 @@ impl PreparationCursor {
         has_block_time: bool,
     ) -> Result<Self> {
         validate_plan_cell_alignments(plan)?;
+        validate_declared_opaque_bytes_state(plan, &context.state)?;
         let env = parse_input_environment(plan, inputs, true)?;
         let supplied_inputs = inputs.keys().cloned().collect();
         let prefix_context = context.clone();
@@ -9711,7 +9961,7 @@ impl PreparationCursor {
                     let ty = value.scalar_type();
                     opaque_compressed_storage_path(plan, index, instruction_guard, &ty)?;
                 }
-                #[cfg(feature = "zkir-321")]
+                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 ensure!(
                     !matches!(&value, Value::Foreign(_)),
                     "foreign pushes require a typed field schema"
@@ -9744,7 +9994,7 @@ impl PreparationCursor {
                         "typed storage field count mismatch"
                     );
                     let value = {
-                        #[cfg(feature = "zkir-321")]
+                        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                         if !*storage && matches!(&ty, ScalarType::Foreign(_)) {
                             let value = evaluate(foreign_key_projection(expressions, &ty)?, &env)?;
                             validate_ledger_key_value(&ty, &value)?;
@@ -9756,7 +10006,7 @@ impl PreparationCursor {
                                 .collect::<Result<Vec<_>>>()?;
                             decode_typed_scalar(&ty, &fields)?
                         }
-                        #[cfg(not(feature = "zkir-321"))]
+                        #[cfg(not(any(feature = "zkir-321", feature = "zkir-330")))]
                         {
                             let fields = expressions
                                 .iter()
@@ -9872,14 +10122,14 @@ impl PreparationCursor {
                             {
                                 validate_scalar_storage_type(plan, *slot, keys.len(), &read_type)?;
                             }
-                            read_state_cell(read_context, *slot, keys, &read.ty, alignment)?
+                            read_state_cell(plan, read_context, *slot, keys, &read.ty, alignment)?
                         };
                         env.insert(name.clone(), value);
                         produced.push(name.clone());
                     }
                 }
                 let value = evaluate(expression, &env)?;
-                #[cfg(feature = "zkir-321")]
+                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 ensure!(
                     !matches!(&value, Value::Foreign(_)),
                     "foreign comparisons require a typed field schema"
@@ -9888,10 +10138,57 @@ impl PreparationCursor {
                     env.insert(read.name.clone(), value.clone());
                     produced.push(read.name.clone());
                 }
+                #[allow(unused_mut)]
+                let mut paged_comparison = None;
+                #[cfg(feature = "zkir-330")]
+                if read_type == ScalarType::OpaqueBytes && alignment == "field" {
+                    let Some((slot, keys)) = previous_index.as_ref() else {
+                        bail!("published OpaqueBytes read lacks root Cell path")
+                    };
+                    ensure!(keys.is_empty(), "published OpaqueBytes read requires a root Cell");
+                    let Value::OpaqueBytes(bytes) = &value else {
+                        bail!("published OpaqueBytes comparison requires bytes")
+                    };
+                    let read_state = if has_written { &prefix_context.state } else { &context.state };
+                    ensure!(opaque_paged::read_declared(plan, read_state, *slot as usize)?.is_some(),
+                        "published OpaqueBytes read lacks declared pages");
+                    paged_comparison = Some(field_value(opaque_paged::transcript(bytes)?));
+                }
+                #[cfg(feature = "zkir-330")]
+                if read_type == ScalarType::OpaqueBytes && alignment == "compress" {
+                    if let Some((slot, keys)) = previous_index.as_ref()
+                        && keys.is_empty()
+                    {
+                        if has_written {
+                            advance_native_state_prefix(
+                                prefix_context,
+                                &program,
+                                &mut materialized_prefix,
+                                mutation_boundary,
+                                cost,
+                            )?;
+                        }
+                        let read_context = if has_written { &prefix_context } else { &context };
+                        let stored = read_state_aligned(read_context, *slot, keys)?;
+                        if stored.alignment == Alignment::singleton(AlignmentAtom::Field) {
+                            ensure!(opaque_paged::read_uploaded(&read_context.state, *slot as usize)?.is_some(),
+                                "paged opaque Field root lacks a finalized sidecar");
+                            let Value::OpaqueBytes(bytes) = &value else {
+                                bail!("paged opaque comparison requires OpaqueBytes")
+                            };
+                            paged_comparison =
+                                Some(field_value(opaque_paged::transcript(bytes)?));
+                        }
+                    }
+                }
+                let comparison = match paged_comparison {
+                    Some(value) => value,
+                    None => aligned(&value, alignment)?,
+                };
                 event = Some(read_event(read, true, env, produced));
                 Op::Popeq {
                     cached: false,
-                    result: aligned(&value, alignment)?,
+                    result: comparison,
                 }
             }
             Instruction::PopeqFields {
@@ -12023,6 +12320,7 @@ impl PreparationCursor {
                     number: counter_number,
                     ..
                 } = read_state_cell(
+                    plan,
                     read_context,
                     *slot,
                     &values,
@@ -12074,6 +12372,7 @@ impl PreparationCursor {
                     &context
                 };
                 read_state_cell(
+                    plan,
                     read_context,
                     *slot,
                     keys,
@@ -12159,6 +12458,9 @@ impl PreparationCursor {
         let queried = context.query(&program, None, cost).map_err(|_| {
             anyhow!("native state transcript rejected (spent nullifier or state mismatch)")
         })?;
+        validate_declared_opaque_bytes_state(&plan, &queried.context.state)?;
+        #[cfg(feature = "zkir-330")]
+        opaque_paged::validate_declared_transition(&plan, &context.state, &queried.context.state)?;
         constructor::check_sealed_state(&plan, &context.state, &queried.context.state)?;
         ensure!(plan.returns.len() <= 256, "too many call returns");
         let mut return_values = Vec::with_capacity(plan.returns.len());
@@ -12254,7 +12556,7 @@ impl PreparationCursor {
                 Value::JubjubPoint(value) => {
                     private_transcript.extend(jubjub::coordinates(*value)?)
                 }
-                #[cfg(feature = "zkir-321")]
+                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 Value::Foreign(value) => private_transcript.extend(value.encode()?),
                 value => aligned(value, "field")?.value_only_field_repr(&mut private_transcript),
             }
@@ -12282,15 +12584,63 @@ impl PreparationCursor {
             return_values,
             logical_return_views,
             grouped_return_fields,
+            #[cfg(feature = "zkir-330")]
+            paged_publish: plan.publish_paged_opaque.is_some(),
+            #[cfg(feature = "zkir-330")]
+            native_relation: plan.native_relation.clone(),
         })
     }
 }
+#[cfg(feature = "zkir-330")]
+fn ensure_330_ir_version(circuit: &IrSource) -> Result<()> {
+    ensure!(
+        circuit.version == IrMinorVersion::V3,
+        "native relation requires the selected IR 3.3 target"
+    );
+    Ok(())
+}
+
+#[cfg(all(test, feature = "zkir-330"))]
+mod ir_version_gate_tests {
+    use super::{IrSource, ensure_330_ir_version};
+    use serde_json::json;
+
+    #[test]
+    fn loaded_33_relation_passes_and_loaded_32_relation_fails() {
+        let relation = |minor| {
+            let source = json!({
+                "version": {"major": 3, "minor": minor},
+                "inputs": [],
+                "outputs": [],
+                "do_communications_commitment": true,
+                "instructions": []
+            });
+            IrSource::load(serde_json::to_vec(&source).unwrap().as_slice()).unwrap()
+        };
+        assert!(ensure_330_ir_version(&relation(3)).is_ok());
+        assert!(ensure_330_ir_version(&relation(2)).is_err());
+    }
+}
+
 pub fn check(execution: &Execution, circuit: &IrSource) -> Result<Vec<Option<usize>>> {
     let (commitment, randomness) = execution
         .preimage
         .communications_commitment
         .ok_or_else(|| anyhow!("missing call output commitment"))?;
     let circuit_json = serde_json::to_value(circuit)?;
+    #[cfg(feature = "zkir-330")]
+    ensure_330_ir_version(circuit)?;
+    #[cfg(feature = "zkir-330")]
+    if let Some(expected) = execution.native_relation.as_ref() {
+        ensure!(expected["version"] == serde_json::json!({"major": 3, "minor": 3}) &&
+            ["instructions", "inputs", "outputs", "do_communications_commitment"]
+                .iter().all(|key| expected[*key] == circuit_json[*key]),
+            "native relation differs from bound paged OpaqueBytes plan");
+    }
+    #[cfg(feature = "zkir-330")]
+    if execution.paged_publish {
+        opaque_paged::validate_declared_relation(&circuit_json)?;
+    }
     validate_call_input_header_json(&execution.call_input_header, &circuit_json)?;
     ensure!(
         onchain_runtime::communication_commitment(
@@ -12322,7 +12672,7 @@ mod jubjub;
 mod scalars;
 pub use scalars::{MAX_UINT_BITS, ScalarType, canonical_unsigned, max_uint};
 
-#[cfg(feature = "zkir-321")]
+#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
 pub mod foreign;
 
 /// Versioned portable artifact manifests.
@@ -12344,13 +12694,19 @@ pub mod witness;
 pub mod witness_execution;
 
 #[cfg(all(feature = "zkir-320", feature = "zkir-321"))]
-compile_error!("select exactly one native profile: zkir-320 or zkir-321");
-#[cfg(not(any(feature = "zkir-320", feature = "zkir-321")))]
-compile_error!("select exactly one native profile: zkir-320 or zkir-321");
+compile_error!("select exactly one native profile: zkir-320, zkir-321, or zkir-330");
+#[cfg(all(feature = "zkir-320", feature = "zkir-330"))]
+compile_error!("select exactly one native profile: zkir-320, zkir-321, or zkir-330");
+#[cfg(all(feature = "zkir-321", feature = "zkir-330"))]
+compile_error!("select exactly one native profile: zkir-320, zkir-321, or zkir-330");
+#[cfg(not(any(feature = "zkir-320", feature = "zkir-321", feature = "zkir-330")))]
+compile_error!("select exactly one native profile: zkir-320, zkir-321, or zkir-330");
 #[cfg(feature = "zkir-320")]
 pub use zkir_320 as zkir;
 #[cfg(all(feature = "zkir-321", not(feature = "zkir-320")))]
 pub use zkir_321 as zkir;
+#[cfg(all(feature = "zkir-330", not(any(feature = "zkir-320", feature = "zkir-321"))))]
+pub use zkir_330 as zkir;
 pub mod aggregates;
 pub mod collection_ffi;
 pub mod merkle;
@@ -12363,7 +12719,7 @@ mod unshielded_caller;
 mod unshielded_mint;
 pub mod control;
 pub mod control_ffi;
-#[cfg(all(feature = "localnet", feature = "zkir-321"))]
+#[cfg(all(feature = "localnet", any(feature = "zkir-321", feature = "zkir-330")))]
 pub mod deployment_audit;
 pub mod funding;
 #[cfg(feature = "localnet")]
@@ -12371,10 +12727,374 @@ pub mod localnet;
 #[cfg(feature = "localnet")]
 pub mod localnet_ffi;
 #[cfg_attr(not(feature = "localnet"), allow(dead_code))]
+#[cfg(feature = "zkir-330")]
+pub mod opaque_paged;
+#[cfg(feature = "zkir-330")]
+pub mod opaque_stream;
+
 mod native_client;
 
 pub mod constructor;
 pub use constructor::construct_state;
+
+#[cfg(test)]
+mod opaque_bytes_codec_tests {
+    use super::*;
+    use ledger::structure::INITIAL_PARAMETERS;
+    use serde_json::json;
+
+    #[cfg(feature = "zkir-330")]
+    fn native_relation() -> Json {
+        json!({
+            "version": {"major": 3, "minor": 3},
+            "do_communications_commitment": true,
+            "instructions": [],
+            "inputs": [],
+            "outputs": []
+        })
+    }
+
+    fn plan() -> Plan {
+        let plan = json!({
+            "schemaVersion":1,
+            "target":profile::NAME,
+            "targetProfile":profile::target_json(),
+            "opaqueBytesCodec":"suffix-01-v1",
+            "entrypoint":"read",
+            "circuit":{"inputs":[],"outputs":[]},
+            "state":[{"name":"bytes","kind":{"cell":"OpaqueBytes"}}],
+            "operations":[],"reads":[],
+            "constructor":{"parameters":[],"initializers":[]}
+        });
+        #[cfg(feature = "zkir-330")]
+        let plan = {
+            let mut plan = plan;
+            plan["nativeRelation"] = native_relation();
+            plan
+        };
+        serde_json::from_value(plan).unwrap()
+    }
+
+    fn input() -> BTreeMap<String, Json> {
+        BTreeMap::from([("bytes".into(), json!({"kind":"opaqueBytes","values":[0,255,0]}))])
+    }
+
+    #[cfg(feature = "zkir-330")]
+    fn paged_v2_plan_json() -> Json {
+        json!({
+            "schemaVersion":1,
+            "target":profile::NAME,
+            "targetProfile":profile::target_json(),
+            "opaqueBytesCodec":"suffix-01-v1",
+            "pagedOpaqueV2":[{
+                "root":"root",
+                "pages":"pages",
+                "marker":"published",
+                "owner":"owner",
+                "ownerIsContract":"ownerKind",
+                "session":"session",
+                "cursor":"cursor",
+                "logicalLength":"logicalLength",
+                "lane0":"lane0",
+                "lane1":"lane1",
+                "lane2":"lane2",
+                "pendingRatePresent":"pendingRatePresent",
+                "pendingRateField":"pendingRateField",
+                "rawCarry":"rawCarry",
+                "carryLength":"carryLength",
+                "expectedRoot":"expectedRoot",
+                "layout":"opaque-bytes-full-width-stream-v2"
+            }],
+            "entrypoint":"stream",
+            "circuit":{"inputs":[],"outputs":[]},
+            "state":[
+                {"name":"root","kind":{"cell":"OpaqueBytes"}},
+                {"name":"pages","kind":{"map":["Native","Bytes<1023>"]}},
+                {"name":"published","kind":{"cell":"Bool"}},
+                {"name":"owner","kind":{"cell":"Bytes<32>"}},
+                {"name":"ownerKind","kind":{"cell":"Bool"}},
+                {"name":"session","kind":{"cell":"Bytes<32>"}},
+                {"name":"cursor","kind":{"cell":"UIntRange<18446744073709551616>"}},
+                {"name":"logicalLength","kind":{"cell":"UIntRange<18446744073709551616>"}},
+                {"name":"lane0","kind":{"cell":"Native"}},
+                {"name":"lane1","kind":{"cell":"Native"}},
+                {"name":"lane2","kind":{"cell":"Native"}},
+                {"name":"pendingRatePresent","kind":{"cell":"Bool"}},
+                {"name":"pendingRateField","kind":{"cell":"Native"}},
+                {"name":"rawCarry","kind":{"cell":"Bytes<30>"}},
+                {"name":"carryLength","kind":{"cell":"UIntRange<256>"}},
+                {"name":"expectedRoot","kind":{"cell":"Native"}}
+            ],
+            "operations":[],"reads":[],
+            "nativeRelation":native_relation()
+        })
+    }
+
+    #[cfg(feature = "zkir-330")]
+    fn paged_v2_plan() -> Plan {
+        serde_json::from_value(paged_v2_plan_json()).unwrap()
+    }
+
+    #[cfg(feature = "zkir-330")]
+    fn paged_v2_config() -> BTreeMap<String, Json> {
+        let bytes = |length| json!({"kind":"bytes","values":vec![0u8; length]});
+        BTreeMap::from([
+            ("root".into(), json!({"kind":"opaqueBytes","values":[]})),
+            ("pages".into(), json!([])),
+            ("published".into(), json!(false)),
+            ("owner".into(), bytes(32)),
+            ("ownerKind".into(), json!(false)),
+            ("session".into(), bytes(32)),
+            ("cursor".into(), json!("0")),
+            ("logicalLength".into(), json!("0")),
+            ("lane0".into(), json!("0")),
+            ("lane1".into(), json!("0")),
+            ("lane2".into(), json!("0")),
+            ("pendingRatePresent".into(), json!(false)),
+            ("pendingRateField".into(), json!("0")),
+            ("rawCarry".into(), bytes(30)),
+            ("carryLength".into(), json!("0")),
+            ("expectedRoot".into(), json!("0")),
+        ])
+    }
+
+    fn state_with_marker(marker: bool) -> ChargedState<Db> {
+        let cell = StateValue::Cell(Sp::new(
+            aligned_opaque_bytes(&Value::OpaqueBytes(vec![0, 255, 0])).unwrap()));
+        let mut slots = vec![cell];
+        if marker {
+            slots.push(StateValue::Cell(Sp::new(field_value(Fr::from(2u64)))));
+        }
+        ChargedState::new(StateValue::Array(slots.into_iter().collect()))
+    }
+
+    #[test]
+    fn codec_marker_rejects_old_plan_and_old_or_wrong_state() {
+        let plan = plan();
+        let state = create_state(&plan, &input()).unwrap();
+        validate_opaque_bytes_state(plan.opaque_bytes_codec.as_deref(), true, 1, &state).unwrap();
+        let constructed = construct_state(&plan, &BTreeMap::new()).unwrap();
+        validate_opaque_bytes_state(plan.opaque_bytes_codec.as_deref(), true, 1, &constructed).unwrap();
+        let mut old_plan = plan.clone();
+        old_plan.opaque_bytes_codec = None;
+        assert!(create_state(&old_plan, &input()).is_err());
+        assert!(construct_state(&old_plan, &BTreeMap::new()).is_err());
+        let mut wrong_plan = plan.clone();
+        wrong_plan.opaque_bytes_codec = Some("suffix-00-v0".into());
+        assert!(create_state(&wrong_plan, &input()).is_err());
+        for old_state in [state_with_marker(false), state_with_marker(true)] {
+            let before = old_state.clone();
+            assert!(PreparationCursor::new(&plan, &BTreeMap::new(), &old_state,
+                &INITIAL_PARAMETERS, ContractAddress::default()).is_err());
+            assert_eq!(old_state, before);
+        }
+        PreparationCursor::new(&plan, &BTreeMap::new(), &state,
+            &INITIAL_PARAMETERS, ContractAddress::default()).unwrap();
+    }
+
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn unpaged_target330_relation_is_checked_at_state_and_environment_boundaries() {
+        let plan = plan();
+        assert!(plan.paged_opaque.is_empty());
+        create_state(&plan, &input()).unwrap();
+        environment(&plan, &BTreeMap::new()).unwrap();
+
+        let mut missing = plan.clone();
+        missing.native_relation = None;
+        assert!(create_state(&missing, &input()).is_err());
+        assert!(environment(&missing, &BTreeMap::new()).is_err());
+
+        let mut malformed = plan.clone();
+        malformed.native_relation = Some(json!({"instructions": []}));
+        assert!(create_state(&malformed, &input()).is_err());
+        assert!(environment(&malformed, &BTreeMap::new()).is_err());
+
+        let mut wrong_profile = plan.clone();
+        wrong_profile.target_profile = Some(json!({"name":"unknown-profile"}));
+        assert!(create_state(&wrong_profile, &input()).is_err());
+        assert!(environment(&wrong_profile, &BTreeMap::new()).is_err());
+
+        let mut valid_paged = plan.clone();
+        valid_paged.state = serde_json::from_value(json!([
+            {"name":"bytes","kind":{"cell":"OpaqueBytes"}},
+            {"name":"pages","kind":{"map":["Native","Bytes<31>"]}},
+            {"name":"published","kind":{"cell":"Bool"}}
+        ])).unwrap();
+        valid_paged.paged_opaque = vec![PagedOpaqueBinding {
+            root: "bytes".into(),
+            pages: "pages".into(),
+            marker: "published".into(),
+            layout: "suffix-field-then-raw31-v1".into(),
+        }];
+        let paged_config = BTreeMap::from([
+            ("bytes".into(), json!({"kind":"opaqueBytes","values":[0,255,0]})),
+            ("pages".into(), json!([])),
+            ("published".into(), json!(false)),
+        ]);
+        let valid_paged_state = create_state(&valid_paged, &paged_config).unwrap();
+        let StateValue::Array(root) = valid_paged_state.get_ref() else {
+            panic!("V1 state must be a root Array")
+        };
+        let unexpected_page = StateValue::Cell(Sp::new(
+            aligned(&Value::Bytes(vec![9; 31]), "bytes:31").unwrap(),
+        ));
+        let malformed_pages = HashMap::<AlignedValue, StateValue<Db>, Db>::default()
+            .insert(field_value(Fr::from(99u64)), unexpected_page);
+        let malformed_root = root.insert(1, StateValue::Map(malformed_pages)).unwrap();
+        let malformed_paged_state = ChargedState::new(StateValue::Array(malformed_root));
+        assert!(validate_opaque_bytes_state(
+            valid_paged.opaque_bytes_codec.as_deref(),
+            true,
+            valid_paged.state.len(),
+            &malformed_paged_state,
+        )
+        .is_ok());
+        assert!(validate_declared_opaque_bytes_state(&valid_paged, &malformed_paged_state).is_err());
+        assert!(PreparationCursor::new(
+            &valid_paged,
+            &BTreeMap::new(),
+            &malformed_paged_state,
+            &INITIAL_PARAMETERS,
+            ContractAddress::default(),
+        )
+        .is_err());
+
+        let mut unsupported_layout = valid_paged;
+        unsupported_layout.paged_opaque[0].layout = "legacy-layout".into();
+        assert!(create_state(&unsupported_layout, &paged_config).is_err());
+        assert!(environment(&unsupported_layout, &BTreeMap::new()).is_err());
+    }
+
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn paged_opaque_v2_requires_exact_metadata_and_no_sidecar_state() {
+        let plan = paged_v2_plan();
+        let state = create_state(&plan, &paged_v2_config()).unwrap();
+        let StateValue::Array(root) = state.get_ref() else {
+            panic!("V2 state must be a root Array")
+        };
+        assert_eq!(root.len(), 16);
+        validate_declared_opaque_bytes_state(&plan, &state).unwrap();
+        assert!(validate_opaque_bytes_state(
+            plan.opaque_bytes_codec.as_deref(),
+            true,
+            plan.state.len(),
+            &state,
+        )
+        .is_err());
+        assert_eq!(
+            opaque_paged::read_declared(&plan, &state, 0).unwrap(),
+            Some(Value::OpaqueBytes(Vec::new()))
+        );
+
+        let mut unsupported = plan.clone();
+        unsupported.paged_opaque_v2[0].layout = "suffix-field-then-raw31-v1".into();
+        assert!(create_state(&unsupported, &paged_v2_config()).is_err());
+
+        let mut wrong_owner_kind = plan.clone();
+        wrong_owner_kind.paged_opaque_v2[0].owner_is_contract = "owner".into();
+        assert!(create_state(&wrong_owner_kind, &paged_v2_config()).is_err());
+
+        let mut swapped_names = plan.clone();
+        swapped_names.paged_opaque_v2[0].root = "pages".into();
+        swapped_names.paged_opaque_v2[0].pages = "root".into();
+        assert!(create_state(&swapped_names, &paged_v2_config()).is_err());
+
+        let mut wrong_owner_kind_type = plan.clone();
+        wrong_owner_kind_type.state[4].kind = json!({"cell":"Native"});
+        assert!(create_state(&wrong_owner_kind_type, &paged_v2_config()).is_err());
+
+        let mut duplicate_name = plan.clone();
+        duplicate_name.paged_opaque_v2[0].lane1 = "lane0".into();
+        assert!(create_state(&duplicate_name, &paged_v2_config()).is_err());
+
+        let mut extra_state = plan.clone();
+        extra_state.state.push(StateDecl {
+            name: "extra".into(),
+            kind: json!({"cell":"Native"}),
+            sealed: false,
+            cell_alignment: None,
+        });
+        assert!(validate_opaque_bytes_codec(&extra_state).is_err());
+
+        let mut missing = paged_v2_plan_json();
+        missing["pagedOpaqueV2"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("expectedRoot");
+        assert!(serde_json::from_value::<Plan>(missing).is_err());
+    }
+
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn paged_opaque_v2_rejects_extra_map_keys_and_noncanonical_owner_kind() {
+        let plan = paged_v2_plan();
+        let state = create_state(&plan, &paged_v2_config()).unwrap();
+        let StateValue::Array(root) = state.get_ref() else {
+            panic!("V2 state must be a root Array")
+        };
+        let extra_page = StateValue::Cell(Sp::new(
+            aligned(&Value::Bytes(vec![9; 1023]), "bytes:1023").unwrap(),
+        ));
+        let map = HashMap::<AlignedValue, StateValue<Db>, Db>::default()
+            .insert(field_value(Fr::from(5u64)), extra_page);
+        let extra_values = root.insert(1, StateValue::Map(map)).unwrap();
+        let extra_key_state = ChargedState::new(StateValue::Array(extra_values));
+        assert!(opaque_paged::validate_declared_state(&plan, &extra_key_state).is_err());
+
+        let wrong_kind = StateValue::Cell(Sp::new(field_value(Fr::from(2u64))));
+        let wrong_values = root.insert(4, wrong_kind).unwrap();
+        let wrong_kind_state = ChargedState::new(StateValue::Array(wrong_values));
+        assert!(opaque_paged::validate_declared_state(&plan, &wrong_kind_state).is_err());
+    }
+
+    #[cfg(not(feature = "zkir-330"))]
+    #[test]
+    fn old_profile_rejects_native_relation_metadata_at_state_and_environment_boundaries() {
+        let mut plan = plan();
+        plan.native_relation = Some(json!({"instructions": []}));
+        assert!(create_state(&plan, &input()).is_err());
+        assert!(environment(&plan, &BTreeMap::new()).is_err());
+    }
+
+    #[test]
+    fn input_only_opaque_entrypoint_shares_ordinary_sibling_state() {
+        let ordinary_json = json!({
+            "schemaVersion":1,
+            "target":profile::NAME,
+            "targetProfile":profile::target_json(),
+            "entrypoint":"ordinary",
+            "circuit":{"inputs":[],"outputs":[]},
+            "state":[{"name":"counter","kind":{"cell":"Native"}}],
+            "operations":[],"reads":[]
+        });
+        #[cfg(feature = "zkir-330")]
+        let ordinary_json = {
+            let mut ordinary_json = ordinary_json;
+            ordinary_json["nativeRelation"] = native_relation();
+            ordinary_json
+        };
+        let ordinary: Plan = serde_json::from_value(ordinary_json.clone()).unwrap();
+        let mut typed_json = ordinary_json;
+        typed_json["entrypoint"] = json!("typed");
+        typed_json["opaqueBytesCodec"] = json!("suffix-01-v1");
+        typed_json["circuit"]["inputs"] = json!([{
+            "name":"bytes", "type":"OpaqueBytes", "visibility":"private"
+        }]);
+        let typed: Plan = serde_json::from_value(typed_json).unwrap();
+        let config = BTreeMap::from([("counter".into(), json!("0"))]);
+        let state = create_state(&ordinary, &config).unwrap();
+        assert_eq!(create_state(&typed, &config).unwrap(), state);
+        let StateValue::Array(root) = state.get_ref() else { panic!("root array") };
+        assert_eq!(root.len(), 1);
+        PreparationCursor::new(&ordinary, &BTreeMap::new(), &state,
+            &INITIAL_PARAMETERS, ContractAddress::default()).unwrap();
+        PreparationCursor::new(&typed, &BTreeMap::from([("bytes".into(),
+            json!({"kind":"opaqueBytes","values":[0,255,0]}))]), &state,
+            &INITIAL_PARAMETERS, ContractAddress::default()).unwrap();
+    }
+}
 
 #[cfg(test)]
 mod shared_binding_tests {

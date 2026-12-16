@@ -209,7 +209,7 @@ theorem impactPayloads
     (inputAgreement : ∀ requirement ∈ expected.rawInputs ++ expected.inputs,
       witness requirement.identifier = inputs requirement.identifier)
     (satisfies : CircuitSatisfies hash program streams witness groups) :
-    expected.groups.map (List.map (interpret hash inputs)) = groups.map (List.map some) := by
+    expectedImpactPayloads hash inputs expected = some groups := by
   obtain ⟨instructions, _, seed, final, driver⟩ :=
     ScalarValidationProjection.validate_driver_result accepted
   have sameRows : instructions = rows :=
@@ -230,16 +230,29 @@ theorem impactPayloads
       (fun requirement member => inputAgreement requirement
         (List.mem_append_left expected.inputs member)) driver.seededRawInputs
   have seedCount := seedRawInputs_groupCount rawSchema driver.seededRawInputs
+  have acceptedSteps :=
+    nativeDefinitionTrace_acceptedMeaningSteps instructionsTrace satisfies.instructions
+  have finalCount := accepted_loop_groupCount_at_steps seedMeaning seedDefinitions
+    inputSchema (fun requirement member => inputAgreement requirement
+      (List.mem_append_right expected.rawInputs member)) acceptedSteps driver.instructionTrace
+  have countMatches : impactOpcodeCount rows.toList = expected.groups.length := by
+    have rowsCount : impactOpcodeCount (rows.toList.zipIdx.map Prod.fst) =
+        impactOpcodeCount rows.toList := by
+      simpa only [List.zipIdx_map_fst]
+    rw [rowsCount, driver.groupCount, seedCount] at finalCount
+    simpa using finalCount.symm
   have ordered := acceptedProfileOrderedImpactPayloads instructionsTrace seedMeaning
     seedDefinitions inputSchema inputGuards
     (fun requirement member => inputAgreement requirement
       (List.mem_append_right expected.rawInputs member))
     satisfies.instructions driver.instructionTrace
-  rw [driver.groupCount, seedCount] at ordered
+  rw [seedCount] at ordered
   have sameGroups : (Program.mk program.instructions 0 false).groups witness =
       groups := satisfies.groups
-  simpa only [List.take_length, List.take_zero, List.map_nil, List.nil_append,
-    sameGroups] using ordered
+  have orderedGroups : expectedImpactPayloadsFrom hash inputs expected 0
+      (impactOpcodeCount rows.toList) = some groups := by
+    simpa only [seedCount, List.zipIdx_map_fst, sameGroups] using ordered
+  simpa [expectedImpactPayloads, countMatches] using orderedGroups
 
 /-- The scalar model's ordered input streams use exactly the selected
 producer requirements and their assigned values. -/
@@ -322,8 +335,7 @@ structure Sound (hash : Hash) (inputs witness : Assignment) (expected : Expected
     (inputs requirement.identifier).val ≤ Native.sourceMaximum requirement.ty
   publicInputs : streams.publicValues = inputValues expected .public inputs
   privateInputs : streams.privateValues = inputValues expected .private inputs
-  impact : groups.map (List.map some) =
-    expected.groups.map (List.map (interpret hash inputs))
+  impact : expectedImpactPayloads hash inputs expected = some groups
   returns : (program.returns witness).map some =
     expected.returns.map (interpret hash inputs)
 
@@ -377,7 +389,7 @@ theorem validate_sound {expected : Expected} {json : Json} {program : Program}
         streams.privateValues = program.inputValues .private witness := satisfies.privateInputs.symm
         _ = inputValues expected .private witness := inputValues_of_descriptors descriptors _ _
         _ = inputValues expected .private inputs := privateAgreement
-    impact := impact.symm
+    impact := impact
     returns := returns.symm
   }
 

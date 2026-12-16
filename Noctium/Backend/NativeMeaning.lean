@@ -1,4 +1,5 @@
 import Noctium.IR
+import Lean
 
 namespace Noctium.Backend.Native
 
@@ -14,9 +15,68 @@ inductive Term where
   | bytes (values : List Term)
   deriving Repr, Inhabited
 
+/- Constructor keys contain canonical child IDs. Hashes only choose buckets;
+the map checks exact constructor, opcode, and child-ID equality. -/
+private inductive TermKey where
+  | constant (value : Nat)
+  | input (identifier : String)
+  | unary (opcode : String) (value : Nat)
+  | binary (opcode : String) (left right : Nat)
+  | select (condition yes no : Nat)
+  | hash (values : List Nat)
+  | bytes (values : List Nat)
+  deriving BEq, Hashable, Inhabited
+
+private structure TermArena where
+  canonical : Std.HashMap TermKey Nat := {}
+  /-- A traversal cache only. A pointer never supplies equality evidence. -/
+  physical : Std.HashMap USize Nat := {}
+  edges : Nat := 0
+
+private unsafe def TermArena.intern (term : Term) : StateM TermArena Nat := do
+  let address := ptrAddrUnsafe term
+  if let some id := (← get).physical.get? address then return id
+  let (key, edgeCount) ← match term with
+    | .constant value => pure (TermKey.constant value, 0)
+    | .input identifier => pure (TermKey.input identifier, 0)
+    | .unary opcode value => do
+      pure (.unary opcode (← TermArena.intern value), 1)
+    | .binary opcode left right => do
+      let left ← TermArena.intern left
+      let right ← TermArena.intern right
+      pure (.binary opcode left right, 2)
+    | .select condition yes no => do
+      let condition ← TermArena.intern condition
+      let yes ← TermArena.intern yes
+      let no ← TermArena.intern no
+      pure (.select condition yes no, 3)
+    | .hash values => do
+      pure (.hash (← values.mapM TermArena.intern), values.length)
+    | .bytes values => do
+      pure (.bytes (← values.mapM TermArena.intern), values.length)
+  let arena ← get
+  let id ← match arena.canonical.get? key with
+    | some id => pure id
+    | none => do
+      let id := arena.canonical.size + 1
+      modify fun arena => {arena with
+        canonical := arena.canonical.insert key id,
+        edges := arena.edges + edgeCount}
+      pure id
+  modify fun arena => {arena with physical := arena.physical.insert address id}
+  return id
+
+unsafe def Term.equalFast (left right : Term) : Bool := Id.run do
+  let ((leftId, rightId), _) := (do
+    let leftId ← TermArena.intern left
+    let rightId ← TermArena.intern right
+    pure (leftId, rightId) : StateM TermArena (Nat × Nat)).run {}
+  return leftId == rightId
+
 /- Structural equality is total so acceptance checks have kernel-visible meaning.
 The comparison follows the same constructor, string and list order as derived BEq. -/
 mutual
+@[implemented_by Term.equalFast]
 def Term.equal : Term → Term → Bool
   | .constant a, .constant b => a == b
   | .input a, .input b => a == b
@@ -64,6 +124,72 @@ instance : BEq Term := ⟨Term.equal⟩
 instance : LawfulBEq Term where
   eq_of_beq := fun h => (Term.equal_iff _ _).mp h
   rfl := (Term.equal_iff _ _).mpr rfl
+
+/-- Direct symbolic dependencies. Lists are represented as ordered edges. -/
+def Term.children : Term → List Term
+  | .constant _ | .input _ => []
+  | .unary _ value => [value]
+  | .binary _ left right => [left, right]
+  | .select condition yes no => [condition, yes, no]
+  | .hash values | .bytes values => values
+
+def Term.subterms (term : Term) : List Term :=
+  match term with
+  | .constant _ | .input _ => [term]
+  | .unary _ value => term :: value.subterms
+  | .binary _ left right => term :: (left.subterms ++ right.subterms)
+  | .select condition yes no =>
+      term :: (condition.subterms ++ yes.subterms ++ no.subterms)
+  | .hash values | .bytes values => term :: values.flatMap Term.subterms
+termination_by sizeOf term
+
+/-- A reference definition with exact structural deduplication. -/
+def Term.dagStatsReference (roots : List Term) : Nat × Nat :=
+  let nodes := (roots.flatMap Term.subterms).eraseDups
+  (nodes.length, nodes.foldl (fun edges term => edges + term.children.length) 0)
+
+/-- The compiled implementation traverses and interns the exact graph once.
+Pointer addresses cache traversal of live objects, never equality decisions. -/
+unsafe def Term.dagStatsFast (roots : List Term) : Nat × Nat := Id.run do
+  let (_, arena) := (roots.mapM TermArena.intern).run ({} : TermArena)
+  return (arena.canonical.size, arena.edges)
+
+@[implemented_by Term.dagStatsFast]
+def Term.dagStats (roots : List Term) : Nat × Nat :=
+  Term.dagStatsReference roots
+
+/-- Exact reference test for typed source bounds against checked SSA facts. -/
+def Term.boundsCoveredReference (facts requirements : List (Term × Nat)) : Bool :=
+  requirements.all fun (term, maximum) =>
+    match term with
+    | .constant value => value ≤ maximum
+    | _ => facts.any fun (known, bound) => known == term && bound ≤ maximum
+
+/-- Intern both sides in one exact arena, then index the strongest bound for
+each canonical term ID. Pointer addresses only avoid rewalking live objects. -/
+unsafe def Term.boundsCoveredFast (facts requirements : List (Term × Nat)) : Bool := Id.run do
+  let mut arena : TermArena := {}
+  let mut strongest : Std.HashMap Nat Nat := {}
+  for (term, maximum) in facts do
+    let (id, next) := (TermArena.intern term).run arena
+    arena := next
+    let best := min maximum (strongest.getD id maximum)
+    strongest := strongest.insert id best
+  for (term, maximum) in requirements do
+    match term with
+    | .constant value =>
+      if value > maximum then return false
+    | _ =>
+      let (id, next) := (TermArena.intern term).run arena
+      arena := next
+      match strongest.get? id with
+      | some best => if best > maximum then return false
+      | none => return false
+  return true
+
+@[implemented_by Term.boundsCoveredFast]
+def Term.boundsCovered (facts requirements : List (Term × Nat)) : Bool :=
+  Term.boundsCoveredReference facts requirements
 
 /-- Share the two arms of a checked conditional swap inside a two-field hash.
 The marker belongs to the symbolic checker and never appears in ZKIR. -/
@@ -287,6 +413,11 @@ def typedScalarFromBytesTerm (target : Ty) (length : Nat) (value : Term) : Excep
 /-- The native overload hashes the complete ordered Native preimage to Jubjub. -/
 def hashToCurveTerm (values : List Term) : Term :=
   .unary "hash_to_curve_jubjub" (.hash values)
+
+/-- Each lane keeps the same ordered triple and a distinct symbolic identity.
+The hash node is a structural tuple marker here, not transient_hash semantics. -/
+def poseidonPermutationV1LaneTerm (lane : Fin 3) (values : List Term) : Term :=
+  .unary s!"poseidon_permutation_v1_lane_{lane.val}" (.hash values)
 
 /-- Modern Encode output chunk terms. Index 0 is low31 and index 1 is highByte. -/
 def encodedHashChunkTerm (digest : Term) (index : Nat) : Term :=
@@ -973,6 +1104,14 @@ def normalize (env : AliasEnvironment) : (value : Expr ty) → Except String Nor
     let left ← normalize env left
     let right ← normalize env right
     pure {term := .hash [.constant domain, left.term, right.term], bounds := left.bounds ++ right.bounds, assertions := left.assertions ++ right.assertions}
+  | .poseidonPermutationLane lane a b c => do
+    let a ← normalize env a
+    let b ← normalize env b
+    let c ← normalize env c
+    let permutationTerm := poseidonPermutationV1LaneTerm lane [a.term, b.term, c.term]
+    let allBounds := a.bounds ++ b.bounds ++ c.bounds
+    let allAssertions := a.assertions ++ b.assertions ++ c.assertions
+    pure {term := permutationTerm, bounds := allBounds, assertions := allAssertions}
 termination_by value => sizeOf value
 decreasing_by
   all_goals simp_wf
@@ -1059,6 +1198,8 @@ inductive ProducerMode where
 checked typed program. Raw callers do not gain authorization by inventing it. -/
 structure Expected where
   mode : ProducerMode
+  /-- Pinned IR minor accepted for this source-derived relation. -/
+  irMinor : Nat := 2
   inputs : List InputRequirement
   /-- Source-selected private values supplied through the relation's
   raw ZKIR call-input header rather than `private_input` instructions. -/

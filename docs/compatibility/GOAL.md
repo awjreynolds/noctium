@@ -4,6 +4,8 @@ The active delivery goal is to prove Noctium's production Lean compiler on an ex
 
 The [proof-first roadmap](../ROADMAP.md) gives the next Lean obligation and maps six strategic outcomes to the release gates below. Include native composition beyond Compact and check guarded disclosure of private state into public state.
 
+The [dated local qualification record](../development/roadmap-local-qualification-2026-12-15.md) lists checked work and open limits against these long-term gates.
+
 Proof-backed functional correctness and contract auditability are core delivery requirements. Authors use ordinary Lean specifications, theorem syntax, tactics and proof libraries. Circuit execution follows a finite compilable subset, while theorem authoring uses Lean's full proof language. A verified-contract claim must identify its exact specification, checked theorems, preserved compilation path, deployed artifacts and remaining assumptions.
 
 ## Delivery goals and exit gates

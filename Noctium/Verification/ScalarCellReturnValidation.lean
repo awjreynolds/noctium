@@ -94,8 +94,8 @@ private theorem plan_read_signatures_after_public_prefix (state : List StateDecl
   rw [unguarded] at effectsAccepted
   have prefixCount : inputPlan.reads.length =
       Impact.publicInputReadCount entry.circuit.inputs := by
-    exact GenericStateAdmissionPrefix.publicInputPlan_readCount
-      entry.circuit.inputs inputPlan inputAccepted
+    exact GenericStateAdmissionPrefix.publicInputPlan_readCount_from
+      entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan rfl inputAccepted
   have trace := Impact.appendEffectsGuardedWithBoundaries_trace state entry.effects []
     inputPlan plan boundaries effectsAccepted
   have complete := guarded_cell_trace_read_signatures state entry.effects 0

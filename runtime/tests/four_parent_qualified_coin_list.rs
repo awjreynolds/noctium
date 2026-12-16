@@ -231,6 +231,208 @@ fn deep_coin_list_leaf_exists(
     leaves.contains_key(&leaf_key)
 }
 
+// Match the historical contract envelope, including both installed verifier keys.
+// The development receipt pins the smaller SRS independently of its derivation.
+fn four_parent_contract(
+    receipt: &Json,
+    init: &IrSource,
+    tip: &IrSource,
+) -> anyhow::Result<onchain_runtime::state::ContractState<Db>> {
+    use futures::executor::block_on;
+    use midnight_proofs::utils::SerdeFormat;
+    use noctium_runtime::{artifacts::digest, proof::TrustedParameters};
+    use onchain_runtime::state::{ContractOperation, ContractState, EntryPointBuf};
+    use transient_crypto::proofs::{ParamsProverProvider, Zkir};
+
+    let srs = std::fs::read(std::env::var("NOCTIUM_FOUR_PARENT_K14")?)?;
+    let pins = &receipt["srsSha256"];
+    let k14 = TrustedParameters::from_bytes(&srs, 14, pins["k14"].as_str().unwrap())?;
+    let mut reduced = block_on(k14.get_params(14))?.as_ref().clone();
+    reduced.downsize(10);
+    let mut small = Vec::new();
+    reduced.write_custom(&mut small, SerdeFormat::RawBytes)?;
+    let k10 = TrustedParameters::from_bytes(&small, 10, pins["k10"].as_str().unwrap())?;
+
+    let mut contract = ContractState::<Db>::default();
+    for (entry, circuit, params) in [("initializeOwners", init, &k10), ("tip", tip, &k14)] {
+        let vk = block_on(circuit.keygen_vk(params))?;
+        let mut bytes = Vec::new();
+        serialize::tagged_serialize(&vk, &mut bytes)?;
+        assert_eq!(
+            digest(&bytes),
+            receipt["artifacts"][entry]["verifierKeySha256"]
+        );
+        contract.operations = contract.operations.insert(
+            EntryPointBuf(entry.as_bytes().to_vec()),
+            ContractOperation::new(Some(vk), None),
+        );
+    }
+    Ok(contract)
+}
+
+#[test]
+#[ignore = "requires FundedFourParentQualifiedCoinList ledger artifacts and the pinned K14 SRS"]
+fn funded_four_parent_charge_boundary() -> anyhow::Result<()> {
+    use noctium_runtime::artifacts::digest;
+    use onchain_runtime::state::ContractState;
+
+    let receipt: Json = serde_json::from_str(include_str!(
+        "../../docs/development/funded-four-parent-coin-list-localnet-receipt.json"
+    ))?;
+    assert_eq!(receipt["profile"], noctium_runtime::profile::NAME);
+    let directory = PathBuf::from(std::env::var("NOCTIUM_FUNDED_FOUR_PARENT_COIN_LIST_DIR")?);
+    let load = |entry: &str| -> anyhow::Result<(Plan, IrSource)> {
+        let stem = format!("FundedFourParentQualifiedCoinList.{entry}");
+        let plan = std::fs::read(directory.join(format!("{stem}.impact.json")))?;
+        let circuit = std::fs::read(directory.join(format!("{stem}.zkir")))?;
+        let expected = &receipt["artifacts"][entry];
+        assert_eq!(digest(&plan), expected["impactPlanSha256"]);
+        assert_eq!(digest(&circuit), expected["circuitSha256"]);
+        Ok((
+            serde_json::from_slice(&plan)?,
+            IrSource::load(circuit.as_slice())?,
+        ))
+    };
+    let (init, init_ir) = load("initializeOwners")?;
+    let (tip, tip_ir) = load("tip")?;
+    let params = include_bytes!("../../tests/deployment57-public/ledger.params");
+    assert_eq!(digest(params), receipt["ledgerParametersSha256"]);
+    let parameters: &ledger::structure::LedgerParameters =
+        &serialize::tagged_deserialize(params.as_slice())?;
+    let address = ContractAddress(HashOutput(hex::FromHex::from_hex(
+        receipt["contractAddress"].as_str().unwrap(),
+    )?));
+    let owner = [1; 32];
+    let group = [5; 32];
+    let other = [6; 32];
+    let domain = [3; 32];
+    let empty = create_state(
+        &init,
+        &BTreeMap::from([
+            ("pot".into(), json!([])),
+            ("deepCoinLists".into(), json!([])),
+        ]),
+    )?;
+    let mut contract = four_parent_contract(&receipt, &init_ir, &tip_ir)?;
+    let mut encode = |state: &ChargedState<Db>| -> anyhow::Result<Vec<u8>> {
+        contract.data = state.clone();
+        let mut full = Vec::new();
+        serialize::tagged_serialize(&contract, &mut full)?;
+        Ok(full)
+    };
+    assert_eq!(
+        digest(&encode(&empty)?),
+        receipt["deployment"]["stateSha256"]
+    );
+    let initialized = prepare_with_context(
+        &init,
+        &BTreeMap::from([
+            ("selectedOwner".into(), bytes32(&owner)),
+            ("selectedGroup".into(), bytes32(&group)),
+            ("otherGroup".into(), bytes32(&other)),
+        ]),
+        QueryContext::new(empty, address),
+        parameters,
+    )?;
+    assert_eq!(
+        check(&initialized, &init_ir)?,
+        initialized.activity_schedule
+    );
+    let mut state = initialized.after.state;
+    let mut before = encode(&state)?;
+    assert_eq!(digest(&before), receipt["initialization"]["stateSha256"]);
+    let mut expected = Vec::new();
+    for (step, index) in [("firstCall", 47), ("secondCall", 48)] {
+        let record = &receipt[step]["coin"];
+        let info = ShieldedCoinInfo {
+            nonce: Nonce(HashOutput(hex::FromHex::from_hex(
+                record["nonce"].as_str().unwrap(),
+            )?)),
+            type_: address.custom_shielded_token_type(HashOutput(domain)),
+            value: 5,
+        };
+        let commitment = info.commitment(&Recipient::Contract(address));
+        assert_eq!(hex::encode(commitment.0.0), record["commitment"]);
+        assert_eq!(hex::encode(info.type_.0.0), record["color"]);
+        assert_eq!(record["value"], "5");
+        assert_eq!(record["mtIndex"], index);
+        let inputs = BTreeMap::from([
+            ("owner".into(), bytes32(&owner)),
+            ("group".into(), bytes32(&group)),
+            ("nonce".into(), bytes32(&info.nonce.0.0)),
+            ("color".into(), bytes32(&info.type_.0.0)),
+            ("domain".into(), bytes32(&domain)),
+        ]);
+        let missing = prepare_with_context(
+            &tip,
+            &inputs,
+            QueryContext::new(state.clone(), address),
+            parameters,
+        )
+        .err()
+        .expect("missing booking must fail");
+        assert!(
+            missing
+                .to_string()
+                .contains("shielded receive commitment is absent")
+        );
+        let context = context_with_booking(state.clone(), address, &info, Some(address), index);
+        let checked = prepare_with_context(&tip, &inputs, context, parameters)?;
+        assert_eq!(check(&checked, &tip_ir)?, checked.activity_schedule);
+
+        // Replay the transcript against a round trip of the full predecessor.
+        let restored: ContractState<Db> = serialize::tagged_deserialize(before.as_slice())?;
+        let mut replay = context_with_booking(restored.data, address, &info, Some(address), index);
+        for transcript in checked.guaranteed.iter().chain(checked.fallible.iter()) {
+            replay = replay
+                .run_transcript(transcript, &parameters.cost_model.runtime_cost_model)?
+                .context;
+        }
+        let next = checked.after.state;
+        assert_eq!(replay.state, next);
+        assert_eq!(next, ChargedState::new(next.get_ref().clone()));
+        before = encode(&next)?;
+        assert_eq!(digest(&before), receipt[step]["stateSha256"]);
+
+        // The same value with retained unreachable storage reproduces the bad
+        // digest. Only the real query result above feeds the following call.
+        if step == "secondCall" {
+            let update = |steps| {
+                state
+                    .update(next.get_ref().clone(), |_, _| Default::default(), |_| steps)
+                    .0
+            };
+            let retained = update(0);
+            assert_eq!(retained.get_ref(), next.get_ref());
+            assert_ne!(retained, next);
+            assert_eq!(
+                digest(&encode(&retained)?),
+                receipt["readOnlyReplayInvestigation"]["replayedContractStateSha256"]
+            );
+            assert_ne!(update(1), next);
+            assert_eq!(update(2), next);
+        }
+        state = next;
+        expected.insert(0, AlignedValue::from(info.qualify(index)));
+        let StateValue::Array(slots) = state.get_ref() else {
+            panic!("missing state")
+        };
+        for (groups, items) in [
+            ([group, group, group], expected.as_slice()),
+            ([group, group, other], &[][..]),
+            ([group, other, group], &[][..]),
+            ([other, group, group], &[][..]),
+        ] {
+            let mut current = map_entry(slots.get(1).unwrap(), &owner);
+            for key in groups {
+                current = map_entry(&current, &key);
+            }
+            assert_coin_list(&current, items);
+        }
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires fresh artifacts in NOCTIUM_FOUR_PARENT_QUALIFIED_COIN_LIST_DIR"]
 fn four_parent_coin_list_preserves_booking_order_and_sibling_paths() -> anyhow::Result<()> {

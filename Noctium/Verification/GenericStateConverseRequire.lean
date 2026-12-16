@@ -11,18 +11,20 @@ theorem source_require_true (ctx : EvalContext) (env : EvalEnv)
     (success : SourceEffects.step ctx (.require condition) (env, state) =
       .ok after) :
     condition.eval ctx env = .ok true ∧ after = (env, state) := by
+  rw [SourceEffects.step,
+    runEffectsWithEnv_singleton_no_writeTarget ctx (.require condition) env state rfl] at success
   cases evaluated : condition.eval ctx env with
   | error message =>
-    simp [SourceEffects.step, runEffectWithEnv, evaluated, Bind.bind, Except.bind] at success
+    simp [runEffectWithEnv, evaluated, Bind.bind, Except.bind] at success
   | ok value =>
     cases value with
     | false =>
-      simp [SourceEffects.step, runEffectWithEnv, evaluated, Bind.bind, Except.bind,
+      simp [runEffectWithEnv, evaluated, Bind.bind, Except.bind,
         throw, throwThe] at success
     | true =>
-      have exactStep : SourceEffects.step ctx (.require condition)
-          (env, state) = .ok (env, state) := by
-        simp [SourceEffects.step, runEffectWithEnv, evaluated, Bind.bind, Except.bind,
+      have exactStep : runEffectWithEnv ctx (.require condition) env state =
+          .ok (env, state) := by
+        simp [runEffectWithEnv, evaluated, Bind.bind, Except.bind,
           Pure.pure, Except.pure]
       rw [exactStep] at success
       exact ⟨rfl, (Except.ok.inj success).symm⟩

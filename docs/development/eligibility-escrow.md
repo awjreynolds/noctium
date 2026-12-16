@@ -1,0 +1,209 @@
+# Eligibility escrow pilot
+
+The [source contract](../../examples/EligibilityEscrow.lean) holds one grant in four cells. A private credential must hash with the public beneficiary under domain 17 to the stored eligibility tag. A successful `release` moves the entire locked UInt64 amount to one public credit and records the payee. A second release fails because the locked cell becomes zero.
+
+The [Lean proof](../../proofs/EligibilityEscrow.lean) covers the actual source entrypoint. `release_iff` characterizes successful execution for any canonical input and any supplied Poseidon oracle, including oracle failure. `release_once` proves the credit, frame and replay property. The kernel checks wrong credential, wrong registration and insufficient funding examples. These statements assume the supplied hash oracle and a canonical four-cell initial state. They do not assert collision resistance or transfer funds outside this contract.
+
+Run `bash scripts/proofs/replay-eligibility-escrow-proof.sh` from the repository root with the pinned Lean and Rust toolchains and the official K8 parameters. The script uses the shared build caches, compiles both source files in a temporary directory and checks the native transition and proof against one set of emitted artifacts. The directory is removed on exit.
+
+The [native test](../../runtime/tests/eligibility_escrow.rs) checks the emitted ZKIR and Impact state transition. It rejects a wrong credential, changed beneficiary, wrong registration, existing credit, empty escrow, replay and altered public credit.
+
+The [offline K8 test](../../runtime/tests/eligibility_escrow_proof.rs) pins the circuit and official SRS bytes, verifies the native proof for a credit of 42, and rejects a changed public credit and a verifier key for an altered hash domain. The single operation has no deployed verifier or finalized receipt. Independent authors and reviewers are still needed for the roadmap acceptance gate.
+
+## Registry preservation
+
+The [operation proof](../../proofs/EligibilityRegistryOperation.lean) covers
+`EligibilityRegistry.authorize` on the selected 3.2.1 target. For a canonical
+three-cell registration, every successful source call has a satisfying
+assignment. Conversely, any satisfying assignment whose ledger comparisons
+succeed gives the same authorized transition. The credential must match
+the tag, the beneficiary and tag must match the stored values, and the
+registration must be unused. Only the used flag changes. Replaying the
+old reads against a spent registration fails the ledger comparisons.
+Supplying the new spent flag instead fails the circuit assertion.
+
+The [byte checker](../../proofs/EligibilityRegistryIdentity.lean) reproduces
+the source lowering and compares both files with independent specifications.
+The [circuit proof](../../proofs/EligibilityRegistryRelation.lean) separates
+two ordered call arguments from the private credential and three public
+reads. Its 28 instructions produce 12 active Impact groups with 38 fields.
+The [ledger proof](../../proofs/EligibilityRegistryImpact.lean) checks the
+operations, reads and final stack. The replay rejects reversed arguments,
+each of four missing assertions, a false write, a changed slot and a missing insert.
+
+With `--with-proofs`, the [native pair test](../../runtime/tests/eligibility_escrow_proof_pair.rs)
+checks the registry inputs, commitment and all 38 transcript fields against
+the verified statement. Changing the commitment, old spent flag or new flag
+individually invalidates the proof. [Lean](../../scripts/proofs/EligibilityRegistryFields.lean)
+compares all 12 operation groups with both models for beneficiary 7 and the
+fixture's public tag. This checks one execution.
+
+The model assumes agreement between the source and native hash oracles,
+canonical scalar encodings and the selected state layout. The proof does
+not cover the Rust implementation, proof verification, the vault circuit
+or authentication of the deployed contracts.
+
+## Two-contract composition
+
+The [vault circuit proof](../../proofs/EscrowVaultRelation.lean) checks the
+105 instructions emitted for `EscrowVault.release`. For every satisfying
+assignment, the locked amount is positive, the previous credit is zero
+and both fit in 64 bits. The claim uses the registry address read by the
+vault, the [authorize selector](../../proofs/EscrowVaultSelector.lean)
+and the supplied hash of the opening, beneficiary and tag. The transcript
+clears the locked amount, credits the full balance and records the beneficiary.
+The [85 public fields](../../proofs/EscrowVaultGroups.lean) determine the
+two address limbs, low selector limb, commitment, funding, prior credit
+and beneficiary. The [reverse proof](../../proofs/EscrowVaultCompleteness.lean)
+constructs a satisfying assignment for every valid input and the specified
+transcript. The replay checks seven altered circuits.
+
+With `--with-proofs`, the replay compares all 85 vault fields against Lean
+for the 42-unit payout to beneficiary 7. The verified vault claim and
+registry statement share the same commitment. Changing the claim
+commitment, credit or payee separately invalidates the vault proof.
+
+### Proof headers and ordered arguments
+
+The [preview proof](../../proofs/EligibilityEscrowPreview.lean) preserves
+the ordered fields for any split of these active groups between guaranteed
+and fallible transcripts. The [header proof](../../proofs/EligibilityEscrowHeaders.lean)
+derives the two statements given successful preview and serialization,
+matching addresses and entrypoints, the same parent commitment bytes and
+nonzero openings. The registry hashes its opening, beneficiary and tag in
+order. The vault hashes its own opening alone. Its claim carries the
+registry digest. The proof assumes agreement on the hash observations.
+
+Rust verifies both proofs and recomputes the communications commitments.
+Lean uses those commitments and reconstructs each binding field from
+the public ledger metadata. The replay compares all 40 registry fields
+and 87 vault fields, including both headers. Reversing the registry
+arguments or zeroing the vault commitment invalidates the respective
+proof. Changing the serialized parent changes only the binding field.
+The temporary files contain public tags or commitments, groups,
+statements, costs, serialized effects and call identities. Neither
+openings nor private tapes enter these files. The host still supplies
+the serialized effects and parent point. The check does not validate
+the point or prove the Rust serializers correct.
+
+### Vault ledger execution
+
+The [vault certificate](../../proofs/EscrowVaultIdentity.lean) compares
+both emitted files with fresh lowering and checks all 19 plan operations
+against an independent specification. Seven additional plan mutations
+change the target, selector, argument order, claim, credit, payee or final
+insert. Each must fail the independent comparison.
+
+The [payout proof](../../proofs/EscrowVaultOperation.lean) evaluates the
+last 15 operations from the parsed plan and runs them on the scalar
+machine. Successful execution requires the original balances, a positive
+locked amount and zero credit. The successor clears the locked amount,
+credits the whole balance, sets the payee and preserves slot zero.
+Replay from the cleared balance fails. The converse constructs an
+execution for every valid input with the specified claim and successor.
+
+The first four operations read a Bytes32 address and issue the claim.
+The [address proof](../../proofs/EscrowVaultAddress.lean) reads the registry
+from the source vault in an unpaged context. For any canonical 32 bytes,
+the high byte and little-endian low 31 bytes uniquely recover the address.
+When those limbs enter the payout proof and the transient hash agrees,
+the observed target, selector and commitment match the evaluated source
+claim. A child with a different address fails admission. The native fixture
+uses bytes 0 through 31 to expose byte-order errors. Changing either
+address limb in both the read and the claim invalidates the proof.
+Slot zero stays abstract in the scalar
+machine. The proof does not decode a Rust storage object, execute the
+kernel claim set or authenticate a deployed child.
+
+### Joined authorization and payout
+
+The [pair proof](../../proofs/EligibilityEscrowPair.lean) checks one request
+against both certified operations. The registry starts with a beneficiary,
+tag and spent flag. The vault starts with zero credit and payee, a canonical
+registry address and a locked amount. The two witnesses share the request's
+beneficiary and tag. The registry read values and both machine successors
+are independent inputs to the proof.
+
+`verified_iff` proves witnesses exist exactly for a matching credential,
+registration and tag, an unused record and a positive 64-bit locked amount.
+`native_successors` proves the registry marks the record used and the
+vault transfers the whole balance to the beneficiary. For a funded vault,
+`funded_iff` proves the source commits exactly when those witnesses exist
+and the supplied child matches the address, selector, commitment, beneficiary
+and tag. Otherwise the modeled atomic host retains both starting states.
+
+The proof assumes an unpaged context, agreement on the registry hash
+and agreement on the transient hash for this request. The host must
+authenticate the deployed child, bind the shared request to the intent and
+commit both states atomically. The theorem does not establish these host
+properties or infer equal arguments from equal digests.
+
+The [sequence proof](../../proofs/EligibilityEscrowPairHistory.lean)
+extends the funded result to any finite list of submissions with no
+intervening writes. Each submission supplies a request and a child.
+The source commits precisely the first submission with witnesses for
+both operations and a matching child. All other submissions leave the
+two states unchanged. The proof checks the identity of the winning
+submission and both final states, including the case with no winner.
+The replay tries a wrong credential, changed beneficiary, changed
+commitment and reversed address before a valid request. A second valid
+opening and a replay of the winner produce no further payout.
+This result uses the same hash and host assumptions for each submission.
+
+The theorem `final_ledgers_eq_iff` compares two histories starting from
+the same funded state. Both final ledgers agree exactly when both histories
+have a qualifying submission or neither does. A payout empties the locked
+balance and credits the registered beneficiary. The initial positive balance
+distinguishes a payout from no payout. Credentials, openings and the number
+of attempts need not agree. This observer sees only the two final ledgers.
+The theorem excludes transaction headers, timing and failure messages.
+
+An observer who reads both ledgers after every attempt learns more.
+`ledgerTrace_eq_iff` proves two such traces agree exactly when the attempt
+counts and first qualifying positions agree. The position equals the list
+length when no attempt qualifies. In `reordered_attempts`, swapping a
+rejected request and the winner changes the first observation but leaves
+the same final ledgers. This observer needs access to failed attempts.
+A chain reader who sees only committed transactions has a different view.
+
+The [committed statement proof](../../proofs/EligibilityEscrowObserver.lean)
+fixes the funded starting state and compares two finite histories. Assume
+source and hash agreement for every submission and linked, verified
+previews for each committed pair. No failed attempt needs a preview.
+Then the complete committed statements and both final ledgers agree
+if and only if the optional headers agree. No payout gives no headers.
+For one payout, the binding and digest of each call determine all 87
+vault fields and 40 registry fields. The registry digest also occurs
+in the vault claim.
+
+The history test uses a synthetic publisher. Changing the winning opening
+changes the test digest even when the final ledgers agree. The native
+comparison reconstructs both statements from their four header fields
+and the fixture state, then changes each header in turn. The theorem
+assumes no hash injectivity and makes no claim about credential secrecy,
+transaction metadata, timing or host authentication.
+
+The [registry and vault source](../../examples/EligibilityEscrowComposition.lean) separates private eligibility authorization from the public escrow credit. `EligibilityRegistry.authorize` verifies the credential and marks its record used. `EscrowVault.release` reads the registry address and claims that authorization before it writes the credit. The [Lean proof](../../proofs/EligibilityEscrowComposition.lean) checks the actual effect order and selector, proves that the ordinary single-contract evaluator cannot execute the vault operation alone, and rejects a changed registry address at the evaluated-claim boundary.
+
+The two-attempt pilot commits both owner states only on success. The first attempt sets `used` and credits 42. Replay refuses and retains both post-states. The `droppedCredit` mutation removes the credited write. A typed observer sees a public credit of 42 for the original and 0 for the mutation after one accepted request. This one-request prefix distinguishes the policies.
+
+The [authenticated source proof](../../proofs/EligibilityEscrowAuthenticated.lean) checks the child against the evaluated claim and supplied call. For a funded vault, a matching unused registration and the stated field bounds, the operation credits the full locked amount to the beneficiary and preserves the sum of locked and credited funds. The model uses sum oracles and assumes the host authenticates the installed child and commits both states atomically.
+
+The [history proof](../../proofs/EligibilityEscrowHistory.lean) starts with a canonical three-cell registration and any vault state. Each request supplies field-bounded registry inputs, an opening and a child. Across any finite sequence, either all attempts fail and both states stay unchanged, or exactly one request commits and its entire result survives the suffix. The [registry success criterion](../../proofs/EligibilityRegistryVerification.lean) rules out a second success even if callers change their inputs. For a vault with a 32-byte registry address, positive UInt64 funding and zero initial credit, `funded_history` determines the exact final states. Either every request fails, or one eligible request spends the registration, reduces locked funds to zero and credits the registered beneficiary in full. The sum of locked funds and credit stays constant. The proof derives beneficiary agreement from successful authorization. One checked sequence rejects a changed child, credits 42 on the next attempt and retains both states across arbitrary retries. The theorem assumes serial execution without intervening writes. It does not prove that native execution implements the host rule. Independent policy review and verification of the host’s serial commit rule remain open.
+
+Run `bash scripts/proofs/replay-eligibility-escrow-composition.sh` for fresh compiler output and the [native assembly check](../../runtime/tests/eligibility_escrow_composition.rs). The test checks both exact first post-states and one parent-child intent. Each operation rejects a second check from its first post-state; a second pair built from those replay executions is rejected, so no second checked intent is adopted. The replay also compiles a source copy with only `write credited := funded` removed. Its separately pinned ZKIR and Impact files assemble a first pair with public credit 0. The one-request prefix distinguishes the policies in source and native checks. Changed target, committed tag, selector, opening and missing child reject. This local assembly check stops before cryptographic proof or ledger submission. The changed source copy has no funded receipt.
+
+To run the assembly checks and the unfunded [two-proof check](../../runtime/tests/eligibility_escrow_proof_pair.rs) together, use `bash scripts/proofs/replay-eligibility-escrow-composition.sh --with-proofs`. Both checks use the same freshly emitted registry and vault artifacts. The proof test pins both relations and official K8/K9 parameters, attaches a registry proof and a vault proof to one checked intent, and verifies each in its own slot. Swapped proof slots and a changed intent commitment reject. Both keys and proofs come from one local process.
+
+The same command compiles the pair again with `--dedup-range-checks`.
+For this example on the selected 3.2.1 target, both ZKIR files, both
+Impact plans and the manifest match the default build byte for byte.
+The replay compares the complete directories before reusing one proof
+run. Any difference stops the check. This comparison establishes no
+cost reduction or general equivalence for other programs.
+
+The [funded localnet test](../../runtime/tests/eligibility_escrow_funded.rs) uses separate registry and vault proof-owner processes and one frozen draft. Run `python3 -B scripts/proofs/replay-eligibility-escrow-funded.py` with the pinned local toolchain and disposable development node images. The test deploys both operations with their pinned verifier keys, rejects crossed proof slots, finalizes one shared intent and compares both complete tagged post-states. The public [receipt report](eligibility-escrow-funded-receipt.json) records the exact operation, parameter, runtime, transaction and state digests for the 2026-12-16 synthetic run at `c29220527b21b45497fd93790138d20ef8088a5e`. At inclusion height 10, the registry is used and the vault has zero locked, 42 credited and payee 7. The node and relay were removed after the run. Independent builders, external authors, public-network deployment and release review remain open.
+
+Both owners replayed the frozen public reads against the entering state and reproduced their complete finalized data. Repeating the reads against the final state failed with `ReadMismatch`. Each owner also prepared the same operation again with the original inputs and the final state. Both native checks rejected replay before a second proof or submission. The node returned unchanged states afterward.
+
+The coordinator rejected the correctly ordered proofs on a second draft with the same calls and a different binding. The [public audit](eligibility-escrow-funded-audit.md) rejected a recorded finality height below inclusion. The auditor reverified both sealed transaction proofs against the installed keys and rejected a changed binding for each. Lean reconstructed all 40 registry and 87 vault fields from the sealed transaction’s public data and the audited addresses. The receipt includes both ordered statement digests. The linked transaction reached inclusion and finality at height 10. The receipt SHA-256 is `6ecb50f39fa713e53eea3fabe83e5fc9ebe3ffd18c3dda02eef6069fd31723d1`.

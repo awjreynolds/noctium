@@ -17,6 +17,10 @@ open GuardedStatementConsumption (Inputs)
 open ScalarCellWitnessReadSeed (seedReadValues)
 open ScalarNormalization
 
+private def entryEffectContext (ctx : EvalContext) (entry : Entrypoint) : EvalContext :=
+  {({ctx with pagedBindings := entry.pagedBindings}) with
+    pagedBindingsV2 := entry.pagedBindingsV2}
+
 /-- An assignment to the exact guarded scalar rows accepted by the artifact
 checker. The ordinary constraints and both transcript streams are checked
 independently of assignment construction. -/
@@ -574,7 +578,9 @@ theorem Checked.seed_decodeReads_eq (state : List StateDecl)
         (List.mem_append_right _ (List.mem_map_of_mem present)))
 
 /-- The accepted source and artifact schedules preserve the named circuit
-inputs and the exact ordered post-public ledger reads. -/
+inputs and the exact ordered post-public ledger reads. The recorder carries
+the entry's paged bindings so an unguarded write to a bound page contributes
+the marker read emitted by the production plan. -/
 theorem Checked.source_read_values (state : List StateDecl)
     (ep : Entrypoint) (plan : Impact.Plan) (rewrites : Zkir.Rewrites)
     (ctx : EvalContext) (inputs : Assignment)
@@ -582,7 +588,11 @@ theorem Checked.source_read_values (state : List StateDecl)
     (lowered : Impact.lower state (Passes.pruneEntrypoint ep) = .ok plan)
     (effects : ∀ effect ∈ ep.effects, ScalarGuardedPlanAdmission.ScalarEffect state effect)
     (inputTypes : ∀ input ∈ ep.circuit.inputs, Nonempty (ScalarType input.ty))
-    (recorded : ScalarSourceReadTape.sourceReadInputs ctx ep.effectGuards ep.effects.zipIdx
+    (recorded : ScalarSourceReadTape.sourceReadInputsWithPagedMarkers
+       (entryEffectContext ctx (Passes.pruneEntrypoint ep))
+       (Passes.pruneEntrypoint ep).effectGuards
+       (Passes.pruneEntrypoint ep).pagedBindings
+       (Passes.pruneEntrypoint ep).effects.zipIdx
        (Impact.publicInputReadCount ep.circuit.inputs) initial = .ok (records, final))
     {hash : Hash} {bytes : ArtifactBytes.Bytes} {expected : Json} {transcript : Inputs}
     (emitted : Zkir.lowerEntrypoint state ep rewrites = .ok expected)
@@ -598,8 +608,9 @@ theorem Checked.source_read_values (state : List StateDecl)
   have frame := built.source_input_frame state ep plan rewrites inputs records lowered effects
     inputTypes emitted
   obtain ⟨_, _, preserved, readValues, decoded, order, _⟩ :=
-    ScalarSourceReadWitness.lower_source_read_witness state pruned plan ctx inputs initial final
-      records lowered effects recorded
+    ScalarSourceReadWitness.lower_source_read_witness state pruned plan ctx inputs
+      initial final records lowered effects
+      recorded
   refine ⟨fun input present => (frame input.name
     (List.mem_append_left _ (List.mem_map_of_mem present))).trans (preserved input present),
     readValues, ?_, order⟩

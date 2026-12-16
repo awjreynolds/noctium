@@ -50,19 +50,22 @@ theorem lower_native_read_names (state : List StateDecl) (ep : Entrypoint)
   let publicNames := (ep.circuit.inputs.filter (·.visibility == .«public»)).map (·.name)
   have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope
     state ep plan accepted effects
-  obtain ⟨boundaries, _, lowerWithBoundaries, _, _⟩ :=
-    GenericStateAdmissionPrefix.lower_input_prefix state ep plan accepted
   obtain ⟨inputPlan, prefixAccepted, metadata⟩ :=
-    lowerWithEffectBoundaries_guarded_read_metadata state ep plan boundaries
-      lowerWithBoundaries scope
-  have prefixReads := publicInputPlan_reads ep.circuit.inputs {} inputPlan prefixAccepted compatible
+    ScalarSourceReadTape.lower_read_metadata_with_paged_markers
+      state ep plan accepted scope
+  have prefixReads := publicInputPlan_reads ep.circuit.inputs
+    {pagedBindings := ep.pagedBindings} inputPlan prefixAccepted compatible
   have prefixNames : inputPlan.reads.map (·.name) = publicNames := by
     simp [prefixReads, publicNames, List.map_map, Function.comp_def]
   have count : inputPlan.reads.length = cutoff :=
-    GenericStateAdmissionPrefix.publicInputPlan_readCount ep.circuit.inputs inputPlan prefixAccepted
-  have suffix := ScalarEffectReadFacts.lower_postPublic_read_metadata state ep plan accepted scope
-  rw [show inputPlan.reads.length = Impact.publicInputReadCount ep.circuit.inputs from count,
-    ← suffix] at metadata
+    GenericStateAdmissionPrefix.publicInputPlan_readCount_from ep.circuit.inputs
+      {pagedBindings := ep.pagedBindings} inputPlan rfl prefixAccepted
+  obtain ⟨suffixInputPlan, suffixAccepted, suffix⟩ :=
+    ScalarEffectReadFacts.lower_postPublic_read_metadata state ep plan accepted scope
+  have sameInputPlan : suffixInputPlan = inputPlan :=
+    Except.ok.inj (suffixAccepted.symm.trans prefixAccepted)
+  subst suffixInputPlan
+  rw [← suffix] at metadata
   have names : plan.reads.map (·.name) = publicNames ++ reads.map (·.name) := by
     have projected := congrArg (List.map Prod.fst) metadata
     simpa [planReadMetadata, readMetadata, List.map_map, Function.comp_def,

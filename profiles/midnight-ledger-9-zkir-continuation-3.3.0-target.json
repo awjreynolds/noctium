@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "name": "midnight-ledger-9-zkir-continuation-3.3.0",
+  "ledger": "9.1.0.1",
+  "zkir": "3.3.0-continuation",
+  "circuits": "7.3.0",
+  "zkStdlib": "2.4.0",
+  "proofServer": "9.0.0",
+  "onchainRuntime": "4.0.1",
+  "qualification": "local-continuation-unqualified",
+  "vendorSha256": "48275732b4cd9f8ab592cbd5955a71419669d7d5d31fdc915ae4a385062f3f5a",
+  "vendorFileCount": 398,
+  "nativeSource": {
+    "repository": "local:runtime/vendor/zkir-continuation",
+    "tag": "poseidon-permutation-v1-continuation",
+    "revision": "7a51b3385bbf4bce3604df87a7c70867c9ab43c0",
+    "declaredCrateVersion": "3.2.0",
+    "reportedCliVersion": "midnight-zkir 3.2.0"
+  }
+}

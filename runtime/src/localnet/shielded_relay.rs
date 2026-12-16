@@ -335,7 +335,7 @@ fn tagged_state_bytes(state: &onchain_runtime::state::ContractState<Db>) -> Resu
     Ok(bytes)
 }
 
-#[cfg(all(test, feature = "zkir-321"))]
+#[cfg(all(test, any(feature = "zkir-321", feature = "zkir-330")))]
 mod tests {
     use super::*;
     use crate::{

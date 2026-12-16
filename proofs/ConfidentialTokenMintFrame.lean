@@ -24,6 +24,16 @@ private theorem prefixSupported : mintPrefixEffects.all supported = _root_.Bool.
   unfold mintPrefixEffects mintPrefixLength mintEntry
   with_unfolding_all rfl
 
+private def guardShape (item : Effect × Nat) : _root_.Bool :=
+  let present := (mintPrefixGuards[item.2]?.getD none).isSome
+  match item.1 with
+  | .listReset .. | .counterReset .. => present
+  | _ => !present
+
+private theorem prefixGuardShape :
+    mintPrefixEffects.zipIdx.all guardShape = _root_.Bool.true := by
+  with_unfolding_all rfl
+
 private def projection (frame : Frame) :=
   (frame.2.cells, frame.1.lookup "value")
 
@@ -107,6 +117,14 @@ elab "mint_semantics_helper% " helper:ident : term => do
     throwError "missing evaluator helper {expected}"
   return mkConst name
 
+elab "mint_unfold_semantics " helper:ident : tactic => do
+  let env ← getEnv
+  let expected := `Noctium ++ helper.getId
+  let some (name, _) := env.constants.toList.find? (fun (name, _) =>
+    privateToUserName? name == some expected) |
+    throwError "missing evaluator helper {expected}"
+  evalTactic (← `(tactic| unfold $(mkIdent name) at *))
+
 private theorem mapM_lookup_none {α : Type} (items : List α)
     (evaluate : α → Except String (String × Value)) (bindings : EvalEnv)
     (fresh : ∀ item ∈ items, ∀ binding, evaluate item = .ok binding → binding.1 ≠ "value")
@@ -129,7 +147,7 @@ private theorem default_bindings_fresh (destinations : List (String × Ty)) (bin
     (result : (mint_semantics_helper% defaultBindings) destinations = .ok bindings) :
     bindings.lookup "value" = none := by
   change destinations.mapM (fun (destination, ty) => do
-    pure (destination, ← (mint_semantics_helper% defaultValue) ty)) =
+    pure (destination, ← defaultValue ty)) =
       (Except.ok bindings : Except String EvalEnv) at result
   refine mapM_lookup_none _ _ _ ?_ result
   intro ⟨destination, ty⟩ membership binding bindingEval
@@ -166,6 +184,259 @@ private theorem lookup_append_fresh (env added : EvalEnv)
   rw [List.lookup_append, fresh]
   cases env.lookup "value" <;> rfl
 
+private theorem readCell_success_shape (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) (name destination : String) (ty : Ty)
+    (result : EvalEnv × LedgerState)
+    (success : runEffectWithEnv ctx (.readCell name destination ty) env state = .ok result) :
+    ∃ value, result = ((destination, Value.pack ty value) :: env, state) := by
+  dsimp [runEffectWithEnv] at success
+  repeat' first
+    | (simp_all [Except.bind, Bind.bind, Pure.pure, Except.pure]; done)
+    | (cases success; exact ⟨_, rfl⟩)
+    | split at success
+
+private theorem readCell_none_preserves (ctx : EvalContext) (frame result : Frame)
+    (name destination : String) (ty : Ty)
+    (fresh : (destination != "value") = _root_.Bool.true)
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+      (.readCell name destination ty) none = .ok result) :
+    projection result = projection frame := by
+  rw [runGuardedEffectStep_unguarded_readCell] at success
+  rw [runEffectsWithEnv_singleton_no_writeTarget ctx
+    (.readCell name destination ty) frame.1 frame.2 rfl] at success
+  obtain ⟨value, rfl⟩ := readCell_success_shape ctx frame.1 frame.2
+    name destination ty result success
+  simp [projection, lookup_cons_fresh destination (Value.pack ty value) frame.1
+    (bne_iff_ne.mp fresh)]
+
+private theorem require_none_preserves (ctx : EvalContext) (frame result : Frame)
+    (condition : Expr .bool)
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+      (.require condition) none = .ok result) :
+    projection result = projection frame := by
+  rw [runGuardedEffectStep_unguarded_require] at success
+  rw [runEffectsWithEnv_singleton_no_writeTarget ctx
+    (.require condition) frame.1 frame.2 rfl] at success
+  dsimp [runEffectWithEnv] at success
+  cases guardEval : condition.eval ctx frame.1 with
+  | error message => simp [guardEval, Except.bind, Bind.bind] at success
+  | ok active =>
+    cases active <;> simp [guardEval, Except.bind, Bind.bind] at success <;>
+      cases success <;> rfl
+
+private theorem memberPath_none_preserves (ctx : EvalContext) (frame result : Frame)
+    (name destination : String) (keys : List PathKey)
+    (fresh : (destination != "value") = _root_.Bool.true)
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+      (.memberPath name destination keys) none = .ok result) :
+    projection result = projection frame := by
+  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+  mint_unfold_semantics runGuardedActiveEffect
+  mint_unfold_semantics protectPagedEffect
+  dsimp [Effect.writeTarget] at success
+  have shape : ∃ value,
+      result = ((destination, .bool value) :: frame.1, frame.2) := by
+    cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+    | error message => simp [path, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
+    | ok evaluated =>
+      cases rootLookup : frame.2.trees.lookup name with
+      | none => simp [path, rootLookup, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
+      | some root =>
+        cases memberResult : (mint_semantics_helper% treeMember) root evaluated with
+        | error message => simp [path, rootLookup, memberResult, Except.bind,
+            Bind.bind, Pure.pure, Except.pure] at success
+        | ok value =>
+          refine ⟨value, ?_⟩
+          simp [path, rootLookup, memberResult, Except.bind, Bind.bind,
+            Pure.pure, Except.pure] at success
+          cases success
+          rfl
+  obtain ⟨value, rfl⟩ := shape
+  simp [projection, lookup_cons_fresh destination (.bool value) frame.1
+    (bne_iff_ne.mp fresh)]
+
+private theorem counterRead_none_preserves (ctx : EvalContext) (frame result : Frame)
+    (name destination : String) (keys : List PathKey)
+    (fresh : (destination != "value") = _root_.Bool.true)
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+      (.counterRead name destination keys) none = .ok result) :
+    projection result = projection frame := by
+  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+  mint_unfold_semantics runGuardedActiveEffect
+  mint_unfold_semantics protectPagedEffect
+  dsimp [Effect.writeTarget] at success
+  have shape : ∃ value,
+      result = ((destination, .uint (2 ^ 64 - 1) value) :: frame.1, frame.2) := by
+    cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+    | error message => simp [path, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
+    | ok evaluated =>
+      cases rootLookup : frame.2.trees.lookup name with
+      | none => simp [path, rootLookup, Except.bind, Bind.bind, Pure.pure, Except.pure] at success
+      | some root =>
+        cases counterResult : (mint_semantics_helper% counterValueAt) ctx root evaluated with
+        | error message => simp [path, rootLookup, counterResult, Except.bind,
+            Bind.bind, Pure.pure, Except.pure] at success
+        | ok value =>
+          refine ⟨value, ?_⟩
+          simp [path, rootLookup, counterResult, Except.bind, Bind.bind,
+            Pure.pure, Except.pure] at success
+          cases success
+          rfl
+  obtain ⟨value, rfl⟩ := shape
+  simp [projection, lookup_cons_fresh destination (.uint (2 ^ 64 - 1) value) frame.1
+    (bne_iff_ne.mp fresh)]
+
+private theorem counterAdjust_none_preserves (ctx : EvalContext) (frame result : Frame)
+    (name : String) (keys : List PathKey) (subtract : _root_.Bool)
+    (amount : Expr (.uint (2 ^ 32 - 1)))
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+      (.counterAdjust name keys subtract amount) none = .ok result) :
+    projection result = projection frame := by
+  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+  mint_unfold_semantics runGuardedActiveEffect
+  mint_unfold_semantics protectPagedEffect
+  dsimp [Effect.writeTarget] at success
+  repeat' first
+    | (cases success; rfl)
+    | mint_peel_success success
+    | split at success
+
+private theorem counterReset_active_preserves (ctx : EvalContext) (frame result : Frame)
+    (name : String) (keys : List PathKey)
+    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2
+      (.counterReset name keys) = .ok result) :
+    projection result = projection frame := by
+  mint_unfold_semantics runGuardedActiveEffect
+  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx frame.2
+      (.counterReset name keys) with
+  | error message => simp [preflight, Except.bind, Bind.bind] at success
+  | ok ignored =>
+    cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
+    | ok evaluated =>
+      cases rootLookup : frame.2.trees.lookup name with
+      | none => simp [preflight, path, rootLookup, Except.bind, Bind.bind] at success
+      | some root =>
+        cases updated : (mint_semantics_helper% treeSet) root evaluated
+            (.scalar (.uint (2 ^ 64 - 1) 0)) with
+        | none => simp [preflight, path, rootLookup, updated, Except.bind,
+            Bind.bind] at success
+        | some nextTree =>
+          simp [preflight, path, rootLookup, updated, Except.bind, Bind.bind] at success
+          cases success
+          rfl
+
+private theorem counterReset_some_preserves (ctx : EvalContext) (frame result : Frame)
+    (name : String) (keys : List PathKey) (guard : Expr .bool)
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+      (.counterReset name keys) (some guard) = .ok result) :
+    projection result = projection frame := by
+  mint_unfold_semantics runGuardedEffectStep
+  mint_unfold_semantics runGuardedActiveEffect
+  dsimp only at success
+  repeat' first
+    | (cases success; rfl)
+    | mint_peel_success success
+    | split at success
+  all_goals
+    first
+    | (apply counterReset_active_preserves <;> assumption; done)
+    | simp_all [Option.isSome]
+
+private theorem listReset_active_preserves (ctx : EvalContext) (frame result : Frame)
+    (name : String) (keys : List PathKey)
+    (success : (mint_semantics_helper% runGuardedActiveEffect) ctx frame.1 frame.2
+      (.listReset name keys) = .ok result) :
+    projection result = projection frame := by
+  mint_unfold_semantics runGuardedActiveEffect
+  cases preflight : (mint_semantics_helper% protectPagedEffect) ctx frame.2
+      (.listReset name keys) with
+  | error message => simp [preflight, Except.bind, Bind.bind] at success
+  | ok ignored =>
+    cases path : (mint_semantics_helper% evaluatePath) ctx frame.1 keys with
+    | error message => simp [preflight, path, Except.bind, Bind.bind] at success
+    | ok evaluated =>
+      cases rootLookup : frame.2.trees.lookup name with
+      | none => simp [preflight, path, rootLookup, Except.bind, Bind.bind] at success
+      | some root =>
+        cases updated : (mint_semantics_helper% treeSet) root evaluated (.list []) with
+        | none => simp [preflight, path, rootLookup, updated, Except.bind,
+            Bind.bind] at success
+        | some nextTree =>
+          simp [preflight, path, rootLookup, updated, Except.bind, Bind.bind] at success
+          cases success
+          rfl
+
+private theorem listReset_some_preserves (ctx : EvalContext) (frame result : Frame)
+    (name : String) (keys : List PathKey) (guard : Expr .bool)
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+      (.listReset name keys) (some guard) = .ok result) :
+    projection result = projection frame := by
+  mint_unfold_semantics runGuardedEffectStep
+  mint_unfold_semantics runGuardedActiveEffect
+  dsimp only at success
+  repeat' first
+    | (cases success; rfl)
+    | mint_peel_success success
+    | split at success
+  all_goals
+    first
+    | (apply listReset_active_preserves <;> assumption; done)
+    | simp_all [Option.isSome]
+
+private theorem listPushFront_none_preserves (ctx : EvalContext) (frame result : Frame)
+    (name : String) (keys : List PathKey) (type : Types.CompositeType)
+    (values : List LedgerFieldExpr)
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+      (.listPushFront name keys type values) none = .ok result) :
+    projection result = projection frame := by
+  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+  mint_unfold_semantics runGuardedActiveEffect
+  mint_unfold_semantics protectPagedEffect
+  dsimp [Effect.writeTarget] at success
+  repeat' first
+    | (cases success; rfl)
+    | mint_peel_success success
+    | split at success
+
+private theorem writeCompositePath_none_preserves (ctx : EvalContext) (frame result : Frame)
+    (name : String) (keys : List PathKey) (type : Types.CompositeType)
+    (values : List LedgerFieldExpr)
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+      (.writeCompositePath name keys type values) none = .ok result) :
+    projection result = projection frame := by
+  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+  mint_unfold_semantics runGuardedActiveEffect
+  mint_unfold_semantics protectPagedEffect
+  dsimp [Effect.writeTarget] at success
+  repeat' first
+    | (cases success; rfl)
+    | mint_peel_success success
+    | split at success
+
+private theorem readCompositePath_none_preserves (ctx : EvalContext) (frame result : Frame)
+    (name destination : String) (keys : List PathKey) (type : Types.CompositeType)
+    (destinations : List (String × Ty))
+    (fresh : destinations.all (fun destination => destination.1 != "value") = _root_.Bool.true)
+    (success : (mint_semantics_helper% runGuardedEffectStep) ctx frame.1 frame.2
+      (.readCompositePath name destination keys type destinations) none = .ok result) :
+    projection result = projection frame := by
+  rw [(mint_semantics_helper% runGuardedEffectStep_unguarded)] at success
+  mint_unfold_semantics runGuardedActiveEffect
+  mint_unfold_semantics protectPagedEffect
+  dsimp [Effect.writeTarget] at success
+  repeat' first
+    | (cases success; rfl)
+    | mint_peel_success success
+    | split at success
+  all_goals
+    simp only [projection]
+    apply Prod.ext
+    · rfl
+    · apply lookup_append_fresh
+      exact record_bindings_fresh _ _ _ _ _ _ fresh (by assumption)
+
+set_option linter.unusedSimpArgs false in
 set_option maxHeartbeats 2000000 in
 private theorem mint_prefix_projection (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
     (env' : EvalEnv) (state' : LedgerState)
@@ -180,6 +451,8 @@ private theorem mint_prefix_projection (ctx : EvalContext) (env : EvalEnv) (stat
     with_unfolding_all rfl
   unfold runMintPrefix at success
   rw [runEffectsWithGuardsAndEnv, valid, guarded] at success
+  simp only [ite_true] at success
+  mint_peel_success success
   change ((forIn (m := Except String) mintPrefixEffects.zipIdx (env, state)
     (_ : Effect × Nat → Frame → Except String (ForInStep Frame))) >>= fun
       (frame : Frame) => (pure (frame.1, frame.2) : Except String Frame)) = _ at success
@@ -194,26 +467,43 @@ private theorem mint_prefix_projection (ctx : EvalContext) (env : EvalEnv) (stat
   rintro ⟨effect, index⟩ membership frame next stepped
   have memberEffect : effect ∈ mintPrefixEffects := List.fst_mem_of_mem_zipIdx membership
   have admitted := List.all_eq_true.mp prefixSupported effect memberEffect
+  have guardAdmitted := List.all_eq_true.mp prefixGuardShape (effect, index) membership
   clear membership memberEffect success
   cases effect <;> simp only [supported, _root_.Bool.false_eq_true] at admitted
   all_goals
     dsimp only [Prod.fst, Prod.snd] at stepped
-    generalize mintPrefixGuards[index]?.getD none = guard at stepped
-    cases guard <;> simp only [Option.isSome, _root_.Bool.false_eq_true, ite_false, ite_true,
-      bind_pure_comp, pure_bind] at stepped
-    repeat'
-      first
-      | rfl
-      | (simp only [projection, stepResult, lookup_cons_fresh _ _ _ (bne_iff_ne.mp admitted)]; done)
-      | mint_peel_success stepped
-      | split at stepped
+    generalize guardValue : mintPrefixGuards[index]?.getD none = guard at stepped guardAdmitted
+    cases guard <;> simp [guardShape] at guardAdmitted <;>
+      simp only [Option.isSome, _root_.Bool.false_eq_true, ite_false, ite_true,
+        bind_pure_comp, pure_bind] at stepped
+    all_goals
+      try (simp [guardValue] at guardAdmitted)
+      try (simp [guardAdmitted] at guardValue)
+      repeat'
+        first
+        | rfl
+        | (simp only [projection, stepResult, lookup_cons_fresh _ _ _ (bne_iff_ne.mp admitted)]; done)
+        | mint_peel_success stepped
+        | split at stepped
   all_goals
     simp only [projection, stepResult]
-    congr 1
-    apply lookup_append_fresh
     first
-    | exact default_bindings_fresh _ _ admitted (by assumption)
-    | exact record_bindings_fresh _ _ _ _ _ _ admitted (by assumption)
+    | (apply readCell_none_preserves <;> assumption; done)
+    | (apply require_none_preserves <;> assumption; done)
+    | (apply memberPath_none_preserves <;> assumption; done)
+    | (apply counterRead_none_preserves <;> assumption; done)
+    | (apply counterAdjust_none_preserves <;> assumption; done)
+    | (apply counterReset_some_preserves <;> assumption; done)
+    | (apply listReset_some_preserves <;> assumption; done)
+    | (apply listPushFront_none_preserves <;> assumption; done)
+    | (apply writeCompositePath_none_preserves <;> assumption; done)
+    | (apply readCompositePath_none_preserves <;> assumption; done)
+    | (apply Prod.ext
+       · rfl
+       · apply lookup_append_fresh
+         first
+         | exact default_bindings_fresh _ _ admitted (by assumption)
+         | exact record_bindings_fresh _ _ _ _ _ _ admitted (by assumption))
 
 /-- A successful execution of the actual guarded mint prefix preserves the
 entering supply cell and amount binding for any initial environment and ledger. -/

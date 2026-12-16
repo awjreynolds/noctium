@@ -4,9 +4,9 @@ import Noctium
 import XCTest
 
 final class DeepOpaqueBytesListPageTests: XCTestCase {
-    private let planDigest = "b68c8e063aaea4689981242400e2227617fda916f2c8df94f15e6c68cf4a3539"
-    private let binaryDigest = "a0526a5d53875a2c77bd4b8faa82dadcee6f1046765fffa81c2a0326e4327855"
-    private let poppedDigest = "66eb68d536048d6df6d5bbb1107d2bf79e1f2ffc34048f6c00af677a121728a5"
+    private let planDigest = "0be7fc31e91943e35cd6cd6a345f5bc4cb9f6888e10ca0d1fe99365d2e14295c"
+    private let binaryDigest = "ba8cb97e709f39cdd6c3c12e2d0851607ab70b47aa899ec65ae04f3cc7998ea7"
+    private let poppedDigest = "dd000a991e70b132b3f72525d527a7f4d54f4a4067679b3a3a4942601bce272e"
     private let compactDigest = "1e20493e540aa2c867baa01c5ca333b99cf62657fea5ad9e8fa7de8683e67261"
 
     func testPackagedOpaqueBytesListPagesPreservePresentEmptyItem() throws {

@@ -1,7 +1,8 @@
 // Build the independent upstream ZKIR CLI. Requires Rust 1.100.0, Git, and a native C toolchain.
 import { spawn } from 'node:child_process';
 import { access, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { resolve, join } from 'node:path';
+import { resolve, join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
 const releases = {
@@ -43,6 +44,19 @@ function run(command, args, cwd, capture = false) {
   });
 }
 const digest = async (path) => createHash('sha256').update(await readFile(path)).digest('hex');
+async function cacheRoot() {
+  if (env.CARGO_TARGET_DIR) return resolve(source, env.CARGO_TARGET_DIR);
+  if (env.NOCTIUM_CHECKOUT) return resolve(env.NOCTIUM_CHECKOUT, 'runtime/target');
+  const checkout = fileURLToPath(new URL('../../', import.meta.url));
+  try {
+    await access(join(checkout, '.git'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return join(checkout, 'runtime/target');
+  }
+  const common = await run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], checkout, true);
+  return join(dirname(common), 'runtime/target');
+}
 await mkdir(directory, { recursive: true });
 try { await access(join(source, '.git')); }
 catch {
@@ -51,10 +65,15 @@ catch {
 }
 if (await run('git', ['rev-parse', 'HEAD'], source, true) !== revision) throw new Error('ZKIR source is not the pinned official revision');
 if (await run('git', ['status', '--porcelain', '--untracked-files=no'], source, true)) throw new Error('Refusing modified ZKIR source');
+// Both pins publish the same package version and binary name. A single Cargo
+// fingerprint can otherwise reuse the newer executable for the older checkout.
+const target = join(await cacheRoot(), 'zkir', revision);
+env.CARGO_TARGET_DIR = target;
+env.CARGO_BUILD_BUILD_DIR = env.CARGO_BUILD_BUILD_DIR
+  ? resolve(source, env.CARGO_BUILD_BUILD_DIR, 'zkir', revision) : target;
 await run(cargo, [`+${rust}`, 'build', '--release', '--locked', '--package', 'midnight-zkir', '--features', 'binary'], source);
 await mkdir(join(directory, 'bin'), { recursive: true });
 const binary = join(directory, 'bin', process.platform === 'win32' ? 'zkir.exe' : 'zkir');
-const target = resolve(source, process.env.CARGO_TARGET_DIR ?? 'target');
 await copyFile(join(target, 'release', process.platform === 'win32' ? 'zkir.exe' : 'zkir'), binary);
 const version = await run(binary, ['--version'], directory, true);
 if (version !== `midnight-zkir ${cliVersion}`) throw new Error(`Unexpected native compiler version: ${version}`);

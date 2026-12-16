@@ -51,6 +51,23 @@ private def replay (constants : Std.HashMap Name ConstantInfo) :
         throw (IO.userError "quotient_declaration_mismatch")
   return .ofKernelEnv checked
 
+/-- Replay data against a caller-pinned model. Require each root on its own
+side before combining declarations, including roots shared by both exports. -/
+def replayExports (modelPath proofPath : System.FilePath)
+    (anchors proofs : List Name) : IO Environment := do
+  let model ← load modelPath
+  let candidate ← load proofPath
+  for name in Audit.approvedAxioms ++ anchors do
+    unless model.constMap.contains name do
+      throw (IO.userError s!"missing_trusted_model_root: {name}")
+  for name in proofs do
+    unless candidate.constMap.contains name do
+      throw (IO.userError s!"missing_proof: {name}")
+  let constants ← match merge model.constMap candidate.constMap with
+    | .ok values => pure values
+    | .error error => throw (IO.userError error)
+  replay constants
+
 private def parseName (value : String) : IO Name := do
   let some name := Syntax.decodeNameLit ("`" ++ value) |
     throw (IO.userError "invalid_name")

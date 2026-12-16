@@ -132,10 +132,12 @@ end
 
 /-- Total, bounded, exact byte-to-JSON semantics for the qualified subset.
 Unsupported integer/string forms fail closed. Complete consumption is required. -/
-def parse (bytes : Bytes) : Except String Json := do
-  if bytes.length > maxBytes then throw "JSON artifact exceeds qualified byte bound"
+def parseWithLimit (limit : Nat) (bytes : Bytes) : Except String Json := do
+  if bytes.length > limit then throw "JSON artifact exceeds qualified byte bound"
   let (result, remaining) ← value (bytes.length + 1) maxDepth bytes
   if (trim remaining).isEmpty then pure result else throw "trailing JSON artifact bytes"
+
+def parse (bytes : Bytes) : Except String Json := parseWithLimit maxBytes bytes
 
 def tree (bytes : Bytes) : Json := (parse bytes).toOption.getD .null
 

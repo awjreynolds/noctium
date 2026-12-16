@@ -35,13 +35,19 @@ private theorem lower_guarded_require_assertion (state : List StateDecl)
     (entry : Entrypoint) (plan : Impact.Plan) (condition guard : Expr .bool)
     (index : Nat) (lowered : Impact.lower state entry = .ok plan)
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
+    (noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx)
     (occurrence : (Effect.require condition, index) ∈ entry.effects.zipIdx)
     (selected : entry.effectGuards[index]?.getD none = some guard) :
     Impact.totalizeActivityCondition guard condition ∈ plan.guards := by
-  obtain ⟨_, inputPlan, _, _, trace⟩ :=
+  obtain ⟨_, inputPlan, _, inputAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan lowered
+  have inputBindings := Impact.publicInputPlan_pagedBindings entry.circuit.inputs
+    {pagedBindings := entry.pagedBindings} inputPlan inputAccepted
+  have noPagedInput : MapWriteItemsDisjoint inputPlan.pagedBindings entry.effects.zipIdx := by
+    rw [inputBindings]
+    exact noPagedMapWrites
   have assertions := GuardedPlanAssertions.guarded_trace_plan_assertions state
-    entry.effectGuards entry.effects.zipIdx inputPlan plan _ scope trace
+    entry.effectGuards entry.effects.zipIdx inputPlan plan _ scope noPagedInput trace
   rw [assertions]
   exact List.mem_append_right _ (guarded_require_occurrence_totalized_assertion
     entry.effectGuards entry.effects.zipIdx inputPlan.reads.length condition guard index
@@ -55,12 +61,13 @@ theorem lower_guarded_require_activity (state : List StateDecl)
     (condition guard : Expr .bool) (index : Nat)
     (lowered : Impact.lower state entry = .ok plan)
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
+    (noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx)
     (occurrence : (Effect.require condition, index) ∈ entry.effects.zipIdx)
     (selected : entry.effectGuards[index]?.getD none = some guard)
     (asserts : ∀ assertion ∈ plan.guards, assertion.eval ctx env = .ok true) :
     ∃ active, guard.eval ctx env = .ok active := by
   have assertionMember := lower_guarded_require_assertion state entry plan
-    condition guard index lowered scope occurrence selected
+    condition guard index lowered scope noPagedMapWrites occurrence selected
   have assertionEval := asserts _ assertionMember
   obtain ⟨name, shape, _, _⟩ :=
     Impact.totalizeActivityCondition_shape guard condition
@@ -77,6 +84,7 @@ theorem lower_guarded_require_step_of_assertions (state : List StateDecl)
     (ledger : LedgerState) (condition guard : Expr .bool) (index : Nat)
     (lowered : Impact.lower state entry = .ok plan)
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
+    (noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx)
     (occurrence : (Effect.require condition, index) ∈ entry.effects.zipIdx)
     (selected : entry.effectGuards[index]?.getD none = some guard)
     (admitted : ScalarNormalization.ScalarExpression condition)
@@ -85,13 +93,13 @@ theorem lower_guarded_require_step_of_assertions (state : List StateDecl)
     runEffectsWithGuardsAndEnv ctx [.require condition] [some guard] env ledger =
       .ok (env, ledger) := by
   obtain ⟨active, guardEval⟩ := lower_guarded_require_activity state entry plan ctx env
-    condition guard index lowered scope occurrence selected asserts
+    condition guard index lowered scope noPagedMapWrites occurrence selected asserts
   rw [GuardedRequireSemantics.run_guarded_require ctx env ledger guard condition active guardEval]
   cases active with
   | false => rfl
   | true =>
     have assertionMember := lower_guarded_require_assertion state entry plan
-      condition guard index lowered scope occurrence selected
+      condition guard index lowered scope noPagedMapWrites occurrence selected
     have assertionEval := asserts _ assertionMember
     have conditionEval := GuardedRequireSemantics.totalizeActivityCondition_active_eval
       ctx env guard condition admitted modulus guardEval

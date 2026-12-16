@@ -30,7 +30,50 @@ def relationConstraints : List (Expr .bool) :=
   [sumExpression.eq sumExpression,
    sumExpression.eq (Expr.ref "expected")]
 
-def context : EvalContext := { modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused" }
+def context : EvalContext :=
+  { pagedBindings := [], modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused" }
+
+private theorem context_with_entry_bindings :
+    ({context with pagedBindings := applyEntry.pagedBindings, pagedBindingsV2 := applyEntry.pagedBindingsV2} : EvalContext) = context := by
+  simp [context, applyEntry, BoundedScalars]
+
+private theorem source_step_without_write_target (ctx : EvalContext) (effect : Effect)
+    (env : EvalEnv) (ledger : LedgerState) (noWriteTarget : effect.writeTarget = none) :
+    SourceEffects.step ctx effect (env, ledger) = runEffectWithEnv ctx effect env ledger := by
+  change runEffectsWithEnv ctx [effect] env ledger = _
+  exact runEffectsWithEnv_singleton_no_writeTarget ctx effect env ledger noWriteTarget
+
+private theorem source_step_write_cell (name : String) (ty : Ty) (value : Expr ty)
+    (env : EvalEnv) (ledger : LedgerState) :
+    SourceEffects.step context (.writeCell name ty value) (env, ledger) =
+      runEffectWithEnv context (.writeCell name ty value) env ledger := by
+  have noBindings : context.pagedBindings = [] := rfl
+  have pagesSafe :
+      context.pagedBindings.any (fun binding => binding.pages == name) = Bool.false := by
+    simp [noBindings]
+  have unbound : ∀ binding ∈ context.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages := by
+    intro binding hmem
+    change binding ∈ ([] : List PagedOpaqueBinding) at hmem
+    cases hmem
+  have v2Unbound : ∀ binding ∈ context.pagedBindingsV2,
+      binding.names.contains name = Bool.false := by
+    intro binding hmem
+    change binding ∈ ([] : List PagedOpaqueV2Binding) at hmem
+    cases hmem
+  let guard : Expr .bool := Expr.bool _root_.Bool.true
+  have active : guard.eval context env = .ok _root_.Bool.true := by
+    simp [guard, Expr.eval]
+  calc
+    SourceEffects.step context (.writeCell name ty value) (env, ledger) =
+        runEffectsWithEnv context [.writeCell name ty value] env ledger := rfl
+    _ = runEffectsWithGuardsAndEnv context [.writeCell name ty value]
+        [some guard] env ledger :=
+          (runEffectsWithGuardsAndEnv_singleton_active_writeCell_pagesSafe
+            context env ledger name ty value guard pagesSafe v2Unbound active).symm
+    _ = runEffectWithEnv context (.writeCell name ty value) env ledger :=
+          runEffectsWithGuardsAndEnv_singleton_active_writeCell
+            context env ledger name ty value guard unbound v2Unbound active
 
 def state (total : Nat) : LedgerState := { cells := [("total", .uint 510 total)] }
 
@@ -49,18 +92,16 @@ private theorem require_step_success_condition (condition : Expr .bool) (env : E
     (ledger : LedgerState) (after : EvalEnv × LedgerState)
     (success : Noctium.Verification.SourceEffects.step context (.require condition) (env, ledger) = .ok after) :
     condition.eval context env = .ok _root_.Bool.true ∧ after = (env, ledger) := by
+  rw [source_step_without_write_target context (.require condition) env ledger rfl] at success
   cases evaluated : condition.eval context env with
   | error message =>
-    simp [Noctium.Verification.SourceEffects.step, runEffectWithEnv, evaluated,
-      Except.bind, Bind.bind] at success
+    simp [runEffectWithEnv, evaluated, Except.bind, Bind.bind] at success
   | ok value =>
     cases value with
     | «false» =>
-      simp [Noctium.Verification.SourceEffects.step, runEffectWithEnv, evaluated,
-        Except.bind, Bind.bind] at success
+      simp [runEffectWithEnv, evaluated, Except.bind, Bind.bind] at success
     | «true» =>
-      simp [Noctium.Verification.SourceEffects.step, runEffectWithEnv, evaluated,
-        Except.bind, Bind.bind] at success
+      simp [runEffectWithEnv, evaluated, Except.bind, Bind.bind] at success
       exact ⟨rfl, (Except.ok.inj success).symm⟩
 
 theorem apply_effects_success (input : Inputs) (total : Nat)
@@ -82,7 +123,9 @@ theorem apply_effects_success (input : Inputs) (total : Nat)
   have totalField : total < Field.modulus := Nat.lt_of_le_of_lt totalBound (by decide)
   have readStep : SourceEffects.step context (.readCell "total" "old" (.uint 510))
       (initialEnv, state total) = .ok (readEnv, state total) := by
-    simp [readEnv, initialEnv, SourceEffects.step, runEffectWithEnv, state,
+    rw [source_step_without_write_target context (.readCell "total" "old" (.uint 510))
+      initialEnv (state total) rfl]
+    simp [readEnv, initialEnv, runEffectWithEnv, state,
       canonical_eq, context, ScalarPolicy.maxUint, ScalarPolicy.maxBits,
       totalBound, Field.modulus, Value.as, Value.pack]
     split
@@ -92,13 +135,6 @@ theorem apply_effects_success (input : Inputs) (total : Nat)
   rw [SourceEffects.fold_cons] at success
   have resultLookup : readEnv.lookup "result" = some (.uint 510 input.expected) := by
     simp [readEnv, initialEnv, inputEnvironment, List.lookup]
-  have resultEval : (Expr.ref "result" : Expr (.uint 510)).eval context readEnv =
-      .ok input.expected := by
-    rw [Expr.eval, resultLookup]
-    have expectedField : input.expected < Field.modulus :=
-      Nat.lt_of_le_of_lt expectedBound (by decide)
-    simp [Value.as, canonical_eq, context, ScalarPolicy.maxUint,
-      ScalarPolicy.maxBits, expectedBound, expectedField, pure, Except.pure]
   have castEval : (Expr.cast .native (Expr.ref "old" : Expr (.uint 510))).eval
       context readEnv = .ok total := by
     have oldLookup : readEnv.lookup "old" = some (.uint 510 total) := by
@@ -136,9 +172,19 @@ theorem apply_effects_success (input : Inputs) (total : Nat)
   have writeStep : SourceEffects.step context
       (.writeCell "total" (.uint 510) (Expr.ref "result"))
       (readEnv, state 0) = .ok (readEnv, state input.expected) := by
-    rw [SourceEffects.step, runEffectWithEnv]
-    rw [resultEval]
-    rfl
+    calc
+      SourceEffects.step context (.writeCell "total" (.uint 510) (Expr.ref "result"))
+          (readEnv, state 0) =
+        runEffectWithEnv context (.writeCell "total" (.uint 510) (Expr.ref "result"))
+          readEnv (state 0) :=
+          source_step_write_cell "total" (.uint 510) (Expr.ref "result") readEnv (state 0)
+      _ = .ok (readEnv, state input.expected) := by
+        have expectedField : input.expected < Field.modulus :=
+          Nat.lt_of_le_of_lt expectedBound (by decide)
+        simp [Noctium.runEffectWithEnv.eq_def, Expr.eval, resultLookup, Value.as,
+          canonical_eq, context, ScalarPolicy.maxUint, ScalarPolicy.maxBits,
+          expectedBound, expectedField, state, updateAssoc, Value.pack,
+          pure, Except.pure, Except.bind, Bind.bind]
   have finalEq : (Except.ok (readEnv, state input.expected) : Except String (EvalEnv × LedgerState)) =
       .ok (finalEnv, after) := by
     simpa only [writeStep, Except.bind, SourceEffects.fold_nil] using success
@@ -418,18 +464,13 @@ theorem apply_effects_run (input : Inputs) (expectedBound : input.expected ≤ 5
   let readEnv := ("old", .uint 510 0) :: initialEnv
   have readStep : SourceEffects.step context (.readCell "total" "old" (.uint 510))
       (initialEnv, state 0) = .ok (readEnv, state 0) := by
-    simp [readEnv, initialEnv, SourceEffects.step, runEffectWithEnv, state,
+    rw [source_step_without_write_target context (.readCell "total" "old" (.uint 510))
+      initialEnv (state 0) rfl]
+    simp [readEnv, initialEnv, runEffectWithEnv, state,
       canonical_eq, context, ScalarPolicy.maxUint, ScalarPolicy.maxBits,
       Field.modulus, Value.as, Value.pack, pure, Except.pure]
   have resultLookup : readEnv.lookup "result" = some (.uint 510 input.expected) := by
     simp [readEnv, initialEnv, inputEnvironment, List.lookup]
-  have resultEval : (Expr.ref "result" : Expr (.uint 510)).eval context readEnv =
-      .ok input.expected := by
-    rw [Expr.eval, resultLookup]
-    have expectedField : input.expected < Field.modulus :=
-      Nat.lt_of_le_of_lt expectedBound (by decide)
-    simp [Value.as, canonical_eq, context, ScalarPolicy.maxUint,
-      ScalarPolicy.maxBits, expectedBound, expectedField, pure, Except.pure]
   have castEval : (Expr.cast .native (Expr.ref "old" : Expr (.uint 510))).eval
       context readEnv = .ok 0 := by
     with_unfolding_all rfl
@@ -441,13 +482,27 @@ theorem apply_effects_run (input : Inputs) (expectedBound : input.expected ≤ 5
   have requireStep : SourceEffects.step context
       (.require ((Expr.cast .native (Expr.ref "old" : Expr (.uint 510))).eq (Expr.native 0)))
       (readEnv, state 0) = .ok (readEnv, state 0) := by
-    simp [SourceEffects.step, runEffectWithEnv, conditionEval, Except.bind, Bind.bind,
+    rw [source_step_without_write_target context
+      (.require ((Expr.cast .native (Expr.ref "old" : Expr (.uint 510))).eq (Expr.native 0)))
+      readEnv (state 0) rfl]
+    simp [runEffectWithEnv, conditionEval, Except.bind, Bind.bind,
       pure, Except.pure]
   have writeStep : SourceEffects.step context
       (.writeCell "total" (.uint 510) (Expr.ref "result"))
       (readEnv, state 0) = .ok (readEnv, state input.expected) := by
-    simp [SourceEffects.step, runEffectWithEnv, resultEval, state, updateAssoc,
-      Value.pack, Value.as, pure, Except.pure, Except.bind, Bind.bind]
+    calc
+      SourceEffects.step context (.writeCell "total" (.uint 510) (Expr.ref "result"))
+          (readEnv, state 0) =
+        runEffectWithEnv context (.writeCell "total" (.uint 510) (Expr.ref "result"))
+          readEnv (state 0) :=
+          source_step_write_cell "total" (.uint 510) (Expr.ref "result") readEnv (state 0)
+      _ = .ok (readEnv, state input.expected) := by
+        have expectedField : input.expected < Field.modulus :=
+          Nat.lt_of_le_of_lt expectedBound (by decide)
+        simp [Noctium.runEffectWithEnv.eq_def, Expr.eval, resultLookup, Value.as,
+          canonical_eq, context, ScalarPolicy.maxUint, ScalarPolicy.maxBits,
+          expectedBound, expectedField, state, updateAssoc, Value.pack,
+          pure, Except.pure, Except.bind, Bind.bind]
   change SourceEffects.fold context
     [.readCell "total" "old" (.uint 510),
      .require ((Expr.cast .native (Expr.ref "old" : Expr (.uint 510))).eq (Expr.native 0)),
@@ -483,6 +538,7 @@ theorem apply_runs_when_enabled (input : Inputs)
   rw [entryCircuit]
   simp only [Except.bind, Bind.bind]
   simp only [state]
+  rw [context_with_entry_bindings]
   rw [effectsSuccess']
   simp [Entrypoint.evalReturns, applyEntry, BoundedScalars, state, pure, Except.pure]
 

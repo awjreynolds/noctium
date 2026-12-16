@@ -67,7 +67,7 @@ fn supported_ledger_read_type(ty: &ScalarType) -> bool {
         ScalarType::Native | ScalarType::Bool | ScalarType::UInt(_) | ScalarType::JubjubScalar => {
             true
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(_) => true,
         _ => false,
     }
@@ -191,7 +191,24 @@ fn curve_operation(operation: &str) -> Result<(Vec<ScalarType>, ScalarType, crat
             name: index.to_string(),
         })
     };
-    #[cfg(feature = "zkir-321")]
+    #[cfg(feature = "zkir-330")]
+    if let Some(encoded_lane) = operation.strip_prefix("poseidonPermutationV1Lane:") {
+        let lane = match encoded_lane {
+            "0" => 0,
+            "1" => 1,
+            "2" => 2,
+            _ => bail!("invalid Poseidon permutation lane"),
+        };
+        return Ok((
+            vec![Native; 3],
+            Native,
+            crate::Expr::PoseidonPermutationV1Lane {
+                lane,
+                inputs: (0..3).map(|index| *argument(index)).collect(),
+            },
+        ));
+    }
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     if operation.starts_with("foreignUnary:") || operation.starts_with("foreignBinary:") {
         let count = if operation.starts_with("foreignUnary:") {
             1
@@ -281,7 +298,7 @@ fn curve_operation(operation: &str) -> Result<(Vec<ScalarType>, ScalarType, crat
     })
 }
 
-#[cfg(feature = "zkir-321")]
+#[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
 fn foreign_curve_operation(
     operation: &str,
     count: usize,
@@ -432,7 +449,7 @@ fn fab_curve_source_name(ty: &ScalarType) -> Result<String> {
     match ty {
         ScalarType::JubjubScalar => Ok("JubjubScalar".to_owned()),
         ScalarType::JubjubPoint => Ok("JubjubPoint".to_owned()),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => Ok(ty.source_name().to_owned()),
         _ => bail!("unsupported FAB curve field type"),
     }
@@ -563,7 +580,7 @@ fn scalar_wire_operation(
         UInt(maximum) => maximum.bits().div_ceil(8) as usize,
         Bytes32 => 32,
         Bytes(length) => *length,
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Foreign(kind) if kind.role() != crate::foreign::ForeignRole::Point => 32,
         _ => bail!("wire codec requires a scalar or fixed bytes"),
     };
@@ -601,7 +618,7 @@ fn scalar_wire_operation(
                 width,
             ),
             Bytes32 | Bytes(_) => arg,
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Foreign(_) => Box::new(Expr::ForeignToBytes { value: arg }),
             _ => bail!("unsupported wire encoding kind"),
         };
@@ -670,7 +687,7 @@ fn scalar_wire_operation(
             ty: token.into(),
             value: frame,
         },
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         Foreign(_) => Expr::ForeignFromBytes {
             ty: token.into(),
             length: width,
@@ -723,7 +740,7 @@ fn bytes_operation(
             },
         ));
     }
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     if let Some(encoded_type) = operation.strip_prefix("foreignToBytes:") {
         use crate::foreign::ForeignType;
         ensure!(count == 1, "foreignToBytes argument count");
@@ -738,7 +755,7 @@ fn bytes_operation(
             crate::Expr::ForeignToBytes { value: argument(0) },
         ));
     }
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     if let Some(encoded) = operation.strip_prefix("foreignFromBytes:") {
         use crate::foreign::ForeignType;
         let fields = encoded.split(':').collect::<Vec<_>>();
@@ -824,7 +841,7 @@ fn bytes_operation(
             },
         ));
     }
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     if operation == "keccak256:Secp256k1Point" {
         ensure!(count == 1, "typed Keccak point argument count");
         let point = crate::foreign::ForeignType::parse_source_name("Secp256k1Point")?;
@@ -1138,7 +1155,7 @@ enum ExprKind {
     Or(Arc<Expr>, Arc<Expr>),
     Hash(String, Arc<Expr>, Arc<Expr>),
     Curve(String, Vec<Arc<Expr>>),
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     ForeignEncodedField(Arc<Expr>, usize),
     Bytes(String, Vec<Arc<Expr>>),
     FabOperation {
@@ -1474,7 +1491,7 @@ impl Parser<'_> {
                 };
                 (Type::Scalar(value.scalar_type()), ExprKind::Literal(value))
             }
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             "foreignConstant" => {
                 ensure!(self.schema_version == 2, "foreign values require v2 plan");
                 shape(v, &["tag", "type", "encoding"], true)?;
@@ -1511,7 +1528,7 @@ impl Parser<'_> {
                     ExprKind::Literal(value),
                 )
             }
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             "foreignEncodedField" => {
                 ensure!(self.schema_version == 2, "foreign values require v2 plan");
                 shape(v, &["tag", "value", "index"], true)?;
@@ -1532,7 +1549,7 @@ impl Parser<'_> {
                     ExprKind::ForeignEncodedField(value, index),
                 )
             }
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             "foreignUnary" => {
                 ensure!(
                     self.schema_version == 2,
@@ -1563,7 +1580,7 @@ impl Parser<'_> {
                     ExprKind::Curve(canonical, vec![value]),
                 )
             }
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             "foreignBinary" => {
                 ensure!(
                     self.schema_version == 2,
@@ -1604,7 +1621,7 @@ impl Parser<'_> {
                     ExprKind::Curve(canonical, vec![left, right]),
                 )
             }
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             "foreignToBytes" => {
                 ensure!(
                     self.schema_version == 2,
@@ -1650,7 +1667,7 @@ impl Parser<'_> {
                     ExprKind::Bytes(canonical, vec![value]),
                 )
             }
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             "foreignFromBytes" => {
                 ensure!(
                     self.schema_version == 2,
@@ -1817,7 +1834,7 @@ impl Parser<'_> {
                             ) => {
                                 bail!("control byte arithmetic")
                             }
-                            #[cfg(feature = "zkir-321")]
+                            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                             (ScalarType::Foreign(_), _) | (_, ScalarType::Foreign(_)) => {
                                 bail!("control foreign values do not support scalar arithmetic")
                             }
@@ -1899,6 +1916,23 @@ impl Parser<'_> {
                         arguments,
                     ),
                 )
+            }
+            #[cfg(feature = "zkir-330")]
+            "poseidonPermutationV1Lane" => {
+                shape(v, &["tag", "lane", "inputs"], true)?;
+                let lane = field(v, "lane")?.as_u64().ok_or_else(|| anyhow!("invalid Poseidon permutation lane"))?;
+                ensure!(lane < 3, "invalid Poseidon permutation lane");
+                let inputs = list(v, "inputs")?;
+                ensure!(inputs.len() == 3, "Poseidon permutation requires three inputs");
+                let arguments = inputs
+                    .iter()
+                    .map(|input| {
+                        let argument = self.expr(input, env, depth + 1)?;
+                        ensure!(argument.ty == Type::Scalar(ScalarType::Native), "Poseidon permutation requires Native inputs");
+                        Ok(argument)
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                (Type::Scalar(ScalarType::Native), ExprKind::Curve(format!("poseidonPermutationV1Lane:{lane}"), arguments))
             }
             "curve" => {
                 ensure!(self.schema_version == 2, "curve operations require v2 plan");
@@ -2618,11 +2652,11 @@ fn matching_native_input_type(declared: &str, semantic: &str) -> bool {
 }
 
 fn native_relation_input_type(semantic: &str) -> Result<Json> {
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     if let ScalarType::Foreign(foreign) = ScalarType::parse(semantic)? {
         return Ok(serde_json::to_value(foreign.native_type())?);
     }
-    #[cfg(not(feature = "zkir-321"))]
+    #[cfg(not(any(feature = "zkir-321", feature = "zkir-330")))]
     let _ = ScalarType::parse(semantic)?;
     Ok(json!("Scalar<BLS12-381>"))
 }
@@ -2733,7 +2767,8 @@ fn validate_relation_inputs(
     let version = field(relation, "version")?;
     ensure!(
         field(version, "major")?.as_u64() == Some(3)
-            && field(version, "minor")?.as_u64() == Some(2),
+            && field(version, "minor")?.as_u64()
+                == Some(if cfg!(feature = "zkir-330") { 3 } else { 2 }),
         "invalid native relation version"
     );
     let instructions = list(relation, "instructions")?;
@@ -2915,7 +2950,7 @@ fn validate_relation_inputs(
             | ScalarType::OpaqueBytes
             | ScalarType::OpaqueString => None,
             ScalarType::JubjubScalar | ScalarType::JubjubPoint => None,
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             ScalarType::Foreign(_) => None,
         };
         if let Some(bits) = required_bits {
@@ -3727,7 +3762,7 @@ fn typed_scalar_field_count(ty: &ScalarType) -> Option<usize> {
     match ty {
         ScalarType::JubjubScalar => Some(1),
         ScalarType::JubjubPoint => Some(2),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => Some(ty.native_type().encoded_len()),
         _ => None,
     }
@@ -3867,7 +3902,7 @@ fn public_source_read_prologue_len(impact_plan: &Json) -> Result<usize> {
             }
             ScalarType::JubjubScalar => 1,
             ScalarType::JubjubPoint => 2,
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             ScalarType::Foreign(ty) => ty.native_type().encoded_len(),
             _ => 1,
         };
@@ -3959,7 +3994,7 @@ fn validate_native_ledger_boundaries(binding: &Json, impact_plan: &Json) -> Resu
                                     })
                             })
                     }
-                    #[cfg(feature = "zkir-321")]
+                    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                     (ScalarType::Foreign(_), Some("popeqFields")) => {
                         field(operation, "schema")?.as_str() == Some(signature_result)
                             && typed_scalar_field_count(&result_scalar).is_some_and(|count| {
@@ -3975,7 +4010,7 @@ fn validate_native_ledger_boundaries(binding: &Json, impact_plan: &Json) -> Resu
                             })
                     }
                     (ScalarType::JubjubScalar | ScalarType::JubjubPoint, Some("popeq")) => false,
-                    #[cfg(feature = "zkir-321")]
+                    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                     (ScalarType::Foreign(_), Some("popeq")) => false,
                     (_, Some("popeq")) => operation
                         .get("expression")
@@ -4491,7 +4526,7 @@ fn expected_ledger_inputs(
                             ));
                         }
                     }
-                    #[cfg(feature = "zkir-321")]
+                    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                     ScalarType::Foreign(foreign_type) => {
                         for index in 0..foreign_type.native_type().encoded_len() {
                             public_source_inputs.push((
@@ -4844,7 +4879,7 @@ impl Abstractor<'_> {
             | ExprKind::Curve(_, _)
             | ExprKind::Bytes(_, _)
             | ExprKind::FabOperation { .. } => None,
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             ExprKind::ForeignEncodedField(value, _) => {
                 let _ = self.expression(value, env)?;
                 None
@@ -5346,7 +5381,7 @@ enum Task {
     Eq(Type),
     Hash(String),
     Curve(String, usize),
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     ForeignEncodedField(usize),
     Bytes(String, usize),
     FabOperation(
@@ -6884,7 +6919,7 @@ impl Session {
                         self.tasks.push(Task::Eval(argument.clone(), env.clone()));
                     }
                 }
-                #[cfg(feature = "zkir-321")]
+                #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
                 ExprKind::ForeignEncodedField(value, index) => {
                     self.tasks.push(Task::ForeignEncodedField(*index));
                     self.tasks.push(Task::Eval(value.clone(), env));
@@ -7105,7 +7140,7 @@ impl Session {
                     taint,
                 ));
             }
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Task::ForeignEncodedField(index) => {
                 let value = self.pop()?;
                 let taint = value.is_tainted();
@@ -7888,6 +7923,9 @@ mod aggregate_budget_tests {
 
 #[cfg(test)]
 mod completed_invocation_tests {
+    #[cfg(feature = "zkir-321")]
+    mod guarded_journal;
+
     #[test]
     fn typed_record_ledger_inputs_follow_fab_field_order() {
         let plan = serde_json::json!({
@@ -7918,6 +7956,7 @@ mod completed_invocation_tests {
         );
     }
 
+    // Recorded confidential-token inputs target the 3.2.1 profile.
     #[cfg(feature = "zkir-321")]
     #[test]
     fn typed_public_prologue_uses_all_byte_and_curve_projection_reads() {
@@ -7975,8 +8014,9 @@ mod completed_invocation_tests {
 
             let high = format!("%input_{high}");
             let low = format!("%input_{low}");
+            let minor = if cfg!(feature = "zkir-330") { 3 } else { 2 };
             let mut relation = json!({
-                "version":{"major":3,"minor":2},
+                "version":{"major":3,"minor":minor},
                 "instructions":[
                     {"op":"public_input","output":high,"type":"Scalar<BLS12-381>"},
                     {"op":"constrain_bits","val":high,"bits":high_bits},
@@ -8007,6 +8047,7 @@ mod completed_invocation_tests {
         }
     }
 
+    // Recorded byte-storage inputs target the 3.2.1 profile.
     #[cfg(feature = "zkir-321")]
     #[test]
     fn byte_storage_reads_bind_ordered_bounded_chunks_and_empty_defaults() {
@@ -8159,7 +8200,7 @@ mod completed_invocation_tests {
     const SOURCE_PLAN: &str = include_str!(
         "../tests/fixtures/witness/320/TypedWitness.ScalarWitness.claim.witness.control.json"
     );
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     const SOURCE_PLAN: &str = include_str!(
         "../tests/fixtures/witness/321/TypedWitness.ScalarWitness.claim.witness.control.json"
     );
@@ -8167,7 +8208,7 @@ mod completed_invocation_tests {
     const PAIR_PLAN: &str = include_str!(
         "../tests/fixtures/witness/320/TypedWitness.PairWitness.claim.witness.control.json"
     );
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     const PAIR_PLAN: &str = include_str!(
         "../tests/fixtures/witness/321/TypedWitness.PairWitness.claim.witness.control.json"
     );
@@ -8313,6 +8354,33 @@ mod completed_invocation_tests {
         let context = source_context(&parsed, &"d".repeat(64));
         let mut session = Session::from_json(plan, BTreeMap::new(), context).unwrap();
         session.advance().unwrap()
+    }
+
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn poseidon_permutation_lanes_execute_and_reject_bad_shapes() {
+        let native = |value: u64| json!({"tag":"constant","value":value.to_string()});
+        let inputs = vec![native(0), native(1), native(2)];
+        let expected = [
+            "0adce03a461e0b599b8fcb8e6b304f984a344dc79e9c625de7f57bd5b3e49ed6",
+            "630e9f46c1f70f1091e45f0318856e13f60f70adbf5ffa489f547f1f47a748e5",
+            "523b675602a83a5172c413259e4f2d6efd5d5f6b519baa7eac71340c47029939",
+        ];
+        for (lane, value) in expected.into_iter().enumerate() {
+            let result = run_host_plan(host_plan("Native", json!({"tag":"poseidonPermutationV1Lane","lane":lane,"inputs":inputs})));
+            let mut bytes = hex::decode(value).unwrap();
+            bytes.reverse();
+            let field = transient_crypto::curve::Fr::from_le_bytes(&bytes).unwrap();
+            assert_eq!(result["status"], "completed");
+            assert_eq!(result["result"], json!(crate::field_decimal(field)));
+        }
+        for invalid in [
+            json!({"tag":"poseidonPermutationV1Lane","lane":3,"inputs":inputs}),
+            json!({"tag":"poseidonPermutationV1Lane","lane":0,"inputs":[native(0),native(1)]}),
+            json!({"tag":"poseidonPermutationV1Lane","lane":0,"inputs":[native(0),native(1),json!({"tag":"bool","value":true})]}),
+        ] {
+            assert!(Plan::parse(&host_plan("Native", invalid), None).is_err());
+        }
     }
 
     #[test]
@@ -8741,7 +8809,7 @@ mod completed_invocation_tests {
         assert!(super::curve_operation("transientHashNativeVector:01").is_err());
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     fn typed_foreign_values_preserve_type_through_inputs_equality_and_select() {
         use crate::foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue};
@@ -8825,7 +8893,7 @@ mod completed_invocation_tests {
         }
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     fn foreign_curve_and_byte_operations_execute_through_control_session() {
         use crate::foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue};
@@ -8991,7 +9059,7 @@ mod completed_invocation_tests {
         );
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     fn curve25519_field_point_and_byte_operations_execute_through_control_session() {
         use crate::foreign::{ForeignFamily, ForeignRole, ForeignType, ForeignValue};
@@ -9235,6 +9303,8 @@ mod completed_invocation_tests {
         assert!(Plan::parse(&invalid_arity, None).is_err());
     }
 
+    // SOURCE_PLAN carries a recorded 3.2 relation.
+    #[cfg(not(feature = "zkir-330"))]
     #[test]
     fn completed_handoff_rejects_changed_map_and_target_without_consuming_runtime() {
         let control_plan: Json = serde_json::from_str(SOURCE_PLAN).unwrap();
@@ -9422,6 +9492,8 @@ mod completed_invocation_tests {
         );
     }
 
+    // PAIR_PLAN carries a recorded 3.2 relation.
+    #[cfg(not(feature = "zkir-330"))]
     #[test]
     fn aggregate_advance_results_hold_their_reservation_until_drop() {
         let plan: Json = serde_json::from_str(PAIR_PLAN).unwrap();

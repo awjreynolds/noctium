@@ -14,6 +14,10 @@ open Lean Elab Command
 
 private def sourceCapabilities : Capabilities := Capabilities.source
 
+private def sourceCapabilitiesFor (profile : TargetProfile) : Capabilities :=
+  if profile == TargetProfile.continuation330 then Capabilities.sourceContinuation330
+  else sourceCapabilities
+
 private abbrev typeName : Ty → String := _root_.Noctium.NativeExpression.typeName
 private abbrev foreignConstantJson := _root_.Noctium.NativeExpression.foreignConstantJson
 
@@ -173,6 +177,10 @@ private def expressionJson : Expr ty → Json
   | .select c a b => Json.mkObj [("select", toJson [expressionJson c, expressionJson a, expressionJson b])]
   | .poseidon2 domain a b => Json.mkObj [("poseidon2", Json.mkObj [
       ("domain", toJson (toString domain)), ("args", toJson [expressionJson a, expressionJson b])])]
+  | .poseidonPermutationLane lane a b c => Json.mkObj [
+      ("poseidonPermutationV1Lane", Json.mkObj [
+        ("lane", toJson lane.val),
+        ("args", toJson [expressionJson a, expressionJson b, expressionJson c])])]
 
 private abbrev nativeExpressionJson {ty : Ty} : Expr ty → Json :=
   _root_.Noctium.NativeExpression.toJson
@@ -534,6 +542,41 @@ private def operationJson (activityGuard : Option (Expr .bool))
 private def effectJson : Effect → Json
   | .readCell state destination ty => Json.mkObj [("op", toJson ("readCell" : String)),
       ("state", toJson state), ("destination", toJson destination), ("type", toJson (typeName ty))]
+  | .readPublishedOpaque root pages destination => Json.mkObj [
+      ("op", toJson ("readPublishedOpaque" : String)), ("root", toJson root),
+      ("pages", toJson pages), ("destination", toJson destination)]
+  | .publishPagedOpaque root pages raw rootField => Json.mkObj [
+      ("op", toJson ("publishPagedOpaque" : String)), ("root", toJson root),
+      ("pages", toJson pages), ("raw", expressionJson raw),
+      ("rootField", expressionJson rootField)]
+  | .beginPagedOpaqueV2 owner session logicalLength expectedRoot => Json.mkObj [
+      ("op", toJson ("beginPagedOpaqueV2" : String)),
+      ("owner", expressionJson owner), ("session", expressionJson session),
+      ("logicalLength", expressionJson logicalLength),
+      ("expectedRoot", expressionJson expectedRoot)]
+  | .stagePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 owner session
+      cursor logicalLength lane0 lane1 lane2 pendingRatePresent pendingRateField
+      rawCarry carryLength expectedRoot => Json.mkObj [
+      ("op", toJson ("stagePagedOpaqueV2" : String)),
+      ("root", toJson root), ("pages", toJson pages),
+      ("chunks", toJson [expressionJson chunk0, expressionJson chunk1,
+        expressionJson chunk2, expressionJson chunk3]),
+      ("owner", expressionJson owner), ("session", expressionJson session),
+      ("cursor", expressionJson cursor),
+      ("logicalLength", expressionJson logicalLength),
+      ("lane0", expressionJson lane0), ("lane1", expressionJson lane1),
+      ("lane2", expressionJson lane2),
+      ("pendingRatePresent", expressionJson pendingRatePresent),
+      ("pendingRateField", expressionJson pendingRateField),
+      ("rawCarry", expressionJson rawCarry),
+      ("carryLength", expressionJson carryLength),
+      ("expectedRoot", expressionJson expectedRoot)]
+  | .finalizePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 computedRoot => Json.mkObj [
+      ("op", toJson ("finalizePagedOpaqueV2" : String)),
+      ("root", toJson root), ("pages", toJson pages),
+      ("chunks", toJson [expressionJson chunk0, expressionJson chunk1,
+        expressionJson chunk2, expressionJson chunk3]),
+      ("computedRoot", expressionJson computedRoot)]
   | .readMap state destination _ ty key => Json.mkObj [("op", toJson ("readMap" : String)),
       ("state", toJson state), ("destination", toJson destination), ("type", toJson (typeName ty)),
       ("key", expressionJson key)]
@@ -1279,7 +1322,7 @@ private def moduleWitnessProgramFor (outputs : Array (Name × ModuleBuildOutput)
 
 /-- Evaluate only definitions generated and registered by the Noctium elaborators. -/
 private unsafe def registeredCircuits (moduleOutputs : Array (Name × ModuleBuildOutput))
-    (contracts : Array (Name × Contract)) :
+    (contracts : Array (Name × Contract)) (profile : TargetProfile := TargetProfile.sourceBaseline) :
     CommandElabM (Array (Name × Circuit)) := do
   let env ← getEnv
   let referencedCircuits := contracts.toList.flatMap fun (_, contract) =>
@@ -1312,7 +1355,7 @@ private unsafe def registeredCircuits (moduleOutputs : Array (Name × ModuleBuil
         else match moduleCircuit with
           | some fresh => pure fresh.circuit
           | none => evalConstCheck Circuit ``Circuit info.declName
-      match circuit.validate sourceCapabilities with
+      match circuit.validate (sourceCapabilitiesFor profile) with
       | .error d => failDiagnostic d
       | .ok _ =>
         if selectedImportedOrdinary then
@@ -1324,7 +1367,7 @@ private unsafe def registeredCircuits (moduleOutputs : Array (Name × ModuleBuil
   return circuits
 
 private unsafe def registeredContracts (moduleOutputs : Array (Name × ModuleBuildOutput))
-    (rewrites : Backend.Zkir.Rewrites) :
+    (rewrites : Backend.Zkir.Rewrites) (profile : TargetProfile := TargetProfile.sourceBaseline) :
     CommandElabM (Array (Name × Contract) × Array (Name × String × Witness.Compiled)) := do
   let env ← getEnv
   let mut contracts : Array (Name × Contract) := #[]
@@ -1348,7 +1391,7 @@ private unsafe def registeredContracts (moduleOutputs : Array (Name × ModuleBui
             let program := program.withNominalFieldMapKeys stateNominalFieldMapKeys
             let program := program.withNominalFieldMapValues stateNominalFieldMapValues
             let (fresh, hostWitness) ← match Witness.compileStateEntrypointWithWitness program exportName
-                contract.state compiledEntry.circuit.name rewrites with
+                contract.state compiledEntry.circuit.name rewrites profile with
               | .ok value => pure value
               | .error d => failDiagnostic d
             let namedCircuit := {fresh.circuit with name := compiledEntry.circuit.name}
@@ -1359,7 +1402,7 @@ private unsafe def registeredContracts (moduleOutputs : Array (Name × ModuleBui
           hosted := hosted.push (name, rebuiltEntry.name, compiled)
         entries := entries ++ [rebuiltEntry]
       let contract := {contract with entrypoints := entries}
-      match contract.validate sourceCapabilities with
+      match contract.validate (sourceCapabilitiesFor profile) with
       | .error d => failDiagnostic d
       | .ok _ =>
         match Disclosure.contract contract with
@@ -1409,16 +1452,34 @@ private def returnViewsJson (views : List ReturnView) : Json :=
 /-- The scheduled operation payload written to the native Impact plan. -/
 abbrev nativeOperationJson := operationJson
 
+/-- Inspect only compiler-produced type schemas, never contract names or source text. -/
+private partial def typeSchemaUsesOpaqueBytes : Json → _root_.Bool
+  | .str name => name == "OpaqueBytes"
+  | .arr items => items.toList.any typeSchemaUsesOpaqueBytes
+  | .obj fields => fields.toList.any (typeSchemaUsesOpaqueBytes ∘ Prod.snd)
+  | _ => _root_.Bool.false
+
+private def returnViewUsesOpaqueBytes (view : ReturnView) : _root_.Bool :=
+  match Types.compileType view.environment view.type Types.defaultLimits with
+  | .ok compiled => (Types.schemaJson compiled).toOption.any typeSchemaUsesOpaqueBytes
+  | .error _ => _root_.Bool.false
+
 def nativeOperationsJson (plan : Backend.Impact.Plan) : Json :=
   toJson (plan.operations.zipIdx.map fun (operation, index) =>
     nativeOperationJson (plan.activityGuards[index]?.getD none) operation)
+
+private def nativePlanRequiresRelationBinding (profile : TargetProfile)
+    (ep : Entrypoint) : _root_.Bool :=
+  !ep.pagedBindings.isEmpty || !ep.pagedBindingsV2.isEmpty ||
+    profile == TargetProfile.continuation330
 
 /-- The exact symbolic plan tree written by the compiler. This pure function
 also gives proof modules a kernel-visible artifact boundary. -/
 def nativePlanJson (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
     (ep : Entrypoint) (plan : Backend.Impact.Plan)
-    (standaloneFile : _root_.Bool := Bool.true) (inputViews : List CallInputView := []) : Json := Id.run do
+    (standaloneFile : _root_.Bool := Bool.true) (inputViews : List CallInputView := [])
+    (relation : Option Json := none) : Json := Id.run do
   let publicReadCount := Backend.Impact.publicInputReadCount ep.circuit.inputs
   let reads := plan.reads.zipIdx.map fun (indexedRead : Backend.Impact.Read × Nat) =>
     let item := indexedRead.1
@@ -1439,7 +1500,8 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
       (match item.guard with
         | none => []
         | some guard => [("guard", nativeExpressionJson guard)]))
-  let targetPlanFields := if profile.name == TargetProfile.selected321.name then [
+  let targetPlanFields := if profile.name == TargetProfile.selected321.name ||
+      profile.name == TargetProfile.continuation330.name then [
     ("target", toJson profile.name), ("targetProfile", toJson profile)
   ] else []
   let returnFields := if ep.returns.isEmpty then [] else [
@@ -1456,8 +1518,46 @@ def nativePlanJson (profile : TargetProfile) (contractName : Name)
     | some value => [("constructor", constructorJson value)]
   let circuit := circuitSchemaJson ep.circuit.name.toName ep.circuit standaloneFile inputViews
   let schemaVersion : Nat := if (circuit.getObjVal? "sharedBindings").isOk then 2 else 1
+  let opaqueBytesUsed :=
+    (state.map stateJson).any (fun declaration =>
+      (declaration.getObjVal? "kind").toOption.any typeSchemaUsesOpaqueBytes) ||
+    ep.circuit.inputs.any (fun input => input.ty == .opaqueBytes) ||
+    ep.circuit.outputs.any (fun result => result.ty == .opaqueBytes) ||
+    plan.reads.any (fun item => item.ty == .opaqueBytes ||
+      item.schema.any typeSchemaUsesOpaqueBytes) ||
+    ep.returns.any (fun result => result.ty == .opaqueBytes) ||
+    ep.returnViews.any returnViewUsesOpaqueBytes
+  let codecFields := if opaqueBytesUsed then
+    [("opaqueBytesCodec", toJson ("suffix-01-v1" : String))] else []
+  let pagedFields := if ep.pagedBindings.isEmpty then [] else [
+    ("pagedOpaque", toJson (ep.pagedBindings.map fun binding => Json.mkObj [
+      ("root", toJson binding.root), ("pages", toJson binding.pages),
+      ("marker", toJson binding.marker),
+      ("layout", toJson ("suffix-field-then-raw31-v1" : String))]))]
+  let pagedFieldsV2 := if ep.pagedBindingsV2.isEmpty then [] else [
+    ("pagedOpaqueV2", toJson (ep.pagedBindingsV2.map fun binding => Json.mkObj [
+      ("root", toJson binding.root), ("pages", toJson binding.pages),
+      ("marker", toJson binding.marker), ("owner", toJson binding.owner),
+      ("ownerIsContract", toJson binding.ownerIsContract),
+      ("session", toJson binding.session), ("cursor", toJson binding.cursor),
+      ("logicalLength", toJson binding.logicalLength),
+      ("lane0", toJson binding.lane0), ("lane1", toJson binding.lane1),
+      ("lane2", toJson binding.lane2),
+      ("pendingRatePresent", toJson binding.pendingRatePresent),
+      ("pendingRateField", toJson binding.pendingRateField),
+      ("rawCarry", toJson binding.rawCarry),
+      ("carryLength", toJson binding.carryLength),
+      ("expectedRoot", toJson binding.expectedRoot),
+      ("layout", toJson ("opaque-bytes-full-width-stream-v2" : String))]))]
+  let publishFields := ep.effects.filterMap fun effect => match effect with
+    | .publishPagedOpaque root .. => some ("publishPagedOpaque", toJson root)
+    | _ => none
+  let relationFields := if nativePlanRequiresRelationBinding profile ep then
+    relation.toList.map fun value => ("nativeRelation", value)
+    else []
   return Json.mkObj ([
-    ("schemaVersion", toJson schemaVersion)] ++ targetPlanFields ++ [
+    ("schemaVersion", toJson schemaVersion)] ++ targetPlanFields ++ codecFields ++
+    pagedFields ++ pagedFieldsV2 ++ publishFields ++ relationFields ++ [
     ("contractName", toJson contractName.toString),
     ("entrypoint", toJson ep.name), ("nativeCircuitFile", toJson (nativeCircuitFile contractName ep)),
     ("state", toJson (state.map stateJson)),
@@ -1472,11 +1572,16 @@ def nativePlanJsonChecked (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
     (ep : Entrypoint) (plan : Backend.Impact.Plan)
     (standaloneFile : _root_.Bool := Bool.true)
-    (inputViews : List CallInputView := []) : Except String Json := do
+    (inputViews : List CallInputView := []) (relation : Option Json := none) : Except String Json := do
   match ctor with
   | none => pure ()
   | some value => discard (constructorJsonChecked value)
-  pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews)
+  unless !nativePlanRequiresRelationBinding profile ep || relation.isSome do
+    if ep.pagedBindings.isEmpty then
+      throw "continuation330 plan lacks bound native relation"
+    else
+      throw "paged OpaqueBytes plan lacks bound native relation"
+  pure (nativePlanJson profile contractName state ctor ep plan standaloneFile inputViews relation)
 
 theorem nativePlanJson_operations (profile : TargetProfile) (contractName : Name)
     (state : List StateDecl) (ctor : Option Constructor)
@@ -1498,12 +1603,13 @@ theorem nativePlanJson_operations (profile : TargetProfile) (contractName : Name
     simp [inputs, returns, views, List.reverse_cons] <;> rfl
 
 private unsafe def inspectWithModules (moduleOutputs : Array (Name × ModuleBuildOutput))
-    (rewrites : Backend.Zkir.Rewrites := .disabled) :
+    (rewrites : Backend.Zkir.Rewrites := .disabled)
+    (profile : TargetProfile := TargetProfile.sourceBaseline) :
     CommandElabM (Array (Name × Circuit) × Array (Name × Contract) × Array (Name × String × Witness.Compiled)) := do
   if (← get).messages.hasErrors then
     throwError "cannot export Noctium artifacts after source elaboration errors"
-  let (contracts, hosted) ← registeredContracts moduleOutputs rewrites
-  let circuits ← registeredCircuits moduleOutputs contracts
+  let (contracts, hosted) ← registeredContracts moduleOutputs rewrites profile
+  let circuits ← registeredCircuits moduleOutputs contracts profile
   let sourceEnv ← getEnv
   let controls := (controlRegistry.getState sourceEnv).filter (!sourceEnv.isImportedConst ·)
   if circuits.isEmpty && controls.isEmpty then throwError "source contains no Noctium circuit declarations"
@@ -1520,6 +1626,12 @@ private unsafe def inspectWithModules (moduleOutputs : Array (Name × ModuleBuil
 private unsafe def inspect : CommandElabM (Array (Name × Circuit) × Array (Name × Contract)) := do
   let moduleOutputs ← rebuildModuleOutputs
   let (circuits, contracts, _) ← inspectWithModules moduleOutputs
+  return (circuits, contracts)
+
+private unsafe def inspectFor (profile : TargetProfile) :
+    CommandElabM (Array (Name × Circuit) × Array (Name × Contract)) := do
+  let moduleOutputs ← rebuildModuleOutputs
+  let (circuits, contracts, _) ← inspectWithModules moduleOutputs .disabled profile
   return (circuits, contracts)
 
 elab "#noctium_check" : command => do
@@ -1540,7 +1652,7 @@ private def checkRequiredTarget (profile : TargetProfile) : CommandElabM Unit :=
 
 private unsafe def checkTarget (profile : TargetProfile) : CommandElabM Unit := do
   checkRequiredTarget profile
-  let (circuits, contracts) ← unsafe inspect
+  let (circuits, contracts) ← unsafe inspectFor profile
   logInfo m!"checked {circuits.size} circuit(s), {contracts.size} contract(s); target {profile.name} ({profile.qualification})"
 
 private def parseTargetProfile (source : String) : CommandElabM TargetProfile := do
@@ -1567,7 +1679,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
     else if profile == TargetProfile.selected321 && ledgerReadBound.isEmpty then .rangeAndAssertions
     else .disabled
   let moduleOutputs ← unsafe rebuildModuleOutputs
-  let (circuits, contracts, hosted) ← unsafe inspectWithModules moduleOutputs rewrites
+  let (circuits, contracts, hosted) ← unsafe inspectWithModules moduleOutputs rewrites profile
   let emit := fun role => roles.isEmpty || roles.contains role
   let contracts := if emit .ledger then contracts else #[]
   let bindPlanBytes := !(emit .standalone) && !contracts.isEmpty
@@ -1588,7 +1700,9 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
     let plan ← unsafe evalConstCheck Json ``Lean.Json name
     lowered := lowered.push (.control, artifactName name ++ ".control.json", plan.pretty)
   for (name, circuit) in (if emit .standalone then circuits else #[]) do
-    match Backend.Zkir.lowerCircuit circuit rewrites with
+    match (if profile == TargetProfile.continuation330 then
+      Backend.Zkir.lowerCircuitContinuation circuit rewrites
+      else Backend.Zkir.lowerCircuit circuit rewrites) with
     | .error d => failDiagnostic d
     | .ok json => lowered := lowered.push (.standalone, artifactName name ++ ".zkir", json.pretty)
   for (name, _) in (if emit .specialization then circuits else #[]) do
@@ -1608,7 +1722,8 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
       let assertionDiagnostics ← authoredAssertionDiagnostics info.observationArtifact?
       let moduleProgram := moduleWitnessProgramFor moduleOutputs info
       -- Ledger-only bindings replace the standalone relation with the checked ledger relation.
-      let cached := if assertionDiagnostics.isEmpty && moduleProgram.isNone && !(rewrites != .disabled && emit .standalone) then
+      let cached := if profile != TargetProfile.continuation330 && assertionDiagnostics.isEmpty &&
+          moduleProgram.isNone && !(rewrites != .disabled && emit .standalone) then
         (checkedWitnesses.getState sourceEnv).find? info.circuitName
         else none
       let compiled ← match cached with
@@ -1618,7 +1733,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
             | some fresh => pure fresh
             | none => unsafe evalConstCheck Helpers.Program ``Helpers.Program info.sourceName
           match Witness.compile program info.exportName info.circuitName.toString info.outputName rewrites
-              assertionDiagnostics with
+              assertionDiagnostics profile with
           | .ok value => pure value
           | .error diagnostic => failDiagnostic diagnostic
       standaloneWitnesses := standaloneWitnesses.push (info.circuitName.toString, compiled)
@@ -1672,7 +1787,9 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
         ledgerReadAssumptions := ledgerReadAssumptions.insert (nativeCircuitFile name ep) assumption
         pure (plan, relation)
       else
-        match Backend.Zkir.lowerPrunedEntrypoint contract.state ep rewrites with
+        match (if profile == TargetProfile.continuation330 then
+          Backend.Zkir.lowerPrunedEntrypointContinuation contract.state ep rewrites
+          else Backend.Zkir.lowerPrunedEntrypoint contract.state ep rewrites) with
         | .error d => failDiagnostic d
         | .ok artifacts => pure artifacts
       lowered := lowered.push (.ledger, nativeCircuitFile name ep, json.pretty)
@@ -1708,7 +1825,7 @@ private def compileArtifacts (directory : String) (profile : TargetProfile)
         info.declName.toString == ep.circuit.name && info.witnessCallArguments?.isNone
       let inputViews := (info.map CircuitInfo.aggregateInputs).getD []
       let planJson ← match nativePlanJsonChecked profile name contract.state contract.constructor ep plan
-          (emit .standalone) inputViews with
+          (emit .standalone) inputViews (some json) with
         | .ok value => pure value
         | .error message => throwError "invalid constructor metadata: {message}"
       let file := nativePlanFile name ep

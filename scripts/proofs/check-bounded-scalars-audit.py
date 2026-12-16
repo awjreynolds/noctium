@@ -2,9 +2,9 @@
 """Check the reviewed BoundedScalars source policy and both proof roles offline.
 
 The trusted model export is fixed at SHA-256
-fdc5ad193b068e7598bbf1974f9985f72ec6225e096c51afdef6590cd9af1656, exported
-from source revision ba962f2421d3e3305e12b7af6b80f721243974f1. To reproduce its
-bytes after compiling the policy module, run:
+f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f, exported
+from source revision 7614a6a4951f70145b9c5ca6e1980616ceecfaae. To reproduce
+its bytes after compiling the policy module, run:
 
   lake env leanexport proofs.BoundedScalarsVerification -- Noctium.Verification.FunctionalObligation Noctium.Verification.PrivacyObligation Noctium.BoundedScalarsVerification.policy propext Classical.choice Quot.sound
 
@@ -32,8 +32,8 @@ PRIVACY_PROOF = "Noctium.BoundedScalarsVerification.privacy"
 OPERATION = "BoundedScalars.apply"
 TARGET_PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
 TARGET_PROFILE_SHA256 = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
-REVIEWED_MODEL_REVISION = "ba962f2421d3e3305e12b7af6b80f721243974f1"
-TRUSTED_MODEL_SHA256 = "fdc5ad193b068e7598bbf1974f9985f72ec6225e096c51afdef6590cd9af1656"
+REVIEWED_MODEL_REVISION = "7614a6a4951f70145b9c5ca6e1980616ceecfaae"
+TRUSTED_MODEL_SHA256 = "f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f"
 MODEL_ROOTS = [
     "Noctium.Verification.FunctionalObligation",
     "Noctium.Verification.PrivacyObligation",
@@ -52,8 +52,10 @@ def run(args: list[str], environment: dict[str, str] | None = None) -> str:
     return result.stdout
 
 
-def export(module: str, roots: list[str], environment: dict[str, str]) -> bytes:
-    result = subprocess.run(["lake", "env", "leanexport", module, "--", *roots],
+def export(module: str, roots: list[str], environment: dict[str, str],
+           lake_tool: list[str] | None = None) -> bytes:
+    command = [*(lake_tool or ["lake", "env"]), "leanexport", module, "--", *roots]
+    result = subprocess.run(command,
                             cwd=ROOT, env=environment, capture_output=True,
                             timeout=300, check=False)
     if result.returncode or result.stderr or not result.stdout:
@@ -113,12 +115,15 @@ def main() -> int:
         (imports / "examples").mkdir(parents=True)
         (imports / "proofs").mkdir(parents=True)
         environment = os.environ.copy()
-        environment["LEAN_PATH"] = str(imports)
+        environment.pop("LEAN_PATH", None)
+        lake_import_path = run(["lake", "env", "printenv", "LEAN_PATH"], environment).strip()
+        audit_import_path = os.pathsep.join((str(imports), lake_import_path))
+        audit_tool = ["lake", "env", "env", f"LEAN_PATH={audit_import_path}"]
 
-        run(["lake", "env", "lean", "-D", "Elab.async=false", "-o",
+        run([*audit_tool, "lean", "-D", "Elab.async=false", "-o",
              str(imports / "examples/BoundedScalars.olean"), "examples/BoundedScalars.lean"],
             environment)
-        run(["lake", "env", "lean", "-D", "Elab.async=false", "-o",
+        run([*audit_tool, "lean", "-D", "Elab.async=false", "-o",
              str(imports / "proofs/BoundedScalarsVerification.olean"), PROOF_SOURCE],
             environment)
         target_source = scratch / "source" / "BoundedScalarsTarget.lean"
@@ -127,7 +132,7 @@ def main() -> int:
 example : Noctium.BoundedScalarsVerification.subject.contract.name = "BoundedScalars" := by rfl
 example : Noctium.BoundedScalarsVerification.subject.entry.name = "apply" := by rfl
 ''')
-        run(["lake", "env", "lean", "-D", "Elab.async=false", "--root",
+        run([*audit_tool, "lean", "-D", "Elab.async=false", "--root",
              str(target_source.parent), "-o", str(imports / "BoundedScalarsTarget.olean"),
              str(target_source)], environment)
 
@@ -135,7 +140,7 @@ example : Noctium.BoundedScalarsVerification.subject.entry.name = "apply" := by 
         privacy = PRIVACY_PROOF
         positive_roots = [functional, privacy]
         positive = scratch / "proofs.ndjson"
-        positive.write_bytes(export(PROOF_MODULE, positive_roots, environment))
+        positive.write_bytes(export(PROOF_MODULE, positive_roots, environment, audit_tool))
         first, accepted = audit(model, positive)
         second, repeated = audit(model, positive)
         if first.returncode or second.returncode:
@@ -158,7 +163,7 @@ example : Noctium.BoundedScalarsVerification.subject.entry.name = "apply" := by 
             raise AssertionError(f"unexpected proof axioms: {accepted}")
 
         missing = scratch / "missing-privacy.ndjson"
-        missing.write_bytes(export(PROOF_MODULE, [functional], environment))
+        missing.write_bytes(export(PROOF_MODULE, [functional], environment, audit_tool))
         missing_result, missing_report = audit(model, missing)
         require_rejection(missing_result, missing_report, "unknown_proof")
 

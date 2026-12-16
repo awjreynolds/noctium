@@ -89,7 +89,8 @@ static std::string object_field(const std::string& json,const std::string& name)
 
 static void persist_public_evidence(const std::string& path,const std::string& profile,
   const std::string& address,const std::string& deployment_receipt,
-  const std::string& call_receipt,size_t provider_calls,bool source_state_matched) {
+  const std::string& call_receipt,size_t provider_calls,bool source_state_matched,
+  const std::string& recovered_id={}) {
   std::ofstream output(path,std::ios::binary|std::ios::trunc);
   assert(output.good());
   output<<"{\"abiVersion\":1,\"profile\":\""<<profile
@@ -97,7 +98,12 @@ static void persist_public_evidence(const std::string& path,const std::string& p
     <<(deployment_receipt.empty()?"null":deployment_receipt)<<",\"call\":"
     <<(call_receipt.empty()?"null":call_receipt)<<",\"providerCallCount\":"
     <<provider_calls<<",\"sourcePrivateValueMatched\":"
-    <<(source_state_matched?"true":"false")<<"}\n";
+    <<(source_state_matched?"true":"false");
+  if(!recovered_id.empty()){
+    output<<",\"recoveredAfterLostAck\":true,\"sameTransactionBytes\":true"
+      <<",\"recoveredTransactionId\":\""<<recovered_id<<"\"";
+  }
+  output<<"}\n";
   output.flush();
   assert(output.good());
 }
@@ -194,14 +200,17 @@ static std::string client_metadata(const std::string& json) {
     "\",\"profile\":\""+field(json,"profile")+"\"}";
 }
 
-static std::string drive_client(uint64_t client,uint64_t adapter,std::string status={}) {
+static std::string drive_client(uint64_t client,uint64_t adapter,std::string status={},bool lose_ack=false) {
   for(unsigned step=0;step<2048;++step){
     if(status.empty()){
       uint64_t result=0;
       assert(noctium_client_advance(client,&result)==NOCTIUM_NATIVE_OK);
       status=take_native(result);
     }
-    if(field(status,"status")!="need_host")return status;
+    if(field(status,"status")!="need_host"){
+      assert(!lose_ack);
+      return status;
+    }
     uint64_t request=0;
     assert(noctium_client_request(client,&request)==NOCTIUM_NATIVE_OK);
     if(status.find("\"hasPrivateArguments\":true")!=std::string::npos){
@@ -219,6 +228,11 @@ static std::string drive_client(uint64_t client,uint64_t adapter,std::string sta
     );
     for(volatile char& byte:entropy)byte=0;
     assert(resolved==NOCTIUM_NATIVE_OK);
+    if(lose_ack&&field(status,"operation")=="chain.submit.v1"){
+      assert(noctium_client_service_free(reply)==NOCTIUM_NATIVE_OK);
+      assert(noctium_client_service_failure(request,&reply)==NOCTIUM_NATIVE_OK);
+      lose_ack=false;
+    }
     const auto metadata=client_metadata(status);
     uint64_t result=0;
     assert(noctium_client_resume(client,
@@ -229,11 +243,11 @@ static std::string drive_client(uint64_t client,uint64_t adapter,std::string sta
   return {};
 }
 
-static std::string client_command(uint64_t client,uint64_t adapter,const std::string& command) {
+static std::string client_command(uint64_t client,uint64_t adapter,const std::string& command,bool lose_ack=false) {
   uint64_t result=0;
   assert(noctium_client_command(client,
     reinterpret_cast<const uint8_t*>(command.data()),command.size(),&result)==NOCTIUM_NATIVE_OK);
-  return drive_client(client,adapter,take_native(result));
+  return drive_client(client,adapter,take_native(result),lose_ack);
 }
 
 static std::string observe_client(uint64_t client,uint64_t adapter) {
@@ -293,10 +307,7 @@ static int run_native_witness(int argc,char** argv) {
   const std::string evidence_path=argv[8];
   const auto alternate_parameters=read_file(argv[9]);
   const std::string alternate_parameter_hash=argv[10];
-  const auto run_id=fresh_attempt();
-  const auto journal_directory="/private/tmp/noctium-witness62-cpp-"+run_id.substr(0,16)+"/journal";
-  localnet_config=replace_string(localnet_config,"journalDirectory",journal_directory);
-  const auto adapter=open_localnet(localnet_config);
+  auto adapter=open_localnet(localnet_config);
   uint64_t result=0;
   assert(noctium_localnet_context(adapter,&result)==NOCTIUM_NATIVE_OK);
   const auto chain_context=take_native(result);
@@ -501,14 +512,29 @@ static int run_native_witness(int argc,char** argv) {
     std::cerr<<call_prepared<<std::endl;
     assert(false&&"typed witness call prepare failed");
   }
-  const auto call_submitted=client_command(client,adapter,"submit");
-  if(field(call_submitted,"status")!="step_done"){
-    std::cerr<<call_submitted<<std::endl;
-    assert(false&&"typed witness call submit failed");
-  }
+  assert(noctium_client_transaction(client,&result)==NOCTIUM_NATIVE_OK);
+  const auto sealed=take_native(result);
+  const auto uncertain=client_command(client,adapter,"submit",true);
+  assert(field(uncertain,"phase")=="Uncertain");
+  assert(read_local_private_value(adapter,source_namespace,"cache/last")=="null");
+  assert(noctium_client_recovery_context(client,&result)==NOCTIUM_NATIVE_OK);
+  auto recovery=take_native(result,true);
+  assert(noctium_client_detach(client)==NOCTIUM_NATIVE_OK);
+  assert(noctium_localnet_free(adapter)==NOCTIUM_NATIVE_OK);
+  adapter=open_localnet(localnet_config);
+  assert(noctium_client_recover(
+    reinterpret_cast<const uint8_t*>(client_descriptor.data()),client_descriptor.size(),
+    reinterpret_cast<const uint8_t*>(recovery.data()),recovery.size(),&client)==NOCTIUM_NATIVE_OK);
+  for(volatile char& byte:recovery)byte=0;
+  const auto restored=drive_client(client,adapter);
+  assert(field(restored,"phase")=="Uncertain");
+  assert(noctium_client_transaction(client,&result)==NOCTIUM_NATIVE_OK);
+  assert(take_native(result)==sealed);
   const auto call_receipt=observe_client(client,adapter);
   assert(field(call_receipt,"contractAddress")==contract_address);
   const auto call_receipt_json=object_field(call_receipt,"receipt");
+  assert(field(call_receipt_json,"transactionId")==field(uncertain,"transactionId"));
+  assert(read_local_private_value(adapter,source_namespace,"cache/last")=="null");
   persist_public_evidence(evidence_path,profile,contract_address,
     deployment_receipt_json,call_receipt_json,calls.size(),false);
   const auto call_committed=client_command(client,adapter,"commit");
@@ -523,7 +549,7 @@ static int run_native_witness(int argc,char** argv) {
   assert(source_state_matched);
   persist_public_evidence(evidence_path,profile,contract_address,
     object_field(deployment_committed,"receipt"),object_field(call_committed,"receipt"),
-    calls.size(),source_state_matched);
+    calls.size(),source_state_matched,field(restored,"transactionId"));
   assert(noctium_client_detach(client)==NOCTIUM_NATIVE_OK);
   assert(noctium_native_free(proof)==NOCTIUM_NATIVE_OK);
   assert(noctium_native_target_context_free(target)==NOCTIUM_NATIVE_INVALID_HANDLE);

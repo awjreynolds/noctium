@@ -8,6 +8,50 @@ open Backend NativeRelation NativeState ScalarNormalization
 open GenericStatePrefixEnvironment GenericStateEffectStep GenericStateEffectValidation
 open GenericStateCheckedReadTrace GenericStateInputValues
 
+private theorem guarded_fold_eq_sourceFold_all_none (ctx : EvalContext)
+    (guards : List (Option (Expr .bool))) (items : List (Effect × Nat))
+    (frame : SourceEffects.Frame)
+    (allNone : ∀ item ∈ items, guards[item.2]?.getD none = none) :
+    GuardedSourceEffects.fold ctx guards items frame =
+      SourceEffects.fold ctx (items.map Prod.fst) frame := by
+  induction items generalizing frame with
+  | nil => rfl
+  | cons item rest ih =>
+    have headNone := allNone item (by simp)
+    have tailNone : ∀ next ∈ rest, guards[next.2]?.getD none = none := by
+      intro next member
+      exact allNone next (by simp [member])
+    have tailEq : GuardedSourceEffects.fold ctx guards rest =
+        SourceEffects.fold ctx (List.map Prod.fst rest) := by
+      funext current
+      exact ih current tailNone
+    calc
+      GuardedSourceEffects.fold ctx guards (item :: rest) frame =
+          (GuardedSourceEffects.step ctx (guards[item.2]?.getD none) item.1 frame).bind
+            (GuardedSourceEffects.fold ctx guards rest) := by
+        rw [GuardedSourceEffects.fold_cons]
+      _ = (SourceEffects.step ctx item.1 frame).bind
+          (SourceEffects.fold ctx (List.map Prod.fst rest)) := by
+        rw [headNone, GuardedSourceEffects.step_unguarded]
+        exact congrArg (fun tail => (SourceEffects.step ctx item.1 frame).bind tail) tailEq
+      _ = SourceEffects.fold ctx (List.map Prod.fst (item :: rest)) frame := by
+        simp only [List.map_cons, SourceEffects.fold_cons]
+
+/-- Availability obligations follow the actual source state and compiler plan
+through the effect sequence. The continuation is checked only after the
+preceding source step and plan append succeed. -/
+def EffectAvailability (ctx : EvalContext) (state : List StateDecl)
+    (frame : SourceEffects.Frame) (before : Impact.Plan) :
+    List (Effect × Nat) → Prop
+  | [] => True
+  | item :: rest =>
+      SourceReadAvailable ctx frame.2 item.1 ∧
+      SourceWriteAvailable ctx frame.2 before item.1 ∧
+      ∀ nextFrame nextPlan,
+        SourceEffects.step ctx item.1 frame = .ok nextFrame →
+        Impact.appendEffectWithActivity state item.1 none before = .ok nextPlan →
+        EffectAvailability ctx state nextFrame nextPlan rest
+
 private theorem bind_ok {α β : Type} {first : Except ε α}
     {next : α → Except ε β} {result : β} :
     (first >>= next) = .ok result ↔
@@ -23,6 +67,7 @@ theorem checked_effects_fold (ctx : EvalContext) (state : List StateDecl)
     (before plan : Impact.Plan) (offsets : List Nat) (chunks : List (List Impact.Op))
     (segments : List (List NativeState.Op)) (final : NativeState.Machine)
     (validated : ValidatedEffects state types (items.map Prod.fst) finalTypes)
+    (availability : EffectAvailability ctx state (sourceEnv, current) before items)
     (compiled : GuardedEffectEvaluation.GuardedEffectOperationChunks state [] items
       before plan offsets chunks)
     (evaluated : chunks.mapM (fun chunk => chunk.mapM (GenericStateOps.evalOp ctx complete)) = .ok segments)
@@ -42,11 +87,13 @@ theorem checked_effects_fold (ctx : EvalContext) (state : List StateDecl)
   induction compiled generalizing types finalTypes sourceEnv current slots reads segments final with
   | nil before =>
     cases validated
+    cases availability
     change Except.ok [] = Except.ok segments at evaluated
     cases evaluated
     cases trace
     exact ⟨sourceEnv, current, slots, reads, rfl, encoded, rfl, agrees⟩
   | @cons item rest before next plan offsets chunk chunks step operations tail ih =>
+    obtain ⟨readAvailable, writeAvailable, tailAvailable⟩ := availability
     obtain ⟨nextTypes, validatedHead, validatedTail⟩ := ValidatedEffects.uncons validated
     simp only [List.mapM_cons, bind_ok] at evaluated
     obtain ⟨head, headEvaluation, remaining, tailEvaluation, joined⟩ := evaluated
@@ -62,11 +109,13 @@ theorem checked_effects_fold (ctx : EvalContext) (state : List StateDecl)
       obtain ⟨nextEnv, nextState, nextSlots, nextReads, firstStep, nextEncoded, middleShape, nextAgrees⟩ :=
         checked_effect_step ctx state types nextTypes item.1 sourceEnv complete current slots reads
           before next head middle validatedHead (operands item.1 (by simp)) agrees
-          (candidates item.1 (by simp)) (guards item.1 (by simp)) compiledHead exactSuffix
+          (candidates item.1 (by simp)) readAvailable writeAvailable
+          (guards item.1 (by simp)) compiledHead exactSuffix
           firstRun encoded distinct stateBound modulus
       subst middle
       obtain ⟨finalEnv, finalState, finalSlots, finalReads, restFold, finalEncoded, finalShape, finalAgrees⟩ :=
         ih nextTypes finalTypes nextEnv nextState nextSlots nextReads remaining final validatedTail
+          (tailAvailable _ _ firstStep compiledHead)
           tailEvaluation restRun (fun effect member => operands effect (by simp [member]))
           (fun effect member => candidates effect (by simp [member]))
           (fun effect member => guards effect (by simp [member])) nextAgrees nextEncoded
@@ -179,16 +228,23 @@ theorem lower_checked_effects (ctx : EvalContext) (state : List StateDecl) (entr
         ty.validate {poseidon2 := true, stateCells := true, stateMaps := true} = .ok () ∧
         (witness ("%input_" ++ destination)).val ≤ Native.sourceMaximum ty
       | _ => True)
-    (guardValues : ∀ guard ∈ plan.guards, guard.eval ctx (base ++ decoded) = .ok true)
+    (noPagedMapWrites : MapWriteItemsDisjoint entry.pagedBindings entry.effects.zipIdx)
+    (availability : ∀ inputPlan, inputPlan.pagedBindings = entry.pagedBindings →
+      EffectAvailability {ctx with pagedBindings := entry.pagedBindings} state
+        (base, initial) inputPlan entry.effects.zipIdx)
+    (guardValues : ∀ guard ∈ plan.guards,
+      guard.eval {ctx with pagedBindings := entry.pagedBindings} (base ++ decoded) = .ok true)
     (initialAgreement : AgreesOnTypes (initialEffectTypeEnv entry) base (base ++ decoded))
     (encoded : GenericStateEncoding.encodeState state initial = some slots)
     (distinct : state.Pairwise (fun left right => left.name ≠ right.name))
     (stateBound : state.length < Field.modulus) (modulus : ctx.modulus = Field.modulus)
-    (evaluated : GenericStateOps.evalPlan ctx (base ++ decoded) plan = .ok native)
+    (evaluated : GenericStateOps.evalPlan
+      {ctx with pagedBindings := entry.pagedBindings} (base ++ decoded) plan = .ok native)
     (checked : NativeState.run native ⟨[.vector slots], []⟩ = some final) :
     ∃ finalTypes finalEnv finalState finalSlots finalReads,
       ValidatedEffects state (initialEffectTypeEnv entry) entry.effects finalTypes ∧
-      runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards base initial =
+      runEffectsWithGuardsAndEnv {ctx with pagedBindings := entry.pagedBindings}
+        entry.effects entry.effectGuards base initial =
         .ok (finalEnv, finalState) ∧
       GenericStateEncoding.encodeState state finalState = some finalSlots ∧
       final = ⟨[.vector finalSlots], finalReads⟩ ∧
@@ -198,14 +254,16 @@ theorem lower_checked_effects (ctx : EvalContext) (state : List StateDecl) (entr
         ∀ name ty, finalTypes.lookup name = some ty →
           ∃ raw value, (base ++ decoded).lookup name = some raw ∧ raw.as ty = some value) := by
   have scope := unguarded_read_scope entry unguarded admitted
+  let effectCtx := {ctx with pagedBindings := entry.pagedBindings}
   obtain ⟨finalTypes, validated⟩ := lower_validated_effects state entry plan lowered admitted
   obtain ⟨offsets, inputPlan, chunks, publicNative, segments, _, publicAccepted,
     chunkTrace, _, publicEvaluated, effectEvaluated, sequence⟩ :=
-    GuardedPlanActivity.lower_scoped_guarded_evaluation state entry plan ctx (base ++ decoded)
+    GuardedPlanActivity.lower_scoped_guarded_evaluation state entry plan effectCtx (base ++ decoded)
       native lowered scope evaluated
-  obtain ⟨publicReads, _, publicRun⟩ := GenericStateAdmissionPrefix.public_prefix_run
-    entry.circuit.inputs inputPlan ctx (base ++ decoded) publicNative [.vector slots] []
-    publicAccepted publicCompatible publicEvaluated
+  obtain ⟨publicReads, _, publicRun⟩ := GenericStateAdmissionPrefix.public_prefix_run_from
+    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan rfl
+    effectCtx (base ++ decoded) publicNative [.vector slots] [] publicAccepted
+    publicCompatible publicEvaluated
   rw [sequence, NativeState.run_append, publicRun, Option.bind_some] at checked
   have nativeTrace := (GenericStateVM.run_chunks_iff segments _ final).mp checked
   have orderedEffects := List.zipIdx_map_fst 0 entry.effects
@@ -214,6 +272,9 @@ theorem lower_checked_effects (ctx : EvalContext) (state : List StateDecl) (entr
   have compiled : GuardedEffectEvaluation.GuardedEffectOperationChunks state [] entry.effects.zipIdx
       inputPlan plan offsets chunks :=
     GuardedEffectEvaluation.unguarded_chunks_of_all_none unguarded chunkTrace
+  have inputBindings : inputPlan.pagedBindings = entry.pagedBindings :=
+    Impact.publicInputPlan_pagedBindings entry.circuit.inputs
+      {pagedBindings := entry.pagedBindings} inputPlan publicAccepted
   have candidates : ∀ effect ∈ entry.effects, ReadCandidate effect (base ++ decoded) := by
     intro effect present
     have facts := readFacts effect present
@@ -228,7 +289,7 @@ theorem lower_checked_effects (ctx : EvalContext) (state : List StateDecl) (entr
         state entry plan base decoded witness name destination keyTy valueTy key lowered scope present
         decodedReads distinctReads facts.1 facts.2.1 facts.2.2
       exact ⟨value, lookup, canonical⟩
-  have assertions : ∀ effect ∈ entry.effects, GuardTrue ctx effect (base ++ decoded) := by
+  have assertions : ∀ effect ∈ entry.effects, GuardTrue effectCtx effect (base ++ decoded) := by
     intro effect present
     cases effect <;> try trivial
     case require condition =>
@@ -238,19 +299,38 @@ theorem lower_checked_effects (ctx : EvalContext) (state : List StateDecl) (entr
       change effect = Effect.require condition at same
       subst effect
       exact guardValues condition (GuardedPlanAssertions.lower_unguarded_require_assertion
-        state entry plan condition index lowered scope occurrence
+        state entry plan condition index lowered scope noPagedMapWrites occurrence
         (GuardedEffectEvaluation.all_none_guard_at entry.effectGuards unguarded index))
+  have scopedAvailability : EffectAvailability effectCtx state
+      (base, initial) inputPlan entry.effects.zipIdx := by
+    simpa [effectCtx] using availability inputPlan inputBindings
   obtain ⟨finalEnv, finalState, finalSlots, finalReads, folded, finalEncoded, layout, agreement⟩ :=
-    checked_effects_fold ctx state entry.effects.zipIdx (initialEffectTypeEnv entry) finalTypes
+    checked_effects_fold effectCtx state entry.effects.zipIdx (initialEffectTypeEnv entry) finalTypes
       base (base ++ decoded) initial slots publicReads inputPlan plan offsets chunks segments final
-      typedTrace compiled effectEvaluated nativeTrace (by rwa [orderedEffects])
+      typedTrace scopedAvailability
+      compiled effectEvaluated nativeTrace (by rwa [orderedEffects])
       (by rwa [orderedEffects]) (by rwa [orderedEffects]) initialAgreement encoded distinct
       stateBound modulus
   refine ⟨finalTypes, finalEnv, finalState, finalSlots, finalReads, validated, ?_, finalEncoded,
     layout, agreement, ?_⟩
   have guardLength := lower_guard_metadata_valid state entry plan lowered
-  simpa [runEffectsWithGuardsAndEnv, guardLength, unguarded,
-    SourceEffects.runEffectsWithEnv_eq_fold, orderedEffects] using folded
+  have allNone : ∀ item ∈ entry.effects.zipIdx,
+      entry.effectGuards[item.2]?.getD none = none := by
+    intro item member
+    exact GuardedEffectEvaluation.all_none_guard_at entry.effectGuards unguarded item.2
+  have pageTargetsSafe : GuardedSourceEffects.GuardedPageWritePreflightTargetSafe
+      effectCtx entry.effectGuards entry.effects.zipIdx := by
+    intro item member selected
+    rw [allNone item member] at selected
+    simp at selected
+  have pagePreflight := GuardedSourceEffects.guardedPageWritePreflight_ok_of_targetSafe
+    effectCtx entry.effectGuards entry.effects.zipIdx pageTargetsSafe
+  have sourceRun := GuardedSourceEffects.runEffectsWithGuardsAndEnv_eq_fold
+    effectCtx entry.effects entry.effectGuards (base, initial)
+    (by simpa using guardLength) scope pagePreflight
+  rw [sourceRun, guarded_fold_eq_sourceFold_all_none effectCtx entry.effectGuards
+    entry.effects.zipIdx (base, initial) allNone]
+  simpa only [List.zipIdx_map_fst] using folded
   intro initialComplete
   exact validated_types_complete validated initialComplete candidates
 

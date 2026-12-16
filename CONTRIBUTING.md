@@ -226,19 +226,49 @@ Choose a new or empty output directory and remove it after the check. Use `lake 
 
 ## Reuse Lean builds across worktrees
 
-Point each local worktree at the same absolute Lake cache directory. Keep the
-cache under the main checkout's ignored `.lake/` directory.
+Source the local environment helper from any worktree. It finds the shared
+main checkout and sets common Lake and Cargo caches. It also selects the pinned
+project toolchains when they are installed. Caller-provided paths take priority.
+Standalone Cargo tools and experiments share the runtime's lean development
+settings. The helper disables incremental compilation and debug symbols by
+default. Set `CARGO_INCREMENTAL=1` or `CARGO_PROFILE_DEV_DEBUG=2` before
+sourcing the helper when a local debugging session needs those outputs.
+These settings leave debug assertions and overflow checks unchanged.
 
 ```sh
-export LAKE_CACHE_DIR=/absolute/path/to/noctium/.lake/artifact-cache
-export LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true
+source scripts/noctium-dev-env.sh
 lake build noctium Noctium:shared
 ```
+
+For an isolated build, set `LAKE_CACHE_DIR` or `CARGO_TARGET_DIR` before
+sourcing the helper. Package scripts use the shared Cargo target by default and
+respect an explicit `CARGO_TARGET_DIR`.
 
 The first build populates the cache. Lake matches artifacts to their build
 inputs, so branches reuse the matching modules and rebuild changed ones and
 their affected dependents. This command uses the local cache and restores the
 compiler and shared library in each worktree.
+
+The shared cache keeps old build variants until pruned. After Lean builds stop,
+run `python3 scripts/prune-local-lake-cache.py` to preview entries older than
+14 days, then run it with `--apply` to remove old Noctium output records and
+old Lake artifacts unused by retained records. Records from other packages
+also protect their artifacts. The pruner refuses linked cache directories.
+Run `python3 -B tests/test_local_lake_pruning.py` for disposable cache tests.
+Keep Rust builds on one shared `runtime/target` and
+use `cargo clean --manifest-path runtime/Cargo.toml -p noctium-runtime --dry-run`
+to preview package cleanup when Rust builds stop. Remove completed worktrees
+with `git worktree remove` after checking their source changes and private
+state. Do not delete Cargo's internal hash directories by hand.
+
+For a local replay with independent Lean modules, run
+`NOCTIUM_PROOF_JOBS=4 bash scripts/proofs/replay-confidential-token-transfer.sh`.
+The [proof build script](scripts/proofs/mint-source-closure.sh) accepts one
+to four workers and defaults to one. The same setting applies to the mint
+processor histories, mint native release and mint caller replay. Each run
+uses one temporary directory for all workers. A module waits for its imports
+to finish. The script checks source hashes again before reporting success.
+Run `python3 -B tests/test_proof_source_closure.py` for the scheduling tests.
 
 On one arm64 macOS host with Lean 4.35.0, a cold build at `927da217` took
 255.71 seconds. A fresh worktree restored the same targets in 0.49 seconds

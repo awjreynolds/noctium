@@ -82,6 +82,15 @@ local instance [∀ ty, Lean.ToExpr (Noctium.Expr ty)] :
         (Lean.toTypeExpr Noctium.Ty) exprFamilyType
         (Lean.toExpr ty) (Lean.toExpr value)
 
+/-- Keep the native element index explicit when quoting nested hash inputs. -/
+local instance [∀ ty, Lean.ToExpr (Noctium.Expr ty)] :
+    Lean.ToExpr (List (Noctium.Expr .native)) where
+  toTypeExpr := Lean.mkApp (.const ``List [0]) (Lean.toTypeExpr (Noctium.Expr .native))
+  toExpr xs :=
+    let ty := Lean.mkApp (.const ``Noctium.Expr []) (.const ``Noctium.Ty.native [])
+    xs.foldr (fun x tail => Lean.mkApp3 (.const ``List.cons [0]) ty (Lean.toExpr x) tail)
+      (Lean.mkApp (.const ``List.nil [0]) ty)
+
 deriving instance Lean.ToExpr for Noctium.Expr
 attribute [-instance] instToExprExpr
 attribute [local instance] instToExprExpr

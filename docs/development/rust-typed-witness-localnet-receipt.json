@@ -1,19 +1,19 @@
 {
   "circuitSha256": "2633a900cefbc639c58b1fea4b8b003c145f637854543239ac832c243a45a0f7",
-  "compilerRevision": "e82c5d46f6a4e9052142fd8d39deda60450aace1",
+  "compilerRevision": "6cde142bf6fabe69c5f7921464ce251b24404f0e",
   "deployment": {
-    "blockHash": "bc021e299c2fa1338be235925d1a9cbe562e1d3246f44a48a123a43da649404b",
-    "contractAddress": "a0649df1191cb5c6ea2cbfdd9a4c180addbc4d4d0e2f915203d2609b6e86dbf0",
+    "blockHash": "6ec5b7dde33c212434812aed1b6b5875e5e596e94287f7960a239bda5e080b03",
+    "contractAddress": "c750f438e2c5142306d958ee55e42900b3a4856b2a27b7ed98bf7dc939ea28b9",
     "contractStateBytes": 1482,
     "contractStateSha256": "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e",
     "event": "Deploy",
-    "extrinsicHash": "a55d5bf5a0f4972ef6b1443e40c0f889fabd66e6e50ca1b28d67b3dc3d8d9a2b",
+    "extrinsicHash": "26ee6e311cc192b45c836a570cc22dee41923d71c402833a968cac2c4efc6228",
     "extrinsicIndex": 4,
-    "finalizedHash": "bc021e299c2fa1338be235925d1a9cbe562e1d3246f44a48a123a43da649404b",
-    "finalizedHeight": "49518",
-    "height": "49518",
-    "intentId": "1ff81ca87a8b4c0eeff4225c8470fb5ec3590941461d976ef2e2da21dc78546a",
-    "transactionId": "7248f2223f568cf49b24e8627dfa1f7013bf5bfcb59edf32ef84884c479a4432"
+    "finalizedHash": "6ec5b7dde33c212434812aed1b6b5875e5e596e94287f7960a239bda5e080b03",
+    "finalizedHeight": "4",
+    "height": "4",
+    "intentId": "58b9e1c761298a89bdaedb28af6c18b22e6ea51347fecfbacb28354c4c3cf838",
+    "transactionId": "898df4158b3fa33b0cda75a1bbc261c133520382de68caf5dd433950cba7e4ac"
   },
   "entrypoint": "TypedWitness.ScalarWitness.claim",
   "exactState": {
@@ -21,12 +21,13 @@
     "sha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600"
   },
   "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
-  "impactSha256": "9134feb78fa3d91c1f2f184cecab3831d69ac2d4ef9bd4a18633413d87389dbf",
+  "impactSha256": "7ff9ef2745646e2ca3cee0ffefc2beb7bdc0a1a4a24a2de2f7ee41df150e7bf2",
   "k": 7,
-  "ledger": "9.1.0.1",
-  "manifestSha256": "7210c707d70d1e4b0a5214666f4cc3ee927a69ff623aff57e24ec1ab77a35a4d",
+  "manifestSha256": "700921cb3508d792be61db36f46021272a938f381c5e7d4654b8ab37b471ddfc",
   "parametersSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
   "privateCommitAfterFinality": true,
+  "privateCommits": 1,
+  "privateRevision": "r2",
   "privateValue": "14",
   "profile": "midnight-ledger-9-zkir-3.2.1",
   "providerCalls": [
@@ -37,21 +38,27 @@
     "lookup"
   ],
   "receipt": {
-    "blockHash": "17d1f737ef0f8f6086f7b71edf31b102ac1ae38ea29d2e7e3a3f6939f15461fa",
-    "contractAddress": "a0649df1191cb5c6ea2cbfdd9a4c180addbc4d4d0e2f915203d2609b6e86dbf0",
+    "blockHash": "158d18218ee04112f9bb7ddd4ac77e2b91ce7ef70f793bbc4059f74a354ddf9c",
+    "contractAddress": "c750f438e2c5142306d958ee55e42900b3a4856b2a27b7ed98bf7dc939ea28b9",
     "contractStateBytes": 1482,
     "contractStateSha256": "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600",
     "event": "Call",
-    "extrinsicHash": "be103d7b9294d2a3f18799fcf52e8665326e39bfef7a3327ce9fadb3bb8e4a85",
+    "extrinsicHash": "469c8712ba3cedcbd429b3399dc488c4a7db5920b70c7c69f7f6fffc6fd80515",
     "extrinsicIndex": 4,
-    "finalizedHash": "17d1f737ef0f8f6086f7b71edf31b102ac1ae38ea29d2e7e3a3f6939f15461fa",
-    "finalizedHeight": "49521",
-    "height": "49521",
-    "intentId": "e685dff9f785f7cb5750e19f36ff4834dc2ab892b7b48995466474a4f9da10cb",
-    "transactionId": "8b97fc5893b968927a1fd7142ac6357f3409809fcb1da9dc81cf76fefe75f035"
+    "finalizedHash": "158d18218ee04112f9bb7ddd4ac77e2b91ce7ef70f793bbc4059f74a354ddf9c",
+    "finalizedHeight": "7",
+    "height": "7",
+    "intentId": "4a5160b2e07850c8ba72edb41f9a272b2edce91aa59a479133fa15a8c87ece3d",
+    "transactionId": "270197a1c106f65056881b0f2355869d273ea5b9a559e02b4892ca2642874fa9"
   },
-  "rows": 80,
-  "runtimeRevision": "bcda5c02957de6576a742b3920693c7b8492b845",
+  "recovery": {
+    "boundary": "clientDroppedBeforeSubmitAck",
+    "broadcasts": 1,
+    "journalReloaded": true,
+    "recoveredSha256": "270197a1c106f65056881b0f2355869d273ea5b9a559e02b4892ca2642874fa9",
+    "submittedSha256": "270197a1c106f65056881b0f2355869d273ea5b9a559e02b4892ca2642874fa9"
+  },
+  "runtimeRevision": "1adcc87d93059a80f78f94befa3f0bc386b7354e",
   "sourceResult": "14",
   "witnessControlSha256": "d3af07dc7d3c8afcba3b1685079a48760b815ecd8f34f7a1a50219d12249dfd6"
 }

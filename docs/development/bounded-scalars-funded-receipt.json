@@ -1,0 +1,22 @@
+{
+  "address": "e82d5d1844da8fbf444aaffdbce73a783ed859ddc9b7824300cca321e59ef38b",
+  "compilerManifestSha256": "3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208",
+  "compilerRevision": "90eb9672648abb9147d3a344e83682e3a8b344b0",
+  "finalTotal": 510,
+  "genesis": "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d",
+  "impactSha256": "e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c",
+  "inclusionHash": "3761cfa50c9da2f6498d9d355d61caaf05cbda5bd5003d620d6c0c7164b93213",
+  "inclusionHeight": 8,
+  "initialTotal": 0,
+  "intentId": "6b4758b96a9969460b719fdf9a2d96b91f11fab43aa6dbb40c157c3c9ad8273c",
+  "manifestSha256": "ef700543f6b22bfbef7086cc2533e7ff3f166b65f011bbac29bc7c2d6ce75459",
+  "profile": "midnight-ledger-9-zkir-3.2.1",
+  "rejectedBeforeSubmission": true,
+  "rejectedExpected": 509,
+  "sourceSha256": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
+  "srsSha256": "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d",
+  "stateSha256": "6b5cd44e91cc4ce2d2f52374224e967b662e9594f6e332d4e91ebfe7181d3ad8",
+  "transactionId": "80e44d528b15774eb5cb26377a7564def13b15bc0d7ce3170b61430f6965bc38",
+  "verifierKeySha256": "d8f9d926a3fd6b9edf6dcf59978727b9ea2b39d494f59e060840ce3fd9af4326",
+  "zkirSha256": "42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364"
+}

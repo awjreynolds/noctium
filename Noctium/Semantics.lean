@@ -32,13 +32,38 @@ inductive Value where
   | record (fields : List (Ty × List Nat))
   deriving Repr, BEq, DecidableEq
 
-/-- Both opaque types use the native FAB Compress payload budget.
-Fixed-width byte operations have a separate, smaller limit. -/
+/-- Logical OpaqueBytes payloads retain the 1 MiB budget. Their nonempty
+Compress atom adds one terminator byte. Fixed-width bytes have another limit. -/
 def maxOpaqueBytesLength : Nat := maxOpaqueStringBytes
 
+/-- Logical OpaqueBytes are distinct from the canonical FAB atom. The marker
+preserves trailing zero bytes and makes every nonempty atom end in nonzero. -/
+def encodeOpaqueBytes (bytes : List Nat) : List Nat :=
+  if bytes.isEmpty then [] else bytes ++ [1]
+
+/-- Reverse the logical envelope. A single marker has no nonempty payload and
+is rejected; the empty atom is the only encoding of the empty value. -/
+def decodeOpaqueBytes (atom : List Nat) : Option (List Nat) :=
+  if atom.isEmpty then some []
+  else if atom.length > 1 && atom.getLast? == some 1 then some atom.dropLast
+  else none
+
+theorem decodeOpaqueBytes_encode (bytes : List Nat) :
+    decodeOpaqueBytes (encodeOpaqueBytes bytes) = some bytes := by
+  cases bytes with
+  | nil => rfl
+  | cons first rest =>
+    change decodeOpaqueBytes ((first :: rest) ++ [1]) = some (first :: rest)
+    have last : (((first :: rest) ++ [1]).getLast?) = some 1 :=
+      List.getLast?_concat
+    have width : (((first :: rest) ++ [1]).length > 1) := by simp
+    have drop : (((first :: rest) ++ [1]).dropLast) = first :: rest :=
+      List.dropLast_concat
+    unfold decodeOpaqueBytes
+    simp_all
+
 private def canonicalOpaqueBytes (bytes : List Nat) : Bool :=
-  bytes.length ≤ maxOpaqueBytesLength && bytes.all (· ≤ 255) &&
-    (bytes.isEmpty || bytes.getLast! != 0)
+  bytes.length ≤ maxOpaqueBytesLength && bytes.all (· ≤ 255)
 
 def Value.as : (ty : Ty) → Value → Option ty.Denote
   | .native, .native n => some n
@@ -186,8 +211,19 @@ inductive CallerAddress where
 /-- Crypto oracles have fail-closed defaults. A backend must supply pinned hash
 and Jubjub operations before semantic evaluation can execute those expressions. -/
 structure EvalContext where
+  pagedBindings : List PagedOpaqueBinding := []
+  /-- Contract-wide full-width OpaqueBytes state layouts selected by the
+  entrypoint currently being evaluated. -/
+  pagedBindingsV2 : List PagedOpaqueV2Binding := []
   modulus : Nat
   poseidon2 : Nat → Nat → Nat → Except String Nat
+  /-- Raw width-three permutation oracle for the local continuation target. -/
+  poseidonPermutationV1 : Nat → Nat → Nat → Except String (Array Nat) :=
+    fun _ _ _ => .error "raw Poseidon permutation oracle is unavailable"
+  /-- Source circuit evaluation rejects the raw permutation by default. Set
+  this only when evaluating a program admitted by the local 3.3 continuation
+  target. The presence of an oracle alone does not enable the capability. -/
+  enablePoseidonPermutationV1 : Bool := false
   /-- Qualified pinned native transient_hash oracle. -/
   transientHash : List Nat → Except String Nat :=
     fun _ => .error "qualified transient_hash oracle is unavailable"
@@ -257,7 +293,7 @@ private def canonical (ctx : EvalContext) (ty : Ty) (v : ty.Denote) : Bool :=
       (ctx.jubjub.pointValid v).isOk
   | .foreign kind => kind.canonical v
 
-private def defaultDenote : (ty : Ty) → ty.Denote
+def defaultDenote : (ty : Ty) → ty.Denote
   | .native => 0
   | .bool => false
   | .uint _ => 0
@@ -269,7 +305,7 @@ private def defaultDenote : (ty : Ty) → ty.Denote
   | .foreign (.base _) | .foreign (.scalar _) => 0
   | .foreign (.point _) => .identity
 
-private def defaultValue (ty : Ty) : Except String Value := do
+def defaultValue (ty : Ty) : Except String Value := do
   if let .bytes length := ty then
     unless length ≤ maxByteOperationLength do throw "ledger byte type exceeds the storage limit"
   pure (Value.pack ty (defaultDenote ty))
@@ -291,8 +327,7 @@ theorem canonical_eq (ctx : EvalContext) (ty : Ty) (value : ty.Denote) :
       | .bool => true
       | .uint maximum => maximum ≤ ScalarPolicy.maxUint && value ≤ maximum && value < ctx.modulus
       | .bytes length => value.length == length && value.all (· ≤ 255)
-      | .opaqueBytes => value.length ≤ maxOpaqueBytesLength && value.all (· ≤ 255) &&
-          (value.isEmpty || value.getLast! != 0)
+      | .opaqueBytes => value.length ≤ maxOpaqueBytesLength && value.all (· ≤ 255)
       | .opaqueString => value.utf8ByteSize ≤ maxOpaqueStringBytes &&
           (value.toUTF8.data.isEmpty || value.toUTF8.data.back! != 0)
       | .jubjubScalar => value < Jubjub.scalarOrder
@@ -688,8 +723,8 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
   | .opaqueBytesProjection value => do
     let bytes ← value.eval ctx env
     unless canonicalOpaqueBytes bytes do
-      throw "opaque byte input is not in canonical Compress form"
-    let projected ← if bytes.isEmpty then pure 0 else ctx.opaqueBytesCompress bytes
+      throw "invalid opaque byte input"
+    let projected ← if bytes.isEmpty then pure 0 else ctx.opaqueBytesCompress (encodeOpaqueBytes bytes)
     if projected < ctx.modulus then pure projected
     else throw "FAB Compress oracle returned a noncanonical field"
   | .opaqueBytesEmpty => pure []
@@ -983,6 +1018,16 @@ def Expr.eval (ctx : EvalContext) (env : EvalEnv) : Expr ty → Except String ty
     let value ← ctx.poseidon2 domain (← a.eval ctx env) (← b.eval ctx env)
     if value >= ctx.modulus then throw "hash oracle returned noncanonical value"
     pure value
+  | .poseidonPermutationLane lane a b c => do
+    let left ← a.eval ctx env
+    let middle ← b.eval ctx env
+    let right ← c.eval ctx env
+    if left >= ctx.modulus || middle >= ctx.modulus || right >= ctx.modulus then
+      throw "raw Poseidon permutation input is noncanonical"
+    let values ← ctx.poseidonPermutationV1 left middle right
+    if values.size != 3 || values.any (· >= ctx.modulus) then
+      throw "raw Poseidon permutation oracle returned a malformed lane vector"
+    pure values[lane.val]!
   | .transientHash values => do
     if values.length > transientHashInputLimit values then
       throw s!"transient_hash input count exceeds the maximum of {transientHashInputLimit values}"
@@ -1111,6 +1156,205 @@ theorem Expr.eval_transientCommitFab_env_congr (ctx : EvalContext) (left right :
   simp [Expr.eval, openingSame,
     fabAlignedFieldSequence_env_congr ctx left right _ values same]
 
+private theorem fabHashFieldPreimage_pagedBindings (ctx : EvalContext)
+    (env : EvalEnv) (bindings : List PagedOpaqueBinding)
+    (bindingsV2 : List PagedOpaqueV2Binding)
+    (layout : Types.Layout) (item : Sigma Expr)
+    (same : item.2.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env = item.2.eval ctx env) :
+    fabHashFieldPreimage {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env layout item =
+      fabHashFieldPreimage ctx env layout item := by
+  unfold fabHashFieldPreimage
+  repeat' first | split
+  all_goals first | rfl | rw [same]
+
+private theorem fabHashFieldsPreimage_pagedBindings (ctx : EvalContext)
+    (env : EvalEnv) (bindings : List PagedOpaqueBinding)
+    (bindingsV2 : List PagedOpaqueV2Binding)
+    (layouts : List Types.Layout) (values : List (Sigma Expr))
+    (same : ∀ item ∈ values,
+      item.2.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env = item.2.eval ctx env) :
+    fabHashFieldsPreimage {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env layouts values =
+      fabHashFieldsPreimage ctx env layouts values := by
+  induction layouts generalizing values with
+  | nil => cases values <;> simp [fabHashFieldsPreimage]
+  | cons layout layouts ih =>
+    cases values with
+    | nil => simp [fabHashFieldsPreimage]
+    | cons item values =>
+      simp only [fabHashFieldsPreimage]
+      rw [fabHashFieldPreimage_pagedBindings ctx env bindings bindingsV2 layout item
+        (same item (by simp))]
+      have tailSame : ∀ value ∈ values,
+          value.2.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env = value.2.eval ctx env := by
+        intro value member
+        exact same value (by simp [member])
+      rw [ih values tailSame]
+
+private theorem fabAlignedFieldValues_pagedBindings (ctx : EvalContext)
+    (env : EvalEnv) (bindings : List PagedOpaqueBinding)
+    (bindingsV2 : List PagedOpaqueV2Binding)
+    (layout : Types.Layout) (item : Sigma Expr)
+    (same : item.2.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env = item.2.eval ctx env) :
+    fabAlignedFieldValues {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env layout item =
+      fabAlignedFieldValues ctx env layout item := by
+  unfold fabAlignedFieldValues
+  repeat' first | split
+  all_goals first | rfl | rw [same]
+
+private theorem fabAlignedFieldSequence_pagedBindings (ctx : EvalContext)
+    (env : EvalEnv) (bindings : List PagedOpaqueBinding)
+    (bindingsV2 : List PagedOpaqueV2Binding)
+    (layouts : List Types.Layout) (values : List (Sigma Expr))
+    (same : ∀ item ∈ values,
+      item.2.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env = item.2.eval ctx env) :
+    fabAlignedFieldSequence {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env layouts values =
+      fabAlignedFieldSequence ctx env layouts values := by
+  induction layouts generalizing values with
+  | nil => cases values <;> simp [fabAlignedFieldSequence]
+  | cons layout layouts ih =>
+    cases values with
+    | nil => simp [fabAlignedFieldSequence]
+    | cons item values =>
+      simp only [fabAlignedFieldSequence]
+      rw [fabAlignedFieldValues_pagedBindings ctx env bindings bindingsV2 layout item
+        (same item (by simp))]
+      have tailSame : ∀ value ∈ values,
+          value.2.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env = value.2.eval ctx env := by
+        intro value member
+        exact same value (by simp [member])
+      rw [ih values tailSame]
+
+/- Expression evaluation is independent of the paged-state bindings installed
+by an entrypoint. State and effect evaluation still receives those bindings. -/
+set_option maxHeartbeats 4000000 in
+set_option linter.unusedSimpArgs false in
+theorem Expr.eval_pagedBindingMaps (ctx : EvalContext) (env : EvalEnv)
+    (bindings : List PagedOpaqueBinding)
+    (bindingsV2 : List PagedOpaqueV2Binding) (expression : Expr ty) :
+    Expr.eval {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2} env expression = Expr.eval ctx env expression := by
+  let updated : EvalContext := {ctx with pagedBindings := bindings, pagedBindingsV2 := bindingsV2}
+  suffices h : ∀ env : EvalEnv,
+      Expr.eval updated env expression = Expr.eval ctx env expression by
+    exact h env
+  apply Expr.rec
+      (motive_1 := fun _ expression => ∀ env : EvalEnv,
+        Expr.eval updated env expression = Expr.eval ctx env expression)
+      (motive_2 := fun values => ∀ (env : EvalEnv),
+        (∀ (α : Type) (step : α → Ty.Denote (.bytes 32) → Except String α) (init : α),
+          List.foldlM (fun acc expression => do
+            step acc (← Expr.eval updated env expression)) init values =
+          List.foldlM (fun acc expression => do
+            step acc (← Expr.eval ctx env expression)) init values) ∧
+        (∀ (α : Type)
+          (step : α → Expr (.bytes 32) → Ty.Denote (.bytes 32) → Except String (ForInStep α))
+          (init : α),
+          forIn values init (fun expression acc => do
+            step acc expression (← Expr.eval updated env expression)) =
+          forIn values init (fun expression acc => do
+            step acc expression (← Expr.eval ctx env expression))) )
+      (motive_3 := fun values => ∀ (env : EvalEnv),
+        (∀ (α : Type) (step : α → Ty.Denote .native → Except String α) (init : α),
+          List.foldlM (fun acc expression => do
+            step acc (← Expr.eval updated env expression)) init values =
+          List.foldlM (fun acc expression => do
+            step acc (← Expr.eval ctx env expression)) init values) ∧
+        (∀ (α : Type)
+          (step : α → Expr .native → Ty.Denote .native → Except String (ForInStep α))
+          (init : α),
+          forIn values init (fun expression acc => do
+            step acc expression (← Expr.eval updated env expression)) =
+          forIn values init (fun expression acc => do
+            step acc expression (← Expr.eval ctx env expression))) )
+      (motive_4 := fun values => ∀ (env : EvalEnv),
+        (∀ layouts, fabHashFieldsPreimage updated env layouts values =
+          fabHashFieldsPreimage ctx env layouts values) ∧
+        (∀ layouts, fabAlignedFieldSequence updated env layouts values =
+          fabAlignedFieldSequence ctx env layouts values) ∧
+        (∀ item ∈ values, item.2.eval updated env = item.2.eval ctx env))
+      (motive_5 := fun item => ∀ env : EvalEnv,
+        Expr.eval updated env item.2 = Expr.eval ctx env item.2)
+  case persistentHashVector32 =>
+    intros values values_ih env
+    by_cases h : values = [] ∨ 32 < values.length
+    · simp [Expr.eval, updated, h] <;> rfl
+    ·
+      simp only [Expr.eval, updated]
+      let step : List Nat → Expr (.bytes 32) → List Nat → Except String (ForInStep (List Nat)) :=
+        fun acc _ bytes => pure (.yield (acc ++ bytes))
+      have hfor := (values_ih env).2 (List Nat) step []
+      dsimp [step] at hfor
+      rw [hfor]
+      rfl
+  case persistentHashNativeVector =>
+    intros values values_ih env
+    by_cases h : values = [] ∨ 32 < values.length
+    · simp [Expr.eval, updated, h] <;> rfl
+    ·
+      simp only [Expr.eval, updated]
+      let step : List Nat → Expr .native → Nat → Except String (ForInStep (List Nat)) :=
+        fun acc _ value => pure (.yield (acc ++ nativeFieldBytesLE value))
+      have hfor := (values_ih env).2 (List Nat) step []
+      dsimp [step] at hfor
+      rw [hfor]
+      rfl
+  case toBytes32 =>
+    intros source value value_ih env
+    cases source <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+  case fromBytes32 =>
+    intros target value value_ih env
+    cases target <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+  case fromBytes =>
+    intros target length value value_ih env
+    cases target <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+  case foreignUnary =>
+    intros operation value value_ih env
+    cases operation with
+    | neg kind => cases kind <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+    | inv kind => cases kind <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+    | mulGenerator curve => simp only [Expr.eval] <;> rw [value_ih env] <;> rfl
+    | x curve => simp only [Expr.eval] <;> rw [value_ih env] <;> rfl
+    | y curve => simp only [Expr.eval] <;> rw [value_ih env] <;> rfl
+  case foreignBinary =>
+    intros operation left right left_ih right_ih env
+    cases operation with
+    | add kind => cases kind <;> simp only [Expr.eval] <;> rw [left_ih env, right_ih env] <;> rfl
+    | sub kind => cases kind <;> simp only [Expr.eval] <;> rw [left_ih env, right_ih env] <;> rfl
+    | mul kind => cases kind <;> simp only [Expr.eval] <;> rw [left_ih env, right_ih env] <;> rfl
+    | ecMul curve => simp only [Expr.eval] <;> rw [left_ih env, right_ih env] <;> rfl
+    | fromCoordinates curve => simp only [Expr.eval] <;> rw [left_ih env, right_ih env] <;> rfl
+  case foreignToBytes =>
+    intros kind value value_ih env
+    cases kind <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+  case foreignFromBytes =>
+    intros kind length value value_ih env
+    cases kind <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+  case inv =>
+    intros ty value value_ih env
+    cases ty <;> simp only [Expr.eval] <;> try rw [value_ih env] <;> rfl
+  all_goals
+    intros
+    try dsimp [updated] at *
+    try simp_all [Expr.eval, List.foldlM_cons, List.forIn_cons, canonical, scalarCast,
+      checkedPrimeFieldInverse, checkedJubjubPoint, checkedForeignPoint,
+      checkedForeignUnary, checkedForeignBinary, checkedForeignToBytes,
+      checkedForeignFromBytes, fabHashFieldPreimage, fabHashFieldsPreimage,
+      fabAlignedFieldValues, fabAlignedFieldSequence,
+      fabHashFieldPreimage_pagedBindings, fabHashFieldsPreimage_pagedBindings,
+      fabAlignedFieldValues_pagedBindings, fabAlignedFieldSequence_pagedBindings]
+    try rfl
+
+/-- Expression evaluation is independent of the legacy paged bindings. -/
+theorem Expr.eval_pagedBindings (ctx : EvalContext) (env : EvalEnv)
+    (bindings : List PagedOpaqueBinding) (expression : Expr ty) :
+    Expr.eval {ctx with pagedBindings := bindings} env expression = Expr.eval ctx env expression := by
+  simpa using Expr.eval_pagedBindingMaps ctx env bindings ctx.pagedBindingsV2 expression
+
+/-- Expression evaluation is independent of the full-width paged bindings. -/
+theorem Expr.eval_pagedBindingsV2 (ctx : EvalContext) (env : EvalEnv)
+    (bindings : List PagedOpaqueV2Binding) (expression : Expr ty) :
+    Expr.eval {ctx with pagedBindingsV2 := bindings} env expression = Expr.eval ctx env expression := by
+  simpa using Expr.eval_pagedBindingMaps ctx env ctx.pagedBindings bindings expression
+
 theorem Expr.eval_reverseBytes32_twice (ctx : EvalContext) (env : EvalEnv)
     (value : Expr (.bytes 32)) :
     (Expr.reverseBytes32 (Expr.reverseBytes32 value)).eval ctx env = value.eval ctx env := by
@@ -1138,7 +1382,9 @@ def evaluationCapabilities (ctx : EvalContext) : Capabilities :=
   {nativeModulus := ctx.modulus, typedBoolean := true, poseidon2 := true, persistentHash32 := true,
     persistentHashVector32 := true, persistentHashNative := true,
     sha512 := true, keccak256 := true,
-    bytes32Conversions := true, hashToCurve := true, jubjub := true, foreignValues := true,
+    bytes32Conversions := true, hashToCurve := true,
+    poseidonPermutationV1 := ctx.enablePoseidonPermutationV1,
+    jubjub := true, foreignValues := true,
     foreignArithmetic := true, foreignByteConversions := true}
 
 def Circuit.run (ctx : EvalContext) (c : Circuit) (env : EvalEnv) : Except String EvalEnv := do
@@ -1172,6 +1418,7 @@ structure SpendClaimKey where
 structure LedgerState where
   cells : List (String × Value) := []
   maps : List (String × List (Value × Value)) := []
+  pagedPublished : List String := []
   trees : List (String × LedgerValue) := []
   events : List (EventKind × List Nat) := []
   shieldedClaims : List (ShieldedClaimKind × List Nat) := []
@@ -1185,6 +1432,517 @@ structure LedgerState where
 /-- The source evaluator replaces an entry and places it first in the association list. -/
 def updateAssoc [BEq α] (key : α) (value : β) (entries : List (α × β)) : List (α × β) :=
   (key, value) :: entries.filter (fun item => !(item.1 == key))
+
+private def pagedRaw31 (state : LedgerState) (pages : String) : Except String (List Nat) := do
+  let some entries := state.maps.lookup pages | throw "paged OpaqueBytes page Map missing"
+  unless entries.length == 2 do throw "paged OpaqueBytes requires exactly two pages"
+  let some (.bytes 31 suffix) := entries.lookup (.native 0)
+    | throw "paged OpaqueBytes suffix page missing"
+  let some (.bytes 31 raw) := entries.lookup (.native 1)
+    | throw "paged OpaqueBytes raw page missing"
+  unless suffix == [1] ++ List.replicate 30 0 do
+    throw "paged OpaqueBytes suffix page is not canonical"
+  unless raw.length == 31 && raw.all (· ≤ 255) do
+    throw "paged OpaqueBytes raw page is not canonical"
+  pure raw
+
+private def pagedMarkerValue (state : LedgerState) (marker : String) : Except String Bool := do
+  let some (.bool value) := state.cells.lookup marker
+    | throw "paged OpaqueBytes marker Cell missing"
+  pure value
+
+private def v2ReadCell (state : LedgerState) (name : String) (ty : Ty) :
+    Except String ty.Denote := do
+  let foundCells := state.cells.filter (fun item => item.1 == name)
+  unless foundCells.length == 1 do throw s!"paged OpaqueBytes V2 Cell '{name}' is missing or duplicated"
+  let some raw := state.cells.lookup name
+    | throw s!"paged OpaqueBytes V2 Cell '{name}' is missing"
+  let some value := raw.as ty
+    | throw s!"paged OpaqueBytes V2 Cell '{name}' has the wrong type"
+  pure value
+
+private def v2WriteCell (state : LedgerState) (name : String) (value : Value) : LedgerState :=
+  {state with cells := updateAssoc name value state.cells}
+
+private def v2ReadExpectedCell (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name : String) (ty : Ty) (expected : Expr ty) : Except String ty.Denote := do
+  let input ← expected.eval ctx env
+  let stored ← v2ReadCell state name ty
+  unless canonical ctx ty stored && sameValue ty stored input do
+    throw s!"paged OpaqueBytes V2 witness differs from Cell '{name}'"
+  pure stored
+
+private def v2CallerIdentity (ctx : EvalContext) : Except String (Bool × List Nat) := do
+  match ctx.caller with
+  | some (.contract address) => pure (true, address)
+  | some (.user address) => pure (false, address)
+  | none => throw "paged OpaqueBytes V2 requires an authenticated caller"
+
+private def v2AuthenticateOwner (ctx : EvalContext) (ownerIsContract : Bool)
+    (owner : List Nat) : Except String Unit := do
+  unless owner.length == 32 && owner.all (· ≤ 255) do
+    throw "paged OpaqueBytes V2 owner is not canonical Bytes32"
+  let (callerIsContract, caller) ← v2CallerIdentity ctx
+  unless callerIsContract == ownerIsContract && caller == owner do
+    throw "paged OpaqueBytes V2 caller does not own upload"
+
+private def v2PageEntries (state : LedgerState) (pages : String) :
+    Except String (List (Value × Value)) := do
+  let some entries := state.maps.lookup pages
+    | throw "paged OpaqueBytes V2 page Map is missing"
+  pure entries
+
+private def v2CheckExactKeys (entries : List (Value × Value)) (size : Nat) :
+    Except String Unit := do
+  unless entries.length == size do throw "paged OpaqueBytes V2 Map size mismatch"
+  unless entries.all (fun (key, value) =>
+      match key, value with
+      | .native index, .bytes 1023 bytes => index < size && bytes.length == 1023 && bytes.all (· ≤ 255)
+      | _, _ => false) do
+    throw "paged OpaqueBytes V2 Map contains a noncanonical key or page"
+  for index in List.range size do
+    unless (entries.lookup (.native index)).isSome do
+      throw "paged OpaqueBytes V2 Map keys are not contiguous"
+
+private def v2LittleEndian (bytes : List Nat) : Nat :=
+  bytes.foldr (fun byte rest => byte + 256 * rest) 0
+
+private structure PagedOpaqueV2Sponge where
+  lane0 : Nat
+  lane1 : Nat
+  lane2 : Nat
+  pendingRate : Option Nat
+  reversedCarry : List Nat
+  deriving Repr
+
+private def v2Permute (ctx : EvalContext) (lane0 lane1 lane2 : Nat) :
+    Except String (Nat × Nat × Nat) := do
+  unless ctx.enablePoseidonPermutationV1 do
+    throw "paged OpaqueBytes V2 requires the qualified Poseidon permutation"
+  unless ctx.modulus > 0 && lane0 < ctx.modulus && lane1 < ctx.modulus && lane2 < ctx.modulus do
+    throw "paged OpaqueBytes V2 has a noncanonical sponge lane"
+  let output ← ctx.poseidonPermutationV1 lane0 lane1 lane2
+  unless output.size == 3 && output.all (· < ctx.modulus) do
+    throw "paged OpaqueBytes V2 permutation returned malformed lanes"
+  pure (output[0]!, output[1]!, output[2]!)
+
+private def v2AbsorbField (ctx : EvalContext) (sponge : PagedOpaqueV2Sponge)
+    (field : Nat) : Except String PagedOpaqueV2Sponge := do
+  unless field < ctx.modulus do throw "paged OpaqueBytes V2 transcript field is noncanonical"
+  match sponge.pendingRate with
+  | none => pure {sponge with pendingRate := some field}
+  | some first => do
+    let lane0 := (sponge.lane0 + first) % ctx.modulus
+    let lane1 := (sponge.lane1 + field) % ctx.modulus
+    let (next0, next1, next2) ← v2Permute ctx lane0 lane1 sponge.lane2
+    pure {sponge with lane0 := next0, lane1 := next1, lane2 := next2, pendingRate := none}
+
+private def v2AbsorbReverseBytes (ctx : EvalContext) (sponge : PagedOpaqueV2Sponge)
+    (bytes : List Nat) (fieldWidth : Nat) : Except String (PagedOpaqueV2Sponge × Nat) := do
+  match bytes with
+  | [] => pure (sponge, fieldWidth)
+  | byte :: rest => do
+    unless byte ≤ 255 do throw "paged OpaqueBytes V2 input has a non-byte value"
+    let carry := sponge.reversedCarry ++ [byte]
+    if carry.length == fieldWidth then
+      let fieldBytes := carry.reverse
+      let field := v2LittleEndian fieldBytes
+      let next ← v2AbsorbField ctx {sponge with reversedCarry := []} field
+      v2AbsorbReverseBytes ctx next rest 31
+    else if carry.length < fieldWidth then
+      v2AbsorbReverseBytes ctx {sponge with reversedCarry := carry} rest fieldWidth
+    else
+      throw "paged OpaqueBytes V2 carry exceeded its transcript field"
+termination_by bytes.length
+decreasing_by
+  all_goals simp_wf
+  all_goals change rest.length < Nat.succ rest.length
+  all_goals exact Nat.lt_succ_self _
+
+private def v2SpongeFromCells (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) (binding : PagedOpaqueV2Binding)
+    (cursor logicalLength : Expr (.uint (2 ^ 64 - 1)))
+    (lane0 lane1 lane2 : Expr .native) (pendingPresent : Expr .bool)
+    (pendingField : Expr .native) (rawCarry : Expr (.bytes 30))
+    (carryLength : Expr (.uint 255)) : Except String (Nat × Nat × PagedOpaqueV2Sponge) := do
+  let currentCursor ← v2ReadExpectedCell ctx env state binding.cursor
+    (.uint (2 ^ 64 - 1)) cursor
+  let currentLength ← v2ReadExpectedCell ctx env state binding.logicalLength
+    (.uint (2 ^ 64 - 1)) logicalLength
+  let lane0 ← v2ReadExpectedCell ctx env state binding.lane0 .native lane0
+  let lane1 ← v2ReadExpectedCell ctx env state binding.lane1 .native lane1
+  let lane2 ← v2ReadExpectedCell ctx env state binding.lane2 .native lane2
+  let pendingPresent ← v2ReadExpectedCell ctx env state binding.pendingRatePresent
+    .bool pendingPresent
+  let pendingField ← v2ReadExpectedCell ctx env state binding.pendingRateField
+    .native pendingField
+  let rawCarry ← v2ReadExpectedCell ctx env state binding.rawCarry (.bytes 30) rawCarry
+  let carryLength ← v2ReadExpectedCell ctx env state binding.carryLength
+    (.uint 255) carryLength
+  unless carryLength ≤ 30 do throw "paged OpaqueBytes V2 carry length exceeds 30"
+  let activeCarry := rawCarry.take carryLength
+  unless (rawCarry.drop carryLength).all (· == 0) do
+    throw "paged OpaqueBytes V2 carry padding is nonzero"
+  unless pendingPresent do throw "paged OpaqueBytes V2 rate field is absent"
+  unless pendingField < ctx.modulus && lane0 < ctx.modulus && lane1 < ctx.modulus && lane2 < ctx.modulus do
+    throw "paged OpaqueBytes V2 current sponge state is noncanonical"
+  pure (currentCursor, currentLength, {
+    lane0 := lane0, lane1 := lane1, lane2 := lane2,
+    pendingRate := some pendingField, reversedCarry := activeCarry})
+
+private def v2UploadBytes : Nat := 1_048_576
+
+private def v2TranscriptFieldCount (rawLength : Nat) : Nat :=
+  1 + (rawLength + 1 + 30) / 31
+
+private def v2InitialSponge (rawLength : Nat) : PagedOpaqueV2Sponge := {
+  lane0 := 0
+  lane1 := 0
+  lane2 := v2TranscriptFieldCount rawLength
+  pendingRate := some (rawLength + 1)
+  reversedCarry := [1]
+}
+
+private def v2PaddedCarry (carry : List Nat) : List Nat :=
+  carry ++ List.replicate (30 - carry.length) 0
+
+private def v2WriteSpongeCells (state : LedgerState) (binding : PagedOpaqueV2Binding)
+    (cursor logicalLength : Nat) (owner : List Nat) (ownerIsContract : Bool)
+    (session : List Nat) (expectedRoot : Nat)
+    (sponge : PagedOpaqueV2Sponge) : LedgerState := Id.run do
+  let pending := sponge.pendingRate.getD 0
+  let state := v2WriteCell state binding.owner (.bytes 32 owner)
+  let state := v2WriteCell state binding.ownerIsContract (.bool ownerIsContract)
+  let state := v2WriteCell state binding.session (.bytes 32 session)
+  let state := v2WriteCell state binding.cursor (.uint (2 ^ 64 - 1) cursor)
+  let state := v2WriteCell state binding.logicalLength
+    (.uint (2 ^ 64 - 1) logicalLength)
+  let state := v2WriteCell state binding.lane0 (.native sponge.lane0)
+  let state := v2WriteCell state binding.lane1 (.native sponge.lane1)
+  let state := v2WriteCell state binding.lane2 (.native sponge.lane2)
+  let state := v2WriteCell state binding.pendingRatePresent
+    (.bool sponge.pendingRate.isSome)
+  let state := v2WriteCell state binding.pendingRateField (.native pending)
+  let state := v2WriteCell state binding.rawCarry (.bytes 30 (v2PaddedCarry sponge.reversedCarry))
+  let state := v2WriteCell state binding.carryLength
+    (.uint 255 sponge.reversedCarry.length)
+  return v2WriteCell state binding.expectedRoot (.native expectedRoot)
+
+private def v2CheckCallerState (ctx : EvalContext) (state : LedgerState)
+    (binding : PagedOpaqueV2Binding) : Except String (Bool × List Nat × List Nat × Nat) := do
+  let owner ← v2ReadCell state binding.owner (.bytes 32)
+  let ownerIsContract ← v2ReadCell state binding.ownerIsContract .bool
+  let session ← v2ReadCell state binding.session (.bytes 32)
+  let expectedRoot ← v2ReadCell state binding.expectedRoot .native
+  v2AuthenticateOwner ctx ownerIsContract owner
+  unless !session.all (· == 0) do throw "paged OpaqueBytes V2 session is empty"
+  unless expectedRoot < ctx.modulus do throw "paged OpaqueBytes V2 expected root is noncanonical"
+  pure (ownerIsContract, owner, session, expectedRoot)
+
+private def v2StagePagedOpaque (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) (root pages : String)
+    (chunk0 chunk1 chunk2 chunk3 : Expr (.bytes 1023))
+    (ownerExpr sessionExpr : Expr (.bytes 32))
+    (cursorExpr logicalLengthExpr : Expr (.uint (2 ^ 64 - 1)))
+    (lane0Expr lane1Expr lane2Expr : Expr .native)
+    (pendingPresentExpr : Expr .bool) (pendingFieldExpr : Expr .native)
+    (rawCarryExpr : Expr (.bytes 30)) (carryLengthExpr : Expr (.uint 255))
+    (expectedRootExpr : Expr .native) : Except String LedgerState := do
+  unless ctx.enablePoseidonPermutationV1 do
+    throw "paged OpaqueBytes V2 requires the qualified Poseidon permutation"
+  let some binding := ctx.pagedBindingsV2.find? (fun item => item.root == root && item.pages == pages)
+    | throw "paged OpaqueBytes V2 stage lacks binding"
+  let owner ← v2ReadExpectedCell ctx env state binding.owner (.bytes 32) ownerExpr
+  let ownerIsContract ← v2ReadCell state binding.ownerIsContract .bool
+  let session ← v2ReadExpectedCell ctx env state binding.session (.bytes 32) sessionExpr
+  v2AuthenticateOwner ctx ownerIsContract owner
+  unless !session.all (· == 0) do
+    throw "paged OpaqueBytes V2 session is empty"
+  let expectedRoot ← v2ReadExpectedCell ctx env state binding.expectedRoot .native expectedRootExpr
+  let (cursor, logicalLength, sponge) ← v2SpongeFromCells ctx env state binding
+    cursorExpr logicalLengthExpr lane0Expr lane1Expr lane2Expr pendingPresentExpr
+    pendingFieldExpr rawCarryExpr carryLengthExpr
+  unless cursor < 256 && logicalLength == v2UploadBytes do
+    throw "paged OpaqueBytes V2 stage cursor or logical length is invalid"
+  let rootValue ← v2ReadCell state binding.root .opaqueBytes
+  let marker ← v2ReadCell state binding.marker .bool
+  unless rootValue.isEmpty && !marker && !state.pagedPublished.contains root do
+    throw "paged OpaqueBytes V2 root is already published"
+  let expectedCarry := if cursor == 0 then 1 else 30
+  unless sponge.reversedCarry.length == expectedCarry do
+    throw "paged OpaqueBytes V2 carry length does not match cursor"
+  if cursor == 0 then
+    let initial := v2InitialSponge logicalLength
+    unless sponge.lane0 == initial.lane0 && sponge.lane1 == initial.lane1 &&
+        sponge.lane2 == initial.lane2 && sponge.pendingRate == initial.pendingRate &&
+        sponge.reversedCarry == initial.reversedCarry do
+      throw "paged OpaqueBytes V2 first stage does not match initialized sponge"
+  let entries ← v2PageEntries state pages
+  v2CheckExactKeys entries (4 * cursor)
+  let chunk0 ← chunk0.eval ctx env
+  let chunk1 ← chunk1.eval ctx env
+  let chunk2 ← chunk2.eval ctx env
+  let chunk3 ← chunk3.eval ctx env
+  let page := chunk0 ++ chunk1 ++ chunk2 ++ chunk3
+  unless page.length == 4092 do throw "paged OpaqueBytes V2 stage page has the wrong length"
+  let width := if cursor == 0 then 2 else 31
+  let (nextSponge, nextWidth) ← v2AbsorbReverseBytes ctx sponge page.reverse width
+  unless nextWidth == 31 && nextSponge.reversedCarry.length == 30 do
+    throw "paged OpaqueBytes V2 stage did not end on its canonical field boundary"
+  let mut nextEntries := entries
+  for (value, offset) in [chunk0, chunk1, chunk2, chunk3].zipIdx do
+    let index := cursor * 4 + offset
+    unless (entries.lookup (.native index)).isNone do
+      throw "paged OpaqueBytes V2 stage page key already exists"
+    nextEntries := updateAssoc (.native index) (.bytes 1023 value) nextEntries
+  v2CheckExactKeys nextEntries (4 * (cursor + 1))
+  let nextState := {state with maps := updateAssoc pages nextEntries state.maps}
+  pure (v2WriteSpongeCells nextState binding (cursor + 1) logicalLength owner
+    ownerIsContract session expectedRoot nextSponge)
+
+private def v2FinishSponge (ctx : EvalContext) (sponge : PagedOpaqueV2Sponge) :
+    Except String Nat := do
+  unless sponge.reversedCarry.isEmpty do
+    throw "paged OpaqueBytes V2 transcript ends inside a field"
+  let some finalRate := sponge.pendingRate
+    | throw "paged OpaqueBytes V2 transcript lacks its final rate field"
+  let lane0 := (sponge.lane0 + finalRate) % ctx.modulus
+  let (digest, _, _) ← v2Permute ctx lane0 sponge.lane1 sponge.lane2
+  pure digest
+
+private def v2StoredRawBytes (entries : List (Value × Value)) :
+    Except String (List Nat) := do
+  let mut pages : List (List Nat) := []
+  for pageIndex in List.range 256 do
+    let mut page : List Nat := []
+    for offset in List.range 4 do
+      let some raw := entries.lookup (.native (pageIndex * 4 + offset))
+        | throw "paged OpaqueBytes V2 staged page is missing"
+      let some bytes := raw.as (.bytes 1023)
+        | throw "paged OpaqueBytes V2 staged page is missing"
+      page := page ++ bytes
+    pages := pages ++ [page]
+  unless pages.all (·.length == 4092) do
+    throw "paged OpaqueBytes V2 staged page has the wrong length"
+  pure pages.reverse.flatten
+
+private def finalizePagedOpaqueV2 (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) (root pages : String)
+    (chunk0 chunk1 chunk2 chunk3 : Expr (.bytes 1023))
+    (computedRootExpr : Expr .native) : Except String LedgerState := do
+  unless ctx.enablePoseidonPermutationV1 do
+    throw "paged OpaqueBytes V2 requires the qualified Poseidon permutation"
+  let some binding := ctx.pagedBindingsV2.find? (fun item => item.root == root && item.pages == pages)
+    | throw "paged OpaqueBytes V2 finalization lacks binding"
+  let (ownerIsContract, owner, session, expectedRoot) ← v2CheckCallerState ctx state binding
+  let cursor ← v2ReadCell state binding.cursor (.uint (2 ^ 64 - 1))
+  let logicalLength ← v2ReadCell state binding.logicalLength (.uint (2 ^ 64 - 1))
+  let lane0 ← v2ReadCell state binding.lane0 .native
+  let lane1 ← v2ReadCell state binding.lane1 .native
+  let lane2 ← v2ReadCell state binding.lane2 .native
+  let pendingPresent ← v2ReadCell state binding.pendingRatePresent .bool
+  let pendingField ← v2ReadCell state binding.pendingRateField .native
+  let rawCarry ← v2ReadCell state binding.rawCarry (.bytes 30)
+  let carryLength ← v2ReadCell state binding.carryLength (.uint 255)
+  unless cursor == 256 && logicalLength == v2UploadBytes do
+    throw "paged OpaqueBytes V2 finalization cursor or length is invalid"
+  unless lane0 < ctx.modulus && lane1 < ctx.modulus && lane2 < ctx.modulus &&
+      pendingField < ctx.modulus && pendingPresent do
+    throw "paged OpaqueBytes V2 final sponge state is noncanonical"
+  unless carryLength == 30 && (rawCarry.drop carryLength).all (· == 0) do
+    throw "paged OpaqueBytes V2 final carry is noncanonical"
+  let sponge : PagedOpaqueV2Sponge := {
+    lane0 := lane0, lane1 := lane1, lane2 := lane2,
+    pendingRate := some pendingField, reversedCarry := rawCarry.take carryLength}
+  let rootValue ← v2ReadCell state binding.root .opaqueBytes
+  let marker ← v2ReadCell state binding.marker .bool
+  unless rootValue.isEmpty && !marker && !state.pagedPublished.contains root do
+    throw "paged OpaqueBytes V2 root is already published"
+  let entries ← v2PageEntries state pages
+  v2CheckExactKeys entries 1024
+  let chunk0 ← chunk0.eval ctx env
+  let chunk1 ← chunk1.eval ctx env
+  let chunk2 ← chunk2.eval ctx env
+  let chunk3 ← chunk3.eval ctx env
+  for chunk in [chunk0, chunk1, chunk2, chunk3] do
+    unless (chunk.drop 256).all (· == 0) do
+      throw "paged OpaqueBytes V2 final chunk padding is nonzero"
+  let finalRaw := (chunk0.take 256) ++ (chunk1.take 256) ++
+    (chunk2.take 256) ++ (chunk3.take 256)
+  unless finalRaw.length == 1024 do
+    throw "paged OpaqueBytes V2 final chunk has the wrong logical length"
+  let (finished, fieldWidth) ← v2AbsorbReverseBytes ctx sponge finalRaw.reverse 31
+  unless fieldWidth == 31 do throw "paged OpaqueBytes V2 final field width is invalid"
+  let digest ← v2FinishSponge ctx finished
+  unless digest == expectedRoot do throw "paged OpaqueBytes V2 computed root differs from expected root"
+  unless (← computedRootExpr.eval ctx env) == digest do
+    throw "paged OpaqueBytes V2 public root differs from computed root"
+  let stagedRaw ← v2StoredRawBytes entries
+  let fullRaw := finalRaw ++ stagedRaw
+  unless fullRaw.length == v2UploadBytes do
+    throw "paged OpaqueBytes V2 reconstructed value has the wrong length"
+  let oracle ← ctx.opaqueBytesCompress (encodeOpaqueBytes fullRaw)
+  unless oracle < ctx.modulus && oracle == digest do
+    throw "paged OpaqueBytes V2 streaming root differs from OpaqueBytes Compress"
+  let mut nextEntries := entries
+  for (value, offset) in [chunk0, chunk1, chunk2, chunk3].zipIdx do
+    let index := 1024 + offset
+    unless (entries.lookup (.native index)).isNone do
+      throw "paged OpaqueBytes V2 final page key already exists"
+    nextEntries := updateAssoc (.native index) (.bytes 1023 value) nextEntries
+  v2CheckExactKeys nextEntries 1028
+  let next := {state with maps := updateAssoc pages nextEntries state.maps}
+  let next := v2WriteCell next binding.root (.opaqueBytes fullRaw)
+  let next := v2WriteCell next binding.marker (.bool true)
+  pure {next with pagedPublished := root :: next.pagedPublished}
+
+private def beginPagedOpaqueV2 (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) (ownerExpr sessionExpr : Expr (.bytes 32))
+    (logicalLengthExpr : Expr (.uint (2 ^ 64 - 1)))
+    (expectedRootExpr : Expr .native) : Except String LedgerState := do
+  unless ctx.enablePoseidonPermutationV1 do
+    throw "paged OpaqueBytes V2 requires the qualified Poseidon permutation"
+  unless ctx.pagedBindingsV2.length == 1 do
+    throw "paged OpaqueBytes V2 begin requires exactly one binding"
+  let some binding := ctx.pagedBindingsV2.head?
+    | throw "paged OpaqueBytes V2 begin requires exactly one binding"
+  let owner ← ownerExpr.eval ctx env
+  let session ← sessionExpr.eval ctx env
+  let logicalLength ← logicalLengthExpr.eval ctx env
+  let expectedRoot ← expectedRootExpr.eval ctx env
+  let (ownerIsContract, _) ← v2CallerIdentity ctx
+  v2AuthenticateOwner ctx ownerIsContract owner
+  unless !owner.all (· == 0) && !session.all (· == 0) do
+    throw "paged OpaqueBytes V2 owner and session must be nonzero"
+  unless logicalLength == v2UploadBytes do
+    throw "paged OpaqueBytes V2 upload length must be exactly one MiB"
+  unless expectedRoot < ctx.modulus do
+    throw "paged OpaqueBytes V2 expected root is noncanonical"
+  let rootValue ← v2ReadCell state binding.root .opaqueBytes
+  unless rootValue.isEmpty do throw "paged OpaqueBytes V2 root is not pristine"
+  let marker ← v2ReadCell state binding.marker .bool
+  unless !marker && !state.pagedPublished.contains binding.root do
+    throw "paged OpaqueBytes V2 root is already published"
+  let entries ← v2PageEntries state binding.pages
+  unless entries.isEmpty do throw "paged OpaqueBytes V2 page Map is not empty"
+  let ownerCell ← v2ReadCell state binding.owner (.bytes 32)
+  let ownerKindCell ← v2ReadCell state binding.ownerIsContract .bool
+  let sessionCell ← v2ReadCell state binding.session (.bytes 32)
+  let cursorCell ← v2ReadCell state binding.cursor (.uint (2 ^ 64 - 1))
+  let lengthCell ← v2ReadCell state binding.logicalLength (.uint (2 ^ 64 - 1))
+  let lane0Cell ← v2ReadCell state binding.lane0 .native
+  let lane1Cell ← v2ReadCell state binding.lane1 .native
+  let lane2Cell ← v2ReadCell state binding.lane2 .native
+  let pendingPresentCell ← v2ReadCell state binding.pendingRatePresent .bool
+  let pendingFieldCell ← v2ReadCell state binding.pendingRateField .native
+  let carryCell ← v2ReadCell state binding.rawCarry (.bytes 30)
+  let carryLengthCell ← v2ReadCell state binding.carryLength (.uint 255)
+  let expectedRootCell ← v2ReadCell state binding.expectedRoot .native
+  unless ownerCell == List.replicate 32 0 && !ownerKindCell &&
+      sessionCell == List.replicate 32 0 &&
+      cursorCell == 0 && lengthCell == 0 && lane0Cell == 0 && lane1Cell == 0 &&
+      lane2Cell == 0 && !pendingPresentCell && pendingFieldCell == 0 &&
+      carryCell == List.replicate 30 0 && carryLengthCell == 0 && expectedRootCell == 0 do
+    throw "paged OpaqueBytes V2 continuation state is not pristine"
+  let sponge := v2InitialSponge logicalLength
+  unless sponge.lane2 < ctx.modulus && logicalLength + 1 < ctx.modulus do
+    throw "paged OpaqueBytes V2 transcript length is noncanonical"
+  pure (v2WriteSpongeCells state binding 0 logicalLength owner ownerIsContract
+    session expectedRoot sponge)
+
+private def protectPagedV2Binding (state : LedgerState) (effect : Effect)
+    (target : String) (binding : PagedOpaqueV2Binding) : Except String Unit := do
+  if binding.names.contains target then
+    match effect with
+    | .stagePagedOpaqueV2 root pages .. =>
+      unless root == binding.root && pages == binding.pages && target == binding.pages do
+        throw "invalid paged OpaqueBytes V2 stage target"
+      if state.pagedPublished.contains root then
+        throw "paged OpaqueBytes V2 page Map changed after publication"
+    | .finalizePagedOpaqueV2 root pages .. =>
+      unless root == binding.root && pages == binding.pages && target == binding.root do
+        throw "invalid paged OpaqueBytes V2 finalization target"
+    | _ => throw "ordinary write to paged OpaqueBytes V2 state"
+
+private def protectPagedV2Bindings (state : LedgerState) (effect : Effect)
+    (target : String) : List PagedOpaqueV2Binding → Except String Unit
+  | [] => pure ()
+  | binding :: rest => do
+    protectPagedV2Binding state effect target binding
+    protectPagedV2Bindings state effect target rest
+
+private def protectPagedV2Effect (ctx : EvalContext) (state : LedgerState)
+    (effect : Effect) : Except String Unit := do
+  if let some target := effect.writeTarget then
+    protectPagedV2Bindings state effect target ctx.pagedBindingsV2
+
+private def protectPagedBinding (ctx : EvalContext) (state : LedgerState)
+    (effect : Effect) (target : String) (binding : PagedOpaqueBinding) :
+    Except String Unit := do
+  if target == binding.marker then
+    throw "ordinary paged OpaqueBytes marker mutation"
+  if target == binding.root then
+    match effect with
+    | .publishPagedOpaque .. => pure ()
+    | _ => throw "ordinary paged OpaqueBytes root mutation"
+  if target == binding.pages then
+    match effect with
+    | .writeMap .. =>
+      if ← pagedMarkerValue state binding.marker then
+        throw "paged OpaqueBytes page Map changed after publication"
+    | _ => throw "unsupported paged OpaqueBytes Map mutation"
+
+private def protectPagedBindings (ctx : EvalContext) (state : LedgerState)
+    (effect : Effect) (target : String) : List PagedOpaqueBinding → Except String Unit
+  | [] => pure ()
+  | binding :: rest => do
+    protectPagedBinding ctx state effect target binding
+    protectPagedBindings ctx state effect target rest
+
+private def protectPagedEffect (ctx : EvalContext) (state : LedgerState)
+    (effect : Effect) : Except String Unit := do
+  if let some target := effect.writeTarget then
+    protectPagedBindings ctx state effect target ctx.pagedBindings
+    protectPagedV2Effect ctx state effect
+
+private def publishPagedOpaque (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) (root pages : String) (rawExpr : Expr (.bytes 31))
+    (rootExpr : Expr .native) : Except String LedgerState := do
+  unless ctx.pagedBindings.any (fun b => b.root == root && b.pages == pages) do
+    throw "paged OpaqueBytes publication lacks binding"
+  let some binding := ctx.pagedBindings.find? (fun b => b.root == root && b.pages == pages)
+    | throw "paged OpaqueBytes publication lacks binding"
+  if ← pagedMarkerValue state binding.marker then
+    throw "paged OpaqueBytes root already published"
+  if state.pagedPublished.contains root then throw "paged OpaqueBytes root already published"
+  let some (.opaqueBytes _) := state.cells.lookup root
+    | throw "paged OpaqueBytes logical root missing"
+  let raw ← pagedRaw31 state pages
+  unless raw == (← rawExpr.eval ctx env) do throw "paged OpaqueBytes raw input mismatch"
+  let expected ← (Expr.pagedOpaque31Root rawExpr).eval ctx env
+  let oracle ← ctx.opaqueBytesCompress (encodeOpaqueBytes raw)
+  unless oracle < ctx.modulus && oracle == expected do
+    throw "paged OpaqueBytes oracle differs from raw Poseidon root"
+  unless (← rootExpr.eval ctx env) == expected do throw "paged OpaqueBytes root mismatch"
+  let nextCells := updateAssoc binding.marker (.bool true)
+    (updateAssoc root (.opaqueBytes raw) state.cells)
+  let state := {state with cells := nextCells}
+  pure {state with pagedPublished := root :: state.pagedPublished}
+
+private def readPublishedOpaque (ctx : EvalContext) (state : LedgerState)
+    (root pages : String) : Except String Value := do
+  unless ctx.pagedBindings.any (fun b => b.root == root && b.pages == pages) &&
+      state.pagedPublished.contains root do
+    throw "paged OpaqueBytes root is not published"
+  let some binding := ctx.pagedBindings.find? (fun b => b.root == root && b.pages == pages)
+    | throw "paged OpaqueBytes read lacks binding"
+  unless (← pagedMarkerValue state binding.marker) do
+    throw "paged OpaqueBytes marker is not published"
+  let raw ← pagedRaw31 state pages
+  let some (.opaqueBytes stored) := state.cells.lookup root
+    | throw "paged OpaqueBytes logical root missing"
+  unless stored == raw do throw "paged OpaqueBytes pages changed after publication"
+  pure (.opaqueBytes raw)
 
 private def accumulateMintAmount (entries : List (List Nat × Nat))
     (domain : List Nat) (amount : Nat) : Except String (List (List Nat × Nat)) := do
@@ -1510,10 +2268,16 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
   do
     match effect with
     | .readCell name destination ty =>
+      if next.pagedPublished.contains name &&
+          (ctx.pagedBindings.any (fun b => b.root == name) ||
+            ctx.pagedBindingsV2.any (fun b => b.root == name)) then
+        throw "ordinary read of published OpaqueBytes root"
       let some raw := next.cells.lookup name | throw s!"missing state cell '{name}'"
       let some value := raw.as ty | throw s!"state cell type mismatch '{name}'"
       if !canonical ctx ty value then throw s!"noncanonical state cell '{name}'"
       env := (destination, Value.pack ty value) :: env
+    | .readPublishedOpaque root pages destination =>
+      env := (destination, ← readPublishedOpaque ctx next root pages) :: env
     | .readMap name destination keyTy valueTy key =>
       let key := Value.pack keyTy (← key.eval ctx env)
       let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
@@ -1582,10 +2346,28 @@ def runEffectWithEnv (ctx : EvalContext) (effect : Effect) (env : EvalEnv)
     | .blockTimeCompare destination before deadline =>
       env := (destination, ← blockTimeResult ctx env before deadline) :: env
     | .writeCell name ty value =>
+      if ctx.pagedBindings.any (fun b => b.root == name) then
+        throw "ordinary write to paged OpaqueBytes root"
       let some existing := next.cells.lookup name | throw s!"missing state cell '{name}'"
       if (existing.as ty).isNone then throw s!"state cell type mismatch '{name}'"
       next := {next with cells := updateAssoc name (Value.pack ty (← value.eval ctx env)) next.cells}
+    | .publishPagedOpaque root pages raw rootField =>
+      next ← publishPagedOpaque ctx env next root pages raw rootField
+    | .beginPagedOpaqueV2 owner session logicalLength expectedRoot =>
+      next ← beginPagedOpaqueV2 ctx env next owner session logicalLength expectedRoot
+    | .stagePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 owner session
+        cursor logicalLength lane0 lane1 lane2 pendingPresent pendingField rawCarry
+        carryLength expectedRoot =>
+      next ← v2StagePagedOpaque ctx env next root pages chunk0 chunk1 chunk2 chunk3
+        owner session cursor logicalLength lane0 lane1 lane2 pendingPresent pendingField
+        rawCarry carryLength expectedRoot
+    | .finalizePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 computedRoot =>
+      next ← finalizePagedOpaqueV2 ctx env next root pages chunk0 chunk1 chunk2 chunk3
+        computedRoot
     | .writeMap name keyTy valueTy key value =>
+      if ctx.pagedBindings.any (fun b => b.pages == name &&
+          next.pagedPublished.contains b.root) then
+        throw "paged OpaqueBytes page Map changed after publication"
       let key := Value.pack keyTy (← key.eval ctx env)
       let value := Value.pack valueTy (← value.eval ctx env)
       let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
@@ -1898,7 +2680,8 @@ theorem runEffectWithEnv_listReset_bytes32
   have treeUpdate : treeSet (.map entries) [.bytes 32 bytes] (.list []) =
       some (.map (updateAssoc (.bytes 32 bytes) (.list []) entries)) := by
     simp [treeSet, updateAssoc]
-  simp [runEffectWithEnv, pathEval, rootLookup, treeUpdate, updateAssoc,
+  simp [runEffectWithEnv,
+    pathEval, rootLookup, treeUpdate, updateAssoc,
     Except.bind, Bind.bind]
   rfl
 
@@ -1907,8 +2690,612 @@ ordered read environment for expressions evaluated after the effects. Returning
 an error never exposes that tentative state. -/
 def runEffectsWithEnv (ctx : EvalContext) (effects : List Effect) (env : EvalEnv)
     (state : LedgerState) : Except String (EvalEnv × LedgerState) :=
-  effects.foldlM (fun frame effect => runEffectWithEnv ctx effect frame.1 frame.2)
+  effects.foldlM (fun frame effect => do
+    protectPagedEffect ctx frame.2 effect
+    runEffectWithEnv ctx effect frame.1 frame.2)
     (env, state)
+
+/-- A singleton effect without a write target has no paged-state preflight.
+This exposes the production evaluator equation without exporting its private
+protection helper. -/
+private theorem protectPagedBindings_preflightAllowed_writeMap (ctx : EvalContext)
+    (state : LedgerState) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy)
+    (bindings : List PagedOpaqueBinding)
+    (allowed : ∀ binding ∈ bindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧
+        (name ≠ binding.pages ∨
+          state.cells.lookup binding.marker = some (.bool false))) :
+    protectPagedBindings ctx state (.writeMap name keyTy valueTy key value) name bindings = .ok () := by
+  induction bindings with
+  | nil => rfl
+  | cons binding rest ih =>
+    have current := allowed binding (by simp)
+    have restAllowed : ∀ item ∈ rest,
+        name ≠ item.marker ∧ name ≠ item.root ∧
+          (name ≠ item.pages ∨
+            state.cells.lookup item.marker = some (.bool false)) := by
+      intro item member
+      exact allowed item (by simp [member])
+    have currentAllowed :
+        protectPagedBinding ctx state (.writeMap name keyTy valueTy key value)
+          name binding = .ok () := by
+      by_cases hpages : name = binding.pages
+      · have markerFalse := current.2.2.resolve_left (fun notPages => notPages hpages)
+        have pagesNeMarker : binding.pages ≠ binding.marker := by
+          intro equal
+          exact current.1 (hpages.trans equal)
+        have pagesNeRoot : binding.pages ≠ binding.root := by
+          intro equal
+          exact current.2.1 (hpages.trans equal)
+        simp [protectPagedBinding, pagedMarkerValue, hpages, markerFalse,
+          pagesNeMarker, pagesNeRoot]
+        rfl
+      · simp [protectPagedBinding, current.1, current.2.1, hpages]
+        rfl
+    simp [protectPagedBindings, currentAllowed, ih restAllowed, Except.bind, Bind.bind]
+
+theorem runEffectsWithEnv_singleton_no_writeTarget (ctx : EvalContext)
+    (effect : Effect) (env : EvalEnv) (state : LedgerState)
+    (noWriteTarget : effect.writeTarget = none) :
+    runEffectsWithEnv ctx [effect] env state = runEffectWithEnv ctx effect env state := by
+  simp [runEffectsWithEnv, protectPagedEffect, noWriteTarget]
+
+/-- An ordinary write to a name outside every paged marker, root, and page map
+passes the paged-state preflight, even when the entrypoint has unrelated paged
+bindings. -/
+
+private theorem protectPagedBindings_unbound (ctx : EvalContext)
+    (state : LedgerState) (effect : Effect) (name : String)
+    (bindings : List PagedOpaqueBinding)
+    (unbound : ∀ binding ∈ bindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages) :
+    protectPagedBindings ctx state effect name bindings = .ok () := by
+  induction bindings with
+  | nil => rfl
+  | cons binding rest ih =>
+    have current := unbound binding (by simp)
+    have restUnbound : ∀ item ∈ rest,
+        name ≠ item.marker ∧ name ≠ item.root ∧ name ≠ item.pages := by
+      intro item member
+      exact unbound item (by simp [member])
+    simp [protectPagedBindings, protectPagedBinding,
+      current.1, current.2.1, current.2.2, ih restUnbound]
+
+private theorem protectPagedV2Bindings_unbound (state : LedgerState)
+    (effect : Effect) (name : String) (bindings : List PagedOpaqueV2Binding)
+    (unbound : ∀ binding ∈ bindings, binding.names.contains name = false) :
+    protectPagedV2Bindings state effect name bindings = .ok () := by
+  induction bindings with
+  | nil => rfl
+  | cons binding rest ih =>
+    have current := unbound binding (by simp)
+    have currentNotMem : name ∉ binding.names := by
+      intro member
+      have contradiction := current
+      simp [List.contains_eq_mem, member] at contradiction
+    have restUnbound : ∀ item ∈ rest, item.names.contains name = false := by
+      intro item member
+      exact unbound item (by simp [member])
+    simp [protectPagedV2Bindings, protectPagedV2Binding, List.contains_eq_mem,
+      currentNotMem, ih restUnbound]
+
+private theorem protectPagedV2Effect_unbound_writeTarget (ctx : EvalContext)
+    (effect : Effect) (state : LedgerState) (name : String)
+    (writeTarget : effect.writeTarget = some name)
+    (unbound : ∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = false) :
+    protectPagedV2Effect ctx state effect = .ok () := by
+  simp [protectPagedV2Effect, writeTarget,
+    protectPagedV2Bindings_unbound state effect name ctx.pagedBindingsV2 unbound]
+
+private theorem protectPagedEffect_unbound_writeTarget (ctx : EvalContext)
+    (effect : Effect) (state : LedgerState) (name : String)
+    (writeTarget : effect.writeTarget = some name)
+    (unbound : ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false) :
+    protectPagedEffect ctx state effect = .ok () := by
+  have legacy := protectPagedBindings_unbound ctx state effect name ctx.pagedBindings unbound
+  have v2 := protectPagedV2Effect_unbound_writeTarget ctx effect state name writeTarget v2Unbound
+  simp [protectPagedEffect, writeTarget, legacy, v2, Bind.bind, Except.bind]
+
+theorem runEffectsWithEnv_singleton_unbound_writeTarget (ctx : EvalContext)
+    (effect : Effect) (env : EvalEnv) (state : LedgerState) (name : String)
+    (writeTarget : effect.writeTarget = some name)
+    (unbound : ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false) :
+    runEffectsWithEnv ctx [effect] env state = runEffectWithEnv ctx effect env state := by
+  have preflight := protectPagedEffect_unbound_writeTarget ctx effect state name
+    writeTarget unbound v2Unbound
+  simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil,
+    preflight, Bind.bind, Except.bind]
+  cases runResult : runEffectWithEnv ctx effect env state <;> rfl
+
+/-- A singleton Map write passes paged-state preflight when it avoids every
+marker and root, and any targeted page Map has an explicitly unpublished
+marker. The write still runs through `runEffectWithEnv`, which enforces its
+own published-page check. -/
+theorem runEffectsWithEnv_singleton_preflightAllowed_writeMap
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (allowed : ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧
+        (name ≠ binding.pages ∨
+          state.cells.lookup binding.marker = some (.bool false)))
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false) :
+    runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state =
+      runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state := by
+  have preflight := protectPagedBindings_preflightAllowed_writeMap ctx state name
+    keyTy valueTy key value ctx.pagedBindings allowed
+  have v2Preflight := protectPagedV2Bindings_unbound state
+    (.writeMap name keyTy valueTy key value) name ctx.pagedBindingsV2 v2Unbound
+  have v2PreflightEffect : protectPagedV2Effect ctx state
+      (.writeMap name keyTy valueTy key value) = .ok () := by
+    simp [protectPagedV2Effect, Effect.writeTarget, v2Preflight]
+  have fullPreflight : protectPagedEffect ctx state
+      (.writeMap name keyTy valueTy key value) = .ok () := by
+    simp [protectPagedEffect, Effect.writeTarget, preflight, v2PreflightEffect,
+      Bind.bind, Except.bind]
+  simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil,
+    Bind.bind, Except.bind]
+  rw [fullPreflight]
+  cases runResult : runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state <;> rfl
+
+private theorem protectPagedBinding_writeMap_success_allowed (ctx : EvalContext)
+    (state : LedgerState) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (binding : PagedOpaqueBinding)
+    (successful : protectPagedBinding ctx state
+      (.writeMap name keyTy valueTy key value) name binding = .ok ()) :
+    name ≠ binding.marker ∧ name ≠ binding.root ∧
+      (name ≠ binding.pages ∨
+        state.cells.lookup binding.marker = some (.bool false)) := by
+  cases markerTest : name == binding.marker with
+  | true =>
+      have markerEq := beq_iff_eq.mp markerTest
+      subst name
+      simp [protectPagedBinding, Bind.bind, Except.bind] at successful ⊢
+  | false =>
+      have markerNe : name ≠ binding.marker := by
+        intro markerEq
+        have markerTrue := beq_iff_eq.mpr markerEq
+        rw [markerTest] at markerTrue
+        cases markerTrue
+      cases rootTest : name == binding.root with
+      | true =>
+          have rootEq := beq_iff_eq.mp rootTest
+          subst name
+          simp [protectPagedBinding, markerTest, Bind.bind, Except.bind] at successful ⊢
+      | false =>
+          have rootNe : name ≠ binding.root := by
+            intro rootEq
+            have rootTrue := beq_iff_eq.mpr rootEq
+            rw [rootTest] at rootTrue
+            cases rootTrue
+          cases pagesTest : name == binding.pages with
+          | false =>
+              have pagesNe : name ≠ binding.pages := by
+                intro pagesEq
+                have pagesTrue := beq_iff_eq.mpr pagesEq
+                rw [pagesTest] at pagesTrue
+                cases pagesTrue
+              exact ⟨markerNe, rootNe, Or.inl pagesNe⟩
+          | true =>
+              have pagesEq := beq_iff_eq.mp pagesTest
+              subst name
+              cases markerLookup : state.cells.lookup binding.marker with
+              | none =>
+                  simp [protectPagedBinding, markerTest, rootTest, pagesTest,
+                    pagedMarkerValue, markerLookup, Bind.bind, Except.bind] at successful ⊢
+              | some markerValue =>
+                  cases markerValue with
+                  | bool published =>
+                      cases published with
+                      | false => exact ⟨markerNe, rootNe, Or.inr rfl⟩
+                      | true =>
+                          unfold protectPagedBinding at successful
+                          split at successful <;>
+                            simp_all [pagedMarkerValue, markerLookup]
+                  | _ =>
+                      simp [protectPagedBinding, markerTest, rootTest, pagesTest,
+                        pagedMarkerValue, markerLookup, Bind.bind, Except.bind] at successful ⊢
+
+private theorem protectPagedBindings_writeMap_success_allowed (ctx : EvalContext)
+    (state : LedgerState) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (bindings : List PagedOpaqueBinding)
+    (successful : protectPagedBindings ctx state
+      (.writeMap name keyTy valueTy key value) name bindings = .ok ()) :
+    ∀ binding ∈ bindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧
+        (name ≠ binding.pages ∨
+          state.cells.lookup binding.marker = some (.bool false)) := by
+  induction bindings with
+  | nil => simp
+  | cons binding rest ih =>
+      have headOk : protectPagedBinding ctx state
+          (.writeMap name keyTy valueTy key value) name binding = .ok () := by
+        cases head : protectPagedBinding ctx state
+            (.writeMap name keyTy valueTy key value) name binding with
+        | error err => simp [protectPagedBindings, head, Bind.bind, Except.bind] at successful
+        | ok u => cases u; rfl
+      have tailOk : protectPagedBindings ctx state
+          (.writeMap name keyTy valueTy key value) name rest = .ok () := by
+        simpa [protectPagedBindings, headOk, Bind.bind, Except.bind] using successful
+      have headAllowed := protectPagedBinding_writeMap_success_allowed ctx state
+        name keyTy valueTy key value binding headOk
+      have tailAllowed := ih tailOk
+      intro item member
+      rcases List.mem_cons.mp member with same | member
+      · subst item
+        exact headAllowed
+      · exact tailAllowed item member
+
+theorem runEffectsWithEnv_singleton_writeMap_success_preflightAllowed
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (successful : ∃ finalEnv finalState,
+      runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧
+        (name ≠ binding.pages ∨
+          state.cells.lookup binding.marker = some (.bool false)) := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have preflightOk : protectPagedEffect ctx state
+      (.writeMap name keyTy valueTy key value) = .ok () := by
+    unfold runEffectsWithEnv at result
+    simp only [List.foldlM_cons, List.foldlM_nil,
+      Bind.bind, Except.bind] at result
+    cases preflight : protectPagedEffect ctx state
+        (.writeMap name keyTy valueTy key value) with
+    | error err => simp [preflight] at result
+    | ok u => cases u; rfl
+  have bindingsOk : protectPagedBindings ctx state
+      (.writeMap name keyTy valueTy key value) name ctx.pagedBindings = .ok () := by
+    unfold protectPagedEffect at preflightOk
+    rw [show (Effect.writeMap name keyTy valueTy key value).writeTarget = some name from rfl]
+      at preflightOk
+    cases legacy : protectPagedBindings ctx state
+        (.writeMap name keyTy valueTy key value) name ctx.pagedBindings with
+    | error err => simp [legacy, Bind.bind, Except.bind] at preflightOk
+    | ok unit => cases unit; rfl
+  exact protectPagedBindings_writeMap_success_allowed ctx state name
+    keyTy valueTy key value ctx.pagedBindings bindingsOk
+
+private theorem protectPagedV2Binding_writeMap_success_unbound
+    (state : LedgerState) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (binding : PagedOpaqueV2Binding)
+    (successful : protectPagedV2Binding state
+      (.writeMap name keyTy valueTy key value) name binding = .ok ()) :
+    binding.names.contains name = false := by
+  cases namesTest : binding.names.contains name with
+  | false => rfl
+  | true =>
+      have nameMem : name ∈ binding.names := by
+        have containsTrue := namesTest
+        simpa [List.contains_eq_mem] using containsTrue
+      simp [protectPagedV2Binding, nameMem] at successful
+
+private theorem protectPagedV2Binding_writeCell_success_unbound
+    (state : LedgerState) (name : String) (ty : Ty) (value : Expr ty)
+    (binding : PagedOpaqueV2Binding)
+    (successful : protectPagedV2Binding state
+      (.writeCell name ty value) name binding = .ok ()) :
+    binding.names.contains name = false := by
+  cases namesTest : binding.names.contains name with
+  | false => rfl
+  | true =>
+      have nameMem : name ∈ binding.names := by
+        have containsTrue := namesTest
+        simpa [List.contains_eq_mem] using containsTrue
+      simp [protectPagedV2Binding, nameMem] at successful
+
+private theorem protectPagedV2Bindings_writeCell_success_unbound
+    (state : LedgerState) (name : String) (ty : Ty) (value : Expr ty)
+    (bindings : List PagedOpaqueV2Binding)
+    (successful : protectPagedV2Bindings state
+      (.writeCell name ty value) name bindings = .ok ()) :
+    ∀ binding ∈ bindings, binding.names.contains name = false := by
+  induction bindings with
+  | nil => simp
+  | cons binding rest ih =>
+      have headOk : protectPagedV2Binding state
+          (.writeCell name ty value) name binding = .ok () := by
+        cases head : protectPagedV2Binding state
+            (.writeCell name ty value) name binding with
+        | error err => simp [protectPagedV2Bindings, head, Bind.bind, Except.bind] at successful
+        | ok unit => cases unit; rfl
+      have tailOk : protectPagedV2Bindings state
+          (.writeCell name ty value) name rest = .ok () := by
+        simpa [protectPagedV2Bindings, headOk, Bind.bind, Except.bind] using successful
+      have headUnbound := protectPagedV2Binding_writeCell_success_unbound
+        state name ty value binding headOk
+      have tailUnbound := ih tailOk
+      intro item member
+      rcases List.mem_cons.mp member with same | member
+      · subst item
+        exact headUnbound
+      · exact tailUnbound item member
+
+private theorem protectPagedV2Bindings_writeMap_success_unbound
+    (state : LedgerState) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy)
+    (bindings : List PagedOpaqueV2Binding)
+    (successful : protectPagedV2Bindings state
+      (.writeMap name keyTy valueTy key value) name bindings = .ok ()) :
+    ∀ binding ∈ bindings, binding.names.contains name = false := by
+  induction bindings with
+  | nil => simp
+  | cons binding rest ih =>
+      have headOk : protectPagedV2Binding state
+          (.writeMap name keyTy valueTy key value) name binding = .ok () := by
+        cases head : protectPagedV2Binding state
+            (.writeMap name keyTy valueTy key value) name binding with
+        | error err => simp [protectPagedV2Bindings, head, Bind.bind, Except.bind] at successful
+        | ok unit => cases unit; rfl
+      have tailOk : protectPagedV2Bindings state
+          (.writeMap name keyTy valueTy key value) name rest = .ok () := by
+        simpa [protectPagedV2Bindings, headOk, Bind.bind, Except.bind] using successful
+      have headUnbound := protectPagedV2Binding_writeMap_success_unbound
+        state name keyTy valueTy key value binding headOk
+      have tailUnbound := ih tailOk
+      intro item member
+      rcases List.mem_cons.mp member with same | member
+      · subst item
+        exact headUnbound
+      · exact tailUnbound item member
+
+/-- Successful production Map execution proves its target is unbound by all
+active full-width paged bindings. -/
+theorem runEffectsWithEnv_singleton_writeMap_success_v2Unbound
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (successful : ∃ finalEnv finalState,
+      runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = false := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have preflightOk : protectPagedEffect ctx state
+      (.writeMap name keyTy valueTy key value) = .ok () := by
+    unfold runEffectsWithEnv at result
+    simp only [List.foldlM_cons, List.foldlM_nil,
+      Bind.bind, Except.bind] at result
+    cases preflight : protectPagedEffect ctx state
+        (.writeMap name keyTy valueTy key value) with
+    | error err => simp [preflight] at result
+    | ok unit => cases unit; rfl
+  have v2Ok : protectPagedV2Effect ctx state
+      (.writeMap name keyTy valueTy key value) = .ok () := by
+    unfold protectPagedEffect at preflightOk
+    rw [show (Effect.writeMap name keyTy valueTy key value).writeTarget = some name from rfl]
+      at preflightOk
+    cases legacy : protectPagedBindings ctx state
+        (.writeMap name keyTy valueTy key value) name ctx.pagedBindings with
+    | error err => simp [legacy, Bind.bind, Except.bind] at preflightOk
+    | ok unit => simpa [legacy, Bind.bind, Except.bind] using preflightOk
+  have bindingsOk : protectPagedV2Bindings state
+      (.writeMap name keyTy valueTy key value) name ctx.pagedBindingsV2 = .ok () := by
+    simpa [protectPagedV2Effect, Effect.writeTarget] using v2Ok
+  exact protectPagedV2Bindings_writeMap_success_unbound state name keyTy valueTy key value
+    ctx.pagedBindingsV2 bindingsOk
+
+private theorem runEffectWithEnv_writeMap_success_pagesUnpublished
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (successful : ∃ finalEnv finalState,
+      runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindings, name = binding.pages →
+      ¬ state.pagedPublished.contains binding.root := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have noPublishedTarget :
+      ¬ ∃ binding ∈ ctx.pagedBindings,
+        name = binding.pages ∧ state.pagedPublished.contains binding.root := by
+    intro publishedTarget
+    rcases publishedTarget with ⟨binding, member, targetEq, published⟩
+    have publishedMember : binding.root ∈ state.pagedPublished :=
+      List.contains_iff_mem.mp published
+    have checkedTarget : ∃ item, item ∈ ctx.pagedBindings ∧
+        item.pages = name ∧ item.root ∈ state.pagedPublished :=
+      ⟨binding, member, targetEq.symm, publishedMember⟩
+    simp [runEffectWithEnv, checkedTarget] at result
+    cases result
+  intro binding member targetEq published
+  exact noPublishedTarget ⟨binding, member, targetEq, published⟩
+
+/-- Successful Map execution gives the exact preflight predicate and the
+published-root exclusion enforced by `runEffectWithEnv`. -/
+theorem runEffectsWithEnv_singleton_writeMap_success_sourceTargetAllowed
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (successful : ∃ finalEnv finalState,
+      runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧
+        (name ≠ binding.pages ∨
+          (state.cells.lookup binding.marker = some (.bool false) ∧
+            ¬ state.pagedPublished.contains binding.root)) := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have preflightAllowed :=
+    runEffectsWithEnv_singleton_writeMap_success_preflightAllowed ctx env state name
+      keyTy valueTy key value ⟨finalEnv, finalState, result⟩
+  have v2Unbound := runEffectsWithEnv_singleton_writeMap_success_v2Unbound ctx env state name
+    keyTy valueTy key value ⟨finalEnv, finalState, result⟩
+  have rawEquation := runEffectsWithEnv_singleton_preflightAllowed_writeMap
+    ctx env state name keyTy valueTy key value preflightAllowed v2Unbound
+  have rawSuccess : runEffectWithEnv ctx
+      (.writeMap name keyTy valueTy key value) env state = .ok (finalEnv, finalState) :=
+    rawEquation.symm.trans result
+  have noPublished := runEffectWithEnv_writeMap_success_pagesUnpublished
+    ctx env state name keyTy valueTy key value ⟨finalEnv, finalState, rawSuccess⟩
+  intro binding member
+  have allowed := preflightAllowed binding member
+  refine ⟨allowed.1, allowed.2.1, ?_⟩
+  rcases allowed.2.2 with pagesNe | markerFalse
+  · exact Or.inl pagesNe
+  · by_cases isPage : name = binding.pages
+    · exact Or.inr ⟨markerFalse, noPublished binding member isPage⟩
+    · exact Or.inl isPage
+
+private theorem protectPagedBinding_writeCell_success_unbound
+    (ctx : EvalContext) (state : LedgerState) (name : String) (ty : Ty)
+    (value : Expr ty) (binding : PagedOpaqueBinding)
+    (successful : protectPagedBinding ctx state (.writeCell name ty value)
+      name binding = .ok ()) :
+    name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages := by
+  have markerNe : name ≠ binding.marker := by
+    intro equal
+    subst name
+    have rejected : protectPagedBinding ctx state
+        (.writeCell binding.marker ty value) binding.marker binding =
+          .error "ordinary paged OpaqueBytes marker mutation" := by
+      simp [protectPagedBinding]
+      rfl
+    rw [rejected] at successful
+    cases successful
+  have rootNe : name ≠ binding.root := by
+    intro equal
+    subst name
+    by_cases markerTest : binding.root == binding.marker
+    · have rejected : protectPagedBinding ctx state
+          (.writeCell binding.root ty value) binding.root binding =
+            .error "ordinary paged OpaqueBytes marker mutation" := by
+        simp [protectPagedBinding, markerTest]
+        rfl
+      rw [rejected] at successful
+      cases successful
+    · have rejected : protectPagedBinding ctx state
+          (.writeCell binding.root ty value) binding.root binding =
+            .error "ordinary paged OpaqueBytes root mutation" := by
+        simp [protectPagedBinding, markerTest]
+        rfl
+      rw [rejected] at successful
+      cases successful
+  have pagesNe : name ≠ binding.pages := by
+    intro equal
+    subst name
+    by_cases markerTest : binding.pages == binding.marker
+    · have rejected : protectPagedBinding ctx state
+          (.writeCell binding.pages ty value) binding.pages binding =
+            .error "ordinary paged OpaqueBytes marker mutation" := by
+        simp [protectPagedBinding, markerTest]
+        rfl
+      rw [rejected] at successful
+      cases successful
+    · by_cases rootTest : binding.pages == binding.root
+      · have rejected : protectPagedBinding ctx state
+            (.writeCell binding.pages ty value) binding.pages binding =
+              .error "ordinary paged OpaqueBytes root mutation" := by
+          simp [protectPagedBinding, markerTest, rootTest]
+          rfl
+        rw [rejected] at successful
+        cases successful
+      · have rejected : protectPagedBinding ctx state
+            (.writeCell binding.pages ty value) binding.pages binding =
+              .error "unsupported paged OpaqueBytes Map mutation" := by
+          simp [protectPagedBinding, markerTest, rootTest]
+          rfl
+        rw [rejected] at successful
+        cases successful
+  exact ⟨markerNe, rootNe, pagesNe⟩
+
+private theorem protectPagedBindings_writeCell_success_unbound
+    (ctx : EvalContext) (state : LedgerState) (name : String) (ty : Ty)
+    (value : Expr ty) (bindings : List PagedOpaqueBinding)
+    (successful : protectPagedBindings ctx state (.writeCell name ty value)
+      name bindings = .ok ()) :
+    ∀ binding ∈ bindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages := by
+  induction bindings with
+  | nil => simp
+  | cons binding rest ih =>
+      have headOk : protectPagedBinding ctx state (.writeCell name ty value)
+          name binding = .ok () := by
+        cases head : protectPagedBinding ctx state (.writeCell name ty value)
+            name binding with
+        | error err => simp [protectPagedBindings, head, Bind.bind, Except.bind] at successful
+        | ok unit => cases unit; rfl
+      have tailOk : protectPagedBindings ctx state (.writeCell name ty value)
+          name rest = .ok () := by
+        simpa [protectPagedBindings, headOk, Bind.bind, Except.bind] using successful
+      have headUnbound := protectPagedBinding_writeCell_success_unbound
+        ctx state name ty value binding headOk
+      have tailUnbound := ih tailOk
+      intro item member
+      rcases List.mem_cons.mp member with same | member
+      · subst item
+        exact headUnbound
+      · exact tailUnbound item member
+
+/-- Successful singleton Cell execution implies its target avoids every
+paged marker, root, and pages Map, as required by the production preflight. -/
+theorem runEffectsWithEnv_singleton_writeCell_success_unboundTarget
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (ty : Ty) (value : Expr ty)
+    (successful : ∃ finalEnv finalState,
+      runEffectsWithEnv ctx [.writeCell name ty value] env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have preflightOk : protectPagedEffect ctx state
+      (.writeCell name ty value) = .ok () := by
+    unfold runEffectsWithEnv at result
+    simp only [List.foldlM_cons, List.foldlM_nil,
+      Bind.bind, Except.bind] at result
+    cases preflight : protectPagedEffect ctx state
+        (.writeCell name ty value) with
+    | error err => simp [preflight] at result
+    | ok unit => cases unit; rfl
+  have bindingsOk : protectPagedBindings ctx state
+      (.writeCell name ty value) name ctx.pagedBindings = .ok () := by
+    unfold protectPagedEffect at preflightOk
+    rw [show (Effect.writeCell name ty value).writeTarget = some name from rfl]
+      at preflightOk
+    cases legacy : protectPagedBindings ctx state
+        (.writeCell name ty value) name ctx.pagedBindings with
+    | error err => simp [legacy, Bind.bind, Except.bind] at preflightOk
+    | ok unit => cases unit; rfl
+  exact protectPagedBindings_writeCell_success_unbound
+    ctx state name ty value ctx.pagedBindings bindingsOk
+
+/-- Successful singleton Cell execution proves its target is unbound by all
+active full-width paged bindings. -/
+theorem runEffectsWithEnv_singleton_writeCell_success_v2Unbound
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (ty : Ty) (value : Expr ty)
+    (successful : ∃ finalEnv finalState,
+      runEffectsWithEnv ctx [.writeCell name ty value] env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = false := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have preflightOk : protectPagedEffect ctx state
+      (.writeCell name ty value) = .ok () := by
+    unfold runEffectsWithEnv at result
+    simp only [List.foldlM_cons, List.foldlM_nil,
+      Bind.bind, Except.bind] at result
+    cases preflight : protectPagedEffect ctx state
+        (.writeCell name ty value) with
+    | error err => simp [preflight] at result
+    | ok unit => cases unit; rfl
+  have v2Ok : protectPagedV2Effect ctx state
+      (.writeCell name ty value) = .ok () := by
+    unfold protectPagedEffect at preflightOk
+    rw [show (Effect.writeCell name ty value).writeTarget = some name from rfl]
+      at preflightOk
+    cases legacy : protectPagedBindings ctx state
+        (.writeCell name ty value) name ctx.pagedBindings with
+    | error err => simp [legacy, Bind.bind, Except.bind] at preflightOk
+    | ok unit => simpa [legacy, Bind.bind, Except.bind] using preflightOk
+  have bindingsOk : protectPagedV2Bindings state
+      (.writeCell name ty value) name ctx.pagedBindingsV2 = .ok () := by
+    simpa [protectPagedV2Effect, Effect.writeTarget] using v2Ok
+  exact protectPagedV2Bindings_writeCell_success_unbound state name ty value
+    ctx.pagedBindingsV2 bindingsOk
 
 /-- Execute ordered effects while preserving the historical state-only result. -/
 def runEffects (ctx : EvalContext) (effects : List Effect) (env : EvalEnv)
@@ -1935,7 +3322,8 @@ theorem runEffectWithEnv_counterAdjust_top_increment
   have noOverflow : ¬ (2 ^ 64 - 1 - 1) < current := by omega
   have uint64Policy : 2 ^ 64 - 1 ≤ ScalarPolicy.maxUint := by decide
   have uint32Policy : 2 ^ 32 - 1 ≤ ScalarPolicy.maxUint := by decide
-  simp [runEffectWithEnv, evaluatePath, counterValueAt, canonical_eq,
+  simp [runEffectWithEnv,
+    evaluatePath, counterValueAt, canonical_eq,
     Expr.eval, Value.as, adjustCounter, treeSet, treeLookup, lookup,
     uint64Policy, uint32Policy,
     currentNotTooLarge, noOverflow, Nat.not_le_of_gt canonicalCurrent,
@@ -1945,11 +3333,423 @@ theorem runEffectWithEnv_counterAdjust_top_increment
 /-- Execute source effects with optional scalar read/write and require guards.
 Inactive reads bind their canonical zero without touching state or keys.
 Retain the resulting environment for returns and source-level proofs. -/
+private def runGuardedActiveEffect (ctx : EvalContext)
+    (initialEnv : EvalEnv) (initialState : LedgerState) (effect : Effect) :
+    Except String (EvalEnv × LedgerState) := do
+  protectPagedEffect ctx initialState effect
+  let mut env := initialEnv
+  let mut next := initialState
+  match effect with
+  | .readCell name destination ty =>
+    if next.pagedPublished.contains name &&
+        (ctx.pagedBindings.any (fun b => b.root == name) ||
+          ctx.pagedBindingsV2.any (fun b => b.root == name)) then
+      throw "ordinary read of published OpaqueBytes root"
+    let some raw := next.cells.lookup name | throw s!"missing state cell '{name}'"
+    let some value := raw.as ty | throw s!"state cell type mismatch '{name}'"
+    if !canonical ctx ty value then throw s!"noncanonical state cell '{name}'"
+    env := (destination, Value.pack ty value) :: env
+  | .readPublishedOpaque root pages destination =>
+    env := (destination, ← readPublishedOpaque ctx next root pages) :: env
+  | .readContractAddress destination =>
+    env := (destination, ← contractAddressValue ctx) :: env
+  | .readMap name destination keyTy valueTy key =>
+    let key := Value.pack keyTy (← key.eval ctx env)
+    let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
+    let some raw := entries.lookup key | throw s!"missing map key in '{name}'"
+    let some value := raw.as valueTy | throw s!"state map value type mismatch '{name}'"
+    if !canonical ctx valueTy value then throw s!"noncanonical state map value '{name}'"
+    env := (destination, Value.pack valueTy value) :: env
+  | .blockTimeCompare destination before deadline =>
+    env := (destination, ← blockTimeResult ctx env before deadline) :: env
+  | .readMember name destination keyTy valueTy key =>
+    let key := Value.pack keyTy (← key.eval ctx env)
+    let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
+    for (oldKey, oldValue) in entries do
+      let some keyValue := oldKey.as keyTy | throw s!"state map key type mismatch '{name}'"
+      let some value := oldValue.as valueTy | throw s!"state map value type mismatch '{name}'"
+      if !canonical ctx keyTy keyValue || !canonical ctx valueTy value then
+        throw s!"noncanonical state map entry '{name}'"
+    env := (destination, Value.bool (entries.lookup key).isSome) :: env
+  | .require condition =>
+    if !(← condition.eval ctx env) then throw "state transition guard failed"
+  | .claimContractCall .. =>
+    throw "reference evaluator does not execute cross-contract claims"
+  | .claimShielded kind digest =>
+    next ← claimShielded ctx env next kind digest
+  | .shielded action nonce color amount address =>
+    next ← claimShielded ctx env next action.kind (Wire.shieldedActionDigest action nonce color amount address)
+  | .receiveShieldedToMap .. =>
+    throw "reference evaluator cannot determine the native shielded receive index"
+  | .insertShieldedCoinMap .. | .insertShieldedCoinRecordMap .. | .insertShieldedCoinSet .. | .insertShieldedCoinSetTo .. =>
+    throw "reference evaluator cannot determine the booked shielded coin index"
+  | .writeShieldedCoinCell .. =>
+    throw "reference evaluator cannot determine the booked shielded coin index"
+  | .writeShieldedCoinCellTo .. =>
+    throw "reference evaluator cannot determine the booked shielded coin index"
+  | .pushFrontCoin .. =>
+    throw "reference evaluator cannot determine the booked shielded coin index"
+  | .pushFrontCoinTo .. =>
+    throw "reference evaluator cannot determine the booked shielded coin index"
+  | .spendShieldedFromMap .. =>
+    throw "reference evaluator cannot determine the native shielded spend commitment"
+  | .mergeShieldedFromMap .. =>
+    throw "reference evaluator cannot determine the native shielded merge commitments"
+  | .sendShieldedFromMap .. =>
+    throw "reference evaluator cannot determine the native shielded change index"
+  | .relayShieldedImmediate .. =>
+    throw "reference evaluator cannot determine the native shielded relay commitments"
+  | .mintShielded domain amount =>
+    next ← mintShielded ctx env next domain amount
+  | .mintUnshielded domain amount =>
+    next ← mintUnshielded ctx env next domain amount
+  | .checkpoint => pure ()
+  | .incUnshieldedInputs color amount isUnshielded =>
+    next ← incUnshieldedInputs ctx env next color amount isUnshielded
+  | .incUnshieldedOutputs color amount isUnshielded =>
+    next ← incUnshieldedOutputs ctx env next color amount isUnshielded
+  | .claimUnshieldedCoinSpend color amount isUnshielded isContract recipient =>
+    next ← claimUnshieldedCoinSpend ctx env next color amount isUnshielded isContract recipient
+  | .emitEvent kind payload =>
+    next := {next with events := next.events ++ [(kind, ← payload.eval ctx env)]}
+  | .requireContractCaller address =>
+    unless contractCallerAddress ctx == some (← address.eval ctx env) do throw "required contract caller mismatch"
+  | .readCaller destinations =>
+    env := (← callerValues destinations ctx.caller) ++ env
+  | .readTokenBalance destination color isUnshielded query =>
+    env := (destination, ← tokenBalanceValue ctx env color isUnshielded query) :: env
+  | .writeCell name ty value =>
+    if ctx.pagedBindings.any (fun b => b.root == name) then
+      throw "ordinary write to paged OpaqueBytes root"
+    let some existing := next.cells.lookup name | throw s!"missing state cell '{name}'"
+    if (existing.as ty).isNone then throw s!"state cell type mismatch '{name}'"
+    next := {next with cells := updateAssoc name (Value.pack ty (← value.eval ctx env)) next.cells}
+  | .publishPagedOpaque root pages raw rootField =>
+    next ← publishPagedOpaque ctx env next root pages raw rootField
+  | .beginPagedOpaqueV2 owner session logicalLength expectedRoot =>
+    next ← beginPagedOpaqueV2 ctx env next owner session logicalLength expectedRoot
+  | .stagePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 owner session
+      cursor logicalLength lane0 lane1 lane2 pendingPresent pendingField rawCarry
+      carryLength expectedRoot =>
+    next ← v2StagePagedOpaque ctx env next root pages chunk0 chunk1 chunk2 chunk3
+      owner session cursor logicalLength lane0 lane1 lane2 pendingPresent pendingField
+      rawCarry carryLength expectedRoot
+  | .finalizePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 computedRoot =>
+    next ← finalizePagedOpaqueV2 ctx env next root pages chunk0 chunk1 chunk2 chunk3
+      computedRoot
+  | .writeMap name keyTy valueTy key value =>
+    if ctx.pagedBindings.any (fun b => b.pages == name &&
+        next.pagedPublished.contains b.root) then
+      throw "paged OpaqueBytes page Map changed after publication"
+    let key := Value.pack keyTy (← key.eval ctx env)
+    let value := Value.pack valueTy (← value.eval ctx env)
+    let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
+    for (oldKey, oldValue) in entries do
+      if (oldKey.as keyTy).isNone || (oldValue.as valueTy).isNone then
+        throw s!"state map type mismatch '{name}'"
+    next := {next with maps := updateAssoc name (updateAssoc key value entries) next.maps}
+  | .requireAbsent name keyTy key =>
+    let key := Value.pack keyTy (← key.eval ctx env)
+    let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
+    if (entries.lookup key).isSome then throw "state map key already present"
+  | .readPath name destination keys ty => do
+    let evaluated ← evaluatePath ctx env keys
+    let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
+    let some (.scalar raw) := treeLookup root evaluated
+      | throw s!"missing or non-scalar nested map value '{name}'"
+    let some value := raw.as ty | throw s!"nested map value type mismatch '{name}'"
+    if !canonical ctx ty value then throw s!"noncanonical nested map value '{name}'"
+    env := (destination, Value.pack ty value) :: env
+  | .readCompositePath name _ keys type destinations => do
+    let evaluated ← evaluatePath ctx env keys
+    let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
+    let some (.composite found leaves) := treeLookup root evaluated
+      | throw s!"missing or non-composite nested map value '{name}'"
+    unless found == type do
+      throw s!"nested composite state type mismatch '{name}'"
+    env := env ++ (← checkedRecordBindings ctx destinations leaves
+      s!"nested composite state type mismatch '{name}'"
+      s!"noncanonical nested composite value '{name}'")
+  | .memberPath name destination keys => do
+    let evaluated ← evaluatePath ctx env keys
+    let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
+    env := (destination, .bool (← treeMember root evaluated)) :: env
+  | .mapIsEmpty name destination keys => do
+    let empty ← mapIsEmptyAt next name (← evaluatePath ctx env keys)
+    env := (destination, .bool empty) :: env
+  | .mapSize name destination keys => do
+    let size ← mapSizeAt next name (← evaluatePath ctx env keys)
+    env := (destination, size) :: env
+  | .counterRead name destination keys => do
+    let evaluated ← evaluatePath ctx env keys
+    let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
+    let value ← counterValueAt ctx root evaluated
+    env := (destination, .uint (2 ^ 64 - 1) value) :: env
+  | .counterLessThan name destination keys threshold =>
+    env := (destination, ← counterLessThanValue ctx env next name keys threshold) :: env
+  | .counterAdjust name keys subtract amount => do
+    let evaluated ← evaluatePath ctx env keys
+    let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
+    let current ← counterValueAt ctx root evaluated
+    let amount ← amount.eval ctx env
+    let value ← adjustCounter current amount subtract
+    let some updated := treeSet root evaluated (.scalar (.uint (2 ^ 64 - 1) value))
+      | throw s!"nested Counter parent is missing or not a map '{name}'"
+    next := {next with trees := updateAssoc name updated next.trees}
+  | .counterReset name keys => do
+    let evaluated ← evaluatePath ctx env keys
+    let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
+    let some updated := treeSet root evaluated (.scalar (.uint (2 ^ 64 - 1) 0))
+      | throw s!"nested Counter parent is missing or not a map '{name}'"
+    next := {next with trees := updateAssoc name updated next.trees}
+  | .listLength name destination keys => do
+    let evaluated ← evaluatePath ctx env keys
+    let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
+    let entries ← listPayloadAt root evaluated
+    let maximum := 2 ^ 64 - 1
+    if entries.length > maximum then throw "List length exceeds u64"
+    env := (destination, .uint maximum entries.length) :: env
+  | .listHead name _ keys _type destinations => do
+    let evaluated ← evaluatePath ctx env keys
+    let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
+    let entries ← listPayloadAt root evaluated
+    let some leaves := entries.head? | throw "cannot read the head of an empty List"
+    env := env ++ (← checkedRecordBindings ctx destinations leaves
+      "List head record field count or type mismatch" "noncanonical List record field")
+  | .listPushFront name keys _type values => do
+    let evaluated ← evaluatePath ctx env keys
+    let leaves ← values.mapM (evalLedgerField ctx env)
+    if leaves.isEmpty then throw "List record must contain at least one field"
+    let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
+    let entries ← listPayloadAt root evaluated
+    let maximum := 2 ^ 64 - 1
+    if entries.length ≥ maximum then throw "List length overflow"
+    let some updated := treeSet root evaluated (.list (leaves :: entries))
+      | throw s!"nested List parent is missing or not a map '{name}'"
+    next := {next with trees := updateAssoc name updated next.trees}
+  | .listPopFront name keys => do
+    let evaluated ← evaluatePath ctx env keys
+    let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
+    let entries ← listPayloadAt root evaluated
+    let updatedValue := match entries with
+      | [] => LedgerValue.null
+      | _ :: rest => .list rest
+    let some updated := treeSet root evaluated updatedValue
+      | throw s!"nested List parent is missing or not a map '{name}'"
+    next := {next with trees := updateAssoc name updated next.trees}
+  | .listReset name keys => do
+    let evaluated ← evaluatePath ctx env keys
+    let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
+    let some updated := treeSet root evaluated (.list [])
+      | throw s!"nested List parent is missing or not a map '{name}'"
+    next := {next with trees := updateAssoc name updated next.trees}
+  | .merkleTreeIsFull name destination => do
+    let some raw := next.trees.lookup name | throw s!"missing or malformed MerkleTree state '{name}'"
+    let view ← checkedMerkleTreeState raw
+    env := (destination, .bool (view.count == 2 ^ view.depth)) :: env
+  | .merkleTreeCheckRoot name expected destination => do
+    let some raw := next.trees.lookup name | throw s!"missing or malformed MerkleTree state '{name}'"
+    let result ← checkMerkleTreeRoot raw (← expected.eval ctx env) ctx.modulus
+    env := (destination, .bool result) :: env
+  | .merkleTreeInsertHash name hash => do
+    let some raw := next.trees.lookup name | throw s!"missing or malformed MerkleTree state '{name}'"
+    let view ← checkedMerkleTreeState raw
+    let capacity := 2 ^ view.depth
+    if view.count == capacity then throw "MerkleTree is full"
+    let some tree := view.tree | throw "MerkleTree root is unavailable for a nonempty count-only state"
+    let bytes ← hash.eval ctx env
+    let updated ← Noctium.Merkle.Tree.insertHash ctx.transientHash ctx.modulus
+      view.depth view.count bytes tree
+    let newTree := view.withTree (view.count + 1) updated
+    next := {next with trees := updateAssoc name newTree next.trees}
+  | .merkleTreeInsertHashIndex name hash index => do
+    let bytes ← hash.eval ctx env
+    unless bytes.length == 32 && bytes.all (· < 256) do
+      throw "MerkleTree inserted hash must be Bytes32"
+    let index ← index.eval ctx env
+    let some raw := next.trees.lookup name
+      | throw s!"missing or malformed MerkleTree state '{name}'"
+    let view ← checkedMerkleTreeState raw
+    let capacity := 2 ^ view.depth
+    if index ≥ capacity then throw "MerkleTree index is outside its capacity"
+    let some tree := view.tree
+      | throw "MerkleTree root is unavailable for a nonempty count-only state"
+    let updated ← Noctium.Merkle.Tree.setHash ctx.transientHash ctx.modulus
+      view.depth index bytes tree
+    let newTree := view.withTree (max view.count (index + 1)) updated
+    next := {next with trees := updateAssoc name newTree next.trees}
+  | .merkleTreeReset name => do
+    let some raw := next.trees.lookup name | throw s!"missing or malformed MerkleTree state '{name}'"
+    let view ← checkedMerkleTreeState raw
+    next := {next with trees := updateAssoc name view.reset next.trees}
+  | .merkleTreeResetHistory name => do
+    let some raw := next.trees.lookup name | throw s!"missing or malformed HistoricMerkleTree state '{name}'"
+    let updated ← resetMerkleTreeHistory raw
+    next := {next with trees := updateAssoc name updated next.trees}
+  | .merkleTreeIsFullAt .. | .merkleTreeCheckRootAt .. |
+      .merkleTreeInsertHashAt .. | .merkleTreeInsertHashIndexAt .. |
+      .merkleTreeResetAt .. | .merkleTreeResetHistoryAt .. => do
+    let (updatedEnv, updatedState) ← runEffectsWithEnv ctx [effect] env next
+    env := updatedEnv
+    next := updatedState
+  | .memberRecordSet .. | .readRecordMap .. | .readRecordMapComposite .. |
+      .memberRecordMap .. | .writeRecordMap .. | .writeRecordMapComposite .. |
+      .removeRecordMap .. | .setInsertRecord .. | .removeRecordSet .. => do
+    let (updatedEnv, updatedState) ← runEffectsWithEnv ctx [effect] env next
+    env := updatedEnv
+    next := updatedState
+  | .insertPath name keys ty value | .writePath name keys ty value => do
+    let evaluated ← evaluatePath ctx env keys
+    let payload := LedgerValue.scalar (Value.pack ty (← value.eval ctx env))
+    let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
+    let some updated := treeSet root evaluated payload
+      | throw s!"nested map parent is missing or not a map '{name}'"
+    next := {next with trees := updateAssoc name updated next.trees}
+  | .writeCompositePath name keys type values => do
+    let evaluated ← evaluatePath ctx env keys
+    let leaves ← values.mapM (evalLedgerField ctx env)
+    let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
+    let some updated := treeSet root evaluated (.composite type leaves)
+      | throw s!"nested map parent is missing or not a map '{name}'"
+    next := {next with trees := updateAssoc name updated next.trees}
+  | .emptyMapPath name keys => do
+    let evaluated ← evaluatePath ctx env keys
+    next ← resetMapAt next name evaluated
+  | .setInsert name keys =>
+    next ← insertSetAt next name (← evaluatePath ctx env keys)
+  | .removePath name keys => do
+    next ← removeMapAt next name (← evaluatePath ctx env keys)
+  pure (env, next)
+
+private def runGuardedEffectStep (ctx : EvalContext)
+    (initialEnv : EvalEnv) (initialState : LedgerState) (effect : Effect)
+    (guard : Option (Expr .bool)) : Except String (EvalEnv × LedgerState) := do
+  let mut env := initialEnv
+  let mut next := initialState
+  if guard.isSome then
+    match effect with
+    | .readCell .. | .readPublishedOpaque .. | .readMap .. | .readMember .. |
+        .readContractAddress .. | .writeCell .. | .publishPagedOpaque .. | .writeMap .. | .require .. |
+        .readTokenBalance .. |
+        .readPath .. | .readCompositePath .. | .memberPath .. | .insertPath .. |
+        .writePath .. | .writeCompositePath .. | .emptyMapPath .. | .setInsert .. | .counterRead .. |
+        .memberRecordSet .. | .readRecordMap .. | .readRecordMapComposite .. |
+        .memberRecordMap .. | .writeRecordMap .. | .writeRecordMapComposite .. |
+        .removeRecordMap .. | .setInsertRecord .. | .removeRecordSet .. |
+        .counterLessThan .. |
+        .counterAdjust .. | .counterReset .. | .removePath .. |
+        .listLength .. | .listHead .. | .listPushFront .. | .listPopFront .. | .listReset .. |
+        .mapIsEmpty .. | .mapSize .. | .merkleTreeIsFull .. |
+        .merkleTreeCheckRoot .. | .merkleTreeInsertHash .. |
+        .merkleTreeInsertHashIndex .. | .merkleTreeReset .. | .merkleTreeResetHistory .. |
+        .merkleTreeIsFullAt .. | .merkleTreeCheckRootAt .. |
+        .merkleTreeInsertHashAt .. | .merkleTreeInsertHashIndexAt .. |
+        .merkleTreeResetAt .. | .merkleTreeResetHistoryAt .. |
+        .claimContractCall .. | .claimShielded .. | .shielded .. | .mintShielded .. | .mintUnshielded .. |
+        .incUnshieldedInputs .. | .incUnshieldedOutputs .. | .claimUnshieldedCoinSpend .. |
+        .requireContractCaller .. | .checkpoint | .blockTimeCompare .. |
+        .emitEvent .. | .readCaller .. => pure ()
+    | _ => throw "native guards are supported only on ledger reads, writes, and require effects"
+  let active ← match guard with
+    | some condition => condition.eval ctx env
+    | _ => pure true
+  if active then
+    let (updatedEnv, updatedState) ← runGuardedActiveEffect ctx env next effect
+    env := updatedEnv
+    next := updatedState
+  else
+    match effect with
+    | .readCell _ destination ty =>
+      env := (destination, ← defaultValue ty) :: env
+    | .readMap _ destination _ ty _ =>
+      env := (destination, ← defaultValue ty) :: env
+    | .readMember _ destination .. =>
+      env := (destination, .bool false) :: env
+    | .memberRecordSet _ destination .. =>
+      env := (destination, .bool false) :: env
+    | .memberRecordMap _ destination .. =>
+      env := (destination, .bool false) :: env
+    | .readRecordMap _ destination ty .. =>
+      env := (destination, ← defaultValue ty) :: env
+    | .readContractAddress destination =>
+      env := (destination, .bytes 32 (List.replicate 32 0)) :: env
+    | .readTokenBalance destination _ _ query =>
+      let value := match query with
+        | .exact => Value.uint balanceMaximum 0
+        | .compare .. => Value.bool false
+      env := (destination, value) :: env
+    | .writeCell .. | .writeMap .. | .writeRecordMap .. | .writeRecordMapComposite .. |
+        .require .. | .claimContractCall .. | .claimShielded .. | .shielded .. |
+        .requireContractCaller .. | .checkpoint | .mintShielded .. |
+        .mintUnshielded .. | .incUnshieldedInputs .. | .incUnshieldedOutputs .. |
+        .claimUnshieldedCoinSpend .. | .emitEvent .. |
+        .insertPath .. | .writePath .. |
+        .writeCompositePath .. | .emptyMapPath .. | .listPushFront .. | .pushFrontCoin .. |
+        .insertShieldedCoinMap .. | .insertShieldedCoinRecordMap .. | .insertShieldedCoinSetTo .. | .writeShieldedCoinCellTo .. |
+        .pushFrontCoinTo .. |
+        .listPopFront .. | .listReset .. | .setInsert .. | .setInsertRecord .. |
+        .removeRecordMap .. | .removeRecordSet .. | .removePath .. => pure ()
+    | .readPath _ destination _ ty =>
+      env := (destination, ← defaultValue ty) :: env
+    | .readCompositePath _ _ _ _ destinations =>
+      env := env ++ (← defaultBindings destinations)
+    | .readRecordMapComposite _ _ _ _ destinations _ =>
+      env := env ++ (← defaultBindings destinations)
+    | .readCaller destinations =>
+      env := (← callerValues destinations none) ++ env
+    | .memberPath _ destination _ => env := (destination, .bool false) :: env
+    | .blockTimeCompare destination .. => env := (destination, .bool false) :: env
+    | .mapIsEmpty _ destination _ => env := (destination, .bool false) :: env
+    | .mapSize _ destination _ => env := (destination, .uint (2 ^ 64 - 1) 0) :: env
+    | .counterRead _ destination _ => env := (destination, .uint (2 ^ 64 - 1) 0) :: env
+    | .counterLessThan _ destination _ _ => env := (destination, .bool false) :: env
+    | .merkleTreeIsFull _ destination | .merkleTreeCheckRoot _ _ destination |
+        .merkleTreeIsFullAt _ _ destination | .merkleTreeCheckRootAt _ _ _ destination =>
+      env := (destination, .bool false) :: env
+    | .counterAdjust .. | .counterReset .. => pure ()
+    | .merkleTreeInsertHash .. | .merkleTreeInsertHashIndex .. |
+        .merkleTreeReset .. | .merkleTreeResetHistory .. |
+        .merkleTreeInsertHashAt .. | .merkleTreeInsertHashIndexAt .. |
+        .merkleTreeResetAt .. | .merkleTreeResetHistoryAt .. => pure ()
+    | .listLength _ destination _ => env := (destination, .uint (2 ^ 64 - 1) 0) :: env
+    | .listHead _ _ _ _ destinations =>
+      env := env ++ (← defaultBindings destinations)
+    | _ => throw "native guards are supported only on ledger reads, writes, and require effects"
+  pure (env, next)
+
+private theorem runGuardedEffectStep_unguarded_bind (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (effect : Effect) :
+    runGuardedEffectStep ctx env state effect none =
+      Except.bind (runGuardedActiveEffect ctx env state effect)
+        (fun (updatedEnv, updatedState) => .ok (updatedEnv, updatedState)) := by
+  rfl
+
+private theorem runGuardedEffectStep_unguarded (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (effect : Effect) :
+    runGuardedEffectStep ctx env state effect none =
+      runGuardedActiveEffect ctx env state effect := by
+  rw [runGuardedEffectStep_unguarded_bind]
+  cases active : runGuardedActiveEffect ctx env state effect with
+  | error err => simp [Except.bind]
+  | ok result => cases result <;> simp [Except.bind]
+
+/-- Execute source effects with optional scalar read/write and require guards.
+Inactive reads bind their canonical zero without touching state or keys.
+Retain the resulting environment for returns and source-level proofs. -/
 def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
     (guards : List (Option (Expr .bool))) (env : EvalEnv)
     (state : LedgerState) : Except String (EvalEnv × LedgerState) := do
   unless guards.isEmpty || guards.length == effects.length do
     throw "effect guard metadata length mismatch"
+  for (effect, index) in effects.zipIdx do
+    if (guards[index]?.getD none).isSome then
+      match effect with
+      | .beginPagedOpaqueV2 .. | .stagePagedOpaqueV2 .. | .finalizePagedOpaqueV2 .. =>
+        throw "paged OpaqueBytes V2 effects cannot have scalar guards"
+      | _ => pure ()
+      if let some target := effect.writeTarget then
+        if ctx.pagedBindings.any (fun b => b.pages == target) then
+          throw "guarded paged OpaqueBytes Map writes unsupported"
   if guards.all Option.isNone then
     runEffectsWithEnv ctx effects env state
   else do
@@ -1957,348 +3757,673 @@ def runEffectsWithGuardsAndEnv (ctx : EvalContext) (effects : List Effect)
     let mut next := state
     for (effect, index) in effects.zipIdx do
       let guard := guards[index]?.getD none
-      if guard.isSome then
-        match effect with
-        | .readCell .. | .readMap .. | .readMember .. | .readContractAddress .. | .writeCell .. | .writeMap .. | .require .. |
-            .readTokenBalance .. |
-            .readPath .. | .readCompositePath .. | .memberPath .. | .insertPath .. |
-            .writePath .. | .writeCompositePath .. | .emptyMapPath .. | .setInsert .. | .counterRead .. |
-            .memberRecordSet .. | .readRecordMap .. | .readRecordMapComposite .. |
-            .memberRecordMap .. | .writeRecordMap .. | .writeRecordMapComposite .. |
-            .removeRecordMap .. | .setInsertRecord .. | .removeRecordSet .. |
-            .counterLessThan .. |
-            .counterAdjust .. | .counterReset .. | .removePath .. |
-            .listLength .. | .listHead .. | .listPushFront .. | .listPopFront .. | .listReset .. |
-            .mapIsEmpty .. | .mapSize .. | .merkleTreeIsFull .. |
-            .merkleTreeCheckRoot .. | .merkleTreeInsertHash .. |
-            .merkleTreeInsertHashIndex .. | .merkleTreeReset .. | .merkleTreeResetHistory .. |
-            .merkleTreeIsFullAt .. | .merkleTreeCheckRootAt .. |
-            .merkleTreeInsertHashAt .. | .merkleTreeInsertHashIndexAt .. |
-            .merkleTreeResetAt .. | .merkleTreeResetHistoryAt .. |
-            .claimContractCall .. | .claimShielded .. | .shielded .. | .mintShielded .. | .mintUnshielded .. |
-            .incUnshieldedInputs .. | .incUnshieldedOutputs .. | .claimUnshieldedCoinSpend .. |
-            .requireContractCaller .. | .checkpoint | .blockTimeCompare .. |
-            .emitEvent .. | .readCaller .. => pure ()
-        | _ => throw "native guards are supported only on ledger reads, writes, and require effects"
-      let active ← match guard with
-        | some condition => condition.eval ctx env
-        | _ => pure true
-      if active then
-        match effect with
-        | .readCell name destination ty =>
-          let some raw := next.cells.lookup name | throw s!"missing state cell '{name}'"
-          let some value := raw.as ty | throw s!"state cell type mismatch '{name}'"
-          if !canonical ctx ty value then throw s!"noncanonical state cell '{name}'"
-          env := (destination, Value.pack ty value) :: env
-        | .readContractAddress destination =>
-          env := (destination, ← contractAddressValue ctx) :: env
-        | .readMap name destination keyTy valueTy key =>
-          let key := Value.pack keyTy (← key.eval ctx env)
-          let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
-          let some raw := entries.lookup key | throw s!"missing map key in '{name}'"
-          let some value := raw.as valueTy | throw s!"state map value type mismatch '{name}'"
-          if !canonical ctx valueTy value then throw s!"noncanonical state map value '{name}'"
-          env := (destination, Value.pack valueTy value) :: env
-        | .blockTimeCompare destination before deadline =>
-          env := (destination, ← blockTimeResult ctx env before deadline) :: env
-        | .readMember name destination keyTy valueTy key =>
-          let key := Value.pack keyTy (← key.eval ctx env)
-          let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
-          for (oldKey, oldValue) in entries do
-            let some keyValue := oldKey.as keyTy | throw s!"state map key type mismatch '{name}'"
-            let some value := oldValue.as valueTy | throw s!"state map value type mismatch '{name}'"
-            if !canonical ctx keyTy keyValue || !canonical ctx valueTy value then
-              throw s!"noncanonical state map entry '{name}'"
-          env := (destination, Value.bool (entries.lookup key).isSome) :: env
-        | .require condition =>
-          if !(← condition.eval ctx env) then throw "state transition guard failed"
-        | .claimContractCall .. =>
-          throw "reference evaluator does not execute cross-contract claims"
-        | .claimShielded kind digest =>
-          next ← claimShielded ctx env next kind digest
-        | .shielded action nonce color amount address =>
-          next ← claimShielded ctx env next action.kind (Wire.shieldedActionDigest action nonce color amount address)
-        | .receiveShieldedToMap .. =>
-          throw "reference evaluator cannot determine the native shielded receive index"
-        | .insertShieldedCoinMap .. | .insertShieldedCoinRecordMap .. | .insertShieldedCoinSet .. | .insertShieldedCoinSetTo .. =>
-          throw "reference evaluator cannot determine the booked shielded coin index"
-        | .writeShieldedCoinCell .. =>
-          throw "reference evaluator cannot determine the booked shielded coin index"
-        | .writeShieldedCoinCellTo .. =>
-          throw "reference evaluator cannot determine the booked shielded coin index"
-        | .pushFrontCoin .. =>
-          throw "reference evaluator cannot determine the booked shielded coin index"
-        | .pushFrontCoinTo .. =>
-          throw "reference evaluator cannot determine the booked shielded coin index"
-        | .spendShieldedFromMap .. =>
-          throw "reference evaluator cannot determine the native shielded spend commitment"
-        | .mergeShieldedFromMap .. =>
-          throw "reference evaluator cannot determine the native shielded merge commitments"
-        | .sendShieldedFromMap .. =>
-          throw "reference evaluator cannot determine the native shielded change index"
-        | .relayShieldedImmediate .. =>
-          throw "reference evaluator cannot determine the native shielded relay commitments"
-        | .mintShielded domain amount =>
-          next ← mintShielded ctx env next domain amount
-        | .mintUnshielded domain amount =>
-          next ← mintUnshielded ctx env next domain amount
-        | .checkpoint => pure ()
-        | .incUnshieldedInputs color amount isUnshielded =>
-          next ← incUnshieldedInputs ctx env next color amount isUnshielded
-        | .incUnshieldedOutputs color amount isUnshielded =>
-          next ← incUnshieldedOutputs ctx env next color amount isUnshielded
-        | .claimUnshieldedCoinSpend color amount isUnshielded isContract recipient =>
-          next ← claimUnshieldedCoinSpend ctx env next color amount isUnshielded isContract recipient
-        | .emitEvent kind payload =>
-          next := {next with events := next.events ++ [(kind, ← payload.eval ctx env)]}
-        | .requireContractCaller address =>
-          unless contractCallerAddress ctx == some (← address.eval ctx env) do throw "required contract caller mismatch"
-        | .readCaller destinations =>
-          env := (← callerValues destinations ctx.caller) ++ env
-        | .readTokenBalance destination color isUnshielded query =>
-          env := (destination, ← tokenBalanceValue ctx env color isUnshielded query) :: env
-        | .writeCell name ty value =>
-          let some existing := next.cells.lookup name | throw s!"missing state cell '{name}'"
-          if (existing.as ty).isNone then throw s!"state cell type mismatch '{name}'"
-          next := {next with cells := updateAssoc name (Value.pack ty (← value.eval ctx env)) next.cells}
-        | .writeMap name keyTy valueTy key value =>
-          let key := Value.pack keyTy (← key.eval ctx env)
-          let value := Value.pack valueTy (← value.eval ctx env)
-          let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
-          for (oldKey, oldValue) in entries do
-            if (oldKey.as keyTy).isNone || (oldValue.as valueTy).isNone then
-              throw s!"state map type mismatch '{name}'"
-          next := {next with maps := updateAssoc name (updateAssoc key value entries) next.maps}
-        | .requireAbsent name keyTy key =>
-          let key := Value.pack keyTy (← key.eval ctx env)
-          let some entries := next.maps.lookup name | throw s!"missing state map '{name}'"
-          if (entries.lookup key).isSome then throw "state map key already present"
-        | .readPath name destination keys ty => do
-          let evaluated ← evaluatePath ctx env keys
-          let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
-          let some (.scalar raw) := treeLookup root evaluated
-            | throw s!"missing or non-scalar nested map value '{name}'"
-          let some value := raw.as ty | throw s!"nested map value type mismatch '{name}'"
-          if !canonical ctx ty value then throw s!"noncanonical nested map value '{name}'"
-          env := (destination, Value.pack ty value) :: env
-        | .readCompositePath name _ keys type destinations => do
-          let evaluated ← evaluatePath ctx env keys
-          let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
-          let some (.composite found leaves) := treeLookup root evaluated
-            | throw s!"missing or non-composite nested map value '{name}'"
-          unless found == type do
-            throw s!"nested composite state type mismatch '{name}'"
-          env := env ++ (← checkedRecordBindings ctx destinations leaves
-            s!"nested composite state type mismatch '{name}'"
-            s!"noncanonical nested composite value '{name}'")
-        | .memberPath name destination keys => do
-          let evaluated ← evaluatePath ctx env keys
-          let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
-          env := (destination, .bool (← treeMember root evaluated)) :: env
-        | .mapIsEmpty name destination keys => do
-          let empty ← mapIsEmptyAt next name (← evaluatePath ctx env keys)
-          env := (destination, .bool empty) :: env
-        | .mapSize name destination keys => do
-          let size ← mapSizeAt next name (← evaluatePath ctx env keys)
-          env := (destination, size) :: env
-        | .counterRead name destination keys => do
-          let evaluated ← evaluatePath ctx env keys
-          let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
-          let value ← counterValueAt ctx root evaluated
-          env := (destination, .uint (2 ^ 64 - 1) value) :: env
-        | .counterLessThan name destination keys threshold =>
-          env := (destination, ← counterLessThanValue ctx env next name keys threshold) :: env
-        | .counterAdjust name keys subtract amount => do
-          let evaluated ← evaluatePath ctx env keys
-          let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
-          let current ← counterValueAt ctx root evaluated
-          let amount ← amount.eval ctx env
-          let value ← adjustCounter current amount subtract
-          let some updated := treeSet root evaluated (.scalar (.uint (2 ^ 64 - 1) value))
-            | throw s!"nested Counter parent is missing or not a map '{name}'"
-          next := {next with trees := updateAssoc name updated next.trees}
-        | .counterReset name keys => do
-          let evaluated ← evaluatePath ctx env keys
-          let some root := next.trees.lookup name | throw s!"missing recursive Counter state '{name}'"
-          let some updated := treeSet root evaluated (.scalar (.uint (2 ^ 64 - 1) 0))
-            | throw s!"nested Counter parent is missing or not a map '{name}'"
-          next := {next with trees := updateAssoc name updated next.trees}
-        | .listLength name destination keys => do
-          let evaluated ← evaluatePath ctx env keys
-          let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
-          let entries ← listPayloadAt root evaluated
-          let maximum := 2 ^ 64 - 1
-          if entries.length > maximum then throw "List length exceeds u64"
-          env := (destination, .uint maximum entries.length) :: env
-        | .listHead name _ keys _type destinations => do
-          let evaluated ← evaluatePath ctx env keys
-          let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
-          let entries ← listPayloadAt root evaluated
-          let some leaves := entries.head? | throw "cannot read the head of an empty List"
-          env := env ++ (← checkedRecordBindings ctx destinations leaves
-            "List head record field count or type mismatch" "noncanonical List record field")
-        | .listPushFront name keys _type values => do
-          let evaluated ← evaluatePath ctx env keys
-          let leaves ← values.mapM (evalLedgerField ctx env)
-          if leaves.isEmpty then throw "List record must contain at least one field"
-          let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
-          let entries ← listPayloadAt root evaluated
-          let maximum := 2 ^ 64 - 1
-          if entries.length ≥ maximum then throw "List length overflow"
-          let some updated := treeSet root evaluated (.list (leaves :: entries))
-            | throw s!"nested List parent is missing or not a map '{name}'"
-          next := {next with trees := updateAssoc name updated next.trees}
-        | .listPopFront name keys => do
-          let evaluated ← evaluatePath ctx env keys
-          let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
-          let entries ← listPayloadAt root evaluated
-          let updatedValue := match entries with
-            | [] => LedgerValue.null
-            | _ :: rest => .list rest
-          let some updated := treeSet root evaluated updatedValue
-            | throw s!"nested List parent is missing or not a map '{name}'"
-          next := {next with trees := updateAssoc name updated next.trees}
-        | .listReset name keys => do
-          let evaluated ← evaluatePath ctx env keys
-          let some root := next.trees.lookup name | throw s!"missing recursive List state '{name}'"
-          let some updated := treeSet root evaluated (.list [])
-            | throw s!"nested List parent is missing or not a map '{name}'"
-          next := {next with trees := updateAssoc name updated next.trees}
-        | .merkleTreeIsFull name destination => do
-          let some raw := next.trees.lookup name | throw s!"missing or malformed MerkleTree state '{name}'"
-          let view ← checkedMerkleTreeState raw
-          env := (destination, .bool (view.count == 2 ^ view.depth)) :: env
-        | .merkleTreeCheckRoot name expected destination => do
-          let some raw := next.trees.lookup name | throw s!"missing or malformed MerkleTree state '{name}'"
-          let result ← checkMerkleTreeRoot raw (← expected.eval ctx env) ctx.modulus
-          env := (destination, .bool result) :: env
-        | .merkleTreeInsertHash name hash => do
-          let some raw := next.trees.lookup name | throw s!"missing or malformed MerkleTree state '{name}'"
-          let view ← checkedMerkleTreeState raw
-          let capacity := 2 ^ view.depth
-          if view.count == capacity then throw "MerkleTree is full"
-          let some tree := view.tree | throw "MerkleTree root is unavailable for a nonempty count-only state"
-          let bytes ← hash.eval ctx env
-          let updated ← Noctium.Merkle.Tree.insertHash ctx.transientHash ctx.modulus
-            view.depth view.count bytes tree
-          let newTree := view.withTree (view.count + 1) updated
-          next := {next with trees := updateAssoc name newTree next.trees}
-        | .merkleTreeInsertHashIndex name hash index => do
-          let bytes ← hash.eval ctx env
-          unless bytes.length == 32 && bytes.all (· < 256) do
-            throw "MerkleTree inserted hash must be Bytes32"
-          let index ← index.eval ctx env
-          let some raw := next.trees.lookup name
-            | throw s!"missing or malformed MerkleTree state '{name}'"
-          let view ← checkedMerkleTreeState raw
-          let capacity := 2 ^ view.depth
-          if index ≥ capacity then throw "MerkleTree index is outside its capacity"
-          let some tree := view.tree
-            | throw "MerkleTree root is unavailable for a nonempty count-only state"
-          let updated ← Noctium.Merkle.Tree.setHash ctx.transientHash ctx.modulus
-            view.depth index bytes tree
-          let newTree := view.withTree (max view.count (index + 1)) updated
-          next := {next with trees := updateAssoc name newTree next.trees}
-        | .merkleTreeReset name => do
-          let some raw := next.trees.lookup name | throw s!"missing or malformed MerkleTree state '{name}'"
-          let view ← checkedMerkleTreeState raw
-          next := {next with trees := updateAssoc name view.reset next.trees}
-        | .merkleTreeResetHistory name => do
-          let some raw := next.trees.lookup name | throw s!"missing or malformed HistoricMerkleTree state '{name}'"
-          let updated ← resetMerkleTreeHistory raw
-          next := {next with trees := updateAssoc name updated next.trees}
-        | .merkleTreeIsFullAt .. | .merkleTreeCheckRootAt .. |
-            .merkleTreeInsertHashAt .. | .merkleTreeInsertHashIndexAt .. |
-            .merkleTreeResetAt .. | .merkleTreeResetHistoryAt .. => do
-          let (updatedEnv, updatedState) ← runEffectsWithEnv ctx [effect] env next
-          env := updatedEnv
-          next := updatedState
-        | .memberRecordSet .. | .readRecordMap .. | .readRecordMapComposite .. |
-            .memberRecordMap .. | .writeRecordMap .. | .writeRecordMapComposite .. |
-            .removeRecordMap .. | .setInsertRecord .. | .removeRecordSet .. => do
-          let (updatedEnv, updatedState) ← runEffectsWithEnv ctx [effect] env next
-          env := updatedEnv
-          next := updatedState
-        | .insertPath name keys ty value | .writePath name keys ty value => do
-          let evaluated ← evaluatePath ctx env keys
-          let payload := LedgerValue.scalar (Value.pack ty (← value.eval ctx env))
-          let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
-          let some updated := treeSet root evaluated payload
-            | throw s!"nested map parent is missing or not a map '{name}'"
-          next := {next with trees := updateAssoc name updated next.trees}
-        | .writeCompositePath name keys type values => do
-          let evaluated ← evaluatePath ctx env keys
-          let leaves ← values.mapM (evalLedgerField ctx env)
-          let some root := next.trees.lookup name | throw s!"missing recursive state map '{name}'"
-          let some updated := treeSet root evaluated (.composite type leaves)
-            | throw s!"nested map parent is missing or not a map '{name}'"
-          next := {next with trees := updateAssoc name updated next.trees}
-        | .emptyMapPath name keys => do
-          let evaluated ← evaluatePath ctx env keys
-          next ← resetMapAt next name evaluated
-        | .setInsert name keys =>
-          next ← insertSetAt next name (← evaluatePath ctx env keys)
-        | .removePath name keys => do
-          next ← removeMapAt next name (← evaluatePath ctx env keys)
-      else
-        match effect with
-        | .readCell _ destination ty =>
-          env := (destination, ← defaultValue ty) :: env
-        | .readMap _ destination _ ty _ =>
-          env := (destination, ← defaultValue ty) :: env
-        | .readMember _ destination .. =>
-          env := (destination, .bool false) :: env
-        | .memberRecordSet _ destination .. =>
-          env := (destination, .bool false) :: env
-        | .memberRecordMap _ destination .. =>
-          env := (destination, .bool false) :: env
-        | .readRecordMap _ destination ty .. =>
-          env := (destination, ← defaultValue ty) :: env
-        | .readContractAddress destination =>
-          env := (destination, .bytes 32 (List.replicate 32 0)) :: env
-        | .readTokenBalance destination _ _ query =>
-          let value := match query with
-            | .exact => Value.uint balanceMaximum 0
-            | .compare .. => Value.bool false
-          env := (destination, value) :: env
-        | .writeCell .. | .writeMap .. | .writeRecordMap .. | .writeRecordMapComposite .. |
-            .require .. | .claimContractCall .. | .claimShielded .. | .shielded .. |
-            .requireContractCaller .. | .checkpoint | .mintShielded .. |
-            .mintUnshielded .. | .incUnshieldedInputs .. | .incUnshieldedOutputs .. |
-            .claimUnshieldedCoinSpend .. | .emitEvent .. |
-            .insertPath .. | .writePath .. |
-            .writeCompositePath .. | .emptyMapPath .. | .listPushFront .. | .pushFrontCoin .. |
-            .insertShieldedCoinMap .. | .insertShieldedCoinRecordMap .. | .insertShieldedCoinSetTo .. | .writeShieldedCoinCellTo .. |
-            .pushFrontCoinTo .. |
-            .listPopFront .. | .listReset .. | .setInsert .. | .setInsertRecord .. |
-            .removeRecordMap .. | .removeRecordSet .. | .removePath .. => pure ()
-        | .readPath _ destination _ ty =>
-          env := (destination, ← defaultValue ty) :: env
-        | .readCompositePath _ _ _ _ destinations =>
-          env := env ++ (← defaultBindings destinations)
-        | .readRecordMapComposite _ _ _ _ destinations _ =>
-          env := env ++ (← defaultBindings destinations)
-        | .readCaller destinations =>
-          env := (← callerValues destinations none) ++ env
-        | .memberPath _ destination _ => env := (destination, .bool false) :: env
-        | .blockTimeCompare destination .. => env := (destination, .bool false) :: env
-        | .mapIsEmpty _ destination _ => env := (destination, .bool false) :: env
-        | .mapSize _ destination _ => env := (destination, .uint (2 ^ 64 - 1) 0) :: env
-        | .counterRead _ destination _ => env := (destination, .uint (2 ^ 64 - 1) 0) :: env
-        | .counterLessThan _ destination _ _ => env := (destination, .bool false) :: env
-        | .merkleTreeIsFull _ destination | .merkleTreeCheckRoot _ _ destination |
-            .merkleTreeIsFullAt _ _ destination | .merkleTreeCheckRootAt _ _ _ destination =>
-          env := (destination, .bool false) :: env
-        | .counterAdjust .. | .counterReset .. => pure ()
-        | .merkleTreeInsertHash .. | .merkleTreeInsertHashIndex .. |
-            .merkleTreeReset .. | .merkleTreeResetHistory .. |
-            .merkleTreeInsertHashAt .. | .merkleTreeInsertHashIndexAt .. |
-            .merkleTreeResetAt .. | .merkleTreeResetHistoryAt .. => pure ()
-        | .listLength _ destination _ => env := (destination, .uint (2 ^ 64 - 1) 0) :: env
-        | .listHead _ _ _ _ destinations =>
-          env := env ++ (← defaultBindings destinations)
-        | _ => throw "native guards are supported only on ledger reads, writes, and require effects"
+      let (updatedEnv, updatedState) ← runGuardedEffectStep ctx env next effect guard
+      env := updatedEnv
+      next := updatedState
     pure (env, next)
+
+/-- A failed guard is returned before a guarded require effect runs. -/
+theorem runEffectsWithGuardsAndEnv_singleton_guard_error_require
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition required : Expr .bool) (message : String)
+    (failed : condition.eval ctx env = .error message) :
+    runEffectsWithGuardsAndEnv ctx [.require required] [some condition] env state =
+      .error message := by
+  have stepFailed : runGuardedEffectStep ctx env state (.require required)
+      (some condition) = .error message := by
+    dsimp only [runGuardedEffectStep, Option.isSome_some]
+    simp [failed, Except.bind, Bind.bind]
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, stepFailed]
+
+/-- A failed guard is returned before a guarded Cell read runs. -/
+theorem runEffectsWithGuardsAndEnv_singleton_guard_error_readCell
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition : Expr .bool) (name destination : String) (ty : Ty)
+    (message : String)
+    (failed : condition.eval ctx env = .error message) :
+    runEffectsWithGuardsAndEnv ctx [.readCell name destination ty]
+      [some condition] env state = .error message := by
+  have stepFailed : runGuardedEffectStep ctx env state
+      (.readCell name destination ty) (some condition) = .error message := by
+    dsimp only [runGuardedEffectStep, Option.isSome_some]
+    simp [failed, Except.bind, Bind.bind]
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, stepFailed]
+
+/-- A failed guard is returned before a guarded Map read runs. -/
+theorem runEffectsWithGuardsAndEnv_singleton_guard_error_readMap
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition : Expr .bool) (name destination : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (message : String)
+    (failed : condition.eval ctx env = .error message) :
+    runEffectsWithGuardsAndEnv ctx
+      [.readMap name destination keyTy valueTy key] [some condition] env state =
+        .error message := by
+  have stepFailed : runGuardedEffectStep ctx env state
+      (.readMap name destination keyTy valueTy key) (some condition) =
+        .error message := by
+    dsimp only [runGuardedEffectStep, Option.isSome_some]
+    simp [failed, Except.bind, Bind.bind]
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, stepFailed]
+
+/-- A failed guard is returned before a guarded Cell write runs. The eager
+page-target preflight still succeeds when the Cell name is not a bound page. -/
+theorem runEffectsWithGuardsAndEnv_singleton_guard_error_writeCell
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition : Expr .bool) (name : String) (ty : Ty) (value : Expr ty)
+    (message : String)
+    (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (failed : condition.eval ctx env = .error message) :
+    runEffectsWithGuardsAndEnv ctx [.writeCell name ty value]
+      [some condition] env state = .error message := by
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    have targetEq : (binding.pages == name) = true := beq_iff_eq.mpr pagesEq
+    exact noMatch targetEq
+  have stepFailed : runGuardedEffectStep ctx env state
+      (.writeCell name ty value) (some condition) = .error message := by
+    dsimp only [runGuardedEffectStep, Option.isSome_some]
+    simp [failed, Except.bind, Bind.bind]
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage, stepFailed]
+
+/-- A failed guard is returned before a guarded Map write runs. The eager
+page-target preflight still succeeds when the Map name is not a bound page. -/
+theorem runEffectsWithGuardsAndEnv_singleton_guard_error_writeMap
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition : Expr .bool) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (message : String)
+    (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (failed : condition.eval ctx env = .error message) :
+    runEffectsWithGuardsAndEnv ctx
+      [.writeMap name keyTy valueTy key value] [some condition] env state =
+        .error message := by
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    have targetEq : (binding.pages == name) = true := beq_iff_eq.mpr pagesEq
+    exact noMatch targetEq
+  have stepFailed : runGuardedEffectStep ctx env state
+      (.writeMap name keyTy valueTy key value) (some condition) =
+        .error message := by
+    dsimp only [runGuardedEffectStep, Option.isSome_some]
+    simp [failed, Except.bind, Bind.bind]
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage, stepFailed]
+
+private theorem runGuardedActiveEffect_writeCell (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String) (ty : Ty)
+    (value : Expr ty)
+    (unbound : ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false) :
+    runGuardedActiveEffect ctx env state (.writeCell name ty value) =
+      runEffectWithEnv ctx (.writeCell name ty value) env state := by
+  have preflight := protectPagedEffect_unbound_writeTarget ctx
+    (.writeCell name ty value) state name rfl unbound v2Unbound
+  simp [runGuardedActiveEffect, runEffectWithEnv, preflight, Except.bind, Bind.bind]
+
+private theorem runGuardedActiveEffect_writeMap (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (unbound : ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false) :
+    runGuardedActiveEffect ctx env state
+      (.writeMap name keyTy valueTy key value) =
+      runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state := by
+  have preflight := protectPagedEffect_unbound_writeTarget ctx
+    (.writeMap name keyTy valueTy key value) state name rfl unbound v2Unbound
+  simp [runGuardedActiveEffect, runEffectWithEnv, preflight, Except.bind, Bind.bind]
+
+private theorem runGuardedActiveEffect_readCell (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name destination : String) (ty : Ty) :
+    runGuardedActiveEffect ctx env state (.readCell name destination ty) =
+      runEffectWithEnv ctx (.readCell name destination ty) env state := by
+  simp [runGuardedActiveEffect, runEffectWithEnv, protectPagedEffect, Effect.writeTarget,
+    Except.bind, Bind.bind]
+  rfl
+
+private theorem runGuardedActiveEffect_readMap (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name destination : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) :
+    runGuardedActiveEffect ctx env state
+      (.readMap name destination keyTy valueTy key) =
+      runEffectWithEnv ctx (.readMap name destination keyTy valueTy key) env state := by
+  simp [runGuardedActiveEffect, runEffectWithEnv, protectPagedEffect, Effect.writeTarget,
+    Except.bind, Bind.bind]
+  rfl
+
+private theorem runGuardedActiveEffect_require (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (condition : Expr .bool) :
+    runGuardedActiveEffect ctx env state (.require condition) =
+      runEffectWithEnv ctx (.require condition) env state := by
+  simp [runGuardedActiveEffect, runEffectWithEnv, protectPagedEffect, Effect.writeTarget,
+    Except.bind, Bind.bind]
+  rfl
+
+private theorem runGuardedActiveEffect_writeCell_protected (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String) (ty : Ty)
+    (value : Expr ty) :
+    runGuardedActiveEffect ctx env state (.writeCell name ty value) =
+      Except.bind (protectPagedEffect ctx state (.writeCell name ty value))
+        (fun _ => runEffectWithEnv ctx (.writeCell name ty value) env state) := by
+  dsimp only [runGuardedActiveEffect, runEffectWithEnv]
+  rfl
+
+private theorem runGuardedActiveEffect_writeMap_protected (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy) :
+    runGuardedActiveEffect ctx env state (.writeMap name keyTy valueTy key value) =
+      Except.bind (protectPagedEffect ctx state (.writeMap name keyTy valueTy key value))
+        (fun _ => runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state) := by
+  dsimp only [runGuardedActiveEffect, runEffectWithEnv]
+  rfl
+
+/-- An unguarded Cell read in a guarded fold has the ordinary source effect. -/
+theorem runGuardedEffectStep_unguarded_readCell (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name destination : String) (ty : Ty) :
+    runGuardedEffectStep ctx env state (.readCell name destination ty) none =
+      runEffectsWithEnv ctx [.readCell name destination ty] env state := by
+  rw [runGuardedEffectStep_unguarded, runGuardedActiveEffect_readCell]
+  exact (runEffectsWithEnv_singleton_no_writeTarget ctx
+    (.readCell name destination ty) env state rfl).symm
+
+/-- An unguarded Map read in a guarded fold has the ordinary source effect. -/
+theorem runGuardedEffectStep_unguarded_readMap (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name destination : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) :
+    runGuardedEffectStep ctx env state
+      (.readMap name destination keyTy valueTy key) none =
+        runEffectsWithEnv ctx [.readMap name destination keyTy valueTy key] env state := by
+  rw [runGuardedEffectStep_unguarded, runGuardedActiveEffect_readMap]
+  exact (runEffectsWithEnv_singleton_no_writeTarget ctx
+    (.readMap name destination keyTy valueTy key) env state rfl).symm
+
+/-- An unguarded absent-key requirement in a guarded fold has the ordinary
+source effect. -/
+theorem runGuardedEffectStep_unguarded_requireAbsent (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String) (keyTy : Ty)
+    (key : Expr keyTy) :
+    runGuardedEffectStep ctx env state (.requireAbsent name keyTy key) none =
+      runEffectsWithEnv ctx [.requireAbsent name keyTy key] env state := by
+  rw [runGuardedEffectStep_unguarded]
+  have active : runGuardedActiveEffect ctx env state
+      (.requireAbsent name keyTy key) =
+        runEffectWithEnv ctx (.requireAbsent name keyTy key) env state := by
+    simp [runGuardedActiveEffect, runEffectWithEnv, protectPagedEffect,
+      Effect.writeTarget, Except.bind, Bind.bind, Pure.pure, Except.pure]
+  rw [active]
+  exact (runEffectsWithEnv_singleton_no_writeTarget ctx
+    (.requireAbsent name keyTy key) env state rfl).symm
+
+/-- An unguarded require in a guarded fold has the ordinary source effect. -/
+theorem runGuardedEffectStep_unguarded_require (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (condition : Expr .bool) :
+    runGuardedEffectStep ctx env state (.require condition) none =
+      runEffectsWithEnv ctx [.require condition] env state := by
+  rw [runGuardedEffectStep_unguarded, runGuardedActiveEffect_require]
+  exact (runEffectsWithEnv_singleton_no_writeTarget ctx
+    (.require condition) env state rfl).symm
+
+/-- An unguarded Cell write in a guarded fold preserves the ordinary paged
+state protection and transition. -/
+theorem runGuardedEffectStep_unguarded_writeCell (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String) (ty : Ty)
+    (value : Expr ty) :
+    runGuardedEffectStep ctx env state (.writeCell name ty value) none =
+      runEffectsWithEnv ctx [.writeCell name ty value] env state := by
+  calc
+    runGuardedEffectStep ctx env state (.writeCell name ty value) none =
+        runGuardedActiveEffect ctx env state (.writeCell name ty value) :=
+      runGuardedEffectStep_unguarded ctx env state (.writeCell name ty value)
+    _ = Except.bind (protectPagedEffect ctx state (.writeCell name ty value))
+        (fun _ => runEffectWithEnv ctx (.writeCell name ty value) env state) :=
+      runGuardedActiveEffect_writeCell_protected ctx env state name ty value
+    _ = runEffectsWithEnv ctx [.writeCell name ty value] env state := by
+      simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil, bind_pure]
+      rfl
+
+/-- An unguarded Map write in a guarded fold preserves the ordinary paged
+state protection and transition. -/
+theorem runGuardedEffectStep_unguarded_writeMap (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy) :
+    runGuardedEffectStep ctx env state
+      (.writeMap name keyTy valueTy key value) none =
+        runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state := by
+  calc
+    runGuardedEffectStep ctx env state (.writeMap name keyTy valueTy key value) none =
+        runGuardedActiveEffect ctx env state (.writeMap name keyTy valueTy key value) :=
+      runGuardedEffectStep_unguarded ctx env state (.writeMap name keyTy valueTy key value)
+    _ = Except.bind (protectPagedEffect ctx state (.writeMap name keyTy valueTy key value))
+        (fun _ => runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state) :=
+      runGuardedActiveEffect_writeMap_protected ctx env state name keyTy valueTy key value
+    _ = runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state := by
+      simp only [runEffectsWithEnv, List.foldlM_cons, List.foldlM_nil, bind_pure]
+      rfl
+
+private theorem runGuardedEffectStep_active_writeCell (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String) (ty : Ty)
+    (value : Expr ty) (guard : Expr .bool)
+    (active : guard.eval ctx env = .ok true) :
+    runGuardedEffectStep ctx env state (.writeCell name ty value) (some guard) =
+      runGuardedActiveEffect ctx env state (.writeCell name ty value) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [active, Except.bind, Bind.bind]
+  cases step : runGuardedActiveEffect ctx env state (.writeCell name ty value) with
+  | error err => rfl
+  | ok result => cases result <;> rfl
+
+private theorem runGuardedEffectStep_active_writeMap (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (guard : Expr .bool)
+    (active : guard.eval ctx env = .ok true) :
+    runGuardedEffectStep ctx env state
+      (.writeMap name keyTy valueTy key value) (some guard) =
+      runGuardedActiveEffect ctx env state (.writeMap name keyTy valueTy key value) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [active, Except.bind, Bind.bind]
+  cases step : runGuardedActiveEffect ctx env state
+      (.writeMap name keyTy valueTy key value) with
+  | error err => rfl
+  | ok result => cases result <;> rfl
+
+private theorem runGuardedEffectStep_active_readCell (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name destination : String) (ty : Ty)
+    (guard : Expr .bool)
+    (active : guard.eval ctx env = .ok true) :
+    runGuardedEffectStep ctx env state (.readCell name destination ty) (some guard) =
+      runGuardedActiveEffect ctx env state (.readCell name destination ty) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [active, Except.bind, Bind.bind]
+  cases step : runGuardedActiveEffect ctx env state (.readCell name destination ty) with
+  | error err => rfl
+  | ok result => cases result <;> rfl
+
+private theorem runGuardedEffectStep_active_readMap (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name destination : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (guard : Expr .bool)
+    (active : guard.eval ctx env = .ok true) :
+    runGuardedEffectStep ctx env state
+      (.readMap name destination keyTy valueTy key) (some guard) =
+      runGuardedActiveEffect ctx env state (.readMap name destination keyTy valueTy key) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [active, Except.bind, Bind.bind]
+  cases step : runGuardedActiveEffect ctx env state
+      (.readMap name destination keyTy valueTy key) with
+  | error err => rfl
+  | ok result => cases result <;> rfl
+
+private theorem runGuardedEffectStep_active_require (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (condition guard : Expr .bool)
+    (active : guard.eval ctx env = .ok true) :
+    runGuardedEffectStep ctx env state (.require condition) (some guard) =
+      runGuardedActiveEffect ctx env state (.require condition) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [active, Except.bind, Bind.bind]
+  cases step : runGuardedActiveEffect ctx env state (.require condition) with
+  | error err => rfl
+  | ok result => cases result <;> rfl
+
+/-- A successful active guarded Cell write proves that its target avoids all
+full-width paged-state names. -/
+theorem runEffectsWithGuardsAndEnv_singleton_active_writeCell_success_v2Unbound
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (ty : Ty) (value : Expr ty) (guard : Expr .bool)
+    (active : guard.eval ctx env = .ok true)
+    (successful : ∃ finalEnv finalState,
+      runEffectsWithGuardsAndEnv ctx [.writeCell name ty value] [some guard] env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = false := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false := by
+    cases pages : ctx.pagedBindings.any (fun binding => binding.pages == name) with
+    | false => rfl
+    | true =>
+        have pageExists : ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+          obtain ⟨binding, member, targetEq⟩ := List.any_eq_true.mp pages
+          exact ⟨binding, member, beq_iff_eq.mp targetEq⟩
+        have impossible : False := by
+          simpa [runEffectsWithGuardsAndEnv, Effect.writeTarget, pageExists, Bind.bind, Except.bind] using result
+        exact False.elim impossible
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    exact noMatch (beq_iff_eq.mpr pagesEq)
+  have stepSuccess : runGuardedEffectStep ctx env state
+      (.writeCell name ty value) (some guard) = .ok (finalEnv, finalState) := by
+    simpa [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage] using result
+  have activeSuccess : runGuardedActiveEffect ctx env state
+      (.writeCell name ty value) = .ok (finalEnv, finalState) := by
+    rw [runGuardedEffectStep_active_writeCell ctx env state name ty value guard active] at stepSuccess
+    exact stepSuccess
+  have preflightOk : protectPagedEffect ctx state
+      (.writeCell name ty value) = .ok () := by
+    unfold runGuardedActiveEffect at activeSuccess
+    simp only [Bind.bind, Except.bind] at activeSuccess
+    cases preflight : protectPagedEffect ctx state
+        (.writeCell name ty value) with
+    | error err => simp [preflight] at activeSuccess
+    | ok unit => cases unit; rfl
+  have v2Ok : protectPagedV2Effect ctx state
+      (.writeCell name ty value) = .ok () := by
+    unfold protectPagedEffect at preflightOk
+    rw [show (Effect.writeCell name ty value).writeTarget = some name from rfl]
+      at preflightOk
+    cases legacy : protectPagedBindings ctx state
+        (.writeCell name ty value) name ctx.pagedBindings with
+    | error err => simp [legacy, Bind.bind, Except.bind] at preflightOk
+    | ok unit => simpa [legacy, Bind.bind, Except.bind] using preflightOk
+  have bindingsOk : protectPagedV2Bindings state
+      (.writeCell name ty value) name ctx.pagedBindingsV2 = .ok () := by
+    simpa [protectPagedV2Effect, Effect.writeTarget] using v2Ok
+  exact protectPagedV2Bindings_writeCell_success_unbound state name ty value
+    ctx.pagedBindingsV2 bindingsOk
+
+/-- A successful active guarded Map write proves that its target avoids all
+full-width paged-state names. -/
+theorem runEffectsWithGuardsAndEnv_singleton_active_writeMap_success_v2Unbound
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (guard : Expr .bool)
+    (active : guard.eval ctx env = .ok true)
+    (successful : ∃ finalEnv finalState,
+      runEffectsWithGuardsAndEnv ctx
+        [.writeMap name keyTy valueTy key value] [some guard] env state =
+        .ok (finalEnv, finalState)) :
+    ∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = false := by
+  rcases successful with ⟨finalEnv, finalState, result⟩
+  have pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false := by
+    cases pages : ctx.pagedBindings.any (fun binding => binding.pages == name) with
+    | false => rfl
+    | true =>
+        have pageExists : ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+          obtain ⟨binding, member, targetEq⟩ := List.any_eq_true.mp pages
+          exact ⟨binding, member, beq_iff_eq.mp targetEq⟩
+        have impossible : False := by
+          simpa [runEffectsWithGuardsAndEnv, Effect.writeTarget, pageExists, Bind.bind, Except.bind] using result
+        exact False.elim impossible
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    exact noMatch (beq_iff_eq.mpr pagesEq)
+  have stepSuccess : runGuardedEffectStep ctx env state
+      (.writeMap name keyTy valueTy key value) (some guard) = .ok (finalEnv, finalState) := by
+    simpa [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage] using result
+  have activeSuccess : runGuardedActiveEffect ctx env state
+      (.writeMap name keyTy valueTy key value) = .ok (finalEnv, finalState) := by
+    rw [runGuardedEffectStep_active_writeMap ctx env state name keyTy valueTy key value guard active] at stepSuccess
+    exact stepSuccess
+  have preflightOk : protectPagedEffect ctx state
+      (.writeMap name keyTy valueTy key value) = .ok () := by
+    unfold runGuardedActiveEffect at activeSuccess
+    simp only [Bind.bind, Except.bind] at activeSuccess
+    cases preflight : protectPagedEffect ctx state
+        (.writeMap name keyTy valueTy key value) with
+    | error err => simp [preflight] at activeSuccess
+    | ok unit => cases unit; rfl
+  have v2Ok : protectPagedV2Effect ctx state
+      (.writeMap name keyTy valueTy key value) = .ok () := by
+    unfold protectPagedEffect at preflightOk
+    rw [show (Effect.writeMap name keyTy valueTy key value).writeTarget = some name from rfl]
+      at preflightOk
+    cases legacy : protectPagedBindings ctx state
+        (.writeMap name keyTy valueTy key value) name ctx.pagedBindings with
+    | error err => simp [legacy, Bind.bind, Except.bind] at preflightOk
+    | ok unit => simpa [legacy, Bind.bind, Except.bind] using preflightOk
+  have bindingsOk : protectPagedV2Bindings state
+      (.writeMap name keyTy valueTy key value) name ctx.pagedBindingsV2 = .ok () := by
+    simpa [protectPagedV2Effect, Effect.writeTarget] using v2Ok
+  exact protectPagedV2Bindings_writeMap_success_unbound state name keyTy valueTy key value
+    ctx.pagedBindingsV2 bindingsOk
+
+/-- An active guarded Cell write outside paged protected names is the same
+production transition as its unguarded one-effect evaluator. -/
+theorem runEffectsWithGuardsAndEnv_singleton_active_writeCell (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String) (ty : Ty)
+    (value : Expr ty) (guard : Expr .bool)
+    (unbound : ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
+    (active : guard.eval ctx env = .ok true) :
+    runEffectsWithGuardsAndEnv ctx [.writeCell name ty value] [some guard] env state =
+      runEffectWithEnv ctx (.writeCell name ty value) env state := by
+  have noGuardedPageBinding :
+      ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pages⟩
+    exact (unbound binding member).2.2 pages.symm
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, active,
+    noGuardedPageBinding, runGuardedEffectStep_active_writeCell]
+  exact runGuardedActiveEffect_writeCell ctx env state name ty value unbound v2Unbound
+
+/-- An active guarded Map write outside paged protected names is the same
+production transition as its unguarded one-effect evaluator. -/
+theorem runEffectsWithGuardsAndEnv_singleton_active_writeMap (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (guard : Expr .bool)
+    (unbound : ∀ binding ∈ ctx.pagedBindings,
+      name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
+    (active : guard.eval ctx env = .ok true) :
+    runEffectsWithGuardsAndEnv ctx [.writeMap name keyTy valueTy key value] [some guard] env state =
+      runEffectWithEnv ctx (.writeMap name keyTy valueTy key value) env state := by
+  have noGuardedPageBinding :
+      ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pages⟩
+    exact (unbound binding member).2.2 pages.symm
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, active,
+    noGuardedPageBinding, runGuardedEffectStep_active_writeMap]
+  exact runGuardedActiveEffect_writeMap ctx env state name keyTy valueTy key value unbound v2Unbound
+
+/-- An active guarded Cell write has the ordinary protected one-effect
+transition when its target is not a bound page Map. Root and marker writes
+still run through the production paged-state protection. -/
+theorem runEffectsWithGuardsAndEnv_singleton_active_writeCell_pagesSafe
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name : String) (ty : Ty) (value : Expr ty) (guard : Expr .bool)
+    (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
+    (active : guard.eval ctx env = .ok true) :
+    runEffectsWithGuardsAndEnv ctx [.writeCell name ty value] [some guard] env state =
+      runEffectsWithEnv ctx [.writeCell name ty value] env state := by
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    exact noMatch (beq_iff_eq.mpr pagesEq)
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage,
+    runGuardedEffectStep_active_writeCell, active, v2Unbound,
+    protectPagedV2Effect, protectPagedV2Bindings, protectPagedV2Binding]
+  exact (runGuardedEffectStep_unguarded ctx env state
+    (.writeCell name ty value)).symm.trans
+      (runGuardedEffectStep_unguarded_writeCell ctx env state name ty value)
+
+/-- An active guarded Map write has the ordinary protected one-effect
+transition when its target is not a bound page Map. -/
+theorem runEffectsWithGuardsAndEnv_singleton_active_writeMap_pagesSafe
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name : String) (keyTy valueTy : Ty) (key : Expr keyTy)
+    (value : Expr valueTy) (guard : Expr .bool)
+    (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (v2Unbound : ∀ binding ∈ ctx.pagedBindingsV2,
+      binding.names.contains name = false)
+    (active : guard.eval ctx env = .ok true) :
+    runEffectsWithGuardsAndEnv ctx [.writeMap name keyTy valueTy key value]
+      [some guard] env state =
+        runEffectsWithEnv ctx [.writeMap name keyTy valueTy key value] env state := by
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    exact noMatch (beq_iff_eq.mpr pagesEq)
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage,
+    runGuardedEffectStep_active_writeMap, active, v2Unbound,
+    protectPagedV2Effect, protectPagedV2Bindings, protectPagedV2Binding]
+  exact (runGuardedEffectStep_unguarded ctx env state
+    (.writeMap name keyTy valueTy key value)).symm.trans
+      (runGuardedEffectStep_unguarded_writeMap ctx env state name keyTy valueTy key value)
+
+/-- An active guarded Cell read follows the reference evaluator, including its
+published OpaqueBytes root rejection. -/
+theorem runEffectsWithGuardsAndEnv_singleton_active_readCell (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name destination : String) (ty : Ty)
+    (guard : Expr .bool)
+    (active : guard.eval ctx env = .ok true) :
+    runEffectsWithGuardsAndEnv ctx [.readCell name destination ty] [some guard] env state =
+      runEffectWithEnv ctx (.readCell name destination ty) env state := by
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, active,
+    runGuardedEffectStep_active_readCell]
+  exact runGuardedActiveEffect_readCell ctx env state name destination ty
+
+/-- An active guarded Map read follows the reference evaluator. -/
+theorem runEffectsWithGuardsAndEnv_singleton_active_readMap (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (name destination : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (guard : Expr .bool)
+    (active : guard.eval ctx env = .ok true) :
+    runEffectsWithGuardsAndEnv ctx [.readMap name destination keyTy valueTy key]
+      [some guard] env state =
+      runEffectWithEnv ctx (.readMap name destination keyTy valueTy key) env state := by
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, active,
+    runGuardedEffectStep_active_readMap]
+  exact runGuardedActiveEffect_readMap ctx env state name destination keyTy valueTy key
+
+/-- An active guarded require follows the reference evaluator. -/
+theorem runEffectsWithGuardsAndEnv_singleton_active_require (ctx : EvalContext)
+    (env : EvalEnv) (state : LedgerState) (condition guard : Expr .bool)
+    (active : guard.eval ctx env = .ok true) :
+    runEffectsWithGuardsAndEnv ctx [.require condition] [some guard] env state =
+      runEffectWithEnv ctx (.require condition) env state := by
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, active,
+    runGuardedEffectStep_active_require]
+  exact runGuardedActiveEffect_require ctx env state condition
+
+private theorem runGuardedEffectStep_inactive_writeCell
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (ty : Ty) (value : Expr ty) (guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false) :
+    runGuardedEffectStep ctx env state (.writeCell name ty value) (some guard) =
+      .ok (env, state) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [inactive, Except.bind, Bind.bind, Pure.pure, Except.pure]
+
+private theorem runGuardedEffectStep_inactive_writeMap
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false) :
+    runGuardedEffectStep ctx env state
+      (.writeMap name keyTy valueTy key value) (some guard) = .ok (env, state) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [inactive, Except.bind, Bind.bind, Pure.pure, Except.pure]
+
+private theorem runGuardedEffectStep_inactive_readCell
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name destination : String) (ty : Ty) (guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false)
+    (defaultValid : defaultValue ty = .ok (Value.pack ty (defaultDenote ty))) :
+    runGuardedEffectStep ctx env state (.readCell name destination ty) (some guard) =
+      .ok ((destination, Value.pack ty (defaultDenote ty)) :: env, state) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [inactive, defaultValid, Except.bind, Bind.bind, Pure.pure, Except.pure]
+
+private theorem runGuardedEffectStep_inactive_readMap
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name destination : String) (keyTy valueTy : Ty) (key : Expr keyTy)
+    (guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false)
+    (defaultValid : defaultValue valueTy =
+      .ok (Value.pack valueTy (defaultDenote valueTy))) :
+    runGuardedEffectStep ctx env state
+      (.readMap name destination keyTy valueTy key) (some guard) =
+      .ok ((destination, Value.pack valueTy (defaultDenote valueTy)) :: env, state) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [inactive, defaultValid, Except.bind, Bind.bind, Pure.pure, Except.pure]
+
+private theorem runGuardedEffectStep_inactive_require
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false) :
+    runGuardedEffectStep ctx env state (.require condition) (some guard) =
+      .ok (env, state) := by
+  dsimp only [runGuardedEffectStep, Option.isSome_some]
+  simp [inactive, Except.bind, Bind.bind, Pure.pure, Except.pure]
+
+/-- An inactive guarded require leaves the source frame unchanged without
+evaluating its condition. -/
+theorem runEffectsWithGuardsAndEnv_singleton_inactive_require
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (condition guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false) :
+    runEffectsWithGuardsAndEnv ctx [.require condition] [some guard] env state =
+      .ok (env, state) := by
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget,
+    runGuardedEffectStep_inactive_require, inactive]
+
+/-- An inactive guarded Cell write preserves the source frame. The static
+pages-map preflight still runs before the guard. -/
+theorem runEffectsWithGuardsAndEnv_singleton_inactive_writeCell
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (ty : Ty) (value : Expr ty) (guard : Expr .bool)
+    (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (inactive : guard.eval ctx env = .ok false) :
+    runEffectsWithGuardsAndEnv ctx [.writeCell name ty value] [some guard] env state =
+      .ok (env, state) := by
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    have targetEq : (binding.pages == name) = true := beq_iff_eq.mpr pagesEq
+    exact noMatch targetEq
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage, inactive,
+    runGuardedEffectStep_inactive_writeCell]
+
+/-- An inactive guarded Map write preserves the source frame. The static
+pages-map preflight still runs before the guard. -/
+theorem runEffectsWithGuardsAndEnv_singleton_inactive_writeMap
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) (name : String)
+    (keyTy valueTy : Ty) (key : Expr keyTy) (value : Expr valueTy)
+    (guard : Expr .bool)
+    (pagesSafe : ctx.pagedBindings.any (fun binding => binding.pages == name) = false)
+    (inactive : guard.eval ctx env = .ok false) :
+    runEffectsWithGuardsAndEnv ctx [.writeMap name keyTy valueTy key value]
+      [some guard] env state = .ok (env, state) := by
+  have noPage : ¬ ∃ binding ∈ ctx.pagedBindings, binding.pages = name := by
+    rintro ⟨binding, member, pagesEq⟩
+    have noMatch := (List.any_eq_false.mp pagesSafe) binding member
+    have targetEq : (binding.pages == name) = true := beq_iff_eq.mpr pagesEq
+    exact noMatch targetEq
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, noPage, inactive,
+    runGuardedEffectStep_inactive_writeMap]
+
+/-- An inactive guarded Cell read binds its typed default without reading
+state. `defaultValid` keeps oversized byte types' production error explicit. -/
+theorem runEffectsWithGuardsAndEnv_singleton_inactive_readCell
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name destination : String) (ty : Ty) (guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false)
+    (defaultValid : defaultValue ty = .ok (Value.pack ty (defaultDenote ty))) :
+    runEffectsWithGuardsAndEnv ctx [.readCell name destination ty] [some guard] env state =
+      .ok ((destination, Value.pack ty (defaultDenote ty)) :: env, state) := by
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, inactive, defaultValid,
+    runGuardedEffectStep_inactive_readCell]
+
+/-- An inactive guarded Map read binds its typed default without evaluating
+the key or reading state. -/
+theorem runEffectsWithGuardsAndEnv_singleton_inactive_readMap
+    (ctx : EvalContext) (env : EvalEnv) (state : LedgerState)
+    (name destination : String) (keyTy valueTy : Ty) (key : Expr keyTy)
+    (guard : Expr .bool)
+    (inactive : guard.eval ctx env = .ok false)
+    (defaultValid : defaultValue valueTy =
+      .ok (Value.pack valueTy (defaultDenote valueTy))) :
+    runEffectsWithGuardsAndEnv ctx [.readMap name destination keyTy valueTy key]
+      [some guard] env state =
+        .ok ((destination, Value.pack valueTy (defaultDenote valueTy)) :: env, state) := by
+  simp [runEffectsWithGuardsAndEnv, Effect.writeTarget, inactive, defaultValid,
+    runGuardedEffectStep_inactive_readMap]
 
 /-- Guarded state transition with the original state-only result type. -/
 def runEffectsWithGuards (ctx : EvalContext) (effects : List Effect)
@@ -2322,6 +4447,7 @@ def Entrypoint.run (ctx : EvalContext) (entry : Entrypoint) (env : EvalEnv)
   | .error diagnostic => throw diagnostic.message
   | .ok _ => pure ()
   let outputs ← entry.circuit.run ctx env
+  let ctx := {ctx with pagedBindings := entry.pagedBindings, pagedBindingsV2 := entry.pagedBindingsV2}
   let state := {state with
     unshieldedInputs := [],
     unshieldedOutputs := [],

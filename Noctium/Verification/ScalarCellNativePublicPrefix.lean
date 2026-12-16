@@ -74,14 +74,18 @@ private theorem evalOperations_of_each_fields (ctx : EvalContext) (env : EvalEnv
       pure, Except.pure]
 
 private theorem publicInputPlan_eval_of_group_fields
-    (inputs : List Input) (plan : Impact.Plan) (ctx : EvalContext) (env : EvalEnv)
+    (inputs : List Input) (initial plan : Impact.Plan) (ctx : EvalContext) (env : EvalEnv)
     (compatible : ∀ input ∈ inputs, Impact.publicInputScalarCompatible input)
-    (accepted : Impact.publicInputPlan inputs {} = .ok plan)
+    (initialOperations : initial.operations = [])
+    (accepted : Impact.publicInputPlan inputs initial = .ok plan)
     (groupFields : ∀ operation ∈ plan.operations, ∀ group ∈ operation.fieldGroups,
       ∀ field ∈ group, ∃ value, field.eval ctx env = .ok value) :
     ∃ native, GenericStateOps.evalPlan ctx env plan = .ok native := by
   have supported := GenericStateOps.publicInputPlan_scalar_supported
-    inputs {} plan accepted compatible (by simp)
+    inputs initial plan accepted compatible (by
+      intro operation member
+      rw [initialOperations] at member
+      cases member)
   have fields : ∀ operation ∈ plan.operations,
       ∃ values, GenericStateOps.evalFields ctx env operation.fields = .ok values := by
     intro operation member
@@ -255,13 +259,14 @@ private theorem publicInputExpressions_eval_source_numbers
 /-- Evaluate the accepted native public-input prefix from the exact candidate
 environment. Its checked native run preserves the supplied slot stack and
 appends precisely the source public input cells in declaration order. -/
-theorem run_public_prefix_from_candidate
-    (entry : Entrypoint) (plan : Impact.Plan) (ctx : EvalContext)
+theorem run_public_prefix_from_candidate_from
+    (entry : Entrypoint) (initial plan : Impact.Plan) (ctx : EvalContext)
     (values candidate : EvalEnv) (assignment : Assignment)
     (stack : List NativeState.Node) (reads : List NativeState.Cell)
     (admitted : CanonicalInputs entry.circuit values assignment)
     (compatible : ∀ input ∈ entry.circuit.inputs, Impact.publicInputScalarCompatible input)
-    (accepted : Impact.publicInputPlan entry.circuit.inputs {} = .ok plan)
+    (initialOperations : initial.operations = [])
+    (accepted : Impact.publicInputPlan entry.circuit.inputs initial = .ok plan)
     (lookup : ∀ input ∈ entry.circuit.inputs,
       candidate.lookup input.name = values.lookup input.name)
     (modulus : ctx.modulus = Field.modulus) :
@@ -273,17 +278,19 @@ theorem run_public_prefix_from_candidate
       cells = sourcePublicCells entry.circuit.inputs assignment ∧
       NativeState.run native ⟨stack, reads⟩ =
         some ⟨stack, reads ++ sourcePublicCells entry.circuit.inputs assignment⟩ := by
-  have groupFields := ScalarCellPublicFields.publicInputPlan_group_fields_eval
-    entry plan ctx values candidate assignment admitted compatible
-    accepted lookup modulus
+  have groupFields := ScalarCellPublicFields.publicInputPlan_group_fields_eval_from
+    entry initial plan ctx values candidate assignment admitted compatible
+    initialOperations accepted lookup modulus
   obtain ⟨native, evaluated⟩ := publicInputPlan_eval_of_group_fields
-    entry.circuit.inputs plan ctx candidate compatible accepted groupFields
-  have inputEvaluation := GenericStateScalarPrefix.publicInputPlan_scalar_eval_order
-    entry.circuit.inputs plan ctx candidate native compatible accepted evaluated
+    entry.circuit.inputs initial plan ctx candidate compatible initialOperations
+    accepted groupFields
+  have inputEvaluation := GenericStateScalarPrefix.publicInputPlan_scalar_eval_order_from
+    entry.circuit.inputs initial plan ctx candidate native compatible
+    initialOperations accepted evaluated
   obtain ⟨sourceNumbers, expressionsEvaluated, scalarShape⟩ := inputEvaluation
   obtain ⟨cells, nativeShape, nativeRun⟩ :=
-    GenericStateAdmissionPrefix.public_prefix_run entry.circuit.inputs plan ctx candidate
-      native stack reads accepted compatible
+    GenericStateAdmissionPrefix.public_prefix_run_from entry.circuit.inputs initial plan
+      initialOperations ctx candidate native stack reads accepted compatible
       (by simpa only [GenericStateOps.evalPlan] using evaluated)
   have cellsExpected : cells = sourcePublicCells entry.circuit.inputs assignment := by
     have sourceNumbersExact := publicInputExpressions_eval_source_numbers
@@ -327,5 +334,28 @@ theorem run_public_prefix_from_candidate
     exact nativeShape
   exact ⟨native, cells, sourceNumbers, evaluated, expressionsEvaluated,
     nativeShape', cellsExpected, by simpa [cellsExpected] using nativeRun⟩
+
+/-- Evaluate the accepted empty-start public scalar prefix. The metadata-aware
+variant carries page bindings through the fold while preserving this API. -/
+theorem run_public_prefix_from_candidate
+    (entry : Entrypoint) (plan : Impact.Plan) (ctx : EvalContext)
+    (values candidate : EvalEnv) (assignment : Assignment)
+    (stack : List NativeState.Node) (reads : List NativeState.Cell)
+    (admitted : CanonicalInputs entry.circuit values assignment)
+    (compatible : ∀ input ∈ entry.circuit.inputs, Impact.publicInputScalarCompatible input)
+    (accepted : Impact.publicInputPlan entry.circuit.inputs {} = .ok plan)
+    (lookup : ∀ input ∈ entry.circuit.inputs,
+      candidate.lookup input.name = values.lookup input.name)
+    (modulus : ctx.modulus = Field.modulus) :
+    ∃ native cells sourceNumbers,
+      GenericStateOps.evalPlan ctx candidate plan = .ok native ∧
+      (entry.circuit.inputs.flatMap publicInputScalarExpressions).mapM
+        (fun expression => expression.eval ctx candidate) = .ok sourceNumbers ∧
+      native = cells.flatMap cellPair ∧
+      cells = sourcePublicCells entry.circuit.inputs assignment ∧
+      NativeState.run native ⟨stack, reads⟩ =
+        some ⟨stack, reads ++ sourcePublicCells entry.circuit.inputs assignment⟩ := by
+  exact run_public_prefix_from_candidate_from entry {} plan ctx values candidate
+    assignment stack reads admitted compatible rfl accepted lookup modulus
 
 end Noctium.Verification.ScalarCellNativePublicPrefix

@@ -32,12 +32,12 @@ private theorem append_scalar_supported (before suffix : List Impact.Op)
   · exact suffixSupported operation added
 
 private theorem public_input_plan_insert_depth_bound (inputs : List Input)
-    (plan : Impact.Plan)
-    (accepted : Impact.publicInputPlan inputs {} = .ok plan)
+    (initial plan : Impact.Plan) (initialOperations : initial.operations = [])
+    (accepted : Impact.publicInputPlan inputs initial = .ok plan)
     (compatible : ∀ input ∈ inputs, Impact.publicInputScalarCompatible input) :
     InsertDepthBound plan.operations := by
-  obtain ⟨values, shape⟩ := GenericStateAdmissionPrefix.publicInputPlan_pairs
-    inputs plan accepted compatible
+  obtain ⟨values, shape⟩ := GenericStateAdmissionPrefix.publicInputPlan_pairs_from
+    inputs initial plan initialOperations accepted compatible
   intro depth member
   rw [shape] at member
   simp only [List.mem_flatMap] at member
@@ -173,15 +173,40 @@ private theorem map_write_insert_depth_bound (state : List StateDecl)
         Impact.appendEffectWithActivity_writeMap_key_value state name keyTy valueTy
           key value condition before after nonForeign accepted
       exact ⟨_, _, raw, appended, operations⟩
-  obtain ⟨_, shape, supported⟩ := append_write_map_scalar_supported state before raw name
-    keyTy valueTy selected stored keyScalar valueScalar appended beforeSupported
+  have rawInvariant : InsertDepthBound raw.operations ∧
+      ScalarOpsSupported raw.operations := by
+    cases binding : before.pagedBindings.find? (fun binding => binding.pages == name) with
+    | none =>
+      obtain ⟨_, shape, supported⟩ := append_write_map_scalar_supported state before raw
+        name keyTy valueTy selected stored keyScalar valueScalar binding appended beforeSupported
+      constructor
+      · rw [shape]
+        apply append_bounded_suffix before.operations _ beforeBound
+        intro depth member
+        simp at member
+        omega
+      · exact supported
+    | some _ =>
+      have bindingIsBound :
+          before.pagedBindings.find? (fun binding => binding.pages == name) ≠ none := by
+        rw [binding]
+        simp
+      obtain ⟨_, _, shape, supported⟩ := append_write_map_paged_scalar_supported state
+        before raw name keyTy valueTy selected stored keyScalar valueScalar bindingIsBound
+        appended beforeSupported
+      constructor
+      · rw [shape]
+        rw [List.append_assoc]
+        apply append_bounded_suffix before.operations _ beforeBound
+        intro depth member
+        simp at member
+        omega
+      · exact supported
   constructor
-  · rw [sameOperations, shape]
-    apply append_bounded_suffix before.operations _ beforeBound
-    intro depth member
-    simp at member
-    omega
-  · rwa [sameOperations]
+  · rw [sameOperations]
+    exact rawInvariant.1
+  · rw [sameOperations]
+    exact rawInvariant.2
 
 private theorem require_insert_depth_bound (state : List StateDecl)
     (before after : Impact.Plan) (condition : Expr .bool)
@@ -300,10 +325,11 @@ theorem lower_inserts_fit (state : List StateDecl) (entry : Entrypoint)
     ∀ depth, Impact.Op.insert depth ∈ plan.operations → depth < 16 := by
   obtain ⟨_, inputPlan, _, inputAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan lowered
-  have inputBound := public_input_plan_insert_depth_bound entry.circuit.inputs inputPlan
-    inputAccepted compatible
+  have inputBound := public_input_plan_insert_depth_bound entry.circuit.inputs
+    {pagedBindings := entry.pagedBindings} inputPlan rfl inputAccepted compatible
   have inputSupported := GenericStateOps.publicInputPlan_scalar_supported
-    entry.circuit.inputs {} inputPlan inputAccepted compatible (by intro op member; simp at member)
+    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan inputAccepted
+    compatible (by intro op member; simp at member)
   have traceEffects : ∀ item ∈ entry.effects.zipIdx, ScalarEffect state item.1 := by
     intro item member
     apply effects item.1

@@ -1,4 +1,5 @@
 import Noctium.Verification.GenericStateOps
+import Noctium.Verification.GenericStateAdmissionPrefix
 
 namespace Noctium.Verification.GenericStateScalarPrefix
 open Backend
@@ -40,7 +41,8 @@ theorem lower_scalar_operations_admitted
     (evaluated : GenericStateOps.evalPlan ctx env plan = .ok native) :
     ∃ boundaries inputPlan,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries) ∧
-      Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan ∧
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
       Impact.appendEffectsGuardedWithBoundaries state entry.effects
         entry.effectGuards inputPlan = .ok (plan, boundaries) ∧
       inputPlan.operations =
@@ -49,18 +51,25 @@ theorem lower_scalar_operations_admitted
         GenericStateOps.ScalarOperation operation) ∧
       (∀ operation ∈ plan.operations,
         GenericStateOps.ScalarOperation operation) := by
-  obtain ⟨boundaries, detailedAccepted⟩ :=
-    lower_boundary_result state entry plan lowered
-  obtain ⟨inputPlan, inputsAccepted, effectsAccepted⟩ :=
-    Impact.lowerWithEffectBoundaries_inputPrefix state entry plan boundaries
-      detailedAccepted
+  obtain ⟨boundaries, inputPlan, detailedAccepted, inputsAccepted, effectsAccepted⟩ :=
+    GenericStateAdmissionPrefix.lower_input_prefix state entry plan lowered
   have operationsExact := Impact.publicInputPlan_scalar_operations
-    entry.circuit.inputs {} inputPlan inputsAccepted compatible
+    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan
+    inputsAccepted compatible
+  have inputPlanOperations :
+      inputPlan.operations =
+        entry.circuit.inputs.flatMap Impact.publicInputScalarOperations := by
+    simpa using operationsExact
+  have initialSupported :
+      ∀ operation ∈ ({pagedBindings := entry.pagedBindings} : Impact.Plan).operations,
+        GenericStateOps.ScalarOperation operation := by
+    simp
   have prefixSupported := GenericStateOps.publicInputPlan_scalar_supported
-    entry.circuit.inputs {} inputPlan inputsAccepted compatible (by simp)
+    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan
+    inputsAccepted compatible initialSupported
   have planSupported := GenericStateOps.evalPlan_supported ctx env plan native evaluated
   exact ⟨boundaries, inputPlan, detailedAccepted, inputsAccepted,
-    effectsAccepted, operationsExact, prefixSupported, planSupported⟩
+    effectsAccepted, inputPlanOperations, prefixSupported, planSupported⟩
 
 /-- A successful production lower with no source effects admits exactly the
 scalar-compatible public-input operations. This establishes scalar VM support
@@ -72,11 +81,8 @@ theorem lower_public_input_only_scalar_supported
     (compatible : ∀ input ∈ entry.circuit.inputs,
       Impact.publicInputScalarCompatible input) :
     ∀ operation ∈ plan.operations, GenericStateOps.ScalarOperation operation := by
-  obtain ⟨boundaries, detailedAccepted⟩ :=
-    lower_boundary_result state entry plan lowered
-  obtain ⟨inputPlan, inputsAccepted, effectsAccepted⟩ :=
-    Impact.lowerWithEffectBoundaries_inputPrefix state entry plan boundaries
-      detailedAccepted
+  obtain ⟨_, inputPlan, _, inputsAccepted, effectsAccepted⟩ :=
+    GenericStateAdmissionPrefix.lower_input_prefix state entry plan lowered
   have guardsEmpty : entry.effectGuards = [] := by
     cases guards : entry.effectGuards with
     | nil => rfl
@@ -91,7 +97,8 @@ theorem lower_public_input_only_scalar_supported
     have planEq : inputPlan = plan := congrArg Prod.fst pairEq
     exact congrArg (fun candidate : Impact.Plan => candidate.operations) planEq.symm
   have inputSupported := GenericStateOps.publicInputPlan_scalar_supported
-    entry.circuit.inputs {} inputPlan inputsAccepted compatible (by simp)
+    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan
+    inputsAccepted compatible (by simp)
   rw [operationsEq]
   exact inputSupported
 
@@ -177,6 +184,30 @@ private theorem scalarPairs_eval (ctx : EvalContext) (env : EvalEnv)
 field-aligned push/equality pair per public Native, Bool, or UInt input, in
 source order. The stored cells use the same native scalar conversion as the
 production `Impact` expressions. -/
+theorem publicInputPlan_scalar_eval_order_from
+    (inputs : List Input) (initial plan : Impact.Plan)
+    (ctx : EvalContext) (env : EvalEnv) (operations : List NativeState.Op)
+    (compatible : ∀ input ∈ inputs, Impact.publicInputScalarCompatible input)
+    (initialOperations : initial.operations = [])
+    (accepted : Impact.publicInputPlan inputs initial = .ok plan)
+    (evaluated : GenericStateOps.evalPlan ctx env plan = .ok operations) :
+    ∃ values,
+      (inputs.flatMap publicInputScalarExpressions).mapM
+        (fun expression => expression.eval ctx env) = .ok values ∧
+      operations = values.flatMap nativeScalarPair := by
+  have ordered := Impact.publicInputPlan_scalar_operations
+    inputs initial plan accepted compatible
+  have operationsExact : plan.operations =
+      inputs.flatMap Impact.publicInputScalarOperations := by
+    simpa [initialOperations] using ordered
+  have exactExpressions := publicInputScalarOperations_eq_expressions inputs
+  unfold GenericStateOps.evalPlan at evaluated
+  rw [operationsExact, exactExpressions] at evaluated
+  exact scalarPairs_eval ctx env (inputs.flatMap publicInputScalarExpressions)
+    operations evaluated
+
+/-- Successful evaluation of the accepted empty-start scalar input prefix
+yields one native push/equality pair per public input, in source order. -/
 theorem publicInputPlan_scalar_eval_order
     (inputs : List Input) (plan : Impact.Plan)
     (ctx : EvalContext) (env : EvalEnv) (operations : List NativeState.Op)
@@ -187,12 +218,7 @@ theorem publicInputPlan_scalar_eval_order
       (inputs.flatMap publicInputScalarExpressions).mapM
         (fun expression => expression.eval ctx env) = .ok values ∧
       operations = values.flatMap nativeScalarPair := by
-  have ordered := Impact.publicInputPlan_scalar_operations
-    inputs {} plan accepted compatible
-  have exactExpressions := publicInputScalarOperations_eq_expressions inputs
-  unfold GenericStateOps.evalPlan at evaluated
-  rw [ordered, exactExpressions] at evaluated
-  exact scalarPairs_eval ctx env (inputs.flatMap publicInputScalarExpressions)
-    operations evaluated
+  exact publicInputPlan_scalar_eval_order_from inputs {} plan ctx env operations
+    compatible rfl accepted evaluated
 
 end Noctium.Verification.GenericStateScalarPrefix

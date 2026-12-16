@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
+source scripts/noctium-dev-env.sh
 receipt=docs/development/two-parent-counter-maximum-c-receipt.json
 target_profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
 
@@ -25,7 +26,11 @@ verify_input compactCompilerLauncher "$COMPACTC"
 verify_input compactCompilerBinary "$compact_binary"
 verify_input compactRuntimeArchive "$NOCTIUM_COMPACT_RUNTIME_ARCHIVE"
 verify_input targetProfile "$target_profile"
-verify_input cargoLock runtime/Cargo.lock
+# The historical receipt predates the optional continuation dependencies.
+# Pin this replay separately. The selected 3.2.1 feature tree and both
+# emitted artifacts matched the original in the 15 December qualification.
+printf '%s  %s\n' 4bc3c5b2ecef7ff69d5d600a310601ef19ca257bc077d1b5aa1bde9b75a2cd90 \
+  runtime/Cargo.lock | shasum -a 256 -c
 jq -er '.sourceSha256 | to_entries[] | "\(.value)  \(.key)"' "$receipt" | shasum -a 256 -c
 
 mkdir -p build/experiments
@@ -57,4 +62,6 @@ NOCTIUM_COUNTER_AMOUNTS_DIR="$scratch/lean" \
   NOCTIUM_COUNTER_MAXIMUM_ORACLE_PATH="$scratch/compact-oracle.json" \
   cargo +1.100.0 test --locked --manifest-path runtime/Cargo.toml --no-default-features \
   --features zkir-321 --test counter_maximum_snapshot_ffi \
-  two_parent_counter_maximum_and_rollback_match_compact_snapshot -- --exact --ignored
+  two_parent_counter_maximum_and_rollback_match_compact_snapshot -- --exact --ignored \
+  | tee "$scratch/native.log"
+grep -Fx 'test two_parent_counter_maximum_and_rollback_match_compact_snapshot ... ok' "$scratch/native.log"

@@ -2,6 +2,8 @@
 
 Byte values use their declared length in native FAB alignment. Source types from `Bytes 0` through `Bytes 1024`, including `Bytes32`, use this representation in cells, map values and nested scalar leaves. Fixed-byte Map keys and Set elements support widths from `Bytes 0` through `Bytes 1024`. Wallet-specific key paths remain restricted to Bytes32. Other key restrictions stay unchanged.
 
+These are fixed-width `Bytes` values. Paged `OpaqueBytes` has a separate storage and root protocol. Its full 1 MiB V2 path is under local qualification, with the current tests and limits recorded in the [dated roadmap status](roadmap-local-qualification-2026-12-15.md).
+
 The ledger stores public state. Writing a private witness value or a value derived from one requires `disclose(...)`. Byte storage preserves the existing disclosure checks.
 
 ```lean
@@ -98,6 +100,21 @@ chunk names in its Impact Popeq group. The manifest records that group,
 the field widths and the removed checks. The Lean preservation theorem
 applies when the authenticated ledger group supplies those byte chunks.
 The default build keeps the explicit checks.
+
+The [transcript proof](../../proofs/LedgerReadTranscript.lean) derives
+the bound for each witness chunk from the exact indexed public group.
+The group must contain the certified header followed by the little-endian
+chunk values in order. Chunk lengths must match their certified bit widths.
+For every assignment, the strict and optimized relations then agree on
+satisfaction with the same streams, groups and returns. The ledger still
+has to authenticate the group and supply the correctly partitioned bytes.
+Run `bash scripts/proofs/replay-ledger-read-transcript.sh` for both
+read types, including missing chunks, wrong widths and reversed bytes.
+The replay compiles the public-input record fixture in both modes and
+compares each emitted lookup relation with its certified lowering. It
+checks identical Impact bytes and the optimized manifest's group index,
+state map, destination, field widths and ordered chunk bindings. The
+default manifest must omit the read-bound assumption.
 
 On the fixture with five scalar header fields, ZKIR 3.2.1 measured 341 rows
 for the default relation and 273 for the opt-in relation, both at K9.

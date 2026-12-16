@@ -1,5 +1,5 @@
-import Noctium.Verification.GenericStateNativeReadNames
-import Noctium.Verification.GenericStateAliases
+import Noctium.Verification.ScalarGuardedReadAdmission
+import Noctium.Verification.GenericStateCheckedReadDecode
 
 namespace Noctium.Verification.GenericStateReadAliasLookup
 open Backend.Native GenericStateCircuitParts
@@ -16,20 +16,19 @@ private theorem except_bind_ok {α β : Type} {first : Except ε α}
       ∃ value, first = .ok value ∧ next value = .ok result := by
   cases first <;> simp [Except.bind]
 
-private theorem read_alias_lookup (reads : List Backend.Impact.Read)
-    (read : Backend.Impact.Read) (member : read ∈ reads) :
-    (reads.map (fun item => (item.name, Term.input ("%input_" ++ item.name)))).lookup
-      read.name = some (.input ("%input_" ++ read.name)) := by
-  induction reads with
+private theorem read_alias_lookup (bindings : List (String × Ty))
+    (binding : String × Ty) (member : binding ∈ bindings) :
+    (bindings.map fun (name, _) => (name, Term.input ("%input_" ++ name))).lookup
+      binding.1 = some (.input ("%input_" ++ binding.1)) := by
+  induction bindings with
   | nil => cases member
   | cons head rest ih =>
-    by_cases same : read.name = head.name
+    by_cases same : binding.1 = head.1
     · simp [same]
-    · have different : (read.name == head.name) = false := by simp [same]
-      have present : read ∈ rest := by
+    · have different : (binding.1 == head.1) = false := by simp [same]
+      have present : binding ∈ rest := by
         rcases List.mem_cons.mp member with equal | present
-        · cases equal
-          exact False.elim (same rfl)
+        · exact False.elim (same (congrArg Prod.fst equal))
         · exact present
       simp only [List.map_cons, List.lookup_cons, different]
       exact ih present
@@ -74,41 +73,52 @@ its exact native input term. This follows from actual source name freshness. -/
 theorem normalized_read_alias_lookup (state : List StateDecl) (ep : Entrypoint)
     (plan : Backend.Impact.Plan) (frame : OutputFrame)
     (lowered : Backend.Impact.lower state ep = .ok plan)
-    (normalized : normalizeOutputs (initialAliases ep plan) ep.circuit.outputs = .ok frame) :
-    ∀ read ∈ plan.reads.drop ((ep.circuit.inputs.filter (·.visibility == .«public»)).length),
+    (effects : ∀ effect ∈ ep.effects, ScalarGuardedPlanAdmission.ScalarEffect state effect)
+    (normalized : normalizeOutputs (entrypointSeedAliases ep plan) ep.circuit.outputs = .ok frame) :
+    ∀ read ∈ plan.reads.drop (Backend.Impact.publicInputReadCount ep.circuit.inputs),
       frame.1.lookup read.name = some (.input ("%input_" ++ read.name)) := by
-  have fresh := (GenericStateNativeReadNames.lower_native_read_names
-    state ep plan lowered).2
+  obtain ⟨admitted, fresh, _⟩ :=
+    ScalarGuardedReadAdmission.lower_read_admission state ep plan lowered effects
   intro read member
   have absent := fresh read member
   have unchanged := outputFold_preserves_lookup ep.circuit.outputs
-    (initialAliases ep plan, [], []) frame read.name
+    (entrypointSeedAliases ep plan, [], []) frame read.name
     (by
       intro output present equal
       apply absent
       exact List.mem_append_right _ (List.mem_map.mpr ⟨output, present, equal.symm⟩))
     normalized
-  rw [unchanged, GenericStateAliases.initialAliases_eq]
+  rw [unchanged]
+  simp only [entrypointSeedAliases, List.lookup_append]
   have inputAbsent :
-      (ScalarNormalization.circuitAliases ep.circuit).lookup read.name = none := by
+      (ep.circuit.inputs.map (fun input =>
+        (input.name, if ep.callInputs.contains input.name then
+          Input.callArgumentTerm input else Input.sourceTerm input))).lookup read.name = none := by
     apply lookup_none_of_names_absent
-    simpa only [ScalarNormalization.circuitAliases, List.map_map,
-      Function.comp_def] using (fun member => absent (List.mem_append_left _ member))
-  simp only [List.lookup_append, inputAbsent, Option.none_or]
-  exact read_alias_lookup _ read member
+    intro present
+    apply absent
+    exact List.mem_append_left _ (by simpa only [List.map_map, Function.comp_def] using present)
+  rw [inputAbsent, Option.none_or, ← List.map_flatMap]
+  apply read_alias_lookup _ (read.name, read.ty)
+  apply List.mem_flatMap.mpr
+  refine ⟨read, member, ?_⟩
+  obtain ⟨plain, supported, _⟩ := admitted read member
+  rw [GenericStateCheckedReadDecode.supported_plain_read_bindings read plain supported]
+  exact List.mem_singleton_self _
 
 /-- Invert the actual native expected constructor and retain exact read alias
 lookups in its accepted output frame. -/
 theorem expected_read_alias_lookup (state : List StateDecl) (ep : Entrypoint)
-    (expected : Expected) (accepted : expectedEntrypoint state ep = .ok expected) :
+    (expected : Expected) (accepted : expectedEntrypoint state ep = .ok expected)
+    (effects : ∀ effect ∈ ep.effects, ScalarGuardedPlanAdmission.ScalarEffect state effect) :
     ∃ (plan : Backend.Impact.Plan) (frame : OutputFrame),
       Backend.Impact.lower state ep = .ok plan ∧
-      normalizeOutputs (initialAliases ep plan) ep.circuit.outputs = .ok frame ∧
-      ∀ read ∈ plan.reads.drop ((ep.circuit.inputs.filter (·.visibility == .«public»)).length),
+      normalizeOutputs (entrypointSeedAliases ep plan) ep.circuit.outputs = .ok frame ∧
+      ∀ read ∈ plan.reads.drop (Backend.Impact.publicInputReadCount ep.circuit.inputs),
         frame.1.lookup read.name = some (.input ("%input_" ++ read.name)) := by
-  obtain ⟨plan, frame, _, _, _, lowered, normalized, _⟩ :=
+  obtain ⟨plan, frame, _, _, _, _, _, _, _, _, _, lowered, normalized, _⟩ :=
     expectedEntrypoint_parts state ep expected accepted
   exact ⟨plan, frame, lowered, normalized,
-    normalized_read_alias_lookup state ep plan frame lowered normalized⟩
+    normalized_read_alias_lookup state ep plan frame lowered effects normalized⟩
 
 end Noctium.Verification.GenericStateReadAliasLookup

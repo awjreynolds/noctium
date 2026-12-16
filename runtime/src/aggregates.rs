@@ -460,7 +460,7 @@ impl FabHashField {
             Self::Bytes(length) => length.div_ceil(31),
             Self::Curve(crate::ScalarType::JubjubScalar) => 1,
             Self::Curve(crate::ScalarType::JubjubPoint) => 2,
-            #[cfg(feature = "zkir-321")]
+            #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
             Self::Curve(crate::ScalarType::Foreign(ty)) => ty.native_type().encoded_len(),
             Self::Curve(_) => 0,
             _ => 1,
@@ -520,7 +520,7 @@ fn curve_width(ty: &crate::ScalarType) -> Result<usize> {
     Ok(match ty {
         crate::ScalarType::JubjubScalar => 1,
         crate::ScalarType::JubjubPoint => 2,
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         crate::ScalarType::Foreign(ty) => ty.native_type().encoded_len(),
         _ => bail!("unsupported aggregate curve type"),
     })
@@ -529,7 +529,7 @@ fn curve_source_name(ty: &crate::ScalarType) -> Result<String> {
     Ok(match ty {
         crate::ScalarType::JubjubScalar => "JubjubScalar".to_owned(),
         crate::ScalarType::JubjubPoint => "JubjubPoint".to_owned(),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         crate::ScalarType::Foreign(ty) => ty.source_name().to_owned(),
         _ => bail!("unsupported aggregate curve type"),
     })
@@ -538,7 +538,7 @@ fn curve_type_encoding(ty: &crate::ScalarType) -> Result<String> {
     Ok(match ty {
         crate::ScalarType::JubjubScalar => "sJS".to_owned(),
         crate::ScalarType::JubjubPoint => "sJP".to_owned(),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         crate::ScalarType::Foreign(ty) => {
             format!("sF{}:{}", ty.source_name().len(), ty.source_name())
         }
@@ -549,7 +549,7 @@ fn curve_type_key(ty: &crate::ScalarType) -> Result<String> {
     Ok(match ty {
         crate::ScalarType::JubjubScalar => "jubjubScalar".to_owned(),
         crate::ScalarType::JubjubPoint => "jubjubPoint".to_owned(),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         crate::ScalarType::Foreign(ty) => format!("foreign:{}", ty.source_name()),
         _ => bail!("unsupported aggregate curve type"),
     })
@@ -576,7 +576,7 @@ fn curve_from_tree(tree: &JsonTree, raw: usize, ty: &crate::ScalarType) -> Resul
                 "y":tree.text(raw, "y")?
             })
         }
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         crate::ScalarType::Foreign(foreign_ty) => {
             tree.exact(raw, &["kind", "type", "bytes"])?;
             ensure!(
@@ -612,7 +612,7 @@ fn curve_merkle_widths(ty: &crate::ScalarType) -> Result<Vec<usize>> {
     Ok(match ty {
         crate::ScalarType::JubjubScalar => vec![32],
         crate::ScalarType::JubjubPoint => vec![32, 32],
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         crate::ScalarType::Foreign(ty) => {
             use crate::foreign::{ForeignFamily, ForeignRole};
             match (ty.family(), ty.role()) {

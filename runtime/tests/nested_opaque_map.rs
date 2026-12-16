@@ -1,6 +1,6 @@
 #![cfg(feature = "zkir-321")]
 
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use base_crypto::fab::{AlignedValue, Alignment, AlignmentAtom, Value as FabValue, ValueAtom};
 use noctium_runtime::{
     Db, Execution, Plan, artifacts, check,
@@ -31,7 +31,7 @@ fn artifacts() -> Result<PathBuf> {
 
 fn compact_reference() -> Result<Json> {
     let path = env::var_os("NOCTIUM_NESTED_OPAQUE_MAP_COMPACT_JSON").ok_or_else(|| {
-        anyhow::anyhow!("set the pinned Compact output in NOCTIUM_NESTED_OPAQUE_MAP_COMPACT_JSON")
+        anyhow::anyhow!("set pinned Compact output in NOCTIUM_NESTED_OPAQUE_MAP_COMPACT_JSON")
     })?;
     Ok(serde_json::from_slice(&fs::read(path)?)?)
 }
@@ -95,7 +95,10 @@ impl CMapSnapshot {
             )
         };
         if status != OK {
-            assert_eq!(token, 0, "invalid C Map lookup did not reset the result slot");
+            assert_eq!(
+                token, 0,
+                "invalid C Map lookup did not reset the result slot"
+            );
             return Err(status);
         }
         assert_ne!(token, 0, "successful C Map lookup needs a token");
@@ -148,12 +151,20 @@ fn aligned_bytes32(value: &[u8; 32]) -> AlignedValue {
     .expect("canonical Bytes32 Map key")
 }
 
-fn compressed(value: &[u8]) -> AlignedValue {
+fn compressed_text(value: &[u8]) -> AlignedValue {
     AlignedValue::new(
         FabValue(vec![ValueAtom::from(value)]),
         Alignment::singleton(AlignmentAtom::Compress),
     )
     .expect("canonical opaque Compress value")
+}
+
+fn compressed_bytes(value: &[u8]) -> AlignedValue {
+    let mut atom = value.to_vec();
+    if !atom.is_empty() {
+        atom.push(1);
+    }
+    compressed_text(&atom)
 }
 
 fn store_bytes_inputs(owner_byte: u8, key_byte: u8, payload: &[u8]) -> BTreeMap<String, Json> {
@@ -216,7 +227,12 @@ fn assert_opaque_read(execution: &Execution, name: &str, expected: Json, raw: &[
     assert_eq!(returns[0].1.public_json(), expected);
 
     let mut projection = Vec::new();
-    compressed(raw).value_only_field_repr(&mut projection);
+    let physical = if name == "payload" {
+        compressed_bytes(raw)
+    } else {
+        compressed_text(raw)
+    };
+    physical.value_only_field_repr(&mut projection);
     assert!(
         execution
             .preimage
@@ -253,7 +269,12 @@ fn assert_nested_value(
     let StateValue::Cell(value) = &entry else {
         panic!("expected an opaque value Cell at the nested Map leaf");
     };
-    assert_eq!(**value, compressed(expected));
+    let physical = if map_name == "byteBuckets" {
+        compressed_bytes(expected)
+    } else {
+        compressed_text(expected)
+    };
+    assert_eq!(**value, physical);
 }
 
 fn assert_bucket_sizes(
@@ -286,28 +307,52 @@ fn assert_bucket_sizes(
     }
 }
 
-fn decode_hex(value: &str) -> Result<Vec<u8>> {
-    ensure!(
-        value.len() % 2 == 0,
-        "Compact returned an odd-length byte string"
-    );
-    value
-        .as_bytes()
-        .chunks_exact(2)
-        .map(|pair| {
-            let digits = std::str::from_utf8(pair)?;
-            Ok(u8::from_str_radix(digits, 16)?)
-        })
-        .collect()
-}
-
 #[test]
-#[ignore = "requires fresh Lean artifacts and pinned Compact output in NOCTIUM_NESTED_OPAQUE_MAP_DIR and NOCTIUM_NESTED_OPAQUE_MAP_COMPACT_JSON"]
+#[ignore = "requires fresh Lean artifacts and pinned Compact output"]
 fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result<()> {
     let compact = compact_reference()?;
     assert_eq!(compact["compact"], COMPACT_VERSION);
     assert_eq!(compact["runtime"], "0.21.0");
-
+    assert_eq!(
+        compact["byteReads"],
+        json!({
+            "ownerOneEmpty":"", "ownerOneBinary":"0001ff", "ownerTwoSameKey":"8000fe"
+        })
+    );
+    assert_eq!(
+        compact["stringReads"],
+        json!({
+            "ownerOneText":"A\0B", "ownerOneSibling":"λ", "ownerTwoSameKey":"B\0C"
+        })
+    );
+    assert_eq!(
+        compact["deepStringReads"],
+        json!({
+            "primaryBeforeOverwrite":"A\0λ雪", "primaryAfterOverwrite":"overwritten\0é",
+            "siblingGroup":"group🌙", "siblingOwner":"owner🦊"
+        })
+    );
+    assert_eq!(
+        compact["bytePresence"],
+        json!({
+            "ownerOneEmpty":true, "ownerOneBinary":true, "ownerTwoSameKey":true,
+            "missingKey":false, "missingOwner":false
+        })
+    );
+    assert_eq!(
+        compact["stringPresence"],
+        json!({
+            "ownerOneText":true, "ownerOneSibling":true, "ownerTwoSameKey":true,
+            "missingKey":false, "missingOwner":false
+        })
+    );
+    assert_eq!(
+        compact["missingReadsRejected"],
+        json!({
+            "byteChild":true, "byteOwner":true, "stringChild":true, "stringOwner":true,
+            "deepStringChild":true, "deepStringGroup":true, "deepStringOwner":true
+        })
+    );
     let directory = artifacts()?;
     let store_bytes = fixture(&directory, "storeBytes")?;
     let has_bytes = fixture(&directory, "hasBytes")?;
@@ -337,20 +382,15 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
             .contains("OpaqueString requires a Bytes32-keyed Map leaf")
     );
     let mut state = create_state(&store_bytes.0, &config)?;
-    let byte_cases = [
-        ("ownerOneEmpty", 0x11, 0x44),
-        ("ownerOneBinary", 0x11, 0x55),
-        ("ownerTwoSameKey", 0x22, 0x44),
+    let byte_cases: [(u8, u8, &[u8]); 3] = [
+        (0x11, 0x44, &[]),
+        (0x11, 0x55, &[0, 1, 0xff]),
+        (0x22, 0x44, &[0x80, 0, 0xfe]),
     ];
-    for (name, owner_byte, key_byte) in byte_cases {
-        let payload = decode_hex(
-            compact["byteReads"][name]
-                .as_str()
-                .expect("Compact byte hex"),
-        )?;
+    for (owner_byte, key_byte, payload) in byte_cases {
         let stored = run(
             &store_bytes,
-            &store_bytes_inputs(owner_byte, key_byte, &payload),
+            &store_bytes_inputs(owner_byte, key_byte, payload),
             &state,
         )?;
         assert!(stored.returns().is_empty());
@@ -359,20 +399,17 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
             &store_bytes.0,
             "byteBuckets",
             &[owner_byte, key_byte],
-            &payload,
+            payload,
         );
         state = stored.after.state;
     }
 
     let string_cases = [
-        ("ownerOneText", 0x11, 0x44),
-        ("ownerOneSibling", 0x11, 0x55),
-        ("ownerTwoSameKey", 0x22, 0x44),
+        (0x11, 0x44, "A\0B"),
+        (0x11, 0x55, "λ"),
+        (0x22, 0x44, "B\0C"),
     ];
-    for (name, owner_byte, key_byte) in string_cases {
-        let value = compact["stringReads"][name]
-            .as_str()
-            .expect("Compact raw string");
+    for (owner_byte, key_byte, value) in string_cases {
         let stored = run(
             &store_string,
             &store_string_inputs(owner_byte, key_byte, value),
@@ -409,26 +446,18 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
         );
     }
 
-    for (name, owner_byte, key_byte) in byte_cases {
-        let payload = decode_hex(
-            compact["byteReads"][name]
-                .as_str()
-                .expect("Compact byte hex"),
-        )?;
+    for (owner_byte, key_byte, payload) in byte_cases {
         let inputs = path_inputs(owner_byte, key_byte);
         let present = run(&has_bytes, &inputs, &state)?;
-        assert_bool(&present, compact["bytePresence"][name].as_bool().unwrap());
+        assert_bool(&present, true);
         let read = run(&read_bytes, &inputs, &state)?;
-        assert_opaque_read(&read, "payload", opaque_bytes_json(&payload), &payload);
+        assert_opaque_read(&read, "payload", opaque_bytes_json(payload), payload);
     }
 
-    for (name, owner_byte, key_byte) in string_cases {
-        let value = compact["stringReads"][name]
-            .as_str()
-            .expect("Compact raw string");
+    for (owner_byte, key_byte, value) in string_cases {
         let inputs = path_inputs(owner_byte, key_byte);
         let present = run(&has_string, &inputs, &state)?;
-        assert_bool(&present, compact["stringPresence"][name].as_bool().unwrap());
+        assert_bool(&present, true);
         let read = run(&read_string, &inputs, &state)?;
         assert_opaque_read(&read, "value", opaque_string_json(value), value.as_bytes());
     }
@@ -436,25 +465,13 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
     let missing_child = path_inputs(0x11, 0x66);
     let missing_owner = path_inputs(0x33, 0x44);
     let missing_byte_child = run(&has_bytes, &missing_child, &state)?;
-    assert_bool(
-        &missing_byte_child,
-        compact["bytePresence"]["missingKey"].as_bool().unwrap(),
-    );
+    assert_bool(&missing_byte_child, false);
     let missing_byte_owner = run(&has_bytes, &missing_owner, &state)?;
-    assert_bool(
-        &missing_byte_owner,
-        compact["bytePresence"]["missingOwner"].as_bool().unwrap(),
-    );
+    assert_bool(&missing_byte_owner, false);
     let missing_string_child = run(&has_string, &missing_child, &state)?;
-    assert_bool(
-        &missing_string_child,
-        compact["stringPresence"]["missingKey"].as_bool().unwrap(),
-    );
+    assert_bool(&missing_string_child, false);
     let missing_string_owner = run(&has_string, &missing_owner, &state)?;
-    assert_bool(
-        &missing_string_owner,
-        compact["stringPresence"]["missingOwner"].as_bool().unwrap(),
-    );
+    assert_bool(&missing_string_owner, false);
 
     for (operation, inputs) in [(&read_bytes, &missing_child), (&read_bytes, &missing_owner)] {
         assert!(
@@ -484,11 +501,6 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
         );
     }
 
-    ensure!(compact["missingReadsRejected"]["byteChild"].as_bool() == Some(true));
-    ensure!(compact["missingReadsRejected"]["byteOwner"].as_bool() == Some(true));
-    ensure!(compact["missingReadsRejected"]["stringChild"].as_bool() == Some(true));
-    ensure!(compact["missingReadsRejected"]["stringOwner"].as_bool() == Some(true));
-
     let deep_cases = [
         ("primaryBeforeOverwrite", [0x11, 0x77, 0x44], "A\0λ雪"),
         ("siblingGroup", [0x11, 0x88, 0x44], "group🌙"),
@@ -507,7 +519,6 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
     let deep_lookup_plan = fs::read(directory.join("NestedOpaqueMap.readDeepString.impact.json"))?;
     let mut before_overwrite = None;
     for (name, path, value) in deep_cases {
-        assert_eq!(compact["deepStringReads"][name].as_str(), Some(value));
         if name == "primaryAfterOverwrite" {
             before_overwrite = Some(CMapSnapshot::new(deep_lookup_plan.clone(), &state)?);
         }
@@ -529,33 +540,15 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
     };
     assert_eq!(
         c_lookup(&before_overwrite, 0x11, 0x77, 0x44),
-        Ok(found(
-            compact["deepStringReads"]["primaryBeforeOverwrite"]
-                .as_str()
-                .unwrap()
-        ))
+        Ok(found("A\0λ雪"))
     );
     assert_eq!(
         c_lookup(&after_overwrite, 0x11, 0x77, 0x44),
-        Ok(found(
-            compact["deepStringReads"]["primaryAfterOverwrite"]
-                .as_str()
-                .unwrap()
-        ))
+        Ok(found("overwritten\0é"))
     );
     for snapshot in [&before_overwrite, &after_overwrite] {
-        assert_eq!(
-            c_lookup(snapshot, 0x11, 0x88, 0x44),
-            Ok(found(
-                compact["deepStringReads"]["siblingGroup"].as_str().unwrap()
-            ))
-        );
-        assert_eq!(
-            c_lookup(snapshot, 0x22, 0x77, 0x44),
-            Ok(found(
-                compact["deepStringReads"]["siblingOwner"].as_str().unwrap()
-            ))
-        );
+        assert_eq!(c_lookup(snapshot, 0x11, 0x88, 0x44), Ok(found("group🌙")));
+        assert_eq!(c_lookup(snapshot, 0x22, 0x77, 0x44), Ok(found("owner🦊")));
     }
     assert_eq!(
         c_lookup(&after_overwrite, 0x11, 0x77, 0xaa),
@@ -574,15 +567,15 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
     );
     assert_eq!(
         artifacts::digest(&after_overwrite.plan),
-        "d668051a269f258bb3ca45dd38277d79206e161b97400851cb7ec0a5c141cbbb"
+        "5405ad0d0ca83176db0448a3f659424f38c2bcdd29c2de2772d62a9999a5a8e1"
     );
     assert_eq!(
         artifacts::digest(&before_overwrite.state),
-        "447ce6f41e3b1c2e1856646b43fafab2078e32c83100830bc4ff184dfed6b0fe"
+        "68f30cf577b0553aedae51db8f82999474b5bbe3d8e2b88cedde97456b696dd7"
     );
     assert_eq!(
         artifacts::digest(&after_overwrite.state),
-        "5cba29a4def0ed7b762b32371427a335e536d81e4209013732eab574be2d4e27"
+        "1e5dd00f5dc017d417a2dff13a7f9cbb251cd372d59aedf4dc7a659478a5341a"
     );
     for (_, path, value) in &deep_cases[1..] {
         assert_nested_value(
@@ -597,12 +590,7 @@ fn nested_opaque_maps_match_compact_and_bind_exact_compress_payloads() -> Result
         assert_eq!(read.after.state.get_ref(), state.get_ref());
     }
 
-    for (name, path) in [
-        ("deepStringChild", [0x11, 0x77, 0xaa]),
-        ("deepStringGroup", [0x11, 0x99, 0x44]),
-        ("deepStringOwner", [0x33, 0x77, 0x44]),
-    ] {
-        assert_eq!(compact["missingReadsRejected"][name].as_bool(), Some(true));
+    for path in [[0x11, 0x77, 0xaa], [0x11, 0x99, 0x44], [0x33, 0x77, 0x44]] {
         assert!(run(&read_deep, &deep_inputs(path), &state).is_err());
     }
     Ok(())

@@ -36,8 +36,8 @@ theorem accepted_relation_groups (state : List StateDecl) (entry : Entrypoint)
     ∃ plan expected,
       Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
       Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected ∧
-      publicGroups.map (List.map some) =
-        expected.groups.map (List.map (ScalarNormalization.interpret hash inputs)) ∧
+      Noctium.Verification.RangeDedupAcceptedArray.expectedImpactPayloads
+        hash inputs expected = some publicGroups ∧
       (∀ requirement ∈ expected.bounds,
         ∃ value, ScalarNormalization.interpret hash inputs requirement.1 = some value ∧
           value.val ≤ requirement.2) ∧
@@ -63,8 +63,8 @@ theorem accepted_relation_groups_self (state : List StateDecl) (entry : Entrypoi
     ∃ plan expected,
       Impact.lower state (Passes.pruneEntrypoint entry) = .ok plan ∧
       Native.expectedEntrypoint state (Passes.pruneEntrypoint entry) = .ok expected ∧
-      publicGroups.map (List.map some) =
-        expected.groups.map (List.map (ScalarNormalization.interpret hash witness)) ∧
+      Noctium.Verification.RangeDedupAcceptedArray.expectedImpactPayloads
+        hash witness expected = some publicGroups ∧
       (∀ requirement ∈ expected.bounds,
         ∃ value, ScalarNormalization.interpret hash witness requirement.1 = some value ∧
           value.val ≤ requirement.2) ∧

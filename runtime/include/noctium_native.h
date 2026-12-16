@@ -110,6 +110,9 @@ int32_t noctium_native_private_free(uint64_t);
    ledger_parameters are exact canonical tagged Ledger 9 ContractState and
    LedgerParameters encodings from one finalized snapshot. proof_parameters are the
    public pinned native SRS bytes. Supply 32 fresh unpredictable entropy bytes.
+   The encoded ContractState input has a 2 MiB limit. A representative 1 MiB raw
+   OpaqueBytes value across FAB map chunks measured 1,053,037 bytes with tagged state
+   metadata. Plan schema and ordinary request/result inputs retain their 1 MiB limits.
    Bundle and SRS pins, profile, k, installed entrypoint, and fixed ledger parameters
    are checked before source inputs are parsed. Fee prices come from the supplied
    current LedgerParameters. The caller authenticates snapshot provenance and pairing.
@@ -198,7 +201,8 @@ int32_t noctium_native_composition_owner_free(uint64_t owner);
    reconstructs the snapshot root. Use a search to require a stored match.
    A missing or out-of-capacity indexed branch returns an error.
 
-   Request is limited to 64KiB, plan and snapshot to 1MiB each, 12 path keys,
+   Request is limited to 64KiB, plan to 1MiB and the encoded ContractState snapshot
+   to 2MiB, 12 path keys,
    offset 0..=1048576, and page size 1..=64. The state root and plan schema each
    support up to 16 entries. Returned JSON is limited to 1MiB. Errors contain no
    input values. */
@@ -539,7 +543,7 @@ int32_t noctium_native_contract_call_recover(
    Phase-B private_request returns a separate zeroized buffer of native private
    bytes (up to SDK60's 32MiB recovery-record bound). Ordinary token functions
    reject private buffers. transaction returns sealed public bytes (max4MiB).
-   receipt_state returns full checked public state (max1MiB). Step metadata is
+   receipt_state returns full checked public state (max2MiB). Step metadata is
    private host transport, not a contract observation. Free service/result tokens.
    No blanket native-allocation zeroization is promised. */
 int32_t noctium_client_start(uint64_t,uint32_t,const uint8_t*,size_t,const uint8_t*,size_t,uint64_t*);

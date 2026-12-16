@@ -5,6 +5,13 @@ import Noctium.Verification.GuardedScalarTotalization
 namespace Noctium.Verification.GuardedMapReadAuthentication
 open Backend NativeRelation NativeState ScalarNormalization
 
+private theorem sourceStep_eq_runEffectWithEnv (ctx : EvalContext)
+    (effect : Effect) (env : EvalEnv) (state : LedgerState)
+    (noWriteTarget : effect.writeTarget = none) :
+    SourceEffects.step ctx effect (env, state) = runEffectWithEnv ctx effect env state := by
+  unfold SourceEffects.step
+  exact runEffectsWithEnv_singleton_no_writeTarget ctx effect env state noWriteTarget
+
 private theorem guarded_chunk (ctx : EvalContext) (env : EvalEnv)
     (state : List StateDecl) (name destination : String) (keyTy valueTy : Ty) (key : Expr keyTy)
     (admitted : ScalarExpression key) (guard : Expr .bool) (before after : Impact.Plan)
@@ -54,10 +61,16 @@ theorem active_readMap_candidate_source_step (ctx : EvalContext)
   obtain ⟨valueSupport⟩ := GenericStateWriteEvaluation.scalarType_of_canonical canonical
   rw [GuardedScalarInput.run_active_map_read ctx sourceEnv current name destination
     key valueSupport guard active]
-  exact GenericStateMapReadAuthentication.readMap_chunk_source_step ctx sourceEnv candidateEnv
+  have authenticated := GenericStateMapReadAuthentication.readMap_chunk_source_step ctx sourceEnv candidateEnv
     state current slots name destination keyTy valueTy key emittedKey keyAdmission
     (keyAgreement.trans keyEval.symm) candidate before raw segment reads after appended
     declaration declared kind encoded lookup canonical modulus evaluated checked
+  have sourceRun : runEffectWithEnv ctx (.readMap name destination keyTy valueTy key)
+      sourceEnv current = .ok ((destination, Value.pack valueTy candidate) :: sourceEnv, current) := by
+    rw [← sourceStep_eq_runEffectWithEnv ctx (.readMap name destination keyTy valueTy key)
+      sourceEnv current (by rfl)]
+    exact authenticated.1
+  exact ⟨sourceRun, authenticated.2⟩
 
 /-- A successful active source Map read determines the exact emitted native
 chunk and the unchanged encoded root with its appended scalar read. -/
@@ -94,9 +107,14 @@ theorem source_active_readMap_emitted (ctx : EvalContext)
   rw [sameOps]
   rw [GuardedScalarInput.run_active_map_read ctx sourceEnv current name destination
     key valueSupport guard active] at sourceStep
+  have sourceStepFold : SourceEffects.step ctx (.readMap name destination keyTy valueTy key)
+      (sourceEnv, current) = .ok sourceAfter := by
+    rw [sourceStep_eq_runEffectWithEnv ctx (.readMap name destination keyTy valueTy key)
+      sourceEnv current (by rfl)]
+    exact sourceStep
   exact GenericStateMapReadAuthentication.source_readMap_chunk ctx sourceEnv candidateEnv
     state current slots name destination keyTy valueTy key emittedKey keyAdmission
-    (keyEval.trans keyAgreement) sourceAfter before raw reads sourceStep candidateLookup
+    (keyEval.trans keyAgreement) sourceAfter before raw reads sourceStepFold candidateLookup
     appended declaration declared kind encoded modulus
 
 end Noctium.Verification.GuardedMapReadAuthentication

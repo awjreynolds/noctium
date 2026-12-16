@@ -758,6 +758,15 @@ fn native_collection_page_snapshot_with_flags(
     let members = members.iter().fold(HashMap::new(), |set, value| {
         set.insert(AlignedValue::from([*value; 32]), StateValue::Null)
     });
+    native_collection_page_snapshot_with_maps(plan, flags, members, values)
+}
+
+fn native_collection_page_snapshot_with_maps(
+    plan: &[u8],
+    flags: HashMap<AlignedValue, StateValue<Db>, Db>,
+    members: HashMap<AlignedValue, StateValue<Db>, Db>,
+    values: &[u64],
+) -> Snapshot {
     Snapshot::from_plan_bytes(
         plan.to_vec(),
         ChargedState::new(StateValue::Array(
@@ -2898,6 +2907,89 @@ fn host_map_is_empty_matches_compact_after_updates() -> anyhow::Result<()> {
         Err(INVALID_ARGUMENT),
         "truncated tagged state with its matching digest must be rejected"
     );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a fresh AndroidCollectionPages.inspect plan"]
+fn android_collection_snapshot_transitions() -> anyhow::Result<()> {
+    let _guard = PAGE_TESTS.lock().unwrap();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let fixture = root.join("sdk/android/tests");
+    let manifest: Value = serde_json::from_slice(&std::fs::read(
+        fixture.join("collection-pages-fixture.json"),
+    )?)?;
+    let plan = std::fs::read(std::env::var("NOCTIUM_ANDROID_COLLECTION_PLAN")?)?;
+    assert_eq!(artifacts::digest(&plan), manifest["plan"]["sha256"]);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&plan)?["state"],
+        native_collection_page_plan()["state"]
+    );
+
+    let key = |n: u64| field_value(Fr::from(n));
+    let flag = |b: bool| StateValue::Cell(Sp::new(field_value(Fr::from(u64::from(b)))));
+    let flags = HashMap::new()
+        .insert(key(2), flag(true))
+        .insert(key(1), flag(true));
+    let before = native_collection_page_snapshot_with_flags(&plan, flags.clone(), &[], &[]);
+    let after = native_collection_page_snapshot_with_flags(
+        &plan,
+        flags.insert(key(2), flag(false)),
+        &[],
+        &[],
+    );
+    let export =
+        std::env::var_os("NOCTIUM_ANDROID_COLLECTION_EXPORT").map(std::path::PathBuf::from);
+    if let Some(directory) = &export {
+        std::fs::create_dir(directory)?;
+    }
+    for (name, snapshot, value) in [("before", before, true), ("after", after, false)] {
+        assert_eq!(
+            snapshot.page("flags", 0, 2),
+            json!({"abiVersion":1, "kind":"map", "nextOffset":null,
+                "entries":[{"key":"1","value":true},{"key":"2","value":value}]})
+        );
+        let file = format!("flags-{name}-overwrite.state");
+        if let Some(directory) = &export {
+            std::fs::write(directory.join(file), snapshot.state)?;
+        } else {
+            assert_eq!(std::fs::read(fixture.join(file))?, snapshot.state);
+        }
+    }
+
+    // Build all Set transitions with native Ledger operations. Inserting an
+    // existing member must reproduce the entire tagged snapshot byte for byte.
+    let retained = root.join("tests/fixtures/native-collection-pages");
+    let empty = native_collection_page_snapshot(&plan, &[], &[], &[]);
+    assert_eq!(empty.state, std::fs::read(retained.join("empty.state"))?);
+    let flags = HashMap::new()
+        .insert(key(10), flag(true))
+        .insert(key(2), flag(false))
+        .insert(key(1), flag(true));
+    let snapshot = |members| {
+        native_collection_page_snapshot_with_maps(&plan, flags.clone(), members, &[11, 22, 33])
+    };
+    let member = |n: u8| AlignedValue::from([n; 32]);
+    let initial = HashMap::new()
+        .insert(member(9), StateValue::Null)
+        .insert(member(1), StateValue::Null);
+    let inserted = initial.insert(member(4), StateValue::Null);
+    let duplicate = inserted.insert(member(4), StateValue::Null);
+    let removed = duplicate.remove(&member(4));
+    let populated = snapshot(inserted);
+    assert_eq!(
+        populated.state,
+        std::fs::read(retained.join("populated.state"))?
+    );
+    assert_eq!(populated.state, snapshot(duplicate).state);
+    let removed = snapshot(removed);
+    assert_eq!(removed.state, std::fs::read(retained.join("removed.state"))?);
+    for (state, present) in [(&empty, false), (&populated, true), (&removed, false)] {
+        assert_eq!(
+            state.member("members", bytes32_member_key(4)),
+            json!({"abiVersion":1,"kind":"setMember","member":present})
+        );
+    }
     Ok(())
 }
 

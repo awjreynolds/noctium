@@ -55,6 +55,125 @@ fn changed_bundle(
     fs::write(target.join("manifest.json"), &bytes).unwrap();
     (target, artifacts::digest(&bytes))
 }
+
+#[test]
+fn archived_public_receipt_rejects_finality_and_secondary_state_mutants() {
+    use base_crypto::time::Timestamp;
+    use ledger::structure::{ContractAction, ContractCall, Intent, ProofVersioned, Transaction};
+    use noctium_runtime::{
+        client::{
+            ChainIdentity, ContractEvent, Error, FinalizedReceipt, NetworkPolicy,
+            PublicTransactionReference,
+        },
+        funding::{CONTRACT_SEGMENT, one_intent},
+        proof::ProvedNativeIntent,
+    };
+    use onchain_runtime::{ops::Op, state::EntryPointBuf, transcript::Transcript};
+    use rand::{Rng, SeedableRng, rngs::StdRng};
+    use storage::arena::Sp;
+    use transient_crypto::{curve::Fr, proofs::Proof};
+
+    let policy = NetworkPolicy {
+        network_id: "undeployed".into(),
+        genesis: "1".repeat(64),
+        spec_version: 2_001_100,
+        transaction_version: 4,
+        profile: noctium_runtime::profile::NAME.into(),
+        max_dust: 10u128.pow(18),
+    };
+    let mut rng = StdRng::from_seed([8; 32]);
+    let transcript = || {
+        Sp::new(Transcript {
+            gas: Default::default(),
+            effects: Default::default(),
+            program: vec![Op::Ckpt].into(),
+            version: None,
+        })
+    };
+    let call = ContractCall {
+        address: Default::default(),
+        entry_point: EntryPointBuf(b"claim".to_vec()),
+        guaranteed_transcript: Some(transcript()),
+        fallible_transcript: Some(transcript()),
+        communication_commitment: Fr::from(0u64),
+        proof: ProofVersioned::V3(Proof(Vec::new())),
+    };
+    let intent: ProvedNativeIntent = Intent {
+        actions: vec![ContractAction::Call(Sp::new(call))].into(),
+        guaranteed_unshielded_offer: None,
+        fallible_unshielded_offer: None,
+        dust_actions: None,
+        binding_commitment: rng.r#gen(),
+        ttl: Timestamp::from_secs(2_000_000_000),
+    };
+    let sealed = one_intent("undeployed", CONTRACT_SEGMENT, intent).seal(rng);
+    let Transaction::Standard(stx) = &sealed else {
+        panic!("expected standard transaction");
+    };
+    let intent_id = hex::encode(
+        stx.intents
+            .get(&CONTRACT_SEGMENT)
+            .unwrap()
+            .erase_proofs()
+            .erase_signatures()
+            .intent_hash(CONTRACT_SEGMENT)
+            .0
+            .0,
+    );
+    let mut transaction = Vec::new();
+    serialize::tagged_serialize(&sealed, &mut transaction).unwrap();
+    let reference =
+        PublicTransactionReference::from_bytes(policy, &transaction, 20, &[1, 2, 3]).unwrap();
+    let archived = FinalizedReceipt {
+        chain: ChainIdentity {
+            network_id: "undeployed".into(),
+            genesis: "1".repeat(64),
+            spec_version: 2_001_100,
+            transaction_version: 4,
+            profile: noctium_runtime::profile::NAME.into(),
+        },
+        block_hash: "2".repeat(64),
+        height: 21,
+        finalized_hash: "3".repeat(64),
+        finalized_height: 22,
+        extrinsic_hash: "4".repeat(64),
+        extrinsic_index: 2,
+        transaction_id: reference.transaction_id().into(),
+        intent_id,
+        contract_address: reference.contract_address().into(),
+        event: ContractEvent::Call,
+        contract_state: vec![1, 2, 3],
+        secondary_states: Default::default(),
+    };
+
+    reference.check_receipt(&archived).unwrap();
+
+    let mut wrong_finalized_height = archived.clone();
+    wrong_finalized_height.finalized_height = wrong_finalized_height.height;
+    assert_eq!(
+        reference.check_receipt(&wrong_finalized_height),
+        Err(Error::Receipt)
+    );
+
+    let mut wrong_finalized_hash = archived.clone();
+    wrong_finalized_hash
+        .finalized_hash
+        .clone_from(&wrong_finalized_hash.block_hash);
+    assert_eq!(
+        reference.check_receipt(&wrong_finalized_hash),
+        Err(Error::Receipt)
+    );
+
+    let mut unexpected_secondary_state = archived;
+    unexpected_secondary_state
+        .secondary_states
+        .insert("f".repeat(64), vec![9]);
+    assert_eq!(
+        reference.check_receipt(&unexpected_secondary_state),
+        Err(Error::Receipt)
+    );
+}
+
 #[test]
 #[ignore = "requires the public issue56/57 qualification bundle and authorized loopback node"]
 fn actual_public_identity_join_rejects_refreshed_manifests_and_revision_mutants() {

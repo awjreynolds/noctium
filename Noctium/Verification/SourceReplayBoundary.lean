@@ -35,9 +35,19 @@ theorem entrypoint_run_reset_invariant (ctx : EvalContext) (entry : Entrypoint)
   simpa only [Entrypoint.run, resetTransactionLists] using
     congrArg (fun source : LedgerState => entry.run ctx env source) samePersistentState
 
+private theorem guard_at {guards : List (Option (Expr .bool))}
+    (allNone : guards.all Option.isNone = true) (index : Nat) :
+    guards[index]?.getD none = none := by
+  cases found : guards[index]? with
+  | none => rfl
+  | some guard =>
+    have absent := List.all_eq_true.mp allNone guard (List.mem_of_getElem? found)
+    cases guard <;> first | rfl | contradiction
+
 /-- Once disclosure and circuit evaluation succeed, an entrypoint with no
 explicit returns exposes exactly the circuit outputs. With valid all-none
-guard metadata, its ordered effect result determines the successor state. -/
+guard metadata, the ordered fold uses the paging tables installed by the
+entrypoint and determines the successor state. -/
 theorem run_no_returns_all_none (ctx : EvalContext) (entry : Entrypoint)
     (env outputs orderedEnv : EvalEnv) (state next : LedgerState)
     (disclosure : Disclosure.entrypoint entry = .ok ())
@@ -46,14 +56,18 @@ theorem run_no_returns_all_none (ctx : EvalContext) (entry : Entrypoint)
     (validGuardMetadata : entry.effectGuards.isEmpty ∨
       entry.effectGuards.length = entry.effects.length)
     (allGuardsNone : entry.effectGuards.all Option.isNone = true)
-    (orderedFold : Noctium.Verification.SourceEffects.fold ctx entry.effects
+    (orderedFold : Noctium.Verification.SourceEffects.fold
+      {ctx with pagedBindings := entry.pagedBindings, pagedBindingsV2 := entry.pagedBindingsV2}
+      entry.effects
       (outputs ++ env,
         {state with
           unshieldedInputs := [],
           unshieldedOutputs := [],
           unshieldedSpendClaims := []}) = .ok (orderedEnv, next)) :
     entry.run ctx env state = .ok (outputs, next) := by
-  have orderedEffects : runEffectsWithEnv ctx entry.effects (outputs ++ env)
+  let effectCtx := {ctx with
+    pagedBindings := entry.pagedBindings, pagedBindingsV2 := entry.pagedBindingsV2}
+  have orderedEffects : runEffectsWithEnv effectCtx entry.effects (outputs ++ env)
       {state with
         unshieldedInputs := [],
         unshieldedOutputs := [],
@@ -66,13 +80,15 @@ theorem run_no_returns_all_none (ctx : EvalContext) (entry : Entrypoint)
     · simp [empty]
     · simp [length]
   have guardsNone : entry.effectGuards.all Option.isNone := allGuardsNone
-  have effectsResult : runEffectsWithGuardsAndEnv ctx entry.effects entry.effectGuards
+  have effectsResult : runEffectsWithGuardsAndEnv effectCtx entry.effects entry.effectGuards
       (outputs ++ env)
       {state with
         unshieldedInputs := [],
         unshieldedOutputs := [],
         unshieldedSpendClaims := []} = .ok (orderedEnv, next) := by
-    simp [runEffectsWithGuardsAndEnv, guardLength, guardsNone, orderedEffects]
+    simp [runEffectsWithGuardsAndEnv, guardLength, guardsNone, guard_at allGuardsNone,
+      orderedEffects]
+  unfold effectCtx at effectsResult
   simp [Entrypoint.run, Entrypoint.evalReturns, disclosure, circuitRun, noReturns,
     effectsResult, bind_ok]
 

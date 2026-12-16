@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/noctium-dev-env.sh
 
 mkdir -p build/experiments
 scratch=$(mktemp -d build/experiments/two-byte-uint.XXXXXX)

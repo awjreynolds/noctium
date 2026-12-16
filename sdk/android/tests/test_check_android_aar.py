@@ -14,7 +14,10 @@ CHECKER = Path(__file__).with_name("check-android-aar.py")
 PACKAGE = "org/noctium/sdk/"
 BASE_CLASSES = (
     "WitnessSession", "WitnessSession$Companion", "NativeWitness", "NativeWitness$Companion",
-    "NativeProof", "NativeProof$Companion", "Native", "NoctiumFailure",
+    "NativeProof", "NativeProof$Companion", "LedgerSnapshot", "LedgerSnapshot$Page",
+    "LedgerSnapshot$FieldBoolMapPage", "LedgerSnapshot$FieldBoolMapPage$Entry",
+    "LedgerSnapshot$Bytes32SetPage",
+    "Native", "NoctiumFailure",
 )
 DEVELOPMENT_CLASSES = (
     "DevelopmentLocalnet", "DevelopmentTransaction", "DevelopmentTransaction$Command",
@@ -97,6 +100,11 @@ class AndroidArchiveTests(unittest.TestCase):
             (False, "WitnessSession$Companion"),
             (False, "NativeWitness$Companion"),
             (False, "NativeProof$Companion"),
+            (False, "LedgerSnapshot"),
+            (False, "LedgerSnapshot$Page"),
+            (False, "LedgerSnapshot$FieldBoolMapPage"),
+            (False, "LedgerSnapshot$FieldBoolMapPage$Entry"),
+            (False, "LedgerSnapshot$Bytes32SetPage"),
             (True, "DevelopmentTransaction$Command"),
             (True, "DevelopmentTransaction$Companion"),
             (True, "DevelopmentTransactionKt"),

@@ -5,6 +5,31 @@ open Lean Noctium
 open Noctium.Backend
 open Noctium.Backend.Native
 
+private theorem uniqueAssertions_eraseDups {terms : List Native.Term} (unique : terms.Nodup) :
+    terms.eraseDups = terms := by
+  induction terms with
+  | nil => rfl
+  | cons term terms ih =>
+    obtain ⟨fresh, rest⟩ := List.nodup_cons.mp unique
+    have unchanged : terms.filter (fun previous => !(previous == term)) = terms := by
+      apply List.filter_eq_self.mpr
+      intro previous member
+      have different : previous ≠ term := fun same => fresh (same ▸ member)
+      simp [different]
+    rw [List.eraseDups_cons, unchanged, ih rest]
+
+/-- Starting from the empty producer state, every assertion preserves uniqueness
+and returns the exact order of the previous full deduplication step. -/
+theorem assertionUpdate_exact (state : Native.State) (term : Native.Term)
+    (unique : state.establishedAssertions.Nodup) :
+    (state.assertionsWith term).Nodup ∧
+      state.assertionsWith term = (term :: state.establishedAssertions).eraseDups := by
+  unfold Native.State.assertionsWith
+  constructor
+  · exact List.nodup_cons.mpr ⟨by simp, unique.filter _⟩
+  · rw [List.eraseDups_cons, uniqueAssertions_eraseDups (unique.filter _)]
+    rfl
+
 private def op (name : String) (fields : List (String × Json) := []) : Json :=
   Json.mkObj (("op", toJson name) :: fields)
 private def output : Json := op "output" [("vals", toJson ([] : List String))]
@@ -383,6 +408,20 @@ example (fact : Fact) (value : Nat) (hmax : fact.maximum ≤ 1) (hvalue : value 
 
 example (instructions : List Json) : requireFinalOutput instructions = .ok () ↔
     finalOutputShape instructions = true := final_output_required instructions
+
+private def graphProbe : List Noctium.Backend.Native.Term :=
+  [.unary "u" (.hash [.input "a", .input "b"]),
+   .unary "u" (.hash [.input "a", .input "b"]),
+   .bytes [.input "a", .input "b"]]
+
+#guard Noctium.Backend.Native.Term.dagStats graphProbe == Noctium.Backend.Native.Term.dagStatsReference graphProbe
+#guard graphProbe[0]! == graphProbe[1]!
+#guard graphProbe[0]! != graphProbe[2]!
+#guard Noctium.Backend.Native.Term.boundsCovered
+  [(.input "a", 5), (.input "a", 2), (.unary "neg" (.input "b"), 8)]
+  [(.input "a", 2), (.unary "neg" (.input "b"), 9), (.constant 1, 2)]
+#guard !Noctium.Backend.Native.Term.boundsCovered
+  [(.input "a", 5), (.input "a", 2)] [(.input "a", 1)]
 
 def main (args : List String) : IO Unit := do
   let printPrivacy := args == ["--privacy-inventory"]

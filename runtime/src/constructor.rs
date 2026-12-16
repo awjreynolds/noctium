@@ -13,6 +13,20 @@ use storage::{
     arena::Sp,
     storage::{Array, HashMap},
 };
+#[cfg(feature = "zkir-330")]
+use transient_crypto::curve::Fr;
+
+/// Values nominated for a fresh, canonical paged OpaqueBytes V2 deployment.
+/// The deployment does not adopt the owner. The first finalized stage must
+/// authenticate this owner through the contract's normal caller checks.
+#[cfg(feature = "zkir-330")]
+#[derive(Clone, Debug)]
+pub struct PagedOpaqueV2DeploymentInit {
+    pub owner: [u8; 32],
+    pub owner_is_contract: bool,
+    pub session: [u8; 32],
+    pub expected_root: Fr,
+}
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -331,7 +345,7 @@ fn scalar_zero(ty: &str) -> Result<Json> {
         }
         ScalarType::JubjubScalar => json!({"kind":"jubjubScalar", "value":"0"}),
         ScalarType::JubjubPoint => json!({"kind":"jubjubPoint", "x":"0", "y":"1"}),
-        #[cfg(feature = "zkir-321")]
+        #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
         ScalarType::Foreign(ty) => {
             let value = crate::foreign::ForeignValue::zero(ty)?;
             json!({"kind":"foreign", "type":ty.source_name(), "bytes":value.to_bytes()?})
@@ -1377,16 +1391,53 @@ pub fn construct_state(
     Ok(initialize(plan, arguments, None)?.0)
 }
 
+/// Construct the sole permitted initial state for a paged OpaqueBytes V2
+/// deployment. Continuation progress comes from the upload stages and cannot
+/// be supplied at deployment.
+#[cfg(feature = "zkir-330")]
+pub fn construct_paged_opaque_v2_initial_state(
+    plan: &Plan,
+    initialization: &PagedOpaqueV2DeploymentInit,
+) -> Result<ChargedState<Db>> {
+    let config = crate::opaque_paged::v2_initial_state_config(
+        plan,
+        &initialization.owner,
+        initialization.owner_is_contract,
+        &initialization.session,
+        initialization.expected_root,
+    )?;
+    let state = create_state(plan, &config)?;
+    crate::opaque_paged::validate_v2_initial_state(
+        plan,
+        &state,
+        &initialization.owner,
+        initialization.owner_is_contract,
+        &initialization.session,
+        initialization.expected_root,
+    )?;
+    Ok(state)
+}
+
 pub(crate) fn initialize(
     plan: &Plan,
     arguments: &BTreeMap<String, Json>,
     host: Option<ConstructorHost<'_>>,
 ) -> Result<(ChargedState<Db>, Option<crate::control::Session>)> {
+    ensure!(
+        plan.paged_opaque_v2.is_empty(),
+        "paged OpaqueBytes V2 deployment requires its canonical initializer"
+    );
+    crate::validate_opaque_bytes_codec(plan)?;
     let constructor = plan
         .constructor
         .as_ref()
         .ok_or_else(|| anyhow!("artifact has no constructor"))?;
     ensure!(plan.state.len() <= 16, "state array exceeds native limit");
+    ensure!(
+        !crate::stored_opaque_bytes(&plan.state)
+            || plan.state.len() < 16
+            || !plan.paged_opaque_v2.is_empty(),
+        "opaque byte state exceeds native root limit");
     ensure!(
         constructor.parameters.len() <= 64,
         "too many constructor parameters"
@@ -1618,6 +1669,10 @@ pub(crate) fn initialize(
 
 /// Construct deployment state from constructor arguments or explicit state values.
 pub fn deployment_state(plan: &Plan, config: &BTreeMap<String, Json>) -> Result<ChargedState<Db>> {
+    ensure!(
+        plan.paged_opaque_v2.is_empty(),
+        "paged OpaqueBytes V2 deployment requires its canonical initializer"
+    );
     if plan.constructor.is_some() {
         construct_state(plan, config)
     } else {

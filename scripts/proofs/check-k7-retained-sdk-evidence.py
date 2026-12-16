@@ -5,8 +5,9 @@ This offline check covers the recorded scalar-witness deployment and final
 state for Rust, C++, Chrome, Swift on macOS and iOS simulator, and Kotlin on an
 Android emulator. It checks JSON state lengths and SHA-256 values against
 tests/witness62-public/states/321-{deploy,call}.bin, receipt ordering, profile
-identity where recorded, and retained recovery fields. The Rust and historical
-C++ records have explicit recovery-evidence gaps. The C++ profile also omits a
+identity where recorded, and retained recovery fields. The current C++ run
+uses the Rust bundle and checks recovery separately. The historical
+C++ record lacks recovery evidence. The C++ profile also omits a
 circuit digest, so the current manifest is not treated as its artifact proof.
 The later C ABI recovery record is excluded because it records different state
 lengths and digests.
@@ -20,6 +21,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +31,6 @@ ENTRYPOINT = "TypedWitness.ScalarWitness.claim"
 DEPLOY_SHA = "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e"
 CALL_SHA = "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600"
 RECOVERY_GAPS = {
-    "Rust": "K7 receipt records final state and private commit, but no restart recovery run.",
     "C++": (
         "The retained 3.2.1 C++ profile records deployment, call and independent observation, "
         "but no restart recovery fields. A later C ABI recovery receipt has different state bytes."
@@ -89,10 +90,13 @@ def check_transaction(record: Any, event: str, state: bytes, digest: str, where:
     parsed_finalized = parse_height(required(record, "finalizedHeight", where), where)
     require(parsed_height > 0 and parsed_height == parsed_finalized,
             f"{where}: height is missing, nonpositive, or not finalized")
-    address = required(record, "contractAddress", where)
-    require(isinstance(address, str) and len(address) == 64,
-            f"{where}: invalid contract address")
-    return parsed_height, address
+    for key in ("contractAddress", "transactionId", "intentId", "blockHash", "extrinsicHash"):
+        value = required(record, key, where)
+        require(isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None,
+                f"{where}: invalid {key}")
+    require(record.get("finalizedHash") == record["blockHash"],
+            f"{where}: unequal hashes at the same finalized height")
+    return parsed_height, record["contractAddress"]
 
 
 def check_pair(deploy: Any, call: Any, where: str,
@@ -103,6 +107,8 @@ def check_pair(deploy: Any, call: Any, where: str,
         call, "Call", call_state, CALL_SHA, f"{where} final call")
     require(deploy_height < call_height, f"{where}: deployment must precede final call")
     require(deploy_address == call_address, f"{where}: deployment and call addresses differ")
+    for key in ("transactionId", "intentId", "blockHash", "extrinsicHash"):
+        require(deploy[key] != call[key], f"{where}: deployment and call share {key}")
     return {
         "deploymentHeight": deploy_height,
         "finalHeight": call_height,
@@ -211,6 +217,18 @@ def validate(data: dict[str, Any], deploy_state: bytes, call_state: bytes) -> di
     rust = required(data, "rust", "records")
     check_profile(rust, "Rust receipt")
     check_k7(rust, "Rust receipt", circuit_digest)
+    reference = required(data, "hostReference", "records")
+    require(reference.get("bundleCircuitSha256") == circuit_digest,
+            "K7 reference: different circuit")
+    for field, source in (("manifestSha256", "bundleManifestSha256"),
+                          ("impactSha256", "bundleImpactSha256"),
+                          ("parametersSha256", "proofParametersSha256"),
+                          ("genesis", "browserClientGenesis"),
+                          ("compilerRevision", "compilerRevision")):
+        require(required(rust, field, "Rust receipt") == required(reference, source, "K7 reference"),
+                f"Rust receipt: {field} differs from K7 host reference")
+    require(rust.get("providerCalls") == ["cache", "cache", "lookup", "cache", "lookup"],
+            "Rust receipt: changed provider order")
     hosts["Rust"] = check_pair(rust.get("deployment"), rust.get("receipt"), "Rust",
                                deploy_state, call_state)
     exact = required(rust, "exactState", "Rust receipt")
@@ -219,12 +237,39 @@ def validate(data: dict[str, Any], deploy_state: bytes, call_state: bytes) -> di
                 call_state, CALL_SHA, "Rust exact state")
     require(required(rust, "privateCommitAfterFinality", "Rust receipt") is True,
             "Rust receipt: private commit-after-finality check is missing or failed")
-    hosts["Rust"].update(profile=PROFILE, recovery={"gap": RECOVERY_GAPS["Rust"]},
+    recovery = required(rust, "recovery", "Rust receipt")
+    digest = required(recovery, "submittedSha256", "Rust recovery")
+    require(isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest) is not None
+            and digest == recovery.get("recoveredSha256") == rust["receipt"].get("transactionId")
+            and recovery.get("boundary") == "clientDroppedBeforeSubmitAck"
+            and recovery.get("journalReloaded") is True
+            and type(recovery.get("broadcasts")) is int and recovery["broadcasts"] == 1,
+            "Rust recovery: expected one broadcast and identical restored transaction")
+    require(type(rust.get("privateCommits")) is int and rust["privateCommits"] == 1
+            and rust.get("privateRevision") == "r2"
+            and rust.get("privateValue") == rust.get("sourceResult") == "14",
+            "Rust recovery: expected one scalar private commit")
+    hosts["Rust"].update(profile=PROFILE, recovery=recovery,
                          circuitSha256=circuit_digest)
 
-    hosts["C++"] = validate_cpp(required(data, "qualification", "records"), circuit_digest,
-                                  required(data, "manifestSha256", "records"),
-                                  deploy_state, call_state)
+    history = validate_cpp(required(data, "qualification", "records"), circuit_digest,
+                           required(data, "manifestSha256", "records"), deploy_state, call_state)
+    cpp = required(data, "cpp", "records")
+    check_profile(cpp, "C++ recovery")
+    check_k7(cpp, "C++ recovery", circuit_digest)
+    pair = check_pair(cpp.get("deployment"), cpp.get("call"), "C++ recovery", deploy_state, call_state)
+    transaction = required(cpp, "recoveredTransactionId", "C++ recovery")
+    require(isinstance(transaction, str) and re.fullmatch("[0-9a-f]{64}", transaction) is not None
+            and transaction == cpp["call"].get("transactionId")
+            and transaction != cpp["deployment"].get("transactionId")
+            and cpp.get("contractAddress") == pair["contractAddress"]
+            and cpp.get("providerCallCount") == 5 and cpp.get("sourcePrivateValueMatched") is True
+            and cpp.get("recoveredAfterLostAck") is True and cpp.get("sameTransactionBytes") is True,
+            "C++ recovery: missing or unrelated recovered call")
+    for key in ("manifestSha256", "parametersSha256"):
+        require(cpp.get(key) == rust[key], f"C++ recovery: different {key}")
+    hosts["C++"] = dict(pair, profile=PROFILE, circuitSha256=circuit_digest, historicalRun=history,
+                        recovery={"recoveredAfterLostAck": True, "transactionId": transaction})
 
     web = required(data, "web", "records")
     check_profile(web, "Chrome receipt")
@@ -249,6 +294,28 @@ def validate(data: dict[str, Any], deploy_state: bytes, call_state: bytes) -> di
         "bundleManifestSha256": web_bundle_digest,
     })
 
+    # A distinct Chrome attempt shares the Rust/C++ bundle. Do not infer
+    # circuit identity for the older browser receipt from matching state.
+    browser = required(reference, "browserResult", "K7 reference")
+    local = required(browser, "localnet", "K7 browser")
+    shared = check_pair(local.get("deployment"), local.get("receipt"), "K7 browser",
+                        deploy_state, call_state)
+    require(browser.get("profile") == PROFILE and browser.get("entrypoint") == "claim"
+            and browser.get("k") == 7 and browser.get("passed") is True
+            and browser.get("manifestSha256") == rust["manifestSha256"]
+            and browser.get("parametersSha256") == rust["parametersSha256"]
+            and browser.get("callbacks") == len(rust["providerCalls"])
+            and str(browser.get("result")) == rust["sourceResult"],
+            "K7 browser: shared inputs or result differ")
+    require(browser.get("workerRestarted") is True
+            and all(local.get(key) is True for key in ("pendingBeforeRestart", "approvalDenied",
+                                                       "exactState", "recoveredWithoutReproof"))
+            and all(type(local.get(key)) is int and local[key] == 1
+                    for key in ("broadcasts", "privateCommits")),
+            "K7 browser: missing worker recovery or unexpected commit count")
+    hosts["Chrome"]["sharedBundleRun"] = dict(shared, manifestSha256=browser["manifestSha256"],
+                                               circuitSha256=circuit_digest)
+
     swift = required(data, "swift", "records")
     check_profile(swift, "Swift receipts")
     check_k7(swift, "Swift receipts", circuit_digest)
@@ -272,6 +339,9 @@ def validate(data: dict[str, Any], deploy_state: bytes, call_state: bytes) -> di
                                            circuitSha256=circuit_digest)
 
     android = required(data, "android", "records")
+    for name, host in (("Chrome", web), ("Swift", swift), ("Android", android)):
+        require(host.get("proofParametersSha256") == rust["parametersSha256"],
+                f"{name}: different K7 parameters")
     check_profile(android, "Kotlin Android receipt")
     check_k7(android, "Kotlin Android receipt", circuit_digest)
     platform = required(android, "platform", "Kotlin Android receipt")
@@ -324,6 +394,47 @@ def expect_rejected(name: str, data: dict[str, Any], deploy_state: bytes,
 
 def check_mutations(data: dict[str, Any], deploy_state: bytes, call_state: bytes) -> list[str]:
     cases = []
+    for path, value, message in (
+        (("hostReference", "browserResult", "manifestSha256"), data["web"]["bundleManifestSha256"],
+         "shared inputs or result differ"),
+        (("hostReference", "browserResult", "localnet", "broadcasts"), True, "missing worker recovery"),
+        (("android", "proofParametersSha256"), "0" * 64, "different K7 parameters"),
+        (("rust", "receipt", "finalizedHash"), "0" * 64, "unequal hashes"),
+        (("web", "receipt", "intentId"), data["web"]["deployment"]["intentId"], "share intentId"),
+    ):
+        changed = copy.deepcopy(data)
+        target = changed
+        for key in path[:-1]:
+            target = target[key]
+        target[path[-1]] = value
+        expect_rejected(path[-1], changed, deploy_state, call_state, message)
+        cases.append(f"changed {'.'.join(path)} rejected")
+    for key, value in (("recoveredTransactionId", data["cpp"]["deployment"]["transactionId"]),
+                       ("sameTransactionBytes", False), ("sourcePrivateValueMatched", False),
+                       ("recoveredAfterLostAck", False), ("manifestSha256", data["manifestSha256"])):
+        changed = copy.deepcopy(data)
+        changed["cpp"][key] = value
+        expect_rejected(key, changed, deploy_state, call_state, "C++ recovery:")
+        cases.append(f"changed C++ {key} rejected")
+    crossed = copy.deepcopy(data)
+    crossed["rust"]["manifestSha256"] = data["manifestSha256"]
+    expect_rejected("crossed bundle", crossed, deploy_state, call_state,
+                    "manifestSha256 differs from K7 host reference")
+    cases.append("crossed Rust manifest rejected")
+    crossed = copy.deepcopy(data)
+    unrelated = crossed["rust"]["deployment"]["transactionId"]
+    crossed["rust"]["recovery"].update(submittedSha256=unrelated, recoveredSha256=unrelated)
+    expect_rejected("crossed recovery", crossed, deploy_state, call_state, "Rust recovery:")
+    cases.append("matching Rust digests from a different transaction rejected")
+    for key, value in (("recoveredSha256", "0" * 64), ("broadcasts", 2),
+                       ("journalReloaded", False), ("boundary", "beforeBroadcast"),
+                       ("privateCommits", True), ("privateRevision", "r3")):
+        changed = copy.deepcopy(data)
+        rust = changed["rust"]
+        target = rust if key.startswith("private") else rust["recovery"]
+        target[key] = value
+        expect_rejected(key, changed, deploy_state, call_state, "Rust recovery:")
+        cases.append(f"changed Rust {key} rejected")
     changed_digest = copy.deepcopy(data)
     changed_digest["web"]["receipt"]["contractStateSha256"] = "0" * 64
     expect_rejected("changed digest", changed_digest, deploy_state, call_state,
@@ -353,6 +464,8 @@ def main() -> int:
     manifest_bytes = manifest_path.read_bytes()
     data = {
         "rust": load_json(ROOT / "docs/development/rust-typed-witness-localnet-receipt.json"),
+        "cpp": load_json(ROOT / "docs/development/cpp-scalar-k7-recovery.json"),
+        "hostReference": load_json(ROOT / "docs/development/k7-host-recovery-receipt.json"),
         "qualification": load_json(ROOT / "tests/witness62-public/qualification-evidence.json"),
         "manifest": json.loads(manifest_bytes),
         "manifestSha256": sha256(manifest_bytes),

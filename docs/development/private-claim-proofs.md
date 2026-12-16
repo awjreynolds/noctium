@@ -19,6 +19,23 @@ The script builds the Lean library, compiles the actual example into a new tempo
 | Remove the absent-nullifier check | `effects_reject_recorded` |
 | Reverse the first path direction wiring | `source_constraints` |
 
+## Comparison optimization replay
+
+Run `bash scripts/proofs/replay-private-claim-comparison.sh` locally with
+the pinned 3.2.1 ZKIR build directory as the optional argument. The
+default uses `build/experiments/1608-zkir` in the shared checkout.
+The command audits the source, checks both emissions against the reviewed
+Foundation hashes and compares the two-call native traces. A synthetic
+first claim succeeds. The duplicate fails and the spent flag stays set.
+Removing the absence check in the baseline control admits a duplicate.
+
+The default and `--dedup-range-checks` modes produced identical manifest,
+Impact and ZKIR files. Both relations had 6,185 bytes, 55 instructions,
+five assertions and zero `less_than` operations. The pinned tool measured
+297 rows at K9 in each mode. This is an unchanged-output check with a
+fixed hash fixture and mock compilation. No proof timing, memory saving,
+general preservation theorem or ledger result follows from this replay.
+
 ## Specification
 
 The model state contains the configured root and campaign cells plus a spent-nullifier map. A valid reachable map has unique canonical field keys, each marked true. Initial state has an empty map.

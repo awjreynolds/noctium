@@ -26,7 +26,7 @@ The registered policy and proof names are
 `Noctium.BoundedScalarsVerification.policy`, `functional` and `privacy`
 under the same namespace. The [Foundation source profile](../../profiles/foundation-source-v1.json)
 pins the `bounded-scalars-source-audit-v1` report kind and model SHA-256
-`fdc5ad193b068e7598bbf1974f9985f72ec6225e096c51afdef6590cd9af1656`.
+`f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f`.
 The registered functional theorem covers canonical source inputs and states.
 The source privacy theorem compares successful outcomes under the pinned
 precondition, with equal public input, initial state and evaluation context.
@@ -70,7 +70,7 @@ the models stays external. These roles cover only this operation and profile.
 | Reviewed input | SHA-256 |
 | --- | --- |
 | examples/BoundedScalars.lean | e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e |
-| proofs/BoundedScalarsVerification.lean | 6bb2fd1d52b8fe7aed49a0f431867741817fdd84001b6f5f5fa16e341b279496 |
+| proofs/BoundedScalarsVerification.lean | 9bf898d9d388b3d64dc9dc0e533c4b0d62523618ba7a026cd28f6c8cceb30691 |
 | Target profile | 02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093 |
 | BoundedScalars.apply.zkir | 42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364 |
 | BoundedScalars.apply.impact.json | e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c |
@@ -109,9 +109,41 @@ python3 scripts/proofs/check-bounded-scalars-operation.py --export-model-only \
   --output-dir build/experiments/bounded-model
 python3 scripts/proofs/check-bounded-scalars-operation.py \
   --trusted-model-export build/experiments/bounded-model/baseline-model.ndjson \
-  --trusted-model-sha256 29dbd29d163481896ff02ef1c948a91a5242426f8f5d560570e84c8695fcf48d \
+  --trusted-model-sha256 a195193fe28c5ad05dd77d660589858ea18e8900b36af7f601dee4ee3ffe95c5 \
   --output-dir build/experiments/bounded-replay
 ```
+
+The operation model at revision `2819ddda1d3b1108788821dca19b1692bd5133b5`
+has SHA-256
+`a195193fe28c5ad05dd77d660589858ea18e8900b36af7f601dee4ee3ffe95c5`. Review
+against the pinned export from `ba962f2421d3e3305e12b7af6b80f721243974f1`
+found identical types and bodies for `soundness`, `completeness`, `Execution`,
+`certifiedBytes`, `decode`, `ledgerEnv` and the registered policy. The canonical
+context uses empty V1/V2 paged bindings, and the canonical ledger state has no
+published pages. The axiom set remains `propext`, `Classical.choice` and
+`Quot.sound`.
+
+### Fresh report at revision `0aa3fc77`
+
+The exact-head replay produced these outputs:
+
+| Output | SHA-256 |
+| --- | --- |
+| report.json | a04fbc078f78fca070ceb2139824ccda975c0ac66e86a8ccff909d84cab9fbaf |
+| report.md | ec41200ba491ca93ec233c23ecf1742086649f33f3bb7c336819acf0d6a5273a |
+| proof-profile.json | a1e159675a94ed9c0e58c13f763078d2c8483ef59664429b83a6b34c1571c4b9 |
+| proof-profile.md | d432f56a68a213c5d9ea0e1b490a5dc763781e88f52a7d2f4434726e21307ee9 |
+
+The report marks `sourcePolicy`, `scopedPrivacy`, `artifactIdentity`,
+`completeness`, `soundness` and `nativeChecker` passed. It leaves
+`nativeProof`, `host`, `finalizedLedger` and `wholeCompiler` missing. The
+profile marks `source-functional`, `source-privacy`,
+`operation-soundness-completeness-roles` and `artifact-identity` checked. It
+leaves `native-semantics`, `host-abi`, `finalized-ledger` and `whole-compiler`
+missing. All operation proof rejection controls and report mutation checks
+passed. The native replay tests passed 2/2.
+
+### Historical model reviews
 
 At ba962f2421d3e3305e12b7af6b80f721243974f1, the evaluator and source effects model
 admit canonical OpaqueBytes up to 1 MiB. The shared evaluator changes the
@@ -132,7 +164,22 @@ axioms stayed unchanged. The previous PrivateClaim pin rejected the new model
 before review.
 
 The separate [Foundation profile replay](../../scripts/proofs/replay-foundation-source-profile.sh)
-checks the pinned source reports and their artifact associations. On audited
+reads its operation list, source paths, and audit adapter settings from the
+versioned `foundation-source-v1` profile. The offline checker takes repeated
+`--report OPERATION=PATH` and `--artifacts OPERATION=DIR` pairs. It requires an
+exact match for each profile operation and rejects duplicate inputs, missing
+entrypoints, extra constructors, role swaps, forbidden axioms, changed observer
+scope, and unreviewed artifact bytes. JSON and text views use the same validated
+evidence. The current pinned profile covers PrivateClaim.claim and
+BoundedScalars.apply. The current pinned profile contains these two operations. A new operation
+needs a checker adapter and reviewed source, proof and artifact pins in a newly
+pinned profile revision. Report authorship, native
+preservation and deployed identity require separate evidence. This remains an
+offline review command. The strict CI policy from #95 stays open under the
+repository rule against expanding the GitHub CI pipeline.
+Run `python3 -B tests/test_foundation_source_profile.py` for mutation checks.
+
+On audited
 main `50a8401061a53c1dfcb5091e6ffbf0f0d8524404`, the export from the existing
 roots produced the Foundation source digest
 `6dd2a58d3395eb55fc74644ac1b449a85e8d9f46c1804b0d7de01f7f89f0eee0`. The original reviewed revision
@@ -182,3 +229,143 @@ from a native proof. The missing gates cover native proving, host integration,
 finalized ledger execution and whole-compiler verification. See [#101](https://github.com/awjreynolds/noctium/issues/101)
 for release qualification. A saved report records the run. Reproduce the
 checks from trusted source before relying on the result.
+
+## Certified comparison reuse
+
+The [byte certificate](../../scripts/proofs/BoundedScalarsCost.lean) checks
+the default lowering and the opt-in comparison pass on the same source and
+Ledger 9.1.0.1 profile. Two repeated comparisons become copies. For the
+decoded programs, every assignment satisfies one exactly when the same
+assignment satisfies the other, with the same streams, groups and returns.
+The source soundness and completeness theorems retain the bounds above and
+the requirement for zero entering total.
+
+The [typed processor replay](mint-proof.md#comparison-reuse-and-processor-execution)
+compares all three lowerings. It checks the two redundant range checks
+removed from the original 37 instructions and both emitted copies. Run
+`scripts/proofs/replay-mint-processor-histories.sh` with the local K15
+parameter file in `NOCTIUM_MINT_PROOF_SRS` for the combined replay.
+
+| Native measure | Default | With --dedup-range-checks |
+| --- | ---: | ---: |
+| Synthesis rows | 119 | 107 |
+| K | 7 | 7 |
+| ZKIR bytes | 3,048 | 2,990 |
+| Instructions | 35 | 35 |
+| Comparisons | 5 | 3 |
+| Copies | 0 | 2 |
+| Impact bytes | 2,456 | 2,456 |
+
+The verifier keys differ. Both proofs verify against the same statement
+using their respective keys. Swapping the keys fails in both directions.
+The checker also rejects a removed assertion and changed write. Native
+execution rejects an incorrect total and a stale read. The upstream
+mock-compile sizes exclude key generation, proving, verification, time
+and memory. A separate upstream compile reproduced both row counts and
+serialized verifier digests. These results apply only to this operation.
+
+Set NOCTIUM_BOUNDED_SCALARS_PROOF_SRS to the official bls_midnight_2p7 file.
+Pass the [pinned native tool](native-toolchain.md) build directory containing
+bin/zkir and build-manifest.json. The local replay emits JSON with all byte
+digests, the measured delta and the certificate name.
+
+```sh
+scripts/proofs/replay-bounded-scalars-cost.sh "$ZKIR_BUILD_DIR"
+```
+
+A fresh local replay on 15 December 2026 used the compiler and test inputs
+from `72441586`. All 134 Lean build jobs passed. The byte certificate and
+both K7 proofs reproduced the values above, including the 12-row and
+58-byte reductions. Both proofs bound the same ordered statement. The
+native checks accepted 510, rejected 509 and rejected both exchanged
+verifier keys. This replay measured circuit size only. The timing sample
+below comes from the preceding day.
+
+## Local proving-cost measurement
+
+On 2026-12-14, the ignored [measurement harness](../../runtime/tests/bounded_scalars_cost.rs)
+ran the exact default and `--dedup-range-checks` relations above. The host was
+an Apple M3 Max MacBook Pro (Mac15,9), 16 CPU cores, 48 GB RAM, arm64, macOS
+26.7.3 (build 25G342). Rust 1.100.0 built the `zkir-321` test profile. The
+measurement used the official K7 SRS. Source and profile SHA-256 values were
+`e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e`
+and `02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093`.
+Both compiler manifests had SHA-256
+`3f33edf973b476d9cca7a8913b9aa41da24e7d9b8a085e501aca426471dde208`.
+The default and optimized ZKIR digests were
+`42295d09dfeaf9420f607ea848875522a867dd6f34ce5e7c97c35b393b3c1364`
+and `7dc1f3afba1e67d76f8fbfa0229b599f1a654a0974e7a0b91e2c19f0b34a66f6`.
+Both used Impact digest
+`e1d29e220ab016de0df7366381ae4c634a4fdad193e34a1387ff8d3d328d1f2c`
+and SRS digest
+`e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d`.
+The common ordered public statement digest was
+`de2581236f18a02a86d50e51fe3c3aee11f25d6a184cd4de8006c121dc5e7d54`.
+Verifier key digests were
+`d8f9d926a3fd6b9edf6dcf59978727b9ea2b39d494f59e060840ce3fd9af4326`
+and `971d1d159a44a4e5b7a634ca1ba56e98906d18e9e819463b6ac1eccd1aedafda`.
+
+The harness generated each relation's key pair once, outside the timed trials.
+It prepared the same zero-state call with `expected = 510`, `left = right = 255`
+for every trial, checked the witness and successor state, and rejected
+`expected = 509` and a stale total. Every child process loaded its relation,
+SRS and saved key, timed only the native `prove` call with `Instant`, checked
+the returned ordered public statement, verified its proof, and rejected a
+changed public push. The separate [proof-binding test](../../runtime/tests/bounded_scalars_proof_binding.rs)
+also rejects exchanged verifier keys. One warmup proof per relation preceded
+20 post-warmup paired trials. Pair order alternated default/optimized and
+optimized/default. `resource.getrusage(RUSAGE_CHILDREN).ru_maxrss` measured
+each fresh proving child's peak resident set size in macOS bytes. RSS includes
+the process, circuit, SRS, key, preparation, proof and verification. The harness
+removed its generated keys and scratch directory after printing the digest-rich
+result. No proof bytes were retained.
+
+Warmup prove times were 44,084,292 ns (default) and 40,428,500 ns (optimized).
+Warmup peak RSS was 21,610,496 and 21,757,952 bytes, respectively. All 42
+proofs verified. The raw post-warmup results follow. Ratio is optimized prove
+time divided by default prove time within the same pair.
+
+| Pair | Default ns | Optimized ns | Default peak RSS bytes | Optimized peak RSS bytes | Ratio |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 40511250 | 41691667 | 21987328 | 21626880 | 1.029 |
+| 2 | 41586583 | 41076875 | 21692416 | 21790720 | 0.988 |
+| 3 | 41209375 | 41476750 | 21823488 | 21823488 | 1.006 |
+| 4 | 41418458 | 41684959 | 21741568 | 21528576 | 1.006 |
+| 5 | 42089792 | 41726083 | 21872640 | 21528576 | 0.991 |
+| 6 | 41549042 | 48366833 | 21889024 | 21643264 | 1.164 |
+| 7 | 41591125 | 40762708 | 21725184 | 21594112 | 0.980 |
+| 8 | 41431083 | 42100041 | 21594112 | 21594112 | 1.016 |
+| 9 | 41759958 | 42582917 | 21626880 | 21659648 | 1.020 |
+| 10 | 41590375 | 41842167 | 21757952 | 21725184 | 1.006 |
+| 11 | 38627250 | 41237084 | 21561344 | 21708800 | 1.068 |
+| 12 | 39628042 | 41538000 | 21692416 | 21561344 | 1.048 |
+| 13 | 39011000 | 39417958 | 21987328 | 21774336 | 1.010 |
+| 14 | 38134459 | 38401791 | 21708800 | 21872640 | 1.007 |
+| 15 | 39206584 | 38826459 | 21807104 | 21807104 | 0.990 |
+| 16 | 39735958 | 38924083 | 21774336 | 21725184 | 0.980 |
+| 17 | 40621125 | 38573542 | 21839872 | 21643264 | 0.950 |
+| 18 | 40353459 | 40785167 | 21823488 | 21872640 | 1.011 |
+| 19 | 40048834 | 41789125 | 21479424 | 21889024 | 1.043 |
+| 20 | 40104917 | 42133500 | 21561344 | 21741568 | 1.051 |
+
+Median default and optimized prove times were 40,566,187.5 and 41,507,375 ns.
+The median paired ratio was 1.0087. Its interquartile range was 0.9911 to
+1.0327. A 10,000-resample paired bootstrap of the median ratio, using seed
+74 and percentile endpoints, gave a 95% interval of 0.9987 to 1.0244.
+Median process peak RSS was 21,749,760 bytes for default and 21,716,992
+bytes for optimized. The measured proof times do not support a speedup claim
+for this operation despite the 12-row reduction.
+
+To reproduce the trial run, point `NOCTIUM_BOUNDED_SCALARS_COST_DIR` at a
+directory with `bs-baseline` and `bs-optimized` subdirectories containing the
+pinned ledger emission. Set `NOCTIUM_BOUNDED_SCALARS_PROOF_SRS` to the official
+K7 file. Run the ignored case with Rust 1.100.0. The harness rejects changed
+input bytes.
+
+```sh
+NOCTIUM_BOUNDED_SCALARS_COST_DIR="$ARTIFACT_PARENT" \
+NOCTIUM_BOUNDED_SCALARS_PROOF_SRS="$K7_SRS" \
+cargo +1.100.0 test --offline --locked --manifest-path runtime/Cargo.toml \
+  --no-default-features --features zkir-321 --test bounded_scalars_cost \
+  measure_cost -- --ignored --exact --nocapture --test-threads=1
+```

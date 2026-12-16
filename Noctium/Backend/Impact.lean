@@ -10,14 +10,10 @@ import Lean
 
 namespace Noctium.Backend.Impact
 
-private def expressionCapabilities : Capabilities :=
-  {poseidon2 := true, persistentHash32 := true, persistentHashVector32 := true,
-    persistentHashNative := true, bytes32Conversions := true, sha512 := true, keccak256 := true, typedBoolean := true, hashToCurve := true, foreignValues := true, foreignArithmetic := true, foreignByteConversions := true, jubjub := true}
+private def expressionCapabilities : Capabilities := Capabilities.crypto
 
 private def ledgerCapabilities : Capabilities :=
-  {poseidon2 := true, persistentHash32 := true, persistentHashVector32 := true,
-    persistentHashNative := true, bytes32Conversions := true, sha512 := true, keccak256 := true, typedBoolean := true, hashToCurve := true, foreignValues := true, foreignArithmetic := true, foreignByteConversions := true, jubjub := true,
-    stateCells := true, stateMaps := true}
+  {Capabilities.crypto with stateCells := true, stateMaps := true}
 
 /-- Symbols in the ledger public-input sequence are source expressions, not
 free transcript values. Each symbol must be computed or publicly read by ZKIR. -/
@@ -1153,6 +1149,8 @@ def Read.inactiveDefaultConstraints (read : Read) : List (Expr .bool) :=
 
 structure Plan where
   operations : List Op := []
+  pagedBindings : List PagedOpaqueBinding := []
+  pagedBindingsV2 : List PagedOpaqueV2Binding := []
   /-- Optional source activity guard per opcode group. Empty means all groups
   are active, preserving historical plans. -/
   activityGuards : List (Option (Expr .bool)) := []
@@ -1207,6 +1205,11 @@ private def Plan.validateBeforeGuards (entry : Entrypoint) : Except String Unit 
       throw s!"logical return '{view.name}' field count does not match its type"
     discard (Types.schemaJson compiled)
 
+private def Plan.validateGuardConstraintsWithCapabilities (plan : Plan) (entry : Entrypoint)
+    (env : TypeEnv) (caps : Capabilities) : Except String Unit :=
+  (validateConstraints caps env entry.span plan.guards)
+    |>.mapError (·.message)
+
 private def Plan.validateGuardConstraints (plan : Plan) (entry : Entrypoint)
     (env : TypeEnv) : Except String Unit :=
   (validateConstraints Capabilities.crypto env entry.span plan.guards)
@@ -1219,13 +1222,19 @@ private def Plan.validateActivitySchedule (plan : Plan) : Except String Unit :=
   else
     .error "native activity guard schedule length mismatch"
 
+private def validateActivityGuardWithCapabilities (caps : Capabilities) (env : TypeEnv) :
+    Option (Expr .bool) → Except String Unit
+  | none => .ok ()
+  | some guard => guard.validate caps env
+
 private def validateActivityGuard (env : TypeEnv) : Option (Expr .bool) → Except String Unit
   | none => .ok ()
   | some guard => guard.validate expressionCapabilities env
 
-private def Plan.validateAfterGuards (plan : Plan) (env : TypeEnv) : Except String Unit := do
+private def Plan.validateAfterGuardsWithCapabilities (plan : Plan) (env : TypeEnv)
+    (caps : Capabilities) : Except String Unit := do
   Plan.validateActivitySchedule plan
-  for guard in plan.activityGuards do validateActivityGuard env guard
+  for guard in plan.activityGuards do validateActivityGuardWithCapabilities caps env guard
   for read in plan.reads do
     if read.components.isEmpty != read.schema.isNone then
       throw "native composite read schema/component metadata mismatch"
@@ -1239,17 +1248,46 @@ private def Plan.validateAfterGuards (plan : Plan) (env : TypeEnv) : Except Stri
             component.2 == .jubjubPoint) ||
           (read.guard.isNone && read.components.map Prod.snd == shieldedCoinReadTypes) do
         throw "native composite reads require supported scalar fields or an unguarded shielded coin record"
-      for (_, ty) in read.components do ty.validate expressionCapabilities
-    if let some guard := read.guard then guard.validate expressionCapabilities env
+      for (_, ty) in read.components do ty.validate caps
+    if let some guard := read.guard then guard.validate caps env
+
+private def Plan.validateAfterGuards (plan : Plan) (env : TypeEnv) : Except String Unit :=
+  do
+    Plan.validateActivitySchedule plan
+    for guard in plan.activityGuards do validateActivityGuard env guard
+    for read in plan.reads do
+      if read.components.isEmpty != read.schema.isNone then
+        throw "native composite read schema/component metadata mismatch"
+      if !read.components.isEmpty then
+        unless uniqueNames (read.components.map Prod.fst) do
+          throw "duplicate native composite read field binding"
+        unless read.components.all (fun component =>
+            component.2 == .native || component.2 == .bool ||
+              (match component.2 with | .uint _ => true | _ => false) ||
+              (match component.2 with | .bytes _ => true | _ => false) ||
+              component.2 == .jubjubPoint) ||
+            (read.guard.isNone && read.components.map Prod.snd == shieldedCoinReadTypes) do
+          throw "native composite reads require supported scalar fields or an unguarded shielded coin record"
+        for (_, ty) in read.components do ty.validate expressionCapabilities
+      if let some guard := read.guard then guard.validate expressionCapabilities env
 
 /-- Generated field expressions must retain the source/read types even though
 their native representation is uniformly a field. -/
-def Plan.validate (plan : Plan) (entry : Entrypoint) : Except String Unit := do
+def Plan.validateWithCapabilities (plan : Plan) (entry : Entrypoint) (caps : Capabilities) :
+    Except String Unit := do
   Plan.validateBeforeGuards entry
   let env := plan.typeEnvironment entry
-  for field in plan.fields do field.validate expressionCapabilities env
-  plan.validateGuardConstraints entry env
-  plan.validateAfterGuards env
+  for field in plan.fields do field.validate caps env
+  plan.validateGuardConstraintsWithCapabilities entry env caps
+  plan.validateAfterGuardsWithCapabilities env caps
+
+def Plan.validate (plan : Plan) (entry : Entrypoint) : Except String Unit :=
+  do
+    Plan.validateBeforeGuards entry
+    let env := plan.typeEnvironment entry
+    for field in plan.fields do field.validate expressionCapabilities env
+    plan.validateGuardConstraints entry env
+    plan.validateAfterGuards env
 
 private def nativeValue : (ty : Ty) → Expr ty → Except String Scalar
   | .native, value => pure value
@@ -1934,6 +1972,8 @@ def expressionNames : Expr ty → List String
   | .select condition yes no =>
     expressionNames condition ++ expressionNames yes ++ expressionNames no
   | .poseidon2 _ left right => expressionNames left ++ expressionNames right
+  | .poseidonPermutationLane _ first second third =>
+    expressionNames first ++ expressionNames second ++ expressionNames third
 termination_by value => sizeOf value
 decreasing_by
   all_goals simp_wf
@@ -2078,6 +2118,467 @@ def activityGuardWithin (parent condition : Expr .bool) : Expr .bool :=
 
 /-- One effect in the production ordered ledger plan. The current read count
 fixes generated absence names and therefore belongs to the accumulator. -/
+private def appendPagedMarkerCheck (state : List StateDecl)
+    (binding : PagedOpaqueBinding) (expected : Bool) (plan : Plan) : Except String Plan := do
+  unless state.any (fun d => d.name == binding.marker && d.kind == .cell .bool) do
+    throw "paged OpaqueBytes marker declaration mismatch"
+  let slot ← stateSlot state binding.marker
+  let name := s!"_noctium_paged_marker_{plan.reads.length}"
+  let read ← storageReadValueWithAlignment .bool name none
+  pure {plan with
+    operations := plan.operations ++ [.dup, .index slot, read]
+    reads := plan.reads ++ [{name, ty := .bool}]
+    guards := plan.guards ++ [.eq (.ref name : Expr .bool) (.bool expected)]}
+
+private def appendPagedV2CellRead (state : List StateDecl) (name : String) (ty : Ty)
+    (plan : Plan) : Except String (Plan × String) := do
+  let slot ← stateSlot state name
+  let readName := s!"_noctium_paged_v2_read_{plan.reads.length}"
+  let value ← storageReadValue ty readName
+  pure ({plan with
+    operations := plan.operations ++ [.dup, .index slot, value]
+    reads := plan.reads ++ [{name := readName, ty}]}, readName)
+
+private def appendPagedV2CellWrite (state : List StateDecl) (name : String)
+    (ty : Ty) (value : Expr ty) (plan : Plan) : Except String Plan := do
+  let slot ← stateSlot state name
+  let value ← storageWriteValue ty value
+  pure {plan with operations := plan.operations ++ [
+    .push (.field (.native slot)), value, .insert 1]}
+
+private def appendPagedV2MapSize (state : List StateDecl) (binding : PagedOpaqueV2Binding)
+    (plan : Plan) : Except String (Plan × String) := do
+  let readName := s!"_noctium_paged_v2_size_{plan.reads.length}"
+  let operation ← mapSizeOp state binding.pages readName []
+  pure ({plan with
+    operations := plan.operations ++ [operation]
+    reads := plan.reads ++ [{name := readName, ty := .uint (2 ^ 64 - 1)}]}, readName)
+
+private def appendPagedV2MarkerCheck (state : List StateDecl)
+    (binding : PagedOpaqueV2Binding) (expected : Bool) (plan : Plan) : Except String Plan := do
+  unless state.any (fun d => d.name == binding.marker && d.kind == .cell .bool) do
+    throw "paged OpaqueBytes V2 marker declaration mismatch"
+  let slot ← stateSlot state binding.marker
+  let name := s!"_noctium_paged_v2_marker_{plan.reads.length}"
+  let read ← storageReadValueWithAlignment .bool name none
+  pure {plan with
+    operations := plan.operations ++ [.dup, .index slot, read]
+    reads := plan.reads ++ [{name, ty := .bool}]
+    guards := plan.guards ++ [.eq (.ref name : Expr .bool) (.bool expected)]}
+
+private def pagedV2MapKey (cursor : Expr (.uint (2 ^ 64 - 1))) (offset : Nat) : Expr .native :=
+  .add (.mul (.cast .native cursor) (.native 4)) (.native offset)
+
+private def pagedV2RequireAbsent (state : List StateDecl) (binding : PagedOpaqueV2Binding)
+    (key : Expr .native) (plan : Plan) : Except String Plan := do
+  let slot ← stateSlot state binding.pages
+  let key ← nativeAligned .native key
+  let name := s!"_noctium_paged_v2_absent_{plan.reads.length}"
+  pure {plan with
+    operations := plan.operations ++ [
+      .dup, .index slot, pushKey key, .member, .popeq (.bit false)]
+    reads := plan.reads ++ [{name, ty := .bool}]
+    guards := plan.guards ++ [.eq (.ref name : Expr .bool) (.bool false)]}
+
+private def pagedV2MapWrite (state : List StateDecl) (binding : PagedOpaqueV2Binding)
+    (key : Expr .native) (value : Expr (.bytes 1023)) (plan : Plan) : Except String Plan := do
+  let slot ← stateSlot state binding.pages
+  let key ← nativeAligned .native key
+  let value ← storageWriteValue (.bytes 1023) value
+  pure {plan with operations := plan.operations ++ [
+    .index slot true, pushKey key, value, .insert 2]}
+
+private def pagedV2ReadBase (state : List StateDecl) (binding : PagedOpaqueV2Binding)
+    (plan : Plan) : Except String (Plan × List (String × String)) := do
+  let mut plan := plan
+  let mut names := []
+  for (field, ty) in [
+      (binding.owner, Ty.bytes 32), (binding.ownerIsContract, Ty.bool),
+      (binding.session, Ty.bytes 32),
+      (binding.cursor, Ty.uint (2 ^ 64 - 1)),
+      (binding.logicalLength, Ty.uint (2 ^ 64 - 1)),
+      (binding.lane0, Ty.native), (binding.lane1, Ty.native), (binding.lane2, Ty.native),
+      (binding.pendingRatePresent, Ty.bool), (binding.pendingRateField, Ty.native),
+      (binding.rawCarry, Ty.bytes 30), (binding.carryLength, Ty.uint 255),
+      (binding.expectedRoot, Ty.native)] do
+    let (next, readName) ← appendPagedV2CellRead state field ty plan
+    plan := next
+    names := names ++ [(field, readName)]
+  pure (plan, names)
+
+private def pagedV2ReadName (names : List (String × String)) (field : String) : String :=
+  (names.find? (fun item => item.1 == field)).map Prod.snd |>.getD field
+
+private def pagedV2ReadCaller (plan : Plan) : Plan × CallerBindings :=
+  let base := s!"_noctium_paged_v2_caller_{plan.reads.length}"
+  let caller : CallerBindings := {
+    present := base ++ "_present"
+    isContract := base ++ "_is_contract"
+    contractAddress := base ++ "_contract_address"
+    userAddress := base ++ "_user_address"}
+  ({plan with
+    operations := plan.operations ++ [.readCaller caller]
+    reads := plan.reads ++ caller.types.map (fun (name, ty) => {name, ty})}, caller)
+
+private def pagedV2BytesEqual {length : Nat} (left right : Expr (.bytes length)) : Expr .bool :=
+  (List.range ((length + 30) / 31)).foldl (fun condition index =>
+    .boolAnd condition (.eq (.bytesField left index) (.bytesField right index))) (.bool true)
+
+private def pagedV2OwnerCall (owner : Expr (.bytes 32)) (ownerKind : Expr .bool)
+    (plan : Plan) : Plan :=
+  let (plan, caller) := pagedV2ReadCaller plan
+  {plan with guards := plan.guards ++ [
+    .eq (.ref caller.present) (.bool true),
+    .eq (.ref caller.isContract) ownerKind,
+    .eq (pagedV2BytesEqual owner
+      (.select ownerKind (.ref caller.contractAddress) (.ref caller.userAddress))) (.bool true)]}
+
+private def appendPagedV2RootEmptyCheck (state : List StateDecl)
+    (binding : PagedOpaqueV2Binding) (plan : Plan) : Except String Plan := do
+  let slot ← stateSlot state binding.root
+  let name := s!"_noctium_paged_v2_root_{plan.reads.length}"
+  let value ← storageReadValueWithAlignment .opaqueBytes name none
+  pure {plan with
+    operations := plan.operations ++ [.dup, .index slot, value]
+    reads := plan.reads ++ [{name, ty := .opaqueBytes}]
+    guards := plan.guards ++ [
+      .eq (.opaqueBytesProjection (.ref name)) (.native 0)]}
+
+private def pagedV2StagePage (chunk0 chunk1 chunk2 chunk3 : Expr (.bytes 1023)) : Expr (.bytes 4092) :=
+  .concatBytes (.concatBytes (.concatBytes chunk0 chunk1) chunk2) chunk3
+
+private def pagedV2StageField (reversePage : Expr (.bytes 4092)) (start : Nat) : Expr .native :=
+  .fromBytes (.reverseBytes (.sliceBytes reversePage start (start + 31)))
+
+private def pagedV2StageField0 (reversePage : Expr (.bytes 4092))
+    (cursor : Expr (.uint (2 ^ 64 - 1))) (rawCarry : Expr (.bytes 30)) : Expr .native :=
+  let lastByte := .cast .native (.bytesAt reversePage 0)
+  let carryHead := .fromBytes (.reverseBytes (.concatBytes rawCarry
+    (.sliceBytes reversePage 0 1)))
+  let firstField := .add lastByte (.native 256)
+  .select (.eq cursor (.uint (2 ^ 64 - 1) 0)) firstField carryHead
+
+private def pagedV2Lane (index : Nat) (a b c : Expr .native) : Expr .native :=
+  match index with
+  | 0 => .poseidonPermutationLane ⟨0, by decide⟩ a b c
+  | 1 => .poseidonPermutationLane ⟨1, by decide⟩ a b c
+  | 2 => .poseidonPermutationLane ⟨2, by decide⟩ a b c
+  | _ => .native 0
+
+private def pagedV2LaneName (step lane : Nat) : String :=
+  s!"_noctium_paged_v2_lane_{step}_{lane}"
+
+private def pagedV2StageFields (reversePage : Expr (.bytes 4092))
+    (cursor : Expr (.uint (2 ^ 64 - 1))) (rawCarry : Expr (.bytes 30)) :
+    Nat → Expr .native
+  | 0 => pagedV2StageField0 reversePage cursor rawCarry
+  | index + 1 => pagedV2StageField reversePage (1 + index * 31)
+
+private partial def pagedV2AdvanceLanes (step lane : Nat)
+    (fields : Nat → Expr .native) (a b c : Expr .native) : Expr .native :=
+  if step == 65 then .ref (pagedV2LaneName step lane)
+  else
+    let first := fields (1 + step * 2)
+    let second := fields (2 + step * 2)
+    let n0 := pagedV2LaneName (step + 1) 0
+    let n1 := pagedV2LaneName (step + 1) 1
+    let n2 := pagedV2LaneName (step + 1) 2
+    .letE n0 (pagedV2Lane 0 (.add a first) (.add b second) c) <|
+      .letE n1 (pagedV2Lane 1 (.add a first) (.add b second) c) <|
+        .letE n2 (pagedV2Lane 2 (.add a first) (.add b second) c) <|
+          pagedV2AdvanceLanes (step + 1) lane fields (.ref n0) (.ref n1) (.ref n2)
+
+private def pagedV2StageNextLane (lane : Nat) (fields : Nat → Expr .native)
+    (lane0 lane1 lane2 rate : Expr .native) : Expr .native :=
+  let n0 := s!"_noctium_paged_v2_initial_0"
+  let n1 := s!"_noctium_paged_v2_initial_1"
+  let n2 := s!"_noctium_paged_v2_initial_2"
+  .letE n0 (pagedV2Lane 0 (.add lane0 rate) (.add lane1 (fields 0)) lane2) <|
+    .letE n1 (pagedV2Lane 1 (.add lane0 rate) (.add lane1 (fields 0)) lane2) <|
+      .letE n2 (pagedV2Lane 2 (.add lane0 rate) (.add lane1 (fields 0)) lane2) <|
+        pagedV2AdvanceLanes 0 lane fields (.ref n0) (.ref n1) (.ref n2)
+
+private def pagedV2StageNextRate (fields : Nat → Expr .native) : Expr .native :=
+  fields 131
+
+private def pagedV2StageCarry (reversePage : Expr (.bytes 4092)) : Expr (.bytes 30) :=
+  .sliceBytes reversePage 4062 4092
+
+private def pagedV2BytesZero {length : Nat} (value : Expr (.bytes length)) : List (Expr .bool) :=
+  (List.range ((length + 30) / 31)).map (fun index =>
+    .eq (.bytesField value index) (.native 0))
+
+private def pagedV2AllZero (conditions : List (Expr .bool)) : Expr .bool :=
+  conditions.foldl Expr.boolAnd (.bool true)
+
+private def pagedV2CursorWithinStage (cursor : Expr (.uint (2 ^ 64 - 1))) : Expr .bool :=
+  .eq (.cast .native (.cast (.uint 255) cursor)) (.cast .native cursor)
+
+private def pagedV2FinalPage (chunk0 chunk1 chunk2 chunk3 : Expr (.bytes 1023)) :
+    Expr (.bytes 1024) :=
+  .concatBytes (.concatBytes
+    (.concatBytes (.sliceBytes chunk0 0 256) (.sliceBytes chunk1 0 256))
+    (.sliceBytes chunk2 0 256)) (.sliceBytes chunk3 0 256)
+
+private def pagedV2FinalField (reversePage : Expr (.bytes 1024)) (start : Nat) : Expr .native :=
+  .fromBytes (.reverseBytes (.sliceBytes reversePage start (start + 31)))
+
+private def pagedV2FinalFields (reversePage : Expr (.bytes 1024))
+    (carry : Expr (.bytes 30)) : Nat → Expr .native
+  | 0 => .fromBytes (.reverseBytes (.concatBytes carry
+      (.sliceBytes reversePage 0 1)))
+  | index + 1 => pagedV2FinalField reversePage (1 + index * 31)
+
+private def pagedV2FinalLaneName (step lane : Nat) : String :=
+  s!"_noctium_paged_v2_final_lane_{step}_{lane}"
+
+private partial def pagedV2AdvanceFinalLanes (step lane : Nat)
+    (fields : Nat → Expr .native) (a b c : Expr .native) : Expr .native :=
+  if step == 16 then .ref (pagedV2FinalLaneName step lane)
+  else
+    let first := fields (1 + step * 2)
+    let second := fields (2 + step * 2)
+    let n0 := pagedV2FinalLaneName (step + 1) 0
+    let n1 := pagedV2FinalLaneName (step + 1) 1
+    let n2 := pagedV2FinalLaneName (step + 1) 2
+    .letE n0 (pagedV2Lane 0 (.add a first) (.add b second) c) <|
+      .letE n1 (pagedV2Lane 1 (.add a first) (.add b second) c) <|
+        .letE n2 (pagedV2Lane 2 (.add a first) (.add b second) c) <|
+          pagedV2AdvanceFinalLanes (step + 1) lane fields (.ref n0) (.ref n1) (.ref n2)
+
+private def pagedV2FinalRoot (fields : Nat → Expr .native)
+    (lane0 lane1 lane2 rate : Expr .native) : Expr .native :=
+  let n0 := s!"_noctium_paged_v2_final_initial_0"
+  let n1 := s!"_noctium_paged_v2_final_initial_1"
+  let n2 := s!"_noctium_paged_v2_final_initial_2"
+  .letE n0 (pagedV2Lane 0 (.add lane0 rate) (.add lane1 (fields 0)) lane2) <|
+    .letE n1 (pagedV2Lane 1 (.add lane0 rate) (.add lane1 (fields 0)) lane2) <|
+      .letE n2 (pagedV2Lane 2 (.add lane0 rate) (.add lane1 (fields 0)) lane2) <|
+        let l0 := pagedV2AdvanceFinalLanes 0 0 fields (.ref n0) (.ref n1) (.ref n2)
+        let l1 := pagedV2AdvanceFinalLanes 0 1 fields (.ref n0) (.ref n1) (.ref n2)
+        let l2 := pagedV2AdvanceFinalLanes 0 2 fields (.ref n0) (.ref n1) (.ref n2)
+        .poseidonPermutationLane ⟨0, by decide⟩ (.add l0 (fields 33)) l1 l2
+
+private def appendBeginPagedOpaqueV2 (state : List StateDecl)
+    (owner session : Expr (.bytes 32)) (logicalLength : Expr (.uint (2 ^ 64 - 1)))
+    (expectedRoot : Expr .native) (plan : Plan) : Except String Plan := do
+  let some binding := plan.pagedBindingsV2.head?
+    | throw "paged OpaqueBytes V2 binding missing"
+  let (calledPlan, caller) := pagedV2ReadCaller plan
+  let mut plan := {calledPlan with guards := calledPlan.guards ++ [
+    .eq (.ref caller.present) (.bool true),
+    .eq (pagedV2BytesEqual owner (.select (.ref caller.isContract)
+      (.ref caller.contractAddress) (.ref caller.userAddress))) (.bool true)]}
+  plan ← appendPagedV2MarkerCheck state binding false plan
+  plan ← appendPagedV2RootEmptyCheck state binding plan
+  let (withSize, sizeName) ← appendPagedV2MapSize state binding plan
+  plan := withSize
+  let (withReads, names) ← pagedV2ReadBase state binding plan
+  plan := withReads
+  let storedOwner : Expr (.bytes 32) := .ref (pagedV2ReadName names binding.owner)
+  let storedOwnerKind : Expr .bool := .ref (pagedV2ReadName names binding.ownerIsContract)
+  let storedSession : Expr (.bytes 32) := .ref (pagedV2ReadName names binding.session)
+  let storedCursor : Expr (.uint (2 ^ 64 - 1)) := .ref (pagedV2ReadName names binding.cursor)
+  let storedLength : Expr (.uint (2 ^ 64 - 1)) := .ref (pagedV2ReadName names binding.logicalLength)
+  let storedLane0 : Expr .native := .ref (pagedV2ReadName names binding.lane0)
+  let storedLane1 : Expr .native := .ref (pagedV2ReadName names binding.lane1)
+  let storedLane2 : Expr .native := .ref (pagedV2ReadName names binding.lane2)
+  let storedPending : Expr .bool := .ref (pagedV2ReadName names binding.pendingRatePresent)
+  let storedRate : Expr .native := .ref (pagedV2ReadName names binding.pendingRateField)
+  let storedCarry : Expr (.bytes 30) := .ref (pagedV2ReadName names binding.rawCarry)
+  let storedCarryLength : Expr (.uint 255) := .ref (pagedV2ReadName names binding.carryLength)
+  let storedExpectedRoot : Expr .native := .ref (pagedV2ReadName names binding.expectedRoot)
+  let zeroBytes32 : Expr (.bytes 32) := .bytesLiteral 32 (List.replicate 32 0)
+  let zeroBytes30 : Expr (.bytes 30) := .bytesLiteral 30 (List.replicate 30 0)
+  let size : Expr (.uint (2 ^ 64 - 1)) := .ref sizeName
+  let pristine := [
+    pagedV2BytesEqual storedOwner zeroBytes32,
+    .eq storedOwnerKind (.bool false),
+    pagedV2BytesEqual storedSession zeroBytes32,
+    .eq storedCursor (.uint (2 ^ 64 - 1) 0),
+    .eq storedLength (.uint (2 ^ 64 - 1) 0),
+    .eq storedLane0 (.native 0), .eq storedLane1 (.native 0), .eq storedLane2 (.native 0),
+    .eq storedPending (.bool false), .eq storedRate (.native 0),
+    pagedV2BytesEqual storedCarry zeroBytes30,
+    .eq storedCarryLength (.uint 255 0), .eq storedExpectedRoot (.native 0),
+    .eq size (.uint (2 ^ 64 - 1) 0),
+    .eq (pagedV2BytesEqual session zeroBytes32) (.bool false),
+    .eq (pagedV2BytesEqual owner zeroBytes32) (.bool false),
+    .eq logicalLength (.uint (2 ^ 64 - 1) 1048576)]
+  plan := {plan with guards := plan.guards ++ pristine}
+  plan ← appendPagedV2CellWrite state binding.owner (.bytes 32) owner plan
+  plan ← appendPagedV2CellWrite state binding.ownerIsContract .bool
+    (.ref caller.isContract) plan
+  plan ← appendPagedV2CellWrite state binding.session (.bytes 32) session plan
+  plan ← appendPagedV2CellWrite state binding.cursor (.uint (2 ^ 64 - 1))
+    (.uint (2 ^ 64 - 1) 0) plan
+  plan ← appendPagedV2CellWrite state binding.logicalLength (.uint (2 ^ 64 - 1)) logicalLength plan
+  plan ← appendPagedV2CellWrite state binding.lane0 .native (.native 0) plan
+  plan ← appendPagedV2CellWrite state binding.lane1 .native (.native 0) plan
+  plan ← appendPagedV2CellWrite state binding.lane2 .native (.native 33827) plan
+  plan ← appendPagedV2CellWrite state binding.pendingRatePresent .bool (.bool true) plan
+  plan ← appendPagedV2CellWrite state binding.pendingRateField .native (.native 1048577) plan
+  plan ← appendPagedV2CellWrite state binding.rawCarry (.bytes 30)
+    (.bytesLiteral 30 ([1] ++ List.replicate 29 0)) plan
+  plan ← appendPagedV2CellWrite state binding.carryLength (.uint 255) (.uint 255 1) plan
+  appendPagedV2CellWrite state binding.expectedRoot .native expectedRoot plan
+
+private def appendStagePagedOpaqueV2 (state : List StateDecl) (root pages : String)
+    (chunk0 chunk1 chunk2 chunk3 : Expr (.bytes 1023))
+    (owner session : Expr (.bytes 32))
+    (cursor logicalLength : Expr (.uint (2 ^ 64 - 1)))
+    (lane0 lane1 lane2 : Expr .native) (pendingRatePresent : Expr .bool)
+    (pendingRateField : Expr .native) (rawCarry : Expr (.bytes 30))
+    (carryLength : Expr (.uint 255)) (expectedRoot : Expr .native)
+    (plan : Plan) : Except String Plan := do
+  let some binding := plan.pagedBindingsV2.find?
+      (fun item => item.root == root && item.pages == pages)
+    | throw "paged OpaqueBytes V2 binding missing"
+  let mut plan := plan
+  plan ← appendPagedV2MarkerCheck state binding false plan
+  plan ← appendPagedV2RootEmptyCheck state binding plan
+  let (withReads, names) ← pagedV2ReadBase state binding plan
+  plan := withReads
+  let (withSize, sizeName) ← appendPagedV2MapSize state binding plan
+  plan := withSize
+  let storedOwner : Expr (.bytes 32) := .ref (pagedV2ReadName names binding.owner)
+  let storedOwnerKind : Expr .bool := .ref (pagedV2ReadName names binding.ownerIsContract)
+  plan := pagedV2OwnerCall owner storedOwnerKind plan
+  let storedSession : Expr (.bytes 32) := .ref (pagedV2ReadName names binding.session)
+  let storedCursor : Expr (.uint (2 ^ 64 - 1)) := .ref (pagedV2ReadName names binding.cursor)
+  let storedLength : Expr (.uint (2 ^ 64 - 1)) := .ref (pagedV2ReadName names binding.logicalLength)
+  let storedLane0 : Expr .native := .ref (pagedV2ReadName names binding.lane0)
+  let storedLane1 : Expr .native := .ref (pagedV2ReadName names binding.lane1)
+  let storedLane2 : Expr .native := .ref (pagedV2ReadName names binding.lane2)
+  let storedPending : Expr .bool := .ref (pagedV2ReadName names binding.pendingRatePresent)
+  let storedRate : Expr .native := .ref (pagedV2ReadName names binding.pendingRateField)
+  let storedCarry : Expr (.bytes 30) := .ref (pagedV2ReadName names binding.rawCarry)
+  let storedCarryLength : Expr (.uint 255) := .ref (pagedV2ReadName names binding.carryLength)
+  let storedExpectedRoot : Expr .native := .ref (pagedV2ReadName names binding.expectedRoot)
+  let size : Expr (.uint (2 ^ 64 - 1)) := .ref sizeName
+  let expectedSize : Expr (.uint (2 ^ 64 - 1)) :=
+    .cast (.uint (2 ^ 64 - 1)) (.umul cursor (.uint (2 ^ 64 - 1) 4))
+  let isFirst := .eq cursor (.uint (2 ^ 64 - 1) 0)
+  let expectedCarryLength : Expr (.uint 255) :=
+    .select isFirst (.uint 255 1) (.uint 255 30)
+  let firstCarry : Expr (.bytes 30) :=
+    .bytesLiteral 30 ([1] ++ List.replicate 29 0)
+  let zeroSession : Expr (.bytes 32) := .bytesLiteral 32 (List.replicate 32 0)
+  let carryField : Expr .native := .fromBytes rawCarry
+  let storedCarryField : Expr .native := .fromBytes storedCarry
+  let page := pagedV2StagePage chunk0 chunk1 chunk2 chunk3
+  let reversePage := Expr.reverseBytes page
+  let fields := pagedV2StageFields reversePage cursor rawCarry
+  let next0 := pagedV2StageNextLane 0 fields lane0 lane1 lane2 pendingRateField
+  let next1 := pagedV2StageNextLane 1 fields lane0 lane1 lane2 pendingRateField
+  let next2 := pagedV2StageNextLane 2 fields lane0 lane1 lane2 pendingRateField
+  let nextCursor : Expr (.uint (2 ^ 64 - 1)) :=
+    .cast (.uint (2 ^ 64 - 1)) (.uadd cursor (.uint (2 ^ 64 - 1) 1))
+  plan := {plan with guards := plan.guards ++ [
+    pagedV2BytesEqual storedOwner owner,
+    pagedV2BytesEqual storedSession session,
+    .eq storedCursor cursor,
+    .eq storedLength logicalLength,
+    .eq logicalLength (.uint (2 ^ 64 - 1) 1048576),
+    .eq storedLane0 lane0, .eq storedLane1 lane1, .eq storedLane2 lane2,
+    .eq storedPending pendingRatePresent, .eq pendingRatePresent (.bool true),
+    .eq storedRate pendingRateField,
+    .eq (pagedV2BytesEqual session zeroSession) (.bool false),
+    .eq storedCarryField carryField,
+    .eq storedCarryLength carryLength,
+    .eq carryLength expectedCarryLength,
+    .select isFirst (.eq lane0 (.native 0)) (.bool true),
+    .select isFirst (.eq lane1 (.native 0)) (.bool true),
+    .select isFirst (.eq lane2 (.native 33827)) (.bool true),
+    .select isFirst (.eq pendingRateField (.native 1048577)) (.bool true),
+    .select isFirst (pagedV2BytesEqual rawCarry firstCarry) (.bool true),
+    .select isFirst
+      (pagedV2AllZero (pagedV2BytesZero (.sliceBytes rawCarry 1 30))) (.bool true),
+    pagedV2CursorWithinStage cursor,
+    .eq size expectedSize,
+    .eq storedExpectedRoot expectedRoot]}
+  let key0 := pagedV2MapKey cursor 0
+  let key1 := pagedV2MapKey cursor 1
+  let key2 := pagedV2MapKey cursor 2
+  let key3 := pagedV2MapKey cursor 3
+  plan ← pagedV2RequireAbsent state binding key0 plan
+  plan ← pagedV2RequireAbsent state binding key1 plan
+  plan ← pagedV2RequireAbsent state binding key2 plan
+  plan ← pagedV2RequireAbsent state binding key3 plan
+  plan ← pagedV2MapWrite state binding key0 chunk0 plan
+  plan ← pagedV2MapWrite state binding key1 chunk1 plan
+  plan ← pagedV2MapWrite state binding key2 chunk2 plan
+  plan ← pagedV2MapWrite state binding key3 chunk3 plan
+  plan ← appendPagedV2CellWrite state binding.cursor (.uint (2 ^ 64 - 1)) nextCursor plan
+  plan ← appendPagedV2CellWrite state binding.lane0 .native next0 plan
+  plan ← appendPagedV2CellWrite state binding.lane1 .native next1 plan
+  plan ← appendPagedV2CellWrite state binding.lane2 .native next2 plan
+  plan ← appendPagedV2CellWrite state binding.pendingRatePresent .bool (.bool true) plan
+  plan ← appendPagedV2CellWrite state binding.pendingRateField .native
+    (pagedV2StageNextRate fields) plan
+  plan ← appendPagedV2CellWrite state binding.rawCarry (.bytes 30)
+    (pagedV2StageCarry reversePage) plan
+  appendPagedV2CellWrite state binding.carryLength (.uint 255) (.uint 255 30) plan
+
+private def appendFinalizePagedOpaqueV2 (state : List StateDecl) (root pages : String)
+    (chunk0 chunk1 chunk2 chunk3 : Expr (.bytes 1023)) (computedRoot : Expr .native)
+    (plan : Plan) : Except String Plan := do
+  let some binding := plan.pagedBindingsV2.find?
+      (fun item => item.root == root && item.pages == pages)
+    | throw "paged OpaqueBytes V2 binding missing"
+  let mut plan := plan
+  plan ← appendPagedV2MarkerCheck state binding false plan
+  plan ← appendPagedV2RootEmptyCheck state binding plan
+  let (withReads, names) ← pagedV2ReadBase state binding plan
+  plan := withReads
+  let (withSize, sizeName) ← appendPagedV2MapSize state binding plan
+  plan := withSize
+  let owner : Expr (.bytes 32) := .ref (pagedV2ReadName names binding.owner)
+  let ownerKind : Expr .bool := .ref (pagedV2ReadName names binding.ownerIsContract)
+  plan := pagedV2OwnerCall owner ownerKind plan
+  let session : Expr (.bytes 32) := .ref (pagedV2ReadName names binding.session)
+  let cursor : Expr (.uint (2 ^ 64 - 1)) := .ref (pagedV2ReadName names binding.cursor)
+  let logicalLength : Expr (.uint (2 ^ 64 - 1)) := .ref (pagedV2ReadName names binding.logicalLength)
+  let lane0 : Expr .native := .ref (pagedV2ReadName names binding.lane0)
+  let lane1 : Expr .native := .ref (pagedV2ReadName names binding.lane1)
+  let lane2 : Expr .native := .ref (pagedV2ReadName names binding.lane2)
+  let pending : Expr .bool := .ref (pagedV2ReadName names binding.pendingRatePresent)
+  let rate : Expr .native := .ref (pagedV2ReadName names binding.pendingRateField)
+  let carry : Expr (.bytes 30) := .ref (pagedV2ReadName names binding.rawCarry)
+  let carryLength : Expr (.uint 255) := .ref (pagedV2ReadName names binding.carryLength)
+  let expectedRoot : Expr .native := .ref (pagedV2ReadName names binding.expectedRoot)
+  let size : Expr (.uint (2 ^ 64 - 1)) := .ref sizeName
+  let page := pagedV2FinalPage chunk0 chunk1 chunk2 chunk3
+  let reversePage := Expr.reverseBytes page
+  let fields := pagedV2FinalFields reversePage carry
+  let derivedRoot := pagedV2FinalRoot fields lane0 lane1 lane2 rate
+  let noSession : Expr .bool := .eq (pagedV2BytesEqual session
+    (.bytesLiteral 32 (List.replicate 32 0))) (.bool true)
+  let zeroPadded := (pagedV2BytesZero (.sliceBytes chunk0 256 1023) ++
+    pagedV2BytesZero (.sliceBytes chunk1 256 1023) ++
+    pagedV2BytesZero (.sliceBytes chunk2 256 1023) ++
+    pagedV2BytesZero (.sliceBytes chunk3 256 1023))
+  plan := {plan with guards := plan.guards ++ [
+    .eq noSession (.bool false),
+    .eq cursor (.uint (2 ^ 64 - 1) 256),
+    .eq logicalLength (.uint (2 ^ 64 - 1) 1048576),
+    .eq pending (.bool true),
+    .eq carryLength (.uint 255 30),
+    .eq size (.uint (2 ^ 64 - 1) 1024),
+    .eq expectedRoot computedRoot,
+    .eq computedRoot derivedRoot] ++ zeroPadded}
+  for offset in List.range 4 do
+    plan ← pagedV2RequireAbsent state binding (.native (1024 + offset)) plan
+  plan ← pagedV2MapWrite state binding (.native 1024) chunk0 plan
+  plan ← pagedV2MapWrite state binding (.native 1025) chunk1 plan
+  plan ← pagedV2MapWrite state binding (.native 1026) chunk2 plan
+  plan ← pagedV2MapWrite state binding (.native 1027) chunk3 plan
+  let rootSlot ← stateSlot state binding.root
+  let markerSlot ← stateSlot state binding.marker
+  pure {plan with operations := plan.operations ++ [
+    .push (.field (.native rootSlot)), .push (.field computedRoot) true, .insert 1,
+    .push (.field (.native markerSlot)), .push (.field (.native 1)) true, .insert 1]}
+
 def appendEffect (state : List StateDecl) (effect : Effect)
     (plan : Plan) : Except String Plan := do
   match effect with
@@ -2090,6 +2591,18 @@ def appendEffect (state : List StateDecl) (effect : Effect)
     pure { plan with
       operations := plan.operations ++ [.dup, .index slot, value]
       reads := plan.reads ++ [read] }
+  | .readPublishedOpaque root pages destination =>
+    let some binding := plan.pagedBindings.find? (fun b => b.root == root && b.pages == pages)
+      | throw "published OpaqueBytes binding missing"
+    let plan ← appendPagedMarkerCheck state binding true plan
+    let slot ← stateSlot state root
+    let projected : Expr .native := .opaqueBytesProjection (.ref destination)
+    unless state.any (fun d => d.name == root && d.kind == .cell .opaqueBytes) &&
+        state.any (fun d => d.name == pages && d.kind == .map .native (.bytes 31)) do
+      throw "published OpaqueBytes declaration mismatch"
+    pure { plan with
+      operations := plan.operations ++ [.dup, .index slot, .popeq (.field projected)]
+      reads := plan.reads ++ [{name := destination, ty := .opaqueBytes}] }
   | .merkleTreeIsFull name destination => do
     let operation ← merkleTreeIsFullOp state name destination
     pure {plan with
@@ -2237,7 +2750,47 @@ def appendEffect (state : List StateDecl) (effect : Effect)
     let value ← storageWriteValueWithAlignment ty value (stateCellAlignment state name)
     pure {plan with operations := plan.operations ++ [
       .push (.field (.native slot)), value, .insert 1]}
+  | .publishPagedOpaque root pages raw rootField =>
+    let some binding := plan.pagedBindings.find? (fun b => b.root == root && b.pages == pages)
+      | throw "paged OpaqueBytes binding missing"
+    let plan ← appendPagedMarkerCheck state binding false plan
+    let rootSlot ← stateSlot state root
+    let pagesSlot ← stateSlot state pages
+    let markerSlot ← stateSlot state binding.marker
+    unless state.any (fun d => d.name == root && d.kind == .cell .opaqueBytes) &&
+        state.any (fun d => d.name == pages && d.kind == .map .native (.bytes 31)) do
+      throw "paged OpaqueBytes declaration mismatch"
+    let oldName := s!"_noctium_paged_old_{plan.reads.length}"
+    let suffixName := s!"_noctium_paged_suffix_{plan.reads.length + 1}"
+    let rawName := s!"_noctium_paged_raw_{plan.reads.length + 2}"
+    let oldRead ← storageReadValueWithAlignment .opaqueBytes oldName none
+    pure {plan with
+      operations := plan.operations ++ [
+        .dup, .index rootSlot, oldRead,
+        .dup, .mapIndex pagesSlot (.field (.native 0)),
+        .popeq (.bytes 31 (.bytesLiteral 31 ([1] ++ List.replicate 30 0))),
+        .dup, .mapIndex pagesSlot (.field (.native 1)),
+        .popeq (.bytes 31 raw),
+        .push (.field (.native rootSlot)), .push (.field rootField) true, .insert 1,
+        .push (.field (.native markerSlot)), .push (.field (.native 1)) true, .insert 1],
+      reads := plan.reads ++ [
+        {name := oldName, ty := .opaqueBytes},
+        {name := suffixName, ty := .bytes 31}, {name := rawName, ty := .bytes 31}],
+      guards := plan.guards ++ [.eq rootField (Expr.pagedOpaque31Root raw)]}
+  | .beginPagedOpaqueV2 owner session logicalLength expectedRoot =>
+    appendBeginPagedOpaqueV2 state owner session logicalLength expectedRoot plan
+  | .stagePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 owner session
+      cursor logicalLength lane0 lane1 lane2 pendingRatePresent pendingRateField
+      rawCarry carryLength expectedRoot =>
+    appendStagePagedOpaqueV2 state root pages chunk0 chunk1 chunk2 chunk3 owner session
+      cursor logicalLength lane0 lane1 lane2 pendingRatePresent pendingRateField
+      rawCarry carryLength expectedRoot plan
+  | .finalizePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 computedRoot =>
+    appendFinalizePagedOpaqueV2 state root pages chunk0 chunk1 chunk2 chunk3 computedRoot plan
   | .writeMap name _ ty key value =>
+    let plan ← match plan.pagedBindings.find? (·.pages == name) with
+      | some binding => appendPagedMarkerCheck state binding false plan
+      | none => pure plan
     let slot ← stateSlot state name
     let key ← nativeAligned _ key
     let value ← storageWriteValue ty value
@@ -2466,6 +3019,186 @@ private theorem append_bind_ok {α β : Type} {first : Except ε α}
     (first >>= next) = .ok result ↔
       ∃ value, first = .ok value ∧ next value = .ok result := by
   cases first <;> simp [Bind.bind, Except.bind]
+
+private theorem stateKind_cellBool_of_beq_true {kind : StateKind}
+    (hmatch : (kind == .cell .bool) = true) : kind = .cell .bool := by
+  cases kind with
+  | cell ty =>
+    change Noctium.instBEqStateKind.beq (.cell ty) (.cell .bool) = true at hmatch
+    change Noctium.instBEqTy.beq ty .bool = true at hmatch
+    cases ty <;> simp [Noctium.instBEqTy.beq] at hmatch ⊢
+  | map key value =>
+    change Noctium.instBEqStateKind.beq (.map key value) (.cell .bool) = true at hmatch
+    simp [Noctium.instBEqStateKind.beq] at hmatch ⊢
+  | tree schema =>
+    change Noctium.instBEqStateKind.beq (.tree schema) (.cell .bool) = true at hmatch
+    simp [Noctium.instBEqStateKind.beq] at hmatch ⊢
+  | merkleTree depth =>
+    change Noctium.instBEqStateKind.beq (.merkleTree depth) (.cell .bool) = true at hmatch
+    simp [Noctium.instBEqStateKind.beq] at hmatch ⊢
+  | historicMerkleTree depth =>
+    change Noctium.instBEqStateKind.beq (.historicMerkleTree depth) (.cell .bool) = true at hmatch
+    simp [Noctium.instBEqStateKind.beq] at hmatch ⊢
+  | opaqueString =>
+    change Noctium.instBEqStateKind.beq .opaqueString (.cell .bool) = true at hmatch
+    simp [Noctium.instBEqStateKind.beq] at hmatch ⊢
+
+/-- Accepted writes to a bound paged Map expose the marker-check opcode group
+before the ordinary Map insertion suffix, along with the state slot and Bool
+Cell declaration evidence accepted by the marker preflight. -/
+theorem appendEffect_pagedMapWrite_operation_shape_with_marker_evidence
+    (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (before after : Plan)
+    (bindingIsBound : before.pagedBindings.find? (fun binding => binding.pages == name) ≠ none)
+    (accepted : appendEffect state (.writeMap name keyTy valueTy key value) before = .ok after) :
+    ∃ binding markerSlot slot alignedKey stored,
+      before.pagedBindings.find? (fun binding => binding.pages == name) = some binding ∧
+      after.operations = before.operations ++
+        [.dup, .index markerSlot,
+          .popeq (.field (.cast .native
+            (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)))] ++
+        [.index slot true, pushKey alignedKey, stored, .insert 2] ∧
+      after.reads = before.reads ++
+        [{name := toString "_noctium_paged_marker_" ++ before.reads.length.repr, ty := .bool}] ∧
+      after.guards = before.guards ++
+        [.eq (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)
+          (.bool false)] ∧
+      after.pagedBindings = before.pagedBindings ∧
+      after.activityGuards = before.activityGuards ∧
+      state.findIdx? (·.name == binding.marker) = some markerSlot ∧
+      (∃ declaration, declaration ∈ state ∧ declaration.name = binding.marker ∧
+        declaration.kind = .cell .bool) := by
+  cases h : before.pagedBindings.find? (fun item => item.pages == name) with
+  | none => simp [h] at bindingIsBound
+  | some found =>
+    simp only [appendEffect, h, append_bind_ok] at accepted
+    rcases accepted with ⟨preflight, preflightAccepted, slot, slotAccepted,
+      alignedKey, keyAccepted, stored, storedAccepted, resultAccepted⟩
+    have markerExists : state.any
+        (fun d => d.name == found.marker && d.kind == .cell .bool) = true := by
+      cases marker : state.any
+          (fun d => d.name == found.marker && d.kind == .cell .bool) with
+      | true => rfl
+      | false => simp [appendPagedMarkerCheck, marker, Bind.bind, Except.bind,
+          Pure.pure, Except.pure] at preflightAccepted
+    simp [appendPagedMarkerCheck, markerExists, append_bind_ok] at preflightAccepted
+    rcases preflightAccepted with ⟨markerSlot, markerSlotAccepted, readResultAccepted⟩
+    have markerSlotAccepted' :
+        (match state.findIdx? (·.name == found.marker) with
+          | some index => Except.ok index
+          | none => Except.error s!"unknown ledger state '{found.marker}'") =
+          .ok markerSlot := by
+      change (match state.findIdx? (·.name == found.marker) with
+          | some index => Except.ok index
+          | none => Except.error s!"unknown ledger state '{found.marker}'") =
+          .ok markerSlot at markerSlotAccepted
+      exact markerSlotAccepted
+    have markerSlotLocated : state.findIdx? (·.name == found.marker) = some markerSlot := by
+      cases located : state.findIdx? (·.name == found.marker) with
+      | none => simp [located] at markerSlotAccepted'
+      | some index =>
+        have same : index = markerSlot := by
+          simpa [located] using markerSlotAccepted'
+        simp [same]
+    obtain ⟨markerDeclaration, markerDeclarationMember,
+      markerDeclarationMatches⟩ := List.any_eq_true.mp markerExists
+    have markerDeclarationFacts : markerDeclaration.name = found.marker ∧
+        markerDeclaration.kind = .cell .bool := by
+      have parts : (markerDeclaration.name == found.marker) = true ∧
+          (markerDeclaration.kind == .cell .bool) = true := by
+        simpa only [Bool.and_eq_true] using markerDeclarationMatches
+      exact ⟨beq_iff_eq.mp parts.1, stateKind_cellBool_of_beq_true parts.2⟩
+    let markerName := toString "_noctium_paged_marker_" ++ before.reads.length.repr
+    cases readResult : storageReadValueWithAlignment .bool markerName none with
+    | error message =>
+      simp [markerName, readResult, Except.map, Functor.map] at readResultAccepted
+    | ok markerRead =>
+      simp [markerName, readResult, Except.map, Functor.map] at readResultAccepted
+      have markerReadShape : markerRead =
+          .popeq (.field (.cast .native
+            (.ref markerName : Expr .bool))) := by
+        change Except.ok (.popeq (.field (.cast .native
+          (.ref markerName : Expr .bool)))) = Except.ok markerRead at readResult
+        exact (Except.ok.inj readResult).symm
+      have preflightPlan := readResultAccepted
+      have preflightOps : preflight.operations = before.operations ++
+          [.dup, .index markerSlot, markerRead] := by
+        simpa [markerName, markerReadShape] using
+          (congrArg Plan.operations preflightPlan).symm
+      simp only [Pure.pure, Except.pure] at resultAccepted
+      have resultPlan := Except.ok.inj resultAccepted
+      have resultOps : after.operations = preflight.operations ++
+          [.index slot true, pushKey alignedKey, stored, .insert 2] :=
+        (congrArg Plan.operations resultPlan).symm
+      have preflightReads : preflight.reads = before.reads ++
+          [{name := markerName, ty := .bool}] := by
+        simpa [markerName] using (congrArg Plan.reads preflightPlan).symm
+      have resultReads : after.reads = before.reads ++
+          [{name := markerName, ty := .bool}] := by
+        calc
+          after.reads = preflight.reads := (congrArg Plan.reads resultPlan).symm
+          _ = before.reads ++ [{name := markerName, ty := .bool}] := preflightReads
+      have preflightGuards : preflight.guards = before.guards ++
+          [.eq (.ref markerName : Expr .bool) (.bool false)] := by
+        simpa [markerName] using (congrArg Plan.guards preflightPlan).symm
+      have resultGuards : after.guards = before.guards ++
+          [.eq (.ref markerName : Expr .bool) (.bool false)] := by
+        calc
+          after.guards = preflight.guards := (congrArg Plan.guards resultPlan).symm
+          _ = before.guards ++ [.eq (.ref markerName : Expr .bool) (.bool false)] := preflightGuards
+      have resultBindings : after.pagedBindings = before.pagedBindings := by
+        calc
+          after.pagedBindings = preflight.pagedBindings :=
+            (congrArg Plan.pagedBindings resultPlan).symm
+          _ = before.pagedBindings :=
+            (congrArg Plan.pagedBindings preflightPlan).symm
+      have preflightActivityGuards :
+          preflight.activityGuards = before.activityGuards := by
+        simpa [appendPagedMarkerCheck, markerName] using
+          (congrArg Plan.activityGuards preflightPlan).symm
+      refine ⟨found, markerSlot, slot, alignedKey, stored,
+        ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · rfl
+      · rw [preflightOps, markerReadShape] at resultOps
+        exact resultOps
+      · simpa [markerName] using resultReads
+      · simpa [markerName] using resultGuards
+      · exact resultBindings
+      · calc
+          after.activityGuards = preflight.activityGuards :=
+            (congrArg Plan.activityGuards resultPlan).symm
+          _ = before.activityGuards := preflightActivityGuards
+      · exact markerSlotLocated
+      · exact ⟨markerDeclaration, markerDeclarationMember,
+          markerDeclarationFacts.1, markerDeclarationFacts.2⟩
+
+/-- The original accepted-operation shape interface remains available for
+callers which do not need the marker declaration evidence. -/
+theorem appendEffect_pagedMapWrite_operation_shape
+    (state : List StateDecl) (name : String) (keyTy valueTy : Ty)
+    (key : Expr keyTy) (value : Expr valueTy) (before after : Plan)
+    (bindingIsBound : before.pagedBindings.find? (fun binding => binding.pages == name) ≠ none)
+    (accepted : appendEffect state (.writeMap name keyTy valueTy key value) before = .ok after) :
+    ∃ binding markerSlot slot alignedKey stored,
+      before.pagedBindings.find? (fun binding => binding.pages == name) = some binding ∧
+      after.operations = before.operations ++
+        [.dup, .index markerSlot,
+          .popeq (.field (.cast .native
+            (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)))] ++
+        [.index slot true, pushKey alignedKey, stored, .insert 2] ∧
+      after.reads = before.reads ++
+        [{name := toString "_noctium_paged_marker_" ++ before.reads.length.repr, ty := .bool}] ∧
+      after.guards = before.guards ++
+        [.eq (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)
+          (.bool false)] ∧
+      after.pagedBindings = before.pagedBindings ∧
+      after.activityGuards = before.activityGuards := by
+  obtain ⟨binding, markerSlot, slot, alignedKey, stored, bindingAt,
+    operations, reads, guards, bindings, activityGuards, _, _⟩ :=
+    appendEffect_pagedMapWrite_operation_shape_with_marker_evidence
+      state name keyTy valueTy key value before after bindingIsBound accepted
+  exact ⟨binding, markerSlot, slot, alignedKey, stored,
+    bindingAt, operations, reads, guards, bindings, activityGuards⟩
 
 /-- Accepted reads from an ordinary bounded UInt Cell use the scalar field
 alignment. The declaration evidence names the exact state entry selected by
@@ -3191,7 +3924,7 @@ private theorem Plan.validateAfterGuards_activity_success (plan : Plan) (env : T
   constructor
   · exact (Bool.or_eq_true_iff.mp schedule).imp id beq_iff_eq.mp
   · intro guard inside
-    exact guardsValid (some guard) inside
+    simpa [validateActivityGuard] using guardsValid (some guard) inside
 
 /-- Successful plan validation checks activity schedule alignment and every
 present activity guard in the same environment used by runtime admission. -/
@@ -3258,6 +3991,37 @@ private theorem publicInputStep_activity_guards (input : Input) (before after : 
     after.activityGuards = before.activityGuards :=
   (publicInputStep_guard_frames input before after accepted).2
 
+private theorem publicInputStep_pagedBindings (input : Input) (before after : Plan)
+    (accepted : publicInputStep input before = .ok after) :
+    after.pagedBindings = before.pagedBindings := by
+  cases input with
+  | mk name ty visibility span =>
+    cases visibility <;> cases ty
+    case public.bytes length =>
+      by_cases is32 : length = 32
+      · subst length
+        simp [publicInputStep, visibilityNePublic, visibilityEqPrivate] at accepted
+        cases accepted
+        rfl
+      · by_cases isZero : length = 0
+        · subst length
+          simp [publicInputStep, visibilityNePublic, visibilityEqPrivate] at accepted
+          cases accepted
+          rfl
+        · simp [publicInputStep, visibilityNePublic, visibilityEqPrivate] at accepted
+          cases accepted
+          rfl
+    case public.foreign kind =>
+      simp [publicInputStep, Input.publicProjectionIdentifiers, visibilityNePublic,
+        visibilityEqPrivate] at accepted
+      cases accepted
+      apply folded_plan_projection
+      intro plan index
+      rfl
+    all_goals
+      simp [publicInputStep, nativeRead, visibilityNePublic, visibilityEqPrivate] at accepted <;>
+        cases accepted <;> rfl
+
 private theorem publicInputPlan_guard_frames (inputs : List Input) (before after : Plan)
     (accepted : publicInputPlan inputs before = .ok after) :
     after.guards = before.guards ∧ after.activityGuards = before.activityGuards := by
@@ -3286,6 +4050,23 @@ theorem publicInputPlan_activity_guards (inputs : List Input) (before after : Pl
     (accepted : publicInputPlan inputs before = .ok after) :
     after.activityGuards = before.activityGuards :=
   (publicInputPlan_guard_frames inputs before after accepted).2
+
+/-- Public input lowering preserves the paged opaque bindings already in the
+initial plan. -/
+theorem publicInputPlan_pagedBindings (inputs : List Input) (before after : Plan)
+    (accepted : publicInputPlan inputs before = .ok after) :
+    after.pagedBindings = before.pagedBindings := by
+  induction inputs generalizing before with
+  | nil =>
+    simp [publicInputPlan] at accepted
+    cases accepted
+    rfl
+  | cons input rest ih =>
+    change (publicInputStep input before >>= fun next => publicInputPlan rest next) = .ok after
+      at accepted
+    rw [exceptBindOk] at accepted
+    obtain ⟨next, step, tail⟩ := accepted
+    exact (ih next tail).trans (publicInputStep_pagedBindings input before next step)
 
 /-- An accepted guarded non-foreign Map read emits the operations of the
 exact rewritten key. Its activity binder is absent from the source key. -/
@@ -3539,6 +4320,18 @@ private def previousEffectStep (state : List StateDecl) (effect : Effect)
     plan := { plan with
       operations := plan.operations ++ [.dup, .index slot, value]
       reads := plan.reads ++ [read] }
+  | .readPublishedOpaque root pages destination =>
+    let some binding := plan.pagedBindings.find? (fun b => b.root == root && b.pages == pages)
+      | throw "published OpaqueBytes binding missing"
+    plan ← appendPagedMarkerCheck state binding true plan
+    let slot ← stateSlot state root
+    let projected : Expr .native := .opaqueBytesProjection (.ref destination)
+    unless state.any (fun d => d.name == root && d.kind == .cell .opaqueBytes) &&
+        state.any (fun d => d.name == pages && d.kind == .map .native (.bytes 31)) do
+      throw "published OpaqueBytes declaration mismatch"
+    plan := { plan with
+      operations := plan.operations ++ [.dup, .index slot, .popeq (.field projected)]
+      reads := plan.reads ++ [{name := destination, ty := .opaqueBytes}] }
   | .merkleTreeIsFull name destination => do
     let operation ← merkleTreeIsFullOp state name destination
     plan := {plan with
@@ -3689,7 +4482,48 @@ private def previousEffectStep (state : List StateDecl) (effect : Effect)
     let value ← storageWriteValueWithAlignment ty value (stateCellAlignment state name)
     plan := {plan with operations := plan.operations ++ [
       .push (.field (.native slot)), value, .insert 1]}
+  | .publishPagedOpaque root pages raw rootField =>
+    let some binding := plan.pagedBindings.find? (fun b => b.root == root && b.pages == pages)
+      | throw "paged OpaqueBytes binding missing"
+    plan ← appendPagedMarkerCheck state binding false plan
+    let rootSlot ← stateSlot state root
+    let pagesSlot ← stateSlot state pages
+    let markerSlot ← stateSlot state binding.marker
+    unless state.any (fun d => d.name == root && d.kind == .cell .opaqueBytes) &&
+        state.any (fun d => d.name == pages && d.kind == .map .native (.bytes 31)) do
+      throw "paged OpaqueBytes declaration mismatch"
+    let oldName := s!"_noctium_paged_old_{plan.reads.length}"
+    let suffixName := s!"_noctium_paged_suffix_{plan.reads.length + 1}"
+    let rawName := s!"_noctium_paged_raw_{plan.reads.length + 2}"
+    let oldRead ← storageReadValueWithAlignment .opaqueBytes oldName none
+    plan := {plan with
+      operations := plan.operations ++ [
+        .dup, .index rootSlot, oldRead,
+        .dup, .mapIndex pagesSlot (.field (.native 0)),
+        .popeq (.bytes 31 (.bytesLiteral 31 ([1] ++ List.replicate 30 0))),
+        .dup, .mapIndex pagesSlot (.field (.native 1)),
+        .popeq (.bytes 31 raw),
+        .push (.field (.native rootSlot)), .push (.field rootField) true, .insert 1,
+        .push (.field (.native markerSlot)), .push (.field (.native 1)) true, .insert 1],
+      reads := plan.reads ++ [
+        {name := oldName, ty := .opaqueBytes},
+        {name := suffixName, ty := .bytes 31}, {name := rawName, ty := .bytes 31}],
+      guards := plan.guards ++ [.eq rootField (Expr.pagedOpaque31Root raw)]}
+  | .beginPagedOpaqueV2 owner session logicalLength expectedRoot =>
+    plan := ← appendBeginPagedOpaqueV2 state owner session logicalLength expectedRoot plan
+  | .stagePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 owner session
+      cursor logicalLength lane0 lane1 lane2 pendingRatePresent pendingRateField
+      rawCarry carryLength expectedRoot =>
+    plan := ← appendStagePagedOpaqueV2 state root pages chunk0 chunk1 chunk2 chunk3 owner session
+      cursor logicalLength lane0 lane1 lane2 pendingRatePresent pendingRateField
+      rawCarry carryLength expectedRoot plan
+  | .finalizePagedOpaqueV2 root pages chunk0 chunk1 chunk2 chunk3 computedRoot =>
+    plan := ← appendFinalizePagedOpaqueV2 state root pages chunk0 chunk1 chunk2 chunk3
+      computedRoot plan
   | .writeMap name _ ty key value =>
+    plan ← match plan.pagedBindings.find? (·.pages == name) with
+      | some binding => appendPagedMarkerCheck state binding false plan
+      | none => pure plan
     let slot ← stateSlot state name
     let key ← nativeAligned _ key
     let value ← storageWriteValue ty value
@@ -3960,6 +4794,32 @@ def finishPlan (entry : Entrypoint) (result : Except String Plan) : Except Diagn
     | .error message => throw {span := entry.span, message}
   | .error message => throw {span := entry.span, message}
 
+/-- Final production gate using the capability set selected for the target. -/
+def finishPlanWithCapabilities (caps : Capabilities) (entry : Entrypoint)
+    (result : Except String Plan) : Except Diagnostic Plan :=
+  match result with
+  | .ok plan =>
+    match plan.validateWithCapabilities entry caps with
+    | .ok _ => pure plan
+    | .error message => throw {span := entry.span, message}
+  | .error message => throw {span := entry.span, message}
+
+private theorem finishPlanWithCapabilities_success_valid (caps : Capabilities)
+    (entry : Entrypoint) (result : Except String Plan) (plan : Plan)
+    (accepted : finishPlanWithCapabilities caps entry result = .ok plan) :
+    plan.validateWithCapabilities entry caps = .ok () := by
+  cases result with
+  | error message => simp [finishPlanWithCapabilities] at accepted
+  | ok rawPlan =>
+    cases validation : rawPlan.validateWithCapabilities entry caps with
+    | error message => simp [finishPlanWithCapabilities, validation] at accepted
+    | ok valid =>
+      simp [finishPlanWithCapabilities, validation] at accepted
+      simp only [Pure.pure, Except.pure] at accepted
+      cases accepted
+      cases valid
+      exact validation
+
 /-- Source names checked against the prefix reserved for transcript bindings. -/
 def sourceNames (entry : Entrypoint) : List String :=
   entry.circuit.inputs.map (·.name) ++ entry.circuit.outputs.map (·.name) ++
@@ -3987,7 +4847,9 @@ def lowerWithEffectBoundaries (state : List StateDecl) (entry : Entrypoint) :
   entry.validate ledgerCapabilities state
   Disclosure.entrypoint entry
   let result : Except String (Plan × List Nat) := do
-    let mut plan : Plan := {}
+    let mut plan : Plan := {
+      pagedBindings := entry.pagedBindings,
+      pagedBindingsV2 := entry.pagedBindingsV2}
     if (sourceNames entry).any (·.startsWith "_noctium_") then
       throw "source names beginning '_noctium_' are reserved by the native transcript producer"
     -- Public parameters must appear among Popeq reads consumed by public_input.
@@ -3995,6 +4857,42 @@ def lowerWithEffectBoundaries (state : List StateDecl) (entry : Entrypoint) :
     appendEffectsGuardedWithBoundaries state entry.effects entry.effectGuards plan
   let (plan, boundaries) ← result.mapError fun message => {span := entry.span, message}
   pure ((← finishPlan entry (.ok plan)), boundaries)
+
+/-- Lower with target-selected expression capabilities and retain the source
+effect boundaries used by host callback compilation. -/
+def lowerWithEffectBoundariesWithCapabilities (caps : Capabilities)
+    (state : List StateDecl) (entry : Entrypoint) :
+    Except Diagnostic (Plan × List Nat) := do
+  entry.validate {caps with stateCells := true, stateMaps := true} state
+  Disclosure.entrypoint entry
+  let result : Except String (Plan × List Nat) := do
+    let mut plan : Plan := {
+      pagedBindings := entry.pagedBindings,
+      pagedBindingsV2 := entry.pagedBindingsV2}
+    if (sourceNames entry).any (·.startsWith "_noctium_") then
+      throw "source names beginning '_noctium_' are reserved by the native transcript producer"
+    plan ← publicInputPlan entry.circuit.inputs plan
+    appendEffectsGuardedWithBoundaries state entry.effects entry.effectGuards plan
+  let (plan, boundaries) ← result.mapError fun message => {span := entry.span, message}
+  pure ((← finishPlanWithCapabilities caps entry (.ok plan)), boundaries)
+
+/-- Successful target-aware lowering proves the plan passed validation under
+the same capabilities selected for that target. -/
+theorem lowerWithEffectBoundariesWithCapabilities_validated (caps : Capabilities)
+    (state : List StateDecl) (entry : Entrypoint) (plan : Plan) (boundaries : List Nat)
+    (lowered : lowerWithEffectBoundariesWithCapabilities caps state entry =
+      .ok (plan, boundaries)) :
+    plan.validateWithCapabilities entry caps = .ok () := by
+  unfold lowerWithEffectBoundariesWithCapabilities at lowered
+  simp only [exceptBindOk] at lowered
+  rcases lowered with ⟨_, _, ⟨_, _, ⟨result, _, ⟨finished, finishAccepted, outputAccepted⟩⟩⟩⟩
+  rcases result with ⟨rawPlan, rawBoundaries⟩
+  have outputPair : (finished, rawBoundaries) = (plan, boundaries) := by
+    change Except.ok (finished, rawBoundaries) = Except.ok (plan, boundaries) at outputAccepted
+    exact Except.ok.inj outputAccepted
+  have finishedEq : finished = plan := congrArg Prod.fst outputPair
+  rw [← finishedEq]
+  exact finishPlanWithCapabilities_success_valid caps entry (.ok rawPlan) finished finishAccepted
 
 private theorem exceptMapErrorOk {α ε δ : Type} (mapError : ε → δ)
     (source : Except ε α) (value : α) :
@@ -4021,7 +4919,9 @@ theorem lowerWithEffectBoundaries_inputPrefix (state : List StateDecl)
     (entry : Entrypoint) (plan : Plan) (boundaries : List Nat)
     (accepted : lowerWithEffectBoundaries state entry = .ok (plan, boundaries)) :
     ∃ inputPlan,
-      publicInputPlan entry.circuit.inputs {} = .ok inputPlan ∧
+      publicInputPlan entry.circuit.inputs {
+        pagedBindings := entry.pagedBindings,
+        pagedBindingsV2 := entry.pagedBindingsV2} = .ok inputPlan ∧
       appendEffectsGuardedWithBoundaries state entry.effects entry.effectGuards inputPlan =
         .ok (plan, boundaries) := by
   unfold lowerWithEffectBoundaries at accepted
@@ -4060,6 +4960,31 @@ Native field alignment. Membership results use the VM's byte-aligned boolean.
 The plan is not deployable until its fields are bound by the relation producer. -/
 def lower (state : List StateDecl) (entry : Entrypoint) : Except Diagnostic Plan :=
   (lowerWithEffectBoundaries state entry).map Prod.fst
+
+/-- Lower with a target-specific expression capability set. State capabilities
+are enabled for entrypoint checking because the native ledger executor still
+owns the state operations. The legacy `lower` path keeps its pinned defaults. -/
+def lowerWithCapabilities (caps : Capabilities) (state : List StateDecl)
+    (entry : Entrypoint) : Except Diagnostic Plan :=
+  (lowerWithEffectBoundariesWithCapabilities caps state entry).map Prod.fst
+
+/-- A successful capability-selected lowering result passed the same final
+plan validation used by the target-aware entrypoint. -/
+theorem lowerWithCapabilities_validated (caps : Capabilities) (state : List StateDecl)
+    (entry : Entrypoint) (plan : Plan)
+    (lowered : lowerWithCapabilities caps state entry = .ok plan) :
+    plan.validateWithCapabilities entry caps = .ok () := by
+  unfold lowerWithCapabilities at lowered
+  cases boundaryResult : lowerWithEffectBoundariesWithCapabilities caps state entry with
+  | error failure => simp [boundaryResult, Except.map] at lowered
+  | ok pair =>
+    cases pair with
+    | mk completed boundaries =>
+      have completedEq : completed = plan := by
+        simpa [boundaryResult, Except.map] using lowered
+      subst plan
+      exact lowerWithEffectBoundariesWithCapabilities_validated caps state entry
+        completed boundaries boundaryResult
 
 private theorem finishPlan_success_valid (entry : Entrypoint) (result : Except String Plan)
     (plan : Plan) (accepted : finishPlan entry result = .ok plan) :

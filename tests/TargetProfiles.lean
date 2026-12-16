@@ -19,12 +19,19 @@ private def rejectsJson (profile : TargetProfile) : Bool :=
 
 private def defaultJson := (Lean.toJson TargetProfile.sourceBaseline).compress
 private def selectedJson := (Lean.toJson TargetProfile.selected321).compress
+private def continuationJson := (Lean.toJson TargetProfile.continuation330).compress
 
 #guard defaultJson == "{\"circuits\":\"7.3.0\",\"ledger\":\"9.1.0.1\",\"name\":\"midnight-ledger-9\",\"onchainRuntime\":\"4.0.1\",\"proofServer\":\"9.0.0\",\"qualification\":\"source-baseline-unqualified\",\"schemaVersion\":1,\"zkStdlib\":\"2.4.0\",\"zkir\":\"3.2.0\"}"
 #guard parsesAs defaultJson TargetProfile.sourceBaseline
 #guard parsesAs selectedJson TargetProfile.selected321
+#guard parsesAs continuationJson TargetProfile.continuation330
 #guard accepts TargetProfile.sourceBaseline
 #guard accepts TargetProfile.selected321
+#guard accepts TargetProfile.continuation330
+#guard rejectsJson { TargetProfile.continuation330 with zkir := "3.2.1" }
+#guard rejectsJson { TargetProfile.continuation330 with nativeSource := some TargetProfile.native321Source }
+#guard rejectsJson { TargetProfile.continuation330 with vendorSha256 := some "0000000000000000000000000000000000000000000000000000000000000000" }
+#guard rejectsJson { TargetProfile.continuation330 with vendorFileCount := some 397 }
 
 #guard !accepts { TargetProfile.selected321 with name := "midnight-ledger-9" }
 #guard rejectsJson { TargetProfile.selected321 with name := "midnight-ledger-9" }
@@ -54,3 +61,8 @@ def main : IO Unit := do
   match historical with
   | .ok _ => throw (IO.userError "historical experimental qualification record must not be selectable")
   | .error _ => pure ()
+  let continuation ← TargetProfile.load "profiles/midnight-ledger-9-zkir-continuation-3.3.0-target.json"
+  match continuation with
+  | .ok profile => unless profile == TargetProfile.continuation330 do
+      throw (IO.userError "local ZKIR continuation profile does not match the pinned schema")
+  | .error message => throw (IO.userError message)

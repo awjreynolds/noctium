@@ -16,7 +16,15 @@ pub const MAX_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
 pub const MAX_JSON_BYTES: u64 = 2 * 1024 * 1024;
 const LEDGER_REVISION: &str = "a2b30128ca4b660b73a068e29b56b48ede8c9a74";
 const ZKIR_REVISION: &str = crate::profile::REVISION;
+#[cfg(feature = "zkir-330")]
+const TOOL_REPOSITORY: &str = "local:runtime/vendor/zkir-continuation";
+#[cfg(not(feature = "zkir-330"))]
 const TOOL_REPOSITORY: &str = "https://github.com/midnightntwrk/midnight-zkir";
+#[cfg(feature = "zkir-330")]
+const TOOL_COMMAND: &str = "cargo +1.100.0 build --release --locked --manifest-path runtime/vendor/zkir-continuation/Cargo.toml --package midnight-zkir --features binary";
+#[cfg(not(feature = "zkir-330"))]
+const TOOL_COMMAND: &str =
+    "cargo +1.100.0 build --release --locked --package midnight-zkir --features binary";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -787,7 +795,7 @@ fn normalize_toolchain(bytes: &[u8]) -> Result<Vec<u8>> {
             crate::profile::RELEASE
         };
         require(
-            if cfg!(feature = "zkir-321") {
+            if cfg!(any(feature = "zkir-321", feature = "zkir-330")) {
                 input.get(field).is_some_and(|v| v == expected)
             } else {
                 input.get(field).is_none_or(|v| v == expected)
@@ -831,14 +839,14 @@ fn normalize_toolchain(bytes: &[u8]) -> Result<Vec<u8>> {
             )?;
         } else if field == "command" {
             require(
-                text == "cargo +1.100.0 build --release --locked --package midnight-zkir --features binary",
+                text == TOOL_COMMAND,
                 "invalid_provenance",
                 "unsupported native build command",
             )?;
         }
         normalized.insert(field.to_owned(), text.to_owned());
     }
-    if cfg!(feature = "zkir-321") {
+    if cfg!(any(feature = "zkir-321", feature = "zkir-330")) {
         normalized.insert("requestedVersion".into(), crate::profile::RELEASE.into());
         normalized.insert("releaseLabel".into(), crate::profile::RELEASE.into());
         normalized.insert(
@@ -873,6 +881,152 @@ fn one(payloads: &Payloads, role: Role) -> Result<(&str, &[u8])> {
     Ok((&values[0].0, &values[0].1))
 }
 
+const PAGED_OPAQUE_V2_LAYOUT: &str = "opaque-bytes-full-width-stream-v2";
+const NATIVE_PLAN_FIELDS: &[&str] = &[
+    "schemaVersion",
+    "nativeCircuitFile",
+    "contractName",
+    "entrypoint",
+    "operations",
+    "reads",
+    "returns",
+    "returnViews",
+    "callInputs",
+    "constructor",
+    "state",
+    "circuit",
+    "guards",
+    "target",
+    "targetProfile",
+    "opaqueBytesCodec",
+    "pagedOpaque",
+    "pagedOpaqueV2",
+    "publishPagedOpaque",
+    "nativeRelation",
+];
+
+fn validate_paged_opaque_v2_metadata(plan: &Value) -> Result<()> {
+    let Some(metadata) = plan.get("pagedOpaqueV2") else {
+        return Ok(());
+    };
+    let bindings = metadata
+        .as_array()
+        .ok_or_else(|| error("plan_mismatch", "pagedOpaqueV2 metadata must be an array"))?;
+    require(
+        !bindings.is_empty(),
+        "plan_mismatch",
+        "pagedOpaqueV2 metadata must contain at least one binding",
+    )?;
+    const FIELDS: &[&str] = &[
+        "root",
+        "pages",
+        "marker",
+        "owner",
+        "ownerIsContract",
+        "session",
+        "cursor",
+        "logicalLength",
+        "lane0",
+        "lane1",
+        "lane2",
+        "pendingRatePresent",
+        "pendingRateField",
+        "rawCarry",
+        "carryLength",
+        "expectedRoot",
+        "layout",
+    ];
+    for binding in bindings {
+        let object = binding
+            .as_object()
+            .ok_or_else(|| error("plan_mismatch", "pagedOpaqueV2 binding must be an object"))?;
+        require(
+            object.len() == FIELDS.len() && object.keys().all(|key| FIELDS.contains(&key.as_str())),
+            "plan_mismatch",
+            "pagedOpaqueV2 binding has missing or unknown fields",
+        )?;
+        for field in FIELDS.iter().copied().filter(|field| *field != "layout") {
+            require(
+                object
+                    .get(field)
+                    .and_then(Value::as_str)
+                    .is_some_and(|name| !name.is_empty()),
+                "plan_mismatch",
+                "pagedOpaqueV2 state binding must be a nonempty string",
+            )?;
+        }
+        require(
+            object.get("layout").and_then(Value::as_str) == Some(PAGED_OPAQUE_V2_LAYOUT),
+            "plan_mismatch",
+            "unsupported or missing pagedOpaqueV2 layout",
+        )?;
+    }
+    require(
+        plan.get("opaqueBytesCodec") == Some(&Value::String(crate::OPAQUE_BYTES_CODEC.into())),
+        "plan_mismatch",
+        "pagedOpaqueV2 plan lacks the supported opaque byte codec",
+    )
+}
+
+fn validate_plan_profile_and_relation(plan: &Value, circuit: &Value) -> Result<()> {
+    validate_paged_opaque_v2_metadata(plan)?;
+    let has_paged_v2 = plan.get("pagedOpaqueV2").is_some();
+    let has_paged_metadata = plan.get("pagedOpaque").is_some()
+        || has_paged_v2
+        || plan.get("publishPagedOpaque").is_some();
+    let has_native_relation = plan.get("nativeRelation").is_some();
+
+    if has_paged_v2 {
+        require(
+            has_native_relation,
+            "plan_mismatch",
+            "pagedOpaqueV2 plan lacks its native relation binding",
+        )?;
+    }
+
+    if has_paged_metadata {
+        require(
+            cfg!(feature = "zkir-330") && plan["target"] == crate::profile::NAME,
+            "profile_mismatch",
+            "paged OpaqueBytes metadata requires target 330",
+        )?;
+        let parsed: crate::Plan = serde_json::from_value(plan.clone())
+            .map_err(|_| error("plan_mismatch", "invalid paged OpaqueBytes plan schema"))?;
+        crate::validate_opaque_bytes_codec(&parsed)
+            .map_err(|_| error("plan_mismatch", "invalid paged OpaqueBytes plan"))?;
+    } else if let Some(codec) = plan.get("opaqueBytesCodec") {
+        require(
+            codec == crate::OPAQUE_BYTES_CODEC,
+            "plan_mismatch",
+            "unsupported opaque byte codec",
+        )?;
+    }
+
+    if has_native_relation {
+        require(
+            cfg!(feature = "zkir-330") && plan["target"] == crate::profile::NAME,
+            "profile_mismatch",
+            "native relation binding requires target 330",
+        )?;
+    }
+    require(
+        crate::profile::validate_plan(
+            plan.get("target").and_then(Value::as_str),
+            plan.get("targetProfile"),
+        ),
+        "profile_mismatch",
+        "plan target differs from linked native consumer",
+    )?;
+    if cfg!(feature = "zkir-330") && plan["target"] == crate::profile::NAME {
+        require(
+            plan.get("nativeRelation") == Some(circuit),
+            "plan_mismatch",
+            "bound native relation differs from selected circuit",
+        )?;
+    }
+    Ok(())
+}
+
 fn validate_compiler_inventory(metadata: &Value, plan: &Value, payloads: &Payloads) -> Result<()> {
     if metadata["schemaVersion"] == 1 {
         return require(
@@ -881,9 +1035,12 @@ fn validate_compiler_inventory(metadata: &Value, plan: &Value, payloads: &Payloa
             "compiler metadata version 1 cannot bind selected Rust modules",
         );
     }
-    let files = metadata["artifacts"]
-        .as_array()
-        .ok_or_else(|| error("unsupported_schema", "compiler metadata lacks artifact inventory"))?;
+    let files = metadata["artifacts"].as_array().ok_or_else(|| {
+        error(
+            "unsupported_schema",
+            "compiler metadata lacks artifact inventory",
+        )
+    })?;
     let mut roles = BTreeMap::new();
     let mut rust_binding_hashes = BTreeMap::new();
     for row in files {
@@ -918,9 +1075,7 @@ fn validate_compiler_inventory(metadata: &Value, plan: &Value, payloads: &Payloa
         let suffix_ok = match role {
             "ledger" => file.ends_with(".zkir") || file.ends_with(".impact.json"),
             "standalone" => file.ends_with(".zkir"),
-            "witness" => {
-                file.ends_with(".witness.json") || file.ends_with(".witness.control.json")
-            }
+            "witness" => file.ends_with(".witness.json") || file.ends_with(".witness.control.json"),
             "control" => file.ends_with(".control.json"),
             "specialization" => file.ends_with(".specialization.json"),
             "observations" => file.ends_with(".observations.json"),
@@ -1007,34 +1162,24 @@ fn validate_payloads(payloads: &Payloads, omit_prover_key: bool) -> Result<()> {
         ],
     )?;
     require(
-        circuit["version"] == serde_json::json!({"major":3,"minor":2})
+        circuit["version"]
+            == serde_json::json!({"major":3,"minor":if cfg!(feature = "zkir-330") { 3 } else { 2 }})
             && circuit["do_communications_commitment"] == true
             && circuit["instructions"].is_array(),
         "profile_mismatch",
-        "bundle requires a native ZKIR 3.2 contract relation",
+        "bundle requires the selected native ZKIR contract relation",
     )?;
     let (plan_name, plan_bytes) = one(payloads, Role::Plan)?;
     let plan = json(plan_bytes)?;
-    only_fields(
-        &plan,
-        &[
-            "schemaVersion",
-            "nativeCircuitFile",
-            "contractName",
-            "entrypoint",
-            "operations",
-            "reads",
-            "returns",
-            "returnViews",
-            "callInputs",
-            "constructor",
-            "state",
-            "circuit",
-            "guards",
-            "target",
-            "targetProfile",
-        ],
-    )?;
+    only_fields(&plan, NATIVE_PLAN_FIELDS)?;
+    if let Some(target) = plan.get("target") {
+        require(
+            target.is_string(),
+            "profile_mismatch",
+            "plan target must be a string when present",
+        )?;
+    }
+    validate_plan_profile_and_relation(&plan, &circuit)?;
     crate::validate_return_views_json(&plan).map_err(|_| {
         error(
             "plan_mismatch",
@@ -1047,21 +1192,6 @@ fn validate_payloads(payloads: &Payloads, omit_prover_key: bool) -> Result<()> {
             "native call inputs do not match the selected circuit header",
         )
     })?;
-    if let Some(target) = plan.get("target") {
-        require(
-            target.is_string(),
-            "profile_mismatch",
-            "plan target must be a string when present",
-        )?;
-    }
-    require(
-        crate::profile::validate_plan(
-            plan.get("target").and_then(Value::as_str),
-            plan.get("targetProfile"),
-        ),
-        "profile_mismatch",
-        "plan target differs from linked native consumer",
-    )?;
     let expected_plan_schema = match plan["circuit"].get("sharedBindings") {
         Some(Value::Array(bindings)) if !bindings.is_empty() => 2,
         None => 1,
@@ -1427,6 +1557,7 @@ fn validate_witness_payloads(
 
 #[cfg(test)]
 mod witness_source_tests {
+    // These recorded relations target the immutable 3.2.1 fixture profile.
     #[cfg(feature = "zkir-321")]
     #[test]
     fn ledger_read_bindings_match_the_selected_plan_and_native_input_order() {
@@ -1491,9 +1622,11 @@ mod witness_source_tests {
         assert!(validate(changed_binding, &reordered, &plan).is_err());
     }
 
+    // Both recorded binding sets were compiled for the 3.2 profiles.
+    #[cfg(not(feature = "zkir-330"))]
     #[test]
     fn actual_lean_generated_witness_bindings_match_call_relations() {
-        #[cfg(not(feature = "zkir-321"))]
+        #[cfg(feature = "zkir-320")]
         let fixtures: [(&[u8], &[u8], &[u8], &[u8], &str); 2] = [
             (
                 include_bytes!(
@@ -1690,7 +1823,11 @@ pub fn assemble_without_prover_key(recipe: Recipe, destination: &Path) -> Result
     assemble_selected(recipe, destination, true)
 }
 
-fn assemble_selected(recipe: Recipe, destination: &Path, omit_prover_key: bool) -> Result<Manifest> {
+fn assemble_selected(
+    recipe: Recipe,
+    destination: &Path,
+    omit_prover_key: bool,
+) -> Result<Manifest> {
     require(
         recipe.schema_version == SCHEMA_VERSION,
         "unsupported_version",
@@ -1913,7 +2050,12 @@ pub async fn verify_and_regenerate(
         .entries
         .iter()
         .find(|entry| entry.role == Role::ProverKey && entry.size != 0)
-        .ok_or_else(|| error("missing_role", "manifest needs the exact prover key commitment"))?;
+        .ok_or_else(|| {
+            error(
+                "missing_role",
+                "manifest needs the exact prover key commitment",
+            )
+        })?;
     let bytes = crate::proof::regenerate_prover_key(&bundle, deployed, parameters)
         .await
         .map_err(|_| {
@@ -1941,9 +2083,12 @@ fn verify_directory(
     no_symlinks(root)?;
     let manifest_data = read(&root.join("manifest.json"), MAX_JSON_BYTES)?;
     let manifest = authenticate_manifest(&manifest_data, trusted_manifest_sha256, max_total_bytes)?;
-    let bundle = retain_payloads(manifest, trusted_manifest_sha256, omit_prover_key, |_, entry| {
-        read(&root.join(&entry.path), entry.size)
-    })?;
+    let bundle = retain_payloads(
+        manifest,
+        trusted_manifest_sha256,
+        omit_prover_key,
+        |_, entry| read(&root.join(&entry.path), entry.size),
+    )?;
     reject_extra_files(root, &bundle)?;
     Ok(bundle)
 }
@@ -1973,10 +2118,15 @@ pub fn verify_memory_with_limit(
         "unexpected_file",
         "payload count differs from manifest",
     )?;
-    retain_payloads(manifest, Some(trusted_manifest_sha256), false, |index, entry| {
-        read_payload(index, entry.size as usize)
-            .ok_or_else(|| error("digest_mismatch", "missing or incorrectly sized payload"))
-    })
+    retain_payloads(
+        manifest,
+        Some(trusted_manifest_sha256),
+        false,
+        |index, entry| {
+            read_payload(index, entry.size as usize)
+                .ok_or_else(|| error("digest_mismatch", "missing or incorrectly sized payload"))
+        },
+    )
 }
 
 fn validate_payload_budget(max_total_bytes: u64) -> Result<()> {
@@ -2056,4 +2206,283 @@ fn retain_payloads(
         files,
         authenticated_manifest_sha256: trusted_manifest_sha256.map(str::to_owned),
     })
+}
+
+#[cfg(test)]
+mod plan_profile_and_relation_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn relation() -> Value {
+        json!({
+            "version": {"major": 3, "minor": if cfg!(feature = "zkir-330") { 3 } else { 2 }},
+            "do_communications_commitment": true,
+            "instructions": [],
+            "inputs": [],
+            "outputs": []
+        })
+    }
+
+    fn plan(target: &str, native_relation: Option<Value>) -> Value {
+        let mut plan = json!({
+            "schemaVersion": 1,
+            "target": target,
+            "targetProfile": crate::profile::target_json(),
+            "entrypoint": "call",
+            "circuit": {"inputs": [], "outputs": []},
+            "state": [],
+            "operations": [],
+            "reads": []
+        });
+        if let Some(native_relation) = native_relation {
+            plan["nativeRelation"] = native_relation;
+        }
+        plan
+    }
+
+    #[cfg(feature = "zkir-330")]
+    fn paged_v2_bindings() -> Value {
+        json!([{
+            "root": "payload",
+            "pages": "pages",
+            "marker": "published",
+            "owner": "owner",
+            "ownerIsContract": "owner_is_contract",
+            "session": "session",
+            "cursor": "cursor",
+            "logicalLength": "logical_length",
+            "lane0": "lane0",
+            "lane1": "lane1",
+            "lane2": "lane2",
+            "pendingRatePresent": "pending_rate_present",
+            "pendingRateField": "pending_rate_field",
+            "rawCarry": "raw_carry",
+            "carryLength": "carry_length",
+            "expectedRoot": "expected_root",
+            "layout": PAGED_OPAQUE_V2_LAYOUT
+        }])
+    }
+
+    #[test]
+    fn bundle_plan_allowlist_admits_v2_metadata_and_rejects_unknown_fields() {
+        assert!(only_fields(&json!({"pagedOpaqueV2": []}), NATIVE_PLAN_FIELDS).is_ok());
+        assert!(
+            only_fields(
+                &json!({"pagedOpaqueV2": [], "unknown": true}),
+                NATIVE_PLAN_FIELDS
+            )
+            .is_err()
+        );
+    }
+
+    #[cfg(feature = "zkir-330")]
+    fn valid_paged_v2_plan(circuit: &Value) -> Value {
+        let mut plan = plan(crate::profile::NAME, Some(circuit.clone()));
+        plan["opaqueBytesCodec"] = json!(crate::OPAQUE_BYTES_CODEC);
+        plan["pagedOpaqueV2"] = paged_v2_bindings();
+        plan["state"] = json!([
+            {"name":"payload", "kind":{"cell":"OpaqueBytes"}},
+            {"name":"pages", "kind":{"map":["Native", "Bytes<1023>"]}},
+            {"name":"published", "kind":{"cell":"Bool"}},
+            {"name":"owner", "kind":{"cell":"Bytes<32>"}},
+            {"name":"owner_is_contract", "kind":{"cell":"Bool"}},
+            {"name":"session", "kind":{"cell":"Bytes<32>"}},
+            {"name":"cursor", "kind":{"cell":"UIntRange<18446744073709551616>"}},
+            {"name":"logical_length", "kind":{"cell":"UIntRange<18446744073709551616>"}},
+            {"name":"lane0", "kind":{"cell":"Native"}},
+            {"name":"lane1", "kind":{"cell":"Native"}},
+            {"name":"lane2", "kind":{"cell":"Native"}},
+            {"name":"pending_rate_present", "kind":{"cell":"Bool"}},
+            {"name":"pending_rate_field", "kind":{"cell":"Native"}},
+            {"name":"raw_carry", "kind":{"cell":"Bytes<30>"}},
+            {"name":"carry_length", "kind":{"cell":"UIntRange<256>"}},
+            {"name":"expected_root", "kind":{"cell":"Native"}}
+        ]);
+        plan
+    }
+
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn target330_unpaged_plan_requires_selected_native_relation() {
+        let circuit = relation();
+        validate_plan_profile_and_relation(
+            &plan(crate::profile::NAME, Some(circuit.clone())),
+            &circuit,
+        )
+        .unwrap();
+
+        let missing =
+            validate_plan_profile_and_relation(&plan(crate::profile::NAME, None), &circuit)
+                .unwrap_err();
+        assert_eq!(missing.code, "plan_mismatch");
+
+        let mismatch = validate_plan_profile_and_relation(
+            &plan(crate::profile::NAME, Some(json!({"instructions": []}))),
+            &circuit,
+        )
+        .unwrap_err();
+        assert_eq!(mismatch.code, "plan_mismatch");
+    }
+
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn target330_relation_rejects_unknown_profile_and_malformed_paged_metadata() {
+        let circuit = relation();
+        let unknown_target = plan("unknown-profile", Some(circuit.clone()));
+        assert_eq!(
+            validate_plan_profile_and_relation(&unknown_target, &circuit)
+                .unwrap_err()
+                .code,
+            "profile_mismatch"
+        );
+
+        let mut unknown_profile = plan(crate::profile::NAME, Some(circuit.clone()));
+        unknown_profile["targetProfile"]["name"] = json!("unknown-profile");
+        assert_eq!(
+            validate_plan_profile_and_relation(&unknown_profile, &circuit)
+                .unwrap_err()
+                .code,
+            "profile_mismatch"
+        );
+
+        let mut malformed_paging = plan(crate::profile::NAME, Some(circuit.clone()));
+        malformed_paging["pagedOpaque"] = json!([{
+            "root": "payload",
+            "pages": "pages",
+            "marker": "published",
+            "layout": "unsupported-layout"
+        }]);
+        assert_eq!(
+            validate_plan_profile_and_relation(&malformed_paging, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+    }
+
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn target330_paged_v2_metadata_requires_exact_layout_codec_and_relation() {
+        let circuit = relation();
+        let valid_shape = valid_paged_v2_plan(&circuit);
+        validate_plan_profile_and_relation(&valid_shape, &circuit).unwrap();
+
+        let mut different_circuit = circuit.clone();
+        different_circuit["instructions"] = json!([{"op":"different"}]);
+        assert_eq!(
+            validate_plan_profile_and_relation(&valid_shape, &different_circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut missing_relation = valid_shape.clone();
+        missing_relation
+            .as_object_mut()
+            .unwrap()
+            .remove("nativeRelation");
+        assert_eq!(
+            validate_plan_profile_and_relation(&missing_relation, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut missing_layout = valid_shape.clone();
+        missing_layout["pagedOpaqueV2"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("layout");
+        assert_eq!(
+            validate_plan_profile_and_relation(&missing_layout, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut unsupported_layout = valid_shape.clone();
+        unsupported_layout["pagedOpaqueV2"][0]["layout"] = json!("legacy-layout");
+        assert_eq!(
+            validate_plan_profile_and_relation(&unsupported_layout, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut missing_binding = valid_shape.clone();
+        missing_binding["pagedOpaqueV2"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("carryLength");
+        assert_eq!(
+            validate_plan_profile_and_relation(&missing_binding, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut unknown_binding = valid_shape.clone();
+        unknown_binding["pagedOpaqueV2"][0]["extra"] = json!("ignored");
+        assert_eq!(
+            validate_plan_profile_and_relation(&unknown_binding, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut wrong_binding_type = valid_shape.clone();
+        wrong_binding_type["pagedOpaqueV2"][0]["ownerIsContract"] = json!(true);
+        assert_eq!(
+            validate_plan_profile_and_relation(&wrong_binding_type, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut empty_bindings = valid_shape.clone();
+        empty_bindings["pagedOpaqueV2"] = json!([]);
+        assert_eq!(
+            validate_plan_profile_and_relation(&empty_bindings, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut missing_codec = valid_shape.clone();
+        missing_codec
+            .as_object_mut()
+            .unwrap()
+            .remove("opaqueBytesCodec");
+        assert_eq!(
+            validate_plan_profile_and_relation(&missing_codec, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+
+        let mut wrong_codec = valid_shape;
+        wrong_codec["opaqueBytesCodec"] = json!("suffix-00-v0");
+        assert_eq!(
+            validate_plan_profile_and_relation(&wrong_codec, &circuit)
+                .unwrap_err()
+                .code,
+            "plan_mismatch"
+        );
+    }
+
+    #[cfg(not(feature = "zkir-330"))]
+    #[test]
+    fn old_target_profile_rejects_native_relation_metadata() {
+        let circuit = relation();
+        validate_plan_profile_and_relation(&plan(crate::profile::NAME, None), &circuit).unwrap();
+        assert_eq!(
+            validate_plan_profile_and_relation(
+                &plan(crate::profile::NAME, Some(circuit.clone())),
+                &circuit,
+            )
+            .unwrap_err()
+            .code,
+            "profile_mismatch"
+        );
+    }
 }

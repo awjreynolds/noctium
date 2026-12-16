@@ -6,6 +6,13 @@ namespace Noctium.Verification.GenericStateSourceTrace
 
 open ScalarNormalization
 
+private theorem sourceStep_eq_runEffect_of_noWriteTarget (ctx : EvalContext)
+    (effect : Effect) (env : EvalEnv) (state : LedgerState)
+    (noWriteTarget : effect.writeTarget = none) :
+    SourceEffects.step ctx effect (env, state) = runEffectWithEnv ctx effect env state := by
+  change runEffectsWithEnv ctx [effect] env state = runEffectWithEnv ctx effect env state
+  exact runEffectsWithEnv_singleton_no_writeTarget ctx effect env state noWriteTarget
+
 theorem canonicalValue_sound {ty : Ty} (scalarType : ScalarType ty)
     (ctx : EvalContext) (value : ty.Denote) (modulus : ctx.modulus = Field.modulus)
     (checked : SourceEffects.canonicalValue ctx ty value = true) :
@@ -43,22 +50,40 @@ private theorem readCell_step_shape {ty : Ty} (scalarType : ScalarType ty)
       raw.as ty = some value ∧
       SourceEffects.canonicalValue ctx ty value = true ∧
       after = ((destination, Value.pack ty value) :: env, state) := by
+  rw [sourceStep_eq_runEffect_of_noWriteTarget ctx (.readCell name destination ty)
+    env state rfl] at success
+  have notPublished : ¬ (name ∈ state.pagedPublished ∧
+      ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+       (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))) := by
+    intro blocked
+    rcases blocked with ⟨published, bound⟩
+    rcases bound with legacy | fullWidth
+    · have blockedLegacy : name ∈ state.pagedPublished ∧
+          ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name :=
+        ⟨published, legacy⟩
+      simp [runEffectWithEnv, blockedLegacy, bind, Except.bind,
+        throw, throwThe] at success
+    · have blockedV2 : name ∈ state.pagedPublished ∧
+          ∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name :=
+        ⟨published, fullWidth⟩
+      simp [runEffectWithEnv, blockedV2, bind, Except.bind,
+        throw, throwThe] at success
   cases found : state.cells.lookup name with
   | none =>
-    simp [SourceEffects.step, runEffectWithEnv, found, bind, Except.bind,
+    simp [runEffectWithEnv, found, notPublished, bind, Except.bind,
       throw, pure, Except.pure] at success
   | some raw =>
     cases typed : raw.as ty with
     | none =>
-      simp [SourceEffects.step, runEffectWithEnv, found, typed, bind,
+      simp [runEffectWithEnv, found, typed, notPublished, bind,
         Except.bind, throw, pure, Except.pure] at success
     | some value =>
-      have checkedStep : SourceEffects.step ctx (.readCell name destination ty) (env, state) =
+      have checkedStep : runEffectWithEnv ctx (.readCell name destination ty) env state =
           if !SourceEffects.canonicalValue ctx ty value then
             .error s!"noncanonical state cell '{name}'"
           else .ok ((destination, Value.pack ty value) :: env, state) := by
         cases scalarType <;>
-          simp [SourceEffects.step, runEffectWithEnv, found, typed, canonical_eq,
+          simp [runEffectWithEnv, found, typed, notPublished, canonical_eq,
             SourceEffects.canonicalValue, bind, Except.bind, throw, throwThe,
             pure, Except.pure] <;> rfl
       rw [checkedStep] at success
@@ -125,6 +150,8 @@ theorem requireAbsent_step_key (ctx : EvalContext) (env : EvalEnv)
       state.maps.lookup name = some entries ∧
       entries.lookup (Value.pack keyTy key) = none ∧
       after = (env, state) := by
+  rw [sourceStep_eq_runEffect_of_noWriteTarget ctx
+    (.requireAbsent name keyTy keyExpr) env state rfl] at success
   cases keyEval : keyExpr.eval ctx env with
   | error message =>
     simp [SourceEffects.step, runEffectWithEnv, keyEval, bind, Except.bind] at success
@@ -139,9 +166,9 @@ theorem requireAbsent_step_key (ctx : EvalContext) (env : EvalEnv)
         simp [SourceEffects.step, runEffectWithEnv, keyEval, mapLookup, found,
           bind, Except.bind, throw, throwThe] at success
       | none =>
-        have stepShape : SourceEffects.step ctx (.requireAbsent name keyTy keyExpr)
-            (env, state) = .ok (env, state) := by
-          simp [SourceEffects.step, runEffectWithEnv, keyEval, mapLookup, found,
+        have stepShape : runEffectWithEnv ctx (.requireAbsent name keyTy keyExpr)
+            env state = .ok (env, state) := by
+          simp [runEffectWithEnv, keyEval, mapLookup, found,
             bind, Except.bind, pure, Except.pure]
         rw [stepShape] at success
         cases success

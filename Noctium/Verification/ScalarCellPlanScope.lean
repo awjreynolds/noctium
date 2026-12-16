@@ -190,8 +190,10 @@ theorem lower_scope (state : List StateDecl) (entry : Entrypoint)
         PlainScalarLedgerRead read ∧ Nonempty (ScalarType read.ty) := by
   obtain ⟨boundaries, inputPlan, boundedLowering, prefixAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan accepted
-  have inputActivity : inputPlan.activityGuards = [] :=
-    Impact.publicInputPlan_activity_guards entry.circuit.inputs {} inputPlan prefixAccepted
+  have inputActivity : inputPlan.activityGuards = [] := by
+    have preserved := Impact.publicInputPlan_activity_guards entry.circuit.inputs
+      {pagedBindings := entry.pagedBindings} inputPlan prefixAccepted
+    simpa using preserved
   have source : ∀ item ∈ entry.effects.zipIdx, ScalarCellEffect state item.1 := by
     intro item member
     apply cellEffects item.1
@@ -201,8 +203,8 @@ theorem lower_scope (state : List StateDecl) (entry : Entrypoint)
     guarded_cell_trace_facts (state := state) (guards := entry.effectGuards)
       (items := entry.effects.zipIdx) (initial := inputPlan) (result := plan)
       (offsets := boundaries) unguarded source trace inputActivity
-  have prefixLength := GenericStateAdmissionPrefix.publicInputPlan_readCount
-    entry.circuit.inputs inputPlan prefixAccepted
+  have prefixLength := GenericStateAdmissionPrefix.publicInputPlan_readCount_from
+    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan rfl prefixAccepted
   have postPublic : plan.reads.drop inputPlan.reads.length = suffix := by
     rw [readsShape, List.drop_left]
   have actualReads :
@@ -227,8 +229,14 @@ theorem lower_guards_empty (state : List StateDecl) (entry : Entrypoint)
     plan.guards = [] := by
   obtain ⟨boundaries, inputPlan, _, prefixAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan accepted
-  have prefixEmpty := ScalarCellPublicFields.publicInputPlan_empty_guards
-    entry.circuit.inputs inputPlan compatible prefixAccepted
+  have prefixGuards : inputPlan.guards = [] := by
+    have preserved := Impact.publicInputPlan_guards entry.circuit.inputs
+      {pagedBindings := entry.pagedBindings} inputPlan prefixAccepted
+    simpa using preserved
+  have prefixActivity : inputPlan.activityGuards = [] := by
+    have preserved := Impact.publicInputPlan_activity_guards entry.circuit.inputs
+      {pagedBindings := entry.pagedBindings} inputPlan prefixAccepted
+    simpa using preserved
   have source : ∀ item ∈ entry.effects.zipIdx, ScalarCellEffect state item.1 := by
     intro item member
     apply cellEffects item.1
@@ -237,7 +245,7 @@ theorem lower_guards_empty (state : List StateDecl) (entry : Entrypoint)
   have traceGuards := guarded_cell_trace_guards (state := state)
     (guards := entry.effectGuards) (items := entry.effects.zipIdx)
     (initial := inputPlan) (result := plan) (offsets := boundaries)
-    unguarded source trace prefixEmpty.2
-  exact traceGuards.trans prefixEmpty.1
+    unguarded source trace prefixActivity
+  exact traceGuards.trans prefixGuards
 
 end Noctium.Verification.ScalarCellPlanScope

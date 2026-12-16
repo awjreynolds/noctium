@@ -238,9 +238,9 @@ theorem failure_runs (ctx : EvalContext) (before : LedgerState) (a b : Nat)
       else .ok ([("accepted", .bool true)], withoutSettlementEffects before) := by
   obtain ha : a = 0 ∨ a = 1 := by omega
   obtain hb : b = 0 ∨ b = 1 := by omega
-  rcases ctx with ⟨modulus, oracle⟩
-  change modulus = Field.modulus at hmod
-  subst modulus
+  cases ctx
+  dsimp only at hmod
+  subst_vars
   rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;> with_unfolding_all rfl
 
 theorem failureFunctional : FunctionalObligation failurePolicy := by

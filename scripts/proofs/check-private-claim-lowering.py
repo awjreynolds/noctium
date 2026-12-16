@@ -26,6 +26,18 @@ def run(args: list[str], env: dict[str, str] | None = None, *, allow_failure: bo
     return result
 
 
+def lake_command_with_imports(imports: Path, command: list[str]) -> list[str]:
+    """Run a Lake tool with fresh scratch modules ahead of Lake's shared path."""
+    return ["lake", "env", "sh", "-c",
+            'LEAN_PATH="$1${LEAN_PATH:+:$LEAN_PATH}"; export LEAN_PATH; shift; exec "$@"',
+            "sh", str(imports), *command]
+
+
+def run_with_imports(imports: Path, command: list[str], env: dict[str, str] | None = None,
+                     *, allow_failure: bool = False) -> subprocess.CompletedProcess[str]:
+    return run(lake_command_with_imports(imports, command), env, allow_failure=allow_failure)
+
+
 def quote_tree(value: object) -> str:
     """Generate an untrusted candidate literal. The kernel checks its decoding.
 
@@ -161,8 +173,8 @@ def main() -> int:
         environment = os.environ.copy()
         environment["LEAN_PATH"] = str(imports)
         for source in ["examples/PrivateClaim.lean", "proofs/PrivateClaim.lean", "proofs/PrivateClaimLowering.lean"]:
-            built = run(["lake", "env", "lean", "-D", "Elab.async=false", "-o",
-                         str(imports / Path(source).with_suffix(".olean")), source], environment)
+            built = run_with_imports(imports, ["lean", "-D", "Elab.async=false", "-o",
+                                               str(imports / Path(source).with_suffix(".olean")), source], environment)
             if source.endswith("PrivateClaimLowering.lean"):
                 (output / "direct-axioms.txt").write_text(built.stdout)
         emitted = output / "emitted"
@@ -180,9 +192,9 @@ def main() -> int:
             candidate = source_dir / "proofs" / filename
             candidate.write_text(text)
             (output / filename).write_text(text)
-            result = run(["lake", "env", "lean", "-D", "Elab.async=false", "--root", str(source_dir),
-                          "-o", str(imports / "proofs" / Path(filename).with_suffix(".olean")), str(candidate)],
-                         environment, allow_failure=negative)
+            result = run_with_imports(imports, ["lean", "-D", "Elab.async=false", "--root", str(source_dir),
+                                                "-o", str(imports / "proofs" / Path(filename).with_suffix(".olean")),
+                                                str(candidate)], environment, allow_failure=negative)
             if negative:
                 assert result.returncode != 0, filename
                 proof_line = next(index for index, line in enumerate(text.splitlines(), 1)
@@ -205,9 +217,8 @@ def main() -> int:
         check_certificate(missing_constraint, "MissingConstraintCertificate.lean", "MissingConstraintCertificate", negative=True)
         roots = PROOF_ROOTS + ["PrivateClaimEmittedCertificate.decoded", "PrivateClaimEmittedCertificate.sound",
                                "PrivateClaimEmittedCertificate.complete"]
-        export = run(["lake", "env", "sh", "-c",
-                      'LEAN_PATH="$1${LEAN_PATH:+:$LEAN_PATH}"; export LEAN_PATH; shift; exec "$@"',
-                      "sh", str(imports), "leanexport", "proofs.PrivateClaimEmittedCertificate", "--", *roots], environment)
+        export = run_with_imports(imports, ["leanexport", "proofs.PrivateClaimEmittedCertificate", "--", *roots],
+                                  environment)
         exported = output / "proof-closure.ndjson"
         exported.write_text(export.stdout)
         axioms = exported_axioms(exported)

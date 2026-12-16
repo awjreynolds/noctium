@@ -162,9 +162,15 @@ theorem writeMap_scalar_chunk (state : List StateDecl) (name : String)
         .push (.field (scalarProjection keySupport keyExpr)) false,
         .push (.field (scalarProjection valueSupport valueExpr)) true,
         .insert 2] := by
-  simp only [Impact.appendEffect, bind_ok] at accepted
+  have noPagedBinding :
+      ({} : Impact.Plan).pagedBindings.find?
+        (fun binding => binding.pages == name) = none := rfl
+  simp only [Impact.appendEffect, noPagedBinding, bind_ok] at accepted
   rcases accepted with
-    ⟨slot, slotAccepted, alignedKey, keyAccepted, stored, storedAccepted, resultAccepted⟩
+    ⟨initial, initialAccepted, slot, slotAccepted, alignedKey, keyAccepted,
+      stored, storedAccepted, resultAccepted⟩
+  change Except.ok ({} : Impact.Plan) = .ok initial at initialAccepted
+  cases initialAccepted
   have located : state.findIdx? (·.name == name) = some slot := by
     apply stateSlot_found state name slot
     change (match state.findIdx? (·.name == name) with

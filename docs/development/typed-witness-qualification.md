@@ -23,15 +23,43 @@ Both receipts report applied deployment and CALL events. The recorded before/aft
 
 ## Native Rust K7 localnet
 
-The Rust client deployed and called the scalar witness contract on Ledger
-9.1.0.1. Deployment finalized at block 49518 and the call at 49521. The Rust
+On 16 December 2026, Rust revision `1adcc87d` deployed and called the scalar
+witness contract on a disposable Ledger 9 development chain.
+Deployment finalized at block 4 and the call at block 7. The Rust
 provider received `cache`, `cache`, `lookup`, `cache`, `lookup` in order. The
 client committed `cache/last = 14` after finality. [Rust receipt](rust-typed-witness-localnet-receipt.json)
 
 The circuit SHA-256 matches the Swift K7 qualification. The complete
 1,482-byte finalized state matches the browser and Swift receipts. The Rust
-run used a fresh authenticated artifact set with its own manifest digest.
+run reused the authenticated [Android and Rust K7 bundle](android-rust-k7-replay-1663.md#recorded-artifact-hashes).
 [Browser receipt](web-localnet-receipt.json) · [Swift receipts](swift-localnet-receipts.json)
+
+The host discarded the client after one broadcast, before delivering
+the acknowledgement. A new client used the retained private context
+and target to reload the signed transaction from a reopened journal.
+Both transaction digests matched. The host observed finality before
+committing revision `r2`. This exercises client replacement in one process.
+
+Run `python3 -B scripts/proofs/check-k7-retained-sdk-evidence.py` to compare
+six retained host records against the tracked state bytes. The checker
+also compares the Rust bundle, Impact plan, parameters, compiler revision
+and chain with the [K7 host reference](k7-host-recovery-receipt.json).
+The historical C++ record lacks restart evidence and a circuit digest.
+The checker keeps those results separate from the funded C++ replay below.
+Offline consistency checks do not authenticate chain history.
+
+The [Chrome worker run](k7-host-recovery-receipt.json) at blocks 49019
+and 49022 used the Rust and C++ bundle. The worker restarted with a
+pending transaction, recovered without another proof and recorded one
+broadcast and one private commit. The [earlier browser receipt](web-localnet-receipt.json)
+names a different bundle and omits its circuit digest. Matching state
+alone does not identify the earlier circuit.
+
+All six host records use the same K7 proof parameter digest. For these
+records, inclusion and finalization share a height, so their block hashes
+must agree. Deployment and call must use different transaction, intent,
+block and extrinsic hashes. These are checks on the recorded examples.
+Other deployments and calls could share a block.
 
 Compile `tests/WitnessSource.lean` for ZKIR 3.2.1 and assemble the scalar
 `TypedWitness.ScalarWitness.claim` bundle with its witness binding and
@@ -48,6 +76,46 @@ NOCTIUM_TYPED_WITNESS_JOURNAL=PATH_TO_OWNER_ONLY_JOURNAL \
   --no-default-features --features zkir-321,localnet --test typed_witness_localnet \
   rust_typed_witness_k7_finalizes_and_commits -- --ignored --exact --nocapture
 ```
+
+## C++ scalar recovery
+
+The [C++ host](../../runtime/tests/witness_cpp_smoke.cpp) at `311ed3ff`
+used the same authenticated K7 bundle as Rust on a separate disposable
+development chain. The [public record](cpp-scalar-k7-recovery.json)
+shows deployment at block 5 and the call at block 8. Both full-state
+digests match the tracked 3.2.1 bytes.
+
+Rust drops the client before delivering an acknowledgement. C++ replaces
+the acknowledgement with a service failure and checks for `Uncertain`.
+The C++ test detaches the client, reopens the local adapter, reloads the
+journal and compares the signed transaction byte for byte. The recovered ID
+matches the finalized receipt. The private entry stays absent until commit.
+Both tests retain the recovery context in process memory.
+
+Run from the repository root with Docker, Clang, Rust 1.100.0, the cached
+[development images](../../scripts/proofs/replay-bounded-scalars-finality.py),
+the [funding cache](../../scripts/proofs/replay-eligibility-escrow-funded.py),
+K7 and K8 parameters, and port 39944 free.
+
+```sh
+source scripts/noctium-dev-env.sh
+python3 -B scripts/proofs/replay-cpp-scalar-recovery.py
+```
+
+The [runner](../../scripts/proofs/replay-cpp-scalar-recovery.py) reads
+`build/experiments/1657-k7/web/bundle` in the main checkout by default.
+Set `NOCTIUM_TYPED_WITNESS_BUNDLE` to another location for the same pinned
+bundle. The build reuses the shared Rust target and requests only a dynamic
+library. The runner removes the C++ executable, journal, temporary files
+and chain on exit.
+
+## Guarded calls on one deployment
+
+The [funded GuardedWitness replay](guarded-witnesses.md#funded-guarded-calls)
+uses a separate K7 circuit. The Rust host selects a different provider
+sequence for each branch. The two calls replace the same ledger cell
+and stage a scalar private write. Unit and empty aggregate results occur
+inside those calls. This example does not qualify the Pair fixture.
 
 ## Rust and C++ offline K7 statement
 

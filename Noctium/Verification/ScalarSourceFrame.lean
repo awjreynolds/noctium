@@ -10,6 +10,155 @@ open Backend Backend.Native NativeRelation ScalarNormalization GenericStateCircu
 open GenericStateEffectValidation (initialEffectTypeEnv)
 open GenericStateInputValues (decodeReads scalarType?)
 
+universe uα uβ uε
+
+private theorem sourceFrame_forIn_fixedList_congr_general {α : Type uα} {β : Type uβ}
+    {ε : Type uε} (leftStep rightStep : α → β → Except ε (ForInStep β))
+    (values : List α) (initial : β)
+    (same : ∀ value ∈ values, ∀ state, leftStep value state = rightStep value state) :
+    forIn values initial leftStep = forIn values initial rightStep := by
+  induction values generalizing initial with
+  | nil => rfl
+  | cons head tail ih =>
+    rw [List.forIn_cons, List.forIn_cons]
+    rw [same head (by simp) initial]
+    cases step : rightStep head initial with
+    | error message => rfl
+    | ok result =>
+      cases result with
+      | done state => rfl
+      | yield state =>
+        simp only [Bind.bind, Except.bind]
+        apply ih
+        intro value member next
+        exact same value (by simp [member]) next
+
+private def sourceFrameInputValidationStep (caps : Capabilities) (input : Input)
+    (state : PUnit) : Except Diagnostic (ForInStep PUnit) := do
+  let validation : Except String Unit := do
+    input.ty.validate caps
+    if let .bytes length := input.ty then
+      unless bytesChunkCount length ≤ nativeInputLimit do
+        throw "fixed byte transport exceeds the native field budget"
+  match validation with
+  | .error message => throw {span := input.span, message}
+  | .ok _ => pure (.yield state)
+
+private def sourceFrameOutputValidationStep (caps : Capabilities) (env : TypeEnv)
+    (output : Output) (state : PUnit) : Except Diagnostic (ForInStep PUnit) := do
+  match output.ty.validate caps with
+  | .error message => throw {span := output.span, message}
+  | .ok _ => pure ()
+  if (env.lookup output.name).isSome then
+    throw {span := output.span, message := s!"output '{output.name}' shadows a circuit input"}
+  match output.value.validate caps env with
+  | .error message => throw {span := output.span, message}
+  | .ok _ => pure (.yield state)
+
+private def sourceFrameCircuitValidateExplicit (caps : Capabilities) (circuit : Circuit) :
+    Except Diagnostic Unit := do
+  if !uniqueNames (circuit.inputs.map (·.name)) then
+    throw {span := circuit.span, message := "duplicate circuit input"}
+  let _ ← forIn circuit.inputs PUnit.unit (sourceFrameInputValidationStep caps)
+  if !uniqueNames (circuit.inputs.flatMap Input.nativeIdentifiers) then
+    throw {span := circuit.span, message := "input names collide after native byte expansion"}
+  let projections := circuit.inputs.flatMap Input.publicProjectionIdentifiers
+  if !uniqueNames projections || projections.any (fun name =>
+      circuit.inputs.any (fun input => input.name == name)) then
+    throw {span := circuit.span, message := "input names collide with generated typed curve public projections"}
+  if !uniqueNames (circuit.outputs.map (·.name)) then
+    throw {span := circuit.span, message := "duplicate circuit output"}
+  validateConstraints caps (circuit.inputs.map fun input => (input.name, input.ty))
+    circuit.span circuit.constraints
+  let _ ← forIn circuit.outputs PUnit.unit
+    (sourceFrameOutputValidationStep caps
+      (circuit.inputs.map fun input => (input.name, input.ty)))
+  pure ()
+
+private theorem sourceFrame_circuit_validate_explicit (caps : Capabilities) (circuit : Circuit) :
+    circuit.validate caps = sourceFrameCircuitValidateExplicit caps circuit := by
+  unfold Circuit.validate sourceFrameCircuitValidateExplicit
+  with_unfolding_all rfl
+
+private theorem sourceFrameTyValidateEvaluationCompat (ctx : EvalContext)
+    (modulus : ctx.modulus = Field.modulus) (ty : Ty) :
+    ty.validate (evaluationCapabilities ctx) = ty.validate Capabilities.crypto := by
+  cases ty <;> simp [Ty.validate, evaluationCapabilities, Capabilities.crypto, modulus] <;> rfl
+
+private theorem sourceFrameScalarExpressionValidateEvaluationCompat (ctx : EvalContext)
+    (modulus : ctx.modulus = Field.modulus) {ty : Ty} {expression : Expr ty}
+    (admission : ScalarExpression expression) (types : TypeEnv) :
+    expression.validate (evaluationCapabilities ctx) types =
+      expression.validate Capabilities.crypto types := by
+  induction admission generalizing types with
+  | ref name supported =>
+      cases supported <;>
+        simp only [Expr.validate] <;>
+        rw [sourceFrameTyValidateEvaluationCompat ctx modulus] <;> rfl
+  | _ =>
+      simp_all [Expr.validate, evaluationCapabilities, Capabilities.crypto] <;> rfl
+
+private theorem sourceFrameInputValidationLoopEvaluationCompat (ctx : EvalContext)
+    (modulus : ctx.modulus = Field.modulus) (inputs : List Input) :
+    forIn inputs PUnit.unit (sourceFrameInputValidationStep (evaluationCapabilities ctx)) =
+      forIn inputs PUnit.unit (sourceFrameInputValidationStep Capabilities.crypto) := by
+  apply sourceFrame_forIn_fixedList_congr_general
+  intro input _ state
+  simp [sourceFrameInputValidationStep, sourceFrameTyValidateEvaluationCompat ctx modulus]
+
+private theorem sourceFrameOutputValidationLoopEvaluationCompat (ctx : EvalContext)
+    (modulus : ctx.modulus = Field.modulus) (circuit : Circuit)
+    (admitted : ScalarCircuitAdmission circuit) :
+    forIn circuit.outputs PUnit.unit
+        (sourceFrameOutputValidationStep (evaluationCapabilities ctx)
+          (circuit.inputs.map fun input => (input.name, input.ty))) =
+      forIn circuit.outputs PUnit.unit
+        (sourceFrameOutputValidationStep Capabilities.crypto
+          (circuit.inputs.map fun input => (input.name, input.ty))) := by
+  apply sourceFrame_forIn_fixedList_congr_general
+  intro output member state
+  obtain ⟨scalarType, expressionSupport⟩ := admitted.outputs output member
+  simp [sourceFrameOutputValidationStep, sourceFrameTyValidateEvaluationCompat ctx modulus,
+    sourceFrameScalarExpressionValidateEvaluationCompat ctx modulus expressionSupport]
+
+private theorem sourceFrameConstraintsEvaluationCompat (ctx : EvalContext)
+    (modulus : ctx.modulus = Field.modulus) (env : TypeEnv) (span : SourceSpan)
+    (conditions : List (Expr .bool))
+    (supported : ∀ condition ∈ conditions, ScalarExpression condition) :
+    validateConstraints (evaluationCapabilities ctx) env span conditions =
+      validateConstraints Capabilities.crypto env span conditions := by
+  induction conditions with
+  | nil => rfl
+  | cons condition rest ih =>
+    have conditionEq := sourceFrameScalarExpressionValidateEvaluationCompat ctx modulus
+      (supported condition (by simp)) env
+    have restSupported : ∀ item ∈ rest, ScalarExpression item := by
+      intro item member
+      exact supported item (by simp [member])
+    have restEq := ih restSupported
+    simp [validateConstraints, conditionEq, restEq]
+
+/-- Scalar admission makes the runtime capability extension validation-equivalent
+to crypto validation when the context uses the field's canonical modulus. -/
+private theorem sourceFrameCircuitValidateEvaluationCompat (ctx : EvalContext)
+    (modulus : ctx.modulus = Field.modulus) (circuit : Circuit)
+    (admitted : ScalarCircuitAdmission circuit) :
+    circuit.validate (evaluationCapabilities ctx) = circuit.validate Capabilities.crypto := by
+  have inputLoopEq := sourceFrameInputValidationLoopEvaluationCompat ctx modulus circuit.inputs
+  have constraintsEq := sourceFrameConstraintsEvaluationCompat ctx modulus
+    (circuit.inputs.map fun input => (input.name, input.ty)) circuit.span circuit.constraints
+    admitted.constraints
+  have outputLoopEq := sourceFrameOutputValidationLoopEvaluationCompat ctx modulus circuit admitted
+  calc
+    circuit.validate (evaluationCapabilities ctx) =
+        sourceFrameCircuitValidateExplicit (evaluationCapabilities ctx) circuit :=
+      sourceFrame_circuit_validate_explicit _ _
+    _ = sourceFrameCircuitValidateExplicit Capabilities.crypto circuit := by
+      unfold sourceFrameCircuitValidateExplicit
+      rw [inputLoopEq, constraintsEq, outputLoopEq]
+    _ = circuit.validate Capabilities.crypto :=
+      (sourceFrame_circuit_validate_explicit _ _).symm
+
 /-- Build the typed source frame from the accepted expected relation and its
 checked requirements. This proof establishes circuit success from the accepted
 plan and actual expected assertions and bounds, without assuming a successful
@@ -46,7 +195,8 @@ theorem sourceFrame_of_requirements
   have checkedCircuit : ep.circuit.validate Capabilities.crypto = .ok () := by
     rwa [GenericStateCaps.circuit_validate_source_crypto] at checkedSource
   have runtimeValidation : ep.circuit.validate (evaluationCapabilities ctx) = .ok () := by
-    simpa [evaluationCapabilities, Capabilities.crypto, implementation.modulus] using checkedCircuit
+    rw [sourceFrameCircuitValidateEvaluationCompat ctx implementation.modulus ep.circuit admitted]
+    exact checkedCircuit
   obtain ⟨conditionValidation, outputValidation⟩ :=
     circuit_validation_parts ep.circuit checkedCircuit
   obtain ⟨distinctOutputs, unshadowed⟩ :=

@@ -29,6 +29,35 @@ def ReadCandidate (effect : Effect) (complete : EvalEnv) : Prop :=
       complete.lookup destination = some (Value.pack ty value) ∧ Canonical ty value
   | _ => True
 
+/-- Ordinary cell reads are admitted only when the current published state
+does not protect their root through a paged binding. Other effect steps do
+not need this source-read premise. -/
+def SourceReadAvailable (ctx : EvalContext) (current : LedgerState) : Effect → Prop
+  | .readCell name _ _ =>
+      ¬ (name ∈ current.pagedPublished ∧
+        ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+         (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name)))
+  | _ => True
+
+/-- Source preflight safety for writes. An unguarded Map write may target a
+bound pages Map only while its marker is false and its root is unpublished.
+The compiler plan must carry the same binding context as source evaluation. -/
+def SourceWriteAvailable (ctx : EvalContext) (current : LedgerState)
+    (before : Impact.Plan) : Effect → Prop
+  | .writeCell name _ _ =>
+      (∀ binding ∈ ctx.pagedBindings,
+        name ≠ binding.marker ∧ name ≠ binding.root ∧ name ≠ binding.pages) ∧
+      (∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = false)
+  | .writeMap name _ _ _ _ =>
+      before.pagedBindings = ctx.pagedBindings ∧
+        (∀ binding ∈ ctx.pagedBindings,
+          name ≠ binding.marker ∧ name ≠ binding.root ∧
+            (name ≠ binding.pages ∨
+              (current.cells.lookup binding.marker = some (.bool false) ∧
+                ¬ current.pagedPublished.contains binding.root))) ∧
+        (∀ binding ∈ ctx.pagedBindingsV2, binding.names.contains name = false)
+  | _ => True
+
 def GuardTrue (ctx : EvalContext) (effect : Effect) (complete : EvalEnv) : Prop :=
   match effect with
   | .require condition => condition.eval ctx complete = .ok true
@@ -52,6 +81,8 @@ theorem checked_effect_step (ctx : EvalContext) (state : List StateDecl)
     (operands : ScalarOperands effect)
     (agrees : AgreesOnTypes types sourceEnv complete)
     (readCandidate : ReadCandidate effect complete)
+    (readAvailable : SourceReadAvailable ctx current effect)
+    (writeAvailable : SourceWriteAvailable ctx current before effect)
     (guardTrue : GuardTrue ctx effect complete)
     (compiled : Impact.appendEffectWithActivity state effect none before = .ok plan)
     (evaluated : (plan.operations.drop before.operations.length).mapM
@@ -67,6 +98,11 @@ theorem checked_effect_step (ctx : EvalContext) (state : List StateDecl)
       AgreesOnTypes nextTypes nextEnv complete := by
   cases validated with
   | @readCell stateName destination ty declared fresh =>
+    have readCellAvailable :
+        ¬ (stateName ∈ current.pagedPublished ∧
+          ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = stateName) ∨
+           (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = stateName))) := by
+      simpa [SourceReadAvailable] using readAvailable
     obtain ⟨declaration, found, kind⟩ := declared
     obtain ⟨candidate, lookup, canonical⟩ := readCandidate
     obtain ⟨slot, located, declarationAt⟩ :=
@@ -79,8 +115,8 @@ theorem checked_effect_step (ctx : EvalContext) (state : List StateDecl)
       GenericStateReadAuthentication.readCell_candidate_source_step ctx
         sourceEnv complete state current slots stateName destination ty base segment slot
         candidate reads after emptyAccepted located declaration declarationAt
-        (declaration_name state stateName declaration found) kind encoded lookup canonical
-        modulus evaluated checked
+        (declaration_name state stateName declaration found) kind encoded readCellAvailable
+        lookup canonical modulus evaluated checked
     exact ⟨_, current, slots, _, sourceStep, encoded, final,
       extend_read types sourceEnv complete destination ty _ agrees fresh lookup⟩
   | @readMap stateName destination keyTy valueTy key declared keyValid fresh =>
@@ -109,27 +145,29 @@ theorem checked_effect_step (ctx : EvalContext) (state : List StateDecl)
       condition truth, encoded, rfl, agrees⟩
   | @writeCell stateName ty value declared valueValid =>
     obtain ⟨declaration, found, kind⟩ := declared
+    rcases writeAvailable with ⟨unboundTarget, v2Unbound⟩
     have agreement := eval_scoped types sourceEnv complete agrees ctx
       GenericStateEffectValidation.stateEffectCaps value valueValid
     obtain ⟨next, nextSlots, sourceStep, nextEncoded, final⟩ :=
       GenericStateWriteAuthentication.writeCell_candidate_source_step ctx sourceEnv complete
         state current slots stateName ty value operands agreement before plan segment reads
         after compiled declaration found (declaration_name state stateName declaration found)
-        kind distinct encoded stateBound modulus evaluated checked
+        kind distinct encoded stateBound unboundTarget v2Unbound modulus evaluated checked
     exact ⟨sourceEnv, next, nextSlots, reads, sourceStep, nextEncoded, final, agrees⟩
   | @writeMap stateName keyTy valueTy key value declared keyValid valueValid =>
     obtain ⟨declaration, found, kind⟩ := declared
+    obtain ⟨contextBindings, sourceTargetAllowed, v2Unbound⟩ := writeAvailable
     have keyAgreement := eval_scoped types sourceEnv complete agrees ctx
       GenericStateEffectValidation.stateEffectCaps key keyValid
     have valueAgreement := eval_scoped types sourceEnv complete agrees ctx
       GenericStateEffectValidation.stateEffectCaps value valueValid
-    obtain ⟨next, nextSlots, sourceStep, nextEncoded, final⟩ :=
+    obtain ⟨next, nextSlots, nextReads, sourceStep, nextEncoded, final⟩ :=
       GenericStateWriteAuthentication.writeMap_candidate_source_step ctx sourceEnv complete
         state current slots stateName keyTy valueTy key value operands.1 operands.2
         keyAgreement valueAgreement before plan segment reads after compiled declaration found
         (declaration_name state stateName declaration found) kind distinct encoded stateBound
-        modulus evaluated checked
-    exact ⟨sourceEnv, next, nextSlots, reads, sourceStep, nextEncoded, final, agrees⟩
+        contextBindings sourceTargetAllowed v2Unbound modulus evaluated checked
+    exact ⟨sourceEnv, next, nextSlots, nextReads, sourceStep, nextEncoded, final, agrees⟩
   | @requireAbsent stateName keyTy key valueTy declared keyValid =>
     obtain ⟨declaration, found, kind⟩ := declared
     have keyAgreement := eval_scoped types sourceEnv complete agrees ctx

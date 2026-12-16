@@ -18,10 +18,9 @@ theorem define_nativeDefinitions {state next : State} {identifier : String} {fac
     (factNative : fact.valueType = .native)
     (accepted : define state identifier fact = .ok next) :
     NativeDefinitions next := by
-  unfold define at accepted
-  simp only [bind_ok] at accepted
-  rcases accepted with ⟨_, _, _, _, result⟩
-  cases result
+  have appended := (define_appended_and_missing accepted).1
+  unfold NativeDefinitions
+  rw [appended]
   intro name found member
   simp only [List.mem_append, List.mem_singleton, Prod.mk.injEq] at member
   rcases member with member | ⟨sameName, sameFact⟩

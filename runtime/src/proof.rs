@@ -16,7 +16,10 @@ use ledger::structure::{
     ProofPreimageVersioned, ProofVersioned, Signature, UtxoSpend,
 };
 use midnight_proofs::{plonk::ConstraintSystem, poly::kzg::params::ParamsKZG, utils::SerdeFormat};
+#[cfg(not(feature = "zkir-330"))]
 use midnight_zk_stdlib::{MidnightPK, Relation, ZkStdLib, ZkStdLibArch};
+#[cfg(feature = "zkir-330")]
+use midnight_zk_stdlib_continuation::{MidnightPK, Relation, ZkStdLib, ZkStdLibArch};
 use onchain_runtime::context::BlockContext;
 use onchain_runtime::state::{
     ContractMaintenanceAuthority, ContractMaintenanceVerifyingKey, ContractOperation,
@@ -47,6 +50,7 @@ pub use composition::{
     CompositionDraft, CompositionMaterial, IndependentComposition, PreparedComposition,
 };
 
+// Recorded guarded proof fixtures are pinned to the 3.2.1 native target.
 #[cfg(all(test, feature = "zkir-321"))]
 mod guarded_partials;
 #[cfg(all(test, feature = "zkir-321"))]
@@ -55,7 +59,7 @@ mod guarded_reads;
 const MAX_RESPONSE: usize = 1_048_576;
 const MAX_PARAMETERS: usize = 134_217_728;
 const MAX_PRIVATE_CONFIG: usize = 1_048_576;
-const MAX_NATIVE_STATE: usize = 1_048_576;
+const MAX_NATIVE_STATE: usize = crate::native_ffi::MAX_CONTRACT_STATE_BYTES;
 
 struct CallPreview<P: ProofKind<Db>> {
     call: ContractCall<P, Db>,
@@ -195,6 +199,12 @@ impl Drop for StateOnly {
     }
 }
 
+enum ContractInitialState<'a> {
+    StateConfig(&'a BTreeMap<String, Json>),
+    #[cfg(feature = "zkir-330")]
+    PagedOpaqueV2(&'a crate::constructor::PagedOpaqueV2DeploymentInit),
+}
+
 struct SecretInputs(BTreeMap<String, Json>);
 impl Drop for SecretInputs {
     fn drop(&mut self) {
@@ -265,6 +275,13 @@ pub struct CurrentStateContext {
     state: ContractState<Db>,
 }
 
+#[cfg(test)]
+impl CurrentStateContext {
+    pub(crate) fn data_for_test(&self) -> &onchain_runtime::state::ChargedState<Db> {
+        &self.state.data
+    }
+}
+
 /// One side of the private two-call relay path. The state token moves only after the
 /// complete, snapshot-checked composition has been prepared.
 pub(crate) struct CurrentStateCompositionCall<'target, 'state> {
@@ -298,6 +315,24 @@ impl WitnessContractTarget {
         rng: &mut (impl Rng + CryptoRng),
     ) -> Result<Self> {
         Self::from_state_config_inner(bundles, state_config, deployment_ttl, rng, None)
+    }
+
+    /// Prepare a V2 target with a canonical cursor-zero deployment state.
+    /// The nominated owner is not adopted until its first authenticated stage.
+    #[cfg(feature = "zkir-330")]
+    pub fn from_paged_opaque_v2_initialization(
+        bundles: ContractBundleSet,
+        initialization: &crate::constructor::PagedOpaqueV2DeploymentInit,
+        deployment_ttl: u64,
+        rng: &mut (impl Rng + CryptoRng),
+    ) -> Result<Self> {
+        Self::from_initial_state_inner(
+            bundles,
+            ContractInitialState::PagedOpaqueV2(initialization),
+            deployment_ttl,
+            rng,
+            None,
+        )
     }
 
     /// Bootstrap a complete authenticated contract through a smaller initial verifier map.
@@ -387,6 +422,22 @@ impl WitnessContractTarget {
         }
         let state: StateOnly =
             serde_json::from_slice(state_config).map_err(|_| Error::InvalidPrivateInput)?;
+        Self::from_initial_state_inner(
+            bundles,
+            ContractInitialState::StateConfig(&state.state),
+            deployment_ttl,
+            rng,
+            staging,
+        )
+    }
+
+    fn from_initial_state_inner(
+        bundles: ContractBundleSet,
+        initial_state: ContractInitialState<'_>,
+        deployment_ttl: u64,
+        rng: &mut (impl Rng + CryptoRng),
+        staging: Option<(&[String], base_crypto::schnorr::VerifyingKey)>,
+    ) -> Result<Self> {
         let (first_name, first_bundle) = bundles.iter().next().ok_or(Error::InvalidArtifacts)?;
         let plan_bytes = first_bundle
             .file(Role::Plan)
@@ -432,16 +483,33 @@ impl WitnessContractTarget {
                 ContractOperation::new(Some(material.verifier), None),
             ));
         }
-        let mut deployment = crate::assembly::prepare_operation_map_deployment_target(
-            &plan,
-            contract,
-            &state.state,
-            &expected_operations,
-            operations,
-            deployment_ttl,
-            rng,
-        )
-        .map_err(|_| Error::InvalidPrivateInput)?;
+        let mut deployment = match initial_state {
+            ContractInitialState::StateConfig(state_config) => {
+                crate::assembly::prepare_operation_map_deployment_target(
+                    &plan,
+                    contract,
+                    state_config,
+                    &expected_operations,
+                    operations,
+                    deployment_ttl,
+                    rng,
+                )
+                .map_err(|_| Error::InvalidPrivateInput)?
+            }
+            #[cfg(feature = "zkir-330")]
+            ContractInitialState::PagedOpaqueV2(initialization) => {
+                crate::assembly::prepare_paged_opaque_v2_deployment_target(
+                    &plan,
+                    contract,
+                    initialization,
+                    &expected_operations,
+                    operations,
+                    deployment_ttl,
+                    rng,
+                )
+                .map_err(|_| Error::InvalidPrivateInput)?
+            }
+        };
         let ready_state = deployment.ready_state().map_err(|_| Error::InvalidIntent)?;
         if let Some((names, key)) = staging {
             let installed: std::collections::BTreeSet<_> = names.iter().cloned().collect();
@@ -984,7 +1052,7 @@ impl WitnessContractTarget {
         ))
     }
 
-    #[cfg(all(test, feature = "zkir-321"))]
+    #[cfg(all(test, any(feature = "zkir-321", feature = "zkir-330")))]
     pub(crate) fn prepare_unlocked_verifier_fixture_call(
         &self,
         current: &CurrentStateContext,
@@ -1859,6 +1927,19 @@ struct Material {
     parameters: LedgerParameters,
     entrypoint: String,
 }
+
+fn retained_parameters_at_snapshot(
+    retained: &LedgerParameters,
+    snapshot: &LedgerParameters,
+) -> Result<LedgerParameters> {
+    let mut effective = retained.clone();
+    effective.fee_prices = snapshot.fee_prices.clone();
+    if effective != *snapshot {
+        return Err(Error::InvalidParameters);
+    }
+    Ok(effective)
+}
+
 impl Material {
     fn retained(bundle: &VerifiedBundle) -> Result<Self> {
         if bundle.authenticated_manifest_sha256().is_none() {
@@ -1904,6 +1985,20 @@ pub struct PreparedProof {
     activity: Vec<Option<usize>>,
     required_parameters_sha256: Option<String>,
     contract_binding: Option<ContractStateBinding>,
+}
+
+#[cfg(test)]
+impl PreparedProof {
+    /// Admit the predicted state only inside host-control tests. No receipt is observed.
+    pub(crate) fn admit_predicted_state_for_test(&self) -> Result<CurrentStateContext> {
+        let binding = self.contract_binding.as_ref().ok_or(Error::BindingMismatch)?;
+        binding.admit_committed_state(
+            binding.expected_state(),
+            binding.expected_state(),
+            &"e".repeat(64),
+            false,
+        )
+    }
 }
 impl PreparedProof {
     /// Construct the source-selected call in memory using host-owned cryptographic entropy.
@@ -2076,13 +2171,12 @@ impl PreparedProof {
         if !target.context_matches(current) {
             return Err(Error::BindingMismatch);
         }
-        let material = target.selected_material()?;
+        let mut material = target.selected_material()?;
         if let Some(scope) = unshielded_scope {
             let snapshot = &scope.snapshot().state;
             ensure_current_state_matches_snapshot(target, current, snapshot)?;
-            if *snapshot.parameters != material.parameters {
-                return Err(Error::InvalidParameters);
-            }
+            material.parameters =
+                retained_parameters_at_snapshot(&material.parameters, &snapshot.parameters)?;
         }
         let bundle = target.bundle()?;
         if bundle.authenticated_manifest_sha256() != Some(target.manifest.as_str()) {
@@ -2738,16 +2832,38 @@ pub struct ProofRequest<'a> {
     expected_statement: &'a [Fr],
     expected_activity: &'a [Option<usize>],
 }
+
+fn private_proof_wire_payload(
+    preimage: &ProofPreimage,
+    material: &ProvingKeyMaterial,
+) -> Result<zeroize::Zeroizing<Vec<u8>>> {
+    let circuit = IrSource::load(&material.ir_source[..]).map_err(|_| Error::InvalidArtifacts)?;
+    let mut tagged_ir = Vec::new();
+    tagged_serialize(&circuit, &mut tagged_ir).map_err(|_| Error::InvalidArtifacts)?;
+    let round_trip = IrSource::load_ir_from_tagged(std::io::Cursor::new(&tagged_ir))
+        .map_err(|_| Error::InvalidArtifacts)?;
+    if round_trip != circuit {
+        return Err(Error::InvalidArtifacts);
+    }
+
+    let wire_material = ProvingKeyMaterial {
+        prover_key: material.prover_key.clone(),
+        verifier_key: material.verifier_key.clone(),
+        ir_source: tagged_ir,
+    };
+    encode(&(
+        ProofPreimageVersioned::V2(Arc::new(preimage.clone())),
+        Some(wire_material),
+        Option::<Fr>::None,
+    ))
+    .map(zeroize::Zeroizing::new)
+}
+
 impl ProofRequest<'_> {
     /// Official /prove wire payload: (versioned preimage, retained keys+IR, no binding override).
     /// Binding is already replaced by the upstream native intent prover's exact value.
     pub fn private_wire_payload(&self) -> Result<zeroize::Zeroizing<Vec<u8>>> {
-        encode(&(
-            ProofPreimageVersioned::V2(std::sync::Arc::new(self.preimage.clone())),
-            Some(self.material.clone()),
-            Option::<Fr>::None,
-        ))
-        .map(zeroize::Zeroizing::new)
+        private_proof_wire_payload(self.preimage, self.material)
     }
     /// Run the selected pinned native prover with host-supplied entropy and parameters.
     pub async fn prove_locally(
@@ -2955,7 +3071,307 @@ impl<S: ProofService> CheckedProvider<'_, S> {
 mod tests {
     use super::*;
     use futures::{executor::block_on, future::pending};
-    use rand::{SeedableRng, rngs::OsRng};
+    use rand::{
+        SeedableRng,
+        rngs::{OsRng, StdRng},
+    };
+
+    #[test]
+    fn retained_parameters_accept_only_live_fee_price_drift() {
+        use base_crypto::cost_model::FixedPoint;
+
+        let retained = ledger::structure::INITIAL_PARAMETERS.clone();
+        assert_eq!(
+            retained_parameters_at_snapshot(&retained, &retained).unwrap(),
+            retained
+        );
+
+        let mut live = retained.clone();
+        live.fee_prices.overall_price = FixedPoint::from_u64_div(11, 1);
+        let effective = retained_parameters_at_snapshot(&retained, &live).unwrap();
+        assert_eq!(effective, live);
+        assert_eq!(effective.cost_model, retained.cost_model);
+        assert_eq!(effective.limits, retained.limits);
+        assert_eq!(effective.dust, retained.dust);
+
+        let mut changed_cost_model = live.clone();
+        changed_cost_model.cost_model.validation_factor = FixedPoint::ZERO;
+        assert!(matches!(
+            retained_parameters_at_snapshot(&retained, &changed_cost_model),
+            Err(Error::InvalidParameters)
+        ));
+
+        let mut changed_limits = live.clone();
+        changed_limits.limits.transaction_byte_limit += 1;
+        assert!(matches!(
+            retained_parameters_at_snapshot(&retained, &changed_limits),
+            Err(Error::InvalidParameters)
+        ));
+
+        let mut changed_dust = live;
+        changed_dust.dust.night_dust_ratio += 1;
+        assert!(matches!(
+            retained_parameters_at_snapshot(&retained, &changed_dust),
+            Err(Error::InvalidParameters)
+        ));
+    }
+
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn live_fee_price_drift_keeps_the_native_call_statement() {
+        use base_crypto::cost_model::FixedPoint;
+
+        let mut plan_value: Json =
+            serde_json::from_str(include_str!("../tests/fixtures/unsigned/plan.json")).unwrap();
+        plan_value["target"] = Json::String(crate::profile::NAME.into());
+        plan_value["targetProfile"] = crate::profile::target_json();
+        let mut plan: Plan = serde_json::from_value(plan_value).unwrap();
+        let mut relation: Json =
+            serde_json::from_slice(include_bytes!("../tests/fixtures/unsigned/circuit.zkir"))
+                .unwrap();
+        relation["version"] = serde_json::json!({"major":3,"minor":3});
+        let circuit = IrSource::load(serde_json::to_vec(&relation).unwrap().as_slice()).unwrap();
+        plan.native_relation = Some(relation);
+        let config: Config = serde_json::from_value(serde_json::json!({
+            "inputs": {"left":"255","right":"255","expected":"510"},
+            "state": {"total":"0"}
+        }))
+        .unwrap();
+        let ttl = 2_000_000_000;
+        let mut target_rng = StdRng::seed_from_u64(41);
+        let target = crate::assembly::prepare_operation_map_deployment_target(
+            &plan,
+            "BoundedScalars",
+            &config.state,
+            &["apply".into()],
+            vec![("apply".into(), ContractOperation::new(None, None))],
+            ttl,
+            &mut target_rng,
+        )
+        .unwrap();
+        let ready = target.ready_state().unwrap();
+
+        let mut retained = ledger::structure::INITIAL_PARAMETERS.clone();
+        let mut live = retained.clone();
+        live.fee_prices.overall_price = FixedPoint::from_u64_div(11, 1);
+        let prepare_statement = |parameters: &LedgerParameters| {
+            let mut rng = StdRng::seed_from_u64(42);
+            let (intent, _) = crate::assembly::prepare_call_for_ready_state(
+                &plan,
+                "BoundedScalars",
+                "apply",
+                &config,
+                parameters,
+                ContractOperation::new(None, None),
+                &circuit,
+                ttl,
+                &target,
+                &ready,
+                &ready,
+                &Map::new(),
+                None,
+                None,
+                &mut rng,
+            )
+            .unwrap();
+            let Some(ContractAction::Call(call)) = intent.actions.iter_deref().next() else {
+                panic!("expected native call")
+            };
+            call.public_inputs(intent.binding_commitment.into())
+                .unwrap()
+        };
+
+        let retained_statement = prepare_statement(&retained);
+        let effective = retained_parameters_at_snapshot(&retained, &live).unwrap();
+        let live_statement = prepare_statement(&effective);
+        assert_eq!(retained_statement, live_statement);
+        retained.fee_prices = live.fee_prices.clone();
+        assert_eq!(retained_statement, prepare_statement(&retained));
+    }
+
+    #[cfg(all(feature = "localnet", feature = "zkir-330"))]
+    #[test]
+    #[ignore = "uses a retained private fixture and loopback proof server; submits no ledger transaction"]
+    fn authenticated_json_circuit_is_tagged_before_private_wire() -> anyhow::Result<()> {
+        use std::{collections::BTreeMap, env, io::Read, path::Path, time::Duration};
+
+        let bundle_root = Path::new(&env::var("NOCTIUM_PAGED_V2_BUNDLE_DIR")?).to_path_buf();
+        let pins: BTreeMap<String, String> =
+            serde_json::from_str(&env::var("NOCTIUM_PAGED_V2_BUNDLE_MANIFESTS")?)?;
+        let bundle = crate::artifacts::verify(&bundle_root.join("begin"), Some(&pins["begin"]))?;
+        let circuit_json = bundle.file(Role::Circuit)?;
+        let circuit = IrSource::load(circuit_json)?;
+
+        let fixture = std::fs::read(env::var("NOCTIUM_V2_BEGIN_PROVE_REQUEST")?)?;
+        let mut reader = fixture.as_slice();
+        let (versioned, fixture_material, binding): (
+            ProofPreimageVersioned,
+            Option<ProvingKeyMaterial>,
+            Option<Fr>,
+        ) = tagged_deserialize(&mut reader)?;
+        anyhow::ensure!(reader.is_empty(), "begin fixture has trailing bytes");
+        anyhow::ensure!(binding.is_none(), "begin fixture overrides its binding");
+        let preimage = match versioned {
+            ProofPreimageVersioned::V2(preimage) => preimage,
+            _ => anyhow::bail!("begin fixture uses an unsupported proof version"),
+        };
+        let fixture_material = fixture_material
+            .ok_or_else(|| anyhow::anyhow!("begin fixture omits proving-key material"))?;
+        anyhow::ensure!(
+            fixture_material.prover_key == bundle.file(Role::ProverKey)?,
+            "begin fixture prover key differs from the authenticated bundle"
+        );
+        anyhow::ensure!(
+            fixture_material.verifier_key == bundle.file(Role::VerifierKey)?,
+            "begin fixture verifier key differs from the authenticated bundle"
+        );
+        let fixture_ir = IrSource::load_ir_from_tagged(std::io::Cursor::new(
+            fixture_material.ir_source.as_slice(),
+        ))?;
+        anyhow::ensure!(fixture_ir == circuit, "begin fixture circuit differs");
+        let mut canonical_ir = Vec::new();
+        tagged_serialize(&circuit, &mut canonical_ir)?;
+        anyhow::ensure!(
+            fixture_material.ir_source == canonical_ir,
+            "begin fixture IR is not the canonical tagged circuit"
+        );
+
+        let raw_material = ProvingKeyMaterial {
+            prover_key: fixture_material.prover_key.clone(),
+            verifier_key: fixture_material.verifier_key.clone(),
+            ir_source: circuit_json.to_vec(),
+        };
+        let raw_payload = encode(&(
+            ProofPreimageVersioned::V2(Arc::clone(&preimage)),
+            Some(raw_material.clone()),
+            Option::<Fr>::None,
+        ))?;
+
+        let endpoint = reqwest::Url::parse(&env::var("NOCTIUM_V2_PROOF_SERVER_URL")?)?;
+        anyhow::ensure!(
+            endpoint.scheme() == "http"
+                && matches!(endpoint.host_str(), Some("127.0.0.1" | "[::1]" | "::1"))
+                && endpoint.port().is_some_and(|port| port != 0)
+                && endpoint.username().is_empty()
+                && endpoint.password().is_none()
+                && endpoint.path() == "/"
+                && endpoint.query().is_none()
+                && endpoint.fragment().is_none(),
+            "proof server endpoint is not a loopback origin"
+        );
+        let prove_url = endpoint.join("prove")?;
+        let client = reqwest::blocking::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(120))
+            .build()?;
+        let post = |payload: Vec<u8>| -> anyhow::Result<(reqwest::StatusCode, Vec<u8>)> {
+            anyhow::ensure!(
+                !payload.is_empty() && payload.len() <= 64 * 1024 * 1024,
+                "proof request exceeds its local bound"
+            );
+            let response = client
+                .post(prove_url.clone())
+                .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+                .body(payload)
+                .send()?;
+            let status = response.status();
+            anyhow::ensure!(
+                response
+                    .content_length()
+                    .is_none_or(|length| length <= MAX_RESPONSE as u64),
+                "proof response exceeds its declared bound"
+            );
+            let mut body = Vec::new();
+            response
+                .take(MAX_RESPONSE as u64 + 1)
+                .read_to_end(&mut body)?;
+            anyhow::ensure!(
+                body.len() <= MAX_RESPONSE,
+                "proof response exceeds its bound"
+            );
+            Ok((status, body))
+        };
+
+        let raw_request_bytes = raw_payload.len();
+        let raw_request_sha256 = hex::encode(Sha256::digest(&raw_payload));
+        let (raw_status, raw_response) = post(raw_payload)?;
+        eprintln!(
+            "V2_WIRE_REGRESSION variant=raw_bundle_json status={} request_bytes={} request_sha256={} response_bytes={} response_sha256={}",
+            raw_status.as_u16(),
+            raw_request_bytes,
+            raw_request_sha256,
+            raw_response.len(),
+            hex::encode(Sha256::digest(&raw_response))
+        );
+        anyhow::ensure!(
+            raw_status == reqwest::StatusCode::BAD_REQUEST,
+            "raw bundle JSON IR variant was not rejected"
+        );
+
+        let normalized_payload = private_proof_wire_payload(&preimage, &raw_material)?;
+        let normalized_request_bytes = normalized_payload.len();
+        let normalized_request_sha256 = hex::encode(Sha256::digest(&normalized_payload));
+        let (wire_versioned, wire_material, wire_binding): (
+            ProofPreimageVersioned,
+            Option<ProvingKeyMaterial>,
+            Option<Fr>,
+        ) = decode(&normalized_payload)?;
+        anyhow::ensure!(
+            wire_binding.is_none(),
+            "normalized request overrides its binding"
+        );
+        let wire_material = wire_material
+            .ok_or_else(|| anyhow::anyhow!("normalized request omits key material"))?;
+        anyhow::ensure!(
+            wire_material.ir_source == canonical_ir,
+            "wire request IR is not the canonical tagged circuit"
+        );
+        anyhow::ensure!(
+            wire_material.prover_key == fixture_material.prover_key
+                && wire_material.verifier_key == fixture_material.verifier_key,
+            "wire normalization changed authenticated key bytes"
+        );
+        anyhow::ensure!(
+            encode(&wire_versioned)? == encode(&ProofPreimageVersioned::V2(Arc::clone(&preimage)))?,
+            "wire normalization changed the proof preimage"
+        );
+        let (normalized_status, normalized_response) = post(normalized_payload.to_vec())?;
+        eprintln!(
+            "V2_WIRE_REGRESSION variant=canonical_tagged status={} request_bytes={} request_sha256={} response_bytes={} response_sha256={}",
+            normalized_status.as_u16(),
+            normalized_request_bytes,
+            normalized_request_sha256,
+            normalized_response.len(),
+            hex::encode(Sha256::digest(&normalized_response))
+        );
+        anyhow::ensure!(
+            normalized_status == reqwest::StatusCode::OK && !normalized_response.is_empty(),
+            "canonical tagged IR variant was not accepted"
+        );
+
+        let versioned_proof: ProofVersioned = decode(&normalized_response)?;
+        let proof = match versioned_proof {
+            ProofVersioned::V2(proof) => proof,
+            _ => anyhow::bail!("proof server returned an unsupported proof version"),
+        };
+        let statement =
+            decode::<Vec<Fr>>(&std::fs::read(env::var("NOCTIUM_V2_BEGIN_STATEMENT")?)?)?;
+        let verifier: VerifierKey = decode(bundle.file(Role::VerifierKey)?)?;
+        let cache_root = Path::new(&env::var("NOCTIUM_PAGED_V2_PARAMETER_CACHE")?).to_path_buf();
+        let srs = std::fs::read(cache_root.join("bls_midnight_2p11"))?;
+        anyhow::ensure!(
+            hex::encode(Sha256::digest(&srs))
+                == "9901589d7956ff58be0d85569b2f455b77b58c3758026ffb5bbe4807000b96d1",
+            "begin SRS differs from the authenticated K11 parameter"
+        );
+        let parameters = ParamsVerifier::read(srs.as_slice())?;
+        verifier
+            .verify(&parameters, &proof, statement.iter().copied())
+            .map_err(|_| anyhow::anyhow!("canonical tagged proof failed K11 verification"))?;
+        eprintln!("V2_WIRE_REGRESSION verification=ok k=11");
+        Ok(())
+    }
 
     #[test]
     fn authority_rotation_abi_fixture() {
@@ -3025,7 +3441,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[ignore = "requires the externally pinned confidential-token bundle index"]
     fn staged_installation_and_authority_rotation_bind_current_state() {
         let index = std::fs::read(std::env::var("NOCTIUM_STAGED_BUNDLE_INDEX").unwrap()).unwrap();
@@ -3353,13 +3769,13 @@ mod tests {
         assert!(call_target.context_matches(&locked));
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_supply_fixture(name: &str) -> String {
         std::env::var(format!("NOCTIUM_ISSUE67_SUPPLY_{name}"))
             .unwrap_or_else(|_| panic!("missing NOCTIUM_ISSUE67_SUPPLY_{name}"))
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_supply_total(state_bytes: &[u8]) -> String {
         use onchain_runtime::state::StateValue;
         use transient_crypto::fab::AlignedValueExt;
@@ -3377,7 +3793,7 @@ mod tests {
         crate::field_decimal(fields[0])
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_supply_bundles() -> ContractBundleSet {
         let add = crate::artifacts::verify(
             std::path::Path::new(&issue67_supply_fixture("ADD_BUNDLE")),
@@ -3392,13 +3808,13 @@ mod tests {
         ContractBundleSet::new(vec![add, sub]).unwrap()
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_supply_parameters(name: &str, k: u8, digest: &str) -> TrustedParameters {
         let bytes = std::fs::read(issue67_supply_fixture(name)).unwrap();
         TrustedParameters::from_bytes(&bytes, k, digest).unwrap()
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_client_descriptor() -> Vec<u8> {
         serde_json::to_vec(&serde_json::json!({
             "abiVersion": 1,
@@ -3420,7 +3836,7 @@ mod tests {
         .unwrap()
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue67_client_setup() -> Vec<u8> {
         serde_json::to_vec(&serde_json::json!({
             "hostContext": {
@@ -3443,7 +3859,7 @@ mod tests {
         .unwrap()
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     fn issue43_fixture(name: &str) -> String {
         std::env::var(format!("NOCTIUM_ISSUE43_{name}"))
             .unwrap_or_else(|_| panic!("missing NOCTIUM_ISSUE43_{name}"))
@@ -3485,7 +3901,7 @@ mod tests {
         );
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the pinned PublicSupply operation bundles and trusted k8/k9 SRS fixtures"]
     fn public_supply_scalar_handoff_binds_operation_and_current_state() {
@@ -3625,7 +4041,7 @@ mod tests {
         assert_eq!(issue67_supply_total(&sub_binding.expected_state), "3");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated conditional-write bundle, private config and trusted SRS"]
     fn inactive_guarded_write_matches_native_noop_preview_and_binds_skipped_fields() {

@@ -2,8 +2,8 @@ import Noctium.Verification.SourceEffects
 
 open Noctium
 
--- The native test checks FAB Compress. Here the oracle reports the exact
--- number of octets reaching the projection and rejects an empty call.
+-- The source oracle reports the number of octets reaching Compress. Native
+-- settlement has a smaller physical atom limit checked by the host.
 private def ctx : EvalContext := {
   modulus := Field.modulus
   poseidon2 := fun _ _ _ => .error "unexpected Poseidon call"
@@ -17,12 +17,13 @@ private def checkPayload (bytes : List Nat) (admit : Bool) : Bool :=
   let result := projection.eval ctx [("payload", .opaqueBytes bytes)]
   Verification.SourceEffects.canonicalValue ctx .opaqueBytes bytes == admit &&
     match result with
-    | .ok length => admit && length == bytes.length
+    | .ok length => admit && length == (encodeOpaqueBytes bytes).length
     | .error _ => !admit
 
 #guard checkPayload [] true
 #guard checkPayload [0, 255, 0, 1] true
-#guard checkPayload [1, 0] false
+#guard checkPayload [0, 255, 0] true
+#guard checkPayload [1, 0] true
 #guard checkPayload [256] false
 #guard checkPayload (List.replicate 1025 1) true
 #guard checkPayload (List.replicate 1_048_576 1) true

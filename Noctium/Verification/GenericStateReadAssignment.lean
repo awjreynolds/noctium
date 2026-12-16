@@ -1,7 +1,8 @@
-import Noctium.Verification.GenericStateSourceReadInputs
+import Noctium.Verification.ScalarSourceReadTape
+import Noctium.Verification.ScalarGuardedReadAdmission
 
 namespace Noctium.Verification.GenericStateReadAssignment
-open Backend NativeRelation
+open Backend NativeRelation GenericStateEffectValidation
 
 def identifier (read : Impact.Read) : String := "%input_" ++ read.name
 
@@ -25,33 +26,89 @@ theorem keys_nodup_of_names (entries : List (Impact.Read × Scalar))
   simpa only [keys, identifier, List.map_map, Function.comp_def]
     using pairwiseIdentifiers
 
-/-- Accepted Impact lowering and successful source instrumentation make all
-read input identifiers distinct, including generated absence aliases. -/
+/-- Marker-aware scalar source recording and production lowering agree on the
+projected names and types of every post-public read. -/
+theorem source_read_metadata (state : List StateDecl) (entry : Entrypoint)
+    (plan : Impact.Plan) (ctx : EvalContext)
+    (before after : SourceEffects.Frame)
+    (entries : List (Impact.Read × Scalar))
+    (accepted : Impact.lower state entry = .ok plan)
+    (effects : ∀ effect ∈ entry.effects,
+      ScalarGuardedPlanAdmission.ScalarEffect state effect)
+    (source : ScalarSourceReadTape.sourceReadInputsWithPagedMarkers ctx entry.effectGuards
+      entry.pagedBindings entry.effects.zipIdx (Impact.publicInputReadCount entry.circuit.inputs)
+      before = .ok (entries, after)) :
+    (entries.map Prod.fst).map GenericStateCheckedReadTrace.readMetadata =
+      (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)).map
+        GenericStateCheckedReadTrace.readMetadata := by
+  have scope := ScalarGuardedActivityAdmission.lower_guarded_scalar_read_scope
+    state entry plan accepted effects
+  have sourceShape := (ScalarSourceReadTape.sourceReadInputsWithPagedMarkers_sound ctx
+    entry.effectGuards entry.pagedBindings entry.effects.zipIdx
+    (Impact.publicInputReadCount entry.circuit.inputs) before after entries source).2.1
+  rw [List.zipIdx_map_fst] at sourceShape
+  obtain ⟨inputPlan, prefixAccepted, planShape⟩ :=
+    ScalarEffectReadFacts.lower_postPublic_read_metadata state entry plan accepted scope
+  have inputReadCount := GenericStateAdmissionPrefix.publicInputPlan_readCount_from
+    entry.circuit.inputs {pagedBindings := entry.pagedBindings} inputPlan rfl prefixAccepted
+  have inputBindings := Impact.publicInputPlan_pagedBindings entry.circuit.inputs
+    {pagedBindings := entry.pagedBindings} inputPlan prefixAccepted
+  rw [inputBindings, inputReadCount] at planShape
+  exact sourceShape.trans planShape.symm
+
+/-- The plain source recorder counts only source reads. Generated absence
+names stay distinct and fresh independently of the plan's page markers. -/
+private theorem source_names (state : List StateDecl) (entry : Entrypoint)
+    (plan : Impact.Plan) (ctx : EvalContext)
+    (before after : SourceEffects.Frame)
+    (entries : List (Impact.Read × Scalar))
+    (accepted : Impact.lower state entry = .ok plan)
+    (effects : ∀ effect ∈ entry.effects,
+      ScalarGuardedPlanAdmission.ScalarEffect state effect)
+    (source : ScalarSourceReadTape.sourceReadInputs ctx entry.effectGuards
+      entry.effects.zipIdx (Impact.publicInputReadCount entry.circuit.inputs)
+      before = .ok (entries, after)) :
+    (entries.map (fun item => item.1.name)).Nodup ∧
+      ∀ name ∈ entries.map (fun item => item.1.name), name ∉ entry.circuit.inputs.map (·.name) := by
+  have sourceShape := (ScalarSourceReadTape.sourceReadInputs_sound ctx
+    entry.effectGuards entry.effects.zipIdx
+    (Impact.publicInputReadCount entry.circuit.inputs) before after entries source).2.1
+  rw [List.zipIdx_map_fst] at sourceShape
+  have names := congrArg (List.map Prod.fst) sourceShape
+  simp only [List.map_map, Function.comp_def, GenericStateCheckedReadTrace.readMetadata] at names
+  rw [names]
+  have scalar := ScalarGuardedActivityAdmission.scalar_state_effects_of_admitted
+    state entry.effects effects
+  have clear := GenericStateSourceNames.lower_source_names_unreserved state entry plan accepted
+  obtain ⟨distinct, fresh⟩ := lower_scalar_read_destinations_fresh_unique
+    state entry plan accepted scalar
+  obtain ⟨unique, origins⟩ := ScalarReadNames.readChunkNames_fresh_unique entry.effects
+    (Impact.publicInputReadCount entry.circuit.inputs) scalar distinct
+    (fun name member => clear name (List.mem_append_right _ member))
+  refine ⟨unique, ?_⟩
+  intro name present input
+  rcases origins name present with sourceName | ⟨position, _, generated⟩
+  · apply fresh name sourceName
+    simpa only [initialEffectTypeEnv, List.map_append, List.map_map, Function.comp_def]
+      using List.mem_append_left (entry.circuit.outputs.map (·.name)) input
+  · have unreserved := clear name (List.mem_append_left _ (List.mem_append_left _ input))
+    rw [generated, ScalarReadNames.absenceName_reserved] at unreserved
+    cases unreserved
+
+/-- Every plain source read has a distinct assignment key. -/
 theorem sourceReadInputs_distinct (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (ctx : EvalContext)
     (before after : SourceEffects.Frame)
     (entries : List (Impact.Read × Scalar))
     (accepted : Impact.lower state entry = .ok plan)
-    (source : GenericStateSourceReadInputs.sourceReadInputs ctx entry.effects
-      ((entry.circuit.inputs.filter (·.visibility == .«public»)).length)
+    (effects : ∀ effect ∈ entry.effects,
+      ScalarGuardedPlanAdmission.ScalarEffect state effect)
+    (source : ScalarSourceReadTape.sourceReadInputs ctx entry.effectGuards
+      entry.effects.zipIdx (Impact.publicInputReadCount entry.circuit.inputs)
       before = .ok (entries, after)) :
     (keys entries).Nodup := by
-  have names := GenericStateSourceReadInputs.sourceReadInputs_names ctx
-    entry.effects ((entry.circuit.inputs.filter
-      (·.visibility == .«public»)).length) before after entries source
-  rw [← GenericStateReadTape.lower_read_chunks state entry plan accepted] at names
-  have distinct :=
-    (GenericStateNativeReadNames.lower_native_read_names state entry plan accepted).1
-  have suffixDistinct : ((plan.reads.drop
-      ((entry.circuit.inputs.filter (·.visibility == .«public»)).length)).map
-        (·.name)).Nodup := by
-    rw [List.map_drop]
-    exact List.Nodup.sublist
-      (List.drop_sublist _ (plan.reads.map (·.name))) distinct
-  have entryDistinct : (entries.map (fun item => item.1.name)).Nodup := by
-    rw [← names] at suffixDistinct
-    simpa only [List.map_map, Function.comp_def] using suffixDistinct
-  exact keys_nodup_of_names entries entryDistinct
+  exact keys_nodup_of_names entries
+    (source_names state entry plan ctx before after entries accepted effects source).1
 
 /-- Extend a canonical source-input assignment with the actual source read
 values. Unmentioned identifiers retain their original assignment. -/
@@ -79,16 +136,18 @@ theorem assign_fresh (inputs : Assignment)
   rw [missing]
   rfl
 
-/-- New state-read inputs cannot overwrite any declared circuit input in the
-constructed relation assignment. Freshness follows from actual Impact.lower. -/
+/-- A source read key never shadows a declared circuit input under scalar
+read admission, including plans with page markers. -/
 theorem assign_circuit_input (state : List StateDecl) (entry : Entrypoint)
     (plan : Impact.Plan) (ctx : EvalContext)
     (before after : SourceEffects.Frame)
     (entries : List (Impact.Read × Scalar)) (inputs : Assignment)
     (input : Input) (member : input ∈ entry.circuit.inputs)
     (accepted : Impact.lower state entry = .ok plan)
-    (source : GenericStateSourceReadInputs.sourceReadInputs ctx entry.effects
-      ((entry.circuit.inputs.filter (·.visibility == .«public»)).length)
+    (effects : ∀ effect ∈ entry.effects,
+      ScalarGuardedPlanAdmission.ScalarEffect state effect)
+    (source : ScalarSourceReadTape.sourceReadInputs ctx entry.effectGuards
+      entry.effects.zipIdx (Impact.publicInputReadCount entry.circuit.inputs)
       before = .ok (entries, after)) :
     assign inputs entries ("%input_" ++ input.name) =
       inputs ("%input_" ++ input.name) := by
@@ -96,21 +155,11 @@ theorem assign_circuit_input (state : List StateDecl) (entry : Entrypoint)
   intro collision
   obtain ⟨entryRead, entryMember, sameIdentifier⟩ :=
     List.mem_map.mp collision
-  have names := GenericStateSourceReadInputs.sourceReadInputs_names ctx
-    entry.effects ((entry.circuit.inputs.filter
-      (·.visibility == .«public»)).length) before after entries source
-  rw [← GenericStateReadTape.lower_read_chunks state entry plan accepted] at names
-  have readMember : entryRead.1 ∈ plan.reads.drop
-      ((entry.circuit.inputs.filter (·.visibility == .«public»)).length) := by
-    rw [← names]
-    exact List.mem_map.mpr ⟨entryRead, entryMember, rfl⟩
-  have sameName : entryRead.1.name = input.name := by
-    exact (String.append_right_inj "%input_").mp sameIdentifier
-  have avoided :=
-    (GenericStateNativeReadNames.lower_native_read_names state entry plan accepted).2
-      entryRead.1 readMember
-  exact avoided (List.mem_append_left _
-    (List.mem_map.mpr ⟨input, member, sameName.symm⟩))
+  have fresh := (source_names state entry plan ctx before after entries accepted effects source).2
+  have sameName : entryRead.1.name = input.name :=
+    (String.append_right_inj "%input_").mp sameIdentifier
+  exact fresh input.name (List.mem_map.mpr ⟨entryRead, entryMember, sameName⟩)
+    (List.mem_map_of_mem member)
 
 theorem assign_member (inputs : Assignment)
     (entries : List (Impact.Read × Scalar))

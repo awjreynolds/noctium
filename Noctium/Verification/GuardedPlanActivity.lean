@@ -23,6 +23,7 @@ private theorem raw_append_frame (state : List StateDecl) (effect : Effect)
     (step : Impact.appendEffect state effect before = .ok after) :
     ∃ chunk, after.operations = before.operations ++ chunk ∧
       after.activityGuards = before.activityGuards := by
+  have accepted := step
   cases scope <;> simp only [Impact.appendEffect, bind_ok] at step
   case readCell =>
     obtain ⟨_, _, _, _, finished⟩ := step
@@ -43,10 +44,46 @@ private theorem raw_append_frame (state : List StateDecl) (effect : Effect)
     obtain ⟨_, _, _, _, finished⟩ := step
     cases finished
     exact ⟨_, rfl, rfl⟩
-  case writeMap =>
-    obtain ⟨_, _, _, _, _, _, finished⟩ := step
-    cases finished
-    exact ⟨_, rfl, rfl⟩
+  case writeMap name keyTy valueTy key value =>
+    cases binding : before.pagedBindings.find? (fun binding => binding.pages == name) with
+    | none =>
+      simp only [binding] at step
+      simp only [Bind.bind, Except.bind, Pure.pure, Except.pure] at step
+      split at step
+      · simp at step
+      · split at step
+        · simp at step
+        · split at step
+          · simp at step
+          ·
+            cases step
+            exact ⟨_, rfl, rfl⟩
+    | some _ =>
+      have bindingIsBound :
+          before.pagedBindings.find? (fun binding => binding.pages == name) ≠ none := by
+        simp [binding]
+      obtain ⟨_, markerSlot, _, _, _, _, operations, _, _, _, activityGuards⟩ :=
+        Impact.appendEffect_pagedMapWrite_operation_shape state name keyTy valueTy key value
+          before after bindingIsBound accepted
+      let markerPrefix : List Impact.Op :=
+        [.dup, .index markerSlot,
+          .popeq (.field (.cast .native
+            (.ref (toString "_noctium_paged_marker_" ++ before.reads.length.repr) : Expr .bool)))]
+      let opPrefix := before.operations ++ markerPrefix
+      let suffix := after.operations.drop opPrefix.length
+      have takePrefix : after.operations.take opPrefix.length = opPrefix := by
+        rw [operations]
+        simpa [opPrefix, markerPrefix] using
+          (List.take_append_length (l₁ := before.operations ++ markerPrefix))
+      have suffixFrame : after.operations = opPrefix ++ suffix := by
+        calc
+          after.operations = after.operations.take opPrefix.length ++
+              after.operations.drop opPrefix.length :=
+            (List.take_append_drop opPrefix.length after.operations).symm
+          _ = opPrefix ++ suffix := by simp [suffix, takePrefix]
+      have operationFrame : after.operations = before.operations ++ (markerPrefix ++ suffix) := by
+        simpa [opPrefix, List.append_assoc] using suffixFrame
+      exact ⟨markerPrefix ++ suffix, operationFrame, activityGuards⟩
 
 private theorem operationGuards_of_complete (plan : Impact.Plan)
     (complete : plan.activityGuards.length = plan.operations.length) :
@@ -248,7 +285,8 @@ theorem lower_field_guards (state : List StateDecl) (entry : Entrypoint) (plan :
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx) :
     ∃ offsets inputPlan chunks,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, offsets) ∧
-      Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan ∧
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
       GuardedEffectEvaluation.GuardedEffectOperationChunks state entry.effectGuards
         entry.effects.zipIdx inputPlan plan offsets chunks ∧
       GenericStateCircuitParts.activityGuardSources plan =
@@ -257,7 +295,8 @@ theorem lower_field_guards (state : List StateDecl) (entry : Entrypoint) (plan :
   obtain ⟨offsets, inputPlan, accepted, publicInputs, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan lowered
   have empty : inputPlan.activityGuards = [] :=
-    Impact.publicInputPlan_activity_guards entry.circuit.inputs {} inputPlan publicInputs
+    Impact.publicInputPlan_activity_guards entry.circuit.inputs
+      {pagedBindings := entry.pagedBindings} inputPlan publicInputs
   have aligned : (operationGuards inputPlan).length = inputPlan.operations.length := by
     simp [operationGuards, empty]
   obtain ⟨chunks, chunkTrace, activity⟩ := trace_field_guards scope trace aligned
@@ -279,7 +318,8 @@ theorem lower_operationGuards_all_none (state : List StateDecl) (entry : Entrypo
     operationGuards plan = List.replicate plan.operations.length none := by
   obtain ⟨_, inputPlan, _, inputAccepted, trace⟩ :=
     GenericStateAdmissionPrefix.lower_guarded_effect_trace state entry plan lowered
-  have empty := Impact.publicInputPlan_activity_guards entry.circuit.inputs {} inputPlan inputAccepted
+  have empty := Impact.publicInputPlan_activity_guards entry.circuit.inputs
+    {pagedBindings := entry.pagedBindings} inputPlan inputAccepted
   have initial : operationGuards inputPlan = List.replicate inputPlan.operations.length none := by
     simp [operationGuards, empty]
   have propagate {items : List (Effect × Nat)} {before result : Impact.Plan} {offsets : List Nat}
@@ -310,7 +350,8 @@ theorem lower_scoped_guarded_evaluation (state : List StateDecl) (entry : Entryp
     (evaluated : GenericStateOps.evalPlan ctx env plan = .ok native) :
     ∃ offsets inputPlan chunks publicNative groups,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, offsets) ∧
-      Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan ∧
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
       GuardedEffectEvaluation.GuardedEffectOperationChunks state entry.effectGuards
         entry.effects.zipIdx inputPlan plan offsets chunks ∧
       GenericStateCircuitParts.activityGuardSources plan =
@@ -335,7 +376,8 @@ theorem expectedEntrypoint_effect_guard_at (state : List StateDecl) (entry : Ent
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx) :
     ∃ plan offsets inputPlan chunks aliases,
       Impact.lowerWithEffectBoundaries state entry = .ok (plan, offsets) ∧
-      Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan ∧
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok inputPlan ∧
       GuardedEffectEvaluation.GuardedEffectOperationChunks state entry.effectGuards
         entry.effects.zipIdx inputPlan plan offsets chunks ∧
       ∀ index : Nat,

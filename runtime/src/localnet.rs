@@ -9,7 +9,7 @@ use crate::{
     Db,
     client::{
         BoundTransaction, ChainIdentity, FinalizedReceipt, NetworkPolicy, Observation,
-        PartialReceipt, ReceiptCheckReason, Snapshot,
+        PartialReceipt, ReceiptCheckReason, Snapshot, VerifiedV2Plan,
     },
 };
 use base_crypto::{
@@ -570,6 +570,29 @@ pub struct FinalizedContractState {
     pub bytes: Vec<u8>,
 }
 
+const MAX_LEGACY_CONTRACT_STATE_BYTES: usize = 1_048_576;
+
+fn decode_finalized_contract_state(
+    bytes: &[u8],
+    plan: Option<&VerifiedV2Plan>,
+) -> Result<onchain_runtime::state::ContractState<Db>> {
+    let limit = if plan.is_some() {
+        crate::native_ffi::MAX_CONTRACT_STATE_BYTES
+    } else {
+        MAX_LEGACY_CONTRACT_STATE_BYTES
+    };
+    check(bytes.len() <= limit, Error::Limit)?;
+    let state: onchain_runtime::state::ContractState<Db> = native_decode(bytes)?;
+    let mut canonical = Vec::new();
+    serialize::tagged_serialize(&state, &mut canonical).map_err(|_| Error::State)?;
+    check(bytes == canonical, Error::State)?;
+    if let Some(plan) = plan {
+        plan.validate_decoded_state(&state)
+            .map_err(|_| Error::State)?;
+    }
+    Ok(state)
+}
+
 impl Node {
     pub fn connect(
         endpoint: &str,
@@ -652,6 +675,25 @@ impl Node {
         crate::client::ChainAdapter::submit(self, &bound).await
     }
     pub fn finalized_contract_state(&self, address: &str) -> Result<FinalizedContractState> {
+        self.finalized_contract_state_with_plan(address, None)
+    }
+
+    /// Read a full-width V2 state using its authenticated artifact Plan as the
+    /// finite size and structure bound. `plan` must come from an external manifest pin.
+    pub fn finalized_contract_state_with_v2_plan(
+        &self,
+        address: &str,
+        plan: &VerifiedV2Plan,
+    ) -> Result<FinalizedContractState> {
+        check(plan.matches_contract_address(address), Error::Policy)?;
+        self.finalized_contract_state_with_plan(address, Some(plan))
+    }
+
+    fn finalized_contract_state_with_plan(
+        &self,
+        address: &str,
+        plan: Option<&VerifiedV2Plan>,
+    ) -> Result<FinalizedContractState> {
         check(
             address.len() == 64 && hex::decode(address).is_ok_and(|v| v.len() == 32),
             Error::Policy,
@@ -675,11 +717,7 @@ impl Node {
             "midnight_contractState",
             json!([address, format!("0x{hash}")]),
         )?)?;
-        check(bytes.len() <= 1024 * 1024, Error::Limit)?;
-        let state: onchain_runtime::state::ContractState<Db> = native_decode(&bytes)?;
-        let mut canonical = Vec::new();
-        serialize::tagged_serialize(&state, &mut canonical).map_err(|_| Error::State)?;
-        check(bytes == canonical, Error::State)?;
+        decode_finalized_contract_state(&bytes, plan)?;
         Ok(FinalizedContractState {
             chain,
             block_hash: hash,
@@ -1879,80 +1917,551 @@ impl<F: Fn(&crate::funding::UnsealedTransaction, &NetworkPolicy) -> bool>
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "zkir-321")]
+    mod opaque_byte_witness_cell_test {
+        include!("localnet/opaque_byte_witness_cell_test.rs");
+    }
+
+    #[cfg(feature = "zkir-330")]
+    mod paged_opaque_v2_funded_test {
+        include!("localnet/paged_opaque_v2_funded_test.rs");
+    }
+
     use super::*;
     use sha2::Digest;
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(feature = "zkir-330")]
+    mod v2_finalized_state_limit {
+        use super::*;
+        use onchain_runtime::state::{ChargedState, ContractState, StateValue};
+        use rand::{RngCore, SeedableRng, rngs::StdRng};
+        use serde_json::{Value as Json, json};
+        use storage::{arena::Sp, storage::HashMap};
+        use transient_crypto::curve::Fr;
+
+        const RAW_LENGTH: usize = 1_048_576;
+        const PAGE_WIDTH: usize = 1_023;
+        const STAGE_WIDTH: usize = 4 * PAGE_WIDTH;
+
+        fn plan_json() -> Json {
+            json!({
+                "schemaVersion": 1,
+                "target": crate::profile::NAME,
+                "targetProfile": crate::profile::target_json(),
+                "opaqueBytesCodec": "suffix-01-v1",
+                "pagedOpaqueV2": [{
+                    "root": "root", "pages": "pages", "marker": "published",
+                    "owner": "owner", "ownerIsContract": "ownerKind", "session": "session",
+                    "cursor": "cursor", "logicalLength": "logicalLength", "lane0": "lane0",
+                    "lane1": "lane1", "lane2": "lane2",
+                    "pendingRatePresent": "pendingRatePresent", "pendingRateField": "pendingRateField",
+                    "rawCarry": "rawCarry", "carryLength": "carryLength", "expectedRoot": "expectedRoot",
+                    "layout": "opaque-bytes-full-width-stream-v2"
+                }],
+                "entrypoint": "stream",
+                "circuit": {"inputs": [], "outputs": []},
+                "state": [
+                    {"name":"root", "kind":{"cell":"OpaqueBytes"}},
+                    {"name":"pages", "kind":{"map":["Native", "Bytes<1023>"]}},
+                    {"name":"published", "kind":{"cell":"Bool"}},
+                    {"name":"owner", "kind":{"cell":"Bytes<32>"}},
+                    {"name":"ownerKind", "kind":{"cell":"Bool"}},
+                    {"name":"session", "kind":{"cell":"Bytes<32>"}},
+                    {"name":"cursor", "kind":{"cell":"UIntRange<18446744073709551616>"}},
+                    {"name":"logicalLength", "kind":{"cell":"UIntRange<18446744073709551616>"}},
+                    {"name":"lane0", "kind":{"cell":"Native"}},
+                    {"name":"lane1", "kind":{"cell":"Native"}},
+                    {"name":"lane2", "kind":{"cell":"Native"}},
+                    {"name":"pendingRatePresent", "kind":{"cell":"Bool"}},
+                    {"name":"pendingRateField", "kind":{"cell":"Native"}},
+                    {"name":"rawCarry", "kind":{"cell":"Bytes<30>"}},
+                    {"name":"carryLength", "kind":{"cell":"UIntRange<256>"}},
+                    {"name":"expectedRoot", "kind":{"cell":"Native"}}
+                ],
+                "operations": [], "reads": [],
+                "nativeRelation": {
+                    "version": {"major": 3, "minor": 3},
+                    "do_communications_commitment": true,
+                    "instructions": [], "inputs": [], "outputs": []
+                }
+            })
+        }
+
+        fn verified_v2_bundle(mut plan: Json) -> (crate::artifacts::VerifiedBundle, String) {
+            plan["contractName"] = json!("V2StateTest");
+            plan["nativeCircuitFile"] = json!("entrypoint.zkir");
+            plan["target"] = json!(crate::profile::NAME);
+            plan["targetProfile"] = crate::profile::target_json();
+            plan["circuit"]["name"] = json!("stream");
+
+            let metadata = json!({
+                "schemaVersion": 1,
+                "target": crate::profile::NAME,
+                "targetProfile": crate::profile::target_json(),
+                "contracts": [{
+                    "name": "V2StateTest",
+                    "state": plan["state"].clone(),
+                    "entrypoints": [{
+                        "name": "stream",
+                        "nativeCircuitFile": "entrypoint.zkir",
+                        "nativePlanFile": "entrypoint.impact.json",
+                        "circuit": "stream"
+                    }]
+                }],
+                "circuits": [plan["circuit"].clone()]
+            });
+            let mut toolchain = serde_json::to_vec(&json!({
+                "repository": "local:runtime/vendor/zkir-continuation",
+                "revision": crate::profile::REVISION,
+                "rust": "1.100.0",
+                "host": "aarch64-apple-darwin",
+                "version": crate::profile::CLI_BANNER,
+                "binarySha256": "0".repeat(64),
+                "cargoLockSha256": "0".repeat(64),
+                "command": "cargo +1.100.0 build --release --locked --manifest-path runtime/vendor/zkir-continuation/Cargo.toml --package midnight-zkir --features binary",
+                "requestedVersion": crate::profile::RELEASE,
+                "releaseLabel": crate::profile::RELEASE,
+                "expectedCliVersion": crate::profile::CRATE_VERSION
+            }))
+            .unwrap();
+            toolchain.push(b'\n');
+
+            let mut profile = serde_json::to_vec(&crate::profile::target_json()).unwrap();
+            profile.push(b'\n');
+            let plan_bytes = serde_json::to_vec(&plan).unwrap();
+            let circuit_bytes = serde_json::to_vec(&plan["nativeRelation"]).unwrap();
+            let mut metadata_bytes = serde_json::to_vec(&metadata).unwrap();
+            metadata_bytes.push(b'\n');
+            let mut abi = serde_json::to_vec(&json!({
+                "abiVersion": 1,
+                "profile": crate::profile::ABI
+            }))
+            .unwrap();
+            abi.push(b'\n');
+
+            let payloads = vec![
+                (
+                    crate::artifacts::Role::Source,
+                    "v2-probe.lean",
+                    b"-- V2 test source\n".to_vec(),
+                ),
+                (crate::artifacts::Role::Circuit, "entrypoint.zkir", circuit_bytes),
+                (crate::artifacts::Role::Plan, "entrypoint.impact.json", plan_bytes),
+                (crate::artifacts::Role::Metadata, "noctium.json", metadata_bytes),
+                (crate::artifacts::Role::Abi, "abi.schema.json", abi),
+                (crate::artifacts::Role::Profile, "target.json", profile),
+                (
+                    crate::artifacts::Role::LedgerParameters,
+                    "ledger.params",
+                    b"params".to_vec(),
+                ),
+                (
+                    crate::artifacts::Role::ProverKey,
+                    "entrypoint.prover",
+                    b"prover".to_vec(),
+                ),
+                (
+                    crate::artifacts::Role::VerifierKey,
+                    "entrypoint.verifier",
+                    b"verifier".to_vec(),
+                ),
+                (crate::artifacts::Role::Toolchain, "native-zkir.json", toolchain),
+            ];
+            let entries = payloads
+                .iter()
+                .map(|(role, name, bytes)| {
+                    let path = match role {
+                        crate::artifacts::Role::Source => format!("source/{name}"),
+                        crate::artifacts::Role::Circuit => "circuit/entrypoint.zkir".into(),
+                        crate::artifacts::Role::Plan => "plan/entrypoint.impact.json".into(),
+                        crate::artifacts::Role::Metadata => "schema/noctium.json".into(),
+                        crate::artifacts::Role::Abi => format!("schema/{name}"),
+                        crate::artifacts::Role::Profile => "profile/target.json".into(),
+                        crate::artifacts::Role::LedgerParameters => {
+                            "parameters/ledger.params".into()
+                        }
+                        crate::artifacts::Role::ProverKey => "keys/entrypoint.prover".into(),
+                        crate::artifacts::Role::VerifierKey => "keys/entrypoint.verifier".into(),
+                        crate::artifacts::Role::Toolchain => "provenance/native-zkir.json".into(),
+                        _ => unreachable!("fixture contains only required public roles"),
+                    };
+                    crate::artifacts::Entry {
+                        role: *role,
+                        name: (*name).into(),
+                        path,
+                        size: bytes.len() as u64,
+                        sha256: crate::artifacts::digest(bytes),
+                    }
+                })
+                .collect();
+            let manifest = crate::artifacts::Manifest {
+                schema_version: 1,
+                kind: "noctium-public-entrypoint-bundle".into(),
+                profile: crate::profile::NAME.into(),
+                ledger_revision: "a2b30128ca4b660b73a068e29b56b48ede8c9a74".into(),
+                zkir_revision: crate::profile::REVISION.into(),
+                compiler: crate::artifacts::Compiler {
+                    implementation: "Lean4".into(),
+                    toolchain: "leanprover/lean4:v4.35.0".into(),
+                    source_revision: "1".repeat(40),
+                },
+                stages: vec![
+                    "lean-compilation".into(),
+                    "native-key-generation".into(),
+                    "public-bundle-assembly".into(),
+                ],
+                entries,
+            };
+            let manifest_bytes = crate::artifacts::manifest_bytes(&manifest).unwrap();
+            let pin = crate::artifacts::digest(&manifest_bytes);
+            let bundle = crate::artifacts::verify_memory_with_limit(
+                &manifest_bytes,
+                &pin,
+                crate::artifacts::MAX_TOTAL_BYTES,
+                payloads.len(),
+                |index, _| Some(payloads[index].2.clone()),
+            )
+            .unwrap();
+            (bundle, pin)
+        }
+
+        fn state_configuration() -> BTreeMap<String, Json> {
+            let bytes = |length| json!({"kind":"bytes", "values":vec![0u8; length]});
+            BTreeMap::from([
+                ("root".into(), json!({"kind":"opaqueBytes", "values":[]})),
+                ("pages".into(), json!([])),
+                ("published".into(), json!(false)),
+                ("owner".into(), bytes(32)),
+                ("ownerKind".into(), json!(false)),
+                ("session".into(), bytes(32)),
+                ("cursor".into(), json!("0")),
+                ("logicalLength".into(), json!("0")),
+                ("lane0".into(), json!("0")),
+                ("lane1".into(), json!("0")),
+                ("lane2".into(), json!("0")),
+                ("pendingRatePresent".into(), json!(false)),
+                ("pendingRateField".into(), json!("0")),
+                ("rawCarry".into(), bytes(30)),
+                ("carryLength".into(), json!("0")),
+                ("expectedRoot".into(), json!("0")),
+            ])
+        }
+
+        fn high_entropy_state(plan: &crate::Plan) -> ContractState<Db> {
+            let mut raw = vec![0u8; RAW_LENGTH];
+            StdRng::seed_from_u64(0x3300_2026_1215_0001).fill_bytes(&mut raw);
+            let root_field = crate::opaque_paged::transcript(&raw).unwrap();
+            let page_cell = |bytes: Vec<u8>| {
+                StateValue::Cell(Sp::new(
+                    crate::aligned(&crate::Value::Bytes(bytes), "bytes:1023").unwrap(),
+                ))
+            };
+            let mut pages: HashMap<_, _, Db> = HashMap::default();
+            for offset in 0..4 {
+                let mut page = raw[offset * 256..(offset + 1) * 256].to_vec();
+                page.resize(PAGE_WIDTH, 0);
+                pages = pages.insert(
+                    crate::field_value(Fr::from((1024 + offset) as u64)),
+                    page_cell(page),
+                );
+            }
+            for stage in 0..256 {
+                let stage_start = RAW_LENGTH - (stage + 1) * STAGE_WIDTH;
+                for offset in 0..4 {
+                    let start = stage_start + offset * PAGE_WIDTH;
+                    pages = pages.insert(
+                        crate::field_value(Fr::from((stage * 4 + offset) as u64)),
+                        page_cell(raw[start..start + PAGE_WIDTH].to_vec()),
+                    );
+                }
+            }
+            let cell = |value: &crate::Value, alignment: &str| {
+                StateValue::Cell(Sp::new(crate::aligned(value, alignment).unwrap()))
+            };
+            let cursor =
+                crate::input_value("UIntRange<18446744073709551616>", &json!("256")).unwrap();
+            let length = crate::input_value(
+                "UIntRange<18446744073709551616>",
+                &json!(RAW_LENGTH.to_string()),
+            )
+            .unwrap();
+            let carry_length = crate::input_value("UIntRange<256>", &json!("30")).unwrap();
+            let initial = crate::create_state(plan, &state_configuration()).unwrap();
+            let StateValue::Array(initial_values) = initial.get_ref() else {
+                panic!("V2 state must be an Array")
+            };
+            let values = initial_values
+                .insert(0, cell(&crate::Value::Native(root_field), "field"))
+                .unwrap()
+                .insert(1, StateValue::Map(pages))
+                .unwrap()
+                .insert(2, cell(&crate::Value::Bool(true), "field"))
+                .unwrap()
+                .insert(3, cell(&crate::Value::Bytes(vec![1; 32]), "bytes32"))
+                .unwrap()
+                .insert(4, cell(&crate::Value::Bool(false), "field"))
+                .unwrap()
+                .insert(5, cell(&crate::Value::Bytes(vec![2; 32]), "bytes32"))
+                .unwrap()
+                .insert(6, cell(&cursor, "field"))
+                .unwrap()
+                .insert(7, cell(&length, "field"))
+                .unwrap()
+                .insert(8, cell(&crate::Value::Native(Fr::from(0u64)), "field"))
+                .unwrap()
+                .insert(9, cell(&crate::Value::Native(Fr::from(0u64)), "field"))
+                .unwrap()
+                .insert(10, cell(&crate::Value::Native(Fr::from(0u64)), "field"))
+                .unwrap()
+                .insert(11, cell(&crate::Value::Bool(true), "field"))
+                .unwrap()
+                .insert(12, cell(&crate::Value::Native(Fr::from(0u64)), "field"))
+                .unwrap()
+                .insert(13, cell(&crate::Value::Bytes(vec![0; 30]), "bytes:30"))
+                .unwrap()
+                .insert(14, cell(&carry_length, "field"))
+                .unwrap()
+                .insert(15, cell(&crate::Value::Native(root_field), "field"))
+                .unwrap();
+            let mut state = ContractState::<Db>::default();
+            state.data = ChargedState::new(StateValue::Array(values));
+            state
+        }
+
+        fn tagged_state(state: &ContractState<Db>) -> Vec<u8> {
+            let mut bytes = Vec::new();
+            serialize::tagged_serialize(state, &mut bytes).unwrap();
+            bytes
+        }
+
+        #[test]
+        fn verified_v2_plan_requires_the_authenticated_manifest_pin() {
+            let (bundle, pin) = verified_v2_bundle(plan_json());
+            let address = "a".repeat(64);
+            assert!(VerifiedV2Plan::from_bundle(&bundle, &pin, &address).is_ok());
+
+            let wrong_pin = "b".repeat(64);
+            assert!(matches!(
+                VerifiedV2Plan::from_bundle(&bundle, &wrong_pin, &address),
+                Err(crate::client::Error::Policy)
+            ));
+        }
+
+        #[test]
+        fn high_entropy_v2_readback_uses_authenticated_plan_bound() {
+            let (bundle, pin) = verified_v2_bundle(plan_json());
+            let verified = VerifiedV2Plan::from_bundle(&bundle, &pin, &"a".repeat(64)).unwrap();
+            let plan: crate::Plan =
+                serde_json::from_slice(bundle.file(crate::artifacts::Role::Plan).unwrap()).unwrap();
+            let state = high_entropy_state(&plan);
+            let bytes = tagged_state(&state);
+            assert_eq!(bytes.len(), 1_176_748);
+            assert_eq!(
+                hex::encode(sha2::Sha256::digest(&bytes)),
+                "d230320446689a4c2b6a1583b112b65c80bb06d2c7621404513262ef556b2f59"
+            );
+            assert!(bytes.len() > MAX_LEGACY_CONTRACT_STATE_BYTES);
+            decode_finalized_contract_state(&bytes, Some(&verified)).unwrap();
+            assert!(matches!(
+                decode_finalized_contract_state(&bytes, None),
+                Err(Error::Limit)
+            ));
+            let over_cap = vec![0; crate::native_ffi::MAX_CONTRACT_STATE_BYTES + 1];
+            assert!(matches!(
+                decode_finalized_contract_state(&over_cap, Some(&verified)),
+                Err(Error::Limit)
+            ));
+
+            let mut malformed = plan.clone();
+            malformed.paged_opaque_v2[0].layout = "unsupported".into();
+            assert!(VerifiedV2Plan::from_test_plan(malformed, &"a".repeat(64)).is_err());
+
+            let mut extra_key = state;
+            let StateValue::Array(values) = extra_key.data.get_ref() else {
+                panic!("V2 state must be an Array")
+            };
+            let Some(StateValue::Map(pages)) = values.get(1) else {
+                panic!("V2 pages must be a Map")
+            };
+            let extra_page = StateValue::Cell(Sp::new(
+                crate::aligned(&crate::Value::Bytes(vec![0; PAGE_WIDTH]), "bytes:1023").unwrap(),
+            ));
+            let pages = pages.insert(crate::field_value(Fr::from(1028u64)), extra_page);
+            let values = values.insert(1, StateValue::Map(pages)).unwrap();
+            extra_key.data = ChargedState::new(StateValue::Array(values));
+            assert!(matches!(
+                decode_finalized_contract_state(&tagged_state(&extra_key), Some(&verified)),
+                Err(Error::State)
+            ));
+        }
+
+        #[test]
+        fn public_v2_receipt_reference_requires_plan_for_large_state() {
+            let (bundle, pin) = verified_v2_bundle(plan_json());
+            let verified = VerifiedV2Plan::from_bundle(
+                &bundle,
+                &pin,
+                "a0cc5e863a975944bf82548438bf527cdeb95c33eba83a7af1230f31e1025695",
+            )
+            .unwrap();
+            let plan: crate::Plan =
+                serde_json::from_slice(bundle.file(crate::artifacts::Role::Plan).unwrap()).unwrap();
+            let state = tagged_state(&high_entropy_state(&plan));
+            let transaction =
+                include_bytes!("../tests/fixtures/public-composition-30432/transaction.bin");
+            let other_state =
+                include_bytes!("../tests/fixtures/public-composition-30432/callee.state");
+            let caller =
+                hex::decode("a0cc5e863a975944bf82548438bf527cdeb95c33eba83a7af1230f31e1025695")
+                    .unwrap();
+            let callee =
+                hex::decode("50896ca2fa4858b4d0119751331d464e7f44960980b78f24fd4c1575d9d6b41a")
+                    .unwrap();
+            let calls = [
+                (caller.as_slice(), &b"claim"[..], state.as_slice()),
+                (callee.as_slice(), &b"advance"[..], other_state.as_slice()),
+            ];
+            let policy = crate::client::NetworkPolicy {
+                network_id: "undeployed".into(),
+                genesis: "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d".into(),
+                spec_version: 2001100,
+                transaction_version: 4,
+                profile: crate::profile::NAME.into(),
+                max_dust: 10u128.pow(18),
+            };
+            assert!(
+                crate::client::PublicTransactionReference::from_composed_calls(
+                    policy.clone(),
+                    transaction,
+                    30_431,
+                    calls,
+                )
+                .is_err()
+            );
+            let wrong_address_plan =
+                VerifiedV2Plan::from_bundle(&bundle, &pin, &"b".repeat(64)).unwrap();
+            assert!(matches!(
+                crate::client::PublicTransactionReference::from_composed_calls_with_v2_plan(
+                    policy.clone(),
+                    transaction,
+                    30_431,
+                    calls,
+                    0,
+                    &wrong_address_plan,
+                ),
+                Err(crate::client::Error::Identity)
+            ));
+            let reference =
+                crate::client::PublicTransactionReference::from_composed_calls_with_v2_plan(
+                    policy.clone(),
+                    transaction,
+                    30_431,
+                    calls,
+                    0,
+                    &verified,
+                )
+                .unwrap();
+            let chain = ChainIdentity {
+                network_id: policy.network_id.clone(),
+                genesis: policy.genesis.clone(),
+                spec_version: policy.spec_version,
+                transaction_version: policy.transaction_version,
+                profile: policy.profile.clone(),
+            };
+            let receipt = FinalizedReceipt {
+                chain: chain.clone(),
+                block_hash: "e879cd9d45a6889fb7b983ecac8550b7893573b4f63ff999abb39f5eb37ce94b"
+                    .into(),
+                height: 30_432,
+                finalized_hash: "9b6ef59f11322bf0794e09d837b47d60e40d6f182e85224d9b55b8021d295ae2"
+                    .into(),
+                finalized_height: 54_286,
+                extrinsic_hash: "cd6999fc7ec8fbd6a691f8a7ef3311441f278df1c0e20b019a6da89e3ff8bea8"
+                    .into(),
+                extrinsic_index: 4,
+                transaction_id: reference.transaction_id().into(),
+                intent_id: reference.bound_view().intent_id().into(),
+                contract_address: hex::encode(&caller),
+                event: crate::client::ContractEvent::Call,
+                contract_state: state.clone(),
+                secondary_states: [(hex::encode(&callee), other_state.to_vec())].into(),
+            };
+            reference.check_receipt(&receipt).unwrap();
+        }
+    }
+
+
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod verifier_key_maintenance {
         include!("localnet/verifier_key_maintenance_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod caller_artifact {
         include!("localnet/caller_artifact_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod ir_maintenance {
         include!("localnet/ir_maintenance_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod checkpoint_artifact {
         include!("localnet/checkpoint_artifact_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod guarded_two_checkpoints_funded {
         include!("localnet/guarded_two_checkpoints_funded_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod explicit_contract_collections {
         include!("localnet/explicit_contract_collections_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod shielded_mint_totals {
         include!("localnet/shielded_mint_totals_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod tagged_recipient_collision {
         include!("localnet/tagged_recipient_collision_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod unshielded_mint_other_contract {
         include!("localnet/unshielded_mint_other_contract_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod balance_transition {
         include!("localnet/balance_transition_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod tagged_accumulation {
         include!("localnet/tagged_accumulation_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod ordinary_merkle_reset {
         include!("localnet/ordinary_merkle_reset_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod two_parent_record_map_funded {
         include!("localnet/two_parent_record_map_funded_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     mod historic_merkle_clear {
         include!("localnet/historic_merkle_clear_test.rs");
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the read-only loopback chain retaining the archived Swift PrivateClaim blocks"]
     fn archived_swift_private_claim_receipt_is_verified_before_replay() -> anyhow::Result<()> {
@@ -2181,7 +2690,7 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the pinned NativeBlockTime checkTime bundle and funded development node"]
     fn native_block_time_strict_edges_finalize_without_state_changes() -> anyhow::Result<()> {
@@ -2431,7 +2940,7 @@ mod tests {
         assert_eq!(pool_submission(Some(1013), false), Submission::Broadcast);
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated RootFixedByteRecordSet bundle and the funded development node"]
     fn root_fixed_byte_record_set_finalizes_on_funded_ledger() -> anyhow::Result<()> {
@@ -2596,7 +3105,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated NominalFieldRecordSet bundle and the funded development node"]
     fn nominal_field_record_set_finalizes_mutations_on_funded_ledger() -> anyhow::Result<()> {
@@ -2789,7 +3298,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated RootFixedByteRecordValuedMap bundle and the funded development node"]
     fn root_fixed_byte_record_valued_map_finalizes_on_funded_ledger() -> anyhow::Result<()> {
@@ -2972,7 +3481,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeSet bundles and the funded development node"]
     fn native_sets_finalize_on_funded_ledger() -> anyhow::Result<()> {
@@ -3279,7 +3788,7 @@ mod tests {
         cache.state.network_id = "wrong".into();
         assert!(!cache_matches(&cache, &snapshot));
     }
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeCellReset bundles and the funded development node"]
     fn cell_resets_finalize_canonical_defaults_on_ledger() -> anyhow::Result<()> {
@@ -3407,7 +3916,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated QualifiedCoinCellReset bundles and the funded development node"]
     fn qualified_coin_cell_reset_finalizes_exact_zero_coin_and_preserves_marker() -> anyhow::Result<()> {
@@ -3522,7 +4031,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated SealedMapConstructor bundles and the funded development node"]
     fn sealed_map_constructor_finalizes_exact_seeded_map_and_read_only_get() -> anyhow::Result<()> {
@@ -3667,7 +4176,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires an authenticated RecordConstructor bundle and funded development node"]
     fn funded_record_constructor_deploys_and_reads_initialized_state() -> anyhow::Result<()> {
@@ -4258,7 +4767,7 @@ mod tests {
         });
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeMapReset bundles and the funded development node"]
     fn native_map_reset_finalizes_an_exact_empty_state() -> anyhow::Result<()> {
@@ -4378,7 +4887,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated RecordMapCollections update bundle and funded development node"]
     fn record_map_collections_finalize_distinct_keys_noop_and_reset() -> anyhow::Result<()> {
@@ -4589,7 +5098,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits funded NestedRecordMap calls to the authorized isolated localnet"]
     fn nested_record_map_finalizes_and_preserves_outer_and_inner_siblings() -> anyhow::Result<()> {
@@ -4799,7 +5308,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the pinned development ledger and authenticated NativeUserCaller artifacts"]
     fn signed_unshielded_spend_authenticates_the_finalized_user_caller() -> anyhow::Result<()> {
@@ -4943,21 +5452,21 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     enum TestFunding {
         Ordinary,
         Caller(ledger::structure::SigningKey),
         Mint,
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     struct FundedLedgerTest {
         node: Node,
         dust: crate::funding::DustMaterial,
         dust_parameters: crate::proof::TrustedParameters,
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     impl FundedLedgerTest {
         async fn connect(endpoint: &str, cache: &ProofCache) -> anyhow::Result<Self> {
             let policy = NetworkPolicy {
@@ -5144,7 +5653,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits one standalone Merkle root check to the funded development node"]
     fn standalone_merkle_root_check_finalizes_without_state_change() -> anyhow::Result<()> {
@@ -5352,7 +5861,7 @@ mod tests {
         replay.logs.context("exact finalized transaction emitted no replay capture")
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "spends the published development wallet on the pinned isolated localnet"]
     fn standard_event_helper_finalizes_logs() -> anyhow::Result<()> {
@@ -5483,7 +5992,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "spends the published development wallet on the pinned isolated localnet"]
     fn standard_event_catalog_finalizes_all_logs() -> anyhow::Result<()> {
@@ -5669,7 +6178,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "spends the published development wallet on the pinned isolated localnet"]
     fn standard_event_flag_branches_finalize_on_localnet() -> anyhow::Result<()> {
@@ -5823,7 +6332,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the pinned NativeUnshieldedMintRecipient bundle and funded development node"]
     fn funded_recipient_mint_distinguishes_contract_and_user_with_same_address_bytes()
@@ -6076,7 +6585,7 @@ mod tests {
             Ok(())
         })
     }
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the pinned NativeContractAddress bundle and funded development node"]
     fn kernel_self_uses_target_address_and_skips_state_when_inactive() -> anyhow::Result<()> {
@@ -6165,7 +6674,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeMapDefault bundles and the funded development node"]
     fn native_map_default_inserts_and_preserves_siblings() -> anyhow::Result<()> {
@@ -6350,7 +6859,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated CounterCompare bundles and the funded development node"]
     fn counter_comparison_finalizes_on_ledger() -> anyhow::Result<()> {
@@ -6491,7 +7000,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated checkTime bundle and funded development node"]
     fn block_time_uses_an_authenticated_current_state_and_explicit_context() -> anyhow::Result<()> {
@@ -6572,7 +7081,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated CounterAmounts bundles and the funded development node"]
     fn counter_amounts_finalize_dynamic_updates_on_ledger() -> anyhow::Result<()> {
@@ -6719,7 +7228,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeMapRemove bundles and the funded development node"]
     fn nested_map_remove_finalizes_and_preserves_siblings() -> anyhow::Result<()> {
@@ -6916,7 +7425,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeCounter bundles and the funded development node"]
     fn counter_reads_and_resets_finalize_on_ledger() -> anyhow::Result<()> {
@@ -7132,7 +7641,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated NativeNestedMapReset bundles and the funded development node"]
     fn nested_map_reset_retains_initialized_empty_parent_and_sibling() -> anyhow::Result<()> {
@@ -7298,7 +7807,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated SealedSetConstructor inspect bundle and a funded development node"]
     fn sealed_root_set_constructor_finalizes_exact_immutable_state() -> anyhow::Result<()> {
@@ -7372,7 +7881,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires the authenticated SealedCounterListConstructor inspect bundle and funded development node"]
     fn sealed_counter_list_constructor_finalizes_exact_immutable_state() -> anyhow::Result<()> {
@@ -7478,7 +7987,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits funded GenericRecordCell updates to the authorized isolated localnet"]
     fn generic_record_cell_finalizes_guarded_record_updates() -> anyhow::Result<()> {
@@ -7819,7 +8328,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits a funded GenericJubjubPointCell update to the authorized isolated localnet"]
     fn generic_jubjub_point_cell_finalizes_funded_update() -> anyhow::Result<()> {
@@ -8022,7 +8531,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits funded FlatRecordCellReset updates to the authorized isolated localnet"]
     fn flat_record_cell_reset_finalizes_guarded_record_defaults() -> anyhow::Result<()> {
@@ -8243,7 +8752,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "submits mixed record Cell resets to the funded development node"]
     fn mixed_record_cell_resets_finalize_typed_defaults() -> anyhow::Result<()> {
@@ -8422,7 +8931,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires pinned ListIsEmptyParity bundles and the funded development node"]
     fn list_is_empty_finalizes_zero_width_and_nested_record_reads() -> anyhow::Result<()> {
@@ -8623,7 +9132,7 @@ mod tests {
         })
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated OpaqueCells bundles and a funded development node"]
     fn opaque_root_cells_finalize_typed_store_and_reads() -> anyhow::Result<()> {
@@ -8816,7 +9325,7 @@ mod tests {
     }
 
 
-    #[cfg(feature = "zkir-321")]
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     #[ignore = "requires authenticated OpaqueCellReset bundles and a funded development node"]
     fn guarded_opaque_cell_resets_finalize_on_development_ledger() -> anyhow::Result<()> {

@@ -19,18 +19,22 @@ theorem appendOutput_sound (ctx : EvalContext) (hash : Hash)
     (types : TypeEnv) (values : EvalEnv)
     (output : Output) (frame next : OutputFrame)
     (environment : TypedEnvironment hash inputs frame.1 values types)
-    (valid : output.value.validate {poseidon2 := true} types = .ok ())
+    (scalarType : ScalarType output.ty)
+    (admission : ScalarExpression output.value)
+    (valid : output.value.validate Capabilities.scalarFragment types = .ok ())
     (unused : values.lookup output.name = none)
     (accepted : appendOutput output frame = .ok next)
     (bounds : ∀ requirement ∈ next.2.1,
-      (interpret hash inputs requirement.1).val ≤ requirement.2)
+      ∃ value, interpret hash inputs requirement.1 = some value ∧
+        value.val ≤ requirement.2)
     (assertions : ∀ term ∈ next.2.2,
-      interpret hash inputs term = one) :
+      interpret hash inputs term = some one) :
     ∃ normalized value,
       normalize frame.1 output.value = .ok normalized ∧
       output.value.eval ctx values = .ok value ∧
       Canonical output.ty value ∧
-      interpret hash inputs normalized.term = scalar (number output.ty value) ∧
+      interpret hash inputs normalized.term =
+        some (scalar (number scalarType value)) ∧
       next.1 = (output.name, normalized.term) :: frame.1 ∧
       TypedEnvironment hash inputs next.1 values types := by
   unfold appendOutput at accepted
@@ -59,8 +63,9 @@ theorem appendOutput_sound (ctx : EvalContext) (hash : Hash)
       simp [member]
   obtain ⟨value, evaluated, canonical, _, meaning⟩ :=
     normalize_sound ctx hash implementation inputs types frame.1 values
-      environment output.value normalized valid normal requirements
-  refine ⟨normalized, value, normal, evaluated, canonical, meaning, rfl, ?_⟩
+      environment output.value admission normalized valid normal requirements
+  refine ⟨normalized, value, normal, evaluated, canonical, ?_, rfl, ?_⟩
+  · simpa only [sourceScalar_number scalarType value] using meaning
   exact GenericStateAliases.typedEnvironment_cons_unused hash inputs frame.1
     values types output.name normalized.term environment unused
 
@@ -71,13 +76,16 @@ theorem appendOutput_binding (ctx : EvalContext) (hash : Hash)
     (types : TypeEnv) (values : EvalEnv)
     (output : Output) (frame next : OutputFrame)
     (environment : TypedEnvironment hash inputs frame.1 values types)
-    (valid : output.value.validate {poseidon2 := true} types = .ok ())
+    (scalarType : ScalarType output.ty)
+    (admission : ScalarExpression output.value)
+    (valid : output.value.validate Capabilities.scalarFragment types = .ok ())
     (unused : values.lookup output.name = none)
     (accepted : appendOutput output frame = .ok next)
     (bounds : ∀ requirement ∈ next.2.1,
-      (interpret hash inputs requirement.1).val ≤ requirement.2)
+      ∃ value, interpret hash inputs requirement.1 = some value ∧
+        value.val ≤ requirement.2)
     (assertions : ∀ term ∈ next.2.2,
-      interpret hash inputs term = one) :
+      interpret hash inputs term = some one) :
     ∃ value, output.value.eval ctx values = .ok value ∧
       TypedEnvironment hash inputs next.1
         ((output.name, Value.pack output.ty value) :: values)
@@ -85,11 +93,12 @@ theorem appendOutput_binding (ctx : EvalContext) (hash : Hash)
   obtain ⟨normalized, value, _, evaluated, canonical, meaning,
     aliases, _⟩ :=
     appendOutput_sound ctx hash implementation inputs types values
-      output frame next environment valid unused accepted bounds assertions
+      output frame next environment scalarType admission valid unused accepted bounds assertions
   refine ⟨value, evaluated, ?_⟩
   rw [aliases]
   exact TypedEnvironment.cons hash inputs frame.1 values types environment
-    output.name output.ty value normalized.term canonical meaning
+    output.name output.ty value normalized.term canonical
+    (by simpa only [sourceScalar_number scalarType value] using meaning)
 
 theorem outputFold_monotone (frame final : OutputFrame)
     (outputs : List Output) (accepted : outputFold frame outputs = .ok final) :
@@ -127,14 +136,17 @@ theorem outputFold_sound (ctx : EvalContext) (hash : Hash)
     (types : TypeEnv) (values : EvalEnv)
     (outputs : List Output) (frame final : OutputFrame)
     (environment : TypedEnvironment hash inputs frame.1 values types)
+    (scalarTypes : ∀ output ∈ outputs, ScalarType output.ty)
+    (admissions : ∀ output ∈ outputs, ScalarExpression output.value)
     (valid : ∀ output ∈ outputs,
-      output.value.validate {poseidon2 := true} types = .ok ())
+      output.value.validate Capabilities.scalarFragment types = .ok ())
     (unused : ∀ output ∈ outputs, values.lookup output.name = none)
     (accepted : outputFold frame outputs = .ok final)
     (bounds : ∀ requirement ∈ final.2.1,
-      (interpret hash inputs requirement.1).val ≤ requirement.2)
+      ∃ value, interpret hash inputs requirement.1 = some value ∧
+        value.val ≤ requirement.2)
     (assertions : ∀ term ∈ final.2.2,
-      interpret hash inputs term = one) :
+      interpret hash inputs term = some one) :
     ∃ result, outputs.mapM (evalOutput ctx values) = .ok result ∧
       result.map Prod.fst = outputs.map (·.name) ∧
       TypedEnvironment hash inputs final.1 values types := by
@@ -153,120 +165,26 @@ theorem outputFold_sound (ctx : EvalContext) (hash : Hash)
     obtain ⟨normalized, value, normal, evaluated, canonical, meaning,
       aliases, nextEnvironment⟩ :=
       appendOutput_sound ctx hash implementation inputs types values output frame middle
-        environment (valid output (by simp)) (unused output (by simp)) first
+        environment (scalarTypes output (by simp)) (admissions output (by simp))
+        (valid output (by simp)) (unused output (by simp)) first
         (fun requirement member => bounds requirement (monotone.1 requirement member))
         (fun term member => assertions term (monotone.2 term member))
     have restValid : ∀ item ∈ rest,
-        item.value.validate {poseidon2 := true} types = .ok () := by
+        item.value.validate Capabilities.scalarFragment types = .ok () := by
       intro item member
       exact valid item (by simp [member])
     have restUnused : ∀ item ∈ rest, values.lookup item.name = none := by
       intro item member
       exact unused item (by simp [member])
     obtain ⟨tail, tailEval, tailNames, finalEnvironment⟩ :=
-      ih middle nextEnvironment restValid restUnused later
+      ih middle nextEnvironment
+        (fun item member => scalarTypes item (by simp [member]))
+        (fun item member => admissions item (by simp [member]))
+        restValid restUnused later
     refine ⟨(output.name, Value.pack output.ty value) :: tail, ?_, ?_,
       finalEnvironment⟩
     · simp [evalOutput, evaluated, tailEval,
         Except.bind, Except.map, Functor.map] <;> rfl
     · simp [tailNames]
-
-/-- Accepted independent ledger-call output terms evaluate to the original
-source circuit's outputs under admitted inputs. Bounds and assertions come
-from the actual expected constructor and satisfying native assignment. -/
-theorem expected_outputs_sound (state : List StateDecl) (entry : Entrypoint)
-    (expected : Expected) (accepted : expectedEntrypoint state entry = .ok expected)
-    (ctx : EvalContext) (hash : Hash)
-    (implementation : HashAgreement ctx hash) (inputs : Assignment)
-    (values : EvalEnv)
-    (admitted : CanonicalInputs entry.circuit values inputs)
-    (bounds : ∀ requirement ∈ expected.bounds,
-      (interpret hash inputs requirement.1).val ≤ requirement.2)
-    (assertions : ∀ term ∈ expected.assertions,
-      interpret hash inputs term = one) :
-    ∃ result, runConstraints ctx values entry.circuit.constraints = .ok () ∧
-      entry.circuit.outputs.mapM (evalOutput ctx values) = .ok result ∧
-      result.map Prod.fst = entry.circuit.outputs.map (·.name) := by
-  obtain ⟨plan, outputFrame, conditions, guards, operationFrame,
-    lowered, outputAccepted, conditionAccepted, guardAccepted, operationAccepted,
-    inputShape, groupsShape, returnShape, modeShape, assertionShape, boundShape⟩ :=
-    GenericStateCircuitParts.expectedEntrypoint_parts state entry expected accepted
-  have circuitValid := GenericStateAdmission.lower_circuit_validated
-    state entry plan lowered
-  have valid := (circuit_validation_parts entry.circuit circuitValid).2
-  have unused := GenericStateAdmission.lower_output_names_unused
-    state entry plan values inputs admitted lowered
-  have initialEnvironment := GenericStateAliases.initialTypedEnvironment
-    hash inputs entry plan values admitted
-  obtain ⟨pieces, collected, _, operationBounds, _⟩ :=
-    GenericStateAdmission.expected_operation_groups entry.span outputFrame.1
-      plan.operations outputFrame.2.1 operationFrame.1 operationFrame.2.1
-      operationFrame.2.2 operationAccepted
-  have outputBounds : ∀ requirement ∈ outputFrame.2.1,
-      (interpret hash inputs requirement.1).val ≤ requirement.2 := by
-    intro requirement member
-    apply bounds requirement
-    rw [boundShape, operationBounds]
-    exact List.mem_append_left _
-      (List.mem_append_left _ (List.mem_append_left _ member))
-  have outputAssertions : ∀ term ∈ outputFrame.2.2,
-      interpret hash inputs term = one := by
-    intro term member
-    apply assertions term
-    rw [assertionShape]
-    simp [member]
-  obtain ⟨result, outputEval, names, finalEnvironment⟩ :=
-    outputFold_sound ctx hash implementation inputs
-      (entry.circuit.inputs.map (fun input => (input.name, input.ty)))
-      values entry.circuit.outputs
-      (GenericStateCircuitParts.initialAliases entry plan, [], []) outputFrame
-      initialEnvironment valid unused outputAccepted outputBounds outputAssertions
-  have conditionBounds : ∀ requirement ∈ conditions.flatMap (·.bounds),
-      (interpret hash inputs requirement.1).val ≤ requirement.2 := by
-    intro requirement member
-    apply bounds requirement
-    rw [boundShape]
-    exact List.mem_append_left _ (List.mem_append_right _ member)
-  have conditionAssertions : ∀ term ∈
-      conditions.flatMap (fun item => item.assertions ++ [item.term]),
-      interpret hash inputs term = one := by
-    intro term member
-    apply assertions term
-    rw [assertionShape]
-    exact List.mem_append_left _
-      (List.mem_append_left _ (List.mem_append_left _ member))
-  have constraints := constraints_sound ctx hash implementation inputs
-    (entry.circuit.inputs.map (fun input => (input.name, input.ty)))
-    outputFrame.1 values finalEnvironment entry.circuit.span
-    entry.circuit.constraints conditions
-    (circuit_validation_parts entry.circuit circuitValid).1 conditionAccepted
-    conditionBounds conditionAssertions
-  exact ⟨result, constraints, outputEval, names⟩
-
-/-- The independent ledger-call statement's circuit bounds and assertions
-force the original source circuit to run successfully. Its output bindings
-remain internal inputs to the ordered state effects. -/
-theorem expected_circuit_run_sound (state : List StateDecl) (entry : Entrypoint)
-    (expected : Expected) (accepted : expectedEntrypoint state entry = .ok expected)
-    (ctx : EvalContext) (hash : Hash)
-    (implementation : HashAgreement ctx hash) (inputs : Assignment)
-    (values : EvalEnv)
-    (admitted : CanonicalInputs entry.circuit values inputs)
-    (bounds : ∀ requirement ∈ expected.bounds,
-      (interpret hash inputs requirement.1).val ≤ requirement.2)
-    (assertions : ∀ term ∈ expected.assertions,
-      interpret hash inputs term = one) :
-    ∃ result, entry.circuit.run ctx values = .ok result ∧
-      result.map Prod.fst = entry.circuit.outputs.map (·.name) := by
-  obtain ⟨plan, _, _, _, _, lowered, _, _, _, _, _, _, _, _, _, _⟩ :=
-    GenericStateCircuitParts.expectedEntrypoint_parts state entry expected accepted
-  obtain ⟨result, constraints, outputs, names⟩ :=
-    expected_outputs_sound state entry expected accepted ctx hash implementation
-      inputs values admitted bounds assertions
-  have validated := GenericStateAdmission.lower_circuit_validated
-    state entry plan lowered
-  exact ⟨result,
-    circuit_run_preflight ctx implementation.modulus entry.circuit values result
-      inputs admitted validated constraints outputs, names⟩
 
 end Noctium.Verification.GenericStateOutputSoundness

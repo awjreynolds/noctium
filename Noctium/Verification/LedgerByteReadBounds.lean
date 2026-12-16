@@ -67,7 +67,7 @@ theorem emitted_equivalent (operation : RecordOperation) (hash : Hash)
       optimized.arguments = original.arguments ∧
       (Satisfies hash original.body streams witness groups returns ↔
         Satisfies hash optimized.body streams witness groups returns) := by
-  obtain ⟨original, optimized, strictDecoded, optimizedDecoded, removed⟩ := operation.exactRemoval
+  obtain ⟨original, optimized, strictDecoded, optimizedDecoded, removed, _⟩ := operation.exactRemoval
   refine ⟨original, optimized, strictDecoded, optimizedDecoded, ?_, ?_⟩
   · rw [removed]
     rfl

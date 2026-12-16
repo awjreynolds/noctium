@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "name": "foundation-source-v1",
   "targetProfile": {
     "path": "profiles/midnight-ledger-9-zkir-3.2.1-target.json",
@@ -18,7 +18,8 @@
       "functionalProof": "Noctium.PrivateClaimVerification.functional",
       "privacyProof": "Noctium.PrivateClaimVerification.privacy",
       "modelPinPath": "proofs/PrivateClaimVerification.model.sha256",
-      "reportKind": "private-claim-source-audit-v1"
+      "reportKind": "private-claim-source-audit-v1",
+      "sourceFile": "examples/PrivateClaim.lean"
     },
     {
       "operation": "BoundedScalars.apply",
@@ -28,8 +29,17 @@
       "policy": "Noctium.BoundedScalarsVerification.policy",
       "functionalProof": "Noctium.BoundedScalarsVerification.functional",
       "privacyProof": "Noctium.BoundedScalarsVerification.privacy",
-      "modelPinSha256": "fdc5ad193b068e7598bbf1974f9985f72ec6225e096c51afdef6590cd9af1656",
-      "reportKind": "bounded-scalars-source-audit-v1"
+      "modelPinSha256": "f9e8b76020fdb5314150f593bd8cbf155d7d1cb830b740c599696c03c4dd688f",
+      "reportKind": "bounded-scalars-source-audit-v1",
+      "sourceFile": "examples/BoundedScalars.lean",
+      "replay": {
+        "proofModuleSource": "proofs/BoundedScalarsVerification.lean",
+        "proofModule": "proofs.BoundedScalarsVerification",
+        "policy": "Noctium.BoundedScalarsVerification.policy",
+        "functionalObligation": "Noctium.Verification.FunctionalObligation",
+        "privacyObligation": "Noctium.Verification.PrivacyObligation",
+        "allowedAxioms": ["propext", "Classical.choice", "Quot.sound"]
+      }
     }
   ],
   "privacyObservation": {
@@ -39,6 +49,22 @@
     "publicEquivalence": "declared public inputs in declaration order, identical public state and EvalContext",
     "privacyDomain": "exact pinned functional invariant and precondition; invalid/ineligible attempts are not implied covered"
   },
+  "admittedFragment": {
+    "entrypointScope": "Only the two explicitly pinned entrypoints in this profile.",
+    "functional": "The source functional proposition under the operation's named initial state, invariant, precondition, and enabled premises.",
+    "privacy": "Successful source outcomes under the pinned precondition and declared public observer; this does not establish native or deployment privacy.",
+    "excluded": ["elaboration preservation", "native soundness", "native completeness", "ABI and witness conformance", "deployed identity"]
+  },
+  "assuranceRoles": [
+    {"name": "source-policy", "criterion": "The pinned source functional proof and policy declaration are checked.", "repairAction": "Replay the source functional proof against the pinned policy and model."},
+    {"name": "elaboration", "criterion": "Entrypoint elaboration preserves arguments, state writes, and rejected cases.", "repairAction": "Prove source-to-elaboration preservation for this entrypoint."},
+    {"name": "native-soundness", "criterion": "Accepted native executions satisfy the checked source postcondition and state invariant.", "repairAction": "Prove native soundness for the emitted ZKIR and Impact plan."},
+    {"name": "native-completeness", "criterion": "Every admitted source success has a supported native execution under the profile assumptions.", "repairAction": "Prove native completeness for the emitted ZKIR and Impact plan."},
+    {"name": "privacy", "criterion": "The source privacy proof covers the successful-only fragment and the pinned public observer.", "repairAction": "Prove the admitted source privacy proposition and extend the observer scope only with reviewed evidence."},
+    {"name": "abi-witness", "criterion": "Native ABI, witness layout, and host inputs conform to the source operation.", "repairAction": "Prove ABI and witness conformance for this entrypoint."},
+    {"name": "artifact-bytes", "criterion": "The operation manifest, ZKIR, and Impact bytes match the reviewed identities.", "repairAction": "Re-emit with the pinned target and obtain review for changed operation bytes."},
+    {"name": "deployed-identity", "criterion": "The reviewed operation bytes match an authenticated deployed identity and finalized receipt.", "repairAction": "Bind the operation bundle to authenticated keys, deployment, network, and finalized receipt."}
+  ],
   "openRequirements": [
     {
       "name": "source-elaboration",

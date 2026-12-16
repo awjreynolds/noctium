@@ -406,6 +406,7 @@ pub fn observe_record(
             item.after_height,
             &item.receipt.contract_state,
         )?;
+        reference.check_receipt(&item.receipt)?;
         ensure!(
             reference.contract_address() == expected_address && reference.event() == event,
             "native_action_identity_mismatch"

@@ -41,6 +41,8 @@ elif query == ['shell', 'getprop', 'ro.build.version.sdk']:
     print(scenario['api'])
 elif query == ['shell', 'getprop', 'ro.product.cpu.abi']:
     print(scenario['abi'])
+elif query == ['shell', 'getprop', 'ro.build.fingerprint']:
+    print(scenario['fingerprint'])
 else:
     sys.exit(91)
 """

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
@@ -15,14 +16,46 @@ ROOT = Path(__file__).resolve().parents[2]
 PROOFS = ROOT / "scripts/proofs"
 FOUNDATION = runpy.run_path(str(PROOFS / "check-foundation-source-profile.py"))
 OP = runpy.run_path(str(PROOFS / "check-bounded-scalars-operation.py"))
+PROFILE_V1 = runpy.run_path(str(PROOFS / "proof-profile-v1.py"))
 SOURCE = FOUNDATION["BOUNDED_CHECKER"]
 REFERENCE = json.loads((ROOT / "tests/bounded-scalars-audit-evidence.json").read_bytes())
-OPERATION_PIN = "29dbd29d163481896ff02ef1c948a91a5242426f8f5d560570e84c8695fcf48d"
+OPERATION_PIN = "a195193fe28c5ad05dd77d660589858ea18e8900b36af7f601dee4ee3ffe95c5"
+# Captured from the checked operation declarations and accepted wrapper export.
+OPERATION_PROOF_EXPORT_PIN = "5d7458afada0e8006fa54f4922ccd3ca7cea02b8080e90fd173a9df5d8ed3ba6"
+OPERATION_ROLE_PROPOSITION_SHA256 = {
+    "operation-soundness": "67bbe7bf82db68f8de397a53973da534ac9a432dbb2f73c6ec83c7e296810d9f",
+    "operation-completeness": "db19ca98f354ebea7f3c3079a2bb78a3260ce9366bf12e044b9c84f62e6819f3",
+}
 SOURCE_PINS = {
     "examples/BoundedScalars.lean": "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
-    "proofs/BoundedScalarsVerification.lean": "6bb2fd1d52b8fe7aed49a0f431867741817fdd84001b6f5f5fa16e341b279496",
+    "proofs/BoundedScalarsVerification.lean": "9bf898d9d388b3d64dc9dc0e533c4b0d62523618ba7a026cd28f6c8cceb30691",
+    "proofs/BoundedScalarsOperation.lean": "04febca78913781de017ff16df2f352ef90de76bbc9488fe3551a0c9188b7460",
 }
 require = FOUNDATION["ARTIFACT_CHECKER"]["require"]
+RECEIPT = ROOT / "docs/development/bounded-scalars-funded-receipt.json"
+RECEIPT_SHA256 = "bbc0ff51806bdfcbbb96cc7b4027378ae8c8114dc8a1d68df67a341b48d5b2b6"
+
+
+def funded_reference(identity: dict, path: Path = RECEIPT) -> tuple[dict, str]:
+    """Compare fresh operation bytes with a pinned historical run only."""
+    receipt, raw = FOUNDATION["strict_object"](path, "bounded_receipt")
+    require(hashlib.sha256(raw).hexdigest() == RECEIPT_SHA256, "changed_funded_receipt")
+    target = identity["targetProfile"]
+    require(identity["operation"] == REFERENCE["operationArtifacts"]["operation"]
+            and target["name"] == receipt["profile"] and target["sha256"] == SOURCE["TARGET_PROFILE_SHA256"]
+            and receipt["sourceSha256"] == SOURCE_PINS["examples/BoundedScalars.lean"]
+            and identity["manifest"]["sha256"] == receipt["compilerManifestSha256"],
+            "funded_operation_mismatch")
+    files = sorted((item["role"], item["file"], item["sha256"]) for item in identity["artifacts"])
+    require(files == [("impact", "BoundedScalars.apply.impact.json", receipt["impactSha256"]),
+                      ("zkir", "BoundedScalars.apply.zkir", receipt["zkirSha256"])],
+            "funded_artifact_mismatch")
+    return ({"fundedReceipt": RECEIPT_SHA256, "fundedVerifierKey": receipt["verifierKeySha256"],
+             "fundedParameters": receipt["srsSha256"], "fundedBundle": receipt["manifestSha256"]},
+            f"Fresh manifest, plan and circuit match the recorded development chain run at block "
+            f"{receipt['inclusionHeight']} from compiler revision {receipt['compilerRevision']}. "
+            f"The run rejected {receipt['rejectedExpected']} before submission and finalized "
+            f"total {receipt['finalTotal']}. This comparison does not verify chain finality.")
 
 
 def bind(artifacts: Path, profile: Path) -> dict:
@@ -30,6 +63,62 @@ def bind(artifacts: Path, profile: Path) -> dict:
         artifacts, profile, SOURCE["TARGET_PROFILE_SHA256"], "BoundedScalars", "apply")
     require(identity == REFERENCE["operationArtifacts"], "unreviewed native identity")
     return identity
+
+
+def checked_operation_roles(preservation: dict, accepted: dict) -> list[dict]:
+    records = preservation.get("roleRecords")
+    binding = preservation.get("roleBinding")
+    require(isinstance(records, list) and len(records) == 2, "operation_role_records_missing")
+    require(isinstance(binding, dict), "operation_role_binding_missing")
+    require(preservation.get("trustedModelSha256") == OPERATION_PIN
+            and accepted.get("trustedModelSha256") == OPERATION_PIN,
+            "operation_role_model_provenance_mismatch")
+    require(accepted.get("proofExportSha256") == OPERATION_PROOF_EXPORT_PIN,
+            "operation_role_proof_export_pin_mismatch")
+    declarations = [OP["SOUND"], OP["COMPLETE"]]
+    roles = ["operation-soundness", "operation-completeness"]
+    wrappers = [OP["FIXTURE"] + ".soundness", OP["FIXTURE"] + ".completeness"]
+    require(accepted.get("soundnessRole") == declarations[0]
+            and accepted.get("completenessRole") == declarations[1]
+            and accepted.get("soundnessProof") == wrappers[0]
+            and accepted.get("completenessProof") == wrappers[1],
+            "operation_role_wrapper_mismatch")
+    for record, role, declaration, proof in zip(records, roles, declarations, wrappers, strict=True):
+        require(isinstance(record, dict) and set(record) == {
+            "schemaVersion", "role", "obligationDeclaration", "policyDeclaration",
+            "proofDeclaration", "proposition", "policyNormalizedProposition", "axioms",
+        }, "invalid_operation_role_fields")
+        require(type(record["schemaVersion"]) is int and record["schemaVersion"] == 1
+                and record["role"] == role and record["obligationDeclaration"] == declaration
+                and record["proofDeclaration"] == proof
+                and record["policyDeclaration"] == "Noctium.BoundedScalarsVerification.policy",
+                f"operation_role_identity_mismatch:{role}")
+        proposition = record["proposition"]
+        normalized = record["policyNormalizedProposition"]
+        require(isinstance(proposition, str) and proposition.startswith(declaration)
+                and " : " in " ".join(proposition.split()),
+                f"missing_checked_operation_proposition:{role}")
+        require(hashlib.sha256(proposition.encode()).hexdigest() ==
+                OPERATION_ROLE_PROPOSITION_SHA256[role],
+                f"operation_proposition_pin_mismatch:{role}")
+        require(isinstance(normalized, str) and normalized == " ".join(proposition.split()),
+                f"operation_proposition_normalization_mismatch:{role}")
+        axioms = record["axioms"]
+        require(axioms == OP["AXIOMS"], f"invalid_operation_role_axioms:{role}")
+
+    require(set(axiom for role in records for axiom in role["axioms"]) == set(accepted.get("axioms", [])),
+            "operation_role_axiom_aggregate_mismatch")
+    expected_binding = {
+        "modelSha256": OPERATION_PIN,
+        "proofExportSha256": OPERATION_PROOF_EXPORT_PIN,
+        "soundnessWrapper": OP["FIXTURE"] + ".soundness",
+        "completenessWrapper": OP["FIXTURE"] + ".completeness",
+    }
+    expected_binding["sha256"] = OP["role_binding_digest"](
+        records, expected_binding["modelSha256"], expected_binding["proofExportSha256"],
+        expected_binding["soundnessWrapper"], expected_binding["completenessWrapper"])
+    require(binding == expected_binding, "operation_role_provenance_mismatch")
+    return records
 
 
 def assemble(source: dict, preservation: dict, identity: dict) -> dict:
@@ -67,6 +156,7 @@ def assemble(source: dict, preservation: dict, identity: dict) -> dict:
     for key, value in expected.items():
         require(accepted.get(key) == value and type(accepted[key]) is type(value), f"changed {key}")
     require(accepted.get("axioms") == OP["AXIOMS"], "unexpected operation axioms")
+    operation_roles = checked_operation_roles(preservation, accepted)
     for control in ("wrongPin", "missing", "swapped", "weakened", "forgedAxiom"):
         require(checks.get(control, {}).get("status") == "rejected", f"missing rejection {control}")
     return {
@@ -124,10 +214,119 @@ def render(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def proof_profile(source: dict, preservation: dict, identity: dict) -> dict:
+    """Bind fresh source and operation roles to the shared v1 contract."""
+    related, evidence = funded_reference(identity)
+    source_roles = source["roleRecords"]
+    accepted = preservation["reports"]["accepted"]
+    operation_roles = checked_operation_roles(preservation, accepted)
+    role_records = source_roles + operation_roles
+    expected_roles = [{key: role[key] for key in (
+        "schemaVersion", "role", "obligationDeclaration", "policyDeclaration",
+        "proofDeclaration", "proposition", "policyNormalizedProposition", "axioms")}
+        for role in REFERENCE["roleRecords"]]
+    artifact_digests = {item["file"]: item["sha256"]
+                        for item in [identity["manifest"], *identity["artifacts"]]}
+    source_provenance = {
+        "sourceSha256": SOURCE_PINS,
+        "modelSha256": source["trustedModelSha256"],
+        "proofExportSha256": source["proofExportSha256"],
+        "artifactSha256": artifact_digests,
+        "relatedEvidenceSha256": {},
+    }
+    operation_provenance = {
+        "sourceSha256": SOURCE_PINS,
+        "modelSha256": OPERATION_PIN,
+        "proofExportSha256": accepted["proofExportSha256"],
+        "artifactSha256": artifact_digests,
+        "relatedEvidenceSha256": related,
+    }
+    for role in expected_roles:
+        role["provenance"] = source_provenance
+    operation_expected = []
+    for role in operation_roles:
+        expected = {key: role[key] for key in (
+            "schemaVersion", "role", "obligationDeclaration", "policyDeclaration",
+            "proofDeclaration", "proposition", "policyNormalizedProposition", "axioms")}
+        expected["provenance"] = operation_provenance
+        operation_expected.append(expected)
+    expected_roles.extend(operation_expected)
+    functional, privacy = (role["proofDeclaration"] for role in source_roles)
+    operation_proofs = [role["proofDeclaration"] for role in operation_roles]
+    all_checked_roles = [functional, privacy, *operation_proofs]
+    assumptions = PROFILE_V1["kernel_axiom_assumptions"](role_records)
+    assumptions.extend([
+        {"kind": "reviewed-source-model", "identity": source["trustedModelSha256"],
+         "status": "pinned", "description": "The source policy and obligations are bound to the reviewed model digest.",
+         "usedBy": [functional, privacy]},
+        {"kind": "reviewed-operation-model", "identity": OPERATION_PIN,
+         "status": "pinned", "description": "Operation soundness and completeness are bound to the reviewed relation model.",
+         "usedBy": operation_proofs},
+        {"kind": "operation-proof-export", "identity": accepted["proofExportSha256"],
+         "status": "freshly-replayed", "description": (
+             "The checker replayed the exported wrappers against the exact operation role declarations."),
+         "usedBy": operation_proofs},
+        {"kind": "source-privacy-observer", "identity": source["privacyObservation"]["privacyScope"],
+         "status": "scoped", "description": (
+             f"{source['privacyObservation']['publicObserver']}; "
+             f"{source['privacyObservation']['publicEquivalence']}; "
+             f"{source['privacyObservation']['privacyDomain']}"),
+         "usedBy": [privacy]},
+        {"kind": "external-host-input", "identity": "canonical encodings and actual initial cell",
+         "status": "assumed", "description": "The host supplies canonical encodings and the actual initial cell outside these proof replays.",
+         "usedBy": all_checked_roles},
+        {"kind": "external-runtime", "identity": "Rust parsing, field arithmetic, VM, proving, ledger agreement",
+         "status": "not-checked", "description": (
+             "These runtime and ledger behaviors are outside the source and relation proof replays."),
+         "usedBy": all_checked_roles},
+    ])
+    return PROFILE_V1["build"](
+        operation=source["operation"],
+        profile={"name": source["targetProfile"]["name"], "sha256": source["targetProfile"]["sha256"]},
+        role_records=role_records,
+        expected_roles=expected_roles,
+        provenance=source_provenance,
+        assumptions=assumptions,
+        gates=[
+            {"name": "source-functional", "status": "checked",
+             "evidence": f"Fresh kernel replay checked `{functional}` against the pinned source model.",
+             "repairAction": None},
+            {"name": "source-privacy", "status": "checked",
+             "evidence": f"Fresh kernel replay checked `{privacy}` for successful source executions in the declared scope.",
+             "repairAction": None},
+            {"name": "operation-soundness-completeness-roles", "status": "checked",
+             "evidence": (f"Fresh checker replay passed `{accepted['soundnessRole']}` and "
+                          f"`{accepted['completenessRole']}` under model "
+                          f"`{accepted['trustedModelSha256']}` and proof export "
+                          f"`{accepted['proofExportSha256']}`. The profile records each exact proposition and axiom closure."),
+             "repairAction": None},
+            {"name": "artifact-identity", "status": "checked",
+             "evidence": "Fresh manifest binding matched the pinned operation artifact identities.",
+             "repairAction": None},
+            {"name": "funded-receipt-reference", "status": "checked",
+             "evidence": evidence, "repairAction": None},
+            {"name": "native-semantics", "status": "missing",
+             "evidence": "No native execution preservation result binds the checked source roles to ZKIR and Impact behavior.",
+             "repairAction": "Prove soundness and completeness for BoundedScalars.apply over the pinned ZKIR and Impact plan."},
+            {"name": "host-abi", "status": "missing",
+             "evidence": "Rust parsing, canonical encodings, witness layout, field arithmetic, and host state are not checked here.",
+             "repairAction": "Verify the Rust host ABI, witness layout, canonical inputs, and state mapping for BoundedScalars.apply."},
+            {"name": "finalized-ledger", "status": "missing",
+             "evidence": "The report compares historical hashes without replaying the deployment or verifying inclusion.",
+             "repairAction": "Bind the BoundedScalars.apply bundle to authenticated keys, deployment identity, network, and finalized receipt."},
+            {"name": "whole-compiler", "status": "missing",
+             "evidence": "The source proofs and operation-role checker do not verify the whole compiler or compiler build.",
+             "repairAction": "Prove source-to-artifact preservation for the compiler build that emits BoundedScalars.apply."},
+        ])
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
-    output = parser.parse_args().output_dir.resolve()
+    parser.add_argument("--serial", action="store_true",
+                        help="Run one checker at a time on memory-constrained hosts")
+    args = parser.parse_args()
+    output = args.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
     if any(output.iterdir()):
         parser.error("use an empty output directory")
@@ -140,20 +339,36 @@ def main() -> None:
         artifacts = work / "artifacts"
         identity = bind(artifacts, ROOT / SOURCE["TARGET_PROFILE"])
         source_path = work / "source.json"
-        with source_path.open("wb") as stream:
-            subprocess.run([sys.executable, PROOFS / "check-bounded-scalars-audit.py",
-                            "--trusted-model-export", work / "source-model.ndjson"],
-                           cwd=ROOT, stdout=stream, check=True)
         replay = work / "operation"
-        subprocess.run([sys.executable, PROOFS / "check-bounded-scalars-operation.py",
-                        "--trusted-model-export", work / "operation-model.ndjson",
-                        "--trusted-model-sha256", OPERATION_PIN, "--output-dir", replay], cwd=ROOT, check=True)
+        workers = 1 if args.serial else 2
+        if not args.serial:
+            # Finish remaining shared Lake targets before starting private checker workspaces.
+            subprocess.run(["lake", "build", "Noctium", "Noctium.Verification.ExportAudit",
+                            "Noctium.Verification.GenericStateExportAudit"], cwd=ROOT, check=True)
+        with source_path.open("wb") as stream, ThreadPoolExecutor(max_workers=workers) as pool:
+            source_job = pool.submit(subprocess.run, [
+                sys.executable, PROOFS / "check-bounded-scalars-audit.py",
+                "--trusted-model-export", work / "source-model.ndjson",
+            ], cwd=ROOT, stdout=stream, check=True)
+            operation_job = pool.submit(subprocess.run, [
+                sys.executable, PROOFS / "check-bounded-scalars-operation.py",
+                "--trusted-model-export", work / "operation-model.ndjson",
+                "--trusted-model-sha256", OPERATION_PIN, "--output-dir", replay,
+                "--negative-workers", str(workers),
+            ], cwd=ROOT, check=True)
+            source_job.result()
+            operation_job.result()
         summary = replay / "summary.json"
         report = assemble(json.loads(source_path.read_bytes()), json.loads(summary.read_bytes()), identity)
         subprocess.run([sys.executable, "tests/test_bounded_scalars_report.py", "--artifacts", artifacts,
                         "--source", source_path, "--preservation", summary], cwd=ROOT, check=True)
+        source = json.loads(source_path.read_bytes())
+        preservation = json.loads(summary.read_bytes())
+        profile_report = proof_profile(source, preservation, identity)
         (output / "report.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
         (output / "report.md").write_text(render(report))
+        (output / "proof-profile.json").write_text(PROFILE_V1["render_json"](profile_report))
+        (output / "proof-profile.md").write_text(PROFILE_V1["render_markdown"](profile_report))
 
 
 if __name__ == "__main__":

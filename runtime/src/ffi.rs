@@ -11,6 +11,7 @@ use coin_structure::contract::ContractAddress;
 use ledger::structure::LedgerParameters;
 use serde::Deserialize;
 use serde_json::{Value as Json, json};
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     panic::{AssertUnwindSafe, catch_unwind},
@@ -32,6 +33,13 @@ pub const MAX_INPUT_BYTES: usize = 1_048_576;
 pub const MAX_SESSIONS: usize = 64;
 pub const MAX_RESULTS: usize = 256;
 const MAX_OPERATIONS: usize = 4096;
+pub const MAX_STAGED_JSON_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_STAGED_TOTAL_BYTES: usize = 32 * 1024 * 1024;
+pub const MAX_STAGED_UPLOADS: usize = 8;
+pub const MAX_RETAINED_RESULT_BYTES: usize = 32 * 1024 * 1024;
+pub const UPLOAD_BEGIN: u32 = 1;
+pub const UPLOAD_RESUME: u32 = 2;
+const MAX_CONTINUATION_INSTRUCTIONS: usize = 20_000;
 const MAX_INPUTS: usize = 256;
 const PROFILE: &str = crate::profile::ABI;
 
@@ -82,12 +90,25 @@ struct Session {
     next_request: u64,
     host: Option<crate::host::Runtime>,
 }
+struct Upload {
+    purpose: u32,
+    session: u64,
+    expected_len: usize,
+    expected_sha256: [u8; 32],
+    bytes: Vec<u8>,
+}
+impl Drop for Upload {
+    fn drop(&mut self) {
+        self.bytes.zeroize();
+    }
+}
 fn wipe_json(value: &mut Json) {
     match value {
         Json::String(s) => s.zeroize(),
         Json::Array(a) => a.iter_mut().for_each(wipe_json),
         Json::Object(o) => o.values_mut().for_each(wipe_json),
-        _ => {}
+        Json::Number(_) | Json::Bool(_) => *value = Json::Null,
+        Json::Null => {}
     }
 }
 impl Drop for Session {
@@ -102,6 +123,9 @@ struct Registry {
     sessions: BTreeMap<u64, Session>,
     results: BTreeMap<u64, Vec<u8>>,
     private_results: BTreeMap<u64, Vec<u8>>,
+    uploads: BTreeMap<u64, Upload>,
+    reserved_upload_bytes: usize,
+    retained_result_bytes: usize,
 }
 static REGISTRY: OnceLock<Mutex<Registry>> = OnceLock::new();
 fn registry() -> std::sync::MutexGuard<'static, Registry> {
@@ -116,20 +140,49 @@ impl Registry {
         Ok(self.next)
     }
     fn result(&mut self, value: Json) -> Result<u64, i32> {
-        if self.results.len() >= MAX_RESULTS {
-            return Err(LIMIT);
-        }
         let bytes = serde_json::to_vec(&value).map_err(|_| INTERNAL)?;
-        if bytes.len() > MAX_INPUT_BYTES {
-            return Err(LIMIT);
-        }
+        self.preflight_result(bytes.len())?;
         let token = self.token()?;
+        self.retained_result_bytes += bytes.len();
         self.results.insert(token, bytes);
         Ok(token)
+    }
+    fn preflight_result(&self, worst_case_bytes: usize) -> Result<(), i32> {
+        if self.results.len() >= MAX_RESULTS
+            || worst_case_bytes > max_result_bytes()
+            || self.next == u64::MAX
+        {
+            return Err(LIMIT);
+        }
+        if cfg!(feature = "zkir-330")
+            && self
+                .retained_result_bytes
+                .checked_add(worst_case_bytes)
+                .is_none_or(|total| total > MAX_RETAINED_RESULT_BYTES)
+        {
+            return Err(LIMIT);
+        }
+        Ok(())
+    }
+    fn free_result(&mut self, result: u64) -> Result<(), i32> {
+        let mut bytes = self.results.remove(&result).ok_or(INVALID_HANDLE)?;
+        self.retained_result_bytes -= bytes.len();
+        bytes.zeroize();
+        Ok(())
+    }
+}
+fn max_result_bytes() -> usize {
+    if cfg!(feature = "zkir-330") {
+        MAX_STAGED_JSON_BYTES
+    } else {
+        MAX_INPUT_BYTES
     }
 }
 fn status(name: &str) -> Json {
     json!({"abiVersion":ABI_VERSION,"status":name})
+}
+fn fixed_status_bytes(name: &str) -> usize {
+    status(name).to_string().len()
 }
 fn guard(operation: impl FnOnce() -> Result<(), i32>) -> i32 {
     match catch_unwind(AssertUnwindSafe(operation)) {
@@ -153,7 +206,8 @@ unsafe fn input<'a>(pointer: *const u8, length: usize) -> Result<&'a [u8], i32> 
     Ok(unsafe { slice::from_raw_parts(pointer, length) })
 }
 fn validate_circuit(value: &Json) -> Result<(), i32> {
-    if value.get("version") != Some(&json!({"major":3,"minor":2}))
+    let expected_minor = if cfg!(feature = "zkir-330") { 3 } else { 2 };
+    if value.get("version") != Some(&json!({"major":3,"minor":expected_minor}))
         || value.get("do_communications_commitment") != Some(&Json::Bool(true))
     {
         return Err(INVALID_ARGUMENT);
@@ -173,7 +227,12 @@ fn validate_circuit(value: &Json) -> Result<(), i32> {
         .get("instructions")
         .and_then(Json::as_array)
         .ok_or(INVALID_ARGUMENT)?;
-    if instructions.len() > MAX_OPERATIONS {
+    let max_instructions = if cfg!(feature = "zkir-330") {
+        MAX_CONTINUATION_INSTRUCTIONS
+    } else {
+        MAX_OPERATIONS
+    };
+    if instructions.len() > max_instructions {
         return Err(LIMIT);
     }
     for instruction in instructions {
@@ -181,7 +240,7 @@ fn validate_circuit(value: &Json) -> Result<(), i32> {
             .get("op")
             .and_then(Json::as_str)
             .ok_or(INVALID_ARGUMENT)?;
-        if !matches!(
+        if !(matches!(
             operation,
             "public_input"
                 | "private_input"
@@ -206,7 +265,8 @@ fn validate_circuit(value: &Json) -> Result<(), i32> {
                 | "ec_mul"
                 | "from_coordinates"
                 | "into_coordinates"
-        ) {
+        ) || (cfg!(feature = "zkir-330") && operation == "poseidon_permutation_v1"))
+        {
             return Err(INVALID_ARGUMENT);
         }
         if matches!(operation, "constrain_bits" | "less_than")
@@ -434,6 +494,19 @@ fn advance(session: &mut Session) -> Result<Json, i32> {
     session.phase = Phase::Running;
     match complete(session) {
         Ok(result) => {
+            if cfg!(feature = "zkir-330") {
+                let encoded = match serde_json::to_vec(&result) {
+                    Ok(encoded) => encoded,
+                    Err(_) => {
+                        session.phase = Phase::Ready;
+                        return Err(INTERNAL);
+                    }
+                };
+                if encoded.len() > max_result_bytes() {
+                    session.phase = Phase::Ready;
+                    return Err(LIMIT);
+                }
+            }
             if let Some(host) = &mut session.host {
                 host.execution_finished(true).map_err(host_error)?;
             }
@@ -497,14 +570,61 @@ pub unsafe extern "C" fn noctium_session_advance(session: u64, out_result: *mut 
     guard(|| {
         unsafe { output(out_result)? };
         let mut registry = registry();
-        if registry.results.len() >= MAX_RESULTS {
-            return Err(LIMIT);
-        }
+        registry.preflight_result(max_result_bytes())?;
         let value = advance(registry.sessions.get_mut(&session).ok_or(INVALID_HANDLE)?)?;
         let result = registry.result(value)?;
         unsafe { out_result.write(result) };
         Ok(())
     })
+}
+fn resume_response(registry: &mut Registry, session: u64, response: Response) -> Result<Json, i32> {
+    let state = registry.sessions.get_mut(&session).ok_or(INVALID_HANDLE)?;
+    if state
+        .host
+        .as_ref()
+        .is_some_and(|h| h.cas_metadata().is_some())
+    {
+        if response.abi_version != ABI_VERSION {
+            return Err(INVALID_RESPONSE);
+        }
+        let host = state.host.as_mut().ok_or(INVALID_STATE)?;
+        host.finish_cas(
+            response.request_id,
+            response.operation.as_deref(),
+            response.capability.as_deref(),
+            response.schema.as_deref(),
+            response.value,
+        )
+        .map_err(host_error)?;
+        return Ok(host.public_status());
+    }
+    let Phase::Waiting { index, id } = state.phase else {
+        return Err(INVALID_STATE);
+    };
+    if response.abi_version != ABI_VERSION || response.request_id != id {
+        return Err(INVALID_RESPONSE);
+    }
+    let input = &state.plan.circuit.inputs[index];
+    input_value(&input.ty, &response.value).map_err(|_| INVALID_RESPONSE)?;
+    if let Some(host) = &mut state.host {
+        host.finish_input(
+            &input.name,
+            id,
+            response.operation.as_deref(),
+            response.capability.as_deref(),
+            response.schema.as_deref(),
+            &response.value,
+        )
+        .map_err(host_error)?;
+    } else if response.operation.is_some()
+        || response.capability.is_some()
+        || response.schema.is_some()
+    {
+        return Err(INVALID_RESPONSE);
+    }
+    state.inputs.insert(input.name.clone(), response.value);
+    state.phase = Phase::Ready;
+    Ok(status("ready"))
 }
 /// # Safety
 /// bytes/length and out_result must satisfy the C header's memory contract.
@@ -520,60 +640,224 @@ pub unsafe extern "C" fn noctium_session_resume(
         let response: Response = serde_json::from_slice(unsafe { input(bytes, length)? })
             .map_err(|_| INVALID_RESPONSE)?;
         let mut registry = registry();
-        if registry.results.len() >= MAX_RESULTS {
-            return Err(LIMIT);
-        }
-        let state = registry.sessions.get_mut(&session).ok_or(INVALID_HANDLE)?;
-        if state
+        let state = registry.sessions.get(&session).ok_or(INVALID_HANDLE)?;
+        let worst_case = if state
             .host
             .as_ref()
             .is_some_and(|h| h.cas_metadata().is_some())
         {
-            if response.abi_version != ABI_VERSION {
-                return Err(INVALID_RESPONSE);
-            }
-            let host = state.host.as_mut().ok_or(INVALID_STATE)?;
-            host.finish_cas(
-                response.request_id,
-                response.operation.as_deref(),
-                response.capability.as_deref(),
-                response.schema.as_deref(),
-                response.value,
-            )
-            .map_err(host_error)?;
-            let value = host.public_status();
-            let result = registry.result(value)?;
-            unsafe { out_result.write(result) };
-            return Ok(());
-        }
-        let Phase::Waiting { index, id } = state.phase else {
-            return Err(INVALID_STATE);
+            MAX_INPUT_BYTES
+        } else {
+            fixed_status_bytes("ready")
         };
-        if response.abi_version != ABI_VERSION || response.request_id != id {
-            return Err(INVALID_RESPONSE);
-        }
-        let input = &state.plan.circuit.inputs[index];
-        input_value(&input.ty, &response.value).map_err(|_| INVALID_RESPONSE)?;
-        if let Some(host) = &mut state.host {
-            host.finish_input(
-                &input.name,
-                id,
-                response.operation.as_deref(),
-                response.capability.as_deref(),
-                response.schema.as_deref(),
-                &response.value,
-            )
-            .map_err(host_error)?;
-        } else if response.operation.is_some()
-            || response.capability.is_some()
-            || response.schema.is_some()
-        {
-            return Err(INVALID_RESPONSE);
-        }
-        state.inputs.insert(input.name.clone(), response.value);
-        state.phase = Phase::Ready;
-        let result = registry.result(status("ready"))?;
+        registry.preflight_result(worst_case)?;
+        let value = resume_response(&mut registry, session, response)?;
+        let result = registry.result(value)?;
+        discard_session_uploads(&mut registry, session);
         unsafe { out_result.write(result) };
+        Ok(())
+    })
+}
+
+fn verified_upload(upload: &Upload, purpose: u32, session: u64) -> Result<(), i32> {
+    if upload.purpose != purpose || upload.session != session {
+        return Err(INVALID_ARGUMENT);
+    }
+    if upload.bytes.len() != upload.expected_len {
+        return Err(INVALID_STATE);
+    }
+    let digest: [u8; 32] = Sha256::digest(&upload.bytes).into();
+    if digest != upload.expected_sha256 {
+        return Err(INVALID_RESPONSE);
+    }
+    Ok(())
+}
+
+fn discard_session_uploads(registry: &mut Registry, session: u64) {
+    let tokens: Vec<u64> = registry
+        .uploads
+        .iter()
+        .filter_map(|(token, upload)| (upload.session == session).then_some(*token))
+        .collect();
+    for token in tokens {
+        if let Some(upload) = registry.uploads.remove(&token) {
+            registry.reserved_upload_bytes -= upload.expected_len;
+        }
+    }
+}
+
+/// Reserve one bounded JSON upload for the local continuation profile.
+/// # Safety
+/// expected_sha256 addresses 32 readable bytes; out_upload addresses one writable uint64_t.
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_upload_begin(
+    purpose: u32,
+    session: u64,
+    expected_len: usize,
+    expected_sha256: *const u8,
+    out_upload: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { output(out_upload)? };
+        if !cfg!(feature = "zkir-330")
+            || !matches!(purpose, UPLOAD_BEGIN | UPLOAD_RESUME)
+            || expected_len == 0
+            || expected_len > MAX_STAGED_JSON_BYTES
+            || expected_sha256.is_null()
+            || (purpose == UPLOAD_BEGIN && session != 0)
+            || (purpose == UPLOAD_RESUME && session == 0)
+        {
+            return Err(INVALID_ARGUMENT);
+        }
+        let mut digest = [0u8; 32];
+        digest.copy_from_slice(unsafe { slice::from_raw_parts(expected_sha256, 32) });
+        let mut registry = registry();
+        if registry.uploads.len() >= MAX_STAGED_UPLOADS
+            || registry
+                .reserved_upload_bytes
+                .checked_add(expected_len)
+                .is_none_or(|total| total > MAX_STAGED_TOTAL_BYTES)
+        {
+            return Err(LIMIT);
+        }
+        if purpose == UPLOAD_RESUME {
+            let state = registry.sessions.get(&session).ok_or(INVALID_HANDLE)?;
+            if !matches!(state.phase, Phase::Waiting { .. }) {
+                return Err(INVALID_STATE);
+            }
+        }
+        let token = registry.token()?;
+        registry.uploads.insert(
+            token,
+            Upload {
+                purpose,
+                session,
+                expected_len,
+                expected_sha256: digest,
+                bytes: Vec::new(),
+            },
+        );
+        registry.reserved_upload_bytes += expected_len;
+        unsafe { out_upload.write(token) };
+        Ok(())
+    })
+}
+
+/// Append the next exact byte range of a staged JSON upload.
+/// # Safety
+/// bytes/length satisfy the same readable-memory contract as ordinary JSON calls.
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_upload_append(
+    upload: u64,
+    offset: usize,
+    bytes: *const u8,
+    length: usize,
+) -> i32 {
+    guard(|| {
+        if !cfg!(feature = "zkir-330") {
+            return Err(INVALID_ARGUMENT);
+        }
+        let chunk = unsafe { input(bytes, length)? };
+        let mut registry = registry();
+        let staged = registry.uploads.get_mut(&upload).ok_or(INVALID_HANDLE)?;
+        if offset != staged.bytes.len() {
+            return Err(INVALID_STATE);
+        }
+        if staged
+            .bytes
+            .len()
+            .checked_add(chunk.len())
+            .is_none_or(|length| length > staged.expected_len)
+        {
+            return Err(LIMIT);
+        }
+        staged.bytes.try_reserve(chunk.len()).map_err(|_| LIMIT)?;
+        staged.bytes.extend_from_slice(chunk);
+        Ok(())
+    })
+}
+
+/// Consume a complete Begin upload after digest, profile and relation validation.
+/// # Safety
+/// out_session and out_result address distinct writable uint64_t values.
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_session_begin_uploaded(
+    upload: u64,
+    out_session: *mut u64,
+    out_result: *mut u64,
+) -> i32 {
+    guard(|| {
+        let session_output = unsafe { output(out_session) };
+        let result_output = unsafe { output(out_result) };
+        session_output?;
+        result_output?;
+        if !cfg!(feature = "zkir-330") {
+            return Err(INVALID_ARGUMENT);
+        }
+        let mut registry = registry();
+        let staged = registry.uploads.get(&upload).ok_or(INVALID_HANDLE)?;
+        verified_upload(staged, UPLOAD_BEGIN, 0)?;
+        let begin: Begin = serde_json::from_slice(&staged.bytes).map_err(|_| INVALID_ARGUMENT)?;
+        let session = validate_begin(begin)?;
+        if registry.sessions.len() >= MAX_SESSIONS {
+            return Err(LIMIT);
+        }
+        registry.preflight_result(fixed_status_bytes("ready"))?;
+        registry.next.checked_add(2).ok_or(LIMIT)?;
+        let result = registry.result(status("ready"))?;
+        let token = registry.token()?;
+        registry.sessions.insert(token, session);
+        let removed = registry.uploads.remove(&upload).ok_or(INVALID_HANDLE)?;
+        registry.reserved_upload_bytes -= removed.expected_len;
+        unsafe {
+            out_session.write(token);
+            out_result.write(result);
+        }
+        Ok(())
+    })
+}
+
+/// Consume a complete private-input Response upload for its original session.
+/// # Safety
+/// out_result addresses one writable uint64_t value.
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub unsafe extern "C" fn noctium_session_resume_uploaded(
+    session: u64,
+    upload: u64,
+    out_result: *mut u64,
+) -> i32 {
+    guard(|| {
+        unsafe { output(out_result)? };
+        if !cfg!(feature = "zkir-330") {
+            return Err(INVALID_ARGUMENT);
+        }
+        let mut registry = registry();
+        let staged = registry.uploads.get(&upload).ok_or(INVALID_HANDLE)?;
+        verified_upload(staged, UPLOAD_RESUME, session)?;
+        let response: Response =
+            serde_json::from_slice(&staged.bytes).map_err(|_| INVALID_RESPONSE)?;
+        let state = registry.sessions.get(&session).ok_or(INVALID_HANDLE)?;
+        if !matches!(state.phase, Phase::Waiting { .. }) {
+            return Err(INVALID_STATE);
+        }
+        registry.preflight_result(fixed_status_bytes("ready"))?;
+        let value = resume_response(&mut registry, session, response)?;
+        let result = registry.result(value)?;
+        discard_session_uploads(&mut registry, session);
+        unsafe { out_result.write(result) };
+        Ok(())
+    })
+}
+
+#[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
+pub extern "C" fn noctium_upload_free(upload: u64) -> i32 {
+    guard(|| {
+        if !cfg!(feature = "zkir-330") {
+            return Err(INVALID_ARGUMENT);
+        }
+        let mut registry = registry();
+        let removed = registry.uploads.remove(&upload).ok_or(INVALID_HANDLE)?;
+        registry.reserved_upload_bytes -= removed.expected_len;
         Ok(())
     })
 }
@@ -584,9 +868,7 @@ pub unsafe extern "C" fn noctium_session_cancel(session: u64, out_result: *mut u
     guard(|| {
         unsafe { output(out_result)? };
         let mut registry = registry();
-        if registry.results.len() >= MAX_RESULTS {
-            return Err(LIMIT);
-        }
+        registry.preflight_result(fixed_status_bytes("cancelled"))?;
         let state = registry.sessions.get_mut(&session).ok_or(INVALID_HANDLE)?;
         if let Some(host) = &mut state.host {
             host.cancel().map_err(host_error)?;
@@ -595,6 +877,7 @@ pub unsafe extern "C" fn noctium_session_cancel(session: u64, out_result: *mut u
         }
         state.phase = Phase::Cancelled;
         state.inputs.values_mut().for_each(wipe_json);
+        discard_session_uploads(&mut registry, session);
         let result = registry.result(status("cancelled"))?;
         unsafe { out_result.write(result) };
         Ok(())
@@ -603,7 +886,9 @@ pub unsafe extern "C" fn noctium_session_cancel(session: u64, out_result: *mut u
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_session_free(session: u64) -> i32 {
     guard(|| {
-        registry().sessions.remove(&session).ok_or(INVALID_HANDLE)?;
+        let mut registry = registry();
+        registry.sessions.remove(&session).ok_or(INVALID_HANDLE)?;
+        discard_session_uploads(&mut registry, session);
         Ok(())
     })
 }
@@ -653,11 +938,7 @@ pub unsafe extern "C" fn noctium_result_copy(
 }
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_result_free(result: u64) -> i32 {
-    guard(|| {
-        let mut bytes = registry().results.remove(&result).ok_or(INVALID_HANDLE)?;
-        bytes.zeroize();
-        Ok(())
-    })
+    guard(|| registry().free_result(result))
 }
 
 #[cfg(test)]
@@ -665,7 +946,8 @@ mod tests {
     use super::*;
     #[test]
     fn unsigned_instruction_limits_are_explicit() {
-        let mut circuit = json!({"version":{"major":3,"minor":2},"do_communications_commitment":true,"inputs":[],"outputs":[],"instructions":[]});
+        let minor = if cfg!(feature = "zkir-330") { 3 } else { 2 };
+        let mut circuit = json!({"version":{"major":3,"minor":minor},"do_communications_commitment":true,"inputs":[],"outputs":[],"instructions":[]});
         for operation in ["neg", "not", "constrain_eq", "constrain_bits", "less_than"] {
             circuit["instructions"] = json!([{"op":operation,"bits":248}]);
             assert!(validate_circuit(&circuit).is_ok());
@@ -678,6 +960,17 @@ mod tests {
             circuit["instructions"] = json!([{"op":unsupported}]);
             assert_eq!(validate_circuit(&circuit), Err(INVALID_ARGUMENT));
         }
+    }
+    #[test]
+    fn permutation_opcode_requires_the_local_continuation_profile() {
+        let minor = if cfg!(feature = "zkir-330") { 3 } else { 2 };
+        let mut circuit = json!({"version":{"major":3,"minor":minor},"do_communications_commitment":true,"inputs":[],"outputs":[],"instructions":[{"op":"poseidon_permutation_v1","inputs":["%a","%b","%c"],"outputs":["%x","%y","%z"]}]});
+        assert_eq!(
+            validate_circuit(&circuit).is_ok(),
+            cfg!(feature = "zkir-330")
+        );
+        circuit["version"]["minor"] = json!(if cfg!(feature = "zkir-330") { 2 } else { 3 });
+        assert_eq!(validate_circuit(&circuit), Err(INVALID_ARGUMENT));
     }
     #[test]
     fn null_inputs_and_forged_tokens_reject() {
@@ -727,6 +1020,109 @@ mod tests {
             INVALID_HANDLE
         );
     }
+    #[test]
+    fn private_json_scalar_leaves_are_cleared_on_wipe() {
+        let mut value = json!({"bytes":[0,255,true,"secret"],"flag":false});
+        wipe_json(&mut value);
+        assert_eq!(value["bytes"][0], Json::Null);
+        assert_eq!(value["bytes"][1], Json::Null);
+        assert_eq!(value["bytes"][2], Json::Null);
+        assert_eq!(value["flag"], Json::Null);
+        assert!(!value.to_string().contains("secret"));
+    }
+    #[test]
+    fn circuit_instruction_budget_is_profile_scoped() {
+        let minor = if cfg!(feature = "zkir-330") { 3 } else { 2 };
+        let mut circuit = json!({"version":{"major":3,"minor":minor},"do_communications_commitment":true,"inputs":[],"outputs":[],"instructions":[]});
+        let instruction = json!({"op":"poseidon_permutation_v1","inputs":["%a","%b","%c"],"outputs":["%x","%y","%z"]});
+        circuit["instructions"] = Json::Array(vec![instruction.clone(); 16_914]);
+        assert_eq!(
+            validate_circuit(&circuit),
+            if cfg!(feature = "zkir-330") {
+                Ok(())
+            } else {
+                Err(LIMIT)
+            }
+        );
+        circuit["instructions"] = Json::Array(vec![instruction; MAX_CONTINUATION_INSTRUCTIONS + 1]);
+        assert_eq!(validate_circuit(&circuit), Err(LIMIT));
+    }
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn retained_result_budget_is_shared_and_released() {
+        let mut registry = Registry::default();
+        let body = json!("x".repeat(10 * 1024 * 1024));
+        let first = registry.result(body.clone()).unwrap();
+        let second = registry.result(body.clone()).unwrap();
+        let third = registry.result(body.clone()).unwrap();
+        assert_eq!(registry.result(body.clone()), Err(LIMIT));
+        let private = registry.private_result(json!("y".repeat(60_000))).unwrap();
+        assert!(registry.retained_result_bytes > 30 * 1024 * 1024);
+        registry.free_result(first).unwrap();
+        let replacement = registry.result(body).unwrap();
+        registry.free_private_result(private).unwrap();
+        for token in [second, third, replacement] {
+            registry.free_result(token).unwrap();
+        }
+        assert_eq!(registry.retained_result_bytes, 0);
+    }
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn result_quota_preflight_preserves_pending_input_for_retry() {
+        let plan: Plan = serde_json::from_value(json!({
+            "schemaVersion":1,"entrypoint":"pending",
+            "circuit":{"inputs":[{"name":"bit","type":"Bool","visibility":"private"}],"outputs":[]},
+            "state":[],"reads":[],"operations":[]
+        }))
+        .unwrap();
+        let mut registry = Registry::default();
+        registry.sessions.insert(
+            7,
+            Session {
+                plan,
+                inputs: BTreeMap::new(),
+                state: BTreeMap::new(),
+                parameters: Vec::new(),
+                address: [0; 32],
+                circuit: Vec::new(),
+                phase: Phase::Waiting { index: 0, id: 1 },
+                next_request: 1,
+                host: None,
+            },
+        );
+        let full_result = json!("x".repeat(MAX_STAGED_JSON_BYTES - 2));
+        let first = registry.result(full_result.clone()).unwrap();
+        let second = registry.result(full_result).unwrap();
+        assert_eq!(
+            registry.preflight_result(fixed_status_bytes("ready")),
+            Err(LIMIT)
+        );
+        assert!(matches!(
+            &registry.sessions.get(&7).unwrap().phase,
+            Phase::Waiting { id: 1, .. }
+        ));
+        registry.free_result(first).unwrap();
+        registry
+            .preflight_result(fixed_status_bytes("ready"))
+            .unwrap();
+        let response = Response {
+            abi_version: ABI_VERSION,
+            request_id: 1,
+            value: Json::Bool(true),
+            operation: None,
+            capability: None,
+            schema: None,
+        };
+        let ready = resume_response(&mut registry, 7, response).unwrap();
+        let ready_token = registry.result(ready).unwrap();
+        assert!(matches!(
+            &registry.sessions.get(&7).unwrap().phase,
+            Phase::Ready
+        ));
+        registry.free_result(second).unwrap();
+        registry.free_result(ready_token).unwrap();
+        assert_eq!(registry.retained_result_bytes, 0);
+    }
 }
 
 pub const MAX_PRIVATE_RESULTS: usize = 64;
@@ -745,6 +1141,15 @@ impl Registry {
             encoded.zeroize();
             return Err(LIMIT);
         }
+        if cfg!(feature = "zkir-330")
+            && self
+                .retained_result_bytes
+                .checked_add(encoded.len())
+                .is_none_or(|total| total > MAX_RETAINED_RESULT_BYTES)
+        {
+            encoded.zeroize();
+            return Err(LIMIT);
+        }
         let token = match self.token() {
             Ok(token) => token,
             Err(error) => {
@@ -752,8 +1157,15 @@ impl Registry {
                 return Err(error);
             }
         };
+        self.retained_result_bytes += encoded.len();
         self.private_results.insert(token, encoded);
         Ok(token)
+    }
+    fn free_private_result(&mut self, token: u64) -> Result<(), i32> {
+        let mut value = self.private_results.remove(&token).ok_or(INVALID_HANDLE)?;
+        self.retained_result_bytes -= value.len();
+        value.zeroize();
+        Ok(())
     }
 }
 /// # Safety
@@ -770,9 +1182,7 @@ pub unsafe extern "C" fn noctium_session_stage_private(
         let stage: crate::host::Stage = serde_json::from_slice(unsafe { input(bytes, length)? })
             .map_err(|_| INVALID_ARGUMENT)?;
         let mut registry = registry();
-        if registry.results.len() >= MAX_RESULTS {
-            return Err(LIMIT);
-        }
+        registry.preflight_result(fixed_status_bytes("staged"))?;
         let state = registry.sessions.get_mut(&session).ok_or(INVALID_HANDLE)?;
         state
             .host
@@ -799,9 +1209,7 @@ pub unsafe extern "C" fn noctium_session_notify(
         let notice: crate::host::Notice = serde_json::from_slice(unsafe { input(bytes, length)? })
             .map_err(|_| INVALID_ARGUMENT)?;
         let mut registry = registry();
-        if registry.results.len() >= MAX_RESULTS {
-            return Err(LIMIT);
-        }
+        registry.preflight_result(MAX_INPUT_BYTES)?;
         let state = registry.sessions.get_mut(&session).ok_or(INVALID_HANDLE)?;
         if !matches!(state.phase, Phase::Complete(_)) {
             return Err(INVALID_STATE);
@@ -899,12 +1307,5 @@ pub unsafe extern "C" fn noctium_private_copy(
 }
 #[cfg_attr(not(target_family = "wasm"), unsafe(no_mangle))]
 pub extern "C" fn noctium_private_free(token: u64) -> i32 {
-    guard(|| {
-        let mut value = registry()
-            .private_results
-            .remove(&token)
-            .ok_or(INVALID_HANDLE)?;
-        value.zeroize();
-        Ok(())
-    })
+    guard(|| registry().free_private_result(token))
 }

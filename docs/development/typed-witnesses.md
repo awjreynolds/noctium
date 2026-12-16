@@ -63,6 +63,80 @@ fixture covers finality and host persistence.
 [Funded host fixture](../../runtime/tests/private_record_stage_localnet.rs) ·
 [Exact receipt](private-record-stage-localnet-receipt.json)
 
+The [journal lifecycle model](../../proofs/JournalLifecycle.lean) starts
+with the host's validated context. It proves by induction over successful
+transitions that every staged and frozen write key stays within the original
+context's grants. The same property holds for each issued compare-and-swap
+request's journal. The `finishIssuedCas` wrapper requires the request from
+the same state and the corresponding host reply. The underlying transition
+function treats terminal events as host inputs. In the accepted example the model clears
+the frozen writes and digest. Separate traces exercise cancellation,
+rejection, crossed replies and failure before binding.
+
+For execution failure before binding, `failure_drops_writes` covers any
+authorized sequence of staged writes, including repeated keys. Failure
+requests a journal drop. With the same validated context, `failed_two_run`
+proves all reachable failed states agree and respond identically to any
+common sequence of later events. Only repeated execution failure succeeds
+and produces no effect. This result excludes observations before failure,
+timing, host logs and physical memory erasure.
+
+For [GuardedWitness.claim](guarded-witnesses.md#from-provider-calls-to-a-private-journal),
+the handoff proof follows the selected callbacks through failure or
+freeze. The general `issued_after_freeze` theorem covers every later
+event sequence. If the host issues a compare-and-swap request, the
+request carries the original ordered writes and digest.
+
+The [Rust ABI test](../../scripts/proofs/native/journal.rs) stages different
+values and exercises two private sums, 255 + 255 and 1 + 2. Both miss
+the expected result of 509. The public JSON responses match through
+`execution_rejected`, including a run with a different attempt ID.
+The failed session refuses another write, transaction notices and access
+to private requests or the journal. This fixture checks the host protocol
+separately from the [mint failure observer](mint-proof.md).
+
+For a submitted or uncertain transaction, a matching partial acceptance
+changes only the phase. The frozen writes and digest stay available for
+recovery. Starting from a validated context, `reachable_partial_recovery`
+proves each partial outcome retains authorized writes, a transaction ID
+and a digest. Execution, persistence and submission succeeded in the model.
+Full acceptance and a terminal private revision are absent. In
+`partial_retry_retains_write`, two partial notices after uncertainty preserve
+the original `claims/used` write and a later full acceptance fails.
+
+`partiallyAccepted_run_is_final` proves every successful sequence
+of later events preserves the full state and issues no compare-and-swap
+request for any request ID. Invalid events yield no step. The
+[checkpoint replay](native-contract.md#finalize-and-recover-a-checkpoint-prefix)
+exercises this behavior in Rust on a development ledger.
+
+The model trusts the host's reports of persistence, submission and ledger
+acceptance. Descriptor validation, digest computation and durable storage
+sit outside this proof. The Rust checks below exercise the implementation
+separately.
+
+[Delayed retry](../../proofs/JournalReplay.lean) starts from one fresh write.
+A retained receipt survives any sequence of later compare-and-swap requests.
+A retry with the same attempt, transaction and digest returns the first
+committed revision without changing the current store. The host must
+authenticate the journal digest and retain receipts. A conflicting store
+result alone does not establish a valid host reply. Acknowledgment requires
+the pending identity and a valid revision distinct from its base.
+
+The [isolated ABI assurance test](../../scripts/proofs/native/journal.rs) loses the first
+acknowledgment at r1, commits another value at r2, then crosses the second
+reply into the first request. The pending journal survives the mismatch.
+The correct retry receives r1 and leaves r2 and its value intact.
+The test uses a simulated store. Run these checks locally.
+
+```sh
+lake build Noctium.Witness.HostCasCorrelation
+lake env lean proofs/JournalLifecycle.lean
+lake env lean proofs/JournalReplay.lean
+lake env lean --run tests/HostCasCorrelation.lean
+python3 -B scripts/proofs/run-native-assurance.py host_protocol
+```
+
 Declarations describe access requests. The host still grants storage permissions.
 Generated keys use `noctium/<qualified-schema>/<field>`. Grant a schema with
 the slash-terminated prefix `noctium/<qualified-schema>/`, or selected exact keys.
@@ -518,4 +592,8 @@ Native checker, prover, C++ and ledger tests complement those source facts. They
 
 ## Guarded native binding update
 
-[Binding schema2](guarded-witnesses.md) adds closed call guards, conditional provider execution and canonical skipped native slots. Straight-line schema1 bindings retain their existing format. The scoped native case does not extend the earlier source semantic theorems to schema2. General guarded ledger/helper effects and complete compiler preservation remain separate work.
+[Binding schema2](guarded-witnesses.md) adds closed call guards, conditional provider execution and canonical skipped native slots. Straight-line schema1 bindings retain their existing format.
+
+The Lean recorder now admits scoped branches whose arms fall through. Each selected arm shares the tape and private journal with the continuation. Local bindings stay inside the arm. The eligibility check visits both arms, including nested branches. An early return inside an arm, a loop or a ledger statement still fails admission.
+
+Both replay APIs compile through the hosted witness path. The ordinary helper compiler keeps its guarded-witness restriction. Replay evaluates each guard using the original inputs and earlier result leaves. Active calls consume consecutive tape entries. Inactive calls supply typed defaults without consuming entries. A failed run validates the recorded prefix and yields no circuit inputs. The recording and replay theorem above still assumes successful validation and the admitted host boundary. [The guarded replay](guarded-witnesses.md#provider-order-and-staged-values) checks one concrete mapping from dynamic calls to native inputs.

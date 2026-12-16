@@ -36,15 +36,25 @@ private theorem emptyNativeDefinitions : NativeDefinitions ({} : State) := by
   intro identifier fact found
   simp at found
 
+private theorem define_state_eq {state next : State} {name : String} {fact : Fact}
+    (accepted : define state name fact = .ok next) :
+    next = {state with definitions := state.definitions ++ [(name, fact)]} := by
+  unfold define at accepted
+  simp only [Noctium.Verification.ScalarValidationMeaning.bind_ok] at accepted
+  rcases accepted with ⟨_, _, _, fresh, result⟩
+  have _absent := ScalarValidationMeaning.ensure_ok.mp fresh
+  by_cases budget : (state.definitions ++ [(name, fact)]).length % 16 == 0
+  · simp only [budget, ite_true] at result
+    rcases ScalarValidationMeaning.bind_ok.mp result with ⟨_, _, final⟩
+    simpa [pure, Except.pure] using final.symm
+  · simp only [budget, Bool.false_eq_true, ite_false, pure, Except.pure] at result
+    cases result
+    rfl
+
 private theorem define_assertionCount {state next : State} {name : String} {fact : Fact}
     (accepted : define state name fact = .ok next) :
     next.assertionCount = state.assertionCount := by
-  unfold define at accepted
-  simp only [Noctium.Verification.ScalarValidationMeaning.bind_ok] at accepted
-  rcases accepted with ⟨_, _, _, _, result⟩
-  simp only [Pure.pure, Except.pure] at result
-  cases result
-  rfl
+  rw [define_state_eq accepted]
 
 private theorem lookup_none_fresh {definitions : List (String × Fact)} {name : String}
     (absent : definitions.lookup name = none) : name ∉ definitions.map Prod.fst := by

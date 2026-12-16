@@ -11,6 +11,12 @@ extern "C" {
 #define NOCTIUM_MAX_INPUT_BYTES 1048576u
 #define NOCTIUM_MAX_SESSIONS 64u
 #define NOCTIUM_MAX_RESULTS 256u
+#define NOCTIUM_MAX_STAGED_JSON_BYTES 16777216u
+#define NOCTIUM_MAX_STAGED_TOTAL_BYTES 33554432u
+#define NOCTIUM_MAX_STAGED_UPLOADS 8u
+#define NOCTIUM_MAX_RETAINED_RESULT_BYTES 33554432u
+#define NOCTIUM_UPLOAD_BEGIN 1u
+#define NOCTIUM_UPLOAD_RESUME 2u
 #define NOCTIUM_HOST_PROTOCOL_VERSION 1u
 #define NOCTIUM_MAX_PRIVATE_RESULTS 64u
 #define NOCTIUM_PRIVATE_REQUEST 1u
@@ -61,6 +67,29 @@ int32_t noctium_session_begin(const uint8_t *json, size_t length,
 int32_t noctium_session_advance(uint64_t session, uint64_t *out_result);
 int32_t noctium_session_resume(uint64_t session, const uint8_t *json,
                                 size_t length, uint64_t *out_result);
+/* Only the local zkir-330 profile admits staged JSON. Existing begin/resume
+ * keep their 1 MiB limit. BEGIN binds session=0; RESUME binds an existing
+ * waiting session. expected_sha256 addresses exactly 32 readable bytes.
+ * Append nonempty chunks in offset order, each at most 1 MiB. A failed append
+ * leaves the upload unchanged. A successful begin_uploaded/resume_uploaded
+ * consumes its upload token; failed validation leaves it available to free.
+ * Uploads reserve their full declared length against a 32 MiB process budget.
+ * Free and successful consumption wipe retained upload bytes best effort.
+ * Under zkir-330, public results may reach 16 MiB and use the same copy API.
+ * Public and private result tokens share a 32 MiB retained-byte budget. Free
+ * each result token to release its quota. Cancelling or freeing a session
+ * discards its unfinished RESUME uploads; result tokens remain caller-owned.
+ */
+int32_t noctium_upload_begin(uint32_t purpose, uint64_t session,
+                             size_t expected_length, const uint8_t *expected_sha256,
+                             uint64_t *out_upload);
+int32_t noctium_upload_append(uint64_t upload, size_t offset,
+                              const uint8_t *bytes, size_t length);
+int32_t noctium_session_begin_uploaded(uint64_t upload,
+                                       uint64_t *out_session, uint64_t *out_result);
+int32_t noctium_session_resume_uploaded(uint64_t session, uint64_t upload,
+                                        uint64_t *out_result);
+int32_t noctium_upload_free(uint64_t upload);
 int32_t noctium_session_cancel(uint64_t session, uint64_t *out_result);
 int32_t noctium_session_free(uint64_t session);
 /* Optional hostContext grants versioned provider operations and scopes. Legacy

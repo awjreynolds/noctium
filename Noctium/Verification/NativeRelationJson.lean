@@ -250,8 +250,9 @@ def decodeInstruction (value : Json) : Except String Instruction := do
     exactFields value ["op", "guard", "inputs"]
     let guard ← decodeOperandField value "guard"
     match guard with
-    | .immediate active => ensure (decide (active = one)) "only literal-one always-active Impact is supported"
-    | .reference _ => throw "only literal-one always-active Impact is supported"
+    | .immediate active =>
+      ensure (decide (active = zero ∨ active = one)) "Impact literal guard must be zero or one"
+    | .reference _ => throw "Impact guard reference requires the typed row decoder"
     let inputs ← decodeOperands (← value.getObjVal? "inputs")
     return .impact guard inputs
   | "output" => do

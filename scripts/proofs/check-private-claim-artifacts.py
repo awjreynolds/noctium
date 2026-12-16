@@ -12,14 +12,13 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import runpy
 import shutil
 import subprocess
 import sys
 import tarfile
-import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 HELPERS = runpy.run_path(str(ROOT / "scripts/proofs/check-private-claim-lowering.py"))
@@ -29,6 +28,11 @@ NATIVE_POLICY = "Noctium.PrivateClaimNativePrivacy.policy"
 NS = "Noctium.PrivateClaimArtifacts"
 CERT = "PrivateClaimArtifactCertificate"
 PROFILE = "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
+QUALIFIED_SOURCE_SYMLINKS = {
+    f".claude/skills/{name}": f"../../.agents/skills/{name}"
+    for name in ["factory-improvement", "factory-setup", "implementer", "implementer-loop",
+                 "orchestrator", "orchestrator-loop", "verify-fix-merge"]
+}
 SOURCES = ["examples/PrivateClaim.lean", "proofs/PrivateClaim.lean", "proofs/PrivateClaimVerification.lean",
            "proofs/PrivateClaimLowering.lean", "proofs/PrivateClaimNativeState.lean",
            "proofs/PrivateClaimNativePrivacy.lean", "proofs/PrivateClaimArtifacts.lean"]
@@ -116,21 +120,71 @@ def toolchain_measurement(root: Path | None = None) -> dict:
     return {"root": str(root), "identity": value, "sha256": digest(canonical(value))}
 
 
+def extract_archive(contents: bytes, destination: Path) -> dict:
+    """Extract regular source files and record only the exact qualified aliases.
+
+    Git workflow aliases are committed symlinks outside this build's source
+    inputs. Keep their exact targets in the source closure, but never extract or
+    follow them. Every other symlink is rejected.
+    """
+    if destination.exists():
+        assert not any(destination.iterdir()), "fresh_isolated_source_directory_required"
+    destination.mkdir(parents=True, exist_ok=True)
+    files = {}
+    symlinks = {}
+    with tarfile.open(fileobj=io.BytesIO(contents)) as handle:
+        members = handle.getmembers()
+        names = set()
+        members_by_name = {}
+        regular_members = []
+        for member in members:
+            name = member.name
+            pure_name = PurePosixPath(name)
+            assert (name and pure_name.as_posix() == name and pure_name.as_posix() != "." and not pure_name.is_absolute()
+                    and ".." not in pure_name.parts and "\\" not in name), "source_archive_path_not_qualified"
+            assert name not in names, "duplicate_source_archive_path"
+            names.add(name)
+            members_by_name[name] = member
+            if member.issym():
+                assert name in QUALIFIED_SOURCE_SYMLINKS, "source_symlink_not_qualified: " + name
+                assert member.linkname == QUALIFIED_SOURCE_SYMLINKS[name], "source_symlink_target_not_qualified: " + name
+                symlinks[name] = {"type": "symlink", "target": member.linkname}
+            else:
+                assert member.isdir() or member.isfile(), "source_archive_member_not_qualified: " + name
+                regular_members.append(member)
+
+        for name in symlinks:
+            assert not any(other.startswith(name + "/") for other in names), "source_path_descends_from_symlink: " + name
+
+        for name in names:
+            for ancestor in PurePosixPath(name).parents:
+                ancestor_name = ancestor.as_posix()
+                if ancestor_name == ".":
+                    break
+                if ancestor_name in members_by_name:
+                    assert members_by_name[ancestor_name].isdir(), "source_archive_path_parent_not_directory: " + ancestor_name
+
+        # Exclude symlink members entirely so none of their targets can be
+        # traversed during extraction or a later build.
+        handle.extractall(destination, members=regular_members, filter="data")
+
+    for name in sorted(symlinks):
+        assert not (destination / name).exists(), "source_symlink_was_extracted: " + name
+    for path in sorted(destination.rglob("*")):
+        if path.is_symlink():
+            raise AssertionError("source_symlink_was_extracted: " + path.relative_to(destination).as_posix())
+        if path.is_file():
+            files[path.relative_to(destination).as_posix()] = sha(path)
+    closure = digest(canonical(files if not symlinks else {"files": files, "symlinks": symlinks}))
+    return {"files": files, **({"symlinks": symlinks} if symlinks else {}), "sha256": closure}
+
+
 def archive(commit: str, destination: Path) -> dict:
     assert re.fullmatch("[0-9a-f]{40}", commit), "immutable_full_commit_required"
     tree = run(["git", "rev-parse", commit + "^{tree}"]).stdout.strip()
     contents = subprocess.run(["git", "archive", commit], cwd=ROOT, capture_output=True, check=True).stdout
-    if destination.exists():
-        assert not any(destination.iterdir()), "fresh_isolated_source_directory_required"
-    destination.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(fileobj=io.BytesIO(contents)) as handle:
-        handle.extractall(destination, filter="data")
-    files = {}
-    for path in sorted(destination.rglob("*")):
-        assert not path.is_symlink(), "source_symlink_not_qualified"
-        if path.is_file():
-            files[path.relative_to(destination).as_posix()] = sha(path)
-    return {"commit": commit, "tree": tree, "files": files, "sha256": digest(canonical(files))}
+    source_identity = extract_archive(contents, destination)
+    return {"commit": commit, "tree": tree, **source_identity}
 
 
 def source_build(commit: str, directory: Path, toolchain: Path) -> dict:
@@ -275,7 +329,17 @@ def check_authority_record(authority: dict) -> None:
         "toolchainSha256": trust["toolchain"]["sha256"], "importProducts": record["imports"],
         "compilerProductSha256": record["compilerSha256"]}, "inconsistent_authority_record"
     assert record["source"]["commit"] == trust["sourceCommit"] and record["source"]["tree"] == trust["sourceTree"]
-    assert digest(canonical(record["source"]["files"])) == record["source"]["sha256"]
+    source_closure = record["source"]["files"]
+    assert isinstance(source_closure, dict), "source_file_manifest_not_qualified"
+    if "symlinks" in record["source"]:
+        symlinks = record["source"]["symlinks"]
+        assert isinstance(symlinks, dict), "source_symlink_manifest_not_qualified"
+        assert set(symlinks) <= set(QUALIFIED_SOURCE_SYMLINKS), "source_symlink_manifest_mismatch"
+        assert not set(symlinks) & set(source_closure), "source_symlink_manifest_mismatch"
+        assert all(entry == {"type": "symlink", "target": QUALIFIED_SOURCE_SYMLINKS[name]}
+                   for name, entry in symlinks.items()), "source_symlink_manifest_mismatch"
+        source_closure = {"files": source_closure, "symlinks": symlinks}
+    assert digest(canonical(source_closure)) == record["source"]["sha256"]
     assert record["source"]["profileSha256"] == trust["targetProfileSha256"] == record["artifacts"]["target-profile.json"]
     assert authority["compiledContractVerified"] is False and authority["businessSpecificationReviewed"] is False
 
@@ -287,9 +351,15 @@ def check_driver_source(expected_files: dict) -> None:
 
 def check_files(directory: Path, record: dict) -> None:
     assert json_file(directory / "source-identity.json")["files"] == record["source"]["files"], "source_manifest_mismatch"
+    expected_symlinks = record["source"].get("symlinks", {})
+    assert json_file(directory / "source-identity.json").get("symlinks", {}) == expected_symlinks, "source_symlink_manifest_mismatch"
     for path, expected in record["source"]["files"].items():
         file = directory / "source" / path
-        assert not file.is_symlink() and sha(file) == expected, "source_file_mismatch: " + path
+        current = directory / "source"
+        for component in Path(path).parts:
+            current = current / component
+            assert not current.is_symlink(), "source_file_symlink_not_qualified: " + path
+        assert file.is_file() and sha(file) == expected, "source_file_mismatch: " + path
     for path, expected in record["imports"]:
         assert sha(directory / "products" / path) == expected, "import_product_mismatch: " + path
         prefix, relative = path.split("/", 1)
@@ -403,6 +473,40 @@ def verify(authority_path: Path, authority_pin: str, bundle: Path) -> dict:
     return result
 
 
+def build_native_probe(cargo: Path, samples: Path) -> Path:
+    """Reuse the caller's Cargo cache and select the executable from this build."""
+    try:
+        compiled = run([
+            "bash", "-c", 'source scripts/noctium-dev-env.sh && exec "$@"', "artifact-json",
+            str(cargo), "build", "--offline", "--locked", "--message-format=json-render-diagnostics",
+            "--manifest-path", str(ROOT / "scripts/proofs/artifact-json-native/Cargo.toml"),
+        ], failure=True)
+    except subprocess.TimeoutExpired as error:
+        stdout = error.stdout if error.stdout is not None else error.output
+
+        def captured_text(value: str | bytes | None) -> str:
+            if value is None:
+                return ""
+            return value.decode(errors="replace") if isinstance(value, bytes) else value
+
+        log = ("native_parser_build_timed_out\nstdout:\n" + captured_text(stdout)
+               + "\nstderr:\n" + captured_text(error.stderr) + "\n")
+        (samples / "native-build.txt").write_text(log)
+        raise
+    (samples / "native-build.txt").write_text(compiled.stderr)
+    assert compiled.returncode == 0, f"native_parser_build_failed\n{compiled.stdout}\n{compiled.stderr}"
+    binaries = []
+    for line in compiled.stdout.splitlines():
+        event = json.loads(line)
+        if (event.get("reason") == "compiler-artifact"
+                and event["target"]["name"] == "noctium-artifact-json-probe"
+                and event.get("executable")):
+            binaries.append(Path(event["executable"]))
+    if len(binaries) != 1 or not binaries[0].is_file():
+        raise RuntimeError("expected one native artifact parser executable")
+    return binaries[0]
+
+
 def native_agreement(bundle: Path, cargo: Path, checker: Path | None) -> dict:
     samples = bundle / "parser-samples"
     samples.mkdir(exist_ok=True)
@@ -419,12 +523,8 @@ def native_agreement(bundle: Path, cargo: Path, checker: Path | None) -> dict:
     source = bundle / "source"
     env = clean_env(Path(tools["root"]), source / ".lake/build/lib/lean")
     lean = run([str(Path(tools["root"]) / "bin/lean"), "--run", "tests/ArtifactBytes.lean", *paths], source, env)
-    native_env = os.environ.copy()
-    compiled = run([str(cargo), "build", "--offline", "--locked", "--manifest-path",
-                    str(ROOT / "scripts/proofs/artifact-json-native/Cargo.toml"), "--target-dir", str(samples / "native-target")],
-                   env=native_env)
-    (samples / "native-build.txt").write_text(compiled.stdout + compiled.stderr)
-    rust = run([str(samples / "native-target/debug/noctium-artifact-json-probe"), *paths])
+    probe = build_native_probe(cargo, samples)
+    rust = run([str(probe), *paths])
     assert [HELPERS["strict_json_bytes"](line.encode()) for line in lean.stdout.splitlines()] == [
         HELPERS["strict_json_bytes"](line.encode()) for line in rust.stdout.splitlines()], "native_parser_sample_mismatch"
     result = {"scope": "accepted actual artifact subset samples, not a proof of Rust/serde", "acceptedSamples": len(paths),

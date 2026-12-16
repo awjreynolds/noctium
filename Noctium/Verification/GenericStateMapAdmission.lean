@@ -31,9 +31,15 @@ private theorem append_scalar_effect_supported
       state before after name destination keyTy valueTy key guard keyScalar valueScalar
       accepted previous
   | writeMap name keyTy valueTy key value keyScalar valueScalar =>
-    exact GenericStateMapOperations.append_write_map_with_activity_scalar_supported
-      state before after name keyTy valueTy key value guard keyScalar valueScalar
-      accepted previous
+    cases h : before.pagedBindings.find? (fun binding => binding.pages == name) with
+    | none =>
+      exact GenericStateMapOperations.append_write_map_with_activity_scalar_supported
+        state before after name keyTy valueTy key value guard keyScalar valueScalar
+        h accepted previous
+    | some _ =>
+      exact GenericStateMapOperations.append_write_map_with_activity_paged_scalar_supported
+        state before after name keyTy valueTy key value guard keyScalar valueScalar
+        (by simp [h]) accepted previous
 
 private theorem guarded_trace_supported {state : List StateDecl}
     {guards : List (Option (Expr .bool))} {items : List (Effect × Nat)}
@@ -67,7 +73,8 @@ theorem lower_scalar_cell_or_map_operations_supported (state : List StateDecl)
     apply effects item.1
     rw [← List.zipIdx_map_fst 0 entry.effects]
     exact List.mem_map_of_mem member
-  · exact GenericStateOps.publicInputPlan_scalar_supported entry.circuit.inputs {}
+  · exact GenericStateOps.publicInputPlan_scalar_supported entry.circuit.inputs
+      {pagedBindings := entry.pagedBindings}
       inputPlan inputAccepted compatible (by simp)
 
 end Noctium.Verification.GenericStateMapAdmission

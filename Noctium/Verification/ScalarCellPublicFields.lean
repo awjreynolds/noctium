@@ -283,6 +283,31 @@ private theorem publicInputOperation_group_fields_eval
 /-- Every field in the accepted scalar public-input prefix evaluates under
 the candidate environment. Lookup agreement carries the admitted source
 values to each public scalar input expression. -/
+theorem publicInputPlan_group_fields_eval_from
+    (entry : Entrypoint) (initial plan : Impact.Plan) (ctx : EvalContext)
+    (values complete : EvalEnv) (assignment : Assignment)
+    (admitted : CanonicalInputs entry.circuit values assignment)
+    (compatible : ∀ input ∈ entry.circuit.inputs,
+      Impact.publicInputScalarCompatible input)
+    (initialOperations : initial.operations = [])
+    (accepted : Impact.publicInputPlan entry.circuit.inputs initial = .ok plan)
+    (lookup : ∀ input ∈ entry.circuit.inputs,
+      complete.lookup input.name = values.lookup input.name)
+    (modulus : ctx.modulus = Field.modulus) :
+    ∀ operation ∈ plan.operations, ∀ group ∈ operation.fieldGroups,
+      ∀ field ∈ group, ∃ value, field.eval ctx complete = .ok value := by
+  have operations := Impact.publicInputPlan_scalar_operations
+    entry.circuit.inputs initial plan accepted compatible
+  intro operation operationMember
+  rw [operations] at operationMember
+  rw [initialOperations] at operationMember
+  simp only [List.nil_append] at operationMember
+  obtain ⟨input, inputMember, member⟩ := List.mem_flatMap.mp operationMember
+  exact publicInputOperation_group_fields_eval ctx entry values complete assignment
+    input operation admitted lookup modulus inputMember member
+
+/-- Every field in the accepted scalar public-input prefix from an empty plan
+evaluates under the candidate environment. -/
 theorem publicInputPlan_group_fields_eval
     (entry : Entrypoint) (plan : Impact.Plan) (ctx : EvalContext)
     (values complete : EvalEnv) (assignment : Assignment)
@@ -295,13 +320,7 @@ theorem publicInputPlan_group_fields_eval
     (modulus : ctx.modulus = Field.modulus) :
     ∀ operation ∈ plan.operations, ∀ group ∈ operation.fieldGroups,
       ∀ field ∈ group, ∃ value, field.eval ctx complete = .ok value := by
-  have operations := Impact.publicInputPlan_scalar_operations
-    entry.circuit.inputs {} plan accepted compatible
-  intro operation operationMember
-  rw [operations] at operationMember
-  simp only [List.nil_append] at operationMember
-  obtain ⟨input, inputMember, member⟩ := List.mem_flatMap.mp operationMember
-  exact publicInputOperation_group_fields_eval ctx entry values complete assignment
-    input operation admitted lookup modulus inputMember member
+  exact publicInputPlan_group_fields_eval_from entry {} plan ctx values complete
+    assignment admitted compatible rfl accepted lookup modulus
 
 end Noctium.Verification.ScalarCellPublicFields

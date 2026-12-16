@@ -44,15 +44,25 @@ theorem refine_nativeDefinitions {state next : State} {text : String} {maximum :
     cases stateEq
     exact nativeDefinitions
 
+private theorem define_state_eq {state next : State} {name : String} {fact : Fact}
+    (accepted : define state name fact = .ok next) :
+    next = {state with definitions := state.definitions ++ [(name, fact)]} := by
+  unfold define at accepted
+  simp only [bind_ok] at accepted
+  rcases accepted with ⟨_, _, _, fresh, result⟩
+  have _absent := ScalarValidationMeaning.ensure_ok.mp fresh
+  by_cases budget : (state.definitions ++ [(name, fact)]).length % 16 == 0
+  · simp only [budget, ite_true] at result
+    rcases bind_ok.mp result with ⟨_, _, final⟩
+    simpa [pure, Except.pure] using final.symm
+  · simp only [budget, Bool.false_eq_true, ite_false, pure, Except.pure] at result
+    cases result
+    rfl
+
 theorem define_groupCount {state next : State} {name : String} {fact : Fact}
     (accepted : define state name fact = .ok next) :
     next.groupCount = state.groupCount := by
-  unfold define at accepted
-  simp only [bind_ok] at accepted
-  rcases accepted with ⟨_, _, _, _, result⟩
-  simp only [Pure.pure, Except.pure] at result
-  cases result
-  rfl
+  rw [define_state_eq accepted]
 
 theorem defineResult_groupCount {state next : State} {raw : Json} {fact : Fact}
     (accepted : defineResult state raw fact = .ok next) :
@@ -65,22 +75,12 @@ theorem defineResult_groupCount {state next : State} {raw : Json} {fact : Fact}
 private theorem define_inputCount {state next : State} {name : String} {fact : Fact}
     (accepted : define state name fact = .ok next) :
     next.inputCount = state.inputCount := by
-  unfold define at accepted
-  simp only [bind_ok] at accepted
-  rcases accepted with ⟨_, _, _, _, result⟩
-  simp only [Pure.pure, Except.pure] at result
-  cases result
-  rfl
+  rw [define_state_eq accepted]
 
 private theorem define_assertionCount {state next : State} {name : String} {fact : Fact}
     (accepted : define state name fact = .ok next) :
     next.assertionCount = state.assertionCount := by
-  unfold define at accepted
-  simp only [bind_ok] at accepted
-  rcases accepted with ⟨_, _, _, _, result⟩
-  simp only [Pure.pure, Except.pure] at result
-  cases result
-  rfl
+  rw [define_state_eq accepted]
 
 theorem defineResult_counters {state next : State} {raw : Json} {fact : Fact}
     (accepted : defineResult state raw fact = .ok next) :
@@ -230,7 +230,7 @@ theorem accepted_assert_nativeDefinitions
     {state with assertionCount := state.assertionCount + 1} else state
   let assertionState : Backend.Native.State :=
     {assertionCounted with
-      establishedAssertions := (value.term :: assertionCounted.establishedAssertions).eraseDups}
+      establishedAssertions := assertionCounted.assertionsWith value.term}
   have assertionDefinitions : NativeDefinitions assertionState := by
     intro name fact member
     cases matched : (expected.assertions[state.assertionCount]? == some value.term)
@@ -440,7 +440,7 @@ theorem accepted_assert_counters
     {state with assertionCount := state.assertionCount + 1} else state
   let assertionState : Backend.Native.State :=
     {assertionCounted with
-      establishedAssertions := (value.term :: assertionCounted.establishedAssertions).eraseDups}
+      establishedAssertions := assertionCounted.assertionsWith value.term}
   have assertionCounters :
       assertionState.groupCount = state.groupCount ∧
         assertionState.inputCount = state.inputCount := by

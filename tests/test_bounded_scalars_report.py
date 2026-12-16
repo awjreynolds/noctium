@@ -64,8 +64,38 @@ def check_artifacts(bind, directory):
         reject("changed Impact guard with updated digest", bind, work, PROFILE)
 
 
-def check_reports(assemble, source, preservation, identity):
+def check_reports(assemble, build_proof_profile, source, preservation, identity):
     gates = assemble(source, preservation, identity)["gates"]
+    profile = build_proof_profile(source, preservation, identity)
+    outcomes = {gate["name"]: gate["status"] for gate in profile["gates"]}
+    if outcomes.get("funded-receipt-reference") != "checked" or outcomes["finalized-ledger"] != "missing":
+        raise AssertionError("historical receipt comparison must stay separate from finality")
+    roles = profile["roles"]
+    if [role["role"] for role in roles] != [
+        "functional", "privacy", "operation-soundness", "operation-completeness",
+    ]:
+        raise AssertionError("shared profile omitted or reordered checked operation roles")
+    source_provenance = roles[0]["provenance"]
+    operation_provenance = roles[2]["provenance"]
+    receipt = ROOT / "docs/development/bounded-scalars-funded-receipt.json"
+    for role in roles[2:]:
+        if role["provenance"]["relatedEvidenceSha256"].get("fundedReceipt") != sha256(receipt.read_bytes()).hexdigest():
+            raise AssertionError("missing funded receipt pin on operation role")
+    if source_provenance["relatedEvidenceSha256"]:
+        raise AssertionError("unexpected funded receipt on source theorem")
+    accepted = preservation["reports"]["accepted"]
+    if (source_provenance["modelSha256"] != source["trustedModelSha256"]
+            or operation_provenance["modelSha256"] != accepted["trustedModelSha256"]
+            or operation_provenance["proofExportSha256"] != accepted["proofExportSha256"]
+            or operation_provenance["modelSha256"] == source_provenance["modelSha256"]
+            or operation_provenance["artifactSha256"] != source_provenance["artifactSha256"]
+            or "proofs/BoundedScalarsOperation.lean" not in operation_provenance["sourceSha256"]):
+        raise AssertionError("source and operation role provenance was crossed")
+    for profile_role, replay_role in zip(roles[2:], preservation["roleRecords"], strict=True):
+        if (profile_role["proposition"] != replay_role["proposition"]
+                or profile_role["axioms"] != replay_role["axioms"]
+                or profile_role["proofDeclaration"] != replay_role["proofDeclaration"]):
+            raise AssertionError("operation profile role differs from fresh Lean evidence")
     for gate in ("nativeProof", "host", "finalizedLedger", "wholeCompiler"):
         if gates[gate] != "missing":
             raise AssertionError(f"unsupported claim for {gate}")
@@ -101,6 +131,18 @@ def check_reports(assemble, source, preservation, identity):
     changed = deepcopy(preservation)
     changed["reports"]["accepted"]["rawArtifactAuthenticated"] = True
     reject("asserted native authentication", assemble, source, changed, identity)
+    changed = deepcopy(preservation)
+    changed["roleRecords"][0]["role"] = "operation-completeness"
+    reject("swapped operation role", assemble, source, changed, identity)
+    changed = deepcopy(preservation)
+    changed["roleRecords"][0]["proposition"] = "True"
+    reject("wrong operation proposition", assemble, source, changed, identity)
+    changed = deepcopy(preservation)
+    changed["roleBinding"]["proofExportSha256"] = "0" * 64
+    reject("forged operation proof provenance", assemble, source, changed, identity)
+    changed = deepcopy(preservation)
+    changed["reports"]["accepted"]["proofExportSha256"] = "0" * 64
+    reject("stale operation proof export", assemble, source, changed, identity)
 
     # The preservation audit already replayed these substitutions in the kernel.
     for case, reason in (("missing", "missing_proof: completeness"),
@@ -118,8 +160,17 @@ def main():
     args = parser.parse_args()
     report = runpy.run_path(str(ROOT / "scripts/proofs/report-bounded-scalars.py"))
     identity = report["bind"](args.artifacts, PROFILE)
+    crossed = deepcopy(identity)
+    crossed["artifacts"][0]["sha256"] = "0" * 64
+    reject("crossed funded artifact", report["funded_reference"], crossed)
+    with TemporaryDirectory(dir=ROOT / "build/experiments") as work:
+        receipt = json.loads(report["RECEIPT"].read_bytes())
+        receipt["inclusionHeight"] += 1
+        altered = Path(work) / "receipt.json"
+        altered.write_text(json.dumps(receipt, sort_keys=True, indent=2) + "\n")
+        reject("changed inclusion height", report["funded_reference"], identity, altered)
     check_artifacts(report["bind"], args.artifacts)
-    check_reports(report["assemble"], json.loads(args.source.read_bytes()),
+    check_reports(report["assemble"], report["proof_profile"], json.loads(args.source.read_bytes()),
                   json.loads(args.preservation.read_bytes()), identity)
     print("BoundedScalars report rejection checks passed")
 

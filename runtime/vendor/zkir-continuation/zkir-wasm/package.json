@@ -1,0 +1,18 @@
+{
+  "name": "@midnight/zkir",
+  "version": "3.2.0",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "rimraf": "6.0.1",
+    "lodash": "4.18.1",
+    "typedoc": "0.28.19",
+    "typedoc-plugin-markdown": "4.7.0"
+  },
+  "type": "module",
+  "scripts": {
+    "build:markdown-docs": "rimraf ../docs/api/zkir && npx typedoc --plugin typedoc-plugin-markdown zkir.d.ts --out ../docs/api/zkir"
+  },
+  "dependencies": {
+    "typescript": "^6.0.0"
+  }
+}

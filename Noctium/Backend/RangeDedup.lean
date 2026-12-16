@@ -266,6 +266,26 @@ theorem removeDuplicateAssertions_retains_operand (instructions : Array Json)
         (by intro name found; simp at found)
   exact tracks operand (by simpa only [Array.foldl_toList] using seen)
 
+/-- An appended assertion is dropped only when the optimized prefix already
+asserts the same operand. -/
+theorem removeDuplicateAssertions_push (prior : Array Json) (item : Json) :
+    removeDuplicateAssertions (prior.push item) = (removeDuplicateAssertions prior).push item ∨
+    (removeDuplicateAssertions (prior.push item) = removeDuplicateAssertions prior ∧
+      ∃ earlier ∈ (removeDuplicateAssertions prior).toList, ∃ name,
+        assertionOperand? earlier = some name ∧ assertionOperand? item = some name) := by
+  cases parsed : assertionOperand? item with
+  | none => exact .inl (removeDuplicateAssertions_push_unrecognized prior item parsed)
+  | some name =>
+    by_cases seen : ((prior.foldl assertionStep {}).seen[name]?).isSome = true
+    · have tracks : AssertionTracks (prior.foldl assertionStep {}) := by
+        rw [← Array.foldl_toList]
+        exact assertionStep_tracks_fold _ _ (by simp [AssertionTracks])
+      obtain ⟨earlier, member, found⟩ := tracks name seen
+      exact .inr ⟨removeDuplicateAssertions_push_duplicate prior item name parsed seen,
+        earlier, member, name, found, rfl⟩
+    · exact .inl (removeDuplicateAssertions_push_kept prior item
+        (by simp only [assertionStep, parsed, ite_eq_right seen]))
+
 def comparison? (item : Json) : Option ((String × String × Nat) × String) := do
   let object ← item.getObj?.toOption
   guard (object.size == 5)
@@ -742,6 +762,32 @@ private theorem comparisonStep_sources (source : List Json) (state : ComparisonS
       · exact sources retained (by simpa using next) recognized
       · simp [next, comparisonCopy_no_key] at recognized
 
+/-- Appending an instruction preserves the optimized prefix. A replacement
+copy always names the output of a matching comparison in the input prefix. -/
+theorem reuseComparisons_push (prior : Array Json) (item : Json) :
+    reuseComparisons (prior.push item) = (reuseComparisons prior).push item ∨
+    ∃ earlier ∈ prior.toList, ∃ key first output,
+      comparison? earlier = some (key, first) ∧ comparison? item = some (key, output) ∧
+      reuseComparisons (prior.push item) =
+        (reuseComparisons prior).push (comparisonCopyJson first output) := by
+  simp only [reuseComparisons, Array.foldl_push]
+  simp only [← Array.foldl_toList]
+  cases parsed : comparison? item with
+  | none => exact .inl (by simp only [comparisonStep, parsed])
+  | some entry =>
+    obtain ⟨key, output⟩ := entry
+    cases cached : (prior.toList.foldl comparisonStep {}).seen[key]? with
+    | none => exact .inl (by simp only [comparisonStep, parsed, cached])
+    | some first =>
+      obtain ⟨earlier, member, found, pushed⟩ :=
+        reuseComparisons_duplicate_step prior.toList item key output first parsed cached
+      have sources : ComparisonSources prior.toList (prior.toList.foldl comparisonStep {}) := by
+        apply List.foldlRecOn
+        · simp [ComparisonSources]
+        · exact fun state ih next h => comparisonStep_sources prior.toList state next h ih
+      exact .inr ⟨earlier, sources earlier member (by simp [found]), key, first, output,
+        found, rfl, pushed⟩
+
 private theorem comparisonStep_prefix_satisfaction (source : Array Json)
     (prior rest : List Json) (state : ComparisonState) (item : Json)
     (tracks : ComparisonTracks state) (sources : ComparisonSources prior state)
@@ -966,6 +1012,32 @@ private theorem tracks_step (state : State) (item : Json) (tracks : Tracks state
           simpa [Std.HashMap.getElem?_insert, same] using found)
         exact ⟨earlier, by simp [member], check⟩
 
+/-- Dropping an appended range check requires a retained check on the same
+operand at an equal or narrower width. -/
+theorem run_push (prior : Array Json) (item : Json) :
+    run (prior.push item) = (run prior).push item ∨
+    (run (prior.push item) = run prior ∧
+      ∃ earlier ∈ (run prior).toList, ∃ name narrow wide,
+        key? earlier = some (name, narrow) ∧ key? item = some (name, wide) ∧ narrow ≤ wide) := by
+  simp only [run, Array.foldl_push]
+  cases parsed : key? item with
+  | none => exact .inl (by simp [step, parsed])
+  | some entry =>
+    obtain ⟨name, wide⟩ := entry
+    cases cached : (prior.foldl step {}).widths[name]? with
+    | none => exact .inl (by simp [step, parsed, cached])
+    | some narrow =>
+      by_cases covered : narrow ≤ wide
+      · have tracks : Tracks (prior.foldl step {}) := by
+          rw [← Array.foldl_toList]
+          apply List.foldlRecOn
+          · simp [Tracks]
+          · exact fun state ih next _ => tracks_step state next ih
+        obtain ⟨earlier, member, found⟩ := tracks name narrow cached
+        exact .inr ⟨by simp [step, parsed, cached, covered], earlier, member,
+          name, narrow, wide, found, rfl, covered⟩
+      · exact .inl (by simp [step, parsed, cached, covered])
+
 private theorem fold_sublist (items : List Json) (state : State) :
     (items.foldl step state).retained.toList.Sublist (state.retained.toList ++ items) := by
   induction items generalizing state with
@@ -1046,5 +1118,47 @@ theorem preserves_observations (instructions : Array Json) (observe : Json → L
       key? item = some (name, width) → observe item = []) :
     (run instructions).toList.flatMap observe = instructions.toList.flatMap observe := by
   simpa [run, Array.foldl_toList] using fold_observations observe instructions.toList {} silent
+
+/-- Comparison reuse only acts on repeated ordered operands of the same width. -/
+def comparisonKeys (items : List Json) : List (String × String × Nat) :=
+  items.filterMap fun item => (comparison? item).map Prod.fst
+
+private theorem keepDistinct (items : List Json) (state : ComparisonState)
+    (distinct : (comparisonKeys items).Nodup)
+    (fresh : ∀ key ∈ comparisonKeys items, state.seen[key]? = none) :
+    (items.foldl comparisonStep state).retained.toList = state.retained.toList ++ items := by
+  induction items generalizing state with
+  | nil => simp
+  | cons item rest ih =>
+    cases parsed : comparison? item with
+    | none =>
+      have keys : comparisonKeys (item :: rest) = comparisonKeys rest := by
+        simp [comparisonKeys, parsed]
+      rw [keys] at distinct fresh
+      rw [List.foldl_cons, ih (comparisonStep state item) distinct
+        (by simpa [comparisonStep, parsed] using fresh)]
+      simp [comparisonStep, parsed]
+    | some pair =>
+      obtain ⟨key, output⟩ := pair
+      have keys : comparisonKeys (item :: rest) = key :: comparisonKeys rest := by
+        simp [comparisonKeys, parsed]
+      rw [keys, List.nodup_cons] at distinct
+      rw [keys] at fresh
+      have unseen := fresh key (by simp)
+      have next : ∀ other ∈ comparisonKeys rest,
+          (comparisonStep state item).seen[other]? = none := by
+        intro other member
+        have different : key ≠ other := fun eq => distinct.1 (eq.symm ▸ member)
+        simp [comparisonStep, parsed, unseen, Std.HashMap.getElem?_insert, different,
+          fresh other (List.mem_cons_of_mem _ member)]
+      rw [List.foldl_cons, ih _ distinct.2 next]
+      simp [comparisonStep, parsed, unseen]
+
+theorem reuseComparisons_of_distinct (instructions : Array Json)
+    (distinct : (comparisonKeys instructions.toList).Nodup) :
+    reuseComparisons instructions = instructions := by
+  apply Array.toList_inj.mp
+  simpa [reuseComparisons, Array.foldl_toList] using
+    keepDistinct instructions.toList {} distinct (by simp)
 
 end Noctium.Backend.RangeDedup

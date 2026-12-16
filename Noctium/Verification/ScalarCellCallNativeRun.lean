@@ -11,6 +11,10 @@ open ScalarAllocationOutputFrame
 open GenericStateCellAdmission GenericStateEffectValidation GenericStatePrefixEnvironment
 open ScalarCellEffectEvaluation ScalarCellSourceReads
 
+private def entryEffectContext (ctx : EvalContext) (entry : Entrypoint) : EvalContext :=
+  {({ctx with pagedBindings := entry.pagedBindings}) with
+    pagedBindingsV2 := entry.pagedBindingsV2}
+
 /-- A successful admitted source call constructs an execution of the exact
 lowered plan in the scalar VM model, with the encoded successor and ordered
 public input and read cells from the same call. -/
@@ -28,18 +32,21 @@ theorem lowerEntrypoint_run_scalar_cell_native (ctx : EvalContext)
     (success : entry.run ctx values initial = .ok (result, next)) :
     ∃ outputs finalEnv returned entries readValues native finalSlots,
       entry.circuit.run ctx values = .ok outputs ∧
-      entry.evalReturns ctx finalEnv = .ok returned ∧ result = outputs ++ returned ∧
-      sourceReadInputs ctx entry.effects
+      entry.evalReturns (entryEffectContext ctx entry) finalEnv =
+        .ok returned ∧ result = outputs ++ returned ∧
+      sourceReadInputs (entryEffectContext ctx entry) entry.effects
         (Impact.publicInputReadCount entry.circuit.inputs)
         (outputs ++ values, {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
         .ok (entries, (finalEnv, next)) ∧
       GenericStateInputValues.decodeReads
         (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs))
         (ScalarCellWitnessReadSeed.seedReadValues inputs entries) = .ok readValues ∧
-      GenericStateOps.evalPlan ctx ((outputs ++ values) ++ readValues) plan = .ok native ∧
+      GenericStateOps.evalPlan (entryEffectContext ctx entry)
+        ((outputs ++ values) ++ readValues) plan = .ok native ∧
       GenericStateEncoding.encodeState declarations next = some finalSlots ∧
       NativeState.run native (GenericStateEncoding.initial initialSlots) =
         some ⟨[.vector finalSlots], ScalarCellNativePublicPrefix.sourcePublicCells entry.circuit.inputs inputs ++ tapeCells entries⟩ := by
+  let effectCtx := entryEffectContext ctx entry
   let ep := Passes.pruneEntrypoint entry
   obtain ⟨outputs, finalEnv, returned, entries, sourceCircuit, sourceReturn, outputShape,
     tape, metadata, canonical⟩ :=
@@ -52,22 +59,23 @@ theorem lowerEntrypoint_run_scalar_cell_native (ctx : EvalContext)
   let before : Frame := (outputs ++ values, reset)
   let after : Frame := (finalEnv, next)
   obtain ⟨distinct, _⟩ := ScalarCellWitnessReadSeed.lower_source_cell_read_names declarations entry
-    plan entries before after ctx cellScope accepted metadata tape
+    plan entries before after effectCtx cellScope accepted metadata tape
   obtain ⟨readValues, decodedReads, _, _⟩ := ScalarCellReadDecoding.decode_seeded_source_cell_reads
     (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)) inputs entries metadata canonical distinct
   let complete := (outputs ++ values) ++ readValues
   let publicCells := ScalarCellNativePublicPrefix.sourcePublicCells entry.circuit.inputs inputs
   obtain ⟨offsets, inputPlan, finalTypes, inputAccepted, trace, validated,
     baseAgreement, inputLookups, candidates⟩ :=
-    lower_cell_evaluation_scope ctx declarations entry plan values outputs readValues
+    lower_cell_evaluation_scope ctx effectCtx declarations entry plan values outputs readValues
       inputs before after entries rfl accepted unguarded cellScope inputAdmission sourceCircuit
       tape metadata canonical decodedReads
   have compatible := ScalarCellPublicFields.canonical_inputs_scalar_compatible
     entry.circuit values inputs inputAdmission
   obtain ⟨nativePrefix, _, _, prefixEvaluated, _, _, _, prefixRun⟩ :=
-    ScalarCellNativePublicPrefix.run_public_prefix_from_candidate entry inputPlan ctx
+    ScalarCellNativePublicPrefix.run_public_prefix_from_candidate_from entry
+      {pagedBindings := entry.pagedBindings} inputPlan effectCtx
       values complete inputs [.vector initialSlots] [] inputAdmission compatible
-      inputAccepted inputLookups modulus
+      rfl inputAccepted inputLookups modulus
   have resetEncoded : GenericStateEncoding.encodeState declarations before.2 = some initialSlots := by
     change GenericStateEncoding.encodeState declarations reset = some initialSlots
     rw [show GenericStateEncoding.encodeState declarations reset =
@@ -76,7 +84,7 @@ theorem lowerEntrypoint_run_scalar_cell_native (ctx : EvalContext)
         congr 1]
     exact admittedState.encoded
   obtain ⟨native, finalSlots, evaluated, encoded, nativeRun, _⟩ :=
-    cell_trace_run ctx declarations entry.effects 0 (Impact.publicInputReadCount entry.circuit.inputs)
+    cell_trace_run effectCtx declarations entry.effects 0 (Impact.publicInputReadCount entry.circuit.inputs)
       inputPlan plan offsets (initialEffectTypeEnv ep) finalTypes before after entries complete
       (GenericStateEncoding.initial initialSlots) initialSlots publicCells [] nativePrefix
       cellScope operandScope trace validated tape candidates baseAgreement resetEncoded
@@ -112,7 +120,7 @@ theorem lowerEntrypoint_construct_scalar_cell_execution
     ∃ expected outputs finalEnv entries witness readValues native finalSlots,
       Native.expectedEntrypoint declarations (Passes.pruneEntrypoint entry) = .ok expected ∧
       entry.circuit.run ctx values = .ok outputs ∧
-      sourceReadInputs ctx entry.effects
+      sourceReadInputs (entryEffectContext ctx entry) entry.effects
         (Impact.publicInputReadCount entry.circuit.inputs)
         (outputs ++ values, {initial with unshieldedInputs := [], unshieldedOutputs := [], unshieldedSpendClaims := []}) =
         .ok (entries, (finalEnv, next)) ∧
@@ -128,7 +136,8 @@ theorem lowerEntrypoint_construct_scalar_cell_execution
         (fun input => ScalarCellWitnessReadSeed.seedReadValues inputs entries input.identifier) ∧
       GenericStateInputValues.decodeReads
         (plan.reads.drop (Impact.publicInputReadCount entry.circuit.inputs)) witness = .ok readValues ∧
-      GenericStateOps.evalPlan ctx ((outputs ++ values) ++ readValues) plan = .ok native ∧
+      GenericStateOps.evalPlan (entryEffectContext ctx entry)
+        ((outputs ++ values) ++ readValues) plan = .ok native ∧
       GenericStateEncoding.encodeState declarations next = some finalSlots ∧
       NativeState.run native (GenericStateEncoding.initial initialSlots) =
         some ⟨[.vector finalSlots],

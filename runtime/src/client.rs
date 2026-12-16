@@ -33,7 +33,8 @@ use transient_crypto::commitment::Pedersen;
 use zeroize::{Zeroize, Zeroizing};
 
 const MAX_TRANSACTION: usize = 4 * 1024 * 1024;
-const MAX_STATE: usize = 1024 * 1024;
+const MAX_STATE: usize = crate::native_ffi::MAX_CONTRACT_STATE_BYTES;
+const MAX_UNPLANNED_STATE: usize = 1_048_576;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
     Policy,
@@ -55,6 +56,103 @@ pub enum Error {
     CancellationAfterBroadcast,
     StorageConflict,
 }
+
+#[cfg(all(test, feature = "localnet"))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum V2PrepareRejection {
+    UnexpectedOffer,
+    OutsideTimeToDismiss,
+}
+
+#[cfg(all(test, feature = "localnet"))]
+std::thread_local! {
+    static CAPTURE_V2_PREPARE_REJECTION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LAST_V2_PREPARE_REJECTION:
+        std::cell::Cell<Option<V2PrepareRejection>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(all(test, feature = "localnet"))]
+pub(crate) fn start_v2_prepare_rejection_capture() {
+    LAST_V2_PREPARE_REJECTION.with(|last| last.set(None));
+    CAPTURE_V2_PREPARE_REJECTION.with(|capture| capture.set(true));
+}
+
+#[cfg(all(test, feature = "localnet"))]
+pub(crate) fn take_v2_prepare_rejection() -> Option<V2PrepareRejection> {
+    CAPTURE_V2_PREPARE_REJECTION.with(|capture| capture.set(false));
+    LAST_V2_PREPARE_REJECTION.with(|last| last.take())
+}
+
+#[cfg(all(test, feature = "localnet"))]
+fn record_v2_prepare_gate_rejection(phase: &'static str) {
+    if CAPTURE_V2_PREPARE_REJECTION.with(|capture| capture.get()) && phase == "unexpected_offer" {
+        LAST_V2_PREPARE_REJECTION.with(|last| last.set(Some(V2PrepareRejection::UnexpectedOffer)));
+    }
+}
+
+#[cfg(all(test, feature = "localnet"))]
+fn record_v2_well_formed_rejection(
+    error: &ledger::error::MalformedTransaction<Db>,
+    transaction: &SealedTransaction,
+    parameters: &ledger::structure::LedgerParameters,
+) -> bool {
+    if !CAPTURE_V2_PREPARE_REJECTION.with(|capture| capture.get()) {
+        return false;
+    }
+    if let ledger::error::MalformedTransaction::FeeCalculation(
+        ledger::error::FeeCalculationError::OutsideTimeToDismiss {
+            time_to_dismiss,
+            allowed_time_to_dismiss,
+            size,
+        },
+    ) = error
+    {
+        LAST_V2_PREPARE_REJECTION.with(|last| {
+            last.set(Some(V2PrepareRejection::OutsideTimeToDismiss));
+        });
+        let validation = transaction.validation_cost(&parameters.cost_model);
+        let application = transaction.application_cost(parameters);
+        let (night_inputs, night_outputs) = match transaction {
+            Transaction::Standard(standard) => {
+                standard
+                    .intents
+                    .iter()
+                    .fold((0usize, 0usize), |(inputs, outputs), item| {
+                        let Some(offer) = item.1.guaranteed_unshielded_offer.as_deref() else {
+                            return (inputs, outputs);
+                        };
+                        (
+                            inputs
+                                + offer
+                                    .inputs
+                                    .iter_deref()
+                                    .filter(|spend| spend.type_ == coin_structure::coin::NIGHT)
+                                    .count(),
+                            outputs
+                                + offer
+                                    .outputs
+                                    .iter_deref()
+                                    .filter(|output| output.type_ == coin_structure::coin::NIGHT)
+                                    .count(),
+                        )
+                    })
+            }
+            Transaction::ClaimRewards(_) => (0, 0),
+        };
+        match application {
+            Ok((guaranteed, total)) => eprintln!(
+                "V2_PREPARE_REJECT phase=well_formed reason=outside_time_to_dismiss size={size} time_to_dismiss={time_to_dismiss:?} allowed={allowed_time_to_dismiss:?} validation_cost={validation:?} guaranteed_application_cost={guaranteed:?} total_application_cost={total:?} night_inputs={night_inputs} night_outputs={night_outputs}"
+            ),
+            Err(_) => eprintln!(
+                "V2_PREPARE_REJECT phase=well_formed reason=outside_time_to_dismiss size={size} time_to_dismiss={time_to_dismiss:?} allowed={allowed_time_to_dismiss:?} application_cost=unavailable night_inputs={night_inputs} night_outputs={night_outputs}"
+            ),
+        }
+        true
+    } else {
+        false
+    }
+}
+
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "noctium_client_{self:?}")
@@ -89,6 +187,18 @@ impl ReceiptCheckReason {
 }
 fn require(valid: bool, error: Error) -> Result<()> {
     if valid { Ok(()) } else { Err(error) }
+}
+#[cfg(all(test, feature = "localnet"))]
+fn prepare_gate_error(error: Error, phase: &'static str) -> Error {
+    if error == Error::InvalidTransaction {
+        eprintln!("V2_PREPARE_REJECT phase={phase}");
+        record_v2_prepare_gate_rejection(phase);
+    }
+    error
+}
+#[cfg(not(all(test, feature = "localnet")))]
+fn prepare_gate_error(error: Error, _: &'static str) -> Error {
+    error
 }
 fn hash(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
@@ -366,6 +476,77 @@ struct BoundData {
 #[derive(Clone)]
 pub struct BoundTransaction {
     data: BoundData,
+}
+
+/// Plan provenance for V2 state readback. Construct this from a bundle whose
+/// manifest digest matches an independently trusted caller-supplied pin, and
+/// the caller associates that Plan with the intended deployed contract address.
+pub struct VerifiedV2Plan {
+    plan: crate::Plan,
+    contract_address: String,
+}
+impl VerifiedV2Plan {
+    pub fn from_bundle(
+        bundle: &crate::artifacts::VerifiedBundle,
+        trusted_manifest_sha256: &str,
+        contract_address: &str,
+    ) -> Result<Self> {
+        require(
+            bundle.authenticated_manifest_sha256() == Some(trusted_manifest_sha256)
+                && canonical_hash(trusted_manifest_sha256)
+                && canonical_hash(contract_address),
+            Error::Policy,
+        )?;
+        let plan: crate::Plan = serde_json::from_slice(
+            bundle
+                .file(crate::artifacts::Role::Plan)
+                .map_err(|_| Error::Policy)?,
+        )
+        .map_err(|_| Error::InvalidTransaction)?;
+        Self::from_plan(plan, contract_address)
+    }
+
+    fn from_plan(plan: crate::Plan, contract_address: &str) -> Result<Self> {
+        require(
+            plan.paged_opaque_v2.len() == 1
+                && plan.paged_opaque.is_empty()
+                && canonical_hash(contract_address),
+            Error::Policy,
+        )?;
+        crate::validate_opaque_bytes_codec(&plan).map_err(|_| Error::Policy)?;
+        Ok(Self {
+            plan,
+            contract_address: contract_address.into(),
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn from_test_plan(
+        plan: crate::Plan,
+        contract_address: &str,
+    ) -> Result<Self> {
+        Self::from_plan(plan, contract_address)
+    }
+
+    pub(crate) fn matches_contract_address(&self, address: &str) -> bool {
+        hex::decode(address).is_ok_and(|bytes| self.contract_address == hex::encode(bytes))
+    }
+
+    pub(crate) fn validate_state_bytes(&self, bytes: &[u8]) -> Result<()> {
+        require(bytes.len() <= MAX_STATE, Error::InvalidTransaction)?;
+        let state: onchain_runtime::state::ContractState<Db> =
+            tagged_deserialize(bytes).map_err(|_| Error::InvalidTransaction)?;
+        require(encode(&state)? == bytes, Error::InvalidTransaction)?;
+        self.validate_decoded_state(&state)
+    }
+
+    pub(crate) fn validate_decoded_state(
+        &self,
+        state: &onchain_runtime::state::ContractState<Db>,
+    ) -> Result<()> {
+        crate::validate_declared_opaque_bytes_state(&self.plan, &state.data)
+            .map_err(|_| Error::InvalidTransaction)
+    }
 }
 
 #[cfg(feature = "localnet")]
@@ -1062,12 +1243,13 @@ impl BoundTransaction {
                 && contract.dust_actions.is_none()
                 && contract.fallible_unshielded_offer.is_none(),
             Error::InvalidTransaction,
-        )?;
+        )
+        .map_err(|error| prepare_gate_error(error, "precondition"))?;
         let (address, event) = match contract
             .actions
             .iter_deref()
             .next()
-            .ok_or(Error::InvalidTransaction)?
+            .ok_or_else(|| prepare_gate_error(Error::InvalidTransaction, "action_missing"))?
         {
             ContractAction::Deploy(deploy) => (deploy.address(), ContractEvent::Deploy),
             ContractAction::Call(call) => (call.address, ContractEvent::Call),
@@ -1076,12 +1258,14 @@ impl BoundTransaction {
         let funded = match &offer {
             ContractFunding::UnshieldedCaller => {
                 crate::unshielded_caller::validate_guaranteed_caller_offer(&snapshot, contract)
-                    .map_err(|_| Error::InvalidTransaction)?;
-                funding.fund_unshielded_caller(contract, &snapshot, &policy).await
+                    .map_err(|_| prepare_gate_error(Error::InvalidTransaction, "caller_offer"))?;
+                funding
+                    .fund_unshielded_caller(contract, &snapshot, &policy)
+                    .await
             }
             ContractFunding::UnshieldedMint => {
                 crate::unshielded_mint::validate_user_output_offer(contract)
-                    .map_err(|_| Error::InvalidTransaction)?;
+                    .map_err(|_| prepare_gate_error(Error::InvalidTransaction, "mint_offer"))?;
                 funding.fund(contract, &snapshot, &policy).await
             }
             #[cfg(all(test, feature = "localnet"))]
@@ -1089,7 +1273,11 @@ impl BoundTransaction {
                 funding.fund(contract, &snapshot, &policy).await
             }
             _ => {
-                require(contract.guaranteed_unshielded_offer.is_none(), Error::InvalidTransaction)?;
+                require(
+                    contract.guaranteed_unshielded_offer.is_none(),
+                    Error::InvalidTransaction,
+                )
+                .map_err(|error| prepare_gate_error(error, "unexpected_offer"))?;
                 funding.fund(contract, &snapshot, &policy).await
             }
         }
@@ -1102,14 +1290,24 @@ impl BoundTransaction {
                 && funded_stx
                     .intents
                     .get(&CONTRACT_SEGMENT)
-                    .map(|intent| encode(&*intent))
+                    .map(|intent| {
+                        encode(&*intent)
+                            .map_err(|error| prepare_gate_error(error, "funded_intent_encode"))
+                    })
                     .transpose()?
-                    == Some(encode(contract)?),
+                    == Some(
+                        encode(contract)
+                            .map_err(|error| prepare_gate_error(error, "contract_intent_encode"))?,
+                    ),
             Error::AlteredTransaction,
         )?;
         let guaranteed_offer_matches = match offer {
             #[cfg(feature = "localnet")]
-            ContractFunding::Shielded(expected) => body(&funded_stx.guaranteed_coins)? == expected,
+            ContractFunding::Shielded(expected) => {
+                body(&funded_stx.guaranteed_coins)
+                    .map_err(|error| prepare_gate_error(error, "funded_guaranteed_offer_encode"))?
+                    == expected
+            }
             _ => funded_stx.guaranteed_coins.is_none(),
         };
         require(
@@ -1154,14 +1352,24 @@ impl BoundTransaction {
                 .get(&*item.0)
                 .ok_or(Error::AlteredTransaction)?;
             require(
-                encode(&public_intent(&*item.1).erase_signatures())?
-                    == encode(&public_intent(&*signed_intent).erase_signatures())?,
+                encode(&public_intent(&*item.1).erase_signatures())
+                    .map_err(|error| prepare_gate_error(error, "funded_public_intent_encode"))?
+                    == encode(&public_intent(&*signed_intent).erase_signatures()).map_err(
+                        |error| prepare_gate_error(error, "signed_public_intent_encode"),
+                    )?,
                 Error::AlteredTransaction,
             )?;
         }
         require(
-            body(&funded_stx.guaranteed_coins)? == body(&signed.guaranteed_coins)?
-                && body(&funded_stx.fallible_coins)? == body(&signed.fallible_coins)?,
+            body(&funded_stx.guaranteed_coins)
+                .map_err(|error| prepare_gate_error(error, "funded_guaranteed_offer_encode"))?
+                == body(&signed.guaranteed_coins)
+                    .map_err(|error| prepare_gate_error(error, "signed_guaranteed_offer_encode"))?
+                && body(&funded_stx.fallible_coins)
+                    .map_err(|error| prepare_gate_error(error, "funded_fallible_offer_encode"))?
+                    == body(&signed.fallible_coins).map_err(|error| {
+                        prepare_gate_error(error, "signed_fallible_offer_encode")
+                    })?,
             Error::AlteredTransaction,
         )?;
         let fees = approved
@@ -1182,7 +1390,13 @@ impl BoundTransaction {
                 WellFormedStrictness::default(),
                 snapshot.block.tblock,
             )
-            .map_err(|_| Error::InvalidTransaction)?;
+            .map_err(|error| {
+                #[cfg(all(test, feature = "localnet"))]
+                if record_v2_well_formed_rejection(&error, &approved, &snapshot.state.parameters) {
+                    return Error::InvalidTransaction;
+                }
+                prepare_gate_error(Error::InvalidTransaction, "well_formed")
+            })?;
         let context = TransactionContext {
             ref_state: snapshot.state.clone(),
             block_context: snapshot.block.clone(),
@@ -1191,16 +1405,16 @@ impl BoundTransaction {
         let guaranteed = snapshot
             .state
             .apply_guaranteed_only(verified, &context)
-            .map_err(|_| Error::InvalidTransaction)?;
+            .map_err(|_| prepare_gate_error(Error::InvalidTransaction, "apply_guaranteed"))?;
         let checkpoint = checkpoint_call(&approved)
             .map(|(_, entrypoint, segments)| {
-                let state = encode(
-                    &*guaranteed
-                        .contract
-                        .get(&address)
-                        .ok_or(Error::InvalidTransaction)?,
-                )?;
-                require(state.len() <= MAX_STATE, Error::InvalidTransaction)?;
+                let state = guaranteed.contract.get(&address).ok_or_else(|| {
+                    prepare_gate_error(Error::InvalidTransaction, "checkpoint_state_missing")
+                })?;
+                let state = encode(&*state)
+                    .map_err(|error| prepare_gate_error(error, "checkpoint_state_encode"))?;
+                require(state.len() <= MAX_STATE, Error::InvalidTransaction)
+                    .map_err(|error| prepare_gate_error(error, "checkpoint_state_limit"))?;
                 Ok(CheckpointPrefix {
                     entrypoint,
                     segments,
@@ -1212,13 +1426,13 @@ impl BoundTransaction {
         require(
             matches!(outcome, TransactionResult::Success(_)),
             Error::InvalidTransaction,
-        )?;
-        let expected_state = encode(
-            &*predicted
-                .contract
-                .get(&address)
-                .ok_or(Error::InvalidTransaction)?,
-        )?;
+        )
+        .map_err(|error| prepare_gate_error(error, "apply_fallible"))?;
+        let predicted_state = predicted.contract.get(&address).ok_or_else(|| {
+            prepare_gate_error(Error::InvalidTransaction, "predicted_state_missing")
+        })?;
+        let expected_state = encode(&*predicted_state)
+            .map_err(|error| prepare_gate_error(error, "predicted_state_encode"))?;
         let mut call_counts = BTreeMap::new();
         let mut secondary_states = BTreeMap::new();
         let mut state_bytes = expected_state.len();
@@ -1228,27 +1442,33 @@ impl BoundTransaction {
                 let count = call_counts.entry(encoded.clone()).or_insert(0);
                 *count += 1;
                 if *count == 1 && call.address != address {
-                    let state = predicted
-                        .contract
-                        .get(&call.address)
-                        .ok_or(Error::InvalidTransaction)?;
-                    let bytes = encode(&*state)?;
-                    state_bytes = state_bytes
-                        .checked_add(bytes.len())
-                        .ok_or(Error::InvalidTransaction)?;
+                    let state = predicted.contract.get(&call.address).ok_or_else(|| {
+                        prepare_gate_error(Error::InvalidTransaction, "secondary_state_missing")
+                    })?;
+                    let bytes = encode(&*state)
+                        .map_err(|error| prepare_gate_error(error, "secondary_state_encode"))?;
+                    state_bytes = state_bytes.checked_add(bytes.len()).ok_or_else(|| {
+                        prepare_gate_error(
+                            Error::InvalidTransaction,
+                            "secondary_state_size_overflow",
+                        )
+                    })?;
                     require(
                         bytes.len() <= MAX_STATE && state_bytes <= MAX_TRANSACTION,
                         Error::InvalidTransaction,
-                    )?;
+                    )
+                    .map_err(|error| prepare_gate_error(error, "secondary_state_size_limit"))?;
                     secondary_states.insert(encoded, bytes);
                 }
             }
         }
-        let transaction = encode(&approved)?;
+        let transaction = encode(&approved)
+            .map_err(|error| prepare_gate_error(error, "bound_transaction_encode"))?;
         require(
             transaction.len() <= MAX_TRANSACTION && expected_state.len() <= MAX_STATE,
             Error::InvalidTransaction,
-        )?;
+        )
+        .map_err(|error| prepare_gate_error(error, "bound_size_limit"))?;
         let intent_id = hex::encode(
             signed
                 .intents
@@ -1396,6 +1616,7 @@ fn decode_public_transaction(
     transaction: &[u8],
     after_height: u64,
     state_lengths: &[usize],
+    state_limits: &[usize],
 ) -> Result<SealedTransaction> {
     policy.validate()?;
     let state_bytes = state_lengths
@@ -1405,7 +1626,11 @@ fn decode_public_transaction(
     require(
         !transaction.is_empty()
             && transaction.len() <= MAX_TRANSACTION
-            && state_lengths.iter().all(|length| *length <= MAX_STATE)
+            && state_lengths.len() == state_limits.len()
+            && state_lengths
+                .iter()
+                .zip(state_limits)
+                .all(|(length, limit)| *length <= *limit)
             && state_bytes <= MAX_TRANSACTION
             && after_height < u64::MAX,
         Error::InvalidTransaction,
@@ -1454,8 +1679,53 @@ impl PublicTransactionReference {
         after_height: u64,
         expected_state: &[u8],
     ) -> Result<Self> {
-        let native =
-            decode_public_transaction(&policy, transaction, after_height, &[expected_state.len()])?;
+        Self::from_bytes_with_state_limit(
+            policy,
+            transaction,
+            after_height,
+            expected_state,
+            MAX_UNPLANNED_STATE,
+        )
+    }
+
+    /// Bind a larger finalized state only when an authenticated V2 Plan validates
+    /// the exact canonical ContractState supplied by the caller.
+    pub fn from_bytes_with_v2_plan(
+        policy: NetworkPolicy,
+        transaction: &[u8],
+        after_height: u64,
+        expected_state: &[u8],
+        plan: &VerifiedV2Plan,
+    ) -> Result<Self> {
+        plan.validate_state_bytes(expected_state)?;
+        let reference = Self::from_bytes_with_state_limit(
+            policy,
+            transaction,
+            after_height,
+            expected_state,
+            MAX_STATE,
+        )?;
+        require(
+            plan.matches_contract_address(reference.contract_address()),
+            Error::Identity,
+        )?;
+        Ok(reference)
+    }
+
+    fn from_bytes_with_state_limit(
+        policy: NetworkPolicy,
+        transaction: &[u8],
+        after_height: u64,
+        expected_state: &[u8],
+        state_limit: usize,
+    ) -> Result<Self> {
+        let native = decode_public_transaction(
+            &policy,
+            transaction,
+            after_height,
+            &[expected_state.len()],
+            &[state_limit],
+        )?;
         let Transaction::Standard(stx) = &native else {
             return Err(Error::InvalidTransaction);
         };
@@ -1512,8 +1782,57 @@ impl PublicTransactionReference {
         after_height: u64,
         expected_calls: [(&[u8], &[u8], &[u8]); 2],
     ) -> Result<Self> {
+        Self::from_composed_calls_with_limits(
+            policy,
+            transaction,
+            after_height,
+            expected_calls,
+            [MAX_UNPLANNED_STATE; 2],
+        )
+    }
+
+    /// Bind one larger state in a composed receipt to its authenticated V2 Plan.
+    /// The other call state retains the legacy one MiB limit.
+    pub fn from_composed_calls_with_v2_plan(
+        policy: NetworkPolicy,
+        transaction: &[u8],
+        after_height: u64,
+        expected_calls: [(&[u8], &[u8], &[u8]); 2],
+        v2_call_index: usize,
+        plan: &VerifiedV2Plan,
+    ) -> Result<Self> {
+        require(v2_call_index < 2, Error::InvalidTransaction)?;
+        require(
+            hex::encode(expected_calls[v2_call_index].0) == plan.contract_address,
+            Error::Identity,
+        )?;
+        plan.validate_state_bytes(expected_calls[v2_call_index].2)?;
+        let mut limits = [MAX_UNPLANNED_STATE; 2];
+        limits[v2_call_index] = MAX_STATE;
+        Self::from_composed_calls_with_limits(
+            policy,
+            transaction,
+            after_height,
+            expected_calls,
+            limits,
+        )
+    }
+
+    fn from_composed_calls_with_limits(
+        policy: NetworkPolicy,
+        transaction: &[u8],
+        after_height: u64,
+        expected_calls: [(&[u8], &[u8], &[u8]); 2],
+        state_limits: [usize; 2],
+    ) -> Result<Self> {
         let state_lengths = [expected_calls[0].2.len(), expected_calls[1].2.len()];
-        let native = decode_public_transaction(&policy, transaction, after_height, &state_lengths)?;
+        let native = decode_public_transaction(
+            &policy,
+            transaction,
+            after_height,
+            &state_lengths,
+            &state_limits,
+        )?;
         let Transaction::Standard(stx) = &native else {
             return Err(Error::InvalidTransaction);
         };
@@ -2458,7 +2777,7 @@ pub(crate) mod tests {
             secondary_states: tx.secondary_states().clone(),
         }
     }
-    fn synthetic_public_call_reference() -> PublicTransactionReference {
+    fn synthetic_public_call_transaction() -> Vec<u8> {
         use ledger::structure::{ContractCall, ProofVersioned};
         use onchain_runtime::{state::EntryPointBuf, transcript::Transcript};
         use transient_crypto::{curve::Fr, proofs::Proof};
@@ -2489,14 +2808,118 @@ pub(crate) mod tests {
             ttl: Timestamp::from_secs(2_000_000_000),
         };
         let sealed = crate::funding::one_intent("undeployed", CONTRACT_SEGMENT, intent).seal(rng);
+        encode(&sealed).unwrap()
+    }
+    pub(crate) fn synthetic_public_call_reference() -> PublicTransactionReference {
+        let transaction = synthetic_public_call_transaction();
         PublicTransactionReference::from_bytes(
             policy(),
-            &encode(&sealed).unwrap(),
+            &transaction,
             20,
             &[1, 2, 3],
         )
         .unwrap()
     }
+    #[cfg(feature = "zkir-321")]
+    pub(crate) async fn guarded_restart(
+        tx: BoundTransaction,
+        attempt_id: &str,
+        mut runtime: host::Runtime,
+        journal: &serde_json::Value,
+    ) {
+        use crate::native_client::restore_test_runtime;
+
+        let context = serde_json::to_vec(&runtime.recovery_context().unwrap()).unwrap();
+        let chain = FakeChain::new();
+        let store = MemoryStore::default();
+        let mut attempt = SubmissionAttempt::new(tx, attempt_id, &mut runtime).unwrap();
+        assert_eq!(runtime.private_journal().unwrap(), *journal);
+        assert_eq!(
+            attempt
+                .submit_once(&mut runtime, &chain, &store)
+                .await
+                .unwrap(),
+            Submission::Uncertain
+        );
+        drop((attempt, runtime));
+
+        let mut recovered = SubmissionAttempt::recover(&store, attempt_id)
+            .await
+            .unwrap();
+        // An exact parent key alone does not cover the nested write.
+        let mut exact_only: serde_json::Value = serde_json::from_slice(&context).unwrap();
+        for grant in exact_only["context"]["capabilities"].as_array_mut().unwrap() {
+            if grant["id"] == "private" {
+                grant["keyPrefix"] = serde_json::json!("guarded");
+            }
+        }
+        assert!(matches!(
+            restore_test_runtime(&serde_json::to_vec(&exact_only).unwrap(), &recovered),
+            Err(Error::Identity)
+        ));
+        let mut restored = restore_test_runtime(&context, &recovered).unwrap();
+        assert_eq!(restored.public_status()["phase"], "uncertain");
+        assert_eq!(restored.private_journal().unwrap(), *journal);
+        assert!(restored.typed_registry().is_some());
+        assert_eq!(
+            recovered
+                .commit_private(&mut restored, &store, 8)
+                .await
+                .err(),
+            Some(Error::State)
+        );
+        assert_eq!(store.cas_calls.get(), 0);
+        chain.submission.set(Submission::Broadcast);
+        recovered
+            .submit_once(&mut restored, &chain, &store)
+            .await
+            .unwrap();
+        assert_eq!(chain.sent.borrow().len(), 2);
+        assert_eq!(chain.sent.borrow()[0], chain.sent.borrow()[1]);
+        recovered
+            .observe_once(&mut restored, &chain, &store)
+            .await
+            .unwrap();
+        assert_eq!(restored.private_journal().unwrap(), *journal);
+
+        // Lose the terminal record after the store has applied its first CAS.
+        store.fail_committed_persist.set(true);
+        assert_eq!(
+            recovered
+                .commit_private(&mut restored, &store, 8)
+                .await
+                .err(),
+            Some(Error::Persistence)
+        );
+        assert_eq!(store.applies.get(), 1);
+        assert_eq!(restored.private_arguments().unwrap()["journal"], *journal);
+        drop((recovered, restored));
+
+        let mut retry = SubmissionAttempt::recover(&store, attempt_id)
+            .await
+            .unwrap();
+        let mut restored = restore_test_runtime(&context, &retry).unwrap();
+        assert_eq!(restored.private_journal().unwrap(), *journal);
+        assert_eq!(
+            retry.commit_private(&mut restored, &store, 9).await.err(),
+            Some(Error::Receipt)
+        );
+        retry
+            .observe_once(&mut restored, &chain, &store)
+            .await
+            .unwrap();
+        let receipt = retry
+            .commit_private(&mut restored, &store, 9)
+            .await
+            .unwrap();
+        assert!(receipt.committed);
+        assert_eq!(receipt.identity.journal_digest, journal["journalDigest"]);
+        assert_eq!(restored.public_status()["phase"], "committed");
+        assert_eq!(store.cas_calls.get(), 2);
+        assert_eq!(store.applies.get(), 1);
+        assert_eq!(chain.sent.borrow().len(), 2);
+    }
+
     impl ChainAdapter for FakeChain {
         async fn snapshot(&self) -> std::result::Result<Snapshot, HostFailure> {
             Ok(Snapshot {
@@ -3508,7 +3931,22 @@ pub(crate) mod tests {
         assert!(PublicTransactionReference::from_bytes(wrong, bound.bytes(), 20, &state).is_err());
     }
 
-    #[cfg(feature = "zkir-321")]
+    #[test]
+    fn public_reference_from_bytes_enforces_unplanned_state_cap_for_calls() {
+        let transaction = synthetic_public_call_transaction();
+        assert!(
+            PublicTransactionReference::from_bytes(policy(), &transaction, 20, &[1, 2, 3])
+                .is_ok()
+        );
+
+        let oversized_state = vec![0; MAX_UNPLANNED_STATE + 1];
+        assert!(matches!(
+            PublicTransactionReference::from_bytes(policy(), &transaction, 20, &oversized_state),
+            Err(Error::InvalidTransaction)
+        ));
+    }
+
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
     #[test]
     fn public_composed_reference_checks_two_ordered_calls_and_exact_receipt_state() {
         let transaction =
@@ -3643,6 +4081,22 @@ pub(crate) mod tests {
             30_431,
             [(&caller[..31], expected[0].1, expected[0].2), expected[1]]
         ));
+        let state_above_generic_limit = vec![0; crate::native_ffi::MAX_BYTES + 1];
+        let expanded_calls = [
+            (
+                expected[0].0,
+                expected[0].1,
+                state_above_generic_limit.as_slice(),
+            ),
+            expected[1],
+        ];
+        assert!(PublicTransactionReference::from_composed_calls(
+            fixture_policy(),
+            transaction,
+            30_431,
+            expanded_calls,
+        )
+        .is_err());
         assert!(rejects(bound().bytes(), 20, expected));
         let oversized_state = vec![0; MAX_STATE + 1];
         assert!(rejects(

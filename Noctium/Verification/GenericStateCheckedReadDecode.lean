@@ -212,11 +212,17 @@ private theorem read_suffix_metadata (state : List StateDecl) (entry : Entrypoin
     (plan inputPlan : Impact.Plan) (boundaries : List Nat)
     (accepted : Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries))
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
-    (prefixAccepted : Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan) :
+    (prefixAccepted : Impact.publicInputPlan entry.circuit.inputs
+      {pagedBindings := entry.pagedBindings} = .ok inputPlan)
+    (noPagedMapWrites : ∀ candidatePlan,
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok candidatePlan →
+      MapWriteTargetsDisjoint candidatePlan.pagedBindings entry.effects) :
     (plan.reads.drop inputPlan.reads.length).map readMetadata =
       (readChunks entry.effects inputPlan.reads.length).flatten := by
   obtain ⟨actualPrefix, prefixLowered, metadata⟩ :=
     lowerWithEffectBoundaries_guarded_read_metadata state entry plan boundaries accepted scope
+      noPagedMapWrites
   have prefixEq := Except.ok.inj (prefixLowered.symm.trans prefixAccepted)
   subst actualPrefix
   rw [List.map_drop]
@@ -232,7 +238,12 @@ theorem lowerWithEffectBoundaries_decodeReads (state : List StateDecl)
     (inputPlan : Impact.Plan) (witness : Assignment)
     (accepted : Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries))
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
-    (prefixAccepted : Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan)
+    (prefixAccepted : Impact.publicInputPlan entry.circuit.inputs
+      {pagedBindings := entry.pagedBindings} = .ok inputPlan)
+    (noPagedMapWrites : ∀ candidatePlan,
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok candidatePlan →
+      MapWriteTargetsDisjoint candidatePlan.pagedBindings entry.effects)
     (supported : ∀ read ∈ plan.reads.drop inputPlan.reads.length,
       (scalarType? read.ty).isSome = true)
     (distinct : (plan.reads.drop inputPlan.reads.length).Pairwise
@@ -259,7 +270,7 @@ theorem lowerWithEffectBoundaries_decodeReads (state : List StateDecl)
       (plan.reads.drop inputPlan.reads.length) witness supported distinct typed bounded
   exact ⟨decodedValues, decoded,
     read_suffix_metadata state entry plan inputPlan boundaries accepted scope
-      prefixAccepted, meaning⟩
+      prefixAccepted noPagedMapWrites, meaning⟩
 
 /-- The same value looked up for a source read has the canonical encoding of
 its candidate witness lane. The read must occur in the accepted production
@@ -269,7 +280,12 @@ theorem lowerWithEffectBoundaries_read_candidate (state : List StateDecl)
     (witness : Assignment) (base decodedValues : EvalEnv) (name : String) (ty : Ty)
     (accepted : Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries))
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
-    (prefixAccepted : Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan)
+    (prefixAccepted : Impact.publicInputPlan entry.circuit.inputs
+      {pagedBindings := entry.pagedBindings} = .ok inputPlan)
+    (noPagedMapWrites : ∀ candidatePlan,
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok candidatePlan →
+      MapWriteTargetsDisjoint candidatePlan.pagedBindings entry.effects)
     (sourceRead : (name, ty) ∈ (readChunks entry.effects inputPlan.reads.length).flatten)
     (decoded : decodeReads (plan.reads.drop inputPlan.reads.length) witness = .ok decodedValues)
     (distinct : (plan.reads.drop inputPlan.reads.length).Pairwise
@@ -281,7 +297,7 @@ theorem lowerWithEffectBoundaries_read_candidate (state : List StateDecl)
       (base ++ decodedValues).lookup name = some (Value.pack ty candidate) ∧
       Canonical ty candidate ∧ sourceScalar? ty candidate = some (witness ("%input_" ++ name)) := by
   rw [← read_suffix_metadata state entry plan inputPlan boundaries accepted scope
-    prefixAccepted] at sourceRead
+    prefixAccepted noPagedMapWrites] at sourceRead
   obtain ⟨read, member, same⟩ := List.mem_map.mp sourceRead
   have nameEq : read.name = name := congrArg Prod.fst same
   have typeEq : read.ty = ty := congrArg Prod.snd same
@@ -308,13 +324,18 @@ theorem lowerWithEffectBoundaries_unsupported_head_fails (state : List StateDecl
     (read : Impact.Read) (rest : List Impact.Read)
     (accepted : Impact.lowerWithEffectBoundaries state entry = .ok (plan, boundaries))
     (scope : GuardedScalarReadEffects entry.effectGuards entry.effects.zipIdx)
-    (prefixAccepted : Impact.publicInputPlan entry.circuit.inputs {} = .ok inputPlan)
+    (prefixAccepted : Impact.publicInputPlan entry.circuit.inputs
+      {pagedBindings := entry.pagedBindings} = .ok inputPlan)
+    (noPagedMapWrites : ∀ candidatePlan,
+      Impact.publicInputPlan entry.circuit.inputs
+        {pagedBindings := entry.pagedBindings} = .ok candidatePlan →
+      MapWriteTargetsDisjoint candidatePlan.pagedBindings entry.effects)
     (head : plan.reads.drop inputPlan.reads.length = read :: rest)
     (unsupported : scalarType? read.ty = none) :
     decodeReads (plan.reads.drop inputPlan.reads.length) witness =
       .error "unsupported non-scalar read type" := by
   have metadata := lowerWithEffectBoundaries_guarded_read_metadata state entry plan
-    boundaries accepted scope
+    boundaries accepted scope noPagedMapWrites
   obtain ⟨acceptedPrefix, prefixSame, _⟩ := metadata
   have samePrefix : acceptedPrefix = inputPlan :=
     Except.ok.inj (prefixSame.symm.trans prefixAccepted)

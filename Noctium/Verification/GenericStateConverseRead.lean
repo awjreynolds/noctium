@@ -12,6 +12,33 @@ namespace Noctium.Verification.GenericStateConverseRead
 open Backend GenericStateCellAdmission GenericStateEncoding NativeRelation
   NativeState ScalarNormalization
 
+private theorem source_readCell_root_safe (ctx : EvalContext) (env : EvalEnv)
+    (state : LedgerState) (name destination : String) (ty : Ty)
+    (success : SourceEffects.step ctx (.readCell name destination ty)
+      (env, state) = .ok after) :
+    ¬ (name ∈ state.pagedPublished ∧
+      ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+       (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))) := by
+  have successfulEffect : runEffectWithEnv ctx (.readCell name destination ty) env state =
+      .ok after := by
+    change runEffectsWithEnv ctx [.readCell name destination ty] env state = .ok after at success
+    rw [runEffectsWithEnv_singleton_no_writeTarget ctx
+      (.readCell name destination ty) env state rfl] at success
+    exact success
+  intro blocked
+  rcases blocked with ⟨published, bound⟩
+  rcases bound with legacy | fullWidth
+  · have blockedLegacy : name ∈ state.pagedPublished ∧
+        ∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name :=
+      ⟨published, legacy⟩
+    simp [runEffectWithEnv, blockedLegacy, Bind.bind, Except.bind,
+      throw, throwThe, pure, Except.pure] at successfulEffect
+  · have blockedV2 : name ∈ state.pagedPublished ∧
+        ∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name :=
+      ⟨published, fullWidth⟩
+    simp [runEffectWithEnv, blockedV2, Bind.bind, Except.bind,
+      throw, throwThe, pure, Except.pure] at successfulEffect
+
 private theorem source_readCell_step_value (ctx : EvalContext)
     (env : EvalEnv) (state : LedgerState) (name destination : String) (ty : Ty)
     (success : SourceEffects.step ctx (.readCell name destination ty)
@@ -19,15 +46,22 @@ private theorem source_readCell_step_value (ctx : EvalContext)
     ∃ (raw : Value) (value : ty.Denote),
       state.cells.lookup name = some raw ∧
       raw.as ty = some value := by
+  have rootSafe := source_readCell_root_safe ctx env state name destination ty success
+  have successEffect : runEffectWithEnv ctx (.readCell name destination ty) env state =
+      .ok after := by
+    change runEffectsWithEnv ctx [.readCell name destination ty] env state = .ok after at success
+    rw [runEffectsWithEnv_singleton_no_writeTarget ctx
+      (.readCell name destination ty) env state rfl] at success
+    exact success
   cases found : state.cells.lookup name with
   | none =>
-    simp [SourceEffects.step, runEffectWithEnv, found, bind, Except.bind,
-      throw, pure, Except.pure] at success
+          simp [runEffectWithEnv, found, rootSafe, bind, Except.bind,
+      throw, pure, Except.pure] at successEffect
   | some raw =>
     cases typed : raw.as ty with
     | none =>
-      simp [SourceEffects.step, runEffectWithEnv, found, typed, bind, Except.bind,
-        throw, pure, Except.pure] at success
+      simp [runEffectWithEnv, found, typed, rootSafe, bind, Except.bind,
+        throw, pure, Except.pure] at successEffect
     | some value =>
       exact ⟨raw, value, rfl, typed⟩
 
@@ -159,6 +193,10 @@ theorem source_readCell_native (ctx : EvalContext)
     let scalarType := GenericStateReadCellEvaluation.scalarCellTypeOfCanonical valueCanonical
     rw [rawEqual] at sourceLookup sourceTyped
     have sourceCanonicalValue := sourceCanonical ctx scalarType modulus valueCanonical
+    have rootSafe : ¬ (name ∈ current.pagedPublished ∧
+        ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+         (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))) :=
+      source_readCell_root_safe ctx sourceEnv current name destination ty sourceStep
     have sourceShape : sourceAfter =
         ((destination, Value.pack ty value) :: sourceEnv, current) := by
       have stepShape : SourceEffects.step ctx (.readCell name destination ty)
@@ -168,16 +206,37 @@ theorem source_readCell_native (ctx : EvalContext)
         | native =>
           have fieldBound : value < ctx.modulus := by
             simpa [SourceEffects.canonicalValue] using sourceCanonicalValue
-          simp [SourceEffects.step, runEffectWithEnv, sourceLookup, sourceTyped,
+          have sourceReadStep_eq : SourceEffects.step ctx (.readCell name destination .native)
+              (sourceEnv, current) = runEffectWithEnv ctx
+                (.readCell name destination .native) sourceEnv current := by
+            simpa [SourceEffects.step] using
+              runEffectsWithEnv_singleton_no_writeTarget ctx
+                (.readCell name destination .native) sourceEnv current rfl
+          rw [sourceReadStep_eq]
+          simp [runEffectWithEnv, sourceLookup, sourceTyped, rootSafe,
             canonical_eq, fieldBound, pure, Except.pure]
         | bool =>
-          simp [SourceEffects.step, runEffectWithEnv, sourceLookup, sourceTyped,
+          have sourceReadStep_eq : SourceEffects.step ctx (.readCell name destination .bool)
+              (sourceEnv, current) = runEffectWithEnv ctx
+                (.readCell name destination .bool) sourceEnv current := by
+            simpa [SourceEffects.step] using
+              runEffectsWithEnv_singleton_no_writeTarget ctx
+                (.readCell name destination .bool) sourceEnv current rfl
+          rw [sourceReadStep_eq]
+          simp [runEffectWithEnv, sourceLookup, sourceTyped, rootSafe,
             canonical_eq, pure, Except.pure]
         | uint maximum valid =>
           have bounds : (maximum ≤ ScalarPolicy.maxUint ∧ value ≤ maximum) ∧
               value < ctx.modulus := by
             simpa [SourceEffects.canonicalValue] using sourceCanonicalValue
-          simp [SourceEffects.step, runEffectWithEnv, sourceLookup, sourceTyped,
+          have sourceReadStep_eq : SourceEffects.step ctx
+              (.readCell name destination (.uint maximum)) (sourceEnv, current) =
+              runEffectWithEnv ctx (.readCell name destination (.uint maximum)) sourceEnv current := by
+            simpa [SourceEffects.step] using
+              runEffectsWithEnv_singleton_no_writeTarget ctx
+                (.readCell name destination (.uint maximum)) sourceEnv current rfl
+          rw [sourceReadStep_eq]
+          simp [runEffectWithEnv, sourceLookup, sourceTyped, rootSafe,
             canonical_eq, bounds, pure, Except.pure]
       rw [stepShape] at sourceStep
       exact (Except.ok.inj sourceStep).symm
@@ -261,24 +320,36 @@ private theorem source_readCell_frame_canonical (ctx : EvalContext)
     let scalarType := GenericStateReadCellEvaluation.scalarCellTypeOfCanonical valueCanonical
     rw [rawEqual] at sourceLookup sourceTyped
     have checkedCanonical := sourceCanonical ctx scalarType modulus valueCanonical
+    have rootSafe : ¬ (name ∈ current.pagedPublished ∧
+        ((∃ binding, binding ∈ ctx.pagedBindings ∧ binding.root = name) ∨
+         (∃ binding, binding ∈ ctx.pagedBindingsV2 ∧ binding.root = name))) :=
+      source_readCell_root_safe ctx env current name destination ty sourceStep
     have sourceShape : sourceAfter =
         ((destination, Value.pack ty value) :: env, current) := by
+      have sourceReadStep_eq : SourceEffects.step ctx (.readCell name destination ty)
+          (env, current) = runEffectWithEnv ctx (.readCell name destination ty) env current := by
+        simpa [SourceEffects.step] using
+          runEffectsWithEnv_singleton_no_writeTarget ctx
+            (.readCell name destination ty) env current rfl
       have stepShape : SourceEffects.step ctx (.readCell name destination ty)
           (env, current) = .ok ((destination, Value.pack ty value) :: env, current) := by
         cases scalarType with
         | native =>
           have fieldBound : value < ctx.modulus := by
             simpa [SourceEffects.canonicalValue] using checkedCanonical
-          simp [SourceEffects.step, runEffectWithEnv, sourceLookup, sourceTyped,
+          rw [sourceReadStep_eq]
+          simp [runEffectWithEnv, sourceLookup, sourceTyped, rootSafe,
             canonical_eq, fieldBound, pure, Except.pure]
         | bool =>
-          simp [SourceEffects.step, runEffectWithEnv, sourceLookup, sourceTyped,
+          rw [sourceReadStep_eq]
+          simp [runEffectWithEnv, sourceLookup, sourceTyped, rootSafe,
             canonical_eq, pure, Except.pure]
         | uint maximum valid =>
           have bounds : (maximum ≤ ScalarPolicy.maxUint ∧ value ≤ maximum) ∧
               value < ctx.modulus := by
             simpa [SourceEffects.canonicalValue] using checkedCanonical
-          simp [SourceEffects.step, runEffectWithEnv, sourceLookup, sourceTyped,
+          rw [sourceReadStep_eq]
+          simp [runEffectWithEnv, sourceLookup, sourceTyped, rootSafe,
             canonical_eq, bounds, pure, Except.pure]
       rw [stepShape] at sourceStep
       exact (Except.ok.inj sourceStep).symm
@@ -417,9 +488,18 @@ theorem guarded_scalarCell_read_emitted (ctx : EvalContext)
   | some condition =>
     cases sourceGuard : condition.eval ctx sourceEnv with
     | error message =>
+      have pageWritePreflight : GuardedSourceEffects.guardedPageWritePreflight ctx
+          [some condition] [(.readCell name destination ty, 0)] = .ok () :=
+        GuardedSourceEffects.guardedPageWritePreflight_ok_of_targetSafe ctx
+          [some condition] [(.readCell name destination ty, 0)] (by
+            intro item member _
+            have itemEq : item = (.readCell name destination ty, 0) := by
+              simpa using member
+            cases itemEq
+            simp [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget])
       have rejected := GuardedSourceEffects.step_guard_error ctx condition
         (.readCell name destination ty) (sourceEnv, current) message
-        (.readCell condition name destination ty) sourceGuard
+        (.readCell condition name destination ty) pageWritePreflight sourceGuard
       rw [rejected] at sourceStep
       cases sourceStep
     | ok active =>
@@ -449,6 +529,10 @@ theorem guarded_scalarCell_read_emitted (ctx : EvalContext)
             [some condition] sourceEnv current = .ok sourceAfter at sourceStep
           rw [GuardedScalarInput.run_active_scalarCell_read ctx sourceEnv current name
             destination (scalarTypeOfCell supported) condition activeSource] at sourceStep
+          change runEffectsWithEnv ctx [.readCell name destination ty] sourceEnv current =
+            .ok sourceAfter
+          rw [runEffectsWithEnv_singleton_no_writeTarget ctx
+            (.readCell name destination ty) sourceEnv current rfl]
           exact sourceStep
         obtain ⟨slot, value, located, evaluated, checked, sourceShape⟩ :=
           source_readCell_native ctx sourceEnv candidateEnv declarations current slots
@@ -492,9 +576,18 @@ theorem guarded_scalarCell_read_canonical (ctx : EvalContext)
   | some condition =>
     cases evaluated : condition.eval ctx env with
     | error message =>
+      have pageWritePreflight : GuardedSourceEffects.guardedPageWritePreflight ctx
+          [some condition] [(.readCell name destination ty, 0)] = .ok () :=
+        GuardedSourceEffects.guardedPageWritePreflight_ok_of_targetSafe ctx
+          [some condition] [(.readCell name destination ty, 0)] (by
+            intro item member _
+            have itemEq : item = (.readCell name destination ty, 0) := by
+              simpa using member
+            cases itemEq
+            simp [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget])
       have rejected := GuardedSourceEffects.step_guard_error ctx condition
         (.readCell name destination ty) (env, current) message
-        (.readCell condition name destination ty) evaluated
+        (.readCell condition name destination ty) pageWritePreflight evaluated
       rw [rejected] at success
       cases success
     | ok active =>
@@ -513,8 +606,14 @@ theorem guarded_scalarCell_read_canonical (ctx : EvalContext)
           env current = .ok after at success
         rw [GuardedScalarInput.run_active_scalarCell_read ctx env current name destination
           (scalarTypeOfCell supported) condition evaluated] at success
+        have sourceStep : SourceEffects.step ctx (.readCell name destination ty)
+            (env, current) = .ok after := by
+          change runEffectsWithEnv ctx [.readCell name destination ty] env current = .ok after
+          rw [runEffectsWithEnv_singleton_no_writeTarget ctx
+            (.readCell name destination ty) env current rfl]
+          exact success
         exact source_readCell_frame_canonical ctx env declarations current slots name destination
-          ty after declaration declared named kind encoded modulus success
+          ty after declaration declared named kind encoded modulus sourceStep
 
 private theorem guardedMapSource (ctx : EvalContext) (env : EvalEnv)
     (declarations : List StateDecl) (current : LedgerState) (slots : List Slot)
@@ -563,9 +662,18 @@ theorem guarded_scalarMap_read_canonical (ctx : EvalContext)
   | some condition =>
     cases evaluated : condition.eval ctx env with
     | error message =>
+      have pageWritePreflight : GuardedSourceEffects.guardedPageWritePreflight ctx
+          [some condition] [(.readMap name destination keyTy valueTy key, 0)] = .ok () :=
+        GuardedSourceEffects.guardedPageWritePreflight_ok_of_targetSafe ctx
+          [some condition] [(.readMap name destination keyTy valueTy key, 0)] (by
+            intro item member _
+            have itemEq : item = (.readMap name destination keyTy valueTy key, 0) := by
+              simpa using member
+            cases itemEq
+            simp [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget])
       have rejected := GuardedSourceEffects.step_guard_error ctx condition
         (.readMap name destination keyTy valueTy key) (env, current) message
-        (.readMap condition name destination keyTy valueTy key) evaluated
+        (.readMap condition name destination keyTy valueTy key) pageWritePreflight evaluated
       rw [rejected] at success
       cases success
     | ok active =>
@@ -584,8 +692,15 @@ theorem guarded_scalarMap_read_canonical (ctx : EvalContext)
           [.readMap name destination keyTy valueTy key] [some condition] env current = .ok after at success
         rw [GuardedScalarInput.run_active_map_read ctx env current name destination key
           (scalarTypeOfCell supported) condition evaluated] at success
+        have sourceStep : SourceEffects.step ctx
+            (.readMap name destination keyTy valueTy key) (env, current) = .ok after := by
+          change runEffectsWithEnv ctx [.readMap name destination keyTy valueTy key]
+            env current = .ok after
+          rw [runEffectsWithEnv_singleton_no_writeTarget ctx
+            (.readMap name destination keyTy valueTy key) env current rfl]
+          exact success
         exact guardedMapSource ctx env declarations current slots name destination keyTy valueTy key
-          keyAdmission after declaration declared named kind encoded modulus success
+          keyAdmission after declaration declared named kind encoded modulus sourceStep
 
 /-- A successful guarded scalar Map read fixes the exact compiled suffix,
 its native read-tape effect, and the typed source binding. An inactive read
@@ -642,9 +757,18 @@ theorem guarded_scalarMap_read_emitted (ctx : EvalContext)
   | some condition =>
     cases sourceGuard : condition.eval ctx sourceEnv with
     | error message =>
+      have pageWritePreflight : GuardedSourceEffects.guardedPageWritePreflight ctx
+          [some condition] [(.readMap name destination keyTy valueTy key, 0)] = .ok () :=
+        GuardedSourceEffects.guardedPageWritePreflight_ok_of_targetSafe ctx
+          [some condition] [(.readMap name destination keyTy valueTy key, 0)] (by
+            intro item member _
+            have itemEq : item = (.readMap name destination keyTy valueTy key, 0) := by
+              simpa using member
+            cases itemEq
+            simp [GuardedSourceEffects.PagedPageWriteTargetSafe, Effect.writeTarget])
       have rejected := GuardedSourceEffects.step_guard_error ctx condition
         (.readMap name destination keyTy valueTy key) (sourceEnv, current) message
-        (.readMap condition name destination keyTy valueTy key) sourceGuard
+        (.readMap condition name destination keyTy valueTy key) pageWritePreflight sourceGuard
       rw [rejected] at sourceStep
       cases sourceStep
     | ok active =>

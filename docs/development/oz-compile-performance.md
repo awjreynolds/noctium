@@ -264,6 +264,55 @@ byte for byte. [Comparison acceptance issue](https://github.com/awjreynolds/noct
 | Opt-in relation | `9f7494528fcb49e07b74a116a3300b1ccfd8fa0fec91f04e05b134a96c2602fa` |
 | Impact plan for both builds | `65cce3f9c946bc3954f79bff52a2bfafc665ec95306e47ba2c43edcd5e8d5336` |
 
+An exact-head replay on `8dc331e1` with a freshly built compiler reproduced
+all three hashes above. The default relation measured 708 rows at K10; the
+opt-in relation measured 330 rows at K9, replacing 63 repeated comparisons
+with copies. The focused native case passed in both modes, including rejection
+of a changed private transcript under its original commitment. The sanitized
+local result is `build/experiments/93-inspect-payment/summary.json`, SHA-256
+`b7e675722c5929d270e2577672ae19394649f10d527da789578060d7487495af`.
+This replay measured circuit size and focused execution behavior, without
+generating or verifying proofs or measuring proving speed. Full #93
+qualification remains open.
+
+A separate clean-head replay at `244af0b6` generated and verified the default
+K10 and comparison-reuse K9 proofs with pinned official parameters. Both used
+the same accepted call and two-field public statement. Each relation rejected
+a changed private transcript under the original commitment. The focused test
+is ignored in normal runs. Its sanitized local record is
+`build/experiments/93-inspect-payment-proof/summary.json`, SHA-256
+`de18bf93da917c0a0f74a9486f54600df18202c7a3dec4b2a80ad60df9f1f6ad`.
+This proves one synthetic frame in each mode; it does not measure proving
+speed or qualify every #93 pilot.
+
+The [local payment benchmark](../../scripts/proofs/replay-inspect-payment-cost.sh)
+in `20775df4` measures the same relations with fresh proofs. Run
+`bash scripts/proofs/replay-inspect-payment-cost.sh` for one warm-up pair
+and 20 measured pairs in alternating order. Use `--smoke` to check the
+procedure with one measured pair. The script removes temporary keys and
+compiler output on exit. Redirect stdout to keep the small JSON report.
+
+On 15 December 2026, the ARM64 macOS host ran a separate local ledger
+upload during this benchmark. Both metrics improved in all 20 paired
+observations. The table shows the medians for each mode.
+
+| Measure | Default K10 | Comparison reuse K9 |
+| --- | ---: | ---: |
+| ZKIR bytes | 14,082 | 12,255 |
+| Circuit rows | 708 | 330 |
+| Proving time | 86.47 ms | 61.97 ms |
+| Peak worker memory | 34.05 MiB | 27.48 MiB |
+
+The timer surrounds the native prove call. Each fresh worker's peak
+resident memory includes input and key loading, proving, verification
+and rejection checks. A separate process generates the keys before
+timing. All 42 proofs verified with the same ordered statement. Both
+modes rejected the altered private frame and the wrong public commitment.
+The measurements cover one synthetic payment on this host. They do
+not predict speed or memory use for other operations or end-to-end calls.
+The local report `build/experiments/93-inspect-payment-cost/20775df4.json`
+has SHA-256 `f45fcd6bda7073eee28170cec7ae8ed181ef76bc89fd3682dd7d2f52560f25df`.
+
 A matched OpenZeppelin token run on the same M3 Max compiled all 16 ledger
 entrypoints and witness artifacts in 4.75 s with the flag off and 4.67 s with
 it on. `transferFrom` used 63,110 and 61,798 rows respectively at K16. The
@@ -420,6 +469,15 @@ layout. The default cell uses field encoding. The `alignedBytes` declaration
 emits `cellAlignment: "u128"` and stores one 16-byte FAB atom. The aligned
 strict and optimized Impact plans match byte for byte. The Compact comparison
 above uses the default Noctium field layout.
+
+The [UInt128 transcript proof](../../proofs/LedgerReadTranscript.lean)
+uses the exact group position retained by the lowering. Given an authenticated
+Popeq with one 16-byte atom, Lean derives the witness bound and proves
+equivalent satisfaction for the strict and optimized relations. The proof
+requires the observed field value to equal the little-endian byte value
+before reduction. The local replay checks fresh UInt128 artifacts and
+the maximum UInt128 value. It also checks rejection of a changed group
+position, width or value. Run `bash scripts/proofs/replay-ledger-read-transcript.sh`.
 
 ## Matched totalSupply on the 16-byte supply cell
 

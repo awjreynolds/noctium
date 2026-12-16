@@ -18,6 +18,8 @@ fi
 
 sdk="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$sdk/../.." && pwd)"
+# Share Cargo artifacts across worktrees unless the caller selected an isolated target.
+source "$repo/scripts/noctium-dev-env.sh"
 ndk="$(cd "${ANDROID_NDK_HOME:?Set ANDROID_NDK_HOME to the installed Android NDK}" && pwd)"
 platform="${ANDROID_SDK_ROOT:?Set ANDROID_SDK_ROOT to the installed Android SDK}/platforms/android-35/android.jar"
 case "$(uname -s)" in
@@ -32,7 +34,7 @@ mkdir -p "$(dirname "$output")"
 stage="$(mktemp -d "$(dirname "$output")/.noctium-android.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/aar/jni/arm64-v8a"
-sources=("$sdk/WitnessSession.kt" "$sdk/NativeWitness.kt")
+sources=("$sdk/WitnessSession.kt" "$sdk/NativeWitness.kt" "$sdk/LedgerSnapshot.kt")
 cflags=()
 if [[ $features == *,localnet ]]; then
   cflags+=(-DNOCTIUM_LOCALNET)
@@ -42,9 +44,9 @@ fi
 archive="$(
   CC_aarch64_linux_android="$clang" AR_aarch64_linux_android="$toolchain/llvm-ar" \
     CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$clang" \
-    cargo +1.100.0 build --locked --lib --manifest-path "$repo/runtime/Cargo.toml" \
+    cargo +1.100.0 rustc --locked --lib --manifest-path "$repo/runtime/Cargo.toml" \
       --no-default-features --features "$features" --target aarch64-linux-android \
-      --message-format=json-render-diagnostics |
+      --crate-type staticlib --message-format=json-render-diagnostics |
     python3 -c '
 import json
 import sys
@@ -61,7 +63,7 @@ print(archive)
 )"
 
 "$clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared \
-  "${cflags[@]}" -I "$repo/runtime/include" "$sdk/noctium_jni.c" "$archive" \
+  "${cflags[@]+"${cflags[@]}"}" -I "$repo/runtime/include" "$sdk/noctium_jni.c" "$archive" \
   -Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,-z,defs -Wl,-z,max-page-size=16384 \
   -Wl,-soname,libnoctium_jni.so -llog -ldl -lm \
   -o "$stage/aar/jni/arm64-v8a/libnoctium_jni.so"
@@ -85,4 +87,9 @@ cat > "$stage/aar/proguard.txt" <<'EOF'
 }
 EOF
 (cd "$stage/aar" && zip -q -r ../noctium.aar .)
+if [[ $features == *,localnet ]]; then
+  python3 -B "$sdk/tests/check-android-aar.py" --localnet "$stage/noctium.aar" >/dev/null
+else
+  python3 -B "$sdk/tests/check-android-aar.py" "$stage/noctium.aar" >/dev/null
+fi
 ln "$stage/noctium.aar" "$output"

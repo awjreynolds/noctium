@@ -6,6 +6,26 @@ namespace Noctium.Backend.LedgerReadOptimization
 
 open Lean Verification.NativeRelation
 
+/-- Preserve the transcript group order and each group's activity guard. -/
+def impactRows (p : Program) : List (Operand × List Operand) :=
+  p.instructions.filterMap fun instruction => match instruction with
+    | .impact guard values => some (guard, values)
+    | _ => none
+
+def uintPopeq (name : String) : List Operand :=
+  [.immediate (scalar 0x0c), .immediate one, .immediate (scalar 16), .reference name]
+
+def recordPopeq (certificate : LedgerReadBound.RecordCertificate) : List Operand :=
+  ([0x0c, certificate.fieldWidths.length] ++ certificate.fieldWidths).map
+      (fun field => Operand.immediate (scalar field)) ++
+    certificate.chunks.map (fun (name, _) => Operand.reference name)
+
+private def checkPopeq (p : Program) (group : Nat) (fields : List Operand) (diagnostic : String) :
+    Except String (PLift ((impactRows p)[group]? = some (.immediate one, fields))) :=
+  if matched : (impactRows p)[group]? == some (.immediate one, fields) then
+    .ok ⟨eq_of_beq matched⟩
+  else .error diagnostic
+
 /-- Experimental operation output for the qualified ledger path. Retain the
 strict relation until the external verifier and exact artifact gate pass. -/
 structure Operation where
@@ -14,11 +34,13 @@ structure Operation where
   optimized : Json
   proofInput : String
   rangeIndex : Nat
+  popeqGroup : Nat
   exactRemoval : ∃ (original candidate : Program) (before after : List Instruction),
     Verification.NativeRelationJson.decode strict = .ok original ∧
     Verification.NativeRelationJson.decode optimized = .ok candidate ∧
     candidate.instructions = before ++ after ∧
-    original = {candidate with instructions := before ++ [.bits (.reference proofInput) 128] ++ after}
+    original = {candidate with instructions := before ++ [.bits (.reference proofInput) 128] ++ after} ∧
+    (impactRows original)[popeqGroup]? = some (.immediate one, uintPopeq proofInput)
 
 /-- Keep every instruction except an exact bit check on a certified byte chunk. -/
 def retainRecordInstruction (chunks : List (String × Nat)) : Instruction → Bool
@@ -38,7 +60,8 @@ structure RecordOperation where
   exactRemoval : ∃ (original candidate : Verification.NativeRelationJson.ScalarCall),
     Verification.NativeRelationJson.decodeScalarCall strict = .ok original ∧
     Verification.NativeRelationJson.decodeScalarCall optimized = .ok candidate ∧
-    candidate = omitRecordChecks original certificate.chunks
+    candidate = omitRecordChecks original certificate.chunks ∧
+    (impactRows original.body)[certificate.popeqGroup]? = some (.immediate one, recordPopeq certificate)
 
 /-- Derive both relations and the typed ledger read from the same source. This
 entrypoint never accepts an unchecked or caller-supplied certificate or ZKIR. -/
@@ -57,13 +80,8 @@ def lower (contract : Contract) (entrypoint cell destination : String) : Except 
   let input := Instruction.input .«public» read.readInput
   unless (relation.instructions.filter (· == input)).length == 1 do
     throw "expected exactly one matching unconditional public read input"
-  let groups := relation.instructions.filterMap fun instruction => match instruction with
-    | .impact guard values => some (guard, values)
-    | _ => none
-  let statement := (Operand.immediate one,
-    [Operand.immediate (scalar 0x0c), .immediate one, .immediate (scalar 16), .reference read.readInput])
-  unless groups[read.popeqGroup]? == some statement do
-    throw "expected exact unguarded UInt128 read in the proof transcript"
+  let popeq ← checkPopeq relation read.popeqGroup (uintPopeq read.readInput)
+    "expected exact unguarded UInt128 read in the proof transcript"
   let range := Instruction.bits (.reference read.readInput) 128
   unless (relation.instructions.filter (· == range)).length == 1 do
     throw "expected exactly one UInt128 constraint for the certified read"
@@ -94,11 +112,12 @@ def lower (contract : Contract) (entrypoint cell destination : String) : Except 
       rw [← atIndex, ← List.take_succ_eq_append_getElem within, List.take_append_drop]
     pure {
       plan, strict, optimized, proofInput := read.readInput, rangeIndex
+      popeqGroup := read.popeqGroup
       exactRemoval := ⟨relation, candidate, before, after, strictDecoded.property, candidateDecoded.property,
         by rw [agrees], by
           rw [agrees]
           change relation = {relation with instructions := before ++ [range] ++ after}
-          rw [← originalInstructions]⟩
+          rw [← originalInstructions], popeq.down⟩
     }
   else throw "optimized circuit changed more than the certified range constraint"
 
@@ -117,15 +136,8 @@ def lowerRecordMap (contract : Contract) (entrypoint destination : String) :
     | .ok value => pure ⟨value, decoded⟩
   unless original.val.body.communicationsCommitment do
     throw "ledger calls must bind the communications commitment"
-  let groups := original.val.body.instructions.filterMap fun instruction =>
-    match instruction with
-    | .impact guard values => some (guard, values)
-    | _ => none
-  let popeq := ([0x0c, certificate.fieldWidths.length] ++ certificate.fieldWidths).map
-      (fun field => Operand.immediate (scalar field)) ++
-    certificate.chunks.map (fun (name, _) => Operand.reference name)
-  unless groups[certificate.popeqGroup]? == some (.immediate one, popeq) do
-    throw "serialized record Map Popeq does not match its certified byte fields"
+  let popeq ← checkPopeq original.val.body certificate.popeqGroup (recordPopeq certificate)
+    "serialized record Map Popeq does not match its certified byte fields"
   for (name, width) in certificate.chunks do
     unless (original.val.body.instructions.filter (· == .input .«public» name)).length == 1 &&
         (original.val.body.instructions.filter (· == .bits (.reference name) width)).length == 1 do
@@ -144,7 +156,8 @@ def lowerRecordMap (contract : Contract) (entrypoint destination : String) :
   if agrees : candidate.val = omitRecordChecks original.val certificate.chunks then
     pure {
       plan, strict, optimized, certificate
-      exactRemoval := ⟨original.val, candidate.val, original.property, candidate.property, agrees⟩}
+      exactRemoval := ⟨original.val, candidate.val, original.property, candidate.property, agrees,
+        popeq.down⟩}
   else throw "optimized record Map circuit changed more than the certified bit checks"
 
 end Noctium.Backend.LedgerReadOptimization

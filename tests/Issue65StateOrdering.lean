@@ -8,17 +8,17 @@ noctium_circuit emptyCircuit where
 end
 
 noctium_contract OrderedState where
-  cell counter : Native
+  cell «counter» : Native
   cell untouched : Native
   cell flag : Bool
   cell amount : UInt 8
   map spent : Native => Bool
   entry sequential uses emptyCircuit where
-    read counter as initial
-    write counter := 1
-    read counter as afterFirst
-    write counter := 2
-    read counter as afterSecond
+    read «counter» as initial
+    write «counter» := 1
+    read «counter» as afterFirst
+    write «counter» := 2
+    read «counter» as afterSecond
     read untouched as stableAfterWrites
     write flag := true
     read flag as flagAfter
@@ -34,12 +34,12 @@ noctium_contract OrderedState where
     require eq(stableAfterMapInsert, 9)
   end
   entry failingGuard uses emptyCircuit where
-    write counter := 1
-    read counter as observed
+    write «counter» := 1
+    read «counter» as observed
     require eq(observed, 2)
   end
   entry noncanonicalRead uses emptyCircuit where
-    write counter := 1
+    write «counter» := 1
     read flag as observedFlag
     require eq(observedFlag, false)
   end

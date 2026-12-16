@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "file": "CollectionPages.lean",
+    "sha256": "0c6949f2ef5824683542d7be9b48c4995862ccfc229b24a17d871cf9af9800cf"
+  },
+  "plan": {
+    "file": "AndroidCollectionPages.inspect.impact.json",
+    "sha256": "cfb83447d09668cbce212083a83fdbe921a7694766de1f96ea3f0a340fbfd342"
+  },
+  "snapshots": {
+    "empty": {
+      "file": "empty.state",
+      "sha256": "dcaddae632fe51a9cf078590bc57684fd9d2031d5692ee8c4d5a9a9fb09c7998"
+    },
+    "populated": {
+      "file": "populated.state",
+      "sha256": "93cac1198dfeb5849e9f9e648a8cbff029080ec8625143db93c01651dadfd965"
+    }
+  },
+  "mapSnapshots": {
+    "beforeOverwrite": {
+      "file": "flags-before-overwrite.state",
+      "sha256": "da84d808d74e4e33ebdfcae21729ea7530d56d12729fbbe2db97be585bcc6274"
+    },
+    "afterOverwrite": {
+      "file": "flags-after-overwrite.state",
+      "sha256": "a3ca8221c6b097d86bccbcb7ff64a44c60f0b27887bf95bd7f4521b9473684cb"
+    }
+  },
+  "setSnapshots": {
+    "inserted": {
+      "file": "populated.state",
+      "sha256": "93cac1198dfeb5849e9f9e648a8cbff029080ec8625143db93c01651dadfd965"
+    },
+    "duplicate": {
+      "file": "populated.state",
+      "sha256": "93cac1198dfeb5849e9f9e648a8cbff029080ec8625143db93c01651dadfd965"
+    },
+    "removed": {
+      "file": "removed.state",
+      "sha256": "96f40179e5eb22e12c282796b13ba9263f8e6d845afcc76f42d5c6abb28d437c"
+    }
+  }
+}

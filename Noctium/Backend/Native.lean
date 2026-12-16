@@ -133,6 +133,10 @@ def instructionNames : List String :=
    "bytes_into_natives",
    "bytes_from_natives"]
 
+/-- The local extension is excluded from the pinned 3.2 inventory above. -/
+def continuationInstructionNames : List String :=
+  instructionNames ++ ["poseidon_permutation_v1"]
+
 def valueTypeNames : List String :=
   ["Native",
    "Bool",
@@ -156,7 +160,8 @@ private def scalar (operands : OperandRule) (privacy : PrivacyRule)
   {operands, encoding := .canonicalNative, privacy, precondition, binding, fields}
 
 def instructionSupport (opcode : String) : Except String Support :=
-  if !instructionNames.contains opcode then .error s!"unknown native instruction '{opcode}'"
+  if !instructionNames.contains opcode && opcode != "poseidon_permutation_v1" then
+    .error s!"unknown native instruction '{opcode}'"
   else .ok <| match opcode with
   | "add" | "mul" => .supported <|
     scalar .qualifiedArithmetic .propagateAll .matchingNativeSignature .none ["a", "b", "output"]
@@ -198,6 +203,8 @@ def instructionSupport (opcode : String) : Except String Support :=
     {descriptor with encoding := .qualifiedTypedValues}
   | "transient_hash" => .supported <|
     scalar .nativeVector .propagateAll .canonicalNative .none ["inputs", "output"]
+  | "poseidon_permutation_v1" => .supported <|
+    scalar .nativeVector .propagateAll .canonicalNative .none ["inputs", "outputs"]
   | "sha512" | "keccak256" => .supported <|
     let descriptor := scalar .fixedByteHash .propagateAll .fixedByteHashPreimage .sourceHashTerm
       ["alignment", "inputs", "output"]

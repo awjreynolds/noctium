@@ -1,0 +1,25 @@
+[workspace]
+resolver = "3"
+members = [
+  "zkir",
+]
+
+default-members = [
+  "zkir",
+]
+
+[workspace.package]
+license = "Apache-2.0"
+repository = "https://github.com/midnightntwrk/midnight-zkir"
+
+[workspace.lints.clippy]
+redundant_clone = "warn"
+or_fun_call = "warn"
+
+# Used by the nix wasm packaging (bagel.nix); same settings as midnight-ledger.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

@@ -1095,7 +1095,7 @@ theorem ProducerScope.cons_validated_assert {expected : Backend.Native.Expected}
       {state with assertionCount := state.assertionCount + 1} else state
     let assertionState : Backend.Native.State :=
       {assertionCounted with
-        establishedAssertions := (fact.term :: assertionCounted.establishedAssertions).eraseDups}
+        establishedAssertions := assertionCounted.assertionsWith fact.term}
     have assertionNames : assertionState.definitions.map Prod.fst = state.definitions.map Prod.fst := by
       by_cases matched : expected.assertions[state.assertionCount]? == some fact.term
       · simp [assertionState, assertionCounted, matched]

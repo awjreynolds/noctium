@@ -99,10 +99,9 @@ impl CheckedNativeCall<'_> {
                 && replay.context.effects == execution.after.effects,
             "native execution differs from the supplied initial context"
         );
-        crate::validate_call_input_header_json(
-            &execution.call_input_header,
-            &serde_json::to_value(self.circuit)?,
-        )?;
+        // Bind the supplied relation to this execution before checking the
+        // offer-specific preimage below.
+        crate::check(execution, self.circuit)?;
         let commitment = onchain_runtime::communication_commitment(
             execution.call_input()?,
             execution.call_output()?,
@@ -439,18 +438,22 @@ pub(crate) struct PreparedDeployment {
     pub(crate) entrypoint: String,
 }
 
-pub(crate) struct PreparedOperationMapDeployment {
+pub struct PreparedOperationMapDeployment {
     intent: NativeIntent,
     address: String,
     contract: String,
 }
 impl PreparedOperationMapDeployment {
-    pub(crate) fn intent(&self) -> &NativeIntent {
+    pub fn intent(&self) -> &NativeIntent {
         &self.intent
     }
 
-    pub(crate) fn address(&self) -> &str {
+    pub fn address(&self) -> &str {
         &self.address
+    }
+
+    pub fn contract(&self) -> &str {
+        &self.contract
     }
 
     pub(crate) fn ready_state(&self) -> Result<ContractState<Db>> {
@@ -674,6 +677,41 @@ pub(crate) fn prepare_operation_map_deployment_target(
     );
 
     let data = crate::constructor::deployment_state(plan, state)?;
+    let deployment = deployment_with_operations(data, operations, rng);
+    let address = hex::encode(deployment.address().0.0);
+    let intent = NativeIntent::empty(rng, Timestamp::from_secs(ttl)).add_deploy(deployment);
+    Ok(PreparedOperationMapDeployment {
+        intent,
+        address,
+        contract: contract.to_owned(),
+    })
+}
+
+/// Prepare a V2 deployment using only the canonical cursor-zero state derived
+/// from the nominated owner, session, and expected root. This builds a local
+/// intent; it does not submit or authorize the deployer as owner.
+#[cfg(feature = "zkir-330")]
+pub fn prepare_paged_opaque_v2_deployment_target(
+    plan: &Plan,
+    contract: &str,
+    initialization: &crate::constructor::PagedOpaqueV2DeploymentInit,
+    expected_operations: &[String],
+    operations: Vec<(String, ContractOperation)>,
+    ttl: u64,
+    rng: &mut (impl Rng + CryptoRng),
+) -> Result<PreparedOperationMapDeployment> {
+    ensure!(ttl > 0, "TTL must be explicit Unix seconds");
+    ensure!(
+        !contract.is_empty() && contract.len() <= 4096,
+        "invalid contract name"
+    );
+    ensure!(valid_operation_name(&plan.entrypoint), "invalid entrypoint");
+    let operations = checked_operation_names(expected_operations, operations)?;
+    ensure!(
+        operations.contains_key(&plan.entrypoint),
+        "selected operation missing from contract"
+    );
+    let data = crate::constructor::construct_paged_opaque_v2_initial_state(plan, initialization)?;
     let deployment = deployment_with_operations(data, operations, rng);
     let address = hex::encode(deployment.address().0.0);
     let intent = NativeIntent::empty(rng, Timestamp::from_secs(ttl)).add_deploy(deployment);
@@ -1434,7 +1472,7 @@ mod tests {
     fn selected_fixture_json() -> Json {
         let mut value: Json =
             serde_json::from_str(include_str!("../tests/fixtures/unsigned/plan.json")).unwrap();
-        if cfg!(feature = "zkir-321") {
+        if cfg!(any(feature = "zkir-321", feature = "zkir-330")) {
             value["target"] = json!(crate::profile::NAME);
             value["targetProfile"] = crate::profile::target_json();
         }
@@ -1448,11 +1486,106 @@ mod tests {
          serde_json::from_value(json!({"inputs":{"left":"255","right":"255","expected":"510"},"state":{"total":"0"}})).unwrap(),
          IrSource::load(include_bytes!("../tests/fixtures/unsigned/circuit.zkir").as_slice()).unwrap())
     }
+    #[cfg(any(feature = "zkir-321", feature = "zkir-330"))]
+    fn prepared_composition_offer_case() -> (Execution, IrSource, QueryContext<Db>) {
+        let (plan, config, source_circuit) = sample();
+        #[cfg(feature = "zkir-330")]
+        let mut plan = plan;
+        #[cfg(feature = "zkir-321")]
+        let plan = plan;
+        let mut relation = serde_json::to_value(source_circuit).unwrap();
+        relation["version"] = json!({
+            "major": 3,
+            "minor": if cfg!(feature = "zkir-330") { 3 } else { 2 }
+        });
+        #[cfg(feature = "zkir-330")]
+        {
+            plan.native_relation = Some(relation.clone());
+        }
+        let circuit = IrSource::load(serde_json::to_vec(&relation).unwrap().as_slice()).unwrap();
+        let initial_context = QueryContext::new(
+            create_state(&plan, &config.state).unwrap(),
+            coin_structure::contract::ContractAddress::default(),
+        );
+        let execution = crate::prepare_with_context(
+            &plan,
+            &config.inputs,
+            initial_context.clone(),
+            &ledger::structure::INITIAL_PARAMETERS,
+        )
+        .unwrap();
+        (execution, circuit, initial_context)
+    }
     fn operation_entries(names: &[&str]) -> Vec<(String, ContractOperation)> {
         names
             .iter()
             .map(|name| (name.to_string(), ContractOperation::new(None, None)))
             .collect()
+    }
+    #[cfg(feature = "zkir-330")]
+    #[test]
+    fn direct_composition_offer_requires_the_bound_native_relation() {
+        let (execution, circuit, initial_context) = prepared_composition_offer_case();
+        let checked = CheckedNativeCall {
+            execution: &execution,
+            circuit: &circuit,
+            initial_context: initial_context.clone(),
+            entry_point: EntryPointBuf(b"apply".to_vec()),
+            communication_commitment_rand: Fr::from(42u64),
+        };
+        assert!(
+            checked
+                .composition_offer(&ledger::structure::INITIAL_PARAMETERS)
+                .is_ok()
+        );
+
+        let mut changed_relation = serde_json::to_value(&circuit).unwrap();
+        changed_relation["version"] = json!({"major": 3, "minor": 3});
+        changed_relation["instructions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "output": "%unused_relation_change",
+                "op": "add",
+                "a": "0x01",
+                "b": "0x01"
+            }));
+        let changed_circuit =
+            IrSource::load(serde_json::to_vec(&changed_relation).unwrap().as_slice()).unwrap();
+        assert!(execution.preimage.check(&changed_circuit).is_ok());
+        let changed_call = CheckedNativeCall {
+            execution: &execution,
+            circuit: &changed_circuit,
+            initial_context,
+            entry_point: EntryPointBuf(b"apply".to_vec()),
+            communication_commitment_rand: Fr::from(42u64),
+        };
+        let error = match changed_call.composition_offer(&ledger::structure::INITIAL_PARAMETERS) {
+            Ok(_) => panic!("a checker-accepted relation outside the compiler binding must fail"),
+            Err(error) => error,
+        };
+        assert!(
+            format!("{error:#}")
+                .contains("native relation differs from bound paged OpaqueBytes plan")
+        );
+    }
+
+    #[cfg(feature = "zkir-321")]
+    #[test]
+    fn direct_composition_offer_keeps_321_behavior() {
+        let (execution, circuit, initial_context) = prepared_composition_offer_case();
+        let checked = CheckedNativeCall {
+            execution: &execution,
+            circuit: &circuit,
+            initial_context,
+            entry_point: EntryPointBuf(b"apply".to_vec()),
+            communication_commitment_rand: Fr::from(42u64),
+        };
+        assert!(
+            checked
+                .composition_offer(&ledger::structure::INITIAL_PARAMETERS)
+                .is_ok()
+        );
     }
     #[test]
     fn constructor_uses_fresh_randomness_and_roundtrips_real_preimage() {
@@ -1501,6 +1634,7 @@ mod tests {
         let (decoded, _) = roundtrip(&first.deploy).unwrap();
         assert_eq!(decoded.ttl.to_secs(), 2_000_000_000);
     }
+    // The recorded claim plan and circuit are pinned to the 3.2.1 target.
     #[cfg(feature = "zkir-321")]
     #[test]
     fn pure_call_retains_the_transcript_required_by_ledger_sequencing() {
@@ -1791,6 +1925,7 @@ mod tests {
         );
         assert_eq!(
             crate::read_state_cell(
+                &plan,
                 &QueryContext::new(predicted.data.clone(), deployment.address()),
                 1,
                 &[],

@@ -1,0 +1,13 @@
+# Preserve pinned upstream bytes checked by scripts/check-continuation-vendor.py.
+runtime/vendor/midnight-circuits-continuation/README.md whitespace=-blank-at-eol
+runtime/vendor/midnight-circuits-continuation/scripts/map_to_jubjub.sage whitespace=-blank-at-eol
+runtime/vendor/midnight-circuits-continuation/src/field/decomposition/cpu_utils.rs whitespace=-blank-at-eol
+runtime/vendor/midnight-circuits-continuation/src/parsing/scanner/automaton.rs whitespace=-blank-at-eol
+runtime/vendor/midnight-circuits-continuation/src/verifier/verifier_gadget.rs whitespace=-blank-at-eol
+runtime/vendor/midnight-zk-stdlib-continuation/CHANGELOG.md whitespace=-blank-at-eol
+runtime/vendor/midnight-zk-stdlib-continuation/README.md whitespace=-blank-at-eol
+runtime/vendor/zkir-continuation/CONTRIBUTING.md whitespace=-blank-at-eol
+runtime/vendor/zkir-continuation/bagel.nix whitespace=-blank-at-eol
+runtime/vendor/zkir-continuation/zkir-spec/src/zkir-v3/CircuitBackward.agda whitespace=-blank-at-eof
+runtime/vendor/zkir-continuation/zkir-spec/src/zkir-v3/Obligations.agda whitespace=-blank-at-eof
+runtime/vendor/zkir-continuation/zkir/src/ir_instructions/to_bytes.rs whitespace=-blank-at-eol
