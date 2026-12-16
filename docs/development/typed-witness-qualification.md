@@ -49,6 +49,14 @@ NOCTIUM_TYPED_WITNESS_JOURNAL=PATH_TO_OWNER_ONLY_JOURNAL \
   rust_typed_witness_k7_finalizes_and_commits -- --ignored --exact --nocapture
 ```
 
+## Guarded calls on one deployment
+
+The [funded GuardedWitness replay](guarded-witnesses.md#funded-guarded-calls)
+uses a separate K7 circuit. The Rust host selects a different provider
+sequence for each branch. The two calls replace the same ledger cell
+and stage a scalar private write. Unit and empty aggregate results occur
+inside those calls. This example does not qualify the Pair fixture.
+
 ## Rust and C++ offline K7 statement
 
 The 2026-11-30 comparison ran `TypedWitness.ScalarWitness.claim` through both public hosts on macOS 26.7.3 ARM64. Rust 1.100.0 (`0ef1bc386`) built the runtime. Apple Clang 21.0.0 (`clang-2100.4.1.1`) built the C++17 smoke against the packaged C headers. The smoke loaded the staged dylib with SHA-256 `f90837de9fa03c5d632196fd88cefcbd56f7289b0f604d02eef9d2ec269277e3`.

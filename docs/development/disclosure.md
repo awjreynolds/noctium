@@ -85,6 +85,23 @@ Event descriptors check payload and activity independently. The [guarded event f
 
 ## Failure and observer scope
 
+For a two-run comparison, first choose who sees the result. The following
+policies permit different observations of the same execution.
+
+| Observer | What equal runs must agree on | What distinguishes runs |
+| --- | --- | --- |
+| [Successful private claim](private-claim-native-privacy-proofs.md#exact-policy-and-observer) | The modeled public transcript, including public state and the returned nullifier, under the coupled host assumptions | [An undeclared Boolean output](private-claim-native-privacy-proofs.md#authorized-release-and-negative-fixtures) breaks the no-release policy. Failed calls fall outside this claim. |
+| [Conditional mint](mint-proof.md#information-released-by-the-guards) | Success or refusal, plus recipient and prior memo and epoch presence on success | A private amount change from 1 to 2 near the supply cap changes success. The [guard proof](../../proofs/ConfidentialTokenMintRelease.lean) rejects a different recipient or crossed guard. Supply differences separately reveal the amount. |
+| [Composed mint](../../proofs/ConfidentialTokenMintPairRelease.lean) | The commit decision and, on commit, the token address and digest | A peer evaluating the call sees the route and digest even if the host later refuses. Compare `two_run` with `preview_two_run`. |
+| [Guarded provider host](guarded-witnesses.md#what-each-observer-learns) | The selected callback sequence for the observed outcome | Equal public statements still allow distinct provider sequences. The host learns the branch. |
+
+The [journal model](../../Noctium/Witness/HostCasCorrelation.lean) treats a
+stale store revision as a conflict. [Crossed replies](guarded-witnesses.md#rust-journal-recovery)
+leave the pending request intact. The [funded test](guarded-witnesses.md#funded-guarded-calls)
+checks client recovery after broadcast using a real directory journal.
+These checks cover separate channels. They give no general guarantee about
+timing, fees, log contents or cryptographic indistinguishability.
+
 The public-sink policy covers returned values and the payload, selection and activity of public effects on successful execution. A failed assertion or rejected proof exposes a success or failure outcome to anyone allowed to observe that attempt. A finalized transaction exposes its public acceptance and failure classification. These outcomes belong to the observer's model alongside the explicitly released data.
 
 Compile diagnostics report static source names and spans. The native host, proof and client interfaces return bounded error categories and public receipt information. Provider arguments, replies, private keys and staged writes use the private host channels. Host logging, callback side effects, timing, termination and resource usage remain outside this guarantee. [Native proof errors](native-proof-api.md) · [Native client recovery](native-client.md#host-boundaries-and-recovery) · [Private claim observer](private-claim-native-privacy-proofs.md#exact-policy-and-observer)

@@ -286,3 +286,60 @@ The CLI and Rust verifier keys matched byte for byte by SHA-256.
 This local check uses zero binding and zero commitment opening. The prover
 uses fresh randomness. No transaction was submitted. Equal public fields
 for this example leave the provider callback order observable.
+
+## Funded guarded calls
+
+Run from the repository root with Docker running and port 39944 free.
+The replay uses the cached [node and relay images](../../scripts/proofs/replay-bounded-scalars-finality.py),
+the K7 parameters above and the [funding parameters](../../scripts/proofs/replay-eligibility-escrow-funded.py).
+The development chain uses synthetic funds.
+
+```sh
+source scripts/noctium-dev-env.sh
+python3 -B scripts/proofs/replay-guarded-witness-finality.py
+```
+
+The [launcher](../../scripts/proofs/replay-guarded-witness-finality.py) assembles
+the bundle from the offline proof run. The [Rust client test](../../runtime/tests/typed_witness_localnet/guarded.rs)
+deploys once at total 0. The first call selects the yes branch and writes 7.
+The second starts from the first call's finalized state, selects the no
+branch and writes 0. Both branches use the same verifier and journal
+entry, `guarded/last`.
+
+After broadcasting the first call, the host drops the client before
+returning the submission acknowledgement. The replacement client uses
+the retained contract target, descriptor, attempt ID and private recovery
+context to reload the signed attempt from a reopened directory. The test
+rejects a second broadcast and compares the recovered transaction digest
+with the original. The second call uses the recovered state token.
+
+Before each private commit, the client checks the finalized state against
+the node and reads the previous private value. The test decodes the signed
+transaction, checks the installed verifier against the pinned key and
+verifies the proof using the intent binding, communication commitment and
+20 expected Impact fields. Changing each field in turn gives 44 rejections
+across the two calls. After each commit the test reopens the directory
+journal and checks the typed value and revision. The launcher compares
+inclusion and finalization hashes with the node before teardown.
+
+The replay removes the chain, journal, generated bundle and temporary keys
+on exit. This test drops a client inside one running process. A machine
+restart, disk failure and loss of the private recovery context fall
+outside this check.
+
+On 16 December 2026, revision `f23a20254c58b177a94387ee0ebef8e7d4681579`
+produced bundle manifest SHA-256
+`2f3132527843911979ce8da03b1a2b79f5cb23928f7bfec01a1646a179966e90`.
+The following identifiers belong to one disposable chain. A fresh run
+generates new transactions.
+
+| Action | Block | Private revision | Transaction ID |
+| --- | ---: | --- | --- |
+| Deploy | 5 | r1 | `dff79be60e62048e8ef92e304357e6579da13b67c3a4ee16e4951846feaca6ae` |
+| Yes, recovered | 8 | r2 | `bcab7e7f74b0bba4067bbabf770618da2dac49fbcaeea47b6c3d74a62e93991f` |
+| No | 11 | r3 | `de74c2e9f827d8863086ef26619e6bc4045582662a2d8fe6fe81b5bb8a6369fc` |
+
+The finalized contract state at total 7 had SHA-256
+`6b057f18f73e819cbb113c8b093ae783522686172b3ea952186dd427e5a48ac2`.
+Deployment and the final call both produced the zero-state digest
+`e2f912181d33b45f16389c59fcaeeef10031f87a270c9f9e5138aa608e98908c`.
