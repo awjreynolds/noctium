@@ -6,13 +6,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import resource
+import runpy
 import shutil
 import subprocess
 import sys
+import tempfile
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,7 +23,6 @@ PROFILE = ROOT / "profiles/midnight-ledger-9-zkir-3.2.1-target.json"
 LEDGER = ROOT / "tests/deployment57-public/ledger.params"
 TOOL_MANIFEST = CACHE / "build/experiments/1608-zkir/build-manifest.json"
 ZKIR = CACHE / "build/experiments/1608-zkir/bin/zkir"
-BUNDLE_TOOL = CACHE / "runtime/target/debug/noctium-bundle"
 PARAMS = CACHE / "build/verified-params/ledger-9-zkir-321"
 DEFAULT_OUT = CACHE / "build/experiments/confidential-token-full-bundles"
 ZKIR_REVISION = "7a51b3385bbf4bce3604df87a7c70867c9ab43c0"
@@ -44,14 +44,9 @@ SRS = {
     16: "09c877216d6589b370263e18af40a030a901b41a7a7c37ef58c9901db41f05c6",
 }
 LIMIT = 1 << 30
-DEFAULT_ENV = os.environ.copy()
-LOCAL_CARGO = CACHE / "build/toolchains/cargo"
-LOCAL_RUSTUP = CACHE / "build/toolchains/rustup"
-if (LOCAL_CARGO / "bin/cargo").is_file():
-    DEFAULT_ENV["PATH"] = str(LOCAL_CARGO / "bin") + os.pathsep + DEFAULT_ENV.get("PATH", "")
-    DEFAULT_ENV.setdefault("CARGO_HOME", str(LOCAL_CARGO))
-    DEFAULT_ENV.setdefault("RUSTUP_HOME", str(LOCAL_RUSTUP))
-DEFAULT_ENV["CARGO_TARGET_DIR"] = str(CACHE / "runtime/target")
+# Both local replays must use the executable Cargo reports for this build.
+BUILD = runpy.run_path(str(Path(__file__).with_name("replay-confidential-token-funded-public.py")))
+DEFAULT_ENV = BUILD["local_env"]()
 
 
 def sha(path: Path) -> str:
@@ -137,7 +132,7 @@ def keygen(ir: Path, keys: Path, env: dict[str, str], log: Path) -> int:
     return observed // 1024 if sys.platform == "darwin" else observed
 
 
-def alternate_source_bundle(original: Path, scratch: Path, revision: str) -> tuple[Path, str]:
+def alternate_source_bundle(original: Path, scratch: Path, revision: str, tool: Path) -> tuple[Path, str]:
     """Assemble a separately pinned bundle with changed source authority."""
     manifest = json.loads((original / "manifest.json").read_text())
     changed = scratch / "changed-source.lean"
@@ -153,19 +148,42 @@ def alternate_source_bundle(original: Path, scratch: Path, revision: str) -> tup
     recipe.write_text(json.dumps({"schemaVersion": 1, "compilerRevision": revision,
                                   "files": files}, sort_keys=True) + "\n")
     alternate = scratch / "changed-source-bundle"
-    pin = json.loads(run(str(BUNDLE_TOOL), "assemble", str(recipe), str(alternate)).stdout)["manifestSha256"]
-    run(str(BUNDLE_TOOL), "verify", str(alternate), pin)
+    pin = json.loads(run(str(tool), "assemble", str(recipe), str(alternate)).stdout)["manifestSha256"]
+    run(str(tool), "verify", str(alternate), pin)
     return alternate, pin
+
+
+def exact_test(env: dict[str, str], target: list[str], name: str) -> None:
+    result = run("cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+                 "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
+                 *target, name, "--", "--ignored", "--exact", env=env, timeout=1800)
+    lines = [line for line in result.stdout.splitlines() if line.startswith("test ")]
+    if (len(lines) != 2 or lines[0] != f"test {name} ... ok"
+            or not lines[1].startswith("test result: ok. 1 passed; 0 failed; 0 ignored;")):
+        raise RuntimeError(f"expected one successful test: {name}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUT)
+    destinations = parser.add_mutually_exclusive_group()
+    destinations.add_argument("--output", type=Path)
+    destinations.add_argument("--check-mint-failure", action="store_true",
+                              help="run the offline host-state replay and discard all generated bundles")
     parser.add_argument("--fetch-official-srs", action="store_true")
     parser.add_argument("--preflight-only", action="store_true",
                         help="build current compiler, emit, and check circuit/SRS identity without keygen")
     args = parser.parse_args()
-    output = args.output.resolve()
+    if args.check_mint_failure:
+        if args.preflight_only:
+            parser.error("the mint failure check requires key generation")
+        DEFAULT_OUT.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=DEFAULT_OUT.parent, prefix="mint-failure.") as work:
+            qualify(args, Path(work) / "qualification")
+    else:
+        qualify(args, (args.output or DEFAULT_OUT).resolve())
+
+
+def qualify(args: argparse.Namespace, output: Path) -> None:
     if output.exists():
         raise RuntimeError(f"output already exists; choose a fresh directory: {output}")
     if not output.is_relative_to(CACHE / "build"):
@@ -181,11 +199,7 @@ def main() -> None:
         raise RuntimeError("compiler or ConfidentialToken source has uncommitted changes")
     revision = run("git", "rev-parse", "HEAD").stdout.strip()
     source_sha = sha(SOURCE)
-    run("cargo", "+1.100.0", "build", "--offline", "--locked", "--manifest-path",
-        "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
-        "--bin", "noctium-bundle", timeout=1800)
-    if not BUNDLE_TOOL.is_file():
-        raise RuntimeError("current native bundle tool was not built")
+    tool = BUILD["build_bundle_tool"](DEFAULT_ENV)
     output.mkdir(parents=True)
     scratch = output / "scratch"
     scratch.mkdir()
@@ -193,7 +207,7 @@ def main() -> None:
     try:
         emitted = scratch / "emitted"
         emitted.mkdir()
-        run("lake", "build", "noctium", timeout=1800)
+        run("lake", "build", "noctium", "Noctium:shared", timeout=1800)
         run("lake", "env", "lean", "--run", "NoctiumMain.lean", "compile", str(SOURCE),
             "--target", str(PROFILE.relative_to(ROOT)), "--emit", "ledger", "--emit", "witness",
             "--output", str(emitted), timeout=1800)
@@ -303,9 +317,9 @@ def main() -> None:
             recipe = scratch / (name + ".recipe.json")
             recipe.write_text(json.dumps({"schemaVersion": 1, "compilerRevision": revision,
                                           "files": files}, sort_keys=True) + "\n")
-            assembled = json.loads(run(str(BUNDLE_TOOL), "assemble", str(recipe), str(bundles / name)).stdout)
+            assembled = json.loads(run(str(tool), "assemble", str(recipe), str(bundles / name)).stdout)
             pin = assembled["manifestSha256"]
-            run(str(BUNDLE_TOOL), "verify", str(bundles / name), pin)
+            run(str(tool), "verify", str(bundles / name), pin)
             manifest_bytes = json.loads((bundles / name / "manifest.json").read_text())
             bundle_bytes = sum(item["size"] for item in manifest_bytes["entries"])
             retained += bundle_bytes
@@ -317,28 +331,35 @@ def main() -> None:
         authority = {"schemaVersion": 1, "compilerRevision": revision,
                      "sourceSha256": source_sha, "metadataSha256": sha(emitted / "noctium.json"),
                      "profileSha256": sha(PROFILE), "zkirBinarySha256": sha(ZKIR),
-                     "bundleToolSha256": sha(BUNDLE_TOOL), "ledgerParametersSha256": sha(LEDGER),
+                     "bundleToolSha256": sha(tool), "ledgerParametersSha256": sha(LEDGER),
                      "srsSha256": {str(k): sha(PARAMS / f"bls_midnight_2p{k}") for k in degrees},
                      "retainedBytes": retained, "keygenPeakRssKiBUpperBound": peak_kib,
                      "operations": pins}
         authority_path = output / "manifest-pins.json"
         authority_path.write_text(json.dumps(authority, sort_keys=True, indent=2) + "\n")
         first = sorted(pins)[0]
-        alternate, alternate_pin = alternate_source_bundle(bundles / first, scratch, revision)
+        alternate, alternate_pin = alternate_source_bundle(bundles / first, scratch, revision, tool)
         test_env = env.copy()
+        # The Rust substitution test clones one bundle under std::env::temp_dir().
+        test_env["TMPDIR"] = str(scratch)
         test_env["NOCTIUM_TOKEN_FULL_BUNDLES_DIR"] = str(bundles)
         test_env["NOCTIUM_TOKEN_FULL_BUNDLES_PINS"] = str(authority_path)
         test_env["NOCTIUM_TOKEN_ALT_SOURCE_BUNDLE"] = str(alternate)
         test_env["NOCTIUM_TOKEN_ALT_SOURCE_SHA256"] = alternate_pin
-        run("cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-            "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
-            "--test", "confidential_token_full_bundles", "complete_token_bundles_admit_and_reject_substitutions",
-            "--", "--ignored", "--exact", env=test_env, timeout=1800)
+        exact_test(test_env, ["--test", "confidential_token_full_bundles"],
+                   "complete_token_bundles_admit_and_reject_substitutions")
+        if args.check_mint_failure:
+            test_env.update(NOCTIUM_MINT_FAILURE_BUNDLES=str(bundles),
+                            NOCTIUM_MINT_FAILURE_PINS=str(authority_path),
+                            NOCTIUM_MINT_FAILURE_SRS=str(PARAMS))
+            exact_test(test_env, ["--lib"],
+                       "witness_execution::tests::mint_failure_release_keeps_the_admitted_host_state")
         if run("git", "rev-parse", "HEAD").stdout.strip() != revision or sha(SOURCE) != source_sha:
             raise RuntimeError("source revision changed during qualification")
         success = True
-        print(json.dumps({"status": "passed", "operations": len(pins), "retainedBytes": retained,
-                          "pins": str(authority_path)}, sort_keys=True))
+        evidence = ({"mintFailure": "passed", "bundleBytes": retained} if args.check_mint_failure
+                    else {"pins": str(authority_path), "retainedBytes": retained})
+        print(json.dumps({"status": "passed", "operations": len(pins), **evidence}, sort_keys=True))
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
         if not success:
