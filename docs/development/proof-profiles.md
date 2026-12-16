@@ -62,8 +62,13 @@ The first command prints a candidate digest. For a trusted review, supply
 a digest from an independently approved model export. Recomputing a digest
 and passing the value straight back checks consistency only. The two report
 commands export both roles from fresh source modules, replay the exports,
-check the selected registration and compare the emitted registry plan and
-circuit with the [escrow receipt](eligibility-escrow-funded-receipt.json).
+check the selected registration and compare both contracts’ emitted plans
+and circuits with the [escrow receipt](eligibility-escrow-funded-receipt.json).
+The `funded-receipt-reference` gate pins the complete saved receipt by SHA-256.
+The report lists the historical compiler revision, height and statement sizes.
+Related evidence includes the two recorded statement digests and the fresh
+vault artifact digests. A new receipt requires review and a new pin.
+This offline comparison neither replays the proofs nor checks finality.
 Each command removes the temporary exports and artifacts on exit. Redirect
 stdout to retain the JSON or Markdown.
 
@@ -76,7 +81,7 @@ decoders. This local check is separate from the two exported source roles.
 Independent model and policy review, equivalence with Rust execution,
 host behavior, deployment identity and whole-compiler preservation are open.
 The source privacy result
-excludes failures. The report makes no claim for `EscrowVault.release`.
+excludes failures. The vault artifact match gives no source proof for `EscrowVault.release`.
 The [joined authorization and payout proof](eligibility-escrow.md#joined-authorization-and-payout)
 runs separately in the composition replay.
 

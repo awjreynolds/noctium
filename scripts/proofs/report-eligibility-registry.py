@@ -66,25 +66,52 @@ def check_audit(work: Path, pin: str) -> tuple[dict, bytes, list]:
     return audit, raw, roles
 
 
-def bind(directory: Path) -> dict:
+RECEIPT = ROOT / "docs/development/eligibility-escrow-funded-receipt.json"
+RECEIPT_SHA256 = "6ecb50f39fa713e53eea3fabe83e5fc9ebe3ffd18c3dda02eef6069fd31723d1"
+
+
+def funded_reference(path: Path, registry: dict, vault: dict) -> tuple[str, dict]:
+    receipt, raw = GATE["strict_object"](path, "reference")
+    # Pin the complete historical record, including finality and post-call replay results.
+    require(sha(raw) == RECEIPT_SHA256, "funded_receipt_mismatch")
+    require(registry["manifest"] == vault["manifest"] and
+            registry["targetProfile"]["name"] == vault["targetProfile"]["name"] == receipt["chain"]["profile"],
+            "funded_emission_mismatch")
+    related = {path.name: RECEIPT_SHA256}
+    for role, operation in (("registry", registry), ("vault", vault)):
+        reference = receipt["bundles"][role]
+        require({item["role"]: item["sha256"] for item in operation["artifacts"]} ==
+                {"impact": reference["impactSha256"], "zkir": reference["circuitSha256"]},
+                f"{role}_artifact_mismatch")
+        related[f"{role}Statement"] = receipt["leanVerifiedStatements"][role]["sha256"]
+    for item in vault["artifacts"]:
+        related[item["file"]] = item["sha256"]
+    revision = receipt["bundles"]["registry"]["compilerRevision"]
+    statements = receipt["leanVerifiedStatements"]
+    evidence = (f"Both emitted plans and circuits match the pinned localnet receipt at height "
+                f"{receipt['finalizedHeight']} from compiler revision {revision}. The receipt records "
+                f"{statements['registry']['fields']} registry and {statements['vault']['fields']} vault "
+                "fields. This comparison does not replay proofs or verify ledger finality.")
+    return evidence, related
+
+
+def bind(directory: Path) -> tuple[dict, str, dict]:
     bound = ARTIFACT["bind_operation"](directory, SOURCE["TARGET"], SOURCE["TARGET_PROFILE_SHA256"],
                                        SELECTED["contract"], SELECTED["entrypoint"])
     manifest, raw = GATE["strict_object"](directory / "noctium.json", "manifest")
     entries = SOURCE["expected_source_operations"](manifest)
     require(sha(raw) == bound["manifest"]["sha256"] and bound["operation"]["circuit"] == "authorizeEligibility"
             and ("EligibilityRegistry", 0, "authorize") in entries, "registry_selection_mismatch")
-    # Compare only the registry operation bytes, never the historical deployment bundle manifest.
-    receipt, _ = GATE["strict_object"](ROOT / "docs/development/eligibility-escrow-funded-receipt.json", "reference")
-    reference = receipt["bundles"]["registry"]
-    require({item["role"]: item["sha256"] for item in bound["artifacts"]} ==
-            {"impact": reference["impactSha256"], "zkir": reference["circuitSha256"]}, "registry_artifact_mismatch")
-    return bound
+    vault = ARTIFACT["bind_operation"](directory, SOURCE["TARGET"], SOURCE["TARGET_PROFILE_SHA256"],
+                                       "EscrowVault", "release")
+    evidence, related = funded_reference(RECEIPT, bound, vault)
+    return bound, evidence, related
 
 
 def build(work: Path, pin: str) -> dict:
     audit, raw, roles = check_audit(work, pin)
     coverage = check_registration(work)
-    bound = bind(work / "artifacts")
+    bound, evidence, related = bind(work / "artifacts")
     result = subprocess.run(["bash", str(HERE / "check-eligibility-registry-native.sh"),
                              str(work.resolve())], cwd=ROOT, stdout=subprocess.PIPE, check=False)
     require(result.returncode == 0 and result.stdout.splitlines() == [
@@ -104,6 +131,7 @@ def build(work: Path, pin: str) -> dict:
     checked = {"source-functional": "The export audit checked the registry transition and replay rejection.",
                "source-privacy": "The export audit checked the successful-only source privacy obligation.",
                "artifact-identity": "The selected registry plan and relation match the emitted manifest and reference.",
+               "funded-receipt-reference": evidence,
                "registry-preservation": "Local Lean replay checked soundness, completeness and replay "
                    "rejection for 28 instructions and 12 Impact operations. Assumes canonical scalar "
                    "inputs, a three-cell ledger representation and agreement of the hash oracles."}
@@ -119,7 +147,7 @@ def build(work: Path, pin: str) -> dict:
         provenance={"sourceSha256": {name: sha((ROOT / name).read_bytes()) for name in FILES},
                     "modelSha256": pin, "proofExportSha256": audit["proofExportSha256"],
                     "artifactSha256": {x["file"]: x["sha256"] for x in [bound["manifest"], *bound["artifacts"]]},
-                    "relatedEvidenceSha256": {"audit.json": sha(raw),
+                    "relatedEvidenceSha256": {**related, "audit.json": sha(raw),
                                               "registryCoverage": sha(GATE["stable_json"](coverage).encode())}},
         gates=[dict(name=name, status="checked", evidence=evidence, repairAction=None)
                for name, evidence in checked.items()] +
