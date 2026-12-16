@@ -504,6 +504,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                          "proofs/ConfidentialTokenMintByteBits.lean",
                          "proofs/ConfidentialTokenMintRustBits.lean",
                          "proofs/ConfidentialTokenMintOracleStep.lean",
+                         "proofs/ConfidentialTokenMintJubjubConversion.lean",
                          "proofs/ConfidentialTokenMintRustScalar.lean",
                          "proofs/ConfidentialTokenMintBitProcessor.lean",
                          "proofs/ConfidentialTokenMintInputCursors.lean",

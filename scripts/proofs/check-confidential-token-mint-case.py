@@ -91,7 +91,7 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintSoundness.lean":
         "7c0e11fc84f702016e05cef38bb454e0b41b0e7682c67e43cbb4a64d2bb2ad1a",
     "scripts/proofs/replay-mint-processor-histories.sh":
-        "63f48b82321ab93e78c8d22964f5ec95c039b777ed14d990bc13b5a704adc05e",
+        "f8661b6ecb16cf80c1246804a83593d2d72754c7ffd6eadd504fdca466c4bfb7",
     "scripts/proofs/ConfidentialTokenRewriteChecks.lean":
         "f24e5b021bac8eb33ad29724ac23b098b245bb457995bef7026bae1427b2c1f8",
     "proofs/ConfidentialTokenMintProcessorComparison.lean":
@@ -115,7 +115,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/ConfidentialTokenMintReplay.lean":
         "33c650d56b526e8a8dc8503ffe65fb52bd9e835f25c80f7922bb2761d61b307c",
     "scripts/proofs/native/history.rs":
-        "f834ee7a363ae6a1fe5a54359af35fe5169a215f86c9800b3dc761e4627aab44",
+        "0e3ae60d8d45f3d3362e6c4b9a64b3f98271f746518513903ba899fe51802b32",
     "proofs/ConfidentialTokenMintRustImpactCompleteness.lean":
         "40bf76735c4b729541e6da0a84d6c70418c27480c6e3c6dfd74fe6f8caeb798d",
     "proofs/ConfidentialTokenMintByteBits.lean":
@@ -124,8 +124,10 @@ CURRENT_FILE_SHA256 = {
         "db335278ee57a0d6a2a6ac554c5dc75f3f5381a66c6f814b1cdb4d1831992271",
     "proofs/ConfidentialTokenMintOracleStep.lean":
         "38c4a8f66b3fc6b5800b59f12fca9d7c430a85eafe8c477be9302ec25837e771",
+    "proofs/ConfidentialTokenMintJubjubConversion.lean":
+        "858e576ddf45cf3f9640d18ce8825dc015dc105d2da630e38411c7f57ebd2ed8",
     "proofs/ConfidentialTokenMintRustScalar.lean":
-        "5f4b5cbf930c442b919574f44488bde02e9ba35ddb7099d638a7d741e10e7ea6",
+        "632290375e68a3a9bbb37908145323ce411fa922b5688c82f0609d5a639eb290",
     "proofs/ConfidentialTokenMintBitProcessor.lean":
         "960475b3d92bfe35e813e38d5dbf41b622b3ef130010191ff047d8a8d0d3a9c3",
     "proofs/ConfidentialTokenMintInputCursors.lean":

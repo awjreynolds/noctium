@@ -200,6 +200,26 @@ python3 -B scripts/proofs/run-native-assurance.py confidential_token \
   confidential_token_mint_scalar_controls -- --ignored --exact --nocapture
 ```
 
+The [Jubjub conversion proof](../../proofs/ConfidentialTokenMintJubjubConversion.lean)
+follows the 32 native bytes into a zero-padded 64-byte buffer. It packs
+eight little-endian limbs, reduces the resulting integer modulo the subgroup
+order and reconstructs a single native field from the 252 scalar bits.
+The round trip preserves a value exactly when the value is below the order.
+For a satisfying checked mint, the supply constraints bound the amount to
+UInt128. The theorem `mint_amount_exact` therefore identifies the value of
+the generator exponent `%v9` with the full `%input_value`.
+
+The model assumes the field library implements modular reduction.
+The Rust checks run the pinned conversion and Encode instructions on 27
+values, including the eight nonzero multiples of the subgroup order in
+the native field and both neighbors of each multiple. Impact must accept
+each expected residue and reject a changed field. Run these checks alone with
+
+```bash
+python3 -B scripts/proofs/run-native-assurance.py confidential_token \
+  confidential_token_mint_conversion_controls -- --ignored --exact --nocapture
+```
+
 Production cryptography and settlement require separate evidence. The
 manifest marks this build as non-deployable. See [native integration](confidential-token.md).
 

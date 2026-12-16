@@ -154,6 +154,63 @@ fn confidential_token_mint_scalar_controls() -> anyhow::Result<()> {
     check_mint_scalar_controls()
 }
 
+fn check_mint_conversion_controls() -> anyhow::Result<()> {
+    use num_bigint::BigUint;
+
+    // Noctium.Jubjub.scalarOrder and Noctium.Field.modulus. Check both
+    // boundaries with canonical decoders, independently of the VM reduction.
+    let order: BigUint =
+        "6554484396890773809930967563523245729705921265872317281365359162392183254199".parse()?;
+    let modulus: BigUint =
+        "52435875175126190479447740508185965837690552500527637822603658699938581184513".parse()?;
+    let max_native = &modulus - 1u8;
+    let max_scalar = &order - 1u8;
+    assert!(EmbeddedFr::from_le_bytes(&max_scalar.to_bytes_le()).is_some());
+    assert!(EmbeddedFr::from_le_bytes(&order.to_bytes_le()).is_none());
+    assert!(Fr::from_le_bytes(&modulus.to_bytes_le()).is_none());
+    let [zero, one] = [0u64, 1].map(Fr::from);
+    let native = |n: &BigUint| Fr::from_le_bytes(&n.to_bytes_le()).expect("canonical native");
+    assert_eq!(native(&max_native), zero - one);
+    let last = BigUint::from(43182373549099571680785400801115150920u128);
+    assert_eq!(&order * 8u8 + &last, max_native);
+    assert!(last < order);
+
+    let ir = mint_vm_load(json!([
+        mint_vm_input("%n"),
+        {"op":"jubjub_scalar_from_native","native":"%n","output":"%exponent"},
+        {"op":"encode","input":"%exponent","outputs":["%encoded"]},
+        {"op":"impact","guard":"0x01","inputs":["%encoded"]},
+        {"op":"output","vals":[]}
+    ]))?;
+    let mut preimage = mint_vm_preimage("mint-conversion-controls");
+    let mut check_value = |input: Fr, expected: Fr| -> anyhow::Result<()> {
+        preimage.public_transcript_outputs = vec![input];
+        preimage.public_transcript_inputs = vec![expected];
+        assert_eq!(preimage.check(&ir)?, [None]);
+        // Try the unreduced input whenever it differs from the required residue.
+        preimage.public_transcript_inputs = vec![if input == expected { input + one } else { input }];
+        assert!(preimage.check(&ir).is_err(), "wrong scalar encoding for {}", field_decimal(input));
+        Ok(())
+    };
+    check_value(zero, zero)?;
+    check_value(one, one)?;
+    for quotient in 1u8..=8 {
+        let boundary = &order * quotient;
+        check_value(native(&(&boundary - 1u8)), native(&max_scalar))?;
+        check_value(native(&boundary), zero)?;
+        check_value(native(&(&boundary + 1u8)), one)?;
+    }
+    check_value(native(&max_native), native(&last))?;
+    println!("Rust conversion controls: 27 native inputs across Jubjub quotients 0 through 8");
+    Ok(())
+}
+
+#[test]
+#[ignore = "local upstream ZKIR native to Jubjub scalar conversion"]
+fn confidential_token_mint_conversion_controls() -> anyhow::Result<()> {
+    check_mint_conversion_controls()
+}
+
 #[test]
 #[ignore = "requires fresh pinned mint artifacts and the official K15 SRS"]
 fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
@@ -168,6 +225,7 @@ fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
 
     check_mint_bit_widths()?;
     check_mint_scalar_controls()?;
+    check_mint_conversion_controls()?;
     let directory = mint_artifacts();
     let (fixture, circuit, registered) = ObservedMint::register(&directory)?;
     let first_inputs = fixture.inputs(&registered, 10, 1, 0x31, 2);

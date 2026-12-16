@@ -1,7 +1,8 @@
 import proofs.ConfidentialTokenMintBitProcessor
+import proofs.ConfidentialTokenMintJubjubConversion
 
 /-! Model the native-field branches of midnight-zkir 7a51b33, ir_vm.rs
-lines 283–295, 361–372, 401–422 and 466. Field addition and multiplication
+lines 283–295, 348–372, 401–422, 466 and 538–541. Field addition and multiplication
 use Fin arithmetic. Equality compares canonical representatives. The VM
 inserts into its memory map, whereas the typed checker requires a fresh
 wire. We prove the relationship without assuming a fresh destination. -/
@@ -12,6 +13,7 @@ open Noctium Noctium.Verification NativeRelation
 open ConfidentialTokenMintRelation ConfidentialTokenMintProcessorScalar
 open ConfidentialTokenMintProcessorTyped ConfidentialTokenMintProcessorWhole
 open ConfidentialTokenMintBitProcessor
+open ConfidentialTokenMintJubjubConversion
 
 def asBool (value : Scalar) : Option _root_.Bool :=
   if value = zero then some .false else if value = one then some .true else none
@@ -62,6 +64,13 @@ def fieldStep (mode : Writes) (ctx : EvalContext) (s : TypedState) : Row → Opt
     let x ← readOperand s.scalar a
     let y ← readOperand s.scalar b
     if x.val = y.val then some s else none
+  | .scalarFromNative operand name => do
+    let x ← readOperand s.scalar operand
+    putExponent s name (reduceNative x)
+  | .encode source name => do
+    let exponent ← s.exponent source
+    let value ← encodeOne exponent
+    putNative s name value
   | row => byteStep ctx s row
 
 private theorem store_insert {s next : TypedState} {name : String} {result : Option Scalar}
@@ -114,6 +123,10 @@ theorem checked_step_eq (ctx : EvalContext) (s : TypedState) (row : Row) :
           simp_all [fieldStep, byteStep, stepTyped, step, storeValue, selectValue, putNative,
             asBool, zero_ne_one, Ne.symm zero_ne_one]
     | _ => rfl
+  | scalarFromNative operand name =>
+    simp only [fieldStep, byteStep, stepTyped, reduce_exact]
+  | encode source name =>
+    cases h : s.exponent source <;> simp [fieldStep, byteStep, stepTyped, h, encode_exact]
   | _ => rfl
 
 def fieldRun (mode : Writes) (ctx : EvalContext) (s : TypedState) :

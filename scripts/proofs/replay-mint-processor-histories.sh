@@ -13,7 +13,7 @@ source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintHistory
   proofs.ConfidentialTokenMintProcessorReplay proofs.ConfidentialTokenMintRustImpactRefinement \
   proofs.ConfidentialTokenMintProcessorCases proofs.BoundedScalarsProcessorReuse
 test "$(grep -c '^examples/' "$scratch/local-order")" = 2
-test "$(grep -c '^proofs/' "$scratch/local-order")" = 53
+test "$(grep -c '^proofs/' "$scratch/local-order")" = 54
 # The Bytes32 chunk proof uses source_low31 from the balance construction.
 grep -Fxq 'proofs/ConfidentialTokenMintBalanceConstruction.lean' "$scratch/local-order"
 test "$(grep -c '^Noctium\.Verification\.' "$scratch/lake-roots")" = 13
@@ -82,6 +82,9 @@ run_cmd do
     ``OpenZeppelinPort.ConfidentialTokenMintRustBits.rebuild_exact,
     ``OpenZeppelinPort.ConfidentialTokenMintBitProcessor.finished_eq,
     ``OpenZeppelinPort.ConfidentialTokenMintRustScalar.checked_finished_eq,
+    ``OpenZeppelinPort.ConfidentialTokenMintJubjubConversion.padded_value,
+    ``OpenZeppelinPort.ConfidentialTokenMintJubjubConversion.round_trip,
+    ``OpenZeppelinPort.ConfidentialTokenMintJubjubConversion.mint_amount_exact,
     ``OpenZeppelinPort.ConfidentialTokenMintRustScalar.insert_finished,
     ``OpenZeppelinPort.ConfidentialTokenMintOracleStep.fieldStep_extends,
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorAgreement.consistent_extends,
