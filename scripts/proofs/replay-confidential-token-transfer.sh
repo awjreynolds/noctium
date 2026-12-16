@@ -10,7 +10,7 @@ scratch=$(mktemp -d "$PWD/build/experiments/token-transfer.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenTransferOperation \
   proofs.ConfidentialTokenBurnOperation proofs.ConfidentialTokenBurnFromLedger \
-  proofs.ConfidentialTokenEscrowConservation \
+  proofs.ConfidentialTokenEscrowConservation proofs.ConfidentialTokenMintImpactMachine \
   proofs.ConfidentialTokenTotalSupply proofs.ConfidentialTokenApproveHistory
 
 isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
@@ -29,6 +29,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromNativeSupply.o
   proofs/ConfidentialTokenBurnFromNativeSupply.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromImpactSupply.olean" \
   proofs/ConfidentialTokenBurnFromImpactSupply.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromNativeEscrow.olean" \
+  proofs/ConfidentialTokenBurnFromNativeEscrow.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -44,6 +46,7 @@ import proofs.ConfidentialTokenTotalSupplyNative
 import proofs.ConfidentialTokenEscrowSupplyNative
 import proofs.ConfidentialTokenBurnFromNativeSupply
 import proofs.ConfidentialTokenBurnFromImpactSupply
+import proofs.ConfidentialTokenBurnFromNativeEscrow
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -65,6 +68,9 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,
     ``ConfidentialTokenBurnFrom.NativeSupply.evaluate_suffix,
     ``ConfidentialTokenBurnFrom.NativeSupply.source_to_decoded_write,
+    ``ConfidentialTokenBurnFrom.NativeEscrow.evaluate_write,
+    ``ConfidentialTokenBurnFrom.NativeEscrow.write_run,
+    ``ConfidentialTokenBurnFrom.NativeEscrow.execute_suffix,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,

@@ -35,13 +35,16 @@ inductive Alignment where
 
 /-- Each constructor fixes the declaration, field names in order and native leaves. -/
 inductive RecordKind where
-  | jubjubKey | pending | memo
+  | jubjubKey | pending | memo | escrow
   deriving DecidableEq, Repr
 
 def RecordKind.fields : RecordKind → List String
   | .jubjubKey => ["x", "y"]
   | .pending => ["c1x", "c1y", "c2x", "c2y"]
   | .memo => ["ephemeralX", "ephemeralY", "amount"]
+  | .escrow => ["spenderCtC1X", "spenderCtC1Y", "spenderCtC2X", "spenderCtC2Y",
+      "ownerCtC1X", "ownerCtC1Y", "ownerCtC2X", "ownerCtC2Y",
+      "ownerMemoEphemeralX", "ownerMemoEphemeralY", "ownerMemoAmount"]
 
 inductive Operation where
   | dup
@@ -128,6 +131,7 @@ private def schema (raw : Json) : Except String RecordKind := do
     | "OpenZeppelinPort.ConfidentialToken.JubjubKey" => pure .jubjubKey
     | "OpenZeppelinPort.ConfidentialToken.PendingCiphertext" => pure .pending
     | "OpenZeppelinPort.ConfidentialToken.Memo" => pure .memo
+    | "OpenZeppelinPort.ConfidentialToken.EscrowEntry" => pure .escrow
     | _ => throw "unknown mint record"
   let fields := kind.fields.map fun name => ({name, type := .scalar .native} : Types.Field)
   let env : Types.CompositeEnv := {structures := [{id, fields}]}
