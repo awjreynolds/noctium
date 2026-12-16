@@ -99,6 +99,30 @@ def sample(expected=False):
 
 
 class FundedPublicAdapterTest(unittest.TestCase):
+    def test_owner_replay_requires_both_exact_markers_and_success(self):
+        check = runpy.run_path(str(ROOT / "scripts/proofs/check-owner-mint-fields.py"))["main"]
+        typed = b"Lean/Rust mint case: 317 rows, 300 fields, 75 skips\n"
+        linked = b"linked mint: rebuilt both headers and 300 verified fields, parent and opening controls passed\n"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            marker = root / "passed"
+            (root / "lean-path").write_text("fresh")
+            with mock.patch.dict(os.environ, NOCTIUM_MINT_FIELD_DIR=temporary,
+                                 NOCTIUM_MINT_FIELD_ORACLE="oracle"), \
+                    mock.patch.object(subprocess, "run") as run:
+                for code, output in [(1, typed + linked), (0, typed), (0, linked),
+                                     (0, typed + typed + linked), (0, b"")]:
+                    run.return_value = subprocess.CompletedProcess([], code, output, b"")
+                    self.assertNotEqual(check("owner.json"), 0)
+                    self.assertFalse(marker.exists())
+                run.return_value = subprocess.CompletedProcess([], 0, typed + linked, b"")
+                self.assertEqual(check("owner.json"), 0)
+                self.assertEqual(marker.read_bytes(), b"passed")
+                self.assertTrue(run.call_args.kwargs["capture_output"])
+                self.assertEqual(run.call_args.kwargs["env"]["LEAN_PATH"], "fresh")
+                with self.assertRaises(FileExistsError):
+                    check("owner.json")
+
     def test_shared_target_without_project_toolchain(self):
         local_env = ADAPTER["local_env"]
         with tempfile.TemporaryDirectory() as temporary:

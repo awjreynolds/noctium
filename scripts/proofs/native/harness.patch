@@ -126,7 +126,38 @@ index 3c06a3c8..1a67fcac 100644
                  return Ok((receipt, bound));
              }
              anyhow::ensure!(
-@@ -2302,10 +2346,8 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+@@ -2183,8 +2219,14 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+                         rand::rngs::OsRng,
+                     )
+                     .await?;
++                check_funded_mint_fields(
++                    &draft,
++                    &call,
++                    &offer,
++                    &snapshot.state.parameters.cost_model.runtime_cost_model,
++                )?;
+                 send_owner_message(
+                     &mut output,
+                     &json!({"kind":"proof", "proof":hex::encode(proof)}),
+                 )?;
+             }
+@@ -2458,6 +2500,15 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
+         );
+         let proved =
+             coordinator.attach(&[caller_proof, mint_proof], &snapshot.state, &materials)?;
++        let frozen = coordinator.draft();
++        let attached = proved.native();
++        let attached_mint = attached.calls().nth(1)
++            .ok_or_else(|| anyhow::anyhow!("attached mint call missing"))?;
++        anyhow::ensure!(
++            attached_mint.public_inputs(attached.binding_commitment.into())?
++                == frozen.calls()[1].public_inputs(frozen.binding_commitment())?,
++            "attached mint public fields differ from the frozen draft"
++        );
+         caller_owner.finish()?;
+         callee_owner.finish()?;
+         let (receipt, bound) =
+@@ -2566,10 +2617,8 @@ fn confidential_token_funded_mint_finalizes_registered_key_and_checked_pair() ->
              "finalized token state has the wrong memo count"
          );
 
@@ -139,7 +170,7 @@ index 3c06a3c8..1a67fcac 100644
          Ok(())
      })
  }
-@@ -2580,6 +2622,10 @@ fn assert_rejects_spend_overspend(
+@@ -2844,6 +2893,10 @@ fn assert_rejects_spend_overspend(
      }
  }
 
@@ -150,7 +181,7 @@ index 3c06a3c8..1a67fcac 100644
  #[test]
  #[ignore = "requires fresh ConfidentialToken entrypoints in NOCTIUM_TOTAL_SUPPLY_ARTIFACTS"]
  fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
-@@ -2690,11 +2734,11 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
+@@ -2954,11 +3007,11 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
          &state,
      )
      .map_err(anyhow::Error::msg)?;
@@ -165,7 +196,7 @@ index 3c06a3c8..1a67fcac 100644
              .map_err(anyhow::Error::msg)?;
      assert_eq!(minted_return["supply"], "10");
      assert!(
-@@ -2702,6 +2746,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
+@@ -2966,6 +3019,7 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
          "minted totalSupply read changed the state frame"
      );
 
@@ -173,7 +204,7 @@ index 3c06a3c8..1a67fcac 100644
      let state_before_rejection = state.clone();
      let mut malformed_mint_inputs = mint_native_inputs;
      malformed_mint_inputs.insert("value".into(), json!(OUT_OF_RANGE_UINT128));
-@@ -2712,7 +2757,13 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
+@@ -2976,7 +3030,13 @@ fn confidential_token_total_supply_native_observation() -> anyhow::Result<()> {
          &ledger::structure::INITIAL_PARAMETERS,
          coin_structure::contract::ContractAddress::default(),
      ) {

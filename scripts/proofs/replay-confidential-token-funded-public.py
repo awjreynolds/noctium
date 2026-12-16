@@ -303,12 +303,16 @@ def local_env() -> dict[str, str]:
 
 
 def build_bundle_tool(env: dict[str, str]) -> Path:
+    return build_tool(env, "noctium-bundle", "bin")
+
+
+def build_tool(env: dict[str, str], name: str, kind: str) -> Path:
     # Cargo's configured target may put the executable under a target triple.
     # A previous host build in debug/ is not evidence for this invocation.
     build = run(["cargo", "+1.100.0", "build", "--offline", "--locked", "--manifest-path",
                  "runtime/Cargo.toml", "--no-default-features", "--features", "zkir-321",
-                 "--bin", "noctium-bundle", "--message-format=json-render-diagnostics"],
-                env=env, timeout=1800, label="native bundle tool build")
+                 f"--{kind}", name, "--message-format=json-render-diagnostics"],
+                env=env, timeout=1800, label=f"{name} build")
     executables = []
     for line in build.stdout.splitlines():
         try:
@@ -319,8 +323,8 @@ def build_bundle_tool(env: dict[str, str]) -> Path:
         if message.get("reason") != "compiler-artifact":
             continue
         target = message.get("target")
-        if (isinstance(target, dict) and target.get("name") == "noctium-bundle"
-                and target.get("kind") == ["bin"]):
+        if (isinstance(target, dict) and target.get("name") == name
+                and target.get("kind") == [kind]):
             executables.append(message.get("executable"))
     require(len(executables) == 1, "expected exactly one native bundle tool artifact")
     executable = executables[0]
@@ -712,6 +716,25 @@ def parse_test_report(stdout: str) -> dict:
     return value
 
 
+def prepare_field_checker(env: dict[str, str], work: Path) -> Path:
+    # Build before starting the test network. Only a success marker leaves the owner.
+    root = work / "field-check"
+    root.mkdir(mode=0o700)
+    circuit = work / "emitted-token/OpenZeppelinPort.ConfidentialToken.mint.zkir"
+    require(file_sha(circuit) == PINS["mint"]["circuitSha256"], "wrong field replay circuit")
+    tool = build_tool(env, "mint_processor_oracle", "example")
+    run(["bash", "-euo", "pipefail", "-c", """
+        unset LEAN_PATH LEAN_SRC_PATH
+        scratch=$1
+        source scripts/proofs/mint-source-closure.sh --proof-only \\
+            proofs.ConfidentialTokenMintProcessorCases proofs.ConfidentialTokenMintProcessorStatement
+        printf '%s' "$scratch/oleans:$base_lean_path" > "$scratch/lean-path"
+    """, "mint-fields", str(root)], env=env, timeout=1800, label="field replay build")
+    env.update(NOCTIUM_MINT_FIELD_CHECKER=str(ROOT / "scripts/proofs/check-owner-mint-fields.py"),
+               NOCTIUM_MINT_FIELD_DIR=str(root), NOCTIUM_MINT_FIELD_ORACLE=str(tool))
+    return root / "passed"
+
+
 def run_funded_test(env: dict[str, str]) -> str:
     args = ["python3", "-B", "scripts/proofs/run-native-assurance.py", "--localnet",
             "confidential_token",
@@ -803,6 +826,7 @@ def run_replay() -> dict:
     with tempfile.TemporaryDirectory(prefix="mint-funded-public-", dir=EXPERIMENTS) as temporary:
         work = Path(temporary)
         expected_operations, bundles_root, params = prepare_bundles(env, work, revision)
+        field_check = prepare_field_checker(env, work)
         env.update({
             "NOCTIUM_CONFIDENTIAL_MINT_BUNDLES": str(bundles_root),
             "NOCTIUM_CONFIDENTIAL_MINT_SRS": str(params),
@@ -820,6 +844,8 @@ def run_replay() -> dict:
         try:
             start_localnet(name, owned, localnet_port, rpc_call)
             raw_report = parse_test_report(run_funded_test(env))
+            require(field_check.is_file() and field_check.read_bytes() == b"passed",
+                    "missing owner-local mint field comparison")
             public = validate_report(raw_report, expected_operations, revision)
             verify_receipts_live(public, rpc_call)
             require_clean_tree(revision)

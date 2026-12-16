@@ -4,15 +4,13 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
     use futures::executor::block_on;
     use ledger::structure::{INITIAL_PARAMETERS, ProofPreimageVersioned, ProofVersioned};
     use noctium_runtime::{assembly::NativeIntent, proof::TrustedParameters};
-    use onchain_runtime::transcript::Transcript;
     use rand::rngs::OsRng;
-    use serialize::{Serializable, tagged_serialize};
+    use serialize::tagged_serialize;
     use std::sync::OnceLock;
     use transient_crypto::proofs::{
         KeyLocation, ParamsVerifier, Proof, ProofPreimage, ProvingKeyMaterial, ProvingProvider,
         Resolver, VerifierKey, Zkir,
     };
-    use transient_crypto::{commitment::Pedersen, repr::FieldRepr};
 
     // Generate both key pairs locally. No deployed verifier or funded ledger
     // snapshot is involved in this unbalanced intent.
@@ -100,30 +98,6 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
         fn resolver(&self) -> &impl Resolver {
             self
         }
-    }
-
-    fn fields(values: &[Fr]) -> Vec<String> {
-        values
-            .iter()
-            .map(|value| hex::encode(value.as_le_bytes()))
-            .collect()
-    }
-
-    fn serialized_hex(value: &impl Serializable) -> anyhow::Result<String> {
-        let mut bytes = Vec::new();
-        Serializable::serialize(value, &mut bytes)?;
-        Ok(hex::encode(bytes))
-    }
-
-    fn metadata(part: &Transcript<Db>) -> anyhow::Result<Json> {
-        Ok(json!({
-            "operationCount": part.program.len(),
-            "computeTime": part.gas.compute_time.into_picoseconds(),
-            "readTime": part.gas.read_time.into_picoseconds(),
-            "bytesWritten": part.gas.bytes_written,
-            "bytesDeleted": part.gas.bytes_deleted,
-            "effects": serialized_hex(&part.effects)?,
-        }))
     }
 
     let case_dir = std::env::var_os("NOCTIUM_LINKED_MINT_CASE_DIR").map(std::path::PathBuf::from);
@@ -234,22 +208,111 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
         let (commitment, opening) = preimage
             .communications_commitment
             .ok_or_else(|| anyhow::anyhow!("missing mint commitment"))?;
+        anyhow::ensure!(
+            commitment == before.communication_commitment,
+            "mint commitment changed"
+        );
+        LinkedMintCase {
+            preimage,
+            guaranteed: before.guaranteed_transcript.as_deref(),
+            fallible: before.fallible_transcript.as_deref(),
+            address: &before.address.0.0,
+            entry_point: &before.entry_point.0,
+            parent: proved.binding_commitment.into(),
+            costs,
+            binding: *binding,
+            commitment,
+            opening,
+            statement: &statement,
+            skips,
+        }
+        .check_and_write(case_dir.as_deref())?;
+    }
+    println!(
+        "{}",
+        json!({
+            "operations": ["TokenMinter.claimMint", "ConfidentialToken.mint"],
+            "verifiedAttachedProofs": calls.len(),
+            "differentIntentRejected": true,
+            "swappedProofsRejected": true,
+        })
+    );
+    Ok(())
+}
+
+// Use the original, unpadded transcript and the header from the proved call.
+// The execution-only preimage has diagnostic binding and opening placeholders.
+struct LinkedMintCase<'a> {
+    preimage: &'a transient_crypto::proofs::ProofPreimage,
+    guaranteed: Option<&'a onchain_runtime::transcript::Transcript<Db>>,
+    fallible: Option<&'a onchain_runtime::transcript::Transcript<Db>>,
+    address: &'a [u8],
+    entry_point: &'a [u8],
+    parent: transient_crypto::commitment::Pedersen,
+    costs: &'a onchain_runtime::cost_model::CostModel,
+    binding: Fr,
+    commitment: Fr,
+    opening: Fr,
+    statement: &'a [Fr],
+    skips: &'a [Option<usize>],
+}
+
+impl LinkedMintCase<'_> {
+    fn check_and_write(self, case_dir: Option<&std::path::Path>) -> anyhow::Result<()> {
+        use onchain_runtime::transcript::Transcript;
+        use serialize::Serializable;
+        use transient_crypto::repr::FieldRepr;
+
+        fn fields(values: &[Fr]) -> Vec<String> {
+            values
+                .iter()
+                .map(|value| hex::encode(value.as_le_bytes()))
+                .collect()
+        }
+
+        fn serialized_hex(value: &impl Serializable) -> anyhow::Result<String> {
+            let mut bytes = Vec::new();
+            Serializable::serialize(value, &mut bytes)?;
+            Ok(hex::encode(bytes))
+        }
+
+        fn metadata(part: &Transcript<Db>) -> anyhow::Result<Json> {
+            Ok(json!({
+                "operationCount": part.program.len(),
+                "computeTime": part.gas.compute_time.into_picoseconds(),
+                "readTime": part.gas.read_time.into_picoseconds(),
+                "bytesWritten": part.gas.bytes_written,
+                "bytesDeleted": part.gas.bytes_deleted,
+                "effects": serialized_hex(&part.effects)?,
+            }))
+        }
+
+        let Self {
+            preimage,
+            guaranteed,
+            fallible,
+            address,
+            entry_point,
+            parent,
+            costs,
+            binding,
+            commitment,
+            opening,
+            statement,
+            skips,
+        } = self;
         let zero = Fr::from(0u64);
         anyhow::ensure!(
-            *binding != zero
-                && commitment != zero
-                && opening != zero
-                && commitment == before.communication_commitment,
+            binding != zero && commitment != zero && opening != zero,
             "invalid linked mint header"
         );
         anyhow::ensure!(
             preimage.inputs.len() == 3 && statement.len() == 300 && skips.len() == 75,
             "linked mint dimensions changed"
         );
-        let groups = before
-            .guaranteed_transcript
+        let groups = guaranteed
             .iter()
-            .chain(before.fallible_transcript.iter())
+            .chain(fallible.iter())
             .flat_map(|part| part.program.iter_deref())
             .map(|operation| {
                 let mut group = Vec::new();
@@ -265,7 +328,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
             "mint operation fields differ from active inputs"
         );
         let mut active = groups.iter();
-        let mut expected = vec![*binding, commitment];
+        let mut expected = vec![binding, commitment];
         for skip in skips {
             match skip {
                 None => expected.extend_from_slice(
@@ -280,8 +343,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
             active.next().is_none() && expected == statement,
             "mint proof schedule differs from verified ledger fields"
         );
-        if let Some(dir) = &case_dir {
-            let parent: Pedersen = proved.binding_commitment.into();
+        if let Some(dir) = case_dir {
             let case = json!({
                 "headerInputs": fields(&preimage.inputs),
                 "bindingInput": hex::encode(binding.as_le_bytes()),
@@ -291,15 +353,15 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
                 "privateTape": fields(&preimage.private_transcript),
                 "activeTape": fields(&preimage.public_transcript_inputs),
                 "activeGroups": groups.iter().map(|group| fields(group)).collect::<Vec<_>>(),
-                "proofPublicFields": fields(&statement),
+                "proofPublicFields": fields(statement),
                 "proofSkips": skips,
-                "address": hex::encode(before.address.0.0),
-                "entryPoint": hex::encode(&before.entry_point.0),
+                "address": hex::encode(address),
+                "entryPoint": hex::encode(entry_point),
                 "parentPedersen": serialized_hex(&parent)?,
                 "noopConstant": costs.noop_constant.into_picoseconds(),
                 "noopCoefficient": costs.noop_coeff_arg.into_picoseconds(),
-                "guaranteed": before.guaranteed_transcript.as_deref().map(metadata).transpose()?,
-                "fallible": before.fallible_transcript.as_deref().map(metadata).transpose()?,
+                "guaranteed": guaranteed.map(metadata).transpose()?,
+                "fallible": fallible.map(metadata).transpose()?,
             });
             let mut options = std::fs::OpenOptions::new();
             options.write(true).create_new(true);
@@ -308,15 +370,9 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
             let file = options.open(dir.join("mint-linked.json"))?;
             serde_json::to_writer(file, &case)?;
         }
+        Ok(())
     }
-    println!(
-        "{}",
-        json!({
-            "operations": ["TokenMinter.claimMint", "ConfidentialToken.mint"],
-            "verifiedAttachedProofs": calls.len(),
-            "differentIntentRejected": true,
-            "swappedProofsRejected": true,
-        })
-    );
-    Ok(())
 }
+
+#[cfg(feature = "localnet")]
+include!("funded_fields.rs");
