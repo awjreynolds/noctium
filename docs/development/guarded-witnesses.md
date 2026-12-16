@@ -56,6 +56,20 @@ binding, a dropped assertion and a changed write, including when both inputs
 carry the same mutation. The native test exercises both provider branches,
 inactive transcript tampering and malformed guards against both fresh builds.
 
+The same replay tests both branches with expected value 7. An amount of
+6 or 8 fails before staging. If the amount is 7, the tail provider sees
+the private write to `guarded/last` before its own reply of 6 or 8 fails.
+Both failures return only `execution_rejected` in the error object. A
+failed session refuses private requests and completion, including access
+to the native inputs. Repeated advance returns the same failure.
+
+The callback order reveals the branch and which assertion failed. Within
+each branch and failure site, replies 6 and 8 produce identical public
+request and resume messages apart from process-wide request IDs. The test
+checks increasing IDs and uses each original ID for the reply before
+excluding IDs from comparison. This fixture gives no privacy guarantee
+against the tail provider, who already observed the staged value.
+
 | Same in both builds | SHA-256 |
 | --- | --- |
 | Source | `595102efbe6e2f940c91d44786c1f8d3237b8a01ee1b914d6274757e5b4cb1ee` |

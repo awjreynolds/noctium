@@ -350,6 +350,84 @@ fn check_malformed_guards(source: &str) {
     }
 }
 
+// Observe public requests and terminal status separately from the private
+// provider view. The tail has already seen the write when its assertion fails.
+fn failing_branch(source: &str, choose: bool, amount: &str, tail: &str) -> Vec<Json> {
+    let attempt = "a".repeat(64);
+    let (mut session, plan) = bound_session(source, "7", &attempt);
+    let mut replies = vec![("flag", json!(choose))];
+    if choose {
+        replies.push(("yesAmount", json!(amount)));
+        if amount == "7" {
+            replies.push(("unit", json!({"kind":"unit"})));
+        }
+    } else {
+        replies.push((
+            "empty",
+            json!({"kind":"struct","id":"GuardedWitness.Empty","fields":[]}),
+        ));
+        replies.push(("noAmount", json!(amount)));
+    }
+    if amount == "7" {
+        replies.push(("tail", json!(tail)));
+    }
+    let mut public = Vec::new();
+    let mut previous_id = 0;
+    for (name, value) in replies {
+        let mut status = session.advance().unwrap();
+        assert_eq!(status["status"], "need_host");
+        let request = &status["request"];
+        assert_eq!(request["name"], name);
+        let private = session.private_request().unwrap();
+        if name == "tail" {
+            assert_eq!(private["invocationWrites"]["guarded/last"]["value"], "7");
+        } else {
+            assert_eq!(private["invocationWrites"], json!({}));
+        }
+        let resumed = session
+            .resume_typed(reply(request, &attempt, value))
+            .unwrap();
+        // The process-wide counter advances across sessions. Use the real ID
+        // for correlation, then compare all other fields in callback order.
+        let id = request["requestId"]
+            .as_str()
+            .unwrap()
+            .parse::<u64>()
+            .unwrap();
+        assert!(id > previous_id);
+        previous_id = id;
+        status["request"]
+            .as_object_mut()
+            .unwrap()
+            .remove("requestId");
+        public.extend([status, resumed]);
+    }
+    let failed = session.advance().unwrap();
+    assert_eq!(
+        failed,
+        json!({"abiVersion":1,"status":"failed","error":{"code":"execution_rejected"}})
+    );
+    assert!(session.private_request().is_err());
+    assert!(
+        session
+            .private_completion(&binding(&plan)["nativeRelation"])
+            .is_err()
+    );
+    assert_eq!(session.advance().unwrap(), failed);
+    public.push(failed);
+    public
+}
+
+fn check_guarded_failures(source: &str) {
+    for choose in [true, false] {
+        let early = failing_branch(source, choose, "6", "7");
+        let late = failing_branch(source, choose, "7", "6");
+        assert_eq!(early, failing_branch(source, choose, "8", "7"));
+        assert_eq!(late, failing_branch(source, choose, "7", "8"));
+        assert_ne!(early, late);
+    }
+}
+
 #[test]
 #[ignore = "requires freshly compiled GuardedWitness comparison artifacts"]
 fn guarded_witness_comparison_replays_both_modes() -> anyhow::Result<()> {
@@ -371,6 +449,7 @@ fn guarded_witness_comparison_replays_both_modes() -> anyhow::Result<()> {
             serde_json::from_str::<Json>(&relation)?
         );
         check_selected_providers(&source, &plan, relation.as_bytes());
+        check_guarded_failures(&source);
         check_malformed_guards(&source);
     }
     Ok(())
