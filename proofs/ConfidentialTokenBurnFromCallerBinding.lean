@@ -13,7 +13,7 @@ open PrivateInputs (Inputs)
 
 def limbs (xs : List Nat) := [scalar (high xs), scalar (low xs)]
 
-private theorem high_eq {xs : List Nat} (valid : ValidDigest xs) :
+theorem high_eq {xs : List Nat} (valid : ValidDigest xs) :
     NativeRelationJson.littleEndianValue (xs.drop 31) = high xs := by
   have size := valid.1
   have pos : 31 < xs.length := by omega
