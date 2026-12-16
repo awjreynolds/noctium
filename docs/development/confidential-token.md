@@ -795,8 +795,10 @@ preserves vector length and the other nine slots. For every other owner and
 spender pair, [both lookups](../../proofs/ConfidentialTokenBurnFromEscrowFrame.lean)
 return the same escrow and counter as before, including absent entries.
 This covers first use when the operation creates an owner map or counter.
-The proof concerns lookup results, not the physical order of map entries.
-Full successor encoding and correspondence with native oracles remain open.
+The [escrow encoding proof](../../proofs/ConfidentialTokenBurnFromEncodedEscrow.lean)
+also re-encodes the entire successor escrow map and matches slot 7, including
+entry order. The counter result covers lookups only. Encoding the whole
+successor and establishing correspondence with native oracles remain open.
 
 The [fragment theorem](../../proofs/ConfidentialTokenBurnFromImpactRun.lean)
 connects all 93 scheduled Impact operations for the pinned `burnFrom` build.
