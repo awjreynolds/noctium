@@ -114,6 +114,12 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceEncoding
   proofs/ConfidentialTokenBurnFromSourceEncoding.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceRun.olean" \
   proofs/ConfidentialTokenBurnFromSourceRun.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEpochTrace.olean" \
+  proofs/ConfidentialTokenBurnFromEpochTrace.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEpochInitialization.olean" \
+  proofs/ConfidentialTokenBurnFromEpochInitialization.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEpochSuccess.olean" \
+  proofs/ConfidentialTokenBurnFromEpochSuccess.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -165,6 +171,7 @@ import proofs.ConfidentialTokenBurnFromCompleteWitness
 import proofs.ConfidentialTokenBurnFromSourceArguments
 import proofs.ConfidentialTokenBurnFromSourceEncoding
 import proofs.ConfidentialTokenBurnFromSourceRun
+import proofs.ConfidentialTokenBurnFromEpochSuccess
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -350,6 +357,16 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.SourceRun.source_bounds,
     ``ConfidentialTokenBurnFrom.SourceRun.circuit_iff,
     ``ConfidentialTokenBurnFrom.SourceRun.input_record,
+    ``ConfidentialTokenBurnFrom.EpochTrace.shape,
+    ``ConfidentialTokenBurnFrom.EpochTrace.extract,
+    ``ConfidentialTokenBurnFrom.EpochInitialization.parent,
+    ``ConfidentialTokenBurnFrom.EpochInitialization.child,
+    ``ConfidentialTokenBurnFrom.EpochSuccess.incremented,
+    ``ConfidentialTokenBurnFrom.EpochSuccess.fetched,
+    ``ConfidentialTokenBurnFrom.EpochSuccess.advance,
+    ``ConfidentialTokenBurnFrom.EpochSuccess.stale,
+    ``ConfidentialTokenBurnFrom.EpochSuccess.source_counter,
+    ``ConfidentialTokenBurnFrom.EpochSuccess.source_complete,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
