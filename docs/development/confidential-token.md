@@ -182,9 +182,8 @@ return, ten ordered read declarations, eight guards and 34 operations. The
 replay rejects ten changes across those fields. Given both checked artifacts,
 the machine theorem uses reconstructed operands and requires matching
 entering records. The decoder leaves the constructor, state declarations
-and embedded circuit body uninterpreted. A satisfying assignment, the curve laws and the modeled
-hash interface are premises. Constructing every wire from source success,
-authenticating storage and proving general Rust execution remain open.
+and embedded circuit body uninterpreted. The machine theorem starts with
+a satisfying assignment. The source theorem below supplies one.
 
 The [source encoder](../../proofs/ConfidentialTokenBurnSourceState.lean)
 reuses the delegated burn snapshot and decodes the spendable map. Every
@@ -227,8 +226,8 @@ satisfies the decoded circuit with both ordered input tapes exactly when
 the field modulus matches and the balance and supply cover the debit.
 No prior satisfying assignment is required. The public tape assumes an
 initialized contract and registered account. Preparation checks the supplied
-record against the private inputs. Authenticating the record against storage
-and deriving every oracle success from a source run are separate obligations.
+record against the private inputs. Storage authentication is a separate
+obligation.
 The small additive group in the replay tests wiring and eight rejection
 cases. The test makes no claim about native Jubjub arithmetic.
 
@@ -241,8 +240,32 @@ checked circuit and runs the checked Impact plan. The synthetic replay
 compares all twelve successor slots and ten reads, then rejects five
 missing or mismatched records. If a successful source call with matching
 account and amount writes the same two points, the source successor
-re-encodes to the modeled result. Deriving those points directly from
-source success remains open.
+re-encodes to the modeled result.
+
+The [source-to-witness proof](../../proofs/ConfidentialTokenBurnSourceComplete.lean)
+starts with a successful `burnEntry.run`, a source state accepted by the
+snapshot encoder, and checked circuit and Impact bytes. It requires the
+pinned field modulus and a coordinate decoder which returns the input
+coordinates on success. Source evaluation checks the validity of each
+returned point. Equality of abstract group elements alone would not imply
+equality of the coordinates stored in the ledger.
+
+The [input decoder](../../proofs/ConfidentialTokenBurnSourceInputs.lean)
+recovers the debit, identity, opening secret, seed and balance from the
+source environment. The [execution trace](../../proofs/ConfidentialTokenBurnSourceTrace.lean)
+recovers all three hash answers and both ciphertext openings. The
+[write proof](../../proofs/ConfidentialTokenBurnSourceExecution.lean)
+identifies the exact two points written by the source. Successful witness
+preparation, affordability and matching outputs now follow from the run.
+For any starting assignment and prior read history, the constructed witness
+satisfies all 516 rows and the modeled plan reaches the encoded source
+successor with the same ten additional reads.
+
+The synthetic replay runs the source and decoded plan for debits of 0, 2
+and 12. It compares all twelve slots and rejects six malformed inputs,
+two overdrafts, a different caller and a false opening. This proves one
+direction for the checked artifacts. Runtime operand preparation, storage
+authentication and general Rust execution remain outside the theorem.
 
 The [native comparison](../../scripts/proofs/DirectBurnNative.lean) takes
 the entering key and balance and the resulting ciphertext from Rust.

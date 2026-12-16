@@ -228,6 +228,22 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromArtifactHistor
   proofs/ConfidentialTokenBurnFromArtifactHistory.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromArtifactRetry.olean" \
   proofs/ConfidentialTokenBurnFromArtifactRetry.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourceHashes.olean" \
+  proofs/ConfidentialTokenBurnSourceHashes.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourcePoints.olean" \
+  proofs/ConfidentialTokenBurnSourcePoints.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourceGuards.olean" \
+  proofs/ConfidentialTokenBurnSourceGuards.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourceCalls.olean" \
+  proofs/ConfidentialTokenBurnSourceCalls.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourceTrace.olean" \
+  proofs/ConfidentialTokenBurnSourceTrace.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourceInputs.olean" \
+  proofs/ConfidentialTokenBurnSourceInputs.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourceExecution.olean" \
+  proofs/ConfidentialTokenBurnSourceExecution.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourceComplete.olean" \
+  proofs/ConfidentialTokenBurnSourceComplete.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -236,6 +252,7 @@ import proofs.ConfidentialTokenBurnOperation
 import proofs.ConfidentialTokenBurnSettlement
 import proofs.ConfidentialTokenBurnSuccessor
 import proofs.ConfidentialTokenBurnLedgerWitness
+import proofs.ConfidentialTokenBurnSourceComplete
 import proofs.ConfidentialTokenBurnHistory
 import proofs.ConfidentialTokenBurnCompleteWitness
 import proofs.ConfidentialTokenBurnPrepare
@@ -350,6 +367,10 @@ run_cmd do
     ``ConfidentialTokenBurn.LedgerWitness.prepared,
     ``ConfidentialTokenBurn.LedgerWitness.execute,
     ``ConfidentialTokenBurn.LedgerWitness.source_match,
+    ``ConfidentialTokenBurn.SourceTrace.extract,
+    ``ConfidentialTokenBurn.SourceInputs.decoded,
+    ``ConfidentialTokenBurn.SourceExecution.prepared,
+    ``ConfidentialTokenBurn.SourceComplete.source_to_witness,
     ``ConfidentialTokenBurnFrom.NativeSupply.exact_debit,
     ``ConfidentialTokenBurnFrom.NativeSupply.preserves,
     ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,
