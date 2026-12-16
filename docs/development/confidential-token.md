@@ -700,14 +700,28 @@ the new counter, escrow record and supply. The replay rejects eight changes
 to the increment and equality checks, four to the initialization plan and
 four to the guarded circuit rows.
 
-Lean checks the emitted JSON during elaboration. Together these checks
-cover 56 of 669 ZKIR instructions, including the separate record producer
-checks. The combined theorem assumes the owner maps already exist, the
-spender counter is missing or holds a UInt64, and the ledger and operands
-agree with the selected wires. Each projection has its own input stream.
-Proving owner map creation, binding the full input stream, deriving the
-private balance, points and mask, and verifying the full ledger encoder
-remain open.
+The [owner setup proof](../../proofs/ConfidentialTokenBurnFromEpochOwner.lean)
+starts with the outer counter map in slot 8. A missing owner receives an
+empty map before the spender check. An existing owner keeps every entry.
+The model covers the emitted `New` operation with field tag 2. The VM
+consumes the weak tag and pushes a strong empty map. The replay rejects a
+different slot, a different tag, a substituted operation, an extra operand
+and an unconditional insertion.
+
+The [owner group proof](../../proofs/ConfidentialTokenBurnFromOwnerGroups.lean)
+extends the execution to the final 35 of 93 scheduled Impact operations.
+When the owner exists, the five creation groups contain 4, 6, 5, 1 and 1
+zero fields. Separate theorems check the skip widths for both owner and
+spender creation. Four altered circuit rows test the comparison, owner key
+and guards for map creation and insertion.
+
+Lean checks the emitted JSON during elaboration. The projections cover
+73 of 669 ZKIR instructions, including the separate record producer checks.
+The combined theorem assumes an existing escrow owner map in slot 7,
+well-formed optional counter entries in slot 8, the original supply and
+agreement between operands and selected wires. Each projection has its own
+input stream. Binding the full input stream, deriving the private balance,
+points and mask, and verifying the full ledger encoder remain open.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
