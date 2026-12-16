@@ -666,10 +666,20 @@ The [group proof](../../proofs/ConfidentialTokenBurnFromEscrowGroups.lean)
 links all ten ordered groups to this execution. It assumes a strong ledger
 vector with the owner map path present and the original supply in slot 6.
 Both halves of each key must agree with the input wires. The evaluated
-record must agree with wires 266 through 276. The replay checks the emitted
-JSON during Lean elaboration. Proving the preceding execution establishes
-these assumptions, including the origin of the eleven result wires, and
-verifying the full ledger encoder remain open.
+record must agree with wires 266 through 276.
+
+The [result proof](../../proofs/ConfidentialTokenBurnFromEscrowResults.lean)
+checks nine more ZKIR rows. For a witness satisfying these rows and the
+supply projection, the same debit fits both the private balance and the
+public supply. The first ten fields are the coordinates of five valid
+points in order. The last field adds the mask limb to the private remainder
+using field arithmetic. The replay rejects a changed debit operand, a wider
+remainder, a substituted point and the wrong mask limb.
+
+Lean checks the emitted JSON during elaboration. The proofs still assume
+the entering ledger and operand agreement. Linking the private balance,
+points and mask to the earlier computation and verifying the full ledger
+encoder remain open.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.

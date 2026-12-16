@@ -37,6 +37,28 @@ def fragment : Program := {
 def operations (before after : Scalar) : List Op :=
   readCellOps 6 (field before) ++ writeCellOps 6 (field after)
 
+/-- A 128-bit input, debit and result exclude subtraction wrapping in the field. -/
+theorem bounded_debit {cost initialValue negValue after : Scalar}
+    (width : cost.val < 2 ^ 128) (initial : initialValue.val < 2 ^ 128)
+    (final : after.val < 2 ^ 128)
+    (negated : negValue = scalar (Field.modulus - cost.val))
+    (added : after = scalar (initialValue.val + negValue.val)) :
+    cost.val ≤ initialValue.val ∧ initialValue.val ≤ uint128Max ∧
+    after = scalar (initialValue.val - cost.val) := by
+  rw [negated, ScalarNormalization.subtraction_mod _ _ cost.isLt] at added
+  have large : 2 * 2 ^ 128 < Field.modulus := by decide
+  have enough : cost.val ≤ initialValue.val := by
+    apply Nat.le_of_not_gt
+    intro h
+    have below : Field.modulus + initialValue.val - cost.val < Field.modulus := by omega
+    rw [Nat.mod_eq_of_lt below] at added
+    rw [added, scalar_no_wrap _ below] at final
+    omega
+  rw [show Field.modulus + initialValue.val - cost.val =
+      (initialValue.val - cost.val) + Field.modulus by omega,
+    Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)] at added
+  exact ⟨enough, by unfold uint128Max; omega, added⟩
+
 /-- The result range check excludes a wrapped negative difference. -/
 theorem exact_debit {hash : Hash} {w : Assignment} {streams : InputStreams}
     {observed : List (List Scalar)}
@@ -54,19 +76,7 @@ theorem exact_debit {hash : Hash} {w : Assignment} {streams : InputStreams}
   change (w result).val < 2 ^ 128 at final
   change w negative = scalar (Field.modulus - (w debit).val) at negated
   change w result = scalar ((w current).val + (w negative).val) at added
-  rw [negated, ScalarNormalization.subtraction_mod _ _ (w debit).isLt] at added
-  have large : 2 * 2 ^ 128 < Field.modulus := by decide
-  have enough : (w debit).val ≤ (w current).val := by
-    apply Nat.le_of_not_gt
-    intro h
-    have below : Field.modulus + (w current).val - (w debit).val < Field.modulus := by omega
-    rw [Nat.mod_eq_of_lt below] at added
-    rw [added, scalar_no_wrap _ below] at final
-    omega
-  rw [show Field.modulus + (w current).val - (w debit).val =
-      ((w current).val - (w debit).val) + Field.modulus by omega,
-    Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)] at added
-  exact ⟨enough, by unfold uint128Max; omega, added⟩
+  exact bounded_debit width initial final negated added
 
 theorem transcript {hash : Hash} {w : Assignment} {streams : InputStreams}
     {observed : List (List Scalar)}
