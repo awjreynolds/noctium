@@ -110,7 +110,7 @@ private theorem coordinate_eq {ctx : EvalContext} {env : EvalEnv}
   repeat' first | contradiction | simp only [pure_bind] at guard | split at guard
   all_goals simpa using eq_of_beq (Except.ok.inj guard)
 
-private theorem matched_point {ctx : EvalContext} {env added : EvalEnv}
+theorem matched_point {ctx : EvalContext} {env added : EvalEnv}
     {xName yName point : String} {x y : Nat} {p : Nat × Nat}
     (xGuard : (Expr.eq (.ref xName) (.jubjubCoordinate (.ref point) 0)).eval ctx (env ++ added) =
       .ok _root_.Bool.true)

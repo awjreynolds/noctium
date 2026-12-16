@@ -83,7 +83,7 @@ theorem approve_then_burn {G : Type} {ctx : EvalContext} (model : TransferJubjub
     by rw [cells]; exact supplyCell
   obtain ⟨owner, spender, allowance, ownerPk, spenderPk, ownerSecret, a, b, c, d, entries,
     ownerAt, spenderAt, approvedValue, limit, keys, registeredOwner, registeredSpender,
-    ownerSmall, _, matching, spenderOld, ownerOld, ownerOpen, _, spenderOpens⟩ :=
+    ownerSmall, _, matching, _, spenderOld, ownerOld, ownerOpen, _, spenderOpens⟩ :=
     approve_establishes_agreement model.base env approvedEnv state approved approval
   obtain ⟨fromId, id, amount, value, scalar, old1, old2, s1, s2, fromAt, _, binding,
     requested, witnessAt, enough, bound, available, derived, small, spent, spentNext,

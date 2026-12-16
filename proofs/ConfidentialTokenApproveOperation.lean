@@ -28,6 +28,8 @@ theorem approve_establishes_agreement {G : Type} {ctx : EvalContext}
         [.native spenderPk.1, .native spenderPk.2]) ∧
       ownerSecret < Jubjub.scalarOrder ∧ ctx.jubjub.mulGenerator ownerSecret = .ok ownerPk ∧
       model.point ownerPk = model.encode ownerSecret ∧
+      (∃ finalEnv, extend ctx approvalSteps env = .ok finalEnv ∧
+        finalEnv.lookup "$helper14" = some (.jubjubScalar ownerSecret)) ∧
       SpenderEscrow next owner spender s1 s2 ∧ OwnerEscrow next owner spender o1 o2 ∧
       model.decrypt ownerSecret o1 o2 = model.encode value ∧
       (∀ secret, model.point ownerPk = model.encode secret →
@@ -39,7 +41,7 @@ theorem approve_establishes_agreement {G : Type} {ctx : EvalContext}
   obtain ⟨finalEnv, trace⟩ := approval_trace circuit
   obtain ⟨value, pk, other, s1, s2, o1, o2, request, bound, otherAt, pkAt, a, b, c, d,
     spent, owned⟩ := approval_encrypts_value model env finalEnv trace
-  obtain ⟨computed, scalar, stored, _, small, generated, matchesKey⟩ :=
+  obtain ⟨computed, scalar, stored, secretAt, small, generated, matchesKey⟩ :=
     approval_owner_key_exists model env finalEnv trace
   have same : computed = pk := by
     have pair := Value.jubjubPoint.inj (Option.some.inj (stored.symm.trans pkAt))
@@ -52,7 +54,8 @@ theorem approve_establishes_agreement {G : Type} {ctx : EvalContext}
   obtain ⟨s, o⟩ := approve_written_escrow ctx env values outputs state next owner spender
     s1 s2 o1 o2 ownerAt spenderAt sx1 sy1 sx2 sy2 ox1 oy1 ox2 oy2 circuit run
   exact ⟨owner, spender, value, pk, other, scalar, s1, s2, o1, o2, entries, ownerAt, spenderAt,
-    request, bound, keys, first, second, small, generated, matchesKey, s, o,
+    request, bound, keys, first, second, small, generated, matchesKey,
+    ⟨finalEnv, trace, secretAt⟩, s, o,
     owned scalar matchesKey, owned, spent⟩
 
 end OpenZeppelinPort.ConfidentialTokenApprove

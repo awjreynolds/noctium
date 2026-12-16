@@ -787,7 +787,7 @@ private theorem composite_write_preserves_env (ctx : EvalContext) (env env' : Ev
     | mint_peel_success success
     | split at success
 
-private theorem composite_write_other (ctx : EvalContext) (env env' : EvalEnv)
+theorem composite_write_other (ctx : EvalContext) (env env' : EvalEnv)
     (state state' : LedgerState) (name query : String) (keys : List PathKey)
     (ty : Types.CompositeType) (fields : List LedgerFieldExpr)
     (different : query ≠ name)

@@ -132,4 +132,33 @@ theorem approval_coordinates {ctx : EvalContext} {env values finalEnv : EvalEnv}
   subst v0 v1 v6 v7 v8 v9 v10 v11 v12 v13
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+theorem approval_balance_coordinates {ctx : EvalContext} {env values finalEnv : EvalEnv}
+    (p q : Nat × Nat)
+    (circuit : approveEntry.circuit.run ctx env = .ok values)
+    (trace : extend ctx approvalSteps env = .ok finalEnv)
+    (pAt : finalEnv.lookup "$helper31" = some (.jubjubPoint p.1 p.2))
+    (qAt : finalEnv.lookup "$helper32" = some (.jubjubPoint q.1 q.2)) :
+    values.lookup "result.nextBalanceC1X" = some (.native p.1) ∧
+    values.lookup "result.nextBalanceC1Y" = some (.native p.2) ∧
+    values.lookup "result.nextBalanceC2X" = some (.native q.1) ∧
+    values.lookup "result.nextBalanceC2Y" = some (.native q.2) := by
+  have evaluated := outputs_ok circuit
+  rw [output_shape] at evaluated
+  obtain ⟨_, _, _, rest0, rfl⟩ := head_ok evaluated
+  obtain ⟨_, _, _, rest1, rfl⟩ := head_ok rest0
+  obtain ⟨x, _, hx, rest2, rfl⟩ := head_ok rest1
+  obtain ⟨y, _, hy, rest3, rfl⟩ := head_ok rest2
+  obtain ⟨z, _, hz, rest4, rfl⟩ := head_ok rest3
+  obtain ⟨w, _, hw, _, rfl⟩ := head_ok rest4
+  have xEq : x = p.1 := projected_coordinate 37 304 37 0 trace hx pAt
+    (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
+  have yEq : y = p.2 := projected_coordinate 38 305 37 1 trace hy pAt
+    (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
+  have zEq : z = q.1 := projected_coordinate 39 306 37 0 trace hz qAt
+    (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
+  have wEq : w = q.2 := projected_coordinate 40 307 37 1 trace hw qAt
+    (by with_unfolding_all rfl) (by with_unfolding_all rfl) (by with_unfolding_all rfl)
+  subst x y z w
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
 end OpenZeppelinPort.ConfidentialTokenApprove

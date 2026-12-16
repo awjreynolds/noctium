@@ -7,7 +7,7 @@ namespace OpenZeppelinPort.ConfidentialTokenBurn
 open Noctium ConfidentialTokenMintSupply MintTrace ConfidentialTokenOutputFrame
 open ConfidentialTokenTransferLedger
 
-private def burnAccountPath (line column : Nat) : List PathKey :=
+def burnAccountPath (line column : Nat) : List PathKey :=
   [.mk (.bytes 32) (.disclose ⟨"examples/openzeppelin/ConfidentialToken.lean", line, column⟩
     (.ref "accountId"))]
 
@@ -123,7 +123,7 @@ private theorem account_path_eval {ctx : EvalContext} {env : EvalEnv}
   cases step
   rfl
 
-private theorem read_record {ctx : EvalContext} {env e : EvalEnv} {state s : LedgerState}
+theorem read_record {ctx : EvalContext} {env e : EvalEnv} {state s : LedgerState}
     {name dest : String} {line column : Nat} {recordType : Types.CompositeType}
     {destinations : List (String × Ty)} {account : List Nat}
     (input : env.lookup "accountId" = some (.bytes 32 account))

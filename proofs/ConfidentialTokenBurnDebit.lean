@@ -74,12 +74,12 @@ private theorem checks_pass {ctx : EvalContext} {env values : EvalEnv}
   rw [steps] at last
   exact ⟨base, steps, first, last⟩
 
-private theorem sub_amount {ctx : EvalContext} {env : EvalEnv}
+theorem sub_amount {ctx : EvalContext} {env : EvalEnv} {available requested : String}
     {amount value result : Nat}
-    (balance : env.lookup "$helper15" = some (.uint (2 ^ 248 - 1) amount))
-    (input : env.lookup "$helper1" = some (.uint uint128Max value))
-    (run : (Expr.usub (m := 2 ^ 248 - 1) (.ref "$helper15")
-      (.cast (.uint (2 ^ 248 - 1)) (.ref "$helper1" : Expr (.uint uint128Max)))).eval ctx env =
+    (balance : env.lookup available = some (.uint (2 ^ 248 - 1) amount))
+    (input : env.lookup requested = some (.uint uint128Max value))
+    (run : (Expr.usub (m := 2 ^ 248 - 1) (.ref available)
+      (.cast (.uint (2 ^ 248 - 1)) (.ref requested : Expr (.uint uint128Max)))).eval ctx env =
         .ok result) : value ≤ amount ∧ result = amount - value := by
   rw [Expr.eval.eq_71] at run
   obtain ⟨left, l, run⟩ := bind_ok run
@@ -222,7 +222,8 @@ theorem burn_circuit_debit (model : TransferJubjubModel ctx G) (env values : Eva
   subst k
   have one := from_ok (x := x1) (y := y1) oneRun rfl rfl
   have two := from_ok (x := x2) (y := y2) twoRun rfl rfl
-  obtain ⟨safe, diff⟩ := sub_amount (amount := amount) (value := value) rfl rfl diffRun
+  obtain ⟨safe, diff⟩ := sub_amount (available := "$helper15") (requested := "$helper1")
+    (amount := amount) (value := value) rfl rfl diffRun
   have recoveredEq := refPoint (q := recovered) afterRead rfl
   have expectedEq := refPoint (q := expected) afterExpected rfl
   have same : recovered = expected := recoveredEq.symm.trans expectedEq
