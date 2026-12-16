@@ -22,6 +22,7 @@ scratch=$(mktemp -d "$PWD/build/experiments/mint-profile.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 {
   source scripts/proofs/mint-source-closure.sh --sync-elab \
+    proofs.ConfidentialTokenMintProcessorStatement \
     proofs.ConfidentialTokenMintProcessorOperation proofs.ConfidentialTokenMintOperation
   lake build Noctium.Verification.GenericStateExportAudit > "$scratch/audit-build.log" || {
     cat "$scratch/audit-build.log"
@@ -30,7 +31,7 @@ trap 'rm -rf "$scratch"' EXIT
   export PATH="$(lake env printenv PATH)"
   export LEAN_PATH="$scratch/oleans:$base_lean_path"
   lean --root scripts/proofs -o "$scratch/oleans/MintModel.olean" scripts/proofs/MintModel.lean
-  leanexport MintModel -- MintAudit.source MintAudit.credit MintAudit.processor \
+  leanexport MintModel -- MintAudit.source MintAudit.credit MintAudit.processor MintAudit.packed \
     propext Classical.choice Quot.sound > "$scratch/model.ndjson"
 } >&2
 if [[ $mode == --export-model ]]; then
@@ -46,7 +47,8 @@ fi
 leanexport MintModel -- \
   OpenZeppelinPort.ConfidentialTokenMintSupply.mint_operation_success \
   OpenZeppelinPort.ConfidentialTokenMintSupply.mint_recipient_credit \
-  OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient > "$scratch/proof.ndjson"
+  OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient \
+  OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint > "$scratch/proof.ndjson"
 lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --emit witness --output "$scratch/artifacts" >&2

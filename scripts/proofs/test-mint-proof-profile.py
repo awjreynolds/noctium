@@ -8,7 +8,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 CHECK = runpy.run_path(str(HERE / "check-mint-proof-profile.py"))
-PROOFS = [CHECK["CASE"]["SOURCE_POLICY"][key + "Theorem"] for key in CHECK["ROLES"]]
+PROOFS = [proof for proof, _ in CHECK["ROLES"].values()]
 ANCHORS = ["MintAudit." + key for key in CHECK["ROLES"]]
 
 
@@ -38,10 +38,13 @@ def main():
         else:
             raise AssertionError("accepted changed model pin")
 
-        def exercise(module, first, error=None, roots=PROOFS):
-            other = "".join(f"theorem {proof} : True := True.intro\n" for proof in PROOFS[1:])
-            candidate = export(module, first + "\n" + other, roots)
-            result = subprocess.run(["lean", "--run", HERE / "AuditMintExport.lean", model, candidate],
+        def exercise(module, error=None, roots=PROOFS, *, replacement=None, statements=model):
+            declarations = {proof: f"theorem {proof} : True := True.intro" for proof in PROOFS}
+            if replacement:
+                proof, declaration = replacement
+                declarations[proof] = declaration
+            candidate = export(module, "\n".join(declarations.values()) + "\n", roots)
+            result = subprocess.run(["lean", "--run", HERE / "AuditMintExport.lean", statements, candidate],
                                     env=env, capture_output=True, text=True, timeout=120)
             if error:
                 if result.returncode != 1 or error not in result.stderr:
@@ -56,13 +59,20 @@ def main():
                 else:
                     raise AssertionError("accepted an unrelated model")
 
-        valid = f"theorem {PROOFS[0]} : True := True.intro"
-        exercise("OtherModel", valid)
-        exercise("Missing", valid, "missing_proof", PROOFS[1:])
-        exercise("Weaker", f"theorem {PROOFS[0]} : True → True := fun x => x", "wrong_statement")
-        exercise("Forbidden", "axiom forbidden : True\ntheorem intermediate : True := forbidden\n"
-                 f"theorem {PROOFS[0]} : True := intermediate", "forbidden_axiom: forbidden")
-        print("Mint model, role, missing proof, weakened statement and forbidden axiom controls passed")
+        exercise("OtherModel")
+        exercise("Missing", "missing_proof", PROOFS[1:])
+        exercise("MissingPacked", "missing_proof: " + PROOFS[-1], PROOFS[:-1])
+        old = export("ThreeRoles", "".join(f"def {anchor} : Prop := True\n" for anchor in ANCHORS[:-1]),
+                     ANCHORS[:-1] + CHECK["AXIOMS"])
+        exercise("MissingAnchor", "missing_trusted_model_root: MintAudit.packed", statements=old)
+        for module, proof in (("Weaker", PROOFS[0]), ("WeakerPacked", PROOFS[-1])):
+            exercise(module, "wrong_statement: " + proof,
+                     replacement=(proof, f"theorem {proof} : True → True := fun x => x"))
+        for module, proof in (("Forbidden", PROOFS[0]), ("ForbiddenPacked", PROOFS[-1])):
+            exercise(module, "forbidden_axiom: forbidden",
+                     replacement=(proof, "axiom forbidden : True\ntheorem intermediate : True := forbidden\n"
+                                  f"theorem {proof} : True := intermediate"))
+        print("Mint model, role, missing anchor and proof, weakened statement and forbidden axiom controls passed")
 
 
 if __name__ == "__main__":

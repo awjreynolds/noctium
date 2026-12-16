@@ -5,7 +5,8 @@ open Lean Noctium.Verification
 private def roles : List (Name × Name) := [
   (`MintAudit.source, `OpenZeppelinPort.ConfidentialTokenMintSupply.mint_operation_success),
   (`MintAudit.credit, `OpenZeppelinPort.ConfidentialTokenMintSupply.mint_recipient_credit),
-  (`MintAudit.processor, `OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient)]
+  (`MintAudit.processor, `OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient),
+  (`MintAudit.packed, `OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint)]
 
 private def check (env : Environment) (anchor proof : Name) : IO Json := do
   let some (.defnInfo model) := env.toKernelEnv.find? anchor |

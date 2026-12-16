@@ -12,10 +12,17 @@ ROOT = HERE.parents[1]
 CASE = runpy.run_path(str(HERE / "check-confidential-token-mint-case.py"))
 ART = runpy.run_path(str(HERE / "check-confidential-token-mint.py"))
 PROFILE = runpy.run_path(str(HERE / "proof-profile-v1.py"))
+# The fourth statement belongs to this profile. The historical case policy
+# continues to name the original three declarations.
 ROLES = {
-    "source": "b47a87d63f91848f156a83d43df9a6906699754e9fa252628aaf698d98110304",
-    "credit": "d544ea87f99e3013760884602ce9916197ee31d2ab1997c1740c0f12c9463f60",
-    "processor": "9848ff29f103f58168dfc99ca769b4c13916fdfe3d0cbe1f3f161279f27466e4",
+    "source": (CASE["SOURCE_POLICY"]["sourceTheorem"],
+               "b47a87d63f91848f156a83d43df9a6906699754e9fa252628aaf698d98110304"),
+    "credit": (CASE["SOURCE_POLICY"]["creditTheorem"],
+               "d544ea87f99e3013760884602ce9916197ee31d2ab1997c1740c0f12c9463f60"),
+    "processor": (CASE["SOURCE_POLICY"]["processorTheorem"],
+                  "9848ff29f103f58168dfc99ca769b4c13916fdfe3d0cbe1f3f161279f27466e4"),
+    "packed": ("OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint",
+               "ed6e46eb90ec688fc02cea234789d65ebcbc73fa200385d7df96867f5eaa0dbf"),
 }
 AXIOMS = ["propext", "Classical.choice", "Quot.sound"]
 
@@ -29,8 +36,7 @@ def roles(results):
     if not isinstance(results, list) or len(results) != len(ROLES):
         raise ValueError("mint role count mismatch")
     records = []
-    for (role, expected), item in zip(ROLES.items(), results):
-        proof = CASE["SOURCE_POLICY"][role + "Theorem"]
+    for (role, (proof, expected)), item in zip(ROLES.items(), results):
         anchor = "MintAudit." + role
         if (item["anchor"] != anchor or item["proof"] != proof or item["axioms"] != AXIOMS
                 or item["proposition"] != item["modelProposition"]
@@ -75,7 +81,7 @@ def audit(scratch, pin):
         role_records=records, expected_roles=[{"role": key} for key in ROLES],
         provenance=provenance, assumptions=assumptions, gates=[
             {"name": "kernel", "status": "checked", "repairAction": None,
-             "evidence": "Three proof terms replayed against pinned propositions in a fresh Lean kernel."},
+             "evidence": "Four proof terms replayed against pinned propositions in a fresh Lean kernel."},
             {"name": "artifact-identity", "status": "checked", "repairAction": None,
              "evidence": "Fresh mint files matched the target and passed substitution checks."},
             {"name": "runtime", "status": "missing", "evidence": "The processor is a Lean model.",

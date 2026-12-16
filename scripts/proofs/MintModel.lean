@@ -1,3 +1,4 @@
+import proofs.ConfidentialTokenMintProcessorStatement
 import proofs.ConfidentialTokenMintProcessorOperation
 import proofs.ConfidentialTokenMintOperation
 import Lean
@@ -9,7 +10,8 @@ run_cmd do
   for (name, root) in [
       (`MintAudit.source, ``OpenZeppelinPort.ConfidentialTokenMintSupply.mint_operation_success),
       (`MintAudit.credit, ``OpenZeppelinPort.ConfidentialTokenMintSupply.mint_recipient_credit),
-      (`MintAudit.processor, ``OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient)] do
+      (`MintAudit.processor, ``OpenZeppelinPort.ConfidentialTokenMintProcessorOperation.checked_processor_credits_recipient),
+      (`MintAudit.packed, ``OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint)] do
     let some (.thmInfo info) := (← getEnv).find? root | throwError "missing theorem"
     unless info.levelParams.isEmpty do throwError "polymorphic role"
     liftCoreM <| addDecl (.defnDecl {
