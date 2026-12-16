@@ -184,22 +184,17 @@ fn state_native(state: &onchain_runtime::state::ChargedState<noctium_runtime::Db
 
 #[test]
 fn guarded_branch_binding_checks_selected_providers_and_native_constraints() {
-    check_selected_providers(SOURCE, NATIVE_PLAN, CIRCUIT, |_, _| {});
+    check_selected_providers(SOURCE, NATIVE_PLAN, CIRCUIT, |_, _, _| {});
 }
 
 fn check_selected_providers(
     source: &str,
     plan: &str,
     relation: &[u8],
-    mut on_checked: impl FnMut(bool, &noctium_runtime::Execution),
+    mut on_checked: impl FnMut(Fr, bool, &noctium_runtime::Execution),
 ) {
     let native_plan: Plan = serde_json::from_str(plan).unwrap();
     let circuit = IrSource::load(relation).unwrap();
-    let initial = create_state(
-        &native_plan,
-        &BTreeMap::from([("total".into(), json!("0"))]),
-    )
-    .unwrap();
     let plan_json: Json = serde_json::from_str(source).unwrap();
     let control = binding(&plan_json);
     assert_eq!(control["calls"].as_array().unwrap().len(), 7);
@@ -213,104 +208,115 @@ fn check_selected_providers(
         5
     );
 
-    for (choose, attempt) in [(true, "a".repeat(64)), (false, "b".repeat(64))] {
-        let (mut session, plan) = bound_session(source, "7", &attempt);
-        let mut callbacks = Vec::new();
-        loop {
-            let status = session.advance().unwrap();
-            if status["status"] != "need_host" {
-                assert_eq!(status["status"], "completed", "{status}");
-                assert_eq!(status["result"], "7");
-                break;
-            }
-            let request = &status["request"];
-            let name = request["name"].as_str().unwrap();
-            callbacks.push(name.to_owned());
-            let value = match name {
-                "flag" => json!(choose),
-                "yesAmount" if choose => json!("7"),
-                "unit" if choose => json!({"kind":"unit"}),
-                "empty" if !choose => {
-                    json!({"kind":"struct","id":"GuardedWitness.Empty","fields":[]})
-                }
-                "noAmount" if !choose => json!("7"),
-                "tail" => {
-                    assert_eq!(
-                        session.private_request().unwrap()["arguments"]["expected"],
-                        "7"
-                    );
-                    json!("7")
-                }
-                other => panic!("unexpected provider callback {other} for {choose}"),
-            };
-            session
-                .resume_typed(reply(request, &attempt, value))
-                .unwrap();
-        }
-        let expected_callbacks = if choose {
-            vec!["flag", "yesAmount", "unit", "tail"]
-        } else {
-            vec!["flag", "empty", "noAmount", "tail"]
-        };
-        assert_eq!(
-            callbacks,
-            expected_callbacks
-                .into_iter()
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        );
-
-        let relation = binding(&plan)["nativeRelation"].clone();
-        let completion = session.private_completion(&relation).unwrap();
-        assert_eq!(completion["hostWrites"]["guarded/last"]["value"], "7");
-        let native_inputs: BTreeMap<String, Json> =
-            serde_json::from_value(completion["inputs"].clone()).unwrap();
-        assert_eq!(native_inputs.len(), native_plan.circuit.inputs.len());
-        for input in &native_plan.circuit.inputs {
-            assert!(
-                native_inputs.contains_key(&input.name),
-                "missing {}",
-                input.name
-            );
-        }
-
-        let inactive_name = if choose { "noAmount" } else { "yesAmount" };
-        let inactive = control["calls"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|call| call["name"] == inactive_name)
-            .unwrap()["inputs"][0]
-            .as_str()
-            .unwrap();
-        assert_eq!(native_inputs[inactive], "0", "inactive field {inactive}");
-
-        let mut execution = prepare(
+    let zero = Fr::from(0u64);
+    let seven = Fr::from(7u64);
+    let max = Fr(-Fr::from(1u64).0);
+    for (prior, x) in [(zero, seven), (seven, zero), (max, max), (seven, seven)] {
+        let expected = field_decimal(x);
+        let initial = create_state(
             &native_plan,
-            &native_inputs,
-            &initial,
-            &ledger::structure::INITIAL_PARAMETERS,
-            coin_structure::contract::ContractAddress::default(),
+            &BTreeMap::from([("total".into(), json!(field_decimal(prior)))]),
         )
         .unwrap();
-        check(&execution, &circuit).unwrap();
-        assert_eq!(state_native(&execution.after.state), "7");
-        assert_eq!(execution.returns_json()["observed"], "7");
-        on_checked(choose, &execution);
+        for (choose, attempt) in [(true, "a".repeat(64)), (false, "b".repeat(64))] {
+            let (mut session, plan) = bound_session(source, &expected, &attempt);
+            let mut callbacks = Vec::new();
+            loop {
+                let status = session.advance().unwrap();
+                if status["status"] != "need_host" {
+                    assert_eq!(status["status"], "completed", "{status}");
+                    assert_eq!(status["result"], expected);
+                    break;
+                }
+                let request = &status["request"];
+                let name = request["name"].as_str().unwrap();
+                callbacks.push(name.to_owned());
+                let value = match name {
+                    "flag" => json!(choose),
+                    "yesAmount" if choose => json!(expected),
+                    "unit" if choose => json!({"kind":"unit"}),
+                    "empty" if !choose => {
+                        json!({"kind":"struct","id":"GuardedWitness.Empty","fields":[]})
+                    }
+                    "noAmount" if !choose => json!(expected),
+                    "tail" => {
+                        assert_eq!(
+                            session.private_request().unwrap()["arguments"]["expected"],
+                            expected
+                        );
+                        json!(expected)
+                    }
+                    other => panic!("unexpected provider callback {other} for {choose}"),
+                };
+                session
+                    .resume_typed(reply(request, &attempt, value))
+                    .unwrap();
+            }
+            let expected_callbacks = if choose {
+                vec!["flag", "yesAmount", "unit", "tail"]
+            } else {
+                vec!["flag", "empty", "noAmount", "tail"]
+            };
+            assert_eq!(
+                callbacks,
+                expected_callbacks
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            );
 
-        let private_names: Vec<_> = native_plan
-            .circuit
-            .inputs
-            .iter()
-            .filter(|input| input.visibility == "private")
-            .map(|input| input.name.as_str())
-            .collect();
-        let position = private_names
-            .iter()
-            .position(|name| name == &inactive)
+            let relation = binding(&plan)["nativeRelation"].clone();
+            let completion = session.private_completion(&relation).unwrap();
+            assert_eq!(completion["hostWrites"]["guarded/last"]["value"], expected);
+            let native_inputs: BTreeMap<String, Json> =
+                serde_json::from_value(completion["inputs"].clone()).unwrap();
+            assert_eq!(native_inputs.len(), native_plan.circuit.inputs.len());
+            for input in &native_plan.circuit.inputs {
+                assert!(
+                    native_inputs.contains_key(&input.name),
+                    "missing {}",
+                    input.name
+                );
+            }
+
+            let inactive_name = if choose { "noAmount" } else { "yesAmount" };
+            let inactive = control["calls"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|call| call["name"] == inactive_name)
+                .unwrap()["inputs"][0]
+                .as_str()
+                .unwrap();
+            assert_eq!(native_inputs[inactive], "0", "inactive field {inactive}");
+
+            let mut execution = prepare(
+                &native_plan,
+                &native_inputs,
+                &initial,
+                &ledger::structure::INITIAL_PARAMETERS,
+                coin_structure::contract::ContractAddress::default(),
+            )
             .unwrap();
-        execution.preimage.private_transcript[position] = Fr::from(9u64);
-        assert!(check(&execution, &circuit).is_err());
+            check(&execution, &circuit).unwrap();
+            assert_eq!(state_native(&execution.after.state), expected);
+            assert_eq!(execution.returns_json()["observed"], expected);
+            on_checked(x, choose, &execution);
+
+            let private_names: Vec<_> = native_plan
+                .circuit
+                .inputs
+                .iter()
+                .filter(|input| input.visibility == "private")
+                .map(|input| input.name.as_str())
+                .collect();
+            let position = private_names
+                .iter()
+                .position(|name| name == &inactive)
+                .unwrap();
+            execution.preimage.private_transcript[position] = Fr::from(9u64);
+            assert!(check(&execution, &circuit).is_err());
+        }
     }
 }
 
@@ -473,67 +479,98 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
     let mut vk_bytes = Vec::new();
     serialize::tagged_serialize(&vk, &mut vk_bytes)?;
     let mut statements = Vec::new();
-    check_selected_providers(&source, &plan, relation.as_bytes(), |choose, execution| {
-        let preimage = &execution.preimage;
-        // flag, yes amount, yes tail, no amount, no tail
-        let private = if choose {
-            [1u64, 7, 7, 0, 0]
-        } else {
-            [0u64, 0, 0, 7, 7]
-        };
-        assert_eq!(preimage.private_transcript, private.map(Fr::from));
-        assert_eq!(execution.activity_schedule, vec![None; 5]);
-        let zero = Fr::from(0u64);
-        let commitment = onchain_runtime::communication_commitment(
-            AlignedValue::concat(&[]),
-            field_value(Fr::from(7u64)),
-            zero,
-        );
-        assert_eq!(preimage.communications_commitment, Some((commitment, zero)));
-        // Public input push and equality, zero cell, replacement and insert.
-        let impact = [
-            16, 1, 1, -2, 7, 12, 1, -2, 7, 16, 1, 1, -2, 0, 17, 1, 1, -2, 7, 145,
-        ]
-        .map(|n| {
-            if n == -2 {
-                Fr(-Fr::from(2u64).0)
+    let mut proofs = Vec::new();
+    check_selected_providers(
+        &source,
+        &plan,
+        relation.as_bytes(),
+        |x, choose, execution| {
+            let preimage = &execution.preimage;
+            // flag, yes amount, yes tail, no amount, no tail
+            let zero = Fr::from(0u64);
+            let private = if choose {
+                [Fr::from(1u64), x, x, zero, zero]
             } else {
-                Fr::from(n as u64)
-            }
-        });
-        assert_eq!(preimage.binding_input, zero);
-        assert_eq!(preimage.public_transcript_inputs, impact);
-        assert_eq!(preimage.public_transcript_outputs, [Fr::from(7u64)]);
-        let statement: Vec<_> = [zero, commitment].into_iter().chain(impact).collect();
-        let (proof, proved, activity) =
-            block_on(circuit.prove(OsRng, &params, pk.clone(), preimage)).unwrap();
-        assert_eq!(activity, execution.activity_schedule);
-        assert_eq!(proved, statement);
-        vk.verify(&verifier_params, &proof, statement.iter().copied())
-            .unwrap();
-        for index in 0..statement.len() {
-            let mut changed = statement.clone();
-            changed[index] = if statement[index] == zero {
-                Fr::from(1u64)
-            } else {
-                zero
+                [zero, zero, zero, x, x]
             };
-            assert!(
-                vk.verify(&verifier_params, &proof, changed.into_iter())
-                    .is_err()
+            assert_eq!(preimage.private_transcript, private);
+            assert_eq!(execution.activity_schedule, vec![None; 5]);
+            let commitment = onchain_runtime::communication_commitment(
+                AlignedValue::concat(&[]),
+                field_value(x),
+                zero,
             );
+            assert_eq!(preimage.communications_commitment, Some((commitment, zero)));
+            // Public input push and equality, cell index zero, replacement and insert.
+            let mut impact = [
+                16, 1, 1, -2, 0, 12, 1, -2, 0, 16, 1, 1, -2, 0, 17, 1, 1, -2, 0, 145,
+            ]
+            .map(|n| {
+                if n == -2 {
+                    Fr(-Fr::from(2u64).0)
+                } else {
+                    Fr::from(n as u64)
+                }
+            });
+            for index in [4, 8, 18] {
+                impact[index] = x;
+            }
+            assert_eq!(preimage.binding_input, zero);
+            assert_eq!(preimage.public_transcript_inputs, impact);
+            assert_eq!(preimage.public_transcript_outputs, [x]);
+            let statement: Vec<_> = [zero, commitment].into_iter().chain(impact).collect();
+            let (proof, proved, activity) =
+                block_on(circuit.prove(OsRng, &params, pk.clone(), preimage)).unwrap();
+            assert_eq!(activity, execution.activity_schedule);
+            assert_eq!(proved, statement);
+            vk.verify(&verifier_params, &proof, statement.iter().copied())
+                .unwrap();
+            for index in 0..statement.len() {
+                let mut changed = statement.clone();
+                changed[index] = if statement[index] == zero {
+                    Fr::from(1u64)
+                } else {
+                    zero
+                };
+                assert!(
+                    vk.verify(&verifier_params, &proof, changed.into_iter())
+                        .is_err()
+                );
+            }
+            statements.push(statement);
+            proofs.push(proof);
+        },
+    );
+    assert_eq!(statements.len(), 8);
+    for pair in statements.chunks_exact(2) {
+        assert_eq!(pair[0], pair[1]);
+    }
+    // Replacing a different prior total leaves the same public statement.
+    assert_eq!(statements[0], statements[6]);
+    assert_ne!(statements[0], statements[2]);
+    assert_ne!(statements[0], statements[4]);
+    assert_ne!(statements[2], statements[4]);
+    let mut rejected = 0;
+    for (proof, own) in proofs.iter().zip(&statements) {
+        for other in &statements {
+            if other != own {
+                assert!(
+                    vk.verify(&verifier_params, proof, other.iter().copied())
+                        .is_err()
+                );
+                rejected += 1;
+            }
         }
-        statements.push(statement);
-    });
-    assert_eq!(statements.len(), 2);
-    assert_eq!(statements[0], statements[1]);
+    }
+    assert_eq!(rejected, 40);
     println!(
         "GUARDED_PROOFS={}",
         json!({
             "verified": statements.len(), "fields": statements[0].len(),
+            "rejectedCrossCaseStatements": rejected,
             "rejectedFieldChanges": statements.iter().map(Vec::len).sum::<usize>(),
             "verifierSha256": digest(&vk_bytes), "srsSha256": PIN,
-            "zkirSha256": digest(relation.as_bytes()), "sameStatement": true
+            "zkirSha256": digest(relation.as_bytes()), "sameStatementPerPair": true
         })
     );
     Ok(())
@@ -559,7 +596,7 @@ fn guarded_witness_comparison_replays_both_modes() -> anyhow::Result<()> {
             declared["nativeRelation"],
             serde_json::from_str::<Json>(&relation)?
         );
-        check_selected_providers(&source, &plan, relation.as_bytes(), |_, _| {});
+        check_selected_providers(&source, &plan, relation.as_bytes(), |_, _, _| {});
         check_guarded_failures(&source);
         check_malformed_guards(&source);
     }

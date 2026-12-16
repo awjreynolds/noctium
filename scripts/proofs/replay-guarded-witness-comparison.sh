@@ -116,8 +116,9 @@ if sys.argv[5] == "1":
                if line.startswith("GUARDED_PROOFS=")]
     require(len(markers) == 1, "missing or duplicate guarded proof report")
     proofs = json.loads(markers[0])
-    require(proofs["verified"] == 2 and proofs["fields"] == 22 and proofs["sameStatement"] is True
-            and proofs["rejectedFieldChanges"] == 44
+    require(proofs["verified"] == 8 and proofs["fields"] == 22 and proofs["sameStatementPerPair"] is True
+            and proofs["rejectedFieldChanges"] == 176
+            and proofs["rejectedCrossCaseStatements"] == 40
             and proofs["zkirSha256"] == baseline["sha256"]["GuardedWitness.claim.zkir"],
             "guarded proof binding mismatch")
     params = Path(os.environ["NOCTIUM_CHECKOUT"]) / "build/verified-params/ledger-9-zkir-321"

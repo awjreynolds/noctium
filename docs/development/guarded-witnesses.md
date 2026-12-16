@@ -147,11 +147,19 @@ emissions for byte equality before using one key pair for both branches.
 The pinned CLI regenerates the verifier from the text relation in a fresh
 directory. The script removes temporary keys and compiler outputs on exit.
 
-On 16 December 2026 the two private transcripts were `[1,7,7,0,0]` and
-`[0,0,0,7,7]`. Each yielded a verified proof for the same 22 public fields.
-The test reconstructs the binding and return commitment plus five active
-Impact groups for expected value 7 and initial cell 0. Changing one field
-at a time invalidated both proofs at all 22 positions, 44 rejections in total.
+The replay covers four pairs of initial total and expected value.
+With M equal to the field modulus minus one, the pairs are (0, 7),
+(7, 0), (M, M) and (7, 7). Both branches run for each pair. For expected
+value x, the private transcripts are `[1,x,x,0,0]` and `[0,0,0,x,x]`.
+The flag distinguishes the branches even when x is zero.
+
+The test reconstructs all 22 public fields from the binding, return
+commitment and five Impact groups. All eight proofs verified on 16 December
+2026. Both branches produced identical statements for each pair. Replacing
+0 or 7 with 7 also produced identical statements because the operation
+overwrites the cell without reading the prior value. Changing one field
+at a time yielded 176 rejections. Each proof also failed against every
+case with a different statement, giving 40 cross-case rejections.
 The CLI and Rust verifier keys matched byte for byte by SHA-256.
 
 | Input or product | SHA-256 |
