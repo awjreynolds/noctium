@@ -210,8 +210,27 @@ including 90 packing rounds, and preserves the public inputs. The
 adds seven rows for the supply and both subtractions. The resulting 383
 rows hold exactly when both the private balance and public supply cover
 the debit. Natural subtraction alone truncates an overdraft to zero.
-The field addition and width constraints exclude this case. The remaining
-133 rows still need a constructive proof.
+The field addition and width constraints exclude this case.
+
+The [full constructor](../../proofs/ConfidentialTokenBurnCompleteWitness.lean)
+adds seven caller rows, six hash derivation rows, 59 reads, 36 curve rows,
+14 key and randomizer checks, and eleven final Impact and output rows.
+The replay checks all 516 positions exactly once. The
+[preparation function](../../proofs/ConfidentialTokenBurnPrepare.lean)
+takes the private inputs and a supplied key and ciphertext. It checks three
+32-byte hash answers, derives the registered key, rejects the identity key
+and zero randomizer, then checks both the entering and resulting openings.
+The opening hash puts its domain first. The debit hash puts its domain last.
+
+For checked bytes and successful preparation, the constructed assignment
+satisfies the decoded circuit with both ordered input tapes exactly when
+the field modulus matches and the balance and supply cover the debit.
+No prior satisfying assignment is required. The public tape assumes an
+initialized contract and registered account. Preparation checks the supplied
+record against the private inputs. Authenticating the record against storage
+and deriving every oracle success from a source run are separate obligations.
+The small additive group in the replay tests wiring and eight rejection
+cases. The test makes no claim about native Jubjub arithmetic.
 
 The [native comparison](../../scripts/proofs/DirectBurnNative.lean) takes
 the entering key and balance and the resulting ciphertext from Rust.

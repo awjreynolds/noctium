@@ -122,6 +122,26 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromCallerWitness.
   proofs/ConfidentialTokenBurnFromCallerWitness.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromCallerBinding.olean" \
   proofs/ConfidentialTokenBurnFromCallerBinding.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnGuardWitness.olean" \
+  proofs/ConfidentialTokenBurnGuardWitness.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnReadWitness.olean" \
+  proofs/ConfidentialTokenBurnReadWitness.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnCurveWitness.olean" \
+  proofs/ConfidentialTokenBurnCurveWitness.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnPrepareCurve.olean" \
+  proofs/ConfidentialTokenBurnPrepareCurve.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnCoverage.olean" \
+  proofs/ConfidentialTokenBurnCoverage.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnRecordWitness.olean" \
+  proofs/ConfidentialTokenBurnRecordWitness.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnCallerWitness.olean" \
+  proofs/ConfidentialTokenBurnCallerWitness.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnDigestWitness.olean" \
+  proofs/ConfidentialTokenBurnDigestWitness.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnCompleteWitness.olean" \
+  proofs/ConfidentialTokenBurnCompleteWitness.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnPrepare.olean" \
+  proofs/ConfidentialTokenBurnPrepare.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEpochWitness.olean" \
   proofs/ConfidentialTokenBurnFromEpochWitness.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromCounterSetup.olean" \
@@ -214,7 +234,8 @@ import proofs.ConfidentialTokenBurnOperation
 import proofs.ConfidentialTokenBurnSettlement
 import proofs.ConfidentialTokenBurnSuccessor
 import proofs.ConfidentialTokenBurnHistory
-import proofs.ConfidentialTokenBurnDebitWitness
+import proofs.ConfidentialTokenBurnCompleteWitness
+import proofs.ConfidentialTokenBurnPrepare
 import proofs.ConfidentialTokenBurnFromLedger
 import proofs.ConfidentialTokenApproveReplacement
 import proofs.ConfidentialTokenApproveHistory
@@ -315,6 +336,13 @@ run_cmd do
     ``ConfidentialTokenBurn.PrivateTape.construct,
     ``ConfidentialTokenBurn.DebitWitness.construct_iff,
     ``ConfidentialTokenBurn.DebitWitness.differences,
+    ``ConfidentialTokenBurn.RecordWitness.installed,
+    ``ConfidentialTokenBurn.RecordWitness.constraints,
+    ``ConfidentialTokenBurn.PrepareCurve.prepare_iff,
+    ``ConfidentialTokenBurn.CallerWitness.construct_iff,
+    ``ConfidentialTokenBurn.DigestWitness.constraints,
+    ``ConfidentialTokenBurn.CompleteWitness.construct_iff,
+    ``ConfidentialTokenBurn.Prepare.satisfies_iff,
     ``ConfidentialTokenBurnFrom.NativeSupply.exact_debit,
     ``ConfidentialTokenBurnFrom.NativeSupply.preserves,
     ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,
