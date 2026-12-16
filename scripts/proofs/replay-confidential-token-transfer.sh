@@ -120,6 +120,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEpochInitializ
   proofs/ConfidentialTokenBurnFromEpochInitialization.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEpochSuccess.olean" \
   proofs/ConfidentialTokenBurnFromEpochSuccess.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEpochHistory.olean" \
+  proofs/ConfidentialTokenBurnFromEpochHistory.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -172,6 +174,7 @@ import proofs.ConfidentialTokenBurnFromSourceArguments
 import proofs.ConfidentialTokenBurnFromSourceEncoding
 import proofs.ConfidentialTokenBurnFromSourceRun
 import proofs.ConfidentialTokenBurnFromEpochSuccess
+import proofs.ConfidentialTokenBurnFromEpochHistory
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -367,6 +370,11 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.EpochSuccess.stale,
     ``ConfidentialTokenBurnFrom.EpochSuccess.source_counter,
     ``ConfidentialTokenBurnFrom.EpochSuccess.source_complete,
+    ``ConfidentialTokenBurnFrom.EpochHistory.requested,
+    ``ConfidentialTokenBurnFrom.EpochHistory.step,
+    ``ConfidentialTokenBurnFrom.EpochHistory.replay_rejected,
+    ``ConfidentialTokenBurnFrom.EpochHistory.history,
+    ``ConfidentialTokenBurnFrom.EpochHistory.exhausted,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
