@@ -7,7 +7,7 @@ open Noctium ConfidentialTokenMintSupply MintTrace
 open ConfidentialTokenTransferConservation.TransferTrace
 open ConfidentialTokenBurnFrom ConfidentialTokenOutputFrame
 
-private def beforeEscrow := approveEntry.effects.zipIdx.take 29
+def beforeEscrow := approveEntry.effects.zipIdx.take 29
 
 private def requiredNames := ["accountId", "spender",
   "result.spenderCtC1X", "result.spenderCtC1Y", "result.spenderCtC2X", "result.spenderCtC2Y",
@@ -18,11 +18,11 @@ private theorem prefix_shape : requiredNames.all (fun name =>
       supportedGuard i.1 (callerGuard approveEntry i.2))) = _root_.Bool.true := by
   with_unfolding_all rfl
 
-private theorem last_step : approveEntry.effects.zipIdx =
+theorem last_step : approveEntry.effects.zipIdx =
     beforeEscrow ++ [(approveWrite, 29)] := by
   with_unfolding_all rfl
 
-private theorem write_action (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
+theorem write_action (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
     (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx)
       env state approveWrite none =
       runEffectWithEnv (mintEffectContext ctx) approveWrite env state := by

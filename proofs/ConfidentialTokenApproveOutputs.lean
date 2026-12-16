@@ -5,13 +5,13 @@ namespace OpenZeppelinPort.ConfidentialTokenApprove
 open Noctium ConfidentialTokenMintSupply MintTrace
 open ConfidentialTokenTransferConservation.TransferTrace
 
-private def projected (name slot : String) : Output :=
+def projected (name slot : String) : Output :=
   ⟨name, .native, wrapTrace approvalSteps (.ref slot),
     ⟨"examples/openzeppelin/ConfidentialToken.lean", 241, 1⟩⟩
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 3000000 in
-private theorem output_shape : approveEntry.circuit.outputs =
+theorem output_shape : approveEntry.circuit.outputs =
     projected "result.ownerKeyX" "$helper44" ::
     projected "result.ownerKeyY" "$helper45" ::
     projected "result.nextBalanceC1X" "$helper46" ::
@@ -42,7 +42,7 @@ theorem approval_trace {ctx : EvalContext} {env values : EvalEnv}
   obtain ⟨result, full, _⟩ := bind_ok head
   exact ⟨_, full⟩
 
-private theorem projected_coordinate {ctx : EvalContext} {env result : EvalEnv}
+theorem projected_coordinate {ctx : EvalContext} {env result : EvalEnv}
     {name slot point : String} {x : Nat} {p : Nat × Nat}
     (i line col index : Nat) (full : extend ctx approvalSteps env = .ok result)
     (observed : (projected name slot).value.eval ctx env = .ok x)

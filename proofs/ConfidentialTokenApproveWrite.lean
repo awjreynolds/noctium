@@ -5,7 +5,7 @@ namespace OpenZeppelinPort.ConfidentialTokenApprove
 
 open Noctium ConfidentialTokenMintSupply MintTrace ConfidentialTokenBurnFrom
 
-private def approvalPath : List PathKey :=
+def approvalPath : List PathKey :=
   [.mk (.bytes 32) (.disclose ⟨"examples/openzeppelin/ConfidentialToken.lean", 845, 19⟩
     (.ref "accountId")),
    .mk (.bytes 32) (.disclose ⟨"examples/openzeppelin/ConfidentialToken.lean", 845, 40⟩
@@ -43,7 +43,7 @@ private theorem approval_key {ctx : EvalContext} {env : EvalEnv} {span : SourceS
   cases step
   rfl
 
-private theorem approval_path_eval {ctx : EvalContext} {env : EvalEnv}
+theorem approval_path_eval {ctx : EvalContext} {env : EvalEnv}
     {owner spender : List Nat} {path : List Value}
     (ownerAt : env.lookup "accountId" = some (.bytes 32 owner))
     (spenderAt : env.lookup "spender" = some (.bytes 32 spender))

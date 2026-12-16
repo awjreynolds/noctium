@@ -22,7 +22,7 @@ theorem burnFrom_owner_input (ctx : EvalContext) (env values : EvalEnv)
   obtain ⟨owner, fetched, _⟩ := extendCons steps
   exact ⟨owner, bytes_read fetched⟩
 
-private theorem write_action (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
+theorem write_action (ctx : EvalContext) (env : EvalEnv) (state : LedgerState) :
     (mint_semantics_helper% runGuardedEffectStep) (mintEffectContext ctx)
       env state burnFromWrite none =
       runEffectWithEnv (mintEffectContext ctx) burnFromWrite env state := by
@@ -30,6 +30,28 @@ private theorem write_action (ctx : EvalContext) (env : EvalEnv) (state : Ledger
   mint_unfold_semantics runGuardedActiveEffect
   simp only [burnFromWrite, runEffectWithEnv, bind_pure_comp]
   rfl
+
+theorem burnFrom_effects (ctx : EvalContext) (env values outputs : EvalEnv)
+    (state next : LedgerState)
+    (circuit : burnFromEntry.circuit.run ctx env = .ok values)
+    (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
+    ∃ finalEnv, runEffectsWithGuardsAndEnv (mintEffectContext ctx)
+      burnFromEntry.effects burnFromEntry.effectGuards (values ++ env)
+      (ConfidentialTokenBurn.initial state) = .ok (finalEnv, next) := by
+    unfold Entrypoint.run at run
+    cases disclosure : Disclosure.entrypoint burnFromEntry with
+    | error diagnostic => rw [disclosure] at run; contradiction
+    | ok accepted =>
+      cases accepted
+      rw [disclosure] at run
+      simp only [Bind.bind, Except.bind] at run
+      obtain ⟨other, computed, remaining⟩ := bind_ok run
+      cases Except.ok.inj (computed.symm.trans circuit)
+      obtain ⟨⟨finalEnv, finalState⟩, effects, returned⟩ := bind_ok remaining
+      obtain ⟨_, _, doneRun⟩ := bind_ok returned
+      cases doneRun
+      rw [burnFrom_operations.2.1, burnFrom_operations.2.2.1] at effects
+      exact ⟨_, effects⟩
 
 /-- The coordinates of both ciphertexts in the final tree come from the circuit itself.
 The separately appended caller return cannot supply any of these fields. -/
@@ -50,23 +72,7 @@ theorem burnFrom_written_escrow (ctx : EvalContext) (env values outputs : EvalEn
       values.lookup "result.nextOwnerC2X" = some (.native second.1) →
       values.lookup "result.nextOwnerC2Y" = some (.native second.2) →
       OwnerEscrow next owner spender first second := by
-  have evaluated : ∃ finalEnv, runEffectsWithGuardsAndEnv (mintEffectContext ctx)
-      burnFromEntry.effects burnFromEntry.effectGuards (values ++ env)
-      (ConfidentialTokenBurn.initial state) = .ok (finalEnv, next) := by
-    unfold Entrypoint.run at run
-    cases disclosure : Disclosure.entrypoint burnFromEntry with
-    | error diagnostic => rw [disclosure] at run; contradiction
-    | ok accepted =>
-      cases accepted
-      rw [disclosure] at run
-      simp only [Bind.bind, Except.bind] at run
-      obtain ⟨other, computed, remaining⟩ := bind_ok run
-      cases Except.ok.inj (computed.symm.trans circuit)
-      obtain ⟨⟨finalEnv, finalState⟩, effects, returned⟩ := bind_ok remaining
-      obtain ⟨_, _, doneRun⟩ := bind_ok returned
-      cases doneRun
-      rw [burnFrom_operations.2.1, burnFrom_operations.2.2.1] at effects
-      exact ⟨_, effects⟩
+  have evaluated := burnFrom_effects ctx env values outputs state next circuit run
   obtain ⟨finalEnv, effects⟩ := evaluated
   obtain ⟨before, input, after, updated, kept, step, trees⟩ :=
     burnFrom_write_frame _ _ _ _ _ _ burnFrom_write_shape effects
