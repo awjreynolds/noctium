@@ -112,6 +112,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceArgument
   proofs/ConfidentialTokenBurnFromSourceArguments.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceEncoding.olean" \
   proofs/ConfidentialTokenBurnFromSourceEncoding.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceRun.olean" \
+  proofs/ConfidentialTokenBurnFromSourceRun.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -162,6 +164,7 @@ import proofs.ConfidentialTokenBurnFromCurveCircuit
 import proofs.ConfidentialTokenBurnFromCompleteWitness
 import proofs.ConfidentialTokenBurnFromSourceArguments
 import proofs.ConfidentialTokenBurnFromSourceEncoding
+import proofs.ConfidentialTokenBurnFromSourceRun
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -344,6 +347,9 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.SourceEncoding.sound,
     ``ConfidentialTokenBurnFrom.SourceEncoding.counter_source,
     ``ConfidentialTokenBurnFrom.SourceEncoding.source_iff,
+    ``ConfidentialTokenBurnFrom.SourceRun.source_bounds,
+    ``ConfidentialTokenBurnFrom.SourceRun.circuit_iff,
+    ``ConfidentialTokenBurnFrom.SourceRun.input_record,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
