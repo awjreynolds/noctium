@@ -5,9 +5,9 @@ import json
 import os
 from pathlib import Path
 import secrets
-import shutil
 import subprocess
-import sys
+import signal
+import tempfile
 import time
 import urllib.request
 
@@ -24,6 +24,12 @@ SRS = {8: "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
        10: "46b2290933cbed4c378889e4ba971f1a92888331ffb09466acd4ff61a1e2cb42",
        13: "d3324910969c4cc54143b8045b649e5c3a4bd5fb7b8f85fe1b770f640ce1c803",
        15: "724c7c3d779148bb113c7ee9c034b2f27db16e6bdf315fde90105a9bad00b1de"}
+# ledger/static/dust/spend.*.sha256 from the pinned Midnight ledger.
+DUST = {
+    "dust/10/spend.bzkir": "d211cacb22391b9db60f945787d98c16d344cbb4790246132117084c080399c1",
+    "dust/10/spend.prover": "3dff9f54add761350ad02621a425d67fe3d656c8145fef8ef147870489ffdc81",
+    "dust/10/spend.verifier": "d15a1295780549f534287a39c938005e1faa3232be21861573bd0cdb148949cb",
+}
 RELATIONS = {
     "registry": ("EligibilityRegistry.authorize", 8,
                  "ff0d31391cd834d439147235444ebaa6a84cb5511b2af87528c04eaf03ce0c0a",
@@ -35,7 +41,28 @@ RELATIONS = {
 
 
 def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    value = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            value.update(chunk)
+    return value.hexdigest()
+
+
+def prepare_parameters(work):
+    """Expose only checked inputs to the read-only Rust ProofCache."""
+    verified = CACHE / "build/verified-params/ledger-9-zkir-321"
+    fallback = CACHE / "build/experiments/mint-whole/funded/params"
+    pins = {f"bls_midnight_2p{k}": pin for k, pin in SRS.items()}
+    pins.update(DUST)
+    for name, pin in pins.items():
+        source = verified / name
+        if not source.exists():
+            source = fallback / name
+        if not source.is_file() or digest(source) != pin:
+            raise RuntimeError(f"missing or mismatched pinned parameter: {name}")
+        link = work / "params" / name
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(source.resolve(strict=True))
 
 
 def run(*args, env=None, capture=False):
@@ -71,36 +98,31 @@ def cleanup(relay, node, network):
 
 
 def prepare(env, work):
-    work.mkdir()
+    prepare_parameters(work)
+    tool = CACHE / "build/experiments/1608-zkir/bin/zkir"
+    bundle_tool = CACHE / "runtime/target/debug/noctium-bundle"
+    for executable in (tool, bundle_tool):
+        if not executable.is_file() or not os.access(executable, os.X_OK):
+            raise RuntimeError(f"missing local build tool: {executable}")
     artifacts = work / "artifacts"
-    artifacts.mkdir(exist_ok=True)
+    artifacts.mkdir()
     run("lake", "build", "Noctium.Cli", "Noctium.Compiler", "Noctium.Frontend",
         "Noctium.Semantics", env=env)
     run("lake", "env", "lean", "--run", "NoctiumMain.lean", "compile", str(SOURCE),
         "--target", "profiles/midnight-ledger-9-zkir-3.2.1-target.json", "--emit", "ledger",
         "--emit", "witness", "--output", str(artifacts), env=env)
-    tool = CACHE / "build/experiments/1608-zkir/bin/zkir"
-    bundle_tool = CACHE / "runtime/target/debug/noctium-bundle"
-    params = work / "params"
-    params.mkdir(exist_ok=True)
-    for k, pin in SRS.items():
-        source = CACHE / "build/verified-params/ledger-9-zkir-321" / f"bls_midnight_2p{k}"
-        if not source.is_file():
-            source = CACHE / "build/experiments/mint-whole/funded/params" / f"bls_midnight_2p{k}"
-        assert digest(source) == pin, (k, source)
-        shutil.copyfile(source, params / source.name)
-    dust = CACHE / "build/verified-params/ledger-9-zkir-321/dust"
-    shutil.copytree(dust, params / "dust", dirs_exist_ok=True)
     revision = run("git", "rev-parse", "HEAD", capture=True).stdout.strip()
     for role, (entry, k, circuit_pin, plan_pin) in RELATIONS.items():
         circuit = artifacts / (entry + ".zkir")
         plan = artifacts / (entry + ".impact.json")
-        assert digest(circuit) == circuit_pin and digest(plan) == plan_pin, role
+        if digest(circuit) != circuit_pin or digest(plan) != plan_pin:
+            raise RuntimeError(f"{role} circuit or Impact digest changed")
         prover = work / (role + ".prover")
         verifier = work / (role + ".verifier")
         run(str(tool), "compile", str(circuit), str(prover), str(verifier), env=env)
         def part(kind, name, source):
-            assert source.is_file(), source
+            if not source.is_file():
+                raise RuntimeError(f"missing {role} bundle input: {source}")
             return {"role":kind,"name":name,"input":str(source)}
         files = [part("source", "examples/EligibilityEscrowComposition.lean", SOURCE),
                  part("circuit", entry + ".zkir", circuit),
@@ -116,7 +138,8 @@ def prepare(env, work):
         recipe = work / (role + ".json")
         recipe.write_text(json.dumps({"schemaVersion":1,"compilerRevision":revision,"files":files}))
         bundle = work / (role + "-bundle")
-        assert not bundle.exists(), "use a fresh output directory"
+        if bundle.exists():
+            raise RuntimeError(f"expected a fresh {role} bundle directory")
         result = json.loads(run(str(bundle_tool), "assemble", str(recipe), str(bundle),
                                 env=env, capture=True).stdout)
         pin = result["manifestSha256"]
@@ -131,10 +154,12 @@ def prepare(env, work):
 
 
 def funded(env):
-    docker("image", "inspect", NODE_IMAGE, "--format", "{{.Id}}")
+    for image in (NODE_IMAGE, RELAY_IMAGE):
+        docker("image", "inspect", image, "--format", "{{.Id}}")
     name = "noctium-escrow-" + secrets.token_hex(5)
     network = docker("network", "create", "--internal", name)
     node = relay = None
+    active_error = None
     try:
         node = docker("run", "--pull", "never", "--rm", "-d", "--network", name,
             "--name", name, "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
@@ -160,7 +185,8 @@ def funded(env):
             raise RuntimeError("isolated development node unavailable")
         time.sleep(20)
         height = int(rpc("chain_getHeader")["number"], 16)
-        assert 0 < height < 100, height
+        if not 0 < height < 100:
+            raise RuntimeError(f"unexpected development node height: {height}")
         args = ["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
                 "runtime/Cargo.toml", "--no-default-features", "--features", "localnet,zkir-321",
                 "--test", "eligibility_escrow_funded", "eligibility_registry_and_vault_fund_one_intent",
@@ -171,13 +197,13 @@ def funded(env):
         env["NOCTIUM_ELIGIBILITY_EXPECTED_PATH"] = str(expected_path)
         result = subprocess.run(args, cwd=ROOT, env=env, text=True,
                                 capture_output=True, timeout=1200)
-        (OUT / "funded.log").write_text(result.stdout + result.stderr)
         if result.returncode:
-            raise RuntimeError("funded Rust test failed, see " + str(OUT / "funded.log")
-                               + "\n" + (result.stdout + result.stderr)[-3000:])
-        rows = [line.split("NOCTIUM_ESCROW_FUNDED=",1)[1] for line in result.stdout.splitlines()
-                if "NOCTIUM_ESCROW_FUNDED=" in line]
-        assert len(rows) == 1, "missing public receipt report"
+            raise RuntimeError(f"funded Rust test failed (exit {result.returncode})")
+        marker = "NOCTIUM_ESCROW_FUNDED="
+        rows = [line.removeprefix(marker) for line in result.stdout.splitlines()
+                if line.startswith(marker)]
+        if len(rows) != 1:
+            raise RuntimeError("expected exactly one public receipt report")
         report = json.loads(rows[0])
         report["bundles"] = {
             role: {
@@ -190,7 +216,8 @@ def funded(env):
             }
             for role, relation in RELATIONS.items()
         }
-        assert rpc("chain_getBlockHash", [report["inclusionHeight"]]) == "0x" + report["inclusionHash"]
+        if rpc("chain_getBlockHash", [report["inclusionHeight"]]) != "0x" + report["inclusionHash"]:
+            raise RuntimeError("receipt inclusion block mismatch")
         expected = {
             "chain": {"networkId":"undeployed", "genesis":GENESIS,
                       "profile":"midnight-ledger-9-zkir-3.2.1",
@@ -205,20 +232,19 @@ def funded(env):
             "registryStateSha256": report["registryStateSha256"],
             "vaultStateSha256": report["vaultStateSha256"],
         }
-        assert report["chain"] == expected["chain"]
+        if report["chain"] != expected["chain"]:
+            raise RuntimeError("receipt chain mismatch")
         expected_path.write_text(json.dumps(expected, sort_keys=True, indent=2) + "\n")
         audit = subprocess.run(args[:args.index("eligibility_registry_and_vault_fund_one_intent")]
             + ["independently_audit_funded_public_run", "--", "--ignored", "--exact", "--nocapture"],
             cwd=ROOT, env=env, text=True, capture_output=True, timeout=1200)
-        (OUT / "audit.log").write_text(audit.stdout + audit.stderr)
-        if audit.returncode or "NOCTIUM_ESCROW_PUBLIC_AUDIT=passed" not in audit.stdout:
-            raise RuntimeError("independent public audit failed, see " + str(OUT / "audit.log")
-                               + "\n" + (audit.stdout + audit.stderr)[-3000:])
-        (OUT / "public-bundle.json").write_text(public_path.read_text())
-        (OUT / "receipt.json").write_text(json.dumps(report, sort_keys=True, indent=2) + "\n")
-        print("funded registry and vault independently audited", report["inclusionHash"])
+        if audit.returncode or audit.stdout.splitlines().count("NOCTIUM_ESCROW_PUBLIC_AUDIT=passed") != 1:
+            raise RuntimeError(f"independent public audit failed (exit {audit.returncode})")
+        return report
+    except BaseException as error:
+        active_error = error
+        raise
     finally:
-        active_error = sys.exc_info()[1]
         try:
             cleanup(relay, node, network)
         except Exception as error:
@@ -227,7 +253,21 @@ def funded(env):
             active_error.add_note(str(error))
 
 
-if __name__ == "__main__":
+def publish_receipt(report):
+    # Stage beside the destination so replacement is atomic on this filesystem.
+    staged = tempfile.NamedTemporaryFile(dir=OUT, prefix=".receipt-", mode="w",
+                                         encoding="utf-8", delete=False)
+    try:
+        with staged:
+            json.dump(report, staged, sort_keys=True, indent=2)
+            staged.write("\n")
+        os.replace(staged.name, OUT / "receipt.json")
+    except BaseException:
+        Path(staged.name).unlink(missing_ok=True)
+        raise
+
+
+def main():
     env = os.environ.copy()
     cargo = CACHE / "build/toolchains/cargo"
     env.update(CARGO_HOME=str(cargo), RUSTUP_HOME=str(CACHE / "build/toolchains/rustup"),
@@ -235,12 +275,17 @@ if __name__ == "__main__":
         CARGO_PROFILE_TEST_DEBUG="0", CARGO_INCREMENTAL="0",
         PATH=str(cargo / "bin") + os.pathsep + env.get("PATH", ""))
     OUT.mkdir(parents=True, exist_ok=True)
-    for name in ("public-bundle.json", "receipt.json", "funded.log", "audit.log"):
-        (OUT / name).unlink(missing_ok=True)
-    work = OUT / ("run-" + secrets.token_hex(5))
-    try:
-        env = prepare(env, work)
-        funded(env)
-    finally:
-        if work.exists():
-            shutil.rmtree(work)
+    with tempfile.TemporaryDirectory(dir=OUT, prefix="run-") as directory:
+        report = funded(prepare(env, Path(directory)))
+    publish_receipt(report)
+    print("funded registry and vault independently audited", report["inclusionHash"])
+
+
+def terminate(signum, _frame):
+    # Unwind the same cleanup paths as a keyboard interrupt.
+    raise SystemExit(128 + signum)
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, terminate)
+    main()

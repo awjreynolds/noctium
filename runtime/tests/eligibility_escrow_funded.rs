@@ -26,7 +26,9 @@ use noctium_runtime::{
 };
 use onchain_runtime::{
     context::QueryContext,
+    error::TranscriptRejected,
     state::{ChargedState, ContractOperation, ContractState, EntryPointBuf},
+    vm_error::OnchainProgramError,
 };
 use rand::{SeedableRng, rngs::StdRng};
 use serde_json::{Value as Json, json};
@@ -344,6 +346,41 @@ async fn owner_worker(role: &str) -> Result<()> {
         finalized.data == expected_finalized_data,
         "replay state is not this owner's expected finalized post-state"
     );
+    // Replay the original public reads, before preparing a new private witness.
+    // Hold the slot and cost model fixed so only the entering state changes.
+    let frozen = draft
+        .calls()
+        .get(slot)
+        .context("missing owner draft slot")?;
+    let replay_frozen = |data: &ChargedState<Db>| {
+        let mut context = QueryContext::new(data.clone(), contract);
+        for part in frozen
+            .guaranteed_transcript
+            .iter()
+            .chain(&frozen.fallible_transcript)
+        {
+            context = context
+                .run_transcript(
+                    part,
+                    &snapshot.state.parameters.cost_model.runtime_cost_model,
+                )?
+                .context;
+        }
+        Ok::<_, TranscriptRejected<Db>>(context.state)
+    };
+    ensure!(
+        matches!(replay_frozen(&initial.data), Ok(data) if data == finalized.data),
+        "original draft did not reproduce the finalized transition"
+    );
+    ensure!(
+        matches!(
+            replay_frozen(&finalized.data),
+            Err(TranscriptRejected::Execution(
+                OnchainProgramError::ReadMismatch { .. }
+            ))
+        ),
+        "original draft did not reject a stale public read"
+    );
     let replay_snapshot = node.sync()?;
     let replay_result = prepare(
         &material.plan,
@@ -550,9 +587,24 @@ fn audit_reference(
                 },
         "public transaction identity mismatch"
     );
+    reference.check_receipt(&stored)?;
     let live = node
         .observe_public_reference(&reference)?
         .context("receipt not finalized")?;
+    // A later observation can have a newer head. Authenticate the recorded
+    // head against canonical history if it differs from both known blocks.
+    ensure!(
+        stored.finalized_height <= live.finalized_height,
+        "stored head exceeds live finality"
+    );
+    if stored.finalized_height == live.finalized_height {
+        ensure!(
+            stored.finalized_hash == live.finalized_hash,
+            "finalized head mismatch"
+        );
+    } else if stored.finalized_height != stored.height {
+        node.finalized_ledger_parameters_at(&stored.finalized_hash, stored.finalized_height)?;
+    }
     let mut live_value = serde_json::to_value(&live)?;
     let mut stored_value = serde_json::to_value(&stored)?;
     // The finalized head advances while the public auditor runs. Inclusion,
@@ -741,6 +793,20 @@ fn independently_audit_funded_public_run() -> Result<()> {
         audit_public(&node, &registry, &vault, &bad_receipt, &expected).is_err(),
         "changed receipt inclusion reference accepted"
     );
+    let mut bad_finality = public["fundedCall"].clone();
+    bad_finality["receipt"]["finalizedHeight"] = json!(
+        call.height
+            .checked_sub(1)
+            .context("missing inclusion height")?
+    );
+    let rejected = audit_reference(&node, &bad_finality, &expected, "fundedCall").err();
+    ensure!(
+        rejected
+            .as_ref()
+            .and_then(|error| error.downcast_ref::<noctium_runtime::client::Error>())
+            == Some(&noctium_runtime::client::Error::StaleReceipt),
+        "stored finality before inclusion did not fail the receipt height check"
+    );
     for field in ["manifestSha256", "verifierKeySha256"] {
         let mut bad = expected.clone();
         bad["bundles"]["registry"][field] = json!("00".repeat(32));
@@ -894,8 +960,26 @@ fn eligibility_registry_and_vault_fund_one_intent() -> Result<()> {
             ),
             "crossed proof slots accepted"
         );
-        let proved =
-            coordinator.attach(&[vault_proof, registry_proof], &snapshot.state, &materials)?;
+        let proofs = [vault_proof, registry_proof];
+        let rebound = IndependentComposition::freeze(
+            &offers,
+            &snapshot.state,
+            ttl,
+            &mut StdRng::from_entropy(),
+        )?;
+        ensure!(
+            coordinator.draft().binding_commitment() != rebound.draft().binding_commitment()
+                && coordinator.draft().calls() == rebound.draft().calls(),
+            "refrozen draft did not isolate the binding change"
+        );
+        ensure!(
+            matches!(
+                rebound.attach(&proofs, &snapshot.state, &materials),
+                Err(CompositionError::InvalidProof)
+            ),
+            "correctly ordered proofs accepted on a different binding"
+        );
+        let proved = coordinator.attach(&proofs, &snapshot.state, &materials)?;
         let call_public = finalize(&node, proved.native(), &dust, &dust_parameters).await?;
         let receipt = &call_public.receipt;
         ensure!(

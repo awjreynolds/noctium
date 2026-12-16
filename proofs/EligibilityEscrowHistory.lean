@@ -98,6 +98,66 @@ theorem history_one_release (qs : List ReleaseRequest) (used : _root_.Bool)
       refine .inr ⟨unused, q, List.mem_cons_self, right, h, ?_⟩
       simp [history, attempt, h, spent_history beneficiaryOk tagOk rest right]
 
+variable {target : List Nat} {funded : Nat}
+  (targetLength : target.length = 32)
+  (targetBytes : target.all (· ≤ 255) = _root_.Bool.true)
+  (fundedPositive : 0 < funded)
+  (fundedBound : funded ≤ 2 ^ 64 - 1)
+
+include beneficiaryOk tagOk targetLength targetBytes fundedPositive fundedBound in
+/-- Invert a successful run. Neither the request's beneficiary nor its
+child is assumed to agree with the registration. -/
+theorem funded_commit (q : ReleaseRequest) (released : LedgerState)
+    (committed : q.run (registryStateFor registered registeredTag _root_.Bool.false)
+      (vaultStateFor target funded) =
+      .ok (registryStateFor registered registeredTag _root_.Bool.true, released)) :
+    q.beneficiary = registered ∧ q.tag = registeredTag ∧
+    testContext.poseidon2 17 q.credential registered = .ok registeredTag ∧
+    released = vaultStateAfterFor target funded registered := by
+  unfold ReleaseRequest.run composedAuthenticatedFor at committed
+  cases run : registry.run testContext (registryInputsFor q.beneficiary q.tag q.credential)
+      (registryStateFor registered registeredTag _root_.Bool.false) with
+  | error message => rw [run] at committed; contradiction
+  | ok result =>
+    obtain ⟨outputs, after⟩ := result
+    obtain ⟨eligible, beneficiary, tag, _⟩ :=
+      (EligibilityRegistryVerification.authorize_iff (used := _root_.Bool.false)
+        q.canonical beneficiaryOk tagOk outputs after).mp run
+    obtain ⟨env, releaseEq⟩ := vault_release target funded q.opening q.beneficiary q.tag
+      fundedPositive fundedBound q.canonical.beneficiary
+    have readEq := vault_route target funded q.opening q.beneficiary q.tag targetLength targetBytes
+    refine ⟨beneficiary.symm, tag.symm, by rw [beneficiary, tag]; exact eligible, ?_⟩
+    simp only [run, readEq, releaseEq] at committed
+    repeat' first | split at committed | contradiction
+    injection committed with pair
+    rw [beneficiary]
+    exact (congrArg Prod.snd pair).symm
+
+include beneficiaryOk tagOk targetLength targetBytes fundedPositive fundedBound in
+/-- Every finite history over a funded vault either preserves both initial
+states or pays the registered beneficiary in full exactly once. -/
+theorem funded_history (qs : List ReleaseRequest) (used : _root_.Bool) :
+    let before := (registryStateFor registered registeredTag used, vaultStateFor target funded)
+    let after := (registryStateFor registered registeredTag _root_.Bool.true,
+      vaultStateAfterFor target funded registered)
+    history qs before = (0, before) ∨
+      (used = _root_.Bool.false ∧ history qs before = (1, after) ∧
+       observedLocked after.2 = some 0 ∧ observedCredit after.2 = some funded ∧
+       observedPayee after.2 = some registered ∧
+       escrowAllocation after.2 = escrowAllocation before.2 ∧
+       ∃ q ∈ qs, q.beneficiary = registered ∧ q.tag = registeredTag ∧
+         testContext.poseidon2 17 q.credential registered = .ok registeredTag ∧
+         q.run before.1 before.2 = .ok after) := by
+  dsimp only
+  rcases history_one_release beneficiaryOk tagOk qs used (vaultStateFor target funded) with
+    none | ⟨rfl, q, mem, released, committed, done⟩
+  · exact .inl none
+  obtain ⟨beneficiary, tag, eligible, rfl⟩ := funded_commit beneficiaryOk tagOk
+    targetLength targetBytes fundedPositive fundedBound q released committed
+  refine .inr ⟨rfl, done, ?_, ?_, ?_, ?_, q, mem, beneficiary, tag, eligible, committed⟩ <;>
+    simp [observedLocked, observedCredit, observedPayee, escrowAllocation,
+      vaultStateFor, vaultStateAfterFor, List.lookup_cons]
+
 def pilotRequest : ReleaseRequest :=
   ⟨11, 7, 33, 9, fundedChild, ⟨rfl, by decide, by decide, by decide⟩⟩
 

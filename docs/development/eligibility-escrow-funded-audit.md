@@ -7,11 +7,12 @@ and one ordered `release` then `authorize` call. A separate Rust test process
 audits the public bundle while the node is still live. The script tears down the
 node, relay, network, and transient build bundles on exit.
 
-The retained `build/experiments/eligibility-funded/public-bundle.json` contains
-only signed ledger transaction bytes, public finalized receipts, state bytes,
-and the replay height for each transaction. It does not contain the DUST seed,
-owner witness values, prover keys, or host journal. The script also retains a
-short `receipt.json`, `funded.log`, and `audit.log` under the same directory.
+The script reuses the pinned proof parameters and DUST files through
+temporary links. The signed transaction bundle, state bytes and build
+outputs live in a private directory for the duration of the audit.
+After the audit and cleanup succeed, the script atomically replaces
+`build/experiments/eligibility-funded/receipt.json`. A failed run preserves
+the previous receipt. The script retains no Cargo logs or transaction bundle.
 
 The auditor takes pinned source revision, manifest digests, circuit and impact
 digests, official SRS digests, and verifier-key digests from the local build.

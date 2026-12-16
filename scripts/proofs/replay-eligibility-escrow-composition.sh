@@ -31,10 +31,10 @@ lean -o "$scratch/examples/EligibilityEscrowComposition.olean" \
   examples/EligibilityEscrowComposition.lean
 lean -D Elab.async=false -o "$scratch/proofs/EligibilityEscrowComposition.olean" \
   proofs/EligibilityEscrowComposition.lean
-lean -D Elab.async=false -o "$scratch/proofs/EligibilityEscrowAuthenticated.olean" \
-  proofs/EligibilityEscrowAuthenticated.lean
 lean -D Elab.async=false -o "$scratch/proofs/EligibilityRegistryVerification.olean" \
   proofs/EligibilityRegistryVerification.lean
+lean -D Elab.async=false -o "$scratch/proofs/EligibilityEscrowAuthenticated.olean" \
+  proofs/EligibilityEscrowAuthenticated.lean
 lean -D Elab.async=false -o "$scratch/proofs/EligibilityEscrowHistory.olean" \
   proofs/EligibilityEscrowHistory.lean
 cat > "$scratch/Axioms.lean" <<'EOF'
@@ -43,7 +43,7 @@ import proofs.EligibilityEscrowHistory
 open Lean Noctium.EligibilityEscrowAuthenticated
 run_cmd do
   for root in [``parameterized_pair_source_state_invariant, ``spent_history,
-      ``history_one_release, ``changed_child_then_funded] do
+      ``history_one_release, ``funded_commit, ``funded_history, ``changed_child_then_funded] do
     let axioms ← Lean.collectAxioms root
     logInfo m!"{root} axioms: {axioms}"
     for name in axioms do
