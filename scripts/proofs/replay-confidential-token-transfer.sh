@@ -133,6 +133,8 @@ run_cmd do
     ``ConfidentialTokenApprove.approval_overspend_no_successor,
     ``ConfidentialTokenBurnFrom.burnFrom_frame,
     ``ConfidentialTokenApprove.approve_burn_replace,
+    ``ConfidentialTokenApprove.replace_after_burns,
+    ``ConfidentialTokenApprove.incorrect_refund_rejected,
     ``ConfidentialTokenApprove.stale_refund_no_successor,
     ``transfer_preserves_supply, ``circuit_no_overspend,
     ``transfer_written_ciphertexts, ``transfer_error_no_successor,

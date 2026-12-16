@@ -230,8 +230,14 @@ and spendable balances](../../proofs/ConfidentialTokenBurnFromFrame.lean).
 If the first approval reserves 5 from 12 and the spender burns 2, the
 replacement has 7 spendable plus 3 refundable. The proof derives this
 rule for every successful sequence. A positive burn rules out any
-successful replacement using the original plaintext total. The theorem
-excludes intervening calls.
+successful replacement using the original plaintext total.
+
+`replace_after_burns` covers zero or more consecutive delegated burns
+between the approvals. The refund equals the allowance minus all debits.
+The replacement limit equals the original available amount minus those
+debits. `incorrect_refund_rejected` rules out any different claimed total,
+even for a replacement below the limit. Unrelated intervening calls fall
+outside this proof.
 
 ### Reading owner memos
 
@@ -279,6 +285,12 @@ previously accepted replacement witness for 10 now fails the native
 check. A fresh witness reserves 10 and leaves zero spendable. Witness
 collection rejects 11. Clearing the allowance returns 10 to the owner.
 The spend epoch stays at 1 through replacement and clearing.
+
+On another branch, a replacement for 9 succeeds after the first burn.
+Starting again from the first burn, the spender burns 1 more. The owner
+now has 7 liquid and 2 refundable. The prior witness for 9 fails against
+this state. A fresh witness for 9 succeeds, leaving zero liquid and spend
+epoch 2. Witness collection rejects 10.
 
 The fifth history approves 5 out of 12 for a spender. Delegated burns
 of 0, 2 and 5 start from separate copies of the approved state. Both

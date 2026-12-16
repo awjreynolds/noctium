@@ -206,7 +206,7 @@ fn approval_initializes_both_escrow_copies() -> anyhow::Result<()> {
                 attempt,
             )
         };
-        if amount == 10 {
+        if amount == 10 || amount == supply {
             let failure = inputs(supply + 1).expect_err("approved more than the refunded balance");
             let status: Json = serde_json::from_str(&failure)?;
             assert_eq!(status["status"], "failed");
@@ -288,5 +288,40 @@ fn approval_initializes_both_escrow_copies() -> anyhow::Result<()> {
             vec![Fr::from(1u64)]
         );
     }
+
+    // Nine still fits after a second burn, but the first refund witness
+    // assumes three refundable tokens instead of the remaining two.
+    let (_, prior_nine) = approve(&burned, 9, true, 10, 0x3c, 11)?;
+    let (twice, _) = run_entry(
+        "burnFrom",
+        escrow_spend_inputs(&burn_plan, &burned, &owner, &spender, owner_pk, 1, 2),
+        &spender_secret,
+        &spender_encryption,
+        &[[0x3d; 32]],
+        Some(escrow(&burned).0),
+        12,
+        &burned,
+    )
+    .map_err(anyhow::Error::msg)?;
+    check_balances(&twice, 2, 9);
+    assert_ciphertext(&plan, &twice, "balances", &owner, balance(&first));
+    let stale_nine = prepare(
+        &plan,
+        &prior_nine,
+        &twice,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )?;
+    assert_eq!(
+        check(&stale_nine, &circuit)
+            .expect_err("accepted refund from before second burn")
+            .to_string(),
+        "native circuit assertion or preimage check failed"
+    );
+    let (renewed, _) = approve(&twice, 9, true, 9, 0x3e, 13)?;
+    assert_eq!(
+        escrow_spend_epoch_record(&plan, &renewed, &owner, &spender),
+        vec![Fr::from(2u64)]
+    );
     Ok(())
 }

@@ -1,4 +1,4 @@
-import proofs.ConfidentialTokenApproveBurn
+import proofs.ConfidentialTokenApproveHistory
 import proofs.ConfidentialTokenApproveConservation
 import proofs.ConfidentialTokenBurnFromFrame
 
@@ -57,6 +57,101 @@ private theorem unspent_refund (m : MintJubjubModel ctx G)
   · obtain ⟨rfl, rfl⟩ := owner_unique stored found
     rfl
 
+private theorem burn_history_frame {owner spender values : List Nat}
+    {start finish : LedgerState} (history : Burns ctx owner spender start values finish) :
+    finish.trees.lookup "encryptionKeys" = start.trees.lookup "encryptionKeys" ∧
+    finish.trees.lookup "balances" = start.trees.lookup "balances" := by
+  induction history with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons _ _ _ run _ ih =>
+    obtain ⟨keys, balances⟩ := burnFrom_frame ctx _ _ _ _ run
+    exact ⟨ih.1.trans keys, ih.2.trans balances⟩
+
+/-- A replacement refunds exactly the original allowance less the sum of
+all intervening delegated burns for this pair, including an empty history. -/
+theorem replace_after_burns (model : TransferJubjubModel ctx G)
+    (identity : model.base.point (0, 1) = model.base.group.zero)
+    {env out replacement result : EvalEnv} {state approved burned next : LedgerState}
+    {owner spender values : List Nat} {supply allowance : Nat}
+    (modulus : ctx.modulus = Field.modulus)
+    (supplyCell : state.cells.lookup "totalSupply" = some (.uint uint128Max supply))
+    (supplyBound : supply ≤ uint128Max)
+    (ownerAt : env.lookup "accountId" = some (.bytes 32 owner))
+    (spenderAt : env.lookup "spender" = some (.bytes 32 spender))
+    (requested : env.lookup "value" = some (.uint uint128Max allowance))
+    (approval : approveEntry.run ctx env state = .ok (out, approved))
+    (history : Burns ctx owner spender approved values burned)
+    (ownerAgain : env.lookup "accountId" = replacement.lookup "accountId")
+    (spenderAgain : env.lookup "spender" = replacement.lookup "spender")
+    (replace : approveEntry.run ctx replacement burned = .ok (result, next)) :
+    ∃ secret original newAmount liquid refund remaining reserved,
+      env.lookup "$helper20" = some (.uint (2 ^ 248 - 1) original) ∧
+      values.sum ≤ allowance ∧ allowance ≤ original ∧ values.sum ≤ supply ∧
+      ApprovalAccounting model.base replacement burned next owner spender secret newAmount
+        (original - values.sum) liquid refund remaining reserved ∧
+      liquid = model.base.encode (original - allowance) ∧
+      refund = model.base.encode (allowance - values.sum) ∧
+      newAmount ≤ original - values.sum ∧
+      remaining = model.base.encode (original - values.sum - newAmount) ∧
+      reserved = model.base.encode newAmount ∧
+      next.cells.lookup "totalSupply" = some (.uint uint128Max (supply - values.sum)) := by
+  obtain ⟨enough, covered, reduced, secret, registered, small, _, _, _, _, _, _, _,
+    _, _, stored, _, opened, _⟩ :=
+    approve_burn_history model modulus supplyCell supplyBound ownerAt spenderAt requested approval history
+  obtain ⟨keys, balances⟩ := burn_history_frame history
+  have kept := keys.trans (approve_frame ctx env out state approved approval).1
+  obtain ⟨_, _, firstSecret, v, original, _, _, _, _, first⟩ :=
+    approve_conserves model identity env out state approved approval
+  cases Option.some.inj (ownerAt.symm.trans first.ownerId)
+  cases Option.some.inj (spenderAt.symm.trans first.spenderId)
+  cases Option.some.inj (requested.symm.trans first.request)
+  have firstKey := registered_unique model.base kept.symm registered first.registered small first.small
+  subst firstSecret
+  obtain ⟨_, _, nextSecret, newAmount, total, liquid, refund, remaining, reserved, last⟩ :=
+    approve_conserves model identity replacement result burned next replace
+  cases Option.some.inj (ownerAt.symm.trans (ownerAgain.trans last.ownerId))
+  cases Option.some.inj (spenderAt.symm.trans (spenderAgain.trans last.spenderId))
+  have same := registered_unique model.base rfl registered last.registered small last.small
+  subst nextSecret
+  have old := (liquid_unchanged model.base (n := secret) balances first.after last.before).trans
+    first.balance
+  have unspent := (unspent_refund model.base stored last.prior).trans opened
+  obtain ⟨totalEq, _, _, _⟩ := last.exact_amounts (original - allowance) (allowance - values.sum)
+    (Nat.lt_of_le_of_lt (Nat.sub_le _ _) first.bound)
+    (Nat.le_trans (Nat.sub_le _ _) first.valueBound) old unspent
+  have paid := first.enough
+  have current : total = original - values.sum := by omega
+  rw [current] at last
+  exact ⟨secret, original, newAmount, liquid, refund, remaining, reserved, first.amountInput,
+    enough, paid, covered, last, old, unspent, last.enough, last.balance, last.allowance,
+    last.supply.trans reduced⟩
+
+/-- Even a smaller replacement needs the current refundable balance. -/
+theorem incorrect_refund_rejected (model : TransferJubjubModel ctx G)
+    (identity : model.base.point (0, 1) = model.base.group.zero)
+    {env out replacement : EvalEnv} {state approved burned : LedgerState}
+    {owner spender values : List Nat} {supply allowance original : Nat}
+    (modulus : ctx.modulus = Field.modulus)
+    (supplyCell : state.cells.lookup "totalSupply" = some (.uint uint128Max supply))
+    (supplyBound : supply ≤ uint128Max)
+    (ownerAt : env.lookup "accountId" = some (.bytes 32 owner))
+    (spenderAt : env.lookup "spender" = some (.bytes 32 spender))
+    (requested : env.lookup "value" = some (.uint uint128Max allowance))
+    (approval : approveEntry.run ctx env state = .ok (out, approved))
+    (history : Burns ctx owner spender approved values burned)
+    (ownerAgain : env.lookup "accountId" = replacement.lookup "accountId")
+    (spenderAgain : env.lookup "spender" = replacement.lookup "spender")
+    (initialAmount : env.lookup "$helper20" = some (.uint (2 ^ 248 - 1) original))
+    (wrong : replacement.lookup "$helper20" ≠
+      some (.uint (2 ^ 248 - 1) (original - values.sum))) :
+    ¬ ∃ result next, approveEntry.run ctx replacement burned = .ok (result, next) := by
+  rintro ⟨result, next, run⟩
+  obtain ⟨_, _, _, _, _, _, _, total, _, _, _, book, _⟩ :=
+    replace_after_burns model identity modulus supplyCell supplyBound ownerAt spenderAt requested
+      approval history ownerAgain spenderAgain run
+  cases Option.some.inj (initialAmount.symm.trans total)
+  exact wrong book.amountInput
+
 /-- After any successful delegated burn, a replacement on the same pair
 can reserve only the unspent total. No hypothesis supplies a plaintext
 balance, refund, private key, or agreement between the two stored copies. -/
@@ -89,38 +184,18 @@ theorem approve_burn_replace (model : TransferJubjubModel ctx G)
       remaining = model.base.encode (original - spent - newAmount) ∧
       reserved = model.base.encode newAmount ∧
       next.cells.lookup "totalSupply" = some (.uint uint128Max (supply - spent)) := by
-  obtain ⟨owner, spender, allowance, spent, secret, _, _, _, o1, o2, ownerAt, spenderAt,
-    requested, cost, _, _, enough, covered, small, _, registered, _, _, stored, _, opened,
-    _, reduced, _⟩ := approve_then_burn model env out burnEnv burnOut state approved burned
+  obtain ⟨owner, spender, allowance, spent, _, _, _, _, _, _, ownerAt, spenderAt,
+    requested, cost, _⟩ := approve_then_burn model env out burnEnv burnOut state approved burned
       supply modulus supplyCell supplyBound approval sameOwner sameSpender burn
-  obtain ⟨_, _, firstSecret, v, original, _, _, _, _, first⟩ :=
-    approve_conserves model identity env out state approved approval
-  cases Option.some.inj (ownerAt.symm.trans first.ownerId)
-  cases Option.some.inj (spenderAt.symm.trans first.spenderId)
-  cases Option.some.inj (requested.symm.trans first.request)
-  have firstKey := registered_unique model.base rfl registered first.registered small first.small
-  subst firstSecret
-  obtain ⟨_, _, nextSecret, newAmount, total, liquid, refund, remaining, reserved, last⟩ :=
-    approve_conserves model identity replacement result burned next replace
-  cases Option.some.inj (ownerAt.symm.trans (ownerAgain.trans last.ownerId))
-  cases Option.some.inj (spenderAt.symm.trans (spenderAgain.trans last.spenderId))
-  obtain ⟨keys, balances⟩ := burnFrom_frame ctx burnEnv burnOut approved burned burn
-  have kept := keys.trans (approve_frame ctx env out state approved approval).1
-  have same := registered_unique model.base kept registered last.registered small last.small
-  subst nextSecret
-  have old := (liquid_unchanged model.base (n := secret) balances first.after last.before).trans
-    first.balance
-  have unspent := (unspent_refund model.base stored last.prior).trans opened
-  obtain ⟨totalEq, _, _, _⟩ := last.exact_amounts (original - allowance) (allowance - spent)
-    (Nat.lt_of_le_of_lt (Nat.sub_le _ _) first.bound)
-    (Nat.le_trans (Nat.sub_le _ _) first.valueBound) old unspent
-  have paid := first.enough
-  have current : total = original - spent := by omega
-  rw [current] at last
+  have history : Burns ctx owner spender approved [spent] burned :=
+    .cons (sameOwner.symm.trans ownerAt) (sameSpender.symm.trans spenderAt) cost burn (.nil _)
+  obtain ⟨secret, original, newAmount, liquid, refund, remaining, reserved, total,
+    enough, paid, covered, accounting⟩ :=
+    replace_after_burns model identity modulus supplyCell supplyBound ownerAt spenderAt requested
+      approval history ownerAgain spenderAgain replace
   exact ⟨owner, spender, secret, original, allowance, spent, newAmount, liquid, refund,
-    remaining, reserved, ownerAt, spenderAt, first.amountInput, requested, cost, enough,
-    paid, covered, last, old, unspent, last.enough, last.balance, last.allowance,
-    last.supply.trans reduced⟩
+    remaining, reserved, ownerAt, spenderAt, total, requested, cost, enough, paid, covered,
+    accounting⟩
 
 /-- A positive burn makes the pre-burn total invalid, even when the
 replacement allowance itself would still fit. -/
