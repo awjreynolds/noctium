@@ -470,6 +470,15 @@ emits `cellAlignment: "u128"` and stores one 16-byte FAB atom. The aligned
 strict and optimized Impact plans match byte for byte. The Compact comparison
 above uses the default Noctium field layout.
 
+The [UInt128 transcript proof](../../proofs/LedgerReadTranscript.lean)
+uses the exact group position retained by the lowering. Given an authenticated
+Popeq with one 16-byte atom, Lean derives the witness bound and proves
+equivalent satisfaction for the strict and optimized relations. The proof
+requires the observed field value to equal the little-endian byte value
+before reduction. The local replay checks fresh UInt128 artifacts and
+the maximum UInt128 value. It also checks rejection of a changed group
+position, width or value. Run `bash scripts/proofs/replay-ledger-read-transcript.sh`.
+
 ## Matched totalSupply on the 16-byte supply cell
 
 | Artifact | K | Synthesis rows |

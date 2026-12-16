@@ -101,7 +101,7 @@ theorem emitted_equivalent (operation : Backend.LedgerReadOptimization.Operation
       NativeRelationJson.decode operation.optimized = .ok optimized ∧
       (Satisfies hash optimized streams witness groups returns ↔
         Satisfies hash original streams witness groups returns) := by
-  obtain ⟨original, optimized, before, after, strictDecoded, optimizedDecoded, removed, restored⟩ :=
+  obtain ⟨original, optimized, before, after, strictDecoded, optimizedDecoded, removed, restored, _⟩ :=
     operation.exactRemoval
   refine ⟨original, optimized, strictDecoded, optimizedDecoded, ?_⟩
   rw [restored]

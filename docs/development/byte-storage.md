@@ -101,6 +101,16 @@ the field widths and the removed checks. The Lean preservation theorem
 applies when the authenticated ledger group supplies those byte chunks.
 The default build keeps the explicit checks.
 
+The [transcript proof](../../proofs/LedgerReadTranscript.lean) derives
+the bound for each witness chunk from the exact indexed public group.
+The group must contain the certified header followed by the little-endian
+chunk values in order. Chunk lengths must match their certified bit widths.
+For every assignment, the strict and optimized relations then agree on
+satisfaction with the same streams, groups and returns. The ledger still
+has to authenticate the group and supply the correctly partitioned bytes.
+Run `bash scripts/proofs/replay-ledger-read-transcript.sh` for both
+read types, including missing chunks, wrong widths and reversed bytes.
+
 On the fixture with five scalar header fields, ZKIR 3.2.1 measured 341 rows
 for the default relation and 273 for the opt-in relation, both at K9.
 Compact measured 274 rows at K9. The opt-in build keeps every argument check
