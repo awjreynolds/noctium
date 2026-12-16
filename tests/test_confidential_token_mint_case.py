@@ -426,6 +426,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                          "scripts/proofs/native/harness.patch",
                          "scripts/proofs/native/linked.rs",
                          "scripts/proofs/native/funded_fields.rs",
+                         "proofs/ConfidentialTokenClaimBinding.lean",
                          "runtime/examples/mint_processor_oracle.rs",
                          "scripts/proofs/ConfidentialTokenMintReplay.lean",
                          "proofs/ConfidentialTokenMintComparison.lean",

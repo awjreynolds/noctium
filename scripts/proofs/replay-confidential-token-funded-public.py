@@ -730,7 +730,7 @@ def prepare_field_checker(env: dict[str, str], work: Path) -> Path:
         scratch=$1
         source scripts/proofs/mint-source-closure.sh --proof-only \\
             proofs.ConfidentialTokenMintProcessorCases proofs.ConfidentialTokenMintProcessorStatement \\
-            proofs.ConfidentialTokenClaimProcessor
+            proofs.ConfidentialTokenClaimBinding
         printf '%s' "$scratch/oleans:$base_lean_path" > "$scratch/lean-path"
     """, "mint-fields", str(root)], env=env, timeout=1800, label="field replay build")
     env.update(NOCTIUM_MINT_FIELD_CHECKER=str(ROOT / "scripts/proofs/check-owner-mint-fields.py"),

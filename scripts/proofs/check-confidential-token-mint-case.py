@@ -46,6 +46,8 @@ BASIS_FILE_SHA256 = {
 # live proof sources, assurance drivers, and funded adapter use separate pins.
 CURRENT_FILE_SHA256 = {
     **BASIS_FILE_SHA256,
+    "proofs/ConfidentialTokenClaimBinding.lean":
+        "80fe611462bd33e12f4c8e2318dd5c2b88f3795fec6974ff58de3d483915c216",
     "scripts/proofs/native/funded_fields.rs":
         "ea08d12da79a070b2045670eb3f32a377ca2e26716b803de6976971bd9e9c4e5",
     "scripts/proofs/native/linked.rs":
@@ -53,11 +55,11 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/harness.patch":
         "44f5a75f58c77f9129408cec792c8f5c1168f4f0f41674b6002f27cfd6825aa8",
     "scripts/proofs/replay-mint-caller-native.sh":
-        "fa84d8fe44514e54eda1588a0d2ea75fd31d3e0760269be79f0543d47c179a2b",
+        "d576e46a016d97fc5c37139c5506abfed5b166f7394e2010146cd7f94d9f7593",
     "scripts/proofs/check-owner-mint-fields.py":
         "0f4f9deff67cf1a28302d20ca9219beeab76dcb68169773a94c1d7df16626e22",
     "scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean":
-        "fdf9656aaec44aeaaa1ed820fec0cfe9f92d344e14c76dc1913a5eb25385b015",
+        "e513e84b281ad5f67258ceaad85eb269285bf8b1707ee88bdf4213ce27f3a83e",
     "proofs/ConfidentialTokenClaimProcessor.lean":
         "2ef7b8f6e80732df7afd48a6a4526bd7e2c53e3f869f25489f0b5562a7132e18",
     "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean":
@@ -97,7 +99,7 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintComparison.lean":
         "1bb44fd45ea57810fc32eaded92e15075cf7f4a185b709fbea169e93ebcb61c4",
     "scripts/proofs/replay-confidential-token-funded-public.py":
-        "389a73fa9f83b1ef940a68b104dffc09f196849f99ec7ffc76aaa1c3b845cbdb",
+        "57542982bfe243b15dcc5feb104e32d46d679aca442defa2828b10781e3e77bb",
     "proofs/ConfidentialTokenMintGuardCompleteness.lean":
         "31f0fd60f905713a312d907e4c30f0d1bee9aadb8feeca7d290562a9f610fde0",
 }

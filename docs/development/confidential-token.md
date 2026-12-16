@@ -356,6 +356,12 @@ against the hash operands. Given the observed hash result, a successful
 run satisfies the decoded scalar circuit and its activity schedule.
 The typed mint processor checks 317 instructions, 300 fields and 75 skips.
 
+In this single-owner fixture, Lean compares the caller's final hash
+operands with the mint opening and three arguments. The
+[binding proof](../../proofs/ConfidentialTokenClaimBinding.lean) shows
+why this comparison detects a different opening, recipient or amount.
+The funded test below never sends private operands between owners.
+
 The replay removes the temporary files on exit. The native serializers,
 JSON exchange and cryptographic sidecar remain trusted. See the
 [accepted mint theorem](mint-proof.md#one-accepted-processor-run) for the

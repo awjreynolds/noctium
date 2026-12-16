@@ -101,8 +101,20 @@ credit both rise by the caller's amount. Rejection leaves the entering
 snapshot unchanged. Reusing the identifier leaves the resulting snapshot
 unchanged.
 
-The model assumes authentic host inputs, including call order, private
-agreement, prior ledger reads and membership flags. The flags distinguish
+The [two-processor proof](../../proofs/ConfidentialTokenClaimBinding.lean)
+reads the caller's 34 private fields and checks byte and amount bounds.
+It proves the four hash operands in final memory equal the opening, high
+recipient byte, packed low bytes and amount, without modular wraparound.
+Comparing those operands with the mint opening and three checked arguments
+is equivalent to agreement on the opening, recipient and amount.
+A mismatch leaves the atomic snapshot unchanged for either decision,
+even if two inputs share a hash. A match gives the transition above when
+the native and source hash observations agree at this input.
+
+The offline fixture compares private operands directly. Separate funded
+owners keep their inputs private, so the model's private comparison
+does not follow from the public receipt. The model also assumes authentic
+call order, destination, prior ledger reads and membership flags. The flags distinguish
 an absent epoch from a stored zero. It also requires the matching key,
 bounded prior balance, curve model and successful preview and serialization.
 The [linked replay](confidential-token.md#offline-proofs-for-one-linked-intent)

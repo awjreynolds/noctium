@@ -1,6 +1,6 @@
 import proofs.ConfidentialTokenMintProcessorCases
 import proofs.ConfidentialTokenMintProcessorStatement
-import proofs.ConfidentialTokenClaimProcessor
+import proofs.ConfidentialTokenClaimBinding
 
 /-! Replay each verified call and reconstruct both public header fields.
 Read the private case only inside the replay's temporary directory. -/
@@ -59,22 +59,19 @@ private def rebuild (cost : ImpactPreviewGas.CostModel) (metadata : ImpactPrevie
   ImpactCallStatement.publicInputs id header after
 
 private def checkCaller (sidecar : String) (zkir : ArtifactBytes.Bytes) (json : Json)
-    (activity : List (Option Nat)) (verified : List Scalar) : IO Unit := do
+    (activity : List (Option Nat)) (verified : List Scalar) : IO (List Nat) := do
   let tape := fun key => IO.ofExcept do fields (← json.getObjVal? key)
   let pub ← tape "publicTape"
   let priv ← tape "privateTape"
   let active ← tape "activeTape"
   let expected ← IO.ofExcept (groups (← IO.ofExcept (json.getObjVal? "activeGroups")))
-  unless pub.length == 2 && priv.length == 34 && expected.length == 15 &&
+  unless pub.length == 2 && expected.length == 15 &&
       activity.all Option.isNone do throw (IO.userError "unexpected caller tapes")
-  let opening ← needed priv[0]? "missing opening"
-  let high ← needed priv[32]? "missing high byte"
-  let amount ← needed priv[33]? "missing amount"
+  let req ← needed (ConfidentialTokenClaimBinding.requestOf priv) "invalid caller request"
+  let opening :: args := req.preimage.map scalar | throw (IO.userError "empty preimage")
   let target ← needed pub[0]? "missing target"
-  let low := scalar (NativeRelationJson.littleEndianValue ((priv.drop 1 |>.take 31).map Fin.val))
-  let args := [high, low, amount]
   let digest ← commitment sidecar opening args
-  let run := fun p w d => ConfidentialTokenClaimProcessor.replay zkir p w active (opening :: args) d
+  let run := fun p w d => ConfidentialTokenClaimProcessor.replay zkir p w active (req.preimage.map scalar) d
   let final ← needed (run pub priv digest) "caller processor rejected linked case"
   let binding ← IO.ofExcept (field (← IO.ofExcept (json.getObjVal? "bindingInput")))
   let comm ← IO.ofExcept (field (← IO.ofExcept (json.getObjVal? "communicationsCommitment")))
@@ -83,13 +80,18 @@ private def checkCaller (sidecar : String) (zkir : ArtifactBytes.Bytes) (json : 
     throw (IO.userError "caller processor differs from verified statement")
   let bump := fun x : Scalar => scalar (x.val + 1)
   let acceptsCase := fun p w d => (run p w d).any (fun s => s.groups == expected && s.skips == activity)
-  if acceptsCase pub (priv.set 33 (bump amount)) digest ||
+  if acceptsCase pub (priv.set 33 (bump (scalar req.value))) digest ||
       acceptsCase pub (priv.set 1 (scalar 256)) digest || acceptsCase pub priv (bump digest) ||
       acceptsCase (pub.set 0 (bump target)) priv digest || acceptsCase pub.tail priv digest then
     throw (IO.userError "caller accepted changed inputs")
+  for bad in [priv.tail, priv ++ [zero], priv.set 0 zero, priv.set 1 (scalar 256),
+      priv.set 32 (scalar 256), priv.set 33 (scalar (2 ^ 128))] do
+    if (ConfidentialTokenClaimBinding.requestOf bad).isSome then
+      throw (IO.userError "accepted malformed caller request")
   IO.println "Lean/Rust claimMint case: 208 rows, 43 fields, 15 skips"
+  return ConfidentialTokenClaimBinding.operands final
 
-def checkLinked (sidecar : String) (artifact casePath : System.FilePath) : IO Unit := do
+def checkLinked (sidecar : String) (artifact casePath : System.FilePath) : IO (List Nat) := do
   let zkir := (← IO.FS.readBinFile artifact).data.toList
   let caller := casePath.fileName == some "claim-linked.json"
   unless caller || casePath.fileName == some "mint-linked.json" do
@@ -118,18 +120,30 @@ def checkLinked (sidecar : String) (artifact casePath : System.FilePath) : IO Un
       altered.drop 2 == verified.drop 2 do
     throw (IO.userError "opening change did not isolate the commitment field")
   if caller then
-    checkCaller sidecar zkir json activity verified
+    let inputs ← checkCaller sidecar zkir json activity verified
     IO.println "linked claimMint: rebuilt both headers and 43 verified fields, parent and opening controls passed"
-    return
+    return inputs
   unless ConfidentialTokenMintProcessorWhole.checkedArtifact zkir do
     throw (IO.userError "unexpected mint relation")
   let p ← IO.ofExcept (ConfidentialTokenMintRelation.decode (ArtifactBytes.tree zkir))
   runCase sidecar p json
   IO.println "linked mint: rebuilt both headers and 300 verified fields, parent and opening controls passed"
+  return opening.val :: args.map Fin.val
+
+/-- Only the single-owner offline fixture has both private cases. -/
+def checkPair (sidecar : String) (mint caller cases : System.FilePath) : IO Unit := do
+  let expected ← checkLinked sidecar mint (cases / "mint-linked.json")
+  let observed ← checkLinked sidecar caller (cases / "claim-linked.json")
+  unless observed.length == 4 && observed == expected do
+    throw (IO.userError "caller operands differ from the mint opening and arguments")
+  IO.println "linked pair: caller hash operands match the mint opening, recipient and amount"
 
 end OpenZeppelinPort.ConfidentialTokenMintLinkedAgreement
 
 def main (args : List String) : IO Unit := do
-  let [sidecar, artifact, casePath] := args
-    | throw (IO.userError "expected sidecar, mint relation and linked case")
-  OpenZeppelinPort.ConfidentialTokenMintLinkedAgreement.checkLinked sidecar artifact casePath
+  match args with
+  | [sidecar, artifact, casePath] =>
+    discard <| OpenZeppelinPort.ConfidentialTokenMintLinkedAgreement.checkLinked sidecar artifact casePath
+  | ["--pair", sidecar, mint, caller, cases] =>
+    OpenZeppelinPort.ConfidentialTokenMintLinkedAgreement.checkPair sidecar mint caller cases
+  | _ => throw (IO.userError "expected a single owner case or an offline proof pair")
