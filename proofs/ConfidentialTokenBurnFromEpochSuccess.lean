@@ -30,7 +30,8 @@ private theorem current {parents children : Tree} {value : Nat}
 theorem incremented (input : Inputs env owner spender request)
     (initial : Stored state owner spender (some n))
     (ok : step ctx (env,state) (bump,29) = .ok finish) :
-    n + 1 ≤ maximum ∧ finish.1 = env ∧ Stored finish.2 owner spender (some (n+1)) := by
+    n + 1 ≤ maximum ∧ finish.1 = env ∧ Stored finish.2 owner spender (some (n+1)) ∧
+      finish.2.trees.lookup name = overwrite (state.trees.lookup name) owner spender (n+1) := by
   obtain ⟨parents,children,root,outer,inner⟩ := initial
   rw [bump_step] at ok
   simp only [bump,runEffectWithEnv,root] at ok
@@ -55,8 +56,11 @@ theorem incremented (input : Inputs env owner spender request)
     split at rest <;> try contradiction
     rename_i changed written
     cases rest
+    have eq := write_eq (n := n+1) (spender := spender) outer written
     obtain ⟨xs,ys,rfl,parentAt,childAt⟩ := written_escrow written
-    exact ⟨by unfold maximum at *; omega,rfl,xs,ys,List.lookup_cons_self,parentAt,childAt⟩
+    refine ⟨by unfold maximum at *; omega,rfl,⟨xs,ys,List.lookup_cons_self,parentAt,childAt⟩,?_⟩
+    rw [root]
+    exact congrArg some eq
 
 theorem fetched (input : Inputs env owner spender request)
     (initial : Stored state owner spender (some n))
@@ -97,22 +101,23 @@ private theorem epochMatches {ctx : EvalContext} {env : EvalEnv} {state : Ledger
     cases ok
     exact ⟨by simpa using matchOk, rfl⟩
 
-theorem advance {prior : Option Nat}
+theorem ordered_advance {prior : Option Nat}
     (input : Inputs env owner spender request)
     (initial : SourceEncoding.priorAt state owner spender prior)
     (run : burnFromEntry.run ctx env state = .ok (outputs,next)) :
-    request = prior.getD 0 + 1 ∧ request ≤ maximum ∧ Stored next owner spender (some request) := by
+    request = prior.getD 0 + 1 ∧ request ≤ maximum ∧ Stored next owner spender (some request) ∧
+      next.trees.lookup name = overwrite (state.trees.lookup name) owner spender request := by
   obtain ⟨⟨e,s⟩,finish,inputs,kept,steps,finalRoot⟩ := extract input run
   obtain ⟨owners,root,initial⟩ := initial
   unfold segment at steps
   obtain ⟨_,testOwner,steps⟩ := cons steps
   obtain ⟨⟨e1,s1⟩,makeOwner,steps⟩ := cons steps
-  obtain ⟨input1,state1⟩ := parent inputs (kept.trans root) initial testOwner makeOwner
+  obtain ⟨input1,state1,order1⟩ := parent inputs (kept.trans root) initial testOwner makeOwner
   obtain ⟨_,testSpender,steps⟩ := cons steps
   obtain ⟨⟨e2,s2⟩,makeSpender,steps⟩ := cons steps
-  obtain ⟨input2,state2⟩ := child input1 state1 testSpender makeSpender
+  obtain ⟨input2,state2,order2⟩ := child input1 state1 testSpender makeSpender
   obtain ⟨⟨e3,s3⟩,addOne,steps⟩ := cons steps
-  obtain ⟨bound,equal,state3⟩ := incremented input2 state2 addOne
+  obtain ⟨bound,equal,state3,order3⟩ := incremented input2 state2 addOne
   change e3 = e2 at equal
   subst e3
   obtain ⟨afterRead,readAt,steps⟩ := cons steps
@@ -124,7 +129,17 @@ theorem advance {prior : Option Nat}
   obtain ⟨agrees,rfl⟩ := epochMatches input2.requested checkAt
   subst request
   obtain ⟨parents,children,atRoot,outer,inner⟩ := state3
-  exact ⟨rfl,bound,parents,children,finalRoot.trans atRoot,outer,inner⟩
+  refine ⟨rfl,bound,⟨parents,children,finalRoot.trans atRoot,outer,inner⟩,?_⟩
+  exact finalRoot.trans (order3.trans ((order2 _).trans ((order1 _).trans
+    (congrArg (fun root => overwrite root owner spender _) kept))))
+
+theorem advance {prior : Option Nat}
+    (input : Inputs env owner spender request)
+    (initial : SourceEncoding.priorAt state owner spender prior)
+    (run : burnFromEntry.run ctx env state = .ok (outputs,next)) :
+    request = prior.getD 0 + 1 ∧ request ≤ maximum ∧ Stored next owner spender (some request) := by
+  obtain ⟨eq,bound,stored,_⟩ := ordered_advance input initial run
+  exact ⟨eq,bound,stored⟩
 
 theorem stale {prior : Option Nat} (input : Inputs env owner spender request)
     (initial : SourceEncoding.priorAt state owner spender prior)

@@ -771,7 +771,7 @@ mask, and verifying the full ledger encoder remain open.
 
 ### Delegated burn ledger execution
 
-The [artifact theorem](../../proofs/ConfidentialTokenBurnFromSourceArtifact.lean)
+The [full successor theorem](../../proofs/ConfidentialTokenBurnFromFullSuccessor.lean)
 starts from checked Impact and ZKIR bytes. The [Impact decoder](../../proofs/ConfidentialTokenBurnFromImpactBytes.lean)
 checks the target, entrypoint, 25 read declarations, 18 guards, 93 operations
 and public caller reference. Ten altered files fail this check. The decoder
@@ -797,8 +797,14 @@ return the same escrow and counter as before, including absent entries.
 This covers first use when the operation creates an owner map or counter.
 The [escrow encoding proof](../../proofs/ConfidentialTokenBurnFromEncodedEscrow.lean)
 also re-encodes the entire successor escrow map and matches slot 7, including
-entry order. The counter result covers lookups only. Encoding the whole
-successor and establishing correspondence with native oracles remain open.
+entry order. The [counter proof](../../proofs/ConfidentialTokenBurnFromEncodedCounter.lean)
+does the same for slot 8. Creating a missing owner map or counter before
+the increment leaves the same order as writing the final value once.
+The [source frame](../../proofs/ConfidentialTokenBurnFromSourceFrame.lean)
+preserves four cell lookups and five tree lookups. Together these results
+prove that encoding the successful source successor yields the complete
+12-slot vector produced by the decoded plan. This claim covers the fields
+represented by the encoder. Native oracle correspondence remains open.
 
 The [fragment theorem](../../proofs/ConfidentialTokenBurnFromImpactRun.lean)
 connects all 93 scheduled Impact operations for the pinned `burnFrom` build.
@@ -816,9 +822,8 @@ The theorem assumes a successful source call, local ledger encodings,
 matching operands and input streams, and satisfaction of selected circuit
 constraints. Under these assumptions, execution succeeds exactly when
 the key coordinates, old record and next counter agree. The result fixes
-the modeled vector and its read trace. Proving the entire final vector
-encodes the source successor still requires the full ledger encoder and
-the origin of the computed values.
+the modeled vector and its read trace. The full successor theorem above
+uses this fragment result to establish agreement for all twelve slots.
 
 The registration and argument checks reject fourteen altered artifacts.
 They inspect 45 and 36 circuit rows respectively. Seven overlap the input
@@ -1010,8 +1015,8 @@ derives the exact increment, checks the UInt64 bound and identifies the
 counter in the final source ledger. Under the encoding, read, call and oracle
 premises above, a successful source run now yields a satisfying assignment for
 all 669 rows and both streams. Neither debit bound nor the counter equality
-is a separate premise. Agreement of the remaining Impact operands, the
-complete successor ledger and native oracles stays open.
+is a separate premise. The [source artifact proof](../../proofs/ConfidentialTokenBurnFromSourceArtifact.lean)
+derives the Impact operands under the same oracle assumptions.
 
 The [history proof](../../proofs/ConfidentialTokenBurnFromEpochHistory.lean)
 works directly over successful source calls for one owner and spender.

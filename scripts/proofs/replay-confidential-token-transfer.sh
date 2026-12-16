@@ -156,6 +156,12 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromMapUpdate.olea
   proofs/ConfidentialTokenBurnFromMapUpdate.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEncodedEscrow.olean" \
   proofs/ConfidentialTokenBurnFromEncodedEscrow.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceFrame.olean" \
+  proofs/ConfidentialTokenBurnFromSourceFrame.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEncodedCounter.olean" \
+  proofs/ConfidentialTokenBurnFromEncodedCounter.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromFullSuccessor.olean" \
+  proofs/ConfidentialTokenBurnFromFullSuccessor.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -215,6 +221,7 @@ import proofs.ConfidentialTokenBurnFromImpactArtifact
 import proofs.ConfidentialTokenBurnFromEscrowFrame
 import proofs.ConfidentialTokenBurnFromSourceArtifact
 import proofs.ConfidentialTokenBurnFromEncodedEscrow
+import proofs.ConfidentialTokenBurnFromFullSuccessor
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -440,6 +447,10 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.MapUpdate.tree_write,
     ``ConfidentialTokenBurnFrom.MapUpdate.counter_value,
     ``ConfidentialTokenBurnFrom.EncodedEscrow.full_map,
+    ``ConfidentialTokenBurnFrom.SourceFrame.preserved,
+    ``ConfidentialTokenBurnFrom.EpochSuccess.ordered_advance,
+    ``ConfidentialTokenBurnFrom.EncodedCounter.full_map,
+    ``ConfidentialTokenBurnFrom.FullSuccessor.checked_execution,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
