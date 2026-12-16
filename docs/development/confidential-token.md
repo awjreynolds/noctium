@@ -150,10 +150,21 @@ under the stated key and balance encoding assumptions. It proves the
 resulting machine state and ordered reads. It leaves the native curve rows
 and the runtime's operand preparation outside the theorem.
 
+The [read circuit proof](../../proofs/ConfidentialTokenBurnReadCircuit.lean)
+checks 59 rows alongside the 17 settlement rows. One assignment supplies
+both projections. The assertions force both flags to one and equate the
+stored records with the supplied coordinates. Given agreement on the two
+account limbs, the proof derives all 34 operation groups and the 15 public
+inputs in order. A separate execution theorem reconstructs the operands
+for a valid account and characterizes the required entering records. The
+account bytes still need a link to the caller hash. The replay rejects
+13 mutations of assertions, input order, guards and Impact rows.
+
 The [native comparison](../../scripts/proofs/DirectBurnNative.lean) takes
 the entering key and balance and the resulting ciphertext from Rust.
 It compares all 34 Lean operation groups and the last ten projected
-circuit groups with the public native transcript. From 12 spendable and 5
+circuit groups with the public native transcript. Each history also checks
+all 15 public inputs and rejects a change at each position. From 12 spendable and 5
 pending, debits of 0, 2 and 12 leave supply at 17, 15 and 5 respectively.
 The native test rejects a debit of 13. Six artifact mutations check the
 debit, width, coordinate order, map slot, insert order and supply expression.

@@ -1,4 +1,4 @@
-import proofs.ConfidentialTokenBurnReads
+import proofs.ConfidentialTokenBurnReadCircuit
 
 namespace DirectBurnNative
 
@@ -17,7 +17,11 @@ def compare (j : Lean.Json) (cost : Nat) : Except String Unit := do
   unless ConfidentialTokenMintImpactMachine.byteKey key do throw "wrong account encoding"
   let pk ← (← j.getObjValAs? (List String) "registeredKey").mapM decimal
   let before ← (← j.getObjValAs? (List String) "balance").mapM decimal
-  unless pk.length == 2 && before.length == 4 do throw "wrong entering record width"
+  let [kx,ky] := pk | throw "wrong key width"
+  let [x,y,z,t] := before | throw "wrong entering balance width"
+  let tape ← (← j.getObjValAs? (List String) "publicTape").mapM decimal
+  unless ConfidentialTokenBurn.ReadCircuit.publicTape key ⟨kx,ky,x,y,z,t⟩ (scalar 17) == tape do
+    throw "native direct burn public inputs differ"
   let fields ← (← j.getObjValAs? (List String) "ciphertext").mapM decimal
   let [a,b,c,d] := fields | throw "wrong ciphertext width"
   let observed ← (← j.getObjValAs? (List (List String)) "groups").mapM (List.mapM decimal)
@@ -36,4 +40,10 @@ def main (args : List String) : IO Unit := do
   unless cases.size == 3 do throw (IO.userError "missing direct burn cases")
   for j in cases, cost in [0, 2, 12] do
     IO.ofExcept (DirectBurnNative.compare j cost)
-  IO.println "Direct burn: all 34 native groups matched for zero, partial and full debits"
+    let tape ← IO.ofExcept (j.getObjVal? "publicTape" >>= Lean.Json.getArr?)
+    for i in [:tape.size] do
+      let other := if tape[i]! == .str "0" then "1" else "0"
+      let changed := j.setObjVal! "publicTape" (.arr (tape.set! i (.str other)))
+      if (DirectBurnNative.compare changed cost).isOk then
+        throw (IO.userError s!"accepted changed public input {i}")
+  IO.println "Direct burn: all 34 native groups and 15 public inputs matched for zero, partial and full debits"
