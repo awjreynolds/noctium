@@ -16,6 +16,18 @@ def SpenderEscrow (state : LedgerState) (owner spender : List Nat)
       (.native one.1 :: .native one.2 :: .native two.1 :: .native two.2 :: tail)) ∧
     tail.length = 7
 
+/-- The owner's ciphertext occupies the next four positions in the same
+record. Neither the spender points nor the memo are interpreted here. -/
+def OwnerEscrow (state : LedgerState) (owner spender : List Nat)
+    (one two : Nat × Nat) : Prop :=
+  ∃ owners spenders, ∃ front tail : List Value,
+    state.trees.lookup "escrow" = some (.map owners) ∧
+    owners.lookup (.bytes 32 owner) = some (.map spenders) ∧
+    spenders.lookup (.bytes 32 spender) = some (.composite
+      (.structure "OpenZeppelinPort.ConfidentialToken.EscrowEntry")
+      (front ++ .native one.1 :: .native one.2 :: .native two.1 :: .native two.2 :: tail)) ∧
+    front.length = 4 ∧ tail.length = 3
+
 def escrowPath (line col1 col2 : Nat) : List PathKey :=
   [.mk (.bytes 32) (.disclose ⟨"examples/openzeppelin/ConfidentialToken.lean", line, col1⟩
     (.ref "fromAddress")),

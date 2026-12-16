@@ -59,7 +59,7 @@ private theorem written_escrow {root updated payload : LedgerValue} {owner spend
     exact ⟨_, _, rfl, updated_key, updated_key⟩
 
 /-- The source write updates the exact owner and spender path. Its first four
-fields hold the two spender points and the other seven retain their slots. -/
+fields hold the spender points. The next four hold the owner points. -/
 theorem burnFrom_write_escrow (ctx : EvalContext) (env env' : EvalEnv)
     (state next : LedgerState) (owner spender : List Nat) (one two : Nat × Nat)
     (ownerAt : env.lookup "fromAddress" = some (.bytes 32 owner))
@@ -69,7 +69,13 @@ theorem burnFrom_write_escrow (ctx : EvalContext) (env env' : EvalEnv)
     (x2 : env.lookup "result.nextSpenderC2X" = some (.native two.1))
     (y2 : env.lookup "result.nextSpenderC2Y" = some (.native two.2))
     (run : runEffectWithEnv ctx burnFromWrite env state = .ok (env', next)) :
-    SpenderEscrow next owner spender one two := by
+    SpenderEscrow next owner spender one two ∧
+    ∀ first second : Nat × Nat,
+      env.lookup "result.nextOwnerC1X" = some (.native first.1) →
+      env.lookup "result.nextOwnerC1Y" = some (.native first.2) →
+      env.lookup "result.nextOwnerC2X" = some (.native second.1) →
+      env.lookup "result.nextOwnerC2Y" = some (.native second.2) →
+      OwnerEscrow next owner spender first second := by
   dsimp only [burnFromWrite, runEffectWithEnv] at run
   mint_peel_success run
   rename_i path evaluated
@@ -86,6 +92,14 @@ theorem burnFrom_write_escrow (ctx : EvalContext) (env env' : EvalEnv)
   rename_i updated written
   obtain ⟨owners, spenders, rfl, ownerLookup, escrowLookup⟩ := written_escrow written
   cases run
-  exact ⟨owners, spenders, tail, List.lookup_cons_self, ownerLookup, escrowLookup, field_count fields4⟩
+  refine ⟨⟨owners, spenders, tail, List.lookup_cons_self, ownerLookup, escrowLookup,
+    field_count fields4⟩, ?_⟩
+  intro first second a b c d
+  obtain ⟨_, rfl, fields5⟩ := mint_native_cons _ _ _ _ _ _ a fields4
+  obtain ⟨_, rfl, fields6⟩ := mint_native_cons _ _ _ _ _ _ b fields5
+  obtain ⟨_, rfl, fields7⟩ := mint_native_cons _ _ _ _ _ _ c fields6
+  obtain ⟨memo, rfl, fields8⟩ := mint_native_cons _ _ _ _ _ _ d fields7
+  exact ⟨owners, spenders, [.native one.1, .native one.2, .native two.1, .native two.2],
+    memo, List.lookup_cons_self, ownerLookup, escrowLookup, rfl, field_count fields8⟩
 
 end OpenZeppelinPort.ConfidentialTokenBurnFrom

@@ -1,4 +1,5 @@
-import proofs.ConfidentialTokenBurnFromDebit
+import proofs.ConfidentialTokenBurnFromOwnerDebit
+import proofs.ConfidentialTokenBurnFromOwnerKey
 import proofs.ConfidentialTokenBurnFromRead
 import proofs.ConfidentialTokenBurnFromWrite
 
@@ -30,7 +31,7 @@ private theorem write_action (ctx : EvalContext) (env : EvalEnv) (state : Ledger
   simp only [burnFromWrite, runEffectWithEnv, bind_pure_comp]
   rfl
 
-/-- All four coordinates in the final tree come from the circuit itself.
+/-- The coordinates of both ciphertexts in the final tree come from the circuit itself.
 The separately appended caller return cannot supply any of these fields. -/
 theorem burnFrom_written_escrow (ctx : EvalContext) (env values outputs : EvalEnv)
     (state next : LedgerState) (owner spender : List Nat) (one two : Nat × Nat)
@@ -42,7 +43,13 @@ theorem burnFrom_written_escrow (ctx : EvalContext) (env values outputs : EvalEn
     (y2 : values.lookup "result.nextSpenderC2Y" = some (.native two.2))
     (circuit : burnFromEntry.circuit.run ctx env = .ok values)
     (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
-    SpenderEscrow next owner spender one two := by
+    SpenderEscrow next owner spender one two ∧
+    ∀ first second : Nat × Nat,
+      values.lookup "result.nextOwnerC1X" = some (.native first.1) →
+      values.lookup "result.nextOwnerC1Y" = some (.native first.2) →
+      values.lookup "result.nextOwnerC2X" = some (.native second.1) →
+      values.lookup "result.nextOwnerC2Y" = some (.native second.2) →
+      OwnerEscrow next owner spender first second := by
   have evaluated : ∃ finalEnv, runEffectsWithGuardsAndEnv (mintEffectContext ctx)
       burnFromEntry.effects burnFromEntry.effectGuards (values ++ env)
       (ConfidentialTokenBurn.initial state) = .ok (finalEnv, next) := by
@@ -68,11 +75,19 @@ theorem burnFrom_written_escrow (ctx : EvalContext) (env values outputs : EvalEn
     (by simp [ownerAt])).trans ownerAt
   have spenderRead := (input_unshadowed ctx _ _ _ "spenderId" circuit
     (by simp [spenderAt])).trans spenderAt
-  unfold SpenderEscrow
+  have preserved (name : String) (listed : name ∈ escrowWriteNames) {v : Value}
+      (found : values.lookup name = some v) : before.lookup name = some v :=
+    kept name listed v (by simp [List.lookup_append, found])
+  obtain ⟨spent, owned⟩ := burnFrom_write_escrow _ before after input updated owner spender one two
+    (kept _ (by decide) _ ownerRead) (kept _ (by decide) _ spenderRead)
+    (preserved _ (by decide) x1) (preserved _ (by decide) y1)
+    (preserved _ (by decide) x2) (preserved _ (by decide) y2) step
+  unfold SpenderEscrow OwnerEscrow
   rw [trees]
-  apply burnFrom_write_escrow _ before after input updated owner spender one two
-    (kept _ (by decide) _ ownerRead) (kept _ (by decide) _ spenderRead) _ _ _ _ step
-  all_goals apply kept _ (by decide); simp [List.lookup_append, x1, y1, x2, y2]
+  refine ⟨spent, ?_⟩
+  intro first second a b c d
+  exact owned first second (preserved _ (by decide) a) (preserved _ (by decide) b)
+    (preserved _ (by decide) c) (preserved _ (by decide) d)
 
 /-- A missing or mismatched spender record rules out a successful entry,
 even if the supplied points would satisfy the circuit in isolation. -/
@@ -87,6 +102,35 @@ theorem wrong_escrow_no_successor (ctx : EvalContext) (env : EvalEnv) (state : L
   rintro ⟨outputs, next, run⟩
   exact mismatch (burnFrom_checked_escrow ctx env outputs state next owner spender one two
     ownerAt spenderAt oneAt twoAt run)
+
+/-- The registered owner's ciphertext loses the same encoded value for any
+secret matching the key. The two copies agree afterwards exactly when they
+agreed beforehand. The burn does not establish their initial agreement. -/
+def OwnerDebit {G : Type} {ctx : EvalContext} (model : TransferJubjubModel ctx G)
+    (env : EvalEnv) (state next : LedgerState) (owner spender : List Nat)
+    (amount value : Nat) : Prop :=
+  ∃ key old1 old2 next1 next2 : Nat × Nat, ∃ entries,
+    env.lookup "ownerPk" = some (.jubjubPoint key.1 key.2) ∧
+    state.trees.lookup "encryptionKeys" = some (.map entries) ∧
+    entries.lookup (.bytes 32 owner) = some (.composite
+      (.structure "OpenZeppelinPort.ConfidentialToken.JubjubKey")
+      [.native key.1, .native key.2]) ∧
+    OwnerEscrow state owner spender old1 old2 ∧
+    OwnerEscrow next owner spender next1 next2 ∧
+    ∀ secret, model.base.point key = model.base.encode secret →
+      model.base.decrypt secret next1 next2 = model.base.group.add
+        (model.base.decrypt secret old1 old2) (model.base.group.neg (model.base.encode value)) ∧
+      (model.base.decrypt secret next1 next2 = model.base.encode (amount - value) ↔
+       model.base.decrypt secret old1 old2 = model.base.encode amount)
+
+theorem owner_agreement_iff {G : Type} {ctx : EvalContext}
+    (model : TransferJubjubModel ctx G) {amount value : Nat} {before after : G}
+    (enough : value ≤ amount)
+    (delta : after = model.base.group.add before (model.base.group.neg (model.base.encode value))) :
+    after = model.base.encode (amount - value) ↔ before = model.base.encode amount := by
+  rw [delta, model.base.group.decrypt_eq]
+  unfold MintJubjubModel.encode
+  rw [← model.base.group.add_scale, Nat.sub_add_cancel enough]
 
 /-- The same owner and registered spender select both records. Under the
 group model the spender's decryption changes by exactly the public supply
@@ -111,7 +155,8 @@ theorem burnFrom_escrow_debit_matches_supply {G : Type} {ctx : EvalContext}
       model.base.decrypt scalar old1 old2 = model.base.encode amount ∧
       model.base.decrypt scalar next1 next2 = model.base.encode (amount - value) ∧
       next.cells.lookup "totalSupply" = some (.uint uint128Max (supply - value)) ∧
-      amount - (amount - value) = supply - (supply - value) := by
+      amount - (amount - value) = supply - (supply - value) ∧
+      OwnerDebit model env state next owner spender amount value := by
   obtain ⟨values, circuit⟩ := circuit_success run
   obtain ⟨owner, ownerAt, valid⟩ := burnFrom_owner_input ctx env values circuit
   obtain ⟨amount, value, scalar, one, two, after1, after2, request, witnessAt, enough,
@@ -122,12 +167,26 @@ theorem burnFrom_escrow_debit_matches_supply {G : Type} {ctx : EvalContext}
   have spenderAt : env.lookup "spenderId" = some (.bytes 32 spender) := by
     obtain ⟨_, _, _, _, found, _⟩ := binding
     exact found
-  exact ⟨owner, spender, amount, value, scalar, one, two, after1, after2, ownerAt, valid,
+  obtain ⟨spenderWritten, ownerWritten⟩ :=
+    burnFrom_written_escrow ctx env values outputs state next owner spender after1 after2
+      ownerAt spenderAt x1 y1 x2 y2 circuit run
+  refine ⟨owner, spender, amount, value, scalar, one, two, after1, after2, ownerAt, valid,
     binding, request, witnessAt, enough, bound, available, derived, small,
     burnFrom_checked_escrow ctx env outputs state next owner spender one two
       ownerAt spenderAt oneAt twoAt run,
-    burnFrom_written_escrow ctx env values outputs state next owner spender after1 after2
-      ownerAt spenderAt x1 y1 x2 y2 circuit run,
-    opened, remaining, written, by omega⟩
+    spenderWritten, opened, remaining, written, by omega, ?_⟩
+  obtain ⟨_, _, finalEnv, _, _, _, _, trace, _⟩ := burnFrom_witness_limit ctx env values circuit
+  obtain ⟨key, old1, old2, new1, new2, pk, c1, c2, n1, n2, changeOwner⟩ :=
+    burnFrom_owner_delta model env finalEnv value trace request (Nat.le_trans enough bound)
+  obtain ⟨entries, keys, registered⟩ :=
+    burnFrom_registered_owner_key ctx env outputs state next owner key ownerAt pk run
+  obtain ⟨a, b, c, d⟩ :=
+    burnFrom_owner_outputs ctx env values finalEnv new1 new2 circuit trace n1 n2
+  refine ⟨key, old1, old2, new1, new2, entries, pk, keys, registered,
+    burnFrom_checked_owner_escrow ctx env outputs state next owner spender old1 old2
+      ownerAt spenderAt c1 c2 run, ownerWritten new1 new2 a b c d, ?_⟩
+  intro secret matchesKey
+  have delta := changeOwner secret matchesKey
+  exact ⟨delta, owner_agreement_iff model enough delta⟩
 
 end OpenZeppelinPort.ConfidentialTokenBurnFrom

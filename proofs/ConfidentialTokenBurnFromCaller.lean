@@ -177,7 +177,8 @@ private theorem cells_keep_trees (ctx : EvalContext) (items : List (Effect × Na
       (cell_keeps_trees ctx start (env, next) _ supported.1.1 active)
 
 def escrowWriteNames := ["fromAddress", "spenderId", "result.nextSpenderC1X",
-  "result.nextSpenderC1Y", "result.nextSpenderC2X", "result.nextSpenderC2Y"]
+  "result.nextSpenderC1Y", "result.nextSpenderC2X", "result.nextSpenderC2Y",
+  "result.nextOwnerC1X", "result.nextOwnerC1Y", "result.nextOwnerC2X", "result.nextOwnerC2Y"]
 
 private def beforeWrite := burnFromEntry.effects.zipIdx.take 32
 private def afterWrite := burnFromEntry.effects.zipIdx.drop 33
