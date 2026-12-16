@@ -261,6 +261,15 @@ to preview package cleanup when Rust builds stop. Remove completed worktrees
 with `git worktree remove` after checking their source changes and private
 state. Do not delete Cargo's internal hash directories by hand.
 
+For a local replay with independent Lean modules, run
+`NOCTIUM_PROOF_JOBS=4 bash scripts/proofs/replay-confidential-token-transfer.sh`.
+The [proof build script](scripts/proofs/mint-source-closure.sh) accepts one
+to four workers and defaults to one. The same setting applies to the mint
+processor histories, mint native release and mint caller replay. Each run
+uses one temporary directory for all workers. A module waits for its imports
+to finish. The script checks source hashes again before reporting success.
+Run `python3 -B tests/test_proof_source_closure.py` for the scheduling tests.
+
 On one arm64 macOS host with Lean 4.35.0, a cold build at `927da217` took
 255.71 seconds. A fresh worktree restored the same targets in 0.49 seconds
 and emitted byte-identical PrivateClaim metadata, Impact and ZKIR. Changing

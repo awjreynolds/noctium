@@ -190,8 +190,36 @@ matching spender secret. Both stored copies then decrypt to the approved
 amount less the burn. Public supply falls by the same amount. The result
 requires two successful calls in one evaluation context, the transfer
 Jubjub model, the production field modulus and an initial UInt128 supply.
-Intervening calls, refund accounting and owner memo correctness fall
-outside this proof.
+
+### Approval refunds and replacement
+
+The [refund proof](../../proofs/ConfidentialTokenApproveConservation.lean)
+accounts for the owner's spendable balance and the allowance for one
+spender. The [prior record check](../../proofs/ConfidentialTokenApprovePrevious.lean)
+selects the four owner coordinates from the entering ledger. If either
+map entry is absent, the contract requires two copies of the point
+`(0, 1)`. This proof assumes the curve model interprets this point as
+the group identity.
+
+The [circuit checks](../../proofs/ConfidentialTokenApproveDecrypt.lean)
+bind the sum of both entering ciphertexts to one UInt248 plaintext.
+The new allowance must fit within this total. The new spendable balance
+and owner escrow copy decrypt to the same combined value as before.
+When the entering spendable amount fits UInt248 and the old allowance
+fits UInt128, their known plaintexts determine the exact numeric sum.
+The proof does not recover separate plaintexts from arbitrary ciphertexts.
+
+The [three-call proof](../../proofs/ConfidentialTokenApproveReplacement.lean)
+covers consecutive approval, delegated burn and replacement for the same
+pair under the assumptions above. The [burn preserves the registered keys
+and spendable balances](../../proofs/ConfidentialTokenBurnFromFrame.lean).
+If the first approval reserves 5 from 12 and the spender burns 2, the
+replacement has 7 spendable plus 3 refundable. The proof derives this
+rule for every successful sequence. A positive burn rules out any
+successful replacement using the original plaintext total. Intervening
+calls and owner memo correctness need separate proofs.
+
+### Native histories
 
 The first native history starts with 12 spendable and 7 pending. A transfer
 of 5 leaves 7 spendable, 12 pending and supply 19. An attempt to spend 13
@@ -211,6 +239,12 @@ at 12 and the spender's balance stays unchanged. Witness collection rejects
 a replacement of 13. Native checks reject changes to either registered key
 and a different ciphertext for the same previous owner amount.
 
+The same history branches from the first approval and burns 2. The
+previously accepted replacement witness for 10 now fails the native
+check. A fresh witness reserves 10 and leaves zero spendable. Witness
+collection rejects 11. Clearing the allowance returns 10 to the owner.
+The spend epoch stays at 1 through replacement and clearing.
+
 The fifth history approves 5 out of 12 for a spender. Delegated burns
 of 0, 2 and 5 start from separate copies of the approved state. Both
 escrow ciphertexts and the owner memo decrypt to the remainder. Supply
@@ -221,8 +255,9 @@ changes to the account secret, encryption secret and each registered key.
 Replacing any one of the four stored points with the corresponding point
 from the other ciphertext also fails with the original witness. The checks
 reject returning the owner as caller and skipping a spend epoch.
-These checks use synthetic keys. Compiler preservation for transfer, approval and both burns,
-proof generation and settlement require separate evidence.
+These checks use synthetic keys. Compiler preservation for transfer,
+approval and both burns, proof generation and settlement require separate
+evidence.
 
 ## Composed mint
 
