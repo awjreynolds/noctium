@@ -87,7 +87,9 @@ the high byte and little-endian low 31 bytes uniquely recover the address.
 When those limbs enter the payout proof and the transient hash agrees,
 the observed target, selector and commitment match the evaluated source
 claim. A child with a different address fails admission. The native fixture
-uses the same packing function. Slot zero stays abstract in the scalar
+uses bytes 0 through 31 to expose byte-order errors. Changing either
+address limb in both the read and the claim invalidates the proof.
+Slot zero stays abstract in the scalar
 machine. The proof does not decode a Rust storage object, execute the
 kernel claim set or authenticate a deployed child.
 

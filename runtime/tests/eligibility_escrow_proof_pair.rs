@@ -52,7 +52,8 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
     let (vault_plan, vault_circuit) = load("EscrowVault.release")?;
     assert_eq!(registry_plan.entrypoint, "authorize");
     assert_eq!(vault_plan.entrypoint, "release");
-    let registry = ContractAddress(HashOutput([0xaau8; 32]));
+    // Distinct bytes expose byte-order and limb-order errors in the public claim.
+    let registry = ContractAddress(HashOutput(std::array::from_fn(|i| i as u8)));
     let vault = ContractAddress(HashOutput([0xbbu8; 32]));
     let beneficiary = Fr::from(7u64);
     let credential = Fr::from(9u64);
@@ -320,6 +321,21 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
             anyhow::ensure!(preimage.private_transcript == [Fr::from(11u64), beneficiary, tag]);
             assert_eq!(vault_execution.activity_schedule, vec![None; 27]);
             assert_eq!(statement.len(), 87);
+            assert_eq!(statement[10], Fr::from(31u64));
+            assert_eq!(&statement[10..12], &statement[25..27]);
+            // Change both copies together so the read and claim still agree.
+            for limb in 0..2 {
+                let mut redirected = statement.clone();
+                assert_ne!(redirected[10 + limb], Fr::from(0u64));
+                redirected[10 + limb] = Fr::from(0u64);
+                redirected[25 + limb] = Fr::from(0u64);
+                anyhow::ensure!(
+                    slot.verifier
+                        .verify(&slot.verifier_params, proof, redirected.into_iter())
+                        .is_err(),
+                    "vault proof accepted a new registry address at limb {limb}"
+                );
+            }
             assert_eq!(statement[29], commitment);
             assert_eq!(statement[74], Fr::from(42u64));
             assert_eq!(statement[85], beneficiary);

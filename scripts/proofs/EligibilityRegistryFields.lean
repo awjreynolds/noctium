@@ -23,9 +23,9 @@ def main (args : List String) : IO Unit := do
     throw (IO.userError "verified registry fields differ from Lean")
   IO.println "Verified registry transcript matches Lean (12 groups, 38 fields)"
   let (commitment, payout) ← readFields vault
-  -- Registry address consists of 32 bytes of 0xaa, split into 8 and 248 bits.
+  -- Distinct bytes make both byte order and limb order observable.
   let addr : EscrowVaultAddress.Address :=
-    ⟨List.replicate 32 170, by simp, by simp⟩
+    ⟨List.range 32, by simp, by intro b hb; simp at hb; omega⟩
   let expected := EscrowVaultGroups.groups (EscrowVaultAddress.high addr)
     (EscrowVaultAddress.low addr) EscrowVaultSelector.low
     commitment (scalar 42) zero (scalar 7)
