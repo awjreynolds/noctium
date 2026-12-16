@@ -11,8 +11,9 @@ const TEXT: &str = "A\0B";
 const BYTES: [u8; 4] = [0, 255, 0, 1];
 const TEXT_DIGEST: &str =
     "22320326593834792867740549375846381842323839331830720512622781725421649163502";
-const BYTES_DIGEST: &str =
-    "49167104757628121071352926025422038687503644974786430215210367604432277057487";
+// Compact 0.36.1 hashes the suffix-01-v1 storage atom [0, 255, 0, 1, 1].
+const ENCODED_BYTES_DIGEST: &str =
+    "37463475219758322246677059297871594796070440064064329547993867733481710844423";
 
 fn fixture(directory: &PathBuf, entry: &str) -> Result<(Plan, IrSource)> {
     let stem = format!("OpaqueModuleCells.{entry}");
@@ -107,6 +108,7 @@ fn opaque_generic_module_cells_match_concrete_state_and_compact_hashes() -> Resu
     let directory = PathBuf::from(std::env::var("NOCTIUM_OPAQUE_MODULE_CELLS_DIR")?);
     let (string_plan, string_relation) = fixture(&directory, "hashString")?;
     let (bytes_plan, bytes_relation) = fixture(&directory, "hashBytes")?;
+    assert_eq!(bytes_plan.opaque_bytes_codec.as_deref(), Some("suffix-01-v1"));
     assert_eq!(state_types(&string_plan)?, state_types(&bytes_plan)?);
 
     let constructor_arguments = BTreeMap::from([
@@ -134,7 +136,7 @@ fn opaque_generic_module_cells_match_concrete_state_and_compact_hashes() -> Resu
         &bytes_relation,
         &constructed,
         "hashBytes",
-        BYTES_DIGEST,
+        ENCODED_BYTES_DIGEST,
     )?;
     Ok(())
 }

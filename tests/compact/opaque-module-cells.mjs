@@ -51,11 +51,11 @@ try {
   assert.equal(cells.directText, text);
   assert.deepEqual([...cells.directBytes], [...bytes]);
 
-  const contextFor = circuitId => runtime.createCircuitContext({
+  const contextFor = (circuitId, contractState = initialState) => runtime.createCircuitContext({
     circuitId,
     contractAddress: runtime.dummyContractAddress(),
     coinPublicKeyOrZswapState: wallet,
-    contractState: initialState,
+    contractState,
     privateState: null,
   });
   const textRead = await contract.circuits.text_read(contextFor('text_read'));
@@ -74,6 +74,19 @@ try {
   assert.equal(textHash.result, directTextHash.result);
   assert.equal(bytesHash.result, directBytesHash.result);
 
+  // Compact hashes the supplied bytes directly. Noctium hashes the encoded
+  // nonempty FAB atom. Keep both vectors so raw parity cannot be inferred.
+  const encodedBytes = Uint8Array.of(...bytes, 1);
+  const encoded = await contract.initialState(
+    runtime.createConstructorContext(null, wallet), text, encodedBytes,
+  );
+  const encodedState = encoded.currentContractState.data;
+  const encodedHash = await contract.circuits.bytes_hash(contextFor('bytes_hash', encodedState));
+  const encodedDirect = await contract.circuits.directBytesHash(contextFor('directBytesHash', encodedState));
+  assert.equal(encodedHash.result, encodedDirect.result);
+  assert.equal(bytesHash.result, 49167104757628121071352926025422038687503644974786430215210367604432277057487n);
+  assert.equal(encodedHash.result, 37463475219758322246677059297871594796070440064064329547993867733481710844423n);
+
   console.log(JSON.stringify({
     fixture: 'OpaqueModuleCells',
     compact: compilerVersion,
@@ -82,6 +95,8 @@ try {
     bytes: [...bytes],
     textHash: textHash.result.toString(),
     bytesHash: bytesHash.result.toString(),
+    encodedBytes: [...encodedBytes],
+    encodedBytesHash: encodedHash.result.toString(),
   }));
 } finally {
   rmSync(scratch, { recursive: true, force: true });
