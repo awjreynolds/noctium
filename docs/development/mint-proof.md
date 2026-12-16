@@ -183,10 +183,17 @@ insertion gives the same final state. An occupied destination demonstrates
 why map insertion alone does not enforce the decoder's SSA rule.
 
 The history replay collects oracle responses using map insertion, then
-runs the checked model with the collected responses. The two runs use
-different oracle contexts during collection. The equivalence theorem
-compares runs under one fixed context. Curves and hashes still rely on
-the supplied oracles. Run the 27 direct VM scalar checks separately with
+runs the checked model with the collected responses. The
+[oracle proof](../../proofs/ConfidentialTokenMintOracleStep.lean) shows
+each successful step keeps its exact successor as the response table grows.
+The [collector](../../proofs/ConfidentialTokenMintProcessorCases.lean) checks
+every previous answer after each request. It rejects conflicting repeats
+and lost responses. The collector supplies a proof of the whole run under
+the final table. Its final state equals the checked replay across all memory
+lanes and tapes. A consistently wrong answer still requires an independent
+check of the curve or hash implementation.
+
+Run the 27 direct VM scalar checks separately with
 
 ```bash
 python3 -B scripts/proofs/run-native-assurance.py confidential_token \

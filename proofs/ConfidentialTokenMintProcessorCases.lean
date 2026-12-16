@@ -1,5 +1,5 @@
 import proofs.ConfidentialTokenMintInputCursors
-import proofs.ConfidentialTokenMintRustScalar
+import proofs.ConfidentialTokenMintOracleStep
 
 /-! Concrete replay of the pinned mint processor with crypto results requested
 from the zkir-321 sidecar. This is an executable comparison, not a Rust VM
@@ -146,6 +146,91 @@ private def extend (sidecar : String) (trace : Trace) (state : TypedState)
     return { trace with hashes := (preimage, digest) :: trace.hashes }
   | _ => return trace
 
+open ConfidentialTokenMintOracleStep ConfidentialTokenMintRustScalar
+
+private def retains [BEq α] [BEq β] (before after : List (α × β)) : _root_.Bool :=
+  before.all fun pair => lookup after pair.1 == some pair.2
+
+private def consistent (before after : Trace) : _root_.Bool :=
+  before.valid.all after.valid.contains &&
+    retains before.coordinates after.coordinates &&
+    retains before.generators after.generators &&
+    retains before.products after.products &&
+    retains before.sums after.sums &&
+    retains before.hashes after.hashes
+
+private theorem retain_lookup [BEq α] [LawfulBEq α] [BEq β] [LawfulBEq β]
+    {before after : List (α × β)} {key : α} {value : β} {message : String}
+    (kept : retains before after = _root_.Bool.true)
+    (ok : (optionExcept (lookup before key) message).toOption = some value) :
+    (optionExcept (lookup after key) message).toOption = some value := by
+  cases found : lookup before key with
+  | none => simp [found, optionExcept, Except.toOption] at ok
+  | some v =>
+    have eq : v = value := by simpa [found, optionExcept, Except.toOption] using ok
+    obtain ⟨pair, search, pairValue⟩ := Option.map_eq_some_iff.mp found
+    have same := List.find?_some search
+    have pairKey : pair.1 = key := eq_of_beq same
+    have stored : lookup after pair.1 = some pair.2 :=
+      eq_of_beq (List.all_eq_true.mp kept pair (List.mem_of_find?_eq_some search))
+    rw [pairKey, pairValue, eq] at stored
+    rw [stored]
+    rfl
+
+theorem consistent_extends {before after : Trace}
+    (ok : consistent before after = _root_.Bool.true) :
+    Extends (context before) (context after) := by
+  simp only [consistent, Bool.and_eq_true] at ok
+  obtain ⟨⟨⟨⟨⟨valid, coords⟩, gens⟩, products⟩, sums⟩, hashes⟩ := ok
+  constructor
+  · intro p h
+    have prior : before.valid.contains p = _root_.Bool.true := by
+      change (if before.valid.contains p then Except.ok () else Except.error "unknown point").isOk = _ at h
+      split at h
+      · assumption
+      · contradiction
+    have now := List.all_eq_true.mp valid p (List.contains_iff_mem.mp prior)
+    change (if after.valid.contains p then Except.ok () else Except.error "unknown point").isOk = _
+    rw [ite_eq_left now]
+    rfl
+  · exact fun _ _ _ h => retain_lookup coords h
+  · exact fun _ _ h => retain_lookup gens h
+  · exact fun _ _ _ h => retain_lookup products h
+  · exact fun _ _ _ h => retain_lookup sums h
+  · exact fun _ _ h => retain_lookup hashes h
+
+private theorem trans {a b c : EvalContext} (ab : Extends a b) (bc : Extends b c) :
+    Extends a c where
+  valid p h := bc.valid p (ab.valid p h)
+  coordinates x y p h := bc.coordinates x y p (ab.coordinates x y p h)
+  generator n p h := bc.generator n p (ab.generator n p h)
+  mul p n r h := bc.mul p n r (ab.mul p n r h)
+  add p q r h := bc.add p q r (ab.add p q r h)
+  hash bytes digest h := bc.hash bytes digest (ab.hash bytes digest h)
+
+/-- A successful sidecar collection also supplies a replay in its final
+context. An inconsistent repeated answer aborts before the next instruction. -/
+private structure Collected (start : Trace) (initial : TypedState) (rows : List Row) where
+  trace : Trace
+  state : TypedState
+  grows : Extends (context start) (context trace)
+  ran : fieldRun .insert (context trace) initial rows = some state
+
+private def collect (sidecar : String) (start : Trace) (s : TypedState) :
+    (rows : List Row) → IO (Collected start s rows)
+  | [] => pure ⟨start, s, by constructor <;> intros <;> assumption, rfl⟩
+  | row :: rows => do
+    let next ← extend sidecar start s row
+    if kept : consistent start next = _root_.Bool.true then
+      match stepOk : fieldStep .insert (context next) s row with
+      | none => throw (IO.userError "mint scalar map step rejected")
+      | some middle =>
+        let tail ← collect sidecar next middle rows
+        return ⟨tail.trace, tail.state, trans (consistent_extends kept) tail.grows,
+          Option.bind_eq_some_iff.mpr
+            ⟨middle, fieldStep_extends tail.grows stepOk, tail.ran⟩⟩
+    else throw (IO.userError "inconsistent mint oracle response")
+
 private def skip (json : Json) : Except String (Option Nat) :=
   if json == Json.null then pure none else some <$> json.getNat?
 
@@ -211,12 +296,35 @@ private theorem startCaseAdmission (program : MintProgram)
 private def requireRejected {α : Type} (label : String) (candidate : Option α) : IO Unit := do
   unless candidate.isNone do throw (IO.userError s!"accepted {label} mutation")
 
-private def finished (ctx : EvalContext) (initial : TypedState) (rows : List Row) :
-    IO { final : TypedState // runFinished ctx initial rows = some final } := do
+/-- The state used to collect the oracle responses agrees with the
+independent checked replay, including every memory lane and all tapes. -/
+theorem collected_state_eq {ctx : EvalContext} {initial collected final : TypedState}
+    {rows : List Row} (widths : rows.all ConfidentialTokenMintBitProcessor.supported = _root_.Bool.true)
+    (ran : fieldRun .insert ctx initial rows = some collected)
+    (accepted : runFinished ctx initial rows = some final) : collected = final := by
+  have same := insert_finished widths accepted
+  unfold fieldFinished at same
+  rw [ran] at same
+  exact (finishTyped_exact_tapes same).1.symm
+
+private def oracleControls : IO Unit := do
+  let original : Trace := { generators := [(7, (1, 2))], hashes := [([3], [4])] }
+  let repeated := { original with generators := (7, (1, 2)) :: original.generators }
+  let changed := { original with generators := (7, (2, 1)) :: original.generators }
+  let digest := { original with hashes := ([3], [5]) :: original.hashes }
+  unless consistent original repeated && !consistent original changed &&
+      !consistent original digest && !consistent original {} do
+    throw (IO.userError "mint oracle consistency controls failed")
+
+private def finished {initial : TypedState} {rows : List Row} (collected : Collected {} initial rows) :
+    IO { final : TypedState // runFinished (context collected.trace) initial rows = some final ∧
+      collected.state = final } := do
+  let ctx := context collected.trace
   if widths : rows.all ConfidentialTokenMintBitProcessor.supported = _root_.Bool.true then
     match result : ConfidentialTokenMintRustScalar.fieldFinished .checked ctx initial rows with
     | some final =>
-      return ⟨final, (ConfidentialTokenMintRustScalar.checked_finished_eq ctx initial rows widths).symm.trans result⟩
+      have accepted := (checked_finished_eq ctx initial rows widths).symm.trans result
+      return ⟨final, accepted, collected_state_eq widths collected.ran accepted⟩
     | none => throw (IO.userError "scalar mint processor run rejected")
   else throw (IO.userError "unsupported bit width in mint processor")
 
@@ -232,15 +340,11 @@ private def runCaseChecked (sidecar : String) (program : MintProgram)
   let _admitted : Admission program initial [recipientHi, recipientLo, amount]
       ⟨publicTape, privateTape⟩ activeTape :=
     startCaseAdmission program recipientHi recipientLo amount publicTape privateTape activeTape names
-  let mut state := initial
-  let mut trace : Trace := {}
-  for row in program.rows do
-    trace ← extend sidecar trace state row
-    state ← needed (ConfidentialTokenMintRustScalar.fieldStep .insert (context trace) state row)
-      "mint scalar map step rejected"
-  let acceptedRun ← finished (context trace) initial program.rows
+  let collected ← collect sidecar {} initial program.rows
+  let trace := collected.trace
+  let acceptedRun ← finished collected
   let final := acceptedRun.val
-  have _consumed := runFinished_observes acceptedRun.property
+  have _consumed := runFinished_observes acceptedRun.property.1
   let proofFields ← IO.ofExcept (fields (← IO.ofExcept (json.getObjVal? "proofPublicFields")))
   let proofSkips ← IO.ofExcept (skips (← IO.ofExcept (json.getObjVal? "proofSkips")))
   let activeGroups ← IO.ofExcept (groups (← IO.ofExcept (json.getObjVal? "activeGroups")))
@@ -302,6 +406,7 @@ def run (sidecar : String) (zkirPath : System.FilePath)
   unless checkCoverage artifact do throw (IO.userError "mint artifact coverage failed")
   let program ← IO.ofExcept (ConfidentialTokenMintRelation.decode (ArtifactBytes.tree artifact))
   unless casePaths.length == 4 do throw (IO.userError "expected four mint history cases")
+  oracleControls
   ConfidentialTokenMintBitProcessor.controls (context {}) (startCase zero zero zero [] [] [])
   for path in casePaths do
     let json ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
