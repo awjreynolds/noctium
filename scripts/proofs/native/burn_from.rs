@@ -362,6 +362,61 @@ mod burn_fixture {
             Ciphertext { c1, c2 }
         }
 
+        // Keep each call separate so a later settlement cannot supply a
+        // missing answer when Lean replays the earlier call.
+        pub(super) fn direct(
+            plan: &Plan,
+            before: &ChargedState<Db>,
+            args: &BTreeMap<String, Json>,
+            after: &ChargedState<Db>,
+        ) -> anyhow::Result<Json> {
+            let mut trace = Self::default();
+            let octets = |name: &str| -> serde_json::Result<[u8; 32]> {
+                serde_json::from_value(args[name]["values"].clone())
+            };
+            let account = octets("accountId")?;
+            let identity = octets("$helper6")?;
+            let opening = octets("$helper8")?;
+            let seed = octets("$helper10")?;
+            let amount: u64 = args["value"].as_str().unwrap().parse()?;
+            let balance: u64 = args["$helper14"].as_str().unwrap().parse()?;
+            let remaining = balance
+                .checked_sub(amount)
+                .ok_or_else(|| anyhow::anyhow!("negative direct burn balance"))?;
+            anyhow::ensure!(identity == [17; 32] && opening == [7; 32]);
+            assert_eq!(trace.hash(&[&identity]), account);
+            let secret = trace.scalar(&[&tag("ElGamal:secretToScalar"), &opening]);
+            let randomizer = trace.scalar(&[&seed, &tag("debit_balance")]);
+            let key = map_record(plan, before, "encryptionKeys", &account);
+            let pk = point_from_coordinates(key[0], key[1]);
+            let zero = point_from_coordinates(Fr::from(0u64), Fr::from(1u64));
+            trace.point(zero);
+            assert_eq!(trace.generator(secret), pk);
+            assert_ne!(pk, zero);
+            assert_ne!(randomizer, EmbeddedFr::from(0u64));
+            let prior = ciphertext_from_fields(&map_record(plan, before, "balances", &account), 0);
+            let mut coordinates = BTreeMap::new();
+            insert_ciphertext_inputs(&mut coordinates, "balance", prior);
+            for (name, value) in coordinates {
+                assert_eq!(args[&name], value, "direct burn {name}");
+            }
+            trace.point(prior.c1);
+            trace.point(prior.c2);
+            trace.check_opening(prior, secret, balance);
+            let value = trace.generator(EmbeddedFr::from(amount));
+            let next = trace.debit(prior, pk, value, randomizer);
+            trace.check_opening(next, secret, remaining);
+            assert_ciphertext(plan, after, "balances", &account, next);
+            Ok(json!({
+                "hashes": trace.hashes,
+                "generator": trace.generator,
+                "mul": trace.mul,
+                "neg": trace.neg,
+                "add": trace.add,
+                "points": trace.points
+            }))
+        }
+
         pub(super) fn record(
             &mut self,
             plan: &Plan,

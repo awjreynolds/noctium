@@ -339,15 +339,31 @@ and 12. It compares all twelve slots and rejects six malformed inputs,
 two overdrafts, a different caller and a false opening. Runtime operand preparation, storage
 authentication and general Rust execution remain outside the theorem.
 
-The [native comparison](../../scripts/proofs/DirectBurnNative.lean) takes
-the entering key and balance and the resulting ciphertext from Rust.
-It compares all 34 Lean operation groups and the last ten projected
-circuit groups with the public native transcript. Each history also checks
-all 34 skip entries, 15 public inputs and 98 synthetic private inputs.
-Lean decodes the ten named operands passed to Rust preparation, checks the
-account and four entering coordinates, and reconstructs the private tape
-against independent fixture values. The three histories reject 30 changes
-to individual operands and 339 changes to individual transcript fields. From 12 spendable and 5 pending, debits of 0, 2 and 12 leave supply at 17, 15 and 5 respectively.
+The [native comparison](../../scripts/proofs/DirectBurnNative.lean) replays
+four calls across three histories. Starting with 12 spendable and 5 pending,
+debits of 0 and 12 leave supply at 17 and 5. Two successive debits of 2
+take supply from 17 to 15 to 13. The second call consumes the first source
+successor and the first plan result, including all ten prior reads.
+
+Rust recomputes the finite hash and curve tables from each synthetic
+request using the Midnight primitives. Lean runs the source entrypoint,
+prepares a witness and executes the decoded plan. The comparison checks
+the caller, spendable ciphertext, pending ciphertext and supply against
+Rust. The source and plan agree on all twelve projected slots and the
+ordered reads. Unrelated trees and metadata use synthetic defaults.
+These tables do not capture arbitrary VM executions.
+
+The two linked calls also replay with one combined oracle table. Missing
+hashes, conflicting answers and missing negation fail the checks. After
+each positive debit, the source rejects the stale arguments and the plan
+rejects the original witness. Rust separately checks re-preparation.
+
+For each call, Lean checks the ten named operands, 34 operation groups,
+34 skip entries, 15 public inputs and 98 synthetic private inputs. The
+last ten circuit groups match the end of the public transcript. The
+comparator rejects 40 single-operand changes and 452 single-field changes
+to the tapes across the four calls.
+
 The native test rejects a debit of 13. Six artifact mutations check the
 debit, width, coordinate order, map slot, insert order and supply expression.
 The replay changes each of the 24 earlier operations and eight guards in turn.

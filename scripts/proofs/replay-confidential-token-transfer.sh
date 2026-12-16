@@ -799,7 +799,9 @@ run_case confidential_token_transfer_native_observation --ignored
 run_case confidential_token_registration_pending_sweep_and_transfer_use_native_relations
 NOCTIUM_DIRECT_BURN_FIXTURE="$scratch/direct-burn.json" \
   run_case direct_burn_checks_spendable_amount_against_larger_supply
-isolated_lean --run scripts/proofs/DirectBurnNative.lean "$scratch/direct-burn.json"
+mkdir -p "$scratch/oleans/scripts/proofs"
+isolated_lean -o "$scratch/oleans/scripts/proofs/BurnOracle.olean" scripts/proofs/BurnOracle.lean
+isolated_lean --run scripts/proofs/DirectBurnNative.lean "$scratch/direct-burn.json" "$scratch/artifacts"
 run_case approval_initializes_both_escrow_copies
 NOCTIUM_BURN_FROM_FIXTURE="$scratch/burn-from.json" \
   run_case delegated_burn_checks_spender_escrow_and_supply --nocapture

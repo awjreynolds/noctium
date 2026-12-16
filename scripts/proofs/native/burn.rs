@@ -62,7 +62,8 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
             5,
         )
     };
-    let rejected = inputs(13, spendable, 0x33).expect_err("pending credit cannot fund an overspend");
+    let rejected =
+        inputs(13, spendable, 0x33).expect_err("pending credit cannot fund an overspend");
     let status: Json = serde_json::from_str(&rejected)?;
     assert_eq!(status["status"], "failed");
     assert_eq!(status["error"]["code"], "execution_rejected");
@@ -75,20 +76,29 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
             coin_structure::contract::ContractAddress::default(),
         )
     };
-    let mut settlements = Vec::new();
-    for amount in [0, 2, 12] {
-        let args = inputs(amount, spendable, 0x33).map_err(anyhow::Error::msg)?;
-        let execution = execute(&args, &state)?;
-        assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
+    let sample = |amount: u64,
+                  args: &BTreeMap<String, Json>,
+                  before: &ChargedState<Db>,
+                  execution: &noctium_runtime::Execution|
+     -> anyhow::Result<Json> {
+        let old_supply: u64 = view("totalSupply", None, before)["supply"]
+            .as_str()
+            .unwrap()
+            .parse()?;
+        assert_eq!(check(execution, &circuit)?, execution.activity_schedule);
         assert_eq!(execution.returns_json()["caller"], bytes(&account));
         let after = &execution.after.state;
-        assert_eq!(
-            view("totalSupply", None, after)["supply"],
-            (17 - amount).to_string()
-        );
+        let supply: u64 = view("totalSupply", None, after)["supply"]
+            .as_str()
+            .unwrap()
+            .parse()?;
+        assert_eq!(supply, old_supply - amount);
+        let caller: [u8; 32] =
+            serde_json::from_value(execution.returns_json()["caller"]["values"].clone())?;
+        let oracles = burn_fixture::Trace::direct(&plan, before, args, after)?;
         assert_eq!(
             decrypt_small(ciphertext(after, "balances"), key, 64),
-            12 - amount
+            old_supply - 5 - amount
         );
         assert_ciphertext(&plan, after, "pending", &account, pending);
         // Compare the synthetic public groups with the actual entering and final records.
@@ -108,19 +118,31 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
             .eq(execution.preimage.public_transcript_inputs.iter()));
         assert_eq!(groups.len(), 34);
         let decimals = |xs: &[Fr]| xs.iter().copied().map(field_decimal).collect::<Vec<_>>();
-        settlements.push(json!({
+        Ok(json!({
             "amount": amount,
             // Capture the synthetic session's exact input map passed to prepare.
-            "operands": &args,
+            "operands": args,
             "account": account,
-            "registeredKey": decimals(&map_record(&plan, &state, "encryptionKeys", &account)),
-            "balance": decimals(&map_record(&plan, &state, "balances", &account)),
+            "caller": caller,
+            "supply": supply,
+            "oracles": oracles,
+            "pending": decimals(&map_record(&plan, before, "pending", &account)),
+            "pendingAfter": decimals(&map_record(&plan, after, "pending", &account)),
+            "registeredKey": decimals(&map_record(&plan, before, "encryptionKeys", &account)),
+            "balance": decimals(&map_record(&plan, before, "balances", &account)),
             "ciphertext": decimals(&map_record(&plan, after, "balances", &account)),
             "privateTape": decimals(&execution.preimage.private_transcript),
             "skips": execution.activity_schedule,
             "publicTape": decimals(&execution.preimage.public_transcript_outputs),
             "groups": groups.iter().map(|g| decimals(g)).collect::<Vec<_>>()
-        }));
+        }))
+    };
+    let mut settlements = Vec::new();
+    for amount in [0, 2, 12] {
+        let args = inputs(amount, spendable, 0x33).map_err(anyhow::Error::msg)?;
+        let execution = execute(&args, &state)?;
+        settlements.push(sample(amount, &args, &state, &execution)?);
+        let after = &execution.after.state;
         if amount == 12 {
             let Err(error) = execute(&args, after) else {
                 anyhow::bail!("prepared a second full debit against supply five");
@@ -136,7 +158,7 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
             let current = ciphertext(after, "balances");
             let fresh = inputs(2, current, 0x34).map_err(anyhow::Error::msg)?;
             let second = execute(&fresh, after)?;
-            assert_eq!(check(&second, &circuit)?, second.activity_schedule);
+            settlements.push(sample(2, &fresh, after, &second)?);
             let end = &second.after.state;
             assert_eq!(view("totalSupply", None, end)["supply"], "13");
             assert_eq!(decrypt_small(ciphertext(end, "balances"), key, 64), 8);
