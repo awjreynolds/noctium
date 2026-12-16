@@ -950,8 +950,30 @@ With the Jubjub model, a matching owner secret and agreement of the incoming
 copies, `debit` proves both output ciphertexts open to the remaining balance
 and the supply wire falls by the same amount. A small additive test oracle
 exercises a 7 to 4 balance change and nine rejection cases. The test supplies
-no evidence about native cryptography. Source ledger encoding, agreement
-with call operands and native oracle correspondence remain separate obligations.
+no evidence about native cryptography.
+
+The [source argument check](../../proofs/ConfidentialTokenBurnFromSourceArguments.lean)
+compares the first binding of each of 13 names, including the UInt248 balance
+before narrowing, both secrets and the seed. The proof derives the 26 argument
+operations and their circuit observations. The test rejects a missing or
+shadowed binding at each position and six altered values.
+
+The [source encoder](../../proofs/ConfidentialTokenBurnFromSourceEncoding.lean)
+builds the twelve-slot model from an initialized source ledger. It validates
+keys, escrow records, supply and spend counters and carries the other seven
+slots unchanged. The model rejects duplicate keys and noncanonical coordinates.
+Four cases cover missing parents, missing spenders, an existing counter and
+an exhausted counter. Eight malformed ledgers fail encoding.
+
+Given successful encoding, matching call inputs, successful oracle preparation,
+the checked artifact and the Midnight field modulus, the
+[source run proof](../../proofs/ConfidentialTokenBurnFromSourceRun.lean)
+uses a successful source call to establish both debit bounds. It matches the
+caller, spender key, eleven incoming escrow fields and updated supply to the
+constructed assignment. Under these premises, circuit satisfaction is equivalent
+to the requested counter equaling the prior value plus one. Deriving this last
+equality from the source effects, matching all remaining Impact operands and
+proving agreement of the complete successor ledger and native oracles stay open.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
