@@ -61,9 +61,9 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintSoundness.lean":
         "7c0e11fc84f702016e05cef38bb454e0b41b0e7682c67e43cbb4a64d2bb2ad1a",
     "scripts/proofs/replay-mint-processor-histories.sh":
-        "aa99214c7dada540a36252f2ef285e5e5177ec0b656ea06fbfb7dc4126ec0f89",
+        "a03835caeb8a8b5abfb1b12126ac7c68f456f5b193d9b8155dfab8b0bf3655bc",
     "scripts/proofs/mint-source-closure.sh":
-        "8092a9376e0a0b3b9fa26758c29f7f56b3edb2b113af66d2df3c7b130d836b9b",
+        "3ae19b31e0c4601220df69ddb69c1832f37a747aea065db6ad6e8c6bdf76abb9",
     "scripts/proofs/ConfidentialTokenMintReplay.lean":
         "33c650d56b526e8a8dc8503ffe65fb52bd9e835f25c80f7922bb2761d61b307c",
     "scripts/proofs/native/history.rs":

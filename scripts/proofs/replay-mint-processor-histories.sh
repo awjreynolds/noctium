@@ -12,7 +12,9 @@ unset LEAN_PATH LEAN_SRC_PATH
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintHistoryExamples \
   proofs.ConfidentialTokenMintProcessorSound proofs.ConfidentialTokenMintRustImpactRefinement
 test "$(grep -c '^examples/' "$scratch/local-order")" = 1
-test "$(grep -c '^proofs/' "$scratch/local-order")" = 38
+test "$(grep -c '^proofs/' "$scratch/local-order")" = 39
+# The Bytes32 chunk proof uses source_low31 from the balance construction.
+grep -Fxq 'proofs/ConfidentialTokenMintBalanceConstruction.lean' "$scratch/local-order"
 test "$(grep -c '^Noctium\.Verification\.' "$scratch/lake-roots")" = 11
 
 # The paired source replay checks both modes. Exercise the opt-in compiler
