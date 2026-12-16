@@ -211,6 +211,84 @@ fn confidential_token_mint_conversion_controls() -> anyhow::Result<()> {
     check_mint_conversion_controls()
 }
 
+fn check_mint_digest_controls() -> anyhow::Result<()> {
+    use num_bigint::BigUint;
+
+    // Build the SHA-256 preimage from the original bytes, independently of
+    // the VM's FAB parser. A Bytes32 atom takes high then low on input.
+    let bytes = json!({"tag":"atom","value":{"tag":"bytes","length":32}});
+    let field = json!({"tag":"atom","value":{"tag":"field"}});
+    let load = |alignment: Json, inputs: &[&str], observe: bool| {
+        let mut rows: Vec<_> = inputs.iter().map(|name| mint_vm_input(name)).collect();
+        rows.push(json!({"op":"persistent_hash","alignment":alignment,"inputs":inputs,"output":"%hash"}));
+        rows.push(json!({"op":"bytes_into_natives","bytes":"%hash","outputs":["%lo","%hi"]}));
+        if observe {
+            rows.push(json!({"op":"impact","guard":"0x01","inputs":["%lo","%hi"]}));
+        }
+        rows.push(json!({"op":"output","vals":[]}));
+        mint_vm_load(Json::Array(rows))
+    };
+    let mut preimage = mint_vm_preimage("mint-digest-controls");
+    let [zero, one] = [0u64, 1].map(Fr::from);
+    let mut verify = |ir: &IrSource, values: Vec<Fr>, raw: &[u8]| -> anyhow::Result<()> {
+        let digest = Sha256::digest(raw);
+        let lo = Fr::from_le_bytes(&digest[..31]).unwrap();
+        let hi = Fr::from(u64::from(digest[31]));
+        assert_ne!(lo, hi);
+        preimage.public_transcript_outputs = values;
+        preimage.public_transcript_inputs = vec![lo, hi];
+        assert_eq!(preimage.check(ir)?, [None]);
+        for wrong in [[hi, lo], [lo + one, hi], [lo, hi + one]] {
+            preimage.public_transcript_inputs = wrong.to_vec();
+            assert!(preimage.check(ir).is_err(), "accepted wrong digest for {}", hex::encode(raw));
+        }
+        Ok(())
+    };
+    let pattern: [u8; 32] = std::array::from_fn(|i| 7 * i as u8 + 5);
+    let high = Fr::from(u64::from(pattern[31]));
+    let low = Fr::from_le_bytes(&pattern[..31]).unwrap();
+    let max_low = Fr::from_le_bytes(&[255; 31]).unwrap();
+    let max_high = Fr::from(255u64);
+    let modulus: BigUint =
+        "52435875175126190479447740508185965837690552500527637822603658699938581184513".parse()?;
+    let max_field: [u8; 32] = (modulus - 1u8).to_bytes_le().try_into().unwrap();
+    let single = load(json!([bytes]), &["%h", "%l"], true)?;
+    verify(&single, vec![zero, zero], &[0; 32])?;
+    verify(&single, vec![max_high, max_low], &[255; 32])?;
+    verify(&single, vec![high, low], &pattern)?;
+    let epoch = load(json!([field]), &["%x"], true)?;
+    verify(&epoch, vec![one], &[&[1u8][..], &[0; 31]].concat())?;
+    verify(&epoch, vec![zero - one], &max_field)?;
+    let point = load(json!([field, field]), &["%x", "%y"], true)?;
+    verify(&point, vec![zero - one, zero], &[max_field, [0; 32]].concat())?;
+    let pair = load(json!([bytes, bytes]), &["%h", "%l", "%h2", "%l2"], true)?;
+    verify(&pair, vec![high, low, max_high, max_low], &[pattern, [255; 32]].concat())?;
+    let seed = load(json!([bytes, bytes, bytes, bytes]),
+        &["%h", "%l", "%h2", "%l2", "%h3", "%l3", "%h4", "%l4"], true)?;
+    verify(&seed, vec![high, low, zero, zero, max_high, max_low, one, zero],
+        &[pattern, [0; 32], [255; 32], std::array::from_fn(|i| u8::from(i == 31))].concat())?;
+    let mixed = load(json!([field, bytes]), &["%x", "%h", "%l"], true)?;
+    verify(&mixed, vec![zero - one, high, low], &[max_field, pattern].concat())?;
+
+    // Drop the Impact comparison to isolate rejection by the FAB decoder.
+    let raw = load(json!([bytes]), &["%h", "%l"], false)?;
+    preimage.public_transcript_inputs.clear();
+    preimage.public_transcript_outputs = vec![max_high, max_low];
+    assert!(preimage.check(&raw)?.is_empty());
+    for invalid in [[max_high + one, zero], [zero, max_low + one], [zero - one, zero], [zero, zero - one]] {
+        preimage.public_transcript_outputs = invalid.to_vec();
+        assert!(preimage.check(&raw).is_err(), "accepted out-of-range Bytes32 chunks");
+    }
+    println!("Rust digest controls: SHA-256 field and byte layouts, digest chunks and FAB limits checked");
+    Ok(())
+}
+
+#[test]
+#[ignore = "local upstream ZKIR persistent hash and digest encoding"]
+fn confidential_token_mint_digest_controls() -> anyhow::Result<()> {
+    check_mint_digest_controls()
+}
+
 #[test]
 #[ignore = "requires fresh pinned mint artifacts and the official K15 SRS"]
 fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
@@ -226,6 +304,7 @@ fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
     check_mint_bit_widths()?;
     check_mint_scalar_controls()?;
     check_mint_conversion_controls()?;
+    check_mint_digest_controls()?;
     let directory = mint_artifacts();
     let (fixture, circuit, registered) = ObservedMint::register(&directory)?;
     let first_inputs = fixture.inputs(&registered, 10, 1, 0x31, 2);

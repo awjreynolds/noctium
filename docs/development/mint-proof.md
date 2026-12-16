@@ -220,6 +220,28 @@ python3 -B scripts/proofs/run-native-assurance.py confidential_token \
   confidential_token_mint_conversion_controls -- --ignored --exact --nocapture
 ```
 
+### Hash inputs and digest fields
+
+[RustDigest](../../proofs/ConfidentialTokenMintRustDigest.lean) proves
+how the model packs a 32-byte digest into two fields. The first holds
+the low 31 bytes in little-endian order. The second holds the last byte.
+Reconstruction recovers every valid digest.
+
+For a fixed mint input layout, `hashBytes_injective` recovers the original
+operands from the bytes before hashing. A Bytes32 input takes the high
+field first. The mint decoder enforces the operand count because the native
+parser alone accepts trailing fields. The proof assumes SHA-256 as an oracle
+and makes no collision claim about its output.
+
+The pinned VM checks nine examples across six layouts, 27 changed outputs
+and four invalid input pairs. The expected hashes use the same SHA-256
+library with independently assembled input bytes. Run the checks with
+
+```bash
+python3 -B scripts/proofs/run-native-assurance.py confidential_token \
+  confidential_token_mint_digest_controls -- --ignored --exact --nocapture
+```
+
 Production cryptography and settlement require separate evidence. The
 manifest marks this build as non-deployable. See [native integration](confidential-token.md).
 

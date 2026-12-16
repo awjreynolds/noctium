@@ -1,8 +1,8 @@
 import proofs.ConfidentialTokenMintBitProcessor
-import proofs.ConfidentialTokenMintJubjubConversion
+import proofs.ConfidentialTokenMintRustDigest
 
 /-! Model the native-field branches of midnight-zkir 7a51b33, ir_vm.rs
-lines 283–295, 348–372, 401–422, 466 and 538–541. Field addition and multiplication
+lines 283–295, 348–372, 401–422, 466, 538–588 and 725–745. Field addition and multiplication
 use Fin arithmetic. Equality compares canonical representatives. The VM
 inserts into its memory map, whereas the typed checker requires a fresh
 wire. We prove the relationship without assuming a fresh destination. -/
@@ -71,6 +71,18 @@ def fieldStep (mode : Writes) (ctx : EvalContext) (s : TypedState) : Row → Opt
     let exponent ← s.exponent source
     let value ← encodeOne exponent
     putNative s name value
+  | .persistentHash alignment inputs dst => do
+    let values ← readMany s.scalar inputs
+    let bytes ← ConfidentialTokenMintRustDigest.hashBytes alignment values
+    let digest ← (ctx.persistentHash32 bytes).toOption
+    if validDigest digest then putDigest s dst digest else none
+  | .bytesIntoNatives source lo hi => do
+    let digest ← s.digest source
+    if !validDigest digest then none
+    else
+      let pair := ConfidentialTokenMintRustDigest.outputs digest
+      let next ← putNative s lo pair.1
+      putNative next hi pair.2
   | row => byteStep ctx s row
 
 private theorem store_insert {s next : TypedState} {name : String} {result : Option Scalar}
@@ -127,6 +139,18 @@ theorem checked_step_eq (ctx : EvalContext) (s : TypedState) (row : Row) :
     simp only [fieldStep, byteStep, stepTyped, reduce_exact]
   | encode source name =>
     cases h : s.exponent source <;> simp [fieldStep, byteStep, stepTyped, h, encode_exact]
+  | persistentHash alignment inputs dst =>
+    simp only [fieldStep, byteStep, stepTyped, ConfidentialTokenMintRustDigest.hashBytes_eq]
+  | bytesIntoNatives source lo hi =>
+    cases found : s.digest source with
+    | none => simp [fieldStep, byteStep, stepTyped, found]
+    | some digest =>
+      cases ok : validDigest digest with
+      | «false» => simp [fieldStep, byteStep, stepTyped, found, ok]
+      | «true» =>
+        have valid := (validDigest_iff digest).mp ok
+        simp [fieldStep, byteStep, stepTyped, found, ok,
+          ConfidentialTokenMintRustDigest.outputs_exact valid]
   | _ => rfl
 
 def fieldRun (mode : Writes) (ctx : EvalContext) (s : TypedState) :
