@@ -1038,6 +1038,95 @@ theorem crossed_attempt_callback_is_rejected : crossedCallbackTrace = none := by
     fixture_other_attempt_differs, apply, transitionStep,
     State.identityMatches, State.casReady]
 
+/-- Execution failure retains the validated context and no journal data. -/
+def failedState (context : Context) : State :=
+  ⟨context, .failed, [], none, none, none, false, false, false, false, none⟩
+
+private def cleanBeforeBinding (context : Context) (state : State) : Prop :=
+  (state.phase = .open →
+    state.context = context ∧ state.frozenWrites = none ∧ state.transactionId = none ∧
+    state.journalDigest = none ∧ state.successfulExecution = false ∧ state.persisted = false ∧
+    state.submitted = false ∧ state.accepted = false ∧ state.terminalRevision = none) ∧
+  (state.phase = .failed → state = failedState context)
+
+private theorem clean_step (context : Context) (state : State) (event : Event) (step : Step)
+    (inv : cleanBeforeBinding context state) (made : apply state event = some step) :
+    cleanBeforeBinding context step.state := by
+  cases event <;> dsimp [apply, transitionStep] at made
+  all_goals
+    repeat' split at made
+    all_goals
+      cases made <;> first
+      | exact inv
+      | simp_all [cleanBeforeBinding, failedState]
+
+theorem reachable_failed_state (context : Context) (state : State)
+    (history : Reachable context state) (failed : state.phase = .failed) :
+    state = failedState context := by
+  obtain ⟨events, effect, ran⟩ := history
+  cases init : initial context with
+  | none => simp [runFrom, init] at ran
+  | some start =>
+    have ok : cleanBeforeBinding context start := by
+      unfold initial at init
+      split at init
+      · cases init
+        simp [cleanBeforeBinding, failedState]
+      · contradiction
+    exact (run_preserves _ (clean_step context) start events (state, effect) ok
+      (by simpa [runFrom, init] using ran)).2 failed
+
+private theorem failed_step (context : Context) (event : Event) :
+    apply (failedState context) event =
+      if event = .executionFailed then some ⟨failedState context, .none⟩ else none := by
+  cases event <;> simp [apply, failedState, State.identityMatches,
+    State.validCasResponse, transitionStep]
+
+/-- Retrying failure is idempotent. Every other event is refused, including
+a fresh write, a late bind, a receipt or a host commit response. -/
+theorem failed_suffix (context : Context) (events : List Event) :
+    run (failedState context) events =
+      if ∀ event ∈ events, event = .executionFailed then some (failedState context, .none)
+      else none := by
+  induction events with
+  | nil => simp [run]
+  | cons event events ih =>
+    cases events <;> by_cases h : event = .executionFailed <;> simp [run, failed_step, h] at *
+    exact ih
+
+theorem failed_two_run (context : Context) (left right : State) (events : List Event)
+    (leftHistory : Reachable context left) (rightHistory : Reachable context right)
+    (failedLeft : left.phase = .failed) (failedRight : right.phase = .failed) :
+    left = right ∧ run left events = run right events ∧
+      ∀ requestId, left.issuedCas requestId = none := by
+  rw [reachable_failed_state context left leftHistory failedLeft,
+      reachable_failed_state context right rightHistory failedRight]
+  simp [State.issuedCas, failedState]
+
+private theorem stage_then_fail (context : Context) (staged writes : List (String × String))
+    (authorized : AuthorizedWrites context writes) :
+    run {failedState context with phase := .open, stagedWrites := staged}
+      (writes.map (fun w => Event.stage w.1 w.2) ++ [.executionFailed]) =
+      some (failedState context, .dropJournal) := by
+  induction writes generalizing staged with
+  | nil => rfl
+  | cons write rest ih =>
+    have allowed := authorized write List.mem_cons_self
+    have tail := ih (upsertWrite staged write.1 write.2)
+      (fun entry member => authorized entry (List.mem_cons_of_mem _ member))
+    cases rest with
+    | nil => simp [run, apply, failedState, transitionStep, allowed]
+    | cons _ _ => simpa [run, apply, failedState, transitionStep, allowed] using tail
+
+/-- Any authorized write list, including repeated keys, reaches the same
+failed state and requests a journal drop exactly on the failure step. -/
+theorem failure_drops_writes (context : Context) (writes : List (String × String))
+    (valid : context.valid = true) (authorized : AuthorizedWrites context writes) :
+    runFrom context (writes.map (fun w => Event.stage w.1 w.2) ++ [.executionFailed]) =
+      some (failedState context, .dropJournal) := by
+  simpa [runFrom, initial, valid, failedState] using stage_then_fail context [] writes authorized
+
+
 def unsuccessfulTrace := runFrom fixtureContext [
   .stage "claims/used" "8675309",
   .executionFailed,
@@ -1058,6 +1147,10 @@ theorem out_of_scope_write_is_rejected : outOfScopeTrace = none := by
   simp [outOfScopeTrace, runFrom, run, initial, fixture_context_is_valid,
     fixture_neighbor_key_is_denied, apply, transitionStep]
 
+#print axioms reachable_failed_state
+#print axioms failed_suffix
+#print axioms failed_two_run
+#print axioms failure_drops_writes
 #print axioms partial_retry_retains_write
 #print axioms reachable_partial_recovery
 #print axioms partial_acceptance_keeps_journal

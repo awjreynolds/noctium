@@ -73,6 +73,22 @@ function treats terminal events as host inputs. In the accepted example the mode
 the frozen writes and digest. Separate traces exercise cancellation,
 rejection, crossed replies and failure before binding.
 
+For execution failure before binding, `failure_drops_writes` covers any
+authorized sequence of staged writes, including repeated keys. Failure
+requests a journal drop. With the same validated context, `failed_two_run`
+proves all reachable failed states agree and respond identically to any
+common sequence of later events. Only repeated execution failure succeeds
+and produces no effect. This result excludes observations before failure,
+timing, host logs and physical memory erasure.
+
+The [Rust ABI test](../../scripts/proofs/native/journal.rs) stages different
+values and exercises two private sums, 255 + 255 and 1 + 2. Both miss
+the expected result of 509. The public JSON responses match through
+`execution_rejected`, including a run with a different attempt ID.
+The failed session refuses another write, transaction notices and access
+to private requests or the journal. This fixture checks the host protocol
+separately from the [mint failure observer](mint-proof.md).
+
 For a submitted or uncertain transaction, a matching partial acceptance
 changes only the phase. The frozen writes and digest stay available for
 recovery. Starting from a validated context, `reachable_partial_recovery`

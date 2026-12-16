@@ -68,3 +68,48 @@ fn delayed_cas_retry_preserves_a_later_commit_and_rejects_its_reply() {
     assert_eq!(store.revision, 2);
     assert!(store.values["claims/used"]["value"] == "8675310");
 }
+
+#[test]
+fn failed_execution_keeps_staged_writes_private_and_blocks_commit() {
+    let _lock = TEST_LOCK.lock().unwrap();
+    let run = |attempt, left: &str, right: &str, write: &str| {
+        let mut params = envelope(attempt);
+        params["publicInputs"]["expected"] = json!("509");
+        let session = begin(params);
+        let staged = stage_value(session, "claims/used", write).unwrap();
+        let read = advance(session);
+        assert_eq!(read["request"]["operation"], "private_state.read.v1");
+        let first = response(session, 1, json!(left), true).unwrap();
+        let input = advance(session);
+        assert_eq!(input["request"]["name"], "right");
+        let second = response(session, 2, json!(right), false).unwrap();
+        let failed = advance(session);
+        assert_eq!(
+            failed,
+            json!({"abiVersion": ABI_VERSION, "status": "failed", "error": {"code": "execution_rejected"}})
+        );
+
+        assert_eq!(stage(session, "claims/used"), Err(INVALID_STATE));
+        for event in [
+            "bind",
+            "persisted",
+            "submitted",
+            "uncertain",
+            "accepted",
+            "partially_accepted",
+            "rejected",
+        ] {
+            assert_eq!(notice(session, attempt, 'b', event), Err(INVALID_STATE));
+        }
+        assert_eq!(private(session, PRIVATE_REQUEST), Err(INVALID_STATE));
+        assert_eq!(private(session, PRIVATE_JOURNAL), Err(INVALID_STATE));
+        assert_eq!(advance(session), failed);
+        assert_eq!(noctium_session_free(session), OK);
+        [staged, read, first, input, second, failed]
+    };
+
+    // Both sums miss the same public assertion, on opposite sides.
+    let baseline = run('a', "255", "255", "8675309");
+    assert_eq!(baseline, run('a', "1", "2", "8675310"));
+    assert_eq!(baseline, run('c', "1", "2", "8675310"));
+}
