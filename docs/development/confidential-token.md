@@ -923,6 +923,11 @@ keys and the eleven escrow fields in their circuit order. Twelve negative
 cases cover missing entries, wrong kinds, invalid lengths and a cleared
 initialization flag. The circuit still requires the point and key checks above.
 
+The [randomizer constructor](../../proofs/ConfidentialTokenBurnFromRandomizers.lean)
+computes three domain-separated hashes using the seed, owner, spender and
+requested counter. Given valid 32-byte results, the nine added instructions
+establish the digest limbs and scalar conversions for 624 rows in total.
+
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
 

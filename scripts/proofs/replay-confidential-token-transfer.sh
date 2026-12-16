@@ -100,6 +100,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromRecordCircuit.
   proofs/ConfidentialTokenBurnFromRecordCircuit.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromLedgerRecord.olean" \
   proofs/ConfidentialTokenBurnFromLedgerRecord.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromRandomizers.olean" \
+  proofs/ConfidentialTokenBurnFromRandomizers.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -145,6 +147,7 @@ import proofs.ConfidentialTokenBurnFromCounterSetup
 import proofs.ConfidentialTokenBurnFromLedgerCounter
 import proofs.ConfidentialTokenBurnFromRecordCircuit
 import proofs.ConfidentialTokenBurnFromLedgerRecord
+import proofs.ConfidentialTokenBurnFromRandomizers
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -293,6 +296,11 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.RecordCircuit.construct_iff,
     ``ConfidentialTokenBurnFrom.LedgerRecord.resolve_iff,
     ``ConfidentialTokenBurnFrom.LedgerRecord.wires,
+    ``ConfidentialTokenBurnFrom.Randomizers.assigned,
+    ``ConfidentialTokenBurnFrom.Randomizers.resolved,
+    ``ConfidentialTokenBurnFrom.Randomizers.derive,
+    ``ConfidentialTokenBurnFrom.Randomizers.check_sound,
+    ``ConfidentialTokenBurnFrom.Randomizers.construct_iff,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
