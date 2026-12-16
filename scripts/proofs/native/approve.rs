@@ -323,5 +323,32 @@ fn approval_initializes_both_escrow_copies() -> anyhow::Result<()> {
         escrow_spend_epoch_record(&plan, &renewed, &owner, &spender),
         vec![Fr::from(2u64)]
     );
+    // Continue with the same owner key. The replacement resets the
+    // allowance, but the spend epoch and cumulative supply debit persist.
+    let (third, _) = run_entry(
+        "burnFrom",
+        escrow_spend_inputs(&burn_plan, &renewed, &owner, &spender, owner_pk, 4, 3),
+        &spender_secret,
+        &spender_encryption,
+        &[[0x3f; 32]],
+        Some(escrow(&renewed).0),
+        14,
+        &renewed,
+    )
+    .map_err(anyhow::Error::msg)?;
+    check_balances(&third, 5, 5);
+    let (last, _) = approve(&third, 1, true, 5, 0x40, 15)?;
+    assert_eq!(
+        escrow_spend_epoch_record(&plan, &last, &owner, &spender),
+        vec![Fr::from(3u64)]
+    );
+    let amounts = [&first, &burned, &twice, &renewed, &third, &last]
+        .map(|snapshot| decrypt_owner_memo(escrow(snapshot).2, owner_scalar, 64));
+    assert_eq!(amounts, [5, 3, 2, 9, 5, 1]);
+    // The old memo remains readable, but its amount is stale.
+    assert_ne!(
+        &escrow_record(&plan, &burned, &owner, &spender)[8..11],
+        &escrow_record(&plan, &last, &owner, &spender)[8..11]
+    );
     Ok(())
 }

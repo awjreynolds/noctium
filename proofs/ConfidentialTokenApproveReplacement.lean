@@ -9,7 +9,7 @@ open ConfidentialTokenTransferLedger ConfidentialTokenBurnFrom
 
 variable {G : Type} {ctx : EvalContext}
 
-private theorem registered_unique (m : MintJubjubModel ctx G)
+theorem registered_unique (m : MintJubjubModel ctx G)
     {state later : LedgerState} {owner : List Nat} {n k : Nat}
     (keys : later.trees.lookup "encryptionKeys" = state.trees.lookup "encryptionKeys")
     (first : OwnerRegistration ctx state owner n) (second : OwnerRegistration ctx later owner k)

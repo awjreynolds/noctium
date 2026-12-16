@@ -249,6 +249,18 @@ delegated burn for the same pair, the same registered secret reads the
 allowance minus the burn. For an approval of 5 followed by a burn of 2,
 the two memos open to 5 and 3.
 
+The [mixed history proof](../../proofs/ConfidentialTokenEscrowHistory.lean)
+chooses one registered owner secret before considering later calls.
+`escrow_history_memos` shows this secret reads every reachable memo across
+successful replacements and delegated burns for the same pair. Both
+escrow copies agree under the registered keys. Replacement resets the
+allowance. Supply continues to reflect all previous burns.
+
+`changed_amount_excludes_old_memo` proves a memo opening to a different
+amount cannot occupy the current ledger path. A reader still needs the
+current ledger state. Two writes of equal amounts are indistinguishable
+by amount alone.
+
 The [decoder](../../proofs/ConfidentialTokenEscrowMemoOpen.lean) multiplies
 the ephemeral point by the owner secret. The [source trace](../../proofs/ConfidentialTokenEscrowMemo.lean)
 binds the shared point to the same randomizer used for the ephemeral
@@ -291,6 +303,12 @@ Starting again from the first burn, the spender burns 1 more. The owner
 now has 7 liquid and 2 refundable. The prior witness for 9 fails against
 this state. A fresh witness for 9 succeeds, leaving zero liquid and spend
 epoch 2. Witness collection rejects 10.
+
+Continuing from the replacement for 9, the spender burns 4 at epoch 3.
+The owner then replaces the allowance with 1. Supply ends at 5, with 4
+liquid. One key reads the six stored memos as 5, 3, 2, 9, 5 and 1.
+The test also compares the three fields of the memo for 3 with those
+of the final memo. The old record still opens to 3.
 
 The fifth history approves 5 out of 12 for a spender. Delegated burns
 of 0, 2 and 5 start from separate copies of the approved state. Both
