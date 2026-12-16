@@ -73,7 +73,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean":
         "ca821c0b19487349f347edea4131565b6a8e64dee33aba57b044647df48a6ad5",
     "proofs/ConfidentialTokenMintProcessorCases.lean":
-        "ecb1854f149a48337457bee5f99b507a88fa9b6182e795aca403eff25f3a1ca7",
+        "52b5e0f05506a0ee9b870bf490b532ddaee67a4cb3c80f5cad29dcc7d5512d10",
     "runtime/examples/mint_processor_oracle.rs":
         "4ff01e1d06021ae1fac14253657364fb6e29595a2db383c70cebacbdbe7df02c",
     "examples/openzeppelin/ConfidentialToken.lean":
@@ -91,7 +91,7 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintSoundness.lean":
         "7c0e11fc84f702016e05cef38bb454e0b41b0e7682c67e43cbb4a64d2bb2ad1a",
     "scripts/proofs/replay-mint-processor-histories.sh":
-        "2441c7cc8c68146693be1bbb34a6fff5dc73918fb54cfc136b26bc629b2b5e90",
+        "e7757ff0295323aaa346f5a09ce6a30090e90a3e4d60fe368b36ef91450ead2c",
     "scripts/proofs/ConfidentialTokenRewriteChecks.lean":
         "f24e5b021bac8eb33ad29724ac23b098b245bb457995bef7026bae1427b2c1f8",
     "proofs/ConfidentialTokenMintProcessorComparison.lean":
@@ -123,11 +123,13 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintTaggedMemory.lean":
         "4da3566ba9c061e73d8f6cd3d60615a3d8817fc1e5793e333bcc7f5e99873ead",
     "proofs/ConfidentialTokenMintRelation.lean":
-        "e9c30fafaf1045268d35254c7e5289338f8c5d6615d6da4c6b7df937559b55ce",
+        "47b1b50f7ff6df50f31601286f1ca3afdf41507bc87380b837a637050557be1b",
     "proofs/ConfidentialTokenMintWireStep.lean":
         "5312fd2de4dd56f924e0383aeb6c202de19e7ff71fa528fb7120126dca9b04f4",
     "proofs/ConfidentialTokenMintDecoderSSA.lean":
-        "704b6516ebb5192a9f9c4121db345bf64405f4f64f86df52a2a5559d90c2a564",
+        "adbd0033d4a54bf08c7b57239d6fa81f516d86093ccc62401d410b38d74cb246",
+    "proofs/ConfidentialTokenMintDecoderWidths.lean":
+        "7a7a339921d460e2337993813c1712ba791c9d299c5b36aed05ec27139c1e33b",
     "proofs/ConfidentialTokenMintRustImpactCompleteness.lean":
         "40bf76735c4b729541e6da0a84d6c70418c27480c6e3c6dfd74fe6f8caeb798d",
     "proofs/ConfidentialTokenMintByteBits.lean":

@@ -193,14 +193,17 @@ shows one map suffices between instructions. Each entry carries a field,
 exponent, point or digest. The [decoder proof](../../proofs/ConfidentialTokenMintDecoderSSA.lean)
 derives uniqueness of all destinations and header names from a successful
 JSON decode. Both outputs of a coordinate or digest split enter the same
-namespace. The [step proof](../../proofs/ConfidentialTokenMintWireStep.lean)
+namespace. The [width proof](../../proofs/ConfidentialTokenMintDecoderWidths.lean)
+uses the native JSON guards to establish a width of 1 through 248 for every
+range check and comparison. The replay tests reject widths 0 and 249 for
+both instructions. The [step proof](../../proofs/ConfidentialTokenMintWireStep.lean)
 shows each accepted instruction writes only declared destinations and
 keeps the four types separate.
 
 The history replay starts with the three header fields and no other
-bindings. For supported widths, the decoder and checked execution together
+bindings. The decoder and checked execution together
 imply the tagged replay recovers every typed lookup, input tape and Impact
-group. This removes the final occupancy scan. Instructions still read typed
+group. Replay needs no additional width or occupancy scan. Instructions still read typed
 projections of the map. A caller supplying extra initial bindings would
 need a separate argument for those names.
 

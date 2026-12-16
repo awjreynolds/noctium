@@ -512,6 +512,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                          "proofs/ConfidentialTokenMintRelation.lean",
                          "proofs/ConfidentialTokenMintWireStep.lean",
                          "proofs/ConfidentialTokenMintDecoderSSA.lean",
+                         "proofs/ConfidentialTokenMintDecoderWidths.lean",
                          "proofs/ConfidentialTokenMintRustDigest.lean",
                          "proofs/ConfidentialTokenMintBitProcessor.lean",
                          "proofs/ConfidentialTokenMintInputCursors.lean",

@@ -92,7 +92,7 @@ private def twoNames (json : Json) : Except String (String × String) := do
 
 /-- Only field-typed operands reach the ordinary scalar relation. The overloaded
 addition is resolved from the actual preceding SSA definitions. -/
-private def scalarRow (ctx : Context) (inst : Instruction) : Except String Row := do
+def scalarRow (ctx : Context) (inst : Instruction) : Except String Row := do
   let checkArgs := fun (args : List Operand) => do
     fieldOperands ctx args
     pure (Row.scalar inst)
@@ -272,6 +272,9 @@ def run (zkirPath : System.FilePath) : IO Unit := do
   unless p.rows[174]? == some (.pointAdd "%v3" "%v95" "%v96") &&
       p.rows[188]? == some (.scalar (.add (.reference "%input_value") (.reference "%v108") "%v116"))
       do throw (IO.userError "mint addition overload mismatch")
+  for index in [2, 311] do
+    for width in [0, ScalarPolicy.maxBits + 1] do
+      rejectChange json index "bits" (Lean.toJson width) "unsupported native bit width"
   rejectChange json 5 "extra" .null "missing, unknown or mismatched native JSON fields"
   rejectChange json 5 "output" (.str "%input_value") "invalid or repeated wire '%input_value'"
   rejectChange json 6 "outputs" (.arr #[.str "%v1", .str "%v0"]) "invalid or repeated wire '%v0'"
@@ -297,6 +300,6 @@ def run (zkirPath : System.FilePath) : IO Unit := do
     throw (IO.userError "literal-zero Impact did not decode as an inactive scalar row")
   rejectChange json 262 "guard" (.str "0x02") "Impact literal guard must be zero or one"
   rejectChange json 316 "vals" (.arr #[.str "%input_value"]) "instruction outside the mint scalar fragment"
-  IO.println "mint ZKIR: 317 typed rows, 15 supply rows, 14 malformed rows rejected"
+  IO.println "mint ZKIR: 317 typed rows, 15 supply rows, 18 malformed rows rejected"
 
 end OpenZeppelinPort.ConfidentialTokenMintRelation

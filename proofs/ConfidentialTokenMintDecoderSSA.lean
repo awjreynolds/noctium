@@ -1,10 +1,12 @@
 import proofs.ConfidentialTokenMintWireStep
+import proofs.ConfidentialTokenMintDecoderWidths
 
 namespace OpenZeppelinPort.ConfidentialTokenMintDecoderSSA
 
 open Noctium Noctium.Verification NativeRelation NativeRelationJson
 open ConfidentialTokenMintRelation
 open Lean (Json)
+open ConfidentialTokenMintBitProcessor
 
 /-- Destination names in reverse row order, followed by the starting names. -/
 def wires (names : List String) : List Row → List String
@@ -51,30 +53,32 @@ private theorem lift_perm {a b : List String} (rows : List Row) (perm : a.Perm b
   | nil => exact perm
   | cons row rest ih => exact ih (perm.append_left _)
 
-theorem rows_unique {ctx : Context} {raw : List Json} {rows : List Row}
+theorem rows_valid {ctx : Context} {raw : List Json} {rows : List Row}
     (clean : (ctx.map Prod.fst).Nodup) (ok : decodeRows ctx raw = .ok rows) :
-    (wires (ctx.map Prod.fst) rows).Nodup := by
+    (wires (ctx.map Prod.fst) rows).Nodup ∧ rows.all supported = _root_.Bool.true := by
   induction raw generalizing ctx rows with
   | nil => contradiction
   | cons json raw ih =>
     rw [decodeRows] at ok
     obtain ⟨⟨row, next⟩, parsed, tail⟩ := bind_ok ok
-    obtain ⟨r, _, result⟩ := bind_ok parsed
+    obtain ⟨r, readRow, result⟩ := bind_ok parsed
     obtain ⟨out, added, same⟩ := bind_ok result
     cases same
+    have width := ConfidentialTokenMintDecoderWidths.parsed_width readRow
     obtain ⟨unique, perm⟩ := register clean added
     dsimp only at tail
     split at tail
     · obtain ⟨_, _, same⟩ := bind_ok tail
       cases same
-      exact perm.nodup_iff.mp unique
+      exact ⟨perm.nodup_iff.mp unique, rfl⟩
     · obtain ⟨rest, more, same⟩ := bind_ok tail
       cases same
-      exact (lift_perm rest perm).nodup_iff.mp (ih unique more)
+      obtain ⟨distinct, widths⟩ := ih unique more
+      exact ⟨(lift_perm rest perm).nodup_iff.mp distinct, Bool.and_eq_true_iff.mpr ⟨width, widths⟩⟩
 
-theorem decoded_unique {json : Json} {program : MintProgram}
+theorem decoded_valid {json : Json} {program : MintProgram}
     (ok : ConfidentialTokenMintRelation.decode json = .ok program) :
-    (wires program.arguments program.rows).Nodup := by
+    (wires program.arguments program.rows).Nodup ∧ program.rows.all supported = _root_.Bool.true := by
   unfold ConfidentialTokenMintRelation.decode at ok
   obtain ⟨_, _, rest⟩ := bind_ok ok
   obtain ⟨_, _, rest⟩ := bind_ok rest
@@ -90,11 +94,10 @@ theorem decoded_unique {json : Json} {program : MintProgram}
   have clean : (header.arguments.map (fun name => (name, Kind.field)) |>.map Prod.fst).Nodup := by
     rw [names]
     decide
-  simpa [Function.comp_def] using rows_unique clean parsed
+  simpa [Function.comp_def] using rows_valid clean parsed
 
 open ConfidentialTokenMintProcessorTyped ConfidentialTokenMintProcessorWhole
 open ConfidentialTokenMintTaggedMemory ConfidentialTokenMintWireStep
-open ConfidentialTokenMintBitProcessor
 
 private theorem initial_unique {names : List String} {rows : List Row}
     (unique : (wires names rows).Nodup) : names.Nodup := by
@@ -122,13 +125,13 @@ memory hypothesis is needed. Initial memory must cover only arguments. -/
 theorem decoded_packed {json : Json} {program : MintProgram} {ctx : EvalContext}
     {s final : TypedState} (decoded : ConfidentialTokenMintRelation.decode json = .ok program)
     (start : Separate s) (bound : Bound s program.arguments)
-    (allowed : program.rows.all supported = _root_.Bool.true)
     (ok : runFinished ctx s program.rows = some final) :
     (packedRun ctx (pack s) program.rows).map unpack = some final := by
+  obtain ⟨unique, allowed⟩ := decoded_valid decoded
   apply packed_finished allowed ok
   obtain ⟨mid, ran, finished⟩ := Option.bind_eq_some_iff.mp ok
   have same := (finishTyped_exact_tapes finished).1
   subst mid
-  exact run_separate start bound (decoded_unique decoded) ran
+  exact run_separate start bound unique ran
 
 end OpenZeppelinPort.ConfidentialTokenMintDecoderSSA

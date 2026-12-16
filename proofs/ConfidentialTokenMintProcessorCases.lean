@@ -326,14 +326,13 @@ private def finished {initial : TypedState} {program : MintProgram} {artifact : 
       (packedRun (context collected.trace) (pack initial) program.rows).map unpack = some final } := do
   let ctx := context collected.trace
   let rows := program.rows
-  if widths : rows.all ConfidentialTokenMintBitProcessor.supported = _root_.Bool.true then
-    match result : ConfidentialTokenMintRustScalar.fieldFinished .checked ctx initial rows with
-    | some final =>
-      have accepted := (checked_finished_eq ctx initial rows widths).symm.trans result
-      return ⟨final, accepted, collected_state_eq widths collected.ran accepted,
-        ConfidentialTokenMintDecoderSSA.decoded_packed decoded start bound widths accepted⟩
-    | none => throw (IO.userError "scalar mint processor run rejected")
-  else throw (IO.userError "unsupported bit width in mint processor")
+  have widths := (ConfidentialTokenMintDecoderSSA.decoded_valid decoded).2
+  match result : ConfidentialTokenMintRustScalar.fieldFinished .checked ctx initial rows with
+  | some final =>
+    have accepted := (checked_finished_eq ctx initial rows widths).symm.trans result
+    return ⟨final, accepted, collected_state_eq widths collected.ran accepted,
+      ConfidentialTokenMintDecoderSSA.decoded_packed decoded start bound accepted⟩
+  | none => throw (IO.userError "scalar mint processor run rejected")
 
 private def runCaseChecked (sidecar : String) (program : MintProgram)
     {artifact : Json} (decoded : ConfidentialTokenMintRelation.decode artifact = .ok program)
