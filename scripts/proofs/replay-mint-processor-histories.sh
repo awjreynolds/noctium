@@ -20,6 +20,16 @@ test "$(grep -c '^Noctium\.Verification\.' "$scratch/lake-roots")" = 13
 
 # The paired source replay checks both modes. Exercise the opt-in compiler
 # output through all four upstream proof histories using the same byte pins.
+# Reuse the shared compiler built by mint-source-closure for 48 lowerings.
+check_token_rewrites() {
+  local lib=.lake/build/lib/libnoctium_Noctium
+  case "$(uname -s)" in
+    Darwin) set -- "--load-dynlib=$lib.dylib" ;;
+    Linux) set -- "--load-dynlib=$lib.so" ;;
+  esac
+  isolated_lean "$@" --run scripts/proofs/ConfidentialTokenRewriteChecks.lean
+}
+check_token_rewrites
 mkdir "$scratch/cases"
 isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \

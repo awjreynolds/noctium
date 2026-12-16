@@ -77,6 +77,16 @@ on the same wire. With or without comparison reuse, the modeled execution
 equals the unoptimized execution for every initial state. This result
 concerns the instruction vector. Header and file identity need separate checks.
 
+The [token replay](../../scripts/proofs/ConfidentialTokenRewriteChecks.lean)
+checks these decoding assumptions with the scalar decoder and compares
+the instruction arrays from all three lowerings for each of the sixteen
+entrypoints. The default pass removes 226 of 6,159 original instructions.
+All removals are range checks. Transfer and its internal move each lose 43,
+burn loses 21, approve loses 51, transferFrom loses 41 and burnFrom loses 27.
+No repeated assertion was removed. These counts measure instructions,
+not proving time. The check does not require the scalar decoder to execute
+every row of the token's cryptographic operations.
+
 The [BoundedScalars replay](../../proofs/BoundedScalarsProcessorReuse.lean)
 starts with 37 unoptimized instructions. Two redundant range checks drop
 out. The default and opt-in lowerings match all 35 instructions in their

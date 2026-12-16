@@ -473,6 +473,15 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
 
     def test_rejects_changed_comparison_and_processor_inputs(self) -> None:
         for relative in ("scripts/proofs/mint-source-closure.sh",
+                         "scripts/proofs/ConfidentialTokenRewriteChecks.lean",
+                         "proofs/ConfidentialTokenMintProcessorComparison.lean",
+                         "proofs/ConfidentialTokenMintProcessorReuse.lean",
+                         "proofs/ConfidentialTokenMintProcessorChecks.lean",
+                         "proofs/BoundedScalarsProcessorReuse.lean",
+                         "examples/BoundedScalars.lean",
+                         "Noctium/Backend/RangeDedup.lean",
+                         "Noctium/Verification/RangeDedup.lean",
+                         "Noctium/Verification/BoundedScalarsRelation.lean",
                          "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean",
                          "proofs/ConfidentialTokenMintProcessorCases.lean",
                          "proofs/ConfidentialTokenClaimProcessor.lean",

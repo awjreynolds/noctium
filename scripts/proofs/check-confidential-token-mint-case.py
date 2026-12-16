@@ -91,7 +91,25 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintSoundness.lean":
         "7c0e11fc84f702016e05cef38bb454e0b41b0e7682c67e43cbb4a64d2bb2ad1a",
     "scripts/proofs/replay-mint-processor-histories.sh":
-        "4631361577520f4125e4d82c6f7c0923c55aa753971b01d3c07dd930b9c1166d",
+        "a32ea8fe9af8d89b1061098405f431d1c90315ba35027e832619cde7d615d05c",
+    "scripts/proofs/ConfidentialTokenRewriteChecks.lean":
+        "f24e5b021bac8eb33ad29724ac23b098b245bb457995bef7026bae1427b2c1f8",
+    "proofs/ConfidentialTokenMintProcessorComparison.lean":
+        "3878b7353a6e63c637ddae97455707b410db6f7d4c92e47841fc1dc69edfdfc8",
+    "proofs/ConfidentialTokenMintProcessorReuse.lean":
+        "47856350eede8de00da4ca24211a93c38665099ce154ddf3b985bc78f0c3bf54",
+    "proofs/ConfidentialTokenMintProcessorChecks.lean":
+        "0014bd0817e1203b173da04027850cbc69784ca6e1e9c907501887a905504079",
+    "proofs/BoundedScalarsProcessorReuse.lean":
+        "8681e8d4ccd7417fd7455a7917f2bf5f49237f90a7944ec46dbf290cc1d13695",
+    "examples/BoundedScalars.lean":
+        "e921d4a30ff26727a80086eac4010b5cd58d7f98b73067d31c3e6dd78178b33e",
+    "Noctium/Backend/RangeDedup.lean":
+        "23e567fda235a8194fe53b9fd65a339710e9d6198c83c4e6b2239306909b1a17",
+    "Noctium/Verification/RangeDedup.lean":
+        "a58b390c0fafb910a5bc79034d35e5eb79b02df525edc6ec48c75888ab648a84",
+    "Noctium/Verification/BoundedScalarsRelation.lean":
+        "aed24a83a9c002227db1554ad06df65afd0c908ad997d2af5186987d3aeed1e1",
     "scripts/proofs/mint-source-closure.sh":
         "3ae19b31e0c4601220df69ddb69c1832f37a747aea065db6ad6e8c6bdf76abb9",
     "scripts/proofs/ConfidentialTokenMintReplay.lean":
