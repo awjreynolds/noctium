@@ -216,8 +216,29 @@ and spendable balances](../../proofs/ConfidentialTokenBurnFromFrame.lean).
 If the first approval reserves 5 from 12 and the spender burns 2, the
 replacement has 7 spendable plus 3 refundable. The proof derives this
 rule for every successful sequence. A positive burn rules out any
-successful replacement using the original plaintext total. Intervening
-calls and owner memo correctness need separate proofs.
+successful replacement using the original plaintext total. The theorem
+excludes intervening calls.
+
+### Reading owner memos
+
+The [owner memo proof](../../proofs/ConfidentialTokenApproveMemoOpen.lean)
+reads the last three fields of the escrow record for the selected owner
+and spender. After any successful approval, including replacement, the
+owner reads the requested allowance. After an immediate successful
+delegated burn for the same pair, the same registered secret reads the
+allowance minus the burn. For an approval of 5 followed by a burn of 2,
+the two memos open to 5 and 3.
+
+The [decoder](../../proofs/ConfidentialTokenEscrowMemoOpen.lean) multiplies
+the ephemeral point by the owner secret. The [source trace](../../proofs/ConfidentialTokenEscrowMemo.lean)
+binds the shared point to the same randomizer used for the ephemeral
+point. The decoder hashes the little-endian coordinates, hashes the
+digest with the padded escrow domain and subtracts the low 31 bytes
+as a field element. The proof assumes multiplication succeeds for valid
+points and bounded scalars, valid points have unique coordinates, and
+both sides use the same hash oracle. It establishes recovery under these
+assumptions. Fresh randomness, confidentiality and compiler preservation
+need separate evidence.
 
 ### Native histories
 
@@ -303,19 +324,17 @@ NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
 
 ### Offline proofs for one linked intent
 
-Use the caller and callee directories from the preceding commands. Set
-NOCTIUM_CLAIM_MINT_PROOF_SRS and NOCTIUM_MINT_PROOF_SRS to the local
-bls_midnight_2p9 and bls_midnight_2p15 files respectively. The test checks
+Export `NOCTIUM_CLAIM_MINT_PROOF_SRS` and `NOCTIUM_MINT_PROOF_SRS` with the
+local paths to `bls_midnight_2p9` and `bls_midnight_2p15` respectively. The test checks
 the parameter and artifact digests before loading them.
 
 ```sh
-NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
-  cargo +1.100.0 test --manifest-path runtime/Cargo.toml --locked --offline \
-  --no-default-features --features zkir-321 --test confidential_token \
-  confidential_token_mint_proves_linked_intent -- --ignored --exact --nocapture
+bash scripts/proofs/replay-mint-caller-native.sh --linked
 ```
 
-The ledger library attaches two V3 proofs. The test verifies both against
+The replay builds the caller and callee once, uses the same files for
+the native checks and linked proof test, and removes the temporary
+directory on exit. The ledger library attaches two V3 proofs. The test verifies both against
 the ledger's public inputs and checks the link between the two calls.
 Each verifier rejects the other slot's proof and a different intent commitment.
 The test compares both serialized verifier keys with SHA-256 pins from a

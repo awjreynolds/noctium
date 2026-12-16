@@ -59,9 +59,24 @@ and the comparison build's [modeled Impact run](../../proofs/ConfidentialTokenMi
 Given the source assumptions above and the checked artifacts, the model
 consumes exactly the active fields and emits 300 public fields and 75 skip
 positions. A changed, missing or extra active field rules out a finished run.
-The model reads field values from the satisfying assignment. The caller
-supplies the binding and communication commitment. The proof does not
-derive those headers or model how upstream Rust computes the other wires.
+This theorem takes the binding and communication commitment as inputs.
+
+The [ledger preview proof](../../proofs/ConfidentialTokenMintPreview.lean)
+derives the two header fields. The binding uses serialized metadata and
+previewed costs and lengths. The commitment uses the agreed nonzero
+opening and mint arguments and matches the caller's claim. For any split
+of the active groups across the two call transcripts, a successful
+preview and serialization yield the same 300 fields as the modeled
+Impact run. This requires the caller agreement, cryptographic oracles,
+correct native metadata and the active operation grouping. The proof
+does not establish where the host obtained the metadata.
+
+The [memory replay](../../proofs/ConfidentialTokenMintProcessorReplay.lean)
+starts with the partial memory from a finished typed run. Every active
+operand resolves there. Inactive rows retain their skip positions even
+when their payload wires are absent. The controls distinguish an absent
+active wire from an allocated zero. This result covers the modeled
+Impact branch. Other upstream Rust instructions need separate proofs.
 
 Production cryptography and settlement require separate evidence. The
 manifest marks this build as non-deployable. See [native integration](confidential-token.md).
@@ -93,6 +108,11 @@ The second mint advances supply from 10 to 17. The test constructs the 300 publi
 Run `NOCTIUM_MINT_PROOF_SRS=<official-K15-SRS> bash scripts/proofs/replay-mint-processor-histories.sh` to replay all four memo and epoch presence combinations using the comparison-enabled build and the pinned upstream ZKIR processor. Each history produces a 300-field public statement, matching activity positions and a verified K15 proof for supply 17. The focused controls reject a stale epoch, changed pending read, swapped binding and commitment, and changed public supply. The replay compares the prover's complete public field vector and 75 skip positions with the independently built Impact statement. It writes the call header, three distinct ordered transcript streams, active groups, and proof outputs into temporary JSON cases. The replay prints public summaries, hashes and stream lengths. The exit trap removes temporary cases, including private inputs.
 
 The same replay now runs the decoded 317 rows in Lean for all four cases. Lean computes scalar wires and sends only Jubjub and SHA-256 requests to a local sidecar built from the pinned zkir-321 off-circuit primitives. An explicit `Admission` binds the three header fields and all ordered tapes. Each finished Lean run consumes its tapes and matches the Rust prover's 300 fields, 75 skip positions and every padded Impact group. Mutations of an oracle response, an active field and each tape's length reject. The sidecar and its JSON serialization remain a trusted bridge. This concrete agreement does not prove a universal Rust VM refinement or compiler preservation.
+
+The four diagnostic histories use a zero binding input and zero opening.
+The [linked intent replay](confidential-token.md#offline-proofs-for-one-linked-intent)
+checks the proof pair against ledger-derived inputs in a separate
+unfunded transaction.
 
 ## Clean local network replay
 
