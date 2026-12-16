@@ -1080,6 +1080,16 @@ proofs in a temporary directory and uses the shared dependency caches.
 bash scripts/proofs/replay-confidential-token-transfer.sh
 ```
 
+For offline proof verification, set `NOCTIUM_BURN_FROM_PROOF_SRS` to the
+local `bls_midnight_2p16` file before running the same command. The
+[native check](../../scripts/proofs/native/burn_from_proof.rs) validates the
+parameter digest and generates keys and proofs in memory for the two
+consecutive burns only. Each proof verifies against 432 fields, including
+the binding input, communications commitment and 430 scheduled fields.
+Swapping statements fails in both directions. Changing either header field,
+the written supply or the first field of any of the nine skipped groups
+also fails. These checks exercise the native verifier outside Lean.
+
 The decoded fresh ZKIR must equal the checked native program. The retained
 Impact metadata gives the circuit file name, which fresh embedded circuit
 metadata omits. The proof checks the exact operation sequence, read type,
@@ -1089,9 +1099,8 @@ All sixteen reference circuit entrypoints and the constructor metadata path
 are present. Nominal result layouts and composition remain open. The completed
 localnet scenario now exercises every entrypoint with native proofs and receipts. Constructor execution is off chain,
 without a constructor proof on the ledger. Mint is the ungated public-supply
-benchmark operation, not a production issuance policy. Native acceptance here
-is checker evidence. No new keys, proofs or deployment were created for this
-source milestone.
+benchmark operation, not a production issuance policy. The default replay
+uses the native checker. Neither replay deploys a contract.
 
 ## Native host and staged installation
 

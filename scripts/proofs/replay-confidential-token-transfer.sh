@@ -2,6 +2,12 @@
 # Check the source theorems against freshly emitted approval, transfer and burn histories.
 set -euo pipefail
 umask 077
+if [[ -n ${NOCTIUM_BURN_FROM_PROOF_SRS+x} ]]; then
+  [[ -f "$NOCTIUM_BURN_FROM_PROOF_SRS" ]] || { echo "Expected a K16 parameter file" >&2; exit 1; }
+  if [[ "$NOCTIUM_BURN_FROM_PROOF_SRS" != /* ]]; then
+    export NOCTIUM_BURN_FROM_PROOF_SRS="$PWD/$NOCTIUM_BURN_FROM_PROOF_SRS"
+  fi
+fi
 cd "$(dirname "$0")/../.."
 source scripts/noctium-dev-env.sh
 unset LEAN_PATH LEAN_SRC_PATH NOCTIUM_TRANSFER_RESULT NOCTIUM_BURN_FROM_FIXTURE
@@ -580,7 +586,7 @@ isolated_lean --root="$scratch" "$scratch/Axioms.lean"
 runtime="$scratch/runtime"
 mkdir -p "$runtime/tests/fixtures/confidential-token"
 cp runtime/Cargo.toml runtime/Cargo.lock "$runtime/"
-cat runtime/tests/confidential_token.rs scripts/proofs/native/{approve,burn,burn_from}.rs > "$runtime/tests/token_current.rs"
+cat runtime/tests/confidential_token.rs scripts/proofs/native/{approve,burn,burn_from,burn_from_proof}.rs > "$runtime/tests/token_current.rs"
 for part in src web examples vendor; do
   ln -s "$PWD/runtime/$part" "$runtime/$part"
 done
@@ -599,5 +605,9 @@ run_case confidential_token_registration_pending_sweep_and_transfer_use_native_r
 run_case direct_burn_checks_spendable_amount_against_larger_supply
 run_case approval_initializes_both_escrow_copies
 NOCTIUM_BURN_FROM_FIXTURE="$scratch/burn-from.json" \
-  run_case delegated_burn_checks_spender_escrow_and_supply
+  run_case delegated_burn_checks_spender_escrow_and_supply --nocapture
+if [[ -n ${NOCTIUM_BURN_FROM_PROOF_SRS+x} ]]; then
+  grep -Fxq 'burnFrom K16 verified: supply 10, 0 skipped groups' "$scratch/native.log"
+  grep -Fxq 'burnFrom K16 verified: supply 7, 9 skipped groups' "$scratch/native.log"
+fi
 isolated_lean --run scripts/proofs/BurnFromNative.lean "$scratch/burn-from.json" "$scratch/artifacts"
