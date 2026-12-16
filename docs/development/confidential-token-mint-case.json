@@ -140,7 +140,7 @@
     "fundedOutputSha256": null,
     "currentNativeAssuranceRunnerSha256": "4dbeff7af873fffe57ac015826f7ac0fed2444f65750ff7fa38fb174766bb318",
     "currentNativeTestDriverSha256": "7b44922bba69283e49b5ce85bde640365ac15c5df3ff71f800cc18718237009a",
-    "currentFundedObserverAdapterSha256": "f615ac1cd94779978667dc80e5f9ba6140fbc154fa5648517b94d2933a9afac0",
+    "currentFundedObserverAdapterSha256": "8749e9c20c8c232ee5fea2168fe80e27f901dc84202fe059e206e98fe78e534f",
     "claimBlocker": "Passed stays disabled until proof, history, current-artifact and live funded observer replays all pass on the same HEAD."
   },
   "scopeLimits": [

@@ -92,6 +92,14 @@ def sample(expected=False):
         "runtimeCode": h(800),
         "metadataFingerprint": h(801),
         "operations": operations,
+        "deployments": [
+            dict(slot=slot, contractAddress=receipts[name]["contractAddress"],
+                 entrypoint=op["entrypoint"], profileSha256=op["profileSha256"],
+                 verifierSha256=op["verifierSha256"], intentId=receipts["claimMintAndMint"]["intentId"],
+                 stateSha256=receipts[name]["stateSha256"])
+            for slot, (name, op) in enumerate((("deployCaller", operations[0]),
+                                               ("deployToken", operations[2])))
+        ],
         "receipts": receipts,
         "ownerMessage": "private message",
     }
@@ -267,6 +275,23 @@ class FundedPublicAdapterTest(unittest.TestCase):
         self.assertNotIn("secret", encoded)
         self.assertEqual(public["canonicalReportSha256"],
                          ADAPTER["canonical_report_sha256"](public))
+
+    def test_installed_keys_must_match_the_ordered_deployments(self):
+        report, expected, revision, _ = sample()
+        for field in ("verifierSha256", "stateSha256", "contractAddress", "entrypoint"):
+            with self.subTest(field=field):
+                changed = copy.deepcopy(report)
+                a, b = changed["deployments"]
+                a[field], b[field] = b[field], a[field]
+                with self.assertRaisesRegex(ADAPTER["ReplayError"], "deployment mismatch"):
+                    ADAPTER["validate_report"](changed, expected, revision)
+        for key, value in (("slot", False), ("profileSha256", h(777)),
+                           ("intentId", h(778)), ("privateWitness", "secret")):
+            with self.subTest(key=key):
+                changed = copy.deepcopy(report)
+                changed["deployments"][0][key] = value
+                with self.assertRaisesRegex(ADAPTER["ReplayError"], "deployment mismatch"):
+                    ADAPTER["validate_report"](changed, expected, revision)
 
     def test_rejects_stale_operation_or_wrong_receipt_order(self):
         report, expected, revision, _ = sample()

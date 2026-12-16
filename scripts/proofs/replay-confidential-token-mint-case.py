@@ -33,6 +33,12 @@ FUNDED_GENESIS = "823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae
 FUNDED_PROFILE = "midnight-ledger-9-zkir-3.2.1"
 FUNDED_OPERATION_ENTRYPOINTS = ("claimMint", "registerWithKey", "mint")
 FUNDED_OPERATION_K = (9, 13, 15)
+# Call slot order differs from deployment order. Pin the verifier independently
+# of both the fresh operation record and the installed key observation.
+FUNDED_DEPLOYMENTS = (
+    ("deployCaller", 0, "e67f174ac9602d3f74104255ec2870be5c8ee81cc77977169736866f3b72e5d1"),
+    ("deployToken", 2, "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633"),
+)
 FUNDED_RECEIPTS = ("deployToken", "deployCaller", "registerWithKey", "claimMintAndMint")
 FUNDED_EVENTS = ("Deploy", "Deploy", "Call", "Call")
 FUNDED_OPERATION_FIELDS = {
@@ -168,7 +174,7 @@ def validate_funded_public(stdout: str, revision: str, artifacts: Path,
     expected_top = {
         "schemaVersion", "compilerRevision", "genesis", "profile",
         "runtimeCodeHash", "metadataFingerprintSha256", "operations", "receipts",
-        "canonicalReportSha256",
+        "deployments", "canonicalReportSha256",
     }
     if (set(report) != expected_top
             or not isinstance(report["schemaVersion"], int)
@@ -280,6 +286,26 @@ def validate_funded_public(stdout: str, revision: str, artifacts: Path,
     mint_secondary = checked_receipts["claimMintAndMint"]["secondaryStateSha256"]
     if len(mint_secondary) != 1 or token_address not in mint_secondary:
         raise ReplayError("funded_public_mint_state_not_linked_to_token")
+
+    deployments = report["deployments"]
+    if not isinstance(deployments, list) or len(deployments) != len(FUNDED_DEPLOYMENTS):
+        raise ReplayError("funded_public_deployment_count_mismatch")
+    for slot, (name, operation_index, verifier) in enumerate(FUNDED_DEPLOYMENTS):
+        deployment = deployments[slot]
+        receipt = checked_receipts[name]
+        operation = checked_operations[operation_index]
+        expected = {
+            "slot": slot,
+            "contractAddress": receipt["contractAddress"],
+            "entrypoint": operation["entrypoint"],
+            "profileSha256": operation["profileSha256"],
+            "verifierSha256": verifier,
+            "intentId": checked_receipts["claimMintAndMint"]["intentId"],
+            "stateSha256": receipt["stateSha256"],
+        }
+        if (not isinstance(deployment, dict) or type(deployment.get("slot")) is not int
+                or deployment != expected or operation["verifierSha256"] != verifier):
+            raise ReplayError(f"funded_public_deployment_mismatch:{slot}")
 
     return {
         "fundedPublicReport": report,

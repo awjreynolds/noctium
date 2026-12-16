@@ -656,6 +656,23 @@ def validate_report(raw_report: object, expected_operations: dict[str, dict],
             receipts["claimMintAndMint"]["secondaryStateSha256"].get(token_address)},
             "mint receipt has unexpected secondary contract state")
 
+    deployments = raw_report.get("deployments")
+    require(isinstance(deployments, list) and len(deployments) == 2,
+            "expected two finalized deployments")
+    for slot, (role, name) in enumerate((("caller", "deployCaller"), ("mint", "deployToken"))):
+        entry = deployments[slot]
+        operation = expected_operations[role]
+        require(isinstance(entry, dict) and type(entry.get("slot")) is int and entry == {
+            "slot": slot,
+            "contractAddress": receipts[name]["contractAddress"],
+            "entrypoint": operation["entrypoint"],
+            "profileSha256": operation["profileSha256"],
+            "verifierSha256": PINS[role]["verifierSha256"],
+            "intentId": receipts["claimMintAndMint"]["intentId"],
+            "stateSha256": receipts[name]["stateSha256"],
+        } and entry["verifierSha256"] == operation["verifierSha256"],
+                f"installed deployment mismatch at slot {slot}")
+
     public = {
         "schemaVersion": 1,
         "compilerRevision": revision,
@@ -664,6 +681,7 @@ def validate_report(raw_report: object, expected_operations: dict[str, dict],
         "runtimeCodeHash": runtime_code,
         "metadataFingerprintSha256": metadata_fingerprint,
         "operations": operations,
+        "deployments": deployments,
         "receipts": receipts,
     }
     public["canonicalReportSha256"] = canonical_report_sha256(public)

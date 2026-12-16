@@ -46,6 +46,12 @@ BASIS_FILE_SHA256 = {
 # live proof sources, assurance drivers, and funded adapter use separate pins.
 CURRENT_FILE_SHA256 = {
     **BASIS_FILE_SHA256,
+    "scripts/proofs/replay-confidential-token-mint-case.py":
+        "fe173dc280182af59ac51073bd2076a1747f8f4b143ac04de5b9aef047fc7f38",
+    "scripts/proofs/native/receipts.rs":
+        "d583d619c1c704d5001719540d35957f91bb6ed2811c308d5cf040c40856cd69",
+    "proofs/ConfidentialTokenReviewedSettlement.lean":
+        "c764a90584f7f9574c2dec77379aa81cdc5c155d1bea750ab5f8504294457f56",
     "proofs/ConfidentialTokenClaimObservation.lean":
         "2f4e715fabbfe9085a4a04ac09b7cf38fcc0ebac3d3e30822c610aa165e87670",
     "proofs/ConfidentialTokenClaimBinding.lean":
@@ -57,7 +63,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/harness.patch":
         "44f5a75f58c77f9129408cec792c8f5c1168f4f0f41674b6002f27cfd6825aa8",
     "scripts/proofs/replay-mint-caller-native.sh":
-        "9a0401c0b22d947c576d275838563722630c82a627a0c97e16b44520ab0fafc1",
+        "6e443b5fcd8bb021a639d93b7035aa03c9f32f1cfb31c7fd6d99687244dd4145",
     "scripts/proofs/check-owner-mint-fields.py":
         "0f4f9deff67cf1a28302d20ca9219beeab76dcb68169773a94c1d7df16626e22",
     "scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean":
@@ -101,7 +107,7 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintComparison.lean":
         "1bb44fd45ea57810fc32eaded92e15075cf7f4a185b709fbea169e93ebcb61c4",
     "scripts/proofs/replay-confidential-token-funded-public.py":
-        "f615ac1cd94779978667dc80e5f9ba6140fbc154fa5648517b94d2933a9afac0",
+        "8749e9c20c8c232ee5fea2168fe80e27f901dc84202fe059e206e98fe78e534f",
     "proofs/ConfidentialTokenMintGuardCompleteness.lean":
         "31f0fd60f905713a312d907e4c30f0d1bee9aadb8feeca7d290562a9f610fde0",
 }
@@ -548,7 +554,7 @@ def validate_funded_public_report(report: dict[str, Any], revision: str,
     expected_top = {
         "schemaVersion", "compilerRevision", "genesis", "profile",
         "runtimeCodeHash", "metadataFingerprintSha256", "operations", "receipts",
-        "canonicalReportSha256",
+        "canonicalReportSha256", "deployments",
     }
     require(isinstance(report, dict) and set(report) == expected_top,
             "funded_public_report_fields_mismatch")
@@ -693,6 +699,26 @@ def validate_funded_public_report(report: dict[str, Any], revision: str,
     mint_state = checked_receipts["claimMintAndMint"]["secondaryStateSha256"]
     require(len(mint_state) == 1 and token in mint_state,
             "funded_public_report_mint_state_not_linked_to_token")
+
+    deployments = report["deployments"]
+    require(isinstance(deployments, list) and len(deployments) == 2,
+            "funded_public_report_deployment_count_mismatch")
+    reviewed = (
+        ("deployCaller", operations[0], "e67f174ac9602d3f74104255ec2870be5c8ee81cc77977169736866f3b72e5d1"),
+        ("deployToken", operations[2], "0e22dd3e1b8a3168dfa9ce294ef5ce342c97d21877f6773df28a9549b9fc1633"),
+    )
+    for slot, (name, operation, verifier) in enumerate(reviewed):
+        entry = deployments[slot]
+        require(isinstance(entry, dict) and type(entry.get("slot")) is int and entry == {
+            "slot": slot,
+            "contractAddress": checked_receipts[name]["contractAddress"],
+            "entrypoint": operation["entrypoint"],
+            "profileSha256": operation["profileSha256"],
+            "verifierSha256": verifier,
+            "intentId": checked_receipts["claimMintAndMint"]["intentId"],
+            "stateSha256": checked_receipts[name]["stateSha256"],
+        } and operation["verifierSha256"] == verifier,
+                f"funded_public_report_deployment_mismatch:{slot}")
 
     summary = {
         "canonicalReportSha256": canonical_digest,

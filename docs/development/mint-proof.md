@@ -121,6 +121,15 @@ The [linked replay](confidential-token.md#offline-proofs-for-one-linked-intent)
 tests one native execution. The [funded replay](confidential-token.md#funded-cross-contract-mint-on-localnet)
 matches each owner's reconstruction against the frozen draft and both
 attached calls in a transaction finalized on the local development network.
+The [reviewed settlement theorem](../../proofs/ConfidentialTokenReviewedSettlement.lean)
+characterizes a change in the atomic snapshot. Given successful processor
+runs, the entering account and route, and the stated hash assumptions,
+the decision must accept a fresh intent matching the reviewed identifier,
+both endpoints and their order. The public claim and private operands
+must also match. These conditions suffice for a change. The resulting
+snapshot records the identifier, increments the caller once and increases
+supply and recipient credit by the requested amount. Replay has no effect.
+The host supplies authenticated endpoint identities and the decision.
 General Rust equivalence and public deployment remain separate obligations.
 
 ## Offline verification

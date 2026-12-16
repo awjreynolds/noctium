@@ -20,6 +20,60 @@ REPORT = ROOT / "docs/development/confidential-token-mint-case.json"
 CHECKER = runpy.run_path(str(SCRIPT))
 RUNNER_SCRIPT = ROOT / "scripts/proofs/replay-confidential-token-mint-case.py"
 RUNNER = runpy.run_path(str(RUNNER_SCRIPT))
+ADAPTER_PINS = runpy.run_path(str(ROOT / RUNNER["FUNDED_ADAPTER"]))["PINS"]
+VERIFIERS = {pin["entrypoint"]: pin["verifierSha256"] for pin in ADAPTER_PINS.values()}
+
+
+def make_deployments(operations: list[dict], receipts: dict) -> list[dict]:
+    return [{
+        "slot": slot,
+        "contractAddress": receipts[name]["contractAddress"],
+        "entrypoint": operation["entrypoint"],
+        "profileSha256": operation["profileSha256"],
+        "verifierSha256": operation["verifierSha256"],
+        "intentId": receipts["claimMintAndMint"]["intentId"],
+        "stateSha256": receipts[name]["stateSha256"],
+    } for slot, (name, operation) in enumerate((
+        ("deployCaller", operations[0]), ("deployToken", operations[2])))]
+
+
+def altered_deployments(report: dict):
+    """Rehash each mutation to exercise the links beyond the digest check."""
+    def updated(*, omit_deployments=False, **fields):
+        changed = dict(report, **fields)
+        if omit_deployments:
+            del changed["deployments"]
+        del changed["canonicalReportSha256"]
+        changed["canonicalReportSha256"] = hashlib.sha256(json.dumps(
+            changed, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")).hexdigest()
+        return changed
+
+    yield "missing deployments", updated(omit_deployments=True)
+    caller, mint = report["deployments"]
+    for label, deployments in (
+        ("object", {}), ("short", [caller]), ("long", [caller, mint, mint]),
+        ("order", [mint, caller]), ("entry type", [None, mint]),
+        ("extra key", [dict(caller, unapproved="field"), mint]),
+        ("missing key", [caller, {k: v for k, v in mint.items() if k != "intentId"}]),
+        ("boolean caller", [dict(caller, slot=False), mint]),
+        ("boolean mint", [caller, dict(mint, slot=True)]),
+        ("float slot", [caller, dict(mint, slot=1.0)]),
+        ("duplicate slot", [caller, dict(mint, slot=0)]),
+        ("address", [dict(caller, contractAddress=mint["contractAddress"]), mint]),
+        ("state", [caller, dict(mint, stateSha256=caller["stateSha256"])]),
+        ("profile", [dict(caller, profileSha256="d" * 64), mint]),
+        ("intent", [caller, dict(mint, intentId=report["receipts"]["deployToken"]["intentId"])]),
+        ("entrypoint", [caller, dict(mint, entrypoint="registerWithKey")]),
+    ):
+        yield label, updated(deployments=deployments)
+    swapped = [dict(caller, verifierSha256=mint["verifierSha256"]),
+               dict(mint, verifierSha256=caller["verifierSha256"])]
+    yield "swapped installed keys", updated(deployments=swapped)
+    operations = deepcopy(report["operations"])
+    operations[0]["verifierSha256"] = swapped[0]["verifierSha256"]
+    operations[2]["verifierSha256"] = swapped[1]["verifierSha256"]
+    yield "swapped installed and operation keys", updated(deployments=swapped, operations=operations)
 
 
 class FakeReplayCommands:
@@ -81,7 +135,7 @@ class FakeReplayCommands:
                     if entrypoint == "mint" else f"{index + 20:064x}"),
                 "profileSha256": self.checker_pins[
                     "profiles/midnight-ledger-9-zkir-3.2.1-target.json"],
-                "verifierSha256": f"{index + 30:064x}",
+                "verifierSha256": VERIFIERS[entrypoint],
                 "k": degree,
                 "srsSha256": (RUNNER["OFFICIAL_K15_SRS_SHA256"] if degree == 15
                               else f"{index + 40:064x}"),
@@ -119,6 +173,7 @@ class FakeReplayCommands:
             "runtimeCodeHash": "8" * 64,
             "metadataFingerprintSha256": "9" * 64,
             "operations": operations,
+            "deployments": make_deployments(operations, receipts),
             "receipts": receipts,
         }
         if self.funded_mode == "schema_bool":
@@ -263,7 +318,7 @@ def make_checker_full_evidence(revision: str = "a" * 40) -> dict:
             "impactSha256": (mint["impactSha256"] if degree == 15
                              else f"{index + 20:064x}"),
             "profileSha256": mint["profileSha256"],
-            "verifierSha256": f"{index + 30:064x}",
+            "verifierSha256": VERIFIERS[entrypoint],
             "k": degree,
             "srsSha256": (mint["srsSha256"] if degree == 15
                           else f"{index + 40:064x}"),
@@ -303,6 +358,7 @@ def make_checker_full_evidence(revision: str = "a" * 40) -> dict:
         "runtimeCodeHash": "8" * 64,
         "metadataFingerprintSha256": "9" * 64,
         "operations": operations,
+        "deployments": make_deployments(operations, receipts),
         "receipts": receipts,
     }
     report["canonicalReportSha256"] = hashlib.sha256(json.dumps(
@@ -428,6 +484,9 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                          "scripts/proofs/native/funded_fields.rs",
                          "proofs/ConfidentialTokenClaimBinding.lean",
                          "proofs/ConfidentialTokenClaimObservation.lean",
+                         "proofs/ConfidentialTokenReviewedSettlement.lean",
+                         "scripts/proofs/native/receipts.rs",
+                         "scripts/proofs/replay-confidential-token-mint-case.py",
                          "runtime/examples/mint_processor_oracle.rs",
                          "scripts/proofs/ConfidentialTokenMintReplay.lean",
                          "proofs/ConfidentialTokenMintComparison.lean",
@@ -528,7 +587,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
             self.assertEqual(set(report), {
                 "schemaVersion", "compilerRevision", "genesis", "profile",
                 "runtimeCodeHash", "metadataFingerprintSha256", "operations",
-                "receipts", "canonicalReportSha256",
+                "deployments", "receipts", "canonicalReportSha256",
             })
             unsigned_report = {key: value for key, value in report.items()
                                if key != "canonicalReportSha256"}
@@ -569,6 +628,36 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(RUNNER["ReplayError"], reason):
                     run_fake_replay(root, FakeReplayCommands(root, funded_mode=mode), full=True)
                 assert_scratch_empty(self, root)
+
+    def test_full_runner_rejects_rehashed_deployment_substitutions(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fake = FakeReplayCommands(root)
+            artifacts = root / "artifacts"
+            artifacts.mkdir()
+            for name, data in fake.artifact_bytes.items():
+                (artifacts / name).write_bytes(data)
+            fake.artifacts_path = artifacts
+            marker = RUNNER["FUNDED_MARKER"]
+            report = json.loads(fake.funded_marker().removeprefix(marker))
+            validate = RUNNER["validate_funded_public"]
+            for label, changed in altered_deployments(report):
+                reason = ("funded_public_deployment_" if "deployments" in changed
+                          else "funded_public_schema_mismatch")
+                with self.subTest(label=label), self.assertRaisesRegex(RUNNER["ReplayError"], reason):
+                    validate(marker + RUNNER["canonical_json"](changed), fake.revision,
+                             artifacts, fake.checker_pins, fake.artifact_pins, root)
+
+    def test_full_checker_rejects_rehashed_deployment_substitutions(self) -> None:
+        evidence = make_checker_full_evidence()
+        markers = evidence["runs"]["fundedObserver"]["stdoutMarkers"]
+        for label, changed in altered_deployments(evidence["fundedPublicReport"]):
+            reason = ("funded_public_report_deployment_" if "deployments" in changed
+                      else "funded_public_report_fields_mismatch")
+            with self.subTest(label=label), self.assertRaisesRegex(CHECKER["CaseError"], reason):
+                CHECKER["validate_funded_public_report"](
+                    changed, evidence["revision"], evidence["freshArtifactSha256"],
+                    dict(markers, canonicalReportSha256=changed["canonicalReportSha256"]))
 
     def test_full_runner_requires_funded_child_exit_zero(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

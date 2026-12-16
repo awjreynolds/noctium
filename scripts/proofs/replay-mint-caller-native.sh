@@ -26,11 +26,11 @@ fi
 check_composition_proofs() {
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintComposition \
   proofs.ConfidentialTokenMintPairRollback proofs.ConfidentialTokenMintProcessorStatement \
-  proofs.ConfidentialTokenMintProcessorCases proofs.ConfidentialTokenClaimObservation
+  proofs.ConfidentialTokenMintProcessorCases proofs.ConfidentialTokenReviewedSettlement
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
 import proofs.ConfidentialTokenMintComposition
-import proofs.ConfidentialTokenClaimObservation
+import proofs.ConfidentialTokenReviewedSettlement
 import proofs.ConfidentialTokenMintPairRollback
 import proofs.ConfidentialTokenMintProcessorStatement
 
@@ -67,6 +67,7 @@ run_cmd do
     ``OpenZeppelinPort.ConfidentialTokenClaimBinding.mismatch_rolls_back,
     ``OpenZeppelinPort.ConfidentialTokenClaimObservation.unique,
     ``OpenZeppelinPort.ConfidentialTokenClaimObservation.observed_source,
+    ``OpenZeppelinPort.ConfidentialTokenReviewedSettlement.changed_iff,
     ``OpenZeppelinPort.ConfidentialTokenClaimProcessor.replay_satisfies_and_schedule,
     ``OpenZeppelinPort.ConfidentialTokenClaimProcessor.replay_satisfies,
     ``OpenZeppelinPort.ConfidentialTokenMintComposition.compositionParentsTwo_rejects_duplicate_commitment,

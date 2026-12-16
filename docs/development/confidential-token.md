@@ -368,7 +368,7 @@ The route must match the second call's address, the selector must name
 `mint` and the commitment must match the second call's public commitment.
 The offline test uses the attached call. The funded owner uses the frozen
 draft. Changing the target, selector or commitment fails the check.
-The address comparison does not authenticate a deployment or verifier key.
+The address comparison alone does not authenticate a deployment or verifier key.
 
 The replay removes the temporary files on exit. The native serializers,
 JSON exchange and cryptographic sidecar remain trusted. See the
@@ -424,6 +424,16 @@ Both finalized states match the proof owners' checked transitions. Independent c
 A fresh isolated development run on 2026-12-13 deployed the token and caller, registered a synthetic recipient, then finalized their composed mint at inclusion block 18, extrinsic index 4. The inclusion hash was f98acdaa8c010e7fe423a6bf314dec6000cfe1f4efd9c408519f23941309e29f. The public [four-receipt report](funded-mint-receipts.json) records chain identity, operation manifest and verifier digests, SRS digests, inclusion and finality positions, transaction and intent IDs, and both canonical post-state digests. The test matched both complete states against independently prepared owner transitions. It rejected crossed proof slots and altered receipt identity or state. The localnet used disposable synthetic development funds. Independent deployment certification remains open.
 
 Run `python3 -B scripts/proofs/check-funded-mint-report.py <bundle-directory>` to check the public report against the retained caller, register and mint bundles. The audit checks every manifest member hash, pinned parameter identity, receipt order and contract addresses. It reads the recorded receipts and does not observe the chain independently.
+
+The current [funded observer](../../scripts/proofs/native/receipts.rs)
+reads the two submitted calls in order from the sealed transaction.
+For each address and entrypoint, the verifier bytes installed at deployment
+must match the authenticated bundle and the final contract state. The
+public report records each slot with its address, entrypoint, bundle
+profile digest, installed verifier digest, deployment state digest and
+linked intent ID. The checker compares these records with the pinned
+verifiers and four receipts. This local check relies on the host's
+finalized state observations. The older report above predates these records.
 
 Local assurance changes use python3 -B scripts/proofs/run-native-assurance.py --localnet confidential_token with the chosen case and test arguments. This patches a temporary copy of the original driver after checking its pinned digest. Supply the bundle, SRS and loopback endpoint variables below. The fresh isolated node uses http://127.0.0.1:29944.
 
