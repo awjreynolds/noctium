@@ -34,21 +34,22 @@ structure MintProgram where
   rows : List Row
   deriving Repr, DecidableEq
 
-private inductive Kind where
+/-- Wire kinds shared with the delegated burn decoder. -/
+inductive Kind where
   | field | point | scalar | digest
   deriving DecidableEq, BEq
 
-private abbrev Context := List (String × Kind)
+abbrev Context := List (String × Kind)
 
-private def defineWire (ctx : Context) (kind : Kind) (name : String) : Except String Context := do
+def defineWire (ctx : Context) (kind : Kind) (name : String) : Except String Context := do
   ensure (validIdentifier name && (ctx.lookup name).isNone) s!"invalid or repeated wire '{name}'"
   pure ((name, kind) :: ctx)
 
-private def readWire (ctx : Context) (kind : Kind) (name : String) : Except String String := do
+def readWire (ctx : Context) (kind : Kind) (name : String) : Except String String := do
   ensure (ctx.lookup name == some kind) s!"wrong or unknown mint wire '{name}'"
   pure name
 
-private def fieldOperands (ctx : Context) (args : List Operand) : Except String Unit := do
+def fieldOperands (ctx : Context) (args : List Operand) : Except String Unit := do
   for arg in args do
     if let .reference name := arg then
       let _ ← readWire ctx .field name
@@ -100,7 +101,7 @@ private def scalarRow (ctx : Context) (inst : Instruction) : Except String (Row 
   | .output [] => checkArgs []
   | _ => throw "instruction outside the mint scalar fragment"
 
-private def decodeRow (ctx : Context) (json : Json) : Except String (Row × Context) := do
+def decodeRow (ctx : Context) (json : Json) : Except String (Row × Context) := do
   let sourceWire := fun kind key => do readWire ctx kind (← stringField json key)
   let dst := stringField json "output"
   match ← stringField json "op" with
