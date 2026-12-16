@@ -1,6 +1,7 @@
 import proofs.ConfidentialTokenMintSourceInputs
 import proofs.ConfidentialTokenMintNativeCredit
 import proofs.ConfidentialTokenMintOracles
+import proofs.ConfidentialTokenMintBalanceConstruction
 
 namespace OpenZeppelinPort.ConfidentialTokenMintInputCompleteness
 
@@ -186,6 +187,26 @@ theorem packed {bs : List Nat} (valid : ValidDigest bs) :
   have seq := List.take_append_drop 31 bs
   rw [List.drop_eq_getElem_cons pos, List.drop_eq_nil_of_le (by omega)] at seq
   exact seq
+
+/-- The evaluator and the native relation use the same high-first Bytes32 fields. -/
+theorem chunks {bs : List Nat} (v : ValidDigest bs) :
+    (mint_semantics_helper% bytesFieldChunk) 32 0 bs = bs[31]?.getD 0 ∧
+    (mint_semantics_helper% bytesFieldChunk) 32 1 bs = littleEndianValue (bs.take 31) := by
+  obtain ⟨bound, _, packedEq⟩ := packed v
+  have size : (littleEndian (littleEndianValue (bs.take 31)) 31).length = 31 := by rfl
+  constructor
+  · have drop : bs.drop 31 = [bs[31]?.getD 0] :=
+      (congrArg (List.drop 31) packedEq.symm).trans (List.drop_left' size)
+    change (Id.run do
+      let mut result := 0
+      for (value, index) in (bs.drop 31 |>.take 1).zipIdx do
+        result := result + value * 256 ^ index
+      return result) = _
+    rw [drop]
+    change 0 + bs[31]?.getD 0 * 1 = _
+    simp
+  · exact ConfidentialTokenMintBalanceConstruction.source_low31 _ _ bound
+      ((congrArg (List.take 31) packedEq.symm).trans (List.take_left' size))
 
 
 private def Has (ctx : EvalContext) (env : EvalEnv) (decl : String × Ty) : Prop :=

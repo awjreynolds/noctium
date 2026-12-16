@@ -7,7 +7,7 @@ namespace OpenZeppelinPort.ConfidentialTokenMintCaller
 open Noctium Noctium.Verification
 open ConfidentialTokenMintSupply (mintEntry uint128Max)
 open ConfidentialTokenMintNativeMeaning (ValidDigest)
-open ConfidentialTokenMintInputCompleteness (packed)
+open ConfidentialTokenMintInputCompleteness (packed chunks)
 
 def callerEntry : Entrypoint := TokenMinter.entrypoints[0]'(by decide)
 
@@ -237,7 +237,7 @@ theorem overflow_rejects
   cases stored
   omega
 
-open ConfidentialTokenMintBalanceConstruction (valid_digest eval_bytes_ref source_low31)
+open ConfidentialTokenMintBalanceConstruction (valid_digest eval_bytes_ref)
 open ConfidentialTokenMintNativeMeaning (littleEndian)
 open NativeRelationJson (littleEndianValue)
 
@@ -280,25 +280,6 @@ theorem circuit_ok (v : Valid ctx req target digest) :
     Except.pure, beq_self_eq_true, Bool.true_and, Bool.not_true, Bool.false_eq_true,
     decide_true, ↓reduceIte]
   rfl
-
-private theorem chunks {bs : List Nat} (v : ValidDigest bs) :
-    (mint_semantics_helper% bytesFieldChunk) 32 0 bs = bs[31]?.getD 0 ∧
-    (mint_semantics_helper% bytesFieldChunk) 32 1 bs = littleEndianValue (bs.take 31) := by
-  obtain ⟨bound, _, packedEq⟩ := packed v
-  have size : (littleEndian (littleEndianValue (bs.take 31)) 31).length = 31 := by rfl
-  constructor
-  · have drop : bs.drop 31 = [bs[31]?.getD 0] :=
-      (congrArg (List.drop 31) packedEq.symm).trans (List.drop_left' size)
-    change (Id.run do
-      let mut result := 0
-      for (value, index) in (bs.drop 31 |>.take 1).zipIdx do
-        result := result + value * 256 ^ index
-      return result) = _
-    rw [drop]
-    change 0 + bs[31]?.getD 0 * 1 = _
-    simp
-  · exact source_low31 _ _ bound
-      ((congrArg (List.take 31) packedEq.symm).trans (List.take_left' size))
 
 private theorem eval_opening {env : EvalEnv} {name : String} (v : Valid ctx req target digest)
     (found : env.lookup name = some (.native req.opening)) :
