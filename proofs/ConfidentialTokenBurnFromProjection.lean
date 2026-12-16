@@ -13,7 +13,7 @@ private def beforeSecret := keyTrace.take 10
 private def afterKey := (keyTrace.drop 14).take 20
 private def afterCoordinates := keyTrace.drop 36
 
-private def deriveKey : List Step := [
+def deriveKey : List Step := [
   ⟨"$helper12", .bytes 32, .ref "$helper11"⟩,
   ⟨"$helper13", .bytes 32, .persistentHash32 (.ref "$helper10")⟩,
   ⟨"$helper14", .jubjubScalar, encryptionScalarExpr "$helper12"⟩,
@@ -73,7 +73,7 @@ theorem scalar_lookup {ctx : EvalContext} {env base : EvalEnv} {secret : List Na
     List.length_cons, List.length_nil, List.forIn_cons, List.forIn_nil, Expr.eval.eq_12,
     inner, outer]
 
-private theorem key_value {ctx : EvalContext} {env base result : EvalEnv}
+theorem key_value {ctx : EvalContext} {env base result : EvalEnv}
     (input : base.lookup "$helper11" = env.lookup "$helper11")
     (run : extend ctx deriveKey base = .ok result) :
     ∃ (scalar : Nat) (key : Nat × Nat),

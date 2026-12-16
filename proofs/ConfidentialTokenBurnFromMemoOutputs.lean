@@ -130,23 +130,15 @@ private theorem amount_output {env base : EvalEnv} {remaining pad amount : Nat}
   exact (refNative (y := v) exported rfl).trans
     ((refNative (y := sum) revealed (found.trans rfl)).trans eq)
 
-/-- The amount output alone evaluates the masked sum. Its trace and both
-coordinate traces share the checked subtraction and the owner mask. -/
-theorem burnFrom_memo_outputs (laws : ConfidentialTokenMintOracles.Laws ctx)
-    (env values : EvalEnv) (success : burnFromEntry.circuit.run ctx env = .ok values) :
-    ∃ amount value pk p pad,
-      env.lookup "$helper18" = some (.uint (2 ^ 248 - 1) amount) ∧
-      env.lookup "value" = some (.uint uint128Max value) ∧
-      env.lookup "ownerPk" = some (.jubjubPoint pk.1 pk.2) ∧
-      values.lookup "result.ownerMemoEphemeralX" = some (.native p.1) ∧
-      values.lookup "result.ownerMemoEphemeralY" = some (.native p.2) ∧
-      values.lookup "result.ownerMemoAmount" =
-        some (.native ((amount - value + pad) % ctx.modulus)) ∧
-      MemoWitness ctx pk p pad := by
-  obtain ⟨amount, value, finalEnv, wide, requested, _, _, trace, stored, _⟩ :=
-    burnFrom_witness_limit ctx env values success
-  obtain ⟨base, pk, p, pad, common, owner, remaining, pointAt, padAt, observed⟩ :=
-    prefix_result laws trace stored
+theorem memo_from_prefix {env values base : EvalEnv} {p : Nat × Nat} {remaining pad : Nat}
+    (success : burnFromEntry.circuit.run ctx env = .ok values)
+    (common : extend ctx (limitSteps.take 32) env = .ok base)
+    (stored : base.lookup "$helper23" = some (.uint uint128Max remaining))
+    (pointAt : base.lookup "$helper34" = some (.jubjubPoint p.1 p.2))
+    (padAt : base.lookup "$helper37" = some (.native pad)) :
+    values.lookup "result.ownerMemoEphemeralX" = some (.native p.1) ∧
+    values.lookup "result.ownerMemoEphemeralY" = some (.native p.2) ∧
+    values.lookup "result.ownerMemoAmount" = some (.native ((remaining + pad) % ctx.modulus)) := by
   have evaluated := outputs_ok success
   rw [memo_shape, evalOutputs, List.mapM_append] at evaluated
   obtain ⟨prior, preceding, rest⟩ := bind_ok evaluated
@@ -167,9 +159,29 @@ theorem burnFrom_memo_outputs (laws : ConfidentialTokenMintOracles.Laws ctx)
   obtain ⟨y, _, yRun, last, rfl⟩ := head_ok tail
   obtain ⟨z, _, zRun, _, rfl⟩ := head_ok last
   obtain ⟨hx, hy⟩ := point_outputs common pointAt xRun yRun
-  have hz := amount_output common remaining padAt zRun
+  have hz := amount_output common stored padAt zRun
   subst x y z
-  refine ⟨amount, value, pk, p, pad, wide, requested, owner, ?_, ?_, ?_, observed⟩
+  refine ⟨?_, ?_, ?_⟩
   all_goals rw [List.lookup_append, noMatch _ (by decide)]; rfl
+
+/-- The amount output alone evaluates the masked sum. Its trace and both
+coordinate traces share the checked subtraction and the owner mask. -/
+theorem burnFrom_memo_outputs (laws : ConfidentialTokenMintOracles.Laws ctx)
+    (env values : EvalEnv) (success : burnFromEntry.circuit.run ctx env = .ok values) :
+    ∃ amount value pk p pad,
+      env.lookup "$helper18" = some (.uint (2 ^ 248 - 1) amount) ∧
+      env.lookup "value" = some (.uint uint128Max value) ∧
+      env.lookup "ownerPk" = some (.jubjubPoint pk.1 pk.2) ∧
+      values.lookup "result.ownerMemoEphemeralX" = some (.native p.1) ∧
+      values.lookup "result.ownerMemoEphemeralY" = some (.native p.2) ∧
+      values.lookup "result.ownerMemoAmount" =
+        some (.native ((amount - value + pad) % ctx.modulus)) ∧
+      MemoWitness ctx pk p pad := by
+  obtain ⟨amount, value, finalEnv, wide, requested, _, _, trace, stored, _⟩ :=
+    burnFrom_witness_limit ctx env values success
+  obtain ⟨base, pk, p, pad, common, owner, remaining, pointAt, padAt, observed⟩ :=
+    prefix_result laws trace stored
+  obtain ⟨x,y,z⟩ := memo_from_prefix (p := p) success common remaining pointAt padAt
+  exact ⟨amount, value, pk, p, pad, wide, requested, owner, x, y, z, observed⟩
 
 end OpenZeppelinPort.ConfidentialTokenBurnFrom

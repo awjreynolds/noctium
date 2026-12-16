@@ -771,15 +771,21 @@ mask, and verifying the full ledger encoder remain open.
 
 ### Delegated burn ledger execution
 
-The [artifact theorem](../../proofs/ConfidentialTokenBurnFromImpactArtifact.lean)
+The [artifact theorem](../../proofs/ConfidentialTokenBurnFromSourceArtifact.lean)
 starts from checked Impact and ZKIR bytes. The [Impact decoder](../../proofs/ConfidentialTokenBurnFromImpactBytes.lean)
 checks the target, entrypoint, 25 read declarations, 18 guards, 93 operations
 and public caller reference. Ten altered files fail this check. The decoder
 does not interpret the constructor, state metadata or embedded circuit.
 
-Given a successful source call, encoded state, checked arguments and successful
-witness preparation, the proof still requires a comparison of 11 source results
-with computed escrow fields. The [operand proof](../../proofs/ConfidentialTokenBurnFromImpactOperands.lean)
+Given a successful source call, encoded state, checked arguments, the production
+field modulus and successful witness preparation, Lean derives all 11 escrow
+outputs. The [seed proof](../../proofs/ConfidentialTokenBurnFromSourceSeed.lean)
+links the seed, both addresses and counter to three domain-separated hashes.
+The [curve proof](../../proofs/ConfidentialTokenBurnFromSourceCurve.lean) follows
+the two ciphertext updates and the owner memo. The [return proof](../../proofs/ConfidentialTokenBurnFromSourceReturns.lean)
+matches eight ciphertext coordinates, two ephemeral coordinates and the masked
+amount. The proof uses the same hash and curve oracles on both sides.
+The [operand proof](../../proofs/ConfidentialTokenBurnFromImpactOperands.lean)
 constructs the environment from arguments, ledger reads and source outputs.
 All [18 guards](../../proofs/ConfidentialTokenBurnFromImpactGuards.lean) pass.
 One witness satisfies the 669 circuit rows and both input streams. Execution

@@ -39,17 +39,17 @@ def MemoWitness (ctx : EvalContext) (pk ephemeral : Nat × Nat) (pad : Nat) : Pr
     ctx.persistentHash32 (digest ++ domain) = .ok masked ∧ ValidDigest masked ∧
     pad = low31 masked
 
-private theorem shared_digest {env : EvalEnv} {name : String} {p : Nat × Nat} {bs : List Nat}
-    (laws : Laws ctx) (valid : ValidPoint ctx p)
+theorem shared_digest {env : EvalEnv} {name : String} {p : Nat × Nat} {bs : List Nat}
+    (modulus : ctx.modulus = Field.modulus) (valid : ValidPoint ctx p)
     (found : env.lookup name = some (.jubjubPoint p.1 p.2))
     (run : (pointHash name).eval ctx env = .ok bs) :
     ctx.persistentHash32 (pointBytes p) = .ok bs ∧ ValidDigest bs := by
-  have coord := point_ref laws.modulus valid found
+  have coord := point_ref modulus valid found
   simp [pointHash, Expr.eval.eq_46, List.forIn_cons, Expr.eval.eq_30, coord,
     Bind.bind, Except.bind, Pure.pure, Except.pure] at run
   exact digest_ok (bytes := pointBytes p) run
 
-private theorem mask_digest {env : EvalEnv} {name : String} {bs : List Nat} {pad : Nat}
+theorem mask_digest {env : EvalEnv} {name : String} {bs : List Nat} {pad : Nat}
     (valid : ValidDigest bs) (found : env.lookup name = some (.bytes 32 bs))
     (run : (Expr.bytesField (maskHash name) 1).eval ctx env = .ok pad) :
     ∃ ds, ctx.persistentHash32 (bs ++ domain) = .ok ds ∧ ValidDigest ds ∧ pad = low31 ds := by
@@ -99,7 +99,7 @@ theorem memo_trace (laws : Laws ctx)
   rw [refPoint (q := pk) pkRead (by simpa [List.lookup_cons, beq_false_of_ne neKey] using pkAt),
     refScalar (y := r) rRead (by simpa [List.lookup_cons, beq_false_of_ne neR, Value.pack] using ref_ok used)]
     at multiply
-  obtain ⟨hash, valid⟩ := shared_digest laws validQ List.lookup_cons_self digestRun
+  obtain ⟨hash, valid⟩ := shared_digest laws.modulus validQ List.lookup_cons_self digestRun
   obtain ⟨ds, hashed, well, low⟩ := mask_digest valid List.lookup_cons_self padRun
   refine ⟨p, pad, ?_, List.lookup_cons_self, r, q, bs, ds, scalar_small used, gen, validP, multiply, validQ,
     hash, valid, hashed, well, low⟩

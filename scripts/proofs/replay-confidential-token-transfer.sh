@@ -140,6 +140,18 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromImpactArtifact
   proofs/ConfidentialTokenBurnFromImpactArtifact.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEscrowFrame.olean" \
   proofs/ConfidentialTokenBurnFromEscrowFrame.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceReturns.olean" \
+  proofs/ConfidentialTokenBurnFromSourceReturns.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceScalars.olean" \
+  proofs/ConfidentialTokenBurnFromSourceScalars.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceSeed.olean" \
+  proofs/ConfidentialTokenBurnFromSourceSeed.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceKeys.olean" \
+  proofs/ConfidentialTokenBurnFromSourceKeys.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceCurve.olean" \
+  proofs/ConfidentialTokenBurnFromSourceCurve.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceArtifact.olean" \
+  proofs/ConfidentialTokenBurnFromSourceArtifact.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -197,6 +209,7 @@ import proofs.ConfidentialTokenBurnFromSourceImpact
 import proofs.ConfidentialTokenBurnFromSuccessor
 import proofs.ConfidentialTokenBurnFromImpactArtifact
 import proofs.ConfidentialTokenBurnFromEscrowFrame
+import proofs.ConfidentialTokenBurnFromSourceArtifact
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -412,6 +425,13 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.ImpactGuards.passed,
     ``ConfidentialTokenBurnFrom.ImpactArtifact.checked_execution,
     ``ConfidentialTokenBurnFrom.EscrowFrame.preserved,
+    ``ConfidentialTokenBurnFrom.SourceReturns.matches_results,
+    ``ConfidentialTokenBurnFrom.SourceScalars.derived,
+    ``ConfidentialTokenBurnFrom.SourceSeed.scalars,
+    ``ConfidentialTokenBurnFrom.SourceKeys.points,
+    ``ConfidentialTokenBurnFrom.SourceCurve.computed,
+    ``ConfidentialTokenBurnFrom.SourceArtifact.source_results,
+    ``ConfidentialTokenBurnFrom.SourceArtifact.checked_execution,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
