@@ -826,9 +826,18 @@ copies decrypt to the old balance less the public supply debit. Agreement
 of the old copies is a precondition. The circuit checks the spender opening.
 Six further substitutions preserve earlier checks and fail the owner check.
 
+The [memo proof](../../proofs/ConfidentialTokenBurnFromNativeMemo.lean)
+uses one scalar for the ephemeral point and the shared owner point.
+It checks the hash of the shared coordinates, then the hash of the digest
+and the padded `OZ_CFT_escrow_owner_v1` domain. Adding the low 31 bytes
+of the mask to the remaining balance does not wrap in the field.
+The [byte packing proof](../../proofs/ConfidentialTokenBurnFromNativeBytes.lean)
+checks the order and width of three 32-byte private inputs and all 90
+multiply-add rounds. Five memo and nine packing mutations fail.
+
 These results assume a satisfying assignment and the specified oracles.
-They leave witness construction, secret derivation from private bytes,
-mask derivation and the complete source-to-ledger correspondence open.
+They leave witness construction, derivation of the secret and randomizers
+from those bytes, and complete source-to-ledger correspondence open.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
