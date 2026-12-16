@@ -19,7 +19,6 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 HELPERS = runpy.run_path(str(ROOT / "scripts/proofs/check-private-claim-lowering.py"))
@@ -474,6 +473,40 @@ def verify(authority_path: Path, authority_pin: str, bundle: Path) -> dict:
     return result
 
 
+def build_native_probe(cargo: Path, samples: Path) -> Path:
+    """Reuse the caller's Cargo cache and select the executable from this build."""
+    try:
+        compiled = run([
+            "bash", "-c", 'source scripts/noctium-dev-env.sh && exec "$@"', "artifact-json",
+            str(cargo), "build", "--offline", "--locked", "--message-format=json-render-diagnostics",
+            "--manifest-path", str(ROOT / "scripts/proofs/artifact-json-native/Cargo.toml"),
+        ], failure=True)
+    except subprocess.TimeoutExpired as error:
+        stdout = error.stdout if error.stdout is not None else error.output
+
+        def captured_text(value: str | bytes | None) -> str:
+            if value is None:
+                return ""
+            return value.decode(errors="replace") if isinstance(value, bytes) else value
+
+        log = ("native_parser_build_timed_out\nstdout:\n" + captured_text(stdout)
+               + "\nstderr:\n" + captured_text(error.stderr) + "\n")
+        (samples / "native-build.txt").write_text(log)
+        raise
+    (samples / "native-build.txt").write_text(compiled.stderr)
+    assert compiled.returncode == 0, f"native_parser_build_failed\n{compiled.stdout}\n{compiled.stderr}"
+    binaries = []
+    for line in compiled.stdout.splitlines():
+        event = json.loads(line)
+        if (event.get("reason") == "compiler-artifact"
+                and event["target"]["name"] == "noctium-artifact-json-probe"
+                and event.get("executable")):
+            binaries.append(Path(event["executable"]))
+    if len(binaries) != 1 or not binaries[0].is_file():
+        raise RuntimeError("expected one native artifact parser executable")
+    return binaries[0]
+
+
 def native_agreement(bundle: Path, cargo: Path, checker: Path | None) -> dict:
     samples = bundle / "parser-samples"
     samples.mkdir(exist_ok=True)
@@ -490,27 +523,8 @@ def native_agreement(bundle: Path, cargo: Path, checker: Path | None) -> dict:
     source = bundle / "source"
     env = clean_env(Path(tools["root"]), source / ".lake/build/lib/lean")
     lean = run([str(Path(tools["root"]) / "bin/lean"), "--run", "tests/ArtifactBytes.lean", *paths], source, env)
-    native_env = os.environ.copy()
-    with tempfile.TemporaryDirectory(prefix="noctium-artifact-json-native-") as target_dir:
-        try:
-            compiled = run([str(cargo), "build", "--offline", "--locked", "--manifest-path",
-                            str(ROOT / "scripts/proofs/artifact-json-native/Cargo.toml"), "--target-dir", target_dir],
-                           env=native_env, failure=True)
-        except subprocess.TimeoutExpired as error:
-            stdout = error.stdout if error.stdout is not None else error.output
-
-            def captured_text(value: str | bytes | None) -> str:
-                if value is None:
-                    return ""
-                return value.decode(errors="replace") if isinstance(value, bytes) else value
-
-            log = ("native_parser_build_timed_out\nstdout:\n" + captured_text(stdout)
-                   + "\nstderr:\n" + captured_text(error.stderr) + "\n")
-            (samples / "native-build.txt").write_text(log)
-            raise
-        (samples / "native-build.txt").write_text(compiled.stdout + compiled.stderr)
-        assert compiled.returncode == 0, f"native_parser_build_failed\n{compiled.stdout}\n{compiled.stderr}"
-        rust = run([str(Path(target_dir) / "debug/noctium-artifact-json-probe"), *paths])
+    probe = build_native_probe(cargo, samples)
+    rust = run([str(probe), *paths])
     assert [HELPERS["strict_json_bytes"](line.encode()) for line in lean.stdout.splitlines()] == [
         HELPERS["strict_json_bytes"](line.encode()) for line in rust.stdout.splitlines()], "native_parser_sample_mismatch"
     result = {"scope": "accepted actual artifact subset samples, not a proof of Rust/serde", "acceptedSamples": len(paths),

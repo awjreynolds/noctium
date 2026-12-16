@@ -1,9 +1,12 @@
 import importlib.util
 import io
+import json
+import os
 from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +33,33 @@ def archive_bytes(members):
                 member.size = len(data)
                 archive.addfile(member, io.BytesIO(data))
     return output.getvalue()
+
+
+class NativeParserBuildTests(unittest.TestCase):
+    def test_reuses_explicit_target_and_only_selects_current_executable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "shared target"
+            binary = target / "triple/debug/noctium-artifact-json-probe"
+            binary.parent.mkdir(parents=True)
+            binary.touch()
+            event = {"reason": "compiler-artifact", "target": {"name": binary.name},
+                     "executable": str(binary)}
+            cargo = root / "mock cargo"
+            cargo.write_text('#!/bin/bash\nset -eu\n'
+                             '[[ "$CARGO_TARGET_DIR" == "$EXPECTED_TARGET" ]]\n'
+                             '[[ " $* " != *" --target-dir "* ]]\n'
+                             'cat "$EVENTS"\n')
+            cargo.chmod(0o700)
+            events = root / "events"
+            with patch.dict(os.environ, CARGO_TARGET_DIR=str(target),
+                            EXPECTED_TARGET=str(target), EVENTS=str(events)):
+                events.write_text(json.dumps(event) + "\n")
+                self.assertEqual(CHECKER.build_native_probe(cargo, root), binary)
+                for count in [0, 2]:
+                    events.write_text((json.dumps(event) + "\n") * count)
+                    with self.assertRaisesRegex(RuntimeError, "expected one native"):
+                        CHECKER.build_native_probe(cargo, root)
 
 
 class PrivateClaimArchiveTests(unittest.TestCase):
