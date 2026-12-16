@@ -17,7 +17,7 @@ inductive Step where
 
 def caller := ["%input__noctium_bytes32_spenderId_high", "%input__noctium_bytes32_spenderId_low31"]
 
-private def special (ctx : Context) (inst : Instruction) : Except String (Step × Context) := do
+private def special (expectedCaller : List String) (ctx : Context) (inst : Instruction) : Except String (Step × Context) := do
   match inst with
   | .neg (.reference src) dst =>
     if ctx.lookup src == some .point then
@@ -34,40 +34,43 @@ private def special (ctx : Context) (inst : Instruction) : Except String (Step �
     fieldOperands ctx [a, b]
     return (.shared (.scalar inst), ← defineWire ctx .field dst)
   | .output args =>
-    ensure (args == caller.map Operand.reference) "unexpected burnFrom return"
+    ensure (args == expectedCaller.map Operand.reference) "unexpected burn return"
     fieldOperands ctx args
     return (.shared (.scalar inst), ctx)
-  | _ => throw "unsupported burnFrom instruction"
+  | _ => throw "unsupported burn instruction"
 
-def decodeStep (ctx : Context) (raw : Json) : Except String (Step × Context) := do
+def decodeStep (expectedCaller : List String) (ctx : Context) (raw : Json) : Except String (Step × Context) := do
   match ← stringField raw "op" with
   | "to_bytes" =>
     exactFields raw ["op", "input", "output"]
     let src ← readWire ctx .field (← stringField raw "input")
     let dst ← stringField raw "output"
     return (.toBytes src dst, ← defineWire ctx .digest dst)
-  | "neg" | "test_eq" | "output" => special ctx (← decodeInstruction raw)
+  | "neg" | "test_eq" | "output" => special expectedCaller ctx (← decodeInstruction raw)
   | _ =>
     let (row, next) ← ConfidentialTokenMintRelation.decodeRow ctx raw
     return (.shared row, next)
 
 /-- Validate the complete root, wire types and definition order. A unique
 terminal return supplies the two declared caller limbs. -/
-def decode (json : Json) : Except String (List Step) := do
+def decodeFor (count : Nat) (expectedCaller : List String) (json : Json) : Except String (List Step) := do
   let fields ← json.getObj?
   let body ← arrayField json "instructions"
-  ensure (body.size == 669) "unexpected burnFrom instruction count"
+  ensure (expectedCaller.length == 2) "wrong caller arity"
+  ensure (body.size == count) "unexpected burn instruction count"
   let header ← NativeRelationJson.decode (.obj (fields.insert "instructions" (.arr #[])))
-  ensure (header.outputArity == 2 && header.communicationsCommitment) "wrong burnFrom header"
+  ensure (header.outputArity == 2 && header.communicationsCommitment) "wrong burn header"
   let mut ctx : Context := []
   let mut rows : List Step := []
   for raw in body do
-    if let .shared (.scalar (.output _)) :: _ := rows then throw "row after burnFrom return"
-    let (row, next) ← decodeStep ctx raw
+    if let .shared (.scalar (.output _)) :: _ := rows then throw "row after burn return"
+    let (row, next) ← decodeStep expectedCaller ctx raw
     ctx := next
     rows := row :: rows
-  let .shared (.scalar (.output _)) :: _ := rows | throw "missing burnFrom return"
+  let .shared (.scalar (.output _)) :: _ := rows | throw "missing burn return"
   return rows.reverse
+
+def decode := decodeFor 669 caller
 
 def Holds (ctx : EvalContext) (hash : Hash) (w : Witness) : Step → Prop
   | .shared row => ConfidentialTokenMintNativeMeaning.Holds ctx hash w row

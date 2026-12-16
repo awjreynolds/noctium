@@ -1,4 +1,4 @@
-import proofs.ConfidentialTokenBurnReadCircuit
+import proofs.ConfidentialTokenBurnCircuit
 
 namespace DirectBurnNative
 
@@ -22,6 +22,12 @@ def compare (j : Lean.Json) (cost : Nat) : Except String Unit := do
   let tape ← (← j.getObjValAs? (List String) "publicTape").mapM decimal
   unless ConfidentialTokenBurn.ReadCircuit.publicTape key ⟨kx,ky,x,y,z,t⟩ (scalar 17) == tape do
     throw "native direct burn public inputs differ"
+  let privateValues ← (← j.getObjValAs? (List String) "privateTape").mapM decimal
+  let expected := ConfidentialTokenBurn.Circuit.privateTape cost (List.replicate 32 17)
+    (List.replicate 32 7) (List.replicate 32 0x33) 12
+  unless privateValues.map Fin.val == expected do throw "native direct burn private inputs differ"
+  let skips ← j.getObjValAs? (List (Option Nat)) "skips"
+  unless skips == List.replicate 34 none do throw "unexpected skipped burn operations"
   let fields ← (← j.getObjValAs? (List String) "ciphertext").mapM decimal
   let [a,b,c,d] := fields | throw "wrong ciphertext width"
   let observed ← (← j.getObjValAs? (List (List String)) "groups").mapM (List.mapM decimal)
@@ -40,10 +46,11 @@ def main (args : List String) : IO Unit := do
   unless cases.size == 3 do throw (IO.userError "missing direct burn cases")
   for j in cases, cost in [0, 2, 12] do
     IO.ofExcept (DirectBurnNative.compare j cost)
-    let tape ← IO.ofExcept (j.getObjVal? "publicTape" >>= Lean.Json.getArr?)
-    for i in [:tape.size] do
-      let other := if tape[i]! == .str "0" then "1" else "0"
-      let changed := j.setObjVal! "publicTape" (.arr (tape.set! i (.str other)))
-      if (DirectBurnNative.compare changed cost).isOk then
-        throw (IO.userError s!"accepted changed public input {i}")
-  IO.println "Direct burn: all 34 native groups and 15 public inputs matched for zero, partial and full debits"
+    for name in ["publicTape", "privateTape"] do
+      let tape ← IO.ofExcept (j.getObjVal? name >>= Lean.Json.getArr?)
+      for i in [:tape.size] do
+        let other := if tape[i]! == .str "0" then "1" else "0"
+        let changed := j.setObjVal! name (.arr (tape.set! i (.str other)))
+        if (DirectBurnNative.compare changed cost).isOk then
+          throw (IO.userError s!"accepted changed {name} input {i}")
+  IO.println "Direct burn: 34 native groups, 34 skip entries, 15 public and 98 private inputs matched for zero, partial and full debits"

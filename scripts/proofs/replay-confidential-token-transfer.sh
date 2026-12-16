@@ -90,6 +90,22 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromNativeBytes.ol
   proofs/ConfidentialTokenBurnFromNativeBytes.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromNativeDerivation.olean" \
   proofs/ConfidentialTokenBurnFromNativeDerivation.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnCircuit.olean" \
+  proofs/ConfidentialTokenBurnCircuit.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnOpenings.olean" \
+  proofs/ConfidentialTokenBurnOpenings.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnDerivation.olean" \
+  proofs/ConfidentialTokenBurnDerivation.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnBalance.olean" \
+  proofs/ConfidentialTokenBurnBalance.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnCaller.olean" \
+  proofs/ConfidentialTokenBurnCaller.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnGuards.olean" \
+  proofs/ConfidentialTokenBurnGuards.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnProgram.olean" \
+  proofs/ConfidentialTokenBurnProgram.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnChecked.olean" \
+  proofs/ConfidentialTokenBurnChecked.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromNativeProgram.olean" \
   proofs/ConfidentialTokenBurnFromNativeProgram.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromPrivateInputs.olean" \
@@ -146,6 +162,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSuccessor.olea
   proofs/ConfidentialTokenBurnFromSuccessor.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromImpactBytes.olean" \
   proofs/ConfidentialTokenBurnFromImpactBytes.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnImpactBytes.olean" \
+  proofs/ConfidentialTokenBurnImpactBytes.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromImpactGuards.olean" \
   proofs/ConfidentialTokenBurnFromImpactGuards.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromImpactArtifact.olean" \
@@ -184,7 +202,7 @@ import Lean
 import proofs.ConfidentialTokenTransferOperation
 import proofs.ConfidentialTokenBurnOperation
 import proofs.ConfidentialTokenBurnSettlement
-import proofs.ConfidentialTokenBurnReadCircuit
+import proofs.ConfidentialTokenBurnImpactBytes
 import proofs.ConfidentialTokenBurnFromLedger
 import proofs.ConfidentialTokenApproveReplacement
 import proofs.ConfidentialTokenApproveHistory
@@ -264,6 +282,18 @@ run_cmd do
     ``ConfidentialTokenBurn.ReadCircuit.transcript,
     ``ConfidentialTokenBurn.ReadCircuit.execute_iff,
     ``ConfidentialTokenBurn.ReadCircuit.public_inputs,
+    ``ConfidentialTokenBurn.Circuit.ordered,
+    ``ConfidentialTokenBurn.Circuit.transcript,
+    ``ConfidentialTokenBurn.NativeOpening.debit_openings,
+    ``ConfidentialTokenBurn.Derivation.scalars,
+    ``ConfidentialTokenBurn.Balance.stored_debit,
+    ``ConfidentialTokenBurn.Balance.ciphertext_delta,
+    ``ConfidentialTokenBurn.Guards.key_nonidentity_randomizer_nonzero,
+    ``ConfidentialTokenBurn.NativeProgram.check_sound,
+    ``ConfidentialTokenBurn.NativeCaller.binds_identity,
+    ``ConfidentialTokenBurn.NativeProgram.checked_burn,
+    ``ConfidentialTokenBurn.NativeProgram.checked_execution,
+    ``ConfidentialTokenBurn.ImpactBytes.run_iff,
     ``ConfidentialTokenBurnFrom.NativeSupply.exact_debit,
     ``ConfidentialTokenBurnFrom.NativeSupply.preserves,
     ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,

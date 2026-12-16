@@ -99,7 +99,7 @@ private theorem selected {indices : List Nat} {row : Step} (mem : row ∈ pick s
   obtain ⟨i, _, hi⟩ := List.mem_filterMap.mp mem
   exact List.mem_of_getElem? hi
 
-private theorem scalar {p : Program} {indices : List Nat}
+theorem projected_checks {p : Program} {indices : List Nat}
     (sat : Satisfies ctx hash steps w streams)
     (layout : pick steps indices = p.instructions.map lift) :
     Streams.Checks hash p w.native (p.groups w.native) := by
@@ -126,14 +126,14 @@ theorem derive (layout : Layout steps) (sat : Satisfies ctx hash steps w streams
     Projections ctx hash w streams := by
   obtain ⟨_, pub, priv, _, a, b, c, d, e, f, g, h, prod⟩ := layout
   refine ⟨⟨by rw [sat.publicInputs, pub], by rw [sat.privateInputs, priv]⟩,
-    scalar sat a, scalar sat b, scalar sat c, scalar sat d, scalar sat e, scalar sat f,
-    scalar sat g, scalar sat h, ?_⟩
+    projected_checks sat a, projected_checks sat b, projected_checks sat c, projected_checks sat d, projected_checks sat e, projected_checks sat f,
+    projected_checks sat g, projected_checks sat h, ?_⟩
   intro row mem
   have sub := List.mem_map_of_mem (f := Step.shared) mem
   rw [← prod] at sub
   exact sat.constraints (.shared row) (selected sub)
 
-private theorem filter_observations (rows : List ConfidentialTokenMintRelation.Row) (a : Assignment) :
+theorem filter_observations (rows : List ConfidentialTokenMintRelation.Row) (a : Assignment) :
     rows.filterMap (impactFields a) = (rows.filter isImpact).filterMap (impactFields a) ∧
     rows.filterMap (impactSkip a) = (rows.filter isImpact).filterMap (impactSkip a) := by
   induction rows with
@@ -144,7 +144,7 @@ private theorem filter_observations (rows : List ConfidentialTokenMintRelation.R
     all_goals simp only [List.filter_cons, List.filterMap_cons, isImpact, impactFields,
       impactSkip, ih.1, ih.2, ite_true, ite_false, Bool.false_eq_true, and_self, eq_self]
 
-private theorem program_observations (p : Program) (a : Assignment) :
+theorem program_observations (p : Program) (a : Assignment) :
     (impacts p).filterMap (impactFields a) = p.groups a ∧
     (impacts p).filterMap (impactSkip a) = p.skips a := by
   obtain ⟨rows, arity, comm⟩ := p

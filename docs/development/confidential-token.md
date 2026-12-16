@@ -157,15 +157,42 @@ stored records with the supplied coordinates. Given agreement on the two
 account limbs, the proof derives all 34 operation groups and the 15 public
 inputs in order. A separate execution theorem reconstructs the operands
 for a valid account and characterizes the required entering records. The
-account bytes still need a link to the caller hash. The replay rejects
-13 mutations of assertions, input order, guards and Impact rows.
+replay rejects 13 mutations of assertions, input order, guards and Impact rows.
+
+The [program checker](../../proofs/ConfidentialTokenBurnProgram.lean)
+decodes the fresh ZKIR and compares every operand in all 516 positions.
+The replay checks each position occurs once in the reference and rejects
+18 well-typed changes plus a reversed return, a missing row and a disabled
+commitment. Reading the ordered byte names alone misses changes to their
+width checks. The reference includes all 96 byte widths and packing rounds.
+
+Given a satisfying assignment, the [checked burn proof](../../proofs/ConfidentialTokenBurnChecked.lean)
+binds the public account limbs to the hash of the first private byte block.
+The second block follows the secret domain label in the hash input. The
+third precedes the debit label. The circuit rejects the identity point as
+the key and zero as the randomizer. Under the Jubjub model, the registered
+key matches the opening secret. The stored ciphertext and the replacement
+decrypt to the private balance and its exact remainder. Supply falls by
+the same debit. A [separate calculation](../../proofs/ConfidentialTokenBurnBalance.lean)
+checks the point subtraction independently of the opening assertions.
+
+The [Impact decoder](../../proofs/ConfidentialTokenBurnImpactBytes.lean)
+checks the selected target, contract, entrypoint, circuit filename, caller
+return, ten ordered read declarations, eight guards and 34 operations. The
+replay rejects ten changes across those fields. Given both checked artifacts,
+the machine theorem uses reconstructed operands and requires matching
+entering records. The decoder leaves the constructor, state declarations
+and embedded circuit body uninterpreted. A satisfying assignment, the curve laws and the modeled
+hash interface are premises. Constructing every wire from source success,
+authenticating storage and proving general Rust execution remain open.
 
 The [native comparison](../../scripts/proofs/DirectBurnNative.lean) takes
 the entering key and balance and the resulting ciphertext from Rust.
 It compares all 34 Lean operation groups and the last ten projected
 circuit groups with the public native transcript. Each history also checks
-all 15 public inputs and rejects a change at each position. From 12 spendable and 5
-pending, debits of 0, 2 and 12 leave supply at 17, 15 and 5 respectively.
+all 34 skip entries, 15 public inputs and 98 synthetic private inputs.
+Changing each input in turn gives 339 rejected cases across the three
+histories. From 12 spendable and 5 pending, debits of 0, 2 and 12 leave supply at 17, 15 and 5 respectively.
 The native test rejects a debit of 13. Six artifact mutations check the
 debit, width, coordinate order, map slot, insert order and supply expression.
 The replay changes each of the 24 earlier operations and eight guards in turn.

@@ -92,7 +92,7 @@ def Derived (ctx : EvalContext) (w : Witness) (input : List Nat) (i : Nat) : Pro
   ctx.persistentHash32 input = .ok (w.digest (wire i)) ∧ ValidDigest (w.digest (wire i)) ∧
     (w.exponent (wire (i+3))).val = low31 (w.digest (wire i)) % Jubjub.scalarOrder
 
-private theorem low_limb {src lo hi : String}
+theorem low_limb {src lo hi : String}
     (h : ConfidentialTokenMintNativeMeaning.Holds ctx hash w (.bytesIntoNatives src lo hi)) :
     (w.native lo).val = low31 (w.digest src) := by
   obtain ⟨_, small, _, limbs⟩ := h

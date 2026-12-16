@@ -114,6 +114,8 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
             "registeredKey": decimals(&map_record(&plan, &state, "encryptionKeys", &account)),
             "balance": decimals(&map_record(&plan, &state, "balances", &account)),
             "ciphertext": decimals(&map_record(&plan, after, "balances", &account)),
+            "privateTape": decimals(&execution.preimage.private_transcript),
+            "skips": execution.activity_schedule,
             "publicTape": decimals(&execution.preimage.public_transcript_outputs),
             "groups": groups.iter().map(|g| decimals(g)).collect::<Vec<_>>()
         }));
