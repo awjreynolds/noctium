@@ -106,8 +106,10 @@ agreement, prior ledger reads and membership flags. The flags distinguish
 an absent epoch from a stored zero. It also requires the matching key,
 bounded prior balance, curve model and successful preview and serialization.
 The [linked replay](confidential-token.md#offline-proofs-for-one-linked-intent)
-tests one native execution. General Rust equivalence and settlement on a
-deployed network remain separate obligations.
+tests one native execution. The [funded replay](confidential-token.md#funded-cross-contract-mint-on-localnet)
+also matches the mint owner's reconstruction against a draft and the
+attached call in a transaction finalized on the local development network.
+General Rust equivalence and public deployment remain separate obligations.
 
 ## Offline verification
 

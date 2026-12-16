@@ -364,6 +364,21 @@ issuance, a supply increase from zero to 12, credit epoch one, and the expected
 pending ciphertext and memo. The test compares both complete tagged post-states
 with native execution from the preceding finalized state.
 
+On 16 December 2026, the [funded replay](../../scripts/proofs/replay-confidential-token-funded-public.py)
+at `ae46cd30ddf989af5f3f37a1890e0838542e0eca` finalized token deployment at
+height 12, caller deployment at 15, registration at 19 and the two-call
+mint at 25. The public report SHA-256 was
+`4e99fd410cfafdb678a740868265c3dd570690b1d80653260346fc4e75937e9f`.
+
+Before releasing its proof, the [mint owner](../../scripts/proofs/native/funded_fields.rs)
+replayed the 317 rows and 75 skip positions. Lean reconstructed the
+binding and commitment and compared all 300 fields with the frozen draft.
+The coordinator compared the attached mint's public fields with the same
+draft before submission. The receipt check then bound the submitted
+transaction to both finalized states. The receipt alone does not expose
+the private inputs or reconstruct the vector. The owner removed its
+temporary case before returning the proof.
+
 The 2026-11-22 run used Ledger 9.1.0.1 and ZKIR 3.2.1 on the development genesis
 `823383ec0302be8417cfcbcc62f21df08f4047bca37aaea89e3f54b550ebae1d`.
 Finalized block `86e48eaaddf1cdfede2c10808d56e5874dc3b82b3a5cbeaf910561ae14633a66`
