@@ -654,13 +654,24 @@ decoded program produces the six groups of the projected ZKIR witness
 and writes the reduced value. The replay rejects substituting the old
 supply for the subtraction or disabling storage on the value push.
 
-The replay checks the emitted JSON during Lean elaboration. The kernel
-proof covers the selected instructions and modeled operations. It assumes
-the preceding execution reaches this suffix with the entering supply
-intact. The proof does not cover the earlier escrow writes, the complete
-native assignment, or the full ledger encoder.
+The [escrow proof](../../proofs/ConfidentialTokenBurnFromNativeEscrow.lean)
+extends the check to the preceding four Impact operations and four ZKIR
+rows. The write follows slot 7 and the owner key, pushes the spender key
+and an eleven-field escrow record, then rebuilds both maps and the ledger
+vector. The supply read still sees the original value in slot 6. The debit
+leaves the new escrow in place. The replay rejects changes to the spender,
+record order, storage flag, insertion depth and result wire order.
 
-Run the following command from the checkout root. The script builds both
+The [group proof](../../proofs/ConfidentialTokenBurnFromEscrowGroups.lean)
+links all ten ordered groups to this execution. It assumes a strong ledger
+vector with the owner map path present and the original supply in slot 6.
+Both halves of each key must agree with the input wires. The evaluated
+record must agree with wires 266 through 276. The replay checks the emitted
+JSON during Lean elaboration. Proving the preceding execution establishes
+these assumptions, including the origin of the eleven result wires, and
+verifying the full ledger encoder remain open.
+
+Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
 
 ```sh

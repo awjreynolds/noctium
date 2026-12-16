@@ -11,6 +11,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenTransferOperation \
   proofs.ConfidentialTokenBurnOperation proofs.ConfidentialTokenBurnFromLedger \
   proofs.ConfidentialTokenEscrowConservation proofs.ConfidentialTokenMintImpactMachine \
+  proofs.ConfidentialTokenMintImpactGroups \
   proofs.ConfidentialTokenTotalSupply proofs.ConfidentialTokenApproveHistory
 
 isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
@@ -31,6 +32,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromImpactSupply.o
   proofs/ConfidentialTokenBurnFromImpactSupply.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromNativeEscrow.olean" \
   proofs/ConfidentialTokenBurnFromNativeEscrow.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEscrowGroups.olean" \
+  proofs/ConfidentialTokenBurnFromEscrowGroups.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -47,6 +50,7 @@ import proofs.ConfidentialTokenEscrowSupplyNative
 import proofs.ConfidentialTokenBurnFromNativeSupply
 import proofs.ConfidentialTokenBurnFromImpactSupply
 import proofs.ConfidentialTokenBurnFromNativeEscrow
+import proofs.ConfidentialTokenBurnFromEscrowGroups
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -71,6 +75,8 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.NativeEscrow.evaluate_write,
     ``ConfidentialTokenBurnFrom.NativeEscrow.write_run,
     ``ConfidentialTokenBurnFrom.NativeEscrow.execute_suffix,
+    ``ConfidentialTokenBurnFrom.NativeEscrow.escrow_groups,
+    ``ConfidentialTokenBurnFrom.NativeEscrow.checked_suffix,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
