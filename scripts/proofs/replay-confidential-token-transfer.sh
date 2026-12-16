@@ -214,6 +214,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourceState.olean"
   proofs/ConfidentialTokenBurnSourceState.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSuccessor.olean" \
   proofs/ConfidentialTokenBurnSuccessor.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnLedgerWitness.olean" \
+  proofs/ConfidentialTokenBurnLedgerWitness.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEncodedEscrow.olean" \
   proofs/ConfidentialTokenBurnFromEncodedEscrow.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceFrame.olean" \
@@ -233,6 +235,7 @@ import proofs.ConfidentialTokenTransferOperation
 import proofs.ConfidentialTokenBurnOperation
 import proofs.ConfidentialTokenBurnSettlement
 import proofs.ConfidentialTokenBurnSuccessor
+import proofs.ConfidentialTokenBurnLedgerWitness
 import proofs.ConfidentialTokenBurnHistory
 import proofs.ConfidentialTokenBurnCompleteWitness
 import proofs.ConfidentialTokenBurnPrepare
@@ -343,6 +346,10 @@ run_cmd do
     ``ConfidentialTokenBurn.DigestWitness.constraints,
     ``ConfidentialTokenBurn.CompleteWitness.construct_iff,
     ``ConfidentialTokenBurn.Prepare.satisfies_iff,
+    ``ConfidentialTokenBurn.LedgerWitness.read_iff,
+    ``ConfidentialTokenBurn.LedgerWitness.prepared,
+    ``ConfidentialTokenBurn.LedgerWitness.execute,
+    ``ConfidentialTokenBurn.LedgerWitness.source_match,
     ``ConfidentialTokenBurnFrom.NativeSupply.exact_debit,
     ``ConfidentialTokenBurnFrom.NativeSupply.preserves,
     ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,

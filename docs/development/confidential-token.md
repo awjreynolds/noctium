@@ -232,6 +232,18 @@ and deriving every oracle success from a source run are separate obligations.
 The small additive group in the replay tests wiring and eight rejection
 cases. The test makes no claim about native Jubjub arithmetic.
 
+The [ledger constructor](../../proofs/ConfidentialTokenBurnLedgerWitness.lean)
+takes a source ledger and private inputs. It derives the caller address,
+looks up the registered key and ciphertext under the same address and
+reads the supply from the encoded snapshot. Given successful preparation,
+matching modulus and both debit bounds, one assignment satisfies the
+checked circuit and runs the checked Impact plan. The synthetic replay
+compares all twelve successor slots and ten reads, then rejects five
+missing or mismatched records. If a successful source call with matching
+account and amount writes the same two points, the source successor
+re-encodes to the modeled result. Deriving those points directly from
+source success remains open.
+
 The [native comparison](../../scripts/proofs/DirectBurnNative.lean) takes
 the entering key and balance and the resulting ciphertext from Rust.
 It compares all 34 Lean operation groups and the last ten projected

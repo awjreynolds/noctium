@@ -75,20 +75,23 @@ private def exampleOracle : JubjubOracle :=
     add := fun p q => .ok ((p.1 + q.1) % 101,0)
     neg := fun p => .ok ((101 - p.1) % 101,0) }
 
+def exampleContext (i : Inputs) (address : List Nat) : EvalContext :=
+  let dig := fun (n : Nat) => n :: List.replicate 31 0
+  { modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused",
+    persistentHash32 := fun x =>
+      if x == List.replicate 32 0 then .ok address
+      else if x == secretMessage i then .ok (dig 2)
+      else if x == seedMessage i then .ok (dig 3)
+      else .error "unexpected hash preimage"
+    jubjub := exampleOracle }
+
 #eval show IO Unit from do
   let z := Vector.replicate 32 (0 : UInt8)
   let i : Inputs := ⟨2,z,Vector.replicate 32 7,12,Vector.replicate 32 9⟩
   let v : Values := ⟨scalar 2,zero,scalar 5,zero,scalar 22,zero⟩
   let address := List.range 32
   let dig := fun (n : Nat) => n :: List.replicate 31 0
-  let ctx : EvalContext :=
-    { modulus := Field.modulus, poseidon2 := fun _ _ _ => .error "unused",
-      persistentHash32 := fun x =>
-        if x == List.replicate 32 0 then .ok address
-        else if x == secretMessage i then .ok (dig 2)
-        else if x == seedMessage i then .ok (dig 3)
-        else .error "unexpected hash preimage"
-      jubjub := exampleOracle }
+  let ctx := exampleContext i address
   let some res := prepare ctx i v | throw <| IO.userError "failed direct burn preparation"
   let base : Witness := ⟨fun _ => one, fun _ => (1,2), fun _ => ⟨0, by decide⟩, fun _ => []⟩
   let w := build i 17 v res base
