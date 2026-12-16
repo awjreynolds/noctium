@@ -715,12 +715,31 @@ zero fields. Separate theorems check the skip widths for both owner and
 spender creation. Four altered circuit rows test the comparison, owner key
 and guards for map creation and insertion.
 
+### Delegated escrow read
+
+The [source proof](../../proofs/ConfidentialTokenBurnFromRead.lean)
+recovers all eleven fields from the entering escrow record on a successful
+call. The [ledger read](../../proofs/ConfidentialTokenBurnFromEscrowRead.lean)
+checks the owner and spender in slot 7, then compares the record at those
+keys with the expected fields. A missing key, a node of the wrong kind or
+a mismatch in any field prevents success. The read leaves the vector
+unchanged and adds two membership observations and one record to the trace.
+
+The [read and update proof](../../proofs/ConfidentialTokenBurnFromReadGroups.lean)
+connects the final 48 of 93 scheduled Impact operations. Given a successful
+source call and a matching encoding at the selected keys, the read accepts
+exactly two positive membership flags followed by the eleven source fields
+in order. These include the three memo fields. The combined execution also
+requires the next spend counter. The replay rejects seven changes covering
+public input order, both membership checks, memo wires, the slot, the key
+order and the order of the ciphertext fields.
+
 Lean checks the emitted JSON during elaboration. The projections cover
-73 of 669 ZKIR instructions, including the separate record producer checks.
-The combined theorem assumes an existing escrow owner map in slot 7,
-well-formed optional counter entries in slot 8, the original supply and
-agreement between operands and selected wires. Each projection has its own
-input stream. Binding the full input stream, deriving the private balance,
+107 of 669 ZKIR instructions, including the separate record producer checks.
+The combined theorem assumes canonical source fields and a matching ledger
+path, well-formed optional counter entries in slot 8, the original supply
+and agreement between operands and selected wires. Each projection has its
+own input stream. Binding the full stream, deriving the private balance,
 points and mask, and verifying the full ledger encoder remain open.
 
 Run the following command from the checkout root. The script builds the
