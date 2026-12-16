@@ -157,7 +157,20 @@ ordering and the decoder's write-once wire discipline.
 The history replay uses this byte-level path for each finished run. Its
 Lean controls exercise the last fitting and first overflowing values,
 equal operands, both comparison directions and overflow on either side at
-each supported width. The native comparison covers the four mint histories.
+each supported width. The [Rust controls](../../scripts/proofs/native/history.rs)
+also call the pinned VM directly at every width. Separate circuits exercise
+the bound and the comparison. The comparison circuit publishes its result
+through Impact. Adjacent values across the top bit test bit order, and
+overflow on either side must reject both possible result bits. These are
+preprocessing checks. The four mint histories also verify native proofs.
+
+Run the Rust checks alone without proving parameters from the repository root.
+
+```bash
+source scripts/noctium-dev-env.sh
+python3 -B scripts/proofs/run-native-assurance.py confidential_token \
+  confidential_token_mint_bit_widths -- --ignored --exact --nocapture
+```
 
 Production cryptography and settlement require separate evidence. The
 manifest marks this build as non-deployable. See [native integration](confidential-token.md).

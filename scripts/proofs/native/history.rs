@@ -1,3 +1,82 @@
+// Exercise the pinned VM directly. Keep range checks separate from comparison
+// so a preceding constraint cannot hide a missing bound on either operand.
+fn check_mint_bit_widths() -> anyhow::Result<()> {
+    use transient_crypto::proofs::{KeyLocation, ProofPreimage};
+    assert_eq!(transient_crypto::curve::FR_BITS, 255);
+    let zero = Fr::from(0u64);
+    let one = Fr::from(1u64);
+    let mut limit = one;
+    let mut preimage = ProofPreimage {
+        inputs: vec![],
+        private_transcript: vec![],
+        public_transcript_inputs: vec![],
+        public_transcript_outputs: vec![],
+        binding_input: zero,
+        communications_commitment: None,
+        key_location: KeyLocation("mint-bit-controls".into()),
+    };
+    let load = |instructions: Json| {
+        let ir = json!({
+            "version": {"major": 3, "minor": 2}, "inputs": [], "outputs": [],
+            "do_communications_commitment": false, "instructions": instructions
+        });
+        IrSource::load(ir.to_string().as_bytes())
+    };
+    let input = |name: &str| json!({
+        "op": "public_input", "guard": null, "type": "Scalar<BLS12-381>", "output": name
+    });
+    for width in 1..=248 {
+        let midpoint = limit;
+        limit = limit + limit;
+        let high = limit - one;
+        let range = load(json!([
+            input("%a"), {"op":"constrain_bits","bits":width,"val":"%a"},
+            {"op":"output","vals":[]}
+        ]))?;
+        preimage.public_transcript_inputs.clear();
+        preimage.public_transcript_outputs = vec![high];
+        assert!(preimage.check(&range)?.is_empty());
+        preimage.public_transcript_outputs = vec![limit];
+        assert!(preimage.check(&range).is_err(), "range overflow at width {width}");
+
+        let comparison = load(json!([
+            input("%a"), input("%b"),
+            {"op":"less_than","bits":width,"a":"%a","b":"%b","output":"%result"},
+            {"op":"impact","guard":"0x01","inputs":["%result"]},
+            {"op":"output","vals":[]}
+        ]))?;
+        // The adjacent values across the top bit distinguish reversed bit order.
+        for (a, b, expected) in [
+            (zero, high, one),
+            (high, zero, zero),
+            (high, high, zero),
+            (midpoint - one, midpoint, one),
+            (midpoint, midpoint - one, zero),
+        ] {
+            preimage.public_transcript_outputs = vec![a, b];
+            preimage.public_transcript_inputs = vec![expected];
+            assert_eq!(preimage.check(&comparison)?, [None]);
+            preimage.public_transcript_inputs = vec![one - expected];
+            assert!(preimage.check(&comparison).is_err(), "wrong comparison at width {width}");
+        }
+        for operands in [[limit, zero], [zero, limit]] {
+            preimage.public_transcript_outputs = operands.to_vec();
+            for guess in [zero, one] {
+                preimage.public_transcript_inputs = vec![guess];
+                assert!(preimage.check(&comparison).is_err(), "comparison overflow at width {width}");
+            }
+        }
+    }
+    println!("Rust bit controls: all 248 decoder widths checked");
+    Ok(())
+}
+
+#[test]
+#[ignore = "local upstream ZKIR bit predicates"]
+fn confidential_token_mint_bit_widths() -> anyhow::Result<()> {
+    check_mint_bit_widths()
+}
+
 #[test]
 #[ignore = "requires fresh pinned mint artifacts and the official K15 SRS"]
 fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
@@ -10,6 +89,7 @@ fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
         values.iter().map(|value| hex::encode(value.as_le_bytes())).collect()
     }
 
+    check_mint_bit_widths()?;
     let directory = mint_artifacts();
     let (fixture, circuit, registered) = ObservedMint::register(&directory)?;
     let first_inputs = fixture.inputs(&registered, 10, 1, 0x31, 2);
