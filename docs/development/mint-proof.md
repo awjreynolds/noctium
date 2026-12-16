@@ -474,6 +474,16 @@ The [pair](../../proofs/ConfidentialTokenMintPair.lean) evaluates the caller and
 
 [Joint credit](../../proofs/ConfidentialTokenMintJointCredit.lean) links one increment to a committed pair and proves the supply and recipient credit increase by the caller’s amount under the mint premises. The same callee run yields the decoded ledger projection. [Examples](../../proofs/ConfidentialTokenMintPairExamples.lean) advance the counter from 7 to 8 and reach the supply cap. They reject altered amounts and recipients even under collisions in the toy hash, a changed route, reversed calls, replay, overflow and substituted review data.
 
+### Serial mint histories
+
+Run `bash scripts/proofs/replay-mint-pair-history.sh` to rebuild the proofs and check the axioms of all 12 public results. This replay uses no wallet or network settlement.
+
+The [history proof](../../proofs/ConfidentialTokenMintPairHistory.lean) follows a finite list of attempts on one deployment. Each accepted identifier appears once. A later attempt with the same identifier fails even after intervening calls or changes to the arguments. Refusals leave both states unchanged. The accepted count fits UInt64 and the resulting supply fits UInt128. The examples exercise reordered calls, repeated recipients, duplicate IDs and retries at the limit.
+
+The [totals proof](../../proofs/ConfidentialTokenMintPairTotals.lean) counts each submitted recipient once, including recipients with only failed attempts. Their accepted amounts sum to the public supply increase. To interpret an individual total as [encrypted pending credit](../../proofs/ConfidentialTokenMintPairCredits.lean), supply the matching initial key and opening, an amount within the proved bound and the Jubjub model, including its short-period exclusion.
+
+These results assume authenticated host inputs, reviewed identifiers, serial atomic decisions and no intervening writes outside the history. They do not establish native settlement or concurrent execution.
+
 The [atomic transition](../../Noctium/Verification/AtomicPair.lean) models one isolated snapshot, a fresh identifier and a final decision. It assumes authentic host data and atomic settlement. It does not prove ledger concurrency rules, caller compiler preservation, signature verification or deployed identities. [Linked native proofs](confidential-token.md#offline-proofs-for-one-linked-intent) check a separate offline example.
 
 ## Information released by the guards
