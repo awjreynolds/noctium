@@ -143,6 +143,22 @@ histories checks the replay against the proof's public fields and skips,
 then changes, removes and appends a field in each stream. A different
 successful execution with different memory lies outside this uniqueness result.
 
+The [byte proof](../../proofs/ConfidentialTokenMintByteBits.lean) expands
+32 little-endian bytes with masks 1 through 128. The
+[field proof](../../proofs/ConfidentialTokenMintRustBits.lean) shows the
+high-bit scan succeeds exactly when the value fits, and the reverse fold
+reconstructs the canonical field value. For any row list with accepted
+widths (1 through 248), the [processor proof](../../proofs/ConfidentialTokenMintBitProcessor.lean)
+replaces ConstrainBits and LessThan with these operations and preserves the
+entire typed result, including rejection. All other instructions keep their
+typed semantics. This assumes canonical field encodings, numeric field
+ordering and the decoder's write-once wire discipline.
+
+The history replay uses this byte-level path for each finished run. Its
+Lean controls exercise the last fitting and first overflowing values,
+equal operands, both comparison directions and overflow on either side at
+each supported width. The native comparison covers the four mint histories.
+
 Production cryptography and settlement require separate evidence. The
 manifest marks this build as non-deployable. See [native integration](confidential-token.md).
 

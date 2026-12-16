@@ -1,4 +1,5 @@
 import proofs.ConfidentialTokenMintInputCursors
+import proofs.ConfidentialTokenMintBitProcessor
 
 /-! Concrete replay of the pinned mint processor with crypto results requested
 from the zkir-321 sidecar. This is an executable comparison, not a Rust VM
@@ -212,9 +213,12 @@ private def requireRejected {α : Type} (label : String) (candidate : Option α)
 
 private def finished (ctx : EvalContext) (initial : TypedState) (rows : List Row) :
     IO { final : TypedState // runFinished ctx initial rows = some final } := do
-  match result : runFinished ctx initial rows with
-  | some final => return ⟨final, result⟩
-  | none => throw (IO.userError "full mint processor run rejected")
+  if widths : rows.all ConfidentialTokenMintBitProcessor.supported = _root_.Bool.true then
+    match result : ConfidentialTokenMintBitProcessor.byteFinished ctx initial rows with
+    | some final =>
+      return ⟨final, (ConfidentialTokenMintBitProcessor.finished_eq ctx initial rows widths).symm.trans result⟩
+    | none => throw (IO.userError "byte-level mint processor run rejected")
+  else throw (IO.userError "unsupported bit width in mint processor")
 
 private def runCaseChecked (sidecar : String) (program : MintProgram)
     (json : Json) (names : program.arguments = argumentNames) : IO Unit := do
@@ -297,6 +301,7 @@ def run (sidecar : String) (zkirPath : System.FilePath)
   unless checkCoverage artifact do throw (IO.userError "mint artifact coverage failed")
   let program ← IO.ofExcept (ConfidentialTokenMintRelation.decode (ArtifactBytes.tree artifact))
   unless casePaths.length == 4 do throw (IO.userError "expected four mint history cases")
+  ConfidentialTokenMintBitProcessor.controls (context {}) (startCase zero zero zero [] [] [])
   for path in casePaths do
     let json ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
     runCase sidecar program json
