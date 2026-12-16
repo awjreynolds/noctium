@@ -873,6 +873,14 @@ The test covers zero, maximum values, a partial debit and an overdraft
 against each balance separately. The public supply is an input here.
 Binding it to a ledger read needs the ledger encoding.
 
+The [caller constructor](../../proofs/ConfidentialTokenBurnFromCallerWitness.lean)
+computes the two hashes from separate private inputs and rejects an oracle
+failure, wrong digest length or out-of-range byte. Given those successful
+hashes, it assigns the public spender limbs, the equality checks and the
+opening scalar. The same two debit bounds characterize satisfaction of
+400 distinct rows. Matching the generated caller to an independently
+supplied public address still requires a separate check.
+
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
 
