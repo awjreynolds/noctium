@@ -150,6 +150,14 @@ commitment and reversed address before a valid request. A second valid
 opening and a replay of the winner produce no further payout.
 This result uses the same hash and host assumptions for each submission.
 
+The theorem `final_ledgers_eq_iff` compares two histories starting from
+the same funded state. Both final ledgers agree exactly when both histories
+have a qualifying submission or neither does. A payout empties the locked
+balance and credits the registered beneficiary. The initial positive balance
+distinguishes a payout from no payout. Credentials, openings and the number
+of attempts need not agree. This observer sees only the two final ledgers.
+The theorem excludes transaction headers, timing and failure messages.
+
 The [registry and vault source](../../examples/EligibilityEscrowComposition.lean) separates private eligibility authorization from the public escrow credit. `EligibilityRegistry.authorize` verifies the credential and marks its record used. `EscrowVault.release` reads the registry address and claims that authorization before it writes the credit. The [Lean proof](../../proofs/EligibilityEscrowComposition.lean) checks the actual effect order and selector, proves that the ordinary single-contract evaluator cannot execute the vault operation alone, and rejects a changed registry address at the evaluated-claim boundary.
 
 The two-attempt pilot commits both owner states only on success. The first attempt sets `used` and credits 42. Replay refuses and retains both post-states. The `droppedCredit` mutation removes the credited write. A typed observer sees a public credit of 42 for the original and 0 for the mutation after one accepted request. This one-request prefix distinguishes the policies.

@@ -385,13 +385,13 @@ pending ciphertext and memo. The test compares both complete tagged post-states
 with native execution from the preceding finalized state.
 
 On 16 December 2026, the [funded replay](../../scripts/proofs/replay-confidential-token-funded-public.py)
-at `1308c45ceff83c50cea7bf732c09f896c4bf9462` verified four finalized receipts.
-The inclusion and finalization heights were 11 for token deployment, 14 for
-caller deployment, 18 for registration and 23 for the two-call mint.
+at `82cfcfb409a9ead2b73ae643ab26ebd822284804` verified four finalized receipts.
+The inclusion and finalization heights were 6 for token deployment, 9 for
+caller deployment, 13 for registration and 18 for the two-call mint.
 The public report SHA-256 was
-`1d5a7c82944422a7e2419fa88e1c95301d1c8cb4bbf0b0d2674121b74f6b7781`.
+`6fcb73a013f22f6bbdb180ec6b62469f612de44cc67d59eb2c4d0434e7cb0f47`.
 The submitted slots shared intent ID
-`16d20021a7eeff8e621d81095af7e5b419a86a1f895129bb61bc4a49b705da11`.
+`62f2255d61b3faa1b85a3b1956764623f1471c73bb3d4cf5505d79752ba559b1`.
 
 | Slot | Operation | Installed verifier SHA-256 |
 | --- | --- | --- |
@@ -402,8 +402,12 @@ Before releasing their proofs, [both owners](../../scripts/proofs/native/funded_
 replayed their own instructions and skip positions. Lean reconstructed each
 binding and commitment and compared all 43 caller fields and 300 mint fields
 with the frozen draft. The coordinator compared both attached calls with the same
-draft before submission. The receipt check then bound the submitted
-transaction to both finalized states. The receipt alone does not expose
+draft before submission. The [receipt check](../../scripts/proofs/native/receipts.rs)
+bound the submitted transaction to both finalized states, compared the sealed
+parent binding and all 343 fields with the draft, then verified both V3 proofs
+against the installed keys. Substituting the registration binding changed
+only the first field of each statement. Both proofs then failed verification.
+The receipt alone does not expose
 the private inputs or reconstruct either vector. Each owner removed its
 temporary case before returning its proof.
 

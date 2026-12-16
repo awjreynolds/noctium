@@ -179,6 +179,10 @@ successfully. The canonical public report SHA-256 was
 `1d5a7c82944422a7e2419fa88e1c95301d1c8cb4bbf0b0d2674121b74f6b7781`.
 The report excludes raw receipts and private history payloads.
 
+The later [funded replay](confidential-token.md#funded-cross-contract-mint-on-localnet)
+at `82cfcfb4` checked the sealed statements and both V3 proofs directly.
+That run focused on the funded observer and did not repeat the four histories.
+
 On the qualified development host, run the following in a clean checkout
 at the repository root or directly under `build/worktrees/`. The local
 environment needs the pinned development images, the reviewed ZKIR tool,

@@ -79,4 +79,44 @@ theorem first_qualified (a : Artifacts) (s : State)
         spent_suffix current.registryHash.modulus s _ rest
       simp only [ite_true, done]
 
+/-- Observe only the two final ledgers. The winning submission, attempt count,
+failure details, transaction headers and timing are outside this observer. -/
+def publicPayout (s : State) : Owners :=
+  (registryStateFor s.registered.val s.registeredTag.val Bool.true,
+   vaultStateAfterFor s.address.bytes s.locked.val s.registered.val)
+
+theorem final_ledgers (a : Artifacts) (s : State)
+    (positive : 0 < s.locked.val) (bound : s.locked.val < 2^64)
+    (items : List Submission) (agreement : ∀ item ∈ items, Agreement ctx h item.1) :
+    (executeAll ctx items s.before).2 =
+      if items.any (qualifies h s) then publicPayout s else s.before := by
+  rw [first_qualified a s positive bound items agreement, ← List.isSome_find?]
+  cases found : items.find? (qualifies h s) with
+  | none => rfl
+  | some item =>
+    have ok := List.find?_some found
+    simp only [qualifies, decide_eq_true_eq] at ok
+    change s.after item.1 = publicPayout s
+    simp only [State.after, publicPayout, ← ok.2.1]
+
+/-- For fixed initial ledgers, the exact information visible in their final
+values is whether any submission qualified. No equality of secrets is assumed. -/
+theorem final_ledgers_eq_iff (a : Artifacts) (s : State)
+    (positive : 0 < s.locked.val) (bound : s.locked.val < 2^64)
+    (left right : List Submission)
+    (agreeLeft : ∀ item ∈ left, Agreement ctx h item.1)
+    (agreeRight : ∀ item ∈ right, Agreement ctx h item.1) :
+    (executeAll ctx left s.before).2 = (executeAll ctx right s.before).2 ↔
+      left.any (qualifies h s) = right.any (qualifies h s) := by
+  have distinct : publicPayout s ≠ s.before := by
+    intro same
+    have locked := congrArg (fun owners : Owners => owners.2.cells.lookup "locked") same
+    change some (Value.uint (2^64 - 1) 0) = some (Value.uint (2^64 - 1) s.locked.val) at locked
+    have zero := (Value.uint.inj (Option.some.inj locked)).2
+    omega
+  rw [final_ledgers a s positive bound left agreeLeft,
+      final_ledgers a s positive bound right agreeRight]
+  cases left.any (qualifies h s) <;> cases right.any (qualifies h s) <;>
+    simp [distinct, Ne.symm distinct]
+
 end Noctium.EligibilityEscrowPair

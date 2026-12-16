@@ -16,6 +16,7 @@ run_cmd do
       ``EligibilityEscrowPair.verified_iff, ``EligibilityEscrowPair.atomic_pair,
       ``EligibilityEscrowPair.funded_iff, ``EligibilityEscrowPair.qualifies_iff,
       ``EligibilityEscrowPair.spent_suffix, ``EligibilityEscrowPair.first_qualified,
+      ``EligibilityEscrowPair.final_ledgers, ``EligibilityEscrowPair.final_ledgers_eq_iff,
       ``EligibilityEscrowPreview.preview_entries, ``EligibilityEscrowPreview.statement_eq,
       ``EligibilityEscrowHeaders.linked_statements] do
     for name in ← Lean.collectAxioms root do
