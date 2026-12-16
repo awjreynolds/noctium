@@ -311,6 +311,14 @@ The last assumption applies to source-to-witness construction. Equality of
 the projected ledger does not imply equality of unrelated host state or
 of error messages.
 
+The [history equivalence](../../proofs/ConfidentialTokenBurnHistorySoundness.lean)
+fixes the entire ordered list of public and private tapes and the final
+machine. The witness count must equal the tape count before pairing them.
+Each successful source call supplies the next ledger and read prefix.
+No intermediate ledger is given to the theorem. The empty list preserves
+the entering machine. The same checks and coordinate assumption apply
+throughout. A failed history need not give the same error at the same step.
+
 The [preflight proof](../../proofs/ConfidentialTokenBurnPreflight.lean)
 checks input widths, available funds, the registered account and all four
 entering coordinates before hash or curve evaluation. A failed check rules

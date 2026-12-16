@@ -276,6 +276,7 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardRecords.ole
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardWrites.olean" proofs/ConfidentialTokenBurnForwardWrites.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnForwardEffects.olean" proofs/ConfidentialTokenBurnForwardEffects.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSoundness.olean" proofs/ConfidentialTokenBurnSoundness.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnHistorySoundness.olean" proofs/ConfidentialTokenBurnHistorySoundness.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -284,7 +285,7 @@ import proofs.ConfidentialTokenBurnOperation
 import proofs.ConfidentialTokenBurnSettlement
 import proofs.ConfidentialTokenBurnSuccessor
 import proofs.ConfidentialTokenBurnLedgerWitness
-import proofs.ConfidentialTokenBurnSoundness
+import proofs.ConfidentialTokenBurnHistorySoundness
 import proofs.ConfidentialTokenBurnHistory
 import proofs.ConfidentialTokenBurnCompleteWitness
 import proofs.ConfidentialTokenBurnPrepare
@@ -442,6 +443,7 @@ run_cmd do
     ``ConfidentialTokenBurn.Soundness.execute,
     ``ConfidentialTokenBurn.Soundness.native_to_source,
     ``ConfidentialTokenBurn.Soundness.iff_source,
+    ``ConfidentialTokenBurn.HistorySoundness.iff_source,
     ``ConfidentialTokenBurnFrom.NativeSupply.exact_debit,
     ``ConfidentialTokenBurnFrom.NativeSupply.preserves,
     ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,
