@@ -332,17 +332,28 @@ the parameter and artifact digests before loading them.
 bash scripts/proofs/replay-mint-caller-native.sh --linked
 ```
 
-The replay builds the caller and callee once, uses the same files for
-the native checks and linked proof test, and removes the temporary
-directory on exit. The ledger library attaches two V3 proofs. The test verifies both against
+The replay builds the caller and callee once. Lean checks the emitted
+mint relation and Impact plan and rejects substitutions from the caller.
+The ledger library attaches two V3 proofs. The test verifies both against
 the ledger's public inputs and checks the link between the two calls.
 Each verifier rejects the other slot's proof and a different intent commitment.
 The test compares both serialized verifier keys with SHA-256 pins from a
 separate upstream zkir compile at revision 7a51b3385bbf4bce3604df87a7c70867c9ab43c0.
 That compiler reports 423 rows at K9 for claimMint and 25,126 at K15 for mint.
 The test uses fresh local keys, synthetic contexts and an unfunded intent.
-The [source composition proof](mint-proof.md#two-call-mint) separately
-checks the caller count and recipient credit.
+After both proofs verify, the test records the mint's original operations,
+resource counters, serialized effects, parent commitment and processor
+inputs in a private temporary file. The [Lean replay](../../scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean)
+recomputes the preview and binding. It uses the pinned Rust hash primitive
+to recompute the commitment from the opening and three arguments. Changing
+the parent bytes changes only the first field. Changing the opening changes
+only the second. The typed processor checks all 317 rows, 300 public fields
+and 75 skip positions against the same verified call.
+
+The replay removes the temporary files on exit. The native serializers,
+JSON exchange and cryptographic sidecar remain trusted. See the
+[accepted mint theorem](mint-proof.md#one-accepted-processor-run) for the
+assumptions linking the caller count and recipient credit.
 
 ### Funded cross-contract mint on localnet
 

@@ -81,6 +81,34 @@ Impact branch. Other upstream Rust instructions need separate proofs.
 Production cryptography and settlement require separate evidence. The
 manifest marks this build as non-deployable. See [native integration](confidential-token.md).
 
+### One accepted processor run
+
+[checked_mint](../../proofs/ConfidentialTokenMintProcessorStatement.lean)
+starts from a successful typed execution of the checked mint program.
+The [schedule](../../proofs/ConfidentialTokenMintProcessorSchedule.lean)
+recovers the active tape, 298 padded fields and 75 skip positions.
+The [caller comparison](../../proofs/ConfidentialTokenMintPreviewClaim.lean)
+packs the recipient and amount from the same assignment. Matching the
+opening and both arguments gives the same hash input as the caller.
+The proof makes no inference from equal digests to equal private inputs.
+
+The [transition](../../proofs/ConfidentialTokenMintProcessorCredit.lean)
+reconstructs the source inputs, instantiates the decoded Impact plan and
+executes the resulting operations on the encoded entering ledger. Its
+successor agrees with the source call. In the atomic pair model, accepting
+a fresh intent increments the issuance count once. Supply and pending
+credit both rise by the caller's amount. Rejection leaves the entering
+snapshot unchanged. Reusing the identifier leaves the resulting snapshot
+unchanged.
+
+The model assumes authentic host inputs, including call order, private
+agreement, prior ledger reads and membership flags. The flags distinguish
+an absent epoch from a stored zero. It also requires the matching key,
+bounded prior balance, curve model and successful preview and serialization.
+The [linked replay](confidential-token.md#offline-proofs-for-one-linked-intent)
+tests one native execution. General Rust equivalence and settlement on a
+deployed network remain separate obligations.
+
 ## Offline verification
 
 Export `NOCTIUM_MINT_PROOF_SRS` to the local official bls_midnight_2p15 file. The [native test](../../scripts/proofs/native/mint.rs) pins its SHA-256 and the emitted mint relation, Impact plan and witness control. With the locked Rust dependencies cached, run the following from the repository root.
