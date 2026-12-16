@@ -8,27 +8,39 @@ scratch=$(mktemp -d "$PWD/build/experiments/mint-caller-native.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 source scripts/noctium-dev-env.sh
 
-if [[ $# == 1 && $1 == --native-only ]]; then
+linked=0
+if [[ $# == 1 && $1 == --linked ]]; then
+  test -f "${NOCTIUM_CLAIM_MINT_PROOF_SRS:?set the official K9 SRS path}"
+  test -f "${NOCTIUM_MINT_PROOF_SRS:?set the official K15 SRS path}"
+  linked=1
+  native_only=0
+elif [[ $# == 1 && $1 == --native-only ]]; then
   native_only=1
 elif [[ $# == 0 ]]; then
   native_only=0
 else
-  echo "usage: $0 [--native-only]" >&2
+  echo "usage: $0 [--native-only|--linked]" >&2
   exit 2
 fi
 
 check_composition_proofs() {
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintComposition \
-  proofs.ConfidentialTokenMintPairRollback
+  proofs.ConfidentialTokenMintPairRollback proofs.ConfidentialTokenMintPreview
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
 import proofs.ConfidentialTokenMintComposition
 import proofs.ConfidentialTokenMintPairRollback
+import proofs.ConfidentialTokenMintPreview
 
 open Lean
 
 run_cmd do
   let roots := [
+    ``OpenZeppelinPort.ConfidentialTokenMintPreview.scan_schedule,
+    ``OpenZeppelinPort.ConfidentialTokenMintPreview.preview_payload,
+    ``OpenZeppelinPort.ConfidentialTokenMintPreview.communication_eq_claim,
+    ``OpenZeppelinPort.ConfidentialTokenMintPreview.statement_eq,
+    ``OpenZeppelinPort.ConfidentialTokenMintPreview.source_preview_complete,
     ``OpenZeppelinPort.ConfidentialTokenMintPairRollback.reviewed_callee_failure_rolls_back,
     ``OpenZeppelinPort.ConfidentialTokenMintPairRollback.reviewed_overflow_is_nonvacuous,
     ``OpenZeppelinPort.ConfidentialTokenMintComposition.compositionParentsTwo_rejects_duplicate_commitment,
@@ -120,3 +132,14 @@ grep -q '^test result: ok\. 1 passed; 0 failed;' "$scratch/native.log" || {
 }
 
 echo 'mint native replay passed with fresh plans and composition controls'
+
+if [[ $linked == 1 ]]; then
+  NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
+    python3 -B scripts/proofs/run-native-assurance.py confidential_token \
+      confidential_token_mint_proves_linked_intent -- --ignored --exact --nocapture \
+      | tee "$scratch/linked.log"
+  grep -q '^test result: ok\. 1 passed; 0 failed;' "$scratch/linked.log" || {
+    echo 'expected exactly one passing linked mint proof test' >&2
+    exit 1
+  }
+fi

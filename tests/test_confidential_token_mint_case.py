@@ -420,6 +420,7 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
                          "scripts/proofs/ConfidentialTokenMintReplay.lean",
                          "proofs/ConfidentialTokenMintComparison.lean",
                          "proofs/ConfidentialTokenMintRustImpactCompleteness.lean",
+                         "proofs/ConfidentialTokenMintProcessorReplay.lean",
                          "proofs/ConfidentialTokenMintCompilerImpact.lean",
                          "scripts/proofs/native/history.rs",
                          "scripts/proofs/replay-mint-processor-histories.sh",

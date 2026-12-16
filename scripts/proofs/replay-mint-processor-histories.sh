@@ -10,9 +10,9 @@ trap 'rm -rf -- "$scratch"' EXIT
 source scripts/noctium-dev-env.sh
 unset LEAN_PATH LEAN_SRC_PATH
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintHistoryExamples \
-  proofs.ConfidentialTokenMintProcessorSound proofs.ConfidentialTokenMintRustImpactRefinement
+  proofs.ConfidentialTokenMintProcessorReplay proofs.ConfidentialTokenMintRustImpactRefinement
 test "$(grep -c '^examples/' "$scratch/local-order")" = 1
-test "$(grep -c '^proofs/' "$scratch/local-order")" = 39
+test "$(grep -c '^proofs/' "$scratch/local-order")" = 41
 # The Bytes32 chunk proof uses source_low31 from the balance construction.
 grep -Fxq 'proofs/ConfidentialTokenMintBalanceConstruction.lean' "$scratch/local-order"
 test "$(grep -c '^Noctium\.Verification\.' "$scratch/lake-roots")" = 11
@@ -26,12 +26,17 @@ isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialT
 python3 -B scripts/proofs/check-confidential-token-mint.py --artifacts "$scratch/artifacts"
 cat > "$scratch/Controls.lean" <<'EOF'
 import proofs.ConfidentialTokenMintProcessorWhole
+import proofs.ConfidentialTokenMintProcessorReplay
 import proofs.ConfidentialTokenMintRustImpactRefinement
 import Lean
 
 open Lean
 run_cmd do
   let roots := [
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorReplay.runFinished_replays_partial_impact,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorReplay.mixed_partial_replay,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorReplay.initial_memory_rejected,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorReplay.missing_active_wire_rejected,
     ``OpenZeppelinPort.ConfidentialTokenMintRustImpactRefinement.rustImpactStep_refines,
     ``OpenZeppelinPort.ConfidentialTokenMintRustImpactRefinement.rustImpactRows_refines,
     ``OpenZeppelinPort.ConfidentialTokenMintRustImpactRefinement.rustImpactRows_refines_checked_preimage,
