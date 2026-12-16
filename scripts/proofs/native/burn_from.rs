@@ -211,7 +211,13 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
                 trace.record(&plan, after, &second, &final_run)?;
             }
             if let Some(srs) = std::env::var_os("NOCTIUM_BURN_FROM_PROOF_SRS") {
-                prove_burn_history(&circuit, &execution, &final_run, std::path::Path::new(&srs))?;
+                prove_burn_history(
+                    &circuit,
+                    &state,
+                    &execution,
+                    &final_run,
+                    std::path::Path::new(&srs),
+                )?;
             }
             let end = &final_run.after.state;
             let (spent_end, owned_end, memo_end) = escrow(end);

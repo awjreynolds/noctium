@@ -609,5 +609,6 @@ NOCTIUM_BURN_FROM_FIXTURE="$scratch/burn-from.json" \
 if [[ -n ${NOCTIUM_BURN_FROM_PROOF_SRS+x} ]]; then
   grep -Fxq 'burnFrom K16 verified: supply 10, 0 skipped groups' "$scratch/native.log"
   grep -Fxq 'burnFrom K16 verified: supply 7, 9 skipped groups' "$scratch/native.log"
+  grep -Fxq 'burnFrom: two attached proofs verified under one intent' "$scratch/native.log"
 fi
 isolated_lean --run scripts/proofs/BurnFromNative.lean "$scratch/burn-from.json" "$scratch/artifacts"

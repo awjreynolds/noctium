@@ -1083,12 +1083,18 @@ bash scripts/proofs/replay-confidential-token-transfer.sh
 For offline proof verification, set `NOCTIUM_BURN_FROM_PROOF_SRS` to the
 local `bls_midnight_2p16` file before running the same command. The
 [native check](../../scripts/proofs/native/burn_from_proof.rs) validates the
-parameter digest and generates keys and proofs in memory for the two
-consecutive burns only. Each proof verifies against 432 fields, including
+parameter digest and registers a freshly generated verifier in a synthetic
+contract state. The ledger assembles the two consecutive burns in one
+unfunded intent with separate random commitment openings. Reversing the
+calls fails the state continuity check. Each attached V3 proof verifies
+against the ledger's 432 public fields, including
 the binding input, communications commitment and 430 scheduled fields.
-Swapping statements fails in both directions. Changing either header field,
+The prover and ledger agree on every field. Both proofs fail under a
+different intent commitment or a zero binding. Swapping statements fails
+in both directions. Changing either header field,
 the written supply or the first field of any of the nine skipped groups
 also fails. These checks exercise the native verifier outside Lean.
+They do not establish a deployed verifier identity or a finalized receipt.
 
 The decoded fresh ZKIR must equal the checked native program. The retained
 Impact metadata gives the circuit file name, which fresh embedded circuit
