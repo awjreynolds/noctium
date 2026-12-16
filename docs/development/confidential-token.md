@@ -647,6 +647,13 @@ only at slot 6. The read trace gains the prior supply. `source_complete`
 constructs a witness for the projection from the source call and shows the
 next modeled getter reads the reduced amount.
 
+The [Impact evaluation proof](../../proofs/ConfidentialTokenBurnFromImpactSupply.lean)
+decodes the final six operations and evaluates their expressions. Given
+the entering supply and the same debit in the Impact environment, the
+decoded program produces the six groups of the projected ZKIR witness
+and writes the reduced value. The replay rejects substituting the old
+supply for the subtraction or disabling storage on the value push.
+
 The replay checks the emitted JSON during Lean elaboration. The kernel
 proof covers the selected instructions and modeled operations. It assumes
 the preceding execution reaches this suffix with the entering supply

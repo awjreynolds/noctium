@@ -18,7 +18,8 @@ isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialT
   --emit ledger --emit witness --output "$scratch/artifacts"
 # The native getter checks the emitted ZKIR and Impact files during elaboration.
 lake build Noctium.Verification Noctium.Verification.GenericStateVM Noctium.Verification.ScalarNormalization \
-  Noctium.Verification.NativeRelationJson Noctium.Verification.NativeState
+  Noctium.Verification.NativeRelationJson Noctium.Verification.NativeState \
+  Noctium.Verification.ImpactScheduleComparison
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/artifacts"
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenTotalSupplyNative.olean" \
   proofs/ConfidentialTokenTotalSupplyNative.lean
@@ -26,6 +27,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenEscrowSupplyNative.ole
   proofs/ConfidentialTokenEscrowSupplyNative.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromNativeSupply.olean" \
   proofs/ConfidentialTokenBurnFromNativeSupply.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromImpactSupply.olean" \
+  proofs/ConfidentialTokenBurnFromImpactSupply.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -40,6 +43,7 @@ import proofs.ConfidentialTokenEscrowConservation
 import proofs.ConfidentialTokenTotalSupplyNative
 import proofs.ConfidentialTokenEscrowSupplyNative
 import proofs.ConfidentialTokenBurnFromNativeSupply
+import proofs.ConfidentialTokenBurnFromImpactSupply
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -59,6 +63,8 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.NativeSupply.exact_debit,
     ``ConfidentialTokenBurnFrom.NativeSupply.preserves,
     ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,
+    ``ConfidentialTokenBurnFrom.NativeSupply.evaluate_suffix,
+    ``ConfidentialTokenBurnFrom.NativeSupply.source_to_decoded_write,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
