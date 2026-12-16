@@ -44,7 +44,7 @@ for module in EscrowVault{Groups,Guards,Selector,Relation,Completeness,Payout,Ex
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/proofs/$module.olean" "proofs/$module.lean"
 done
-for module in EligibilityEscrowPair EligibilityEscrowPairHistory EligibilityEscrowPreview EligibilityEscrowHeaders; do
+for module in EligibilityEscrowPair EligibilityEscrowPairHistory EligibilityEscrowPreview EligibilityEscrowHeaders EligibilityEscrowObserver; do
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/proofs/$module.olean" "proofs/$module.lean"
 done

@@ -1,4 +1,4 @@
-import proofs.EligibilityEscrowHeaders
+import proofs.EligibilityEscrowObserver
 
 open Lean Noctium Noctium.Verification NativeRelation ImpactCallPreview
 
@@ -27,7 +27,7 @@ private def partition (j : Json) (remaining : List (List Scalar)) :
   return (some part, some details, remaining.drop n)
 
 private def check (j : Json) (address : List Nat) (entryName : String)
-    (expected : List (List Scalar)) : Except String (Scalar × ByteArray) := do
+    (expected : List (List Scalar)) : Except String (Scalar × ByteArray × List Scalar) := do
   let groups ← j.getObjValAs? (List (List String)) "groups"
   unless groups == expected.map (fun g => g.map fun x => toString x.val) do
     throw "verified groups differ from Lean"
@@ -50,7 +50,7 @@ private def check (j : Json) (address : List Nat) (entryName : String)
   let some altered := rebuild changed digest | throw "parent mutation failed to serialize"
   unless altered.head? != statement.head? && altered.tail == statement.tail do
     throw "parent mutation failed to isolate binding"
-  return (digest, details.parentPedersen)
+  return (digest, details.parentPedersen, statement)
 
 private def readCase (path : String) : IO (Scalar × Json) := do
   let j ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
@@ -86,7 +86,7 @@ def main (args : List String) : IO Unit := do
   let ops := EligibilityRegistryImpact.operations (scalar 7) tag Bool.false
   unless groups == NativeState.groups ops && groups.length == 12 && groups.flatten.length == 38 do
     throw (IO.userError "registry transcript mismatch")
-  let (childDigest, parent) ← IO.ofExcept (check actual addr.bytes "authorize" groups)
+  let (childDigest, parent, registryFields) ← IO.ofExcept (check actual addr.bytes "authorize" groups)
   let (commitment, payout) ← readCase vault
   unless childDigest == commitment do throw (IO.userError "registry commitment differs from vault claim")
   let expected := EscrowVaultGroups.groups (EscrowVaultAddress.high addr)
@@ -94,6 +94,19 @@ def main (args : List String) : IO Unit := do
     commitment (scalar 42) zero (scalar 7)
   unless expected.length == 27 && expected.flatten.length == 85 do
     throw (IO.userError "vault transcript mismatch")
-  let (_, vaultParent) ← IO.ofExcept (check payout vaultAddress "release" expected)
+  let (_, vaultParent, vaultFields) ← IO.ofExcept (check payout vaultAddress "release" expected)
   unless parent == vaultParent do throw (IO.userError "parent commitments differ")
+  let state : EligibilityEscrowPair.State :=
+    ⟨addr, scalar 7, tag, Bool.false, scalar 42, .cell (NativeState.field zero)⟩
+  let pair := (vaultFields, registryFields)
+  let some x := EligibilityEscrowObserver.extract pair | throw (IO.userError "missing headers")
+  let expand := EligibilityEscrowObserver.expand state
+  unless expand x == pair do throw (IO.userError "escrow statement reconstruction failed")
+  let bump := fun n : Scalar => scalar (n.val + 1)
+  let changed := {x with registryDigest := bump x.registryDigest}
+  for altered in [{x with vaultBinding := bump x.vaultBinding},
+                  {x with vaultDigest := bump x.vaultDigest},
+                  {x with registryBinding := bump x.registryBinding}, changed] do
+    if expand altered == pair then throw (IO.userError "header change went undetected")
+  if (expand changed).1 == vaultFields then throw (IO.userError "vault ignored registry digest")
   IO.println "Verified both escrow statements against Lean (40 registry fields, 87 vault fields)"

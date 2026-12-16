@@ -1,5 +1,4 @@
-import proofs.EligibilityEscrowPairHistory
-import proofs.EligibilityEscrowHeaders
+import proofs.EligibilityEscrowObserver
 
 open Lean Noctium Noctium.Verification EscrowVaultRelation
 open EligibilityRegistryIdentity (decode fileBytes)
@@ -19,7 +18,10 @@ run_cmd do
       ``EligibilityEscrowPair.final_ledgers, ``EligibilityEscrowPair.final_ledgers_eq_iff,
       ``EligibilityEscrowPair.ledgerTrace_eq_iff, ``EligibilityEscrowPair.reordered_attempts,
       ``EligibilityEscrowPreview.preview_entries, ``EligibilityEscrowPreview.statement_eq,
-      ``EligibilityEscrowHeaders.linked_statements] do
+      ``EligibilityEscrowHeaders.linked_statements,
+      ``EligibilityEscrowObserver.dimensions, ``EligibilityEscrowObserver.reconstruct,
+      ``EligibilityEscrowObserver.fields_eq_iff, ``EligibilityEscrowObserver.restore_history,
+      ``EligibilityEscrowObserver.history_eq_iff] do
     for name in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains name do
         throwError "unapproved axiom {name} in {root}"
@@ -92,6 +94,17 @@ private def checkHistory : IO Unit := do
   let ([winner], final) := executeAll ctx requests s.before | throw (IO.userError "wrong commit count")
   unless selected == (q, child) && winner == selected && final == s.after q do
     throw (IO.userError "wrong escrow winner or state")
+  let publish := fun item : Submission =>
+    EligibilityEscrowObserver.expand s ⟨scalar 1, scalar 2, scalar 3,
+      h [item.1.opening, item.1.beneficiary, item.1.tag]⟩
+  let view := fun items => EligibilityEscrowObserver.observe ctx s items publish
+  let summary := EligibilityEscrowObserver.summary
+  let paid := view requests
+  let alternate := view [(retry, linkedChild s retry h)]
+  unless (summary (view rejected)).isNone && paid == view [(q, child)] &&
+      (summary paid).isSome && alternate.2 == paid.2 &&
+      decide (summary alternate ≠ summary paid) do
+    throw (IO.userError "committed escrow observation mismatch")
 
 def main (args : List String) : IO Unit := do
   let [path, planPath] := args | throw (IO.userError "expected vault circuit and plan")

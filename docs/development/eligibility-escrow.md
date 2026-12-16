@@ -166,6 +166,23 @@ rejected request and the winner changes the first observation but leaves
 the same final ledgers. This observer needs access to failed attempts.
 A chain reader who sees only committed transactions has a different view.
 
+The [committed statement proof](../../proofs/EligibilityEscrowObserver.lean)
+fixes the funded starting state and compares two finite histories. Assume
+source and hash agreement for every submission and linked, verified
+previews for each committed pair. No failed attempt needs a preview.
+Then the complete committed statements and both final ledgers agree
+if and only if the optional headers agree. No payout gives no headers.
+For one payout, the binding and digest of each call determine all 87
+vault fields and 40 registry fields. The registry digest also occurs
+in the vault claim.
+
+The history test uses a synthetic publisher. Changing the winning opening
+changes the test digest even when the final ledgers agree. The native
+comparison reconstructs both statements from their four header fields
+and the fixture state, then changes each header in turn. The theorem
+assumes no hash injectivity and makes no claim about credential secrecy,
+transaction metadata, timing or host authentication.
+
 The [registry and vault source](../../examples/EligibilityEscrowComposition.lean) separates private eligibility authorization from the public escrow credit. `EligibilityRegistry.authorize` verifies the credential and marks its record used. `EscrowVault.release` reads the registry address and claims that authorization before it writes the credit. The [Lean proof](../../proofs/EligibilityEscrowComposition.lean) checks the actual effect order and selector, proves that the ordinary single-contract evaluator cannot execute the vault operation alone, and rejects a changed registry address at the evaluated-claim boundary.
 
 The two-attempt pilot commits both owner states only on success. The first attempt sets `used` and credits 42. Replay refuses and retains both post-states. The `droppedCredit` mutation removes the credited write. A typed observer sees a public credit of 42 for the original and 0 for the mutation after one accepted request. This one-request prefix distinguishes the policies.
