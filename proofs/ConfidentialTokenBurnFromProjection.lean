@@ -43,7 +43,7 @@ private theorem output_shape : burnFromEntry.circuit.outputs =
     keyTrace burnFromEscrow encryptionScalarExpr reveal
   with_unfolding_all rfl
 
-private theorem unshadowed {ctx : EvalContext} {steps : List Step}
+theorem unshadowed {ctx : EvalContext} {steps : List Step}
     {env final : EvalEnv} (name : String)
     (fresh : steps.all (fun step => step.name != name) = Bool.true)
     (run : extend ctx steps env = .ok final) :

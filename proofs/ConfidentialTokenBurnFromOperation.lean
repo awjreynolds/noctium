@@ -25,7 +25,7 @@ def SpenderBinding (ctx : EvalContext) (env outputs : EvalEnv) (state : LedgerSt
       [.native key.1, .native key.2]) ∧
     outputs.lookup "caller" = some (.bytes 32 spender)
 
-private theorem circuit_success {ctx : EvalContext} {env outputs : EvalEnv}
+theorem circuit_success {ctx : EvalContext} {env outputs : EvalEnv}
     {state next : LedgerState}
     (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
     ∃ values, burnFromEntry.circuit.run ctx env = .ok values := by
