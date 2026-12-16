@@ -176,10 +176,10 @@ fn approval_initializes_both_escrow_copies() -> anyhow::Result<()> {
             decrypt_small(balance(snapshot), owner_scalar, 64),
             supply - allowance
         );
-        assert_eq!(
-            view("totalSupply", None, snapshot)["supply"],
-            supply.to_string()
-        );
+        let (getter, unchanged) =
+            run_generated_view(&dir, "totalSupply", BTreeMap::new(), snapshot).unwrap();
+        assert!(unchanged, "totalSupply changed the escrow history state");
+        assert_eq!(getter["supply"], supply.to_string());
     };
     let approve = |state: &ChargedState<Db>,
                    amount: u64,

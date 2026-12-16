@@ -22,6 +22,8 @@ lake build Noctium.Verification Noctium.Verification.GenericStateVM \
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/artifacts"
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenTotalSupplyNative.olean" \
   proofs/ConfidentialTokenTotalSupplyNative.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenEscrowSupplyNative.olean" \
+  proofs/ConfidentialTokenEscrowSupplyNative.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -34,6 +36,7 @@ import proofs.ConfidentialTokenApproveMemoOpen
 import proofs.ConfidentialTokenEscrowHistory
 import proofs.ConfidentialTokenEscrowConservation
 import proofs.ConfidentialTokenTotalSupplyNative
+import proofs.ConfidentialTokenEscrowSupplyNative
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -46,6 +49,10 @@ run_cmd do
     ``ConfidentialTokenTotalSupply.malformed_missing_supply_rejected,
     ``ConfidentialTokenTotalSupply.changed_output_rejected,
     ``ConfidentialTokenTotalSupplyNative.native_sound_arbitrary,
+    ``ConfidentialTokenTotalSupplyNative.native_read_iff,
+    ``ConfidentialTokenApprove.EscrowHistory.supply_debit,
+    ``ConfidentialTokenApprove.EscrowHistory.native_getter_iff,
+    ``ConfidentialTokenApprove.EscrowHistory.stale_getter_rejected,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,

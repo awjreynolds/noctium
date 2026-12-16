@@ -608,7 +608,26 @@ The native proof checks the field-aligned Ledger 9.1.0.1 and ZKIR 3.2.1
 getter. An accepted read of slot 6 preserves the modeled native state vector
 and records the exact field in the read trace. The range instruction bounds
 any satisfying assignment to UInt128, and the output returns the same field.
-The proof assumes the processor encodes the current source supply in slot 6.
+The [native acceptance theorem](../../proofs/ConfidentialTokenTotalSupplyNative.lean)
+starts with a typed field in slot 6. It allows arbitrary proposed input
+streams, public groups, returns and final machine state. A witness exists
+exactly when the field fits UInt128, the public stream contains only this
+field, the private stream is empty, and the groups, output and machine
+state match the checked read. This theorem needs no source execution.
+
+The [history theorem](../../proofs/ConfidentialTokenEscrowSupplyNative.lean)
+links the getter to the supply at the start of a mixed history. The source
+proof derives each burn's amount bound from the successful circuit. It
+uses the production field modulus and an initial UInt128 supply. No curve
+or memo assumptions enter the supply calculation.
+
+If slot 6 encodes the final source cell, the only accepted public input
+and return are the initial supply minus all delegated burns. Once any
+positive amount has burned, even a later replacement cannot restore the
+initial public stream. The native history test reads the fresh getter at
+each checked snapshot and compares the complete state before and after.
+The encoding link is an assumption. The proof does not establish native
+execution of the preceding state changes or authenticate a deployed ledger.
 
 Run the following command from the checkout root. The script builds both
 proofs in a temporary directory and uses the shared dependency caches.
