@@ -231,7 +231,7 @@ pub(super) async fn calls(
             "wrong proof target"
         );
         let expected = create_state(plan, &BTreeMap::from([("total".into(), json!(x))]))?;
-        let (next, receipt) = host
+        let (next, receipt, _) = host
             .finalize_with_restart(
                 proved.start_call_client(descriptor)?,
                 &expected,

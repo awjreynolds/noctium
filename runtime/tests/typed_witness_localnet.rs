@@ -164,6 +164,7 @@ impl Host<'_> {
     ) -> Result<(CurrentStateContext, Json)> {
         self.finalize_with_restart(client, expected, staged, None)
             .await
+            .map(|(state, receipt, _)| (state, receipt))
     }
 
     async fn finalize_with_restart(
@@ -172,7 +173,7 @@ impl Host<'_> {
         expected: &ChargedState<Db>,
         staged: Option<&str>,
         restart: Option<(&WitnessContractTarget, &str, &[u8])>,
-    ) -> Result<(CurrentStateContext, Json)> {
+    ) -> Result<(CurrentStateContext, Json, Option<Json>)> {
         let context = restart
             .map(|_| {
                 client
@@ -181,6 +182,7 @@ impl Host<'_> {
             })
             .transpose()?;
         let mut submitted = None;
+        let mut recovery = None;
         let mut reopened_store = None;
         let mut restored = false;
         let previous = self.private_value()?;
@@ -356,11 +358,18 @@ impl Host<'_> {
                 }
                 "AwaitingCas" => {
                     if restart.is_some() {
+                        let digest = artifacts::digest(&client.transaction()?);
                         ensure!(
-                            restored
-                                && submitted == Some(artifacts::digest(&client.transaction()?)),
+                            restored && submitted.as_ref() == Some(&digest),
                             "recovered transaction differs from broadcast"
                         );
+                        recovery = Some(json!({
+                            "boundary": "clientDroppedBeforeSubmitAck",
+                            "submittedSha256": submitted,
+                            "recoveredSha256": digest,
+                            "journalReloaded": restored,
+                            "broadcasts": 1
+                        }));
                     }
                     let bytes = client.receipt_state()?;
                     let accepted: ContractState<Db> = decode(&bytes)?;
@@ -402,7 +411,15 @@ impl Host<'_> {
                     } else {
                         ensure!(current == previous, "deployment changed private state");
                     }
-                    return Ok((client.current_state_context()?, status["receipt"].clone()));
+                    ensure!(
+                        restart.is_some() == recovery.is_some(),
+                        "missing recovery evidence"
+                    );
+                    return Ok((
+                        client.current_state_context()?,
+                        status["receipt"].clone(),
+                        recovery,
+                    ));
                 }
                 _ => bail!("unexpected native client status: {status}"),
             }
@@ -512,6 +529,8 @@ async fn run(guarded: bool) -> Result<Json> {
     )?;
     let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
     let circuit_sha256 = artifacts::digest(bundle.file(Role::Circuit)?);
+    let compiler_revision = bundle.manifest().compiler.source_revision.clone();
+    let control_sha256 = artifacts::digest(bundle.file(Role::WitnessControl)?);
     let plan_sha256 = artifacts::digest(bundle.file(Role::Plan)?);
     if guarded {
         guarded::check_bundle(&bundle)?;
@@ -641,11 +660,12 @@ async fn run(guarded: bool) -> Result<Json> {
         proved.contract_address() == target.contract_address(),
         "proof changed the contract target"
     );
-    let (final_state, receipt) = host
-        .finalize(
+    let (final_state, receipt, recovery) = host
+        .finalize_with_restart(
             proved.start_call_client(&descriptor)?,
             &expected_state("14")?,
             Some("14"),
+            Some((&target, &attempt, &descriptor)),
         )
         .await?;
     ensure!(receipt["event"] == "Call", "wrong call receipt");
@@ -701,6 +721,10 @@ async fn run(guarded: bool) -> Result<Json> {
 
     Ok(json!({
         "entrypoint": "TypedWitness.ScalarWitness.claim",
+        "compilerRevision": compiler_revision,
+        "witnessControlSha256": control_sha256,
+        "k": 7,
+        "recovery": recovery,
         "profile": policy.profile,
         "genesis": policy.genesis,
         "manifestSha256": bundle_pin,
