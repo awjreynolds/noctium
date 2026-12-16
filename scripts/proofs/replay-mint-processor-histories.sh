@@ -13,7 +13,7 @@ source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintHistory
   proofs.ConfidentialTokenMintProcessorReplay proofs.ConfidentialTokenMintRustImpactRefinement \
   proofs.ConfidentialTokenMintProcessorCases proofs.BoundedScalarsProcessorReuse
 test "$(grep -c '^examples/' "$scratch/local-order")" = 2
-test "$(grep -c '^proofs/' "$scratch/local-order")" = 46
+test "$(grep -c '^proofs/' "$scratch/local-order")" = 48
 # The Bytes32 chunk proof uses source_low31 from the balance construction.
 grep -Fxq 'proofs/ConfidentialTokenMintBalanceConstruction.lean' "$scratch/local-order"
 test "$(grep -c '^Noctium\.Verification\.' "$scratch/lake-roots")" = 13
@@ -49,6 +49,7 @@ cat > "$scratch/Controls.lean" <<'EOF'
 import proofs.ConfidentialTokenMintProcessorWhole
 import proofs.BoundedScalarsProcessorReuse
 import proofs.ConfidentialTokenMintProcessorReplay
+import proofs.ConfidentialTokenMintInputCursors
 import proofs.ConfidentialTokenMintRustImpactRefinement
 import Lean
 
@@ -72,6 +73,9 @@ run_cmd do
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.missing_source_rejected,
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.occupied_destination_rejected,
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorReplay.runFinished_replays_partial_impact,
+    ``OpenZeppelinPort.ConfidentialTokenMintInputCursors.exact_transcripts,
+    ``OpenZeppelinPort.ConfidentialTokenMintInputCursors.exact_input_cursors,
+    ``OpenZeppelinPort.ConfidentialTokenMintPartialImpact.partial_consumed_fields,
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorReplay.mixed_partial_replay,
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorReplay.initial_memory_rejected,
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorReplay.missing_active_wire_rejected,

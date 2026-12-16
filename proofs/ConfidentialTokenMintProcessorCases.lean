@@ -1,4 +1,4 @@
-import proofs.ConfidentialTokenMintProcessorSound
+import proofs.ConfidentialTokenMintInputCursors
 
 /-! Concrete replay of the pinned mint processor with crypto results requested
 from the zkir-321 sidecar. This is an executable comparison, not a Rust VM
@@ -207,7 +207,7 @@ private theorem startCaseAdmission (program : MintProgram)
   · rfl
   · rfl
 
-private def requireRejected (label : String) (candidate : Option TypedState) : IO Unit := do
+private def requireRejected {α : Type} (label : String) (candidate : Option α) : IO Unit := do
   unless candidate.isNone do throw (IO.userError s!"accepted {label} mutation")
 
 private def finished (ctx : EvalContext) (initial : TypedState) (rows : List Row) :
@@ -256,6 +256,19 @@ private def runCaseChecked (sidecar : String) (program : MintProgram)
   let publicHead :: publicRest := publicTape | throw (IO.userError "empty public tape")
   let privateHead :: privateRest := privateTape | throw (IO.userError "empty private tape")
   let activeHead :: activeRest := activeTape | throw (IO.userError "empty active tape")
+  let replay := ConfidentialTokenMintInputCursors.replayTranscripts initial final program.rows
+    [binding, commitment]
+  let some checked := replay publicTape privateTape activeTape
+    | throw (IO.userError "three-cursor replay rejected")
+  unless checked.pis == proofFields && checked.piSkips == proofSkips do
+    throw (IO.userError "three-cursor replay differs from Rust proof")
+  for (label, head, rest, tryTape) in [
+      ("public", publicHead, publicRest, fun tape => replay tape privateTape activeTape),
+      ("private", privateHead, privateRest, fun tape => replay publicTape tape activeTape),
+      ("active", activeHead, activeRest, replay publicTape privateTape)] do
+    requireRejected (label ++ " cursor value") (tryTape (scalar (head.val + 1) :: rest))
+    requireRejected (label ++ " cursor shortage") (tryTape rest)
+    requireRejected (label ++ " cursor surplus") (tryTape (head :: rest ++ [head]))
   let replacePublic (tape : List Scalar) : TypedState :=
     { initial with scalar := { initial.scalar with publicTape := tape } }
   let replacePrivate (tape : List Scalar) : TypedState :=

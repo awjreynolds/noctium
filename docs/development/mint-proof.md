@@ -128,6 +128,21 @@ when their payload wires are absent. The controls distinguish an absent
 active wire from an allocated zero. This result covers the modeled
 Impact branch. Other upstream Rust instructions need separate proofs.
 
+The [input cursor proof](../../proofs/ConfidentialTokenMintInputCursors.lean)
+links those active fields to the public and private input streams. For
+one fixed successful typed run, replay through final memory accepts exactly
+the three original streams, in order and with no extra fields. The proof
+derives allocation of every input wire. A missing wire differs from a stored
+zero. The [active field proof](../../proofs/ConfidentialTokenMintPartialImpact.lean)
+requires no values for inactive payloads.
+
+The model covers decoded, unguarded, single-field inputs and the Impact
+branch. A short stream has no successful replay. The model makes no claim
+about Rust error handling for a short slice. Each of the four native
+histories checks the replay against the proof's public fields and skips,
+then changes, removes and appends a field in each stream. A different
+successful execution with different memory lies outside this uniqueness result.
+
 Production cryptography and settlement require separate evidence. The
 manifest marks this build as non-deployable. See [native integration](confidential-token.md).
 
