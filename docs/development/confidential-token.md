@@ -629,6 +629,30 @@ each checked snapshot and compares the complete state before and after.
 The encoding link is an assumption. The proof does not establish native
 execution of the preceding state changes or authenticate a deployed ledger.
 
+### Delegated burn supply write
+
+The [supply write proof](../../proofs/ConfidentialTokenBurnFromNativeSupply.lean)
+checks the last six Impact operations of `burnFrom` and decodes 13 selected
+ZKIR instructions from the fresh build. The ZKIR projection includes the
+private debit, public supply, both input bounds, negation, addition, result
+bound and six ordered Impact groups. The caller return lies outside the
+projection. The replay rejects a changed negation operand, a widened result
+bound and a write redirected from slot 6 to slot 7.
+
+`exact_debit` proves a wrapped negative subtraction cannot fit UInt128.
+`preserves` derives the final slot encoding from the entering encoding,
+successful source call, matching debit, satisfying projected assignment and
+successful execution of the six modeled operations. The scalar vector changes
+only at slot 6. The read trace gains the prior supply. `source_complete`
+constructs a witness for the projection from the source call and shows the
+next modeled getter reads the reduced amount.
+
+The replay checks the emitted JSON during Lean elaboration. The kernel
+proof covers the selected instructions and modeled operations. It assumes
+the preceding execution reaches this suffix with the entering supply
+intact. The proof does not cover the earlier escrow writes, the complete
+native assignment, or the full ledger encoder.
+
 Run the following command from the checkout root. The script builds both
 proofs in a temporary directory and uses the shared dependency caches.
 

@@ -17,13 +17,15 @@ isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialT
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --emit witness --output "$scratch/artifacts"
 # The native getter checks the emitted ZKIR and Impact files during elaboration.
-lake build Noctium.Verification Noctium.Verification.GenericStateVM \
+lake build Noctium.Verification Noctium.Verification.GenericStateVM Noctium.Verification.ScalarNormalization \
   Noctium.Verification.NativeRelationJson Noctium.Verification.NativeState
 export NOCTIUM_TOTAL_SUPPLY_FIXTURE_DIR="$scratch/artifacts"
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenTotalSupplyNative.olean" \
   proofs/ConfidentialTokenTotalSupplyNative.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenEscrowSupplyNative.olean" \
   proofs/ConfidentialTokenEscrowSupplyNative.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromNativeSupply.olean" \
+  proofs/ConfidentialTokenBurnFromNativeSupply.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -37,6 +39,7 @@ import proofs.ConfidentialTokenEscrowHistory
 import proofs.ConfidentialTokenEscrowConservation
 import proofs.ConfidentialTokenTotalSupplyNative
 import proofs.ConfidentialTokenEscrowSupplyNative
+import proofs.ConfidentialTokenBurnFromNativeSupply
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -53,6 +56,9 @@ run_cmd do
     ``ConfidentialTokenApprove.EscrowHistory.supply_debit,
     ``ConfidentialTokenApprove.EscrowHistory.native_getter_iff,
     ``ConfidentialTokenApprove.EscrowHistory.stale_getter_rejected,
+    ``ConfidentialTokenBurnFrom.NativeSupply.exact_debit,
+    ``ConfidentialTokenBurnFrom.NativeSupply.preserves,
+    ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
