@@ -420,7 +420,7 @@ noctium_witness_circuit transferFromEscrow where
   output memoAmount : Native := disclose(creditMemoCiphertext)
 end
 
-noctium_witness_circuit burnFromEscrow where
+noctium_witness_circuit burnFromEscrow expose checkedCircuit where
   read private Wallet.accountSecret as accountSecret
   read private Wallet.encryptionSecret as encryptionSecret
   public fromAddress : Bytes32

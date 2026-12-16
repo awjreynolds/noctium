@@ -27,7 +27,7 @@ ZKIR = PREFIX + ".zkir"
 WITNESS = PREFIX + ".witness.json"
 CONTROL = PREFIX + ".witness.control.json"
 PINS = {
-    SOURCE: "78c0add38fc7943c5c08a8fa25bb6f07f4bc3feed9fe6087aaf5def5ecfadd3a",
+    SOURCE: "0f8706d45ebfdd3c616f0129a8db831a00f1606b02c621f811464d6db3ae73ff",
     PROFILE: "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093",
     MANIFEST: "143108c4c373c973e0bede2e28f3dbe4edac23dbd4c64bf56b740e5a927f1f53",
     IMPACT: "665f043814838dcfcbb6d2b9092c28618745745a5d45f3052252346cedf1c0b0",

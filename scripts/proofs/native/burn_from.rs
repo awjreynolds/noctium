@@ -99,11 +99,11 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
             6,
         )
     };
-    let execute = |args: &BTreeMap<String, Json>| {
+    let execute = |candidate: &Plan, args: &BTreeMap<String, Json>, snapshot: &ChargedState<Db>| {
         prepare(
-            &plan,
+            candidate,
             args,
-            &state,
+            snapshot,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
         )
@@ -115,7 +115,7 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
     assert_eq!(status["error"]["code"], "execution_rejected");
     for amount in [0, 2, 5] {
         let args = inputs(amount, 1).map_err(anyhow::Error::msg)?;
-        let execution = execute(&args)?;
+        let execution = execute(&plan, &args, &state)?;
         assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
         assert_eq!(execution.returns_json()["caller"], bytes(&spender));
         let after = &execution.after.state;
@@ -141,20 +141,76 @@ fn delegated_burn_checks_spender_escrow_and_supply() -> anyhow::Result<()> {
         }
         if amount == 2 {
             assert_rejects_spend_overspend(&plan, &circuit, &args, &state, 6);
-            let mut wrong_signer = args;
-            assert_eq!(
-                wrong_signer.insert("$helper9".into(), bytes(&owner_secret)),
-                Some(bytes(&spender_secret))
+            let reject = |candidate: &noctium_runtime::Execution, reason: &str| {
+                let error = check(candidate, &circuit).expect_err(reason);
+                assert_eq!(
+                    error.to_string(),
+                    "native circuit assertion or preimage check failed",
+                    "{reason} failed at an unrelated boundary"
+                );
+            };
+            // Each mutation starts from the accepted spender witness.
+            for (input, expected, replacement) in [
+                ("$helper9", spender_secret, owner_secret),
+                ("$helper11", spender_encryption, owner_encryption),
+            ] {
+                let mut changed = args.clone();
+                assert_eq!(
+                    changed.insert(input.into(), bytes(&replacement)),
+                    Some(bytes(&expected))
+                );
+                reject(&execute(&plan, &changed, &state)?, input);
+            }
+
+            // Keep the spender ID, escrow and witness fixed. Change only the
+            // key stored at that ID to another registered, valid curve point.
+            let StateValue::Array(root) = state.get_ref() else {
+                panic!("expected root array")
+            };
+            let key_slot = plan
+                .state
+                .iter()
+                .position(|slot| slot.name == "encryptionKeys")
+                .unwrap();
+            let StateValue::Map(keys) = root.get(key_slot).unwrap() else {
+                panic!("expected key map")
+            };
+            let owner_record = (*keys.get(&AlignedValue::from(owner)).unwrap()).clone();
+            let changed_keys = StateValue::Map(keys.insert(spender.into(), owner_record));
+            let changed = ChargedState::new(StateValue::Array(
+                root.insert(key_slot, changed_keys).unwrap(),
+            ));
+            assert_ne!(coordinates(spender_pk), coordinates(owner_pk));
+            assert_record(
+                &plan,
+                &state,
+                "encryptionKeys",
+                &spender,
+                &coordinates(spender_pk),
             );
-            assert!(
-                check(&execute(&wrong_signer)?, &circuit).is_err(),
-                "accepted owner secret as spender"
+            assert_record(
+                &plan,
+                &changed,
+                "encryptionKeys",
+                &spender,
+                &coordinates(owner_pk),
             );
+            reject(
+                &execute(&plan, &args, &changed)?,
+                "mismatched registered spender key",
+            );
+
+            let mut owner_return = plan.clone();
+            owner_return.returns[0].expression = noctium_runtime::Expr::Reference {
+                name: "fromAddress".into(),
+            };
+            let changed = execute(&owner_return, &args, &state)?;
+            assert_ne!(owner, spender);
+            assert_eq!(changed.returns_json()["caller"], bytes(&owner));
+            reject(&changed, "owner returned instead of spender");
+
             let skipped = inputs(amount, 2).map_err(anyhow::Error::msg)?;
-            assert!(
-                check(&execute(&skipped)?, &circuit).is_err(),
-                "accepted skipped spend epoch"
-            );
+            reject(&execute(&plan, &skipped, &state)?, "skipped spend epoch");
         }
     }
     Ok(())
