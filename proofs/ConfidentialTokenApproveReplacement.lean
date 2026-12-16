@@ -22,7 +22,7 @@ theorem registered_unique (m : MintJubjubModel ctx G)
   exact m.encode_injective firstBound secondBound
     ((m.generatorMul firstBound generated).symm.trans (m.generatorMul secondBound derived))
 
-private theorem liquid_unchanged (m : MintJubjubModel ctx G)
+theorem liquid_unchanged (m : MintJubjubModel ctx G)
     {state later : LedgerState} {owner : List Nat} {n : Nat} {liquid current : G}
     (frame : later.trees.lookup "balances" = state.trees.lookup "balances")
     (first : ∃ a b : Nat × Nat, spendableAt state owner =
@@ -40,7 +40,7 @@ private theorem liquid_unchanged (m : MintJubjubModel ctx G)
   obtain ⟨rfl, rfl, rfl, rfl⟩ := same
   rfl
 
-private theorem unspent_refund (m : MintJubjubModel ctx G)
+theorem unspent_refund (m : MintJubjubModel ctx G)
     {state : LedgerState} {owner spender : List Nat} {n : Nat} {refund : G} {p q : Nat × Nat}
     (stored : OwnerEscrow state owner spender p q)
     (prior : PriorAllowance m state owner spender n refund) :

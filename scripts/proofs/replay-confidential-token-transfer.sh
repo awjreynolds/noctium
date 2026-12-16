@@ -10,7 +10,7 @@ scratch=$(mktemp -d "$PWD/build/experiments/token-transfer.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenTransferOperation \
   proofs.ConfidentialTokenBurnOperation proofs.ConfidentialTokenBurnFromLedger \
-  proofs.ConfidentialTokenEscrowHistory \
+  proofs.ConfidentialTokenEscrowConservation \
   proofs.ConfidentialTokenTotalSupply proofs.ConfidentialTokenApproveHistory
 
 isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
@@ -32,6 +32,7 @@ import proofs.ConfidentialTokenApproveReplacement
 import proofs.ConfidentialTokenApproveHistory
 import proofs.ConfidentialTokenApproveMemoOpen
 import proofs.ConfidentialTokenEscrowHistory
+import proofs.ConfidentialTokenEscrowConservation
 import proofs.ConfidentialTokenTotalSupplyNative
 
 open Lean OpenZeppelinPort
@@ -125,6 +126,8 @@ run_cmd do
     ``ConfidentialTokenApprove.approve_burn_memos,
     ``ConfidentialTokenApprove.escrow_history_memos,
     ``ConfidentialTokenApprove.changed_amount_excludes_old_memo,
+    ``ConfidentialTokenApprove.escrow_history_conservation,
+    ``ConfidentialTokenApprove.mixed_replacement_rejected,
     ``ConfidentialTokenApprove.approval_refund_inputs,
     ``ConfidentialTokenApprove.approval_liquid_decryptions,
     ``ConfidentialTokenApprove.approval_balance_coordinates,

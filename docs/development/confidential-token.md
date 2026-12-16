@@ -239,6 +239,19 @@ debits. `incorrect_refund_rejected` rules out any different claimed total,
 even for a replacement below the limit. Unrelated intervening calls fall
 outside this proof.
 
+The [conservation proof](../../proofs/ConfidentialTokenEscrowConservation.lean)
+allows repeated replacements interleaved with delegated burns for the same
+pair. At every step the original available total equals the owner's liquid
+balance plus the current allowance plus all delegated burns. The proof
+recovers the original total from the first approval and reads the liquid
+ciphertext from the ledger. Other accounts need not have zero balances.
+The public supply decrease equals the cumulative burns.
+
+`mixed_replacement_rejected` rules out both an excessive request and an
+incorrect available-total witness after any such history. This result uses
+the curve and memo assumptions below, the identity point encoding and a
+bounded initial supply. It covers successful source calls in one context.
+
 ### Reading owner memos
 
 The [owner memo proof](../../proofs/ConfidentialTokenApproveMemoOpen.lean)
@@ -309,6 +322,11 @@ The owner then replaces the allowance with 1. Supply ends at 5, with 4
 liquid. One key reads the six stored memos as 5, 3, 2, 9, 5 and 1.
 The test also compares the three fields of the memo for 3 with those
 of the final memo. The old record still opens to 3.
+
+For the final replacement, 4 liquid plus 1 reserved plus 7 burned equals
+the initial 12. Witness collection rejects a request for 6. The native
+check rejects a request for 1 when only the available-total witness
+changes from 5 to the previous 9.
 
 The fifth history approves 5 out of 12 for a spender. Delegated burns
 of 0, 2 and 5 start from separate copies of the approved state. Both

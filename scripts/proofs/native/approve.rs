@@ -206,12 +206,10 @@ fn approval_initializes_both_escrow_copies() -> anyhow::Result<()> {
                 attempt,
             )
         };
-        if amount == 10 || amount == supply {
-            let failure = inputs(supply + 1).expect_err("approved more than the refunded balance");
-            let status: Json = serde_json::from_str(&failure)?;
-            assert_eq!(status["status"], "failed");
-            assert_eq!(status["error"]["code"], "execution_rejected");
-        }
+        let failure = inputs(supply + 1).expect_err("approved more than the refunded balance");
+        let status: Json = serde_json::from_str(&failure)?;
+        assert_eq!(status["status"], "failed");
+        assert_eq!(status["error"]["code"], "execution_rejected");
         let args = inputs(amount).map_err(anyhow::Error::msg)?;
         let execution = prepare(
             &plan,
@@ -337,7 +335,25 @@ fn approval_initializes_both_escrow_copies() -> anyhow::Result<()> {
     )
     .map_err(anyhow::Error::msg)?;
     check_balances(&third, 5, 5);
-    let (last, _) = approve(&third, 1, true, 5, 0x40, 15)?;
+    let (last, mut stale_total) = approve(&third, 1, true, 5, 0x40, 15)?;
+    // A request for one fits. Reusing the previous available total does not.
+    assert_eq!(
+        stale_total.insert("$helper20".into(), json!("9")),
+        Some(json!("5"))
+    );
+    let stale_refund = prepare(
+        &plan,
+        &stale_total,
+        &third,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )?;
+    assert_eq!(
+        check(&stale_refund, &circuit)
+            .expect_err("accepted stale available total across renewals")
+            .to_string(),
+        "native circuit assertion or preimage check failed"
+    );
     assert_eq!(
         escrow_spend_epoch_record(&plan, &last, &owner, &spender),
         vec![Fr::from(3u64)]
