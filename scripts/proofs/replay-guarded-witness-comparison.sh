@@ -14,24 +14,41 @@ source scripts/noctium-dev-env.sh
 tool=${tool:-"$NOCTIUM_CHECKOUT/build/experiments/1608-zkir"}
 mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/guarded-comparison.XXXXXX")"
-trap 'rm -rf -- "$scratch"' EXIT
+journal_pid=
+cleanup() {
+  if [[ -n "$journal_pid" ]]; then
+    wait "$journal_pid" || true
+  fi
+  rm -rf -- "$scratch"
+}
+trap cleanup EXIT
 source_file=tests/GuardedWitness.lean
 profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
 certificate=scripts/proofs/GuardedWitnessComparison.lean
 unset LEAN_PATH LEAN_SRC_PATH
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.NativeRelationJson \
-  Noctium.Verification.ImpactScheduleComparison Noctium.Witness.Semantics >&2
+  Noctium.Verification.ImpactScheduleComparison Noctium.Witness.Semantics \
+  Noctium.Witness.HostCasCorrelation >&2
 LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
 export LEAN_PATH
 mkdir -p "$scratch/imports/tests" "$scratch/imports/proofs" "$scratch/imports/scripts/proofs"
+# The journal proof has no dependencies on the guarded compiler fixtures.
+lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/proofs/JournalLifecycle.olean" \
+  proofs/JournalLifecycle.lean >&2 &
+journal_pid=$!
 lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/proofs/GuardedWitnessRelation.olean" \
   proofs/GuardedWitnessRelation.lean >&2
 module="$scratch/imports/tests/GuardedWitness.olean"
 lean -D Elab.async=false -o "$module" "$source_file" >&2
-for proof in GuardedWitnessSource GuardedWitnessImpact GuardedWitnessOperation GuardedWitnessControl GuardedWitnessDisclosure; do
+for proof in GuardedWitnessSource GuardedWitnessImpact GuardedWitnessOperation GuardedWitnessControl \
+    GuardedWitnessDisclosure; do
   lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/proofs/$proof.olean" \
     "proofs/$proof.lean" >&2
 done
+wait "$journal_pid"
+journal_pid=
+lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/proofs/GuardedWitnessJournal.olean" \
+  proofs/GuardedWitnessJournal.lean >&2
 lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/scripts/proofs/GuardedWitnessRecorder.olean" \
   scripts/proofs/GuardedWitnessRecorder.lean >&2
 lean --deps "$certificate" | grep -Fx "$module" >&2
@@ -150,6 +167,8 @@ print(json.dumps({
     "observerCertificates": ["Noctium.GuardedWitnessDisclosure." + name
                              for name in ("callbacks_iff", "staged_iff", "same_statement_iff")],
     "recorderCertificate": "Noctium.Witness.Semantics.recordInvocation_replayInvocation_matches",
+    "journalCertificates": ["Noctium.GuardedWitnessJournal." + name
+                            for name in ("outcome", "issued_requires_completion", "issuance_possible_iff")],
     "modes": ["rangeAndAssertions", "includingComparisons"], "both": baseline,
     "method": "zkir mock-compile", "proofsGenerated": proofs is not None,
     **({"nativeProofs": proofs} if proofs is not None else {}),

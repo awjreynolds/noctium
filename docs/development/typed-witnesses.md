@@ -81,6 +81,12 @@ common sequence of later events. Only repeated execution failure succeeds
 and produces no effect. This result excludes observations before failure,
 timing, host logs and physical memory erasure.
 
+For [GuardedWitness.claim](guarded-witnesses.md#from-provider-calls-to-a-private-journal),
+the handoff proof follows the selected callbacks through failure or
+freeze. The general `issued_after_freeze` theorem covers every later
+event sequence. If the host issues a compare-and-swap request, the
+request carries the original ordered writes and digest.
+
 The [Rust ABI test](../../scripts/proofs/native/journal.rs) stages different
 values and exercises two private sums, 255 + 255 and 1 + 2. Both miss
 the expected result of 509. The public JSON responses match through

@@ -1,7 +1,7 @@
 import tests.GuardedWitness
 import Noctium.Compiler
 import scripts.proofs.GuardedWitnessRecorder
-import proofs.GuardedWitnessDisclosure
+import proofs.GuardedWitnessJournal
 
 /-! The two production rewrite modes are a no-op relative to one another
 for this operation. Recompute all four products from the imported source.
@@ -96,6 +96,9 @@ run_cmd do
       ``GuardedWitnessControl.completion_iff, ``GuardedWitnessControl.completed_native,
       ``GuardedWitnessDisclosure.callbacks_iff, ``GuardedWitnessDisclosure.staged_iff,
       ``GuardedWitnessDisclosure.published_iff, ``GuardedWitnessDisclosure.same_statement_iff,
+      ``Witness.JournalLifecycle.issued_after_freeze, ``GuardedWitnessJournal.outcome,
+      ``GuardedWitnessJournal.failure_suffix, ``GuardedWitnessJournal.issued_requires_completion,
+      ``GuardedWitnessJournal.issuance_possible_iff,
       ``Witness.Semantics.recordInvocation_replayInvocation_matches] do
     for ax in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do

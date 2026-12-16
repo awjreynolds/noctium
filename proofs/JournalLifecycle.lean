@@ -621,10 +621,11 @@ private theorem issuedCas_guard_binds_the_frozen_journal
         simp [journalCorrelation]
       · simp at made
 
-private theorem issuedCas_uses_frozenWrites
+private theorem issuedCas_uses_frozenJournal
     (state : State) (requestId : Nat) (issued : IssuedCas)
     (made : state.issuedCas requestId = some issued) :
-    state.frozenWrites = some issued.journal.writes := by
+    state.frozenWrites = some issued.journal.writes ∧
+    state.journalDigest = some issued.journal.journalDigest := by
   cases issued with
   | mk runtimeState hostState pending journal =>
     unfold State.issuedCas at made
@@ -634,6 +635,39 @@ private theorem issuedCas_uses_frozenWrites
       · rcases made with ⟨rfl, rfl, rfl, rfl⟩
         simp_all
       · simp at made
+
+private def FrozenOrCleared (writes : List (String × String)) (digest : String)
+    (state : State) : Prop :=
+  state.phase ≠ .open ∧
+    ((state.frozenWrites = some writes ∧ state.journalDigest = some digest) ∨
+     (state.frozenWrites = none ∧ state.journalDigest = none))
+
+private theorem frozen_step (writes : List (String × String)) (digest : String)
+    (state : State) (event : Event) (step : Step) (inv : FrozenOrCleared writes digest state)
+    (made : apply state event = some step) : FrozenOrCleared writes digest step.state := by
+  cases event <;> dsimp [apply, transitionStep] at made
+  all_goals
+    repeat' split at made
+    all_goals
+      cases made <;> first
+      | exact inv
+      | simp_all [FrozenOrCleared]
+
+/-- After preparation, the host may discard the journal. Every later CAS
+request must carry the original ordered writes and the original digest. -/
+theorem issued_after_freeze (initial : State) (writes : List (String × String))
+    (digest : String) (events : List Event) (final : State) (effect : Effect)
+    (requestId : Nat) (issued : IssuedCas) (prepared : initial.phase = .prepared)
+    (frozen : initial.frozenWrites = some writes) (hashed : initial.journalDigest = some digest)
+    (ran : run initial events = some (final, effect))
+    (sent : final.issuedCas requestId = some issued) :
+    issued.journal.writes = writes ∧ issued.journal.journalDigest = digest := by
+  have start : FrozenOrCleared writes digest initial :=
+    ⟨by simp [prepared], Or.inl ⟨frozen, hashed⟩⟩
+  have kept : FrozenOrCleared writes digest final :=
+    run_preserves _ (frozen_step writes digest) initial events (final, effect) start ran
+  obtain ⟨entries, hash⟩ := issuedCas_uses_frozenJournal final requestId issued sent
+  simpa [entries, hash] using kept.2
 
 private theorem issuedCas_runtimeState_matches_source
     (state : State) (requestId : Nat) (issued : IssuedCas)
@@ -670,7 +704,7 @@ theorem reachable_issuedCas_journal_entries_authorized
     AuthorizedWrites context issued.journal.writes := by
   rcases reachable_authorizedWritesFrom context state history with
     ⟨contextEq, stagedAuthorized, frozenAuthorized⟩
-  have frozenEq := issuedCas_uses_frozenWrites state requestId issued made
+  have frozenEq := (issuedCas_uses_frozenJournal state requestId issued made).1
   exact frozenAuthorized issued.journal.writes frozenEq
 
 structure CasCompletion where
@@ -1042,6 +1076,23 @@ theorem crossed_attempt_callback_is_rejected : crossedCallbackTrace = none := by
 def failedState (context : Context) : State :=
   ⟨context, .failed, [], none, none, none, false, false, false, false, none⟩
 
+/-- A successful freeze has a path to issuance given the corresponding
+host notices. Authenticating the notices is a separate obligation. -/
+theorem prepared_can_issue (context : Context) (writes : List (String × String))
+    (digest tx : String) (requestId : Nat) (valid : context.valid = true)
+    (canonical : canonicalHash tx = true) :
+    let state := {failedState context with
+      phase := .prepared
+      frozenWrites := some writes
+      journalDigest := some digest
+      successfulExecution := true}
+    ∃ final issued, run state [.bind tx context.attemptId, .persisted tx context.attemptId,
+      .submitted tx context.attemptId, .accepted tx context.attemptId] =
+        some (final, Effect.requestCas) ∧ final.issuedCas requestId = some issued := by
+  simp [Context.valid] at valid
+  simp [failedState, run, apply, transitionStep, State.identityMatches, State.casReady,
+    canonical, valid.1.1.1, valid.2, State.issuedCas]
+
 private def cleanBeforeBinding (context : Context) (state : State) : Prop :=
   (state.phase = .open →
     state.context = context ∧ state.frozenWrites = none ∧ state.transactionId = none ∧
@@ -1156,6 +1207,7 @@ theorem out_of_scope_write_is_rejected : outOfScopeTrace = none := by
 #print axioms partial_acceptance_keeps_journal
 #print axioms partiallyAccepted_apply_is_final
 #print axioms partiallyAccepted_run_is_final
+#print axioms issued_after_freeze
 #print axioms reachable_issuedCas_has_authorized_evidence
 #print axioms reachable_issuedCas_matches_journal
 #print axioms reachable_authorizedWritesFrom

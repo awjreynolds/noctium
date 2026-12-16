@@ -200,6 +200,31 @@ arm binds 11. Skipping the outer arm leaves the inner flag false and
 the amount zero in the complete circuit inputs. [Replay scope](typed-witnesses.md#guarded-native-binding-update)
 lists the admission limits.
 
+## From provider calls to a private journal
+
+The [handoff proof](../../proofs/GuardedWitnessJournal.lean) uses the
+pending value observed at the tail callback to reconstruct the single
+stage event for this function. The journal model represents the value
+as a decimal string under `guarded/last`. The proof assumes a valid
+context, stage and commit grants for the key, and a well-formed digest.
+
+An amount rejection stages nothing. A tail rejection follows a stage.
+Both paths drop the journal and reach the same failed state for the
+same context. Only repeated failure notices succeed from there. No
+later event sequence produces a compare-and-swap request.
+
+Success freezes exactly one write. [The lifecycle invariant](../../proofs/JournalLifecycle.lean)
+keeps the ordered writes and digest together until the host clears both.
+Any later commit request carries the original pair, including after retries.
+Given a canonical transaction ID, binding, persistence, submission and
+acceptance notices provide one path to issuance.
+
+`issuance_possible_iff` relates two existence claims. A path to a commit
+request exists exactly when the checked circuit admits a diagnostic
+statement for the completed provider run. Host notices are model inputs.
+The theorem verifies neither the digest computation nor a receipt,
+durable storage or Rust implementation equivalence.
+
 ## Native proofs for both branches
 
 Run `bash scripts/proofs/replay-guarded-witness-comparison.sh --with-proofs`
