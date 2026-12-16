@@ -676,10 +676,38 @@ points in order. The last field adds the mask limb to the private remainder
 using field arithmetic. The replay rejects a changed debit operand, a wider
 remainder, a substituted point and the wrong mask limb.
 
-Lean checks the emitted JSON during elaboration. The proofs still assume
-the entering ledger and operand agreement. Linking the private balance,
-points and mask to the earlier computation and verifying the full ledger
-encoder remain open.
+### Delegated spend counter
+
+The [counter proof](../../proofs/ConfidentialTokenBurnFromSpendEpoch.lean)
+checks the slot 8 increment, the read after insertion and the circuit
+equality between the requested and observed UInt64 values. With an existing
+counter, the last sixteen operations produce a successor exactly when the
+requested value equals the old value plus one. A stale claim, a skipped
+value or an increment past the UInt64 maximum yields no successor.
+
+The [initialization proof](../../proofs/ConfidentialTokenBurnFromEpochInit.lean)
+starts nine operations earlier. Given the owner's counter map, the machine
+checks whether the spender has an entry. An incorrect presence bit fails
+the membership read. A missing entry starts at zero, so the first accepted
+claim is one. An existing entry keeps its value until the increment.
+
+The [combined proof](../../proofs/ConfidentialTokenBurnFromEpochGroups.lean)
+uses one assignment across the counter setup, increment and supply
+projections. It checks the last 25 scheduled Impact operations. When the
+entry exists, four creation operations stay inactive. Their public groups
+contain 8, 6, 5 and 1 zero fields. On success, the modeled vector contains
+the new counter, escrow record and supply. The replay rejects eight changes
+to the increment and equality checks, four to the initialization plan and
+four to the guarded circuit rows.
+
+Lean checks the emitted JSON during elaboration. Together these checks
+cover 56 of 669 ZKIR instructions, including the separate record producer
+checks. The combined theorem assumes the owner maps already exist, the
+spender counter is missing or holds a UInt64, and the ledger and operands
+agree with the selected wires. Each projection has its own input stream.
+Proving owner map creation, binding the full input stream, deriving the
+private balance, points and mask, and verifying the full ledger encoder
+remain open.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
