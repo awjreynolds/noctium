@@ -181,6 +181,20 @@ private theorem unguarded (ctx : EvalContext) (env : EvalEnv)
   | cons x xs ih =>
     cases h : instantiate ctx env x <;> simp [evaluateOperations, ih, plain, evaluateScheduled, h]
 
+theorem resolve {initial cost : Nat} {a b c d : Scalar}
+    (modulus : ctx.modulus = Field.modulus)
+    (bound : initial ≤ ConfidentialTokenMintSupply.uint128Max) (enough : cost ≤ initial)
+    (readings : Bound env Bool.true Bool.true stored stored)
+    (writes : Settlement.Bindings env initial cost account a b c d) :
+    passes ctx env = Bool.true ∧ evaluateOperations ctx env program =
+      some (ops account stored.keyFields stored.balance ++
+        Settlement.ops (scalar initial) (scalar (initial - cost)) account [a,b,c,d]) := by
+  have selected := instantiate_reads modulus readings writes.key writes.validKey
+  have settled := Settlement.evaluate_suffix modulus bound enough writes
+  refine ⟨(guards_iff modulus readings).mpr ⟨rfl, rfl, rfl⟩, ?_⟩
+  rw [program, append_ops, selected, unguarded, settled]
+  rfl
+
 def run (context : EvalContext) (args : EvalEnv) (m : Machine) : Option Machine := do
   guard (passes context args)
   let concrete ← evaluateOperations context args program
@@ -203,13 +217,7 @@ theorem run_plan_iff (root : r.keys = .map keys) (reads : List Cell) (final : Ma
           [.scalar (NativeState.field (scalar initial))]) := by
   by_cases good : passes ctx env = Bool.true
   · obtain ⟨rfl, rfl, rfl⟩ := (guards_iff modulus readings).mp good
-    have selected := instantiate_reads modulus readings writes.key writes.validKey
-    have settled := Settlement.evaluate_suffix modulus bound enough writes
-    have combined : evaluateOperations ctx env program =
-        some (ops account stored.keyFields stored.balance ++
-          Settlement.ops (scalar initial) (scalar (initial - cost)) account [a,b,c,d]) := by
-      rw [program, append_ops, selected, unguarded, settled]
-      rfl
+    have combined := (resolve modulus bound enough readings writes).2
     unfold run
     rw [good, combined]
     simp only [true_and]

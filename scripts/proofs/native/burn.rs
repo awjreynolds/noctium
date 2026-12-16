@@ -47,38 +47,38 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
     assert_eq!(decrypt_small(spendable, key, 64), 12);
     assert_eq!(decrypt_small(pending, key, 64), 5);
     assert_eq!(view("totalSupply", None, &state)["supply"], "17");
-    let inputs = |amount: u64| {
+    let inputs = |amount: u64, current: Ciphertext, seed: u8| {
         let mut values = identity();
         values.insert("value".into(), json!(amount.to_string()));
-        insert_ciphertext_inputs(&mut values, "balance", spendable);
+        insert_ciphertext_inputs(&mut values, "balance", current);
         collect_native_inputs_result(
             "burn",
             &control,
             values,
             &owner,
             &secret,
-            &[[0x33; 32]],
-            Some(spendable),
+            &[[seed; 32]],
+            Some(current),
             5,
         )
     };
-    let rejected = inputs(13).expect_err("pending credit cannot fund an overspend");
+    let rejected = inputs(13, spendable, 0x33).expect_err("pending credit cannot fund an overspend");
     let status: Json = serde_json::from_str(&rejected)?;
     assert_eq!(status["status"], "failed");
     assert_eq!(status["error"]["code"], "execution_rejected");
-    let execute = |args: &BTreeMap<String, Json>| {
+    let execute = |args: &BTreeMap<String, Json>, snapshot: &ChargedState<Db>| {
         prepare(
             &plan,
             args,
-            &state,
+            snapshot,
             &ledger::structure::INITIAL_PARAMETERS,
             coin_structure::contract::ContractAddress::default(),
         )
     };
     let mut settlements = Vec::new();
     for amount in [0, 2, 12] {
-        let args = inputs(amount).map_err(anyhow::Error::msg)?;
-        let execution = execute(&args)?;
+        let args = inputs(amount, spendable, 0x33).map_err(anyhow::Error::msg)?;
+        let execution = execute(&args, &state)?;
         assert_eq!(check(&execution, &circuit)?, execution.activity_schedule);
         assert_eq!(execution.returns_json()["caller"], bytes(&account));
         let after = &execution.after.state;
@@ -119,13 +119,32 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
             "publicTape": decimals(&execution.preimage.public_transcript_outputs),
             "groups": groups.iter().map(|g| decimals(g)).collect::<Vec<_>>()
         }));
+        if amount == 12 {
+            let Err(error) = execute(&args, after) else {
+                anyhow::bail!("prepared a second full debit against supply five");
+            };
+            assert_eq!(error.to_string(), "unsigned subtraction underflow");
+        }
         if amount == 2 {
+            let stale = execute(&args, after)?;
+            assert!(
+                check(&stale, &circuit).is_err(),
+                "accepted the prior ciphertext after a positive debit"
+            );
+            let current = ciphertext(after, "balances");
+            let fresh = inputs(2, current, 0x34).map_err(anyhow::Error::msg)?;
+            let second = execute(&fresh, after)?;
+            assert_eq!(check(&second, &circuit)?, second.activity_schedule);
+            let end = &second.after.state;
+            assert_eq!(view("totalSupply", None, end)["supply"], "13");
+            assert_eq!(decrypt_small(ciphertext(end, "balances"), key, 64), 8);
+            assert_ciphertext(&plan, end, "pending", &account, pending);
             let mut changed = args;
             assert_eq!(
                 changed.insert("$helper14".into(), json!("13")),
                 Some(json!("12"))
             );
-            let wrong_balance = execute(&changed)?;
+            let wrong_balance = execute(&changed, &state)?;
             assert!(
                 check(&wrong_balance, &circuit).is_err(),
                 "accepted changed plaintext"

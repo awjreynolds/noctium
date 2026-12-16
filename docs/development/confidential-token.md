@@ -212,6 +212,23 @@ The native test rejects a debit of 13. Six artifact mutations check the
 debit, width, coordinate order, map slot, insert order and supply expression.
 The replay changes each of the 24 earlier operations and eight guards in turn.
 
+The [direct burn history proof](../../proofs/ConfidentialTokenBurnHistory.lean)
+runs the same checked plan on successive modeled ledgers. Each witness
+must satisfy the checked circuit. The old supply comes from the actual
+machine and must match the witness before the write. For every successful
+sequence, initial supply equals final supply plus the sum of all debits.
+A positive burn rules out immediately repeating the same witness. The
+argument gives no replay guarantee for zero burns or for other operations
+which restore supply.
+
+The Rust replay tries the original inputs again after burning two. Native
+preparation succeeds but the circuit rejects the stale balance. A second
+burn of two using the updated ciphertext and fresh seed succeeds, leaving
+eight spendable, five pending and supply thirteen. After a full burn of
+twelve, trying another twelve fails earlier during supply subtraction.
+These tests exercise fresh preparation with old inputs. The theorem
+reuses an entire witness, including the old supply.
+
 The [delegated burn proof](../../proofs/ConfidentialTokenBurnFromSupply.lean)
 covers `burnFrom` with the production field modulus, a canonical UInt128
 supply cell and a canonical UInt128 amount input. The first 33 effects
