@@ -99,7 +99,7 @@ theorem decoded_valid {json : Json} {program : MintProgram}
 open ConfidentialTokenMintProcessorTyped ConfidentialTokenMintProcessorWhole
 open ConfidentialTokenMintTaggedMemory ConfidentialTokenMintWireStep
 
-private theorem initial_unique {names : List String} {rows : List Row}
+theorem initial_unique {names : List String} {rows : List Row}
     (unique : (wires names rows).Nodup) : names.Nodup := by
   induction rows generalizing names with
   | nil => exact unique

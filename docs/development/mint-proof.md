@@ -255,7 +255,7 @@ insertion and only coordinate construction checks subgroup membership.
 The proof relies on the membership and group operations supplied by the
 evaluation context. It does not prove the curve library correct.
 
-The implication runs one way. If both coordinate outputs share a name,
+For arbitrary rows the implication runs one way. If both coordinate outputs share a name,
 the insertion model keeps the second coordinate and the checker rejects
 the instruction. The mint decoder requires distinct output names.
 
@@ -297,6 +297,26 @@ Production cryptography and settlement require separate evidence. The
 manifest marks this build as non-deployable. See [native integration](confidential-token.md).
 
 ### One accepted processor run
+
+[packed_mint](../../proofs/ConfidentialTokenMintProcessorStatement.lean)
+starts from a successful run of the tagged insertion model with all three
+tapes consumed. It derives the checked execution needed for the same
+credit, supply, public statement and atomic transition conclusions below.
+Initial memory contains only header fields. Account, artifact, admission,
+caller, preview and encryption premises still apply.
+
+The [agreement theorem](../../proofs/ConfidentialTokenMintVMReverse.lean)
+proves both models return the same result, including rejection, for a
+successfully decoded mint with separate, valid initial entries confined to
+argument names. The decoder supplies fresh names and width bounds. The
+[value invariant](../../proofs/ConfidentialTokenMintVMValues.lean) carries
+point and digest validity through each checked step.
+
+The proof assumes admitted coordinates reconstruct the same point,
+successful generator, product and sum operations return valid points for
+valid inputs, and successful hash calls return 32 bytes. These are laws of
+the evaluation context. The four example histories do not prove these
+laws for Rust or resolve the [coordinate discrepancy](#jubjub-points).
 
 [checked_mint](../../proofs/ConfidentialTokenMintProcessorStatement.lean)
 starts from a successful typed execution of the checked mint program.

@@ -63,7 +63,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/native/harness.patch":
         "44f5a75f58c77f9129408cec792c8f5c1168f4f0f41674b6002f27cfd6825aa8",
     "scripts/proofs/replay-mint-caller-native.sh":
-        "6e443b5fcd8bb021a639d93b7035aa03c9f32f1cfb31c7fd6d99687244dd4145",
+        "0dcb93f63312074403cbd7d027d0d8b8c22787cfe2f8f68704b97db46900a8de",
     "scripts/proofs/check-owner-mint-fields.py":
         "0f4f9deff67cf1a28302d20ca9219beeab76dcb68169773a94c1d7df16626e22",
     "scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean":
@@ -127,7 +127,7 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintWireStep.lean":
         "5312fd2de4dd56f924e0383aeb6c202de19e7ff71fa528fb7120126dca9b04f4",
     "proofs/ConfidentialTokenMintDecoderSSA.lean":
-        "adbd0033d4a54bf08c7b57239d6fa81f516d86093ccc62401d410b38d74cb246",
+        "b5e620bf2875ec138ad4c49bfabedb6b9159bfa7945c3139ea817fe2279ec58b",
     "proofs/ConfidentialTokenMintDecoderWidths.lean":
         "7a7a339921d460e2337993813c1712ba791c9d299c5b36aed05ec27139c1e33b",
     "proofs/ConfidentialTokenMintRustImpactCompleteness.lean":
@@ -141,7 +141,13 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintJubjubConversion.lean":
         "858e576ddf45cf3f9640d18ce8825dc015dc105d2da630e38411c7f57ebd2ed8",
     "proofs/ConfidentialTokenMintRustScalar.lean":
-        "cda8dbbba41adfa068586e7d0e13db6a62defd643d4bdf53d2e6c380d74a809a",
+        "640333cafdf915a15419f79a7c9d9cb564409b87a8dbc3b7cdb8b463929101e6",
+    "proofs/ConfidentialTokenMintVMValues.lean":
+        "51cc616fa0ec5c7e482ffc561beaad2189ee1bde1781fa3f4efadfdd23e4a489",
+    "proofs/ConfidentialTokenMintVMReverse.lean":
+        "5a7f590a4596f842ced11379c9231f796da7fa8d059ce57e171082ef2126aa37",
+    "proofs/ConfidentialTokenMintProcessorStatement.lean":
+        "fedd46ece985dceb45acf3f8e3c80078d5d7252262a0eb5316d1676ddf3b723c",
     "proofs/ConfidentialTokenMintRustDigest.lean":
         "8ec74324b936a0479dfcdeae6c0beff7c3b6087a6c8a29f004b7c043e8a29e6f",
     "proofs/ConfidentialTokenMintBitProcessor.lean":

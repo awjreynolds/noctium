@@ -1,3 +1,4 @@
+import proofs.ConfidentialTokenMintVMReverse
 import proofs.ConfidentialTokenMintPreviewClaim
 import proofs.ConfidentialTokenMintProcessorCredit
 import proofs.ConfidentialTokenMintProcessorSchedule
@@ -113,5 +114,36 @@ theorem checked_mint (model : MintJubjubModel ctx G) (hash : Hash)
   have sat := (checked_run_satisfies p ctx hash initial final args streams active
     run.checked run.decoded link.valid.modulus run.admitted run.ran).2.2.2.1
   exact ⟨sat, accepted_statement hash run link view, accepted_transition model hash run account link⟩
+
+/-- Start with execution of the tagged insertion model. The cryptographic
+interface laws, bounded initial memory, account and link premises remain
+explicit. No checked typed execution or output assignment is assumed. -/
+theorem packed_mint (model : MintJubjubModel ctx G) (hash : Hash)
+    {ms : Option (List (List Value))} {old : Option Nat} {before : Ledger}
+    {oldAmount secret : Nat}
+    (verified : ConfidentialTokenMintSoundness.check zkir impact = Bool.true)
+    (checked : ConfidentialTokenMintProcessorWhole.checkedArtifact zkir = Bool.true)
+    (decoded : ConfidentialTokenMintRelation.decode (ArtifactBytes.tree zkir) = .ok p)
+    (admitted : ConfidentialTokenMintProcessorSound.Admission p initial args streams active)
+    (empty : ∀ k, ConfidentialTokenMintTaggedMemory.emptyAux initial k)
+    (inside : ConfidentialTokenMintWireStep.Bound initial p.arguments)
+    (laws : ConfidentialTokenMintVMReverse.OracleLaws ctx)
+    (ran : ConfidentialTokenMintVMReverse.finished ctx initial p.rows = some final)
+    (account : Account model s.callee final ms old oldAmount secret before)
+    (link : Linked ctx intent req digest final streams s id count)
+    (view : Preview intent final) :
+    ConfidentialTokenMintNativeMeaning.Satisfies ctx hash p (observe final)
+      args streams final.scalar.groups ∧
+    Bound ctx p initial final args active req digest view ∧
+    Transition model impact final args streams intent req s id count oldAmount secret before := by
+  have sep : ConfidentialTokenMintTaggedMemory.Separate initial := by
+    intro k
+    obtain ⟨he, hp, hd⟩ := empty k
+    cases h : initial.scalar.memory k <;>
+      simp [ConfidentialTokenMintTaggedMemory.count, h, he, hp, hd]
+  have typed := ConfidentialTokenMintVMReverse.to_checked decoded laws
+    (ConfidentialTokenMintVMValues.initial empty) sep inside ran
+  exact checked_mint model hash (p := p) (initial := initial) (active := active)
+    (zkir := zkir) ⟨verified, checked, decoded, admitted, typed⟩ account link view
 
 end OpenZeppelinPort.ConfidentialTokenMintProcessorStatement

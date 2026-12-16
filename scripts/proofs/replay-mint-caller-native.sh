@@ -52,6 +52,8 @@ run_cmd do
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.accepted_statement,
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.statement_iff,
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.checked_mint,
+    ``OpenZeppelinPort.ConfidentialTokenMintVMReverse.agreement,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.packed_mint,
     ``OpenZeppelinPort.ConfidentialTokenMintPreview.scan_schedule,
     ``OpenZeppelinPort.ConfidentialTokenMintPreview.preview_payload,
     ``OpenZeppelinPort.ConfidentialTokenMintPreview.communication_eq_claim,

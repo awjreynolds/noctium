@@ -95,6 +95,18 @@ private theorem store_insert {s next : TypedState} {name : String} {result : Opt
     | some _ => simp [storeValue, putNative, put, h] at ok
     | none => simpa [storeValue, putNative, put, insertNative, h] using ok
 
+private theorem fresh_store {s : TypedState} {dst : String} (result : Option Scalar)
+    (free : s.scalar.memory dst = none) :
+    storeValue .insert s dst result = storeValue .checked s dst result := by
+  cases result <;> simp [storeValue, putNative, put, free, insertNative]
+
+theorem fresh_scalar (ctx : EvalContext) (s : TypedState) (ins : Instruction)
+    (free : ∀ k ∈ (Row.scalar ins).destinations.map Prod.fst, s.scalar.memory k = none) :
+    fieldStep .insert ctx s (.scalar ins) = fieldStep .checked ctx s (.scalar ins) := by
+  cases ins with
+  | add | mul | testEq | select => exact fresh_store _ (free _ (by simp [Row.destinations]))
+  | _ => rfl
+
 theorem accepted_insert {ctx : EvalContext} {s next : TypedState} {row : Row}
     (ok : fieldStep .checked ctx s row = some next) :
     fieldStep .insert ctx s row = some next := by
