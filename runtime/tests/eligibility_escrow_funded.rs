@@ -50,6 +50,9 @@ use transient_crypto::{
     proofs::{ParamsVerifier, VerifierKey, Zkir},
 };
 
+#[path = "support/eligibility_escrow_fields.rs"]
+mod escrow_fields;
+
 const ROLE: &str = "NOCTIUM_ELIGIBILITY_FUNDED_OWNER";
 const FRAME: &str = "NOCTIUM_ELIGIBILITY_OWNER ";
 const TEST: &str = "eligibility_registry_and_vault_fund_one_intent";
@@ -96,8 +99,11 @@ fn material(root: &Path, role: &str) -> Result<Material> {
 fn bytes(value: &[u8; 32]) -> Json {
     json!({"kind":"bytes","values":value})
 }
+fn tag_field() -> Fr {
+    transient_hash(&[17u64, 9, 7].map(Fr::from))
+}
 fn tag() -> String {
-    field_decimal(transient_hash(&[17u64, 9, 7].map(Fr::from)))
+    field_decimal(tag_field())
 }
 fn registry_state(plan: &Plan, used: bool) -> Result<ChargedState<Db>> {
     Ok(create_state(
@@ -753,9 +759,17 @@ fn verify_included_calls(
         .secondary_states
         .get(&hex::encode(child.address.0.0))
         .context("missing included registry")?;
-    for (call, material, state, width) in [
-        (parent, vault, &receipt.contract_state, 87),
-        (child, registry, secondary, 40),
+    let vault_path = env::var_os("NOCTIUM_VAULT_FIELDS").context("missing vault fields path")?;
+    let registry_path =
+        env::var_os("NOCTIUM_REGISTRY_FIELDS").context("missing registry fields path")?;
+    ensure!(
+        vault_path != registry_path,
+        "escrow field paths must be distinct"
+    );
+    let mut exports = Vec::with_capacity(2);
+    for (call, material, state, width, path) in [
+        (parent, vault, &receipt.contract_state, 87, vault_path),
+        (child, registry, secondary, 40, registry_path),
     ] {
         ensure!(
             call.entry_point.0 == material.plan.entrypoint.as_bytes(),
@@ -786,6 +800,10 @@ fn verify_included_calls(
             );
         }
         verifier.verify(&material.verifier_parameters, proof, fields.iter().copied())?;
+        exports.push((
+            path,
+            escrow_fields::public_case(&**call, binding, &fields, tag_field())?,
+        ));
         fields[0] = if fields[0] == Fr::from(0u64) {
             Fr::from(1u64)
         } else {
@@ -797,6 +815,9 @@ fn verify_included_calls(
                 .is_err(),
             "included proof accepted a different binding"
         );
+    }
+    for (path, case) in exports {
+        serde_json::to_writer(fs::File::create_new(path)?, &case)?;
     }
     Ok(())
 }

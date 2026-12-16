@@ -23,62 +23,17 @@ esac
 mkdir -p build/experiments
 scratch="$(mktemp -d "$PWD/build/experiments/eligibility-pair.XXXXXX")"
 trap 'rm -rf -- "$scratch"' EXIT
-mkdir -p "$scratch/examples" "$scratch/proofs" "$scratch/artifacts"
-lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics \
-  Noctium.Verification Noctium.Verification.SourceEffects \
-  Noctium.Verification.ArtifactCertificate Noctium.Verification.ImpactScheduleComparison \
-  Noctium.Verification.ImpactPreviewBinding
+bash scripts/proofs/build-eligibility-escrow.sh "$scratch"
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
-lean -o "$scratch/examples/EligibilityEscrowComposition.olean" \
-  examples/EligibilityEscrowComposition.lean
-lean -D Elab.async=false -o "$scratch/proofs/EligibilityEscrowComposition.olean" \
-  proofs/EligibilityEscrowComposition.lean
-lean -D Elab.async=false -o "$scratch/proofs/EligibilityRegistryVerification.olean" \
-  proofs/EligibilityRegistryVerification.lean
-lean -D Elab.async=false -o "$scratch/proofs/EligibilityEscrowAuthenticated.olean" \
-  proofs/EligibilityEscrowAuthenticated.lean
-lean -D Elab.async=false -o "$scratch/proofs/EligibilityEscrowHistory.olean" \
-  proofs/EligibilityEscrowHistory.lean
-cat > "$scratch/Axioms.lean" <<'EOF'
-import Lean
-import proofs.EligibilityEscrowHistory
-open Lean Noctium.EligibilityEscrowAuthenticated
-run_cmd do
-  for root in [``parameterized_pair_source_state_invariant, ``spent_history,
-      ``history_one_release, ``funded_commit, ``funded_history, ``changed_child_then_funded] do
-    let axioms ← Lean.collectAxioms root
-    logInfo m!"{root} axioms: {axioms}"
-    for name in axioms do
-      unless [``propext, ``Classical.choice, ``Quot.sound].contains name do
-        throwError "unapproved axiom {name} in {root}"
-EOF
-lean --root="$scratch" "$scratch/Axioms.lean"
-emit_pair() {
-  local output="$1"
-  shift
-  lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
-    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-    --emit ledger --emit witness --output "$output" "$@"
-}
-emit_pair "$scratch/artifacts"
 if [[ ${1:-} == --with-proofs ]]; then
   # Reuse one proof run only for identical artifacts, including the manifest.
-  emit_pair "$scratch/comparison" --dedup-range-checks
+  lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
+    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --emit ledger --emit witness --output "$scratch/comparison" --dedup-range-checks
   diff -qr "$scratch/artifacts" "$scratch/comparison"
   rm -rf -- "$scratch/comparison"
   echo "Escrow comparison reuse matches the default build byte for byte"
 fi
-bash scripts/proofs/check-eligibility-registry-native.sh "$scratch"
-for module in EscrowVault{Groups,Guards,Selector,Relation,Completeness,Payout,Execution,Identity,Schedule,Operation,Address}; do
-  lean -D Elab.async=false -D warningAsError=true \
-    -o "$scratch/proofs/$module.olean" "proofs/$module.lean"
-done
-for module in EligibilityEscrowPair EligibilityEscrowPairHistory EligibilityEscrowPreview EligibilityEscrowHeaders; do
-  lean -D Elab.async=false -D warningAsError=true \
-    -o "$scratch/proofs/$module.olean" "proofs/$module.lean"
-done
-lean -D warningAsError=true --run scripts/proofs/EscrowVaultCheck.lean \
-  "$scratch/artifacts/EscrowVault.release.zkir" "$scratch/artifacts/EscrowVault.release.impact.json"
 python3 - "$repo/examples/EligibilityEscrowComposition.lean" \
   "$scratch/EligibilityEscrowCompositionMutation.lean" <<'PY'
 from pathlib import Path

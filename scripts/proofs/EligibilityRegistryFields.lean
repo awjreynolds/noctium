@@ -57,21 +57,43 @@ private def readCase (path : String) : IO (Scalar × Json) := do
   let n ← IO.ofExcept (j.getObjValAs? String "tagOrCommitment")
   return (← IO.ofExcept (decimal n), j)
 
+private def expectedAddress (j : Json) (key : String) : Except String EscrowVaultAddress.Address := do
+  let hex ← j.getObjValAs? String key
+  unless hex.length == 64 do throw s!"expected a 32-byte {key}"
+  let bytes ← NativeRelationJson.decodeHexBytes hex.toList
+  if valid : bytes.length = 32 ∧ ∀ b ∈ bytes, b < 256 then
+    return ⟨bytes, valid.1, valid.2⟩
+  else throw s!"invalid {key}"
+
+private def addresses (paths : List String) : IO (EscrowVaultAddress.Address × List Nat) := do
+  match paths with
+  | [] =>
+    return (⟨List.range 32, by simp, by intro b hb; simp at hb; omega⟩, List.replicate 32 187)
+  | [path] =>
+    let j ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
+    let registry ← IO.ofExcept (expectedAddress j "registryAddress")
+    let vault ← IO.ofExcept (expectedAddress j "vaultAddress")
+    if registry.bytes == vault.bytes then
+      throw (IO.userError "registry and vault addresses must differ")
+    return (registry, vault.bytes)
+  | _ => throw (IO.userError "expected registry and vault statements and optional expected.json")
+
 def main (args : List String) : IO Unit := do
-  let [registry, vault] := args | throw (IO.userError "expected registry and vault statements")
+  let registry :: vault :: rest := args | throw (IO.userError "expected registry and vault statements")
+  let (addr, vaultAddress) ← addresses rest
   let (tag, actual) ← readCase registry
   let groups := EligibilityRegistryRelation.groups (scalar 7) tag Bool.false
   let ops := EligibilityRegistryImpact.operations (scalar 7) tag Bool.false
   unless groups == NativeState.groups ops && groups.length == 12 && groups.flatten.length == 38 do
     throw (IO.userError "registry transcript mismatch")
-  let addr : EscrowVaultAddress.Address :=
-    ⟨List.range 32, by simp, by intro b hb; simp at hb; omega⟩
   let (childDigest, parent) ← IO.ofExcept (check actual addr.bytes "authorize" groups)
   let (commitment, payout) ← readCase vault
   unless childDigest == commitment do throw (IO.userError "registry commitment differs from vault claim")
   let expected := EscrowVaultGroups.groups (EscrowVaultAddress.high addr)
     (EscrowVaultAddress.low addr) EscrowVaultSelector.low
     commitment (scalar 42) zero (scalar 7)
-  let (_, vaultParent) ← IO.ofExcept (check payout (List.replicate 32 187) "release" expected)
+  unless expected.length == 27 && expected.flatten.length == 85 do
+    throw (IO.userError "vault transcript mismatch")
+  let (_, vaultParent) ← IO.ofExcept (check payout vaultAddress "release" expected)
   unless parent == vaultParent do throw (IO.userError "parent commitments differ")
   IO.println "Verified both escrow statements against Lean (40 registry fields, 87 vault fields)"

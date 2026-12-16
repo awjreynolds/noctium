@@ -105,12 +105,11 @@ def prepare(env, work):
         if not executable.is_file() or not os.access(executable, os.X_OK):
             raise RuntimeError(f"missing local build tool: {executable}")
     artifacts = work / "artifacts"
-    artifacts.mkdir()
-    run("lake", "build", "Noctium.Cli", "Noctium.Compiler", "Noctium.Frontend",
-        "Noctium.Semantics", env=env)
-    run("lake", "env", "lean", "--run", "NoctiumMain.lean", "compile", str(SOURCE),
-        "--target", "profiles/midnight-ledger-9-zkir-3.2.1-target.json", "--emit", "ledger",
-        "--emit", "witness", "--output", str(artifacts), env=env)
+    env.pop("LEAN_PATH", None)
+    env.pop("LEAN_SRC_PATH", None)
+    run("bash", "scripts/proofs/build-eligibility-escrow.sh", str(work), env=env)
+    base = run("lake", "env", "printenv", "LEAN_PATH", env=env, capture=True).stdout.strip()
+    env["LEAN_PATH"] = str(work) + os.pathsep + base
     revision = run("git", "rev-parse", "HEAD", capture=True).stdout.strip()
     for role, (entry, k, circuit_pin, plan_pin) in RELATIONS.items():
         circuit = artifacts / (entry + ".zkir")
@@ -235,6 +234,8 @@ def funded(env):
         if report["chain"] != expected["chain"]:
             raise RuntimeError("receipt chain mismatch")
         expected_path.write_text(json.dumps(expected, sort_keys=True, indent=2) + "\n")
+        env["NOCTIUM_REGISTRY_FIELDS"] = str(public_path.with_name("registry-fields.json"))
+        env["NOCTIUM_VAULT_FIELDS"] = str(public_path.with_name("vault-fields.json"))
         audit = subprocess.run(args[:args.index("eligibility_registry_and_vault_fund_one_intent")]
             + ["independently_audit_funded_public_run", "--", "--ignored", "--exact", "--nocapture"],
             cwd=ROOT, env=env, text=True, capture_output=True, timeout=1200)
@@ -251,6 +252,26 @@ def funded(env):
             if active_error is None:
                 raise
             active_error.add_note(str(error))
+
+
+def check_statements(env, report):
+    """Check the sealed statements before retaining only their public digests."""
+    paths = [Path(env[key]) for key in ("NOCTIUM_REGISTRY_FIELDS", "NOCTIUM_VAULT_FIELDS")]
+    replay = run("lean", "-D", "warningAsError=true", "--run",
+                 "scripts/proofs/EligibilityRegistryFields.lean", *map(str, paths),
+                 env["NOCTIUM_ELIGIBILITY_EXPECTED_PATH"], env=env, capture=True)
+    marker = "Verified both escrow statements against Lean (40 registry fields, 87 vault fields)"
+    if replay.stdout.splitlines().count(marker) != 1:
+        raise RuntimeError("missing funded Lean statement comparison")
+    print(marker)
+    results = {}
+    for role, path, width in zip(("registry", "vault"), paths, (40, 87), strict=True):
+        fields = json.loads(path.read_text())["statement"]
+        if len(fields) != width:
+            raise RuntimeError(f"unexpected {role} statement length")
+        encoded = b"".join(int(field).to_bytes(32, "little") for field in fields)
+        results[role] = {"fields": width, "sha256": hashlib.sha256(encoded).hexdigest()}
+    report["leanVerifiedStatements"] = results
 
 
 def publish_receipt(report):
@@ -276,7 +297,9 @@ def main():
         PATH=str(cargo / "bin") + os.pathsep + env.get("PATH", ""))
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT, prefix="run-") as directory:
-        report = funded(prepare(env, Path(directory)))
+        prepare(env, Path(directory))
+        report = funded(env)
+        check_statements(env, report)
     publish_receipt(report)
     print("funded registry and vault independently audited", report["inclusionHash"])
 

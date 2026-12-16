@@ -34,6 +34,23 @@ profile, manifest, verifier key, operation slot, inclusion hash, finality
 height and poststate digest controls. A newer finalized head during the
 audit is valid. The stored head must still belong to canonical history.
 
+The funded replay builds the same Lean certificates as the offline pair.
+After verifying both included proofs, the auditor exports the public
+operation groups, statements, communication commitments and binding
+metadata from the sealed transaction. Both calls have fully active
+programs. The auditor rejects Noops before using the sealed partitions
+for preview. The synthetic fixture fixes the openings and registration.
+
+Lean checks the two distinct addresses from the receipt audit, rebuilds
+the registry and vault groups, and compares every statement field,
+including the shared child commitment and the binding derived separately
+for each call. The receipt records `leanVerifiedStatements` only after
+both comparisons pass. Each SHA-256 digest covers the ordered scalar
+fields encoded as 32 little-endian bytes each, with no length prefix.
+The digest identifies a run. Replaying the proof verification requires
+the transaction and installed keys, which the temporary audit uses
+before cleanup.
+
 This is a public audit of one synthetic DUST run on a trusted disposable
 development node. Its source and artifact pins come from the local build. The
 run does not certify a second author's build, a public network, or consensus

@@ -13,30 +13,15 @@ use noctium_runtime::{
 use onchain_runtime::{
     context::QueryContext,
     state::{ChargedState, EntryPointBuf},
-    transcript::Transcript,
 };
 use rand::rngs::OsRng;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
-use transient_crypto::{curve::Fr, hash::transient_hash, repr::FieldRepr};
+use transient_crypto::{curve::Fr, hash::transient_hash};
 
-fn serialized_hex(value: &impl serialize::Serializable) -> anyhow::Result<String> {
-    let mut bytes = Vec::new();
-    serialize::Serializable::serialize(value, &mut bytes)?;
-    Ok(hex::encode(bytes))
-}
-
-fn metadata(part: &Transcript<Db>) -> anyhow::Result<serde_json::Value> {
-    Ok(json!({
-        "operationCount": part.program.len(),
-        "computeTime": part.gas.compute_time.into_picoseconds(),
-        "readTime": part.gas.read_time.into_picoseconds(),
-        "bytesWritten": part.gas.bytes_written,
-        "bytesDeleted": part.gas.bytes_deleted,
-        "effects": serialized_hex(&part.effects)?,
-    }))
-}
+#[path = "support/eligibility_escrow_fields.rs"]
+mod escrow_fields;
 
 fn bytes(value: &[u8; 32]) -> serde_json::Value {
     json!({"kind":"bytes", "values": value.as_slice()})
@@ -295,7 +280,6 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
 
     let other = noctium_runtime::assembly::NativeIntent::empty(&mut OsRng, checked.ttl);
     let parent: transient_crypto::commitment::Pedersen = proved.binding_commitment.into();
-    let commitment = transient_hash(&[Fr::from(11u64), beneficiary, tag]);
     let mut exports = Vec::new();
     assert_eq!(checked.calls().count(), calls.len());
     for (index, (before, call)) in checked.calls().zip(&calls).enumerate() {
@@ -318,18 +302,14 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
         assert_eq!(statement[1..], other_statement[1..]);
         slot.verifier
             .verify(&slot.verifier_params, proof, statement.iter().copied())?;
-        // Derive each communications header independently of the ledger statement.
-        let (communication, changed) = if index == 1 {
-            (
-                commitment,
-                transient_hash(&[Fr::from(11u64), tag, beneficiary]),
-            )
+        // Use the checked intent's original partition and gas before proof preview.
+        let public = escrow_fields::public_case(before, parent, &statement, tag)?;
+        let changed = if index == 1 {
+            transient_hash(&[Fr::from(11u64), tag, beneficiary])
         } else {
-            (transient_hash(&[Fr::from(53u64)]), Fr::from(0u64))
+            Fr::from(0u64)
         };
-        assert_eq!(before.communication_commitment, communication);
-        assert_eq!(statement[1], communication);
-        assert_ne!(changed, communication);
+        assert_ne!(changed, statement[1]);
         let mut wrong_header = statement.clone();
         wrong_header[1] = changed;
         anyhow::ensure!(
@@ -338,7 +318,7 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
                 .is_err(),
             "proof {index} accepted a changed communications header"
         );
-        let (execution, offsets, output, public_value) = if index == 1 {
+        let (execution, offsets, output) = if index == 1 {
             assert_eq!(call.address, registry);
             assert_eq!(call.entry_point.0, b"authorize");
             let preimage = &registry_execution.preimage;
@@ -350,12 +330,7 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
             assert_eq!(registry_execution.activity_schedule, vec![None; 12]);
             assert_eq!(statement.len(), 40);
             // Zero commitment, old spent flag, new flag.
-            (
-                &registry_execution,
-                [1, 28, 38],
-                "NOCTIUM_REGISTRY_FIELDS",
-                tag,
-            )
+            (&registry_execution, [1, 28, 38], "NOCTIUM_REGISTRY_FIELDS")
         } else {
             assert_eq!(call.address, vault);
             assert_eq!(call.entry_point.0, b"release");
@@ -379,36 +354,13 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
                     "vault proof accepted a new registry address at limb {limb}"
                 );
             }
-            assert_eq!(statement[29], commitment);
+            assert_eq!(statement[29], calls[1].communication_commitment);
             assert_eq!(statement[74], Fr::from(42u64));
             assert_eq!(statement[85], beneficiary);
             // Registry commitment, credit, payee.
-            (
-                &vault_execution,
-                [29, 74, 85],
-                "NOCTIUM_VAULT_FIELDS",
-                commitment,
-            )
+            (&vault_execution, [29, 74, 85], "NOCTIUM_VAULT_FIELDS")
         };
         let preimage = &execution.preimage;
-        // Preserve the ledger's actual partition before proof preview adds Noops.
-        let groups = before
-            .guaranteed_transcript
-            .iter()
-            .chain(&before.fallible_transcript)
-            .flat_map(|part| part.program.iter_deref())
-            .map(|op| {
-                let mut fields = Vec::new();
-                op.field_repr(&mut fields);
-                fields
-            })
-            .collect::<Vec<_>>();
-        assert!(
-            groups
-                .iter()
-                .flatten()
-                .eq(preimage.public_transcript_inputs.iter())
-        );
         assert_eq!(statement[2..], preimage.public_transcript_inputs);
         for offset in offsets {
             let mut altered = statement.clone();
@@ -425,23 +377,7 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
             );
         }
         if let Some(path) = env::var_os(output) {
-            let public = groups
-                .into_iter()
-                .map(|g| g.into_iter().map(field_decimal).collect::<Vec<_>>())
-                .collect::<Vec<_>>();
-            exports.push((path, json!({
-                "tagOrCommitment": field_decimal(public_value),
-                "groups": public,
-                "statement": statement.iter().copied().map(field_decimal).collect::<Vec<_>>(),
-                "communication": field_decimal(communication),
-                "address": hex::encode(before.address.0.0),
-                "entryPoint": hex::encode(&before.entry_point.0),
-                "parentPedersen": serialized_hex(&parent)?,
-                "noopConstant": costs.noop_constant.into_picoseconds(),
-                "noopCoefficient": costs.noop_coeff_arg.into_picoseconds(),
-                "guaranteed": before.guaranteed_transcript.as_deref().map(metadata).transpose()?,
-                "fallible": before.fallible_transcript.as_deref().map(metadata).transpose()?,
-            })));
+            exports.push((path, public));
         }
         assert!(
             slot.verifier
