@@ -42,7 +42,7 @@ private theorem raw_extends {s t : TypedState} {j : Json}
     · rcases Option.bind_eq_some_iff.mp h with ⟨_, _, row⟩
       exact stepTyped_extends row
 
-private theorem raw_run_extends {s t : TypedState} {rows : List Json}
+theorem raw_run_extends {s t : TypedState} {rows : List Json}
     (h : runRaw ctx other s rows = some t) : TypedExtends s t := by
   induction rows generalizing s with
   | nil => cases h; exact typed_extends_refl _
@@ -50,7 +50,7 @@ private theorem raw_run_extends {s t : TypedState} {rows : List Json}
     rcases Option.bind_eq_some_iff.mp h with ⟨_, head, tail⟩
     exact typed_extends_trans (raw_extends ctx other head) (ih tail)
 
-private theorem raw_append (s : TypedState) (xs ys : List Json) :
+theorem raw_append (s : TypedState) (xs ys : List Json) :
     runRaw ctx other s (xs ++ ys) =
       (runRaw ctx other s xs).bind (fun t => runRaw ctx other t ys) := by
   induction xs generalizing s with

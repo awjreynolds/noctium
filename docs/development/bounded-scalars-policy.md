@@ -241,7 +241,8 @@ The source soundness and completeness theorems retain the bounds above and
 the requirement for zero entering total.
 
 The [typed processor replay](mint-proof.md#comparison-reuse-and-processor-execution)
-also checks execution of both emitted copies. Run
+compares all three lowerings. It checks the two redundant range checks
+removed from the original 37 instructions and both emitted copies. Run
 `scripts/proofs/replay-mint-processor-histories.sh` with the local K15
 parameter file in `NOCTIUM_MINT_PROOF_SRS` for the combined replay.
 

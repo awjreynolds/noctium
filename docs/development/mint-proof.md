@@ -67,11 +67,26 @@ Impact groups and skips. Unsupported rows can reject in both runs. This
 result does not establish decoder coverage, cost savings or correspondence
 with every upstream Rust instruction.
 
+The [entrypoint theorem](../../proofs/ConfidentialTokenMintProcessorChecks.lean)
+connects three accepted production lowerings of the same entrypoint.
+The original array must pass the comparison check above. Each recognized
+range or assertion must also decode to a check on the named wire with
+the correct width or assertion condition. The default pass removes only
+ranges covered by an earlier equal or narrower check and repeated assertions
+on the same wire. With or without comparison reuse, the modeled execution
+equals the unoptimized execution for every initial state. This result
+concerns the instruction vector. Header and file identity need separate checks.
+
 The [BoundedScalars replay](../../proofs/BoundedScalarsProcessorReuse.lean)
-compares the pass output with all 35 instructions from a fresh optimized
-build. Two of five comparisons become copies. Both modes accept sums 0,
-255 and 510 with the expected eight Impact groups. Both reject a wrong
-sum, stale ledger read, oversized private input and out-of-range result.
+starts with 37 unoptimized instructions. Two redundant range checks drop
+out. The default and opt-in lowerings match all 35 instructions in their
+respective fresh builds. The opt-in pass replaces two of five comparisons
+with copies. All three modes accept sums 0, 255 and 510 with the expected
+eight Impact groups. They reject a wrong sum, stale ledger read, oversized
+private input and out-of-range result. Four synthetic controls add checks
+before the output. The compiler removes a duplicate assertion and a wider
+range check. A different assertion and a narrower range check survive
+and reject the 510 case.
 
 The [source-to-processor proof](../../proofs/ConfidentialTokenMintCompilerImpact.lean)
 uses the witness from the successful source call for both the ledger update

@@ -12,8 +12,8 @@ unset LEAN_PATH LEAN_SRC_PATH
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintHistoryExamples \
   proofs.ConfidentialTokenMintProcessorReplay proofs.ConfidentialTokenMintRustImpactRefinement \
   proofs.ConfidentialTokenMintProcessorCases proofs.BoundedScalarsProcessorReuse
-test "$(grep -c '^examples/' "$scratch/local-order")" = 1
-test "$(grep -c '^proofs/' "$scratch/local-order")" = 45
+test "$(grep -c '^examples/' "$scratch/local-order")" = 2
+test "$(grep -c '^proofs/' "$scratch/local-order")" = 46
 # The Bytes32 chunk proof uses source_low31 from the balance construction.
 grep -Fxq 'proofs/ConfidentialTokenMintBalanceConstruction.lean' "$scratch/local-order"
 test "$(grep -c '^Noctium\.Verification\.' "$scratch/lake-roots")" = 13
@@ -45,6 +45,12 @@ import Lean
 open Lean
 run_cmd do
   let roots := [
+    ``Noctium.Backend.RangeDedup.run_push,
+    ``Noctium.Backend.RangeDedup.removeDuplicateAssertions_push,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.range_preserves_array,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.assertions_preserve_array,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.passes_preserve,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.lowerings_preserve,
     ``Noctium.Backend.RangeDedup.reuseComparisons_push,
     ``Noctium.BoundedScalarsProcessorReuse.execution_preserved,
     ``OpenZeppelinPort.ConfidentialTokenMintProcessorComparison.checkComparisons_sound,

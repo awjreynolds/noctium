@@ -266,6 +266,26 @@ theorem removeDuplicateAssertions_retains_operand (instructions : Array Json)
         (by intro name found; simp at found)
   exact tracks operand (by simpa only [Array.foldl_toList] using seen)
 
+/-- An appended assertion is dropped only when the optimized prefix already
+asserts the same operand. -/
+theorem removeDuplicateAssertions_push (prior : Array Json) (item : Json) :
+    removeDuplicateAssertions (prior.push item) = (removeDuplicateAssertions prior).push item ∨
+    (removeDuplicateAssertions (prior.push item) = removeDuplicateAssertions prior ∧
+      ∃ earlier ∈ (removeDuplicateAssertions prior).toList, ∃ name,
+        assertionOperand? earlier = some name ∧ assertionOperand? item = some name) := by
+  cases parsed : assertionOperand? item with
+  | none => exact .inl (removeDuplicateAssertions_push_unrecognized prior item parsed)
+  | some name =>
+    by_cases seen : ((prior.foldl assertionStep {}).seen[name]?).isSome = true
+    · have tracks : AssertionTracks (prior.foldl assertionStep {}) := by
+        rw [← Array.foldl_toList]
+        exact assertionStep_tracks_fold _ _ (by simp [AssertionTracks])
+      obtain ⟨earlier, member, found⟩ := tracks name seen
+      exact .inr ⟨removeDuplicateAssertions_push_duplicate prior item name parsed seen,
+        earlier, member, name, found, rfl⟩
+    · exact .inl (removeDuplicateAssertions_push_kept prior item
+        (by simp only [assertionStep, parsed, ite_eq_right seen]))
+
 def comparison? (item : Json) : Option ((String × String × Nat) × String) := do
   let object ← item.getObj?.toOption
   guard (object.size == 5)
@@ -991,6 +1011,32 @@ private theorem tracks_step (state : State) (item : Json) (tracks : Tracks state
       · obtain ⟨earlier, member, check⟩ := tracks name width (by
           simpa [Std.HashMap.getElem?_insert, same] using found)
         exact ⟨earlier, by simp [member], check⟩
+
+/-- Dropping an appended range check requires a retained check on the same
+operand at an equal or narrower width. -/
+theorem run_push (prior : Array Json) (item : Json) :
+    run (prior.push item) = (run prior).push item ∨
+    (run (prior.push item) = run prior ∧
+      ∃ earlier ∈ (run prior).toList, ∃ name narrow wide,
+        key? earlier = some (name, narrow) ∧ key? item = some (name, wide) ∧ narrow ≤ wide) := by
+  simp only [run, Array.foldl_push]
+  cases parsed : key? item with
+  | none => exact .inl (by simp [step, parsed])
+  | some entry =>
+    obtain ⟨name, wide⟩ := entry
+    cases cached : (prior.foldl step {}).widths[name]? with
+    | none => exact .inl (by simp [step, parsed, cached])
+    | some narrow =>
+      by_cases covered : narrow ≤ wide
+      · have tracks : Tracks (prior.foldl step {}) := by
+          rw [← Array.foldl_toList]
+          apply List.foldlRecOn
+          · simp [Tracks]
+          · exact fun state ih next _ => tracks_step state next ih
+        obtain ⟨earlier, member, found⟩ := tracks name narrow cached
+        exact .inr ⟨by simp [step, parsed, cached, covered], earlier, member,
+          name, narrow, wide, found, rfl, covered⟩
+      · exact .inl (by simp [step, parsed, cached, covered])
 
 private theorem fold_sublist (items : List Json) (state : State) :
     (items.foldl step state).retained.toList.Sublist (state.retained.toList ++ items) := by
