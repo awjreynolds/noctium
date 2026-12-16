@@ -2,6 +2,11 @@
 # Check the source theorems against freshly emitted approval, transfer and burn histories.
 set -euo pipefail
 umask 077
+case "$#:${1:-}" in
+  0:) compare=0 ;;
+  1:--compare) compare=1 ;;
+  *) echo "usage: $0 [--compare]" >&2; exit 2 ;;
+esac
 if [[ -n ${NOCTIUM_BURN_FROM_PROOF_SRS+x} ]]; then
   [[ -f "$NOCTIUM_BURN_FROM_PROOF_SRS" ]] || { echo "Expected a K16 parameter file" >&2; exit 1; }
   if [[ "$NOCTIUM_BURN_FROM_PROOF_SRS" != /* ]]; then
@@ -20,9 +25,19 @@ source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenTransferOpe
   proofs.ConfidentialTokenMintImpactGroups \
   proofs.ConfidentialTokenTotalSupply proofs.ConfidentialTokenApproveHistory
 
-isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --emit ledger --emit witness --output "$scratch/artifacts"
+emit_token() {
+  local output=$1
+  shift
+  isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
+    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --emit ledger --emit witness --output "$output" "$@"
+}
+emit_token "$scratch/artifacts"
+if [[ $compare == 1 ]]; then
+  emit_token "$scratch/comparison" --dedup-range-checks
+  diff -qr "$scratch/artifacts" "$scratch/comparison"
+  echo "Token comparison reuse matches the complete default emission byte for byte"
+fi
 # The native getter checks the emitted ZKIR and Impact files during elaboration.
 lake build Noctium.Verification Noctium.Verification.GenericStateVM Noctium.Verification.ScalarNormalization \
   Noctium.Verification.NativeRelationJson Noctium.Verification.NativeState \

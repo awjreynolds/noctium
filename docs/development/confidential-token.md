@@ -105,6 +105,13 @@ driver embeds fixtures at compile time, so the replay builds the driver
 beside the same fresh artifacts. All five histories share one test binary.
 The script removes its temporary files on exit.
 
+Pass `--compare` to emit the token a second time with
+`--dedup-range-checks`. The replay requires byte equality across the
+entire output directory before reusing the default checks. On the pinned
+3.2.1 target all 53 files matched, including the direct burn circuit,
+Impact plan, witness and witness control. This establishes artifact
+identity for this build. No proving speedup follows from the comparison.
+
 The [transfer theorem](../../proofs/ConfidentialTokenTransferOperation.lean)
 starts from a successful source call. The sender's registered key matches
 the circuit's derived key. The sender loses the amount the recipient gains
