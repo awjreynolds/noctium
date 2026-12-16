@@ -81,6 +81,15 @@ theorem activity (sat : CircuitSatisfies hash fragment streams w observed)
   rw [copyVal, activation, test]
   cases present <;> decide
 
+theorem skips (sat : CircuitSatisfies hash fragment streams w observed)
+    (input : w flag = bit present) :
+    fragment.skips w = List.replicate 5 none ++
+      (if present then [8, 6, 5, 1].map some else List.replicate 4 none) := by
+  have enabled := (activity sat input).2.1
+  simp only [fragment, Program.skips, List.filterMap_cons, List.filterMap_nil,
+    refOp, imm, Operand.read, show scalar 1 = one from rfl, ↓reduceIte, enabled]
+  cases present <;> rfl
+
 def initializationGroups (owner spender : List Nat) (present : _root_.Bool) :=
   (probe owner spender present).flatMap concreteGroups ++
     if present then [8, 6, 5, 1].map (List.replicate · zero)

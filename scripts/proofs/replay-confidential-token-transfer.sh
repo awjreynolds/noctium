@@ -42,6 +42,10 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEpochInit.olea
   proofs/ConfidentialTokenBurnFromEpochInit.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEpochGroups.olean" \
   proofs/ConfidentialTokenBurnFromEpochGroups.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEpochOwner.olean" \
+  proofs/ConfidentialTokenBurnFromEpochOwner.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromOwnerGroups.olean" \
+  proofs/ConfidentialTokenBurnFromOwnerGroups.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -63,6 +67,8 @@ import proofs.ConfidentialTokenBurnFromEscrowResults
 import proofs.ConfidentialTokenBurnFromSpendEpoch
 import proofs.ConfidentialTokenBurnFromEpochInit
 import proofs.ConfidentialTokenBurnFromEpochGroups
+import proofs.ConfidentialTokenBurnFromEpochOwner
+import proofs.ConfidentialTokenBurnFromOwnerGroups
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -102,6 +108,14 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.EpochInit.activity,
     ``ConfidentialTokenBurnFrom.EpochInit.groups,
     ``ConfidentialTokenBurnFrom.EpochInit.checked_suffix,
+    ``ConfidentialTokenBurnFrom.EpochInit.skips,
+    ``ConfidentialTokenBurnFrom.EpochOwner.probe_run,
+    ``ConfidentialTokenBurnFrom.EpochOwner.prepared,
+    ``ConfidentialTokenBurnFrom.EpochOwner.evaluate_prepare,
+    ``ConfidentialTokenBurnFrom.EpochOwner.activity,
+    ``ConfidentialTokenBurnFrom.EpochOwner.groups,
+    ``ConfidentialTokenBurnFrom.EpochOwner.skips,
+    ``ConfidentialTokenBurnFrom.EpochOwner.checked_suffix,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,

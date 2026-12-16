@@ -55,6 +55,7 @@ inductive Operation where
   | pushFields (storage : Bool) (kind : RecordKind) (expressions : List Term)
   | popeqFields (kind : RecordKind) (expressions : List Term)
   | member
+  | newMap
   | insert (depth : Nat)
   | addImmediate (amount : Nat)
   | listReset (slot : Nat) (bytes32Keys : List Term)
@@ -166,6 +167,9 @@ private def alignment : String → Except String Alignment
 private def bare (raw : Json) : Except String Operation := do
   let tag ← stringField raw "op"
   match tag with
+  | "new" =>
+    exactFields raw ["op"]
+    return .newMap
   | "indexPath" =>
     exactFields raw ["op", "slot", "pushPath", "keys"]
     return .indexPath (← u32 raw "slot") (← raw.getObjValAs? Bool "pushPath") (← keys raw)

@@ -145,6 +145,7 @@ inductive Opcode where
   | idx (save : _root_.Bool) (path : List Cell)
   | ins (depth : Nat)
   | hasKey
+  | newMap
   | addi (n : Nat)
 
 structure Machine where
@@ -163,6 +164,11 @@ def step (m : Machine) (op : Opcode) : Option Machine := do
   | .ins depth, stack => return {m with stack := ← insertPath depth stack}
   | .hasKey, ⟨_, .cell (.bytes32 key)⟩ :: ⟨_, .map entries⟩ :: rest =>
     return {m with stack := ⟨Bool.true, .cell (bitCell (entries.lookup key).isSome)⟩ :: rest}
+  -- The emitted New fragment uses exactly field tag 2. The VM consumes
+  -- the tag and returns a strong map even when the tag itself was weak.
+  | .newMap, ⟨_, .cell tag⟩ :: rest =>
+    guard (tag = fieldCell 2)
+    return {m with stack := ⟨Bool.true, .map []⟩ :: rest}
   | .addi n, ⟨_, .cell (.u64 x)⟩ :: rest =>
     guard (n < 2 ^ 32 ∧ x + n < 2 ^ 64)
     return {m with stack := ⟨Bool.true, .cell (.u64 (x + n))⟩ :: rest}
@@ -177,6 +183,7 @@ def expand : Concrete → Option (List Opcode)
   | .scalar .dup => some [.dup]
   | .scalar (.index slot save) => some [.idx save [fieldCell slot]]
   | .scalar .member => some [.hasKey]
+  | .newMap => some [.newMap]
   | .scalar (.insert n) => some [.ins n]
   | .scalar (.mapIndex ..) => none
   | .indexPath slot save keys => some [.idx save (fieldCell slot :: keys.map Cell.bytes32)]

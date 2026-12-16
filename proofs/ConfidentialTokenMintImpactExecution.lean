@@ -64,6 +64,7 @@ inductive Concrete where
   | pushFields (storage : _root_.Bool) (kind : RecordKind) (fields : List Scalar)
   | popeqFields (kind : RecordKind) (fields : List Scalar)
   | addImmediate (amount : Nat)
+  | newMap
   | listReset (slot : Nat) (keys : List (List Nat))
   | listPushFront (slot : Nat) (keys : List (List Nat)) (kind : RecordKind) (fields : List Scalar)
   deriving DecidableEq, Repr
@@ -106,6 +107,7 @@ def instantiate (ctx : EvalContext) (env : EvalEnv) : Operation → Option Concr
   | .pushFields storage kind args => return .pushFields storage kind (← fields ctx env kind args)
   | .popeqFields kind args => return .popeqFields kind (← fields ctx env kind args)
   | .member => some (.scalar .member)
+  | .newMap => some .newMap
   | .insert depth => some (.scalar (.insert depth))
   | .addImmediate amount => some (.addImmediate amount)
   | .listReset slot keys => return .listReset slot (← keys.mapM (key ctx env))

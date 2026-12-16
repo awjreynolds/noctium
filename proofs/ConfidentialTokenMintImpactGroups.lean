@@ -45,6 +45,7 @@ def concreteGroups : Concrete → Groups
   | .pushFields storage _ values => [push storage (recordFields values)]
   | .popeqFields _ values => [scalar 0x0c :: recordFields values]
   | .addImmediate amount => [[scalar 0x0e, scalar amount]]
+  | .newMap => [[scalar 0x05]]
   | .listReset slot keys =>
     match keys.getLast? with
     | none => [push Bool.false (NativeState.field (scalar slot)).fields, emptyList, [scalar 0x91]]
@@ -61,7 +62,7 @@ def concreteGroups : Concrete → Groups
 /-- Static widths depend on the typed operand layouts, never on the value of
 a skipped operand. Bytes32 keys occupy four fields, including their tags. -/
 def widths : Operation → List Nat
-  | .dup | .member | .insert _ => [1]
+  | .dup | .member | .newMap | .insert _ => [1]
   | .index .. => [4]
   | .indexPath _ _ keys => [4 + 4 * keys.length]
   | .push _ alignment _ => [if alignment = .bytes32 then 6 else 5]
