@@ -9,7 +9,7 @@ mkdir -p build/experiments
 scratch=$(mktemp -d "$PWD/build/experiments/token-transfer.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenTransferOperation \
-  proofs.ConfidentialTokenBurnOperation proofs.ConfidentialTokenBurnFromSupply \
+  proofs.ConfidentialTokenBurnOperation proofs.ConfidentialTokenBurnFromOperation \
   proofs.ConfidentialTokenTotalSupply
 
 isolated_lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean \
@@ -26,7 +26,7 @@ cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
 import proofs.ConfidentialTokenTransferOperation
 import proofs.ConfidentialTokenBurnOperation
-import proofs.ConfidentialTokenBurnFromSupply
+import proofs.ConfidentialTokenBurnFromOperation
 import proofs.ConfidentialTokenTotalSupplyNative
 
 open Lean OpenZeppelinPort
@@ -56,6 +56,16 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.burnFrom_subtract,
     ``ConfidentialTokenBurnFrom.burnFrom_decreases_supply,
     ``ConfidentialTokenBurnFrom.burnFrom_underflow_no_successor,
+    ``ConfidentialTokenBurnFrom.identity_constraint,
+    ``ConfidentialTokenBurnFrom.burnFrom_account_hash,
+    ``ConfidentialTokenBurnFrom.burnFrom_returns_spender,
+    ``ConfidentialTokenBurnFrom.burnFrom_checked_key,
+    ``ConfidentialTokenBurnFrom.burnFrom_registered_spender_key,
+    ``ConfidentialTokenBurnFrom.burnFrom_encryption_key,
+    ``ConfidentialTokenBurnFrom.burnFrom_spender_binding,
+    ``ConfidentialTokenBurnFrom.burnFrom_bound_supply,
+    ``ConfidentialTokenBurnFrom.wrong_account_no_successor,
+    ``ConfidentialTokenBurnFrom.wrong_key_no_successor,
     ``transfer_preserves_supply, ``circuit_no_overspend,
     ``transfer_written_ciphertexts, ``transfer_error_no_successor,
     ``successful_memo_source_trace, ``transfer_memo_from_entering,
