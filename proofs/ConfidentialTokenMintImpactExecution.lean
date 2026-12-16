@@ -39,6 +39,9 @@ def evaluate (ctx : EvalContext) (env : EvalEnv) : Term → Option Value
   | .uadd maximum left right => do
     ImpactScalarPrimitives.unsignedBinary ctx.modulus maximum .add
       (← evaluate ctx env left) (← evaluate ctx env right)
+  | .usub maximum left right => do
+    ImpactScalarPrimitives.unsignedBinary ctx.modulus maximum .sub
+      (← evaluate ctx env left) (← evaluate ctx env right)
   | .eq left right => do
     ImpactScalarPrimitives.equal ctx.modulus (← evaluate ctx env left) (← evaluate ctx env right)
   | .bind name value body => do

@@ -127,6 +127,26 @@ falls by the same amount. A burn above the witness balance or above supply
 has no successful successor. The [supply proof](../../proofs/ConfidentialTokenBurnSupply.lean)
 also preserves other cells.
 
+The [direct burn settlement proof](../../proofs/ConfidentialTokenBurnSettlement.lean)
+checks 17 of 516 ZKIR rows and the last ten of 34 Impact operations on
+fresh compiler output. The supply read precedes the encrypted balance
+write. The supply write follows it. Given a successful source burn and
+a valid 32-byte account, Lean builds the projected witness and operands
+from the debit, starting supply and source ciphertext coordinates reduced
+to field elements. The projected circuit and the typed operations agree
+on all ten groups. The modeled machine replaces the account in slot one,
+updates slot six, preserves the other slots and appends one supply read.
+The proof starts at this boundary with an arbitrary balance map. It does
+not establish the entering map, derive the coordinates from the native
+curve rows or verify execution of the preceding 24 operations.
+
+The [native comparison](../../scripts/proofs/DirectBurnNative.lean) takes
+the stored ciphertext from each Rust result and compares both Lean group
+sequences with the public native transcript. From 12 spendable and 5
+pending, debits of 0, 2 and 12 leave supply at 17, 15 and 5 respectively.
+The native test rejects a debit of 13. Six artifact mutations check the
+debit, width, coordinate order, map slot, insert order and supply expression.
+
 The [delegated burn proof](../../proofs/ConfidentialTokenBurnFromSupply.lean)
 covers `burnFrom` with the production field modulus, a canonical UInt128
 supply cell and a canonical UInt128 amount input. The first 33 effects

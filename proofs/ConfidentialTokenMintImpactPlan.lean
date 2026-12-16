@@ -24,6 +24,7 @@ inductive Term where
   | coordinate (index : Nat) (point : Term)
   | cast (ty : Ty) (value : Term)
   | uadd (maximum : Nat) (left right : Term)
+  | usub (maximum : Nat) (left right : Term)
   | eq (left right : Term)
   | bind (name : String) (value body : Term)
   | select (condition yes no : Term)
@@ -35,12 +36,12 @@ inductive Alignment where
 
 /-- Each constructor fixes the declaration, field names in order and native leaves. -/
 inductive RecordKind where
-  | jubjubKey | pending | memo | escrow
+  | jubjubKey | pending | spendable | memo | escrow
   deriving DecidableEq, Repr
 
 def RecordKind.fields : RecordKind → List String
   | .jubjubKey => ["x", "y"]
-  | .pending => ["c1x", "c1y", "c2x", "c2y"]
+  | .pending | .spendable => ["c1x", "c1y", "c2x", "c2y"]
   | .memo => ["ephemeralX", "ephemeralY", "amount"]
   | .escrow => ["spenderCtC1X", "spenderCtC1Y", "spenderCtC2X", "spenderCtC2Y",
       "ownerCtC1X", "ownerCtC1Y", "ownerCtC2X", "ownerCtC2Y",
@@ -120,6 +121,9 @@ private def expression : Nat → Json → Except String Term
       | .unsigned .add maxText left right =>
         return .uadd (← decimal maxText ScalarPolicy.maxUint)
           (← expression fuel left) (← expression fuel right)
+      | .unsigned .sub maxText left right =>
+        return .usub (← decimal maxText ScalarPolicy.maxUint)
+          (← expression fuel left) (← expression fuel right)
       | .bind [(name, value)] body =>
         return .bind name (← expression fuel value) (← expression fuel body)
       | .select condition yes no =>
@@ -131,6 +135,7 @@ private def schema (raw : Json) : Except String RecordKind := do
   let kind : RecordKind ← match id with
     | "OpenZeppelinPort.ConfidentialToken.JubjubKey" => pure .jubjubKey
     | "OpenZeppelinPort.ConfidentialToken.PendingCiphertext" => pure .pending
+    | "OpenZeppelinPort.ConfidentialToken.SpendableCiphertext" => pure .spendable
     | "OpenZeppelinPort.ConfidentialToken.Memo" => pure .memo
     | "OpenZeppelinPort.ConfidentialToken.EscrowEntry" => pure .escrow
     | _ => throw "unknown mint record"

@@ -75,6 +75,7 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
             coin_structure::contract::ContractAddress::default(),
         )
     };
+    let mut settlements = Vec::new();
     for amount in [0, 2, 12] {
         let args = inputs(amount).map_err(anyhow::Error::msg)?;
         let execution = execute(&args)?;
@@ -90,6 +91,29 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
             12 - amount
         );
         assert_ciphertext(&plan, after, "pending", &account, pending);
+        // Only the synthetic public write groups and stored ciphertext leave this test.
+        use transient_crypto::repr::FieldRepr;
+        let groups: Vec<Vec<Fr>> = execution
+            .program
+            .iter()
+            .map(|op| {
+                let mut group = Vec::new();
+                op.field_repr(&mut group);
+                group
+            })
+            .collect();
+        assert!(groups
+            .iter()
+            .flatten()
+            .eq(execution.preimage.public_transcript_inputs.iter()));
+        assert_eq!(groups.len(), 34);
+        let decimals = |xs: &[Fr]| xs.iter().copied().map(field_decimal).collect::<Vec<_>>();
+        settlements.push(json!({
+            "amount": amount,
+            "account": account,
+            "ciphertext": decimals(&map_record(&plan, after, "balances", &account)),
+            "groups": groups[24..].iter().map(|g| decimals(g)).collect::<Vec<_>>()
+        }));
         if amount == 2 {
             let mut changed = args;
             assert_eq!(
@@ -102,6 +126,9 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
                 "accepted changed plaintext"
             );
         }
+    }
+    if let Some(path) = std::env::var_os("NOCTIUM_DIRECT_BURN_FIXTURE") {
+        std::fs::write(path, serde_json::to_vec(&settlements)?)?;
     }
     Ok(())
 }

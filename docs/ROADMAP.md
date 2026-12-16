@@ -20,6 +20,8 @@ We chose Lean so an author could state a financial rule beside a contract, prove
 
 The [escrow observer proof](development/eligibility-escrow.md#two-contract-composition) characterizes when two histories from the same funded state agree on all 127 committed proof fields and both final ledgers. Equal balances alone do not imply equal statements.
 
+The [direct burn settlement proof](development/confidential-token.md#transfer-and-direct-burn) connects the source debit to the final ten Impact operations and 17 selected circuit rows. The earlier ledger operations and native curve computation remain open.
+
 ## Proof order
 
 1. **Guarded effects.** The [guarded split](../proofs/ConfidentialTokenMintGuarded.lean) preserves prefix errors. The [prefix proof](../proofs/ConfidentialTokenMintFrame.lean) preserves the entering supply and amount through recipient updates. The [examples](../proofs/ConfidentialTokenMintExamples.lean) cover an existing memo, epoch 5 advancing to 6, a stale epoch, the last representable sum and first overflow.

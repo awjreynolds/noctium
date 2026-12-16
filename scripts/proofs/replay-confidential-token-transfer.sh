@@ -34,6 +34,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenEscrowSupplyNative.ole
   proofs/ConfidentialTokenEscrowSupplyNative.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromNativeSupply.olean" \
   proofs/ConfidentialTokenBurnFromNativeSupply.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSettlement.olean" \
+  proofs/ConfidentialTokenBurnSettlement.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromImpactSupply.olean" \
   proofs/ConfidentialTokenBurnFromImpactSupply.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromNativeEscrow.olean" \
@@ -177,6 +179,7 @@ cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
 import proofs.ConfidentialTokenTransferOperation
 import proofs.ConfidentialTokenBurnOperation
+import proofs.ConfidentialTokenBurnSettlement
 import proofs.ConfidentialTokenBurnFromLedger
 import proofs.ConfidentialTokenApproveReplacement
 import proofs.ConfidentialTokenApproveHistory
@@ -249,6 +252,8 @@ run_cmd do
     ``ConfidentialTokenApprove.EscrowHistory.supply_debit,
     ``ConfidentialTokenApprove.EscrowHistory.native_getter_iff,
     ``ConfidentialTokenApprove.EscrowHistory.stale_getter_rejected,
+    ``ConfidentialTokenBurn.Settlement.source_settlement,
+    ``ConfidentialTokenBurn.Settlement.exact_debit,
     ``ConfidentialTokenBurnFrom.NativeSupply.exact_debit,
     ``ConfidentialTokenBurnFrom.NativeSupply.preserves,
     ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,
@@ -602,7 +607,9 @@ run_case() {
 }
 run_case confidential_token_transfer_native_observation --ignored
 run_case confidential_token_registration_pending_sweep_and_transfer_use_native_relations
-run_case direct_burn_checks_spendable_amount_against_larger_supply
+NOCTIUM_DIRECT_BURN_FIXTURE="$scratch/direct-burn.json" \
+  run_case direct_burn_checks_spendable_amount_against_larger_supply
+isolated_lean --run scripts/proofs/DirectBurnNative.lean "$scratch/direct-burn.json"
 run_case approval_initializes_both_escrow_copies
 NOCTIUM_BURN_FROM_FIXTURE="$scratch/burn-from.json" \
   run_case delegated_burn_checks_spender_escrow_and_supply --nocapture
