@@ -871,7 +871,6 @@ distinct instructions, the assignment satisfies the selected constraints
 exactly when the debit fits both the private balance and the supply.
 The test covers zero, maximum values, a partial debit and an overdraft
 against each balance separately. The public supply is an input here.
-Binding it to a ledger read needs the ledger encoding.
 
 The [caller constructor](../../proofs/ConfidentialTokenBurnFromCallerWitness.lean)
 computes the two hashes from separate private inputs and rejects an oracle
@@ -888,8 +887,7 @@ The [epoch constructor](../../proofs/ConfidentialTokenBurnFromEpochWitness.lean)
 adds the requested and observed 64-bit counters, equality flag and byte
 encoding. For valid hash outputs, the 414 selected rows hold exactly when
 the two debit bounds hold and both counters match. Five cases cover zero,
-the maximum counter and unequal counters in both directions. Deriving the
-observed counter from the pre-call ledger is a separate obligation.
+the maximum counter and unequal counters in both directions.
 
 The [counter setup constructor](../../proofs/ConfidentialTokenBurnFromCounterSetup.lean)
 adds the owner and spender address rows and both initialization branches.
@@ -898,6 +896,14 @@ and counter equality characterize 457 rows. Given a well-formed stored
 counter entry or its absence, the proof binds the two presence flags.
 Four checks cover a missing owner, an empty owner map, an existing counter
 and an unrelated spender entry.
+
+The [ledger readers](../../proofs/ConfidentialTokenBurnFromLedgerCounter.lean)
+obtain supply from a field cell in slot 6 and the previous counter from
+the nested map in slot 8. Missing entries start at one. A wrong cell type,
+an absent root or an overflowing successor fails. The supplied request
+must equal the previous value plus one. Twelve counter cases and six
+supply cases exercise these rules. The proof starts from the modeled
+ledger vector. Relating the entire vector to the source ledger stays open.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
