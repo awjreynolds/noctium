@@ -891,6 +891,14 @@ the two debit bounds hold and both counters match. Five cases cover zero,
 the maximum counter and unequal counters in both directions. Deriving the
 observed counter from the pre-call ledger is a separate obligation.
 
+The [counter setup constructor](../../proofs/ConfidentialTokenBurnFromCounterSetup.lean)
+adds the owner and spender address rows and both initialization branches.
+For a valid owner address and the two valid hash results, the same bounds
+and counter equality characterize 457 rows. Given a well-formed stored
+counter entry or its absence, the proof binds the two presence flags.
+Four checks cover a missing owner, an empty owner map, an existing counter
+and an unrelated spender entry.
+
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
 
