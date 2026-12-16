@@ -33,7 +33,7 @@ def trace (s : CompleteWitness.State) (owner : List Nat) (w : Assignment) (prior
         [.u64 s.epochData.next.val]) ++ [.scalar (NativeState.field (w NativeSupply.current))]
 
 def Executes (ctx : EvalContext) (e : EvalEnv) (raw : Lean.Json) (r : Roots)
-    (s : CompleteWitness.State) (owner : List Nat) (w : Assignment) (prior : List Cell) : Prop :=
+    (s : CompleteWitness.State) (owner : List Nat) (w : Assignment) (prior : List Cell) (final : Ledger) : Prop :=
   ImpactPlanAgreement.evaluatePlan 3 ctx e raw =
     some (NativeSupply.operations (w NativeSupply.current) (w NativeSupply.result)) ∧
   ∃ args registration readOps ownerOps setup steps writes ys parents children allowances,
@@ -58,8 +58,9 @@ def Executes (ctx : EvalContext) (e : EvalEnv) (raw : Lean.Json) (r : Roots)
       EpochInit.initializationGroups owner s.d.caller s.epochData.prior.isSome ∧
     suffix.flatMap concreteGroups = SpendEpoch.fragment.groups w ++
       (NativeEscrow.projection.groups w ++ NativeSupply.fragment.groups w) ∧
+    final = writtenLedger r s owner w ys parents children allowances ∧
     (args ++ (registration ++ (readOps ++ (ownerOps ++ (setup ++ suffix))))).foldlM applyOp
-      (start r.ledger prior) = some (start (writtenLedger r s owner w ys parents children allowances)
+      (start r.ledger prior) = some (start final
         (trace s owner w prior))
 
 private theorem copied {a : Params} {w : Witness} (b : Randomizers.Assigned a w) :
@@ -81,7 +82,7 @@ theorem execute {raw : Lean.Json} (checked : CurveCircuit.check bytes = Bool.tru
     (matched : ImpactScheduleComparison.«matches» 5 raw NativeSupply.referencePlan = Bool.true)
     (base : Witness) (hash : Hash) (prior : List Cell) :
     let a := params i owner req s
-    Executes ctx (environment a s outputs) raw r s owner (build a out base).native prior := by
+    ∃ final, Executes ctx (environment a s outputs) raw r s owner (build a out base).native prior final := by
   intro a
   let w := build a out base
   have src := CompleteWitness.read_sound loaded
@@ -116,9 +117,9 @@ theorem execute {raw : Lean.Json} (checked : CurveCircuit.check bytes = Bool.tru
   obtain ⟨supply,args,reg,sk,coords,allowances,reads,ownerOps,setup,steps,writes,ys,parents,children,
     evalA,evalR,groupsA,groupsR,x,y,_,account,inner,evalReads,groupsReads,evalOwner,evalSetup,
     evalSteps,evalWrites,frame,parentAt,childAt,valueAt,groupsOwner,groupsInit,groupsSuffix,applied⟩ := full
-  refine ⟨supply,args,reg,reads,ownerOps,setup,steps,writes,ys,parents,children,allowances,
+  refine ⟨_,supply,args,reg,reads,ownerOps,setup,steps,writes,ys,parents,children,allowances,
     evalA,evalR,evalReads,evalOwner,evalSetup,evalSteps,evalWrites,account,frame,parentAt,childAt,
-    valueAt,groupsA,groupsR,groupsReads,groupsOwner,groupsInit,groupsSuffix,?_⟩
+    valueAt,groupsA,groupsR,groupsReads,groupsOwner,groupsInit,groupsSuffix,rfl,?_⟩
   apply (applied _).mpr
   obtain ⟨_,xAt,yAt⟩ := SourceRun.input_record checked encoded loaded call run out base
   have sx := Value.native.inj (Option.some.inj (xAt.symm.trans x))

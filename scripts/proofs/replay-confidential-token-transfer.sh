@@ -126,6 +126,10 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromImpactOperands
   proofs/ConfidentialTokenBurnFromImpactOperands.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSourceImpact.olean" \
   proofs/ConfidentialTokenBurnFromSourceImpact.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromStoredWrite.olean" \
+  proofs/ConfidentialTokenBurnFromStoredWrite.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSuccessor.olean" \
+  proofs/ConfidentialTokenBurnFromSuccessor.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -180,6 +184,7 @@ import proofs.ConfidentialTokenBurnFromSourceRun
 import proofs.ConfidentialTokenBurnFromEpochSuccess
 import proofs.ConfidentialTokenBurnFromEpochHistory
 import proofs.ConfidentialTokenBurnFromSourceImpact
+import proofs.ConfidentialTokenBurnFromSuccessor
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -387,6 +392,10 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.ImpactOperands.new_record,
     ``ConfidentialTokenBurnFrom.ImpactOperands.construct,
     ``ConfidentialTokenBurnFrom.SourceImpact.execute,
+    ``ConfidentialTokenBurnFrom.StoredWrite.at_write,
+    ``ConfidentialTokenBurnFrom.StoredWrite.source_write,
+    ``ConfidentialTokenBurnFrom.Successor.changed,
+    ``ConfidentialTokenBurnFrom.Successor.source_agreement,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
