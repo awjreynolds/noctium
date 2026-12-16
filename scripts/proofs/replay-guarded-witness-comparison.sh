@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Local #93 replay. The pinned compiler toolchain and native sizer are trusted.
 set -euo pipefail
+prove=0
+if [[ ${1:-} == --with-proofs ]]; then prove=1; shift; fi
 if (( $# > 1 )); then
-  echo "usage: $0 [zkir-3.2.1-build-directory]" >&2
+  echo "usage: $0 [--with-proofs] [zkir-3.2.1-build-directory]" >&2
   exit 2
 fi
 tool=
@@ -42,15 +44,26 @@ NOCTIUM_GUARDED_COMPARISON_DIR="$scratch" \
     -- --exact --ignored --color never --format pretty | tee "$scratch/native.log" >&2
 grep -Fxq "test $case_name ... ok" "$scratch/native.log"
 
-python3 -B - "$tool" "$scratch" "$profile" "$source_file" <<'PY'
+if (( prove )); then
+  case_name=guarded_witness_proves_both_branches
+  NOCTIUM_GUARDED_COMPARISON_DIR="$scratch" \
+    NOCTIUM_GUARDED_SRS="$NOCTIUM_CHECKOUT/build/verified-params/ledger-9-zkir-321/bls_midnight_2p7" \
+    cargo +1.100.0 test --locked --offline --manifest-path runtime/Cargo.toml \
+      --no-default-features --features zkir-321 --test guarded_witness "$case_name" \
+      -- --exact --ignored --color never --format pretty --nocapture | tee "$scratch/proofs.log" >&2
+  grep -Fxq "test $case_name ... ok" "$scratch/proofs.log"
+fi
+
+python3 -B - "$tool" "$scratch" "$profile" "$source_file" "$prove" <<'PY'
 from pathlib import Path
 import json
+import os
 import re
 import runpy
 import subprocess
 import sys
 
-tool, root, profile_path, source = map(Path, sys.argv[1:])
+tool, root, profile_path, source = map(Path, sys.argv[1:5])
 helpers = runpy.run_path("scripts/proofs/check-source-operation-artifacts.py")
 require, sha256 = helpers["require"], helpers["sha256"]
 profile_pin = "02b4242c2561232daea1d7d1d29bde68f3157eb9eed8cfb037254a0013f40093"
@@ -90,11 +103,38 @@ def measure(mode):
 
 baseline, optimized = measure("baseline"), measure("optimized")
 require(baseline == optimized, "GuardedWitness emission or sizing changed between modes")
+proofs = None
+if sys.argv[5] == "1":
+    markers = [line.removeprefix("GUARDED_PROOFS=") for line in (root / "proofs.log").read_text().splitlines()
+               if line.startswith("GUARDED_PROOFS=")]
+    require(len(markers) == 1, "missing or duplicate guarded proof report")
+    proofs = json.loads(markers[0])
+    require(proofs["verified"] == 2 and proofs["fields"] == 22 and proofs["sameStatement"] is True
+            and proofs["rejectedFieldChanges"] == 44
+            and proofs["zkirSha256"] == baseline["sha256"]["GuardedWitness.claim.zkir"],
+            "guarded proof binding mismatch")
+    params = Path(os.environ["NOCTIUM_CHECKOUT"]) / "build/verified-params/ledger-9-zkir-321"
+    require(sha256((params / "bls_midnight_2p7").read_bytes()) == proofs["srsSha256"],
+            "guarded proof parameters changed")
+    # Generate the CLI key from text in an empty directory, away from mock-compile sidecars.
+    keys = root / "keys"
+    keys.mkdir()
+    ir = keys / "claim.zkir"
+    ir.write_bytes((root / "baseline" / "GuardedWitness.claim.zkir").read_bytes())
+    require(sha256(ir.read_bytes()) == proofs["zkirSha256"], "changed key generation input")
+    verifier = keys / "claim.verifier"
+    subprocess.run([binary, "compile", ir, keys / "claim.prover", verifier],
+                   env={**os.environ, "MIDNIGHT_PP": str(params)}, stdout=sys.stderr, check=True)
+    require(sha256(verifier.read_bytes()) == proofs["verifierSha256"] ==
+            "bf9e2b98ec1639ff4bb411c5e9f5878776dcd684fbe51b36fc38472fc9c1a535",
+            "guarded verifier key mismatch")
+    proofs["cliVerifierMatched"] = True
 print(json.dumps({
     "operation": "GuardedWitness.claim", "sourceSha256": source_pin, "profileSha256": profile_pin,
     "tool": {"revision": native["revision"], "version": version, "sha256": build["binarySha256"]},
     "certificate": "Noctium.GuardedWitnessComparison.check_sound",
     "modes": ["rangeAndAssertions", "includingComparisons"], "both": baseline,
-    "method": "zkir mock-compile", "proofsGenerated": False,
+    "method": "zkir mock-compile", "proofsGenerated": proofs is not None,
+    **({"nativeProofs": proofs} if proofs is not None else {}),
 }, sort_keys=True, indent=2))
 PY

@@ -184,10 +184,15 @@ fn state_native(state: &onchain_runtime::state::ChargedState<noctium_runtime::Db
 
 #[test]
 fn guarded_branch_binding_checks_selected_providers_and_native_constraints() {
-    check_selected_providers(SOURCE, NATIVE_PLAN, CIRCUIT);
+    check_selected_providers(SOURCE, NATIVE_PLAN, CIRCUIT, |_, _| {});
 }
 
-fn check_selected_providers(source: &str, plan: &str, relation: &[u8]) {
+fn check_selected_providers(
+    source: &str,
+    plan: &str,
+    relation: &[u8],
+    mut on_checked: impl FnMut(bool, &noctium_runtime::Execution),
+) {
     let native_plan: Plan = serde_json::from_str(plan).unwrap();
     let circuit = IrSource::load(relation).unwrap();
     let initial = create_state(
@@ -291,6 +296,7 @@ fn check_selected_providers(source: &str, plan: &str, relation: &[u8]) {
         check(&execution, &circuit).unwrap();
         assert_eq!(state_native(&execution.after.state), "7");
         assert_eq!(execution.returns_json()["observed"], "7");
+        on_checked(choose, &execution);
 
         let private_names: Vec<_> = native_plan
             .circuit
@@ -429,6 +435,111 @@ fn check_guarded_failures(source: &str) {
 }
 
 #[test]
+#[ignore = "requires fresh identical guarded builds and the pinned K7 parameters"]
+fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
+    use base_crypto::fab::AlignedValue;
+    use futures::executor::block_on;
+    use noctium_runtime::{artifacts::digest, field_value, proof::TrustedParameters};
+    use rand::rngs::OsRng;
+    use std::{env, fs, path::PathBuf};
+    use transient_crypto::proofs::{ParamsVerifier, Zkir};
+
+    const PIN: &str = "e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d";
+    let root = PathBuf::from(env::var("NOCTIUM_GUARDED_COMPARISON_DIR")?);
+    let read = |suffix: &str| -> std::io::Result<String> {
+        let name = format!("GuardedWitness.claim.{suffix}");
+        let baseline = fs::read_to_string(root.join("baseline").join(&name))?;
+        assert_eq!(
+            baseline,
+            fs::read_to_string(root.join("optimized").join(name))?
+        );
+        Ok(baseline)
+    };
+    let source = read("witness.control.json")?;
+    let plan = read("impact.json")?;
+    let relation = read("zkir")?;
+    let control: Json = serde_json::from_str(&source)?;
+    assert_eq!(control["binding"], read("witness.json")?);
+    assert_eq!(
+        binding(&control)["nativeRelation"],
+        serde_json::from_str::<Json>(&relation)?
+    );
+    let circuit = IrSource::load(relation.as_bytes())?;
+    assert_eq!(circuit.k(), 7);
+    let bytes = fs::read(env::var("NOCTIUM_GUARDED_SRS")?)?;
+    let params = TrustedParameters::from_bytes(&bytes, 7, PIN)?;
+    let verifier_params = ParamsVerifier::read(bytes.as_slice())?;
+    let (pk, vk) = block_on(circuit.keygen(&params))?;
+    let mut vk_bytes = Vec::new();
+    serialize::tagged_serialize(&vk, &mut vk_bytes)?;
+    let mut statements = Vec::new();
+    check_selected_providers(&source, &plan, relation.as_bytes(), |choose, execution| {
+        let preimage = &execution.preimage;
+        // flag, yes amount, yes tail, no amount, no tail
+        let private = if choose {
+            [1u64, 7, 7, 0, 0]
+        } else {
+            [0u64, 0, 0, 7, 7]
+        };
+        assert_eq!(preimage.private_transcript, private.map(Fr::from));
+        assert_eq!(execution.activity_schedule, vec![None; 5]);
+        let zero = Fr::from(0u64);
+        let commitment = onchain_runtime::communication_commitment(
+            AlignedValue::concat(&[]),
+            field_value(Fr::from(7u64)),
+            zero,
+        );
+        assert_eq!(preimage.communications_commitment, Some((commitment, zero)));
+        // Public input push and equality, zero cell, replacement and insert.
+        let impact = [
+            16, 1, 1, -2, 7, 12, 1, -2, 7, 16, 1, 1, -2, 0, 17, 1, 1, -2, 7, 145,
+        ]
+        .map(|n| {
+            if n == -2 {
+                Fr(-Fr::from(2u64).0)
+            } else {
+                Fr::from(n as u64)
+            }
+        });
+        assert_eq!(preimage.binding_input, zero);
+        assert_eq!(preimage.public_transcript_inputs, impact);
+        assert_eq!(preimage.public_transcript_outputs, [Fr::from(7u64)]);
+        let statement: Vec<_> = [zero, commitment].into_iter().chain(impact).collect();
+        let (proof, proved, activity) =
+            block_on(circuit.prove(OsRng, &params, pk.clone(), preimage)).unwrap();
+        assert_eq!(activity, execution.activity_schedule);
+        assert_eq!(proved, statement);
+        vk.verify(&verifier_params, &proof, statement.iter().copied())
+            .unwrap();
+        for index in 0..statement.len() {
+            let mut changed = statement.clone();
+            changed[index] = if statement[index] == zero {
+                Fr::from(1u64)
+            } else {
+                zero
+            };
+            assert!(
+                vk.verify(&verifier_params, &proof, changed.into_iter())
+                    .is_err()
+            );
+        }
+        statements.push(statement);
+    });
+    assert_eq!(statements.len(), 2);
+    assert_eq!(statements[0], statements[1]);
+    println!(
+        "GUARDED_PROOFS={}",
+        json!({
+            "verified": statements.len(), "fields": statements[0].len(),
+            "rejectedFieldChanges": statements.iter().map(Vec::len).sum::<usize>(),
+            "verifierSha256": digest(&vk_bytes), "srsSha256": PIN,
+            "zkirSha256": digest(relation.as_bytes()), "sameStatement": true
+        })
+    );
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires freshly compiled GuardedWitness comparison artifacts"]
 fn guarded_witness_comparison_replays_both_modes() -> anyhow::Result<()> {
     let root = std::path::PathBuf::from(std::env::var("NOCTIUM_GUARDED_COMPARISON_DIR")?);
@@ -448,7 +559,7 @@ fn guarded_witness_comparison_replays_both_modes() -> anyhow::Result<()> {
             declared["nativeRelation"],
             serde_json::from_str::<Json>(&relation)?
         );
-        check_selected_providers(&source, &plan, relation.as_bytes());
+        check_selected_providers(&source, &plan, relation.as_bytes(), |_, _| {});
         check_guarded_failures(&source);
         check_malformed_guards(&source);
     }

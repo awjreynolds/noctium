@@ -32,7 +32,7 @@ The separate [structured state entry](structured-cells.md) route supports native
 
 The [focused Rust case](../../runtime/tests/guarded_witness.rs) drives both provider outcomes through a real Session and Source-generated native artifacts. It checks callback order, skipped calls, private staging, completed slot values, public results and exact state. An altered inactive raw witness slot must reject at the pinned checker. Guard metadata receives targeted rejection cases.
 
-Existing straight-line schema-1 artifacts supply byte-comparison checks. These checks do not establish general lowering correctness, provider honesty or private-store persistence. No new keys, proofs, deployments, K benchmark or mobile/WASM qualification accompany this prerequisite slice. The existing witness semantic model does not qualify the new guarded binding format.
+Existing straight-line schema-1 artifacts supply byte-comparison checks. These checks do not establish general lowering correctness, provider honesty or private-store persistence. The existing witness semantic model does not qualify the new guarded binding format.
 
 The earlier retained relation contains 48 instructions, seven static calls
 and five private witness fields. Its binding occupies 9,060 bytes. The
@@ -81,3 +81,29 @@ against the tail provider, who already observed the staged value.
 
 This check establishes byte identity for one source operation and profile.
 Mock compilation omits proof generation, verification and timing.
+
+## Native proofs for both branches
+
+Run `bash scripts/proofs/replay-guarded-witness-comparison.sh --with-proofs`
+with the official K7 parameters in
+`build/verified-params/ledger-9-zkir-321/bls_midnight_2p7` in the main checkout.
+The optional ZKIR build directory follows the flag. The replay checks both
+emissions for byte equality before using one key pair for both branches.
+The pinned CLI regenerates the verifier from the text relation in a fresh
+directory. The script removes temporary keys and compiler outputs on exit.
+
+On 16 December 2026 the two private transcripts were `[1,7,7,0,0]` and
+`[0,0,0,7,7]`. Each yielded a verified proof for the same 22 public fields.
+The test reconstructs the binding and return commitment plus five active
+Impact groups for expected value 7 and initial cell 0. Changing one field
+at a time invalidated both proofs at all 22 positions, 44 rejections in total.
+The CLI and Rust verifier keys matched byte for byte by SHA-256.
+
+| Input or product | SHA-256 |
+| --- | --- |
+| K7 parameters | `e82ae890c080188355f37feaffe91372584cd810615082d9143d4dec0453fd9d` |
+| Tagged verifier key | `bf9e2b98ec1639ff4bb411c5e9f5878776dcd684fbe51b36fc38472fc9c1a535` |
+
+This local check uses zero binding and zero commitment opening. The prover
+uses fresh randomness. No transaction was submitted. Equal public fields
+for this example leave the provider callback order observable.
