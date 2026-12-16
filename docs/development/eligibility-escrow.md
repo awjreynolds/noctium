@@ -64,7 +64,27 @@ for the 42-unit payout to beneficiary 7. The verified vault claim and
 registry statement share the same commitment. Changing the claim
 commitment, credit or payee separately invalidates the vault proof.
 The temporary vault file contains the public commitment and operation
-groups. General vault ledger execution still needs a separate proof.
+groups.
+
+The [vault certificate](../../proofs/EscrowVaultIdentity.lean) compares
+both emitted files with fresh lowering and checks all 19 plan operations
+against an independent specification. Seven additional plan mutations
+change the target, selector, argument order, claim, credit, payee or final
+insert. Each must fail the independent comparison.
+
+The [payout proof](../../proofs/EscrowVaultOperation.lean) evaluates the
+last 15 operations from the parsed plan and runs them on the scalar
+machine. Successful execution requires the original balances, a positive
+locked amount and zero credit. The successor clears the locked amount,
+credits the whole balance, sets the payee and preserves slot zero.
+Replay from the cleared balance fails. The converse constructs an
+execution for every valid input with the specified claim and successor.
+
+The first four operations read a Bytes32 address and issue the claim.
+The model takes the address limbs from the caller and checks the 12
+public groups against the circuit. Slot zero stands for the preserved
+address in the scalar machine. The proof does not derive the limbs from
+stored bytes, execute the kernel claim set or authenticate a deployed child.
 
 The [registry and vault source](../../examples/EligibilityEscrowComposition.lean) separates private eligibility authorization from the public escrow credit. `EligibilityRegistry.authorize` verifies the credential and marks its record used. `EscrowVault.release` reads the registry address and claims that authorization before it writes the credit. The [Lean proof](../../proofs/EligibilityEscrowComposition.lean) checks the actual effect order and selector, proves that the ordinary single-contract evaluator cannot execute the vault operation alone, and rejects a changed registry address at the evaluated-claim boundary.
 
