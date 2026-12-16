@@ -277,6 +277,21 @@ number of further successful burns, including zero-value calls. This
 excludes intervening mints and other writes. Zero-value witnesses have no
 such replay guarantee.
 
+The [preflight proof](../../proofs/ConfidentialTokenBurnPreflight.lean)
+checks input widths, available funds, the registered account and all four
+entering coordinates before hash or curve evaluation. A failed check rules
+out source success under the same modulus and coordinate assumptions.
+A false opening still passes the screen and fails source evaluation.
+The equivalence preserves the optional successor, excluding error messages.
+Unsupported snapshots fall back to the source interpreter.
+
+For a serial host retaining the prior state on each error, the accepted
+subsequence alone reproduces the final ledger, read count and supply change.
+The synthetic history submits an overdraft, a false opening, a debit of 2,
+a stale retry, a fresh debit of 10 and another retry. Only 2 and 10 succeed.
+Supply falls from 17 to 5. This models host rollback, with no claim about
+native transaction finality or production performance.
+
 The synthetic replay runs the source and decoded plan for debits of 0, 2
 and 12. It compares all twelve slots and rejects six malformed inputs,
 two overdrafts, a different caller and a false opening. This proves one

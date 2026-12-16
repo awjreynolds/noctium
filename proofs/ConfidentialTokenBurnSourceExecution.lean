@@ -33,6 +33,10 @@ theorem prepared
     ∃ p : LedgerWitness.Prepared, p.snapshot = snap ∧
       LedgerWitness.prepare ctx state i = some p ∧
       env.lookup "accountId" = some (.bytes 32 p.result.address) ∧
+      env.lookup "balanceC1X" = some (.native p.values.a.val) ∧
+      env.lookup "balanceC1Y" = some (.native p.values.b.val) ∧
+      env.lookup "balanceC2X" = some (.native p.values.c.val) ∧
+      env.lookup "balanceC2Y" = some (.native p.values.d.val) ∧
       i.amount.val ≤ i.balance.val ∧ i.amount.val ≤ p.snapshot.roots.supply.val ∧
       spendableAt next p.result.address = some (spendableCiphertext
         p.result.curve.first.1 p.result.curve.first.2
@@ -62,7 +66,8 @@ theorem prepared
     · have stored := SourceState.lookup snapshot (firstInput v) (secondInput v) prior
       simpa only [Settlement.coordinates, firstInput, secondInput, canonical,
         Reads.Values.balance] using stored
-  refine ⟨⟨snap,v,res⟩, rfl, ?_, evidence.account, evidence.funds, available, written⟩
+  refine ⟨⟨snap,v,res⟩, rfl, ?_, evidence.account,
+    evidence.x1, evidence.y1, evidence.x2, evidence.y2, evidence.funds, available, written⟩
   have caller := Prepare.digest_iff.mpr ⟨evidence.caller.identityHash, evidence.caller.validAddress⟩
   simp only [LedgerWitness.prepare, bind, Option.bind, snapshot, caller, record,
     SourceTrace.resolved evidence, pure]

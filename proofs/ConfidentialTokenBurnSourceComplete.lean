@@ -40,7 +40,7 @@ theorem source_to_witness
               [.scalar (NativeState.field (scalar snap.roots.supply.val))])) := by
   obtain ⟨values, _, run, _⟩ := run_steps ctx env outputs state next success
   obtain ⟨i, decoded, bound⟩ := SourceInputs.decoded run
-  obtain ⟨p, rfl, loaded, account, funds, available, written⟩ :=
+  obtain ⟨p, rfl, loaded, account, _, _, _, _, funds, available, written⟩ :=
     SourceExecution.prepared modulus coordinates bound snapshot success
   obtain ⟨t, accepted, _⟩ := LedgerWitness.source_match loaded modulus account bound.value
     available written success []
@@ -61,7 +61,9 @@ theorem source_to_witness
 open ConfidentialTokenMintSupply (uint128Max)
 open PrivateTape (Inputs)
 
-private def stateFor (addr : List Nat) (supply : Nat) : LedgerState :=
+namespace Example
+
+def stateFor (addr : List Nat) (supply : Nat) : LedgerState :=
   let k := Value.bytes 32 addr
   let pk := LedgerValue.composite (.structure "OpenZeppelinPort.ConfidentialToken.JubjubKey")
     [.native 2,.native 0]
@@ -72,12 +74,16 @@ private def stateFor (addr : List Nat) (supply : Nat) : LedgerState :=
     cells := [("initialized", .bool Bool.true), ("totalSupply", .uint uint128Max supply),
       ("name", .opaqueString "test"), ("symbol", .opaqueString "T"), ("decimals", .uint 255 2)] }
 
-private def arguments (addr : List Nat) (amount : Nat) (balance : Nat := 12) : EvalEnv :=
+def arguments (addr : List Nat) (amount : Nat) (balance : Nat := 12) : EvalEnv :=
   [("accountId", .bytes 32 addr), ("value", .uint uint128Max amount),
    ("balanceC1X", .native 5), ("balanceC1Y", .native 0),
    ("balanceC2X", .native 22), ("balanceC2Y", .native 0),
    ("$helper6", .bytes 32 (List.replicate 32 0)), ("$helper8", .bytes 32 (List.replicate 32 7)),
    ("$helper10", .bytes 32 (List.replicate 32 9)), ("$helper14", .uint (2^248-1) balance)]
+
+end Example
+
+open Example
 
 #eval show IO Unit from do
   let addr := List.range 32

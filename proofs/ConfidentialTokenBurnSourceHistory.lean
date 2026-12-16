@@ -84,6 +84,26 @@ theorem replay (planOk : ImpactBytes.check plan = Bool.true)
           List.length_cons, List.length_nil, List.length_map] at len ⊢
         omega
 
+theorem plan_supply {hash : Hash} {ws : List Witness} {t : SourceState.Snapshot}
+    {reads trace : List Cell} (planOk : ImpactBytes.check plan = Bool.true)
+    (checked : CompleteWitness.check circuit = Bool.true)
+    (valid : ∀ w ∈ ws, History.valid ctx hash NativeProgram.expected w)
+    (ran : ws.foldlM (History.applyPlan plan ctx) (SourceState.machine snap reads) =
+        some (SourceState.machine t trace)) :
+    snap.roots.supply.val = t.roots.supply.val + (ws.map History.cost).sum := by
+  have prog := CompleteWitness.program checked
+  obtain ⟨steps, decoded, layout⟩ := NativeProgram.check_sound prog
+  rw [layout.1] at decoded
+  have root : (SourceState.frame snap.roots).keys = .map snap.roots.keys := rfl
+  obtain ⟨bs,total,more,same,sum⟩ := History.plan_total prog decoded planOk root valid ran
+  have equal : scalar t.roots.supply.val = total := by
+    simp [SourceState.machine, Settlement.start, NativeState.field] at same
+    grind
+  rw [← equal, scalar_no_wrap _ (Nat.lt_trans snap.roots.supply.isLt (by decide)),
+    scalar_no_wrap _ (Nat.lt_trans t.roots.supply.isLt (by decide))] at sum
+  exact sum
+
+
 /-- The source value list and the decoded plan account for the same supply
 change, including the empty history and zero burns. -/
 theorem accounting (planOk : ImpactBytes.check plan = Bool.true)
@@ -99,22 +119,12 @@ theorem accounting (planOk : ImpactBytes.check plan = Bool.true)
       snap.roots.supply.val = t.roots.supply.val + costs.sum := by
   obtain ⟨t,ws,trace,ok,ordered,valid,ran,_⟩ :=
     replay planOk checked modulus coordinates base hash envs [] snapshot success
-  have prog := CompleteWitness.program checked
-  obtain ⟨steps, decoded, layout⟩ := NativeProgram.check_sound prog
-  rw [layout.1] at decoded
-  have root : (SourceState.frame snap.roots).keys = .map snap.roots.keys := rfl
-  obtain ⟨bs,total,more,same,sum⟩ := History.plan_total prog decoded planOk root valid ran
   refine ⟨t,ws.map History.cost,ok,?_,?_⟩
   · rw [List.map_map]
     have projected := congrArg (List.map Prod.snd) ordered
     rw [List.map_map, List.map_map] at projected
     exact projected
-  · have equal : scalar t.roots.supply.val = total := by
-      simp [SourceState.machine, Settlement.start, NativeState.field] at same
-      grind
-    rw [← equal, scalar_no_wrap _ (Nat.lt_trans snap.roots.supply.isLt (by decide)),
-      scalar_no_wrap _ (Nat.lt_trans t.roots.supply.isLt (by decide))] at sum
-    exact sum
+  · exact plan_supply planOk checked valid ran
 
 /-- A positive witness fails even after an arbitrary suffix of successful
 burns. A mint or any other external write is outside this statement. -/
