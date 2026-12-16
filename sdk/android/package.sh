@@ -87,4 +87,9 @@ cat > "$stage/aar/proguard.txt" <<'EOF'
 }
 EOF
 (cd "$stage/aar" && zip -q -r ../noctium.aar .)
+if [[ $features == *,localnet ]]; then
+  python3 -B "$sdk/tests/check-android-aar.py" --localnet "$stage/noctium.aar" >/dev/null
+else
+  python3 -B "$sdk/tests/check-android-aar.py" "$stage/noctium.aar" >/dev/null
+fi
 ln "$stage/noctium.aar" "$output"
