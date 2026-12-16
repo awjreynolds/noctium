@@ -23,15 +23,29 @@ Both receipts report applied deployment and CALL events. The recorded before/aft
 
 ## Native Rust K7 localnet
 
-The Rust client deployed and called the scalar witness contract on Ledger
-9.1.0.1. Deployment finalized at block 49518 and the call at 49521. The Rust
+On 16 December 2026, Rust revision `1adcc87d` deployed and called the scalar
+witness contract on a disposable Ledger 9 development chain.
+Deployment finalized at block 4 and the call at block 7. The Rust
 provider received `cache`, `cache`, `lookup`, `cache`, `lookup` in order. The
 client committed `cache/last = 14` after finality. [Rust receipt](rust-typed-witness-localnet-receipt.json)
 
 The circuit SHA-256 matches the Swift K7 qualification. The complete
 1,482-byte finalized state matches the browser and Swift receipts. The Rust
-run used a fresh authenticated artifact set with its own manifest digest.
+run reused the authenticated [Android and Rust K7 bundle](android-rust-k7-replay-1663.md#recorded-artifact-hashes).
 [Browser receipt](web-localnet-receipt.json) · [Swift receipts](swift-localnet-receipts.json)
+
+The host discarded the client after one broadcast, before delivering
+the acknowledgement. A new client used the retained private context
+and target to reload the signed transaction from a reopened journal.
+Both transaction digests matched. The host observed finality before
+committing revision `r2`. This exercises client replacement in one process.
+
+Run `python3 -B scripts/proofs/check-k7-retained-sdk-evidence.py` to compare
+six retained host records against the tracked state bytes. The checker
+also compares the Rust bundle, Impact plan, parameters, compiler revision
+and chain with the [K7 host reference](k7-host-recovery-receipt.json).
+The historical C++ record lacks restart evidence and a circuit digest.
+Offline consistency checks do not authenticate chain history.
 
 Compile `tests/WitnessSource.lean` for ZKIR 3.2.1 and assemble the scalar
 `TypedWitness.ScalarWitness.claim` bundle with its witness binding and

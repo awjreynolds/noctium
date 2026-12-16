@@ -5,8 +5,8 @@ This offline check covers the recorded scalar-witness deployment and final
 state for Rust, C++, Chrome, Swift on macOS and iOS simulator, and Kotlin on an
 Android emulator. It checks JSON state lengths and SHA-256 values against
 tests/witness62-public/states/321-{deploy,call}.bin, receipt ordering, profile
-identity where recorded, and retained recovery fields. The Rust and historical
-C++ records have explicit recovery-evidence gaps. The C++ profile also omits a
+identity where recorded, and retained recovery fields. The historical
+C++ record lacks recovery evidence. The C++ profile also omits a
 circuit digest, so the current manifest is not treated as its artifact proof.
 The later C ABI recovery record is excluded because it records different state
 lengths and digests.
@@ -20,6 +20,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,6 @@ ENTRYPOINT = "TypedWitness.ScalarWitness.claim"
 DEPLOY_SHA = "affbcd6f2b192893bb0d5b777a01446dffdb097b48af27f5aa0f2539a9cbfd4e"
 CALL_SHA = "f9b24f4480110e62fe9333e5c3be687073922bd24b0935fbd62c0eb1b699c600"
 RECOVERY_GAPS = {
-    "Rust": "K7 receipt records final state and private commit, but no restart recovery run.",
     "C++": (
         "The retained 3.2.1 C++ profile records deployment, call and independent observation, "
         "but no restart recovery fields. A later C ABI recovery receipt has different state bytes."
@@ -211,6 +211,16 @@ def validate(data: dict[str, Any], deploy_state: bytes, call_state: bytes) -> di
     rust = required(data, "rust", "records")
     check_profile(rust, "Rust receipt")
     check_k7(rust, "Rust receipt", circuit_digest)
+    reference = required(data, "hostReference", "records")
+    for field, source in (("manifestSha256", "bundleManifestSha256"),
+                          ("impactSha256", "bundleImpactSha256"),
+                          ("parametersSha256", "proofParametersSha256"),
+                          ("genesis", "browserClientGenesis"),
+                          ("compilerRevision", "compilerRevision")):
+        require(required(rust, field, "Rust receipt") == required(reference, source, "K7 reference"),
+                f"Rust receipt: {field} differs from K7 host reference")
+    require(rust.get("providerCalls") == ["cache", "cache", "lookup", "cache", "lookup"],
+            "Rust receipt: changed provider order")
     hosts["Rust"] = check_pair(rust.get("deployment"), rust.get("receipt"), "Rust",
                                deploy_state, call_state)
     exact = required(rust, "exactState", "Rust receipt")
@@ -219,7 +229,19 @@ def validate(data: dict[str, Any], deploy_state: bytes, call_state: bytes) -> di
                 call_state, CALL_SHA, "Rust exact state")
     require(required(rust, "privateCommitAfterFinality", "Rust receipt") is True,
             "Rust receipt: private commit-after-finality check is missing or failed")
-    hosts["Rust"].update(profile=PROFILE, recovery={"gap": RECOVERY_GAPS["Rust"]},
+    recovery = required(rust, "recovery", "Rust receipt")
+    digest = required(recovery, "submittedSha256", "Rust recovery")
+    require(isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest) is not None
+            and digest == recovery.get("recoveredSha256") == rust["receipt"].get("transactionId")
+            and recovery.get("boundary") == "clientDroppedBeforeSubmitAck"
+            and recovery.get("journalReloaded") is True
+            and type(recovery.get("broadcasts")) is int and recovery["broadcasts"] == 1,
+            "Rust recovery: expected one broadcast and identical restored transaction")
+    require(type(rust.get("privateCommits")) is int and rust["privateCommits"] == 1
+            and rust.get("privateRevision") == "r2"
+            and rust.get("privateValue") == rust.get("sourceResult") == "14",
+            "Rust recovery: expected one scalar private commit")
+    hosts["Rust"].update(profile=PROFILE, recovery=recovery,
                          circuitSha256=circuit_digest)
 
     hosts["C++"] = validate_cpp(required(data, "qualification", "records"), circuit_digest,
@@ -324,6 +346,25 @@ def expect_rejected(name: str, data: dict[str, Any], deploy_state: bytes,
 
 def check_mutations(data: dict[str, Any], deploy_state: bytes, call_state: bytes) -> list[str]:
     cases = []
+    crossed = copy.deepcopy(data)
+    crossed["rust"]["manifestSha256"] = data["manifestSha256"]
+    expect_rejected("crossed bundle", crossed, deploy_state, call_state,
+                    "manifestSha256 differs from K7 host reference")
+    cases.append("crossed Rust manifest rejected")
+    crossed = copy.deepcopy(data)
+    unrelated = crossed["rust"]["deployment"]["transactionId"]
+    crossed["rust"]["recovery"].update(submittedSha256=unrelated, recoveredSha256=unrelated)
+    expect_rejected("crossed recovery", crossed, deploy_state, call_state, "Rust recovery:")
+    cases.append("matching Rust digests from a different transaction rejected")
+    for key, value in (("recoveredSha256", "0" * 64), ("broadcasts", 2),
+                       ("journalReloaded", False), ("boundary", "beforeBroadcast"),
+                       ("privateCommits", True), ("privateRevision", "r3")):
+        changed = copy.deepcopy(data)
+        rust = changed["rust"]
+        target = rust if key.startswith("private") else rust["recovery"]
+        target[key] = value
+        expect_rejected(key, changed, deploy_state, call_state, "Rust recovery:")
+        cases.append(f"changed Rust {key} rejected")
     changed_digest = copy.deepcopy(data)
     changed_digest["web"]["receipt"]["contractStateSha256"] = "0" * 64
     expect_rejected("changed digest", changed_digest, deploy_state, call_state,
@@ -353,6 +394,7 @@ def main() -> int:
     manifest_bytes = manifest_path.read_bytes()
     data = {
         "rust": load_json(ROOT / "docs/development/rust-typed-witness-localnet-receipt.json"),
+        "hostReference": load_json(ROOT / "docs/development/k7-host-recovery-receipt.json"),
         "qualification": load_json(ROOT / "tests/witness62-public/qualification-evidence.json"),
         "manifest": json.loads(manifest_bytes),
         "manifestSha256": sha256(manifest_bytes),
