@@ -42,27 +42,33 @@ def partialBytes (b : Block) (w : Witness) : Nat → List Nat
 variable {ctx : EvalContext} {hash : Hash} {w : Witness}
   {steps : List Step} {streams : InputStreams} {b : Block}
 
-theorem byte_bound (layout : b.Layout steps) (sat : FullCircuit.Satisfies ctx hash steps w streams)
-    (i : Nat) (hi : i < 32) : (w.native (b.byteName i)).val < 256 := by
-  exact NativeRecord.selected sat layout.1 _ (List.mem_map_of_mem (List.mem_range.mpr hi))
+/-- These rows alone establish the packing equation. The constructive
+direction supplies them without assuming a complete circuit witness. -/
+structure Packing (b : Block) (ctx : EvalContext) (hash : Hash) (w : Witness) : Prop where
+  widths : ∀ r ∈ b.widths, Relation.Holds ctx hash w r
+  rounds : ∀ r ∈ (List.range 30).flatMap b.roundRows, Relation.Holds ctx hash w r
 
-private theorem round_bound (layout : b.Layout steps)
-    (sat : FullCircuit.Satisfies ctx hash steps w streams) (n : Nat) (hn : n ≤ 30) :
+theorem Packing.byte_bound (h : b.Packing ctx hash w)
+    (i : Nat) (hi : i < 32) : (w.native (b.byteName i)).val < 256 := by
+  exact h.widths _ (List.mem_map_of_mem (List.mem_range.mpr hi))
+
+private theorem round_bound (packing : b.Packing ctx hash w)
+    (n : Nat) (hn : n ≤ 30) :
     (w.native (b.accumulated n)).val < 256 ^ (n + 1) ∧
     littleEndian (w.native (b.accumulated n)).val (n + 1) = b.partialBytes w n := by
   induction n with
   | zero =>
-    have h := byte_bound layout sat 30 (by decide)
+    have h := packing.byte_bound 30 (by decide)
     exact ⟨h, by simp [accumulated, littleEndian, partialBytes, Nat.mod_eq_of_lt h]⟩
   | succ i ih =>
     obtain ⟨small, previous⟩ := ih (by omega)
     have holds : ∀ r ∈ b.roundRows i, Relation.Holds ctx hash w r := by
       intro r hr
-      exact NativeRecord.selected sat layout.2 r
+      exact packing.rounds r
         (List.mem_flatMap.mpr ⟨i, List.mem_range.mpr (by omega), hr⟩)
     have mul := holds _ (List.mem_cons_self ..)
     have add := holds _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
-    have bound := byte_bound layout sat (29 - i) (by omega)
+    have bound := packing.byte_bound (29 - i) (by omega)
     have wide : 256 ^ (i + 1 + 1) < Field.modulus :=
       Nat.lt_of_le_of_lt (Nat.pow_le_pow_right (by decide) (show i + 1 + 1 ≤ 31 by omega))
         (by decide)
@@ -80,15 +86,21 @@ private theorem round_bound (layout : b.Layout steps)
 def bytes (b : Block) (w : Witness) : List Nat :=
   (List.range 32).map fun i => (w.native (b.byteName i)).val
 
-theorem packed (layout : b.Layout steps) (sat : FullCircuit.Satisfies ctx hash steps w streams) :
+theorem Packing.packed (packing : b.Packing ctx hash w) :
     preimage [.bytes32] [w.native (b.byteName 31), w.native (b.accumulated 30)] =
       some (b.bytes w) := by
-  obtain ⟨lo, h⟩ := round_bound layout sat 30 (by decide)
-  have hi := byte_bound layout sat 31 (by decide)
+  obtain ⟨lo, h⟩ := round_bound packing 30 (by decide)
+  have hi := packing.byte_bound 31 (by decide)
   change (w.native (b.accumulated 30)).val < 2 ^ 248 at lo
   change littleEndian (w.native (b.accumulated 30)).val 31 = b.partialBytes w 30 at h
   simp only [preimage, ite_eq_left (And.intro hi lo), h]
   rfl
+
+theorem packed (layout : b.Layout steps) (sat : FullCircuit.Satisfies ctx hash steps w streams) :
+    preimage [.bytes32] [w.native (b.byteName 31), w.native (b.accumulated 30)] =
+      some (b.bytes w) :=
+  Packing.packed (ctx := ctx) (hash := hash)
+    ⟨NativeRecord.selected sat layout.1, NativeRecord.selected sat layout.2⟩
 
 end Block
 

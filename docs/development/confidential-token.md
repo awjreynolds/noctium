@@ -853,8 +853,18 @@ Whitespace and object field order do not affect the result.
 The theorem `checked_burn` combines this check with one satisfying assignment,
 the Jubjub model, a matching owner secret and agreement of both incoming
 copies. It derives the ledger projections, memo mask, both new openings and
-the exact public debit. Witness construction, oracle correspondence and
-complete source-to-ledger preservation stay open.
+the exact public debit. Oracle correspondence and complete source-to-ledger
+preservation stay open.
+
+In the other direction, the [private input constructor](../../proofs/ConfidentialTokenBurnFromPrivateInputs.lean)
+takes two unsigned 128-bit values and three 32-byte vectors. It sets 278
+distinct field wires, including the 180 intermediate packing results.
+The [private tape proof](../../proofs/ConfidentialTokenBurnFromPrivateTape.lean)
+derives the order of all 98 private inputs and satisfies 377 of the 669
+rows without assuming a complete satisfying assignment. The public inputs,
+other field wires, points, digests and exponents keep their previous values.
+The constructor accepts any pair of in-range amounts. The debit comparison
+and the remaining circuit constraints still need separate evidence.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
