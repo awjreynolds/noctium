@@ -158,10 +158,31 @@ impl Host<'_> {
 
     async fn finalize(
         &self,
-        mut client: WitnessClient,
+        client: WitnessClient,
         expected: &ChargedState<Db>,
         staged: Option<&str>,
     ) -> Result<(CurrentStateContext, Json)> {
+        self.finalize_with_restart(client, expected, staged, None)
+            .await
+    }
+
+    async fn finalize_with_restart(
+        &self,
+        mut client: WitnessClient,
+        expected: &ChargedState<Db>,
+        staged: Option<&str>,
+        restart: Option<(&WitnessContractTarget, &str, &[u8])>,
+    ) -> Result<(CurrentStateContext, Json)> {
+        let context = restart
+            .map(|_| {
+                client
+                    .recovery_context()
+                    .map(|v| zeroize::Zeroizing::new(v.to_vec()))
+            })
+            .transpose()?;
+        let mut submitted = None;
+        let mut reopened_store = None;
+        let mut restored = false;
         let previous = self.private_value()?;
         let mut snapshot: Option<Snapshot> = None;
         let mut revision = None;
@@ -221,12 +242,59 @@ impl Host<'_> {
                         .await
                         .map_err(|_| anyhow!("native signing failed"))?,
                     ),
-                    "chain.submit.v1" => Reply::Submitted(
-                        self.node
-                            .submit(request.transaction().context("submit binding")?)
+                    "chain.submit.v1" => {
+                        ensure!(submitted.is_none(), "unexpected rebroadcast");
+                        let tx = request.transaction().context("submit binding")?;
+                        let outcome = self
+                            .node
+                            .submit(tx)
                             .await
-                            .map_err(|_| anyhow!("native submission failed"))?,
-                    ),
+                            .map_err(|_| anyhow!("native submission failed"))?;
+                        if let Some((target, attempt, descriptor)) = restart {
+                            // Lose the acknowledgement before the original driver sees it.
+                            submitted = Some(artifacts::digest(tx.bytes()));
+                            drop(request);
+                            drop(client);
+                            snapshot = None;
+                            revision = None;
+                            ensure!(
+                                self.private_value()? == previous,
+                                "early write after broadcast"
+                            );
+                            let reopened = DirectoryJournal::new(
+                                Path::new(&required_env("NOCTIUM_TYPED_WITNESS_JOURNAL")?),
+                                Duration::from_secs(2),
+                            )
+                            .map_err(|_| anyhow!("reopen after broadcast failed"))?;
+                            client = target
+                                .recover_client(
+                                    &reopened,
+                                    attempt,
+                                    descriptor,
+                                    context.as_ref().context("missing recovery context")?,
+                                )
+                                .await?;
+                            reopened_store = Some(reopened);
+                            continue;
+                        }
+                        Reply::Submitted(outcome)
+                    }
+                    "journal.load.v1" => {
+                        let (_, attempt, _) = restart.context("unexpected reload")?;
+                        ensure!(
+                            !restored && submitted.is_some() && payload()? == attempt.as_bytes(),
+                            "wrong reload identity"
+                        );
+                        let record = reopened_store
+                            .as_ref()
+                            .context("closed journal")?
+                            .load(attempt)
+                            .await
+                            .map_err(|_| anyhow!("journal reload failed"))?;
+                        revision = Some(record.revision);
+                        restored = true;
+                        Reply::Loaded(record)
+                    }
                     "chain.observe.v1" => Reply::Observed(
                         self.node
                             .observe(request.transaction().context("observe binding")?)
@@ -235,8 +303,9 @@ impl Host<'_> {
                     ),
                     "journal.persist.v1" => {
                         let record = serde_json::from_slice(payload()?)?;
-                        let acknowledgement = self
-                            .store
+                        let acknowledgement = reopened_store
+                            .as_ref()
+                            .unwrap_or(self.store)
                             .persist(&record, revision)
                             .await
                             .map_err(|_| anyhow!("journal persist failed"))?;
@@ -260,7 +329,9 @@ impl Host<'_> {
                             ensure!(writes.is_empty(), "unexpected private write");
                         }
                         Reply::Cas(
-                            self.store
+                            reopened_store
+                                .as_ref()
+                                .unwrap_or(self.store)
                                 .compare_exchange(&record)
                                 .await
                                 .map_err(|_| anyhow!("private CAS failed"))?,
@@ -284,6 +355,13 @@ impl Host<'_> {
                     client.command(Command::Observe)?;
                 }
                 "AwaitingCas" => {
+                    if restart.is_some() {
+                        ensure!(
+                            restored
+                                && submitted == Some(artifacts::digest(&client.transaction()?)),
+                            "recovered transaction differs from broadcast"
+                        );
+                    }
                     let bytes = client.receipt_state()?;
                     let accepted: ContractState<Db> = decode(&bytes)?;
                     ensure!(
@@ -301,7 +379,9 @@ impl Host<'_> {
                         self.private_value()? == previous,
                         "private value changed before finality"
                     );
-                    if self.key == guarded::KEY && let Some(x) = staged {
+                    if self.key == guarded::KEY
+                        && let Some(x) = staged
+                    {
                         guarded::audit_call(&client.transaction()?, &accepted, address, x)?;
                     }
                     client.command(Command::Commit)?;
@@ -314,7 +394,9 @@ impl Host<'_> {
                     let current = self.private_value()?;
                     if let Some(value) = staged {
                         ensure!(
-                            current.as_ref().is_some_and(|write| write["value"] == value),
+                            current
+                                .as_ref()
+                                .is_some_and(|write| write["value"] == value),
                             "private value did not commit"
                         );
                     } else {

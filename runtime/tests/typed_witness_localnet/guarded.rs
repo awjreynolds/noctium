@@ -232,7 +232,12 @@ pub(super) async fn calls(
         );
         let expected = create_state(plan, &BTreeMap::from([("total".into(), json!(x))]))?;
         let (next, receipt) = host
-            .finalize(proved.start_call_client(descriptor)?, &expected, Some(x))
+            .finalize_with_restart(
+                proved.start_call_client(descriptor)?,
+                &expected,
+                Some(x),
+                choice.then_some((target, attempt.as_str(), descriptor)),
+            )
             .await?;
         ensure!(
             receipt["event"] == "Call" && receipt["contractAddress"] == target.contract_address(),
