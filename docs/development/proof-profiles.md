@@ -112,8 +112,8 @@ change CI.
 
 ## Verified BoundedScalars snapshot
 
-A fresh full report ran at commit
-`55cfe1339a309ff12afb7bda9ab743fa84cec543`. The shared profile contains four
+A fresh full report ran with the code from
+`ada1574c0290916e5e5cb44ab7b5217c0956c802`. The shared profile contains four
 roles. Each role has the exact axiom closure `[propext, Classical.choice,
 Quot.sound]`.
 
@@ -130,20 +130,33 @@ proposition hashes come from fresh inspection of the original soundness and
 completeness declarations.
 
 The run checked source-functional, source-privacy, the named operation roles,
-and artifact identity. Native semantic preservation, host ABI, finalized
-ledger identity, and whole-compiler preservation remain missing.
+and artifact identity. The `funded-receipt-reference` check compares the
+fresh manifest, Impact plan and ZKIR with the [pinned receipt](bounded-scalars-funded-receipt.json).
+Only the two operation roles include the receipt, bundle, K7 parameter and
+verifier-key digests as related evidence. The source roles carry no receipt
+dependency.
 
-Report SHA-256 values:
+The [development chain run](bounded-scalars-finality.md) rejected 509 before
+submission and finalized 510 at block 8. The report does not repeat the
+network audit. Native semantic preservation, host ABI, finalized ledger
+identity and whole-compiler preservation remain open in this profile.
+
+The four output files have the following SHA-256 digests.
 
 | Output | SHA-256 |
 | --- | --- |
 | `report.json` | `ee3529e15aa9b0f30f321bd2b6b64ece43486c914208ffc3bb599d4d99ed9328` |
 | `report.md` | `6bba1fde84b4083144811263bbda346a74afdac5efca312207fae0ec25fce076` |
-| `proof-profile.json` | `c6a84df275dfc173dd559556587f632c9c90ad5ba8d0268e3b9fff8d45fde3ee` |
-| `proof-profile.md` | `93dbee0b66b53e50a6dc589e7acd014e5562c8c0c1f3ce30745763d6b6b7550e` |
+| `proof-profile.json` | `0a691d42c6f2224253fed4577cc9ed0c437366c4e13380e34208035066dc0107` |
+| `proof-profile.md` | `d8aa65332d2c446eb4dd02801dae154cd7142448e91d14b7d936265e1760a841` |
 
-The profile renderer emits deterministic JSON and Markdown from a validated
-in-memory profile. An in-process four-role probe rendered the same object twice
-in both formats and got byte-identical output. The focused Python test also
-confirms byte-identical JSON across repeated builds. Temporary report outputs
-are removed after their hashes are recorded.
+On 16 December 2026 the sequential replay took about 448 seconds. The
+parallel replay took 210 seconds on the same 48 GiB Mac. All four files
+matched byte for byte. The second run also benefited from a warm build
+cache, so the difference includes both effects.
+
+The report driver builds shared Lean dependencies first. It runs the source
+and operation checkers in separate workspaces and checks two rejection
+cases at a time. Both readers finish before the next pair reuses the
+scratch export. Add `--serial` to the report command to run one checker at
+a time on a machine with less memory.
