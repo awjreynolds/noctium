@@ -268,6 +268,15 @@ For any starting assignment and prior read history, the constructed witness
 satisfies all 516 rows and the modeled plan reaches the encoded source
 successor with the same ten additional reads.
 
+The [source history proof](../../proofs/ConfidentialTokenBurnSourceHistory.lean)
+starts from one encodable ledger. Each successful source burn produces a
+satisfying witness with the same account and amount in order. The decoded
+plan threads the ledger and adds ten reads per call. Final supply plus all
+source debits equals initial supply. A positive witness fails after any
+number of further successful burns, including zero-value calls. This
+excludes intervening mints and other writes. Zero-value witnesses have no
+such replay guarantee.
+
 The synthetic replay runs the source and decoded plan for debits of 0, 2
 and 12. It compares all twelve slots and rejects six malformed inputs,
 two overdrafts, a different caller and a false opening. This proves one
@@ -279,8 +288,10 @@ the entering key and balance and the resulting ciphertext from Rust.
 It compares all 34 Lean operation groups and the last ten projected
 circuit groups with the public native transcript. Each history also checks
 all 34 skip entries, 15 public inputs and 98 synthetic private inputs.
-Changing each input in turn gives 339 rejected cases across the three
-histories. From 12 spendable and 5 pending, debits of 0, 2 and 12 leave supply at 17, 15 and 5 respectively.
+Lean decodes the ten named operands passed to Rust preparation, checks the
+account and four entering coordinates, and reconstructs the private tape
+against independent fixture values. The three histories reject 30 changes
+to individual operands and 339 changes to individual transcript fields. From 12 spendable and 5 pending, debits of 0, 2 and 12 leave supply at 17, 15 and 5 respectively.
 The native test rejects a debit of 13. Six artifact mutations check the
 debit, width, coordinate order, map slot, insert order and supply expression.
 The replay changes each of the 24 earlier operations and eight guards in turn.

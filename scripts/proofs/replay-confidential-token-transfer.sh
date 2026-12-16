@@ -259,6 +259,7 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourceExecution.ol
   proofs/ConfidentialTokenBurnSourceExecution.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourceComplete.olean" \
   proofs/ConfidentialTokenBurnSourceComplete.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnSourceHistory.olean" proofs/ConfidentialTokenBurnSourceHistory.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -267,7 +268,7 @@ import proofs.ConfidentialTokenBurnOperation
 import proofs.ConfidentialTokenBurnSettlement
 import proofs.ConfidentialTokenBurnSuccessor
 import proofs.ConfidentialTokenBurnLedgerWitness
-import proofs.ConfidentialTokenBurnSourceComplete
+import proofs.ConfidentialTokenBurnSourceHistory
 import proofs.ConfidentialTokenBurnHistory
 import proofs.ConfidentialTokenBurnCompleteWitness
 import proofs.ConfidentialTokenBurnPrepare
@@ -386,6 +387,9 @@ run_cmd do
     ``ConfidentialTokenBurn.SourceInputs.decoded,
     ``ConfidentialTokenBurn.SourceExecution.prepared,
     ``ConfidentialTokenBurn.SourceComplete.source_to_witness,
+    ``ConfidentialTokenBurn.SourceHistory.replay,
+    ``ConfidentialTokenBurn.SourceHistory.accounting,
+    ``ConfidentialTokenBurn.SourceHistory.spent,
     ``ConfidentialTokenBurnFrom.NativeSupply.exact_debit,
     ``ConfidentialTokenBurnFrom.NativeSupply.preserves,
     ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,

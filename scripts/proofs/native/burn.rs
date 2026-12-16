@@ -110,6 +110,8 @@ fn direct_burn_checks_spendable_amount_against_larger_supply() -> anyhow::Result
         let decimals = |xs: &[Fr]| xs.iter().copied().map(field_decimal).collect::<Vec<_>>();
         settlements.push(json!({
             "amount": amount,
+            // Capture the synthetic session's exact input map passed to prepare.
+            "operands": &args,
             "account": account,
             "registeredKey": decimals(&map_record(&plan, &state, "encryptionKeys", &account)),
             "balance": decimals(&map_record(&plan, &state, "balances", &account)),
