@@ -138,17 +138,27 @@ private def CheckedInputs (state : LedgerState) (owner spender : List Nat) (env 
     env.lookup "ownerC2" = some (.jubjubPoint two.1 two.2) →
     OwnerEscrow state owner spender one two)
 
+/-- All fields read from the source ledger, including the three memo leaves. -/
+def StoredRecord (state : LedgerState) (owner spender coords : List Nat) : Prop :=
+  ∃ owners spenders,
+    state.trees.lookup "escrow" = some (.map owners) ∧
+    owners.lookup (.bytes 32 owner) = some (.map spenders) ∧
+    spenders.lookup (.bytes 32 spender) = some (.composite
+      (.structure "OpenZeppelinPort.ConfidentialToken.EscrowEntry")
+      (coords.map Value.native)) ∧ coords.length = 11
+
 private theorem escrow_checks_match {ctx : EvalContext} {env : EvalEnv} {state : LedgerState}
     {owner spender : List Nat} {after : EvalEnv × LedgerState}
     (ownerInput : env.lookup "fromAddress" = some (.bytes 32 owner))
     (spenderInput : env.lookup "spenderId" = some (.bytes 32 spender))
     (fresh : ∀ name ∈ pointNames, env.lookup name = none)
     (checks : runEffectsWithEnv ctx escrowChecks env state = .ok after) :
-    CheckedInputs state owner spender env := by
+    (∃ coords, StoredRecord state owner spender coords) ∧ CheckedInputs state owner spender env := by
   unfold escrowChecks checkCoordinate at checks
   obtain ⟨_, _, record, checks⟩ := next_input (by rfl) checks
   obtain ⟨owners, spenders, coords, root, account, selected, count, rfl⟩ :=
     read_escrow ownerInput spenderInput record
+  refine ⟨⟨coords, owners, spenders, root, account, selected, count⟩, ?_⟩
   rcases coords with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨d, rest⟩⟩⟩⟩ <;> simp at count
   rcases rest with _ | ⟨e, _ | ⟨f, _ | ⟨g, _ | ⟨h, memo⟩⟩⟩⟩ <;> simp at count
   obtain ⟨ha, checks⟩ := require_input checks
@@ -182,7 +192,7 @@ private theorem checked_inputs {ctx : EvalContext} {env outputs : EvalEnv}
     (ownerInput : env.lookup "fromAddress" = some (.bytes 32 owner))
     (spenderInput : env.lookup "spenderId" = some (.bytes 32 spender))
     (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
-    CheckedInputs state owner spender env := by
+    (∃ coords, StoredRecord state owner spender coords) ∧ CheckedInputs state owner spender env := by
   obtain ⟨values, _, after, circuit, _, checks⟩ :=
     read_checks_from_run 25 (by with_unfolding_all rfl) ctx env outputs state next run
   rw [checks_shape] at checks
@@ -201,9 +211,10 @@ private theorem checked_inputs {ctx : EvalContext} {env outputs : EvalEnv}
       simp only [pointNames, List.mem_cons, List.not_mem_nil, or_false] at listed
       rcases listed with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> with_unfolding_all rfl
     exact (priorFrame name ok).2.trans (unusedNames name listed)
-  obtain ⟨spenderCheck, ownerCheck⟩ := escrow_checks_match
+  obtain ⟨recordAt, spenderCheck, ownerCheck⟩ := escrow_checks_match
     (input _ ownerInput (by with_unfolding_all rfl))
     (input _ spenderInput (by with_unfolding_all rfl)) fresh tail
+  refine ⟨recordAt, ?_⟩
   constructor
   · intro one two oneAt twoAt
     exact spenderCheck one two (input _ oneAt (by with_unfolding_all rfl))
@@ -211,6 +222,14 @@ private theorem checked_inputs {ctx : EvalContext} {env outputs : EvalEnv}
   · intro one two oneAt twoAt
     exact ownerCheck one two (input _ oneAt (by with_unfolding_all rfl))
       (input _ twoAt (by with_unfolding_all rfl))
+
+theorem burnFrom_stored_record {ctx : EvalContext} {env outputs : EvalEnv}
+    {state next : LedgerState} {owner spender : List Nat}
+    (ownerInput : env.lookup "fromAddress" = some (.bytes 32 owner))
+    (spenderInput : env.lookup "spenderId" = some (.bytes 32 spender))
+    (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
+    ∃ coords, StoredRecord state owner spender coords :=
+  (checked_inputs ownerInput spenderInput run).1
 
 /-- A successful delegated burn authenticates both supplied spender points
 against the entering escrow at the disclosed owner and spender IDs. -/
@@ -222,7 +241,7 @@ theorem burnFrom_checked_escrow (ctx : EvalContext) (env outputs : EvalEnv)
     (twoAt : env.lookup "spenderC2" = some (.jubjubPoint old2.1 old2.2))
     (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
     SpenderEscrow state owner spender old1 old2 :=
-  (checked_inputs ownerInput spenderInput run).1 old1 old2 oneAt twoAt
+  (checked_inputs ownerInput spenderInput run).2.1 old1 old2 oneAt twoAt
 
 /-- A successful delegated burn authenticates both supplied owner points
 against the entering escrow at the disclosed owner and spender IDs. -/
@@ -234,6 +253,6 @@ theorem burnFrom_checked_owner_escrow (ctx : EvalContext) (env outputs : EvalEnv
     (twoAt : env.lookup "ownerC2" = some (.jubjubPoint old2.1 old2.2))
     (run : burnFromEntry.run ctx env state = .ok (outputs, next)) :
     OwnerEscrow state owner spender old1 old2 :=
-  (checked_inputs ownerInput spenderInput run).2 old1 old2 oneAt twoAt
+  (checked_inputs ownerInput spenderInput run).2.2 old1 old2 oneAt twoAt
 
 end OpenZeppelinPort.ConfidentialTokenBurnFrom
