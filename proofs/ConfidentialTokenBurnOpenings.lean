@@ -69,7 +69,7 @@ theorem decrypt (model : TransferJubjubModel ctx G)
   rw [← model.base.generatorMul small g, ← point, model.base.pointAdd add.2.2.1,
     model.pointNeg negRun.2.1, model.base.pointMul (w.exponent "%v135").isLt mul.2.1]
 
-private theorem bounded_balance_debit {spent initialValue negValue after : Scalar}
+theorem bounded_balance_debit {spent initialValue negValue after : Scalar}
     (spentSmall : spent.val < 2 ^ 128)
     (initialSmall : initialValue.val < 2 ^ 248)
     (afterSmall : after.val < 2 ^ 248)

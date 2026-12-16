@@ -1,4 +1,4 @@
-import proofs.ConfidentialTokenBurnCircuit
+import proofs.ConfidentialTokenBurnDebitWitness
 
 namespace DirectBurnNative
 
@@ -23,9 +23,13 @@ def compare (j : Lean.Json) (cost : Nat) : Except String Unit := do
   unless ConfidentialTokenBurn.ReadCircuit.publicTape key ⟨kx,ky,x,y,z,t⟩ (scalar 17) == tape do
     throw "native direct burn public inputs differ"
   let privateValues ← (← j.getObjValAs? (List String) "privateTape").mapM decimal
-  let expected := ConfidentialTokenBurn.Circuit.privateTape cost (List.replicate 32 17)
-    (List.replicate 32 7) (List.replicate 32 0x33) 12
-  unless privateValues.map Fin.val == expected do throw "native direct burn private inputs differ"
+  if h : cost < 2^128 then
+    let i : ConfidentialTokenBurn.PrivateTape.Inputs :=
+      ⟨⟨cost, h⟩, Vector.replicate 32 17, Vector.replicate 32 7, ⟨12, by decide⟩,
+        Vector.replicate 32 0x33⟩
+    unless privateValues == ConfidentialTokenBurn.PrivateTape.tape i do
+      throw "native direct burn private inputs differ"
+  else throw "direct burn amount too large"
   let skips ← j.getObjValAs? (List (Option Nat)) "skips"
   unless skips == List.replicate 34 none do throw "unexpected skipped burn operations"
   let fields ← (← j.getObjValAs? (List String) "ciphertext").mapM decimal

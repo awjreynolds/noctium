@@ -112,6 +112,10 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromPrivateInputs.
   proofs/ConfidentialTokenBurnFromPrivateInputs.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromPrivateTape.olean" \
   proofs/ConfidentialTokenBurnFromPrivateTape.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnPrivateTape.olean" \
+  proofs/ConfidentialTokenBurnPrivateTape.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnDebitWitness.olean" \
+  proofs/ConfidentialTokenBurnDebitWitness.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromDebitWitness.olean" \
   proofs/ConfidentialTokenBurnFromDebitWitness.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromCallerWitness.olean" \
@@ -210,6 +214,7 @@ import proofs.ConfidentialTokenBurnOperation
 import proofs.ConfidentialTokenBurnSettlement
 import proofs.ConfidentialTokenBurnSuccessor
 import proofs.ConfidentialTokenBurnHistory
+import proofs.ConfidentialTokenBurnDebitWitness
 import proofs.ConfidentialTokenBurnFromLedger
 import proofs.ConfidentialTokenApproveReplacement
 import proofs.ConfidentialTokenApproveHistory
@@ -307,6 +312,9 @@ run_cmd do
     ``ConfidentialTokenBurn.SourceState.source_successor,
     ``ConfidentialTokenBurn.History.stale_plan,
     ``ConfidentialTokenBurn.History.plan_total,
+    ``ConfidentialTokenBurn.PrivateTape.construct,
+    ``ConfidentialTokenBurn.DebitWitness.construct_iff,
+    ``ConfidentialTokenBurn.DebitWitness.differences,
     ``ConfidentialTokenBurnFrom.NativeSupply.exact_debit,
     ``ConfidentialTokenBurnFrom.NativeSupply.preserves,
     ``ConfidentialTokenBurnFrom.NativeSupply.source_complete,

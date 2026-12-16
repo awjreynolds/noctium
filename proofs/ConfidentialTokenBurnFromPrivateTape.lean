@@ -72,7 +72,7 @@ def rows : List Step :=
   [NativeBytes.identity, secret, seed].flatMap fun b =>
     b.widths ++ (List.range 30).flatMap b.roundRows
 
-private theorem block_holds (ctx : EvalContext) (hash : Hash) (h : HasBlock b x w) :
+theorem block_holds (ctx : EvalContext) (hash : Hash) (h : HasBlock b x w) :
     ∀ r ∈ b.widths ++ (List.range 30).flatMap b.roundRows, Relation.Holds ctx hash w r := by
   intro r mem
   exact (List.mem_append.mp mem).elim ((h.packing ctx hash).widths r)

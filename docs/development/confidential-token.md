@@ -201,6 +201,18 @@ the field modulus. This condition matters because the abstract curve API
 returns natural numbers. Reducing an oversized value would hide an invalid
 source record. This result does not construct a full circuit witness.
 
+The [private input constructor](../../proofs/ConfidentialTokenBurnPrivateTape.lean)
+fills 278 field wires from a 128-bit debit, three 32-byte blocks and a
+248-bit balance. Direct burn places the seed before the balance and admits
+balances wider than the public supply field. The proof covers 376 rows,
+including 90 packing rounds, and preserves the public inputs. The
+[debit constructor](../../proofs/ConfidentialTokenBurnDebitWitness.lean)
+adds seven rows for the supply and both subtractions. The resulting 383
+rows hold exactly when both the private balance and public supply cover
+the debit. Natural subtraction alone truncates an overdraft to zero.
+The field addition and width constraints exclude this case. The remaining
+133 rows still need a constructive proof.
+
 The [native comparison](../../scripts/proofs/DirectBurnNative.lean) takes
 the entering key and balance and the resulting ciphertext from Rust.
 It compares all 34 Lean operation groups and the last ten projected

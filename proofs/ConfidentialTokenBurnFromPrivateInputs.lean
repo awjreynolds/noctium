@@ -48,7 +48,7 @@ theorem keys (i : Inputs) : (entries i).map Prod.fst = nativeNames := by
   simp only [entries, block, nativeNames, names, List.map_append, List.map_map, Function.comp_def]
   rfl
 
-private theorem lookup {xs : List (String × Scalar)} (unique : (xs.map Prod.fst).Nodup)
+theorem lookup {xs : List (String × Scalar)} (unique : (xs.map Prod.fst).Nodup)
     (mem : (n, v) ∈ xs) : xs.lookup n = some v := by
   induction xs with
   | nil => contradiction
