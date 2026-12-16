@@ -22,6 +22,46 @@ model, proof-export, and artifact identities. Missing gates require a repair
 action. JSON and Markdown render from the same validated in-memory report.
 Outputs contain no timestamps or temporary paths.
 
+## ConfidentialToken.mint kernel replay
+
+The mint profile checks three separate statements. The source role follows a
+successful entrypoint run. The credit role relates the encrypted recipient
+balance to public supply. The processor role requires a checked artifact,
+an admitted typed run and the specified ledger reads. All premises appear in
+the exported propositions. Each statement definition serves as its own policy.
+
+From the repository root, use Python 3.11 or newer and the pinned Lean toolchain.
+The local statement export for this revision has SHA-256
+`6f82c4b590781459032a3f98c238cadcfe56d538187799ed7313772d3d9ffcb4`.
+Reviewers should inspect the model independently before accepting a pin.
+To produce the model for review, use a new file. The export is about 62 MB.
+
+```bash
+export NOCTIUM_PROOF_JOBS=4
+bash scripts/proofs/replay-mint-proof-profile.sh --export-model build/experiments/mint-model.ndjson
+```
+
+Supply the approved digest separately as `trusted_sha256`. The replay rebuilds
+the model, checks its digest, exports the three original proofs and compares
+each theorem type with the corresponding model definition in a fresh kernel.
+The checker walks each proof's dependency closure for axioms. It also checks
+fresh compiler output and the artifact substitution controls.
+
+```bash
+bash scripts/proofs/replay-mint-proof-profile.sh --trusted-model-sha256 "$trusted_sha256" build/experiments/mint-kernel-profile
+python3 -B scripts/proofs/verify-proof-profile.py --operation OpenZeppelinPort.ConfidentialToken.mint --report-dir build/experiments/mint-kernel-profile --check-record
+```
+
+Only the JSON and Markdown reports persist after a replay. Remove the optional
+model export after review. The offline check compares report bytes, source and
+target identities. The runtime and independent review gates stay open.
+Use the [funded replay](mint-proof.md#save-and-review-a-public-mint-report)
+for ledger evidence.
+
+To run small rejection checks after the build, source
+`scripts/noctium-dev-env.sh` and run
+`lake env python3 -B scripts/proofs/test-mint-proof-profile.py`.
+
 ## Generate reports
 
 Run these commands from the repository root in bash or zsh. Each sources the

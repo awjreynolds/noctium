@@ -11,6 +11,10 @@ ROOT = Path(__file__).resolve().parents[2]
 RENDER = runpy.run_path(str(Path(__file__).with_name("proof-profile-v1.py")))
 # Reviewed replays, never supplied by the report producer at verification time.
 PINS = {
+    "OpenZeppelinPort.ConfidentialToken.mint": (
+        "2562855692470698ba7ebda7c239e80c2c8d97ea68339f3138047a4d8d4fc3e4",
+        "67326ef7e0d59442289f6825b9b0b01375c0167cf22414ba72e8342befd3108f",
+    ),
     "PrivateClaim.claim": (
         "6f0959c8a5310a62cbd4277d04a0725ba7da8273ee1e37ef55942e31dc0bc5ab",
         "1b407887304473edfe0fa0c2a10549a7c7677a9cf946f5ed859de7b8232f57f3",
