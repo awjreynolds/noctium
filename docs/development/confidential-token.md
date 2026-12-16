@@ -863,8 +863,15 @@ The [private tape proof](../../proofs/ConfidentialTokenBurnFromPrivateTape.lean)
 derives the order of all 98 private inputs and satisfies 377 of the 669
 rows without assuming a complete satisfying assignment. The public inputs,
 other field wires, points, digests and exponents keep their previous values.
-The constructor accepts any pair of in-range amounts. The debit comparison
-and the remaining circuit constraints still need separate evidence.
+The private input constructor accepts any pair of in-range amounts.
+
+The [debit constructor](../../proofs/ConfidentialTokenBurnFromDebitWitness.lean)
+adds the public supply, negated debit and both differences. Across 390
+distinct instructions, the assignment satisfies the selected constraints
+exactly when the debit fits both the private balance and the supply.
+The test covers zero, maximum values, a partial debit and an overdraft
+against each balance separately. The public supply is an input here.
+Binding it to a ledger read needs the ledger encoding.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.

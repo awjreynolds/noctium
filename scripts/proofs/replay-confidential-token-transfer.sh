@@ -82,6 +82,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromPrivateInputs.
   proofs/ConfidentialTokenBurnFromPrivateInputs.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromPrivateTape.olean" \
   proofs/ConfidentialTokenBurnFromPrivateTape.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromDebitWitness.olean" \
+  proofs/ConfidentialTokenBurnFromDebitWitness.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -120,6 +122,7 @@ import proofs.ConfidentialTokenBurnFromNativeBytes
 import proofs.ConfidentialTokenBurnFromNativeDerivation
 import proofs.ConfidentialTokenBurnFromNativeProgram
 import proofs.ConfidentialTokenBurnFromPrivateTape
+import proofs.ConfidentialTokenBurnFromDebitWitness
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -229,6 +232,12 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.PrivateTape.private_order,
     ``ConfidentialTokenBurnFrom.PrivateTape.check_sound,
     ``ConfidentialTokenBurnFrom.PrivateTape.construct,
+    ``ConfidentialTokenBurnFrom.DebitWitness.built,
+    ``ConfidentialTokenBurnFrom.DebitWitness.necessary,
+    ``ConfidentialTokenBurnFrom.DebitWitness.sufficient,
+    ``ConfidentialTokenBurnFrom.DebitWitness.check_sound,
+    ``ConfidentialTokenBurnFrom.DebitWitness.construct_iff,
+    ``ConfidentialTokenBurnFrom.DebitWitness.differences,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
