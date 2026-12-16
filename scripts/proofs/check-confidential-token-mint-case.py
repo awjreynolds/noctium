@@ -49,7 +49,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/replay-confidential-token-mint-case.py":
         "fe173dc280182af59ac51073bd2076a1747f8f4b143ac04de5b9aef047fc7f38",
     "scripts/proofs/native/receipts.rs":
-        "d583d619c1c704d5001719540d35957f91bb6ed2811c308d5cf040c40856cd69",
+        "ca58c2e6a5b4d73ebe6c7a3c339479bede9f1d7a13bfe354879b9ede6b290b4e",
     "proofs/ConfidentialTokenReviewedSettlement.lean":
         "c764a90584f7f9574c2dec77379aa81cdc5c155d1bea750ab5f8504294457f56",
     "proofs/ConfidentialTokenClaimObservation.lean":
