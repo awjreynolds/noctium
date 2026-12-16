@@ -970,10 +970,27 @@ the checked artifact and the Midnight field modulus, the
 [source run proof](../../proofs/ConfidentialTokenBurnFromSourceRun.lean)
 uses a successful source call to establish both debit bounds. It matches the
 caller, spender key, eleven incoming escrow fields and updated supply to the
-constructed assignment. Under these premises, circuit satisfaction is equivalent
-to the requested counter equaling the prior value plus one. Deriving this last
-equality from the source effects, matching all remaining Impact operands and
-proving agreement of the complete successor ledger and native oracles stay open.
+constructed assignment.
+
+The [counter trace](../../proofs/ConfidentialTokenBurnFromEpochTrace.lean)
+isolates source effects 25 through 31 and proves the surrounding effects
+preserve the counter tree. The [initialization proof](../../proofs/ConfidentialTokenBurnFromEpochInitialization.lean)
+handles a missing owner, a missing spender and an existing counter.
+The [source success proof](../../proofs/ConfidentialTokenBurnFromEpochSuccess.lean)
+derives the exact increment, checks the UInt64 bound and identifies the
+counter in the final source ledger. Under the encoding, read, call and oracle
+premises above, a successful source run now yields a satisfying assignment for
+all 669 rows and both streams. Neither debit bound nor the counter equality
+is a separate premise. Agreement of the remaining Impact operands, the
+complete successor ledger and native oracles stays open.
+
+The [history proof](../../proofs/ConfidentialTokenBurnFromEpochHistory.lean)
+works directly over successful source calls for one owner and spender.
+Given a well-formed starting path, an absent counter counts as zero.
+After a nonempty sequence of consecutive burns the stored counter equals
+the initial value plus the number of calls, including zero-value burns.
+An immediate retry with the same pair and counter fails even with different
+private inputs. At the UInt64 maximum no further burn for the pair succeeds.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
