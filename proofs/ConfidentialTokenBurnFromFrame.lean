@@ -13,7 +13,7 @@ def keepsTree (query : String) : Effect → _root_.Bool
       .writeCompositePath name .. => name != query
   | _ => _root_.Bool.false
 
-private theorem other_tree (entries : List (String × LedgerValue)) (payload : LedgerValue)
+theorem other_tree (entries : List (String × LedgerValue)) (payload : LedgerValue)
     {name query : String} (other : (name != query) = _root_.Bool.true) :
     (updateAssoc name payload entries).lookup query = entries.lookup query := by
   have different := (bne_iff_ne.mp other).symm

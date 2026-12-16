@@ -85,6 +85,11 @@ theorem escrow_history_conservation (model : TransferJubjubModel ctx G)
     refine ⟨original - initialAmount, ?_, Nat.sub_add_cancel first.enough⟩
     obtain ⟨a, b, stored, opened⟩ := first.after
     exact ⟨a, b, stored, first.balance.symm.trans opened⟩
+  | interleave op _ success ih =>
+    have kept := op.preserves success
+    simp only [escrowFrame, Prod.mk.injEq] at kept
+    simp only [LiquidAt, spendableAt, kept.2.2.1]
+    exact ih
   | burn prior fromId caller costAt success ih =>
     obtain ⟨liquid, ⟨a, b, stored, opened⟩, sum⟩ := ih
     obtain ⟨_, current, old, _⟩ := records _ _ _ prior

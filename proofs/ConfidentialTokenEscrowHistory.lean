@@ -1,5 +1,6 @@
 import proofs.ConfidentialTokenApproveMemoOpen
 import proofs.ConfidentialTokenApproveReplacement
+import proofs.ConfidentialTokenEscrowFrame
 
 namespace OpenZeppelinPort.ConfidentialTokenApprove
 
@@ -15,6 +16,10 @@ assumes a bound on a requested burn or a successful memo opening. -/
 inductive EscrowHistory (ctx : EvalContext) (owner spender : List Nat)
     (start : LedgerState) (initialAmount : Nat) : LedgerState → Nat → Nat → Prop where
   | nil : EscrowHistory ctx owner spender start initialAmount start initialAmount 0
+  | interleave {state next amount spent} {env out : EvalEnv} (op : Intervening)
+      (prior : EscrowHistory ctx owner spender start initialAmount state amount spent)
+      (success : op.entry.run ctx env state = .ok (out, next)) :
+      EscrowHistory ctx owner spender start initialAmount next amount spent
   | burn {state next amount spent cost} {env out : EvalEnv}
       (prior : EscrowHistory ctx owner spender start initialAmount state amount spent)
       (fromId : env.lookup "fromAddress" = some (.bytes 32 owner))
@@ -119,6 +124,18 @@ theorem escrow_history_memos (model : TransferJubjubModel ctx G)
     refine ⟨Nat.zero_le _, ?_, initial, memo⟩
     rw [(approve_frame ctx env out state approved run).2]
     exact supplyCell
+  | interleave op _ success ih =>
+    have kept := op.preserves success
+    simp only [escrowFrame, Prod.mk.injEq] at kept
+    obtain ⟨paid, current, prior, opened⟩ := ih
+    refine ⟨paid, ?_, ?_, ?_⟩
+    · rw [kept.1]
+      exact current
+    · simp only [EscrowAgreement, OwnerRegistration, OwnerEscrow, SpenderEscrow,
+        kept.2.1, kept.2.2.2.1]
+      exact prior
+    · simp only [MemoReads, OwnerMemo, kept.2.2.2.1]
+      exact opened
   | burn _ fromId caller costAt success ih =>
     obtain ⟨paid, current, prior, _⟩ := ih
     obtain ⟨_, available, reduced, agreement, opened⟩ :=

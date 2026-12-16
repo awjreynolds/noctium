@@ -125,6 +125,7 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.burnFrom_memo,
     ``ConfidentialTokenApprove.approve_burn_memos,
     ``ConfidentialTokenApprove.escrow_history_memos,
+    ``ConfidentialTokenApprove.Intervening.preserves,
     ``ConfidentialTokenApprove.changed_amount_excludes_old_memo,
     ``ConfidentialTokenApprove.escrow_history_conservation,
     ``ConfidentialTokenApprove.mixed_replacement_rejected,

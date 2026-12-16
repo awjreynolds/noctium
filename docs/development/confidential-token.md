@@ -252,6 +252,16 @@ incorrect available-total witness after any such history. This result uses
 the curve and memo assumptions below, the identity point encoding and a
 bounded initial supply. It covers successful source calls in one context.
 
+The [intervening call proof](../../proofs/ConfidentialTokenEscrowFrame.lean)
+lets the mixed history include `clearMemos`, `totalSupply`, `isRegistered`,
+`balanceOf`, `pendingOf`, `computeAccountId` and `allowance` at any point
+after the first approval. Lean checks the names and effects of these seven
+source entrypoints. Each successful call preserves the public cells,
+registered keys, liquid balances, escrow records and spend epochs for all
+accounts. Clearing credit memos leaves the separate escrow memo intact.
+Transaction-local queues lie outside this guarantee. Transfers, new mints
+and burns for other pairs still fall outside the history.
+
 ### Reading owner memos
 
 The [owner memo proof](../../proofs/ConfidentialTokenApproveMemoOpen.lean)
@@ -312,9 +322,12 @@ collection rejects 11. Clearing the allowance returns 10 to the owner.
 The spend epoch stays at 1 through replacement and clearing.
 
 On another branch, a replacement for 9 succeeds after the first burn.
-Starting again from the first burn, the spender burns 1 more. The owner
-now has 7 liquid and 2 refundable. The prior witness for 9 fails against
-this state. A fresh witness for 9 succeeds, leaving zero liquid and spend
+Starting again from the first burn, the owner clears one credit memo at
+credit epoch 1. Epoch 0 fails. All escrow fields stay unchanged.
+The same replacement witness still succeeds on a copy of the cleared
+state. From the cleared state without replacement, the spender burns 1
+more. The owner now has 7 liquid and 2 refundable. The prior witness for
+9 fails against this state. A fresh witness for 9 succeeds, leaving zero liquid and spend
 epoch 2. Witness collection rejects 10.
 
 Continuing from the replacement for 9, the spender burns 4 at epoch 3.

@@ -290,15 +290,66 @@ fn approval_initializes_both_escrow_copies() -> anyhow::Result<()> {
     // Nine still fits after a second burn, but the first refund witness
     // assumes three refundable tokens instead of the remaining two.
     let (_, prior_nine) = approve(&burned, 9, true, 10, 0x3c, 11)?;
+    // Credit memos and the escrow owner memo occupy separate ledger paths.
+    let clear_plan = generated_plan(&dir, "clearMemos");
+    assert_eq!(memo_records(&clear_plan, &burned, &owner).0, 1);
+    let clear = |epoch: &str, attempt| {
+        run_entry(
+            "clearMemos",
+            BTreeMap::from([
+                ("accountId".into(), bytes(&owner)),
+                ("expectedEpoch".into(), json!(epoch)),
+            ]),
+            &owner_secret,
+            &owner_encryption,
+            &[],
+            None,
+            attempt,
+            &burned,
+        )
+    };
+    assert_eq!(
+        clear("0", 12).err().as_deref(),
+        Some("native circuit assertion or preimage check failed")
+    );
+    let (cleared_credits, _) = clear("1", 13).map_err(anyhow::Error::msg)?;
+    assert_eq!(
+        memo_records(&clear_plan, &cleared_credits, &owner),
+        (0, Vec::new())
+    );
+    assert_eq!(
+        escrow_record(&plan, &cleared_credits, &owner, &spender),
+        escrow_record(&plan, &burned, &owner, &spender)
+    );
+    for name in ["balances", "pending", "encryptionKeys", "creditEpochs"] {
+        assert_eq!(
+            map_record(&plan, &cleared_credits, name, &owner),
+            map_record(&plan, &burned, name, &owner)
+        );
+    }
+    check_balances(&cleared_credits, 3, 10);
+    let still_valid = prepare(
+        &plan,
+        &prior_nine,
+        &cleared_credits,
+        &ledger::structure::INITIAL_PARAMETERS,
+        coin_structure::contract::ContractAddress::default(),
+    )?;
+    assert_eq!(check(&still_valid, &circuit)?, still_valid.activity_schedule);
+    check_balances(&still_valid.after.state, 9, 10);
+    assert_eq!(
+        escrow_spend_epoch_record(&plan, &cleared_credits, &owner, &spender),
+        vec![Fr::from(1u64)]
+    );
     let (twice, _) = run_entry(
         "burnFrom",
-        escrow_spend_inputs(&burn_plan, &burned, &owner, &spender, owner_pk, 1, 2),
+        escrow_spend_inputs(&burn_plan, &cleared_credits, &owner, &spender, owner_pk, 1, 2),
         &spender_secret,
         &spender_encryption,
         &[[0x3d; 32]],
-        Some(escrow(&burned).0),
-        12,
-        &burned,
+        Some(escrow(&cleared_credits).0),
+        14,
+        &cleared_credits,
     )
     .map_err(anyhow::Error::msg)?;
     check_balances(&twice, 2, 9);
@@ -316,7 +367,7 @@ fn approval_initializes_both_escrow_copies() -> anyhow::Result<()> {
             .to_string(),
         "native circuit assertion or preimage check failed"
     );
-    let (renewed, _) = approve(&twice, 9, true, 9, 0x3e, 13)?;
+    let (renewed, _) = approve(&twice, 9, true, 9, 0x3e, 15)?;
     assert_eq!(
         escrow_spend_epoch_record(&plan, &renewed, &owner, &spender),
         vec![Fr::from(2u64)]
@@ -330,12 +381,12 @@ fn approval_initializes_both_escrow_copies() -> anyhow::Result<()> {
         &spender_encryption,
         &[[0x3f; 32]],
         Some(escrow(&renewed).0),
-        14,
+        16,
         &renewed,
     )
     .map_err(anyhow::Error::msg)?;
     check_balances(&third, 5, 5);
-    let (last, mut stale_total) = approve(&third, 1, true, 5, 0x40, 15)?;
+    let (last, mut stale_total) = approve(&third, 1, true, 5, 0x40, 17)?;
     // A request for one fits. Reusing the previous available total does not.
     assert_eq!(
         stale_total.insert("$helper20".into(), json!("9")),
