@@ -102,6 +102,10 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromLedgerRecord.o
   proofs/ConfidentialTokenBurnFromLedgerRecord.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromRandomizers.olean" \
   proofs/ConfidentialTokenBurnFromRandomizers.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromCurveWitness.olean" \
+  proofs/ConfidentialTokenBurnFromCurveWitness.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromCurveCircuit.olean" \
+  proofs/ConfidentialTokenBurnFromCurveCircuit.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -148,6 +152,7 @@ import proofs.ConfidentialTokenBurnFromLedgerCounter
 import proofs.ConfidentialTokenBurnFromRecordCircuit
 import proofs.ConfidentialTokenBurnFromLedgerRecord
 import proofs.ConfidentialTokenBurnFromRandomizers
+import proofs.ConfidentialTokenBurnFromCurveCircuit
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -301,6 +306,18 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.Randomizers.derive,
     ``ConfidentialTokenBurnFrom.Randomizers.check_sound,
     ``ConfidentialTokenBurnFrom.Randomizers.construct_iff,
+    ``ConfidentialTokenBurnFrom.CurveWitness.calls,
+    ``ConfidentialTokenBurnFrom.CurveWitness.validated,
+    ``ConfidentialTokenBurnFrom.CurveWitness.built,
+    ``ConfidentialTokenBurnFrom.CurveCircuit.operations_hold,
+    ``ConfidentialTokenBurnFrom.CurveCircuit.amounts_hold,
+    ``ConfidentialTokenBurnFrom.CurveCircuit.comparisons_hold,
+    ``ConfidentialTokenBurnFrom.CurveCircuit.coordinates_hold,
+    ``ConfidentialTokenBurnFrom.CurveCircuit.messages_hold,
+    ``ConfidentialTokenBurnFrom.CurveCircuit.check_sound,
+    ``ConfidentialTokenBurnFrom.CurveCircuit.constraints_iff,
+    ``ConfidentialTokenBurnFrom.CurveCircuit.construct_iff,
+    ``ConfidentialTokenBurnFrom.CurveCircuit.reject_opening,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
