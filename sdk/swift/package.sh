@@ -21,6 +21,18 @@ if [[ -e "$output" || -L "$output" ]]; then
   echo "Swift package destination already exists: $output" >&2
   exit 1
 fi
+targets=()
+for target in "$@"; do
+  case "$target" in
+    aarch64-apple-darwin|aarch64-apple-ios|aarch64-apple-ios-sim) ;;
+    *) echo "unsupported Swift SDK target: $target" >&2; exit 2 ;;
+  esac
+  if [[ " ${targets[*]-} " == *" $target "* ]]; then
+    echo "duplicate Swift SDK target: $target" >&2
+    exit 2
+  fi
+  targets+=("$target")
+done
 mkdir -p "$(dirname "$output")"
 stage="$(mktemp -d "$(dirname "$output")/.noctium-swift.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
@@ -41,15 +53,6 @@ cp "$repo/runtime/tests/fixtures/native-counter-snapshot/compact-0.36.1.json" \
 if [[ $features == *,localnet ]]; then
   sed -i '' 's/let localnet = false/let localnet = true/' "$stage/package/Package.swift"
 fi
-
-targets=()
-for target in "$@"; do
-  case "$target" in
-    aarch64-apple-darwin|aarch64-apple-ios|aarch64-apple-ios-sim) ;;
-    *) echo "unsupported Swift SDK target: $target" >&2; exit 2 ;;
-  esac
-  targets+=("$target")
-done
 
 archives=()
 for target in "${targets[@]}"; do
@@ -80,5 +83,26 @@ for archive in "${archives[@]}"; do
   libraries+=(-library "$archive" -headers "$stage/headers")
 done
 xcodebuild -create-xcframework "${libraries[@]}" -output "$stage/package/CNoctium.xcframework"
+python3 - "$stage/package/CNoctium.xcframework" "${targets[@]}" <<'PY'
+from pathlib import Path
+import plistlib
+import sys
+
+framework = Path(sys.argv[1])
+platforms = {
+    "aarch64-apple-darwin": ("macos", ""),
+    "aarch64-apple-ios": ("ios", ""),
+    "aarch64-apple-ios-sim": ("ios", "simulator"),
+}
+expected = sorted(platforms[target] for target in sys.argv[2:])
+actual = []
+for entry in plistlib.loads((framework / "Info.plist").read_bytes())["AvailableLibraries"]:
+    library = framework / entry["LibraryIdentifier"] / entry["LibraryPath"]
+    if entry["SupportedArchitectures"] != ["arm64"] or not library.is_file():
+        sys.exit("Missing Swift SDK library or unexpected architecture")
+    actual.append((entry["SupportedPlatform"], entry.get("SupportedPlatformVariant", "")))
+if sorted(actual) != expected:
+    sys.exit(f"Expected Swift SDK platforms {expected}, got {actual}")
+PY
 mkdir "$output"
 mv "$stage/package/"* "$output/"
