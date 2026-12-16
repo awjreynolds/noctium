@@ -67,6 +67,9 @@ def check_artifacts(bind, directory):
 def check_reports(assemble, build_proof_profile, source, preservation, identity):
     gates = assemble(source, preservation, identity)["gates"]
     profile = build_proof_profile(source, preservation, identity)
+    outcomes = {gate["name"]: gate["status"] for gate in profile["gates"]}
+    if outcomes.get("funded-receipt-reference") != "checked" or outcomes["finalized-ledger"] != "missing":
+        raise AssertionError("historical receipt comparison must stay separate from finality")
     roles = profile["roles"]
     if [role["role"] for role in roles] != [
         "functional", "privacy", "operation-soundness", "operation-completeness",
@@ -74,6 +77,12 @@ def check_reports(assemble, build_proof_profile, source, preservation, identity)
         raise AssertionError("shared profile omitted or reordered checked operation roles")
     source_provenance = roles[0]["provenance"]
     operation_provenance = roles[2]["provenance"]
+    receipt = ROOT / "docs/development/bounded-scalars-funded-receipt.json"
+    for role in roles[2:]:
+        if role["provenance"]["relatedEvidenceSha256"].get("fundedReceipt") != sha256(receipt.read_bytes()).hexdigest():
+            raise AssertionError("missing funded receipt pin on operation role")
+    if source_provenance["relatedEvidenceSha256"]:
+        raise AssertionError("unexpected funded receipt on source theorem")
     accepted = preservation["reports"]["accepted"]
     if (source_provenance["modelSha256"] != source["trustedModelSha256"]
             or operation_provenance["modelSha256"] != accepted["trustedModelSha256"]
@@ -151,6 +160,15 @@ def main():
     args = parser.parse_args()
     report = runpy.run_path(str(ROOT / "scripts/proofs/report-bounded-scalars.py"))
     identity = report["bind"](args.artifacts, PROFILE)
+    crossed = deepcopy(identity)
+    crossed["artifacts"][0]["sha256"] = "0" * 64
+    reject("crossed funded artifact", report["funded_reference"], crossed)
+    with TemporaryDirectory(dir=ROOT / "build/experiments") as work:
+        receipt = json.loads(report["RECEIPT"].read_bytes())
+        receipt["inclusionHeight"] += 1
+        altered = Path(work) / "receipt.json"
+        altered.write_text(json.dumps(receipt, sort_keys=True, indent=2) + "\n")
+        reject("changed inclusion height", report["funded_reference"], identity, altered)
     check_artifacts(report["bind"], args.artifacts)
     check_reports(report["assemble"], report["proof_profile"], json.loads(args.source.read_bytes()),
                   json.loads(args.preservation.read_bytes()), identity)

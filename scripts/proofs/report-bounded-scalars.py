@@ -31,6 +31,30 @@ SOURCE_PINS = {
     "proofs/BoundedScalarsOperation.lean": "04febca78913781de017ff16df2f352ef90de76bbc9488fe3551a0c9188b7460",
 }
 require = FOUNDATION["ARTIFACT_CHECKER"]["require"]
+RECEIPT = ROOT / "docs/development/bounded-scalars-funded-receipt.json"
+RECEIPT_SHA256 = "bbc0ff51806bdfcbbb96cc7b4027378ae8c8114dc8a1d68df67a341b48d5b2b6"
+
+
+def funded_reference(identity: dict, path: Path = RECEIPT) -> tuple[dict, str]:
+    """Compare fresh operation bytes with a pinned historical run only."""
+    receipt, raw = FOUNDATION["strict_object"](path, "bounded_receipt")
+    require(hashlib.sha256(raw).hexdigest() == RECEIPT_SHA256, "changed_funded_receipt")
+    target = identity["targetProfile"]
+    require(identity["operation"] == REFERENCE["operationArtifacts"]["operation"]
+            and target["name"] == receipt["profile"] and target["sha256"] == SOURCE["TARGET_PROFILE_SHA256"]
+            and receipt["sourceSha256"] == SOURCE_PINS["examples/BoundedScalars.lean"]
+            and identity["manifest"]["sha256"] == receipt["compilerManifestSha256"],
+            "funded_operation_mismatch")
+    files = sorted((item["role"], item["file"], item["sha256"]) for item in identity["artifacts"])
+    require(files == [("impact", "BoundedScalars.apply.impact.json", receipt["impactSha256"]),
+                      ("zkir", "BoundedScalars.apply.zkir", receipt["zkirSha256"])],
+            "funded_artifact_mismatch")
+    return ({"fundedReceipt": RECEIPT_SHA256, "fundedVerifierKey": receipt["verifierKeySha256"],
+             "fundedParameters": receipt["srsSha256"], "fundedBundle": receipt["manifestSha256"]},
+            f"Fresh manifest, plan and circuit match the recorded development chain run at block "
+            f"{receipt['inclusionHeight']} from compiler revision {receipt['compilerRevision']}. "
+            f"The run rejected {receipt['rejectedExpected']} before submission and finalized "
+            f"total {receipt['finalTotal']}. This comparison does not verify chain finality.")
 
 
 def bind(artifacts: Path, profile: Path) -> dict:
@@ -191,6 +215,7 @@ def render(report: dict) -> str:
 
 def proof_profile(source: dict, preservation: dict, identity: dict) -> dict:
     """Bind fresh source and operation roles to the shared v1 contract."""
+    related, evidence = funded_reference(identity)
     source_roles = source["roleRecords"]
     accepted = preservation["reports"]["accepted"]
     operation_roles = checked_operation_roles(preservation, accepted)
@@ -213,7 +238,7 @@ def proof_profile(source: dict, preservation: dict, identity: dict) -> dict:
         "modelSha256": OPERATION_PIN,
         "proofExportSha256": accepted["proofExportSha256"],
         "artifactSha256": artifact_digests,
-        "relatedEvidenceSha256": {},
+        "relatedEvidenceSha256": related,
     }
     for role in expected_roles:
         role["provenance"] = source_provenance
@@ -277,6 +302,8 @@ def proof_profile(source: dict, preservation: dict, identity: dict) -> dict:
             {"name": "artifact-identity", "status": "checked",
              "evidence": "Fresh manifest binding matched the pinned operation artifact identities.",
              "repairAction": None},
+            {"name": "funded-receipt-reference", "status": "checked",
+             "evidence": evidence, "repairAction": None},
             {"name": "native-semantics", "status": "missing",
              "evidence": "No native execution preservation result binds the checked source roles to ZKIR and Impact behavior.",
              "repairAction": "Prove soundness and completeness for BoundedScalars.apply over the pinned ZKIR and Impact plan."},
@@ -284,7 +311,7 @@ def proof_profile(source: dict, preservation: dict, identity: dict) -> dict:
              "evidence": "Rust parsing, canonical encodings, witness layout, field arithmetic, and host state are not checked here.",
              "repairAction": "Verify the Rust host ABI, witness layout, canonical inputs, and state mapping for BoundedScalars.apply."},
             {"name": "finalized-ledger", "status": "missing",
-             "evidence": "No authenticated deployed identity or finalized receipt is bound to these operation bytes.",
+             "evidence": "The report compares historical hashes without replaying the deployment or verifying inclusion.",
              "repairAction": "Bind the BoundedScalars.apply bundle to authenticated keys, deployment identity, network, and finalized receipt."},
             {"name": "whole-compiler", "status": "missing",
              "evidence": "The source proofs and operation-role checker do not verify the whole compiler or compiler build.",
