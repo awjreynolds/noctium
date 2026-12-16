@@ -819,10 +819,16 @@ read by the registration fragment. The owner key coordinates match the
 owner point. Five substitutions pass the earlier layout checks and fail
 the record check.
 
+The [owner update](../../proofs/ConfidentialTokenBurnFromNativeOwner.lean)
+subtracts the same encoded debit for any secret matching the registered
+owner key. If both old ciphertexts decrypt to the same value, both new
+copies decrypt to the old balance less the public supply debit. Agreement
+of the old copies is a precondition. The circuit checks the spender opening.
+Six further substitutions preserve earlier checks and fail the owner check.
+
 These results assume a satisfying assignment and the specified oracles.
 They leave witness construction, secret derivation from private bytes,
-the owner ciphertext update, mask derivation and the complete
-source-to-ledger correspondence open.
+mask derivation and the complete source-to-ledger correspondence open.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.

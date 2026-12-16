@@ -37,7 +37,7 @@ abbrev Layout (steps : List Step) : Prop :=
 variable {ctx : EvalContext} {hash : Hash} {w : Witness} {G : Type}
   {steps : List Step} {streams : InputStreams}
 
-private theorem selected (sat : FullCircuit.Satisfies ctx hash steps w streams)
+theorem selected (sat : FullCircuit.Satisfies ctx hash steps w streams)
     {indices : List Nat} {rows : List Step} (picked : FullCircuit.pick steps indices = rows) :
     ∀ row ∈ rows, Relation.Holds ctx hash w row := by
   intro row mem

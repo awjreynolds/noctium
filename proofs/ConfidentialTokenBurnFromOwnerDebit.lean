@@ -111,7 +111,7 @@ private theorem owner_randomizer {base result : EvalEnv}
   rw [reduced]
   exact Nat.mod_lt _ (by decide)
 
-private theorem owner_algebra (model : TransferJubjubModel ctx G) (value secret r : Nat)
+theorem owner_algebra (model : TransferJubjubModel ctx G) (value secret r : Nat)
     (one two after1 after2 : Nat × Nat)
     (first : model.base.point after1 = model.base.group.add (model.base.point one)
       (model.base.group.neg (model.base.encode r)))

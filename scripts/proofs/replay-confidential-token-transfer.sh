@@ -68,6 +68,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromNativeOpening.
   proofs/ConfidentialTokenBurnFromNativeOpening.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromNativeRecord.olean" \
   proofs/ConfidentialTokenBurnFromNativeRecord.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromNativeOwner.olean" \
+  proofs/ConfidentialTokenBurnFromNativeOwner.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -101,6 +103,7 @@ import proofs.ConfidentialTokenBurnFromImpactRun
 import proofs.ConfidentialTokenBurnFromFullCircuit
 import proofs.ConfidentialTokenBurnFromNativeOpening
 import proofs.ConfidentialTokenBurnFromNativeRecord
+import proofs.ConfidentialTokenBurnFromNativeOwner
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -189,6 +192,9 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.NativeRecord.registered_keys,
     ``ConfidentialTokenBurnFrom.NativeRecord.record_points,
     ``ConfidentialTokenBurnFrom.NativeRecord.stored_debit,
+    ``ConfidentialTokenBurnFrom.NativeOwner.check_sound,
+    ``ConfidentialTokenBurnFrom.NativeOwner.owner_delta,
+    ``ConfidentialTokenBurnFrom.NativeOwner.copies_agree,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,
