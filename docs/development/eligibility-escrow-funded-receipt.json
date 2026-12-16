@@ -2,17 +2,17 @@
   "bundles": {
     "registry": {
       "circuitSha256": "ff0d31391cd834d439147235444ebaa6a84cb5511b2af87528c04eaf03ce0c0a",
-      "compilerRevision": "8e924c5d0f50c1a95a37aaecb75d9e13e15eced8",
+      "compilerRevision": "c29220527b21b45497fd93790138d20ef8088a5e",
       "impactSha256": "963d5b97685e56b046fad1a0dfe2b68d802f0e9637a931da15e63998041b9b78",
-      "manifestSha256": "1edd37b6c4cc13674af7eaeebe429ddc3ee716a707b7809ab2ac776212fe587e",
+      "manifestSha256": "a8da745e97700b120da2485ef47e7b15b978d2c124f85b9e5d1b88279ba349e0",
       "srsSha256": "909b707551eaaea79828e883cde6fc46ab15986c3b1d791bed462c9e2805c933",
       "verifierKeySha256": "f1a3d8403267642b64e82a34acadc769d5efd76cee0e52b7ca382d57bcf2b5ec"
     },
     "vault": {
       "circuitSha256": "d087876748058e6882cf76cc22e790bfc15fbd93db4bb20f195d78cfcbd12b6a",
-      "compilerRevision": "8e924c5d0f50c1a95a37aaecb75d9e13e15eced8",
+      "compilerRevision": "c29220527b21b45497fd93790138d20ef8088a5e",
       "impactSha256": "776c5a1ebe4d256024b17ef4cdd58bffd1b6ffda638d4b86c4708270830c5b76",
-      "manifestSha256": "9b688c196092d516f1b7db50876487657f07f1eee947c6a5892ea4a8722fb59a",
+      "manifestSha256": "8393919c932ebd4199ba256496456a772924ff64e337fc511ba61f8e15798bc7",
       "srsSha256": "b9009f1098bcefffec3c461ab3a5e3a17f7e5599f0f08c70fcdc55a89227bcbd",
       "verifierKeySha256": "c38cc515b7c6f8a217fc60a1f5efd0ea5a40262f3eefdab4f59cbf26d88fbf10"
     }
@@ -25,13 +25,23 @@
     "transactionVersion": 4
   },
   "event": "Call",
-  "extrinsicHash": "b0e9b618d81df6763436563b2ede71f9ba05f16b418db9c7594b3eb80de56464",
+  "extrinsicHash": "a6f9eb6969c1a9c9bce8cb8045fe26a6373081dc01c82d9ddab4e3e8233061cb",
   "extrinsicIndex": 4,
-  "finalizedHash": "a99fdfc2daabe3a8d5960120321a5391462cea95b600a66a3c07d0428fed5fc4",
-  "finalizedHeight": 11,
-  "inclusionHash": "a99fdfc2daabe3a8d5960120321a5391462cea95b600a66a3c07d0428fed5fc4",
-  "inclusionHeight": 11,
-  "intentId": "e3e2934755bfd93fb6e0425edb446c7f8c1edcac7d4c7613db416269beea32a3",
+  "finalizedHash": "f0a51188438d873ac901db7be1c8b7e0e3d326a71956fc594916d798d7d8d31f",
+  "finalizedHeight": 10,
+  "inclusionHash": "f0a51188438d873ac901db7be1c8b7e0e3d326a71956fc594916d798d7d8d31f",
+  "inclusionHeight": 10,
+  "intentId": "ca49cb6e2fe9685932acc06f4671be9fef7eef099b3e58154ebfe9f1ca38bbb9",
+  "leanVerifiedStatements": {
+    "registry": {
+      "fields": 40,
+      "sha256": "b51eec9abb78c97cfc82ca39495c14e04eb366f4c2134cf36d39de91a7e80ac1"
+    },
+    "vault": {
+      "fields": 87,
+      "sha256": "a971ba6eb0d9b4f8181334666b797430d6665fa81157e83cf2f931ce43b02253"
+    }
+  },
   "metadataSha256": "0ac5917f03f657e594e7c6c6544a37440fbce7f19e58d07a7773c50fc1461713",
   "postFinalReplay": {
     "registryNativeCheckRejected": true,
@@ -39,10 +49,10 @@
     "vaultNativeCheckRejected": true,
     "vaultStateUnchanged": true
   },
-  "registryAddress": "650494508ce42f8322586b22f9298651175a0b9287e3cae6e5a058acd3abd477",
+  "registryAddress": "2de05780aa5e5818b66b985cecf2157f1cc69d727bc9fe9d1fd110f277400ca4",
   "registryStateSha256": "39cd326512ba95d61d60195148c4990cf3bad7210df099dffb9f6293de9eab88",
   "runtimeCodeHash": "110283b44ab3f1ce35165efc00cc24ef4bf6ca5aefab6c97652a0c9e68c30fb6",
-  "transactionId": "ebff5e530cc387ea8f34e820eae8e394d10b23c486377c41525244f955f2996f",
-  "vaultAddress": "953bd0296bd890e8db6a5225ad3016ca34db34f17097f65baf76d27ac5eb0bd2",
-  "vaultStateSha256": "a57e83e3cf5e78d8fe1275c53addb4b9889ee5c16bbfca30e3d5aaa2d8cc4422"
+  "transactionId": "2e94ef0251b831a7b073b362cdf458be7dd4a937b47c92d343f8c30fb8e29033",
+  "vaultAddress": "0e870a4b05c69df2d22756f83a1a7bb9203a134a668303ca769ac47bfca7e17f",
+  "vaultStateSha256": "388af810bf9a43633d1d62d283b26516f5d199cfd24b7d1b8f26b62be18b8236"
 }
