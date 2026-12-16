@@ -48,6 +48,19 @@ The historical C++ record lacks restart evidence and a circuit digest.
 The checker keeps those results separate from the funded C++ replay below.
 Offline consistency checks do not authenticate chain history.
 
+The [Chrome worker run](k7-host-recovery-receipt.json) at blocks 49019
+and 49022 used the Rust and C++ bundle. The worker restarted with a
+pending transaction, recovered without another proof and recorded one
+broadcast and one private commit. The [earlier browser receipt](web-localnet-receipt.json)
+names a different bundle and omits its circuit digest. Matching state
+alone does not identify the earlier circuit.
+
+All six host records use the same K7 proof parameter digest. For these
+records, inclusion and finalization share a height, so their block hashes
+must agree. Deployment and call must use different transaction, intent,
+block and extrinsic hashes. These are checks on the recorded examples.
+Other deployments and calls could share a block.
+
 Compile `tests/WitnessSource.lean` for ZKIR 3.2.1 and assemble the scalar
 `TypedWitness.ScalarWitness.claim` bundle with its witness binding and
 control files. Use a trusted parameter cache and a journal directory with
