@@ -771,7 +771,24 @@ mask, and verifying the full ledger encoder remain open.
 
 ### Delegated burn ledger execution
 
-The [combined theorem](../../proofs/ConfidentialTokenBurnFromImpactRun.lean)
+The [artifact theorem](../../proofs/ConfidentialTokenBurnFromImpactArtifact.lean)
+starts from checked Impact and ZKIR bytes. The [Impact decoder](../../proofs/ConfidentialTokenBurnFromImpactBytes.lean)
+checks the target, entrypoint, 25 read declarations, 18 guards, 93 operations
+and public caller reference. Ten altered files fail this check. The decoder
+does not interpret the constructor, state metadata or embedded circuit.
+
+Given a successful source call, encoded state, checked arguments and successful
+witness preparation, the proof still requires a comparison of 11 source results
+with computed escrow fields. The [operand proof](../../proofs/ConfidentialTokenBurnFromImpactOperands.lean)
+constructs the environment from arguments, ledger reads and source outputs.
+All [18 guards](../../proofs/ConfidentialTokenBurnFromImpactGuards.lean) pass.
+One witness satisfies the 669 circuit rows and both input streams. Execution
+produces the stated read trace and matches the source caller, supply, selected
+escrow and counter. The [successor proof](../../proofs/ConfidentialTokenBurnFromSuccessor.lean)
+preserves vector length and the other nine slots. Full successor encoding,
+sibling entries and correspondence with native oracles remain open.
+
+The [fragment theorem](../../proofs/ConfidentialTokenBurnFromImpactRun.lean)
 connects all 93 scheduled Impact operations for the pinned `burnFrom` build.
 Guarded creation steps run only when their entries are missing. The proof
 uses the typed path and record evaluator for the first 87 operations and

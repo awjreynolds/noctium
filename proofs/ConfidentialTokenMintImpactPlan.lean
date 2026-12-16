@@ -217,7 +217,7 @@ private def component (raw : Json) : Except String (String × Ty) := do
   exactFields raw ["name", "type"]
   return (← stringField raw "name", ← scalarType (← stringField raw "type"))
 
-private def readDecl (raw : Json) : Except String Read := do
+def readDecl (raw : Json) : Except String Read := do
   if (← stringField raw "type") == "Composite" then
     exactFields raw ["name", "type", "components", "schema"]
     let kind ← schema (← raw.getObjVal? "schema")
@@ -226,6 +226,8 @@ private def readDecl (raw : Json) : Except String Read := do
     return .record (← stringField raw "name") kind components
   let (name, ty) ← component raw
   return .scalar name ty
+
+def decodeGuard (raw : Json) : Except String Term := expression 8 raw
 
 /-- Decode the operation schedule and its binding tables. Constructor, state
 declarations and the circuit body are not operation operands. -/
@@ -245,7 +247,7 @@ def decode (raw : Json) : Except String Plan := do
   return {
     callInputs := ← (← arrayField raw "callInputs").toList.mapM Json.getStr?
     reads := ← (← arrayField raw "reads").toList.mapM readDecl
-    guards := ← (← arrayField raw "guards").toList.mapM (expression 8)
+    guards := ← (← arrayField raw "guards").toList.mapM decodeGuard
     operations := ← (← arrayField raw "operations").toList.mapM decodeOperation
   }
 
