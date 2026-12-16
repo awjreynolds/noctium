@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
@@ -322,7 +323,10 @@ def proof_profile(source: dict, preservation: dict, identity: dict) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
-    output = parser.parse_args().output_dir.resolve()
+    parser.add_argument("--serial", action="store_true",
+                        help="Run one checker at a time on memory-constrained hosts")
+    args = parser.parse_args()
+    output = args.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
     if any(output.iterdir()):
         parser.error("use an empty output directory")
@@ -335,14 +339,25 @@ def main() -> None:
         artifacts = work / "artifacts"
         identity = bind(artifacts, ROOT / SOURCE["TARGET_PROFILE"])
         source_path = work / "source.json"
-        with source_path.open("wb") as stream:
-            subprocess.run([sys.executable, PROOFS / "check-bounded-scalars-audit.py",
-                            "--trusted-model-export", work / "source-model.ndjson"],
-                           cwd=ROOT, stdout=stream, check=True)
         replay = work / "operation"
-        subprocess.run([sys.executable, PROOFS / "check-bounded-scalars-operation.py",
-                        "--trusted-model-export", work / "operation-model.ndjson",
-                        "--trusted-model-sha256", OPERATION_PIN, "--output-dir", replay], cwd=ROOT, check=True)
+        workers = 1 if args.serial else 2
+        if not args.serial:
+            # Finish remaining shared Lake targets before starting private checker workspaces.
+            subprocess.run(["lake", "build", "Noctium", "Noctium.Verification.ExportAudit",
+                            "Noctium.Verification.GenericStateExportAudit"], cwd=ROOT, check=True)
+        with source_path.open("wb") as stream, ThreadPoolExecutor(max_workers=workers) as pool:
+            source_job = pool.submit(subprocess.run, [
+                sys.executable, PROOFS / "check-bounded-scalars-audit.py",
+                "--trusted-model-export", work / "source-model.ndjson",
+            ], cwd=ROOT, stdout=stream, check=True)
+            operation_job = pool.submit(subprocess.run, [
+                sys.executable, PROOFS / "check-bounded-scalars-operation.py",
+                "--trusted-model-export", work / "operation-model.ndjson",
+                "--trusted-model-sha256", OPERATION_PIN, "--output-dir", replay,
+                "--negative-workers", str(workers),
+            ], cwd=ROOT, check=True)
+            source_job.result()
+            operation_job.result()
         summary = replay / "summary.json"
         report = assemble(json.loads(source_path.read_bytes()), json.loads(summary.read_bytes()), identity)
         subprocess.run([sys.executable, "tests/test_bounded_scalars_report.py", "--artifacts", artifacts,

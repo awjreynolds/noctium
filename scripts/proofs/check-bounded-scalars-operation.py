@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -152,7 +153,8 @@ end {FIXTURE}
     compile_module(FIXTURE, scratch, env)
 
 
-def replay(model: Path, pin: str, output: Path, scratch: Path, env: dict[str, str]) -> dict:
+def replay(model: Path, pin: str, output: Path, scratch: Path, env: dict[str, str],
+           workers: int = 1) -> dict:
     fixtures(scratch, env)
     sound, complete = f"{FIXTURE}.soundness", f"{FIXTURE}.completeness"
     positive = output / "proofs.ndjson"
@@ -194,14 +196,21 @@ def replay(model: Path, pin: str, output: Path, scratch: Path, env: dict[str, st
         raise AssertionError("role axiom closures differ from the audited aggregate")
     bad_pin = ("1" if pin.startswith("0") else "0") + pin[1:]
     reports["wrongPin"] = audit(positive, digest=bad_pin, error="model_pin_mismatch")
-    reports["swapped"] = audit(positive, complete, sound, error="wrong_statement: soundness")
     invalid = scratch / "invalid.ndjson"
     export(invalid, FIXTURE, [sound], env)
-    reports["missing"] = audit(invalid, error="missing_proof: completeness")
-    weak, forged = f"{FIXTURE}.weakened", f"{FIXTURE}.forged"
-    export(invalid, FIXTURE, [weak, forged, complete], env)
-    reports["weakened"] = audit(invalid, weak, error="wrong_statement: soundness")
-    reports["forgedAxiom"] = audit(invalid, forged, error=f"forbidden_axiom: {FIXTURE}.forbidden")
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        swapped = pool.submit(audit, positive, complete, sound, error="wrong_statement: soundness")
+        missing = pool.submit(audit, invalid, error="missing_proof: completeness")
+        reports["swapped"] = swapped.result()
+        reports["missing"] = missing.result()
+
+        # Both readers finished. Reuse the same scratch file for the final pair.
+        weak, forged = f"{FIXTURE}.weakened", f"{FIXTURE}.forged"
+        export(invalid, FIXTURE, [weak, forged, complete], env)
+        weakened = pool.submit(audit, invalid, weak, error="wrong_statement: soundness")
+        axiom = pool.submit(audit, invalid, forged, error=f"forbidden_axiom: {FIXTURE}.forbidden")
+        reports["weakened"] = weakened.result()
+        reports["forgedAxiom"] = axiom.result()
     role_binding = {
         "modelSha256": pin,
         "proofExportSha256": accepted["proofExportSha256"],
@@ -218,6 +227,7 @@ def replay(model: Path, pin: str, output: Path, scratch: Path, env: dict[str, st
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--negative-workers", type=int, choices=(1, 2), default=1)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--export-model-only", action="store_true")
     mode.add_argument("--trusted-model-export", type=Path)
@@ -249,7 +259,7 @@ def main() -> int:
                       "roleRecords": operation_role_records(scratch, env)}
         else:
             report = replay(args.trusted_model_export.absolute(), args.trusted_model_sha256,
-                            output, scratch, env)
+                            output, scratch, env, args.negative_workers)
             (output / "summary.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
         print(json.dumps(report, sort_keys=True))
     return 0
