@@ -1,5 +1,5 @@
 import proofs.EligibilityRegistryOperation
-import proofs.EscrowVaultCompleteness
+import proofs.EscrowVaultAddress
 
 open Lean Noctium Noctium.Verification NativeRelation
 
@@ -24,8 +24,10 @@ def main (args : List String) : IO Unit := do
   IO.println "Verified registry transcript matches Lean (12 groups, 38 fields)"
   let (commitment, payout) ← readFields vault
   -- Registry address consists of 32 bytes of 0xaa, split into 8 and 248 bits.
-  let lo := scalar (170 * ((256 ^ 31 - 1) / 255))
-  let expected := EscrowVaultGroups.groups (scalar 170) lo EscrowVaultSelector.low
+  let addr : EscrowVaultAddress.Address :=
+    ⟨List.replicate 32 170, by simp, by simp⟩
+  let expected := EscrowVaultGroups.groups (EscrowVaultAddress.high addr)
+    (EscrowVaultAddress.low addr) EscrowVaultSelector.low
     commitment (scalar 42) zero (scalar 7)
   unless payout == expected.map (fun g => g.map fun x => toString x.val) do
     throw (IO.userError "verified vault fields differ from Lean")

@@ -81,10 +81,15 @@ Replay from the cleared balance fails. The converse constructs an
 execution for every valid input with the specified claim and successor.
 
 The first four operations read a Bytes32 address and issue the claim.
-The model takes the address limbs from the caller and checks the 12
-public groups against the circuit. Slot zero stands for the preserved
-address in the scalar machine. The proof does not derive the limbs from
-stored bytes, execute the kernel claim set or authenticate a deployed child.
+The [address proof](../../proofs/EscrowVaultAddress.lean) reads the registry
+from the source vault in an unpaged context. For any canonical 32 bytes,
+the high byte and little-endian low 31 bytes uniquely recover the address.
+When those limbs enter the payout proof and the transient hash agrees,
+the observed target, selector and commitment match the evaluated source
+claim. A child with a different address fails admission. The native fixture
+uses the same packing function. Slot zero stays abstract in the scalar
+machine. The proof does not decode a Rust storage object, execute the
+kernel claim set or authenticate a deployed child.
 
 The [registry and vault source](../../examples/EligibilityEscrowComposition.lean) separates private eligibility authorization from the public escrow credit. `EligibilityRegistry.authorize` verifies the credential and marks its record used. `EscrowVault.release` reads the registry address and claims that authorization before it writes the credit. The [Lean proof](../../proofs/EligibilityEscrowComposition.lean) checks the actual effect order and selector, proves that the ordinary single-contract evaluator cannot execute the vault operation alone, and rejects a changed registry address at the evaluated-claim boundary.
 

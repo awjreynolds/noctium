@@ -1,4 +1,4 @@
-import proofs.EscrowVaultOperation
+import proofs.EscrowVaultAddress
 
 open Lean Noctium Noctium.Verification EscrowVaultRelation
 open EligibilityRegistryIdentity (decode fileBytes)
@@ -9,7 +9,9 @@ run_cmd do
       ``EscrowVaultGroups.dimensions, ``EscrowVaultGuards.exists_iff,
       ``EscrowVaultIdentity.certified, ``EscrowVaultSchedule.activity,
       ``EscrowVaultPayout.groups_eq, ``EscrowVaultOperation.preservation,
-      ``EscrowVaultOperation.replay_rejected] do
+      ``EscrowVaultOperation.replay_rejected, ``EscrowVaultAddress.encoding,
+      ``EscrowVaultAddress.unique, ``EscrowVaultAddress.claim_preserved,
+      ``EscrowVaultAddress.changed_registry_rejected] do
     for name in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains name do
         throwError "unapproved axiom {name} in {root}"

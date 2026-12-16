@@ -56,7 +56,7 @@ lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
   --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
   --emit ledger --emit witness --output "$scratch/artifacts"
 bash scripts/proofs/check-eligibility-registry-native.sh "$scratch"
-for module in EscrowVault{Groups,Guards,Selector,Relation,Completeness,Payout,Execution,Identity,Schedule,Operation}; do
+for module in EscrowVault{Groups,Guards,Selector,Relation,Completeness,Payout,Execution,Identity,Schedule,Operation,Address}; do
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/proofs/$module.olean" "proofs/$module.lean"
 done
