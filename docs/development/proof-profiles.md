@@ -45,6 +45,32 @@ The command still prints its source audit JSON. The directory contains the
 shared `proof-profile.json` and `proof-profile.md` pair. Both output commands
 require an empty destination and write local generated evidence only.
 
+## Review saved reports offline
+
+Use a trusted checkout. The verifier pins the exact JSON and Markdown bytes
+for each operation before reading claims. It checks both renderings, the target
+profile, listed Lean sources, the PrivateClaim model pin and the BoundedScalars
+receipt where referenced. A changed report needs fresh replay and independent
+review before updating the pins. Never take replacement hashes from a submitted
+report alone.
+
+```sh
+private=build/experiments/private-claim-proof-profile
+bounded=build/experiments/bounded-scalars-report
+python3 -B scripts/proofs/verify-proof-profile.py --operation PrivateClaim.claim \
+  --report-dir "$private" --check-record
+python3 -B scripts/proofs/verify-proof-profile.py --operation BoundedScalars.apply \
+  --report-dir "$bounded" --require-gate source-functional --require-gate source-privacy
+python3 -B tests/check-retained-proof-profiles.py --private "$private" --bounded "$bounded"
+```
+
+Choose one mode. `--check-record` accepts a matching record with disclosed
+gaps. Repeat `--require-gate` to require specific checks. `--require-all`
+requires every listed gate and currently fails for both operations. Exit 1
+lists unmet requirements and repairs. Exit 2 signals invalid input or drift.
+The JSON output names the proof declarations and propositions. Offline review
+does not run Lean, rebuild artifacts, inspect a live ledger or approve release.
+
 ## Eligibility registry in a two-contract build
 
 Run the [author exercise](proof-registration.md#author-exercise-with-the-eligibility-registry)
