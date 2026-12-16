@@ -54,3 +54,38 @@ example : ¬ RecordRead [[],group] certificate [[3],[1,2]] := by unfold RecordRe
     | .error _ => Bool.false
     | .ok p => (impactRows p.body)[op.certificate.popeqGroup]? ==
         some (.immediate one, recordPopeq op.certificate)
+
+private def lookup (dir : String) : IO Lean.Json := do
+  let raw ← IO.FS.readFile (dir ++ "/noctium.json")
+  let result : Except String Lean.Json := do
+    let contracts ← (← (← Lean.Json.parse raw).getObjVal? "contracts").getArr?
+    let [contract] := contracts.toList | throw "expected one record contract"
+    let entries ← (← contract.getObjVal? "entrypoints").getArr?
+    let [operation] := entries.toList.filter (fun j =>
+      (j.getObjValAs? String "name").toOption == some "lookup")
+      | throw "expected one lookup"
+    return operation
+  IO.ofExcept result
+
+def main (args : List String) : IO Unit := do
+  let [dir] := args | throw (IO.userError "expected record artifact root")
+  let op ← IO.ofExcept (lowerRecordMap NestedRecordKeyByteValues "lookup" "profile")
+  let stem := "/NestedRecordKeyByteValues.lookup"
+  let raw := dir ++ "/raw"
+  let checked := dir ++ "/checked"
+  for (path, expected) in [(raw, op.strict), (checked, op.optimized)] do
+    unless (← IO.FS.readFile (path ++ stem ++ ".zkir")) == expected.pretty ++ "\n" do
+      throw (IO.userError "record lookup differs from certified relation")
+  unless (← IO.FS.readBinFile (raw ++ stem ++ ".impact.json")) ==
+      (← IO.FS.readBinFile (checked ++ stem ++ ".impact.json")) do
+    throw (IO.userError "record lookup Impact changed")
+  let cert := op.certificate
+  let expected := Lean.Json.mkObj [
+    ("stateMap", .str cert.stateName), ("destination", .str cert.destination),
+    ("popeqGroup", Lean.toJson cert.popeqGroup), ("fieldWidths", Lean.toJson cert.fieldWidths),
+    ("chunks", Lean.toJson (cert.chunks.map fun (name, width) =>
+      Lean.Json.mkObj [("input", .str name), ("bits", Lean.toJson width)]))]
+  unless ((← lookup raw).getObjVal? "ledgerReadBound").toOption.isNone &&
+      ((← lookup checked).getObjVal? "ledgerReadBound").toOption == some expected do
+    throw (IO.userError "record lookup manifest differs from certificate")
+  IO.println s!"Record lookup verified group {cert.popeqGroup} and {cert.chunks.length} chunk bounds"

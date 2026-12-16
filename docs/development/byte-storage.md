@@ -110,6 +110,11 @@ satisfaction with the same streams, groups and returns. The ledger still
 has to authenticate the group and supply the correctly partitioned bytes.
 Run `bash scripts/proofs/replay-ledger-read-transcript.sh` for both
 read types, including missing chunks, wrong widths and reversed bytes.
+The replay compiles the public-input record fixture in both modes and
+compares each emitted lookup relation with its certified lowering. It
+checks identical Impact bytes and the optimized manifest's group index,
+state map, destination, field widths and ordered chunk bindings. The
+default manifest must omit the read-bound assumption.
 
 On the fixture with five scalar header fields, ZKIR 3.2.1 measured 341 rows
 for the default relation and 273 for the opt-in relation, both at K9.
