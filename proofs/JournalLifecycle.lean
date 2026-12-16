@@ -494,6 +494,47 @@ def State.issuedCas (state : State) (requestId : Nat) : Option IssuedCas :=
       some ⟨state, hostState, pending, journal⟩
     | _, _, _ => none
 
+/-- A matching partial receipt changes only the phase. In particular, the
+frozen writes and their digest stay available for recovery. -/
+theorem partial_acceptance_keeps_journal (state : State) (transactionId : String)
+    (pending : state.phase = .submitted ∨ state.phase = .uncertain)
+    (bound : state.transactionId = some transactionId)
+    (transaction : canonicalHash transactionId = true)
+    (attempt : canonicalHash state.context.attemptId = true) :
+    apply state (.partiallyAccepted transactionId state.context.attemptId) =
+      some ⟨{state with phase := .partiallyAccepted}, .none⟩ := by
+  rcases pending with phase | phase <;>
+    simp [apply, State.identityMatches, transaction, bound, attempt, phase, transitionStep]
+
+/-- Every successful notice after partial acceptance is a no-op, including
+retries. Invalid notices return no step. -/
+theorem partiallyAccepted_apply_is_final (state : State) (event : Event) (step : Step)
+    (phase : state.phase = .partiallyAccepted) (made : apply state event = some step) :
+    step = ⟨state, .none⟩ := by
+  cases event <;> simp [apply, transitionStep, phase] at made
+  all_goals
+    repeat' split at made
+    all_goals simp_all
+
+/-- No sequence of successful follow-up events changes the retained state
+or permits a compare-and-swap request. -/
+theorem partiallyAccepted_run_is_final (state : State) (events : List Event)
+    (result : State × Effect) (phase : state.phase = .partiallyAccepted)
+    (ran : run state events = some result) :
+    result = (state, .none) ∧ ∀ requestId, result.1.issuedCas requestId = none := by
+  have unchanged : result = (state, .none) := by
+    induction events with
+    | nil => exact (Option.some.inj ran).symm
+    | cons event events ih =>
+      cases applied : apply state event with
+      | none => simp [run, applied] at ran
+      | some step =>
+        rw [partiallyAccepted_apply_is_final state event step phase applied] at applied
+        cases events with
+        | nil => simpa [run, applied] using ran.symm
+        | cons next rest => exact ih (by simpa [run, applied] using ran)
+  exact ⟨unchanged, by simp [unchanged, State.issuedCas, phase]⟩
+
 def journalCorrelation (pending : PendingCas) (journal : Journal) : Prop :=
   pending.attemptId = journal.attemptId ∧
   pending.transactionId = journal.transactionId ∧
@@ -944,6 +985,9 @@ theorem out_of_scope_write_is_rejected : outOfScopeTrace = none := by
   simp [outOfScopeTrace, runFrom, run, initial, fixture_context_is_valid,
     fixture_neighbor_key_is_denied, apply, transitionStep]
 
+#print axioms partial_acceptance_keeps_journal
+#print axioms partiallyAccepted_apply_is_final
+#print axioms partiallyAccepted_run_is_final
 #print axioms reachable_issuedCas_has_authorized_evidence
 #print axioms reachable_issuedCas_matches_journal
 #print axioms reachable_authorizedWritesFrom

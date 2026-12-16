@@ -119,4 +119,77 @@ theorem final_ledgers_eq_iff (a : Artifacts) (s : State)
   cases left.any (qualifies h s) <;> cases right.any (qualifies h s) <;>
     simp [distinct, Ne.symm distinct]
 
+/-- The observer samples both ledgers after every attempt, including failures.
+Each sample is the result of executing the corresponding prefix. -/
+def ledgerTrace (ctx : EvalContext) (s : State) (items : List Submission) : List Owners :=
+  (List.range items.length).map fun i => (executeAll ctx (items.take (i + 1)) s.before).2
+
+private theorem prefix_paid (items : List Submission) (p : Submission → _root_.Bool)
+    (i : Nat) (inside : i < items.length) :
+    (items.take (i + 1)).any p = Bool.true ↔ items.findIdx p ≤ i := by
+  rw [List.any_eq_true, ← List.findIdx_lt_length, List.findIdx_take, List.length_take]
+  omega
+
+/-- A trace exposes the number of attempts and the first qualifying index.
+The list length doubles as the index when there is no qualifying request. -/
+theorem ledgerTrace_eq_iff (a : Artifacts) (s : State)
+    (positive : 0 < s.locked.val) (bound : s.locked.val < 2^64)
+    (left right : List Submission)
+    (agreeLeft : ∀ item ∈ left, Agreement ctx h item.1)
+    (agreeRight : ∀ item ∈ right, Agreement ctx h item.1) :
+    ledgerTrace ctx s left = ledgerTrace ctx s right ↔
+      left.length = right.length ∧
+      left.findIdx (qualifies h s) = right.findIdx (qualifies h s) := by
+  let p := qualifies h s
+  have samples (lengths : left.length = right.length) :
+      ledgerTrace ctx s left = ledgerTrace ctx s right ↔
+      ∀ i < left.length, (left.findIdx p ≤ i ↔ right.findIdx p ≤ i) := by
+    unfold ledgerTrace
+    rw [← lengths, List.map_inj_left]
+    simp only [List.mem_range]
+    apply forall_congr'
+    intro i
+    apply forall_congr'
+    intro inside
+    rw [final_ledgers_eq_iff a s positive bound _ _
+      (fun x hx => agreeLeft x ((List.take_sublist _ _).subset hx))
+      (fun x hx => agreeRight x ((List.take_sublist _ _).subset hx))]
+    rw [← prefix_paid left p i inside, ← prefix_paid right p i (lengths ▸ inside)]
+    exact Bool.eq_iff_iff
+  constructor
+  · intro same
+    have lengths : left.length = right.length := by
+      simpa only [ledgerTrace, List.length_map, List.length_range] using congrArg List.length same
+    refine ⟨lengths, ?_⟩
+    have equal := (samples lengths).mp same
+    have hl : left.findIdx p ≤ left.length := List.findIdx_le_length
+    have hr : right.findIdx p ≤ right.length := List.findIdx_le_length
+    change left.findIdx p = right.findIdx p
+    rcases Nat.lt_trichotomy (left.findIdx p) (right.findIdx p) with lt | eq | gt
+    · exact absurd ((equal _ (by omega : left.findIdx p < left.length)).mp (Nat.le_refl _)) (by omega)
+    · exact eq
+    · exact absurd ((equal _ (by omega : right.findIdx p < left.length)).mpr (Nat.le_refl _)) (by omega)
+  · rintro ⟨lengths, same⟩
+    apply (samples lengths).mpr
+    intro i _
+    change left.findIdx p = right.findIdx p at same
+    rw [same]
+
+/-- Moving one rejection before the winning request changes the first
+observation, even though the final ledgers and number of attempts agree. -/
+theorem reordered_attempts (a : Artifacts) (s : State)
+    (positive : 0 < s.locked.val) (bound : s.locked.val < 2^64)
+    (winner miss : Submission)
+    (yes : qualifies h s winner = Bool.true) (no : qualifies h s miss = Bool.false)
+    (agreeWinner : Agreement ctx h winner.1) (agreeMiss : Agreement ctx h miss.1) :
+    (executeAll ctx [winner, miss] s.before).2 = (executeAll ctx [miss, winner] s.before).2 ∧
+      ledgerTrace ctx s [winner, miss] ≠ ledgerTrace ctx s [miss, winner] := by
+  have l : ∀ x ∈ [winner, miss], Agreement ctx h x.1 := by
+    simp [agreeWinner, agreeMiss]
+  have r : ∀ x ∈ [miss, winner], Agreement ctx h x.1 := by
+    simp [agreeWinner, agreeMiss]
+  rw [final_ledgers_eq_iff a s positive bound _ _ l r, ne_eq,
+      ledgerTrace_eq_iff a s positive bound _ _ l r]
+  simp [yes, no, List.findIdx_cons]
+
 end Noctium.EligibilityEscrowPair

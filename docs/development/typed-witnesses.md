@@ -73,6 +73,14 @@ function treats terminal events as host inputs. In the accepted example the mode
 the frozen writes and digest. Separate traces exercise cancellation,
 rejection, crossed replies and failure before binding.
 
+For a submitted or uncertain transaction, a matching partial acceptance
+changes only the phase. The frozen writes and digest stay available for
+recovery. `partiallyAccepted_run_is_final` proves every successful sequence
+of later events preserves the full state and issues no compare-and-swap
+request for any request ID. Invalid events yield no step. The
+[checkpoint replay](native-contract.md#finalize-and-recover-a-checkpoint-prefix)
+exercises this behavior in Rust on a development ledger.
+
 The model trusts the host's reports of persistence, submission and ledger
 acceptance. Descriptor validation, digest computation and durable storage
 sit outside this proof. The Rust checks below exercise the implementation
