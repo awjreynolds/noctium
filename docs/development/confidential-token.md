@@ -928,6 +928,31 @@ computes three domain-separated hashes using the seed, owner, spender and
 requested counter. Given valid 32-byte results, the nine added instructions
 establish the digest limbs and scalar conversions for 624 rows in total.
 
+The [curve constructor](../../proofs/ConfidentialTokenBurnFromCurveWitness.lean)
+computes 25 point operations and two memo hashes. It checks every computed
+point and compares the old and new spender openings with the claimed balance
+and remainder. The [circuit proof](../../proofs/ConfidentialTokenBurnFromCurveCircuit.lean)
+adds the final 45 rows and proves coverage of every index from 0 through 668.
+The private input and debit proofs both use rows 8 and 9. The coverage count
+includes each index once. The proof also binds the public and private streams
+in the order required by the decoded program.
+
+The [ledger-based constructor](../../proofs/ConfidentialTokenBurnFromCompleteWitness.lean)
+derives the spender from the identity bytes and reads slots 0, 5, 6, 7 and 8
+of the modeled ledger. Given the checked artifact, the Midnight field modulus
+and successful reads and oracle preparation, `ledger_iff` proves the constructed
+assignment satisfies the full circuit exactly when the debit fits the private
+balance and public supply and the requested counter equals the prior counter
+plus one. An absent counter starts at zero. Preparation checks both spender
+openings, so this equivalence says nothing about inputs rejected earlier.
+
+With the Jubjub model, a matching owner secret and agreement of the incoming
+copies, `debit` proves both output ciphertexts open to the remaining balance
+and the supply wire falls by the same amount. A small additive test oracle
+exercises a 7 to 4 balance change and nine rejection cases. The test supplies
+no evidence about native cryptography. Source ledger encoding, agreement
+with call operands and native oracle correspondence remain separate obligations.
+
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
 
