@@ -1,5 +1,6 @@
 import proofs.ConfidentialTokenMintInputCursors
 import proofs.ConfidentialTokenMintOracleStep
+import proofs.ConfidentialTokenMintRustPoint
 
 /-! Concrete replay of the pinned mint processor with crypto results requested
 from the zkir-321 sidecar. This is an executable comparison, not a Rust VM
@@ -302,9 +303,8 @@ theorem collected_state_eq {ctx : EvalContext} {initial collected final : TypedS
     {rows : List Row} (widths : rows.all ConfidentialTokenMintBitProcessor.supported = _root_.Bool.true)
     (ran : fieldRun .insert ctx initial rows = some collected)
     (accepted : runFinished ctx initial rows = some final) : collected = final := by
-  have same := insert_finished widths accepted
-  unfold fieldFinished at same
-  rw [ran] at same
+  have same := ConfidentialTokenMintRustPoint.accepted_finished widths accepted
+  rw [ConfidentialTokenMintRustPoint.accepted_run ran] at same
   exact (finishTyped_exact_tapes same).1.symm
 
 private def oracleControls : IO Unit := do

@@ -289,6 +289,95 @@ fn confidential_token_mint_digest_controls() -> anyhow::Result<()> {
     check_mint_digest_controls()
 }
 
+fn check_mint_point_controls() -> anyhow::Result<()> {
+    use num_bigint::BigUint;
+
+    // G and 2G match the Compact 0.36.1 group parity fixture. The higher
+    // multiples use affine Edwards addition with d = -10240 / 10241, so
+    // the expected coordinates do not depend on the VM's group operations.
+    let fr = |decimal: &str| {
+        Fr::from_le_bytes(&decimal.parse::<BigUint>().unwrap().to_bytes_le()).unwrap()
+    };
+    let [zero, one, three] = [0u64, 1, 3].map(Fr::from);
+    let identity = [zero, one];
+    let g = [
+        fr("28336281903124990867587793011069573392383982287722241916350956173377953689573"),
+        fr("39385640392217313770878525135509063452020585410343666726093009378539878503883"),
+    ];
+    let g2 = [
+        fr("28470720865600895264575250048565445848783776096727055802752773414594395577565"),
+        fr("22436823168302830732060329876357833227584559018655015131868680653136578255473"),
+    ];
+    let g3 = [
+        fr("8976934280167817951893283006885971257354735267084857365287645009060806900685"),
+        fr("32390198301931076333580527807646215534390721674374179703346145430428257692101"),
+    ];
+    let g6 = [
+        fr("19776671323258295437958098013654610197824075866629837433327130215719837584235"),
+        fr("5535585428160846147918766193546489324802840380885544621462259231927486889442"),
+    ];
+    let g9 = [
+        fr("34875195557165416953091062997199587865723417956572166289027772255080145669259"),
+        fr("34349553858782601193538818117516589241662365685547285594873772510622512095186"),
+    ];
+    let from = json!({"op":"from_coordinates","inputs":["%x","%y"],"output":"%p"});
+    let ir = mint_vm_load(json!([
+        mint_vm_input("%x"), mint_vm_input("%y"), mint_vm_input("%n"), from,
+        {"op":"jubjub_scalar_from_native","native":"%n","output":"%s"},
+        {"op":"ec_mul_generator","scalar":"%s","output":"%g"},
+        {"op":"ec_mul","a":"%p","scalar":"%s","output":"%m"},
+        {"op":"add","a":"%g","b":"%m","output":"%sum"},
+        {"op":"into_coordinates","point":"%p","outputs":["%px","%py"]},
+        {"op":"into_coordinates","point":"%g","outputs":["%gx","%gy"]},
+        {"op":"into_coordinates","point":"%m","outputs":["%mx","%my"]},
+        {"op":"into_coordinates","point":"%sum","outputs":["%sx","%sy"]},
+        {"op":"impact","guard":"0x01","inputs":["%px","%py","%gx","%gy","%mx","%my","%sx","%sy"]},
+        {"op":"output","vals":[]}
+    ]))?;
+    let mut preimage = mint_vm_preimage("mint-point-controls");
+    let inverse = [zero - g[0], g[1]];
+    for (p, n, generated, multiplied, sum) in [
+        (identity, three, g3, identity, g3),
+        (g2, zero, identity, identity, identity),
+        (g, one, g, g, g2),
+        (inverse, one, g, inverse, identity),
+        (g2, three, g3, g6, g9),
+    ] {
+        preimage.public_transcript_outputs = vec![p[0], p[1], n];
+        let expected = [p, generated, multiplied, sum].concat();
+        preimage.public_transcript_inputs = expected.clone();
+        assert_eq!(preimage.check(&ir)?, [None]);
+        for i in 0..expected.len() {
+            preimage.public_transcript_inputs[i] = expected[i] + one;
+            assert!(preimage.check(&ir).is_err(), "accepted changed point coordinate {i}");
+            preimage.public_transcript_inputs[i] = expected[i];
+        }
+    }
+
+    // Match the native constructor fixtures from jubjub_group_parity.rs.
+    // Isolate coordinate admission from all arithmetic and Impact checks.
+    let admission = mint_vm_load(json!([
+        mint_vm_input("%x"), mint_vm_input("%y"), from, {"op":"output","vals":[]}
+    ]))?;
+    preimage.public_transcript_inputs.clear();
+    for valid in [identity, g, inverse, g2] {
+        preimage.public_transcript_outputs = valid.to_vec();
+        assert!(preimage.check(&admission)?.is_empty());
+    }
+    for invalid in [[zero, zero], [zero, zero - one]] {
+        preimage.public_transcript_outputs = invalid.to_vec();
+        assert!(preimage.check(&admission).is_err(), "accepted invalid Jubjub point {invalid:?}");
+    }
+    println!("Rust point controls: Jubjub coordinates, products, addition, identity and torsion checked");
+    Ok(())
+}
+
+#[test]
+#[ignore = "local upstream ZKIR Jubjub points"]
+fn confidential_token_mint_point_controls() -> anyhow::Result<()> {
+    check_mint_point_controls()
+}
+
 #[test]
 #[ignore = "requires fresh pinned mint artifacts and the official K15 SRS"]
 fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
@@ -305,6 +394,7 @@ fn confidential_token_mint_upstream_history_matrix() -> anyhow::Result<()> {
     check_mint_scalar_controls()?;
     check_mint_conversion_controls()?;
     check_mint_digest_controls()?;
+    check_mint_point_controls()?;
     let directory = mint_artifacts();
     let (fixture, circuit, registered) = ObservedMint::register(&directory)?;
     let first_inputs = fixture.inputs(&registered, 10, 1, 0x31, 2);

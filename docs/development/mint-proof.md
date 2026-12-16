@@ -220,6 +220,32 @@ python3 -B scripts/proofs/run-native-assurance.py confidential_token \
   confidential_token_mint_conversion_controls -- --ignored --exact --nocapture
 ```
 
+### Jubjub points
+
+[RustPoint](../../proofs/ConfidentialTokenMintRustPoint.lean) models point
+construction, coordinate extraction, generator multiplication, variable
+point multiplication and addition. For supported rows, every successful
+checked run yields the same final state when point instructions use map
+insertion and only coordinate construction checks subgroup membership.
+The proof relies on the membership and group operations supplied by the
+evaluation context. It does not prove the curve library correct.
+
+The implication runs one way. If both coordinate outputs share a name,
+the insertion model keeps the second coordinate and the checker rejects
+the instruction. The mint decoder requires distinct output names.
+
+The pinned VM tests cover identity, inverses, zero and nonzero exponents
+and 40 changed output coordinates. A separate coordinate admission check
+accepted a changed input pair expected to fail. The exact correspondence
+between VM admission and the model's membership predicate remains open.
+No conclusion about acceptance of a whole mint follows from admission
+alone. Run the controls with
+
+```bash
+python3 -B scripts/proofs/run-native-assurance.py confidential_token \
+  confidential_token_mint_point_controls -- --ignored --exact --nocapture
+```
+
 ### Hash inputs and digest fields
 
 [RustDigest](../../proofs/ConfidentialTokenMintRustDigest.lean) proves
