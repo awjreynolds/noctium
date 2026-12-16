@@ -67,7 +67,7 @@ CURRENT_FILE_SHA256 = {
     "scripts/proofs/check-owner-mint-fields.py":
         "0f4f9deff67cf1a28302d20ca9219beeab76dcb68169773a94c1d7df16626e22",
     "scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean":
-        "a93420afde840d54d0061c6a5fe213e16a3bf4040da6c50b3d3dfd810471ee72",
+        "0bc014177b4718abe0ae4e07ef78125fb5e4ee367b54a4dd6ce7467df3f7a044",
     "proofs/ConfidentialTokenClaimProcessor.lean":
         "2ef7b8f6e80732df7afd48a6a4526bd7e2c53e3f869f25489f0b5562a7132e18",
     "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean":

@@ -138,8 +138,9 @@ def checkLinked (sidecar : String) (artifact casePath : System.FilePath) : IO (L
     return inputs
   unless ConfidentialTokenMintProcessorWhole.checkedArtifact zkir do
     throw (IO.userError "unexpected mint relation")
-  let p ← IO.ofExcept (ConfidentialTokenMintRelation.decode (ArtifactBytes.tree zkir))
-  runCase sidecar p json
+  match decoded : ConfidentialTokenMintRelation.decode (ArtifactBytes.tree zkir) with
+  | .error reason => throw (IO.userError reason)
+  | .ok p => runCase sidecar p decoded json
   IO.println "linked mint: rebuilt both headers and 300 verified fields, parent and opening controls passed"
   return opening.val :: args.map Fin.val
 
