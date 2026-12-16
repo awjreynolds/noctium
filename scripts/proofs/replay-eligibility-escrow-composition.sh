@@ -52,9 +52,21 @@ run_cmd do
         throwError "unapproved axiom {name} in {root}"
 EOF
 lean --root="$scratch" "$scratch/Axioms.lean"
-lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
-  --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
-  --emit ledger --emit witness --output "$scratch/artifacts"
+emit_pair() {
+  local output="$1"
+  shift
+  lean --run NoctiumMain.lean compile examples/EligibilityEscrowComposition.lean \
+    --target profiles/midnight-ledger-9-zkir-3.2.1-target.json \
+    --emit ledger --emit witness --output "$output" "$@"
+}
+emit_pair "$scratch/artifacts"
+if [[ ${1:-} == --with-proofs ]]; then
+  # Reuse one proof run only for identical artifacts, including the manifest.
+  emit_pair "$scratch/comparison" --dedup-range-checks
+  diff -qr "$scratch/artifacts" "$scratch/comparison"
+  rm -rf -- "$scratch/comparison"
+  echo "Escrow comparison reuse matches the default build byte for byte"
+fi
 bash scripts/proofs/check-eligibility-registry-native.sh "$scratch"
 for module in EscrowVault{Groups,Guards,Selector,Relation,Completeness,Payout,Execution,Identity,Schedule,Operation,Address}; do
   lean -D Elab.async=false -D warningAsError=true \

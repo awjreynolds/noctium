@@ -140,6 +140,13 @@ Run `bash scripts/proofs/replay-eligibility-escrow-composition.sh` for fresh com
 
 To run the assembly checks and the unfunded [two-proof check](../../runtime/tests/eligibility_escrow_proof_pair.rs) together, use `bash scripts/proofs/replay-eligibility-escrow-composition.sh --with-proofs`. Both checks use the same freshly emitted registry and vault artifacts. The proof test pins both relations and official K8/K9 parameters, attaches a registry proof and a vault proof to one checked intent, and verifies each in its own slot. Swapped proof slots and a changed intent commitment reject. Both keys and proofs come from one local process.
 
+The same command compiles the pair again with `--dedup-range-checks`.
+For this example on the selected 3.2.1 target, both ZKIR files, both
+Impact plans and the manifest match the default build byte for byte.
+The replay compares the complete directories before reusing one proof
+run. Any difference stops the check. This comparison establishes no
+cost reduction or general equivalence for other programs.
+
 The [funded localnet test](../../runtime/tests/eligibility_escrow_funded.rs) uses separate registry and vault proof-owner processes and one frozen draft. Run `python3 -B scripts/proofs/replay-eligibility-escrow-funded.py` with the pinned local toolchain and disposable development node images. The test deploys both operations with their pinned verifier keys, rejects crossed proof slots, finalizes one shared intent and compares both complete tagged post-states. The public [receipt report](eligibility-escrow-funded-receipt.json) records the exact operation, parameter, runtime, transaction and state digests for the 2026-12-16 synthetic run at `e436ff74603f3f6f3480b8514f8994d60bd756d1`. At inclusion height 11, the registry is used and the vault has zero locked, 42 credited and payee 7. The node and relay were removed after the run. Independent builders, external authors, public-network deployment and release review remain open.
 
 Both owners replayed the frozen public reads against the entering state and reproduced their complete finalized data. Repeating the reads against the final state failed with `ReadMismatch`. Each owner also prepared the same operation again with the original inputs and the final state. Both native checks rejected replay before a second proof or submission. The node returned unchanged states afterward.
