@@ -102,7 +102,7 @@ source and native replay. The script checks the theorem dependencies against
 the standard Lean axiom list and emits all sixteen entrypoints. The native
 supply getter proof reads the fresh files during elaboration. The Rust
 driver embeds fixtures at compile time, so the replay builds the driver
-beside the same fresh artifacts. All four histories share one test binary.
+beside the same fresh artifacts. All five histories share one test binary.
 The script removes its temporary files on exit.
 
 The [transfer theorem](../../proofs/ConfidentialTokenTransferOperation.lean)
@@ -176,9 +176,22 @@ subtracts the same encoded amount. The two decryptions agree after the
 burn if and only if they agreed before. A burn therefore preserves an
 existing agreement and also preserves an existing discrepancy.
 
-The theorem does not require an owner secret as an execution input or prove
-one exists. Establishing initial agreement at approval and proving the owner
-memo encodes the remaining balance are separate obligations.
+An isolated burn gives no guarantee of initial agreement. The
+[approval proof](../../proofs/ConfidentialTokenApproveOperation.lean)
+derives the owner secret from successful approval and binds both written
+ciphertexts to the requested allowance under the registered keys. This
+covers new and replacement approvals. The spender copy decrypts to the
+allowance for every secret matching the spender key.
+
+[Approval preserves both registrations and supply](../../proofs/ConfidentialTokenApproveFrame.lean).
+For an [immediate delegated burn](../../proofs/ConfidentialTokenApproveBurn.lean)
+by the same spender for the same owner, the successful burn supplies a
+matching spender secret. Both stored copies then decrypt to the approved
+amount less the burn. Public supply falls by the same amount. The result
+requires two successful calls in one evaluation context, the transfer
+Jubjub model, the production field modulus and an initial UInt128 supply.
+Intervening calls, refund accounting and owner memo correctness fall
+outside this proof.
 
 The first native history starts with 12 spendable and 7 pending. A transfer
 of 5 leaves 7 spendable, 12 pending and supply 19. An attempt to spend 13
@@ -190,7 +203,15 @@ ciphertext. The decrypted balance and the public getter each fall by the
 burn amount. Witness collection rejects 13. Changing the private balance
 from 12 to 13 on a burn of 2 fails the native check.
 
-The fourth history approves 5 out of 12 for a spender. Delegated burns
+The [fourth history](../../scripts/proofs/native/approve.rs) starts with 12
+spendable, approves 5, replaces the allowance with 10 and clears the
+allowance. The owner has 7, 2 and 12 spendable after each step. Both
+escrow copies and the owner memo match each new allowance. Supply stays
+at 12 and the spender's balance stays unchanged. Witness collection rejects
+a replacement of 13. Native checks reject changes to either registered key
+and a different ciphertext for the same previous owner amount.
+
+The fifth history approves 5 out of 12 for a spender. Delegated burns
 of 0, 2 and 5 start from separate copies of the approved state. Both
 escrow ciphertexts and the owner memo decrypt to the remainder. Supply
 falls by the amount, the spend epoch advances to 1 and both accounts keep
@@ -200,7 +221,7 @@ changes to the account secret, encryption secret and each registered key.
 Replacing any one of the four stored points with the corresponding point
 from the other ciphertext also fails with the original witness. The checks
 reject returning the owner as caller and skipping a spend epoch.
-These checks use synthetic keys. Compiler preservation for transfer and burn,
+These checks use synthetic keys. Compiler preservation for transfer, approval and both burns,
 proof generation and settlement require separate evidence.
 
 ## Composed mint
