@@ -26,7 +26,8 @@ trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/examples" "$scratch/proofs" "$scratch/artifacts"
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Semantics \
   Noctium.Verification Noctium.Verification.SourceEffects \
-  Noctium.Verification.ArtifactCertificate Noctium.Verification.ImpactScheduleComparison
+  Noctium.Verification.ArtifactCertificate Noctium.Verification.ImpactScheduleComparison \
+  Noctium.Verification.ImpactPreviewBinding
 export LEAN_PATH="$scratch:$(lake env printenv LEAN_PATH)"
 lean -o "$scratch/examples/EligibilityEscrowComposition.olean" \
   examples/EligibilityEscrowComposition.lean
@@ -72,7 +73,7 @@ for module in EscrowVault{Groups,Guards,Selector,Relation,Completeness,Payout,Ex
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/proofs/$module.olean" "proofs/$module.lean"
 done
-for module in EligibilityEscrowPair EligibilityEscrowPairHistory; do
+for module in EligibilityEscrowPair EligibilityEscrowPairHistory EligibilityEscrowPreview EligibilityEscrowHeaders; do
   lean -D Elab.async=false -D warningAsError=true \
     -o "$scratch/proofs/$module.olean" "proofs/$module.lean"
 done

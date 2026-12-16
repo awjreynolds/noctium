@@ -36,8 +36,7 @@ checks the registry inputs, commitment and all 38 transcript fields against
 the verified statement. Changing the commitment, old spent flag or new flag
 individually invalidates the proof. [Lean](../../scripts/proofs/EligibilityRegistryFields.lean)
 compares all 12 operation groups with both models for beneficiary 7 and the
-fixture's public tag. The temporary comparison file contains only the tag
-and public groups. This checks one execution.
+fixture's public tag. This checks one execution.
 
 The model assumes agreement between the source and native hash oracles,
 canonical scalar encodings and the selected state layout. The proof does
@@ -63,8 +62,31 @@ With `--with-proofs`, the replay compares all 85 vault fields against Lean
 for the 42-unit payout to beneficiary 7. The verified vault claim and
 registry statement share the same commitment. Changing the claim
 commitment, credit or payee separately invalidates the vault proof.
-The temporary vault file contains the public commitment and operation
-groups.
+
+### Proof headers and ordered arguments
+
+The [preview proof](../../proofs/EligibilityEscrowPreview.lean) preserves
+the ordered fields for any split of these active groups between guaranteed
+and fallible transcripts. The [header proof](../../proofs/EligibilityEscrowHeaders.lean)
+derives the two statements given successful preview and serialization,
+matching addresses and entrypoints, the same parent commitment bytes and
+nonzero openings. The registry hashes its opening, beneficiary and tag in
+order. The vault hashes its own opening alone. Its claim carries the
+registry digest. The proof assumes agreement on the hash observations.
+
+Rust verifies both proofs and recomputes the communications commitments.
+Lean uses those commitments and reconstructs each binding field from
+the public ledger metadata. The replay compares all 40 registry fields
+and 87 vault fields, including both headers. Reversing the registry
+arguments or zeroing the vault commitment invalidates the respective
+proof. Changing the serialized parent changes only the binding field.
+The temporary files contain public tags or commitments, groups,
+statements, costs, serialized effects and call identities. Neither
+openings nor private tapes enter these files. The host still supplies
+the serialized effects and parent point. The check does not validate
+the point or prove the Rust serializers correct.
+
+### Vault ledger execution
 
 The [vault certificate](../../proofs/EscrowVaultIdentity.lean) compares
 both emitted files with fresh lowering and checks all 19 plan operations

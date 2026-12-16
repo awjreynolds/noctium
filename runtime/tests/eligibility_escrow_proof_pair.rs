@@ -13,12 +13,30 @@ use noctium_runtime::{
 use onchain_runtime::{
     context::QueryContext,
     state::{ChargedState, EntryPointBuf},
+    transcript::Transcript,
 };
 use rand::rngs::OsRng;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, env, fs, path::PathBuf};
 use transient_crypto::{curve::Fr, hash::transient_hash, repr::FieldRepr};
+
+fn serialized_hex(value: &impl serialize::Serializable) -> anyhow::Result<String> {
+    let mut bytes = Vec::new();
+    serialize::Serializable::serialize(value, &mut bytes)?;
+    Ok(hex::encode(bytes))
+}
+
+fn metadata(part: &Transcript<Db>) -> anyhow::Result<serde_json::Value> {
+    Ok(json!({
+        "operationCount": part.program.len(),
+        "computeTime": part.gas.compute_time.into_picoseconds(),
+        "readTime": part.gas.read_time.into_picoseconds(),
+        "bytesWritten": part.gas.bytes_written,
+        "bytesDeleted": part.gas.bytes_deleted,
+        "effects": serialized_hex(&part.effects)?,
+    }))
+}
 
 fn bytes(value: &[u8; 32]) -> serde_json::Value {
     json!({"kind":"bytes", "values": value.as_slice()})
@@ -268,18 +286,25 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
         .map(|(call, slot)| (location(&call.address.0.0, &call.entry_point.0), slot))
         .collect::<BTreeMap<_, _>>();
     assert_eq!(materials.len(), 2);
-    let (_, proved) = block_on(checked.prove(
-        1,
-        Local(&materials),
-        &INITIAL_PARAMETERS.cost_model.runtime_cost_model,
-    ))?;
+    let costs = &INITIAL_PARAMETERS.cost_model.runtime_cost_model;
+    let (_, proved) = block_on(checked.prove(1, Local(&materials), costs))?;
     assert_eq!(proved.binding_commitment, checked.binding_commitment);
     let calls = proved.calls().collect::<Vec<_>>();
     assert_eq!(calls.len(), 2);
     assert!(calls[0].calls(calls[1]));
 
     let other = noctium_runtime::assembly::NativeIntent::empty(&mut OsRng, checked.ttl);
-    for (index, call) in calls.iter().enumerate() {
+    let parent: transient_crypto::commitment::Pedersen = proved.binding_commitment.into();
+    let commitment = transient_hash(&[Fr::from(11u64), beneficiary, tag]);
+    let mut exports = Vec::new();
+    assert_eq!(checked.calls().count(), calls.len());
+    for (index, (before, call)) in checked.calls().zip(&calls).enumerate() {
+        assert_eq!(before.address, call.address);
+        assert_eq!(before.entry_point, call.entry_point);
+        assert_eq!(
+            before.communication_commitment,
+            call.communication_commitment
+        );
         let slot = &materials[&location(&call.address.0.0, &call.entry_point.0)];
         let ProofVersioned::V3(proof) = &call.proof else {
             anyhow::bail!("expected a V3 proof in each slot");
@@ -287,13 +312,32 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
         let ProofVersioned::V3(swapped) = &calls[1 - index].proof else {
             anyhow::bail!("expected a V3 proof in the other slot");
         };
-        let statement = call.public_inputs(proved.binding_commitment.into())?;
+        let statement = call.public_inputs(parent)?;
         let other_statement = call.public_inputs(other.binding_commitment.into())?;
         assert_ne!(statement[0], other_statement[0]);
         assert_eq!(statement[1..], other_statement[1..]);
         slot.verifier
             .verify(&slot.verifier_params, proof, statement.iter().copied())?;
-        let commitment = transient_hash(&[Fr::from(11u64), beneficiary, tag]);
+        // Derive each communications header independently of the ledger statement.
+        let (communication, changed) = if index == 1 {
+            (
+                commitment,
+                transient_hash(&[Fr::from(11u64), tag, beneficiary]),
+            )
+        } else {
+            (transient_hash(&[Fr::from(53u64)]), Fr::from(0u64))
+        };
+        assert_eq!(before.communication_commitment, communication);
+        assert_eq!(statement[1], communication);
+        assert_ne!(changed, communication);
+        let mut wrong_header = statement.clone();
+        wrong_header[1] = changed;
+        anyhow::ensure!(
+            slot.verifier
+                .verify(&slot.verifier_params, proof, wrong_header.into_iter())
+                .is_err(),
+            "proof {index} accepted a changed communications header"
+        );
         let (execution, offsets, output, public_value) = if index == 1 {
             assert_eq!(call.address, registry);
             assert_eq!(call.entry_point.0, b"authorize");
@@ -305,8 +349,7 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
             );
             assert_eq!(registry_execution.activity_schedule, vec![None; 12]);
             assert_eq!(statement.len(), 40);
-            assert_eq!(statement[1], commitment);
-            // Commitment, old spent flag, new flag.
+            // Zero commitment, old spent flag, new flag.
             (
                 &registry_execution,
                 [1, 28, 38],
@@ -348,10 +391,11 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
             )
         };
         let preimage = &execution.preimage;
-        let groups = execution
-            .guaranteed
+        // Preserve the ledger's actual partition before proof preview adds Noops.
+        let groups = before
+            .guaranteed_transcript
             .iter()
-            .chain(&execution.fallible)
+            .chain(&before.fallible_transcript)
             .flat_map(|part| part.program.iter_deref())
             .map(|op| {
                 let mut fields = Vec::new();
@@ -385,10 +429,19 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
                 .into_iter()
                 .map(|g| g.into_iter().map(field_decimal).collect::<Vec<_>>())
                 .collect::<Vec<_>>();
-            serde_json::to_writer(
-                fs::File::create_new(path)?,
-                &(field_decimal(public_value), public),
-            )?;
+            exports.push((path, json!({
+                "tagOrCommitment": field_decimal(public_value),
+                "groups": public,
+                "statement": statement.iter().copied().map(field_decimal).collect::<Vec<_>>(),
+                "communication": field_decimal(communication),
+                "address": hex::encode(before.address.0.0),
+                "entryPoint": hex::encode(&before.entry_point.0),
+                "parentPedersen": serialized_hex(&parent)?,
+                "noopConstant": costs.noop_constant.into_picoseconds(),
+                "noopCoefficient": costs.noop_coeff_arg.into_picoseconds(),
+                "guaranteed": before.guaranteed_transcript.as_deref().map(metadata).transpose()?,
+                "fallible": before.fallible_transcript.as_deref().map(metadata).transpose()?,
+            })));
         }
         assert!(
             slot.verifier
@@ -402,6 +455,9 @@ fn eligibility_registry_and_vault_proofs_bind_one_intent() -> anyhow::Result<()>
                 .is_err(),
             "proof verified against another intent commitment"
         );
+    }
+    for (path, public) in exports {
+        serde_json::to_writer(fs::File::create_new(path)?, &public)?;
     }
     println!("verified separate escrow pair proofs on one unfunded intent");
     Ok(())

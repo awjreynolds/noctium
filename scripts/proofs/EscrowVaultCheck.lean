@@ -1,4 +1,5 @@
 import proofs.EligibilityEscrowPairHistory
+import proofs.EligibilityEscrowHeaders
 
 open Lean Noctium Noctium.Verification EscrowVaultRelation
 open EligibilityRegistryIdentity (decode fileBytes)
@@ -14,7 +15,9 @@ run_cmd do
       ``EscrowVaultAddress.changed_registry_rejected, ``EligibilityEscrowPair.native_successors,
       ``EligibilityEscrowPair.verified_iff, ``EligibilityEscrowPair.atomic_pair,
       ``EligibilityEscrowPair.funded_iff, ``EligibilityEscrowPair.qualifies_iff,
-      ``EligibilityEscrowPair.spent_suffix, ``EligibilityEscrowPair.first_qualified] do
+      ``EligibilityEscrowPair.spent_suffix, ``EligibilityEscrowPair.first_qualified,
+      ``EligibilityEscrowPreview.preview_entries, ``EligibilityEscrowPreview.statement_eq,
+      ``EligibilityEscrowHeaders.linked_statements] do
     for name in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains name do
         throwError "unapproved axiom {name} in {root}"

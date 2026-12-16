@@ -1,34 +1,77 @@
-import proofs.EligibilityRegistryOperation
-import proofs.EscrowVaultAddress
+import proofs.EligibilityEscrowHeaders
 
-open Lean Noctium Noctium.Verification NativeRelation
+open Lean Noctium Noctium.Verification NativeRelation ImpactCallPreview
 
-private def readFields (path : String) : IO (Scalar × List (List String)) := do
-  let json ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
-  let (raw, actual) ← IO.ofExcept (fromJson? (α := String × List (List String)) json)
-  let some n := raw.toNat? | throw (IO.userError "expected a decimal field")
-  unless toString n == raw && n < Field.modulus do
-    throw (IO.userError "noncanonical field")
-  return (scalar n, actual)
+private def decimal (raw : String) : Except String Scalar := do
+  let some n := raw.toNat? | throw "expected a decimal field"
+  unless toString n == raw && n < Field.modulus do throw "noncanonical field"
+  return scalar n
 
-/-- Compare both verified transcripts, preserving group boundaries. -/
+private def raw (j : Json) (key : String) : Except String ByteArray := do
+  let hex ← j.getObjValAs? String key
+  let bytes ← NativeRelationJson.decodeHexBytes hex.toList
+  return ByteArray.mk (bytes.map UInt8.ofNat).toArray
+
+private def partition (j : Json) (remaining : List (List Scalar)) :
+    Except String (Option (Transcript (List Scalar)) ×
+      Option ImpactPreviewBinding.PartitionMetadata × List (List Scalar)) := do
+  if j == Json.null then return (none, none, remaining)
+  let n ← j.getObjValAs? Nat "operationCount"
+  unless n ≤ remaining.length do throw "oversized partition"
+  let part : Transcript (List Scalar) := ⟨remaining.take n, ← j.getObjValAs? Nat "computeTime"⟩
+  let details : ImpactPreviewBinding.PartitionMetadata := {
+    readTime := ← j.getObjValAs? Nat "readTime"
+    bytesWritten := ← j.getObjValAs? Nat "bytesWritten"
+    bytesDeleted := ← j.getObjValAs? Nat "bytesDeleted"
+    effects := ← raw j "effects" }
+  return (some part, some details, remaining.drop n)
+
+private def check (j : Json) (address : List Nat) (entryName : String)
+    (expected : List (List Scalar)) : Except String (Scalar × ByteArray) := do
+  let groups ← j.getObjValAs? (List (List String)) "groups"
+  unless groups == expected.map (fun g => g.map fun x => toString x.val) do
+    throw "verified groups differ from Lean"
+  let (g, gm, rest) ← partition (← j.getObjVal? "guaranteed") expected
+  let (f, fm, trailing) ← partition (← j.getObjVal? "fallible") rest
+  unless trailing.isEmpty do throw "unassigned operations"
+  let details : ImpactPreviewBinding.Metadata :=
+    ⟨← raw j "address", ← raw j "entryPoint", gm, fm, ← raw j "parentPedersen"⟩
+  unless details.address.data.toList.map UInt8.toNat == address && details.entryPoint == entryName.toUTF8 do
+    throw "wrong contract address or entrypoint"
+  let cost : ImpactPreviewGas.CostModel :=
+    ⟨← j.getObjValAs? Nat "noopConstant", ← j.getObjValAs? Nat "noopCoefficient"⟩
+  let digest ← decimal (← j.getObjValAs? String "communication")
+  let rebuild := fun metadata d =>
+    EligibilityEscrowHeaders.rebuild ⟨cost, metadata, ⟨g, f⟩⟩ expected.length d
+  let statement ← (← j.getObjValAs? (List String) "statement").mapM decimal
+  unless rebuild details digest == some statement do throw "verified statement differs from preview"
+  let changed := {details with parentPedersen :=
+    details.parentPedersen.set! 0 (details.parentPedersen[0]! ^^^ 1)}
+  let some altered := rebuild changed digest | throw "parent mutation failed to serialize"
+  unless altered.head? != statement.head? && altered.tail == statement.tail do
+    throw "parent mutation failed to isolate binding"
+  return (digest, details.parentPedersen)
+
+private def readCase (path : String) : IO (Scalar × Json) := do
+  let j ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
+  let n ← IO.ofExcept (j.getObjValAs? String "tagOrCommitment")
+  return (← IO.ofExcept (decimal n), j)
+
 def main (args : List String) : IO Unit := do
-  let [registry, vault] := args | throw (IO.userError "expected registry and vault transcripts")
-  let (tag, actual) ← readFields registry
+  let [registry, vault] := args | throw (IO.userError "expected registry and vault statements")
+  let (tag, actual) ← readCase registry
   let groups := EligibilityRegistryRelation.groups (scalar 7) tag Bool.false
   let ops := EligibilityRegistryImpact.operations (scalar 7) tag Bool.false
   unless groups == NativeState.groups ops && groups.length == 12 && groups.flatten.length == 38 do
     throw (IO.userError "registry transcript mismatch")
-  unless actual == groups.map (fun g => g.map fun x => toString x.val) do
-    throw (IO.userError "verified registry fields differ from Lean")
-  IO.println "Verified registry transcript matches Lean (12 groups, 38 fields)"
-  let (commitment, payout) ← readFields vault
-  -- Distinct bytes make both byte order and limb order observable.
   let addr : EscrowVaultAddress.Address :=
     ⟨List.range 32, by simp, by intro b hb; simp at hb; omega⟩
+  let (childDigest, parent) ← IO.ofExcept (check actual addr.bytes "authorize" groups)
+  let (commitment, payout) ← readCase vault
+  unless childDigest == commitment do throw (IO.userError "registry commitment differs from vault claim")
   let expected := EscrowVaultGroups.groups (EscrowVaultAddress.high addr)
     (EscrowVaultAddress.low addr) EscrowVaultSelector.low
     commitment (scalar 42) zero (scalar 7)
-  unless payout == expected.map (fun g => g.map fun x => toString x.val) do
-    throw (IO.userError "verified vault fields differ from Lean")
-  IO.println "Verified vault transcript matches Lean (27 groups, 85 fields)"
+  let (_, vaultParent) ← IO.ofExcept (check payout (List.replicate 32 187) "release" expected)
+  unless parent == vaultParent do throw (IO.userError "parent commitments differ")
+  IO.println "Verified both escrow statements against Lean (40 registry fields, 87 vault fields)"
