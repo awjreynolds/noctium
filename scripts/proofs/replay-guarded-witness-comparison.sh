@@ -3,8 +3,18 @@
 set -euo pipefail
 prove=0
 if [[ ${1:-} == --with-proofs ]]; then prove=1; shift; fi
+bundle=
+if [[ ${1:-} == --bundle-dir ]]; then
+  if [[ "$prove" != 1 || -z ${2:-} || -e "$2" ]]; then
+    echo "bundle export requires --with-proofs and a new output directory" >&2
+    exit 2
+  fi
+  bundle=$2
+  if [[ $bundle != /* ]]; then bundle="$PWD/$bundle"; fi
+  shift 2
+fi
 if (( $# > 1 )); then
-  echo "usage: $0 [--with-proofs] [zkir-3.2.1-build-directory]" >&2
+  echo "usage: $0 [--with-proofs [--bundle-dir PATH]] [zkir-3.2.1-build-directory]" >&2
   exit 2
 fi
 tool=
@@ -87,7 +97,11 @@ if (( prove )); then
   grep -Fxq "test $case_name ... ok" "$scratch/proofs.log"
 fi
 
-python3 -B - "$tool" "$scratch" "$profile" "$source_file" "$prove" <<'PY'
+if [[ -n $bundle ]]; then
+  cargo +1.100.0 build --locked --offline --manifest-path runtime/Cargo.toml \
+    --no-default-features --features zkir-321 --bin noctium-bundle >&2
+fi
+python3 -B - "$tool" "$scratch" "$profile" "$source_file" "$prove" "$bundle" <<'PY'
 from pathlib import Path
 import json
 import os
@@ -163,6 +177,36 @@ if sys.argv[5] == "1":
             "bf9e2b98ec1639ff4bb411c5e9f5878776dcd684fbe51b36fc38472fc9c1a535",
             "guarded verifier key mismatch")
     proofs["cliVerifierMatched"] = True
+    if sys.argv[6]:
+        dest = Path(sys.argv[6])
+        cli = Path(os.environ["CARGO_TARGET_DIR"]) / "debug/noctium-bundle"
+        emitted = root / "baseline"
+        ledger = Path("tests/deployment57-public/ledger.params")
+        require(sha256(ledger.read_bytes()) ==
+                "6b7cd98fb0b10d884db5b357877c7c26bf17f28a726918321a619913e90f7679",
+                "changed ledger parameters")
+        parts = [
+            ("source", str(source), source), ("profile", "target.json", profile_path),
+            ("metadata", "noctium.json", emitted / "noctium.json"),
+            ("abi", "noctium_runtime.h", Path("runtime/include/noctium_runtime.h")),
+            ("ledgerParameters", "ledger.params", ledger),
+            ("toolchain", "native-zkir.json", tool / "build-manifest.json"),
+            ("proverKey", "entrypoint.prover", keys / "claim.prover"),
+            ("verifierKey", "entrypoint.verifier", verifier),
+        ]
+        for role, suffix in (("circuit", "zkir"), ("plan", "impact.json"),
+                             ("witnessBinding", "witness.json"), ("witnessControl", "witness.control.json")):
+            name = "GuardedWitness.claim." + suffix
+            parts.append((role, name, emitted / name))
+        recipe = root / "recipe.json"
+        recipe.write_text(json.dumps({"schemaVersion": 1,
+            "compilerRevision": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+            "files": [{"role": role, "name": name, "input": str(path.resolve())}
+                      for role, name, path in parts]}))
+        pin = json.loads(subprocess.check_output([cli, "assemble", recipe, dest]))["manifestSha256"]
+        subprocess.run([cli, "verify", dest, pin], stdout=sys.stderr, check=True)
+        require(sha256((dest / "manifest.json").read_bytes()) == pin, "bundle manifest mismatch")
+        proofs["bundleManifestSha256"] = pin
 print(json.dumps({
     "operation": "GuardedWitness.claim", "sourceSha256": source_pin, "profileSha256": profile_pin,
     "tool": {"revision": native["revision"], "version": version, "sha256": build["binarySha256"]},

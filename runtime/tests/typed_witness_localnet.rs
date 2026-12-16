@@ -37,6 +37,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "typed_witness_localnet/guarded.rs"]
+mod guarded;
+
 const LOOKUP: &str = "noctium.lookup.v1";
 const KEY: &str = "cache/last";
 const EXPECTED_PARAMETERS_SHA256: &str =
@@ -66,12 +69,13 @@ struct Host<'a> {
     dust_parameters: &'a TrustedParameters,
     store: &'a DirectoryJournal,
     namespace: &'a str,
+    key: &'a str,
 }
 
 impl Host<'_> {
     fn private_value(&self) -> Result<Option<Json>> {
         self.store
-            .private_value(self.namespace, KEY)
+            .private_value(self.namespace, self.key)
             .map_err(|_| anyhow!("typed-witness private value unavailable"))
     }
 
@@ -156,7 +160,7 @@ impl Host<'_> {
         &self,
         mut client: WitnessClient,
         expected: &ChargedState<Db>,
-        staged: bool,
+        staged: Option<&str>,
     ) -> Result<(CurrentStateContext, Json)> {
         let previous = self.private_value()?;
         let mut snapshot: Option<Snapshot> = None;
@@ -247,9 +251,9 @@ impl Host<'_> {
                             self.private_value()? == previous,
                             "private value changed before CAS"
                         );
-                        if staged {
+                        if let Some(value) = staged {
                             ensure!(
-                                writes.len() == 1 && writes[KEY]["value"] == "14",
+                                writes.len() == 1 && writes[self.key]["value"] == value,
                                 "wrong private write"
                             );
                         } else {
@@ -297,6 +301,9 @@ impl Host<'_> {
                         self.private_value()? == previous,
                         "private value changed before finality"
                     );
+                    if self.key == guarded::KEY && let Some(x) = staged {
+                        guarded::audit_call(&client.transaction()?, &accepted, address, x)?;
+                    }
                     client.command(Command::Commit)?;
                 }
                 "Committed" => {
@@ -305,9 +312,9 @@ impl Host<'_> {
                         "private commit failed"
                     );
                     let current = self.private_value()?;
-                    if staged {
+                    if let Some(value) = staged {
                         ensure!(
-                            current.as_ref().is_some_and(|value| value["value"] == "14"),
+                            current.as_ref().is_some_and(|write| write["value"] == value),
                             "private value did not commit"
                         );
                     } else {
@@ -415,7 +422,7 @@ fn required_env(name: &str) -> Result<String> {
     env::var(name).with_context(|| format!("missing {name}"))
 }
 
-async fn run() -> Result<Json> {
+async fn run(guarded: bool) -> Result<Json> {
     let bundle_pin = required_env("NOCTIUM_TYPED_WITNESS_MANIFEST_SHA256")?;
     let bundle = artifacts::verify(
         Path::new(&required_env("NOCTIUM_TYPED_WITNESS_BUNDLE")?),
@@ -424,10 +431,14 @@ async fn run() -> Result<Json> {
     let plan: Plan = serde_json::from_slice(bundle.file(Role::Plan)?)?;
     let circuit_sha256 = artifacts::digest(bundle.file(Role::Circuit)?);
     let plan_sha256 = artifacts::digest(bundle.file(Role::Plan)?);
-    ensure!(
-        circuit_sha256 == EXPECTED_CIRCUIT_SHA256,
-        "bundle circuit differs from published K7 typed-witness receipts"
-    );
+    if guarded {
+        guarded::check_bundle(&bundle)?;
+    } else {
+        ensure!(
+            circuit_sha256 == EXPECTED_CIRCUIT_SHA256,
+            "bundle circuit differs from published K7 typed-witness receipts"
+        );
+    }
     let cache = ProofCache::new(
         required_env("NOCTIUM_TYPED_WITNESS_PARAMETER_CACHE")?.into(),
         "https://srs.midnight.network/".parse()?,
@@ -478,6 +489,7 @@ async fn run() -> Result<Json> {
         dust_parameters: &dust_parameters,
         store: &store,
         namespace: &namespace,
+        key: if guarded { guarded::KEY } else { KEY },
     };
     ensure!(
         host.private_value()?.is_none(),
@@ -503,13 +515,23 @@ async fn run() -> Result<Json> {
     let expected_state =
         |total: &str| create_state(&plan, &BTreeMap::from([("total".into(), json!(total))]));
     let (initial, deployment_receipt) = host
-        .finalize(deployment, &expected_state("0")?, false)
+        .finalize(deployment, &expected_state("0")?, None)
         .await?;
     ensure!(
         deployment_receipt["event"] == "Deploy",
         "wrong deployment receipt"
     );
 
+    if guarded {
+        let calls =
+            guarded::calls(&host, &target, initial, &parameters, ttl, &descriptor, &plan).await?;
+        return Ok(json!({
+            "entrypoint": "GuardedWitness.claim", "manifestSha256": bundle_pin,
+            "circuitSha256": circuit_sha256, "impactSha256": plan_sha256,
+            "parametersSha256": parameters.sha256(), "genesis": policy.genesis,
+            "deployment": deployment_receipt, "calls": calls,
+        }));
+    }
     let operation = target.operation("claim", &parameters, ttl)?;
     let attempt = attempt_id();
     let mut current = Some(initial);
@@ -541,7 +563,7 @@ async fn run() -> Result<Json> {
         .finalize(
             proved.start_call_client(&descriptor)?,
             &expected_state("14")?,
-            true,
+            Some("14"),
         )
         .await?;
     ensure!(receipt["event"] == "Call", "wrong call receipt");
@@ -674,6 +696,7 @@ async fn run_block_time() -> Result<Json> {
         dust_parameters: &dust_parameters,
         store: &store,
         namespace: &namespace,
+        key: KEY,
     };
     ensure!(host.private_value()?.is_none(), "block-time journal is not fresh");
     let descriptor = serde_json::to_vec(&json!({
@@ -696,7 +719,7 @@ async fn run_block_time() -> Result<Json> {
     let expected_state =
         |total: &str| create_state(&plan, &BTreeMap::from([("total".into(), json!(total))]));
     let (initial, deployment_receipt) = host
-        .finalize(deployment, &expected_state("0")?, false)
+        .finalize(deployment, &expected_state("0")?, None)
         .await?;
     ensure!(deployment_receipt["event"] == "Deploy", "wrong deployment receipt");
 
@@ -733,7 +756,7 @@ async fn run_block_time() -> Result<Json> {
         .finalize(
             proved.start_call_client(&descriptor)?,
             &expected_state("14")?,
-            false,
+            None,
         )
         .await?;
     ensure!(receipt["event"] == "Call", "wrong block-time call receipt");
@@ -769,7 +792,7 @@ async fn run_block_time() -> Result<Json> {
 fn rust_typed_witness_k7_finalizes_and_commits() {
     println!(
         "{}",
-        block_on(run()).expect("Rust K7 typed-witness localnet qualification")
+        block_on(run(false)).expect("Rust K7 typed-witness localnet qualification")
     );
 }
 

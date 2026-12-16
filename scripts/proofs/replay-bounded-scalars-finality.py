@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Replay one BoundedScalars.apply call with a separate public auditor."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -156,10 +157,10 @@ def test(env,name):
     result = subprocess.run(args,cwd=ROOT,env=env,text=True,capture_output=True,timeout=1200)
     return result
 
-def funded(env):
-    work = Path(env["NOCTIUM_BOUNDED_ROOT"])
+@contextmanager
+def disposable_node(prefix="noctium-bounded-"):
     docker("image","inspect",NODE_IMAGE,"--format","{{.Id}}")
-    name = "noctium-bounded-" + secrets.token_hex(5)
+    name = prefix + secrets.token_hex(5)
     network = docker("network","create","--internal",name)
     node = relay = None
     try:
@@ -186,6 +187,19 @@ def funded(env):
         else:
             raise RuntimeError("disposable node unavailable")
         time.sleep(20)
+        yield URL
+    finally:
+        active=sys.exc_info()[1]
+        try:
+            cleanup(relay,node,network)
+        except Exception as error:
+            if active is None:
+                raise
+            active.add_note(str(error))
+
+def funded(env):
+    work = Path(env["NOCTIUM_BOUNDED_ROOT"])
+    with disposable_node():
         result = test(env,"bounded_scalars_funded_finality")
         (work/"funded.log").write_text(result.stdout+result.stderr)
         if result.returncode:
@@ -207,14 +221,6 @@ def funded(env):
             raise RuntimeError("public audit failed: "+(audit.stdout+audit.stderr)[-3000:])
         (work/"public-bundle.json").write_text(Path(env["NOCTIUM_BOUNDED_PUBLIC"]).read_text())
         (work/"receipt.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
-    finally:
-        active=sys.exc_info()[1]
-        try:
-            cleanup(relay,node,network)
-        except Exception as error:
-            if active is None:
-                raise
-            active.add_note(str(error))
     publish(work)
     print("bounded apply public audit passed",report["inclusionHash"])
 

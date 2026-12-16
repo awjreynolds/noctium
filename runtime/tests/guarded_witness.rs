@@ -1,5 +1,8 @@
 #![cfg(feature = "zkir-321")]
 
+#[path = "guarded_witness/impact.rs"]
+mod impact;
+
 use noctium_runtime::{
     Plan, check,
     control::{InvocationTarget, Session, TypedResponse},
@@ -593,20 +596,7 @@ fn guarded_witness_proves_both_branches() -> anyhow::Result<()> {
                 zero,
             );
             assert_eq!(preimage.communications_commitment, Some((commitment, zero)));
-            // Public input push and equality, cell index zero, replacement and insert.
-            let mut impact = [
-                16, 1, 1, -2, 0, 12, 1, -2, 0, 16, 1, 1, -2, 0, 17, 1, 1, -2, 0, 145,
-            ]
-            .map(|n| {
-                if n == -2 {
-                    Fr(-Fr::from(2u64).0)
-                } else {
-                    Fr::from(n as u64)
-                }
-            });
-            for index in [4, 8, 18] {
-                impact[index] = x;
-            }
+            let impact = impact::expected(x);
             assert_eq!(preimage.binding_input, zero);
             assert_eq!(preimage.public_transcript_inputs, impact);
             assert_eq!(preimage.public_transcript_outputs, [x]);
