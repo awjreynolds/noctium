@@ -916,6 +916,13 @@ assumptions, the same debit and counter conditions characterize 615 rows.
 Input and return rows impose no additional field equation. Their values
 still have to match the call and the public and private streams.
 
+The [record reader](../../proofs/ConfidentialTokenBurnFromLedgerRecord.lean)
+checks the registration map in slot 0, initialization field in slot 5
+and nested escrow in slot 7. A successful read supplies both two-coordinate
+keys and the eleven escrow fields in their circuit order. Twelve negative
+cases cover missing entries, wrong kinds, invalid lengths and a cleared
+initialization flag. The circuit still requires the point and key checks above.
+
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
 
