@@ -86,6 +86,10 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromDebitWitness.o
   proofs/ConfidentialTokenBurnFromDebitWitness.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromCallerWitness.olean" \
   proofs/ConfidentialTokenBurnFromCallerWitness.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromCallerBinding.olean" \
+  proofs/ConfidentialTokenBurnFromCallerBinding.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEpochWitness.olean" \
+  proofs/ConfidentialTokenBurnFromEpochWitness.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -126,6 +130,7 @@ import proofs.ConfidentialTokenBurnFromNativeProgram
 import proofs.ConfidentialTokenBurnFromPrivateTape
 import proofs.ConfidentialTokenBurnFromDebitWitness
 import proofs.ConfidentialTokenBurnFromCallerWitness
+import proofs.ConfidentialTokenBurnFromEpochWitness
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -246,6 +251,16 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.CallerWitness.check_sound,
     ``ConfidentialTokenBurnFrom.CallerWitness.construct_iff,
     ``ConfidentialTokenBurnFrom.CallerWitness.resolve_iff,
+    ``ConfidentialTokenBurnFrom.CallerBinding.limbs_injective,
+    ``ConfidentialTokenBurnFrom.CallerBinding.agreement_iff,
+    ``ConfidentialTokenBurnFrom.CallerBinding.public_iff,
+    ``ConfidentialTokenBurnFrom.CallerBinding.agrees_iff,
+    ``ConfidentialTokenBurnFrom.CallerBinding.checked_caller,
+    ``ConfidentialTokenBurnFrom.EpochWitness.built,
+    ``ConfidentialTokenBurnFrom.EpochWitness.epoch_iff,
+    ``ConfidentialTokenBurnFrom.EpochWitness.encoding,
+    ``ConfidentialTokenBurnFrom.EpochWitness.check_sound,
+    ``ConfidentialTokenBurnFrom.EpochWitness.construct_iff,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,

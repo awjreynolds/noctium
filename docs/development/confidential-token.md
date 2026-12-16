@@ -878,8 +878,18 @@ computes the two hashes from separate private inputs and rejects an oracle
 failure, wrong digest length or out-of-range byte. Given those successful
 hashes, it assigns the public spender limbs, the equality checks and the
 opening scalar. The same two debit bounds characterize satisfaction of
-400 distinct rows. Matching the generated caller to an independently
-supplied public address still requires a separate check.
+400 distinct rows. The [address comparison](../../proofs/ConfidentialTokenBurnFromCallerBinding.lean)
+accepts an independently supplied address exactly when all 32 bytes equal
+the identity digest. The same limbs occur at positions two and three of
+the public input stream (zero based) and in the return value. Six tests
+cover length, byte range, altered bytes and reversed limbs.
+
+The [epoch constructor](../../proofs/ConfidentialTokenBurnFromEpochWitness.lean)
+adds the requested and observed 64-bit counters, equality flag and byte
+encoding. For valid hash outputs, the 414 selected rows hold exactly when
+the two debit bounds hold and both counters match. Five cases cover zero,
+the maximum counter and unequal counters in both directions. Deriving the
+observed counter from the pre-call ledger is a separate obligation.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
