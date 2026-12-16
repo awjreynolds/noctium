@@ -10,9 +10,10 @@ trap 'rm -rf -- "$scratch"' EXIT
 source scripts/noctium-dev-env.sh
 unset LEAN_PATH LEAN_SRC_PATH
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintHistoryExamples \
-  proofs.ConfidentialTokenMintProcessorReplay proofs.ConfidentialTokenMintRustImpactRefinement
+  proofs.ConfidentialTokenMintProcessorReplay proofs.ConfidentialTokenMintRustImpactRefinement \
+  proofs.ConfidentialTokenMintProcessorCases
 test "$(grep -c '^examples/' "$scratch/local-order")" = 1
-test "$(grep -c '^proofs/' "$scratch/local-order")" = 41
+test "$(grep -c '^proofs/' "$scratch/local-order")" = 42
 # The Bytes32 chunk proof uses source_low31 from the balance construction.
 grep -Fxq 'proofs/ConfidentialTokenMintBalanceConstruction.lean' "$scratch/local-order"
 test "$(grep -c '^Noctium\.Verification\.' "$scratch/lake-roots")" = 11

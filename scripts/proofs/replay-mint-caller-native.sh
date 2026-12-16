@@ -25,17 +25,32 @@ fi
 
 check_composition_proofs() {
 source scripts/proofs/mint-source-closure.sh proofs.ConfidentialTokenMintComposition \
-  proofs.ConfidentialTokenMintPairRollback proofs.ConfidentialTokenMintPreview
+  proofs.ConfidentialTokenMintPairRollback proofs.ConfidentialTokenMintProcessorStatement \
+  proofs.ConfidentialTokenMintProcessorCases
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
 import proofs.ConfidentialTokenMintComposition
 import proofs.ConfidentialTokenMintPairRollback
-import proofs.ConfidentialTokenMintPreview
+import proofs.ConfidentialTokenMintProcessorStatement
 
 open Lean
 
 run_cmd do
   let roots := [
+    ``OpenZeppelinPort.ConfidentialTokenMintPreviewClaim.checked_arguments,
+    ``OpenZeppelinPort.ConfidentialTokenMintPreviewClaim.checked_preimage_iff,
+    ``OpenZeppelinPort.ConfidentialTokenMintPreviewClaim.checked_communication_eq_claim,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorLedger.parsed_program,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorLedger.checked_ledger_execution,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorPair.recovered_source,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorPair.agreed_inputs,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorPair.mismatch_preserves_snapshot,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorPair.commit_once,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorSchedule.checked_run_schedule,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorCredit.accepted_transition,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.accepted_statement,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.statement_iff,
+    ``OpenZeppelinPort.ConfidentialTokenMintProcessorStatement.checked_mint,
     ``OpenZeppelinPort.ConfidentialTokenMintPreview.scan_schedule,
     ``OpenZeppelinPort.ConfidentialTokenMintPreview.preview_payload,
     ``OpenZeppelinPort.ConfidentialTokenMintPreview.communication_eq_claim,
@@ -118,6 +133,33 @@ lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialToken.lean
 lean --run NoctiumMain.lean compile examples/openzeppelin/ConfidentialTokenComposition.lean \
   --target "$target" --emit ledger --emit witness --output "$artifacts/caller"
 
+if [[ $native_only == 0 ]]; then
+  cat > "$scratch/CheckArtifacts.lean" <<'EOF'
+import proofs.ConfidentialTokenMintProcessorStatement
+
+open OpenZeppelinPort
+
+def main (args : List String) : IO Unit := do
+  let [callee, caller] := args | throw (IO.userError "expected callee and caller prefixes")
+  let read := fun (path : String) => do pure (← IO.FS.readBinFile path).data.toList
+  let zkir ← read (callee ++ ".zkir")
+  let impact ← read (callee ++ ".impact.json")
+  let claimZkir ← read (caller ++ ".zkir")
+  let claimImpact ← read (caller ++ ".impact.json")
+  unless ConfidentialTokenMintSoundness.check zkir impact &&
+      ConfidentialTokenMintProcessorWhole.checkedArtifact zkir do
+    throw (IO.userError "fresh mint failed the source or typed processor artifact checks")
+  if ConfidentialTokenMintSoundness.check zkir claimImpact ||
+      ConfidentialTokenMintSoundness.check claimZkir impact ||
+      ConfidentialTokenMintProcessorWhole.checkedArtifact claimZkir then
+    throw (IO.userError "mint artifact checks accepted a caller substitution")
+  IO.println "mint artifact checks passed and rejected all three caller substitutions"
+EOF
+  isolated_lean --run "$scratch/CheckArtifacts.lean" \
+    "$artifacts/callee/OpenZeppelinPort.ConfidentialToken.mint" \
+    "$artifacts/caller/OpenZeppelinPort.TokenMinter.claimMint"
+fi
+
 shasum -a 256 \
   "$artifacts/caller/OpenZeppelinPort.TokenMinter.claimMint.impact.json" \
   "$artifacts/callee/OpenZeppelinPort.ConfidentialToken.mint.impact.json"
@@ -134,7 +176,9 @@ grep -q '^test result: ok\. 1 passed; 0 failed;' "$scratch/native.log" || {
 echo 'mint native replay passed with fresh plans and composition controls'
 
 if [[ $linked == 1 ]]; then
+  mkdir -m 700 "$scratch/cases"
   NOCTIUM_MINT_BINDING_ARTIFACTS="$artifacts" \
+    NOCTIUM_LINKED_MINT_CASE_DIR="$scratch/cases" \
     python3 -B scripts/proofs/run-native-assurance.py confidential_token \
       confidential_token_mint_proves_linked_intent -- --ignored --exact --nocapture \
       | tee "$scratch/linked.log"
@@ -142,4 +186,10 @@ if [[ $linked == 1 ]]; then
     echo 'expected exactly one passing linked mint proof test' >&2
     exit 1
   }
+  cargo +1.100.0 build --manifest-path runtime/Cargo.toml --locked --offline \
+    --no-default-features --features zkir-321 --example mint_processor_oracle
+  isolated_lean --run scripts/proofs/ConfidentialTokenMintLinkedAgreement.lean \
+    "$CARGO_TARGET_DIR/debug/examples/mint_processor_oracle" \
+    "$artifacts/callee/OpenZeppelinPort.ConfidentialToken.mint.zkir" \
+    "$scratch/cases/mint-linked.json"
 fi

@@ -46,6 +46,12 @@ BASIS_FILE_SHA256 = {
 # live proof sources, assurance drivers, and funded adapter use separate pins.
 CURRENT_FILE_SHA256 = {
     **BASIS_FILE_SHA256,
+    "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean":
+        "ca821c0b19487349f347edea4131565b6a8e64dee33aba57b044647df48a6ad5",
+    "proofs/ConfidentialTokenMintProcessorCases.lean":
+        "5ec69fdd4ff1a022cb61e9486bed1875fa6b17f5f449541691e16346fd2cb849",
+    "runtime/examples/mint_processor_oracle.rs":
+        "4ab784e2b610cd9d2373544fb1134785676570f4ed551c6613c6af8ab4365de7",
     "examples/openzeppelin/ConfidentialToken.lean":
         "0df82d42434409b927188d5cd8db649ceaece359316183578552b662318efdb3",
     "scripts/proofs/check-confidential-token-mint.py":
@@ -61,7 +67,7 @@ CURRENT_FILE_SHA256 = {
     "proofs/ConfidentialTokenMintSoundness.lean":
         "7c0e11fc84f702016e05cef38bb454e0b41b0e7682c67e43cbb4a64d2bb2ad1a",
     "scripts/proofs/replay-mint-processor-histories.sh":
-        "171aaafb3d6e5ed2ea417d0866baa2e597853286a1368a1a7a060bec2ab7234c",
+        "4631361577520f4125e4d82c6f7c0923c55aa753971b01d3c07dd930b9c1166d",
     "scripts/proofs/mint-source-closure.sh":
         "3ae19b31e0c4601220df69ddb69c1832f37a747aea065db6ad6e8c6bdf76abb9",
     "scripts/proofs/ConfidentialTokenMintReplay.lean":

@@ -417,6 +417,9 @@ class ConfidentialTokenMintCaseTests(unittest.TestCase):
 
     def test_rejects_changed_comparison_and_processor_inputs(self) -> None:
         for relative in ("scripts/proofs/mint-source-closure.sh",
+                         "scripts/proofs/ConfidentialTokenMintProcessorAgreement.lean",
+                         "proofs/ConfidentialTokenMintProcessorCases.lean",
+                         "runtime/examples/mint_processor_oracle.rs",
                          "scripts/proofs/ConfidentialTokenMintReplay.lean",
                          "proofs/ConfidentialTokenMintComparison.lean",
                          "proofs/ConfidentialTokenMintRustImpactCompleteness.lean",

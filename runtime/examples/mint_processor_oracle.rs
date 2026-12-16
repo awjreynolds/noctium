@@ -41,6 +41,8 @@ enum Request {
     },
     #[serde(rename = "hash")]
     Hash { bytes: String },
+    #[serde(rename = "mintCommitment")]
+    MintCommitment { inputs: [String; 4] },
     #[serde(rename = "encode")]
     Encode { scalar: String },
 }
@@ -111,6 +113,16 @@ fn evaluate(request: Request) -> Result<Value> {
             }
             let digest = Sha256::digest(hex::decode(bytes)?);
             Ok(json!({"bytes": hex::encode(digest)}))
+        }
+        Request::MintCommitment { inputs } => {
+            let [opening, high, low, amount] = inputs;
+            let digest = transient_crypto::hash::transient_hash(&[
+                field(&opening)?,
+                field(&high)?,
+                field(&low)?,
+                field(&amount)?,
+            ]);
+            Ok(json!({"native": hex::encode(digest.as_le_bytes())}))
         }
         Request::Encode { scalar: value } => {
             let values = encode_offcircuit(&scalar(&value)?);

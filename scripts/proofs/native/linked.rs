@@ -2,14 +2,17 @@
 #[ignore = "requires NOCTIUM_MINT_BINDING_ARTIFACTS, NOCTIUM_CLAIM_MINT_PROOF_SRS and NOCTIUM_MINT_PROOF_SRS"]
 fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
     use futures::executor::block_on;
-    use ledger::structure::{INITIAL_PARAMETERS, ProofVersioned};
+    use ledger::structure::{INITIAL_PARAMETERS, ProofPreimageVersioned, ProofVersioned};
     use noctium_runtime::{assembly::NativeIntent, proof::TrustedParameters};
+    use onchain_runtime::transcript::Transcript;
     use rand::rngs::OsRng;
-    use serialize::tagged_serialize;
+    use serialize::{Serializable, tagged_serialize};
+    use std::sync::OnceLock;
     use transient_crypto::proofs::{
         KeyLocation, ParamsVerifier, Proof, ProofPreimage, ProvingKeyMaterial, ProvingProvider,
         Resolver, VerifierKey, Zkir,
     };
+    use transient_crypto::{commitment::Pedersen, repr::FieldRepr};
 
     // Generate both key pairs locally. No deployed verifier or funded ledger
     // snapshot is involved in this unbalanced intent.
@@ -19,6 +22,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
         verifier_params: ParamsVerifier,
         verifier: VerifierKey,
         keys: ProvingKeyMaterial,
+        proved_inputs: OnceLock<(Fr, Vec<Option<usize>>)>,
     }
     impl Slot {
         fn new(
@@ -53,6 +57,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
                 verifier_params,
                 verifier,
                 keys,
+                proved_inputs: OnceLock::new(),
             })
         }
     }
@@ -81,6 +86,12 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
             bound.binding_input = binding.expect("ledger must supply the intent binding");
             let (proof, activity) = bound.prove::<IrSource>(OsRng, &slot.params, &self).await?;
             assert_eq!(activity, self.check(preimage).await?);
+            anyhow::ensure!(
+                slot.proved_inputs
+                    .set((bound.binding_input, activity))
+                    .is_ok(),
+                "duplicate proof in linked call slot"
+            );
             Ok(proof)
         }
         fn split(&mut self) -> Self {
@@ -91,7 +102,45 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
         }
     }
 
+    fn fields(values: &[Fr]) -> Vec<String> {
+        values
+            .iter()
+            .map(|value| hex::encode(value.as_le_bytes()))
+            .collect()
+    }
+
+    fn serialized_hex(value: &impl Serializable) -> anyhow::Result<String> {
+        let mut bytes = Vec::new();
+        Serializable::serialize(value, &mut bytes)?;
+        Ok(hex::encode(bytes))
+    }
+
+    fn metadata(part: &Transcript<Db>) -> anyhow::Result<Json> {
+        Ok(json!({
+            "operationCount": part.program.len(),
+            "computeTime": part.gas.compute_time.into_picoseconds(),
+            "readTime": part.gas.read_time.into_picoseconds(),
+            "bytesWritten": part.gas.bytes_written,
+            "bytesDeleted": part.gas.bytes_deleted,
+            "effects": serialized_hex(&part.effects)?,
+        }))
+    }
+
+    let case_dir = std::env::var_os("NOCTIUM_LINKED_MINT_CASE_DIR").map(std::path::PathBuf::from);
+    if let Some(dir) = &case_dir {
+        let info = dir.symlink_metadata()?;
+        anyhow::ensure!(info.is_dir(), "expected a private linked case directory");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            anyhow::ensure!(
+                info.permissions().mode() & 0o077 == 0,
+                "linked case directory must be private"
+            );
+        }
+    }
     let (intent, caller, mint) = prepare_linked_mint()?;
+    assert_eq!(mint.instructions.len(), 317);
     let slots = [
         Slot::new(
             caller,
@@ -124,11 +173,8 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
         .map(|(call, slot)| (location(&call.address.0.0, &call.entry_point.0), slot))
         .collect::<BTreeMap<_, _>>();
     assert_eq!(materials.len(), 2);
-    let (_, proved) = block_on(intent.prove(
-        1,
-        Local(&materials),
-        &INITIAL_PARAMETERS.cost_model.runtime_cost_model,
-    ))?;
+    let costs = &INITIAL_PARAMETERS.cost_model.runtime_cost_model;
+    let (_, proved) = block_on(intent.prove(1, Local(&materials), costs))?;
     assert_eq!(proved.binding_commitment, intent.binding_commitment);
     let calls = proved.calls().collect::<Vec<_>>();
     assert_eq!(calls.len(), 2);
@@ -160,7 +206,7 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
             .verify(&slot.verifier_params, proof, statement.iter().copied())?;
         assert!(
             slot.verifier
-                .verify(&slot.verifier_params, swapped, statement.into_iter())
+                .verify(&slot.verifier_params, swapped, statement.iter().copied())
                 .is_err(),
             "the other call's proof verified in this slot"
         );
@@ -170,6 +216,98 @@ fn confidential_token_mint_proves_linked_intent() -> anyhow::Result<()> {
                 .is_err(),
             "attached proof verified against a different intent"
         );
+        if index != 1 {
+            continue;
+        }
+
+        // The callee is last. Both proofs have now passed positive and negative
+        // checks. Keep the original program and gas, before the ledger adds Noops.
+        let ProofPreimageVersioned::V2(preimage) = &before.proof else {
+            anyhow::bail!("expected a v2 mint preimage");
+        };
+        anyhow::ensure!(
+            before.entry_point.0 == b"mint"
+                && preimage.key_location == location(&before.address.0.0, b"mint"),
+            "unexpected linked mint identity"
+        );
+        let (binding, skips) = slot.proved_inputs.get().expect("mint proof inputs");
+        let (commitment, opening) = preimage
+            .communications_commitment
+            .ok_or_else(|| anyhow::anyhow!("missing mint commitment"))?;
+        let zero = Fr::from(0u64);
+        anyhow::ensure!(
+            *binding != zero
+                && commitment != zero
+                && opening != zero
+                && commitment == before.communication_commitment,
+            "invalid linked mint header"
+        );
+        anyhow::ensure!(
+            preimage.inputs.len() == 3 && statement.len() == 300 && skips.len() == 75,
+            "linked mint dimensions changed"
+        );
+        let groups = before
+            .guaranteed_transcript
+            .iter()
+            .chain(before.fallible_transcript.iter())
+            .flat_map(|part| part.program.iter_deref())
+            .map(|operation| {
+                let mut group = Vec::new();
+                operation.field_repr(&mut group);
+                group
+            })
+            .collect::<Vec<_>>();
+        anyhow::ensure!(
+            groups
+                .iter()
+                .flatten()
+                .eq(preimage.public_transcript_inputs.iter()),
+            "mint operation fields differ from active inputs"
+        );
+        let mut active = groups.iter();
+        let mut expected = vec![*binding, commitment];
+        for skip in skips {
+            match skip {
+                None => expected.extend_from_slice(
+                    active
+                        .next()
+                        .ok_or_else(|| anyhow::anyhow!("missing mint operation"))?,
+                ),
+                Some(width) => expected.extend(std::iter::repeat_n(zero, *width)),
+            }
+        }
+        anyhow::ensure!(
+            active.next().is_none() && expected == statement,
+            "mint proof schedule differs from verified ledger fields"
+        );
+        if let Some(dir) = &case_dir {
+            let parent: Pedersen = proved.binding_commitment.into();
+            let case = json!({
+                "headerInputs": fields(&preimage.inputs),
+                "bindingInput": hex::encode(binding.as_le_bytes()),
+                "communicationsCommitment": hex::encode(commitment.as_le_bytes()),
+                "opening": hex::encode(opening.as_le_bytes()),
+                "publicTape": fields(&preimage.public_transcript_outputs),
+                "privateTape": fields(&preimage.private_transcript),
+                "activeTape": fields(&preimage.public_transcript_inputs),
+                "activeGroups": groups.iter().map(|group| fields(group)).collect::<Vec<_>>(),
+                "proofPublicFields": fields(&statement),
+                "proofSkips": skips,
+                "address": hex::encode(before.address.0.0),
+                "entryPoint": hex::encode(&before.entry_point.0),
+                "parentPedersen": serialized_hex(&parent)?,
+                "noopConstant": costs.noop_constant.into_picoseconds(),
+                "noopCoefficient": costs.noop_coeff_arg.into_picoseconds(),
+                "guaranteed": before.guaranteed_transcript.as_deref().map(metadata).transpose()?,
+                "fallible": before.fallible_transcript.as_deref().map(metadata).transpose()?,
+            });
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            let file = options.open(dir.join("mint-linked.json"))?;
+            serde_json::to_writer(file, &case)?;
+        }
     }
     println!(
         "{}",
