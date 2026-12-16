@@ -160,6 +160,21 @@ at every callback, including both failure paths. The Lean interpreter
 covers this fixed function. Rust session equivalence, durable persistence
 and transaction finality require separate evidence.
 
+The [source replay](../../scripts/proofs/GuardedWitnessRecorder.lean)
+also executes the original helper program through the Lean recorder and
+both replay APIs. Six successes and eight assertion failures check provider
+order, arguments, staged state, results and journal erasure. The false
+branch consumes static rows 0, 4, 5 and 6 as tape entries 0 through 3.
+Successful cases compare all six ordered input names and values. Tests
+reject a flipped flag, an incorrect ordinal, a missing tail, an extra
+callback and calls after a terminal provider failure.
+
+A second fixture exercises nested branches and a local binding named
+`expected`. The continuation returns the original 7 after a selected
+arm binds 11. Skipping the outer arm leaves the inner flag false and
+the amount zero in the complete circuit inputs. [Replay scope](typed-witnesses.md#guarded-native-binding-update)
+lists the admission limits.
+
 ## Native proofs for both branches
 
 Run `bash scripts/proofs/replay-guarded-witness-comparison.sh --with-proofs`

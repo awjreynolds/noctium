@@ -586,4 +586,8 @@ Native checker, prover, C++ and ledger tests complement those source facts. They
 
 ## Guarded native binding update
 
-[Binding schema2](guarded-witnesses.md) adds closed call guards, conditional provider execution and canonical skipped native slots. Straight-line schema1 bindings retain their existing format. The scoped native case does not extend the earlier source semantic theorems to schema2. General guarded ledger/helper effects and complete compiler preservation remain separate work.
+[Binding schema2](guarded-witnesses.md) adds closed call guards, conditional provider execution and canonical skipped native slots. Straight-line schema1 bindings retain their existing format.
+
+The Lean recorder now admits scoped branches whose arms fall through. Each selected arm shares the tape and private journal with the continuation. Local bindings stay inside the arm. The eligibility check visits both arms, including nested branches. An early return inside an arm, a loop or a ledger statement still fails admission.
+
+Both replay APIs compile through the hosted witness path. The ordinary helper compiler keeps its guarded-witness restriction. Replay evaluates each guard using the original inputs and earlier result leaves. Active calls consume consecutive tape entries. Inactive calls supply typed defaults without consuming entries. A failed run validates the recorded prefix and yields no circuit inputs. The recording and replay theorem above still assumes successful validation and the admitted host boundary. [The guarded replay](guarded-witnesses.md#provider-order-and-staged-values) checks one concrete mapping from dynamic calls to native inputs.

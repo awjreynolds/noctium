@@ -20,10 +20,10 @@ profile=profiles/midnight-ledger-9-zkir-3.2.1-target.json
 certificate=scripts/proofs/GuardedWitnessComparison.lean
 unset LEAN_PATH LEAN_SRC_PATH
 lake build Noctium.Cli Noctium.Compiler Noctium.Frontend Noctium.Verification.NativeRelationJson \
-  Noctium.Verification.ImpactScheduleComparison >&2
+  Noctium.Verification.ImpactScheduleComparison Noctium.Witness.Semantics >&2
 LEAN_PATH="$scratch/imports:$(lake env printenv LEAN_PATH)"
 export LEAN_PATH
-mkdir -p "$scratch/imports/tests" "$scratch/imports/proofs"
+mkdir -p "$scratch/imports/tests" "$scratch/imports/proofs" "$scratch/imports/scripts/proofs"
 lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/proofs/GuardedWitnessRelation.olean" \
   proofs/GuardedWitnessRelation.lean >&2
 module="$scratch/imports/tests/GuardedWitness.olean"
@@ -32,6 +32,8 @@ for proof in GuardedWitnessSource GuardedWitnessImpact GuardedWitnessOperation G
   lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/proofs/$proof.olean" \
     "proofs/$proof.lean" >&2
 done
+lean -D Elab.async=false -D warningAsError=true -o "$scratch/imports/scripts/proofs/GuardedWitnessRecorder.olean" \
+  scripts/proofs/GuardedWitnessRecorder.lean >&2
 lean --deps "$certificate" | grep -Fx "$module" >&2
 
 emit() {
@@ -145,6 +147,7 @@ print(json.dumps({
     "operationCertificate": "Noctium.GuardedWitnessOperation.preservation",
     "acceptanceCertificate": "Noctium.GuardedWitnessOperation.source_native_iff",
     "providerCertificate": "Noctium.GuardedWitnessControl.schedule",
+    "recorderCertificate": "Noctium.Witness.Semantics.recordInvocation_replayInvocation_matches",
     "modes": ["rangeAndAssertions", "includingComparisons"], "both": baseline,
     "method": "zkir mock-compile", "proofsGenerated": proofs is not None,
     **({"nativeProofs": proofs} if proofs is not None else {}),

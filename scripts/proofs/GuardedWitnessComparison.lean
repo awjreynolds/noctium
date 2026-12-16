@@ -1,6 +1,6 @@
 import tests.GuardedWitness
 import Noctium.Compiler
-import proofs.GuardedWitnessControl
+import scripts.proofs.GuardedWitnessRecorder
 
 /-! The two production rewrite modes are a no-op relative to one another
 for this operation. Recompute all four products from the imported source.
@@ -92,7 +92,8 @@ run_cmd do
       ``GuardedWitnessSource.claim_run, ``GuardedWitnessImpact.accepted_iff,
       ``GuardedWitnessOperation.preservation, ``GuardedWitnessOperation.both_branches,
       ``GuardedWitnessOperation.source_native_iff, ``GuardedWitnessControl.schedule,
-      ``GuardedWitnessControl.completion_iff, ``GuardedWitnessControl.completed_native] do
+      ``GuardedWitnessControl.completion_iff, ``GuardedWitnessControl.completed_native,
+      ``Witness.Semantics.recordInvocation_replayInvocation_matches] do
     for ax in ← Lean.collectAxioms root do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
         throwError "unapproved axiom {ax} in {root}"
@@ -180,6 +181,7 @@ def replay (root : System.FilePath) : IO Unit := do
   unless check before after do
     throw (IO.userError "GuardedWitness.claim differs from source emission or between modes")
   IO.ofExcept (checkRelation before)
+  IO.ofExcept (GuardedWitnessRecorder.check (← IO.ofExcept (parse before.control)))
   for (name, mutant) in ← IO.ofExcept (controls before) do
     if check mutant mutant || check mutant after || check before mutant then
       throw (IO.userError s!"accepted {name}")

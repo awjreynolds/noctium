@@ -397,7 +397,12 @@ private def eligibilityChildren : EligibilityNode → Option (List EligibilityNo
     | .readCell .. | .writeCell .. | .readMap .. | .readMember .. | .writeMap .. => none
     | .return none => some []
     | .return (some value) => some [.term value]
-    | .branch .. | .forRange .. | .emitEvent .. | .claimShielded ..
+    | .branch condition yes no =>
+        -- A scoped arm must fall through. Each nested branch checks its own arms.
+        let arms := yes ++ no
+        if arms.any (fun s => match s with | .return _ => true | _ => false) then none
+        else some (.term condition :: arms.map EligibilityNode.statement)
+    | .forRange .. | .emitEvent .. | .claimShielded ..
     | .claimContractCall .. => none
   | .term term => match term with
     | .unit | .native _ | .bool _ | .uint _ _ | .ref _ => some []
@@ -954,7 +959,7 @@ def admitNativeReplayWithCapabilities (capabilities : Capabilities) (limits : He
     .error "source program is outside the bounded native replay subset"
   discard ((Control.compileTypedWithCapabilities capabilities limits program entryName).mapError (·.message))
   let externalInputs ← externalInputSchema program entryName
-  let host ← (Helpers.compileHostedWithCapabilities capabilities limits (Noctium.Witness.eraseProgram program)
+  let host ← (Helpers.compileHostedWitnessWithCapabilities capabilities limits (Noctium.Witness.eraseProgram program)
     entryName).mapError (·.message)
   unless sameInputs (host.circuit.inputs.take externalInputs.length) externalInputs do
     .error "native compiler changed the ordered external input schema"
@@ -978,7 +983,7 @@ def admitNativeReplay (limits : Helpers.Limits) (program : Program) (entryName :
     .error "source program is outside the bounded native replay subset"
   discard ((Control.compileTypedWithLimits limits program entryName).mapError (·.message))
   let externalInputs ← externalInputSchema program entryName
-  let host ← (Helpers.compileHostedWithLimits limits (Noctium.Witness.eraseProgram program)
+  let host ← (Helpers.compileHostedWitnessWithLimits limits (Noctium.Witness.eraseProgram program)
     entryName).mapError (·.message)
   unless sameInputs (host.circuit.inputs.take externalInputs.length) externalInputs do
     .error "native compiler changed the ordered external input schema"
@@ -1030,6 +1035,16 @@ private def validateCallTape (program : Program) (context : EvalContext)
     | .failure _ =>
         if requireComplete then .error "successful witness tape contains a provider failure"
 
+private def callLeaves (call : WitnessCallBinding) (value : RuntimeValue) :
+    Except String (List (String × RuntimeValue)) := do
+  let leaves := match value with
+    | .unit => []
+    | .scalar scalar => [RuntimeValue.scalar scalar]
+    | .aggregate _ _ values => values.map fun leaf => RuntimeValue.scalar (.native leaf)
+  unless leaves.length == call.inputs.length do
+    .error "typed witness result leaves do not bijectively bind compiler inputs"
+  pure (call.inputs.zip leaves)
+
 private def bindTape (program : Program) (context : EvalContext)
     (calls : List WitnessCallBinding) (tape : List WitnessInvocation) :
     Except String (List (String × RuntimeValue)) := do
@@ -1037,17 +1052,80 @@ private def bindTape (program : Program) (context : EvalContext)
   let mut result := []
   for (call, event) in calls.zip tape do
     let .value value := event.reply | .error "failed provider call has no circuit result"
-    let fresh := match value with
-      | .unit => []
-      | .scalar scalar => call.inputs.map fun name => (name, .scalar scalar)
-      | .aggregate _ _ leaves => call.inputs.zip leaves |>.map fun (name, leaf) =>
-          (name, RuntimeValue.scalar (.native leaf))
-    unless fresh.length == call.inputs.length do
-      .error "typed witness result leaves do not bijectively bind compiler inputs"
+    let fresh ← callLeaves call value
     unless uniqueNames (result.map Prod.fst ++ fresh.map Prod.fst) do
       .error "typed witness result leaf name was reused"
     result := result ++ fresh
   pure result
+
+private def guardEnvironment (bindings : List (String × RuntimeValue)) :
+    Except String EvalEnv :=
+  bindings.mapM fun (name, value) => do
+    pure (name, ← runtimeScalar value)
+
+private def inactiveResult (program : Program) (result : ResultType) :
+    Except String RuntimeValue := do
+  match result with
+  | .unit => pure .unit
+  | .scalar ty => pure (.scalar (← Noctium.defaultValue ty))
+  | .composite type =>
+      makeAggregateRuntime program type (List.replicate (← resultLeafCount program result) 0)
+
+/-- Guards use external inputs and only the leaves of earlier static rows.
+Inactive rows supply the compiler's defaults without consuming a provider.
+A failed execution only constrains the prefix through its last recorded call. -/
+private def selectGuardedCalls (program : Program) (context : EvalContext)
+    (original : List (String × RuntimeValue)) (calls : List WitnessCallBinding)
+    (tape : List WitnessInvocation) (requireComplete : Bool) :
+    Except String (List WitnessCallBinding × List (String × RuntimeValue)) := do
+  unless calls.any (·.guarded) do return (calls, [])
+  let mut env ← guardEnvironment original
+  let mut remaining := tape
+  let mut selected : List WitnessCallBinding := []
+  let mut defaults := []
+  for call in calls do
+    if !requireComplete && remaining.isEmpty then break
+    let active ← call.guard.eval context env
+    let signature ← (Helpers.witnessSignature program call.name).mapError (·.message)
+    unless call.result == signature.result &&
+        call.inputs.length == (← resultLeafCount program call.result) do
+      .error "guarded witness result layout differs from its declaration"
+    let mut fresh := []
+    if active then
+      let event :: rest := remaining | .error "guarded witness tape is missing an active call"
+      unless sameInvocation selected.length call.path call.site signature event.arguments event &&
+          validateWitnessArguments program context signature event.arguments do
+        .error "guarded witness tape does not match the next active call"
+      selected := selected ++ [{call with ordinal := selected.length}]
+      remaining := rest
+      match event.reply with
+      | .failure _ =>
+          if requireComplete || !rest.isEmpty then
+            .error "provider failure must terminate a failed witness tape"
+      | .value value =>
+          unless runtimeMatches program context call.result value do
+            .error "guarded witness tape contains an invalid typed result"
+          fresh ← callLeaves call value
+    else
+      let value ← inactiveResult program call.result
+      unless runtimeMatches program context call.result value do
+        .error "guarded witness result has no admitted inactive default"
+      fresh ← callLeaves call value
+      defaults := defaults ++ fresh
+    env := env ++ (← guardEnvironment fresh)
+  pure (selected, defaults)
+
+private def replayTapeInputs (program : Program) (context : EvalContext)
+    (original : List (String × RuntimeValue)) (calls : List WitnessCallBinding)
+    (tape : List WitnessInvocation) (requireComplete : Bool) :
+    Except String (List (String × RuntimeValue)) := do
+  let (active, defaults) ← selectGuardedCalls program context original calls tape requireComplete
+  if requireComplete then
+    let fresh ← bindTape program context active tape
+    pure (fresh ++ defaults)
+  else
+    validateCallTape program context active tape false
+    pure []
 
 private def sameRuntimeBindings (left right : List (String × RuntimeValue)) : Bool :=
   left.length == right.length && (left.zip right).all fun (a, b) =>
@@ -1366,6 +1444,10 @@ private def poseidonPermutationPost (context : EvalContext) (lane : Fin 3)
     throw "raw Poseidon permutation oracle returned a malformed lane vector"
   pure (.scalar (.native lanes[lane.val]!))
 
+private def branchChoice : RuntimeValue → Except String Bool
+  | .scalar (.bool selected) => .ok selected
+  | _ => .error "helper branch requires Bool"
+
 mutual
   private def evalTerm : Nat → Program → EvalContext → HostGrants → Provider → Nat →
       List (String × RuntimeValue) → Term → MachineM RuntimeValue
@@ -1544,7 +1626,15 @@ mutual
               fail "ledger state statements are outside the bounded native replay semantics"
           | .readMap .. | .readMember .. | .writeMap .. =>
               fail "ledger state statements are outside the bounded native replay semantics"
-          | .branch .. | .forRange .. =>
+          | .branch condition yes no => do
+              let value ← evalTerm fuel program context grants provider declaration.id.scope environment condition
+              let selected ← liftResult (branchChoice value)
+              -- Only the selected arm changes the tape and private journal.
+              -- Its local bindings do not escape to the continuation.
+              evalBody fuel program context grants provider declaration environment
+                (if selected then yes else no) >>= fun _ =>
+                  evalBody fuel program context grants provider declaration environment rest
+          | .forRange .. =>
               fail "structured control is outside the bounded native replay semantics"
           | .emitEvent .. =>
               fail "event statements are outside the bounded native replay semantics"
@@ -2114,7 +2204,15 @@ private theorem body_recordSafe_step (fuel : Nat)
             (bodySafe program context grants provider declaration environment rest)
     | branch condition yes no =>
       simp only [evalBody]
-      exact recordSafe_fail _
+      apply recordSafe_bind
+      · exact termSafe program context grants provider declaration.id.scope environment condition
+      · intro value
+        apply recordSafe_bind
+        · exact recordSafe_liftResult _
+        · intro selected
+          exact recordSafe_bind _ _
+            (bodySafe program context grants provider declaration environment _)
+            (fun _ => bodySafe program context grants provider declaration environment rest)
     | forRange index start stop loopBody =>
       simp only [evalBody]
       exact recordSafe_fail _
@@ -2478,12 +2576,10 @@ def replayInvocationWithCapabilities (capabilities : Capabilities) (limits : Hel
   let requireComplete := match invocation.observation.result with
     | .success _ => true
     | .failure _ => false
-  validateCallTape invocation.source context admission.host.calls
+  let fresh ← replayTapeInputs invocation.source context invocation.originalInputs admission.host.calls
     invocation.observation.tape requireComplete
   let completeValues ← match invocation.observation.result with
-    | .success _ => do
-        let fresh ← bindTape invocation.source context admission.host.calls invocation.observation.tape
-        validateCompleteInputMap context admission invocation.originalInputs fresh
+    | .success _ => validateCompleteInputMap context admission invocation.originalInputs fresh
     | .failure _ => pure []
   let completeInputs := match invocation.observation.result with
     | .success _ =>
@@ -2523,12 +2619,10 @@ def replayInvocation (limits : Helpers.Limits) (fuel : Nat) (context : EvalConte
   let requireComplete := match invocation.observation.result with
     | .success _ => true
     | .failure _ => false
-  validateCallTape invocation.source context admission.host.calls
+  let fresh ← replayTapeInputs invocation.source context invocation.originalInputs admission.host.calls
     invocation.observation.tape requireComplete
   let completeValues ← match invocation.observation.result with
-    | .success _ => do
-        let fresh ← bindTape invocation.source context admission.host.calls invocation.observation.tape
-        validateCompleteInputMap context admission invocation.originalInputs fresh
+    | .success _ => validateCompleteInputMap context admission invocation.originalInputs fresh
     | .failure _ => pure []
   let completeInputs := match invocation.observation.result with
     | .success _ =>
@@ -4246,7 +4340,28 @@ private theorem evalBody_successSim_step (fuel : Nat) (program : Program)
           (bodySim declaration environment rest)
     | branch condition yes no =>
       simp only [Noctium.Witness.eraseStages, evalBody]
-      exact successSim_fail _
+      apply successSim_bind
+      · exact termSafe declaration.id.scope environment condition
+      · intro value
+        apply recordSafe_bind
+        · exact recordSafe_liftResult _
+        · intro selected
+          exact recordSafe_bind _ _ (bodySafe declaration environment _)
+            (fun _ => bodySafe declaration environment rest)
+      · exact termSim declaration.id.scope environment condition
+      · intro value
+        apply successSim_bind
+        · exact recordSafe_liftResult _
+        · intro selected
+          exact recordSafe_bind _ _ (bodySafe declaration environment _)
+            (fun _ => bodySafe declaration environment rest)
+        · exact successSim_liftResult _
+        · intro selected
+          apply successSim_bind
+          · exact bodySafe declaration environment _
+          · exact fun _ => bodySafe declaration environment rest
+          · cases selected <;> exact bodySim declaration environment _
+          · exact fun _ => bodySim declaration environment rest
     | forRange index start stop loopBody =>
       simp only [Noctium.Witness.eraseStages, evalBody]
       exact successSim_fail _
@@ -4903,6 +5018,11 @@ private theorem evalBody_failureSim_step (fuel : Nat) (program : Program)
     (termFailure : ∀ scope environment term, FailureSim
       (evalTerm fuel program context grants sourceProvider scope environment term)
       (evalTerm fuel (Noctium.Witness.eraseProgram program) context grants replayProvider scope environment term))
+    (bodySuccess : ∀ declaration environment body, SuccessSim
+      (evalBody fuel program context grants sourceProvider declaration environment body)
+      (evalBody fuel (Noctium.Witness.eraseProgram program) context grants replayProvider
+        {declaration with body := Noctium.Witness.eraseStages declaration.body}
+        environment (Noctium.Witness.eraseStages body)))
     (bodyFailure : ∀ declaration environment body, FailureSim
       (evalBody fuel program context grants sourceProvider declaration environment body)
       (evalBody fuel (Noctium.Witness.eraseProgram program) context grants replayProvider
@@ -5099,7 +5219,31 @@ private theorem evalBody_failureSim_step (fuel : Nat) (program : Program)
               machineMMonad, Monad.toBind, Bind.bind]
     | branch condition yes no =>
       simp only [Noctium.Witness.eraseStages, evalBody]
-      exact failureSim_fail _
+      apply failureSim_bind
+      · exact termSafe declaration.id.scope environment condition
+      · intro value
+        apply recordSafe_bind
+        · exact recordSafe_liftResult _
+        · intro selected
+          exact recordSafe_bind _ _ (bodySafe declaration environment _)
+            (fun _ => bodySafe declaration environment rest)
+      · exact termFailure declaration.id.scope environment condition
+      · exact termSuccess declaration.id.scope environment condition
+      · intro value
+        apply failureSim_bind
+        · exact recordSafe_liftResult _
+        · intro selected
+          exact recordSafe_bind _ _ (bodySafe declaration environment _)
+            (fun _ => bodySafe declaration environment rest)
+        · exact failureSim_liftResult _
+        · exact successSim_liftResult _
+        · intro selected
+          apply failureSim_bind
+          · exact bodySafe declaration environment _
+          · exact fun _ => bodySafe declaration environment rest
+          · cases selected <;> exact bodyFailure declaration environment _
+          · cases selected <;> exact bodySuccess declaration environment _
+          · exact fun _ => bodyFailure declaration environment rest
     | forRange index start stop loopBody =>
       simp only [Noctium.Witness.eraseStages, evalBody]
       exact failureSim_fail _
@@ -5963,6 +6107,7 @@ theorem eraseProgram_evaluator_failureSim (program : Program)
         intro declaration environment body
         exact evalBody_failureSim_step fuel program context grants sourceProvider replayProvider
           termSafe bodySafe lowerSuccess.1 (fun scope environment term => ih.1 scope environment term)
+          lowerSuccess.2.2
           (fun declaration environment body => ih.2.2 declaration environment body)
           declaration environment body
       exact ⟨termFailureNow, termsFailureNow, bodyFailureNow⟩
@@ -6129,29 +6274,24 @@ theorem recordInvocation_replayInvocation_matches (limits : Helpers.Limits) (fue
         | true =>
           cases result with
           | error message =>
-            cases callTape : validateCallTape program context admission.host.calls finalState.tape false with
+            cases callTape : replayTapeInputs program context normalized admission.host.calls finalState.tape false with
             | error message => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape] at replayed
-            | ok unit =>
-              cases unit
+            | ok fresh =>
               simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape,
                 hErasedEntry, hErasedEnvironment, hReplayBody, completeCursor, cursorEq, tapeEq] at replayed
               cases replayed
               simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, executionObservation, cursorEq, tapeEq, sourceCursor, storeFrame, journalFrame]
           | ok value =>
-            cases callTape : validateCallTape program context admission.host.calls finalState.tape true with
+            cases callTape : replayTapeInputs program context normalized admission.host.calls finalState.tape true with
             | error message => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape] at replayed
-            | ok unit =>
-              cases unit
-              cases boundTape : bindTape program context admission.host.calls finalState.tape with
-              | error message => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape, boundTape] at replayed
-              | ok fresh =>
-                cases completeMap : validateCompleteInputMap context admission normalized fresh with
-                | error message => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape, boundTape, completeMap] at replayed
-                | ok completeValues =>
-                  simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape,
-                    boundTape, completeMap, hErasedEntry, hErasedEnvironment, hReplayBody, completeCursor, cursorEq, tapeEq] at replayed
-                  cases replayed
-                  simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, executionObservation, cursorEq, tapeEq, sourceCursor, storeFrame, journalFrame]
+            | ok fresh =>
+              cases completeMap : validateCompleteInputMap context admission normalized fresh with
+              | error message => simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape, completeMap] at replayed
+              | ok completeValues =>
+                simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, replayInvocation, executionObservation, modulus, bounded, hAdmission, supplied, same, callTape,
+                  completeMap, hErasedEntry, hErasedEnvironment, hReplayBody, completeCursor, cursorEq, tapeEq] at replayed
+                cases replayed
+                simp [bind, Except.bind, pure, Except.pure, Functor.map, Except.map, executionObservation, cursorEq, tapeEq, sourceCursor, storeFrame, journalFrame]
 
 #print axioms recordInvocation_replayInvocation_matches
 
