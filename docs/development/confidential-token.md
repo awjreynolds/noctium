@@ -133,7 +133,31 @@ supply cell and a canonical UInt128 amount input. The first 33 effects
 preserve the cells and amount, including both guarded initializers for
 the spend epoch. A successful call subtracts exactly the amount from
 supply and preserves all other cells. Underflow rules out success.
-Spender authorization and the encrypted escrow debit still need proofs.
+
+The [spender proof](../../proofs/ConfidentialTokenBurnFromOperation.lean)
+starts with a successful call. The account secret hashes to the returned
+spender ID. The encryption secret derives the public key stored under
+that ID in the entering ledger. The [identity check](../../proofs/ConfidentialTokenBurnFromIdentity.lean)
+compares both parts of the 32-byte ID. The [key check](../../proofs/ConfidentialTokenBurnFromKey.lean)
+compares both coordinates. A mismatched account hash or registered key
+rules out success. These claims assume the source evaluator's supplied
+oracles. They establish neither wallet provenance nor unique ownership
+of a secret.
+
+The [spend limit](../../proofs/ConfidentialTokenBurnFromLimit.lean)
+starts with the circuit's UInt248 escrow witness. A successful call
+requires the witness to fit UInt128 and cover the requested burn.
+The checked subtraction reduces the witness amount by exactly the
+decrease in public supply.
+
+Under the same Jubjub group model as direct burn, the
+[spender debit theorem](../../proofs/ConfidentialTokenBurnFromDebit.lean)
+derives the decryption of the two input points and of the two points
+reported by all four returned coordinates. With the same encryption scalar,
+the first pair decrypts to the generator multiple of the witness amount
+and the second to the generator multiple of the remainder. The public
+supply falls by the difference. Linking those points to the actual nested
+escrow read and write, and proving the owner's copy agrees, remain open.
 
 The first native history starts with 12 spendable and 7 pending. A transfer
 of 5 leaves 7 spendable, 12 pending and supply 19. An attempt to spend 13
@@ -149,9 +173,11 @@ The fourth history approves 5 out of 12 for a spender. Delegated burns
 of 0, 2 and 5 start from separate copies of the approved state. Both
 escrow ciphertexts and the owner memo decrypt to the remainder. Supply
 falls by the amount, the spend epoch advances to 1 and both accounts keep
-their liquid and pending balances. The native checks reject a spend of 6,
-the owner's secret in place of the spender's and a skipped epoch. These
-checks use synthetic keys. Compiler preservation for transfer and burn,
+their liquid and pending balances. Witness collection rejects a spend of 6.
+The [native checks](../../scripts/proofs/native/burn_from.rs) reject separate
+changes to the account secret, encryption secret and registered spender key.
+They also reject returning the owner as caller and skipping a spend epoch.
+These checks use synthetic keys. Compiler preservation for transfer and burn,
 proof generation and settlement require separate evidence.
 
 ## Composed mint

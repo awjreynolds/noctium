@@ -5,15 +5,21 @@
 `registerWithKey` and `mint`. Those two bundles cannot create a complete
 contract identity for a `WitnessExecution` current-state test.
 
-Run the local generator from the repository root:
+For a local host-state check, run the following from the repository root.
+The command creates a private directory under the shared checkout's
+`build/experiments/`, generates all 16 bundles, runs both the bundle admission
+test and the mint failure test, then removes the directory. The second test
+checks the admitted host state after a failed mint. Each Rust report must
+name exactly one passing test.
 
 ```sh
-python3 -B scripts/proofs/replay-confidential-token-full-bundles.py \
-  --fetch-official-srs
+python3 -B scripts/proofs/replay-confidential-token-full-bundles.py --check-mint-failure
 ```
 
-Use `--preflight-only` to rebuild the current compiler, emit all operations,
-check circuit aliases and SRS digests, then remove scratch without keygen.
+Add `--fetch-official-srs` to fetch missing parameters. For a separate
+preflight without key generation, replace `--check-mint-failure` with
+`--preflight-only`. Preflight checks fresh emission, circuit aliases and SRS
+digests, then removes scratch.
 
 The command emits the current Lean source, checks the 16 exported operation
 names, and runs the pinned ZKIR 3.2.1 `mock-compile-many` size preflight. It
@@ -32,13 +38,16 @@ It checks the aggregate retained payload against the runtime's 1 GiB limit,
 then runs an opt-in Rust test through production `ContractBundleSet::new`.
 The test rejects missing or duplicate operations, a crossed manifest pin,
 a swapped verifier key, altered source bytes and a separately pinned bundle
-with different source authority. Outputs remain under
-`build/experiments/confidential-token-full-bundles/` for the following mint
-failure/release test. Only the bundles and `manifest-pins.json` remain after a
-successful run. A failed run removes its owned output directory.
+with different source authority.
+
+To keep a bundle set for another consumer, omit `--check-mint-failure`.
+This runs the admission test alone and keeps the bundles and
+`manifest-pins.json` under `build/experiments/confidential-token-full-bundles/`
+in the shared checkout. Use `--output` to choose a fresh directory under
+the shared build root. A failed run removes its owned output directory.
 
 The generated pin file documents one local build. Review and distribute its
 manifest digests through an independent channel before using the bundles as
-release authority. This package does not prove source-to-native preservation,
-exercise a mint failure, or establish ledger finality. It supplies the missing
-complete authenticated bundle set needed for that next test.
+release authority. The local tests cover bundle admission and, in the
+temporary mode, host-state failure handling. Source-to-native preservation
+and ledger finality need separate evidence.

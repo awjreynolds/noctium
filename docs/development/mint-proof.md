@@ -191,16 +191,13 @@ assurance launcher now links the vendored Rust sources into its temporary
 checkout (`295f1e70`). The processor proof dependency and full release
 qualification remain open.
 
-Generate the bundles with the command in [the bundle prerequisite](mint-full-bundles.md),
-then run the focused test from the repository root:
+For the host-state failure test, use the [complete bundle replay](mint-full-bundles.md)
+from the repository root. The command checks both Rust tests by name and
+removes its generated bundles on exit. A run with cached official parameters
+needs no network access.
 
 ```sh
-NOCTIUM_MINT_FAILURE_BUNDLES="$PWD/build/experiments/confidential-token-full-bundles/bundles" \
-NOCTIUM_MINT_FAILURE_PINS="$PWD/build/experiments/confidential-token-full-bundles/manifest-pins.json" \
-NOCTIUM_MINT_FAILURE_SRS="$PWD/build/verified-params/ledger-9-zkir-321" \
-cargo test --manifest-path runtime/Cargo.toml --no-default-features --features zkir-321 \
-  --lib witness_execution::tests::mint_failure_release_keeps_the_admitted_host_state \
-  -- --ignored --exact
+python3 -B scripts/proofs/replay-confidential-token-full-bundles.py --check-mint-failure
 ```
 
 [The composed observer](../../proofs/ConfidentialTokenMintPairRelease.lean)
