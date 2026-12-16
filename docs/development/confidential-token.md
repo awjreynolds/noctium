@@ -755,7 +755,9 @@ remain separate obligations. The following positions start at zero.
 
 | Stream | Positions | Meaning |
 | --- | --- | --- |
+| Public | 0 through 13 | Two addresses split into two limbs each, then five pairs of point coordinates |
 | Public | 14 and 37 | Requested and observed spend counters, equal on success |
+| Public | 15 through 21 | Initialization, both memberships and four registered key coordinates |
 | Public | 22 through 34 | Two membership flags and eleven escrow fields |
 | Public | 35 and 36 | Owner and spender counter presence |
 | Public | 38 | Original supply |
@@ -766,6 +768,33 @@ The replay rejects an extra declaration, reordered public keys, reordered
 private bytes, changed balance visibility and a renamed counter. Proving
 the complete witness relation, deriving the private balance, points and
 mask, and verifying the full ledger encoder remain open.
+
+### Delegated burn ledger execution
+
+The [combined theorem](../../proofs/ConfidentialTokenBurnFromImpactRun.lean)
+connects all 93 scheduled Impact operations for the pinned `burnFrom` build.
+Guarded creation steps run only when their entries are missing. The proof
+uses the typed path and record evaluator for the first 87 operations and
+the scalar evaluator for the last six. All fragments share one witness.
+
+| Operations, starting at zero | What the proof checks |
+| --- | --- |
+| 0 through 25 | [Argument checks](../../proofs/ConfidentialTokenBurnFromArguments.lean) append the owner, spender, ten point coordinates and requested counter to the read trace without changing the ledger. |
+| 26 through 44 | [Registration reads](../../proofs/ConfidentialTokenBurnFromRegistration.lean) require initialization and both stored keys. [Source agreement](../../proofs/ConfidentialTokenBurnFromRegistrationGroups.lean) links the owner key to the supplied point and the spender key to the source result. |
+| 45 through 92 | The escrow read, optional counter setup, increment and writes check the old record and next counter, then replace the escrow and reduce supply. |
+
+The theorem assumes a successful source call, local ledger encodings,
+matching operands and input streams, and satisfaction of selected circuit
+constraints. Under these assumptions, execution succeeds exactly when
+the key coordinates, old record and next counter agree. The result fixes
+the modeled vector and its read trace. Proving the entire final vector
+encodes the source successor still requires the full ledger encoder and
+the origin of the computed values.
+
+The registration and argument checks reject fourteen altered artifacts.
+They inspect 45 and 36 circuit rows respectively. Seven overlap the input
+declarations, bringing the total to 299 distinct rows out of 669. This
+count includes declarations. The full circuit relation remains open.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
