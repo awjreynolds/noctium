@@ -843,8 +843,18 @@ the same two addresses and the 32-byte little-endian spend epoch.
 The scalar conversions use the low 31 digest bytes. Seven substitutions fail.
 The proof treats the first two blocks as separate private inputs.
 
-These results assume a satisfying assignment and the specified oracles.
-Witness construction and complete source-to-ledger correspondence stay open.
+The [complete program check](../../proofs/ConfidentialTokenBurnFromNativeProgram.lean)
+assembles a reference from the typed fragments and compares every decoded
+instruction, including all operands, at all 669 positions. Thirteen changes
+to point construction, the balance width and spender updates pass the earlier
+checks and fail this comparison. The comparison covers decoded instructions.
+Whitespace and object field order do not affect the result.
+
+The theorem `checked_burn` combines this check with one satisfying assignment,
+the Jubjub model, a matching owner secret and agreement of both incoming
+copies. It derives the ledger projections, memo mask, both new openings and
+the exact public debit. Witness construction, oracle correspondence and
+complete source-to-ledger preservation stay open.
 
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
