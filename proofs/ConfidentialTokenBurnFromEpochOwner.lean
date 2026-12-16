@@ -50,17 +50,17 @@ private theorem create_run (root : xs[8]? = some (.map owners))
 
 /-- An existing map survives intact. Only a missing owner receives an empty
 map. Other ledger slots retain their values in both branches. -/
-theorem prepared {prior : Option Entries}
+theorem prepared {prior : Option Entries} (spender : List Nat)
     (root : xs[8]? = some (.map owners))
     (stored : owners.lookup owner = prior.map Node.map) (reads : List Cell) :
     ∃ ys parents,
       (prepare owner prior.isSome).foldlM applyOp (start xs reads) =
         some (start ys (reads ++ [bitCell prior.isSome])) ∧
       ys[8]? = some (.map parents) ∧ parents.lookup owner = some (.map (prior.getD [])) ∧
-      ∀ i, i ≠ 8 → ys[i]? = xs[i]? := by
+      PairFrame.Holds xs ys owner spender := by
   cases prior with
   | some es =>
-    refine ⟨xs, owners, ?_, root, stored, fun _ _ => rfl⟩
+    refine ⟨xs, owners, ?_, root, stored, PairFrame.refl ..⟩
     simp [prepare, probe_run root, stored]
   | none =>
     let parents := updateAssoc owner (.map []) owners
@@ -70,8 +70,7 @@ theorem prepared {prior : Option Entries}
     · have bound := (List.getElem?_eq_some_iff.mp root).choose
       simp [bound]
     · simp [parents, updateAssoc]
-    · intro i ne
-      exact List.getElem?_set_ne (Ne.symm ne)
+    · exact PairFrame.create root stored spender
 
 def missing := ConfidentialTokenMintImpactPlan.absent "spendEpochOwnerPresent" 23
 

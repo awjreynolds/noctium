@@ -152,7 +152,7 @@ theorem checked_suffix {ctx : EvalContext} {env : EvalEnv}
       evaluateOperations ctx env EpochInit.schedule = some setup ∧
       evaluateOperations ctx env SpendEpoch.schedule = some steps ∧
       evaluateOperations ctx env NativeEscrow.schedule = some writes ∧
-      (∀ i, i ≠ 8 → ys[i]? = xs[i]?) ∧
+      PairFrame.Holds xs ys owner spender ∧
       ys[8]? = some (.map parents) ∧ parents.lookup owner = some (.map entries) ∧
       entries.lookup spender = some (EpochInit.epochCell (prior.getD 0)) ∧
       let next := prior.getD 0 + 1
@@ -171,16 +171,16 @@ theorem checked_suffix {ctx : EvalContext} {env : EvalEnv}
               [.scalar (NativeState.field (w NativeSupply.current))]))
         else none := by
   obtain ⟨preparedLedger, parentMap, ready, nextRoot, nextOwner, frame⟩ :=
-    prepared root outer reads
+    prepared spender root outer reads
   obtain ⟨setup, steps, writes, ys, parents, entries, setupAt, stepsAt, writesAt, frame',
       root', owner', entry', initTranscript, transcript, applied⟩ :=
     EpochInit.checked_suffix initSat epoch supply input ownerWire spenderWire modulus fromKey
       spenderKey flagAt readAt recordValues nextRoot nextOwner stored
-      ((frame 7 (by decide)).trans escrow) account ((frame 6 (by decide)).trans slot)
+      ((frame.slots 7 (by decide)).trans escrow) account ((frame.slots 6 (by decide)).trans slot)
       (reads ++ [bitCell previous.isSome])
   refine ⟨_, setup, steps, writes, ys, parents, entries,
     evaluate_prepare modulus fromKey ownerAt, setupAt, stepsAt, writesAt,
-    fun i ne => (frame' i ne).trans (frame i ne), root', owner', entry',
+    frame.trans frame', root', owner', entry',
     groups sat ownerInput ownerWire, initTranscript, transcript, ?_⟩
   rw [List.foldlM_append, ready, Option.bind_eq_bind, Option.bind_some]
   exact applied

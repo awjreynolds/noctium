@@ -45,7 +45,7 @@ def Executes (ctx : EvalContext) (e : EvalEnv) (raw : Lean.Json) (r : Roots)
     evaluateOperations ctx e SpendEpoch.schedule = some steps ∧
     evaluateOperations ctx e NativeEscrow.schedule = some writes ∧
     r.accounts.lookup owner = some (.map allowances) ∧
-    (∀ j, j ≠ 8 → ys[j]? = r.ledger[j]?) ∧
+    PairFrame.Holds r.ledger ys owner s.d.caller ∧
     ys[8]? = some (.map parents) ∧ parents.lookup owner = some (.map children) ∧
     children.lookup s.d.caller = some (EpochInit.epochCell (s.epochData.prior.getD 0)) ∧
     let suffix := steps ++ (writes ++ (NativeSupply.operations (w NativeSupply.current)

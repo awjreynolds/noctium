@@ -156,7 +156,7 @@ theorem checked_suffix {ctx : EvalContext} {env : EvalEnv}
       evaluateOperations ctx env schedule = some setup ∧
       evaluateOperations ctx env SpendEpoch.schedule = some steps ∧
       evaluateOperations ctx env NativeEscrow.schedule = some writes ∧
-      (∀ i, i ≠ 8 → ys[i]? = xs[i]?) ∧
+      PairFrame.Holds xs ys owner spender ∧
       ys[8]? = some (.map parents) ∧ parents.lookup owner = some (.map entries) ∧
       entries.lookup spender = some (epochCell (prior.getD 0)) ∧
       let next := prior.getD 0 + 1
@@ -177,8 +177,8 @@ theorem checked_suffix {ctx : EvalContext} {env : EvalEnv}
     prepared root outer stored reads
   obtain ⟨steps, writes, stepAt, writeAt, transcript, applied⟩ :=
     SpendEpoch.checked epoch supply ownerWire spenderWire fromKey spenderKey readAt recordValues
-      nextRoot nextOwner nextValue ((frame 7 (by decide)).trans escrow) account
-      ((frame 6 (by decide)).trans slot) (reads ++ [bitCell prior.isSome])
+      nextRoot nextOwner nextValue ((frame.slots 7 (by decide)).trans escrow) account
+      ((frame.slots 6 (by decide)).trans slot) (reads ++ [bitCell prior.isSome])
   refine ⟨_, steps, writes, ys, parents, entries,
     evaluate_prepare modulus fromKey spenderKey flagAt, stepAt, writeAt, frame, nextRoot,
     nextOwner, nextValue, groups sat input ownerWire spenderWire, transcript, ?_⟩

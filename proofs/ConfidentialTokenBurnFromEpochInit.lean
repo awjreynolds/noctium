@@ -1,4 +1,4 @@
-import proofs.ConfidentialTokenBurnFromSpendEpoch
+import proofs.ConfidentialTokenBurnFromPairFrame
 
 namespace OpenZeppelinPort.ConfidentialTokenBurnFrom.EpochInit
 
@@ -60,10 +60,10 @@ theorem prepared {prior : Option Nat}
         some (start ys (reads ++ [bitCell prior.isSome])) ∧
       ys[8]? = some (.map parents) ∧ parents.lookup owner = some (.map entries) ∧
       entries.lookup spender = some (epochCell (prior.getD 0)) ∧
-      ∀ i, i ≠ 8 → ys[i]? = xs[i]? := by
+      PairFrame.Holds xs ys owner spender := by
   cases prior with
   | some n =>
-    refine ⟨xs, owners, spenders, ?_, root, outer, stored, fun _ _ => rfl⟩
+    refine ⟨xs, owners, spenders, ?_, root, outer, stored, PairFrame.refl ..⟩
     simp [prepare, probe_run root outer, stored]
   | none =>
     let entries := updateAssoc spender (epochCell 0) spenders
@@ -76,8 +76,7 @@ theorem prepared {prior : Option Nat}
       simp [SpendEpoch.advance, bound, parents, entries, epochCell]
     · simp [parents, updateAssoc]
     · simp [entries, updateAssoc]
-    · intro i ne
-      exact List.getElem?_set_ne (Ne.symm ne)
+    · exact PairFrame.advance root outer spender 0
 
 def missing := ConfidentialTokenMintImpactPlan.absent "spendEpochPresent" 18
 
@@ -151,7 +150,7 @@ theorem checked {prior : Option Nat} {hash : Hash} {w : Assignment}
     ∃ setup steps ys parents entries,
       evaluateOperations ctx env schedule = some setup ∧
       evaluateOperations ctx env SpendEpoch.schedule = some steps ∧
-      (∀ i, i ≠ 8 → ys[i]? = xs[i]?) ∧
+      PairFrame.Holds xs ys owner spender ∧
       ys[8]? = some (.map parents) ∧ parents.lookup owner = some (.map entries) ∧
       entries.lookup spender = some (epochCell (prior.getD 0)) ∧
       (setup ++ steps).foldlM applyOp (start xs reads) =

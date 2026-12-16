@@ -38,6 +38,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEscrowResults.
   proofs/ConfidentialTokenBurnFromEscrowResults.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromSpendEpoch.olean" \
   proofs/ConfidentialTokenBurnFromSpendEpoch.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromPairFrame.olean" \
+  proofs/ConfidentialTokenBurnFromPairFrame.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEpochInit.olean" \
   proofs/ConfidentialTokenBurnFromEpochInit.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEpochGroups.olean" \
@@ -136,6 +138,8 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromImpactGuards.o
   proofs/ConfidentialTokenBurnFromImpactGuards.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromImpactArtifact.olean" \
   proofs/ConfidentialTokenBurnFromImpactArtifact.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEscrowFrame.olean" \
+  proofs/ConfidentialTokenBurnFromEscrowFrame.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -192,6 +196,7 @@ import proofs.ConfidentialTokenBurnFromEpochHistory
 import proofs.ConfidentialTokenBurnFromSourceImpact
 import proofs.ConfidentialTokenBurnFromSuccessor
 import proofs.ConfidentialTokenBurnFromImpactArtifact
+import proofs.ConfidentialTokenBurnFromEscrowFrame
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -406,6 +411,7 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.ImpactBytes.sound,
     ``ConfidentialTokenBurnFrom.ImpactGuards.passed,
     ``ConfidentialTokenBurnFrom.ImpactArtifact.checked_execution,
+    ``ConfidentialTokenBurnFrom.EscrowFrame.preserved,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,

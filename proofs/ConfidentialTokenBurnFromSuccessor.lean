@@ -45,18 +45,18 @@ theorem changed {raw : Lean.Json} {w : Assignment} {prior : List Cell} {final : 
   obtain ⟨_,_,_,_,_,_,_,_,ys,parents,children,allowances,
     _,_,_,_,_,_,_,_,frame,_,_,_,_,_,_,_,_,_,rfl,_⟩ := execution
   have bound : 11 < ys.length := by
-    have hit : ys[11]? = some (.frozenCell r.decimals) := frame 11 (by decide)
+    have hit : ys[11]? = some (.frozenCell r.decimals) := frame.slots 11 (by decide)
     exact (List.getElem?_eq_some_iff.mp hit).choose
   have limit : ys.length ≤ 12 := by
     apply List.getElem?_eq_none_iff.mp
-    rw [frame 12 (by decide)]
+    rw [frame.slots 12 (by decide)]
     rfl
   have length : ys.length = 12 := by omega
   unfold writtenLedger SpendEpoch.advance
   refine ⟨⟨by simp only [List.length_set,length]; rfl,?_⟩,?_,?_,?_⟩
   · intro j h6 h7 h8
     rw [List.getElem?_set_ne (Ne.symm h6), List.getElem?_set_ne (Ne.symm h7),
-      List.getElem?_set_ne (Ne.symm h8), frame j h8]
+      List.getElem?_set_ne (Ne.symm h8), frame.slots j h8]
   · exact List.getElem?_set_self (by simp [length])
   · unfold AtPath
     rw [List.getElem?_set_ne (by decide : 6 ≠ 7)]

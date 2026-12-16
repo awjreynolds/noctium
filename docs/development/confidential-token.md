@@ -785,8 +785,12 @@ All [18 guards](../../proofs/ConfidentialTokenBurnFromImpactGuards.lean) pass.
 One witness satisfies the 669 circuit rows and both input streams. Execution
 produces the stated read trace and matches the source caller, supply, selected
 escrow and counter. The [successor proof](../../proofs/ConfidentialTokenBurnFromSuccessor.lean)
-preserves vector length and the other nine slots. Full successor encoding,
-sibling entries and correspondence with native oracles remain open.
+preserves vector length and the other nine slots. For every other owner and
+spender pair, [both lookups](../../proofs/ConfidentialTokenBurnFromEscrowFrame.lean)
+return the same escrow and counter as before, including absent entries.
+This covers first use when the operation creates an owner map or counter.
+The proof concerns lookup results, not the physical order of map entries.
+Full successor encoding and correspondence with native oracles remain open.
 
 The [fragment theorem](../../proofs/ConfidentialTokenBurnFromImpactRun.lean)
 connects all 93 scheduled Impact operations for the pinned `burnFrom` build.

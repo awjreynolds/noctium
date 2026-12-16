@@ -99,7 +99,7 @@ theorem checked {ctx : EvalContext} {env : EvalEnv} {hash : Hash} {w : Assignmen
       evaluateOperations ctx env EpochInit.schedule = some setup ∧
       evaluateOperations ctx env SpendEpoch.schedule = some steps ∧
       evaluateOperations ctx env NativeEscrow.schedule = some writes ∧
-      (∀ i, i ≠ 8 → ys[i]? = xs[i]?) ∧
+      PairFrame.Holds xs ys owner spender ∧
       ys[8]? = some (.map parents) ∧ parents.lookup owner = some (.map entries) ∧
       entries.lookup spender = some (EpochInit.epochCell (prior.getD 0)) ∧
       let next := prior.getD 0 + 1
