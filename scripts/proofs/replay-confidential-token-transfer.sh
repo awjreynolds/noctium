@@ -162,6 +162,10 @@ isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromEncodedCounter
   proofs/ConfidentialTokenBurnFromEncodedCounter.lean
 isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromFullSuccessor.olean" \
   proofs/ConfidentialTokenBurnFromFullSuccessor.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromArtifactHistory.olean" \
+  proofs/ConfidentialTokenBurnFromArtifactHistory.lean
+isolated_lean -o "$scratch/oleans/proofs/ConfidentialTokenBurnFromArtifactRetry.olean" \
+  proofs/ConfidentialTokenBurnFromArtifactRetry.lean
 
 cat > "$scratch/Axioms.lean" <<'EOF'
 import Lean
@@ -222,6 +226,7 @@ import proofs.ConfidentialTokenBurnFromEscrowFrame
 import proofs.ConfidentialTokenBurnFromSourceArtifact
 import proofs.ConfidentialTokenBurnFromEncodedEscrow
 import proofs.ConfidentialTokenBurnFromFullSuccessor
+import proofs.ConfidentialTokenBurnFromArtifactRetry
 
 open Lean OpenZeppelinPort
 open ConfidentialTokenTransferConservation ConfidentialTokenTransferConservation.TransferTrace
@@ -451,6 +456,9 @@ run_cmd do
     ``ConfidentialTokenBurnFrom.EpochSuccess.ordered_advance,
     ``ConfidentialTokenBurnFrom.EncodedCounter.full_map,
     ``ConfidentialTokenBurnFrom.FullSuccessor.checked_execution,
+    ``ConfidentialTokenBurnFrom.ArtifactHistory.replay,
+    ``ConfidentialTokenBurnFrom.ArtifactRetry.required,
+    ``ConfidentialTokenBurnFrom.ArtifactRetry.rejected,
     ``ConfidentialTokenTotalSupplyNative.native_complete,
     ``ConfidentialTokenTotalSupplyNative.complete_for_encoded_state,
     ``ConfidentialTokenTotalSupplyNative.stale_slot_value_rejected,

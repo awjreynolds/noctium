@@ -1026,6 +1026,23 @@ the initial value plus the number of calls, including zero-value burns.
 An immediate retry with the same pair and counter fails even with different
 private inputs. At the UInt64 maximum no further burn for the pair succeeds.
 
+The [artifact history proof](../../proofs/ConfidentialTokenBurnFromArtifactHistory.lean)
+replays a list of successful delegated burns against one checked ZKIR program
+and one decoded Impact plan. Calls may use different owners and spenders.
+The first state must encode. At each source step the ledger read, witness
+preparation and argument checks must succeed for the encoded input.
+The model uses the source outputs and threads the actual machine ledger
+and accumulated read trace through the sequence. Each step satisfies the
+decoded circuit. The final ledger equals the encoded source successor, and
+the supply decrease equals the sum of the requested amounts.
+
+The [counter rejection proof](../../proofs/ConfidentialTokenBurnFromArtifactRetry.lean)
+does not assume a successful source call. Given a stored counter and a
+read resolving to the same spender, the modeled guard rejects stale or
+skipped values. An exhausted counter prevents a successful read. These
+rejections hold for arbitrary supplied outputs. They do not establish
+general soundness for arbitrary satisfying circuit assignments.
+
 Run the following command from the checkout root. The script builds the
 proofs in a temporary directory and uses the shared dependency caches.
 
