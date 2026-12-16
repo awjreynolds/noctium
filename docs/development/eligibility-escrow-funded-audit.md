@@ -21,7 +21,12 @@ IDs, inclusion block, and both poststate digests. The auditor derives identities
 from signed transaction bytes and checks the canonical node observation. It
 verifies the bundles with `artifacts::verify`, regenerates
 the two verifier keys from the exact circuits and SRS, and compares the
-installed `authorize` and `release` slots in deployment and final states. For
+installed `authorize` and `release` slots in deployment and final states.
+It decodes the sealed call transaction, checks the vault claim against the
+registry call and rebuilds both public statements from the included intent.
+It verifies the 87-field vault proof and 40-field registry proof with the
+installed verifiers and pinned parameters. Each proof must fail if only
+its binding field changes. For
 each signed transaction it derives a public transaction reference and asks the
 live node for the canonical finalized receipt. It checks the two final states
 against the node's finalized state view. The audit rejects altered genesis,

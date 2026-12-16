@@ -4,7 +4,9 @@ use anyhow::{Context, Result, ensure};
 use base_crypto::{hash::HashOutput, time::Timestamp};
 use coin_structure::contract::ContractAddress;
 use futures::executor::block_on;
-use ledger::structure::ContractDeploy;
+use ledger::structure::{
+    ContractAction, ContractDeploy, PedersenDowngradeable, ProofVersioned, Transaction,
+};
 use noctium_runtime::{
     Db, Plan,
     artifacts::{self, Role, VerifiedBundle},
@@ -15,7 +17,7 @@ use noctium_runtime::{
         PublicTransactionReference, Submission,
     },
     create_state, field_decimal,
-    funding::{CONTRACT_SEGMENT, FeePolicy, UnsealedTransaction},
+    funding::{CONTRACT_SEGMENT, FeePolicy, SealedTransaction, UnsealedTransaction},
     localnet::{DevelopmentFunding, ExplicitSeal, Node, ProofCache},
     prepare,
     proof::{
@@ -45,7 +47,7 @@ use std::{
 use transient_crypto::{
     curve::Fr,
     hash::transient_hash,
-    proofs::{VerifierKey, Zkir},
+    proofs::{ParamsVerifier, VerifierKey, Zkir},
 };
 
 const ROLE: &str = "NOCTIUM_ELIGIBILITY_FUNDED_OWNER";
@@ -59,6 +61,7 @@ struct Material {
     plan: Plan,
     circuit: IrSource,
     parameters: TrustedParameters,
+    verifier_parameters: ParamsVerifier,
 }
 
 fn material(root: &Path, role: &str) -> Result<Material> {
@@ -86,6 +89,7 @@ fn material(root: &Path, role: &str) -> Result<Material> {
         plan,
         circuit,
         parameters,
+        verifier_parameters: ParamsVerifier::read(srs.as_slice())?,
     })
 }
 
@@ -717,6 +721,86 @@ fn audit_public(
     Ok(())
 }
 
+// Run after audit_public has matched the exact transaction to the live receipt
+// and both installed operations to independently regenerated keys.
+fn verify_included_calls(
+    transaction: &[u8],
+    vault: &Material,
+    registry: &Material,
+    receipt: &FinalizedReceipt,
+) -> Result<()> {
+    let Transaction::Standard(stx) = tagged_deserialize::<SealedTransaction>(transaction)? else {
+        anyhow::bail!("expected a standard funded transaction");
+    };
+    let intent = stx
+        .intents
+        .get(&CONTRACT_SEGMENT)
+        .context("missing contract intent")?;
+    let mut actions = intent.actions.iter_deref();
+    let (Some(ContractAction::Call(parent)), Some(ContractAction::Call(child)), None) =
+        (actions.next(), actions.next(), actions.next())
+    else {
+        anyhow::bail!("expected exactly two included calls");
+    };
+    ensure!(
+        parent.calls(child),
+        "included vault claim differs from registry call"
+    );
+    let binding = <transient_crypto::commitment::PureGeneratorPedersen as PedersenDowngradeable<
+        Db,
+    >>::downgrade(&intent.binding_commitment);
+    let secondary = receipt
+        .secondary_states
+        .get(&hex::encode(child.address.0.0))
+        .context("missing included registry")?;
+    for (call, material, state, width) in [
+        (parent, vault, &receipt.contract_state, 87),
+        (child, registry, secondary, 40),
+    ] {
+        ensure!(
+            call.entry_point.0 == material.plan.entrypoint.as_bytes(),
+            "wrong proof slot"
+        );
+        let installed = decoded_state(state)?;
+        let operation = installed
+            .operations
+            .get(&call.entry_point)
+            .context("missing installed operation")?;
+        let verifier = operation.v3_vk().context("missing V3 verifier")?;
+        let ProofVersioned::V3(proof) = &call.proof else {
+            anyhow::bail!("expected an included V3 proof");
+        };
+        let mut fields = call.public_inputs(binding)?;
+        ensure!(
+            fields.len() == width,
+            "unexpected included statement length"
+        );
+        ensure!(
+            fields[1] == call.communication_commitment,
+            "wrong communication header"
+        );
+        if width == 87 {
+            ensure!(
+                fields[29] == child.communication_commitment,
+                "wrong included child digest"
+            );
+        }
+        verifier.verify(&material.verifier_parameters, proof, fields.iter().copied())?;
+        fields[0] = if fields[0] == Fr::from(0u64) {
+            Fr::from(1u64)
+        } else {
+            Fr::from(0u64)
+        };
+        ensure!(
+            verifier
+                .verify(&material.verifier_parameters, proof, fields.into_iter())
+                .is_err(),
+            "included proof accepted a different binding"
+        );
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires public funded bundle and live disposable node"]
 fn independently_audit_funded_public_run() -> Result<()> {
@@ -735,6 +819,7 @@ fn independently_audit_funded_public_run() -> Result<()> {
             .as_str()
             .context("transaction")?,
     )?;
+    verify_included_calls(&transaction, &vault, &registry, &call)?;
     let registry_address = hex::decode(
         expected["registryAddress"]
             .as_str()
