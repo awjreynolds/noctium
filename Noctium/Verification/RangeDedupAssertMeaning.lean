@@ -133,7 +133,7 @@ theorem assertStepMeaningAndOrdinal {hash : Hash} {inputs witness : Assignment}
     else state
   let assertionState : State :=
     {assertionCounted with
-      establishedAssertions := (value.term :: assertionCounted.establishedAssertions).eraseDups}
+      establishedAssertions := assertionCounted.assertionsWith value.term}
   have assertionMeaning : StateMeaning hash inputs witness assertionState := by
     unfold StateMeaning
     intro identifier fact member

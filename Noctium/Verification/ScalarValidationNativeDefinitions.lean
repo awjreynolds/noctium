@@ -230,7 +230,7 @@ theorem accepted_assert_nativeDefinitions
     {state with assertionCount := state.assertionCount + 1} else state
   let assertionState : Backend.Native.State :=
     {assertionCounted with
-      establishedAssertions := (value.term :: assertionCounted.establishedAssertions).eraseDups}
+      establishedAssertions := assertionCounted.assertionsWith value.term}
   have assertionDefinitions : NativeDefinitions assertionState := by
     intro name fact member
     cases matched : (expected.assertions[state.assertionCount]? == some value.term)
@@ -440,7 +440,7 @@ theorem accepted_assert_counters
     {state with assertionCount := state.assertionCount + 1} else state
   let assertionState : Backend.Native.State :=
     {assertionCounted with
-      establishedAssertions := (value.term :: assertionCounted.establishedAssertions).eraseDups}
+      establishedAssertions := assertionCounted.assertionsWith value.term}
   have assertionCounters :
       assertionState.groupCount = state.groupCount ∧
         assertionState.inputCount = state.inputCount := by

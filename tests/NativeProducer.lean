@@ -5,6 +5,31 @@ open Lean Noctium
 open Noctium.Backend
 open Noctium.Backend.Native
 
+private theorem uniqueAssertions_eraseDups {terms : List Native.Term} (unique : terms.Nodup) :
+    terms.eraseDups = terms := by
+  induction terms with
+  | nil => rfl
+  | cons term terms ih =>
+    obtain ⟨fresh, rest⟩ := List.nodup_cons.mp unique
+    have unchanged : terms.filter (fun previous => !(previous == term)) = terms := by
+      apply List.filter_eq_self.mpr
+      intro previous member
+      have different : previous ≠ term := fun same => fresh (same ▸ member)
+      simp [different]
+    rw [List.eraseDups_cons, unchanged, ih rest]
+
+/-- Starting from the empty producer state, every assertion preserves uniqueness
+and returns the exact order of the previous full deduplication step. -/
+theorem assertionUpdate_exact (state : Native.State) (term : Native.Term)
+    (unique : state.establishedAssertions.Nodup) :
+    (state.assertionsWith term).Nodup ∧
+      state.assertionsWith term = (term :: state.establishedAssertions).eraseDups := by
+  unfold Native.State.assertionsWith
+  constructor
+  · exact List.nodup_cons.mpr ⟨by simp, unique.filter _⟩
+  · rw [List.eraseDups_cons, uniqueAssertions_eraseDups (unique.filter _)]
+    rfl
+
 private def op (name : String) (fields : List (String × Json) := []) : Json :=
   Json.mkObj (("op", toJson name) :: fields)
 private def output : Json := op "output" [("vals", toJson ([] : List String))]

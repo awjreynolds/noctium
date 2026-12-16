@@ -97,6 +97,11 @@ structure State where
   requiredCoordinateEqualities : List (Term × Term) := []
   establishedCoordinateEqualities : List (Term × Term) := []
 
+/-- Validation starts with no assertions. Only the newly asserted term
+can repeat, so keep its first occurrence without comparing every prior pair. -/
+def State.assertionsWith (state : State) (term : Term) : List Term :=
+  term :: state.establishedAssertions.filter fun previous => previous != term
+
 def combine (term : Term) (maximum : Nat) (children : List Fact) : Except String Fact := do
   let (nodes, edges) := Term.dagStats [term]
   let depth := 1 + (children.map (·.depth)).foldl max 0
@@ -681,7 +686,7 @@ def validateInstruction (expected : Expected) (state : State) (instruction : Jso
     requireBoolean value
     let state := if expected.assertions[state.assertionCount]? == some value.term then
       {state with assertionCount := state.assertionCount + 1} else state
-    let state := {state with establishedAssertions := (value.term :: state.establishedAssertions).eraseDups}
+    let state := {state with establishedAssertions := state.assertionsWith value.term}
     if let some (identifier, exclusive) := value.assertedLessThan then
       ensure (exclusive > 0) "asserted less_than has an impossible zero bound"
       refine state identifier (exclusive - 1)
